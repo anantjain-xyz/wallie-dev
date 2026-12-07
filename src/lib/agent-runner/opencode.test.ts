@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import type { FactoryMcpManifest } from "@/lib/factory-mcp/manifest";
-import { FakeSandbox } from "@/lib/sandbox/fake";
-import { harnessPath, runnerCalls } from "./test-helpers";
+import { FakeSandbox, type FakeExecCall } from "@/lib/sandbox/fake";
+import { harnessPath, isOpenCodeCatalogRefresh, runnerCalls } from "./test-helpers";
 import type { AgentEvent, AgentRunnerStartInput } from "./types";
 
 import { OpenCodeRunner, openCodeGitCredentialConfig, parseOpenCodeLine } from "./opencode";
@@ -69,14 +69,21 @@ async function collectOpenCode(runner: OpenCodeRunner, input: AgentRunnerStartIn
   return events;
 }
 
-const bashCalls = (sandbox: FakeSandbox) =>
-  runnerCalls(sandbox).filter(({ cmd }) => cmd === "bash");
+const isCatalog = ({ args }: Pick<FakeExecCall, "args">) =>
+  args.some((arg) => arg.includes("opencode models "));
+const isRefresh = isOpenCodeCatalogRefresh;
+/** The catalog lookup that follows a run that failed before any model step. */
+const isLookup = (call: Pick<FakeExecCall, "args">) => isCatalog(call) && !isRefresh(call);
+/** The `opencode run` launch. Left unscripted, the catalog refresh before it succeeds silently. */
+const isRun = (call: FakeExecCall) => /^(ba)?sh$/.test(call.cmd) && !isCatalog(call);
+/** Runner commands other than the catalog refresh that precedes every run. */
+const launches = (sandbox: FakeSandbox) => runnerCalls(sandbox).filter((call) => !isRefresh(call));
 
 async function collectOpenCodeRecords(records: unknown[], exitCode = 0) {
   const sandbox = new FakeSandbox();
   const stream = records.map((record) => JSON.stringify(record)).join("\n");
   sandbox.scriptExec(
-    "bash",
+    isRun,
     [
       { stream: "stdout", data: stream.slice(0, 27) },
       { stream: "stdout", data: stream.slice(27) },
@@ -119,6 +126,7 @@ describe("OpenCodeRunner", () => {
         models: { [modelId]: { name: modelId } },
       },
     });
+    expect(sandbox.calls.some(isCatalog)).toBe(false);
     const launch = sandbox.calls.find(({ cmd }) => cmd === "env");
     expect(launch?.args.slice(-6)).toEqual([
       expect.stringContaining("OPENCODE_DISABLE_MODELS_FETCH"),
@@ -141,7 +149,7 @@ describe("OpenCodeRunner", () => {
       },
     }));
     const loadCredentials = vi.fn(async () => new Map([[toolRevisionId, toolBearer]]));
-    sandbox.scriptExec("sh", () => {
+    sandbox.scriptExec(isRun, () => {
       sandbox.files.set(harnessPath(sandbox, "wallie1.mcp.json.ready"), {
         data: Buffer.from("ready\n"),
         mode: 0o600,
@@ -183,7 +191,13 @@ describe("OpenCodeRunner", () => {
     });
     expect(await sandbox.readFile(descriptorPath)).toContain(toolBearer);
     expect(loadCredentials).toHaveBeenCalledAfter(loadAuth);
-    const launch = sandbox.calls.find(({ cmd }) => cmd === "sh");
+    const [refresh, launch] = sandbox.calls.filter(({ cmd }) => cmd === "sh");
+    // The refresh can read the staged credential, so it runs in the same clean environment.
+    expect(refresh?.args[1]).toMatch(
+      /\nexec env -i PATH="\$PATH" .*'OPENCODE_PURE=1' OPENCODE_DISABLE_MODELS_FETCH=1 opencode models 'second' --refresh$/,
+    );
+    expect(refresh?.opts.env).toBeUndefined();
+    expect(launch?.args[1]).toContain("opencode 'run' ");
     expect(launch?.args[1]).toContain('exec env -i PATH="$PATH"');
     expect(launch?.args[1]).toContain('WALLIE_GIT_CREDENTIAL_FILE="$HOME/.git-credentials"');
     expect(launch?.args[1]).toContain(
@@ -245,7 +259,7 @@ describe("OpenCodeRunner", () => {
 
   it("fails closed when the approved MCP server cannot verify its complete tool scope", async () => {
     const sandbox = new FakeSandbox();
-    sandbox.scriptExec("sh", [
+    sandbox.scriptExec(isRun, [
       {
         stream: "stdout",
         data: JSON.stringify({
@@ -556,7 +570,7 @@ describe("OpenCodeRunner", () => {
         },
       ];
       const sandbox = new FakeSandbox();
-      sandbox.scriptExec("bash", [
+      sandbox.scriptExec(isRun, [
         { stream: "stdout", data: records.map((record) => JSON.stringify(record)).join("\n") },
       ]);
       const events = [];
@@ -601,7 +615,7 @@ describe("OpenCodeRunner", () => {
         { type: "step_finish", part: { messageID, reason, tokens: { input: 3, output: 2 } } },
         ...(beginsAnotherStep ? [{ type: "step_start", part: { messageID: "next" } }] : []),
       ];
-      sandbox.scriptExec("bash", [
+      sandbox.scriptExec(isRun, [
         { stream: "stdout", data: records.map((record) => JSON.stringify(record)).join("\n") },
       ]);
       const events = [];
@@ -636,7 +650,7 @@ describe("OpenCodeRunner", () => {
         { type: "error", message: "Provider stopped" },
       ];
       sandbox.scriptExec(
-        "bash",
+        isRun,
         [{ stream: "stdout", data: records.map((record) => JSON.stringify(record)).join("\n") }],
         { exitCode },
       );
@@ -777,7 +791,7 @@ describe("OpenCodeRunner", () => {
       }
       await writeFile(path, data, opts);
     });
-    sandbox.scriptExec("bash", [
+    sandbox.scriptExec(isRun, [
       {
         data: `${JSON.stringify({ type: "text", part: { text: `${freshZenSecret} ${freshProviderSecret}` } })}\n`,
         stream: "stdout",
@@ -803,7 +817,7 @@ describe("OpenCodeRunner", () => {
     );
     expect(sandbox.files.get(authPath)?.mode).toBe(0o600);
     expect(loadAuth).toHaveBeenCalledOnce();
-    expect(runnerCalls(sandbox)).toHaveLength(1);
+    expect(launches(sandbox)).toHaveLength(1);
     expect(JSON.stringify(runnerCalls(sandbox))).not.toContain(freshZenSecret);
     expect(JSON.stringify(runnerCalls(sandbox))).not.toContain(freshProviderSecret);
     expect(events).toContainEqual({ type: "progress", text: "[REDACTED] [REDACTED]" });
@@ -813,7 +827,7 @@ describe("OpenCodeRunner", () => {
 
   it("uses isolated auth, parses partial NDJSON, totals usage, and captures continuation", async () => {
     const sandbox = new FakeSandbox();
-    sandbox.scriptExec("bash", [
+    sandbox.scriptExec(isRun, [
       {
         data: `{"type":"text","sessionID":"native-42","part":{"text":"work`,
         stream: "stdout",
@@ -871,7 +885,7 @@ describe("OpenCodeRunner", () => {
     expect(await sandbox.readFile(promptPath)).toBe("Implement it");
     expect(sandbox.files.get(promptPath)?.mode).toBe(0o600);
 
-    const [call] = runnerCalls(sandbox);
+    const [call] = launches(sandbox);
     expect(call.cmd).toBe("bash");
     expect(call.args[1]).toContain(
       "opencode 'run' '--format' 'json' '--model' 'opencode/gpt-5.6-sol'",
@@ -903,7 +917,7 @@ describe("OpenCodeRunner", () => {
 
   it("emits an explicit error when OpenCode exits 0 after auto-rejecting a tool permission", async () => {
     const sandbox = new FakeSandbox();
-    sandbox.scriptExec("bash", [
+    sandbox.scriptExec(isRun, [
       {
         data:
           `${JSON.stringify({
@@ -980,7 +994,7 @@ describe("OpenCodeRunner", () => {
 
   it("still completes normally if OpenCode recovers after a rejected tool permission", async () => {
     const sandbox = new FakeSandbox();
-    sandbox.scriptExec("bash", [
+    sandbox.scriptExec(isRun, [
       {
         data:
           `${JSON.stringify({
@@ -1032,7 +1046,7 @@ describe("OpenCodeRunner", () => {
 
   it("includes cache reads and writes in normalized input usage", async () => {
     const sandbox = new FakeSandbox();
-    sandbox.scriptExec("bash", [
+    sandbox.scriptExec(isRun, [
       {
         data:
           `${JSON.stringify({ type: "step_finish", part: { tokens: { input: 10, output: 4, cache: { read: 800, write: 100 } } } })}\n` +
@@ -1062,7 +1076,7 @@ describe("OpenCodeRunner", () => {
 
   it("marks aggregate cache/token overflow unavailable", async () => {
     const sandbox = new FakeSandbox();
-    sandbox.scriptExec("bash", [
+    sandbox.scriptExec(isRun, [
       {
         data:
           `${JSON.stringify({ type: "step_finish", part: { tokens: { input: Number.MAX_SAFE_INTEGER, output: 1, cache: { read: 0, write: 0 } } } })}\n` +
@@ -1083,7 +1097,7 @@ describe("OpenCodeRunner", () => {
 
   it("aggregates multi-step provider costs, including an explicit zero", async () => {
     const sandbox = new FakeSandbox();
-    sandbox.scriptExec("bash", [
+    sandbox.scriptExec(isRun, [
       {
         data:
           `${JSON.stringify({ type: "step_finish", part: { cost: 0, tokens: { input: 0, output: 0 } } })}\n` +
@@ -1121,7 +1135,7 @@ describe("OpenCodeRunner", () => {
 
   it("omits total cost when any usage-bearing step has missing or invalid cost", async () => {
     const sandbox = new FakeSandbox();
-    sandbox.scriptExec("bash", [
+    sandbox.scriptExec(isRun, [
       {
         data: [
           { cost: 0.1, tokens: { input: 1, output: 1 } },
@@ -1154,7 +1168,7 @@ describe("OpenCodeRunner", () => {
 
   it("makes the entire token total unavailable when any step is malformed", async () => {
     const sandbox = new FakeSandbox();
-    sandbox.scriptExec("bash", [
+    sandbox.scriptExec(isRun, [
       {
         data: [
           { tokens: { input: 10, output: 4 } },
@@ -1187,7 +1201,7 @@ describe("OpenCodeRunner", () => {
   it("preserves valid usage before a later CLI failure without marking task completion", async () => {
     const sandbox = new FakeSandbox();
     sandbox.scriptExec(
-      "bash",
+      isRun,
       [
         {
           data: JSON.stringify({
@@ -1232,7 +1246,7 @@ describe("OpenCodeRunner", () => {
   it("writes the custom provider key into auth.json and redacts it", async () => {
     const providerSecret = "opencode-go-secret-key-1234567890";
     const sandbox = new FakeSandbox();
-    sandbox.scriptExec("bash", [
+    sandbox.scriptExec(isRun, [
       {
         data: `{"type":"text","part":{"text":"${providerSecret}"}}\n`,
         stream: "stdout",
@@ -1260,14 +1274,16 @@ describe("OpenCodeRunner", () => {
     expect(await sandbox.readFile(authPath)).toBe(
       `${JSON.stringify({ "opencode-go": { type: "api", key: providerSecret } })}\n`,
     );
-    expect(runnerCalls(sandbox)[0].args[1]).toContain("'--model' 'opencode-go/glm-5.3'");
-    expect(JSON.stringify(runnerCalls(sandbox)[0].opts)).not.toContain(providerSecret);
+    expect(launches(sandbox)[0].args[1]).toContain("'--model' 'opencode-go/glm-5.3'");
+    expect(JSON.stringify(runnerCalls(sandbox).map(({ opts }) => opts))).not.toContain(
+      providerSecret,
+    );
   });
 
   it("keeps the Zen entry when a custom provider model also has a Zen key", async () => {
     const providerSecret = "opencode-go-secret-key-1234567890";
     const sandbox = new FakeSandbox();
-    sandbox.scriptExec("bash", [
+    sandbox.scriptExec(isRun, [
       { data: `{"type":"text","part":{"text":"ok"}}\n`, stream: "stdout" },
     ]);
 
@@ -1459,7 +1475,7 @@ describe("OpenCodeRunner", () => {
     "marks stderr clipped beyond the 500-character boundary (%i)",
     async (length) => {
       const sandbox = new FakeSandbox();
-      sandbox.scriptExec("bash", [{ data: "x".repeat(length), stream: "stderr" }], { exitCode: 1 });
+      sandbox.scriptExec(isRun, [{ data: "x".repeat(length), stream: "stderr" }], { exitCode: 1 });
       const runner = new OpenCodeRunner({ credential });
       const events = [];
       for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" }))
@@ -1477,7 +1493,7 @@ describe("OpenCodeRunner", () => {
   it("redacts unknown credentials before clipping stderr", async () => {
     const sandbox = new FakeSandbox();
     sandbox.scriptExec(
-      "bash",
+      isRun,
       [{ data: `${"x".repeat(490)} sk-${"a".repeat(60)} ${"y".repeat(100)}`, stream: "stderr" }],
       { exitCode: 1 },
     );
@@ -1492,7 +1508,7 @@ describe("OpenCodeRunner", () => {
   it("emits a useful clipped non-zero error without exposing the credential", async () => {
     const sandbox = new FakeSandbox();
     sandbox.scriptExec(
-      "bash",
+      isRun,
       [{ data: `${"x".repeat(600)} ${credential.secret}`, stream: "stderr" }],
       { exitCode: 9 },
     );
@@ -1513,7 +1529,7 @@ describe("OpenCodeRunner", () => {
 
   it("surfaces JSON error events and redacts the credential", async () => {
     const sandbox = new FakeSandbox();
-    sandbox.scriptExec("bash", [
+    sandbox.scriptExec(isRun, [
       {
         data: `${JSON.stringify({ type: "error", error: { message: `bad ${credential.secret}` } })}\n`,
         stream: "stdout",
@@ -1527,6 +1543,131 @@ describe("OpenCodeRunner", () => {
     }
 
     expect(events).toEqual([{ type: "error", message: "bad [REDACTED]" }]);
+  });
+
+  describe("model catalog refresh", () => {
+    const finalStep = [
+      { type: "text", part: { id: "text", messageID: "final", text: "Done" } },
+      { type: "step_finish", part: { messageID: "final", reason: "stop" } },
+    ]
+      .map((event) => JSON.stringify(event))
+      .join("\n");
+    const completion = expect.objectContaining({ type: "completion", taskComplete: true });
+
+    it("fills the run's catalog cache before OpenCode resolves the model", async () => {
+      const sandbox = new FakeSandbox();
+      sandbox.scriptExec(isRun, [{ data: finalStep, stream: "stdout" }]);
+
+      const events = await collectOpenCode(
+        new OpenCodeRunner({
+          model: "openrouter/google/gemini-4-neon",
+          providerCredentials: { openrouter: { secret: "openrouter-secret-key-1234567890" } },
+        }),
+        { prompt: "p", sandbox, sessionId: "s" },
+      );
+
+      expect(events).toContainEqual(completion);
+      const [refresh, run] = runnerCalls(sandbox);
+      // One explicit fetch, through the isolation check, home and credential of the run.
+      expect(refresh?.args[1]).toMatch(
+        /^set -e\n[\s\S]*Wallie requires an isolated OpenCode MCP configuration\.[\s\S]*\nOPENCODE_DISABLE_MODELS_FETCH=1 opencode models 'openrouter' --refresh$/,
+      );
+      const home = harnessPath(sandbox, "").replace(/\/$/, "");
+      expect(refresh?.args[1]).toContain(`export HOME='${home}' TMPDIR='${home}'`);
+      expect(run?.args[1]).toContain("opencode 'run' ");
+      expect(refresh?.opts.env).toEqual(run?.opts.env);
+      expect(refresh?.opts.env).toMatchObject({ XDG_CACHE_HOME: harnessPath(sandbox, "cache") });
+      expect(refresh?.opts.cwd).toBe(sandbox.repoPath);
+      expect(runnerCalls(sandbox)).toHaveLength(2);
+    });
+
+    it.each(["fails", "cannot be started"] as const)(
+      "starts the run when the refresh %s",
+      async (failure) => {
+        const sandbox = new FakeSandbox();
+        sandbox.scriptExec(isRun, [{ data: finalStep, stream: "stdout" }]);
+        if (failure === "fails") {
+          sandbox.scriptExec(isRefresh, [{ data: "catalog unreachable", stream: "stderr" }], {
+            exitCode: 1,
+          });
+        } else {
+          const exec = sandbox.exec.bind(sandbox);
+          vi.spyOn(sandbox, "exec").mockImplementation(async (cmd, args, opts) => {
+            if (isRefresh({ args })) throw new Error("sandbox command failed");
+            return exec(cmd, args, opts);
+          });
+        }
+
+        const events = await collectOpenCode(new OpenCodeRunner({ credential }), {
+          prompt: "p",
+          sandbox,
+          sessionId: "s",
+        });
+
+        expect(events).toContainEqual(completion);
+      },
+    );
+
+    it("stops a refresh that outlives its deadline and starts the run", async () => {
+      const sandbox = new FakeSandbox();
+      sandbox.scriptExec(isRun, [{ data: finalStep, stream: "stdout" }]);
+      const deadline = new AbortController();
+      const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(deadline.signal);
+      const kill = vi.fn(async () => undefined);
+      const exec = sandbox.exec.bind(sandbox);
+      vi.spyOn(sandbox, "exec").mockImplementation(async (cmd, args, opts) => {
+        if (!isRefresh({ args })) return exec(cmd, args, opts);
+        queueMicrotask(() => deadline.abort(new Error("deadline")));
+        return {
+          logs: async function* () {},
+          output: () => new Promise<never>(() => undefined),
+          exitCode: new Promise<never>(() => undefined),
+          kill,
+        };
+      });
+
+      try {
+        const events = await collectOpenCode(new OpenCodeRunner({ credential }), {
+          prompt: "p",
+          sandbox,
+          sessionId: "s",
+        });
+
+        expect(events).toContainEqual(completion);
+        expect(timeout).toHaveBeenCalledWith(30_000);
+        expect(kill).toHaveBeenCalledWith("SIGKILL");
+      } finally {
+        timeout.mockRestore();
+      }
+    });
+
+    it("stops the refresh and never starts OpenCode when the run is canceled", async () => {
+      const sandbox = new FakeSandbox();
+      const controller = new AbortController();
+      const kill = vi.fn(async () => undefined);
+      const exec = sandbox.exec.bind(sandbox);
+      vi.spyOn(sandbox, "exec").mockImplementation(async (cmd, args, opts) => {
+        if (!isRefresh({ args })) return exec(cmd, args, opts);
+        queueMicrotask(() => controller.abort(new Error("run canceled")));
+        return {
+          logs: async function* () {},
+          output: () => new Promise<never>(() => undefined),
+          exitCode: new Promise<never>(() => undefined),
+          kill,
+        };
+      });
+
+      await expect(
+        collectOpenCode(new OpenCodeRunner({ credential }), {
+          prompt: "p",
+          sandbox,
+          sessionId: "s",
+          signal: controller.signal,
+        }),
+      ).rejects.toThrow();
+      expect(kill).toHaveBeenCalledWith("SIGKILL");
+      expect(launches(sandbox)).toHaveLength(0);
+    });
   });
 
   describe("when OpenCode fails before any model step", () => {
@@ -1556,17 +1697,15 @@ describe("OpenCodeRunner", () => {
       model = configured,
     ) {
       const sandbox = new FakeSandbox();
-      sandbox.scriptExec("bash", [{ data: opaqueFailure, stream: "stdout" }], { exitCode: 1 });
-      const isCatalog = ({ args }: { args: string[] }) =>
-        args.some((arg) => arg.includes("opencode models "));
+      sandbox.scriptExec(isRun, [{ data: opaqueFailure, stream: "stdout" }], { exitCode: 1 });
       if (catalog === "unavailable") {
         const exec = sandbox.exec.bind(sandbox);
         vi.spyOn(sandbox, "exec").mockImplementation(async (cmd, args, opts) => {
-          if (isCatalog({ args })) throw new Error("sandbox command failed");
+          if (isLookup({ args })) throw new Error("sandbox command failed");
           return exec(cmd, args, opts);
         });
       } else {
-        sandbox.scriptExec(isCatalog, [{ data: catalog.stdout, stream: "stdout" }], {
+        sandbox.scriptExec(isLookup, [{ data: catalog.stdout, stream: "stdout" }], {
           exitCode: catalog.exitCode,
         });
       }
@@ -1592,7 +1731,7 @@ describe("OpenCodeRunner", () => {
         },
       ]);
       // The catalog is read through the same isolated home and credential as the run.
-      const [run, models] = bashCalls(sandbox);
+      const [run, models] = launches(sandbox);
       const home = harnessPath(sandbox, "").replace(/\/$/, "");
       expect(models?.args[1]).toContain(`export HOME='${home}' TMPDIR='${home}'`);
       expect(models?.args[1]).toMatch(/\nopencode models 'openrouter'$/);
@@ -1632,16 +1771,16 @@ describe("OpenCodeRunner", () => {
       const { events, sandbox } = await failBeforeFirstStep({ stdout: `${alias}\n` }, alias);
 
       expect(events).toEqual(originalFailure);
-      expect(bashCalls(sandbox)[0]?.args[1]).toContain(`'--model' '${alias}'`);
+      expect(launches(sandbox)[0]?.args[1]).toContain(`'--model' '${alias}'`);
     });
   });
 
   it("does not start OpenCode again after the isolation check refuses the launch", async () => {
     const sandbox = new FakeSandbox();
     const refusal = "Wallie requires an isolated OpenCode MCP configuration.";
-    sandbox.scriptExec("bash", [{ data: `${refusal}\n`, stream: "stderr" }], { exitCode: 1 });
+    sandbox.scriptExec(isRun, [{ data: `${refusal}\n`, stream: "stderr" }], { exitCode: 1 });
     // A catalog that omits the model must not be able to replace the refusal.
-    sandbox.scriptExec("bash", [{ data: "opencode/other-model\n", stream: "stdout" }]);
+    sandbox.scriptExec(isLookup, [{ data: "opencode/other-model\n", stream: "stdout" }]);
 
     const events = await collectOpenCode(new OpenCodeRunner({ credential }), {
       prompt: "p",
@@ -1652,13 +1791,13 @@ describe("OpenCodeRunner", () => {
     expect(events).toEqual([
       { type: "error", message: `opencode CLI exited with code 1: ${refusal}` },
     ]);
-    expect(bashCalls(sandbox)).toHaveLength(1);
+    expect(launches(sandbox)).toHaveLength(1);
   });
 
   it("stops a catalog lookup that is still running when the run is canceled", async () => {
     const sandbox = new FakeSandbox();
     sandbox.scriptExec(
-      "bash",
+      isRun,
       [{ data: JSON.stringify({ type: "error", message: "provider stopped" }), stream: "stdout" }],
       { exitCode: 1 },
     );
@@ -1666,7 +1805,7 @@ describe("OpenCodeRunner", () => {
     const kill = vi.fn(async () => undefined);
     const exec = sandbox.exec.bind(sandbox);
     vi.spyOn(sandbox, "exec").mockImplementation(async (cmd, args, opts) => {
-      if (!args.some((arg) => arg.includes("opencode models "))) return exec(cmd, args, opts);
+      if (!isLookup({ args })) return exec(cmd, args, opts);
       queueMicrotask(() => controller.abort(new Error("run canceled")));
       return {
         logs: async function* () {},
@@ -1690,7 +1829,7 @@ describe("OpenCodeRunner", () => {
   it("does not consult the model catalog once a model step has run", async () => {
     const sandbox = new FakeSandbox();
     sandbox.scriptExec(
-      "bash",
+      isRun,
       [
         {
           data:
@@ -1709,12 +1848,12 @@ describe("OpenCodeRunner", () => {
     });
 
     expect(events.at(0)).toEqual({ type: "error", message: "provider stopped" });
-    expect(bashCalls(sandbox)).toHaveLength(1);
+    expect(launches(sandbox)).toHaveLength(1);
   });
 
   it("delivers failed-run usage before a deferred JSON error", async () => {
     const sandbox = new FakeSandbox();
-    sandbox.scriptExec("bash", [
+    sandbox.scriptExec(isRun, [
       {
         data:
           `${JSON.stringify({ type: "step_finish", part: { tokens: { input: 3, output: 2 } } })}\n` +
@@ -1744,7 +1883,7 @@ describe("OpenCodeRunner", () => {
 
   it("redacts credentials echoed in text and tool input events", async () => {
     const sandbox = new FakeSandbox();
-    sandbox.scriptExec("bash", [
+    sandbox.scriptExec(isRun, [
       {
         data:
           `{"type":"text","part":{"text":"${credential.secret}"}}\n` +
@@ -1770,7 +1909,7 @@ describe("OpenCodeRunner", () => {
 
   it("redacts caller-supplied secrets from streamed output", async () => {
     const sandbox = new FakeSandbox();
-    sandbox.scriptExec("bash", [
+    sandbox.scriptExec(isRun, [
       {
         data: `{"type":"text","part":{"text":"github-secret"}}\n`,
         stream: "stdout",
