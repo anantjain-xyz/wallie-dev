@@ -84,8 +84,9 @@ export function isEditableShortcutTarget(target: EventTarget | null) {
   return Boolean(element.closest(EDITABLE_ROLE_SELECTOR));
 }
 
+// A docked drawer leaves the page beside it in use, so it does not suspend shortcuts.
 const BLOCKING_OVERLAY_SELECTOR =
-  '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]';
+  '[role="dialog"]:not([data-wallie-docked-drawer]),[role="alertdialog"],[role="menu"],[role="listbox"]';
 
 export function hasOpenBlockingOverlay(
   overlayRoot: ParentNode | null | undefined,
