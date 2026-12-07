@@ -382,7 +382,7 @@ for (const width of [1440, 390]) {
 }
 
 for (const width of [1440, 390]) {
-  test(`Full artifact selection saves one exact thread after an uncertain retry at ${width}px`, async ({
+  test(`Rendered artifact selection saves one exact thread after an uncertain retry at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -419,7 +419,7 @@ for (const width of [1440, 390]) {
       });
     });
     await page.goto("/dev/interaction-motion?reviewState=editable&reviewVersion=2&reviewText=rich");
-    await page.getByRole("tab", { name: "Full artifact" }).click();
+    await expect(page.getByRole("tab", { name: "Review brief" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Comments", exact: true })).toHaveAttribute(
       "aria-expanded",
       "false",

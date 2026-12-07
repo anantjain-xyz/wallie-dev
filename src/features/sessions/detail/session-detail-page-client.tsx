@@ -360,7 +360,7 @@ function SessionDetailContent({
   );
   const [pendingPhaseAction, setPendingPhaseAction] = useState<{
     action: "approve" | "reject";
-    briefArtifact: SessionReviewArtifact | null;
+    rejectedArtifact: SessionReviewArtifact | null;
   } | null>(null);
   const phaseActionPending = pendingPhaseAction?.action ?? null;
   const [approvalHandoff, setApprovalHandoff] = useState<{
@@ -449,12 +449,12 @@ function SessionDetailContent({
     confirmedAdvance && (!advancedRun || advancedRun.status === "queued")
       ? session.currentStageId
       : undefined;
-  const pendingBriefArtifact = pendingPhaseAction?.briefArtifact;
+  const pendingRejectedArtifact = pendingPhaseAction?.rejectedArtifact;
   const stageTimeline = useMemo(
     () =>
       buildStageTimeline(
-        pendingBriefArtifact?.artifactId === session.currentArtifactId &&
-          pendingBriefArtifact?.stageId === session.currentStageId &&
+        pendingRejectedArtifact?.artifactId === session.currentArtifactId &&
+          pendingRejectedArtifact?.stageId === session.currentStageId &&
           !session.archivedAt
           ? { ...session, phaseStatus: "awaiting_review" }
           : session,
@@ -464,7 +464,7 @@ function SessionDetailContent({
           queuedStageId,
         },
       ),
-    [advancedRun, failedStageSlug, currentRun, pendingBriefArtifact, queuedStageId, session],
+    [advancedRun, failedStageSlug, currentRun, pendingRejectedArtifact, queuedStageId, session],
   );
   const stageNames = useMemo(
     () => Object.fromEntries(session.pipeline.stages.map(({ slug, name }) => [slug, name])),
@@ -1243,7 +1243,7 @@ function SessionDetailContent({
       return "rejected";
     setPendingPhaseAction({
       action,
-      briefArtifact:
+      rejectedArtifact:
         action === "reject" &&
         reviewStillCurrent &&
         session.phaseStatus === "awaiting_review" &&
@@ -1768,18 +1768,8 @@ function SessionDetailContent({
       onDisplayedArtifactChange={setDisplayedArtifact}
       onRefreshSession={refreshSession}
       persistStageInUrl={!selectedStageIsCurrent}
-      preferFullArtifact={selectedStageIsCurrent && !hasFailedRun}
       readOnlyReason={readOnlyReason ?? (exactReadOnly ? "historical_review" : null)}
       rejectionCount={selectedStageIsCurrent ? (session.rejectionCount ?? 0) : undefined}
-      retainBriefFor={
-        selectedStageIsCurrent &&
-        !readOnlyReason &&
-        pendingBriefArtifact?.stageId === session.currentStageId &&
-        pendingBriefArtifact.artifactId === session.currentArtifactId &&
-        pendingBriefArtifact.version === session.currentArtifactVersion
-          ? pendingBriefArtifact
-          : undefined
-      }
       sessionId={session.id}
       sessionTitle={session.title}
       specification={selectedStageIsSpecification}
