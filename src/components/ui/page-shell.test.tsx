@@ -4,13 +4,40 @@ import { cleanup, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { PageContainer, PageHeader } from "@/components/ui/page-shell";
+import { MetadataItem, MetadataList, PageContainer, PageHeader } from "@/components/ui/page-shell";
 
 afterEach(cleanup);
 
 function classesOf(element: Element | null) {
   return element?.getAttribute("class")?.split(/\s+/) ?? [];
 }
+
+describe("MetadataList", () => {
+  it.each([undefined, "table", "compact"] as const)(
+    "preserves dl semantics and overrides in %s",
+    (variant) => {
+      render(
+        <MetadataList aria-label="Execution" className="test-spacing" variant={variant}>
+          <MetadataItem label="Agent" value="Wallie" />
+          <MetadataItem
+            label="Revision"
+            copyLabel="Commit SHA"
+            copyValue="abc0123456789"
+            value="abc0123"
+          />
+        </MetadataList>,
+      );
+      const term = screen.getByText("Revision");
+      const button = screen.getByRole("button", { name: "Copy commit SHA: abc0123" });
+      expect(term.tagName).toBe("DT");
+      expect(button.closest("dd")).toBe(term.nextElementSibling);
+      const list = term.closest("dl");
+      expect(list).toHaveClass("ui-metadata-list", "test-spacing");
+      expect(list?.classList.contains("ui-metadata-list-compact")).toBe(variant === "compact");
+      expect(list).toHaveAttribute("aria-label", "Execution");
+    },
+  );
+});
 
 describe("PageContainer", () => {
   it("uses tighter top padding on phones and keeps the desktop padding", () => {

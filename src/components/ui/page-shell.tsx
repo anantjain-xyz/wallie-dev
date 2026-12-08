@@ -1,5 +1,6 @@
 import type { HTMLAttributes, ReactNode } from "react";
 
+import { CopyableValue, type CopyableValueProps } from "@/components/ui/copyable-value";
 import { cn } from "@/lib/utils";
 
 /**
@@ -151,11 +152,24 @@ export function CommandBar({ children, className, ...props }: CommandBarProps) {
 
 type MetadataListProps = HTMLAttributes<HTMLDListElement> & {
   children: ReactNode;
+  variant?: "table" | "compact";
 };
 
-export function MetadataList({ children, className, ...props }: MetadataListProps) {
+export function MetadataList({
+  children,
+  className,
+  variant = "table",
+  ...props
+}: MetadataListProps) {
   return (
-    <dl className={cn("ui-metadata-list", className)} {...props}>
+    <dl
+      className={cn(
+        "ui-metadata-list",
+        variant === "compact" && "ui-metadata-list-compact",
+        className,
+      )}
+      {...props}
+    >
       {children}
     </dl>
   );
@@ -164,20 +178,42 @@ export function MetadataList({ children, className, ...props }: MetadataListProp
 type MetadataItemProps = HTMLAttributes<HTMLDivElement> & {
   label: ReactNode;
   monospace?: boolean;
-  value: ReactNode;
-};
+} & (
+    | { value: ReactNode; copyValue?: never; copyLabel?: never; truncate?: never }
+    | {
+        value?: string;
+        copyValue: string;
+        copyLabel?: string;
+        truncate?: CopyableValueProps["truncate"];
+      }
+  );
 
 export function MetadataItem({
   className,
   label,
-  monospace = false,
+  monospace,
   value,
+  copyValue,
+  copyLabel,
+  truncate,
   ...props
 }: MetadataItemProps) {
   return (
     <div className={cn("ui-metadata-item", className)} {...props}>
       <dt className="ui-metadata-term">{label}</dt>
-      <dd className={cn("ui-metadata-value", monospace && "font-mono")}>{value}</dd>
+      <dd className={cn("ui-metadata-value", monospace && "font-mono")}>
+        {copyValue === undefined ? (
+          value
+        ) : (
+          <CopyableValue
+            displayValue={value}
+            label={copyLabel ?? (typeof label === "string" ? label : "Value")}
+            monospace={monospace}
+            truncate={truncate}
+            value={copyValue}
+          />
+        )}
+      </dd>
     </div>
   );
 }

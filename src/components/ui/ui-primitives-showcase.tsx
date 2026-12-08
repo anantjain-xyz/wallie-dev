@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useLiveRegion } from "@/components/ui/live-region";
 import { MultiSelectField } from "@/components/ui/multi-select-field";
+import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import {
   Select,
   SelectContent,
@@ -154,6 +155,40 @@ export function UiPrimitivesShowcase() {
             >
               Reduced motion
             </button>
+          </div>
+        </section>
+
+        <section aria-labelledby="metadata-heading" className="ui-sheet space-y-4 p-5">
+          <h2 className="text-base font-semibold" id="metadata-heading">
+            Metadata and copyable values
+          </h2>
+          <div>
+            <h3 className="type-label mb-1 text-muted">Table · structured records</h3>
+            <MetadataList>
+              <MetadataItem label="Credential owner" value="Build service" />
+              <MetadataItem label="Principal ID" copyValue="aabc2336-e8ee-47d9-a502-579ce2a7b529" />
+              <MetadataItem
+                label="Recorded command scopes"
+                value="Read repository contents and check statuses"
+              />
+              <MetadataItem
+                label="Content SHA-256"
+                copyValue="b8080abe9a484937ef51f62aa5a4c22a33523c885ca447cedb7dc3cf21d7da1e"
+                truncate="middle"
+              />
+            </MetadataList>
+          </div>
+          <div>
+            <h3 className="type-label mb-1 text-muted">Compact · supporting details</h3>
+            <MetadataList variant="compact">
+              <MetadataItem label="Agent" value="opencode/openrouter/~openai/gpt-sol-latest" />
+              <MetadataItem label="Connection" value="Live" />
+              <MetadataItem
+                label="Branch"
+                copyValue="wallie/build-ef32c4b9-637c-4c51-b194-479e95c01091-attempt-1"
+                truncate="middle"
+              />
+            </MetadataList>
           </div>
         </section>
 

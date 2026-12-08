@@ -7,6 +7,7 @@ import { ArrowRightIcon } from "@/components/shared/icons/arrow-right-icon";
 import { ArrowUpRightIcon } from "@/components/shared/icons/arrow-up-right-icon";
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import { ChevronsUpDownIcon } from "@/components/shared/icons/chevrons-up-down-icon";
+import { CopyIcon } from "@/components/shared/icons/copy-icon";
 import { FactoryIcon } from "@/components/shared/icons/factory-icon";
 import { GitHubIcon } from "@/components/shared/icons/github-icon";
 import { ImageIcon } from "@/components/shared/icons/image-icon";
@@ -24,6 +25,7 @@ const decorativeIcons = {
   "single-letter icon": <XIcon />,
   "stroke icon": <ChevronDownIcon />,
   "switcher chevron icon": <ChevronsUpDownIcon />,
+  "copy icon": <CopyIcon />,
   "factory icon": <FactoryIcon />,
   "image icon": <ImageIcon />,
   "Linear icon": <LinearIcon />,
