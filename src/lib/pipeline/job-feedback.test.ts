@@ -10,35 +10,50 @@ function client(
   error: unknown = null,
   linked = Boolean(batch),
   repair: Record<string, unknown> | null = null,
+  options: {
+    latestRepair?: Record<string, unknown> | null;
+    currentVersion?: number;
+    legacy?: Record<string, unknown> | null;
+  } = {},
 ) {
   const filters: Array<[string, string, unknown]> = [];
   const tables: string[] = [];
   const admin = {
     from(table: string) {
       tables.push(table);
+      let byJob = false;
       const builder = {
         select: () => builder,
         eq(column: string, value: unknown) {
           filters.push([table, column, value]);
+          if (column === "job_id") byJob = true;
+          return builder;
+        },
+        neq(column: string, value: unknown) {
+          filters.push([table, `!${column}`, value]);
           return builder;
         },
         order: () => builder,
         limit: () => builder,
         maybeSingle: async () =>
           table === "session_review_repairs"
-            ? { data: repair, error: null }
-            : table === "artifact_feedback_batch_jobs"
-              ? { data: linked ? { batch_id: "batch-1" } : null, error }
-              : table === "artifact_feedback_batches"
-                ? { data: batch, error: null }
-                : {
-                    data: {
-                      id: "legacy-1",
-                      target_version: 2,
-                      feedback_text: "Legacy whole-stage note",
-                    },
-                    error: null,
-                  },
+            ? { data: byJob ? repair : (options.latestRepair ?? null), error: null }
+            : table === "sessions"
+              ? { data: { current_artifact_version: options.currentVersion ?? 3 }, error: null }
+              : table === "session_artifact_feedback" && options.legacy !== undefined
+                ? { data: options.legacy, error: null }
+                : table === "artifact_feedback_batch_jobs"
+                  ? { data: linked ? { batch_id: "batch-1" } : null, error }
+                  : table === "artifact_feedback_batches"
+                    ? { data: batch, error: null }
+                    : {
+                        data: {
+                          id: "legacy-1",
+                          target_version: 2,
+                          feedback_text: "Legacy whole-stage note",
+                        },
+                        error: null,
+                      },
       };
       return builder;
     },
@@ -151,5 +166,62 @@ describe("loadJobFeedback", () => {
     await expect(loadJobFeedback(otherStage.admin, job, "stage-1")).rejects.toThrow(
       "automatic repair evidence is unavailable",
     );
+  });
+
+  const failedRepair = {
+    id: "repair-7",
+    stage_id: "stage-1",
+    artifact_version: 3,
+    head_sha: "d".repeat(40),
+    source_run_id: "run-2",
+    repair_number: 1,
+    rendered_feedback_text: "Failing CI on commit ddd",
+  };
+
+  it("retries a failed CI repair with its evidence, never the human note it already addressed", async () => {
+    const { admin, filters } = client(null, null, false, null, {
+      latestRepair: failedRepair,
+      currentVersion: 3,
+    });
+    expect(await loadJobFeedback(admin, { ...job, id: "retry-job" }, "stage-1")).toEqual({
+      key: "feedback/ci-repair/repair-7",
+      body: "Failing CI on commit ddd",
+      ciRepair: {
+        headSha: "d".repeat(40),
+        sourceRunId: "run-2",
+        repairNumber: 1,
+        repairLimit: 3,
+        retried: true,
+      },
+    });
+    expect(filters).toContainEqual(["session_review_repairs", "stage_id", "stage-1"]);
+    expect(filters).toContainEqual(["session_review_repairs", "!outcome", "skipped"]);
+  });
+
+  it("drops an addressed human note once a later version moved on from the repaired one", async () => {
+    const { admin } = client(null, null, false, null, {
+      latestRepair: failedRepair,
+      currentVersion: 4,
+    });
+    expect(await loadJobFeedback(admin, job, "stage-1")).toBeNull();
+  });
+
+  it("keeps a human note written after the last automatic repair", async () => {
+    const { admin, tables } = client(null, null, false, null, {
+      latestRepair: { ...failedRepair, artifact_version: 2 },
+    });
+    expect(await loadJobFeedback(admin, job, "stage-1")).toEqual({
+      key: "feedback/artifact/legacy-1/2",
+      body: "Legacy whole-stage note",
+    });
+    expect(tables).not.toContain("sessions");
+  });
+
+  it("gives a retried repair its evidence when no human note exists", async () => {
+    const { admin } = client(null, null, false, null, {
+      latestRepair: failedRepair,
+      legacy: null,
+    });
+    expect((await loadJobFeedback(admin, job, "stage-1"))?.ciRepair?.retried).toBe(true);
   });
 });

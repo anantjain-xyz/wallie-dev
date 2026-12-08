@@ -640,6 +640,49 @@ select ok((
   cross join lateral (select 0 as execution_repair_attempts) b
 ),'the specification-stage hold opens human review with the reason and spends nothing');
 
+-- Retrying a failed repair never replays already-addressed human feedback ----------
+create temp table cr_retry as select pg_temp.cr_fixture('Retry after failed repair',
+  '5e5e0000-0000-4000-8000-0000000000a1',repeat('b',40)) as session_id;
+select ok((select pg_temp.cr_sync(session_id,7213) from cr_retry),'retry: canonical PR synchronizes');
+select is(public.settle_session_review_hold((select session_id from cr_retry),
+  (select current_artifact_id from public.sessions where id=(select session_id from cr_retry)),'not_waiting',
+  '[]'::jsonb,null),'released','retry: version one opens for review');
+create temp table cr_retry_batch as select to_jsonb(receipt) as value from public.sessions s
+  cross join lateral public.submit_artifact_feedback_batch(s.id,s.workspace_id,s.current_artifact_version,
+    s.current_stage_id,s.current_artifact_id,s.artifact_review_revision,gen_random_uuid(),'{}'::uuid[],
+    'Rename the helper.','codex','gpt-5.5','project','c1b2c3d4-0001-4000-8000-000000000001') receipt
+  where s.id=(select session_id from cr_retry);
+select ok((select (value->>'job_id') is not null from cr_retry_batch),'retry: a reviewer requests a revision of version one');
+do $$
+declare revision_job uuid; started uuid;
+begin
+  select (value->>'job_id')::uuid into strict revision_job from cr_retry_batch;
+  started := pg_temp.cr_start(revision_job);
+  perform pg_temp.cr_publish(revision_job, started, repeat('c',40));
+end;
+$$;
+select ok((select pg_temp.cr_sync(session_id,7213) from cr_retry),'retry: the revision synchronizes and is held');
+create temp table cr_retry_started as select pg_temp.cr_repair(session_id,repeat('c',40),
+  pg_temp.cr_refresh(session_id,repeat('c',40),array['Unit tests'])) as result from cr_retry;
+select is((select result->>'outcome' from cr_retry_started),'started','retry: CI on the revision starts a repair');
+do $$
+declare repair_job uuid; started uuid;
+begin
+  select (result->>'jobId')::uuid into strict repair_job from cr_retry_started;
+  started := pg_temp.cr_start(repair_job);
+  perform public.fail_session_job_attempt(repair_job,
+    (select attempt_count from public.agent_jobs where id=repair_job),'Agent crashed',false,0,started);
+end;
+$$;
+create temp table cr_retry_job as select receipt.job_id from public.sessions s
+  cross join lateral public.enqueue_session_job_with_run(s.id,s.workspace_id,s.current_stage_id,
+    'c1b2c3d4-0001-4000-8000-000000000001','manual_retry','codex','gpt-5.5','project') receipt
+  where s.id=(select session_id from cr_retry);
+select ok((select job_id is not null from cr_retry_job),'retry: a person retries the failed repair');
+select ok(pg_temp.cr_start((select job_id from cr_retry_job)) is not null,'retry: the manual retry starts');
+select is((select count(*) from public.artifact_feedback_batch_jobs where job_id=(select job_id from cr_retry_job)),0::bigint,
+  'the retried repair does not replay the version-one feedback the revision already addressed');
+
 -- Budget exhaustion fails open instead of repairing -----------------------------------
 create temp table cr_budget_policy as select * from public.save_execution_policy(
   'b1b2c3d4-0001-4000-8000-000000000001','a1b2c3d4-0001-4000-8000-000000000001',

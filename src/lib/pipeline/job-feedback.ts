@@ -13,7 +13,34 @@ export type CiRepairFeedback = {
   sourceRunId: string;
   repairNumber: number;
   repairLimit: number;
+  /** A person retried the repair after its run ended without publishing. */
+  retried?: true;
 };
+
+type RepairRow = {
+  id: string;
+  stage_id: string;
+  head_sha: string;
+  source_run_id: string;
+  repair_number: number;
+  rendered_feedback_text: string | null;
+};
+
+function repairFeedback(repair: RepairRow, retried: boolean): JobFeedback {
+  if (!repair.rendered_feedback_text)
+    throw new Error("The job's automatic repair evidence is unavailable.");
+  return {
+    key: "feedback/ci-repair/" + repair.id,
+    body: repair.rendered_feedback_text,
+    ciRepair: {
+      headSha: repair.head_sha,
+      sourceRunId: repair.source_run_id,
+      repairNumber: repair.repair_number,
+      repairLimit: CI_REPAIR_LIMIT_PER_STAGE,
+      ...(retried ? { retried: true as const } : {}),
+    },
+  };
+}
 
 export type JobFeedback = { key: string; body: string; ciRepair?: CiRepairFeedback };
 
@@ -59,18 +86,9 @@ export async function loadJobFeedback(
     .maybeSingle();
   if (repairError) throw repairError;
   if (repair) {
-    if (repair.stage_id !== stageId || !repair.rendered_feedback_text)
+    if (repair.stage_id !== stageId)
       throw new Error("The job's automatic repair evidence is unavailable.");
-    return {
-      key: "feedback/ci-repair/" + repair.id,
-      body: repair.rendered_feedback_text,
-      ciRepair: {
-        headSha: repair.head_sha,
-        sourceRunId: repair.source_run_id,
-        repairNumber: repair.repair_number,
-        repairLimit: CI_REPAIR_LIMIT_PER_STAGE,
-      },
-    };
+    return repairFeedback(repair, false);
   }
 
   // Existing whole-stage callers keep their established feedback record.
@@ -83,6 +101,38 @@ export async function loadJobFeedback(
     .limit(1)
     .maybeSingle();
   if (error) throw error;
+
+  // An automatic CI repair reruns the stage on a later version without
+  // writing human feedback. Once one ran on a version after the latest human
+  // note, that note was already addressed: a retry of the repair (or any other
+  // rerun of the stage) must not replay it. While the version CI failed on is
+  // still current, the rerun is a retry of that repair and gets its evidence.
+  const { data: latestRepair, error: latestRepairError } = await admin
+    .from("session_review_repairs")
+    .select(
+      "id, stage_id, artifact_version, head_sha, source_run_id, repair_number, rendered_feedback_text",
+    )
+    .eq("session_id", job.session_id)
+    .eq("workspace_id", job.workspace_id)
+    .eq("stage_id", stageId)
+    .neq("outcome", "skipped")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (latestRepairError) throw latestRepairError;
+  if (latestRepair && (!data || latestRepair.artifact_version > data.target_version)) {
+    const { data: session, error: sessionError } = await admin
+      .from("sessions")
+      .select("current_artifact_version")
+      .eq("id", job.session_id)
+      .eq("workspace_id", job.workspace_id)
+      .maybeSingle();
+    if (sessionError) throw sessionError;
+    return session?.current_artifact_version === latestRepair.artifact_version
+      ? repairFeedback(latestRepair, true)
+      : null;
+  }
+
   return data
     ? {
         key: ["feedback", "artifact", data.id, data.target_version].join("/"),

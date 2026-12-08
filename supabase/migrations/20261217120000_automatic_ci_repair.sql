@@ -558,3 +558,36 @@ end;
 $$;
 revoke all on function public.save_pipeline_review_ready_hold(uuid,uuid,uuid,bigint,boolean,integer) from public,anon,authenticated,service_role;
 grant execute on function public.save_pipeline_review_ready_hold(uuid,uuid,uuid,bigint,boolean,integer) to service_role;
+
+-- A manual retry binds the human feedback batch of the current rejection
+-- generation. An automatic CI repair reruns the stage inside that generation
+-- without a new batch, so once one started on a later artifact version than
+-- the batch, the batch was already addressed: a retry of the failed repair must
+-- not replay it (the retry reads the repair's evidence instead). Otherwise
+-- unchanged from 20261105202645.
+create or replace function internal.bind_manual_retry_feedback(p_job_id uuid)
+returns void language plpgsql security invoker set search_path='' as $$
+declare job public.agent_jobs; owner public.sessions; candidates uuid[];
+begin
+  -- Called only after the owned start has locked session, job and executions.
+  if exists(select 1 from public.artifact_feedback_batch_jobs where job_id=p_job_id) then return; end if;
+  select * into strict job from public.agent_jobs where id=p_job_id;
+  if job.trigger_type<>'manual_retry' then return; end if;
+  select * into strict owner from public.sessions where id=job.session_id and workspace_id=job.workspace_id;
+  select array_agg(b.id) into candidates from public.artifact_feedback_batches b
+    where b.workspace_id=job.workspace_id and b.session_id=job.session_id and b.stage_id=job.stage_id
+      and b.rejection_count=owner.rejection_count and b.artifact_version<=owner.current_artifact_version
+      and not exists (select 1 from public.session_review_repairs repair
+        where repair.session_id=b.session_id and repair.workspace_id=b.workspace_id
+          and repair.stage_id=b.stage_id and repair.job_id is not null
+          and repair.artifact_version>b.artifact_version);
+  if cardinality(candidates)>1 then
+    raise exception 'Feedback generation is ambiguous.' using errcode='23514';
+  end if;
+  if cardinality(candidates)=1 then
+    insert into public.artifact_feedback_batch_jobs(job_id,batch_id,workspace_id,session_id)
+      values(job.id,candidates[1],job.workspace_id,job.session_id);
+  end if;
+end;
+$$;
+revoke all on function internal.bind_manual_retry_feedback(uuid) from public,anon,authenticated,service_role;

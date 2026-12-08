@@ -469,4 +469,12 @@ describe("automatic CI repair prompt", () => {
   ])("refuses unvalidated values in trusted framing %#", (input) => {
     expect(() => ciRepairInstructions(input)).toThrow(TypeError);
   });
+
+  it("says a person retried the repair instead of claiming Wallie started it", () => {
+    const input = { headSha: "d".repeat(40), repairNumber: 1, repairLimit: 3 };
+    expect(ciRepairInstructions(input).value).toContain("Wallie started this run automatically");
+    const retried = ciRepairInstructions({ ...input, retried: true }).value;
+    expect(retried).toContain("A person retried Wallie's automatic CI repair");
+    expect(retried).not.toContain("Wallie started this run automatically");
+  });
 });
