@@ -14,7 +14,7 @@ test.beforeEach(({ baseURL }) => {
   }
 });
 
-for (const width of [320, 390, 1024, 1440]) {
+for (const width of [320, 390, 768, 1024, 1440]) {
   test(`keeps review decisions within reach at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 720 });
     await signIn(page, sessionPath);
@@ -100,8 +100,8 @@ test("shows a rendered artifact table of contents in the desktop right rail", as
   await signIn(page, sessionPath);
 
   const renderedTab = page
-    .getByRole("group", { name: "Artifact views" })
-    .getByRole("tab", { name: /^(Rendered|Full artifact)$/ });
+    .getByRole("tablist", { name: "Artifact views" })
+    .getByRole("tab", { name: "Rendered", exact: true });
   await renderedTab.click();
 
   const toc = page.locator('nav[aria-label="Table of contents"]');
@@ -122,8 +122,8 @@ test("hides the table of contents below the desktop breakpoint", async ({ page }
   await signIn(page, sessionPath);
 
   await page
-    .getByRole("group", { name: "Artifact views" })
-    .getByRole("tab", { name: /^(Rendered|Full artifact)$/ })
+    .getByRole("tablist", { name: "Artifact views" })
+    .getByRole("tab", { name: "Rendered", exact: true })
     .click();
 
   const toc = page.locator('nav[aria-label="Table of contents"]');
@@ -207,7 +207,7 @@ test("approves with A, advertises the binding, and respects suppression", async 
   await expect(approve).toHaveAttribute("aria-keyshortcuts", "a");
   await expect(approve.locator("kbd")).toHaveText("A");
 
-  await page.keyboard.press("Shift+Slash");
+  await page.getByRole("button", { name: "Shortcuts", exact: true }).click();
   const shortcutsDialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
   await expect(shortcutsDialog).toBeVisible();
   await expect(shortcutsDialog.getByText("Approve Plan")).toBeVisible();

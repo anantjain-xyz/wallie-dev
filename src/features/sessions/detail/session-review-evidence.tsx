@@ -393,7 +393,7 @@ export function SessionReviewEvidenceView({
   return (
     <section
       aria-labelledby="review-evidence-heading"
-      className="min-w-0 border-t border-border pt-5"
+      className="@container min-w-0 border-t border-border pt-5"
       id="review-evidence"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -545,7 +545,7 @@ export function SessionReviewEvidenceView({
         </p>
       ) : null}
 
-      <dl className="mt-4 grid min-w-0 grid-cols-1 gap-x-6 gap-y-2 text-xs sm:grid-cols-2 lg:grid-cols-4">
+      <dl className="mt-4 grid min-w-0 grid-cols-1 gap-x-6 gap-y-2 text-xs @sm:grid-cols-2 @3xl:grid-cols-4">
         <div className="min-w-0">
           <dt className="text-muted">Pull request</dt>
           <dd className="mt-1 min-w-0 font-medium text-foreground [overflow-wrap:anywhere]">
@@ -583,7 +583,7 @@ export function SessionReviewEvidenceView({
         </div>
       </dl>
 
-      <div className="mt-5 grid min-w-0 gap-5 lg:grid-cols-2">
+      <div className="mt-5 grid min-w-0 gap-5 @xl:grid-cols-2">
         <section aria-labelledby="review-evidence-checks-heading">
           <h3 id="review-evidence-checks-heading" className="text-sm font-semibold text-foreground">
             Checks
