@@ -72,7 +72,7 @@ export function requiredRunContextInputs(input: {
     { key: "session/title", body: input.sessionPrompt.title },
     { key: "session/prompt", body: input.sessionPrompt.promptMd },
   ];
-  if (input.feedback) required.push(input.feedback);
+  if (input.feedback) required.push({ key: input.feedback.key, body: input.feedback.body });
 
   for (const predecessor of input.predecessors) {
     if (predecessor.status !== "approved") {
