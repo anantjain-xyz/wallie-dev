@@ -53,6 +53,8 @@ const reviewHoldSchema = z.object({
           code: z.string().min(1).max(200),
           requirement: z.string().min(1).max(200).optional(),
           class: z.enum(["wait", "repairable", "human_only"]),
+          /** No longer reported on the current head; absent in older responses. */
+          resolved: z.boolean().default(false),
         })
         .strict(),
     )

@@ -7,7 +7,6 @@ import { resolveGitHubAppConfig } from "../src/features/github/config";
 
 const requiredPermissions = [
   "actions",
-  "administration",
   "checks",
   "contents",
   "metadata",
@@ -179,7 +178,7 @@ async function main() {
     pullRequest: { status: pull.status, outcome: pr.merged ? "merged" : pr.state },
   };
   const probes = [
-    ["branchProtection", `${prefix}/branches/${encodeURIComponent(pr.base.ref)}/protection`],
+    ["baseBranch", `${prefix}/branches/${encodeURIComponent(pr.base.ref)}`],
     ["applicableRules", `${prefix}/rules/branches/${encodeURIComponent(pr.base.ref)}?per_page=1`],
     ["headChecks", `${prefix}/commits/${pr.head.sha}/check-runs?per_page=1`],
     ["headStatuses", `${prefix}/commits/${pr.head.sha}/statuses?per_page=1`],
@@ -192,12 +191,7 @@ async function main() {
     const body = result.data as { total_count?: number } | undefined;
     reads[name] = {
       status: result.status,
-      outcome:
-        result.status === 200
-          ? "read_available"
-          : name === "branchProtection" && result.status === 404 && permissions.administration
-            ? "no_classic_protection"
-            : "unavailable",
+      outcome: result.status === 200 ? "read_available" : "unavailable",
       ...(typeof body?.total_count === "number"
         ? { count: body.total_count }
         : Array.isArray(result.data)

@@ -315,6 +315,46 @@ describe("SessionReviewEvidence", () => {
     expect(items).toHaveTextContent("Check “lint” did not pass on the current head.");
   });
 
+  it("summarizes items that cleared after review opened instead of listing them as open", async () => {
+    const hold = {
+      status: "released",
+      startedAt: "2026-11-06T00:00:00Z",
+      deadlineAt: "2026-11-06T00:30:00Z",
+      observedAt: "2026-11-06T00:01:00Z",
+      releasedAt: "2026-11-06T00:01:00Z",
+      outcome: "fail_open",
+      blockers: [
+        { code: "github_refresh_failed", class: "human_only" },
+        { code: "github_check_pending", requirement: "test", class: "wait", resolved: true },
+        { code: "github_workflow_pending", requirement: "E2E", class: "wait", resolved: true },
+      ],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(jsonResponse({ delivery: delivery({ reviewHold: hold }) })),
+    );
+    renderPanel();
+    const items = await screen.findByRole("list", { name: "Open items when review opened" });
+    expect(items).toHaveTextContent("The last GitHub verification refresh failed.");
+    expect(items).not.toHaveTextContent("still running");
+    expect(screen.getByText("2 other items open at that time have since cleared.")).toBeTruthy();
+    cleanup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          delivery: delivery({ reviewHold: { ...hold, blockers: hold.blockers.slice(1) } }),
+        }),
+      ),
+    );
+    renderPanel();
+    expect(
+      await screen.findByText("All 2 items open at that time have since cleared."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Open items when review opened" })).toBeNull();
+    expect(screen.queryByText(/still running/)).toBeNull();
+  });
+
   it("adds no hold notice after a review-ready release or for historical artifacts", async () => {
     const hold = {
       status: "released",

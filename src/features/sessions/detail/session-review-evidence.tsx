@@ -19,6 +19,7 @@ import {
   formatDeliveryBlocker,
   readinessStateLabel,
   reviewHoldReleaseNote,
+  reviewHoldResolvedNote,
 } from "./review-evidence-presentation";
 import { SessionReviewDiff } from "./session-review-diff";
 import { useReviewEvidence } from "./use-review-evidence";
@@ -383,6 +384,10 @@ export function SessionReviewEvidenceView({
   const hold = delivery.reviewHold;
   const holdNote =
     !historical && hold?.status === "released" ? reviewHoldReleaseNote(hold.outcome) : null;
+  // The hold records what was open when review opened. Items the current head
+  // no longer reports are summarized, never listed as if they were still open.
+  const holdOpenBlockers = hold?.blockers.filter((blocker) => !blocker.resolved) ?? [];
+  const holdResolvedCount = (hold?.blockers.length ?? 0) - holdOpenBlockers.length;
   const historicalNote = historical
     ? "Readiness and changes reflect the current PR, not this historical artifact."
     : !delivery.finalStage
@@ -447,9 +452,9 @@ export function SessionReviewEvidenceView({
           role="note"
         >
           <p>{holdNote}</p>
-          {hold.blockers.length ? (
+          {holdOpenBlockers.length ? (
             <ul aria-label="Open items when review opened" className="mt-1 list-disc pl-4">
-              {hold.blockers.map((blocker) => (
+              {holdOpenBlockers.map((blocker) => (
                 <li
                   className="[overflow-wrap:anywhere]"
                   key={`${blocker.code}:${blocker.requirement ?? ""}`}
@@ -458,6 +463,11 @@ export function SessionReviewEvidenceView({
                 </li>
               ))}
             </ul>
+          ) : null}
+          {holdResolvedCount ? (
+            <p className="mt-1">
+              {reviewHoldResolvedNote(holdResolvedCount, holdOpenBlockers.length)}
+            </p>
           ) : null}
         </div>
       ) : null}

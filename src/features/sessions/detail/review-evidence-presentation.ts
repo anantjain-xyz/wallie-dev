@@ -350,3 +350,14 @@ export function reviewHoldReleaseNote(outcome: ReviewHoldOutcome | null): string
       return null;
   }
 }
+
+/** Summarizes hold items that were open when review opened and have since cleared. */
+export function reviewHoldResolvedNote(resolved: number, stillOpen: number): string {
+  if (!stillOpen)
+    return resolved === 1
+      ? "The one item open at that time has since cleared."
+      : `All ${resolved} items open at that time have since cleared.`;
+  return resolved === 1
+    ? "1 other item open at that time has since cleared."
+    : `${resolved} other items open at that time have since cleared.`;
+}
