@@ -18,8 +18,10 @@ type BannerState = {
   inFlight: boolean;
   /** Deadline of an active review-ready hold: the run finished, checks are settling. */
   heldUntil: string | null;
-  /** The hold ended because Wallie started an automatic CI repair run. */
+  /** The hold ended because Wallie started an automatic repair run. */
   repairing: boolean;
+  /** The repair addresses automated-reviewer comments, with or without failed CI. */
+  repairingComments: "only" | "with_ci" | null;
   readiness: ReviewEvidenceDelivery["evaluation"]["state"] | null;
 };
 
@@ -86,6 +88,7 @@ export function SessionPullRequestBanner({
       !session.archivedAt &&
       hold?.status === "released" &&
       hold.outcome === "repair_started",
+    repairingComments: repairCommentScope(hold?.blockers ?? []),
     readiness: codeDelivery?.evaluation.state ?? null,
   };
   const heldArtifactId = state.heldUntil ? (session.currentArtifactId ?? null) : null;
@@ -198,8 +201,18 @@ export function SessionPullRequestBanner({
   );
 }
 
+/** Whether a started repair's recorded blockers include automated-reviewer threads. */
+function repairCommentScope(blockers: { code: string }[]): BannerState["repairingComments"] {
+  if (!blockers.some((blocker) => blocker.code === "github_automated_review_thread_unaddressed"))
+    return null;
+  return blockers.some((blocker) => /_failed$/.test(blocker.code)) ? "with_ci" : "only";
+}
+
 function bannerHeading(state: BannerState): string {
   if (state.heldUntil) return "Waiting on CI checks";
+  if (state.repairing && state.repairingComments === "only") return "Addressing reviewer comments";
+  if (state.repairing && state.repairingComments === "with_ci")
+    return "Fixing failing CI and reviewer comments";
   if (state.repairing) return "Fixing failing CI";
   if (state.inFlight || state.archived) return "Pull request linked";
   if (state.draft) return "Draft pull request";
@@ -214,6 +227,10 @@ function bannerNote(state: BannerState, publishingPullRequest: boolean): string 
       ? `Review opens when the pull request’s checks finish, or by ${deadline}.`
       : "Review opens when the pull request’s checks finish.";
   }
+  if (state.repairing && state.repairingComments === "only")
+    return "Automated reviewers left comments, so Wallie is rerunning this stage to address them. Review opens when the new version’s checks finish.";
+  if (state.repairing && state.repairingComments === "with_ci")
+    return "CI failed and automated reviewers left comments, so Wallie is rerunning this stage to fix them. Review opens when the new version’s checks finish.";
   if (state.repairing)
     return "CI failed, so Wallie is rerunning this stage to fix it. Review opens when the new version’s checks finish.";
   if (state.inFlight)
