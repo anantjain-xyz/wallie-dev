@@ -3,13 +3,25 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Tables } from "@/lib/supabase/database.types";
 
+/** Mirrors `internal.session_review_repair_limit()`. */
+export const CI_REPAIR_LIMIT_PER_STAGE = 3;
+
+/** A job started by automatic CI repair: system evidence, never human feedback. */
+export type CiRepairFeedback = {
+  headSha: string;
+  repairNumber: number;
+  repairLimit: number;
+};
+
+export type JobFeedback = { key: string; body: string; ciRepair?: CiRepairFeedback };
+
 /** A submitted revision consumes its immutable batch, never live comment text. */
 export async function loadJobFeedback(
   admin: SupabaseClient<Database>,
   job: Pick<Tables<"agent_jobs">, "id" | "session_id" | "workspace_id">,
   stageId: string,
   options?: { exactOnly: true },
-): Promise<{ key: string; body: string } | null> {
+): Promise<JobFeedback | null> {
   const { data: input, error: inputError } = await admin
     .from("artifact_feedback_batch_jobs")
     .select("batch_id")
@@ -33,6 +45,30 @@ export async function loadJobFeedback(
   }
 
   if (options?.exactOnly) return null;
+
+  // An automatic CI repair job reads the immutable evidence recorded when it
+  // was started, before (and never confused with) the latest human note.
+  const { data: repair, error: repairError } = await admin
+    .from("session_review_repairs")
+    .select("id, stage_id, head_sha, repair_number, rendered_feedback_text")
+    .eq("job_id", job.id)
+    .eq("session_id", job.session_id)
+    .eq("workspace_id", job.workspace_id)
+    .maybeSingle();
+  if (repairError) throw repairError;
+  if (repair) {
+    if (repair.stage_id !== stageId || !repair.rendered_feedback_text)
+      throw new Error("The job's automatic repair evidence is unavailable.");
+    return {
+      key: "feedback/ci-repair/" + repair.id,
+      body: repair.rendered_feedback_text,
+      ciRepair: {
+        headSha: repair.head_sha,
+        repairNumber: repair.repair_number,
+        repairLimit: CI_REPAIR_LIMIT_PER_STAGE,
+      },
+    };
+  }
 
   // Existing whole-stage callers keep their established feedback record.
   const { data, error } = await admin

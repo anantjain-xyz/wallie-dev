@@ -116,7 +116,7 @@ import {
   materializeSessionAttachments,
   SESSION_ATTACHMENT_PROMPT_INSTRUCTIONS,
 } from "@/lib/pipeline/session-attachments";
-import { renderStagePrompt } from "@/lib/prompt-templates";
+import { ciRepairInstructions, renderStagePrompt } from "@/lib/prompt-templates";
 import {
   RunContextArtifactTooLargeError,
   RunContextRequiredInputTooLargeError,
@@ -963,7 +963,9 @@ async function runStage(input: {
         attemptFeedback:
           attemptFeedback === null
             ? null
-            : untrustedPromptValue("attempt.feedback", attemptFeedback),
+            : feedbackInput?.ciRepair
+              ? untrustedPromptValue("ci.failureEvidence", attemptFeedback)
+              : untrustedPromptValue("attempt.feedback", attemptFeedback),
         attemptNumber: session.rejection_count + 1,
         repoName: untrustedPromptValue(
           "repo.name",
@@ -998,6 +1000,13 @@ async function runStage(input: {
               `## Retry checkpoint\n\n${checkpointInstructions.join("\n\n")}`,
             )
           : undefined,
+        ciRepair:
+          feedbackInput?.ciRepair && attemptFeedback !== null
+            ? {
+                instructions: ciRepairInstructions(feedbackInput.ciRepair),
+                evidence: untrustedPromptValue("ci.failureEvidence", attemptFeedback),
+              }
+            : undefined,
         workflowRepair:
           reviewRepair && repairFindings !== null
             ? {

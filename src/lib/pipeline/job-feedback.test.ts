@@ -9,6 +9,7 @@ function client(
   batch: { rendered_feedback_text: string } | null,
   error: unknown = null,
   linked = Boolean(batch),
+  repair: Record<string, unknown> | null = null,
 ) {
   const filters: Array<[string, string, unknown]> = [];
   const tables: string[] = [];
@@ -24,18 +25,20 @@ function client(
         order: () => builder,
         limit: () => builder,
         maybeSingle: async () =>
-          table === "artifact_feedback_batch_jobs"
-            ? { data: linked ? { batch_id: "batch-1" } : null, error }
-            : table === "artifact_feedback_batches"
-              ? { data: batch, error: null }
-              : {
-                  data: {
-                    id: "legacy-1",
-                    target_version: 2,
-                    feedback_text: "Legacy whole-stage note",
+          table === "session_review_repairs"
+            ? { data: repair, error: null }
+            : table === "artifact_feedback_batch_jobs"
+              ? { data: linked ? { batch_id: "batch-1" } : null, error }
+              : table === "artifact_feedback_batches"
+                ? { data: batch, error: null }
+                : {
+                    data: {
+                      id: "legacy-1",
+                      target_version: 2,
+                      feedback_text: "Legacy whole-stage note",
+                    },
+                    error: null,
                   },
-                  error: null,
-                },
       };
       return builder;
     },
@@ -124,5 +127,28 @@ describe("loadJobFeedback", () => {
     const { admin, tables } = client(null, error);
     await expect(loadJobFeedback(admin, job, "stage-1")).rejects.toBe(error);
     expect(tables).toEqual(["artifact_feedback_batch_jobs"]);
+  });
+
+  it("loads a CI repair job's immutable evidence before any human note", async () => {
+    const repair = {
+      id: "repair-1",
+      stage_id: "stage-1",
+      head_sha: "c".repeat(40),
+      repair_number: 2,
+      rendered_feedback_text: "Failing CI on commit ccc",
+    };
+    const { admin, filters, tables } = client(null, null, false, repair);
+    expect(await loadJobFeedback(admin, job, "stage-1")).toEqual({
+      key: "feedback/ci-repair/repair-1",
+      body: "Failing CI on commit ccc",
+      ciRepair: { headSha: "c".repeat(40), repairNumber: 2, repairLimit: 3 },
+    });
+    expect(filters).toContainEqual(["session_review_repairs", "job_id", job.id]);
+    expect(filters).toContainEqual(["session_review_repairs", "workspace_id", job.workspace_id]);
+    expect(tables).not.toContain("session_artifact_feedback");
+    const otherStage = client(null, null, false, { ...repair, stage_id: "stage-2" });
+    await expect(loadJobFeedback(otherStage.admin, job, "stage-1")).rejects.toThrow(
+      "automatic repair evidence is unavailable",
+    );
   });
 });
