@@ -35,6 +35,29 @@ the last verification is called out with both SHAs and a refresh instruction. Lo
 code changes are invalidated when the canonical head or base changes, while an
 expanded diff remains open.
 
+### Review-ready hold
+
+When the pipeline [holds review until the PR is review-ready](delivery-policy.md#review-ready-hold),
+`review-evidence` also returns `reviewHold`: `held` or `released`, start and
+deadline times, the outcome (`review_ready`, `not_waiting`, `timed_out`,
+`fail_open`, or `canceled`), and the latest classified blockers. Older
+responses without it parse as `null`.
+
+- While held, the session is still `in_progress`. The pull request banner reads
+  **Waiting on CI checks**, keeps the canonical PR link (taken from the
+  evidence if the session's PR list has not caught up), and says review opens
+  when checks finish or by the deadline. Readiness's own state is hidden there,
+  since it still includes the human review the hold deliberately excludes.
+- When a hold released without the PR being review-ready (`not_waiting`,
+  `timed_out`, or `fail_open`), the delivery panel says why review opened
+  early and lists what was still open, using the same blocker labels. A
+  review-ready release, a canceled hold, or a historical selection adds no
+  notice.
+
+The evidence hook loads during a finished run's PR publication, so the banner
+sees the hold, and reloads on `session_pr_sync` changes as the hold starts,
+settles, and releases.
+
 ## APIs
 
 Both routes require an authenticated active workspace member and use
@@ -76,6 +99,7 @@ readiness limits; GitHub remains the full source.
 pnpm test src/features/github/pr-diff.test.ts \
   src/features/sessions/detail/session-review-evidence.test.tsx \
   src/features/sessions/detail/session-review-diff.test.tsx \
+  src/features/sessions/detail/session-pull-request-banner.test.tsx \
   src/lib/pipeline/pr-readiness.test.ts
 pnpm check
 ```

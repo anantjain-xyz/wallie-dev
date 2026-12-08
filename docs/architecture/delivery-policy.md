@@ -161,6 +161,115 @@ the only path after a close or merge. Reviewers inspect the live decision,
 blocker sources, validation receipts, and a bounded canonical diff in the
 [session review evidence surface](review-evidence.md).
 
+## Review-ready hold
+
+A code pipeline can hold a session's review gate until its canonical PR is
+**review-ready**, so reviewers and notifications are not asked to look at a PR
+whose CI is still running. It is off by default and has no effect on `ready`,
+on `internal.assert_delivery_readiness_gate`, or on any version-1 policy.
+
+### Opting in
+
+Workspace owners and admins use **Settings → Integrations → Delivery policy →
+Wait for checks before review**. The setting is a separate, live, per-pipeline
+row in `pipeline_review_ready_settings` (`hold_until_review_ready`, default
+`false`; `settle_timeout_seconds`, default 1800, bounded to 300–14400). It is
+not a delivery policy version: a new policy version would have changed the
+strict version-1 schema, its SQL validator, the delivery gate, and every
+parser, while this setting only changes when the review gate opens. A missing
+row means off, and the hold applies only while the pipeline also has a current
+**code** delivery policy (pinned or live, the same way readiness resolves it).
+In factory mode the setting still saves immediately; it is not part of the
+factory draft.
+
+- `GET /api/workspaces/{workspaceId}/review-ready-hold?pipelineId=…` reads
+  through RLS and returns the default-off setting with `revision: 0` when none
+  is saved.
+- `PUT /api/workspaces/{workspaceId}/review-ready-hold` accepts
+  `{ pipelineId, expectedRevision, holdUntilReviewReady, settleTimeoutSeconds }`
+  and calls the service-only `save_pipeline_review_ready_hold` RPC, which locks
+  the pipeline, requires an active human owner/admin (`42501`), checks bounds
+  (`22023`) and the expected revision (`PT409` → 409), and upserts the row.
+
+### What review-ready means
+
+`evaluateReviewReadiness` shares the readiness evaluator's core and the same
+stored GitHub observation. Review-ready is everything `ready` requires except
+human review: minimum approvals, code-owner review, an unknown/required review
+decision, and GitHub's `BLOCKED` merge state (which only reflects those) are
+dropped. Explicit requested changes still block. In addition, **every** check
+run, commit status, and latest workflow run on the PR head must be finished
+and non-failing (see the [collector's all-checks summary](github-pr-verification.md#all-checks-summary)).
+An observation without that summary, or with one for another SHA, is never
+all green (`github_all_checks_unobserved`); a head with nothing reported yet
+waits (`github_head_checks_not_reported`). Merged/closed come only from the
+current PR identity.
+
+### Blocker classes
+
+`src/lib/pipeline/review-ready.ts` classifies every blocker code the evaluator
+and collector emit (a unit test scans both sources):
+
+| Class        | Meaning                                 | Examples                                                                                                                                   |
+| ------------ | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `wait`       | Resolves on its own                     | `github_check_pending`, `github_required_check_pending`, `github_head_checks_not_reported`, `github_refresh_pending`, `checkpoint_changed` |
+| `repairable` | An agent run could fix it (steps 3–4)   | `github_check_failed`, `github_workflow_failed`, `github_review_threads_unresolved`, `github_merge_conflict`, `evidence_failed`            |
+| `human_only` | Needs a person, or the state is unknown | `github_changes_requested`, `github_pr_draft`, `github_access_unavailable`, `github_rule_unsupported`                                      |
+
+Unknown codes are `human_only`. Human-only codes that describe an unknown or
+unavailable state (access, protection, provenance, refresh failure, umbrella
+`*_not_passed` codes, missing policy) are marked fail-open: the hold releases
+at once rather than waiting behind them.
+
+### Hold lifecycle
+
+The hold extends the [pending-review gate](git-checkpoint-lineage.md#review-ready-hold).
+Every existing promotion site still calls `internal.promote_session_pending_review`;
+it now starts or keeps a hold instead of promoting only when the PR sync row is
+`synced`, the epoch is open with a PR number, the pending artifact is the
+session's current artifact, the session is `in_progress` and not archived,
+continuity is enabled, and the pipeline is opted in. Every other state promotes
+exactly as before (fails open). While held, the session stays `in_progress`,
+no `review_ready` message or notification is sent, and `session_pr_sync`
+records `review_hold_started_at`, `review_hold_deadline_at` (settle window from
+the PR sync), the latest classified blockers, and later the outcome.
+
+The worker (`reconcileReviewReadyHolds`, run after PR readiness in both the
+Node worker and Cloudflare maintenance) evaluates each active hold and calls
+`settle_session_review_hold`:
+
+| Evaluation                                                                  | Decision       | Result                                                     |
+| --------------------------------------------------------------------------- | -------------- | ---------------------------------------------------------- |
+| Review-ready                                                                | `review_ready` | Promote; outcome `review_ready`                            |
+| Any wait blocker, no fail-open blocker                                      | `hold`         | Record blockers; past the deadline, promote as `timed_out` |
+| Only repairable/human-only blockers                                         | `not_waiting`  | Promote; record blockers                                   |
+| Merged/closed, unknown state, missing/non-code policy, any evaluation error | `fail_open`    | Promote; record the reason                                 |
+
+`release_expired_pending_pr_reviews` (already swept by both runtimes) releases
+holds whose deadline passed as `timed_out`, and holds whose pipeline opted out
+or lost its code policy at once, so a stopped worker or stuck refresh cannot
+hold a session past its deadline. Pausing continuity releases every gate.
+Cancel and archive clear the gate; the hold closes as `canceled` and a late
+settle returns `not_held`.
+
+Atomicity follows the existing lock order: session (`for no key update`) →
+`session_pr_sync` (`for update`). `settle_session_review_hold` rechecks the
+active hold, the pending artifact, and the session state under those locks and
+promotes through the original promotion body, so promotion happens once and
+the `review_ready` message keeps its idempotency key. A `review_ready` release
+is additionally bound to the refresh queue's latest completed GitHub
+observation for the synchronized PR head, checkpoint, and open epoch (with
+`allChecks.outcome = passed` for that head); an evaluation that raced a newer
+refresh returns `stale` and leaves the hold in place. A trigger closes any
+active hold whenever its pending gate is cleared or replaced, so no writer can
+strand a hold.
+
+Accepted edges: `fail_session_pr_sync` keeps its existing 5-minute rule, so a
+failing re-sync during a hold can release it early (fail open). Repositories
+without CI wait for checks to report until the deadline; apps without
+Administration read leave branch protection unknown, which fails open
+immediately.
+
 ## Persistence and authorization
 
 `delivery_policies` holds the current revision pointer;
@@ -208,5 +317,7 @@ applied to an isolated local Supabase stack. Database types must be generated
 from that applied schema. SQL fixtures exercise manager authorization, RLS,
 immutability, revision invalidation, canonical code identity, the evaluator
 truth table, stale-decision rejection, the approval/refresh race, and
-analysis/legacy cases. Browser proof covers the configuration form and the
+analysis/legacy cases. `supabase/tests/review_ready_hold.sql` covers the hold:
+default-off, authorization, every release path, exactly-once promotion, stale
+observation races, fail-open cases, and cancel/archive. Browser proof covers the configuration form and the
 review-time readiness summary at desktop and 390px widths.
