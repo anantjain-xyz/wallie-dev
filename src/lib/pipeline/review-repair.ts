@@ -11,6 +11,7 @@ import {
 } from "@/features/github/ci-failure-evidence";
 import { mintPrVerificationToken } from "@/features/github/pr-verification-auth";
 import type { ReviewReadyHoldOutcome, ReviewReadyRepairOptions } from "@/lib/pipeline/review-ready";
+import { storedReviewHoldBlockers } from "@/lib/pipeline/review-ready-hold";
 import type { Database, Json } from "@/lib/supabase/database.types";
 import { resolveQueuedRunConfig } from "@/lib/wallie/service";
 import { wakeWorker } from "@/lib/worker/wake";
@@ -170,7 +171,8 @@ export function createReviewRepairDriver(
         p_reason: decision.reason,
         p_head_sha: headSha,
         p_observation_id: observationId,
-        p_blockers: decision.blockers as unknown as Json,
+        // The same bound the hold settlement applies; the RPC rejects over 16 KiB.
+        p_blockers: storedReviewHoldBlockers(decision.blockers) as unknown as Json,
         p_failed_checks: failedChecks as unknown as Json,
         p_evidence: evidence as unknown as Json,
         p_rendered_feedback: renderCiFailureEvidence(evidence),

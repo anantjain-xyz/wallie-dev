@@ -195,7 +195,7 @@ export function prioritizeReviewReadyBlockers<T extends ReviewReadyBlocker>(
 ): T[] {
   const rank = (blocker: T) => {
     const entry = classification(blocker.code);
-    if (entry.failOpen) return 0;
+    if (entry.class === "human_only" && entry.failOpen) return 0;
     if (entry.class === "wait") return 1;
     return entry.class === "human_only" ? 2 : 3;
   };
