@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { AppShell } from "@/components/app-shell/app-shell";
 import { isProductionDeploy } from "@/env/deploy";
 import { buildWallieSessionData } from "@/features/wallie/data";
+import { InspectorPreview } from "./inspector-preview";
 import { RunFailuresPreview } from "./preview-client";
 
 const now = "2026-11-08T14:00:00.000Z";
@@ -31,6 +32,7 @@ const scenarios = [
   { id: "legacy", title: "Historical cause unavailable", category: null, code: null },
   {
     id: "success",
+    runId: "aabc2336-e8ee-47d9-a502-579ce2a7b529",
     title: "Completed run with a test failure in activity",
     category: null,
     code: null,
@@ -38,8 +40,13 @@ const scenarios = [
 ];
 
 /** Real run cards built from persisted row fixtures, without launching or retrying jobs. */
-export default function RunFailuresPage() {
+export default async function RunFailuresPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string }>;
+}) {
   if (isProductionDeploy()) notFound();
+  const { view } = await searchParams;
   const data = buildWallieSessionData({
     sessionGithubRepositoryId: null,
     memberIndex: new Map(),
@@ -54,10 +61,13 @@ export default function RunFailuresPage() {
       teamId: null,
     },
     runs: scenarios.map((scenario, index) => ({
-      id: scenario.id,
+      id: scenario.runId ?? scenario.id,
       attemptCount: index + 1,
-      branch_name: "wallie/session-42/build",
-      created_at: now,
+      branch_name:
+        scenario.id === "legacy"
+          ? null
+          : "wallie/build-ef32c4b9-637c-4c51-b194-479e95c01091-attempt-1",
+      created_at: scenario.id === "success" ? now : "2026-11-08T13:59:00.000Z",
       cost_provenance: "unavailable",
       finished_at: "2026-11-08T14:30:38.000Z",
       input_tokens: null,
@@ -69,8 +79,8 @@ export default function RunFailuresPage() {
       model_name: "gpt-5.5",
       model_provider: "codex",
       run_type: "code",
-      sandbox_id: "sandbox-42-build-long-identifier-for-mobile-wrapping",
-      sandbox_provider: "vercel",
+      sandbox_id: scenario.id === "legacy" ? null : "i56plbdccneiebc713ycb",
+      sandbox_provider: "e2b",
       started_at: now,
       stage_id: "build",
       stage_name: "Build",
@@ -81,9 +91,9 @@ export default function RunFailuresPage() {
     })),
     messages: scenarios.flatMap((scenario) => [
       {
-        agent_run_id: scenario.id,
+        agent_run_id: scenario.runId ?? scenario.id,
         id: `${scenario.id}-progress`,
-        kind: "progress",
+        kind: "worker_progress",
         message_md: "Tests failed on the first attempt; I’m checking the assertions.",
         created_at: "2026-11-08T14:05:00.000Z",
       },
@@ -91,9 +101,9 @@ export default function RunFailuresPage() {
         ? []
         : [
             {
-              agent_run_id: scenario.id,
+              agent_run_id: scenario.runId ?? scenario.id,
               id: `${scenario.id}-diagnostic`,
-              kind: "error",
+              kind: "worker_error",
               message_md:
                 scenario.id === "success"
                   ? "Tests failed during development; the agent fixed them before completing the run."
@@ -104,7 +114,7 @@ export default function RunFailuresPage() {
       ...(scenario.category && scenario.code
         ? [
             {
-              agent_run_id: scenario.id,
+              agent_run_id: scenario.runId ?? scenario.id,
               id: `${scenario.id}-terminal`,
               kind: "run_failure",
               message_md: JSON.stringify({
@@ -128,11 +138,17 @@ export default function RunFailuresPage() {
       viewerAvatarUrl={null}
       workspaceAvatarUrl={null}
     >
-      <RunFailuresPreview
-        runs={data.runs}
-        initialNow={now}
-        titles={Object.fromEntries(scenarios.map(({ id, title }) => [id, title]))}
-      />
+      {view === "inspector" ? (
+        <InspectorPreview />
+      ) : (
+        <RunFailuresPreview
+          runs={data.runs}
+          initialNow={now}
+          scenarios={Object.fromEntries(
+            scenarios.map(({ id, runId, title }) => [runId ?? id, { id, title }]),
+          )}
+        />
+      )}
     </AppShell>
   );
 }
