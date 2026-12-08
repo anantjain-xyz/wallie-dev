@@ -29,24 +29,17 @@ describe("loadWorkspaceAgentConfig", () => {
     ).rejects.toThrow("Failed to load workspace agent configuration");
   });
 
-  it.each([0, -1, 1.5, "5", null])("rejects invalid max_turns %j", async (value) => {
-    await expect(
-      loadWorkspaceAgentConfig(buildAdmin([{ key: "max_turns", value_json: value }]), "ws-1"),
-    ).rejects.toThrow("positive integer");
-  });
   it("returns the workspace's configured model and provider", async () => {
     const admin = buildAdmin([
       { key: "agent_effort", value_json: "max" },
       { key: "agent_model", value_json: "claude-sonnet-4-20250514" },
       { key: "agent_provider", value_json: "claude-code" },
-      { key: "max_turns", value_json: 7 },
     ]);
 
     const config = await loadWorkspaceAgentConfig(admin, "ws-1");
 
     expect(config).toEqual({
       effort: "max",
-      maxTurns: 7,
       model: "claude-sonnet-4-20250514",
       provider: "claude-code",
     });
@@ -60,7 +53,6 @@ describe("loadWorkspaceAgentConfig", () => {
     expect(config.model).toBe(DEFAULT_AGENT_RUNNER_CONFIG.model);
     expect(config.effort).toBe(DEFAULT_AGENT_RUNNER_CONFIG.effort);
     expect(config.provider).toBe(DEFAULT_AGENT_RUNNER_CONFIG.provider);
-    expect(config.maxTurns).toBeUndefined();
   });
 
   it("falls back to Codex when agent_provider is a legacy empty string", async () => {

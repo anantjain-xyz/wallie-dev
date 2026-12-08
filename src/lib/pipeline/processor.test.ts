@@ -185,7 +185,6 @@ vi.mock("@/lib/agent-runner", () => ({
     effort: "xhigh",
     provider: "codex",
     model: "gpt-5.5",
-    maxTurns: 5,
   },
   loadWorkspaceAgentConfig: mocked.loadWorkspaceAgentConfig,
 }));
@@ -538,7 +537,6 @@ function buildAdminMock(opts: MockOptions) {
   const resolvedProvider = rawProvider ? normalizeAgentProviderName(rawProvider) : "codex";
   const resolvedConfig = {
     effort: rawEffort ?? "xhigh",
-    maxTurns: typeof lookup.max_turns === "number" ? lookup.max_turns : undefined,
     model: rawModel ?? "gpt-5.5",
     provider: resolvedProvider ?? "codex",
   };
@@ -2520,13 +2518,12 @@ describe("processPipelineJob (generic stage runner)", () => {
         expect(mocked.createAgentRunner).toHaveBeenCalledWith("claude-code", {
           claudeCode: expect.objectContaining({
             model: "claude-sonnet-4-5",
-            maxTurns: 17,
             effort: "max",
           }),
         });
         expect(rpc).toHaveBeenCalledWith(
           "pin_session_attempt_manifest",
-          expect.objectContaining({ p_max_turns: 17, p_agent_effort: "max" }),
+          expect.objectContaining({ p_agent_effort: "max" }),
         );
       }
     },
@@ -2541,10 +2538,9 @@ describe("processPipelineJob (generic stage runner)", () => {
         claudeCode: expect.objectContaining({
           model: "claude-sonnet-4-5",
           effort: "max",
-          maxTurns: 17,
         }),
       },
-      pin: { p_agent_effort: "max", p_max_turns: 17 },
+      pin: { p_agent_effort: "max" },
     },
     {
       stage: "build",
@@ -2650,6 +2646,14 @@ describe("processPipelineJob (generic stage runner)", () => {
       expect(rpc).toHaveBeenCalledWith(
         "pin_session_attempt_manifest",
         expect.objectContaining(pin),
+      );
+      // The definition's legacy maxTurns caps neither runtime.
+      expect(Object.values(mocked.createAgentRunner.mock.calls[0]![1])[0]).not.toHaveProperty(
+        "maxTurns",
+      );
+      expect(rpc).not.toHaveBeenCalledWith(
+        "pin_session_attempt_manifest",
+        expect.objectContaining({ p_max_turns: expect.anything() }),
       );
       expect(mocked.loadWorkspaceAgentConfig).not.toHaveBeenCalled();
     },
@@ -4238,7 +4242,7 @@ describe("processPipelineJob (generic stage runner)", () => {
     ]);
   });
 
-  it("passes the configured Claude turn budget and resolved non-main repository prompt fields", async () => {
+  it("runs Claude Code without a turn cap and resolves non-main repository prompt fields", async () => {
     const { admin, rpc } = buildAdminMock({
       session: baseSession({ github_repository_id: "repo-1" }),
       agentConfig: [
@@ -4248,13 +4252,14 @@ describe("processPipelineJob (generic stage runner)", () => {
       githubRepositories: [{ id: "repo-1", full_name: "acme/widget", default_branch: "develop" }],
     });
     expect((await processPipelineJob({ admin, job: baseJob() })).result).toBe("success");
-    expect(mocked.createAgentRunner).toHaveBeenCalledWith("claude-code", {
-      claudeCode: expect.objectContaining({ maxTurns: 17 }),
-    });
-    expect(rpc).toHaveBeenCalledWith(
-      "pin_session_attempt_manifest",
-      expect.objectContaining({ p_max_turns: 17 }),
-    );
+    // A leftover workspace max_turns row is ignored: no cap reaches the runner
+    // or the attempt manifest.
+    const [runnerProvider, runnerOptions] = mocked.createAgentRunner.mock.calls[0]!;
+    expect(runnerProvider).toBe("claude-code");
+    expect(runnerOptions.claudeCode).not.toHaveProperty("maxTurns");
+    const pin = rpc.mock.calls.find(([name]) => name === "pin_session_attempt_manifest")?.[1];
+    expect(pin).toBeDefined();
+    expect(pin).not.toHaveProperty("p_max_turns");
     expect(mocked.renderStagePrompt).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
@@ -6106,13 +6111,12 @@ describe("processPipelineJob (generic stage runner)", () => {
       claudeCode: {
         loadCredential: expect.any(Function),
         effort: "max",
-        maxTurns: 5,
         model: "claude-sonnet-4-5",
       },
     });
-    expect(rpc).toHaveBeenCalledWith(
+    expect(rpc).not.toHaveBeenCalledWith(
       "pin_session_attempt_manifest",
-      expect.objectContaining({ p_max_turns: 5 }),
+      expect.objectContaining({ p_max_turns: expect.anything() }),
     );
   });
 

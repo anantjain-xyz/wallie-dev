@@ -359,6 +359,9 @@ describe("structured factory definition editor", () => {
       target: { value: "Validate each change." },
     });
 
+    // Editing the agent drops the legacy turn cap the draft started with.
+    const { maxTurns, ...initialAgent } = initialDefinition.agent;
+    expect(maxTurns).toBe(5);
     expect(current()).toMatchObject({
       ...initialDefinition,
       repository: repositories[1].id,
@@ -367,13 +370,14 @@ describe("structured factory definition editor", () => {
       sandboxProvider: "e2b",
       operatingRulesMd: "Validate each change.",
       agent: {
-        ...initialDefinition.agent,
+        ...initialAgent,
         provider: "cursor",
         model: "auto",
         effort: null,
         stallTimeoutMs: 750_000,
       },
     });
+    expect(current().agent).not.toHaveProperty("maxTurns");
     expect(screen.getByRole("combobox", { name: "Reasoning effort" })).toBeDisabled();
   });
 

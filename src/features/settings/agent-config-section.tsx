@@ -154,7 +154,6 @@ function draftAgentConfig(agent: FactorySettingsSnapshot["agent"]): AgentConfigM
     concurrency_limit: agent.concurrencyLimit,
     stall_timeout_ms: agent.stallTimeoutMs,
     max_retries: agent.maxRetries,
-    max_turns: agent.maxTurns,
   };
 }
 
@@ -166,7 +165,6 @@ function toDrafts(config: AgentConfigMap): Record<AgentConfigKey, string> {
     concurrency_limit: agentConfigValueToDraft("concurrency_limit", config.concurrency_limit),
     stall_timeout_ms: agentConfigValueToDraft("stall_timeout_ms", config.stall_timeout_ms),
     max_retries: agentConfigValueToDraft("max_retries", config.max_retries),
-    max_turns: agentConfigValueToDraft("max_turns", config.max_turns),
   };
 }
 
@@ -276,13 +274,6 @@ export function AgentConfigSection({
         type: "number",
       },
       {
-        configKey: "max_turns",
-        description: "Maximum Claude Code turns per run (1–100). Defaults to 5.",
-        label: "Max turns",
-        placeholder: "5",
-        type: "number",
-      },
-      {
         configKey: "max_retries",
         description: `Maximum automatic retries for failed agent runs (${AGENT_CONFIG_LIMITS.max_retries.min}–${AGENT_CONFIG_LIMITS.max_retries.max}).`,
         label: "Max retries",
@@ -293,9 +284,7 @@ export function AgentConfigSection({
 
     return allFields.filter(
       (field) =>
-        (field.configKey !== "agent_effort" ||
-          agentProviderSupportsEffort(selectedAgentProvider)) &&
-        (field.configKey !== "max_turns" || selectedAgentProvider === "claude-code"),
+        field.configKey !== "agent_effort" || agentProviderSupportsEffort(selectedAgentProvider),
     );
   }, [cursorModels, selectedAgentProvider]);
 
@@ -377,7 +366,6 @@ export function AgentConfigSection({
           concurrencyLimit: merged.concurrency_limit,
           stallTimeoutMs: merged.stall_timeout_ms,
           maxRetries: merged.max_retries,
-          maxTurns: merged.max_turns,
         });
         if (!agent.success) {
           setFlashMessage({ kind: "error", text: "Check the agent settings before saving." });

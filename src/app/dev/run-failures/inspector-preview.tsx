@@ -58,7 +58,7 @@ export function InspectorPreview() {
           provider: "codex",
           model: run.modelName,
           effort: "high",
-          maxTurns: 5,
+          maxTurns: null,
           sandboxProvider: "e2b",
           sandboxConnectionRevision: revisionId,
           workerRuntime: "node",

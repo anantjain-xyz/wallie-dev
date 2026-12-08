@@ -31,7 +31,6 @@ const agentFields = {
   concurrencyLimit: "Concurrency limit",
   stallTimeoutMs: "Stall timeout",
   maxRetries: "Maximum retries",
-  maxTurns: "Maximum turns",
 } as const;
 
 const stageAgentFields = {

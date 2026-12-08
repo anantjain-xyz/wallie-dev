@@ -4,7 +4,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import {
   AGENT_PROVIDERS,
-  parseAgentConfigValue,
   isAgentEffort,
   getRecommendedAgentModel,
   normalizeAgentProviderName,
@@ -25,8 +24,6 @@ export interface ResolvedWorkspaceAgentConfig {
   model: string;
   /** Canonical provider id ("codex" | "claude-code" | "cursor" | "opencode"), normalized from the underscore form persisted by the settings UI. Always set. */
   provider: AgentProvider;
-  /** Workspace-configured max turns, or undefined if unset. */
-  maxTurns?: number;
 }
 
 /**
@@ -46,7 +43,7 @@ export async function loadWorkspaceAgentConfig(
     .from("workspace_agent_config")
     .select("key, value_json")
     .eq("workspace_id", workspaceId)
-    .in("key", ["max_turns", "agent_provider", "agent_model", "agent_effort"]);
+    .in("key", ["agent_provider", "agent_model", "agent_effort"]);
   if (error) throw new Error("Failed to load workspace agent configuration.", { cause: error });
 
   const lookup: Record<string, unknown> = {};
@@ -65,17 +62,8 @@ export async function loadWorkspaceAgentConfig(
       `Unknown agent provider: "${rawProvider}". Supported: ${AGENT_PROVIDERS.join(", ")}`,
     );
   }
-  const maxTurns = lookup.max_turns;
-  if (
-    maxTurns !== undefined &&
-    (typeof maxTurns !== "number" || !parseAgentConfigValue("max_turns", maxTurns).ok)
-  ) {
-    throw new Error("Workspace max_turns must be a positive integer between 1 and 100.");
-  }
-
   return {
     effort: rawEffort ?? RECOMMENDED_AGENT_EFFORT,
-    maxTurns,
     model: rawModel ?? getRecommendedAgentModel(provider),
     provider,
   };

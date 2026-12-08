@@ -9,7 +9,6 @@ const profileFields = z.object({
   provider: z.enum(AGENT_PROVIDERS),
   model: z.string().min(1),
   effort: z.enum(AGENT_EFFORT_LEVELS).nullable(),
-  maxTurns: z.number().int().positive().nullable(),
 });
 const readiness = z.discriminatedUnion("status", [
   z.object({ status: z.literal("ready") }).strict(),
@@ -57,6 +56,8 @@ export type FactoryEditorExecutionProfileResponse = z.infer<
 
 export const recordedRunExecutionProfileSchema = profileFields
   .extend({
+    /** Turn cap an older Claude Code run was launched with; null for uncapped runs. */
+    maxTurns: z.number().int().positive().nullable(),
     sandboxProvider: sandboxProviderSchema.nullable(),
     sandboxConnectionRevision: uuid.nullable(),
     workerRuntime: z.enum(["node", "workerd"]),

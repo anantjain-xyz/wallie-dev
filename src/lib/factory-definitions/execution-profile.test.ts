@@ -18,7 +18,7 @@ describe("effective factory execution profile", () => {
       const model = RECOMMENDED_AGENT_MODELS[provider];
       expect(
         resolveFactoryExecutionProfile(
-          { agent: { provider, model, effort: "high", maxTurns: 12 }, sandboxProvider },
+          { agent: { provider, model, effort: "high" }, sandboxProvider },
           "owner",
         ),
       ).toEqual({
@@ -26,7 +26,6 @@ describe("effective factory execution profile", () => {
         model,
         effort:
           provider === "codex" || provider === "claude-code" || provider === "pi" ? "high" : null,
-        maxTurns: provider === "claude-code" ? 12 : null,
         sandboxProvider,
         credentialAuthority: { kind: "human", memberId: "owner" },
         unavailableReason: null,
@@ -34,13 +33,13 @@ describe("effective factory execution profile", () => {
     },
   );
 
-  it("uses the same defaults as the Claude runner", () => {
+  it("uses the same default effort as the Claude runner", () => {
     expect(
       resolveFactoryExecutionProfile({
         agent: { provider: "claude-code", model: "claude-opus-4-8", effort: null },
         sandboxProvider: "vercel",
       }),
-    ).toMatchObject({ effort: "xhigh", maxTurns: 5 });
+    ).toMatchObject({ effort: "xhigh" });
   });
 
   it("keeps service authority when the binding is missing", () => {
@@ -103,7 +102,7 @@ describe("effective factory execution profile", () => {
     });
   });
 
-  it("resolves a stage's runtime override and keeps definition-wide limits", () => {
+  it("resolves a stage's runtime override and ignores a legacy turn cap", () => {
     const definition = {
       agent: { provider: "claude-code", model: "claude-opus-4-8", effort: "high", maxTurns: 9 },
       sandboxProvider: "vercel",
@@ -120,22 +119,22 @@ describe("effective factory execution profile", () => {
       provider: "claude-code",
       model: "claude-opus-4-8",
       effort: "high",
-      maxTurns: 9,
     });
     // Effort is not inherited: an override without effort uses the runner default.
     expect(resolveFactoryExecutionProfile(definition, "owner", "build")).toMatchObject({
       provider: "codex",
       model: "gpt-5.5",
       effort: "xhigh",
-      maxTurns: null,
       credentialAuthority: { kind: "human", memberId: "owner" },
     });
     expect(resolveFactoryExecutionProfile(definition, "owner", "review")).toMatchObject({
       provider: "claude-code",
       model: "claude-sonnet-4-6",
       effort: "xhigh",
-      maxTurns: 9,
     });
+    expect(resolveFactoryExecutionProfile(definition, "owner", "review")).not.toHaveProperty(
+      "maxTurns",
+    );
     expect(resolveFactoryExecutionProfile(definition, "owner")).toEqual(
       resolveFactoryExecutionProfile(definition, "owner", "plan"),
     );

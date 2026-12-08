@@ -27,7 +27,6 @@ const snapshot = {
     concurrencyLimit: 1,
     stallTimeoutMs: 900_000,
     maxRetries: 3,
-    maxTurns: 5,
   },
   sandboxProvider: "vercel",
   executionPolicy: null,
