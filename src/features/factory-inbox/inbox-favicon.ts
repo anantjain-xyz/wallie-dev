@@ -15,21 +15,19 @@ export function formatFaviconBadgeCount(total: number): string {
   return value >= 100 ? "99+" : String(value);
 }
 
-const BADGE_STROKE_WIDTH = 16;
-const BADGE_INSET = BADGE_STROKE_WIDTH / 2;
 const BADGE_RADIUS = 72;
-const BADGE_HEIGHT = 304;
+const BADGE_HEIGHT = 288;
 // Nudge the mark into its unused top margin so the larger badge matches Gmail's
 // proportions without covering Wallie's eyes.
 const BADGED_MARK_TRANSFORM = "translate(-14 -74) scale(0.88)";
 
 function badgeGeometry(label: string) {
-  // Inner white box matches Gmail's 16x18 Retina tab badge (256x288 at 512px)
-  // and stays aligned to whole pixels when rasterized at 64x64 and 32x32.
-  const width = label.length >= 3 ? 432 : label.length === 2 ? 352 : 272;
+  // The single-digit box matches Gmail's 16x18 Retina tab badge (256x288 at
+  // 512px) and stays aligned to whole pixels when rasterized at 64x64 and 32x32.
+  const width = label.length >= 3 ? 416 : label.length === 2 ? 336 : 256;
   const height = BADGE_HEIGHT;
-  const x = 512 - width - BADGE_INSET;
-  const y = 512 - height - BADGE_INSET;
+  const x = 512 - width;
+  const y = 512 - height;
   const fontSize = label.length >= 3 ? 184 : label.length === 2 ? 228 : 280;
   return { fontSize, height, width, x, y };
 }
@@ -41,7 +39,7 @@ export function buildBadgedWallieFaviconSvg(label: string) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
   <title>Wallie</title>
   <g transform="${BADGED_MARK_TRANSFORM}">${WALLIE_MARK}</g>
-  <rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${BADGE_RADIUS}" fill="#FFFFFF" stroke="#1D2027" stroke-width="${BADGE_STROKE_WIDTH}" />
+  <rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${BADGE_RADIUS}" fill="#FFFFFF" />
   <text x="${centerX}" y="${centerY}" fill="#111827" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="${fontSize}" font-weight="800" text-anchor="middle" dominant-baseline="central">${label}</text>
 </svg>`;
 }
