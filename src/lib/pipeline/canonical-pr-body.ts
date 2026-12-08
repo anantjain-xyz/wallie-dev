@@ -152,6 +152,71 @@ function renderManagedContent(input: CanonicalPrBodyInput, stageOutput: string |
   ].join("\n");
 }
 
+/** CommonMark HTML blocks of types 1-5 run until their terminator, not a blank line. */
+const HTML_BLOCKS: ReadonlyArray<{ start: RegExp; end: (match: RegExpExecArray) => string }> = [
+  {
+    start: /^ {0,3}<(pre|script|style|textarea)(?=[\s>]|$)/i,
+    end: (match) => `</${match[1]!.toLowerCase()}>`,
+  },
+  { start: /^ {0,3}<!--/, end: () => "-->" },
+  { start: /^ {0,3}<\?/, end: () => "?>" },
+  { start: /^ {0,3}<!\[CDATA\[/, end: () => "]]>" },
+  { start: /^ {0,3}<![A-Za-z]/, end: () => ">" },
+];
+
+/**
+ * Close Markdown and HTML structures left open by agent output or by a cut,
+ * so sections rendered after it are never swallowed into a code block, a raw
+ * HTML block, or a collapsed `<details>` element.
+ */
+export function closeOpenMarkdown(markdown: string): string {
+  let fence: { character: string; length: number; indent: string } | null = null;
+  let htmlEnd: string | null = null;
+  let openDetails = 0;
+  for (const line of markdown.split("\n")) {
+    if (fence) {
+      const escaped = fence.character === "`" ? "`" : "~";
+      if (new RegExp(`^\\s{0,3}${escaped}{${fence.length},}\\s*$`).test(line)) fence = null;
+      continue;
+    }
+    let rest = line;
+    if (htmlEnd) {
+      const close = rest.toLowerCase().indexOf(htmlEnd);
+      if (close === -1) continue;
+      rest = rest.slice(close + htmlEnd.length);
+      htmlEnd = null;
+    } else {
+      // A backtick fence's info string cannot contain a backtick; such a
+      // line is inline code, and treating it as a fence would add an opener.
+      const opening = /^( {0,3})(?:(`{3,})[^`]*|(~{3,}).*)$/.exec(line);
+      if (opening) {
+        const run = opening[2] ?? opening[3]!;
+        fence = { character: run[0]!, length: run.length, indent: opening[1]! };
+        continue;
+      }
+      for (const block of HTML_BLOCKS) {
+        const match = block.start.exec(line);
+        if (!match) continue;
+        const end = block.end(match);
+        const close = line.toLowerCase().indexOf(end, match[0].length);
+        if (close === -1) htmlEnd = end;
+        else rest = line.slice(close + end.length);
+        break;
+      }
+      if (htmlEnd) continue;
+    }
+    const withoutCode = rest.replace(/(`+)[\s\S]*?\1/g, "");
+    openDetails += (withoutCode.match(/<details(?=[\s>])/gi) ?? []).length;
+    openDetails = Math.max(0, openDetails - (withoutCode.match(/<\/details\s*>/gi) ?? []).length);
+  }
+  let closed = markdown;
+  // Reuse the opener's indent so a fence inside a list item closes in place.
+  if (fence) closed += `\n${fence.indent}${fence.character.repeat(fence.length)}`;
+  else if (htmlEnd) closed += `\n${htmlEnd}`;
+  if (openDetails) closed += `\n\n${"</details>\n".repeat(openDetails).trimEnd()}`;
+  return closed;
+}
+
 /** Deterministic, marker-delimited GitHub PR description block. */
 export function renderCanonicalPrBody(input: CanonicalPrBodyInput): string {
   const stageOutput = input.stageOutput?.trim() ?? "";
@@ -159,8 +224,8 @@ export function renderCanonicalPrBody(input: CanonicalPrBodyInput): string {
   for (let attempt = 0; attempt < 6; attempt++) {
     const clipped =
       budget >= stageOutput.length
-        ? stageOutput
-        : `${safeTruncate(stageOutput, budget)}\n\n[Stage output truncated to fit the pull request description.]`;
+        ? closeOpenMarkdown(stageOutput)
+        : `${closeOpenMarkdown(safeTruncate(stageOutput, budget))}\n\n[Stage output truncated to fit the pull request description.]`;
     const body = renderManagedBody(input, clipped || null);
     if (Buffer.byteLength(body) <= MAX_MANAGED_PR_BODY_BYTES || budget === 0) return body;
     budget = Math.floor(budget * 0.75);
@@ -309,9 +374,15 @@ export function buildCanonicalPullRequestBody(input: {
   const raw = typeof input.artifactJson === "string" ? input.artifactJson.trim() : "";
   const output = raw ? neutralizeEvidenceLinks(raw) : "";
   if (!output) return footer;
-  const body = `${output}${SEPARATOR}${footer}`;
+  const body = `${closeOpenMarkdown(output)}${SEPARATOR}${footer}`;
   if (body.length <= MAX_CANONICAL_PR_BODY_LENGTH) return body;
-  const budget =
+  let budget =
     MAX_CANONICAL_PR_BODY_LENGTH - SEPARATOR.length - footer.length - TRUNCATION_NOTICE.length;
-  return `${safeTruncate(output, budget)}${TRUNCATION_NOTICE}${SEPARATOR}${footer}`;
+  for (;;) {
+    // Closers count against the limit; give back room until they fit.
+    const clipped = closeOpenMarkdown(safeTruncate(output, budget));
+    const truncated = `${clipped}${TRUNCATION_NOTICE}${SEPARATOR}${footer}`;
+    if (truncated.length <= MAX_CANONICAL_PR_BODY_LENGTH || budget === 0) return truncated;
+    budget = Math.max(0, budget - (truncated.length - MAX_CANONICAL_PR_BODY_LENGTH) - 200);
+  }
 }

@@ -1,3 +1,6 @@
+import remarkGfm from "remark-gfm";
+import remarkParse from "remark-parse";
+import { unified } from "unified";
 import { expect, it } from "vitest";
 
 import {
@@ -5,6 +8,7 @@ import {
   CHECKPOINT_SUMMARY_START,
   MAX_CANONICAL_PR_BODY_LENGTH,
   buildCanonicalPullRequestBody,
+  closeOpenMarkdown,
   mergeManagedPrBody,
   neutralizeEvidenceLinks,
   renderCanonicalPrBody,
@@ -159,6 +163,75 @@ function hasLoneSurrogate(value: string): boolean {
   }
   return false;
 }
+
+type MdNode = { type: string; depth?: number; value?: string; url?: string; children?: MdNode[] };
+
+function text(node: MdNode): string {
+  return node.value ?? (node.children ?? []).map(text).join("");
+}
+
+/** Parse as GitHub does and require the managed sections to stay live Markdown. */
+function expectManagedSectionsIntact(body: string) {
+  const tree = unified().use(remarkParse).use(remarkGfm).parse(body) as MdNode;
+  const top = tree.children ?? [];
+  const headings = top.filter((node) => node.type === "heading").map(text);
+  expect(headings).toEqual(expect.arrayContaining(["Visual Proofs", "Validation"]));
+  expect(top.some((node) => node.type === "table")).toBe(true);
+  expect(top.at(-1)).toMatchObject({ type: "html", value: CHECKPOINT_SUMMARY_END });
+  const links: string[] = [];
+  const visit = (node: MdNode) => {
+    if (node.type === "link" && node.url) links.push(node.url);
+    node.children?.forEach(visit);
+  };
+  top.forEach(visit);
+  expect(
+    links.some((url) => url.endsWith("#visual-proof-33333333-3333-4333-8333-333333333333")),
+  ).toBe(true);
+}
+
+it.each([
+  ["a cut inside a backtick fence", `Intro\n\n\`\`\`ts\n${"const value = 1;\n".repeat(4_000)}`],
+  ["output that ends inside a fence", "Intro\n\n```\nnpm test"],
+  ["output that ends inside a long tilde fence", "~~~~\n```\nnot a closer\n```"],
+  ["a fence inside a list item", "- step\n\n  ```sh\n  pnpm test"],
+  ["an unterminated HTML comment", "Done.\n\n<!-- reviewer note"],
+  ["an unterminated raw pre block", "<pre>\nlog line\n\nmore log"],
+  ["an unterminated CDATA block", "<![CDATA[\nraw"],
+  ["an unclosed details element", "<details><summary>Logs</summary>\n\nverbose output"],
+])("keeps the managed sections live after %s", (_name, stageOutput) => {
+  expectManagedSectionsIntact(renderCanonicalPrBody({ ...input, stageOutput }));
+});
+
+it("closes the open structure before the truncation notice and within budget", () => {
+  const body = renderCanonicalPrBody({
+    ...input,
+    stageOutput: `Intro\n\n\`\`\`\`ts\n${"const value = 1;\n".repeat(4_000)}`,
+  });
+  expect(body).toMatch(/\n````\n\n\[Stage output truncated/);
+  expect(Buffer.byteLength(body)).toBeLessThanOrEqual(60 * 1024);
+});
+
+it("closes details elements and leaves balanced or code-only markup untouched", () => {
+  expect(closeOpenMarkdown("<details>\n<summary>a</summary>\n\nbody")).toBe(
+    "<details>\n<summary>a</summary>\n\nbody\n\n</details>",
+  );
+  for (const balanced of [
+    "```js const inline```",
+    "Use `<details>` in docs.",
+    "~~~\n<details>\n~~~",
+    "<!-- note -->\ntext",
+    "<details>x</details>",
+  ]) {
+    expect(closeOpenMarkdown(balanced)).toBe(balanced);
+  }
+});
+
+it("keeps the legacy footer outside a truncated fence and within the limit", () => {
+  const body = bodyFor(`\`\`\`\n${"x".repeat(MAX_CANONICAL_PR_BODY_LENGTH)}`);
+  expect(body.length).toBeLessThanOrEqual(MAX_CANONICAL_PR_BODY_LENGTH);
+  expect(body).toContain(`\n\`\`\`\n\n${truncationNotice}`);
+  expect(body.endsWith(footer)).toBe(true);
+});
 
 it("places the stage output before a separator and the session/checkpoint footer", () => {
   expect(bodyFor("# Build summary\n\nShipped the change.")).toBe(
