@@ -1,0 +1,215 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { deliveryRequirementsSchema } from "@/lib/delivery-policy/contracts";
+
+vi.mock("@/lib/pipeline/pr-readiness", () => ({ evaluateSessionReviewReadiness: vi.fn() }));
+vi.mock("@/lib/pipeline/auto-approve-plan", () => ({ maybeAutoApprovePlanStage: vi.fn() }));
+
+import { maybeAutoApprovePlanStage } from "@/lib/pipeline/auto-approve-plan";
+import { evaluateSessionReviewReadiness } from "@/lib/pipeline/pr-readiness";
+
+import { reconcileReviewReadyHolds } from "./review-ready-hold";
+
+const code = deliveryRequirementsSchema.parse({
+  version: 1,
+  deliveryMode: "code",
+  requiredChecks: ["CI"],
+  minimumApprovals: 1,
+  requireCodeOwnerReview: false,
+  requireResolvedThreads: true,
+  requiredEvidence: [],
+  freshnessSeconds: 3600,
+  requireArtifactApprovalForDelivery: true,
+});
+const analysis = deliveryRequirementsSchema.parse({ ...code, deliveryMode: "analysis" });
+
+function adminWith(
+  rows: Array<{ session_id: string; review_hold_artifact_id: string | null }>,
+  settle: (args: Record<string, unknown>) => { data: unknown; error: unknown } = () => ({
+    data: "held",
+    error: null,
+  }),
+  listError: unknown = null,
+) {
+  const query = {
+    select: vi.fn(() => query),
+    not: vi.fn(() => query),
+    is: vi.fn(() => query),
+    order: vi.fn(() => query),
+    limit: vi.fn(async () => ({ data: listError ? null : rows, error: listError })),
+  };
+  const rpc = vi.fn(async (_name: string, args: Record<string, unknown>) => settle(args));
+  return { admin: { from: vi.fn(() => query), rpc }, query, rpc };
+}
+
+const row = { session_id: "session-1", review_hold_artifact_id: "artifact-1" };
+
+beforeEach(() => {
+  vi.mocked(evaluateSessionReviewReadiness).mockReset();
+  vi.mocked(maybeAutoApprovePlanStage).mockReset();
+  vi.mocked(maybeAutoApprovePlanStage).mockResolvedValue({ status: "skipped" });
+});
+
+describe("review-ready hold reconcile", () => {
+  it("reads only active holds, least recently observed first", async () => {
+    const { admin, query } = adminWith([]);
+    await reconcileReviewReadyHolds(admin as never, { limit: 5 });
+    expect(admin.from).toHaveBeenCalledWith("session_pr_sync");
+    expect(query.not).toHaveBeenCalledWith("review_hold_started_at", "is", null);
+    expect(query.is).toHaveBeenCalledWith("review_hold_released_at", null);
+    expect(query.order).toHaveBeenNthCalledWith(1, "review_hold_observed_at", {
+      ascending: true,
+      nullsFirst: true,
+    });
+    expect(query.limit).toHaveBeenCalledWith(5);
+  });
+
+  it("releases a review-ready session bound to the consumed observation", async () => {
+    vi.mocked(evaluateSessionReviewReadiness).mockResolvedValue({
+      requirements: code,
+      evaluation: { state: "review_ready", blockers: [] },
+      sourceObservationId: "obs-1",
+    });
+    const { admin, rpc } = adminWith([row], () => ({ data: "released", error: null }));
+    const result = await reconcileReviewReadyHolds(admin as never);
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("settle_session_review_hold", {
+      p_session_id: "session-1",
+      p_artifact_id: "artifact-1",
+      p_decision: "review_ready",
+      p_blockers: [],
+      p_source_observation_id: "obs-1",
+    });
+    expect(result).toMatchObject({ evaluated: 1, released: 1 });
+    expect(maybeAutoApprovePlanStage).toHaveBeenCalledExactlyOnceWith(admin, "session-1");
+  });
+
+  it("keeps holding while checks are pending and records the classified reason", async () => {
+    vi.mocked(evaluateSessionReviewReadiness).mockResolvedValue({
+      requirements: code,
+      evaluation: {
+        state: "checking",
+        blockers: [{ code: "github_check_pending", requirement: "e2e" }],
+      },
+      sourceObservationId: "obs-1",
+    });
+    const { admin, rpc } = adminWith([row]);
+    const result = await reconcileReviewReadyHolds(admin as never);
+    expect(rpc.mock.calls[0][1]).toMatchObject({
+      p_decision: "hold",
+      p_blockers: [{ code: "github_check_pending", requirement: "e2e", class: "wait" }],
+    });
+    expect(result).toMatchObject({ held: 1, released: 0 });
+    expect(maybeAutoApprovePlanStage).not.toHaveBeenCalled();
+  });
+
+  it("releases as not waiting when only failed checks remain", async () => {
+    vi.mocked(evaluateSessionReviewReadiness).mockResolvedValue({
+      requirements: code,
+      evaluation: {
+        state: "blocked",
+        blockers: [{ code: "github_check_failed", requirement: "lint" }],
+      },
+      sourceObservationId: "obs-1",
+    });
+    const { admin, rpc } = adminWith([row], () => ({ data: "released", error: null }));
+    await reconcileReviewReadyHolds(admin as never);
+    expect(rpc.mock.calls[0][1]).toMatchObject({
+      p_decision: "not_waiting",
+      p_blockers: [{ code: "github_check_failed", requirement: "lint", class: "repairable" }],
+    });
+  });
+
+  it.each([
+    [
+      "an evaluation error",
+      () => Promise.reject(new Error("db down")),
+      "review_ready_evaluation_failed",
+    ],
+    ["a missing policy", () => Promise.resolve(null), "delivery_policy_missing"],
+    [
+      "a non-code policy",
+      () =>
+        Promise.resolve({
+          requirements: analysis,
+          evaluation: { state: "review_ready" as const, blockers: [] },
+          sourceObservationId: null,
+        }),
+      "delivery_policy_not_code",
+    ],
+    [
+      "an unknown state",
+      () =>
+        Promise.resolve({
+          requirements: code,
+          evaluation: {
+            state: "unknown" as const,
+            blockers: [{ code: "github_access_unavailable" }],
+          },
+          sourceObservationId: "obs-1",
+        }),
+      "github_access_unavailable",
+    ],
+    [
+      "a merged PR",
+      () =>
+        Promise.resolve({
+          requirements: code,
+          evaluation: { state: "merged" as const, blockers: [] },
+          sourceObservationId: "obs-1",
+        }),
+      "github_pr_merged",
+    ],
+  ])("fails open on %s", async (_label, evaluate, blocker) => {
+    vi.mocked(evaluateSessionReviewReadiness).mockImplementation(evaluate as never);
+    const { admin, rpc } = adminWith([row], () => ({ data: "released", error: null }));
+    await reconcileReviewReadyHolds(admin as never);
+    expect(rpc.mock.calls[0][1]).toMatchObject({
+      p_decision: "fail_open",
+      p_blockers: [{ code: blocker, class: "human_only" }],
+    });
+  });
+
+  it("counts stale and already-settled holds as skipped and continues past RPC errors", async () => {
+    vi.mocked(evaluateSessionReviewReadiness).mockResolvedValue({
+      requirements: code,
+      evaluation: { state: "review_ready", blockers: [] },
+      sourceObservationId: "obs-1",
+    });
+    const outcomes = [
+      { data: "stale", error: null },
+      { data: null, error: { code: "XX000" } },
+      { data: "not_held", error: null },
+    ];
+    const { admin } = adminWith(
+      [row, { ...row, session_id: "session-2" }, { ...row, session_id: "session-3" }],
+      () => outcomes.shift()!,
+    );
+    expect(await reconcileReviewReadyHolds(admin as never)).toEqual({
+      evaluated: 3,
+      held: 0,
+      released: 0,
+      skipped: 2,
+      failed: 1,
+    });
+  });
+
+  it("does not let a failed plan auto-approval fail the drain", async () => {
+    vi.mocked(evaluateSessionReviewReadiness).mockResolvedValue({
+      requirements: code,
+      evaluation: { state: "review_ready", blockers: [] },
+      sourceObservationId: "obs-1",
+    });
+    vi.mocked(maybeAutoApprovePlanStage).mockRejectedValue(new Error("approval failed"));
+    const { admin } = adminWith([row], () => ({ data: "released", error: null }));
+    await expect(reconcileReviewReadyHolds(admin as never)).resolves.toMatchObject({
+      released: 1,
+    });
+  });
+
+  it("throws when holds cannot be listed, leaving release to the deadline sweep", async () => {
+    const { admin } = adminWith([], undefined, { message: "down" });
+    await expect(reconcileReviewReadyHolds(admin as never)).rejects.toThrow(
+      "Review-ready holds are unavailable.",
+    );
+  });
+});

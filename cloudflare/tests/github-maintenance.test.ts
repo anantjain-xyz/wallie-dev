@@ -7,6 +7,7 @@ import { reconcileGitHubPrVerification } from "@/features/github/pr-verification
 import { drainAcceptedTriageRoute } from "@/lib/factory-workflows/triage-dispatch";
 import { drainAuthoredFactoryWorkflowBatch } from "@/lib/factory-workflows/authoring-dispatch";
 import { reconcilePrReadiness } from "@/lib/pipeline/pr-readiness";
+import { reconcileReviewReadyHolds } from "@/lib/pipeline/review-ready-hold";
 import { sweepStalledRuns } from "@/worker/stall-detector";
 import { drainCanonicalPullRequests } from "@/lib/pipeline/canonical-pr-publisher";
 import { drainFactoryWorkflowRepositoryDeliveries } from "@/lib/factory-workflows/repository-delivery";
@@ -34,6 +35,7 @@ vi.mock("@/features/github/pr-verification-service", () => ({
   reconcileGitHubPrVerification: vi.fn(),
 }));
 vi.mock("@/lib/pipeline/pr-readiness", () => ({ reconcilePrReadiness: vi.fn() }));
+vi.mock("@/lib/pipeline/review-ready-hold", () => ({ reconcileReviewReadyHolds: vi.fn() }));
 vi.mock("@/lib/factory-workflows/triage-dispatch", () => ({ drainAcceptedTriageRoute: vi.fn() }));
 vi.mock("@/lib/factory-workflows/authoring-dispatch", () => ({
   drainAuthoredFactoryWorkflowBatch: vi.fn(),
@@ -421,6 +423,10 @@ it.each([
       expect(reconcilePrReadiness).toHaveBeenCalledExactlyOnceWith(admin);
       expect(vi.mocked(reconcileGitHubPrVerification).mock.invocationCallOrder[0]).toBeLessThan(
         vi.mocked(reconcilePrReadiness).mock.invocationCallOrder[0],
+      );
+      expect(reconcileReviewReadyHolds).toHaveBeenCalledExactlyOnceWith(admin);
+      expect(vi.mocked(reconcilePrReadiness).mock.invocationCallOrder[0]).toBeLessThan(
+        vi.mocked(reconcileReviewReadyHolds).mock.invocationCallOrder[0],
       );
       expect(sweepStalledRuns).toHaveBeenCalledExactlyOnceWith(admin, 900_000);
       expect(drainFactoryWorkflowSandboxStops).toHaveBeenCalledExactlyOnceWith(admin);

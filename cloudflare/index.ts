@@ -74,6 +74,7 @@ import { drainSlackReviewActionBatch } from "@/lib/connectors/slack/review-actio
 import { createSlackConnectorOutboundAdapter } from "@/lib/connectors/slack/outbound";
 import { reconcileGitHubPrVerification } from "@/features/github/pr-verification-service";
 import { reconcilePrReadiness } from "@/lib/pipeline/pr-readiness";
+import { reconcileReviewReadyHolds } from "@/lib/pipeline/review-ready-hold";
 
 export interface Env {
   [key: string]: unknown;
@@ -389,6 +390,13 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
         async () => {
           const result = await reconcilePrReadiness(admin);
           console.log("[cloudflare-maintenance] PR readiness", result);
+        },
+      ],
+      [
+        "review-ready holds",
+        async () => {
+          const result = await reconcileReviewReadyHolds(admin);
+          console.log("[cloudflare-maintenance] review-ready holds", result);
         },
       ],
       ["stall recovery", () => sweepStalledRuns(admin, 900_000)],

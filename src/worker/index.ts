@@ -4,6 +4,7 @@ import { cleanupExpiredSessionAttachments } from "@/lib/storage/session-attachme
 import { drainSourceDeliveries } from "@/lib/pipeline/source-delivery";
 import { drainCanonicalPullRequests } from "@/lib/pipeline/canonical-pr-publisher";
 import { reconcilePrReadiness } from "@/lib/pipeline/pr-readiness";
+import { reconcileReviewReadyHolds } from "@/lib/pipeline/review-ready-hold";
 import { drainAcceptedTriageRoute } from "@/lib/factory-workflows/triage-dispatch";
 import { drainAuthoredFactoryWorkflowEntry } from "@/lib/factory-workflows/authoring-dispatch";
 import { drainFactoryWorkflowRepositoryDeliveries } from "@/lib/factory-workflows/repository-delivery";
@@ -273,6 +274,12 @@ async function main() {
           // Best-effort readiness drain: a failed evaluation leaves the prior
           // decision, and the approval gate still fails closed without one.
           await reconcilePrReadiness(admin);
+          // Review-ready holds settle from the same stored observations. A
+          // failure here never blocks the drains below; the SQL deadline sweep
+          // still releases every hold.
+          await reconcileReviewReadyHolds(admin).catch((error: unknown) => {
+            console.error("[worker] review-ready hold reconcile failed", error);
+          });
           await drainSourceDeliveries(admin);
           await drainCheckpointCleanup(admin);
           await drainFactoryWorkflowSandboxStops(admin);
