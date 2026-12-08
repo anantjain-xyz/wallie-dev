@@ -20,9 +20,9 @@ import {
  * Reply text is fixed Wallie framing plus, for a declined thread, the
  * agent's reason. The reason is untrusted text: redacted again, bounded, put
  * in a plain-text code block (so no mention, link, image, or HTML renders),
- * with `@` neutralized as well. Every reply carries a hidden marker naming
- * the disposition, so a retry finds an earlier reply instead of posting a
- * second one.
+ * with `@` and a leading bot-command sigil neutralized as well. Every reply
+ * carries a hidden marker naming the disposition, so a retry finds an
+ * earlier reply instead of posting a second one.
  */
 
 export const REVIEW_REPLY_REASON_MAX_CHARS = 500;
@@ -72,7 +72,10 @@ export function renderReviewThreadReply(input: {
       .replaceAll("`", "'")
       .replaceAll("@", "＠")
       .replaceAll("<", "＜")
-      .replaceAll(">", "＞"),
+      .replaceAll(">", "＞")
+      // Bots read commands from the start of a raw line (`/approve`,
+      // `!merge`), code block or not; the reason never starts with one.
+      .replace(/^[/!]/, (sigil) => (sigil === "/" ? "／" : "！")),
   )
     .slice(0, REVIEW_REPLY_REASON_MAX_CHARS)
     .join("");

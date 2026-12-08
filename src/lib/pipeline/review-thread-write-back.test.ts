@@ -199,6 +199,18 @@ describe("review thread reply text", () => {
     expect(body.endsWith(`<!-- wallie-review-thread:${id} -->`)).toBe(true);
   });
 
+  it("never starts a reply line with a bot command", () => {
+    for (const reason of ["/approve", "  !merge now", "/gemini review\n/lgtm"]) {
+      const body = renderReviewThreadReply({
+        dispositionId: id,
+        disposition: "declined",
+        reason,
+        commitSha: sha,
+      });
+      expect(body.split("\n").filter((line) => /^\s*[/!]/.test(line))).toEqual([]);
+    }
+  });
+
   it("bounds the reason and rejects invalid commits", () => {
     const body = renderReviewThreadReply({
       dispositionId: id,

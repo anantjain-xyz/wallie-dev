@@ -531,8 +531,8 @@ not the repaired commit. `fixed`: replies "Wallie addressed this comment in
 commit <sha>" and resolves the thread. `declined`: replies with the reason
 and leaves the thread unresolved. Threads with no disposition get no reply.
 Replies are fixed Wallie framing; a reason is redacted again, bounded, placed
-in a plain-text code block, with `@`, `<`, and `>` replaced by full-width
-forms. Each reply carries a hidden `wallie-review-thread:<disposition id>`
+in a plain-text code block, with `@`, `<`, `>`, and a leading `/` or `!`
+(a bot command) replaced by full-width forms. Each reply carries a hidden `wallie-review-thread:<disposition id>`
 marker: a retry that finds it (or a recorded reply id) never posts again, and
 a reply posted before a failed resolution is kept. GitHub errors retry with
 backoff up to five attempts, then `failed`; a lease that expires unsettled
