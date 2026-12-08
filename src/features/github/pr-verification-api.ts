@@ -154,7 +154,8 @@ const graphSchema = z.object({
         baseRef: z
           .object({
             name: z.string(),
-            branchProtectionRule: z.object({ id: z.string() }).nullable(),
+            // Read only with Administration access; see `$readProtection`.
+            branchProtectionRule: z.object({ id: z.string() }).nullish(),
           })
           .nullable(),
         potentialMergeCommit: z
@@ -174,10 +175,10 @@ const graphSchema = z.object({
   }),
   errors: z.array(z.unknown()).optional(),
 });
-const graphQuery = `query Verification($owner:String!,$repo:String!,$number:Int!,$reviews:String,$threads:String,$readReviews:Boolean!,$readThreads:Boolean!) {
+const graphQuery = `query Verification($owner:String!,$repo:String!,$number:Int!,$reviews:String,$threads:String,$readReviews:Boolean!,$readThreads:Boolean!,$readProtection:Boolean!) {
   repository(owner:$owner,name:$repo) { databaseId nameWithOwner
     pullRequest(number:$number) { number headRefOid baseRefOid isDraft state reviewDecision mergeable mergeStateStatus
-      baseRef { name branchProtectionRule { id } }
+      baseRef { name branchProtectionRule @include(if:$readProtection) { id } }
       potentialMergeCommit { oid parents(first:2) { nodes { oid } pageInfo { hasNextPage endCursor } } }
       latestOpinionatedReviews(first:100,after:$reviews,writersOnly:true) @include(if:$readReviews) {
         nodes { id state author { login } authorCanPushToRepository commit { oid } } pageInfo { hasNextPage endCursor }
@@ -576,6 +577,7 @@ export async function collectPrVerification(input: {
               threads: threadCursor,
               readReviews,
               readThreads,
+              readProtection: canRead("administration"),
             },
           })
         ).data,
@@ -691,9 +693,76 @@ export async function collectPrVerification(input: {
         unsupportedRules.push(rule.type);
       }
     }
+    const classicCheckSchema = z.object({
+      context: name,
+      app_id: z.number().int().safe().nullable(),
+    });
+    // Required checks of a classic branch protection rule. A required context
+    // whose source App cannot be identified stays explicitly unknown.
+    const addClassicChecks = (required: {
+      contexts: string[];
+      checks?: z.infer<typeof classicCheckSchema>[];
+    }) => {
+      for (const context of required.contexts) {
+        const identities = required.checks?.filter((check) => check.context === context) ?? [];
+        if (
+          !identities.length ||
+          identities.some(
+            (check) => check.app_id === null || (check.app_id ?? 0) < -1 || check.app_id === 0,
+          )
+        ) {
+          protection = "unknown";
+          add("github_required_check_source_unknown", context);
+        }
+      }
+      for (const check of required.checks ?? []) {
+        if (check.app_id === null || check.app_id < -1 || check.app_id === 0) {
+          protection = "unknown";
+          add("github_required_check_source_unknown", check.context);
+        } else
+          requiredChecks.push({
+            context: check.context,
+            appId: check.app_id === -1 ? null : check.app_id,
+            source: "branch_protection",
+          });
+      }
+    };
+    // True when a classic rule applies but its settings beyond required checks
+    // are not readable.
+    let classicRuleOpaque = false;
     if (!canRead("administration")) {
-      protection = "unknown";
-      add("github_administration_permission_missing");
+      // Administration access is optional. The branch itself reports whether a
+      // classic rule applies and which checks it requires. Everything else the
+      // rule enforces (approvals, code owners, resolved conversations, an
+      // up-to-date branch) is read from GitHub's own review decision and merge
+      // state for this pull request.
+      const branch = parse(
+        z.object({
+          name: z.string(),
+          protection: z
+            .object({
+              enabled: z.boolean(),
+              required_status_checks: z
+                .object({
+                  contexts: z.array(name).max(PAGE_SIZE),
+                  checks: z.array(classicCheckSchema).max(PAGE_SIZE).optional(),
+                })
+                .nullish(),
+            })
+            .optional(),
+        }),
+        (await request(`branches/${encodeURIComponent(config.baseBranch)}`)).data,
+      );
+      if (branch.name !== config.baseBranch)
+        throw new PrVerificationApiError("github_identity_mismatch");
+      if (!branch.protection) {
+        protection = "unknown";
+        add("github_branch_protection_unavailable");
+      } else if (branch.protection.enabled) {
+        classicRuleOpaque = true;
+        if (branch.protection.required_status_checks)
+          addClassicChecks(branch.protection.required_status_checks);
+      }
     } else {
       const response = await request(
         `branches/${encodeURIComponent(config.baseBranch)}/protection`,
@@ -715,9 +784,7 @@ export async function collectPrVerification(input: {
               .object({
                 strict: z.boolean(),
                 contexts: z.array(name),
-                checks: z
-                  .array(z.object({ context: name, app_id: z.number().int().safe().nullable() }))
-                  .optional(),
+                checks: z.array(classicCheckSchema).optional(),
               })
               .nullable()
               .optional(),
@@ -746,31 +813,7 @@ export async function collectPrVerification(input: {
         }
         if (classic.required_status_checks) {
           strictChecks ||= classic.required_status_checks.strict;
-          for (const context of classic.required_status_checks.contexts) {
-            const identities =
-              classic.required_status_checks.checks?.filter((check) => check.context === context) ??
-              [];
-            if (
-              !identities.length ||
-              identities.some(
-                (check) => check.app_id === null || (check.app_id ?? 0) < -1 || check.app_id === 0,
-              )
-            ) {
-              protection = "unknown";
-              add("github_required_check_source_unknown", context);
-            }
-          }
-          for (const check of classic.required_status_checks.checks ?? []) {
-            if (check.app_id === null || check.app_id < -1 || check.app_id === 0) {
-              protection = "unknown";
-              add("github_required_check_source_unknown", check.context);
-            } else
-              requiredChecks.push({
-                context: check.context,
-                appId: check.app_id === -1 ? null : check.app_id,
-                source: "branch_protection",
-              });
-          }
+          addClassicChecks(classic.required_status_checks);
         }
         if (classic.required_pull_request_reviews) {
           minimumApprovals = Math.max(
@@ -971,7 +1014,9 @@ export async function collectPrVerification(input: {
     } else if (!initial.mergeable || graph.mergeable === "CONFLICTING") {
       mergeability = "blocked";
       add("github_merge_conflict");
-    } else if (strictChecks && graph.mergeStateStatus === "BEHIND") {
+    } else if ((strictChecks || classicRuleOpaque) && graph.mergeStateStatus === "BEHIND") {
+      // Under a classic rule whose strict setting is not readable, a branch
+      // GitHub reports as behind is treated as needing the update.
       mergeability = "blocked";
       add("github_base_update_required");
     } else if (

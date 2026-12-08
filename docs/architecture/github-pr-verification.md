@@ -9,19 +9,29 @@ for the evaluator and the final-approval delivery gate.
 ## GitHub App access
 
 The installation must grant repository read access to `contents`, `checks`,
-`statuses`, `pull_requests`, `actions`, `administration`, and `metadata`.
+`statuses`, `pull_requests`, `actions`, and `metadata`.
 Wallie's existing publishing paths still need write access to contents and
 pull requests. The collector uses an installation token restricted to the
 session's numeric repository identity and read permissions. An installation
 grant of write access does not give the collector a write token.
 
-Classic branch protection requires **Administration: read**. A 404 without
-that verified permission cannot establish that the branch is unprotected.
-[GitHub's branch protection API](https://docs.github.com/en/rest/branches/branch-protection#get-branch-protection)
-documents the permission. The separate
+Branch rules never need **Administration** access. The
 [rules-for-a-branch API](https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch)
-returns active applicable rules across repository and organization levels;
-its metadata permission does not replace classic protection access.
+returns active rulesets across repository and organization levels with the
+metadata permission. For classic branch protection, the
+[branch API](https://docs.github.com/en/rest/branches/branches#get-a-branch)
+reports with `contents` access whether a rule applies and which checks it
+requires. The rest of a classic rule (required approvals, code-owner review,
+resolved conversations, an up-to-date branch) is not read as settings: GitHub's
+own review decision and merge state for the pull request already say whether
+those requirements are met. A branch GitHub reports as behind under a classic
+rule is treated as needing an update.
+
+An installation that already grants **Administration: read** keeps using
+[GitHub's branch protection API](https://docs.github.com/en/rest/branches/branch-protection#get-branch-protection),
+which names each classic requirement, so blockers such as a missing code-owner
+approval stay specific. A Wallie policy that itself requires code-owner review
+can only be verified against a ruleset or with that access.
 
 Subscribe the App to these events at `/api/github/webhooks`:
 

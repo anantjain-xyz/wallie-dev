@@ -163,6 +163,41 @@ export const REVIEW_READY_BLOCKER_CLASSIFICATION: Readonly<Record<string, Classi
   automatic_repair_unsupported: human,
 };
 
+/**
+ * Codes the hold reconciler, the automated-review gate, or the repair RPC
+ * record on the hold. `evaluateReviewReadiness` never reports them, so their
+ * absence from a later evaluation says nothing about whether they cleared.
+ */
+const RECORDED_OUTSIDE_EVALUATION = new Set([
+  "github_automated_review_thread_unaddressed",
+  "github_automated_review_settling",
+  "github_review_threads_unobserved",
+  "github_automated_review_threads_unverified",
+  "github_pr_merged",
+  "github_pr_closed",
+  "delivery_policy_missing",
+  "delivery_policy_not_code",
+  "review_ready_evaluation_failed",
+  "review_ready_state_unknown",
+  "automatic_repair_already_attempted",
+  "automatic_repair_limit_reached",
+  "automatic_repair_budget_exhausted",
+  "automatic_repair_unavailable",
+  "automatic_repair_unsupported",
+]);
+
+/**
+ * True when every evaluation that still has this blocker reports it, so a
+ * later evaluation of the same head without it proves it cleared.
+ * Unrecognised codes are never assumed cleared.
+ */
+export function reviewReadyBlockerIsEvaluated(code: string): boolean {
+  return (
+    Object.prototype.hasOwnProperty.call(REVIEW_READY_BLOCKER_CLASSIFICATION, code) &&
+    !RECORDED_OUTSIDE_EVALUATION.has(code)
+  );
+}
+
 function classification(code: string): Classification {
   return Object.prototype.hasOwnProperty.call(REVIEW_READY_BLOCKER_CLASSIFICATION, code)
     ? REVIEW_READY_BLOCKER_CLASSIFICATION[code]

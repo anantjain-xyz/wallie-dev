@@ -14,6 +14,7 @@ import {
   evaluatePrReadiness,
   evaluateReviewReadiness,
   evaluateSessionPrReadiness,
+  markResolvedReviewHoldBlockers,
   presentReviewHold,
   loadSessionPrReadinessDetails,
   reconcilePrReadiness,
@@ -779,6 +780,75 @@ describe("review hold presentation", () => {
       artifactId,
     );
     expect(presented).toMatchObject({ outcome: null, blockers: [] });
+  });
+
+  describe("blockers that have since cleared", () => {
+    const released = presentReviewHold(
+      {
+        ...row,
+        review_hold_released_at: "2026-12-01T00:10:00Z",
+        review_hold_outcome: "fail_open",
+        review_hold_blockers: [
+          { code: "github_administration_permission_missing", class: "human_only" },
+          { code: "github_check_pending", class: "wait", requirement: "test" },
+          { code: "github_check_pending", class: "wait", requirement: "lint" },
+          { code: "automatic_repair_limit_reached", class: "human_only" },
+          { code: "some_future_blocker", class: "human_only" },
+        ],
+      },
+      artifactId,
+    )!;
+    const resolved = (hold: typeof released | null) =>
+      hold?.blockers.filter((blocker) => blocker.resolved).map((blocker) => blocker.requirement);
+
+    it("marks only blockers the current evaluation no longer reports", () => {
+      const marked = markResolvedReviewHoldBlockers(released, {
+        state: "checking",
+        blockers: [{ code: "github_check_pending", requirement: "lint" }],
+      });
+      // The repair reason and the unrecognised code are never reported by an
+      // evaluation, so their absence proves nothing.
+      expect(resolved(marked)).toEqual([undefined, "test"]);
+      expect(marked?.blockers[0]).toMatchObject({
+        code: "github_administration_permission_missing",
+        resolved: true,
+      });
+      expect(
+        resolved(markResolvedReviewHoldBlockers(released, { state: "review_ready", blockers: [] })),
+      ).toEqual([undefined, "test", "lint"]);
+    });
+
+    it("marks nothing while the current head is unobserved or the list is cut off", () => {
+      for (const code of ["github_all_checks_unobserved", "github_observation_missing"])
+        expect(
+          resolved(
+            markResolvedReviewHoldBlockers(released, { state: "checking", blockers: [{ code }] }),
+          ),
+        ).toEqual([]);
+      const many = Array.from({ length: 64 }, (_, index) => ({
+        code: "github_check_failed",
+        requirement: `check-${index}`,
+      }));
+      expect(
+        resolved(markResolvedReviewHoldBlockers(released, { state: "blocked", blockers: many })),
+      ).toEqual([]);
+    });
+
+    it("leaves an active hold as recorded", () => {
+      const held = presentReviewHold(
+        {
+          ...row,
+          review_hold_blockers: [{ code: "github_check_pending", class: "wait", requirement: "t" }],
+        },
+        artifactId,
+      );
+      expect(
+        resolved(markResolvedReviewHoldBlockers(held, { state: "review_ready", blockers: [] })),
+      ).toEqual([]);
+      expect(
+        markResolvedReviewHoldBlockers(null, { state: "review_ready", blockers: [] }),
+      ).toBeNull();
+    });
   });
 });
 
