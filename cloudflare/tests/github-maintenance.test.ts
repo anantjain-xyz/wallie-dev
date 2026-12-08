@@ -9,6 +9,7 @@ import { drainAuthoredFactoryWorkflowBatch } from "@/lib/factory-workflows/autho
 import { reconcilePrReadiness } from "@/lib/pipeline/pr-readiness";
 import { reconcileReviewReadyHolds } from "@/lib/pipeline/review-ready-hold";
 import { createReviewRepairDriver, settleReviewRepairs } from "@/lib/pipeline/review-repair";
+import { drainReviewThreadWriteBacks } from "@/lib/pipeline/review-thread-write-back";
 import { sweepStalledRuns } from "@/worker/stall-detector";
 import { drainCanonicalPullRequests } from "@/lib/pipeline/canonical-pr-publisher";
 import { drainFactoryWorkflowRepositoryDeliveries } from "@/lib/factory-workflows/repository-delivery";
@@ -40,6 +41,9 @@ vi.mock("@/lib/pipeline/review-ready-hold", () => ({ reconcileReviewReadyHolds: 
 vi.mock("@/lib/pipeline/review-repair", () => ({
   createReviewRepairDriver: vi.fn(() => ({ driver: "review-repair" })),
   settleReviewRepairs: vi.fn(),
+}));
+vi.mock("@/lib/pipeline/review-thread-write-back", () => ({
+  drainReviewThreadWriteBacks: vi.fn(),
 }));
 vi.mock("@/lib/factory-workflows/triage-dispatch", () => ({ drainAcceptedTriageRoute: vi.fn() }));
 vi.mock("@/lib/factory-workflows/authoring-dispatch", () => ({
@@ -434,6 +438,10 @@ it.each([
         repair: { driver: "review-repair" },
       });
       expect(settleReviewRepairs).toHaveBeenCalledExactlyOnceWith(admin);
+      expect(drainReviewThreadWriteBacks).toHaveBeenCalledExactlyOnceWith(admin);
+      expect(vi.mocked(settleReviewRepairs).mock.invocationCallOrder[0]).toBeLessThan(
+        vi.mocked(drainReviewThreadWriteBacks).mock.invocationCallOrder[0],
+      );
       expect(vi.mocked(settleReviewRepairs).mock.invocationCallOrder[0]).toBeLessThan(
         vi.mocked(reconcileReviewReadyHolds).mock.invocationCallOrder[0],
       );
