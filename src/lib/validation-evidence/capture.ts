@@ -31,8 +31,9 @@ const SHA = /^[a-f0-9]{40}$/;
 export const MAX_EVIDENCE_LOG_BYTES = 64 * 1024;
 export const MAX_EVIDENCE_ASSET_BYTES = 1024 * 1024;
 export const MAX_EVIDENCE_TOTAL_BYTES = 4 * 1024 * 1024;
+/** Must match internal.record_session_visual_proofs, which rejects larger manifests. */
 export const MAX_VISUAL_PROOFS = 10;
-export const MAX_VISUAL_PROOF_TOTAL_BYTES = 12 * 1024 * 1024;
+export const MAX_VISUAL_PROOF_TOTAL_BYTES = 10 * 1024 * 1024;
 /** The smallest declarable timeout. Less runway than this cannot run any command. */
 const MIN_COMMAND_RUNWAY_MS = 1_000;
 

@@ -5,7 +5,8 @@
 A validation command may declare a report with `kind: "screenshot"`. The report
 path is resolved inside the fresh `WALLIE_EVIDENCE_DIR`, must not be a symlink,
 and must contain a bounded PNG. Wallie strips ancillary metadata, verifies the
-inflated pixel dimensions (up to 2560×8000, 2 MiB), and uploads the sanitized
+inflated pixel dimensions (up to 2560×8000, 2 MiB each; at most 10 proofs and
+10 MiB per run), and uploads the sanitized
 bytes to the private `session-validation-evidence` bucket under
 `<workspace>/<run>/visual-proofs/<asset>.png`. The immutable
 `session_visual_proof_assets` manifest binds each proof to the exact run, commit,

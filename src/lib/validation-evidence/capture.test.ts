@@ -12,7 +12,12 @@ import {
 } from "@/lib/pipeline/attempt-handoff";
 import type { SandboxHandle } from "@/lib/sandbox/types";
 import { shellQuote } from "@/lib/sandbox/command";
-import { captureValidationEvidence, redactValidationText } from "./capture";
+import {
+  captureValidationEvidence,
+  MAX_VISUAL_PROOF_TOTAL_BYTES,
+  MAX_VISUAL_PROOFS,
+  redactValidationText,
+} from "./capture";
 import { MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS, validationPlanSchema } from "./contracts";
 import {
   pinValidationPlan,
@@ -922,6 +927,18 @@ describe("evidence contracts and redaction", () => {
 });
 
 describe("harness-captured visual proof reports", { timeout: 20_000 }, () => {
+  it("never captures more visual proof bytes than the recording RPC accepts", async () => {
+    const migration = await readFile(
+      join(process.cwd(), "supabase/migrations/20261215131000_harness_visual_proofs.sql"),
+      "utf8",
+    );
+    const recorder = migration.slice(
+      migration.indexOf("create function internal.record_session_visual_proofs"),
+    );
+    expect(recorder).toContain(`jsonb_array_length(p_visual_proofs) > ${MAX_VISUAL_PROOFS}`);
+    expect(recorder).toContain(`total_bytes > ${MAX_VISUAL_PROOF_TOTAL_BYTES}`);
+  });
+
   const png =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMQVDIGAACuAGcVHqFfAAAAAElFTkSuQmCC";
   const screenshotReport = {
