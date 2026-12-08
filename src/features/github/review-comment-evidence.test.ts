@@ -175,6 +175,7 @@ describe("review comment evidence", () => {
       createdAt: "2026-12-08T00:00:00Z",
       body: "é".repeat(4000),
       truncated: false,
+      commentId: 10,
     }));
     const fitted = fitReviewCommentEvidence(big);
     expect(new TextEncoder().encode(JSON.stringify(fitted)).length).toBeLessThanOrEqual(
@@ -196,6 +197,7 @@ describe("review comment evidence", () => {
         createdAt: "2026-12-08T00:00:00Z",
         body: "```\nbreak out\n```",
         truncated: false,
+        commentId: 10,
       },
     ];
     const rendered = renderReviewCommentEvidence(evidence, head, 2_000);
