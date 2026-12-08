@@ -54,6 +54,7 @@ async function stubEvidence(page: Page, waitForVideo?: Promise<void>) {
       requested.metadata++;
       await route.fulfill({
         json: {
+          visualProofs: [],
           browserEvidence: [
             {
               runId,
@@ -142,7 +143,12 @@ for (const profile of ["desktop", "mobile"] as const) {
     await page.getByText("Evidence", { exact: true }).press("Enter");
     const disclosure = page.getByRole("button", { name: "Browser recordings" });
     await expect(disclosure).toBeVisible();
-    expect(requested).toEqual({ metadata: 0, video: [] });
+    // Visual proofs open with the panel and read the same receipt endpoint;
+    // recordings stay unread until their own disclosure opens.
+    await expect(
+      page.getByText("No visual proofs were captured for this checkpoint."),
+    ).toBeVisible();
+    expect(requested).toEqual({ metadata: 1, video: [] });
     await disclosure.press("Enter");
     const captured = page
       .getByRole("list", { name: "Browser recordings" })
@@ -151,7 +157,7 @@ for (const profile of ["desktop", "mobile"] as const) {
     await expect(captured.getByText("Complete capture")).toBeVisible();
     await expect(captured.getByText(treeSha)).toBeVisible();
     await expect(captured.getByText("0:01.5")).toBeVisible();
-    expect(requested).toEqual({ metadata: 1, video: [] });
+    expect(requested).toEqual({ metadata: 2, video: [] });
 
     const confirmation = captured.getByRole("link", {
       name: "0:01 Verify confirmation is visible",

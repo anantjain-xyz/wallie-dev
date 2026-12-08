@@ -57,6 +57,7 @@ for (const profile of ["desktop", "mobile"] as const) {
         reads++;
         await route.fulfill({
           json: {
+            visualProofs: [],
             browserEvidence: [
               {
                 runId,
@@ -97,7 +98,12 @@ for (const profile of ["desktop", "mobile"] as const) {
     await page.getByText("Evidence", { exact: true }).press("Enter");
     const disclosure = page.getByRole("button", { name: "Browser screenshots" });
     await expect(disclosure).toBeVisible();
-    expect(reads).toBe(0);
+    // Visual proofs open with the panel and read the same receipt endpoint;
+    // browser screenshots stay unread until their own disclosure opens.
+    await expect(
+      page.getByText("No visual proofs were captured for this checkpoint."),
+    ).toBeVisible();
+    expect(reads).toBe(1);
     expect(byteRequests).toEqual([]);
 
     await disclosure.focus();
@@ -105,7 +111,7 @@ for (const profile of ["desktop", "mobile"] as const) {
     const evidence = page.locator(`#${screenshotAnchor}`);
     await expect(evidence.getByText(commitSha)).toBeVisible();
     await expect(evidence.getByText(treeSha)).toBeVisible();
-    expect(reads).toBe(1);
+    expect(reads).toBe(2);
     expect(byteRequests).toEqual([]);
 
     const view = evidence.getByRole("button", { name: "View screenshot" });

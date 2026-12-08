@@ -562,16 +562,19 @@ describe("RunInspector", () => {
   });
 
   it("loads only the accepted artifact when the run disclosure opens", async () => {
-    const fetch = vi.fn(async () => new Response(null, { status: 404 }));
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 404 }));
     vi.stubGlobal("fetch", fetch);
     show({}, artifact);
 
+    // Visual proofs open with the inspector; artifact files stay on demand.
+    const artifactCalls = () =>
+      fetch.mock.calls.filter(([path]) => !String(path).includes("/validation-evidence"));
     const disclosure = screen.getByRole("button", { name: "Run artifacts" });
     expect(disclosure.getAttribute("aria-expanded")).toBe("false");
-    expect(fetch).not.toHaveBeenCalled();
+    expect(artifactCalls()).toEqual([]);
 
     fireEvent.click(disclosure);
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(artifactCalls()).toHaveLength(1));
     expect(fetch).toHaveBeenCalledWith(
       `/api/workspaces/${workspaceId}/runs/${run.id}/artifacts/stage_markdown/${artifact.id}`,
       expect.anything(),
