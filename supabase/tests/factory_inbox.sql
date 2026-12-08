@@ -155,7 +155,7 @@ select pg_temp.inbox_counts() as all_counts,
   pg_temp.inbox_counts((select id from inbox_factories where fixture='restricted')) as restricted_counts;
 reset role;
 set local request.jwt.claim.role='service_role';
-update public.factories set status='archived'
+update public.factories set status='archived', archived_at=now()
 where id=(select id from inbox_factories where fixture='restricted');
 set local role authenticated;
 set local request.jwt.claim.role='authenticated';
