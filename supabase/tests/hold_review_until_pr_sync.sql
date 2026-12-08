@@ -331,5 +331,63 @@ select ok((
   join public.session_pr_sync sync on sync.session_id = s.id
 ), 'archive_session_job_attempts clears pending-review gate under service_role');
 
+-- 8. Starting a retry behind the gate clears it, so PR sync for the earlier
+-- artifact cannot open its review while the replacement is still running.
+create temp table retried_session as
+  select pg_temp.gate_fixture('Retried while publishing PR', repeat('2',40)) as session_id;
+create temp table retried_job as
+  select queued.job_id from public.sessions s
+  cross join lateral public.enqueue_session_retry_with_checkpoint(
+    s.id, s.workspace_id, s.current_stage_id, 'c1b2c3d4-0001-4000-8000-000000000001',
+    (select r.id from public.agent_runs r where r.session_id = s.id and r.status = 'success'),
+    'codex', 'gpt-5.5', 'project'
+  ) queued
+  where s.id = (select session_id from retried_session);
+select ok((
+  select s.phase_status = 'in_progress' and sync.pending_review_artifact_id = s.current_artifact_id
+  from retried_session f
+  join public.sessions s on s.id = f.session_id
+  join public.session_pr_sync sync on sync.session_id = s.id
+), 'a retry queued behind the gate leaves the earlier review pending until it starts');
+create temp table retried_run as
+  select pg_temp.gate_start((select job_id from retried_job)) as run_id;
+select ok((
+  select s.phase_status = 'in_progress' and sync.pending_review_artifact_id is null
+    and sync.pending_review_run_id is null and sync.pending_review_since is null
+  from retried_session f
+  join public.sessions s on s.id = f.session_id
+  join public.session_pr_sync sync on sync.session_id = s.id
+), 'starting the retry clears the earlier run''s pending-review gate');
+create temp table retried_op as select * from pg_temp.gate_claim((select session_id from retried_session));
+select ok((select pg_temp.gate_finish(id, claim_id, 9103) from retried_op),
+  'PR sync for the earlier artifact still records its receipt');
+select ok((
+  select s.phase_status = 'in_progress' and s.current_artifact_version = 1 and run.status = 'running'
+    and not exists (
+      select 1 from public.session_conversation_messages m
+      where m.session_id = s.id and m.kind = 'review_ready'
+    )
+  from retried_session f
+  join public.sessions s on s.id = f.session_id
+  join public.agent_runs run on run.id = (select run_id from retried_run)
+), 'late PR sync cannot open the earlier review while the retry is running');
+do $$
+begin
+  perform pg_temp.gate_publish_as_service_role(
+    (select job_id from retried_job), (select run_id from retried_run), repeat('3',40));
+end;
+$$;
+select ok((
+  select s.phase_status = 'in_progress' and s.current_artifact_version = 2
+    and sync.pending_review_artifact_id = s.current_artifact_id
+    and sync.pending_review_run_id = (select run_id from retried_run)
+    and job.status = 'success' and run.status = 'success'
+  from retried_session f
+  join public.sessions s on s.id = f.session_id
+  join public.session_pr_sync sync on sync.session_id = s.id
+  join public.agent_jobs job on job.id = (select job_id from retried_job)
+  join public.agent_runs run on run.id = (select run_id from retried_run)
+), 'the retry publishes its own artifact behind a new pending-review gate');
+
 select * from finish();
 rollback;
