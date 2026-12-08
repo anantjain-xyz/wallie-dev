@@ -85,6 +85,17 @@ boundaries.
   RLS, plus self-`DELETE`. Ciphertext columns are readable only by
   `service_role`. Routes read status and decrypt through the admin client after
   verifying the caller and scoping to that user id.
+- Worker-only fencing and claim tokens are not readable by browser roles.
+  `session_pull_requests.github_observation_token`,
+  `repository_onboarding_status.setup_pr_observation_token`, and
+  `session_pr_refresh_queue.claim_token` are minted and checked only inside
+  service-role RPCs. `authenticated` has column-level `SELECT` on every other
+  column and keeps its existing write privileges, so Realtime payloads omit the
+  token. On these tables an RLS-client read must name its columns (`select=*`
+  fails with 42501), and a migration that adds a column must also grant
+  `SELECT` on it to `authenticated` if members should read it. New claim,
+  lease, or observation tokens on member-readable tables should follow the same
+  pattern.
 - Service-only tables revoke authenticated access and use explicit restrictive
   policies as defense in depth.
 - Every `internal` table has RLS enabled with no policies. Access is through
