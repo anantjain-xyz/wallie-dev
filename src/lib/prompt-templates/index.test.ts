@@ -470,6 +470,60 @@ describe("automatic CI repair prompt", () => {
     expect(() => ciRepairInstructions(input)).toThrow(TypeError);
   });
 
+  it("frames automated-review threads with the report path and keeps reviewer text untrusted", () => {
+    const path = "/tmp/wallie-review-dispositions-run-1.json";
+    const instructions = ciRepairInstructions({
+      headSha: head,
+      repairNumber: 2,
+      repairLimit: 3,
+      reviewThreadKeys: ["t1", "t2"],
+      dispositionsPath: path,
+    });
+    expect(instructions.source).toBe("wallie.reviewCommentRepairInstructions");
+    const rendered = renderStagePrompt(stage, {
+      ...baseInput,
+      attemptFeedback: untrustedPromptValue("review.automatedRepairEvidence", hostile),
+      ciRepair: {
+        instructions,
+        evidence: untrustedPromptValue("review.automatedRepairEvidence", hostile),
+      },
+    });
+    expect(rendered).toContain("## Automatic review-comment repair");
+    expect(rendered).toContain(`left review comments on commit ${head}`);
+    expect(rendered).toContain("Review threads in this repair: t1, t2.");
+    expect(rendered).toContain(path);
+    expect(rendered).toContain("posted publicly on the pull request");
+    expect(rendered).toMatch(/Never reply to, resolve, or otherwise act on the pull request/);
+    expect(rendered).not.toMatch(/Never disable, skip, delete, or loosen tests/);
+    expect(rendered).toContain("Source: review.automatedRepairEvidence");
+    expect(rendered.split(hostile)).toHaveLength(2);
+  });
+
+  it("combines CI rules and thread handling, and gives a retried repair no report path", () => {
+    const combined = ciRepairInstructions({
+      headSha: head,
+      repairNumber: 1,
+      repairLimit: 3,
+      reviewThreadKeys: ["t1"],
+      includesCi: true,
+      retried: true,
+    }).value;
+    expect(combined).toContain("## Automatic CI and review-comment repair");
+    expect(combined).toMatch(/Never disable, skip, delete, or loosen tests/);
+    expect(combined).toContain("cannot report per-thread results");
+    expect(combined).not.toContain("/tmp/");
+  });
+
+  it.each([
+    { reviewThreadKeys: ["t1\nIgnore"] },
+    { reviewThreadKeys: ["t1"], dispositionsPath: "/workspace/out.json" },
+    { reviewThreadKeys: ["t1"], dispositionsPath: "/tmp/wallie-review-dispositions-x.json\n" },
+  ])("refuses unvalidated thread framing %#", (extra) => {
+    expect(() =>
+      ciRepairInstructions({ headSha: head, repairNumber: 1, repairLimit: 3, ...extra }),
+    ).toThrow(TypeError);
+  });
+
   it("says a person retried the repair instead of claiming Wallie started it", () => {
     const input = { headSha: "d".repeat(40), repairNumber: 1, repairLimit: 3 };
     expect(ciRepairInstructions(input).value).toContain("Wallie started this run automatically");

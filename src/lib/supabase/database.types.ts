@@ -5685,6 +5685,7 @@ export type Database = {
       pipeline_review_ready_settings: {
         Row: {
           auto_repair_ci: boolean
+          auto_repair_review_comments: boolean
           hold_until_review_ready: boolean
           pipeline_id: string
           revision: number
@@ -5695,6 +5696,7 @@ export type Database = {
         }
         Insert: {
           auto_repair_ci?: boolean
+          auto_repair_review_comments?: boolean
           hold_until_review_ready?: boolean
           pipeline_id: string
           revision?: number
@@ -5705,6 +5707,7 @@ export type Database = {
         }
         Update: {
           auto_repair_ci?: boolean
+          auto_repair_review_comments?: boolean
           hold_until_review_ready?: boolean
           pipeline_id?: string
           revision?: number
@@ -8723,6 +8726,7 @@ export type Database = {
           repair_attempts_limit: number | null
           repair_attempts_used: number | null
           repair_number: number
+          review_threads: Json
           run_id: string | null
           session_id: string
           skip_reason: string | null
@@ -8752,6 +8756,7 @@ export type Database = {
           repair_attempts_limit?: number | null
           repair_attempts_used?: number | null
           repair_number: number
+          review_threads?: Json
           run_id?: string | null
           session_id: string
           skip_reason?: string | null
@@ -8781,6 +8786,7 @@ export type Database = {
           repair_attempts_limit?: number | null
           repair_attempts_used?: number | null
           repair_number?: number
+          review_threads?: Json
           run_id?: string | null
           session_id?: string
           skip_reason?: string | null
@@ -8826,6 +8832,112 @@ export type Database = {
           },
           {
             foreignKeyName: "session_review_repairs_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      session_review_thread_dispositions: {
+        Row: {
+          addressed_sha: string | null
+          created_at: string
+          disposition: string | null
+          id: string
+          last_comment_id: number
+          line: number | null
+          path: string | null
+          reason: string | null
+          recorded_at: string | null
+          repair_id: string
+          replied_at: string | null
+          reply_comment_id: number | null
+          resolved_at: string | null
+          root_comment_id: number
+          session_id: string
+          thread_id: string
+          thread_key: string
+          updated_at: string
+          workspace_id: string
+          write_back_attempts: number
+          write_back_claim_token: string | null
+          write_back_claimed_until: string | null
+          write_back_error: string | null
+          write_back_next_at: string | null
+          write_back_status: string | null
+        }
+        Insert: {
+          addressed_sha?: string | null
+          created_at?: string
+          disposition?: string | null
+          id?: string
+          last_comment_id: number
+          line?: number | null
+          path?: string | null
+          reason?: string | null
+          recorded_at?: string | null
+          repair_id: string
+          replied_at?: string | null
+          reply_comment_id?: number | null
+          resolved_at?: string | null
+          root_comment_id: number
+          session_id: string
+          thread_id: string
+          thread_key: string
+          updated_at?: string
+          workspace_id: string
+          write_back_attempts?: number
+          write_back_claim_token?: string | null
+          write_back_claimed_until?: string | null
+          write_back_error?: string | null
+          write_back_next_at?: string | null
+          write_back_status?: string | null
+        }
+        Update: {
+          addressed_sha?: string | null
+          created_at?: string
+          disposition?: string | null
+          id?: string
+          last_comment_id?: number
+          line?: number | null
+          path?: string | null
+          reason?: string | null
+          recorded_at?: string | null
+          repair_id?: string
+          replied_at?: string | null
+          reply_comment_id?: number | null
+          resolved_at?: string | null
+          root_comment_id?: number
+          session_id?: string
+          thread_id?: string
+          thread_key?: string
+          updated_at?: string
+          workspace_id?: string
+          write_back_attempts?: number
+          write_back_claim_token?: string | null
+          write_back_claimed_until?: string | null
+          write_back_error?: string | null
+          write_back_next_at?: string | null
+          write_back_status?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "session_review_thread_dispositions_repair_id_fkey"
+            columns: ["repair_id"]
+            isOneToOne: false
+            referencedRelation: "session_review_repairs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "session_review_thread_dispositions_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "sessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "session_review_thread_dispositions_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
@@ -12402,6 +12514,10 @@ export type Database = {
         Args: { p_session_id?: string }
         Returns: string
       }
+      claim_session_review_thread_write_backs: {
+        Args: { p_limit?: number }
+        Returns: Json
+      }
       claim_session_source_delivery: { Args: never; Returns: string }
       claim_slack_connector_event: {
         Args: { p_workspace_id?: string }
@@ -14264,6 +14380,17 @@ export type Database = {
           p_pr_state: string
           p_pr_updated_at: string
           p_pr_url: string
+        }
+        Returns: boolean
+      }
+      finish_session_review_thread_write_back: {
+        Args: {
+          p_claim_token: string
+          p_error_code?: string
+          p_id: string
+          p_outcome: string
+          p_reply_comment_id?: number
+          p_resolved?: boolean
         }
         Returns: boolean
       }
@@ -17398,6 +17525,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      record_session_review_repair_dispositions: {
+        Args: { p_dispositions: Json; p_repair_id: string; p_run_id: string }
+        Returns: number
+      }
       record_session_run_usage: {
         Args: {
           p_attempt_count: number
@@ -18874,18 +19005,32 @@ export type Database = {
         }
         Returns: number
       }
-      save_pipeline_review_ready_settings: {
-        Args: {
-          p_actor_user_id: string
-          p_auto_repair_ci: boolean
-          p_expected_revision: number
-          p_hold_until_review_ready: boolean
-          p_pipeline_id: string
-          p_settle_timeout_seconds: number
-          p_workspace_id: string
-        }
-        Returns: number
-      }
+      save_pipeline_review_ready_settings:
+        | {
+            Args: {
+              p_actor_user_id: string
+              p_auto_repair_ci: boolean
+              p_expected_revision: number
+              p_hold_until_review_ready: boolean
+              p_pipeline_id: string
+              p_settle_timeout_seconds: number
+              p_workspace_id: string
+            }
+            Returns: number
+          }
+        | {
+            Args: {
+              p_actor_user_id: string
+              p_auto_repair_ci: boolean
+              p_auto_repair_review_comments: boolean
+              p_expected_revision: number
+              p_hold_until_review_ready: boolean
+              p_pipeline_id: string
+              p_settle_timeout_seconds: number
+              p_workspace_id: string
+            }
+            Returns: number
+          }
       save_session_retry_checkpoint: {
         Args: {
           p_attempt_count: number
@@ -19503,6 +19648,7 @@ export type Database = {
           p_observation_id: string
           p_reason: string
           p_rendered_feedback: string
+          p_review_threads?: Json
           p_run_type?: string
           p_session_id: string
         }

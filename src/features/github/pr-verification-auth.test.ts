@@ -8,7 +8,7 @@ vi.mock("@octokit/app", () => ({
   },
 }));
 
-import { mintPrVerificationToken } from "./pr-verification-auth";
+import { mintPrVerificationToken, mintReviewThreadWriteToken } from "./pr-verification-auth";
 
 const input = () => ({
   installationId: 123,
@@ -46,6 +46,38 @@ it("downscopes installed permissions to read and one numeric repository", async 
       permissions: { contents: "read", pull_requests: "read", metadata: "read", actions: "read" },
     }),
   );
+});
+
+it("returns the App's slug so Wallie's own comments can be told apart", async () => {
+  mocks.request.mockImplementation(async (route: string) => ({
+    data: route.startsWith("GET")
+      ? { id: 123, suspended_at: null, permissions: {}, app_slug: "wallie-dev" }
+      : { token: "private-token" },
+  }));
+  await expect(mintPrVerificationToken(input())).resolves.toMatchObject({ appSlug: "wallie-dev" });
+});
+
+it("mints a review-thread write credential with pull requests write and contents read only", async () => {
+  await expect(mintReviewThreadWriteToken(input())).resolves.toMatchObject({
+    token: "private-token",
+  });
+  expect(mocks.request).toHaveBeenLastCalledWith(
+    "POST /app/installations/{installation_id}/access_tokens",
+    expect.objectContaining({
+      repository_ids: [456],
+      permissions: { pull_requests: "write", contents: "read" },
+    }),
+  );
+});
+
+it("refuses a review-thread write credential without pull request write", async () => {
+  mocks.request.mockResolvedValue({
+    data: { id: 123, suspended_at: null, permissions: { pull_requests: "read" } },
+  });
+  await expect(mintReviewThreadWriteToken(input())).rejects.toMatchObject({
+    code: "github_permission_missing",
+  });
+  expect(mocks.request).toHaveBeenCalledTimes(1);
 });
 
 it.each([

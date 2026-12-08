@@ -135,6 +135,7 @@ import {
   requiredRunContextInputs,
 } from "@/lib/run-context/server";
 import { loadJobFeedback } from "./job-feedback";
+import { reviewDispositionsPath, stageReviewDispositions } from "./review-dispositions";
 import { loadSpecificationPromptContext } from "./specification-context";
 import { pinSessionAttemptManifest, type AttemptWorkerRuntime } from "./attempt-manifest";
 import { ExecutionOwnershipLostError, RunEventCapture } from "./run-events";
@@ -935,6 +936,21 @@ async function runStage(input: {
     if (context?.memoryProposalsEnabled) {
       runEvents.protectPrivatePath(factoryMemoryProposalPath(runId));
     }
+    // An automated-review repair reports per-thread dispositions in a file
+    // outside the checkout; a repair a person retried cannot record them (its
+    // job is not the repair's job), so it gets no report path.
+    const automaticRepair = feedbackInput?.ciRepair;
+    const dispositionReport =
+      automaticRepair?.repairId &&
+      automaticRepair.reviewThreadKeys?.length &&
+      !automaticRepair.retried
+        ? {
+            repairId: automaticRepair.repairId,
+            keys: automaticRepair.reviewThreadKeys,
+            path: reviewDispositionsPath(runId),
+          }
+        : null;
+    if (dispositionReport) runEvents.protectPrivatePath(dispositionReport.path);
     // An automatic CI repair starts from the failed version's frozen plan so
     // its screenshot proofs carry forward with the same requiredness.
     const carriedPlan =
@@ -979,7 +995,12 @@ async function runStage(input: {
           attemptFeedback === null
             ? null
             : feedbackInput?.ciRepair
-              ? untrustedPromptValue("ci.failureEvidence", attemptFeedback)
+              ? untrustedPromptValue(
+                  feedbackInput.ciRepair.reviewThreadKeys?.length
+                    ? "review.automatedRepairEvidence"
+                    : "ci.failureEvidence",
+                  attemptFeedback,
+                )
               : untrustedPromptValue("attempt.feedback", attemptFeedback),
         attemptNumber: session.rejection_count + 1,
         repoName: untrustedPromptValue(
@@ -1018,8 +1039,16 @@ async function runStage(input: {
         ciRepair:
           feedbackInput?.ciRepair && attemptFeedback !== null
             ? {
-                instructions: ciRepairInstructions(feedbackInput.ciRepair),
-                evidence: untrustedPromptValue("ci.failureEvidence", attemptFeedback),
+                instructions: ciRepairInstructions({
+                  ...feedbackInput.ciRepair,
+                  ...(dispositionReport ? { dispositionsPath: dispositionReport.path } : {}),
+                }),
+                evidence: untrustedPromptValue(
+                  feedbackInput.ciRepair.reviewThreadKeys?.length
+                    ? "review.automatedRepairEvidence"
+                    : "ci.failureEvidence",
+                  attemptFeedback,
+                ),
               }
             : undefined,
         workflowRepair:
@@ -1634,6 +1663,35 @@ async function runStage(input: {
         ).catch(() => {
           signal?.throwIfAborted();
           console.warn("Could not save the optional factory memory proposal.", { runId });
+        });
+      }
+      // Record the agent's per-thread report before the repaired version is
+      // published, so the next hold sees those threads as addressed. Any
+      // failure here leaves the threads unaddressed and never fails the run.
+      if (dispositionReport) {
+        using dispositions = handoffSignal(
+          Math.min(Date.now() + 5_000, handoff?.validationDeadlineMs ?? Infinity),
+          signal,
+          new AttemptHandoffError("validation_timeout"),
+        );
+        const currentSandbox = sandbox;
+        await untilAbort(
+          () =>
+            stageReviewDispositions({
+              admin,
+              sandbox: currentSandbox,
+              repairId: dispositionReport.repairId,
+              runId: runId!,
+              keys: dispositionReport.keys,
+              secrets: sensitiveValues(),
+              signal: dispositions.signal,
+            }),
+          dispositions.signal,
+        ).catch(() => {
+          signal?.throwIfAborted();
+          console.warn("Could not record the automatic repair's review thread report.", {
+            runId,
+          });
         });
       }
       preservationStage = "prepare";

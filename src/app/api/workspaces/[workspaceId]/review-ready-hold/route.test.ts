@@ -22,6 +22,7 @@ const settingRow = {
   hold_until_review_ready: true,
   settle_timeout_seconds: 900,
   auto_repair_ci: false,
+  auto_repair_review_comments: false,
   revision: 3,
   updated_at: "2026-12-01T00:00:00Z",
 };
@@ -30,6 +31,7 @@ const mappedSetting = {
   holdUntilReviewReady: true,
   settleTimeoutSeconds: 900,
   autoRepairCi: false,
+  autoRepairReviewComments: false,
   revision: 3,
   updatedAt: "2026-12-01T00:00:00Z",
 };
@@ -130,6 +132,7 @@ describe("GET review-ready hold", () => {
         holdUntilReviewReady: false,
         settleTimeoutSeconds: 1800,
         autoRepairCi: false,
+        autoRepairReviewComments: false,
         revision: 0,
         updatedAt: null,
       },
@@ -233,6 +236,48 @@ describe("PUT review-ready hold", () => {
       p_auto_repair_ci: true,
     });
   });
+
+  it("saves every flag together when the client sends the review-comment flag", async () => {
+    grantAccess();
+    const { admin } = adminClient(
+      { data: 3, error: null },
+      { ...settingRow, auto_repair_review_comments: true },
+    );
+    const response = await PUT(
+      putRequest({ ...update, autoRepairCi: false, autoRepairReviewComments: true }),
+      context(),
+    );
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      setting: { ...mappedSetting, autoRepairReviewComments: true },
+    });
+    expect(admin.rpc).toHaveBeenCalledExactlyOnceWith("save_pipeline_review_ready_settings", {
+      p_workspace_id: workspaceId,
+      p_pipeline_id: pipelineId,
+      p_actor_user_id: userId,
+      p_expected_revision: 2,
+      p_hold_until_review_ready: true,
+      p_settle_timeout_seconds: 900,
+      p_auto_repair_ci: false,
+      p_auto_repair_review_comments: true,
+    });
+  });
+
+  it.each([
+    [
+      "without the hold",
+      { holdUntilReviewReady: false, autoRepairCi: false, autoRepairReviewComments: true },
+    ],
+    ["without the CI flag beside it", { autoRepairReviewComments: true }],
+  ])(
+    "refuses review-comment repair %s before any privileged client exists",
+    async (_label, body) => {
+      grantAccess();
+      const response = await PUT(putRequest({ ...update, ...body }), context());
+      expect(response.status).toBe(400);
+      expect(mocked.createSupabaseAdminClient).not.toHaveBeenCalled();
+    },
+  );
 
   it("refuses automatic repair without the hold before any privileged client exists", async () => {
     grantAccess();

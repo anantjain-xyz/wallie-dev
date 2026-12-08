@@ -22,6 +22,11 @@ export const reviewReadyHoldSettingSchema = z
     settleTimeoutSeconds,
     /** Automatic CI repair while held; only ever true together with the hold. */
     autoRepairCi: z.boolean(),
+    /**
+     * Automatic repair of automated-reviewer (bot) comment threads while held;
+     * only ever true together with the hold.
+     */
+    autoRepairReviewComments: z.boolean(),
     /** 0 when the pipeline has never saved a setting. */
     revision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
     updatedAt: z.string().datetime({ offset: true }).nullable(),
@@ -43,12 +48,29 @@ export const reviewReadyHoldUpdateSchema = z
      * then kept while the hold stays on (and always cleared with it).
      */
     autoRepairCi: z.boolean().optional(),
+    /**
+     * Omitted by clients that predate automated-review repair: kept like
+     * `autoRepairCi`. Sent only together with `autoRepairCi`.
+     */
+    autoRepairReviewComments: z.boolean().optional(),
   })
   .strict()
   .refine((update) => !update.autoRepairCi || update.holdUntilReviewReady, {
     message: "Automatic CI repair requires holding review until the pull request is ready.",
     path: ["autoRepairCi"],
-  });
+  })
+  .refine((update) => !update.autoRepairReviewComments || update.holdUntilReviewReady, {
+    message:
+      "Automatic review-comment repair requires holding review until the pull request is ready.",
+    path: ["autoRepairReviewComments"],
+  })
+  .refine(
+    (update) => update.autoRepairReviewComments === undefined || update.autoRepairCi !== undefined,
+    {
+      message: "Send the CI repair setting together with the review-comment repair setting.",
+      path: ["autoRepairCi"],
+    },
+  );
 
 export type ReviewReadyHoldUpdate = z.infer<typeof reviewReadyHoldUpdateSchema>;
 
@@ -58,6 +80,7 @@ export function defaultReviewReadyHoldSetting(pipelineId: string): ReviewReadyHo
     holdUntilReviewReady: false,
     settleTimeoutSeconds: REVIEW_READY_SETTLE_DEFAULT_SECONDS,
     autoRepairCi: false,
+    autoRepairReviewComments: false,
     revision: 0,
     updatedAt: null,
   };
@@ -68,6 +91,7 @@ export function mapReviewReadyHoldSetting(row: {
   hold_until_review_ready: boolean;
   settle_timeout_seconds: number;
   auto_repair_ci: boolean;
+  auto_repair_review_comments: boolean;
   revision: number;
   updated_at: string;
 }): ReviewReadyHoldSetting {
@@ -76,6 +100,7 @@ export function mapReviewReadyHoldSetting(row: {
     holdUntilReviewReady: row.hold_until_review_ready,
     settleTimeoutSeconds: row.settle_timeout_seconds,
     autoRepairCi: row.auto_repair_ci,
+    autoRepairReviewComments: row.auto_repair_review_comments,
     revision: row.revision,
     updatedAt: row.updated_at,
   });

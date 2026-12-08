@@ -325,9 +325,11 @@ blocker is a CI failure. Every `repairable` classification must name its
 automatic repair (`ci_failure`) or `null`; the type forces the choice, so a
 new code cannot silently start or skip a repair. CI failures are
 `github_check_failed`, `github_status_failed`, `github_workflow_failed`,
-`github_required_check_failed`, and `github_required_status_failed`. Threads,
-merge conflicts, and evidence are repairable but have no automatic loop yet;
-human-only blockers that do not fail open (requested changes, approvals) do
+`github_required_check_failed`, and `github_required_status_failed`.
+Unaddressed automated-reviewer threads have their own loop
+([below](#automated-review-comment-repair)); branch-protection thread
+resolution, merge conflicts, and evidence are repairable but have no automatic
+loop yet; human-only blockers that do not fail open (requested changes, approvals) do
 not prevent a CI repair. A running check always wins: the hold waits. At the
 deadline the hold times out to the human as before, even with failures beside
 pending checks.
@@ -384,8 +386,9 @@ the retry the repair's evidence while the version CI failed on is current.
 
 `session_review_repairs` is unique on `(session_id, head_sha)`: the fence and
 the audit record in one. Rows are immutable except `started` → a terminal
-outcome. `reason` is a discriminator (`ci_failure` today) so another loop can
-reuse the table, fence, and RPC shape.
+outcome. `reason` is a discriminator (`ci_failure`, or `review_comments` for
+a repair of automated-review threads alone) so another loop can reuse the
+table, fence, and RPC shape.
 
 ### How the loop ends
 
@@ -401,12 +404,183 @@ case it returns the session to `awaiting_review` on the held artifact with the
 `review_ready` message, so a failed repair is never stranded. The loop is
 bounded by the fence (one per head), the per-stage cap of three, and the
 session's repair budget, and always ends in human review.
+`settle_session_review_repairs` settles each repair in its own subtransaction:
+one repair that cannot be settled raises a warning and leaves the rest of the
+batch to settle.
 
 Races are resolved by the session lock: approve, reject, cancel, archive, a
 superseding checkpoint, a PR re-sync, the deadline sweep, a second worker, or
 turning the setting off all either close the hold first (the RPC returns
 `not_held`/`disabled`) or find it already closed as `repair_started` (the late
 settle returns `not_held`).
+
+## Automated-review comment repair
+
+A pipeline that holds review can also opt into **Automatically address
+automated reviewer comments before review**
+(`pipeline_review_ready_settings.auto_repair_review_comments`, default
+`false`; allowed only together with the hold, and cleared with it). It is the
+second instance of the automatic-repair pattern above and reuses its fence,
+per-stage cap, budget, start RPC, and settle path. Off, nothing below changes
+any decision.
+
+`PUT /api/workspaces/{workspaceId}/review-ready-hold` accepts an optional
+`autoRepairReviewComments`, only together with `autoRepairCi`; with both, the
+route calls the eight-argument `save_pipeline_review_ready_settings`. The
+six- and seven-argument saves keep a saved comment flag while the hold stays
+on, so older clients never turn it off by accident.
+
+### Which threads count
+
+The GitHub collector records text-free metadata for unresolved review threads
+(see [review threads](github-pr-verification.md#review-threads)): location,
+the root comment's author type (`Bot`, `User`, other) and id, and the newest
+few comments' authors and ids. A thread is **automated** when a GitHub `Bot`
+account wrote its root comment and that Bot is not Wallie's own App (matched
+by the installation's App slug). Threads a person opened are human-only: never
+repaired, replied to, or resolved, and they keep their step-2 semantics (they
+block only when branch protection requires resolution).
+
+### Addressed tracking
+
+A started repair records one `session_review_thread_dispositions` row per
+thread it received, with `last_comment_id`: the newest non-Wallie comment id
+the repair saw (its watermark). The agent reports each thread as `fixed` or
+`declined` (with a reason); Wallie records the report before publishing the
+repaired version. A thread is **addressed** while any disposition recorded by
+a repair whose outcome is `started` or `completed` has a watermark at least
+the thread's newest non-Wallie comment id now. Consequences:
+
+- A declined thread stays unresolved on GitHub but is addressed: it does not
+  trigger another repair.
+- Wallie's own reply never raises the newest non-Wallie id, so it cannot
+  reopen a thread.
+- A new comment from the reviewer after Wallie's reply raises the newest id
+  above the watermark and makes the thread unaddressed again.
+- A thread the agent did not report stays unaddressed; the fence and the cap
+  bound how often it is retried.
+- Dispositions of a repair whose run failed or was superseded never count: it
+  published nothing.
+
+### Hold semantics
+
+With the opt-in on, `applyAutomatedReviewGate` (in
+`src/lib/pipeline/automated-review.ts`) adds blockers to the review-ready
+evaluation, independent of branch protection, only when the plain decision
+would release (review-ready or not waiting):
+
+| Blocker                                      | Class                            | When                                                                                |
+| -------------------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------- |
+| `github_automated_review_settling`           | `wait`                           | Within the quiet period after the hold started                                      |
+| `github_review_threads_unobserved`           | `wait`                           | The observation predates per-thread detail and has unresolved threads               |
+| `github_automated_review_threads_unverified` | `human_only`                     | Unresolved threads the collector did not describe (past its 50-thread detail limit) |
+| `github_automated_review_thread_unaddressed` | `repairable` (`review_comments`) | Each unresolved automated thread Wallie has not addressed                           |
+
+The **quiet period** (`AUTOMATED_REVIEW_QUIET_PERIOD_MS`, 240 seconds) runs
+from `review_hold_started_at`, when the held head's PR sync completed: review
+bots comment minutes after a push, so releasing before they do would hand the
+human a PR about to collect comments. It is below the 300-second minimum
+settle window and is capped at the hold deadline, so it never extends a hold.
+Failing to read the recorded dispositions fails open
+(`review_ready_evaluation_failed`).
+
+### Starting a repair
+
+`decideReviewReadyHold` returns one `repair` decision naming every opted-in
+reason with blockers (`reasons`), so failed CI and unaddressed threads on the
+same head start **one** repair; its primary `reason` is `ci_failure` whenever
+failed checks are included, else `review_comments`. A running check still
+wins: the hold waits until every check has finished. The driver gives at most
+ten threads to one repair (keys `t1`…`t10`), reads their comment text with
+the read-only installation token (each thread's root and newest 19
+comments, the newest first in the text budget), renders them (keeping or
+leaving out whole comments, never cutting the rendered text afterwards),
+bounds each thread's watermark by the newest reviewer comment whose whole
+text is in that rendering, drops threads none of whose comments made it (they
+get no key; with no failed checks left either, nothing starts), and calls
+`start_session_review_repair`
+with `p_review_threads`. The RPC additionally requires the comment opt-in for
+threads (`disabled` otherwise), accepts an all-checks summary that `passed`
+for a thread-only repair, and checks that each requested thread is an
+unresolved, non-Wallie, Bot-rooted thread of the consumed observation with
+the same root comment (`stale` otherwise). Everything else (locks, fence,
+specification-stage refusal, cap, budget, job/run creation) is unchanged.
+
+The prompt gets trusted framing (`wallie.reviewCommentRepairInstructions`,
+interpolating only the SHA, integers, thread keys, and Wallie's report path)
+and the combined evidence as one untrusted value
+(`review.automatedRepairEvidence`). The agent writes its report to
+`/tmp/wallie-review-dispositions-<runId>.json`, outside the checkout and
+protected from run events. The worker reads it (bounded to 32 KiB), keeps
+entries for the repair's own keys, redacts and bounds reasons to 500
+characters, and calls `record_session_review_repair_dispositions`, which only
+accepts the attempt that currently owns the repair's job and records each
+thread once per attempt. A retried attempt of the same job has a new run and
+reports for itself; its report replaces one an earlier attempt recorded before
+failing. A missing or malformed report is recorded as an empty one, so it
+also withdraws the earlier attempt's. If even that cannot be recorded, the
+write-back claim withdraws any report recorded before the publishing attempt
+started, so a discarded attempt's report is never replied to or resolved. A
+repair a person retried runs as a different job and reports nothing. A report
+problem never fails the run.
+
+### Write-back
+
+`drainReviewThreadWriteBacks` (both runtimes, after repairs settle) leases
+recorded dispositions through `claim_session_review_thread_write_backs`:
+
+- a repair that did not complete, or whose checkpoint is no longer the
+  session head, is skipped for good (`repair_not_published`,
+  `head_superseded`); a closed or replaced PR is skipped
+  (`pull_request_unavailable`);
+- a PR not yet synchronized to the repaired commit waits.
+
+For each lease, the worker mints a pull-request-write token for the pinned
+repository, re-reads the thread on GitHub, and skips it when the PR head is
+not the repaired commit. `fixed`: replies "Wallie addressed this comment in
+commit <sha>" and resolves the thread, unless the thread has a comment
+not written by Wallie's App newer than the disposition's watermark (the bot
+commented again, or a person replied): then it replies but leaves the thread
+open (`thread_has_newer_comments`, shown in the session panel), and the hold
+sees the thread as unaddressed again. Wallie's earlier reply is recognized by
+its marker only on a comment its own App wrote. `declined`: replies with the reason
+and leaves the thread unresolved. Threads with no disposition get no reply.
+Replies are fixed Wallie framing; a reason is redacted again, bounded, placed
+in a plain-text code block, with `@`, `<`, `>`, and a leading `/` or `!`
+(a bot command) replaced by full-width forms. Each reply carries a hidden `wallie-review-thread:<disposition id>`
+marker: a retry that finds it (or a recorded reply id) never posts again, and
+a reply posted before a failed resolution is kept. GitHub errors retry with
+backoff up to five attempts, then `failed`; a lease that expires unsettled
+spends its attempt too (`write_back_attempts_exhausted` at the limit); a
+drain starts a write-back only while it can still finish inside the lease
+(the rest are `released` unspent, so two drains never write the same thread,
+which the marker alone cannot prevent when both read before either posts);
+and a
+write-back waiting for the PR to synchronize moves to the back of the queue
+without spending one; a missing pull-request write
+permission is final (`github_permission_missing`) and shown in the session
+panel. Write-back status never changes whether a thread is addressed.
+
+### Why the loop ends
+
+Every path below is bounded by the per-(session, head) fence, the per-stage
+cap of three, and the session's repair budget; each repair needs a new head.
+
+| Case                                      | Bound                                                                                                              |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Bots never comment                        | The quiet period ends; the hold releases (`automated-review.test.ts`)                                              |
+| The agent fixes every thread              | Fixed threads are addressed; the next head releases once its own quiet period passes                               |
+| The agent declines a thread               | Declined threads are addressed and never retrigger, though they stay unresolved                                    |
+| The agent reports nothing                 | The thread stays unaddressed; the next head may repair again, until the cap or budget releases it to the human     |
+| The bot comments again on every push      | Each new comment reopens its thread, but each repair needs a new head and the cap of three per stage ends the loop |
+| The repaired head is the same commit      | The fence skips (`automatic_repair_already_attempted`) and releases to the human                                   |
+| Write-back fails                          | Does not affect addressedness; at most five attempts per thread                                                    |
+| More threads than the collector describes | `github_automated_review_threads_unverified` is human-only: release to the human                                   |
+| Old observation without thread detail     | Waits for a refresh; the deadline sweep releases it                                                                |
+
+`supabase/tests/automatic_review_comment_repair.sql` covers the RPCs, grants,
+RLS, the fence, combined repairs, write-back leasing, retries, and the
+per-row settle hardening; the Vitest suites cover each case above.
 
 ## Persistence and authorization
 

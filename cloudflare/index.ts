@@ -76,6 +76,7 @@ import { reconcileGitHubPrVerification } from "@/features/github/pr-verification
 import { reconcilePrReadiness } from "@/lib/pipeline/pr-readiness";
 import { reconcileReviewReadyHolds } from "@/lib/pipeline/review-ready-hold";
 import { createReviewRepairDriver, settleReviewRepairs } from "@/lib/pipeline/review-repair";
+import { drainReviewThreadWriteBacks } from "@/lib/pipeline/review-thread-write-back";
 
 export interface Env {
   [key: string]: unknown;
@@ -398,6 +399,13 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
         async () => {
           const settled = await settleReviewRepairs(admin);
           console.log("[cloudflare-maintenance] automatic repairs settled", settled);
+        },
+      ],
+      [
+        "review thread write-back",
+        async () => {
+          const result = await drainReviewThreadWriteBacks(admin);
+          console.log("[cloudflare-maintenance] review thread write-back", result);
         },
       ],
       [

@@ -8,6 +8,7 @@ const installationSchema = z.object({
   id: z.number().int().positive().safe(),
   suspended_at: z.string().nullable(),
   permissions: z.record(z.string()),
+  app_slug: z.string().min(1).max(200).nullish(),
 });
 
 const READ_PERMISSIONS = [
@@ -33,13 +34,43 @@ export class PrVerificationAuthError extends Error {
   }
 }
 
-/** Mint a read-only credential for exactly the pinned numeric repository. */
-export async function mintPrVerificationToken(input: {
+type MintInput = {
   installationId: number;
   repositoryNumericId: number;
   signal: AbortSignal;
   environment?: Record<string, string | undefined>;
-}) {
+};
+
+/**
+ * Mint a read-only credential for exactly the pinned numeric repository. The
+ * App's slug comes back with it so collectors can tell Wallie's own comments
+ * from a reviewer's.
+ */
+export async function mintPrVerificationToken(input: MintInput) {
+  return mintRepositoryToken(input, "read");
+}
+
+/**
+ * Mint the credential for replying to and resolving review threads: pull
+ * requests write and contents read, for exactly the pinned repository. An
+ * installation without pull-request write fails with
+ * `github_permission_missing` before any token is minted.
+ */
+export async function mintReviewThreadWriteToken(input: MintInput) {
+  return mintRepositoryToken(input, "review_thread_write");
+}
+
+export type RepositoryCredential = {
+  token: string;
+  installationPermissions: Record<string, string>;
+  /** The App's slug; absent when GitHub did not report it. */
+  appSlug?: string | null;
+};
+
+async function mintRepositoryToken(
+  input: MintInput,
+  purpose: "read" | "review_thread_write",
+): Promise<RepositoryCredential> {
   if (
     !Number.isSafeInteger(input.installationId) ||
     input.installationId <= 0 ||
@@ -90,10 +121,18 @@ export async function mintPrVerificationToken(input: {
   const installation = installationSchema.parse(data);
   if (installation.id !== input.installationId || installation.suspended_at !== null)
     throw new PrVerificationAuthError("github_installation_unavailable");
-  const permissions: Partial<Record<(typeof READ_PERMISSIONS)[number], "read">> = {};
-  for (const name of READ_PERMISSIONS) {
-    if (["read", "write", "admin"].includes(installation.permissions[name]))
-      permissions[name] = "read";
+  const permissions: Partial<Record<(typeof READ_PERMISSIONS)[number], "read" | "write">> = {};
+  if (purpose === "review_thread_write") {
+    if (!["write", "admin"].includes(installation.permissions.pull_requests ?? ""))
+      throw new PrVerificationAuthError("github_permission_missing");
+    permissions.pull_requests = "write";
+    if (["read", "write", "admin"].includes(installation.permissions.contents ?? ""))
+      permissions.contents = "read";
+  } else {
+    for (const name of READ_PERMISSIONS) {
+      if (["read", "write", "admin"].includes(installation.permissions[name]))
+        permissions[name] = "read";
+    }
   }
   // Missing permissions remain absent and are reported by the collector. Never
   // request a larger grant or fall back to an installation-wide credential.
@@ -107,5 +146,9 @@ export async function mintPrVerificationToken(input: {
   );
   input.signal.throwIfAborted();
   const token = z.string().min(1).parse(response.data.token);
-  return { token, installationPermissions: installation.permissions };
+  return {
+    token,
+    installationPermissions: installation.permissions,
+    appSlug: installation.app_slug ?? null,
+  };
 }

@@ -434,6 +434,38 @@ describe("SessionPullRequestBanner", () => {
       expect(screen.queryByRole("button", { name: "Open for review now" })).toBeNull();
     });
 
+    it.each([
+      [
+        [{ code: "github_automated_review_thread_unaddressed", class: "repairable" as const }],
+        "Addressing reviewer comments",
+      ],
+      [
+        [
+          { code: "github_check_failed", class: "repairable" as const },
+          { code: "github_automated_review_thread_unaddressed", class: "repairable" as const },
+        ],
+        "Fixing failing CI and reviewer comments",
+      ],
+    ])("names reviewer comments when the repair addresses them", (blockers, heading) => {
+      render(
+        <SessionPullRequestBanner
+          canOpenReview
+          delivery={delivery({
+            reviewHold: {
+              ...hold,
+              status: "released",
+              releasedAt: "2026-11-06T00:10:00Z",
+              outcome: "repair_started",
+              blockers,
+            },
+          })}
+          session={session({ phaseStatus: "in_progress" })}
+        />,
+      );
+      expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
+      expect(screen.getByText(/automated reviewers left comments/i)).toBeTruthy();
+    });
+
     it("accepts older responses without a hold", () => {
       expect(delivery().reviewHold).toBeNull();
     });

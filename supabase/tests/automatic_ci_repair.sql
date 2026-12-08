@@ -207,12 +207,12 @@ select ok(not has_column_privilege('authenticated','public.session_review_repair
 select ok(not has_function_privilege(role_name, signature, 'EXECUTE'), role_name || ' cannot execute ' || signature)
 from (values ('anon'), ('authenticated')) roles(role_name)
 cross join (values
-  ('public.start_session_review_repair(uuid,uuid,text,text,uuid,jsonb,jsonb,jsonb,text,text,text,text)'),
+  ('public.start_session_review_repair(uuid,uuid,text,text,uuid,jsonb,jsonb,jsonb,text,text,text,text,jsonb)'),
   ('public.settle_session_review_repairs(integer)'),
   ('public.save_pipeline_review_ready_settings(uuid,uuid,uuid,bigint,boolean,integer,boolean)')
 ) api(signature);
 select ok(has_function_privilege('service_role',
-  'public.start_session_review_repair(uuid,uuid,text,text,uuid,jsonb,jsonb,jsonb,text,text,text,text)','EXECUTE')
+  'public.start_session_review_repair(uuid,uuid,text,text,uuid,jsonb,jsonb,jsonb,text,text,text,text,jsonb)','EXECUTE')
   and has_function_privilege('service_role','public.settle_session_review_repairs(integer)','EXECUTE')
   and has_function_privilege('service_role',
     'public.save_pipeline_review_ready_settings(uuid,uuid,uuid,bigint,boolean,integer,boolean)','EXECUTE'),

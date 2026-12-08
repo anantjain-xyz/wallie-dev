@@ -6,7 +6,14 @@ import {
   deliveryRequirementsSchema,
   type DeliveryRequirements,
 } from "@/lib/delivery-policy/contracts";
+import {
+  AUTOMATED_REVIEW_DETAILED_THREAD_LIMIT,
+  AUTOMATED_REVIEW_RECENT_COMMENT_LIMIT,
+} from "@/lib/pipeline/automated-review";
 import type { Json } from "@/lib/supabase/database.types";
+
+import { sanitizeLabel } from "./ci-failure-evidence";
+import { fullDatabaseIdSchema } from "./graphql-ids";
 
 type Outcome = "passed" | "checking" | "blocked" | "unknown";
 type Blocker = { code: string; requirement?: string };
@@ -107,10 +114,28 @@ const reviewSchema = z.object({
   authorCanPushToRepository: z.boolean(),
   commit: z.object({ oid: sha }).nullable(),
 });
+const threadCommentSchema = z
+  .object({
+    fullDatabaseId: fullDatabaseIdSchema,
+    createdAt: z.string().max(40),
+    author: z.object({ __typename: z.string().max(40), login: z.string().max(200) }).nullable(),
+  })
+  .transform(({ fullDatabaseId, ...comment }) => ({ ...comment, databaseId: fullDatabaseId }));
 const threadSchema = z.object({
   id: z.string().min(1),
   isResolved: z.boolean(),
   isOutdated: z.boolean(),
+  // Per-thread metadata for automated-review gating. Optional so a response
+  // without it degrades to an undescribed thread, never to a parse failure.
+  path: z.string().nullish(),
+  line: z.number().int().nullish(),
+  root: z.object({ nodes: z.array(threadCommentSchema).max(1) }).nullish(),
+  recent: z
+    .object({
+      totalCount: z.number().int().nonnegative(),
+      nodes: z.array(threadCommentSchema).max(AUTOMATED_REVIEW_RECENT_COMMENT_LIMIT),
+    })
+    .nullish(),
 });
 const graphSchema = z.object({
   data: z.object({
@@ -158,13 +183,73 @@ const graphQuery = `query Verification($owner:String!,$repo:String!,$number:Int!
         nodes { id state author { login } authorCanPushToRepository commit { oid } } pageInfo { hasNextPage endCursor }
       }
       reviewThreads(first:100,after:$threads) @include(if:$readThreads) {
-        nodes { id isResolved isOutdated } pageInfo { hasNextPage endCursor }
+        nodes { id isResolved isOutdated path line
+          root: comments(first:1) { nodes { fullDatabaseId createdAt author { __typename login } } }
+          recent: comments(last:${AUTOMATED_REVIEW_RECENT_COMMENT_LIMIT}) { totalCount nodes { fullDatabaseId createdAt author { __typename login } } }
+        } pageInfo { hasNextPage endCursor }
       }
     }
   }
 }`;
 
-function parse<T>(schema: z.ZodType<T>, value: unknown): T {
+type ThreadComment = z.infer<typeof threadCommentSchema>;
+
+/** Wallie's own comments: its App's Bot account (GraphQL omits the `[bot]` suffix). */
+function isSelf(comment: ThreadComment, appSlug: string | null): boolean {
+  if (!appSlug || comment.author?.__typename !== "Bot") return false;
+  const login = comment.author.login.toLowerCase().replace(/\[bot\]$/, "");
+  return login === appSlug.toLowerCase();
+}
+
+function describeComment(comment: ThreadComment, appSlug: string | null) {
+  if (comment.databaseId === null) return null;
+  const type = comment.author?.__typename;
+  return {
+    databaseId: comment.databaseId,
+    authorType: type === "Bot" ? "Bot" : type === "User" ? "User" : "Other",
+    authorLogin: comment.author ? sanitizeLabel(comment.author.login, 100) || null : null,
+    self: isSelf(comment, appSlug),
+    createdAt: comment.createdAt,
+  };
+}
+
+/**
+ * Bounded, text-free metadata for unresolved threads: identity, location, and
+ * the root and newest comments' authors and ids. Comment bodies never enter
+ * the observation (members read it in full). Threads past the detail limit,
+ * or without a readable root comment, keep only their identity, which the
+ * automated-review gate treats as unverified (human-only).
+ */
+function describeUnresolvedThreads(
+  unresolved: z.infer<typeof threadSchema>[],
+  appSlug: string | null,
+): Json[] {
+  return unresolved.map((thread, index) => {
+    const identity = {
+      id: thread.id,
+      isResolved: thread.isResolved,
+      isOutdated: thread.isOutdated,
+    };
+    const rootComment = thread.root?.nodes[0];
+    const root = rootComment ? describeComment(rootComment, appSlug) : null;
+    if (index >= AUTOMATED_REVIEW_DETAILED_THREAD_LIMIT || !root || !thread.recent) return identity;
+    const comments = thread.recent.nodes.flatMap((comment) => {
+      const described = describeComment(comment, appSlug);
+      return described ? [described] : [];
+    });
+    const path = thread.path ? sanitizeLabel(thread.path, 300) || null : null;
+    return {
+      ...identity,
+      path,
+      line: thread.line && thread.line > 0 && thread.line <= 999_999_999 ? thread.line : null,
+      root,
+      comments,
+      commentCount: thread.recent.totalCount,
+    };
+  });
+}
+
+function parse<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, value: unknown): T {
   const result = schema.safeParse(value);
   if (!result.success) throw new PrVerificationApiError("github_invalid_response");
   return result.data;
@@ -299,6 +384,8 @@ export async function collectPrVerification(input: {
   signal: AbortSignal;
   requirements: DeliveryRequirements;
   installationPermissions: Record<string, string>;
+  /** Wallie's own GitHub App slug: its comments never count as a reviewer's. */
+  appSlug?: string | null;
 }): Promise<GitHubPrVerificationSnapshot> {
   const validated = z
     .object({
@@ -316,6 +403,7 @@ export async function collectPrVerification(input: {
       baseBranch: z.string().min(1).max(1024),
       requirements: deliveryRequirementsSchema,
       installationPermissions: z.record(z.string(), z.string()),
+      appSlug: z.string().max(200).nullish(),
     })
     .safeParse(input);
   if (!validated.success || input.requirements.deliveryMode !== "code")
@@ -943,7 +1031,8 @@ export async function collectPrVerification(input: {
         decision: graph.reviewDecision,
         currentHeadApprovals: approvals,
         latestReviews: reviews,
-        unresolvedThreads: unresolved,
+        unresolvedThreads: describeUnresolvedThreads(unresolved, config.appSlug ?? null),
+        threadDetail: 1,
         mergeStateStatus: graph.mergeStateStatus,
       },
     };

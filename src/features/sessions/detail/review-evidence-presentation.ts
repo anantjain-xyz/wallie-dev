@@ -23,6 +23,7 @@ const REVIEW_CODE_PREFIXES = [
   "github_approvals_required",
   "github_code_owner_",
   "github_threads",
+  "github_automated_review",
 ];
 
 const REFRESH_CODES = new Set([
@@ -136,6 +137,14 @@ export function formatDeliveryBlocker(blocker: DeliveryBlocker): string {
       return "GitHub review thread requirements have not passed.";
     case "github_review_threads_unresolved":
       return "Unresolved GitHub review threads remain.";
+    case "github_automated_review_thread_unaddressed":
+      return `An automated reviewer’s thread${requirement} hasn’t been addressed.`;
+    case "github_automated_review_settling":
+      return "Waiting a few minutes for automated reviewers to comment on the current head.";
+    case "github_review_threads_unobserved":
+      return "Wallie hasn’t observed the pull request’s review threads yet.";
+    case "github_automated_review_threads_unverified":
+      return "Some review threads couldn’t be checked for automated reviewers.";
     case "artifact_blocking_feedback_open":
       return "Resolve open blocking requests in Comments.";
     case "evidence_missing":
@@ -189,15 +198,15 @@ export function formatDeliveryBlocker(blocker: DeliveryBlocker): string {
     case "review_ready_state_unknown":
       return "The pull request’s check state is unknown.";
     case "automatic_repair_already_attempted":
-      return "Wallie already ran an automatic CI repair for this commit.";
+      return "Wallie already ran an automatic repair for this commit.";
     case "automatic_repair_limit_reached":
-      return "This stage reached its limit of automatic CI repairs.";
+      return "This stage reached its limit of automatic repairs.";
     case "automatic_repair_budget_exhausted":
-      return "The session’s repair budget is used up, so no automatic CI repair started.";
+      return "The session’s repair budget is used up, so no automatic repair started.";
     case "automatic_repair_unavailable":
-      return "Wallie couldn’t start an automatic CI repair.";
+      return "Wallie couldn’t start an automatic repair.";
     case "automatic_repair_unsupported":
-      return "Automatic CI repair doesn’t run on a specification stage.";
+      return "Automatic repair doesn’t run on a specification stage.";
     default:
       return `${blocker.code.replaceAll("_", " ")}${blocker.requirement ? `: ${blocker.requirement}` : ""}.`;
   }

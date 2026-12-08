@@ -37,6 +37,19 @@ invalidation signals, not successful verification results. See GitHub's
 [event and delivery header reference](https://docs.github.com/en/webhooks/webhook-events-and-payloads).
 Periodic reconciliation recovers missed events and settings changes.
 
+[Automated-review comment repair](delivery-policy.md#automated-review-comment-repair)
+is the one path that writes to GitHub outside publishing: after a repair
+publishes, a trusted drain replies on review threads (REST
+`POST /repos/{owner}/{repo}/pulls/{number}/comments/{id}/replies`) and resolves
+fixed ones (GraphQL `resolveReviewThread`). It mints a separate token for the
+pinned repository with **Pull requests: write** and **Contents: read** only,
+and only when the installation grants pull-request write; otherwise each
+write-back is recorded as `github_permission_missing` and shown in the
+session's repair panel. GitHub documents pull-request write for review-comment
+replies; that it also suffices for `resolveReviewThread` is inferred from the
+GraphQL permission model and has not been verified against a live
+installation. The verification collector's token stays read-only.
+
 Changing an App permission is a separate operator action: update its requested
 permissions, have each installation owner approve them, then rerun the audit.
 This PR does not perform those changes. Missing permissions and subscriptions
@@ -99,6 +112,36 @@ The change is additive: the base payload, its version, and required-check
 semantics are unchanged, and readers parse `allChecks` separately. Observations
 stored before this field existed, or with a malformed summary, still evaluate
 `ready` as before but never read as all green for review-ready.
+
+### Review threads
+
+`reviewEvidence.unresolvedThreads` lists every unresolved review thread
+(`{ id, isResolved, isOutdated }`). Since automated-review repair, each
+collection also requests, per thread, its `path`, `line`, the root comment
+(`comments(first:1)`) and the newest five comments (`comments(last:5)`, with
+`totalCount`) — each as `fullDatabaseId`, `createdAt`, and the author's
+`__typename` and `login`, never the body — and marks the payload with
+`reviewEvidence.threadDetail: 1`. The first 50 unresolved threads are stored
+as `{ id, isResolved, isOutdated, path, line, root, comments, commentCount }`,
+where `root` and each comment are `{ databaseId, authorType, authorLogin,
+self, createdAt }` (`authorType` is `Bot`, `User`, or `Other`; `self` marks
+Wallie's own App, matched by the installation's App slug from
+`GET /app/installations/{id}`, ignoring a `[bot]` suffix). Threads past that
+limit, or without a readable root comment, keep only their identity, which
+the hold treats as unverified (human-only). Paths are sanitized onto one line.
+
+Comment ids are read as GraphQL `fullDatabaseId` (a BigInt, sent as a decimal
+string): review comment ids no longer fit the deprecated 32-bit `databaseId`.
+Wallie stores the parsed number as `databaseId`; a comment whose id is missing
+or not a positive safe integer is treated as having none.
+
+Comment bodies are deliberately absent: members read observation payloads in
+full. When a repair starts, the worker reads the bodies of at most ten
+selected threads with one GraphQL `nodes(ids:)` query (20 comments per
+thread, 4,000 characters per comment, 12,000 in total, under 20 KB
+serialized), sanitized and redacted with the CI-evidence helpers, and stores
+them only in the repair's service-only `evidence` column. Provider errors
+degrade to thread locations with a fixed code.
 
 ### CI failure evidence
 

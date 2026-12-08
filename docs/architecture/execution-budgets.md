@@ -13,9 +13,9 @@ Wallie can pin a versioned execution policy to each new session. The policy boun
 
 ## Repair and elapsed semantics
 
-A repair is a manual retry, reviewer-requested revision, Linear rework/continuation, automatic retry, or [automatic CI repair](delivery-policy.md#automatic-ci-repair). Normal stage advancement is not a repair.
+A repair is a manual retry, reviewer-requested revision, Linear rework/continuation, automatic retry, [automatic CI repair](delivery-policy.md#automatic-ci-repair), or [automated-review comment repair](delivery-policy.md#automated-review-comment-repair). Normal stage advancement is not a repair.
 
-- An automatic CI repair job is inserted with `is_repair = true`, so its insert trigger reserves the attempt under the same session → job → run locks. When the budget refuses (or `repair_attempts` is already exhausted), no job is created: the repair is recorded as `skipped` (`execution_budget_exhausted` with the exhaustion code) and the hold releases to the human with `automatic_repair_budget_exhausted`. Each started repair records the used/limit snapshot. Independent of any policy, a stage gets at most three automatic CI repairs, so sessions without an execution policy are still bounded.
+- An automatic repair job (CI, reviewer comments, or both in one repair) is inserted with `is_repair = true`, so its insert trigger reserves the attempt under the same session → job → run locks. When the budget refuses (or `repair_attempts` is already exhausted), no job is created: the repair is recorded as `skipped` (`execution_budget_exhausted` with the exhaustion code) and the hold releases to the human with `automatic_repair_budget_exhausted`. Each started repair records the used/limit snapshot. Independent of any policy, a stage gets at most three automatic repairs in total, whatever their reason, and at most one per PR head, so sessions without an execution policy are still bounded. Replying on and resolving reviewer threads after a repair is not agent execution and reserves nothing.
 
 - Creating a new repair job reserves one attempt. Adopting the same active job reserves nothing.
 - Automatic requeue reserves one attempt in `fail_session_job_attempt`, including a runless setup failure. Proven release-only deferrals retain their existing credit and are not repairs.
