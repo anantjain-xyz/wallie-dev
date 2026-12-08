@@ -63,6 +63,14 @@ select ok(not has_function_privilege('anon','public.get_factory_inbox(uuid,uuid,
   'anonymous callers cannot read Inbox counts');
 select ok(not has_function_privilege('service_role','public.get_factory_inbox(uuid,uuid,timestamptz,uuid,text)','EXECUTE'),
   'the browser-only Inbox has no service-role entry point');
+select ok(not has_function_privilege('anon','public.get_factory_inbox_counts(uuid,uuid)','EXECUTE'),
+  'anonymous callers cannot read the light Inbox counts');
+select ok(not has_function_privilege('service_role','public.get_factory_inbox_counts(uuid,uuid)','EXECUTE'),
+  'the light Inbox counts have no service-role entry point');
+
+create function pg_temp.inbox_counts(p_factory_id uuid default null) returns jsonb language sql as $$
+  select public.get_factory_inbox_counts(pg_temp.inbox_id(10), p_factory_id)
+$$;
 
 set local role authenticated;
 set local request.jwt.claim.role='authenticated';
@@ -70,6 +78,11 @@ set local request.jwt.claim.sub='57300000-0000-4000-8000-000000000002';
 create temp table first_inbox as select pg_temp.inbox_snapshot() as snapshot;
 select is((select snapshot->'counts' from first_inbox),'{"review":27,"clarification":0}'::jsonb,
   'the named reviewer sees shared and restricted-stage reviews only in permitted factories');
+select is(pg_temp.inbox_counts(),(select snapshot->'counts' from first_inbox),
+  'the light counts match the authorized Inbox projection');
+select is(pg_temp.inbox_counts((select id from inbox_factories where fixture='shared')),
+  (pg_temp.inbox_snapshot((select id from inbox_factories where fixture='shared'))->'counts'),
+  'the light counts honor an explicit factory scope');
 select is((select jsonb_array_length(snapshot->'items') from first_inbox),25,'the server bounds each page');
 select is((select snapshot->'items'->0->>'artifactId' from first_inbox),pg_temp.inbox_id(228)::text,
   'identical publication timestamps are stably ordered by artifact ID');
@@ -135,6 +148,22 @@ select ok(pg_temp.inbox_snapshot()->'items'->0 @>
 select is((select count(*) from jsonb_array_elements(pg_temp.inbox_snapshot()->'items') item
   where item->>'artifactId' in (pg_temp.inbox_id(226)::text,pg_temp.inbox_id(227)::text,pg_temp.inbox_id(228)::text)),0::bigint,
   'the obsolete versions no longer appear');
+
+set local request.jwt.claim.sub='57300000-0000-4000-8000-000000000001';
+create temp table counts_before_archive as
+select pg_temp.inbox_counts() as all_counts,
+  pg_temp.inbox_counts((select id from inbox_factories where fixture='restricted')) as restricted_counts;
+reset role;
+set local request.jwt.claim.role='service_role';
+update public.factories set status='archived', archived_at=now()
+where id=(select id from inbox_factories where fixture='restricted');
+set local role authenticated;
+set local request.jwt.claim.role='authenticated';
+set local request.jwt.claim.sub='57300000-0000-4000-8000-000000000001';
+select is((pg_temp.inbox_counts()->>'review')::int,
+  ((select all_counts->>'review' from counts_before_archive)::int
+    - (select restricted_counts->>'review' from counts_before_archive)::int),
+  'archived factories drop out of the workspace-wide counts');
 
 select * from finish();
 rollback;

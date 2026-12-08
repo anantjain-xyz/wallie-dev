@@ -2,9 +2,11 @@ import "server-only";
 
 import { compareNewestBrowseKeys, readFactoryPages } from "@/lib/factories/browse";
 import {
+  factoryInboxCountsRpcSchema,
   factoryInboxCursorSchema,
   factoryInboxProjectionSchema,
   type FactoryInbox,
+  type FactoryInboxCounts,
   type FactoryInboxKind,
 } from "./inbox-schema";
 import type { WorkspaceAccessContext } from "@/lib/workspaces/access";
@@ -73,4 +75,23 @@ export async function loadFactoryInbox({
     counts,
     nextCursor: next ? Buffer.from(JSON.stringify(next)).toString("base64url") : null,
   };
+}
+
+export async function loadFactoryInboxCounts({
+  supabase,
+  workspaceId,
+  factoryId,
+}: {
+  supabase: WorkspaceAccessContext["supabase"];
+  workspaceId: string;
+  factoryId?: string | null;
+}): Promise<FactoryInboxCounts | null> {
+  const { data, error } = await supabase.rpc("get_factory_inbox_counts", {
+    p_workspace_id: workspaceId,
+    ...(factoryId ? { p_factory_id: factoryId } : {}),
+  });
+  if (error) throw error;
+  if (data === null) return null;
+  const counts = factoryInboxCountsRpcSchema.parse(data);
+  return { counts, total: counts.review + counts.clarification };
 }

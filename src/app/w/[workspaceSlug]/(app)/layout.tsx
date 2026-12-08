@@ -5,6 +5,8 @@ import { loadWorkspaceSwitcherOptions } from "@/components/app-shell/workspace-s
 import { DictationAvailabilityProvider } from "@/components/dictation/dictation-availability-context";
 import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { activeFactoryOptions } from "@/features/factories/factory-selection";
+import { InboxFaviconBadge } from "@/features/factory-inbox/inbox-favicon-badge";
+import { InboxPendingProvider } from "@/features/factory-inbox/inbox-pending-context";
 import { isWorkspaceOperator } from "@/features/workspaces/authenticated-context";
 import { loadWorkspaceLayoutContext } from "@/features/workspaces/workspace-layout-data";
 import { isDictationConfigured } from "@/lib/dictation/server";
@@ -28,20 +30,23 @@ export default async function WorkspaceAppLayout({ children, params }: Workspace
     loadWorkspaceSwitcherOptions(workspaceSlug),
   ]);
   return (
-    <DictationAvailabilityProvider enabled={isDictationConfigured()} workspaceId={workspace.id}>
-      <AppShell
-        canManageFactoryDefinition={isWorkspaceOperator(currentMember)}
-        factories={activeFactoryOptions(factories)}
-        onboarding={onboarding}
-        viewerAvatarUrl={viewerAvatarUrl}
-        viewerEmail={user.email ?? null}
-        viewerId={user.id}
-        workspace={workspace}
-        workspaceAvatarUrl={workspaceAvatarUrl}
-        workspaceOptions={workspaceOptions}
-      >
-        {children}
-      </AppShell>
-    </DictationAvailabilityProvider>
+    <InboxPendingProvider memberId={currentMember.id} workspaceId={workspace.id}>
+      <DictationAvailabilityProvider enabled={isDictationConfigured()} workspaceId={workspace.id}>
+        <AppShell
+          canManageFactoryDefinition={isWorkspaceOperator(currentMember)}
+          factories={activeFactoryOptions(factories)}
+          onboarding={onboarding}
+          viewerAvatarUrl={viewerAvatarUrl}
+          viewerEmail={user.email ?? null}
+          viewerId={user.id}
+          workspace={workspace}
+          workspaceAvatarUrl={workspaceAvatarUrl}
+          workspaceOptions={workspaceOptions}
+        >
+          {children}
+        </AppShell>
+      </DictationAvailabilityProvider>
+      <InboxFaviconBadge />
+    </InboxPendingProvider>
   );
 }

@@ -1,10 +1,12 @@
-import type { ReactElement } from "react";
+import { Children, type ReactElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { DictationAvailabilityProvider } from "@/components/dictation/dictation-availability-context";
 
 const mocked = vi.hoisted(() => ({
   AppShell: vi.fn(() => null),
+  InboxFaviconBadge: vi.fn(() => null),
+  InboxPendingProvider: vi.fn(({ children }: { children: ReactNode }) => children),
   loadWorkspaceFactoryOptions: vi.fn(),
   loadWorkspaceLayoutContext: vi.fn(),
   loadWorkspaceSwitcherOptions: vi.fn(),
@@ -24,6 +26,14 @@ vi.mock("@/features/factories/factory-options-data", () => ({
 
 vi.mock("@/components/app-shell/workspace-switcher-data", () => ({
   loadWorkspaceSwitcherOptions: mocked.loadWorkspaceSwitcherOptions,
+}));
+
+vi.mock("@/features/factory-inbox/inbox-pending-context", () => ({
+  InboxPendingProvider: mocked.InboxPendingProvider,
+}));
+
+vi.mock("@/features/factory-inbox/inbox-favicon-badge", () => ({
+  InboxFaviconBadge: mocked.InboxFaviconBadge,
 }));
 
 import WorkspaceAppLayout from "./layout";
@@ -70,7 +80,7 @@ describe("workspace app route group layout", () => {
       const workspaceOptions = [{ name: "Tailspin", slug: "tailspin" }];
       mocked.loadWorkspaceSwitcherOptions.mockResolvedValue(workspaceOptions);
       mocked.loadWorkspaceLayoutContext.mockResolvedValue({
-        currentMember: { kind: "human", is_active: true, role },
+        currentMember: { id: "member-1", kind: "human", is_active: true, role },
         onboarding,
         user: { email: "owner@example.com", id: "user-1" },
         viewerAvatarUrl: "https://cdn.example.com/owner.png",
@@ -82,27 +92,39 @@ describe("workspace app route group layout", () => {
         children: "app-page",
         params: Promise.resolve({ workspaceSlug: "northwind" }),
       })) as ReactElement<{
-        children: ReactElement<{
-          canManageFactoryDefinition: boolean;
-          factories: typeof factories;
-          children: string;
-          onboarding: typeof onboarding;
-          viewerAvatarUrl: string | null;
-          viewerEmail: string;
-          viewerId: string;
-          workspace: typeof workspace;
-          workspaceAvatarUrl: string | null;
-          workspaceOptions: typeof workspaceOptions;
-        }>;
-        enabled: boolean;
+        children: ReactElement[];
+        memberId: string;
         workspaceId: string;
       }>;
 
-      expect(provider.type).toBe(DictationAvailabilityProvider);
-      expect(provider.props.workspaceId).toBe("workspace-1");
-      expect(typeof provider.props.enabled).toBe("boolean");
+      expect(provider.type).toBe(mocked.InboxPendingProvider);
+      expect(provider.props).toMatchObject({ memberId: "member-1", workspaceId: "workspace-1" });
+      const [dictation, badge] = Children.toArray(provider.props.children) as [
+        ReactElement<{
+          children: ReactElement<{
+            canManageFactoryDefinition: boolean;
+            factories: typeof factories;
+            children: string;
+            onboarding: typeof onboarding;
+            viewerAvatarUrl: string | null;
+            viewerEmail: string;
+            viewerId: string;
+            workspace: typeof workspace;
+            workspaceAvatarUrl: string | null;
+            workspaceOptions: typeof workspaceOptions;
+          }>;
+          enabled: boolean;
+          workspaceId: string;
+        }>,
+        ReactElement,
+      ];
+      expect(badge.type).toBe(mocked.InboxFaviconBadge);
 
-      const element = provider.props.children;
+      expect(dictation.type).toBe(DictationAvailabilityProvider);
+      expect(dictation.props.workspaceId).toBe("workspace-1");
+      expect(typeof dictation.props.enabled).toBe("boolean");
+
+      const element = dictation.props.children;
       expect(element.type).toBe(mocked.AppShell);
       expect(element.props).toMatchObject({
         canManageFactoryDefinition: canManage,

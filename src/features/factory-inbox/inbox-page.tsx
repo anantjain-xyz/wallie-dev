@@ -17,6 +17,7 @@ import {
   SessionsWorkbench,
 } from "@/features/sessions/components/sessions-workbench";
 import { useRealtimeRecovery } from "@/features/wallie/realtime-recovery-context";
+import { useOptionalPendingInbox } from "@/features/factory-inbox/inbox-pending-context";
 import {
   factoryInboxSchema,
   type FactoryInbox,
@@ -122,6 +123,7 @@ export function FactoryInboxPage({
   const router = useRouter();
   const config = useSupabasePublicConfig();
   const { recovery } = useRealtimeRecovery();
+  const reportVerifiedCounts = useOptionalPendingInbox()?.reportVerifiedCounts;
   const [view, setView] = useState<InboxView>(() =>
     initialInbox ? { inbox: initialInbox, kind: "ready" } : { kind: "unavailable" },
   );
@@ -223,6 +225,7 @@ export function FactoryInboxPage({
           if (isCurrent() && !signal.aborted) {
             lastVerifiedAt = Date.now();
             setView({ inbox: verified, kind: "ready" });
+            if (factoryId === null) reportVerifiedCounts?.(verified.counts);
             const confirmedScopeKey = response.headers.get("X-Wallie-Inbox-Factories");
             if (confirmedScopeKey && confirmedScopeKey !== factoryScopeKey) router.refresh();
             settleManual(true);
@@ -327,6 +330,7 @@ export function FactoryInboxPage({
     kind,
     memberId,
     recovery,
+    reportVerifiedCounts,
     router,
     workspaceId,
   ]);

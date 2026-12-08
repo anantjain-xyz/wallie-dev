@@ -246,6 +246,7 @@ test("Inbox opens exact reviews and reconciles supersession, approval and access
     const factory = workspaceFactoryPicker(page);
     const defaultLink = main.getByRole("link", { name: defaultTitle, exact: true });
     const delegatedLink = main.getByRole("link", { name: delegatedTitle, exact: true });
+    const tabIcon = page.locator('head link[data-wallie-inbox-favicon="true"]');
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await signInViaMagicLink(page, `${workspacePath}/sessions`, {
@@ -253,6 +254,14 @@ test("Inbox opens exact reviews and reconciles supersession, approval and access
       email: memberEmail,
     });
     await expect(inbox).toHaveAttribute("href", `${workspacePath}/inbox?factory=${primary.id}`);
+    await expect(tabIcon).toHaveCount(1, { timeout: 15_000 });
+    await expect(tabIcon).toHaveAttribute("href", /^data:image\//);
+    await expect(inbox.locator("[data-inbox-pending-badge]")).toHaveText("2");
+    await expect(
+      page.locator('head link[rel~="icon"]:not([data-wallie-inbox-favicon])'),
+    ).toHaveCount(0);
+    const badgeBeforeApproval = await tabIcon.getAttribute("href");
+    if (!badgeBeforeApproval) throw new Error("The Inbox badge was not rendered.");
     await Promise.all([
       page.waitForResponse(
         (response) => new URL(response.url()).pathname === "/api/factories/inbox" && response.ok(),
@@ -340,6 +349,9 @@ test("Inbox opens exact reviews and reconciles supersession, approval and access
     await page.goBack();
     await expect(itemTypes.getByRole("link", { name: "Reviews 1" })).toBeVisible();
     await expect(defaultLink).toHaveCount(0);
+    await expect(tabIcon).toHaveCount(1);
+    await expect(tabIcon).not.toHaveAttribute("href", badgeBeforeApproval);
+    await expect(inbox.locator("[data-inbox-pending-badge]")).toHaveText("1");
 
     await selectWorkspaceFactory(page, { label: "Customer Tools" });
     await expect(factory).toHaveText("Customer Tools");

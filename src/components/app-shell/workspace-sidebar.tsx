@@ -9,6 +9,7 @@ import type { WorkspaceDestination } from "@/components/app-shell/workspace-loca
 import { ArrowUpRightIcon } from "@/components/shared/icons/arrow-up-right-icon";
 import { ShortcutHint, shortcutSequenceDescription } from "@/components/ui/shortcut-hint";
 import { Tooltip } from "@/components/ui/tooltip";
+import { InboxNavBadge } from "@/features/factory-inbox/inbox-nav-badge";
 import { cn } from "@/lib/utils";
 
 export type ShellNavItem = {
@@ -95,6 +96,7 @@ export function WorkspaceNavLinks({
               <path d={navIconPaths[item.id]} />
             </NavigationIcon>
             {item.label}
+            {item.id === "inbox" ? <InboxNavBadge /> : null}
           </Link>
         );
 

@@ -38,6 +38,23 @@ export const factoryInboxQuerySchema = z.object({
   cursor: z.string().min(1).max(180).optional(),
 });
 
+export const factoryInboxCountsQuerySchema = z.object({
+  workspaceId: id,
+  factoryId: id.optional(),
+});
+
+const factoryInboxCountsShape = z.object({
+  review: z.number().int().nonnegative(),
+  clarification: z.number().int().nonnegative(),
+});
+
+export const factoryInboxCountsRpcSchema = factoryInboxCountsShape;
+
+export const factoryInboxCountsSchema = z.object({
+  counts: factoryInboxCountsShape,
+  total: z.number().int().nonnegative(),
+});
+
 export const factoryInboxCursorSchema = z.object({ occurredAt, artifactId: id });
 
 const inboxSnapshotShape = {
@@ -61,3 +78,5 @@ export const factoryInboxSchema = z.object({
 export type FactoryInbox = z.infer<typeof factoryInboxSchema>;
 export type FactoryInboxItem = z.infer<typeof factoryInboxItemSchema>;
 export type FactoryInboxKind = z.infer<typeof factoryInboxKindSchema>;
+export type FactoryInboxCounts = z.infer<typeof factoryInboxCountsSchema>;
+export type FactoryInboxCount = z.infer<typeof factoryInboxCountsRpcSchema>;
