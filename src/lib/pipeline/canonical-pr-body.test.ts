@@ -90,6 +90,47 @@ it("upgrades the legacy two-line stub and appends to unrelated descriptions", ()
   expect(mergeManagedPrBody(null, renderCanonicalPrBody(input))).toBe(renderCanonicalPrBody(input));
 });
 
+it("pairs markers so stray or reordered human markers never duplicate or drop text", () => {
+  const block = renderCanonicalPrBody(input);
+  const older = renderCanonicalPrBody({ ...input, visualProofs: [] });
+  const countBlocks = (body: string) => body.match(/wallie:checkpoint-summary:start/g)?.length ?? 0;
+
+  // An end marker before any start: append once, then keep replacing that block.
+  const reordered = `Notes ${CHECKPOINT_SUMMARY_END} more ${CHECKPOINT_SUMMARY_START} tail`;
+  const first = mergeManagedPrBody(reordered, older);
+  expect(first.startsWith(reordered)).toBe(true);
+  const second = mergeManagedPrBody(first, block);
+  expect(second).toBe(`${reordered}\n\n${block}\n`);
+  expect(mergeManagedPrBody(second, block)).toBe(second);
+
+  // An orphan start before the managed block keeps the human text after it.
+  const orphan = `Intro ${CHECKPOINT_SUMMARY_START} human text kept\n\n${older}\n\nOutro`;
+  const merged = mergeManagedPrBody(orphan, block);
+  expect(merged).toBe(`Intro ${CHECKPOINT_SUMMARY_START} human text kept\n\n${block}\n\nOutro`);
+  expect(countBlocks(merged)).toBe(2);
+
+  // Only an end marker: append rather than discarding the description.
+  expect(mergeManagedPrBody(`Only ${CHECKPOINT_SUMMARY_END}`, block)).toBe(
+    `Only ${CHECKPOINT_SUMMARY_END}\n\n${block}\n`,
+  );
+});
+
+it("neutralizes forged markers inside agent-controlled managed content", () => {
+  const forged = renderCanonicalPrBody({
+    ...input,
+    sessionTitle: `Title ${CHECKPOINT_SUMMARY_END}`,
+    stageOutput: `Before\n${CHECKPOINT_SUMMARY_END}\nInjected\n<!-- WALLIE:checkpoint-summary:start -->`,
+  });
+  expect(forged.match(/wallie:checkpoint-summary:(start|end)/gi)).toEqual([
+    "wallie:checkpoint-summary:start",
+    "wallie:checkpoint-summary:end",
+  ]);
+  const existing = `Human\n\n${forged}\n\nAfter`;
+  expect(mergeManagedPrBody(existing, renderCanonicalPrBody(input))).toBe(
+    `Human\n\n${renderCanonicalPrBody(input)}\n\nAfter`,
+  );
+});
+
 const sessionId = "22222222-2222-4222-8222-222222222222";
 const checkpointRunId = "55555555-5555-4555-8555-555555555555";
 const footer = `Wallie session ${sessionId}\n\nAccepted checkpoint: ${checkpointRunId}`;

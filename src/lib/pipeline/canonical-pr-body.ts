@@ -116,9 +116,23 @@ function renderValidation(input: CanonicalPrBodyInput): string[] {
   ];
 }
 
+const MARKER_PATTERN = /<!--\s*wallie:checkpoint-summary:(?:start|end)\s*-->/gi;
+
+/** Interpolated text must never forge a marker that a later merge would trust. */
+function withoutMarkers(value: string): string {
+  return value.replace(MARKER_PATTERN, "<!-- wallie:checkpoint-summary -->");
+}
+
 function renderManagedBody(input: CanonicalPrBodyInput, stageOutput: string | null): string {
   return [
     CHECKPOINT_SUMMARY_START,
+    withoutMarkers(renderManagedContent(input, stageOutput)),
+    CHECKPOINT_SUMMARY_END,
+  ].join("\n");
+}
+
+function renderManagedContent(input: CanonicalPrBodyInput, stageOutput: string | null): string {
+  return [
     "## Wallie Review",
     "",
     `- **Session:** [#${input.sessionNumber} ${escapeLinkText(input.sessionTitle)}](${sessionUrl(input)})`,
@@ -135,7 +149,6 @@ function renderManagedBody(input: CanonicalPrBodyInput, stageOutput: string | nu
     "",
     ...renderValidation(input),
     "",
-    CHECKPOINT_SUMMARY_END,
   ].join("\n");
 }
 
@@ -161,9 +174,19 @@ const LEGACY_STUB =
 /** Replace only the managed block, preserving human-authored text outside it. */
 export function mergeManagedPrBody(existingBody: string | null, managedSection: string): string {
   const existing = existingBody ?? "";
-  const start = existing.indexOf(CHECKPOINT_SUMMARY_START);
-  const end = existing.indexOf(CHECKPOINT_SUMMARY_END);
-  if (start !== -1 && end !== -1 && end > start) {
+  // Pair the first end marker that follows a start marker with the nearest
+  // start before it. Stray or reordered markers in human text are left alone,
+  // and a block appended after them is found again on the next update.
+  const first = existing.indexOf(CHECKPOINT_SUMMARY_START);
+  const end =
+    first === -1
+      ? -1
+      : existing.indexOf(CHECKPOINT_SUMMARY_END, first + CHECKPOINT_SUMMARY_START.length);
+  if (end !== -1) {
+    const start = existing.lastIndexOf(
+      CHECKPOINT_SUMMARY_START,
+      end - CHECKPOINT_SUMMARY_START.length,
+    );
     const after = end + CHECKPOINT_SUMMARY_END.length;
     return `${existing.slice(0, start)}${managedSection}${existing.slice(after)}`;
   }
