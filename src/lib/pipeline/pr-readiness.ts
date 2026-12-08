@@ -1199,7 +1199,10 @@ export type PrReviewHoldOutcome =
   | "not_waiting"
   | "timed_out"
   | "fail_open"
-  | "canceled";
+  | "canceled"
+  | "repair_started"
+  | "repair_skipped"
+  | "released_by_member";
 
 export type PrReviewHoldDetail = {
   status: "held" | "released";
@@ -1217,6 +1220,9 @@ const REVIEW_HOLD_OUTCOMES: ReadonlySet<string> = new Set<PrReviewHoldOutcome>([
   "timed_out",
   "fail_open",
   "canceled",
+  "repair_started",
+  "repair_skipped",
+  "released_by_member",
 ]);
 
 const storedHoldBlockersSchema = z

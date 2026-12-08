@@ -62,6 +62,7 @@ function ReviewReadyHoldControls({
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [setting, setSetting] = useState<ReviewReadyHoldSetting | null>(null);
   const [enabled, setEnabled] = useState(false);
+  const [autoRepairCi, setAutoRepairCi] = useState(false);
   const [minutes, setMinutes] = useState("30");
   const [message, setMessage] = useState<FlashMessage | null>(null);
   const [conflict, setConflict] = useState(false);
@@ -69,6 +70,7 @@ function ReviewReadyHoldControls({
   function apply(saved: ReviewReadyHoldSetting) {
     setSetting(saved);
     setEnabled(saved.holdUntilReviewReady);
+    setAutoRepairCi(saved.autoRepairCi);
     setMinutes(String(Math.round(saved.settleTimeoutSeconds / 60)));
   }
 
@@ -95,8 +97,8 @@ function ReviewReadyHoldControls({
     return () => controller.abort();
   }, [loadRevision, pipelineId, workspaceId]);
 
-  const save = useApiAction<{ setting: ReviewReadyHoldSetting }, [boolean, number]>({
-    call: async (holdUntilReviewReady, settleTimeoutSeconds) => {
+  const save = useApiAction<{ setting: ReviewReadyHoldSetting }, [boolean, number, boolean]>({
+    call: async (holdUntilReviewReady, settleTimeoutSeconds, repairCi) => {
       const response = await fetch(`/api/workspaces/${workspaceId}/review-ready-hold`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -105,6 +107,7 @@ function ReviewReadyHoldControls({
           expectedRevision: setting?.revision ?? 0,
           holdUntilReviewReady,
           settleTimeoutSeconds,
+          autoRepairCi: repairCi,
         }),
       });
       if (response.status === 409) {
@@ -141,6 +144,8 @@ function ReviewReadyHoldControls({
       expectedRevision: setting?.revision ?? 0,
       holdUntilReviewReady: enabled,
       settleTimeoutSeconds: minutes === "" ? null : Number(minutes) * 60,
+      // Turning the hold off always turns automatic repair off with it.
+      autoRepairCi: enabled && autoRepairCi,
     });
     if (!parsed.success) {
       setMessage({
@@ -149,7 +154,11 @@ function ReviewReadyHoldControls({
       });
       return;
     }
-    await save.run(parsed.data.holdUntilReviewReady, parsed.data.settleTimeoutSeconds);
+    await save.run(
+      parsed.data.holdUntilReviewReady,
+      parsed.data.settleTimeoutSeconds,
+      parsed.data.autoRepairCi ?? false,
+    );
   }
 
   return (
@@ -194,6 +203,28 @@ function ReviewReadyHoldControls({
               />
               Hold review until the pull request is review-ready
             </label>
+            <div className="space-y-1">
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 text-[13px] font-medium text-foreground has-[:disabled]:cursor-not-allowed has-[:disabled]:text-muted">
+                <input
+                  aria-describedby={`${descriptionId}-repair`}
+                  checked={enabled && autoRepairCi}
+                  className="h-4 w-4 shrink-0 accent-accent"
+                  disabled={!enabled}
+                  onChange={(event) => {
+                    setAutoRepairCi(event.target.checked);
+                    setMessage(null);
+                  }}
+                  type="checkbox"
+                />
+                Automatically fix failing CI before review
+              </label>
+              <p className="pl-7 text-xs text-muted" id={`${descriptionId}-repair`}>
+                When every check has finished and at least one failed, Wallie reruns the stage once
+                per commit with the failure details, counted against the session’s repair budget.
+                Reviewers are still asked to review; nothing is merged or approved automatically.
+                {!enabled ? " Turn on the hold to use this." : ""}
+              </p>
+            </div>
             <label className="block max-w-xs space-y-1.5 text-[13px] font-medium text-foreground">
               <span>Longest wait (minutes)</span>
               <input

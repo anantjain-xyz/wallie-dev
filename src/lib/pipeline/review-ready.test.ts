@@ -6,9 +6,12 @@ import {
   REVIEW_READY_BLOCKER_CLASSIFICATION,
   classifyReviewReadyBlocker,
   classifyReviewReadyBlockers,
+  REVIEW_READY_REPAIR_REASONS,
   decideReviewReadyHold,
   prioritizeReviewReadyBlockers,
   reviewReadyBlockerFailsOpen,
+  reviewReadyBlockerRepair,
+  reviewReadyRepairCandidates,
 } from "./review-ready";
 
 /** Every literal blocker code the evaluator and the collector can emit. */
@@ -81,6 +84,48 @@ describe("review-ready blocker classification", () => {
     expect(reviewReadyBlockerFailsOpen("github_changes_requested")).toBe(false);
     expect(reviewReadyBlockerFailsOpen("github_check_failed")).toBe(false);
     expect(reviewReadyBlockerFailsOpen("github_check_pending")).toBe(false);
+  });
+
+  it("names the automatic repair for every repairable code and only for those", () => {
+    const ciFailureCodes = Object.keys(REVIEW_READY_BLOCKER_CLASSIFICATION)
+      .filter((code) => reviewReadyBlockerRepair(code) === "ci_failure")
+      .sort();
+    expect(ciFailureCodes).toEqual([
+      "github_check_failed",
+      "github_required_check_failed",
+      "github_required_status_failed",
+      "github_status_failed",
+      "github_workflow_failed",
+    ]);
+    for (const [code, entry] of Object.entries(REVIEW_READY_BLOCKER_CLASSIFICATION)) {
+      if (entry.class === "repairable") expect(entry).toHaveProperty("repair");
+      else expect(reviewReadyBlockerRepair(code)).toBeNull();
+    }
+    expect(REVIEW_READY_REPAIR_REASONS).toEqual(["ci_failure"]);
+  });
+
+  it.each([
+    "github_review_threads_unresolved",
+    "github_merge_conflict",
+    "evidence_failed",
+    "github_changes_requested",
+    "github_check_pending",
+    "some_future_blocker",
+    "hasOwnProperty",
+  ])("never starts automatic CI repair for %s", (code) => {
+    expect(reviewReadyBlockerRepair(code)).toBeNull();
+  });
+
+  it.each([
+    "automatic_repair_already_attempted",
+    "automatic_repair_limit_reached",
+    "automatic_repair_budget_exhausted",
+    "automatic_repair_unavailable",
+    "automatic_repair_unsupported",
+  ])("classifies the repair release reason %s as human-only without failing open", (code) => {
+    expect(Object.hasOwn(REVIEW_READY_BLOCKER_CLASSIFICATION, code)).toBe(true);
+    expect(classifyReviewReadyBlocker(code)).toBe("human_only");
+    expect(reviewReadyBlockerFailsOpen(code)).toBe(false);
   });
 
   it("keeps requirement names and drops empty ones", () => {
@@ -182,5 +227,107 @@ describe("review-ready hold decision", () => {
       decision: "fail_open",
       blockers: [{ code: "review_ready_state_unknown", class: "human_only" }],
     });
+  });
+});
+
+describe("automatic CI repair decision", () => {
+  const failed = {
+    state: "blocked" as const,
+    blockers: [{ code: "github_check_failed", requirement: "lint" }],
+  };
+
+  it("leaves the step-2 decision unchanged when the pipeline has not opted in", () => {
+    expect(decideReviewReadyHold(failed).decision).toBe("not_waiting");
+    expect(decideReviewReadyHold(failed, {}).decision).toBe("not_waiting");
+    expect(decideReviewReadyHold(failed, { ci_failure: false }).decision).toBe("not_waiting");
+  });
+
+  it("repairs when only repairable failures remain and the pipeline opted in", () => {
+    expect(decideReviewReadyHold(failed, { ci_failure: true })).toEqual({
+      decision: "repair",
+      reason: "ci_failure",
+      blockers: [{ code: "github_check_failed", requirement: "lint", class: "repairable" }],
+      repairBlockers: [{ code: "github_check_failed", requirement: "lint", class: "repairable" }],
+    });
+  });
+
+  it("keeps holding while any check is still running beside a failure", () => {
+    expect(
+      decideReviewReadyHold(
+        {
+          state: "checking",
+          blockers: [{ code: "github_check_failed" }, { code: "github_workflow_pending" }],
+        },
+        { ci_failure: true },
+      ).decision,
+    ).toBe("hold");
+  });
+
+  it("fails open instead of repairing on any unknown state", () => {
+    expect(
+      decideReviewReadyHold(
+        {
+          state: "unknown",
+          blockers: [{ code: "github_check_failed" }, { code: "github_refresh_failed" }],
+        },
+        { ci_failure: true },
+      ).decision,
+    ).toBe("fail_open");
+  });
+
+  it("repairs a CI failure beside human-only and other repairable blockers", () => {
+    const outcome = decideReviewReadyHold(
+      {
+        state: "blocked",
+        blockers: [
+          { code: "github_changes_requested" },
+          { code: "github_review_threads_unresolved" },
+          { code: "github_required_check_failed", requirement: "CI" },
+        ],
+      },
+      { ci_failure: true },
+    );
+    expect(outcome.decision).toBe("repair");
+    if (outcome.decision !== "repair") throw new Error("expected repair");
+    expect(outcome.blockers).toHaveLength(3);
+    expect(outcome.repairBlockers.map((blocker) => blocker.code)).toEqual([
+      "github_required_check_failed",
+    ]);
+  });
+
+  it("does not repair without a CI failure", () => {
+    expect(
+      decideReviewReadyHold(
+        {
+          state: "blocked",
+          blockers: [{ code: "github_merge_conflict" }, { code: "github_changes_requested" }],
+        },
+        { ci_failure: true },
+      ).decision,
+    ).toBe("not_waiting");
+  });
+
+  it("never repairs a review-ready, merged, or closed PR", () => {
+    for (const state of ["review_ready", "merged", "closed"] as const)
+      expect(
+        decideReviewReadyHold({ state, blockers: [] }, { ci_failure: true }).decision,
+      ).not.toBe("repair");
+  });
+
+  it("reports repair candidates only for a not-waiting outcome", () => {
+    expect(reviewReadyRepairCandidates(decideReviewReadyHold(failed))).toEqual(["ci_failure"]);
+    expect(
+      reviewReadyRepairCandidates(
+        decideReviewReadyHold({ state: "blocked", blockers: [{ code: "github_pr_draft" }] }),
+      ),
+    ).toEqual([]);
+    expect(
+      reviewReadyRepairCandidates(
+        decideReviewReadyHold({
+          state: "checking",
+          blockers: [{ code: "github_check_failed" }, { code: "github_check_pending" }],
+        }),
+      ),
+    ).toEqual([]);
   });
 });

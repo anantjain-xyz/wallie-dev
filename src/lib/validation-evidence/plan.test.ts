@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { MAX_WORKER_JOB_TIMEOUT_MS } from "@/env/worker";
 import {
@@ -7,7 +7,13 @@ import {
   validationCommandRunwayMs,
 } from "@/lib/pipeline/attempt-handoff";
 import { MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS } from "./contracts";
-import { validationPlanInstructions } from "./plan";
+import {
+  carriedScreenshotProofs,
+  carriedValidationPlanInstructions,
+  loadCarriedValidationPlan,
+  prepareValidationPlan,
+  validationPlanInstructions,
+} from "./plan";
 
 describe("validation plan instructions", () => {
   it("matches the 24-hour worker attempt ceiling for command timeouts", () => {
@@ -57,5 +63,76 @@ describe("validation plan instructions", () => {
     const exhausted = validationPlanInstructions("run-1", -5_000);
     expect(exhausted).toContain("Almost no validation time remains");
     expect(exhausted).not.toContain("guaranteed");
+  });
+});
+
+describe("carried validation plans", () => {
+  const plan = {
+    version: 1 as const,
+    commands: [
+      {
+        key: "visual",
+        command: "pnpm screenshot",
+        timeoutSeconds: 60,
+        reports: [
+          { key: "desktop", path: "desktop.png", kind: "screenshot" as const, required: true },
+          { key: "mobile", path: "mobile.png", kind: "screenshot" as const, required: false },
+          { key: "report", path: "r.json", kind: "report" as const, required: true },
+        ],
+      },
+    ],
+  };
+
+  it("lists screenshot proofs with their requiredness only", () => {
+    expect(carriedScreenshotProofs(plan)).toEqual([
+      { key: "visual/desktop", required: true },
+      { key: "visual/mobile", required: false },
+    ]);
+    const instructions = carriedValidationPlanInstructions(plan);
+    expect(instructions).toContain("visual/desktop (required), visual/mobile (optional)");
+    expect(instructions).not.toContain("visual/report");
+    expect(carriedValidationPlanInstructions({ version: 1, commands: [] })).not.toContain(
+      "screenshot proofs",
+    );
+  });
+
+  it("seeds the plan file with a validated plan, or an empty one", async () => {
+    const writeFile = vi.fn();
+    await prepareValidationPlan({ writeFile } as never, "run-2", plan);
+    expect(JSON.parse(writeFile.mock.calls[0][1])).toEqual(plan);
+    expect(writeFile.mock.calls[0][2]).toEqual({ mode: 0o600 });
+    await prepareValidationPlan({ writeFile } as never, "run-2");
+    expect(JSON.parse(writeFile.mock.calls[1][1])).toEqual({ version: 1, commands: [] });
+    await expect(
+      prepareValidationPlan({ writeFile } as never, "run-2", { version: 3 } as never),
+    ).rejects.toThrow();
+  });
+
+  it("loads only a parseable plan of the same session", async () => {
+    const filters: Array<[string, unknown]> = [];
+    const admin = (data: unknown, error: unknown = null) => ({
+      from: () => {
+        const builder = {
+          select: () => builder,
+          eq: (column: string, value: unknown) => {
+            filters.push([column, value]);
+            return builder;
+          },
+          maybeSingle: async () => ({ data, error }),
+        };
+        return builder;
+      },
+    });
+    const source = { sessionId: "s", workspaceId: "w", runId: "r" };
+    expect(await loadCarriedValidationPlan(admin({ plan }) as never, source)).toEqual(plan);
+    expect(filters).toEqual([
+      ["run_id", "r"],
+      ["session_id", "s"],
+      ["workspace_id", "w"],
+    ]);
+    expect(
+      await loadCarriedValidationPlan(admin({ plan: { version: 9 } }) as never, source),
+    ).toBeNull();
+    expect(await loadCarriedValidationPlan(admin(null, { code: "x" }) as never, source)).toBeNull();
   });
 });

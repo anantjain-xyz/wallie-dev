@@ -115,3 +115,18 @@ reviewer until the next gate replaces it.
 
 This step adds no repair runs, GitHub writes, or prompt changes. Repairable
 blockers are recorded with their class so later repair runs can act on them.
+
+### Automatic CI repair
+
+With [automatic CI repair](delivery-policy.md#automatic-ci-repair) on, a hold
+whose head finished CI with failures can close as `repair_started` instead of
+promoting. `start_session_review_repair` clears the pending gate and queues a
+same-stage repair job whose git input is pinned to the reviewed checkpoint,
+exactly like a rejection's input, so the repair continues from the commit CI
+judged. The repair's checkpoint publishes through the normal path, pushes a
+new canonical PR head, and opens a fresh hold with a fresh deadline for the
+new artifact. If the repair run fails or is canceled without publishing,
+`settle_session_review_repairs` returns the session to `awaiting_review` on the
+held artifact (same `review_ready` message key), so the lineage never strands
+an unreviewed checkpoint. One repair per PR head SHA is fenced in
+`session_review_repairs`.

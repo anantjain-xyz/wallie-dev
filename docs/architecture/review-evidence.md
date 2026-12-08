@@ -40,7 +40,8 @@ expanded diff remains open.
 When the pipeline [holds review until the PR is review-ready](delivery-policy.md#review-ready-hold),
 `review-evidence` also returns `reviewHold`: `held` or `released`, start and
 deadline times, the outcome (`review_ready`, `not_waiting`, `timed_out`,
-`fail_open`, or `canceled`), and the latest classified blockers. It is only
+`fail_open`, `canceled`, `repair_started`, `repair_skipped`, or
+`released_by_member`), and the latest classified blockers. It is only
 returned for the session's current artifact, so a later artifact never shows
 an earlier artifact's released hold. Older responses without it parse as
 `null`.
@@ -55,6 +56,22 @@ an earlier artifact's released hold. Older responses without it parse as
   early and lists what was still open, using the same blocker labels. A
   review-ready release, a canceled hold, or a historical selection adds no
   notice.
+
+- A person who can approve the held stage sees **Open for review now** on the
+  banner while the hold is active; it calls the
+  [release route](delivery-policy.md#opening-a-held-review-early) and the hold
+  closes as `released_by_member`.
+- While an automatic CI repair runs (`repair_started` on the held artifact,
+  session `in_progress`), the banner reads **Fixing failing CI**. A
+  **Automatic CI repairs** panel (`GET /api/sessions/{sessionId}/review-repairs`,
+  readable through RLS only with access to the session's factory; the member
+  column grant excludes `evidence` and `rendered_feedback_text`, which only the
+  worker reads) lists the latest repairs:
+  running, produced a new version, failed or canceled (review opened on the
+  version CI failed on), replaced by other work, or skipped and why (already
+  tried for this commit, specification stage, stage limit, repair budget), with the short commit,
+  PR number, attempt N of 3, the session's repair budget when a policy pins
+  one, and the failed check names as plain text.
 
 The evidence hook loads during a finished run's PR publication, so the banner
 sees the hold, and reloads on `session_pr_sync` changes as the hold starts,

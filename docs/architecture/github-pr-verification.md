@@ -100,6 +100,43 @@ semantics are unchanged, and readers parse `allChecks` separately. Observations
 stored before this field existed, or with a malformed summary, still evaluate
 `ready` as before but never read as all green for review-ready.
 
+### CI failure evidence
+
+[Automatic CI repair](delivery-policy.md#automatic-ci-repair) needs more than
+check names, so `collectCiFailureEvidence` (`src/features/github/ci-failure-evidence.ts`)
+reads failure details for one exact head on the trusted side, with the same
+read-only, repository-scoped installation token. The agent sandbox never sees
+the token or makes these calls. It reads:
+
+- failing check runs (`commits/{sha}/check-runs?filter=latest`, at most three
+  pages) with name, App, conclusion, details URL, and output title and summary;
+- up to 20 annotations per check run;
+- for a GitHub Actions check run, the tail of its job log
+  (`actions/jobs/{id}/logs`) when the installation has Actions read. The API
+  answers with a redirect; only an `https` redirect to `*.githubusercontent.com`
+  or `*.blob.core.windows.net` is followed, without the Authorization header;
+- failing commit statuses (newest per context) with description and target URL.
+
+Bounds: eight checks in detail and 50 by name; 200 characters per title, 2,000
+per summary, 500 per annotation, a 4,000-character log tail (reading at most
+8 MiB of log); 24,000 characters of untrusted text in total; serialized
+evidence under 80 KB (log tails, then annotations, then summaries are dropped
+first). Every cut carries a `[truncated]` marker. All text is stripped of ANSI
+escapes, control, zero-width, line-separator, and bidirectional characters, and
+Actions log timestamps, then redacted with the run redaction helper and the
+token itself; names, conclusions, and paths are kept on one line. A log window
+that starts mid-line drops that partial line, so a secret cut by the window
+cannot leave an unredactable tail. Check and status URLs keep only an `https`
+origin and path (never userinfo, query, or fragment, where CI providers put
+signed tokens), and are dropped when redaction would change them.
+
+Provider trouble never fails the hold loop: each failed request records a
+fixed code (`check_runs:github_rate_limited`, `job_logs:github_redirect_rejected`,
+…), a rate limit stops further requests, and the evidence degrades to the
+failed-check names from the observation's all-checks summary. Every GitHub
+string stays untrusted: it is stored as data, rendered into the prompt only as
+`ci.failureEvidence`, and shown in the UI only as plain text.
+
 ## Queue and recovery
 
 At most one refresh queue entry exists per session. Events received during an

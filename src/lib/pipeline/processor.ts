@@ -20,7 +20,12 @@ import type {
   BrowserScreenshotRuntime,
   BrowserVideoRuntime,
 } from "@/lib/validation-evidence/browser-contract";
-import { prepareValidationPlan, validationPlanInstructions } from "@/lib/validation-evidence/plan";
+import {
+  carriedValidationPlanInstructions,
+  loadCarriedValidationPlan,
+  prepareValidationPlan,
+  validationPlanInstructions,
+} from "@/lib/validation-evidence/plan";
 import {
   AttemptHandoffError,
   createAttemptTimings,
@@ -116,7 +121,7 @@ import {
   materializeSessionAttachments,
   SESSION_ATTACHMENT_PROMPT_INSTRUCTIONS,
 } from "@/lib/pipeline/session-attachments";
-import { renderStagePrompt } from "@/lib/prompt-templates";
+import { ciRepairInstructions, renderStagePrompt } from "@/lib/prompt-templates";
 import {
   RunContextArtifactTooLargeError,
   RunContextRequiredInputTooLargeError,
@@ -930,7 +935,17 @@ async function runStage(input: {
     if (context?.memoryProposalsEnabled) {
       runEvents.protectPrivatePath(factoryMemoryProposalPath(runId));
     }
-    if (validationProfile) await prepareValidationPlan(sandbox, runId);
+    // An automatic CI repair starts from the failed version's frozen plan so
+    // its screenshot proofs carry forward with the same requiredness.
+    const carriedPlan =
+      validationProfile && feedbackInput?.ciRepair
+        ? await loadCarriedValidationPlan(admin, {
+            sessionId: session.id,
+            workspaceId: session.workspace_id,
+            runId: feedbackInput.ciRepair.sourceRunId,
+          })
+        : null;
+    if (validationProfile) await prepareValidationPlan(sandbox, runId, carriedPlan ?? undefined);
     throwIfAborted(signal);
     const retryDeadlineMs = handoff?.agentDeadlineMs;
     const checkpointAt =
@@ -963,7 +978,9 @@ async function runStage(input: {
         attemptFeedback:
           attemptFeedback === null
             ? null
-            : untrustedPromptValue("attempt.feedback", attemptFeedback),
+            : feedbackInput?.ciRepair
+              ? untrustedPromptValue("ci.failureEvidence", attemptFeedback)
+              : untrustedPromptValue("attempt.feedback", attemptFeedback),
         attemptNumber: session.rejection_count + 1,
         repoName: untrustedPromptValue(
           "repo.name",
@@ -998,6 +1015,13 @@ async function runStage(input: {
               `## Retry checkpoint\n\n${checkpointInstructions.join("\n\n")}`,
             )
           : undefined,
+        ciRepair:
+          feedbackInput?.ciRepair && attemptFeedback !== null
+            ? {
+                instructions: ciRepairInstructions(feedbackInput.ciRepair),
+                evidence: untrustedPromptValue("ci.failureEvidence", attemptFeedback),
+              }
+            : undefined,
         workflowRepair:
           reviewRepair && repairFindings !== null
             ? {
@@ -1041,6 +1065,7 @@ async function runStage(input: {
                           `- Retain these required evidence keys for this repair: ${reviewRepair.requiredEvidence.join(", ")}.`,
                         ]
                       : []),
+                    ...(carriedPlan ? [carriedValidationPlanInstructions(carriedPlan)] : []),
                   ].join("\n"),
                 ),
               }

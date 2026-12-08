@@ -13,7 +13,7 @@ type RouteContext = { params: Promise<{ workspaceId: string }> };
 
 const pipelineIdSchema = z.string().uuid();
 const SETTING_COLUMNS =
-  "pipeline_id, hold_until_review_ready, settle_timeout_seconds, revision, updated_at";
+  "pipeline_id, hold_until_review_ready, settle_timeout_seconds, auto_repair_ci, revision, updated_at";
 
 export async function GET(request: Request, context: RouteContext) {
   const { workspaceId } = await context.params;
@@ -73,14 +73,23 @@ export async function PUT(request: Request, context: RouteContext) {
   }
 
   const admin = createSupabaseAdminClient();
-  const { error } = await admin.rpc("save_pipeline_review_ready_hold", {
+  const args = {
     p_workspace_id: access.context.workspace.id,
     p_pipeline_id: parsed.data.pipelineId,
     p_actor_user_id: access.context.user.id,
     p_expected_revision: parsed.data.expectedRevision,
     p_hold_until_review_ready: parsed.data.holdUntilReviewReady,
     p_settle_timeout_seconds: parsed.data.settleTimeoutSeconds,
-  });
+  };
+  // Both flags are saved under one revision check. A client that does not
+  // send the repair flag keeps the saved one (the SQL clears it with the hold).
+  const { error } =
+    parsed.data.autoRepairCi === undefined
+      ? await admin.rpc("save_pipeline_review_ready_hold", args)
+      : await admin.rpc("save_pipeline_review_ready_settings", {
+          ...args,
+          p_auto_repair_ci: parsed.data.autoRepairCi,
+        });
   if (error) {
     if (error.code === "PT409") {
       return NextResponse.json(

@@ -11,8 +11,20 @@
  *
  * `failOpen` marks human-only codes that describe an unknown or unavailable
  * state. The hold never waits behind them: it releases to the human at once.
+ *
+ * Every repairable entry also names the automatic repair that handles it, or
+ * `null` when no automatic repair exists yet. The type forces the choice, so a
+ * new repairable code can neither silently start nor silently skip repair.
  */
 export type ReviewReadyBlockerClass = "wait" | "repairable" | "human_only";
+
+/**
+ * Automatic repairs Wallie can start while a session is held. Each reason has
+ * its own opt-in, fence, and evidence collector; add a reason here (and in the
+ * `session_review_repairs.reason` check) to introduce another loop.
+ */
+export const REVIEW_READY_REPAIR_REASONS = ["ci_failure"] as const;
+export type ReviewReadyRepairReason = (typeof REVIEW_READY_REPAIR_REASONS)[number];
 
 export type ReviewReadyBlocker = { code: string; requirement?: string };
 
@@ -20,10 +32,16 @@ export type ClassifiedReviewReadyBlocker = ReviewReadyBlocker & {
   class: ReviewReadyBlockerClass;
 };
 
-type Classification = { class: ReviewReadyBlockerClass; failOpen?: true };
+type Classification =
+  | { class: "wait" }
+  | { class: "repairable"; repair: ReviewReadyRepairReason | null }
+  | { class: "human_only"; failOpen?: true };
 
 const wait: Classification = { class: "wait" };
-const repairable: Classification = { class: "repairable" };
+/** A failed CI signal on the head: automatic CI repair may handle it. */
+const ciFailure: Classification = { class: "repairable", repair: "ci_failure" };
+/** An agent could fix it, but no automatic repair loop handles it yet. */
+const repairable: Classification = { class: "repairable", repair: null };
 const human: Classification = { class: "human_only" };
 const unknown: Classification = { class: "human_only", failOpen: true };
 
@@ -60,8 +78,8 @@ export const REVIEW_READY_BLOCKER_CLASSIFICATION: Readonly<Record<string, Classi
   github_required_check_missing: wait,
   github_required_check_pending: wait,
   github_required_status_pending: wait,
-  github_required_check_failed: repairable,
-  github_required_status_failed: repairable,
+  github_required_check_failed: ciFailure,
+  github_required_status_failed: ciFailure,
   github_required_check_stale: unknown,
   github_required_status_stale: unknown,
   github_required_check_source_unknown: unknown,
@@ -79,9 +97,9 @@ export const REVIEW_READY_BLOCKER_CLASSIFICATION: Readonly<Record<string, Classi
   github_check_pending: wait,
   github_status_pending: wait,
   github_workflow_pending: wait,
-  github_check_failed: repairable,
-  github_status_failed: repairable,
-  github_workflow_failed: repairable,
+  github_check_failed: ciFailure,
+  github_status_failed: ciFailure,
+  github_workflow_failed: ciFailure,
 
   // Human review. Only explicit requested changes are part of review-ready;
   // the rest belong to final delivery and are listed for completeness.
@@ -123,6 +141,14 @@ export const REVIEW_READY_BLOCKER_CLASSIFICATION: Readonly<Record<string, Classi
   delivery_policy_not_code: unknown,
   review_ready_evaluation_failed: unknown,
   review_ready_state_unknown: unknown,
+
+  // Automatic repair outcomes recorded by `start_session_review_repair` when
+  // it releases the hold to the human instead of starting another run.
+  automatic_repair_already_attempted: human,
+  automatic_repair_limit_reached: human,
+  automatic_repair_budget_exhausted: human,
+  automatic_repair_unavailable: human,
+  automatic_repair_unsupported: human,
 };
 
 function classification(code: string): Classification {
@@ -138,7 +164,14 @@ export function classifyReviewReadyBlocker(code: string): ReviewReadyBlockerClas
 
 /** True when the code is an unknown/unavailable state that must release the hold now. */
 export function reviewReadyBlockerFailsOpen(code: string): boolean {
-  return classification(code).failOpen === true;
+  const entry = classification(code);
+  return entry.class === "human_only" && entry.failOpen === true;
+}
+
+/** The automatic repair that handles this code, or null when none does. */
+export function reviewReadyBlockerRepair(code: string): ReviewReadyRepairReason | null {
+  const entry = classification(code);
+  return entry.class === "repairable" ? entry.repair : null;
 }
 
 export function classifyReviewReadyBlockers(
@@ -163,7 +196,7 @@ export function prioritizeReviewReadyBlockers<T extends ReviewReadyBlocker>(
 ): T[] {
   const rank = (blocker: T) => {
     const entry = classification(blocker.code);
-    if (entry.failOpen) return 0;
+    if (entry.class === "human_only" && entry.failOpen) return 0;
     if (entry.class === "wait") return 1;
     return entry.class === "human_only" ? 2 : 3;
   };
@@ -188,18 +221,35 @@ export type ReviewReadyEvaluation = {
 
 export type ReviewReadyHoldDecision = "review_ready" | "hold" | "not_waiting" | "fail_open";
 
-export type ReviewReadyHoldOutcome = {
-  decision: ReviewReadyHoldDecision;
-  blockers: ClassifiedReviewReadyBlocker[];
-};
+export type ReviewReadyHoldOutcome =
+  | { decision: ReviewReadyHoldDecision; blockers: ClassifiedReviewReadyBlocker[] }
+  | {
+      /** Start an automatic repair run instead of releasing to the human. */
+      decision: "repair";
+      reason: ReviewReadyRepairReason;
+      blockers: ClassifiedReviewReadyBlocker[];
+      /** The subset of `blockers` the repair addresses. */
+      repairBlockers: ClassifiedReviewReadyBlocker[];
+    };
+
+/** Which automatic repairs the session's pipeline has opted into. */
+export type ReviewReadyRepairOptions = { readonly [reason in ReviewReadyRepairReason]?: boolean };
 
 /**
  * The hold's decision for one evaluation. Review-ready releases; a terminal
- * PR or any unknown/unavailable state fails open; wait blockers keep the hold;
- * otherwise only repairable or human-only blockers remain and nothing in this
- * step repairs them, so the session is released with those blockers recorded.
+ * PR or any unknown/unavailable state fails open; wait blockers keep the hold
+ * (a running check always wins over a repair: CI must finish first);
+ * otherwise only repairable or human-only blockers remain. When the pipeline
+ * opted into a repair reason and at least one remaining blocker names it, the
+ * decision is `repair`; else the session is released with the blockers
+ * recorded. Human-only blockers that do not fail open (requested changes,
+ * missing approvals) do not prevent a CI repair: the human sees them anyway
+ * once the repaired head is held and released.
  */
-export function decideReviewReadyHold(evaluation: ReviewReadyEvaluation): ReviewReadyHoldOutcome {
+export function decideReviewReadyHold(
+  evaluation: ReviewReadyEvaluation,
+  repair: ReviewReadyRepairOptions = {},
+): ReviewReadyHoldOutcome {
   if (evaluation.state === "merged" || evaluation.state === "closed") {
     return {
       decision: "fail_open",
@@ -225,5 +275,22 @@ export function decideReviewReadyHold(evaluation: ReviewReadyEvaluation): Review
   if (blockers.some((blocker) => reviewReadyBlockerFailsOpen(blocker.code)))
     return { decision: "fail_open", blockers };
   if (blockers.some((blocker) => blocker.class === "wait")) return { decision: "hold", blockers };
+  for (const reason of REVIEW_READY_REPAIR_REASONS) {
+    if (repair[reason] !== true) continue;
+    const repairBlockers = blockers.filter(
+      (blocker) => reviewReadyBlockerRepair(blocker.code) === reason,
+    );
+    if (repairBlockers.length) return { decision: "repair", reason, blockers, repairBlockers };
+  }
   return { decision: "not_waiting", blockers };
+}
+
+/** Repair reasons the outcome's blockers could trigger if the pipeline opted in. */
+export function reviewReadyRepairCandidates(
+  outcome: ReviewReadyHoldOutcome,
+): ReviewReadyRepairReason[] {
+  if (outcome.decision !== "not_waiting") return [];
+  return REVIEW_READY_REPAIR_REASONS.filter((reason) =>
+    outcome.blockers.some((blocker) => reviewReadyBlockerRepair(blocker.code) === reason),
+  );
 }

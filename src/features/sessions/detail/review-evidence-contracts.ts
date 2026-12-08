@@ -34,7 +34,18 @@ const reviewHoldSchema = z.object({
   deadlineAt: z.string().datetime({ offset: true }),
   observedAt: z.string().datetime({ offset: true }).nullable(),
   releasedAt: z.string().datetime({ offset: true }).nullable(),
-  outcome: z.enum(["review_ready", "not_waiting", "timed_out", "fail_open", "canceled"]).nullable(),
+  outcome: z
+    .enum([
+      "review_ready",
+      "not_waiting",
+      "timed_out",
+      "fail_open",
+      "canceled",
+      "repair_started",
+      "repair_skipped",
+      "released_by_member",
+    ])
+    .nullable(),
   blockers: z
     .array(
       z

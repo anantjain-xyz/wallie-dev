@@ -9,8 +9,11 @@ import {
   classifyReviewReadyBlockers,
   decideReviewReadyHold,
   prioritizeReviewReadyBlockers,
+  reviewReadyRepairCandidates,
+  type ReviewReadyEvaluation,
   type ReviewReadyHoldOutcome,
 } from "@/lib/pipeline/review-ready";
+import type { ReviewRepairDriver } from "@/lib/pipeline/review-repair";
 import type { Database, Json } from "@/lib/supabase/database.types";
 
 type AdminClient = SupabaseClient<Database>;
@@ -21,6 +24,8 @@ export type ReviewReadyHoldReconcileResult = {
   released: number;
   skipped: number;
   failed: number;
+  /** Present once a hold started an automatic repair run instead of settling. */
+  repairing?: number;
 };
 
 // `settle_session_review_hold` rejects a blocker list over 16 KiB. JSONB is a
@@ -61,18 +66,85 @@ const failOpen = (code: string): ReviewReadyHoldOutcome => ({
 async function decideSession(
   admin: AdminClient,
   sessionId: string,
-): Promise<{ outcome: ReviewReadyHoldOutcome; sourceObservationId: string | null }> {
+): Promise<{
+  outcome: ReviewReadyHoldOutcome;
+  evaluation: ReviewReadyEvaluation | null;
+  sourceObservationId: string | null;
+}> {
   try {
     const result = await evaluateSessionReviewReadiness(admin, sessionId);
-    if (!result) return { outcome: failOpen("delivery_policy_missing"), sourceObservationId: null };
+    if (!result)
+      return {
+        outcome: failOpen("delivery_policy_missing"),
+        evaluation: null,
+        sourceObservationId: null,
+      };
     if (result.requirements.deliveryMode !== "code")
-      return { outcome: failOpen("delivery_policy_not_code"), sourceObservationId: null };
+      return {
+        outcome: failOpen("delivery_policy_not_code"),
+        evaluation: null,
+        sourceObservationId: null,
+      };
     return {
       outcome: decideReviewReadyHold(result.evaluation),
+      evaluation: result.evaluation,
       sourceObservationId: result.sourceObservationId,
     };
   } catch {
-    return { outcome: failOpen("review_ready_evaluation_failed"), sourceObservationId: null };
+    return {
+      outcome: failOpen("review_ready_evaluation_failed"),
+      evaluation: null,
+      sourceObservationId: null,
+    };
+  }
+}
+
+type RepairAttempt = "started" | "released" | "skipped" | "settle";
+
+/**
+ * Offer a not-waiting hold to automatic repair. Only a pipeline that opted in
+ * and an outcome whose blockers name a repair reach the driver; anything else,
+ * and every driver failure, settles exactly as without repair (release to the
+ * human with the blockers recorded).
+ */
+async function attemptRepair(
+  repair: ReviewRepairDriver,
+  input: {
+    sessionId: string;
+    artifactId: string;
+    evaluation: ReviewReadyEvaluation | null;
+    outcome: ReviewReadyHoldOutcome;
+    sourceObservationId: string | null;
+  },
+): Promise<RepairAttempt> {
+  if (!input.evaluation || !input.sourceObservationId) return "settle";
+  if (!reviewReadyRepairCandidates(input.outcome).length) return "settle";
+  try {
+    const options = await repair.options(input.sessionId);
+    const decision = decideReviewReadyHold(input.evaluation, options);
+    if (decision.decision !== "repair") return "settle";
+    const started = await repair.start({
+      sessionId: input.sessionId,
+      artifactId: input.artifactId,
+      observationId: input.sourceObservationId,
+      decision,
+    });
+    switch (started.outcome) {
+      case "started":
+        return "started";
+      case "skipped":
+        // The RPC released the hold with the reason recorded.
+        return "released";
+      case "disabled":
+      case "not_applicable":
+        return "settle";
+      case "not_held":
+      case "stale":
+      case "busy":
+        return "skipped";
+    }
+  } catch {
+    return "settle";
   }
 }
 
@@ -83,10 +155,15 @@ async function decideSession(
  * review-ready release) the exact observation under the session lock, then
  * promotes the pending review gate exactly once. Holds this drain never
  * reaches still release at their deadline through the SQL timeout sweep.
+ *
+ * With a repair driver, a hold that would release as not waiting because CI
+ * failed on the exact held head starts one automatic repair run instead,
+ * when the pipeline opted in (`start_session_review_repair` decides
+ * atomically). Without one, behavior is exactly the plain hold.
  */
 export async function reconcileReviewReadyHolds(
   admin: AdminClient,
-  options: { limit?: number } = {},
+  options: { limit?: number; repair?: ReviewRepairDriver } = {},
 ): Promise<ReviewReadyHoldReconcileResult> {
   const limit = Math.min(Math.max(options.limit ?? 10, 1), 25);
   const result: ReviewReadyHoldReconcileResult = {
@@ -109,7 +186,29 @@ export async function reconcileReviewReadyHolds(
   for (const row of rows ?? []) {
     if (!row.review_hold_artifact_id) continue;
     result.evaluated++;
-    const { outcome, sourceObservationId } = await decideSession(admin, row.session_id);
+    const { outcome, evaluation, sourceObservationId } = await decideSession(admin, row.session_id);
+    if (options.repair) {
+      const attempt = await attemptRepair(options.repair, {
+        sessionId: row.session_id,
+        artifactId: row.review_hold_artifact_id,
+        evaluation,
+        outcome,
+        sourceObservationId,
+      });
+      if (attempt === "started") {
+        result.repairing = (result.repairing ?? 0) + 1;
+        continue;
+      }
+      if (attempt === "skipped") {
+        result.skipped++;
+        continue;
+      }
+      if (attempt === "released") {
+        result.released++;
+        await maybeAutoApprovePlanStage(admin, row.session_id).catch(() => undefined);
+        continue;
+      }
+    }
     const { data: settled, error: settleError } = await admin.rpc("settle_session_review_hold", {
       p_session_id: row.session_id,
       p_artifact_id: row.review_hold_artifact_id,

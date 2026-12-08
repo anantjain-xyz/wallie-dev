@@ -15,6 +15,7 @@ const off: ReviewReadyHoldSetting = {
   pipelineId,
   holdUntilReviewReady: false,
   settleTimeoutSeconds: 1800,
+  autoRepairCi: false,
   revision: 0,
   updatedAt: null,
 };
@@ -86,8 +87,63 @@ describe("review-ready hold settings", () => {
       expectedRevision: 0,
       holdUntilReviewReady: true,
       settleTimeoutSeconds: 900,
+      autoRepairCi: false,
     });
     expect(await screen.findByText(/Review-ready setting saved/)).toBeInTheDocument();
+  });
+
+  it("offers automatic CI repair only with the hold and saves both together", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ setting: off }))
+      .mockResolvedValueOnce(Response.json({ setting: { ...on, autoRepairCi: true } }));
+    vi.stubGlobal("fetch", fetch);
+    const user = userEvent.setup();
+    const { container } = mount();
+    const repair = await screen.findByRole("checkbox", {
+      name: "Automatically fix failing CI before review",
+    });
+    expect(repair).toBeDisabled();
+    expect(repair).not.toBeChecked();
+    expect(screen.getByText(/Turn on the hold to use this/)).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("checkbox", { name: "Hold review until the pull request is review-ready" }),
+    );
+    expect(repair).toBeEnabled();
+    await user.click(repair);
+    await user.click(screen.getByRole("button", { name: "Save review-ready setting" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(String(fetch.mock.calls[1]?.[1]?.body))).toMatchObject({
+      holdUntilReviewReady: true,
+      autoRepairCi: true,
+    });
+    expect(
+      await screen.findByRole("checkbox", { name: "Automatically fix failing CI before review" }),
+    ).toBeChecked();
+    expect(
+      await axe.run(container, { rules: { "color-contrast": { enabled: false } } }),
+    ).toHaveProperty("violations", []);
+  });
+
+  it("turns automatic repair off with the hold", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ setting: { ...on, autoRepairCi: true } }))
+      .mockResolvedValueOnce(Response.json({ setting: { ...on, holdUntilReviewReady: false } }));
+    vi.stubGlobal("fetch", fetch);
+    const user = userEvent.setup();
+    mount();
+    await user.click(
+      await screen.findByRole("checkbox", {
+        name: "Hold review until the pull request is review-ready",
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Save review-ready setting" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(String(fetch.mock.calls[1]?.[1]?.body))).toMatchObject({
+      holdUntilReviewReady: false,
+      autoRepairCi: false,
+    });
   });
 
   it("rejects an out-of-range wait before writing", async () => {

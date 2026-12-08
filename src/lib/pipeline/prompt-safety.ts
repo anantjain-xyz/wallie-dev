@@ -25,10 +25,12 @@ export type TrustedPromptSource =
   | "wallie.frozenConversationInstructions"
   | "wallie.benchmarkReplayInstructions"
   | "wallie.retryCheckpointInstructions"
+  | "wallie.ciRepairInstructions"
   | "wallie.specificationStagePolicy";
 
 export type UntrustedPromptSource =
   | "attempt.feedback"
+  | "ci.failureEvidence"
   | `conversation.message.${number}`
   | `artifact.previousStages.${string}`
   | "repo.defaultBranch"
