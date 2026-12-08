@@ -168,7 +168,9 @@ describe("execution policy settings", () => {
     expect(repairs).toHaveValue(7);
     expect(screen.getByRole("button", { name: "Save execution policy" })).toBeDisabled();
     expect(JSON.parse(fetch.mock.calls[1][1].body).expectedRevision).toBe(3);
-    await user.click(screen.getByRole("button", { name: "Discard edits and reload" }));
+    const reload = screen.getByRole("button", { name: "Discard edits and reload" });
+    expect(reload).toHaveClass("ui-button", { exact: true });
+    await user.click(reload);
     expect(await screen.findByText("Revision 4")).toBeInTheDocument();
     expect(screen.getByRole("spinbutton", { name: /^Maximum repair attempts/ })).toHaveValue(2);
     expect(screen.getByRole("button", { name: "Save execution policy" })).toBeEnabled();
@@ -186,7 +188,9 @@ describe("execution policy settings", () => {
     expect(
       screen.queryByRole("button", { name: "Create execution policy" }),
     ).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Retry loading policy" }));
+    const retry = screen.getByRole("button", { name: "Retry loading policy" });
+    expect(retry).toHaveClass("ui-button", { exact: true });
+    await user.click(retry);
     expect(await screen.findByRole("alert")).toHaveTextContent("invalid execution policy");
     expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
   });

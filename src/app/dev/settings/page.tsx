@@ -13,6 +13,7 @@ import { WorkspaceFactoriesSection } from "@/features/settings/workspace-factori
 import { PersonalProviderAccess } from "@/features/settings/personal-provider-access";
 
 const workspaceId = "11111111-1111-4111-8111-111111111111";
+const pipelineId = "55555555-5555-4555-8555-555555555555";
 const defaultFactory = {
   id: "22222222-2222-4222-8222-222222222222",
   name: "Product factory",
@@ -82,6 +83,11 @@ export default async function SettingsPreviewPage({
     workspaceMembers.find((member) => member.role === memberRole) ?? workspaceMembers[0];
   const data: SettingsPageData = {
     ...onboarding,
+    pipeline: onboarding.pipeline && {
+      ...onboarding.pipeline,
+      id: pipelineId,
+      stages: onboarding.pipeline.stages.map((stage) => ({ ...stage, pipelineId })),
+    },
     canManage,
     currentMember: { id: currentMember.id, role: currentMember.role },
     latestSandboxCapabilityCheck: null,

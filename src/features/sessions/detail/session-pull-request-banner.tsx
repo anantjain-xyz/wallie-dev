@@ -179,7 +179,7 @@ export function SessionPullRequestBanner({
           {heldArtifactId && canOpenReview ? (
             <button
               aria-busy={opening}
-              className="ui-button-secondary min-h-11 sm:min-h-9"
+              className="ui-button min-h-11 sm:min-h-9"
               disabled={opening}
               onClick={() => void openReviewNow()}
               type="button"

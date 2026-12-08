@@ -291,19 +291,14 @@ function ReviewReadyHoldControls({
                 />
               </button>
             ) : null}
-            <button
-              className="ui-button-secondary"
-              disabled={save.isBusy}
-              onClick={reload}
-              type="button"
-            >
+            <button className="ui-button" disabled={save.isBusy} onClick={reload} type="button">
               Reload saved setting
             </button>
           </div>
         </form>
       ) : null}
       {loadState === "error" ? (
-        <button className="ui-button-secondary" onClick={reload} type="button">
+        <button className="ui-button" onClick={reload} type="button">
           Retry loading setting
         </button>
       ) : null}
