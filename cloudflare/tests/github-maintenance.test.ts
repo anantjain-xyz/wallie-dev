@@ -8,6 +8,7 @@ import { drainAcceptedTriageRoute } from "@/lib/factory-workflows/triage-dispatc
 import { drainAuthoredFactoryWorkflowBatch } from "@/lib/factory-workflows/authoring-dispatch";
 import { reconcilePrReadiness } from "@/lib/pipeline/pr-readiness";
 import { reconcileReviewReadyHolds } from "@/lib/pipeline/review-ready-hold";
+import { createReviewRepairDriver, settleReviewRepairs } from "@/lib/pipeline/review-repair";
 import { sweepStalledRuns } from "@/worker/stall-detector";
 import { drainCanonicalPullRequests } from "@/lib/pipeline/canonical-pr-publisher";
 import { drainFactoryWorkflowRepositoryDeliveries } from "@/lib/factory-workflows/repository-delivery";
@@ -36,6 +37,10 @@ vi.mock("@/features/github/pr-verification-service", () => ({
 }));
 vi.mock("@/lib/pipeline/pr-readiness", () => ({ reconcilePrReadiness: vi.fn() }));
 vi.mock("@/lib/pipeline/review-ready-hold", () => ({ reconcileReviewReadyHolds: vi.fn() }));
+vi.mock("@/lib/pipeline/review-repair", () => ({
+  createReviewRepairDriver: vi.fn(() => ({ driver: "review-repair" })),
+  settleReviewRepairs: vi.fn(),
+}));
 vi.mock("@/lib/factory-workflows/triage-dispatch", () => ({ drainAcceptedTriageRoute: vi.fn() }));
 vi.mock("@/lib/factory-workflows/authoring-dispatch", () => ({
   drainAuthoredFactoryWorkflowBatch: vi.fn(),
@@ -424,7 +429,14 @@ it.each([
       expect(vi.mocked(reconcileGitHubPrVerification).mock.invocationCallOrder[0]).toBeLessThan(
         vi.mocked(reconcilePrReadiness).mock.invocationCallOrder[0],
       );
-      expect(reconcileReviewReadyHolds).toHaveBeenCalledExactlyOnceWith(admin);
+      expect(createReviewRepairDriver).toHaveBeenCalledWith(admin);
+      expect(reconcileReviewReadyHolds).toHaveBeenCalledExactlyOnceWith(admin, {
+        repair: { driver: "review-repair" },
+      });
+      expect(settleReviewRepairs).toHaveBeenCalledExactlyOnceWith(admin);
+      expect(vi.mocked(settleReviewRepairs).mock.invocationCallOrder[0]).toBeLessThan(
+        vi.mocked(reconcileReviewReadyHolds).mock.invocationCallOrder[0],
+      );
       expect(vi.mocked(reconcilePrReadiness).mock.invocationCallOrder[0]).toBeLessThan(
         vi.mocked(reconcileReviewReadyHolds).mock.invocationCallOrder[0],
       );

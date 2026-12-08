@@ -249,3 +249,114 @@ describe("review-ready hold reconcile", () => {
     );
   });
 });
+
+describe("review-ready hold automatic CI repair", () => {
+  const failing = {
+    requirements: code,
+    evaluation: {
+      state: "blocked" as const,
+      blockers: [{ code: "github_check_failed", requirement: "lint" }],
+    },
+    sourceObservationId: "obs-1",
+  };
+  const driver = (
+    options: Record<string, boolean> = { ci_failure: true },
+    start: () => Promise<{ outcome: string }> = async () => ({ outcome: "started" }),
+  ) => ({ options: vi.fn(async () => options), start: vi.fn(start) });
+
+  it("starts a repair instead of settling when the pipeline opted in", async () => {
+    vi.mocked(evaluateSessionReviewReadiness).mockResolvedValue(failing);
+    const repair = driver();
+    const { admin, rpc } = adminWith([row]);
+    const result = await reconcileReviewReadyHolds(admin as never, { repair: repair as never });
+    expect(repair.start).toHaveBeenCalledExactlyOnceWith({
+      sessionId: "session-1",
+      artifactId: "artifact-1",
+      observationId: "obs-1",
+      decision: expect.objectContaining({ decision: "repair", reason: "ci_failure" }),
+    });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ evaluated: 1, repairing: 1, released: 0 });
+  });
+
+  it.each([
+    ["the pipeline has not opted in", driver({})],
+    [
+      "the RPC reports the setting is off",
+      driver(undefined, async () => ({ outcome: "disabled" })),
+    ],
+    [
+      "the driver fails",
+      driver(undefined, async () => {
+        throw new Error("github down");
+      }),
+    ],
+  ])("settles as not waiting when %s", async (_label, repair) => {
+    vi.mocked(evaluateSessionReviewReadiness).mockResolvedValue(failing);
+    const { admin, rpc } = adminWith([row], () => ({ data: "released", error: null }));
+    await reconcileReviewReadyHolds(admin as never, { repair: repair as never });
+    expect(rpc).toHaveBeenCalledExactlyOnceWith(
+      "settle_session_review_hold",
+      expect.objectContaining({ p_decision: "not_waiting" }),
+    );
+  });
+
+  it("counts a skipped repair as released, since the RPC released the hold", async () => {
+    vi.mocked(evaluateSessionReviewReadiness).mockResolvedValue(failing);
+    const repair = driver(undefined, async () => ({ outcome: "skipped" }));
+    const { admin, rpc } = adminWith([row]);
+    const result = await reconcileReviewReadyHolds(admin as never, { repair: repair as never });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ released: 1 });
+    expect(maybeAutoApprovePlanStage).toHaveBeenCalledWith(admin, "session-1");
+  });
+
+  it.each(["not_held", "stale", "busy"])(
+    "leaves the hold alone when the RPC says %s",
+    async (outcome) => {
+      vi.mocked(evaluateSessionReviewReadiness).mockResolvedValue(failing);
+      const repair = driver(undefined, async () => ({ outcome }));
+      const { admin, rpc } = adminWith([row]);
+      const result = await reconcileReviewReadyHolds(admin as never, { repair: repair as never });
+      expect(rpc).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ skipped: 1 });
+    },
+  );
+
+  it("never consults the driver while checks run, on fail-open, or without CI failures", async () => {
+    const repair = driver();
+    for (const evaluation of [
+      {
+        state: "checking" as const,
+        blockers: [{ code: "github_check_failed" }, { code: "github_check_pending" }],
+      },
+      {
+        state: "unknown" as const,
+        blockers: [{ code: "github_check_failed" }, { code: "github_refresh_failed" }],
+      },
+      { state: "blocked" as const, blockers: [{ code: "github_merge_conflict" }] },
+      { state: "review_ready" as const, blockers: [] },
+    ]) {
+      vi.mocked(evaluateSessionReviewReadiness).mockResolvedValue({
+        requirements: code,
+        evaluation,
+        sourceObservationId: "obs-1",
+      });
+      const { admin } = adminWith([row]);
+      await reconcileReviewReadyHolds(admin as never, { repair: repair as never });
+    }
+    expect(repair.options).not.toHaveBeenCalled();
+    expect(repair.start).not.toHaveBeenCalled();
+  });
+
+  it("does not repair without the consumed observation", async () => {
+    vi.mocked(evaluateSessionReviewReadiness).mockResolvedValue({
+      ...failing,
+      sourceObservationId: null,
+    });
+    const repair = driver();
+    const { admin } = adminWith([row]);
+    await reconcileReviewReadyHolds(admin as never, { repair: repair as never });
+    expect(repair.start).not.toHaveBeenCalled();
+  });
+});

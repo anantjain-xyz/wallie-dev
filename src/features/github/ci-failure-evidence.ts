@@ -258,7 +258,7 @@ async function readBounded(
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return { text: new TextDecoder("utf-8", { fatal: false }).decode(bytes), truncated };
+  return { text: new TextDecoder("utf-8", { fatal: false, ignoreBOM: false }).decode(bytes), truncated };
 }
 
 export async function collectCiFailureEvidence(input: {
