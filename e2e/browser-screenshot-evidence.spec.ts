@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 
 import { expect, test } from "@playwright/test";
 
+import { openArtifactEvidence } from "./helpers/artifact-evidence";
+
 const sessionId = "11111111-1111-4111-8111-111111111111";
 const artifactId = "33333333-3333-4333-8333-333333333333";
 const runId = "58400000-0000-4000-8000-000000000010";
@@ -95,7 +97,7 @@ for (const profile of ["desktop", "mobile"] as const) {
     );
     if (profile === "mobile") await page.emulateMedia({ colorScheme: "dark" });
     await page.goto(path);
-    await page.getByText("Evidence", { exact: true }).press("Enter");
+    await openArtifactEvidence(page, profile);
     const disclosure = page.getByRole("button", { name: "Browser screenshots" });
     await expect(disclosure).toBeVisible();
     // Visual proofs open with the panel and read the same receipt endpoint;
