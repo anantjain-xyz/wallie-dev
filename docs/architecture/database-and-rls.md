@@ -134,6 +134,16 @@ transactional invariant. Every definer function must:
 - Have success, wrong-workspace, wrong-role, stale-state, and direct-call tests
   appropriate to its authority.
 
+`supabase/tests/definer_rpc_exposure.sql` compares the applied catalog with
+explicit lists: every `public` definer function that `authenticated` or `anon`
+can execute, every definer function executable by `PUBLIC`, and every definer
+function whose `search_path` is not empty. Adding or exposing a definer function
+means updating that list in the same change, after the function validates the
+caller as described above. `internal.can_access_factory` and
+`internal.can_manage_factory` do not verify that the factory belongs to the
+workspace for workspace admins, so a function that relies on them must also
+filter its data by the full `(workspace_id, factory_id)` pair.
+
 RLS predicates are evaluated per row, so their shape decides read cost:
 
 - Do not write `EXISTS (select … from <parent> where … and <definer helper>(…))`
@@ -244,13 +254,14 @@ substitute for applying the migration or exercising Postgres identities.
 - The admin client constructor itself does not carry a `server-only` marker.
 - Some privileged paths use the admin client for reads that an already
   authenticated RLS client could perform.
-- Existing definer functions use several `search_path` styles rather than one
-  documented exception model.
+- Four older `internal` definer helpers still allow `PUBLIC` to execute them.
+  `anon` cannot reach them because it has no `USAGE` on the schema; the
+  exposure test pins the list so it cannot grow.
 - A temporary loose Supabase client remains in production call paths.
 - Manager-triggered maintenance scopes stall and Linear work to one workspace
   but runs sandbox reaping globally.
-- Generated-type freshness and a global applied-schema RLS/grant inventory are
-  not enforced in CI.
+- Definer function grants are inventoried in CI, but table grants and RLS
+  policies have no equivalent applied-schema inventory.
 - Most migration tests inspect source text; the transactional session-creation
   pgTAP suite is the main current database-executed authorization model.
 
