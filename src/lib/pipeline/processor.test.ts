@@ -843,9 +843,21 @@ function buildAdminMock(opts: MockOptions) {
     },
     session_review_repairs: {
       select: () => {
+        // The job's own repair is read by job id; the stage's latest repair
+        // (the retry lookup) is the read that excludes skipped outcomes.
+        let latestForStage = false;
         const builder = {
           eq: () => builder,
-          maybeSingle: async () => ({ data: opts.ciRepair ?? null, error: null }),
+          neq: () => {
+            latestForStage = true;
+            return builder;
+          },
+          order: () => builder,
+          limit: () => builder,
+          maybeSingle: async () => ({
+            data: latestForStage ? null : (opts.ciRepair ?? null),
+            error: null,
+          }),
         };
         return builder;
       },
