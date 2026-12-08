@@ -64,10 +64,11 @@ an earlier artifact's released hold. Older responses without it parse as
 - While an automatic CI repair runs (`repair_started` on the held artifact,
   session `in_progress`), the banner reads **Fixing failing CI**. A
   **Automatic CI repairs** panel (`GET /api/sessions/{sessionId}/review-repairs`,
-  members only through RLS, never the evidence text) lists the latest repairs:
+  members only through RLS; their column grant excludes `evidence` and
+  `rendered_feedback_text`, which only the worker reads) lists the latest repairs:
   running, produced a new version, failed or canceled (review opened on the
   version CI failed on), replaced by other work, or skipped and why (already
-  tried for this commit, stage limit, repair budget), with the short commit,
+  tried for this commit, specification stage, stage limit, repair budget), with the short commit,
   PR number, attempt N of 3, the session's repair budget when a policy pins
   one, and the failed check names as plain text.
 

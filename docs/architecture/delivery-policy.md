@@ -288,7 +288,10 @@ A person who may approve the held stage can end an active hold with **Open for
 review now** on the session's pull request banner. `POST
 /api/sessions/{sessionId}/review-hold` with `{ artifactId }` resolves the
 caller's active human membership and calls the service-only
-`release_session_review_hold`, which takes the same session → sync locks,
+`release_session_review_hold`, which first takes `approve_session_stage`'s
+access fences in its order (a production session, an active human member, a
+workspace not being deleted, and a live grant on the session's factory:
+`forbidden` → 403), then the same session → sync locks,
 requires an active hold for exactly that artifact (`not_held` → 409), applies
 the stage's approval rule in SQL exactly as `approve_session_stage` does
 (`forbidden` → 403: anyone-can-approve, else the approver list, else
@@ -346,10 +349,11 @@ rejection use, then verifies, in order:
 | Check                                                                                                                                                                                                                                                                                       | Outcome    |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
 | Active hold for exactly this artifact, before its deadline; session `in_progress`, not archived, workspace not deleting                                                                                                                                                                     | `not_held` |
-| Pipeline still holds and still opts into repair (`for share`)                                                                                                                                                                                                                               | `disabled` |
+| Pipeline still holds and still opts into repair (`for share`), and git continuity is enabled                                                                                                                                                                                                | `disabled` |
 | The observation is the refresh queue's latest, from GitHub, for the synchronized open epoch whose PR head is the requested SHA and the accepted checkpoint's output; GitHub access available; PR open; all-checks summary for that SHA is `blocked` with no pending and at least one failed | `stale`    |
 | No queued/started/running job                                                                                                                                                                                                                                                               | `busy`     |
 | No earlier repair for this (session, head SHA)                                                                                                                                                                                                                                              | `skipped`  |
+| The held stage is not the session's specification stage (Markdown-only; a workflow join has its own review repair)                                                                                                                                                                          | `skipped`  |
 | Fewer than three automatic repairs for this stage                                                                                                                                                                                                                                           | `skipped`  |
 | The execution budget reserves a repair attempt                                                                                                                                                                                                                                              | `skipped`  |
 
@@ -357,8 +361,8 @@ rejection use, then verifies, in order:
 an immutable `session_review_repairs` row (`skip_reason`) where one applies,
 and releases the hold to the human as `repair_skipped` with the recorded
 blockers plus `automatic_repair_already_attempted`,
-`automatic_repair_limit_reached`, `automatic_repair_budget_exhausted`, or
-`automatic_repair_unavailable`. `started` inserts a same-stage job
+`automatic_repair_unsupported`, `automatic_repair_limit_reached`,
+`automatic_repair_budget_exhausted`, or `automatic_repair_unavailable`. `started` inserts a same-stage job
 (`trigger_type = comment_retry`, `is_repair = true`, no requesting member)
 whose insert trigger reserves the attempt, a queued run on the pinned agent,
 and the job's git input pinned to the reviewed checkpoint (the same base a
@@ -366,6 +370,17 @@ rejection uses); records the repair (`outcome = started`, with the budget
 snapshot); and closes the hold as `repair_started`, clearing the pending gate.
 The session stays `in_progress`. `rejection_count`, artifact feedback, and
 review messages are untouched: a system rerun is not a human rejection.
+
+Reusing `comment_retry` is deliberate: it is the trigger the existing insert
+trigger reserves a repair for, and nothing else reads it as "a person asked"
+(Linear and GitHub write-backs, dedupe keys, and labels never branch on it; the
+factory outcome log records the trigger with no actor). The repair is told
+apart by its `session_review_repairs` row and its null requesting member. The
+job never has a feedback batch: `loadJobFeedback` reads the repair's recorded
+evidence by job. A later manual retry of a failed repair does not replay human
+feedback an earlier version already addressed: `bind_manual_retry_feedback`
+skips a batch older than a started repair, and the whole-stage fallback gives
+the retry the repair's evidence while the version CI failed on is current.
 
 `session_review_repairs` is unique on `(session_id, head_sha)`: the fence and
 the audit record in one. Rows are immutable except `started` → a terminal
@@ -378,7 +393,8 @@ The repair run publishes like any run. Its new checkpoint pushes a new PR head,
 which starts a fresh hold with a fresh deadline, so each head gets its own
 settle window and at most one repair. `settle_session_review_repairs` (run by
 both runtimes before holds are read) closes started repairs once no job is
-active: `completed` when the repair's job produced the current artifact,
+active (repairs whose session still has active work are not even candidates,
+so they cannot starve the batch): `completed` when the repair's job produced the current artifact,
 `superseded` when other work or a reviewer decision took over, and
 `run_failed`/`run_canceled` when the run ended without publishing; in that
 case it returns the session to `awaiting_review` on the held artifact with the
