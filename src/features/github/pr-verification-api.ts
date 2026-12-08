@@ -87,6 +87,9 @@ const statusSchema = z.object({
 });
 const workflowSchema = z.object({
   id,
+  // The workflow definition this run belongs to. Display names are not
+  // unique: two workflow files may share one `name`.
+  workflow_id: id.nullish(),
   check_suite_id: id.nullable(),
   head_sha: sha,
   event: z.string(),
@@ -223,6 +226,8 @@ export function summarizeAllChecks(evidence: {
   statuses: Array<{ context: string; state: string }>;
   workflows: Array<{
     id: number;
+    workflow_id?: number | null;
+    event?: string | null;
     name?: string | null;
     status?: string | null;
     conclusion?: string | null;
@@ -241,12 +246,14 @@ export function summarizeAllChecks(evidence: {
       failed.push({ kind: "status", name: status.context, conclusion: status.state });
   }
   // A superseded run of the same workflow (for example one cancelled by a
-  // concurrency group) does not count: the latest run per workflow name wins,
-  // exactly as check runs keep the latest run per App and name.
+  // concurrency group) does not count: the latest run per workflow and event
+  // wins, exactly as check runs keep the latest run per App and name. The
+  // workflow is identified by its id, never its display name, and a run whose
+  // workflow is unknown is never superseded.
   const latestWorkflows = new Map<string, (typeof evidence.workflows)[number]>();
   for (const run of evidence.workflows) {
     if (typeof run.status !== "string") continue;
-    const key = run.name?.trim() || `#${run.id}`;
+    const key = run.workflow_id == null ? `run:${run.id}` : `${run.workflow_id}:${run.event ?? ""}`;
     if ((latestWorkflows.get(key)?.id ?? 0) < run.id) latestWorkflows.set(key, run);
   }
   const workflows = [...latestWorkflows.values()];

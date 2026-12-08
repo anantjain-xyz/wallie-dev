@@ -71,7 +71,7 @@ Required checks decide `ready`; the [review-ready hold](delivery-policy.md#revie
 also needs every check on the head. Each collection therefore adds an
 `allChecks` object to the observation payload, summarizing every check run and
 commit status on the PR head (latest per App and name, and per status context)
-plus the latest workflow run per workflow name, required or not:
+plus the latest workflow run per workflow and triggering event, required or not:
 
 - `success`, `neutral`, and `skipped` pass;
 - queued, in-progress, waiting, and other unfinished runs, and `pending`
@@ -90,7 +90,10 @@ To see workflows that have not created check runs yet, the head always reads
 `actions/runs?head_sha=` when the installation has Actions read; without it,
 workflow runs are simply not counted and their check runs still are. A
 superseded run of the same workflow (for example one cancelled by a
-concurrency group) does not count against the head.
+concurrency group) does not count against the head. Workflows are told apart
+by `workflow_id`, not by display name, which two workflow files may share; the
+same workflow started by two events (`push` and `pull_request`) counts both
+runs, and a run with no workflow id is never treated as superseded.
 
 The change is additive: the base payload, its version, and required-check
 semantics are unchanged, and readers parse `allChecks` separately. Observations

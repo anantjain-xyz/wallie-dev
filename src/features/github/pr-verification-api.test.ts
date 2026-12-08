@@ -339,13 +339,82 @@ it("counts only the latest run of each workflow and bounds the item lists", () =
     checkRuns: [],
     statuses: [],
     workflows: [
-      { id: 1, name: "CI", status: "completed", conclusion: "cancelled" },
-      { id: 2, name: "CI", status: "completed", conclusion: "success" },
+      {
+        id: 1,
+        workflow_id: 7,
+        event: "pull_request",
+        name: "CI",
+        status: "completed",
+        conclusion: "cancelled",
+      },
+      {
+        id: 2,
+        workflow_id: 7,
+        event: "pull_request",
+        name: "CI",
+        status: "completed",
+        conclusion: "success",
+      },
       // Runs without a status (legacy observations) are not counted.
       { id: 3, name: "Legacy" },
     ],
   });
   expect(superseded).toMatchObject({ outcome: "passed", total: 1, failed: [] });
+
+  // Two workflow files that share a display name are different workflows: a
+  // queued run of one is not superseded by a newer passing run of the other.
+  const sameName = summarizeAllChecks({
+    sha: head,
+    checkRuns: [],
+    statuses: [],
+    workflows: [
+      { id: 1, workflow_id: 7, event: "pull_request", name: "CI", status: "queued" },
+      {
+        id: 2,
+        workflow_id: 8,
+        event: "pull_request",
+        name: "CI",
+        status: "completed",
+        conclusion: "success",
+      },
+    ],
+  });
+  expect(sameName).toMatchObject({
+    outcome: "checking",
+    total: 2,
+    pending: [{ kind: "workflow_run", name: "CI" }],
+  });
+
+  // The same workflow started by two events runs twice; both runs count.
+  const twoEvents = summarizeAllChecks({
+    sha: head,
+    checkRuns: [],
+    statuses: [],
+    workflows: [
+      { id: 1, workflow_id: 7, event: "pull_request", name: "CI", status: "in_progress" },
+      {
+        id: 2,
+        workflow_id: 7,
+        event: "push",
+        name: "CI",
+        status: "completed",
+        conclusion: "success",
+      },
+    ],
+  });
+  expect(twoEvents).toMatchObject({ outcome: "checking", total: 2 });
+
+  // Without a workflow id nothing proves two runs are the same workflow.
+  const unidentified = summarizeAllChecks({
+    sha: head,
+    checkRuns: [],
+    statuses: [],
+    workflows: [
+      { id: 1, name: "CI", status: "queued" },
+      { id: 2, name: "CI", status: "completed", conclusion: "success" },
+    ],
+  });
+  expect(unidentified).toMatchObject({ outcome: "checking", total: 2 });
 
   const many = summarizeAllChecks({
     sha: head,
