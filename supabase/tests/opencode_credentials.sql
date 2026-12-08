@@ -22,9 +22,11 @@ select ok(
   'service role can manage OpenCode credentials'
 );
 select ok(
-  has_table_privilege('authenticated', 'public.user_opencode_credentials', 'SELECT')
+  not has_table_privilege('authenticated', 'public.user_opencode_credentials', 'SELECT')
+  and has_column_privilege('authenticated', 'public.user_opencode_credentials', 'credential_generation', 'SELECT')
+  and not has_column_privilege('authenticated', 'public.user_opencode_credentials', 'encrypted_api_key', 'SELECT')
   and has_table_privilege('authenticated', 'public.user_opencode_credentials', 'DELETE'),
-  'authenticated users receive self-service read and delete grants'
+  'authenticated users receive self-service status-column read and delete grants'
 );
 select ok(
   not has_table_privilege('authenticated', 'public.user_opencode_credentials', 'INSERT')
@@ -45,14 +47,15 @@ select is(
   1::bigint,
   'authenticated users can select only their own OpenCode credential'
 );
-select is(
-  (
+select throws_ok(
+  $$
     select encrypted_api_key
     from public.user_opencode_credentials
     where user_id = 'a1b2c3d4-0001-4000-8000-000000000001'
-  ),
-  'encrypted-owner',
-  'authenticated users can select their own encrypted credential row'
+  $$,
+  '42501',
+  null,
+  'authenticated users cannot select ciphertext even from their own row'
 );
 
 delete from public.user_opencode_credentials

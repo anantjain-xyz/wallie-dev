@@ -79,12 +79,14 @@ boundaries.
 - RLS policy and SQL privilege are separate gates. A policy cannot compensate
   for an accidentally broad grant, and a revoke cannot express row-level
   identity.
-- Plaintext credential decryption stays in server-only services. However, the
-  baseline grants table-wide `SELECT` on a user's own
-  `user_codex_credentials` and `user_claude_code_credentials` rows, so
-  authenticated browser clients can read ciphertext and non-preview columns.
-  Minimum preview/status projection is a desired boundary, not one currently
-  enforced for those two tables.
+- Plaintext credential decryption stays in server-only services. Personal agent
+  credential tables (`user_codex_credentials`, `user_claude_code_credentials`,
+  `user_cursor_credentials`, `user_opencode_credentials`,
+  `user_opencode_provider_credentials`) grant `authenticated` only column-level
+  `SELECT` on non-ciphertext status columns, limited to the caller's own row by
+  RLS, plus self-`DELETE`. Ciphertext columns are readable only by
+  `service_role`. Routes read status and decrypt through the admin client after
+  verifying the caller and scoping to that user id.
 - Service-only tables revoke authenticated access and use explicit restrictive
   policies as defense in depth.
 - Execution policy revisions and current pointers are readable only through
@@ -230,8 +232,6 @@ substitute for applying the migration or exercising Postgres identities.
 - Existing definer functions use several `search_path` styles rather than one
   documented exception model.
 - A temporary loose Supabase client remains in production call paths.
-- Personal agent credential tables grant authenticated users table-wide
-  self-`SELECT`, exposing ciphertext and non-preview columns to browser clients.
 - `repository_onboarding_status.github_repository_id` and
   `sandbox_capability_checks.github_repository_id` lack database-enforced
   workspace consistency with their referenced repositories.
