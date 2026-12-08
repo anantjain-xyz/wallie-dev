@@ -48,6 +48,14 @@ describe("InboxNavBadge", () => {
     expect(screen.getByText("3")).toHaveAttribute("aria-hidden", "true");
   });
 
+  it("uses the theme's paired primary colors", () => {
+    state.current = pending(1);
+    const { container } = render(<InboxNavBadge />);
+    const badge = container.querySelector("[data-inbox-pending-badge]");
+    expect(badge).toHaveClass("bg-primary", "text-primary-foreground");
+    expect(badge).not.toHaveClass("text-white");
+  });
+
   it("caps a large count at 99+", () => {
     state.current = pending(120);
     render(<InboxNavBadge />);
