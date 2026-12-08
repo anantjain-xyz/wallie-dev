@@ -54,7 +54,15 @@ export async function GET(request: Request, { params }: RouteContext) {
       commandQuery.eq("run_id", exactRunId);
       browserQuery.eq("run_id", exactRunId);
     }
-    const [commands, browser] = await Promise.all([
+    const visualQuery = supabase
+      .from("session_visual_proof_assets")
+      .select(
+        "id, run_id, evidence_key, label, width_px, height_px, size_bytes, sha256, created_at",
+      )
+      .eq("session_id", session.id)
+      .eq("workspace_id", session.workspace_id);
+    if (exactRunId) visualQuery.eq("run_id", exactRunId);
+    const [commands, browser, visual] = await Promise.all([
       commandQuery
         .order("created_at", { ascending: false })
         .order("run_id", { ascending: false })
@@ -63,10 +71,15 @@ export async function GET(request: Request, { params }: RouteContext) {
         .order("created_at", { ascending: false })
         .order("run_id", { ascending: false })
         .limit(exactRunId ? 1 : 10),
+      visualQuery
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .limit(100),
     ]);
     const { data: evidence, error } = commands;
     if (error) throw error;
     if (browser.error) throw browser.error;
+    if (visual.error) throw visual.error;
     const browserEvidence = (browser.data ?? []).flatMap((row) => {
       const projected = projectBrowserEvidenceReceipt(row, {
         expectedCommitSha: checkpoint?.commitSha,
@@ -78,7 +91,24 @@ export async function GET(request: Request, { params }: RouteContext) {
       });
       return projected ? [projected] : [];
     });
-    if (!evidence?.length) return reviewJson({ evidence: [], assets: [], browserEvidence });
+    if (!evidence?.length)
+      return reviewJson({ evidence: [], assets: [], browserEvidence, visualProofs: [] });
+    // Resolve each proof's identity from its own producing run. A session can
+    // retain proofs from several commits, so the newest receipt never describes
+    // an older proof.
+    const evidenceByRun = new Map(evidence.map((receipt) => [receipt.run_id, receipt]));
+    const visualProofs = (visual.data ?? []).flatMap((proof) => {
+      const receipt = evidenceByRun.get(proof.run_id);
+      if (!receipt) return [];
+      return [
+        {
+          ...proof,
+          commitSha: receipt.commit_sha,
+          treeSha: receipt.validation_tree_sha,
+          downloadUrl: `/api/sessions/${session.id}/validation-evidence/visual-proofs/${proof.id}`,
+        },
+      ];
+    });
 
     // Ten receipts with at most 100 manifests each fit within PostgREST's
     // default 1,000-row ceiling, preserving every selected receipt's assets.
@@ -97,6 +127,7 @@ export async function GET(request: Request, { params }: RouteContext) {
     return reviewJson({
       evidence,
       browserEvidence,
+      visualProofs,
       assets: (assets ?? []).map((asset) => ({
         ...asset,
         downloadUrl: `/api/sessions/${session.id}/validation-evidence/assets/${asset.id}`,

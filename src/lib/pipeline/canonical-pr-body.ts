@@ -1,4 +1,14 @@
+import {
+  ARTIFACT_ID_PARAM,
+  ARTIFACT_STAGE_PARAM,
+  workspaceRunDetailPath,
+  workspaceSessionDetailPath,
+} from "@/lib/routes";
 import type { Json } from "@/lib/supabase/database.types";
+
+export const CHECKPOINT_SUMMARY_START = "<!-- wallie:checkpoint-summary:start -->";
+export const CHECKPOINT_SUMMARY_END = "<!-- wallie:checkpoint-summary:end -->";
+export const MAX_MANAGED_PR_BODY_BYTES = 60 * 1024;
 
 /** GitHub and `creationSchema` both cap the pull request body at this many UTF-16 units. */
 export const MAX_CANONICAL_PR_BODY_LENGTH = 65_536;
@@ -7,6 +17,159 @@ const SEPARATOR = "\n\n---\n\n";
 const TRUNCATION_NOTICE = "\n\n[Output truncated to fit GitHub's pull request description limit.]";
 const VIEW_IN_WALLIE_SUFFIX = " (view in Wallie)";
 const FENCE_OPEN = /^\s{0,3}(`{3,}|~{3,})/;
+const MAX_STAGE_OUTPUT_CHARS = 32 * 1024;
+
+export type VisualProofLink = {
+  id: string;
+  label: string;
+  evidenceKey: string;
+  widthPx: number;
+  heightPx: number;
+  sha256: string;
+};
+
+export type BrowserProofLink = {
+  id: string;
+  kind: "screenshot" | "video";
+  label: string;
+};
+
+export type ValidationSummary = {
+  key: string;
+  status: string;
+  exitCode: number | null;
+};
+
+export type CanonicalPrBodyInput = {
+  appOrigin: string;
+  workspaceSlug: string;
+  sessionNumber: number;
+  sessionTitle: string;
+  artifactId: string | null;
+  stageSlug: string | null;
+  stageName: string | null;
+  runId: string;
+  commitSha: string;
+  stageOutput?: string | null;
+  validation: ValidationSummary[];
+  visualProofs: VisualProofLink[];
+  browserProofs: BrowserProofLink[];
+};
+
+function oneLine(value: string, max = 200): string {
+  return value.replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+function escapeLinkText(value: string): string {
+  return oneLine(value).replace(/[[\]]/g, "\\$&");
+}
+
+function shortSha(value: string): string {
+  return value.slice(0, 7);
+}
+
+function sessionUrl(input: CanonicalPrBodyInput) {
+  return `${input.appOrigin}${workspaceSessionDetailPath(input.workspaceSlug, input.sessionNumber, {
+    ...(input.artifactId ? { [ARTIFACT_ID_PARAM]: input.artifactId } : {}),
+    ...(input.stageSlug ? { [ARTIFACT_STAGE_PARAM]: input.stageSlug } : {}),
+  })}`;
+}
+
+function runUrl(input: CanonicalPrBodyInput) {
+  return `${input.appOrigin}${workspaceRunDetailPath(input.workspaceSlug, input.runId)}`;
+}
+
+function proofUrl(input: CanonicalPrBodyInput, anchor: string) {
+  return `${sessionUrl(input)}#${anchor}`;
+}
+
+function renderVisualProofs(input: CanonicalPrBodyInput): string[] {
+  const lines: string[] = [];
+  for (const proof of input.visualProofs) {
+    lines.push(
+      `- **[${escapeLinkText(proof.label)}](${proofUrl(input, `visual-proof-${proof.id}`)})** · \`${oneLine(proof.evidenceKey)}\` · \`${proof.widthPx}×${proof.heightPx}\` · PNG (\`sha256: ${shortSha(proof.sha256)}\`)`,
+    );
+  }
+  for (const proof of input.browserProofs) {
+    const anchor =
+      proof.kind === "screenshot"
+        ? `browser-screenshot-${proof.id}`
+        : `browser-recording-${proof.id}-0`;
+    lines.push(
+      `- **[${escapeLinkText(proof.label)}](${proofUrl(input, anchor)})** · \`${proof.kind}\` · trusted isolated browser capture`,
+    );
+  }
+  return lines.length ? lines : ["_No visual proofs recorded for this checkpoint._"];
+}
+
+function renderValidation(input: CanonicalPrBodyInput): string[] {
+  if (!input.validation.length) return ["_No validation commands recorded for this checkpoint._"];
+  return [
+    "| Command | Status | Exit |",
+    "| --- | --- | --- |",
+    ...input.validation.map(
+      (record) =>
+        `| \`${oneLine(record.key)}\` | ${oneLine(record.status, 32)} | ${
+          record.exitCode === null ? "—" : record.exitCode
+        } |`,
+    ),
+  ];
+}
+
+function renderManagedBody(input: CanonicalPrBodyInput, stageOutput: string | null): string {
+  return [
+    CHECKPOINT_SUMMARY_START,
+    "## Wallie Review",
+    "",
+    `- **Session:** [#${input.sessionNumber} ${escapeLinkText(input.sessionTitle)}](${sessionUrl(input)})`,
+    `- **Run:** [\`${input.runId}\`](${runUrl(input)})`,
+    `- **Accepted commit:** \`${shortSha(input.commitSha)}\``,
+    ...(input.stageName ? [`- **Stage:** ${escapeLinkText(input.stageName)}`] : []),
+    ...(stageOutput ? ["", "### Stage Output", "", stageOutput] : []),
+    "",
+    "### Visual Proofs",
+    "",
+    ...renderVisualProofs(input),
+    "",
+    "### Validation",
+    "",
+    ...renderValidation(input),
+    "",
+    CHECKPOINT_SUMMARY_END,
+  ].join("\n");
+}
+
+/** Deterministic, marker-delimited GitHub PR description block. */
+export function renderCanonicalPrBody(input: CanonicalPrBodyInput): string {
+  const stageOutput = input.stageOutput?.trim() ?? "";
+  let budget = Math.min(stageOutput.length, MAX_STAGE_OUTPUT_CHARS);
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const clipped =
+      budget >= stageOutput.length
+        ? stageOutput
+        : `${safeTruncate(stageOutput, budget)}\n\n[Stage output truncated to fit the pull request description.]`;
+    const body = renderManagedBody(input, clipped || null);
+    if (Buffer.byteLength(body) <= MAX_MANAGED_PR_BODY_BYTES || budget === 0) return body;
+    budget = Math.floor(budget * 0.75);
+  }
+  return renderManagedBody(input, null);
+}
+
+const LEGACY_STUB =
+  /^Wallie session [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\n\nAccepted checkpoint: [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** Replace only the managed block, preserving human-authored text outside it. */
+export function mergeManagedPrBody(existingBody: string | null, managedSection: string): string {
+  const existing = existingBody ?? "";
+  const start = existing.indexOf(CHECKPOINT_SUMMARY_START);
+  const end = existing.indexOf(CHECKPOINT_SUMMARY_END);
+  if (start !== -1 && end !== -1 && end > start) {
+    const after = end + CHECKPOINT_SUMMARY_END.length;
+    return `${existing.slice(0, start)}${managedSection}${existing.slice(after)}`;
+  }
+  if (!existing.trim() || LEGACY_STUB.test(existing.trim())) return managedSection;
+  return `${existing.replace(/\s+$/, "")}\n\n${managedSection}\n`;
+}
 
 function evidenceDestination(destination: string): boolean {
   return /^wallie-evidence:/i.test(destination);

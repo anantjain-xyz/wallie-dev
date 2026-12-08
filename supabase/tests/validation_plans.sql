@@ -69,6 +69,11 @@ select public.pin_session_validation_plan((select run_id from report_run),repeat
   jsonb_set((select value from plan),'{commands,0,reports}','[{"key":"report","path":"tests.json","kind":"report","required":true}]'));
 select is(pg_temp.failure_state($$select public.record_session_validation_evidence((select run_id from report_run),repeat('b',40),repeat('c',40),pg_temp.command_receipt())$$),'23514','a receipt cannot omit reports required by the frozen plan');
 
+create temp table screenshot_run as select * from pg_temp.evidence_fixture('Required screenshot in frozen plan');
+select public.pin_session_validation_plan((select run_id from screenshot_run),repeat('b',40),repeat('c',40),
+  jsonb_set((select value from plan),'{commands,0,reports}','[{"key":"shot","path":"shot.png","kind":"screenshot","required":true}]'));
+select is((public.record_session_validation_evidence((select run_id from screenshot_run),repeat('b',40),repeat('c',40),pg_temp.command_receipt())).records->0->>'status','passed','required screenshot reports are stored as visual proofs, not text receipt keys');
+
 create temp table stale_run as select * from pg_temp.evidence_fixture('Source changed during validation');
 select public.pin_session_validation_plan((select run_id from stale_run),repeat('b',40),repeat('c',40),(select value from plan));
 select is((public.record_session_validation_evidence((select run_id from stale_run),repeat('d',40),repeat('e',40),pg_temp.command_receipt('stale'))).records->0->>'status','stale','later source remains recoverable with explicitly stale evidence');

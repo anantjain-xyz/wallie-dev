@@ -33,6 +33,7 @@ export type CanonicalPullRequest = {
   state: "open" | "closed" | "merged";
   draft: boolean;
   headSha: string | null;
+  body: string;
   updatedAt: string;
   merge?: z.output<typeof canonicalMergeSchema>;
 };
@@ -78,6 +79,7 @@ const pullRequestSchema = z.object({
   html_url: z.string().url(),
   state: z.enum(["open", "closed"]),
   draft: z.boolean(),
+  body: z.string().nullable().optional(),
   merged_at: timestamp.nullable(),
   merged: z.unknown().optional(),
   merge_commit_sha: z.unknown().optional(),
@@ -126,6 +128,7 @@ const creationSchema = z.object({
   body: z.string().max(65_536),
   draft: z.boolean().optional(),
 });
+const bodyUpdateSchema = z.object({ body: z.string().max(65_536) });
 
 export async function readCanonicalGitHubJson(
   response: Response,
@@ -226,12 +229,14 @@ export function createCanonicalPrApi(input: {
 
   const request = async (
     path: string,
-    body?: z.infer<typeof creationSchema>,
+    body?: z.infer<typeof creationSchema> | z.infer<typeof bodyUpdateSchema>,
+    method: "POST" | "PATCH" = "POST",
   ): Promise<{
     data: unknown;
     next: boolean;
   }> => {
-    const creating = body !== undefined;
+    const mutating = body !== undefined;
+    const creating = mutating && method === "POST";
     const controller = new AbortController();
     const signal = AbortSignal.any([input.signal, controller.signal]);
     let started = false;
@@ -249,7 +254,7 @@ export function createCanonicalPrApi(input: {
           signal.throwIfAborted();
           started = true;
           const response = await (input.fetcher ?? fetch)(`${prefix}/${path}`, {
-            method: creating ? "POST" : "GET",
+            method: mutating ? method : "GET",
             signal,
             redirect: "manual",
             headers: {
@@ -257,15 +262,19 @@ export function createCanonicalPrApi(input: {
               Accept: "application/vnd.github+json",
               "User-Agent": "Wallie",
               "X-GitHub-Api-Version": "2022-11-28",
-              ...(creating ? { "Content-Type": "application/json" } : {}),
+              ...(mutating ? { "Content-Type": "application/json" } : {}),
             },
-            ...(creating
+            ...(mutating
               ? {
-                  body: JSON.stringify({
-                    base: config.baseBranch,
-                    head: config.branchName,
-                    ...body,
-                  }),
+                  body: JSON.stringify(
+                    creating
+                      ? {
+                          base: config.baseBranch,
+                          head: config.branchName,
+                          ...body,
+                        }
+                      : body,
+                  ),
                 }
               : {}),
           });
@@ -353,6 +362,7 @@ export function createCanonicalPrApi(input: {
       state: pr.merged_at ? "merged" : pr.state,
       draft: pr.draft,
       headSha: terminalMissingHead ? null : pr.head.sha,
+      body: pr.body ?? "",
       updatedAt: pr.updated_at,
       ...(merge ? { merge } : {}),
     };
@@ -401,6 +411,16 @@ export function createCanonicalPrApi(input: {
       if (!Number.isSafeInteger(number) || number <= 0)
         throw new CanonicalPrApiError("pr_invalid_input");
       const { data } = await request(`pulls/${number}`);
+      const pr = parseOne(data);
+      if (pr.number !== number) throw new CanonicalPrApiError("pr_identity_conflict");
+      return receipt(pr, true);
+    },
+    async updateBody(number: number, body: string): Promise<CanonicalPullRequest> {
+      if (!Number.isSafeInteger(number) || number <= 0)
+        throw new CanonicalPrApiError("pr_invalid_input");
+      const parsedBody = bodyUpdateSchema.safeParse({ body });
+      if (!parsedBody.success) throw new CanonicalPrApiError("pr_invalid_input");
+      const { data } = await request(`pulls/${number}`, parsedBody.data, "PATCH");
       const pr = parseOne(data);
       if (pr.number !== number) throw new CanonicalPrApiError("pr_identity_conflict");
       return receipt(pr, true);

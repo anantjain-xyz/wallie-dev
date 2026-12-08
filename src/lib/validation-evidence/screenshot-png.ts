@@ -5,6 +5,10 @@ import { deflateSync, inflateSync } from "node:zlib";
 import { BROWSER_CAPTURE_DIMENSIONS, MAX_BROWSER_SCREENSHOT_BYTES } from "./browser-contract";
 
 const { width: MAX_WIDTH, height: MAX_HEIGHT } = BROWSER_CAPTURE_DIMENSIONS;
+/** Full-page review captures are larger than the fixed isolated-browser viewport. */
+export const MAX_VISUAL_PROOF_BYTES = 2 * 1024 * 1024;
+export const MAX_VISUAL_PROOF_WIDTH = 2560;
+export const MAX_VISUAL_PROOF_HEIGHT = 8000;
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, index) => {
   let code = index;
@@ -31,11 +35,18 @@ function writeChunk(type: string, bytes: Buffer): Buffer {
   return chunk;
 }
 
-/** Verify and re-encode bounded Chromium RGB(A) pixels, discarding all metadata. */
-export function sanitizeBrowserScreenshot(bytes: Buffer): Buffer | null {
+type PngBounds = { maxWidth: number; maxHeight: number; maxBytes: number };
+export type SanitizedPng = { bytes: Buffer; width: number; height: number };
+
+/**
+ * Verify and re-encode bounded Chromium RGB(A) pixels, discarding all metadata.
+ * Shared by the fixed-viewport browser runtime and full-page command proofs.
+ */
+export function sanitizePngImage(bytes: Buffer, bounds: PngBounds): SanitizedPng | null {
+  const { maxWidth, maxHeight, maxBytes } = bounds;
   if (
     !Buffer.isBuffer(bytes) ||
-    bytes.length > MAX_BROWSER_SCREENSHOT_BYTES ||
+    bytes.length > maxBytes ||
     !bytes.subarray(0, 8).equals(PNG_SIGNATURE)
   ) {
     return null;
@@ -80,9 +91,9 @@ export function sanitizeBrowserScreenshot(bytes: Buffer): Buffer | null {
   const channels = header[9] === 2 ? 3 : header[9] === 6 ? 4 : 0;
   if (
     width === 0 ||
-    width > MAX_WIDTH ||
+    width > maxWidth ||
     height === 0 ||
-    height > MAX_HEIGHT ||
+    height > maxHeight ||
     channels === 0 ||
     header[8] !== 8 ||
     header[10] !== 0 ||
@@ -105,8 +116,28 @@ export function sanitizeBrowserScreenshot(bytes: Buffer): Buffer | null {
       writeChunk("IDAT", deflateSync(rows)),
       writeChunk("IEND", Buffer.alloc(0)),
     ]);
-    return sanitized.length <= MAX_BROWSER_SCREENSHOT_BYTES ? sanitized : null;
+    return sanitized.length <= maxBytes ? { bytes: sanitized, width, height } : null;
   } catch {
     return null;
   }
+}
+
+/** Fixed-viewport trusted browser capture contract. */
+export function sanitizeBrowserScreenshot(bytes: Buffer): Buffer | null {
+  return (
+    sanitizePngImage(bytes, {
+      maxWidth: MAX_WIDTH,
+      maxHeight: MAX_HEIGHT,
+      maxBytes: MAX_BROWSER_SCREENSHOT_BYTES,
+    })?.bytes ?? null
+  );
+}
+
+/** Full-page harness-captured visual proof bounds, with metadata stripped. */
+export function sanitizeVisualProofPng(bytes: Buffer): SanitizedPng | null {
+  return sanitizePngImage(bytes, {
+    maxWidth: MAX_VISUAL_PROOF_WIDTH,
+    maxHeight: MAX_VISUAL_PROOF_HEIGHT,
+    maxBytes: MAX_VISUAL_PROOF_BYTES,
+  });
 }

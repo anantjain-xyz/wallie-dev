@@ -138,6 +138,7 @@ const pr = z.object({
   html_url: z.string().url(),
   state: z.enum(["open", "closed"]),
   draft: z.boolean(),
+  body: z.string().nullable().optional(),
   updated_at: timestamp,
   merged_at: timestamp.nullable(),
   merged: z.boolean().optional(),
@@ -495,6 +496,7 @@ function createImprovementGitHub(input: GitHubTransportOptions) {
       state: merge ? "merged" : pull.state,
       draft: pull.draft,
       headSha: pull.head.sha,
+      body: pull.body ?? "",
       updatedAt: pull.updated_at,
       ...(merge ? { merge } : {}),
     };

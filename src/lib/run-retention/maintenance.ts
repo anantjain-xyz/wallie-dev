@@ -9,6 +9,10 @@ type AdminClient = ReturnType<typeof createSupabaseAdminClient>;
 export async function drainRunRetention(admin: AdminClient) {
   const { data: marked, error: markError } = await admin.rpc("mark_expired_workspace_run_content");
   if (markError) throw markError;
+  const { data: visualExpired, error: visualMarkError } = await admin.rpc(
+    "mark_expired_visual_proofs",
+  );
+  if (visualMarkError) throw visualMarkError;
 
   const { data: transcriptsPurged, error: purgeError } = await admin.rpc(
     "purge_expired_run_transcripts",
@@ -21,25 +25,37 @@ export async function drainRunRetention(admin: AdminClient) {
 
   const { data: claims, error: claimError } = await admin.rpc("claim_run_evidence_purges");
   if (claimError) throw claimError;
+  const { data: visualClaims, error: visualClaimError } = await admin.rpc(
+    "claim_visual_proof_purges",
+  );
+  if (visualClaimError) throw visualClaimError;
   const result = {
     transcriptsExpired: marked?.[0]?.transcripts_expired ?? 0,
-    evidenceExpired: marked?.[0]?.evidence_expired ?? 0,
+    evidenceExpired: (marked?.[0]?.evidence_expired ?? 0) + (visualExpired ?? 0),
     transcriptsPurged: transcriptsPurged ?? 0,
     memoryBodiesPurged: memoryBodiesPurged ?? 0,
     evidencePurged: 0,
   };
-  if (!claims?.length) return result;
+  const allClaims = [...(claims ?? []), ...(visualClaims ?? [])];
+  if (!allClaims.length) return result;
 
   // A failed remove or lost acknowledgement leaves the claim ready to retry
   // after its lease. Retrying absent paths through Storage is safe.
   const { error: storageError } = await admin.storage
     .from(VALIDATION_EVIDENCE_BUCKET)
-    .remove(claims.map(({ storage_path }) => storage_path));
+    .remove(allClaims.map(({ storage_path }) => storage_path));
   if (storageError) throw storageError;
 
   const { data: purged, error: completeError } = await admin.rpc("complete_run_evidence_purges", {
-    p_claim_ids: claims.map(({ claim_id }) => claim_id),
+    p_claim_ids: (claims ?? []).map(({ claim_id }) => claim_id),
   });
   if (completeError) throw completeError;
-  return { ...result, evidencePurged: purged ?? 0 };
+  const { data: visualPurged, error: visualCompleteError } = await admin.rpc(
+    "complete_visual_proof_purges",
+    {
+      p_claim_ids: (visualClaims ?? []).map(({ claim_id }) => claim_id),
+    },
+  );
+  if (visualCompleteError) throw visualCompleteError;
+  return { ...result, evidencePurged: (purged ?? 0) + (visualPurged ?? 0) };
 }

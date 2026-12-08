@@ -3,9 +3,10 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database, Tables } from "@/lib/supabase/database.types";
-import { buildCanonicalPullRequestBody } from "./canonical-pr-body";
 import { CanonicalPrApiError, createCanonicalPrApi } from "./canonical-pr-api";
+import { mergeManagedPrBody } from "./canonical-pr-body";
 import { CanonicalRefConflictError, promoteCanonicalRefsWithWorkspace } from "./canonical-pr-git";
+import { loadCanonicalPrBody } from "./canonical-pr-summary";
 import { resolveSourceDeliveryRepository } from "./source-delivery";
 import { withSourceGitSandbox } from "./source-delivery-sandbox";
 import { maybeAutoApprovePlanStage } from "./auto-approve-plan";
@@ -144,44 +145,19 @@ export async function publishCanonicalPullRequest(
   );
   await assertClaim();
   if (!pr) pr = await api.find();
+  const managedBody = await loadCanonicalPrBody(admin, operation, signal);
   if (!pr) {
-    // Creation-arm safety: resolve every record the body needs before
-    // `arm_session_pr_creation`, so a transient read failure never consumes
-    // the one authorized POST attempt.
-    const [{ data: session, error: sessionError }, { data: checkpoint, error: checkpointError }] =
-      await Promise.all([
-        admin
-          .from("sessions")
-          .select("title")
-          .eq("id", operation.session_id)
-          .eq("workspace_id", operation.workspace_id)
-          .abortSignal(signal)
-          .single(),
-        admin
-          .from("session_git_checkpoints")
-          .select("artifact_id")
-          .eq("run_id", operation.checkpoint_run_id)
-          .eq("session_id", operation.session_id)
-          .eq("workspace_id", operation.workspace_id)
-          .abortSignal(signal)
-          .single(),
-      ]);
-    if (sessionError || !session) throw new Error("Canonical PR session is unavailable.");
-    if (checkpointError || !checkpoint) throw new Error("Canonical PR checkpoint is unavailable.");
-    const { data: artifact, error: artifactError } = await admin
-      .from("session_artifacts")
-      .select("artifact_json")
-      .eq("id", checkpoint.artifact_id)
-      .eq("session_id", operation.session_id)
+    // Resolve every record the body needs before `arm_session_pr_creation`, so
+    // a transient read failure never consumes the one authorized POST attempt.
+    if (!managedBody) throw new Error("Canonical PR review body is unavailable.");
+    const { data: session, error: sessionError } = await admin
+      .from("sessions")
+      .select("title")
+      .eq("id", operation.session_id)
       .eq("workspace_id", operation.workspace_id)
       .abortSignal(signal)
       .single();
-    if (artifactError || !artifact) throw new Error("Canonical PR artifact is unavailable.");
-    const body = buildCanonicalPullRequestBody({
-      sessionId: operation.session_id,
-      checkpointRunId: operation.checkpoint_run_id,
-      artifactJson: artifact.artifact_json,
-    });
+    if (sessionError || !session) throw new Error("Canonical PR session is unavailable.");
     const { data: armed, error } = await admin
       .rpc("arm_session_pr_creation", {
         p_epoch_id: epoch.id,
@@ -199,7 +175,9 @@ export async function publishCanonicalPullRequest(
     try {
       pr = await api.create({
         title: session.title.slice(0, 256),
-        body,
+        body:
+          managedBody ??
+          `Wallie session ${operation.session_id}\n\nAccepted checkpoint: ${operation.checkpoint_run_id}`,
       });
     } catch (error) {
       // A failed response is not proof that POST failed. Find closed PRs too.
@@ -211,6 +189,20 @@ export async function publishCanonicalPullRequest(
         throw error;
       }
       if (!pr) throw error;
+    }
+  } else if (managedBody) {
+    const nextBody = mergeManagedPrBody(pr.body, managedBody);
+    if (nextBody !== pr.body) {
+      try {
+        await assertClaim();
+        pr = await api.updateBody(pr.number, nextBody);
+      } catch (error) {
+        // The PR already exists and its refs are promoted. A body refresh is
+        // best-effort and must never rewrite accepted publication evidence.
+        if (error instanceof CanonicalPrApiError && error.code === "pr_request_aborted")
+          signal.throwIfAborted();
+        console.warn("Canonical PR body update failed.", { operationId: operation.id });
+      }
     }
   }
   // Reserve a shared observation token BEFORE the authoritative final GET.
