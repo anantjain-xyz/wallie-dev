@@ -159,6 +159,9 @@ describe("CursorConnectionPanel", () => {
       await vi.advanceTimersByTimeAsync(1_000);
     });
     expect(navigate).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("link", { name: "Open Cursor sign-in" })).toHaveClass("ui-button", {
+      exact: true,
+    });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1_000);
     });

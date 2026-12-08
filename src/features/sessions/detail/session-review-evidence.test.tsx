@@ -175,7 +175,6 @@ describe("SessionReviewEvidence", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ delivery: delivery() })));
     renderPanel();
     expect(await screen.findByRole("heading", { name: "Delivery readiness" })).toBeTruthy();
-    expect(screen.getByText("Ready")).toBeTruthy();
     expect(screen.getByRole("link", { name: /acme\/app#42/ })).toHaveAttribute(
       "href",
       "https://github.com/acme/app/pull/42",
@@ -325,6 +324,61 @@ describe("SessionReviewEvidence", () => {
     const items = screen.getByRole("list", { name: "Open items when review opened" });
     expect(items).toHaveTextContent("Workflow “E2E” is still running.");
     expect(items).toHaveTextContent("Check “lint” did not pass on the current head.");
+  });
+
+  it("summarizes items that cleared after review opened and drops the note once all have", async () => {
+    const hold = {
+      status: "released",
+      startedAt: "2026-11-06T00:00:00Z",
+      deadlineAt: "2026-11-06T00:30:00Z",
+      observedAt: "2026-11-06T00:01:00Z",
+      releasedAt: "2026-11-06T00:01:00Z",
+      outcome: "fail_open",
+      blockers: [
+        { code: "github_refresh_failed", class: "human_only" },
+        { code: "github_check_pending", requirement: "test", class: "wait", resolved: true },
+        { code: "github_workflow_pending", requirement: "E2E", class: "wait", resolved: true },
+      ],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(jsonResponse({ delivery: delivery({ reviewHold: hold }) })),
+    );
+    renderPanel();
+    const items = await screen.findByRole("list", { name: "Open items when review opened" });
+    expect(items).toHaveTextContent("The last GitHub verification refresh failed.");
+    expect(items).not.toHaveTextContent("still running");
+    expect(screen.getByText("2 other items open at that time have since cleared.")).toBeTruthy();
+    cleanup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          delivery: delivery({ reviewHold: { ...hold, blockers: hold.blockers.slice(1) } }),
+        }),
+      ),
+    );
+    renderPanel();
+    // Nothing recorded is still open: the warning is gone.
+    expect(await screen.findByRole("heading", { name: "Delivery readiness" })).toBeTruthy();
+    expect(screen.queryByText(/Review opened before every check passed/)).toBeNull();
+    expect(screen.queryByText(/have since cleared/)).toBeNull();
+    expect(screen.queryByText(/still running/)).toBeNull();
+    cleanup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          delivery: delivery({
+            reviewHold: { ...hold, outcome: "repair_started", blockers: hold.blockers.slice(1) },
+          }),
+        }),
+      ),
+    );
+    renderPanel();
+    // A repair under way is still reported.
+    expect(await screen.findByText(/Wallie started an automatic repair run/)).toBeTruthy();
+    expect(screen.getByText("All 2 items open at that time have since cleared.")).toBeTruthy();
   });
 
   it("adds no hold notice after a review-ready release or for historical artifacts", async () => {

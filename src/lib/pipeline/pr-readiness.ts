@@ -30,6 +30,7 @@ import {
 import {
   type ClassifiedReviewReadyBlocker,
   prioritizeReviewReadyBlockers,
+  reviewReadyBlockerIsEvaluated,
   type ReviewReadyBlockerClass,
   type ReviewReadyEvaluation,
 } from "@/lib/pipeline/review-ready";
@@ -1214,6 +1215,11 @@ export type PrReviewHoldOutcome =
   | "repair_skipped"
   | "released_by_member";
 
+export type PrReviewHoldBlocker = ClassifiedReviewReadyBlocker & {
+  /** Recorded when review opened and no longer reported on the current head. */
+  resolved: boolean;
+};
+
 export type PrReviewHoldDetail = {
   status: "held" | "released";
   startedAt: string;
@@ -1221,7 +1227,7 @@ export type PrReviewHoldDetail = {
   observedAt: string | null;
   releasedAt: string | null;
   outcome: PrReviewHoldOutcome | null;
-  blockers: ClassifiedReviewReadyBlocker[];
+  blockers: PrReviewHoldBlocker[];
 };
 
 const REVIEW_HOLD_OUTCOMES: ReadonlySet<string> = new Set<PrReviewHoldOutcome>([
@@ -1286,8 +1292,43 @@ export function presentReviewHold(
           code: blocker.code,
           ...(blocker.requirement ? { requirement: blocker.requirement } : {}),
           class: blocker.class as ReviewReadyBlockerClass,
+          resolved: false,
         }))
       : [],
+  };
+}
+
+/** Evaluations that say nothing about the current head's checks. */
+const HEAD_UNOBSERVED_CODES = new Set([
+  "github_observation_missing",
+  "github_all_checks_unobserved",
+]);
+
+/**
+ * A released hold keeps the blockers recorded when review opened. Mark the
+ * ones the current evaluation no longer reports, so the review surface never
+ * presents a check that has since finished as still running. Nothing is marked
+ * while the evaluation cannot speak for the current head or its list is cut
+ * off, and blockers no evaluation reports are never marked.
+ */
+export function markResolvedReviewHoldBlockers(
+  hold: PrReviewHoldDetail | null,
+  current: ReviewReadyEvaluation,
+): PrReviewHoldDetail | null {
+  if (!hold || hold.status !== "released") return hold;
+  if (
+    current.blockers.length >= MAX_BLOCKERS ||
+    current.blockers.some((blocker) => HEAD_UNOBSERVED_CODES.has(blocker.code))
+  )
+    return hold;
+  const key = (blocker: PrReadinessBlocker) => `${blocker.code}:${blocker.requirement ?? ""}`;
+  const open = new Set(current.blockers.map(key));
+  return {
+    ...hold,
+    blockers: hold.blockers.map((blocker) => ({
+      ...blocker,
+      resolved: reviewReadyBlockerIsEvaluated(blocker.code) && !open.has(key(blocker)),
+    })),
   };
 }
 
@@ -1495,7 +1536,10 @@ export async function loadSessionPrReadinessDetails(
         Boolean(loaded.installation && !loaded.installation.suspended),
     },
     sourceObservationId: observationMatchesEpoch ? (loaded.observationRow?.id ?? null) : null,
-    reviewHold: loaded.reviewHold,
+    reviewHold: markResolvedReviewHoldBlockers(
+      loaded.reviewHold,
+      evaluateReviewReadiness(loaded.input),
+    ),
   };
 }
 

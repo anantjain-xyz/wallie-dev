@@ -385,7 +385,9 @@ describe("SessionPullRequestBanner", () => {
           session={session({ phaseStatus: "in_progress" })}
         />,
       );
-      await userEvent.setup().click(screen.getByRole("button", { name: "Open for review now" }));
+      const openReview = screen.getByRole("button", { name: "Open for review now" });
+      expect(openReview).toHaveClass("ui-button min-h-11 sm:min-h-9", { exact: true });
+      await userEvent.setup().click(openReview);
       await waitFor(() => expect(onReviewOpened).toHaveBeenCalledOnce());
       expect(fetch).toHaveBeenCalledExactlyOnceWith(
         "/api/sessions/session-1/review-hold",

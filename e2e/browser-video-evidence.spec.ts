@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+import { openArtifactEvidence } from "./helpers/artifact-evidence";
+
 const previewPath = "/dev/artifact-evidence";
 const sessionId = "11111111-1111-4111-8111-111111111111";
 const artifactId = "33333333-3333-4333-8333-333333333333";
@@ -54,6 +56,7 @@ async function stubEvidence(page: Page, waitForVideo?: Promise<void>) {
       requested.metadata++;
       await route.fulfill({
         json: {
+          visualProofs: [],
           browserEvidence: [
             {
               runId,
@@ -139,10 +142,15 @@ for (const profile of ["desktop", "mobile"] as const) {
     );
     if (profile === "mobile") await page.emulateMedia({ colorScheme: "dark" });
     await page.goto(previewPath);
-    await page.getByText("Evidence", { exact: true }).press("Enter");
+    await openArtifactEvidence(page, profile);
     const disclosure = page.getByRole("button", { name: "Browser recordings" });
     await expect(disclosure).toBeVisible();
-    expect(requested).toEqual({ metadata: 0, video: [] });
+    // Visual proofs open with the panel and read the same receipt endpoint;
+    // recordings stay unread until their own disclosure opens.
+    await expect(
+      page.getByText("No visual proofs were captured for this checkpoint."),
+    ).toBeVisible();
+    expect(requested).toEqual({ metadata: 1, video: [] });
     await disclosure.press("Enter");
     const captured = page
       .getByRole("list", { name: "Browser recordings" })
@@ -151,7 +159,7 @@ for (const profile of ["desktop", "mobile"] as const) {
     await expect(captured.getByText("Complete capture")).toBeVisible();
     await expect(captured.getByText(treeSha)).toBeVisible();
     await expect(captured.getByText("0:01.5")).toBeVisible();
-    expect(requested).toEqual({ metadata: 1, video: [] });
+    expect(requested).toEqual({ metadata: 2, video: [] });
 
     const confirmation = captured.getByRole("link", {
       name: "0:01 Verify confirmation is visible",

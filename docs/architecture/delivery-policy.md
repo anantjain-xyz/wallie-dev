@@ -278,9 +278,7 @@ strand a hold.
 
 Accepted edges: `fail_session_pr_sync` keeps its existing 5-minute rule, so a
 failing re-sync during a hold can release it early (fail open). Repositories
-without CI wait for checks to report until the deadline; apps without
-Administration read leave branch protection unknown, which fails open
-immediately.
+without CI wait for checks to report until the deadline.
 
 ### Opening a held review early
 

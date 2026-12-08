@@ -3,6 +3,8 @@ import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
+import { openArtifactEvidence } from "./helpers/artifact-evidence";
+
 const sessionId = "11111111-1111-4111-8111-111111111111";
 const artifactId = "33333333-3333-4333-8333-333333333333";
 const runId = "58400000-0000-4000-8000-000000000010";
@@ -60,9 +62,12 @@ for (const profile of ["desktop", "mobile"] as const) {
         const url = new URL(route.request().url());
         expect(url.searchParams.get("artifactId")).toBe(artifactId);
         reads++;
-        await metadataReady.promise;
+        // The inline visual-proof listing loads first. Hold only the browser
+        // screenshot listing so its loading state can be inspected.
+        if (reads === 2) await metadataReady.promise;
         await route.fulfill({
           json: {
+            visualProofs: [],
             browserEvidence: [
               {
                 runId,
@@ -100,15 +105,15 @@ for (const profile of ["desktop", "mobile"] as const) {
     );
     if (profile === "mobile") await page.emulateMedia({ colorScheme: "dark" });
     await page.goto(path);
-    if (profile === "mobile") {
-      await page.getByRole("button", { name: "More artifact tools" }).click();
-      await page.getByRole("menuitem", { name: "Show evidence" }).click();
-    } else {
-      await page.getByText("Evidence", { exact: true }).press("Enter");
-    }
+    await openArtifactEvidence(page, profile);
     const disclosure = page.getByRole("button", { name: "Browser screenshots" });
     await expect(disclosure).toBeVisible();
-    expect(reads).toBe(0);
+    // Visual proofs open with the panel and read the same receipt endpoint;
+    // browser screenshots stay unread until their own disclosure opens.
+    await expect(
+      page.getByText("No visual proofs were captured for this checkpoint."),
+    ).toBeVisible();
+    expect(reads).toBe(1);
     expect(byteRequests).toEqual([]);
 
     await disclosure.focus();
@@ -132,7 +137,7 @@ for (const profile of ["desktop", "mobile"] as const) {
     await expect(
       evidence.getByRole("button", { name: `Copy validation tree: ${treeSha}` }),
     ).toBeVisible();
-    expect(reads).toBe(1);
+    expect(reads).toBe(2);
     expect(byteRequests).toEqual([]);
 
     const view = evidence.getByRole("button", { name: "View screenshot" });

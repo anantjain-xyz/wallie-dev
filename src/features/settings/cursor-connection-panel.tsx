@@ -250,12 +250,7 @@ export function CursorConnectionPanel({
       {!status.connected ? (
         <div className="flex flex-wrap items-center gap-2">
           {activeFlowId && flow?.loginUrl ? (
-            <a
-              className="ui-button-secondary"
-              href={flow.loginUrl}
-              rel="noreferrer"
-              target="_blank"
-            >
+            <a className="ui-button" href={flow.loginUrl} rel="noreferrer" target="_blank">
               Open Cursor sign-in
             </a>
           ) : null}

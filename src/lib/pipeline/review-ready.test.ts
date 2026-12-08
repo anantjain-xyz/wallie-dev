@@ -10,6 +10,7 @@ import {
   decideReviewReadyHold,
   prioritizeReviewReadyBlockers,
   reviewReadyBlockerFailsOpen,
+  reviewReadyBlockerIsEvaluated,
   reviewReadyBlockerRepair,
   reviewReadyRepairCandidates,
 } from "./review-ready";
@@ -131,6 +132,18 @@ describe("review-ready blocker classification", () => {
     expect(Object.hasOwn(REVIEW_READY_BLOCKER_CLASSIFICATION, code)).toBe(true);
     expect(classifyReviewReadyBlocker(code)).toBe("human_only");
     expect(reviewReadyBlockerFailsOpen(code)).toBe(false);
+  });
+
+  it("treats only blockers an evaluation reports as able to clear", () => {
+    const emitted = new Set(emittedBlockerCodes());
+    // Stored observations may still carry codes the collector no longer emits.
+    const retired = new Set(["github_administration_permission_missing"]);
+    for (const code of Object.keys(REVIEW_READY_BLOCKER_CLASSIFICATION)) {
+      if (retired.has(code)) expect(reviewReadyBlockerIsEvaluated(code)).toBe(true);
+      else expect([code, reviewReadyBlockerIsEvaluated(code)]).toEqual([code, emitted.has(code)]);
+    }
+    expect(reviewReadyBlockerIsEvaluated("some_future_blocker")).toBe(false);
+    expect(reviewReadyBlockerIsEvaluated("constructor")).toBe(false);
   });
 
   it("keeps requirement names and drops empty ones", () => {

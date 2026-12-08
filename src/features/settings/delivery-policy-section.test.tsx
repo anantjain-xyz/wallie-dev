@@ -130,7 +130,9 @@ describe("delivery policy settings", () => {
     expect(checks).toHaveValue("new-check");
     expect(screen.getByRole("button", { name: "Save new revision" })).toBeDisabled();
     expect(JSON.parse(fetch.mock.calls[1][1].body).expectedRevision).toBe(3);
-    await user.click(screen.getByRole("button", { name: "Reload saved policy" }));
+    const reload = screen.getByRole("button", { name: "Reload saved policy" });
+    expect(reload).toHaveClass("ui-button", { exact: true });
+    await user.click(reload);
     expect(await screen.findByText("Revision 4")).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: /^Required GitHub checks/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save new revision" })).toBeEnabled();
@@ -150,7 +152,9 @@ describe("delivery policy settings", () => {
     expect(
       screen.queryByRole("button", { name: "Create delivery policy" }),
     ).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Retry loading policy" }));
+    const retry = screen.getByRole("button", { name: "Retry loading policy" });
+    expect(retry).toHaveClass("ui-button", { exact: true });
+    await user.click(retry);
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Couldn’t load the delivery policy. Try again.",
     );

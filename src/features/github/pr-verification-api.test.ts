@@ -597,11 +597,101 @@ it("classic contexts without verified source identities remain explicitly unknow
   });
 });
 
-it("does not call inaccessible classic protection or infer no protection from missing administration permission", async () => {
-  const { collect, input, fetch } = setup();
+function branchSummary(requiredStatusChecks?: object) {
+  return {
+    name: "main",
+    protection: {
+      enabled: Boolean(requiredStatusChecks),
+      required_status_checks: requiredStatusChecks ?? {
+        enforcement_level: "off",
+        contexts: [],
+        checks: [],
+      },
+    },
+  };
+}
+
+it("verifies a branch without classic protection without Administration access", async () => {
+  const { collect, input, routes, fetch } = setup();
   delete input.installationPermissions.administration;
-  expect((await collect()).payload).toMatchObject({ protection: "unknown", checks: "unknown" });
+  routes.set("/branches/main", branchSummary());
+  expect((await collect()).payload).toMatchObject({
+    protection: "verified",
+    checks: "passed",
+    blockers: [],
+  });
   expect(fetch.mock.calls.some(([url]) => String(url).endsWith("/protection"))).toBe(false);
+  const graphRequest = fetch.mock.calls.find(([url]) => String(url).endsWith("/graphql"));
+  expect(JSON.parse(String(graphRequest?.[1]?.body)).variables.readProtection).toBe(false);
+});
+
+it("reads a classic rule's required checks from the branch without Administration access", async () => {
+  const { collect, input, routes } = setup();
+  delete input.installationPermissions.administration;
+  routes.set(
+    "/branches/main",
+    branchSummary({
+      enforcement_level: "non_admins",
+      contexts: ["ci", "deploy"],
+      checks: [
+        { context: "ci", app_id: 123 },
+        { context: "deploy", app_id: -1 },
+      ],
+    }),
+  );
+  expect((await collect()).payload).toMatchObject({
+    protection: "verified",
+    checks: "checking",
+    requiredChecks: [
+      { context: "ci", appId: null, source: "policy" },
+      { context: "ci", appId: 123, source: "branch_protection" },
+      { context: "deploy", appId: null, source: "branch_protection" },
+    ],
+    blockers: [{ code: "github_required_check_missing", requirement: "deploy" }],
+  });
+});
+
+it("keeps a classic context without a source identity unknown without Administration access", async () => {
+  const { collect, input, routes } = setup();
+  delete input.installationPermissions.administration;
+  routes.set("/branches/main", branchSummary({ enforcement_level: "everyone", contexts: ["ci"] }));
+  expect((await collect()).payload).toMatchObject({
+    protection: "unknown",
+    checks: "unknown",
+    blockers: [{ code: "github_required_check_source_unknown", requirement: "ci" }],
+  });
+});
+
+it("requires a base update when GitHub reports the branch behind under an unreadable classic rule", async () => {
+  const { collect, input, routes, graphs } = setup();
+  delete input.installationPermissions.administration;
+  routes.set(
+    "/branches/main",
+    branchSummary({ enforcement_level: "everyone", contexts: [], checks: [] }),
+  );
+  graphs[0].data.repository.pullRequest.mergeStateStatus = "BEHIND";
+  expect((await collect()).payload).toMatchObject({
+    mergeability: "blocked",
+    blockers: [{ code: "github_base_update_required" }],
+  });
+});
+
+it("leaves protection unknown when the branch does not report it", async () => {
+  const { collect, input, routes } = setup();
+  delete input.installationPermissions.administration;
+  routes.set("/branches/main", { name: "main" });
+  expect((await collect()).payload).toMatchObject({
+    protection: "unknown",
+    checks: "unknown",
+    blockers: [{ code: "github_branch_protection_unavailable" }],
+  });
+});
+
+it("rejects a branch summary for another branch", async () => {
+  const { collect, input, routes } = setup();
+  delete input.installationPermissions.administration;
+  routes.set("/branches/main", { ...branchSummary(), name: "other" });
+  await expect(collect()).rejects.toMatchObject({ code: "github_identity_mismatch" });
 });
 
 it("a protection 404 cannot erase a known applicable classic rule", async () => {

@@ -18,8 +18,8 @@ import {
   deliveryBlockerSource,
   evidenceStatusLabel,
   formatDeliveryBlocker,
-  readinessStateLabel,
   reviewHoldReleaseNote,
+  reviewHoldResolvedNote,
 } from "./review-evidence-presentation";
 import { SessionReviewDiff } from "./session-review-diff";
 import { useReviewEvidence } from "./use-review-evidence";
@@ -38,15 +38,6 @@ function freshnessLabel(seconds: number) {
   if (seconds < 3600) return `${Math.round(seconds / 60)} min`;
   if (seconds < 86_400) return `${Math.round(seconds / 3600)} hr`;
   return `${Math.round(seconds / 86_400)} days`;
-}
-
-function stateTone(state: ReviewEvidenceDelivery["evaluation"]["state"]) {
-  if (state === "ready") return "border-success/30 bg-success-soft text-success";
-  if (state === "blocked") return "border-danger/30 bg-danger-soft text-danger";
-  if (state === "checking") return "border-warning/30 bg-warning-soft text-warning";
-  if (state === "merged" || state === "closed")
-    return "border-accent/20 bg-accent-soft text-accent";
-  return "border-border bg-control-muted text-muted";
 }
 
 function checkTone(status: ReviewEvidenceDelivery["checks"][number]["status"]) {
@@ -386,8 +377,18 @@ export function SessionReviewEvidenceView({
   const prChecksUrl = pr?.url ? `${pr.url}/checks` : null;
   const terminal = delivery.evaluation.state === "merged" || delivery.evaluation.state === "closed";
   const hold = delivery.reviewHold;
+  // The hold records what was open when review opened. Items the current head
+  // no longer reports are summarized, never listed as if they were still open.
+  const holdOpenBlockers = hold?.blockers.filter((blocker) => !blocker.resolved) ?? [];
+  const holdResolvedCount = (hold?.blockers.length ?? 0) - holdOpenBlockers.length;
+  // Once everything recorded has cleared, an early-opened review needs no
+  // warning. A repair that is under way is still worth saying.
+  const holdSettled =
+    holdResolvedCount > 0 && !holdOpenBlockers.length && hold?.outcome !== "repair_started";
   const holdNote =
-    !historical && hold?.status === "released" ? reviewHoldReleaseNote(hold.outcome) : null;
+    !historical && hold?.status === "released" && !holdSettled
+      ? reviewHoldReleaseNote(hold.outcome)
+      : null;
   const historicalNote = historical
     ? "Readiness and changes reflect the current PR, not this historical artifact."
     : !delivery.finalStage
@@ -410,15 +411,6 @@ export function SessionReviewEvidenceView({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span
-            className={cn(
-              "rounded-[4px] border px-2 py-1 text-xs font-medium",
-              stateTone(delivery.evaluation.state),
-            )}
-            role="status"
-          >
-            {readinessStateLabel(delivery.evaluation.state)}
-          </span>
           {delivery.refresh.canRefresh ? (
             <button
               id="review-evidence-refresh"
@@ -452,9 +444,9 @@ export function SessionReviewEvidenceView({
           role="note"
         >
           <p>{holdNote}</p>
-          {hold.blockers.length ? (
+          {holdOpenBlockers.length ? (
             <ul aria-label="Open items when review opened" className="mt-1 list-disc pl-4">
-              {hold.blockers.map((blocker) => (
+              {holdOpenBlockers.map((blocker) => (
                 <li
                   className="[overflow-wrap:anywhere]"
                   key={`${blocker.code}:${blocker.requirement ?? ""}`}
@@ -463,6 +455,11 @@ export function SessionReviewEvidenceView({
                 </li>
               ))}
             </ul>
+          ) : null}
+          {holdResolvedCount ? (
+            <p className="mt-1">
+              {reviewHoldResolvedNote(holdResolvedCount, holdOpenBlockers.length)}
+            </p>
           ) : null}
         </div>
       ) : null}
