@@ -5684,6 +5684,7 @@ export type Database = {
       }
       pipeline_review_ready_settings: {
         Row: {
+          auto_repair_ci: boolean
           hold_until_review_ready: boolean
           pipeline_id: string
           revision: number
@@ -5693,6 +5694,7 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
+          auto_repair_ci?: boolean
           hold_until_review_ready?: boolean
           pipeline_id: string
           revision?: number
@@ -5702,6 +5704,7 @@ export type Database = {
           workspace_id: string
         }
         Update: {
+          auto_repair_ci?: boolean
           hold_until_review_ready?: boolean
           pipeline_id?: string
           revision?: number
@@ -8631,6 +8634,139 @@ export type Database = {
           },
           {
             foreignKeyName: "session_retry_checkpoints_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      session_review_repairs: {
+        Row: {
+          actor_kind: string
+          artifact_id: string
+          artifact_version: number
+          checkpoint_run_id: string
+          created_at: string
+          evidence: Json
+          execution_exhaustion_code: string | null
+          failed_checks: Json
+          finished_at: string | null
+          head_sha: string
+          id: string
+          job_id: string | null
+          observation_id: string
+          outcome: string
+          pr_epoch_id: string
+          pr_number: number
+          reason: string
+          rendered_feedback_text: string | null
+          repair_attempts_limit: number | null
+          repair_attempts_used: number | null
+          repair_number: number
+          run_id: string | null
+          session_id: string
+          skip_reason: string | null
+          source_run_id: string
+          stage_id: string
+          workspace_id: string
+        }
+        Insert: {
+          actor_kind?: string
+          artifact_id: string
+          artifact_version: number
+          checkpoint_run_id: string
+          created_at?: string
+          evidence: Json
+          execution_exhaustion_code?: string | null
+          failed_checks: Json
+          finished_at?: string | null
+          head_sha: string
+          id?: string
+          job_id?: string | null
+          observation_id: string
+          outcome: string
+          pr_epoch_id: string
+          pr_number: number
+          reason: string
+          rendered_feedback_text?: string | null
+          repair_attempts_limit?: number | null
+          repair_attempts_used?: number | null
+          repair_number: number
+          run_id?: string | null
+          session_id: string
+          skip_reason?: string | null
+          source_run_id: string
+          stage_id: string
+          workspace_id: string
+        }
+        Update: {
+          actor_kind?: string
+          artifact_id?: string
+          artifact_version?: number
+          checkpoint_run_id?: string
+          created_at?: string
+          evidence?: Json
+          execution_exhaustion_code?: string | null
+          failed_checks?: Json
+          finished_at?: string | null
+          head_sha?: string
+          id?: string
+          job_id?: string | null
+          observation_id?: string
+          outcome?: string
+          pr_epoch_id?: string
+          pr_number?: number
+          reason?: string
+          rendered_feedback_text?: string | null
+          repair_attempts_limit?: number | null
+          repair_attempts_used?: number | null
+          repair_number?: number
+          run_id?: string | null
+          session_id?: string
+          skip_reason?: string | null
+          source_run_id?: string
+          stage_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "session_review_repairs_artifact_id_fkey"
+            columns: ["artifact_id"]
+            isOneToOne: false
+            referencedRelation: "session_artifacts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "session_review_repairs_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: true
+            referencedRelation: "agent_jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "session_review_repairs_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: true
+            referencedRelation: "pinned_job_recovery_settings"
+            referencedColumns: ["job_id"]
+          },
+          {
+            foreignKeyName: "session_review_repairs_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "agent_runs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "session_review_repairs_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "sessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "session_review_repairs_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
@@ -18670,6 +18806,18 @@ export type Database = {
         }
         Returns: number
       }
+      save_pipeline_review_ready_settings: {
+        Args: {
+          p_actor_user_id: string
+          p_auto_repair_ci: boolean
+          p_expected_revision: number
+          p_hold_until_review_ready: boolean
+          p_pipeline_id: string
+          p_settle_timeout_seconds: number
+          p_workspace_id: string
+        }
+        Returns: number
+      }
       save_session_retry_checkpoint: {
         Args: {
           p_attempt_count: number
@@ -19018,6 +19166,10 @@ export type Database = {
         }
         Returns: string
       }
+      settle_session_review_repairs: {
+        Args: { p_limit?: number }
+        Returns: number
+      }
       settle_slack_connector_event: {
         Args: {
           p_app_id?: string
@@ -19270,6 +19422,23 @@ export type Database = {
           p_run_type: string
         }
         Returns: string
+      }
+      start_session_review_repair: {
+        Args: {
+          p_agent_model_name: string
+          p_agent_model_provider: string
+          p_artifact_id: string
+          p_blockers: Json
+          p_evidence: Json
+          p_failed_checks: Json
+          p_head_sha: string
+          p_observation_id: string
+          p_reason: string
+          p_rendered_feedback: string
+          p_run_type?: string
+          p_session_id: string
+        }
+        Returns: Json
       }
       start_slack_connector_oauth: {
         Args: {
