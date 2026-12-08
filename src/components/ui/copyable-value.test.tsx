@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { CopyableValue } from "@/components/ui/copyable-value";
+import { PortalRootProvider } from "@/components/ui/portal-root";
 
 const value = "wallie/build-12345678-1234-1234-1234-123456789012-attempt-2";
 
@@ -40,6 +41,16 @@ it("copies the whole value and resets feedback without changing the button name"
   act(() => vi.advanceTimersByTime(1800));
   expect(status).toBeEmptyDOMElement();
   expect(button.querySelector("svg")).not.toHaveClass("text-success");
+});
+
+it("renders a working tooltip trigger with just the portal root, such as in an embedded dialog", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  stubClipboard({ writeText });
+  render(<CopyableValue label="Branch" value={value} />, { wrapper: PortalRootProvider });
+  const button = screen.getByRole("button", { name: `Copy branch: ${value}` });
+  expect(button).toHaveAttribute("data-state", "closed");
+  await act(async () => fireEvent.click(button));
+  expect(writeText).toHaveBeenCalledExactlyOnceWith(value);
 });
 
 it("supports Tab and Enter/Space on a short display value without submitting a parent form", async () => {
