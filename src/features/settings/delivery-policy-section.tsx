@@ -408,12 +408,7 @@ function DeliveryPolicyControls({
               </button>
             ) : null}
             {!factory ? (
-              <button
-                className="ui-button-secondary"
-                disabled={save.isBusy}
-                onClick={reload}
-                type="button"
-              >
+              <button className="ui-button" disabled={save.isBusy} onClick={reload} type="button">
                 Reload saved policy
               </button>
             ) : null}
@@ -421,7 +416,7 @@ function DeliveryPolicyControls({
         </form>
       ) : null}
       {loadState === "error" ? (
-        <button className="ui-button-secondary" onClick={reload} type="button">
+        <button className="ui-button" onClick={reload} type="button">
           Retry loading policy
         </button>
       ) : null}

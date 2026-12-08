@@ -55,6 +55,9 @@ describe("review-ready hold settings", () => {
     });
     expect(toggle).not.toBeChecked();
     expect(screen.getByRole("spinbutton", { name: /Longest wait/ })).toHaveValue(30);
+    expect(screen.getByRole("button", { name: "Reload saved setting" })).toHaveClass("ui-button", {
+      exact: true,
+    });
     expect(fetch).toHaveBeenCalledExactlyOnceWith(
       `/api/workspaces/${workspaceId}/review-ready-hold?pipelineId=${pipelineId}`,
       expect.objectContaining({ cache: "no-store" }),
@@ -234,8 +237,9 @@ describe("review-ready hold settings", () => {
         ),
     );
     mount();
-    expect(
-      await screen.findByRole("button", { name: "Retry loading setting" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Retry loading setting" })).toHaveClass(
+      "ui-button",
+      { exact: true },
+    );
   });
 });

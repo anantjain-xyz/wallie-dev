@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -164,6 +164,23 @@ describe.each(["light", "dark"] as const)("%s semantic theme", (theme) => {
 });
 
 describe("shared interaction accessibility tokens", () => {
+  it.each(["ui-button", "ui-button-primary", "ui-button-danger"])(
+    "defines the %s button primitive",
+    (primitive) => {
+      expect(stylesheet).toMatch(new RegExp(`\\.${primitive}\\s*\\{`, "u"));
+    },
+  );
+
+  it("does not reference a separate secondary button class in source", () => {
+    const undefinedClass = ["ui-button", "secondary"].join("-");
+    const source = join(process.cwd(), "src");
+    const matches = readdirSync(source, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && /\.(?:[jt]sx?|css|mdx?)$/u.test(entry.name))
+      .map((entry) => join(entry.parentPath, entry.name))
+      .filter((path) => readFileSync(path, "utf8").includes(undefinedClass));
+    expect(matches).toEqual([]);
+  });
+
   it("uses one two-layer focus-visible indicator, including an inset unclipped variant", () => {
     expect(stylesheet).toContain(":focus-visible {");
     expect(stylesheet).toContain("outline: 2px solid var(--focus-ring);");

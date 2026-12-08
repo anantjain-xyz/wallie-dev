@@ -363,12 +363,7 @@ function ExecutionPolicyControls({
               </button>
             ) : null}
             {!factory ? (
-              <button
-                className="ui-button-secondary"
-                disabled={save.isBusy}
-                onClick={reload}
-                type="button"
-              >
+              <button className="ui-button" disabled={save.isBusy} onClick={reload} type="button">
                 {dirty ? "Discard edits and reload" : "Reload saved policy"}
               </button>
             ) : null}
@@ -376,7 +371,7 @@ function ExecutionPolicyControls({
         </form>
       ) : null}
       {loadState === "error" ? (
-        <button className="ui-button-secondary" onClick={reload} type="button">
+        <button className="ui-button" onClick={reload} type="button">
           Retry loading policy
         </button>
       ) : null}
