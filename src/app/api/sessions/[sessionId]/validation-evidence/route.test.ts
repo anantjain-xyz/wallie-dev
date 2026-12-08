@@ -342,6 +342,30 @@ describe("validation evidence metadata", () => {
     expect(body.visualProofs[0]).not.toHaveProperty("storage_path");
   });
 
+  it("reads visual proofs only for the selected receipts so older runs cannot crowd them out", async () => {
+    rows.session_validation_evidence = Array.from({ length: 11 }, (_, index) => ({
+      run_id: `run-${index}`,
+      session_id: sessionId,
+      workspace_id: workspaceId,
+      commit_sha: commitSha,
+      validation_tree_sha: "c".repeat(40),
+      records: [],
+    }));
+    rows.session_visual_proof_assets = [
+      ...Array.from({ length: 100 }, (_, index) => ({
+        ...visualProof,
+        id: `older-proof-${index}`,
+        run_id: "run-10",
+      })),
+      { ...visualProof, run_id: "run-0" },
+    ];
+    const body = await (await list()).json();
+    expect(body.evidence).toHaveLength(10);
+    expect(body.visualProofs).toEqual([
+      expect.objectContaining({ id: visualProofId, run_id: "run-0", commitSha }),
+    ]);
+  });
+
   it("attributes each visual proof to its own producing run", async () => {
     const otherRun = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
     const otherCommit = "d".repeat(40);
