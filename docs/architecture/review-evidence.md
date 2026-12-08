@@ -40,8 +40,10 @@ expanded diff remains open.
 When the pipeline [holds review until the PR is review-ready](delivery-policy.md#review-ready-hold),
 `review-evidence` also returns `reviewHold`: `held` or `released`, start and
 deadline times, the outcome (`review_ready`, `not_waiting`, `timed_out`,
-`fail_open`, or `canceled`), and the latest classified blockers. Older
-responses without it parse as `null`.
+`fail_open`, or `canceled`), and the latest classified blockers. It is only
+returned for the session's current artifact, so a later artifact never shows
+an earlier artifact's released hold. Older responses without it parse as
+`null`.
 
 - While held, the session is still `in_progress`. The pull request banner reads
   **Waiting on CI checks**, keeps the canonical PR link (taken from the

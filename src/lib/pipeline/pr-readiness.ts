@@ -771,7 +771,7 @@ async function loadEvaluatorInput(
   const { data: session, error: sessionError } = await admin
     .from("sessions")
     .select(
-      "id, workspace_id, pipeline_id, artifact_review_revision, current_stage_id, archived_at, phase_status",
+      "id, workspace_id, pipeline_id, artifact_review_revision, current_stage_id, current_artifact_id, archived_at, phase_status",
     )
     .eq("id", sessionId)
     .maybeSingle();
@@ -781,7 +781,7 @@ async function loadEvaluatorInput(
     admin
       .from("session_pr_sync")
       .select(
-        "status, current_epoch_id, review_hold_started_at, review_hold_deadline_at, review_hold_observed_at, review_hold_released_at, review_hold_outcome, review_hold_blockers",
+        "status, current_epoch_id, review_hold_artifact_id, review_hold_started_at, review_hold_deadline_at, review_hold_observed_at, review_hold_released_at, review_hold_outcome, review_hold_blockers",
       )
       .eq("session_id", sessionId)
       .maybeSingle(),
@@ -989,7 +989,7 @@ async function loadEvaluatorInput(
     evidenceAssets,
     accessibleAssetKeys,
     visualProofs,
-    reviewHold: presentReviewHold(syncResult.data ?? null),
+    reviewHold: presentReviewHold(syncResult.data ?? null, session.current_artifact_id ?? null),
     artifactBlockingTarget: blockingResult.data?.[0]
       ? {
           threadId: blockingResult.data[0].id,
@@ -1219,6 +1219,7 @@ const storedHoldBlockersSchema = z
   .max(64);
 
 type ReviewHoldRow = {
+  review_hold_artifact_id: string | null;
   review_hold_started_at: string | null;
   review_hold_deadline_at: string | null;
   review_hold_observed_at: string | null;
@@ -1227,9 +1228,18 @@ type ReviewHoldRow = {
   review_hold_blockers: Json;
 };
 
-/** Present a stored hold record. Malformed blockers are dropped, never trusted. */
-export function presentReviewHold(row: ReviewHoldRow | null): PrReviewHoldDetail | null {
+/**
+ * Present a stored hold record for the session's current artifact. A released
+ * record outlives its gate, so a later artifact that was never held (or whose
+ * gate did not replace the record) never shows another artifact's hold.
+ * Malformed blockers are dropped, never trusted.
+ */
+export function presentReviewHold(
+  row: ReviewHoldRow | null,
+  currentArtifactId: string | null,
+): PrReviewHoldDetail | null {
   if (!row?.review_hold_started_at || !row.review_hold_deadline_at) return null;
+  if (!currentArtifactId || row.review_hold_artifact_id !== currentArtifactId) return null;
   const blockers = storedHoldBlockersSchema.safeParse(row.review_hold_blockers);
   const outcome =
     row.review_hold_outcome && REVIEW_HOLD_OUTCOMES.has(row.review_hold_outcome)

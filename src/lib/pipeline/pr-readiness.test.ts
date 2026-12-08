@@ -692,7 +692,9 @@ describe("review-ready truth table", () => {
 });
 
 describe("review hold presentation", () => {
+  const artifactId = "10000000-0000-4000-8000-0000000000a1";
   const row = {
+    review_hold_artifact_id: artifactId,
     review_hold_started_at: "2026-12-01T00:00:00Z",
     review_hold_deadline_at: "2026-12-01T00:30:00Z",
     review_hold_observed_at: null,
@@ -702,21 +704,28 @@ describe("review hold presentation", () => {
   };
 
   it("is absent without a hold", () => {
-    expect(presentReviewHold(null)).toBeNull();
-    expect(presentReviewHold({ ...row, review_hold_started_at: null })).toBeNull();
+    expect(presentReviewHold(null, artifactId)).toBeNull();
+    expect(presentReviewHold({ ...row, review_hold_started_at: null }, artifactId)).toBeNull();
   });
 
   it("presents an active hold and a released one with its blockers", () => {
-    expect(presentReviewHold(row)).toMatchObject({ status: "held", outcome: null, blockers: [] });
+    expect(presentReviewHold(row, artifactId)).toMatchObject({
+      status: "held",
+      outcome: null,
+      blockers: [],
+    });
     expect(
-      presentReviewHold({
-        ...row,
-        review_hold_released_at: "2026-12-01T00:10:00Z",
-        review_hold_outcome: "not_waiting",
-        review_hold_blockers: [
-          { code: "github_check_failed", class: "repairable", requirement: "lint" },
-        ],
-      }),
+      presentReviewHold(
+        {
+          ...row,
+          review_hold_released_at: "2026-12-01T00:10:00Z",
+          review_hold_outcome: "not_waiting",
+          review_hold_blockers: [
+            { code: "github_check_failed", class: "repairable", requirement: "lint" },
+          ],
+        },
+        artifactId,
+      ),
     ).toMatchObject({
       status: "released",
       outcome: "not_waiting",
@@ -724,13 +733,27 @@ describe("review hold presentation", () => {
     });
   });
 
-  it("drops malformed stored blockers and outcomes", () => {
-    const presented = presentReviewHold({
+  it("never presents another artifact's hold record", () => {
+    const released = {
       ...row,
       review_hold_released_at: "2026-12-01T00:10:00Z",
-      review_hold_outcome: "mystery",
-      review_hold_blockers: [{ code: "<b>bad</b>", class: "wait" }],
-    });
+      review_hold_outcome: "timed_out",
+    };
+    expect(presentReviewHold(released, artifactId)).toMatchObject({ outcome: "timed_out" });
+    expect(presentReviewHold(released, "10000000-0000-4000-8000-0000000000a2")).toBeNull();
+    expect(presentReviewHold(released, null)).toBeNull();
+  });
+
+  it("drops malformed stored blockers and outcomes", () => {
+    const presented = presentReviewHold(
+      {
+        ...row,
+        review_hold_released_at: "2026-12-01T00:10:00Z",
+        review_hold_outcome: "mystery",
+        review_hold_blockers: [{ code: "<b>bad</b>", class: "wait" }],
+      },
+      artifactId,
+    );
     expect(presented).toMatchObject({ outcome: null, blockers: [] });
   });
 });
