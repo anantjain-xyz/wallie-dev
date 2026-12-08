@@ -76,6 +76,10 @@ it("supports keyboard start, announces pending and running states, and cancels t
   expect(screen.getByText("Not tested")).toBeVisible();
   const run = screen.getByRole("button", { name: "Run configuration test" });
   await user.tab();
+  expect(
+    screen.getByRole("button", { name: `Copy candidate digest: ${target.digest}` }),
+  ).toHaveFocus();
+  await user.tab();
   expect(run).toHaveFocus();
   await user.keyboard("{Enter}");
   expect(onStart).toHaveBeenCalledTimes(1);
