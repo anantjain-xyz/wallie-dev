@@ -223,6 +223,20 @@ update public.workspace_members set is_active=true where id='c1b2c3d4-0002-4000-
 select is(pg_temp.rr_release((select session_id from rr_anyone),'c1b2c3d4-0002-4000-8000-000000000002'),'released',
   'any active human member opens the review when anyone can approve');
 
+-- Approval also requires a live grant on the session's factory; so does release.
+create temp table rr_unscoped as select pg_temp.rr_fixture('Open held review without factory access',
+  '5e5e0000-0000-4000-8000-0000000000b1',repeat('f',40)) as session_id;
+select ok((select pg_temp.rr_sync(session_id,7305) from rr_unscoped),'unscoped: canonical PR synchronizes');
+update public.factory_members set revoked_at=now()
+  where member_id='c1b2c3d4-0002-4000-8000-000000000002'
+    and factory_id=(select factory_id from public.sessions where id=(select session_id from rr_unscoped));
+select is(pg_temp.rr_release((select session_id from rr_unscoped),'c1b2c3d4-0002-4000-8000-000000000002'),'forbidden',
+  'a member without access to the session''s factory cannot open the review');
+select ok((select sync.review_hold_released_at is null and not exists(select 1 from public.session_review_hold_releases r
+    where r.session_id=sync.session_id)
+  from public.session_pr_sync sync where sync.session_id=(select session_id from rr_unscoped)),
+  'a refused release leaves the hold in place and records nothing');
+
 -- A canceled session's hold cannot be released.
 create temp table rr_canceled as select pg_temp.rr_fixture('Canceled held review',
   '5e5e0000-0000-4000-8000-0000000000b1',repeat('e',40)) as session_id;

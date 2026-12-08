@@ -61,12 +61,28 @@ create function public.release_session_review_hold(
   p_session_id uuid,p_workspace_id uuid,p_artifact_id uuid,p_member_id uuid
 ) returns text language plpgsql security definer set search_path='' as $$
 declare v_owner public.sessions; v_sync public.session_pr_sync; v_stage public.pipeline_stages;
-  v_member public.workspace_members;
+  v_member public.workspace_members; v_factory_id uuid;
 begin
   perform internal.assert_checkpoint_publication_service();
   if p_session_id is null or p_workspace_id is null or p_artifact_id is null or p_member_id is null then
     raise exception 'Invalid review hold release.' using errcode='22023';
   end if;
+  -- approve_session_stage's access fences, in its order and before the
+  -- session lock: a production session, an active human member, a workspace
+  -- not being deleted, and a live grant on the session's factory.
+  select s.factory_id into v_factory_id from public.sessions s
+  where s.id=p_session_id and s.workspace_id=p_workspace_id and s.execution_purpose='production';
+  if not found then return 'not_held'; end if;
+  if not exists (select 1 from public.workspace_members wm
+    where wm.workspace_id=p_workspace_id and wm.id=p_member_id and wm.kind='human' and wm.is_active) then
+    return 'forbidden';
+  end if;
+  begin
+    perform internal.assert_session_mutation_human_access(p_workspace_id,v_factory_id,p_member_id);
+  exception
+    when sqlstate '42501' then return 'forbidden';
+    when sqlstate 'PT404' then return 'not_held';
+  end;
   -- Same session -> sync order as the hold reconciler and the repair start.
   select * into v_owner from public.sessions s
   where s.id=p_session_id and s.workspace_id=p_workspace_id for no key update;
