@@ -69,13 +69,11 @@ boundaries.
 - Tenant-owned rows carry `workspace_id`.
 - User-global exceptions include profiles and personal agent credentials.
 - Active workspace membership is the reusable authorization relationship.
-- Tenant-owned references should enforce that a child and its parent belong to
-  the same workspace. Most such relationships are checked by constraints or
-  triggers, but `repository_onboarding_status.github_repository_id` and
-  `sandbox_capability_checks.github_repository_id` currently are not. An
-  authenticated manager who knows another workspace's repository UUID can
-  write either kind of row in their own workspace with that cross-workspace
-  reference.
+- Tenant-owned references enforce that a child and its parent belong to the
+  same workspace, through constraints or `internal.enforce_*_refs` triggers.
+  BEFORE triggers fire in name order, so name a new reference trigger to sort
+  after the table's `*_workspace_admission` trigger; otherwise a write to a
+  deleted workspace reports a missing reference instead of the admission error.
 - RLS policy and SQL privilege are separate gates. A policy cannot compensate
   for an accidentally broad grant, and a revoke cannot express row-level
   identity.
@@ -89,6 +87,11 @@ boundaries.
   verifying the caller and scoping to that user id.
 - Service-only tables revoke authenticated access and use explicit restrictive
   policies as defense in depth.
+- Every `internal` table has RLS enabled with no policies. Access is through
+  roles that bypass RLS (`postgres`, `service_role`) or definer functions owned
+  by `postgres`.
+- Owner policies call `(select auth.uid())`, never a bare `auth.uid()`, so the
+  identity is resolved once per statement instead of once per row.
 - Execution policy revisions and current pointers are readable only through
   workspace-membership RLS. `save_execution_policy` is service-only and rechecks
   active manager identity plus optimistic revision. Session pins, repair
@@ -244,9 +247,6 @@ substitute for applying the migration or exercising Postgres identities.
 - Existing definer functions use several `search_path` styles rather than one
   documented exception model.
 - A temporary loose Supabase client remains in production call paths.
-- `repository_onboarding_status.github_repository_id` and
-  `sandbox_capability_checks.github_repository_id` lack database-enforced
-  workspace consistency with their referenced repositories.
 - Manager-triggered maintenance scopes stall and Linear work to one workspace
   but runs sandbox reaping globally.
 - Generated-type freshness and a global applied-schema RLS/grant inventory are
