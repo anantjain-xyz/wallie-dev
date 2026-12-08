@@ -131,6 +131,18 @@ transactional invariant. Every definer function must:
 - Have success, wrong-workspace, wrong-role, stale-state, and direct-call tests
   appropriate to its authority.
 
+RLS predicates are evaluated per row, so their shape decides read cost:
+
+- Do not write `EXISTS (select … from <parent> where … and <definer helper>(…))`
+  in a policy. The planner may hash that subquery over the entire parent table,
+  calling the helper once per parent row. Use one definer helper keyed on the
+  row's own foreign key instead, as `internal.can_access_agent_run` does for run
+  transcripts.
+- A SQL-language definer helper that calls another non-inlinable SQL helper
+  re-plans the inner one on every call (about 0.5 ms on Postgres 17). Write
+  per-row helpers in PL/pgSQL and make the nested call a bare `return <call>`
+  expression so its plan is reused for the rest of the transaction.
+
 Service-role RPCs such as atomic session creation or job claim do not replace
 route authorization. They own atomicity after a trusted caller has established
 who may request the operation.
