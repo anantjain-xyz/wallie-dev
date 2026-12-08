@@ -142,7 +142,7 @@ const annotationSchema = z.object({
 const ANSI_CSI = /\u001b\[[0-?]*[ -/]*[@-~]/g;
 const ANSI_OSC = /\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g;
 const ANSI_OTHER = /\u001b[@-Z\\-_]/g;
-const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩]/g;
+const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g;
 const ACTIONS_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z /gm;
 
 /** Strip ANSI and control characters, normalize newlines, and redact secrets. */
@@ -258,7 +258,10 @@ async function readBounded(
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return { text: new TextDecoder("utf-8", { fatal: false, ignoreBOM: false }).decode(bytes), truncated };
+  return {
+    text: new TextDecoder("utf-8", { fatal: false, ignoreBOM: false }).decode(bytes),
+    truncated,
+  };
 }
 
 export async function collectCiFailureEvidence(input: {

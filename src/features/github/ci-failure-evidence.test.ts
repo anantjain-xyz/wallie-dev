@@ -53,12 +53,12 @@ const baseInput = {
 describe("CI failure evidence sanitizing", () => {
   it("strips ANSI escapes and control characters and redacts secrets", () => {
     const text = sanitizeCiText(
-      `\u001b[31merror\u001b[0m\r\nTOKEN=${token}\u0007‮ ok \u001b]8;;https://x\u0007link`,
+      `\u001b[31merror\u001b[0m\r\nTOKEN=${token}\u0007\u202e ok \u001b]8;;https://x\u0007link`,
       [token],
     );
     expect(text).not.toContain("\u001b");
     expect(text).not.toContain("\u0007");
-    expect(text).not.toContain("‮");
+    expect(text).not.toContain("\u202e");
     expect(text).not.toContain(token);
     expect(text).toContain("error\n");
   });
