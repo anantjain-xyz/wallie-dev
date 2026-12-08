@@ -380,8 +380,11 @@ it.each([
     const dialog = within(screen.getByRole("alertdialog"));
     expect(dialog.getByText(/Check its logs by event ID/)).toBeVisible();
     expect(dialog.getByRole("button", { name: "Don’t replay" })).toHaveFocus();
-    await user.click(dialog.getByRole("button", { name: "Copy event ID" }));
+    const eventId = dialog.getByRole("button", { name: `Copy event ID: ${id(13)}` });
+    expect(eventId).toHaveTextContent(id(13));
+    await user.click(eventId);
     expect(copy).toHaveBeenCalledWith(id(13));
+    expect(dialog.getByRole("status")).toHaveTextContent("Event ID copied.");
     expect(fetch.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
     await user.click(dialog.getByRole("button", { name: "Don’t replay" }));
     await waitFor(() => expect(review).toHaveFocus());

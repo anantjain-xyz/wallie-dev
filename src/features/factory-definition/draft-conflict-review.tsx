@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
+import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import {
   planDraftReview,
   resolveDraftReview,
@@ -93,36 +94,28 @@ export function DraftConflictReview({
           <ul className="divide-y divide-border rounded-md border border-border bg-sheet">
             {plan.changes.map(({ fields, kind, label }, index) => {
               const comparison = (
-                <dl className="mt-2 grid min-w-0 gap-x-4 gap-y-1 sm:grid-cols-2">
-                  <dt className="text-xs font-medium text-muted">Latest</dt>
-                  <dd className="min-w-0 sm:col-start-1 sm:row-start-2">
-                    {fields.map((field) => (
-                      <div className="mb-2" key={field.label}>
-                        {field.label !== label ? (
-                          <p className="text-xs text-muted">{field.label}</p>
-                        ) : null}
-                        <pre className="whitespace-pre-wrap break-words text-sm">
-                          {showValue(field.latest)}
-                        </pre>
-                      </div>
-                    ))}
-                  </dd>
-                  <dt className="text-xs font-medium text-muted sm:col-start-2 sm:row-start-1">
-                    Mine
-                  </dt>
-                  <dd className="min-w-0 sm:col-start-2 sm:row-start-2">
-                    {fields.map((field) => (
-                      <div className="mb-2" key={field.label}>
-                        {field.label !== label ? (
-                          <p className="text-xs text-muted">{field.label}</p>
-                        ) : null}
-                        <pre className="whitespace-pre-wrap break-words text-sm">
-                          {showValue(field.mine)}
-                        </pre>
-                      </div>
-                    ))}
-                  </dd>
-                </dl>
+                <MetadataList className="mt-1 items-start">
+                  {(
+                    [
+                      ["Latest", "latest"],
+                      ["Mine", "mine"],
+                    ] as const
+                  ).map(([heading, version]) => (
+                    <MetadataItem
+                      className="grid-cols-1 gap-y-1 border-0"
+                      key={version}
+                      label={heading}
+                      value={fields.map((field) => (
+                        <div className="mb-1" key={field.label}>
+                          {field.label !== label ? (
+                            <p className="text-muted">{field.label}</p>
+                          ) : null}
+                          <pre className="whitespace-pre-wrap">{showValue(field[version])}</pre>
+                        </div>
+                      ))}
+                    />
+                  ))}
+                </MetadataList>
               );
               return (
                 <li className="min-w-0 px-3 py-2" key={label}>

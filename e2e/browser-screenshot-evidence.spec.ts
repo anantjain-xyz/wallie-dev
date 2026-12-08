@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
@@ -9,12 +10,15 @@ const artifactId = "33333333-3333-4333-8333-333333333333";
 const runId = "58400000-0000-4000-8000-000000000010";
 const availableId = "58400000-0000-4000-8000-000000000011";
 const missingId = "58400000-0000-4000-8000-000000000012";
+const proofId = "58400000-0000-4000-8000-000000000014";
 const path = "/dev/artifact-evidence";
 const commitSha = "a39cadb8125a6c1eced1b3f36fdbf8ed62fd580a";
 const treeSha = "b776e07946a04c2cc201588fadc53d1a14373112";
 const metadataPath = `/api/sessions/${sessionId}/validation-evidence`;
 const imagePath = `${metadataPath}/browser-assets/`;
 const screenshotAnchor = `browser-screenshot-${availableId}`;
+
+test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
 for (const profile of ["desktop", "mobile"] as const) {
   test(`inspect exact browser screenshots on ${profile}`, async ({ browser, page }, testInfo) => {
@@ -40,6 +44,8 @@ for (const profile of ["desktop", "mobile"] as const) {
     }
     const digest = createHash("sha256").update(png).digest("hex");
     let reads = 0;
+    const metadataReady = Promise.withResolvers<void>();
+    const screenshotRoot = process.env.WALLIE_EVIDENCE_DIR;
     const byteRequests: string[] = [];
     const record = (assetId: string, key: string) => ({
       key,
@@ -57,9 +63,26 @@ for (const profile of ["desktop", "mobile"] as const) {
         const url = new URL(route.request().url());
         expect(url.searchParams.get("artifactId")).toBe(artifactId);
         reads++;
+        // The inline visual-proof listing loads first. Hold only the browser
+        // screenshot listing so its loading state can be inspected.
+        if (reads === 2) await metadataReady.promise;
         await route.fulfill({
           json: {
-            visualProofs: [],
+            visualProofs: [
+              {
+                id: proofId,
+                run_id: runId,
+                evidence_key: "review/desktop",
+                label: "Review queue proof",
+                width_px: 590,
+                height_px: 280,
+                size_bytes: png.length,
+                sha256: digest,
+                created_at: "2026-11-19T17:25:00.000Z",
+                commitSha,
+                treeSha,
+              },
+            ],
             browserEvidence: [
               {
                 runId,
@@ -78,6 +101,10 @@ for (const profile of ["desktop", "mobile"] as const) {
       },
     );
     await page.route(
+      (url) => url.pathname === `${metadataPath}/visual-proofs/${proofId}`,
+      (route) => route.fulfill({ contentType: "image/png", body: png }),
+    );
+    await page.route(
       (url) => url.pathname.startsWith(imagePath),
       async (route) => {
         const url = new URL(route.request().url());
@@ -93,7 +120,7 @@ for (const profile of ["desktop", "mobile"] as const) {
     );
 
     await page.setViewportSize(
-      profile === "mobile" ? { width: 390, height: 844 } : { width: 1280, height: 1000 },
+      profile === "mobile" ? { width: 375, height: 844 } : { width: 1280, height: 1000 },
     );
     if (profile === "mobile") await page.emulateMedia({ colorScheme: "dark" });
     await page.goto(path);
@@ -102,17 +129,41 @@ for (const profile of ["desktop", "mobile"] as const) {
     await expect(disclosure).toBeVisible();
     // Visual proofs open with the panel and read the same receipt endpoint;
     // browser screenshots stay unread until their own disclosure opens.
+    const proof = page.locator(`#visual-proof-${proofId}`);
+    const captureDetails = proof.locator("details");
+    await expect(captureDetails).toHaveJSProperty("open", false);
+    await proof.scrollIntoViewIfNeeded();
     await expect(
-      page.getByText("No visual proofs were captured for this checkpoint."),
+      proof.getByRole("img", { name: "Visual proof captured for Review queue proof" }),
     ).toBeVisible();
+    await captureDetails.getByText("Capture details", { exact: true }).press("Enter");
+    const proofDigest = captureDetails.getByRole("button", { name: `Copy SHA-256: ${digest}` });
+    await proofDigest.press("Space");
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(digest);
     expect(reads).toBe(1);
     expect(byteRequests).toEqual([]);
 
     await disclosure.focus();
     await page.keyboard.press("Enter");
+    try {
+      await expect(page.getByText("Loading screenshot evidence…")).toBeVisible();
+      if (screenshotRoot && profile === "desktop") {
+        await page.screenshot({
+          path: join(screenshotRoot, "evidence-loading.png"),
+          fullPage: true,
+        });
+      }
+    } finally {
+      metadataReady.resolve();
+    }
     const evidence = page.locator(`#${screenshotAnchor}`);
-    await expect(evidence.getByText(commitSha)).toBeVisible();
-    await expect(evidence.getByText(treeSha)).toBeVisible();
+    const commit = evidence.getByRole("button", { name: `Copy validated commit: ${commitSha}` });
+    await expect(commit).toHaveText(commitSha);
+    await commit.press("Enter");
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(commitSha);
+    await expect(
+      evidence.getByRole("button", { name: `Copy validation tree: ${treeSha}` }),
+    ).toBeVisible();
     expect(reads).toBe(2);
     expect(byteRequests).toEqual([]);
 
@@ -131,11 +182,13 @@ for (const profile of ["desktop", "mobile"] as const) {
     await expect(evidence.getByRole("button", { name: "Hide screenshot" })).toBeFocused();
     expect(byteRequests).toEqual([imagePath + availableId]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-      profile === "mobile" ? 390 : 1280,
+      profile === "mobile" ? 375 : 1280,
     );
-    await evidence.scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({
-      path: testInfo.outputPath(`op585-review-screenshot-${profile}.png`),
+      path: screenshotRoot
+        ? join(screenshotRoot, `evidence-${profile}.png`)
+        : testInfo.outputPath(`op585-review-screenshot-${profile}.png`),
       fullPage: true,
     });
 
@@ -144,10 +197,13 @@ for (const profile of ["desktop", "mobile"] as const) {
     await expect(missing.getByText("Screenshot unavailable.", { exact: false })).toBeVisible();
     await expect(missing.getByText(commitSha)).toBeVisible();
     await expect(missing.getByText(digest)).toBeVisible();
-    await missing.scrollIntoViewIfNeeded();
     if (profile === "desktop") {
-      await missing.screenshot({
-        path: testInfo.outputPath("op585-review-screenshot-unavailable.png"),
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({
+        path: screenshotRoot
+          ? join(screenshotRoot, "evidence-unavailable.png")
+          : testInfo.outputPath("op585-review-screenshot-unavailable.png"),
+        fullPage: true,
       });
     }
     const link = evidence.getByRole("link", { name: "Link to screenshot evidence" });

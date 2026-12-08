@@ -260,11 +260,16 @@ for (const { width, height } of [
       locator.evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(" ").length);
     const metadata = evidence.locator("dl").first();
     const checksAndReviews = evidence.getByRole("region", { name: "Checks" }).locator("xpath=..");
-    const expectResponsiveGrids = async () => {
+    const expectResponsiveMetadata = async () => {
       const sectionWidth = await evidence.evaluate((node) => node.clientWidth);
-      expect(await gridColumns(metadata)).toBe(
-        sectionWidth >= 768 ? 4 : sectionWidth >= 384 ? 2 : 1,
+      await expect(metadata).toHaveCSS("display", "flex");
+      await expect(metadata).toHaveCSS("flex-wrap", "wrap");
+      expect(await metadata.evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(
+        await metadata.evaluate((node) => node.clientWidth),
       );
+      await expect(
+        metadata.getByRole("button", { name: `Copy head SHA: ${sha.slice(0, 7)}` }),
+      ).toBeVisible();
       expect(await gridColumns(checksAndReviews)).toBe(sectionWidth >= 576 ? 2 : 1);
     };
     const expectFullWidth = async () => {
@@ -276,12 +281,12 @@ for (const { width, height } of [
       ]);
       // The sheet border and existing section padding stay in place.
       expect(delivery!.width).toBeCloseTo(sheet!.width - 42, 0);
-      await expectResponsiveGrids();
+      await expectResponsiveMetadata();
       await expectNoOverflow();
     };
 
     await expectBesideRail();
-    await expectResponsiveGrids();
+    await expectResponsiveMetadata();
     await evidence.locator("h2").evaluate((heading) => heading.scrollIntoView({ block: "start" }));
     await expect(toc).toBeInViewport();
     await expectBesideRail();

@@ -3,6 +3,7 @@
 import "@testing-library/jest-dom/vitest";
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { reviewEvidenceDeliverySchema } from "./review-evidence-contracts";
@@ -190,6 +191,17 @@ describe("SessionReviewEvidence", () => {
       "https://github.com/acme/app/pull/42/checks",
     );
     expect(screen.getByRole("button", { name: "Refresh verification" })).toBeEnabled();
+  });
+
+  it("copies the full head and base SHAs from their abbreviated values", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ delivery: delivery() })));
+    renderPanel();
+    await user.click(await screen.findByRole("button", { name: "Copy head SHA: aaaaaaa" }));
+    await user.click(screen.getByRole("button", { name: "Copy base SHA: bbbbbbb" }));
+    expect(writeText.mock.calls).toEqual([[sha], [baseSha]]);
+    writeText.mockRestore();
   });
 
   it("lists each blocker with a source and labels a historical review", async () => {

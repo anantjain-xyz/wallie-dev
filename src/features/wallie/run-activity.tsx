@@ -1,12 +1,13 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { memo, type ReactNode, useId, useMemo, useState } from "react";
+import { memo, type ReactNode, useId, useMemo } from "react";
 
 import { useSessionRunFocus } from "@/features/sessions/detail/session-activity-presentation";
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import { ShimmerText } from "@/components/shared/shimmer-text";
 import { TimeDisplay } from "@/components/shared/time-display";
+import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { agentRunStatusValue } from "@/components/ui/status";
 import {
   compactActivityText,
@@ -157,7 +158,6 @@ export const WallieRunCard = memo(function WallieRunCard({
 }: WallieRunCardProps) {
   const focused = useSessionRunFocus();
   const prominent = isPrimary && focused;
-  const [copyStatus, setCopyStatus] = useState<string | null>(null);
   const runDetailsId = `wallie-run-details-${run.id}`;
   const stalled = isRunActivityStalled({
     createdAt: run.createdAt,
@@ -477,94 +477,48 @@ export const WallieRunCard = memo(function WallieRunCard({
               <summary className="cursor-pointer py-1 focus-visible:outline-accent">
                 Run details
               </summary>
-              <dl className="mt-2 grid min-w-0 gap-3 sm:grid-cols-2">
+              <MetadataList className="mt-1" variant="compact">
                 {run.canRetry && retryConfiguration ? (
-                  <div className="sm:col-span-2">
-                    <dt>Retry configuration</dt>
-                    <dd className="text-foreground">
-                      Requires setup for this run’s {run.runType} mode. {retryConfiguration}
-                    </dd>
-                  </div>
+                  <MetadataItem
+                    className="basis-full"
+                    label="Retry configuration"
+                    value={`Requires setup for this run’s ${run.runType} mode. ${retryConfiguration}`}
+                  />
                 ) : null}
-                <div>
-                  <dt>Agent</dt>
-                  <dd className="break-all text-foreground">
-                    {run.modelProvider}/{run.modelName}
-                  </dd>
-                </div>
-                {!prominent ? (
-                  <div>
-                    <dt>Attempt</dt>
-                    <dd className="text-foreground">Attempt {run.attemptCount}</dd>
-                  </div>
-                ) : null}
-                <div>
-                  <dt>Requester</dt>
-                  <dd className="text-foreground">Requested by {formatRequestedBy(run)}</dd>
-                </div>
-                <div>
-                  <dt>Connection</dt>
-                  <dd className="text-foreground">{connectionStateCopy(connectionState)}</dd>
-                </div>
-                <div>
-                  <dt>{run.startedAt ? "Started" : "Created"}</dt>
-                  <dd className="text-foreground">
+                <MetadataItem label="Agent" value={`${run.modelProvider}/${run.modelName}`} />
+                {!prominent ? <MetadataItem label="Attempt" value={run.attemptCount} /> : null}
+                <MetadataItem label="Requester" value={formatRequestedBy(run)} />
+                <MetadataItem label="Connection" value={connectionStateCopy(connectionState)} />
+                <MetadataItem
+                  label={run.startedAt ? "Started" : "Created"}
+                  value={
                     <TimeDisplay initialNow={renderNow} value={run.startedAt ?? run.createdAt} />
-                  </dd>
-                </div>
+                  }
+                />
                 {run.finishedAt ? (
-                  <div>
-                    <dt>Ended</dt>
-                    <dd className="text-foreground">
-                      <TimeDisplay initialNow={renderNow} value={run.finishedAt} />
-                    </dd>
-                  </div>
+                  <MetadataItem
+                    label="Ended"
+                    value={<TimeDisplay initialNow={renderNow} value={run.finishedAt} />}
+                  />
                 ) : null}
-                <div>
-                  <dt>Last event</dt>
-                  <dd className="text-foreground">
-                    <TimeDisplay initialNow={renderNow} value={lastActivityTimestamp(run)} />
-                  </dd>
-                </div>
-                <div className="min-w-0">
-                  <dt>Run ID</dt>
-                  <dd>
-                    <code className="select-all break-all text-foreground">{run.id}</code>
-                    <button
-                      className="block min-h-9 text-accent underline underline-offset-2"
-                      onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(run.id);
-                          setCopyStatus("Run ID copied.");
-                        } catch {
-                          setCopyStatus(
-                            "Couldn’t copy. You can select the run ID and copy it manually.",
-                          );
-                        }
-                      }}
-                      type="button"
-                    >
-                      Copy run ID
-                    </button>
-                    <span role="status">{copyStatus}</span>
-                  </dd>
-                </div>
+                <MetadataItem
+                  label="Last event"
+                  value={<TimeDisplay initialNow={renderNow} value={lastActivityTimestamp(run)} />}
+                />
+              </MetadataList>
+              <MetadataList className="mt-1" variant="compact">
+                <MetadataItem label="Run ID" copyValue={run.id} />
                 {branchName ? (
-                  <div className="min-w-0">
-                    <dt>Branch</dt>
-                    <dd className="break-all font-mono text-foreground">{branchName}</dd>
-                  </div>
+                  <MetadataItem label="Branch" copyValue={branchName} truncate="middle" />
                 ) : null}
                 {run.sandboxId ? (
-                  <div className="min-w-0">
-                    <dt>Sandbox</dt>
-                    <dd className="break-all font-mono text-foreground">
-                      {run.sandboxProvider ? `${run.sandboxProvider}/` : ""}
-                      {run.sandboxId}
-                    </dd>
-                  </div>
+                  <MetadataItem
+                    label="Sandbox"
+                    copyValue={`${run.sandboxProvider ? `${run.sandboxProvider}/` : ""}${run.sandboxId}`}
+                    truncate="middle"
+                  />
                 ) : null}
-              </dl>
+              </MetadataList>
             </details>
           </div>
         ) : null}

@@ -1,5 +1,3 @@
-import { mkdir } from "node:fs/promises";
-
 import { expect, test } from "@playwright/test";
 
 const explanations = [
@@ -17,7 +15,7 @@ const explanations = [
 for (const width of [1440, 390]) {
   test(`persisted failure guidance survives collapsed and expanded activity at ${width}px`, async ({
     page,
-  }) => {
+  }, testInfo) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
     const response = await page.goto("/dev/run-failures");
     expect(await response?.text()).not.toContain("fixture-secret-that-must-stay-private");
@@ -26,7 +24,7 @@ for (const width of [1440, 390]) {
     for (const [id, cause] of explanations) {
       const card = page.locator(`[data-failure-scenario="${id}"]`);
       await expect(card).toContainText(cause);
-      await expect(card.getByRole("button", { name: "View full log" })).toHaveAttribute(
+      await expect(card.getByRole("button", { name: /Build run/ })).toHaveAttribute(
         "aria-expanded",
         "false",
       );
@@ -34,42 +32,35 @@ for (const width of [1440, 390]) {
     const success = page.locator('[data-failure-scenario="success"]');
     await expect(success).toContainText("Completed");
     await expect(success).not.toContainText("Failure cause wasn’t recorded");
-    await expect(page.getByRole("list", { name: "Run activity" })).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Wallie notes" })).toHaveCount(0);
     await expect(page.locator("body")).not.toContainText('"version":1');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
 
-    await mkdir(".wallie/screenshots", { recursive: true });
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.mouse.move(0, 0);
     await page.screenshot({
-      path: `.wallie/screenshots/${width}-failure-guidance-collapsed.png`,
+      path: testInfo.outputPath("failure-guidance-collapsed.png"),
       fullPage: true,
     });
 
-    for (const button of await page.getByRole("button", { name: /Build run,.*activity:/ }).all()) {
+    for (const button of await page.getByRole("button", { name: /Build run/ }).all()) {
       await button.click();
     }
     for (const [id, cause] of explanations) {
       const card = page.locator(`[data-failure-scenario="${id}"]`);
       await expect(card).toContainText(cause);
-      if (id !== "legacy") {
-        await expect(card.getByText("Activity error details", { exact: true })).toBeVisible();
-        await expect(card.getByText(/Provider request failed/)).not.toBeVisible();
-      }
+      await expect(card.getByRole("heading", { name: "Wallie notes" })).toBeVisible();
     }
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.mouse.move(0, 0);
     await page.screenshot({
-      path: `.wallie/screenshots/${width}-failure-guidance-activity-expanded.png`,
+      path: testInfo.outputPath("failure-guidance-activity-expanded.png"),
       fullPage: true,
     });
 
-    for (const summary of await page
-      .locator("summary")
-      .filter({ hasText: /^(Run details|Activity error details)$/ })
-      .all()) {
+    for (const summary of await page.getByText("Run details", { exact: true }).all()) {
       await summary.click();
     }
     for (const [id, cause] of explanations) {
@@ -82,7 +73,7 @@ for (const width of [1440, 390]) {
         exact: true,
       }),
     ).toBeVisible();
-    await expect(success.getByRole("status")).toHaveText("Completed");
+    await expect(success.getByRole("status").filter({ hasText: "Completed" })).toBeVisible();
     await expect(
       success.getByText(
         "Tests failed during development; the agent fixed them before completing the run.",
@@ -104,7 +95,7 @@ for (const width of [1440, 390]) {
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.mouse.move(0, 0);
     await page.screenshot({
-      path: `.wallie/screenshots/${width}-failure-guidance-expanded.png`,
+      path: testInfo.outputPath("failure-guidance-expanded.png"),
       fullPage: true,
     });
   });

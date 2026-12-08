@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { VisualProofsInspector } from "./visual-proofs-evidence";
@@ -91,7 +91,7 @@ it("reloads the listing when a closed section is reopened", async () => {
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
-it("folds the exact retained manifest behind capture details", async () => {
+it("folds the exact retained manifest behind capture details and copies its digest", async () => {
   fetchMock
     .mockResolvedValueOnce(Response.json({ visualProofs: [proof] }))
     .mockResolvedValueOnce(proofResponse());
@@ -102,10 +102,28 @@ it("folds the exact retained manifest behind capture details", async () => {
   for (const value of [commitSha, treeSha, runId, "e2e/desktop", proof.sha256, "1×1"]) {
     expect(details.contains(screen.getByText(value))).toBe(true);
   }
-  expect(details.contains(screen.getByRole("link", { name: "Link to visual proof" }))).toBe(true);
   expect(details.contains(screen.queryByAltText("Visual proof captured for desktop-ready"))).toBe(
     false,
   );
+  // jsdom does not toggle native details when its summary is clicked.
+  details.open = true;
+  const receipt = within(details);
+  expect(receipt.getByRole("link", { name: "Link to visual proof" })).toBeTruthy();
+  expect(receipt.getByRole("button", { name: `Copy producing run: ${runId}` })).toBeTruthy();
+  expect(receipt.getByRole("button", { name: `Copy validated commit: ${commitSha}` })).toBeTruthy();
+  expect(receipt.getByRole("button", { name: `Copy validation tree: ${treeSha}` })).toBeTruthy();
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  const clipboard = vi
+    .spyOn(window, "navigator", "get")
+    .mockReturnValue(Object.create(navigator, { clipboard: { value: { writeText } } }));
+  try {
+    await act(async () =>
+      fireEvent.click(receipt.getByRole("button", { name: `Copy SHA-256: ${proof.sha256}` })),
+    );
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(proof.sha256);
+  } finally {
+    clipboard.mockRestore();
+  }
 });
 
 it("defers screenshot bytes until the proof nears the viewport", async () => {

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { TimeDisplay } from "@/components/shared/time-display";
+import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import {
   isUnconfirmedSessionWrite,
   SessionWriteResponseError,
@@ -23,8 +24,8 @@ import {
 import { SessionReviewDiff } from "./session-review-diff";
 import { useReviewEvidence } from "./use-review-evidence";
 
-function shortSha(value: string | null) {
-  return value ? value.slice(0, 7) : "unknown";
+function shortSha(value: string) {
+  return value.slice(0, 7);
 }
 
 function formatBytes(bytes: number) {
@@ -124,16 +125,20 @@ function EvidenceSection({
         Verification evidence
       </h3>
       {evidence?.commitSha ? (
-        <p className="mt-1 text-xs text-muted">
-          Accepted commit <code className="font-mono">{shortSha(evidence.commitSha)}</code>
+        <MetadataList className="mt-1" variant="compact">
+          <MetadataItem
+            label="Accepted commit"
+            copyValue={evidence.commitSha}
+            value={shortSha(evidence.commitSha)}
+          />
           {evidence.validationTreeSha ? (
-            <>
-              {" "}
-              · validation tree{" "}
-              <code className="font-mono">{shortSha(evidence.validationTreeSha)}</code>
-            </>
+            <MetadataItem
+              label="Validation tree"
+              copyValue={evidence.validationTreeSha}
+              value={shortSha(evidence.validationTreeSha)}
+            />
           ) : null}
-        </p>
+        </MetadataList>
       ) : null}
       {evidence?.required.length ? (
         <ul className="mt-2 space-y-1 text-xs">
@@ -545,43 +550,55 @@ export function SessionReviewEvidenceView({
         </p>
       ) : null}
 
-      <dl className="mt-4 grid min-w-0 grid-cols-1 gap-x-6 gap-y-2 text-xs @sm:grid-cols-2 @3xl:grid-cols-4">
-        <div className="min-w-0">
-          <dt className="text-muted">Pull request</dt>
-          <dd className="mt-1 min-w-0 font-medium text-foreground [overflow-wrap:anywhere]">
-            {pr?.url ? (
+      <MetadataList className="mt-4" variant="compact">
+        <MetadataItem
+          label="Pull request"
+          value={
+            pr?.url ? (
               <a className="text-accent underline" href={pr.url} rel="noreferrer" target="_blank">
                 {pr.repositoryFullName ?? "Repository"}#{pr.number}
                 <span className="sr-only"> (opens in a new tab)</span>
               </a>
             ) : (
               "No pull request linked"
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-muted">Head</dt>
-          <dd className="mt-1 font-mono text-foreground">{shortSha(pr?.headSha ?? null)}</dd>
-        </div>
-        <div>
-          <dt className="text-muted">Base</dt>
-          <dd className="mt-1 font-mono text-foreground">{shortSha(pr?.baseSha ?? null)}</dd>
-        </div>
-        <div>
-          <dt className="text-muted">Observed</dt>
-          <dd className="mt-1 text-foreground">
-            {pr?.observedAt ? (
-              <TimeDisplay initialNow={initialNow} value={pr.observedAt} variant="relative" />
-            ) : (
-              "Not yet observed"
-            )}
-            <span className="text-muted">
-              {" "}
-              · {freshnessLabel(delivery.requirements.freshnessSeconds)} freshness
-            </span>
-          </dd>
-        </div>
-      </dl>
+            )
+          }
+        />
+        {(
+          [
+            ["Head", pr?.headSha],
+            ["Base", pr?.baseSha],
+          ] as const
+        ).map(([label, sha]) =>
+          sha ? (
+            <MetadataItem
+              key={label}
+              label={label}
+              copyLabel={`${label} SHA`}
+              copyValue={sha}
+              value={shortSha(sha)}
+            />
+          ) : (
+            <MetadataItem key={label} label={label} value="Unknown" />
+          ),
+        )}
+        <MetadataItem
+          label="Observed"
+          value={
+            <>
+              {pr?.observedAt ? (
+                <TimeDisplay initialNow={initialNow} value={pr.observedAt} variant="relative" />
+              ) : (
+                "Not yet observed"
+              )}
+              <span className="text-muted">
+                {" "}
+                · {freshnessLabel(delivery.requirements.freshnessSeconds)} freshness
+              </span>
+            </>
+          }
+        />
+      </MetadataList>
 
       <div className="mt-5 grid min-w-0 gap-5 @xl:grid-cols-2">
         <section aria-labelledby="review-evidence-checks-heading">

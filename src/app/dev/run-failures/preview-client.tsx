@@ -11,15 +11,15 @@ const noAction = async () => {};
 export function RunFailuresPreview({
   runs,
   initialNow,
-  titles,
+  scenarios,
 }: {
   runs: WallieRun[];
   initialNow: string;
-  titles: Record<string, string>;
+  scenarios: Record<string, { id: string; title: string }>;
 }) {
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(new Set());
   return (
-    <main id="main-content" className="mx-auto w-full max-w-4xl space-y-6 p-4 sm:p-8">
+    <div className="mx-auto w-full max-w-4xl space-y-6 p-4 sm:p-8">
       <div>
         <p className="type-annotation text-muted">Session #42 · Build</p>
         <h1 className="mt-1 text-2xl font-semibold">Run failure explanations</h1>
@@ -32,11 +32,11 @@ export function RunFailuresPreview({
           {runs.map((run) => (
             <section
               key={run.id}
-              aria-label={titles[run.id]}
+              aria-label={scenarios[run.id].title}
               className="min-w-0 py-2"
-              data-failure-scenario={run.id}
+              data-failure-scenario={scenarios[run.id].id}
             >
-              <h3 className="pt-3 text-xs font-semibold text-muted">{titles[run.id]}</h3>
+              <h3 className="pt-3 text-xs font-semibold text-muted">{scenarios[run.id].title}</h3>
               <WallieRunCard
                 actionPending={false}
                 branchName={run.branchName}
@@ -65,6 +65,6 @@ export function RunFailuresPreview({
           ))}
         </div>
       </SessionRunHistory>
-    </main>
+    </div>
   );
 }

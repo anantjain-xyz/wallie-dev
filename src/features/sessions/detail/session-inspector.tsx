@@ -6,6 +6,7 @@ import { type ReactNode, useId, useState } from "react";
 
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import { TimeDisplay } from "@/components/shared/time-display";
+import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { WorkflowInspectionDisclosure } from "@/features/factory-workflows/workflow-inspection-disclosure";
 import { SessionConnections } from "@/features/sessions/components/session-connections";
 import type { SessionReviewSession } from "@/features/sessions/detail/data";
@@ -105,11 +106,11 @@ export function SessionInspector({
             Details
             <ChevronDownIcon className="size-3.5 group-open/metadata:rotate-180" />
           </summary>
-          <dl className="flex flex-wrap gap-x-5 gap-y-2 rounded-md bg-control-muted p-3 [overflow-wrap:anywhere]">
+          <MetadataList className="rounded-md bg-control-muted px-3 py-2" variant="compact">
             {repository ? (
-              <div className="min-w-0">
-                <dt>Repository</dt>
-                <dd>
+              <MetadataItem
+                label="Repository"
+                value={
                   <a
                     className="text-accent hover:underline focus-visible:outline-accent"
                     href={repository.htmlUrl}
@@ -118,32 +119,26 @@ export function SessionInspector({
                   >
                     {repository.fullName}
                   </a>
-                </dd>
-              </div>
+                }
+              />
             ) : null}
             {repository?.defaultBranch ? (
-              <div className="min-w-0">
-                <dt>Default branch</dt>
-                <dd className="font-mono text-foreground">{repository.defaultBranch}</dd>
-              </div>
+              <MetadataItem label="Default branch" copyValue={repository.defaultBranch} />
             ) : null}
             {creatorDisplayName ? (
-              <div className="min-w-0">
-                <dt>Created by</dt>
-                <dd className="text-foreground">{creatorDisplayName}</dd>
-              </div>
+              <MetadataItem label="Created by" value={creatorDisplayName} />
             ) : null}
-            <div className="min-w-0">
-              <dt>Created</dt>
-              <dd className="text-foreground">
+            <MetadataItem
+              label="Created"
+              value={
                 <TimeDisplay
                   absoluteStyle="short"
                   initialNow={initialNow}
                   value={session.createdAt}
                 />
-              </dd>
-            </div>
-          </dl>
+              }
+            />
+          </MetadataList>
         </details>
       </div>
       {hasInput ? (
@@ -207,10 +202,10 @@ export function SessionInspector({
           <summary className="flex min-h-11 cursor-pointer items-center font-medium focus-visible:outline-accent">
             Sentry incident · {monitoring.environment}
           </summary>
-          <dl className="space-y-1 pb-2 text-xs text-muted">
-            <div>
-              <dt className="inline font-medium">Source session </dt>
-              <dd className="inline">
+          <MetadataList className="pb-2" variant="compact">
+            <MetadataItem
+              label="Source session"
+              value={
                 <Link
                   className="text-accent hover:underline focus-visible:outline-accent"
                   href={workspaceSessionDetailPath(workspaceSlug, monitoring.sourceSessionNumber, {
@@ -219,20 +214,17 @@ export function SessionInspector({
                 >
                   #{monitoring.sourceSessionNumber}
                 </Link>
-              </dd>
-            </div>
-            {[
-              ["Deployment", monitoring.deploymentId],
-              ["Deployed revision", monitoring.sourceRevision],
-              ["Sentry issue", monitoring.sentryIssueId],
-              ["Sentry event", monitoring.sentryEventId],
-            ].map(([label, value]) => (
-              <div key={label}>
-                <dt className="inline font-medium">{label} </dt>
-                <dd className="inline font-mono [overflow-wrap:anywhere]">{value}</dd>
-              </div>
-            ))}
-          </dl>
+              }
+            />
+            <MetadataItem label="Deployment" copyValue={monitoring.deploymentId} />
+            <MetadataItem
+              label="Deployed revision"
+              copyValue={monitoring.sourceRevision}
+              truncate="middle"
+            />
+            <MetadataItem label="Sentry issue" copyValue={monitoring.sentryIssueId} />
+            <MetadataItem label="Sentry event" copyValue={monitoring.sentryEventId} />
+          </MetadataList>
         </details>
       ) : null}
       {archiveActions}

@@ -160,8 +160,9 @@ it("shows the exact factory and actions before decisions, with resource and issu
   expect(html).not.toContain("<details");
   expect(html.indexOf("Read sessions")).toBeLessThan(html.indexOf("Allow access"));
   expect(html.indexOf("Allow access")).toBeLessThan(html.indexOf(">Issuer<"));
-  expect(html).toContain(target);
-  expect(html).toContain(`>${issuer}</dd>`);
+  expect(html).toContain(`aria-label="Copy resource URL: ${target}"`);
+  expect(html).toContain(`aria-label="Copy issuer URL: ${issuer}"`);
+  expect(html).toContain(`>${issuer}</span>`);
   expect(html).not.toContain('type="checkbox"');
 });
 

@@ -93,7 +93,7 @@ function PreviewDecision({
           Fallback reason · {routingDecisionReasonLabels[decision.initialReason]}
         </p>
       ) : null}
-      <MetadataList className="grid gap-x-4 sm:grid-cols-2">
+      <MetadataList>
         {decision.taskClassSlug ? (
           <MetadataItem label="Task class slug" value={decision.taskClassSlug} />
         ) : null}

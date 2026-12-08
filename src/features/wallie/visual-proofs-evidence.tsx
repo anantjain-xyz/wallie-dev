@@ -171,22 +171,13 @@ function VisualProofRecord({
           Capture details
         </summary>
         <div className="min-w-0 space-y-3 pb-1">
-          <MetadataList
-            className={cn(
-              "[overflow-wrap:anywhere]",
-              "@max-[36rem]:grid-cols-1 @max-[22rem]:[&>div]:grid-cols-1 @max-[22rem]:[&>div]:gap-1",
-            )}
-          >
+          <MetadataList className="@max-[36rem]:grid-cols-1">
             <MetadataItem label="Evidence key" monospace value={proof.evidence_key} />
-            <MetadataItem label="Producing run" monospace value={proof.run_id} />
-            <MetadataItem label="Validated commit" monospace value={proof.commitSha} />
-            <MetadataItem label="Validation tree" monospace value={proof.treeSha} />
+            <MetadataItem label="Producing run" copyValue={proof.run_id} />
+            <MetadataItem label="Validated commit" copyValue={proof.commitSha} />
+            <MetadataItem label="Validation tree" copyValue={proof.treeSha} />
             <MetadataItem label="Dimensions" value={`${proof.width_px}×${proof.height_px}`} />
-            <MetadataItem
-              label="SHA-256"
-              monospace
-              value={<span className="break-all">{proof.sha256}</span>}
-            />
+            <MetadataItem label="SHA-256" copyValue={proof.sha256} />
             <MetadataItem
               label="Recorded"
               value={<TimeDisplay value={proof.created_at} initialNow={proof.created_at} />}

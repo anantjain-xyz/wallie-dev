@@ -2,6 +2,7 @@ import {
   AGENT_EFFORT_SELECT_OPTIONS,
   AGENT_PROVIDER_LABELS,
 } from "@/components/shared/agent-provider-options";
+import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
 import type { CompiledFactoryDefinition } from "@/lib/factory-definitions/compiler";
 import type { FactoryEditorDocument } from "@/lib/factory-definitions/editor-contracts";
@@ -81,7 +82,7 @@ function FieldChanges({
           <p className="text-[13px] font-medium text-foreground">
             {change.label === "Approver member IDs" ? "Approvers" : change.label}
           </p>
-          <dl className="mt-2 grid gap-2 sm:grid-cols-2">
+          <MetadataList className="mt-2 gap-2">
             {[
               { label: beforeLabel, value: change.before },
               { label: afterLabel, value: change.after },
@@ -91,24 +92,29 @@ function FieldChanges({
                 display ? display(change.label, value, index) : value,
               );
               return (
-                <div
-                  className="min-w-0 rounded-[4px] border border-border bg-sheet p-2.5"
+                <MetadataItem
+                  className={cn(
+                    "rounded-[4px] border border-border bg-sheet px-2",
+                    change.multiline && "grid-cols-1 gap-y-1",
+                  )}
                   key={index}
-                >
-                  <dt className="text-xs font-medium text-muted">{label}</dt>
-                  <dd
-                    className={cn(
-                      "mt-1 text-xs text-foreground [overflow-wrap:anywhere]",
-                      change.multiline && "max-h-52 overflow-y-auto whitespace-pre-wrap font-mono",
-                    )}
-                    tabIndex={change.multiline ? 0 : undefined}
-                  >
-                    <DiffValue value={named} />
-                  </dd>
-                </div>
+                  label={label}
+                  value={
+                    change.multiline ? (
+                      <div
+                        className="max-h-52 overflow-y-auto whitespace-pre-wrap font-mono"
+                        tabIndex={0}
+                      >
+                        <DiffValue value={named} />
+                      </div>
+                    ) : (
+                      <DiffValue value={named} />
+                    )
+                  }
+                />
               );
             })}
-          </dl>
+          </MetadataList>
         </li>
       ))}
     </ul>

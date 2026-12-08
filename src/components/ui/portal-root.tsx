@@ -1,5 +1,6 @@
 "use client";
 
+import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 
 const OverlayContainerContext = createContext<HTMLElement | null>(null);
@@ -51,7 +52,10 @@ export function PortalRootProvider({ children }: { children: ReactNode }) {
   return (
     <AnnouncementContainerContext value={announcementContainer}>
       <OverlayContainerContext value={overlayContainer}>
-        {children}
+        {/* Tooltip uses this portal, so the trigger must always receive its Radix scope. */}
+        <TooltipPrimitive.Provider delayDuration={400} skipDelayDuration={300}>
+          {children}
+        </TooltipPrimitive.Provider>
         <div data-wallie-announcement-root="" id={ANNOUNCEMENT_ROOT_ID} ref={setAnnouncementRoot}>
           <div data-wallie-overlay-root="" id={OVERLAY_ROOT_ID} ref={setOverlayRoot} />
         </div>

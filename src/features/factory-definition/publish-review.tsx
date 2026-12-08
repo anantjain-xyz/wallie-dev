@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { formatUtcTimestamp } from "@/components/shared/time-format";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
+import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import type { CandidateSmokeTest } from "@/lib/factory-definitions/candidate-smoke-contracts";
 import type { FactoryEditorDocument } from "@/lib/factory-definitions/editor-contracts";
 
@@ -79,14 +80,11 @@ export function StagedPolicyRequirements({
       {policies.map(({ title, requirements }) => (
         <div className="space-y-2" key={title}>
           <h3 className="text-sm font-medium">{title}</h3>
-          <dl className="grid gap-2 text-xs sm:grid-cols-2">
+          <MetadataList>
             {requirements.map(([label, value]) => (
-              <div className="min-w-0 break-words" key={label}>
-                <dt className="text-muted">{label}</dt>
-                <dd>{value}</dd>
-              </div>
+              <MetadataItem key={label} label={label} value={value} />
             ))}
-          </dl>
+          </MetadataList>
         </div>
       ))}
     </section>
@@ -227,25 +225,18 @@ export function PublishReview({
           </ul>
         ) : null}
         {confirmation ? (
-          <dl className="mt-4 space-y-2 text-xs">
-            <div>
-              <dt className="text-muted">Saved draft digest</dt>
-              <dd className="font-mono [overflow-wrap:anywhere]">{confirmation.digest}</dd>
-            </div>
-            <div>
-              <dt className="text-muted">Compared with</dt>
-              <dd>
-                {confirmation.activationNumber
-                  ? `Release #${confirmation.activationNumber}`
-                  : "No release"}{" "}
-                · {changes}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted">Passing configuration test</dt>
-              <dd className="font-mono [overflow-wrap:anywhere]">{confirmation.testId}</dd>
-            </div>
-          </dl>
+          <MetadataList className="mt-3 sm:grid-cols-1">
+            <MetadataItem label="Saved draft digest" copyValue={confirmation.digest} />
+            <MetadataItem
+              label="Compared with"
+              value={`${confirmation.activationNumber ? `Release #${confirmation.activationNumber}` : "No release"} · ${changes}`}
+            />
+            <MetadataItem
+              label="Passing configuration test"
+              copyLabel="Receipt ID"
+              copyValue={confirmation.testId}
+            />
+          </MetadataList>
         ) : null}
       </DestructiveConfirmationDialog>
     </section>
