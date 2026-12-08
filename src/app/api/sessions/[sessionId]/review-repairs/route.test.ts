@@ -31,7 +31,7 @@ const row = {
   finished_at: null,
 };
 
-function client(session: unknown, rows: unknown[], error: unknown = null) {
+function client(session: unknown, rows: unknown[], error: unknown = null, threads: unknown[] = []) {
   const selected: string[] = [];
   return {
     selected,
@@ -42,8 +42,12 @@ function client(session: unknown, rows: unknown[], error: unknown = null) {
           return builder;
         },
         eq: () => builder,
+        in: () => builder,
         order: () => builder,
-        limit: async () => ({ data: rows, error }),
+        limit: async () => ({
+          data: table === "session_review_thread_dispositions" ? threads : rows,
+          error,
+        }),
         maybeSingle: async () => ({ data: session, error: null }),
       };
       return builder;
@@ -70,6 +74,46 @@ describe("GET /api/sessions/[sessionId]/review-repairs", () => {
       failedChecks: [{ kind: "check_run", name: "lint", conclusion: "failure" }],
     });
     expect(server.selected.join()).not.toMatch(/evidence|rendered_feedback_text/);
+  });
+
+  it("returns per-thread results without the write-back lease or comment text", async () => {
+    const repairRow = {
+      ...row,
+      reason: "review_comments",
+      failed_checks: [],
+      review_threads: [{ key: "t1", threadId: "PRRT_1", rootCommentId: 1, lastCommentId: 2 }],
+    };
+    const server = client({ id: sessionId }, [repairRow], null, [
+      {
+        repair_id: row.id,
+        thread_key: "t1",
+        path: "src/a.ts",
+        line: 4,
+        disposition: "declined",
+        reason: "Not applicable here.",
+        write_back_status: "done",
+        write_back_error: null,
+      },
+      { repair_id: row.id, thread_key: "t2", disposition: "bogus" },
+    ]);
+    mocked.createSupabaseServerClient.mockResolvedValue(server);
+    const response = await GET(new Request("http://localhost"), context);
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.repairs[0]).toMatchObject({
+      reason: "review_comments",
+      reviewThreads: [
+        {
+          path: "src/a.ts",
+          line: 4,
+          disposition: "declined",
+          reason: "Not applicable here.",
+          writeBack: "done",
+          writeBackError: null,
+        },
+      ],
+    });
+    expect(server.selected.join()).not.toMatch(/claim_token|evidence|rendered_feedback_text/);
   });
 
   it("requires a user and a readable session", async () => {

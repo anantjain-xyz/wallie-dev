@@ -27,6 +27,7 @@ const repair: ReviewRepair = {
       conclusion: "failure",
     })),
   ],
+  reviewThreads: [],
   runId: null,
   createdAt: "2026-12-08T00:00:00Z",
   finishedAt: null,
@@ -47,6 +48,54 @@ describe("SessionReviewRepairs", () => {
     expect(screen.getByText(/and 2 more/)).toBeInTheDocument();
     expect(screen.getByText("Session repair budget: 1 of 4 used.")).toBeInTheDocument();
     expect(container.querySelector("img")).toBeNull();
+  });
+
+  it("counts reviewer threads and shows declined reasons as text", async () => {
+    const withThreads: ReviewRepair = {
+      ...repair,
+      reason: "review_comments",
+      failedChecks: [],
+      reviewThreads: [
+        {
+          path: "src/a.ts",
+          line: 3,
+          disposition: "fixed",
+          reason: null,
+          writeBack: "done",
+          writeBackError: null,
+        },
+        {
+          path: "src/b.ts",
+          line: null,
+          disposition: "declined",
+          reason: "<b>not</b> applicable ＠team",
+          writeBack: "failed",
+          writeBackError: "github_permission_missing",
+        },
+        {
+          path: null,
+          line: null,
+          disposition: null,
+          reason: null,
+          writeBack: null,
+          writeBackError: null,
+        },
+      ],
+    };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ repairs: [withThreads] })));
+    const { container } = render(<SessionReviewRepairs refreshKey="a" sessionId="session-1" />);
+    expect(
+      await screen.findByText("Reviewer threads: 1 fixed, 1 declined, 1 left for review."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Automated reviewers commented on commit fffffff of pull request #12/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("src/b.ts: <b>not</b> applicable ＠team")).toBeInTheDocument();
+    expect(screen.getByText(/needs permission to write pull requests/)).toBeInTheDocument();
+    expect(container.querySelector("b")).toBeNull();
+    expect(
+      repairDetail({ ...withThreads, reason: "ci_failure", failedChecks: repair.failedChecks }),
+    ).toMatch(/CI failed and automated reviewers commented on/);
   });
 
   it("renders nothing without repairs or on a malformed response", async () => {
