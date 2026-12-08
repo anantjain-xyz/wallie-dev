@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
   collectCiFailureEvidence,
   renderCiFailureEvidence,
+  sanitizeLabel,
   type CiFailedCheckRef,
   type CiFailureEvidence,
 } from "@/features/github/ci-failure-evidence";
@@ -79,10 +80,16 @@ function observedFailedChecks(failed: unknown[]): CiFailedCheckRef[] {
   for (const raw of failed) {
     const parsed = failedCheckSchema.safeParse(raw);
     if (!parsed.success) continue;
+    // Names are stored in the audit record and shown to members: the same
+    // one-line sanitizing as the collected evidence.
+    const name = sanitizeLabel(parsed.data.name, 200);
+    if (!name) continue;
     checks.push({
       kind: parsed.data.kind,
-      name: parsed.data.name.slice(0, 200),
-      conclusion: parsed.data.conclusion?.slice(0, 100) ?? null,
+      name,
+      conclusion: parsed.data.conclusion
+        ? sanitizeLabel(parsed.data.conclusion, 100) || null
+        : null,
     });
     if (checks.length === 100) break;
   }

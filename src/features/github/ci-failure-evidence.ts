@@ -164,7 +164,7 @@ export function sanitizeCiText(value: string, secrets: readonly string[] = []): 
 }
 
 /** Sanitize a GitHub label (name, App, conclusion, path) onto one bounded line. */
-function sanitizeLabel(value: string, max: number, secrets: readonly string[]): string {
+export function sanitizeLabel(value: string, max: number, secrets: readonly string[] = []): string {
   return clipHead(sanitizeCiText(value, secrets).replace(/\s+/g, " ").trim(), max).text.replace(
     /\n/g,
     " ",

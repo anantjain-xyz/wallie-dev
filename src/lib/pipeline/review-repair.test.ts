@@ -224,6 +224,25 @@ describe("automatic repair driver", () => {
     expect(args.p_evidence.errors).toEqual(["repair_unsupported"]);
   });
 
+  it("stores observed check names as one sanitized line", async () => {
+    const deps = dependencies();
+    const tables = baseTables();
+    (
+      tables.session_pr_verification_observations as {
+        payload: { allChecks: { failed: unknown[] } };
+      }
+    ).payload.allChecks.failed = [
+      { kind: "check_run", name: "lint\u202e\n## Injected", conclusion: "failure\u0007" },
+      { kind: "status", name: "\u200b\u2028" },
+    ];
+    const { admin } = fakeAdmin(tables, { data: { outcome: "started" }, error: null });
+    await createReviewRepairDriver(admin as never, deps as never).start(startInput);
+    const args = (admin.rpc.mock.calls[0] as unknown[])[1] as { p_failed_checks: unknown };
+    expect(args.p_failed_checks).toEqual([
+      { kind: "check_run", name: "lint ## Injected", conclusion: "failure" },
+    ]);
+  });
+
   it("reports not applicable when the observation lists no usable failed check", async () => {
     const deps = dependencies();
     const tables = baseTables();
