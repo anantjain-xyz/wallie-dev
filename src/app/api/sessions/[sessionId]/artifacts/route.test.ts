@@ -110,6 +110,7 @@ function buildSupabaseMock({
     session_git_checkpoints: [],
     session_validation_evidence: [],
     session_validation_assets: [],
+    session_visual_proof_assets: [],
   };
   const errorsByTable: Record<string, { message: string } | null> = {
     session_selected_stages: stageError,

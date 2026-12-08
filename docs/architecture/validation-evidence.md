@@ -1,5 +1,47 @@
 # Validation evidence
 
+## Harness-captured visual proofs
+
+A validation command may declare a report with `kind: "screenshot"`. The report
+path is resolved inside the fresh `WALLIE_EVIDENCE_DIR`, must not be a symlink,
+and must contain a bounded PNG. Wallie strips ancillary metadata, verifies the
+inflated pixel dimensions (up to 2560×8000, 2 MiB each; at most 10 proofs and
+10 MiB per run), and uploads the sanitized
+bytes to the private `session-validation-evidence` bucket under
+`<workspace>/<run>/visual-proofs/<asset>.png`. The immutable
+`session_visual_proof_assets` manifest binds each proof to the exact run, commit,
+validation tree, and SHA-256. The command receipts and the proof manifest are
+recorded in one transaction. A required screenshot that is missing, invalid,
+over the per-run cap, or not retained is listed in its command's
+`missingRequiredReports`, and that command cannot pass.
+
+Each proof row copies its `required` flag from the frozen plan's report
+declaration, and recording rejects a proof that answers no declared screenshot
+or disagrees with its requiredness. Receipts never list screenshots in
+`reportKeys`, so delivery readiness, exact-run factory checks, the SQL factory
+command gate, and failure-cohort evidence read the frozen plan instead: a
+policy-required command passes only while every required screenshot it declares
+has a retained proof row, an unwithheld object, and (in the worker) verified
+bytes. Optional proofs follow the workspace evidence retention window; required
+proofs are protected until their session is archived, like required text
+reports. Artifact Markdown can link a proof with
+`wallie-evidence:<command-key>/<report-key>`.
+
+Command-captured visual proofs are intentionally separate from the
+`isolated-fixture-v1` browser runtime. They never satisfy `browser:screenshot:*`
+or `browser:video:*` delivery requirements, which remain bound to the separately
+approved browser capture receipts. The Review Workbench and Run Inspector show
+both families with distinct labels. Downloads go through Wallie's authenticated
+proxy, which rechecks workspace membership, run/artifact scope, retention
+withholdings, byte size, and SHA-256 before returning `image/png`.
+
+Canonical pull requests include a marker-delimited managed block
+(`<!-- wallie:checkpoint-summary:start/end -->`) with links to the Wallie session
+review and run, the accepted commit, validation results, and every retained
+visual proof for that checkpoint. Later accepted checkpoints update only the
+block between the markers, preserving human-authored description text. Wallie
+never creates temporary screenshot commits or pushes agent-owned PR edits.
+
 ## Retention and erasure
 
 - Validation evidence retention covers privately stored command evidence, PNGs, and WebM. The worker protects required evidence in unarchived sessions and records an unavailable state before removing eligible bytes.

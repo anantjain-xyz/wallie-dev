@@ -17,8 +17,13 @@ import {
   type BrowserVerificationEvidence,
 } from "./browser-contract";
 import { validationPlanSchema, type ValidationEvidenceRecord } from "./contracts";
-import { evaluateValidationEvidence } from "./evaluate";
+import {
+  evaluateValidationEvidence,
+  NO_RETAINED_VISUAL_PROOFS,
+  type RetainedVisualProofs,
+} from "./evaluate";
 import { readPrivateValidationAsset } from "./private-asset";
+import { readPrivateVisualProof, VISUAL_PROOF_FIELDS } from "./visual-proof-assets";
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -60,6 +65,34 @@ const storedEvidenceAssetManifestSchema = z
     }),
   )
   .max(MAX_EVIDENCE_ASSETS);
+
+/** Only the screenshot declarations are read; the plan was validated when frozen. */
+const planScreenshotDeclarationsSchema = z.object({
+  commands: z.array(
+    z.object({
+      key: z.string(),
+      reports: z
+        .array(z.object({ key: z.string(), kind: z.string(), required: z.boolean() }))
+        .optional(),
+    }),
+  ),
+});
+
+/** Command key to the screenshot proofs its frozen plan requires, or null if unreadable. */
+function requiredVisualProofKeys(plan: Json): Map<string, string[]> | null {
+  const parsed = planScreenshotDeclarationsSchema.safeParse(plan);
+  if (!parsed.success) return null;
+  const required = new Map<string, string[]>();
+  for (const command of parsed.data.commands) {
+    const keys = (command.reports ?? [])
+      .filter((report) => report.kind === "screenshot" && report.required)
+      .map((report) => `${command.key}/${report.key}`);
+    if (keys.length) required.set(command.key, keys);
+  }
+  return required;
+}
+
+type VisualProofRow = Tables<"session_visual_proof_assets">;
 
 export type RunEvidenceIdentity = Pick<
   Tables<"session_validation_evidence">,
@@ -197,12 +230,18 @@ async function readBrowserEvidence({
 async function readRequiredEvidenceAssets({
   admin,
   workspaceId,
+  sessionId,
+  runId,
   evidence,
   assets,
+  visualProofs,
+  requiredProofKeys,
   requiredKeys,
 }: {
   admin: AdminClient;
   workspaceId: string;
+  sessionId: string;
+  runId: string;
   evidence: Pick<
     Tables<"session_validation_evidence">,
     "assets" | "commit_sha" | "validation_tree_sha"
@@ -210,14 +249,17 @@ async function readRequiredEvidenceAssets({
     records: ValidationEvidenceRecord[];
   };
   assets: Tables<"session_validation_assets">[];
+  visualProofs: VisualProofRow[];
+  requiredProofKeys: ReadonlyMap<string, readonly string[]>;
   requiredKeys: string[];
-}) {
-  if (!requiredKeys.length) return new Set<string>();
+}): Promise<{ assetKeys: Set<string>; proofKeys: Set<string> }> {
+  const none = () => ({ assetKeys: new Set<string>(), proofKeys: new Set<string>() });
+  if (!requiredKeys.length) return none();
   const manifest = storedEvidenceAssetManifestSchema.safeParse(evidence.assets);
-  if (!manifest.success) return new Set<string>();
+  if (!manifest.success) return none();
 
   const receiptByKey = new Map(manifest.data.map((item) => [item.key, item]));
-  if (receiptByKey.size !== manifest.data.length) return new Set<string>();
+  if (receiptByKey.size !== manifest.data.length) return none();
   const candidates = new Map(
     assets
       .filter((asset) => {
@@ -236,6 +278,21 @@ async function readRequiredEvidenceAssets({
       })
       .map((asset) => [asset.evidence_key, asset]),
   );
+  // Visual proof rows are their own immutable manifest. Only a row recorded as
+  // required by the frozen plan can satisfy a required screenshot.
+  const plannedProofKeys = new Set([...requiredProofKeys.values()].flat());
+  const proofCandidates = new Map(
+    visualProofs
+      .filter(
+        (proof) =>
+          proof.required &&
+          plannedProofKeys.has(proof.evidence_key) &&
+          proof.workspace_id === workspaceId &&
+          proof.session_id === sessionId &&
+          proof.run_id === runId,
+      )
+      .map((proof) => [proof.evidence_key, proof]),
+  );
   // The receipt must already prove the exact unchanged code. Only download
   // reports that could move one of the policy's required commands to passed.
   const eligible = new Set(
@@ -245,38 +302,62 @@ async function readRequiredEvidenceAssets({
       treeSha: evidence.validation_tree_sha,
       records: evidence.records,
       accessibleAssetKeys: new Set(candidates.keys()),
+      visualProofs: {
+        requiredKeys: requiredProofKeys,
+        accessibleKeys: new Set(proofCandidates.keys()),
+      },
     })
       .filter(({ status }) => status === "passed")
       .map(({ key }) => key),
   );
-  const needed = new Set(
-    evidence.records
-      .filter((record) => eligible.has(record.key))
-      .flatMap((record) => record.reportKeys),
+  const eligibleRecords = evidence.records.filter((record) => eligible.has(record.key));
+  const neededAssets = new Set(eligibleRecords.flatMap((record) => record.reportKeys));
+  const neededProofs = new Set(
+    eligibleRecords.flatMap((record) => requiredProofKeys.get(record.key) ?? []),
   );
-  const queue = [...candidates.values()].filter((asset) => needed.has(asset.evidence_key));
-  const verified = new Set<string>();
+  type Read =
+    | { kind: "asset"; key: string; row: Tables<"session_validation_assets"> }
+    | { kind: "proof"; key: string; row: VisualProofRow };
+  const queue: Read[] = [
+    ...[...candidates.values()]
+      .filter((asset) => neededAssets.has(asset.evidence_key))
+      .map((row): Read => ({ kind: "asset", key: row.evidence_key, row })),
+    ...[...proofCandidates.values()]
+      .filter((proof) => neededProofs.has(proof.evidence_key))
+      .map((row): Read => ({ kind: "proof", key: row.evidence_key, row })),
+  ];
+  const verified = none();
   if (!queue.length) return verified;
 
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<Set<string>>((resolve) => {
+  const deadline = new Promise<ReturnType<typeof none>>((resolve) => {
     timer = setTimeout(() => {
       controller.abort();
-      resolve(new Set());
+      resolve(none());
     }, ASSET_READ_TIMEOUT_MS);
   });
   const verify = async () => {
-    for (let asset = queue.shift(); asset && !controller.signal.aborted; asset = queue.shift()) {
+    for (let item = queue.shift(); item && !controller.signal.aborted; item = queue.shift()) {
       try {
-        const result = await readPrivateValidationAsset({
-          supabase: admin,
-          workspaceId,
-          asset,
-          signal: controller.signal,
-        });
+        const result =
+          item.kind === "asset"
+            ? await readPrivateValidationAsset({
+                supabase: admin,
+                workspaceId,
+                asset: item.row,
+                signal: controller.signal,
+              })
+            : await readPrivateVisualProof({
+                supabase: admin,
+                workspaceId,
+                sessionId,
+                runId,
+                asset: item.row,
+                signal: controller.signal,
+              });
         if (!controller.signal.aborted && result.status === "available")
-          verified.add(asset.evidence_key);
+          (item.kind === "asset" ? verified.assetKeys : verified.proofKeys).add(item.key);
       } catch {
         // An inaccessible report cannot satisfy the command, even if its row exists.
       }
@@ -321,6 +402,7 @@ export async function readRetainedRunValidationEvidence({
       evidence: null,
       evidenceAssets: [],
       accessibleAssetKeys: new Set<string>(),
+      visualProofs: NO_RETAINED_VISUAL_PROOFS,
       browserEvidence: null,
     };
   }
@@ -357,7 +439,11 @@ export async function readRetainedRunValidationEvidence({
     ? storedEvidenceRecordsSchema.safeParse(evidenceRow.records)
     : null;
   const plan = planResult.data;
+  // A frozen plan that names required screenshots binds them to its commands.
+  // An unreadable plan cannot vouch for anything, so it is treated as stale.
+  const requiredProofKeys = plan ? requiredVisualProofKeys(plan.plan) : new Map<string, string[]>();
   const evidenceMatchesAcceptedSource = Boolean(
+    requiredProofKeys &&
     evidenceRow &&
     evidenceRow.commit_sha === checkpoint.output_sha &&
     (checkpoint.validation_tree_sha === undefined ||
@@ -368,6 +454,7 @@ export async function readRetainedRunValidationEvidence({
         plan.validation_tree_sha === evidenceRow.validation_tree_sha)),
   );
   let accessibleAssetKeys: ReadonlySet<string> = new Set();
+  let accessibleProofKeys: ReadonlySet<string> = new Set();
   let evidenceAssets: Tables<"session_validation_assets">[] = [];
   if (evidenceRow && parsedRecords?.success) {
     const { data: assets, error: assetError } = await admin
@@ -388,14 +475,34 @@ export async function readRetainedRunValidationEvidence({
         asset.run_id === evidenceRow.run_id,
     );
     evidenceAssets = scopedAssets;
-    if (evidenceMatchesAcceptedSource) {
-      accessibleAssetKeys = await readRequiredEvidenceAssets({
+    if (evidenceMatchesAcceptedSource && requiredProofKeys) {
+      let visualProofs: VisualProofRow[] = [];
+      if (requiredProofKeys.size) {
+        const { data: proofs, error: proofError } = await admin
+          .from("session_visual_proof_assets")
+          .select(VISUAL_PROOF_FIELDS)
+          .eq("workspace_id", checkpoint.workspace_id)
+          .eq("session_id", checkpoint.session_id)
+          .eq("run_id", evidenceRow.run_id)
+          .eq("required", true)
+          .order("id", { ascending: true })
+          .limit(MAX_EVIDENCE_ASSETS);
+        if (proofError) throw new Error("Validation visual proofs are unavailable.");
+        visualProofs = proofs ?? [];
+      }
+      const verified = await readRequiredEvidenceAssets({
         admin,
         workspaceId: checkpoint.workspace_id,
+        sessionId: checkpoint.session_id,
+        runId: evidenceRow.run_id,
         evidence: { ...evidenceRow, records: parsedRecords.data },
         assets: scopedAssets,
+        visualProofs,
+        requiredProofKeys,
         requiredKeys,
       });
+      accessibleAssetKeys = verified.assetKeys;
+      accessibleProofKeys = verified.proofKeys;
     }
   }
 
@@ -413,6 +520,10 @@ export async function readRetainedRunValidationEvidence({
         })
       : null;
 
+  const visualProofs: RetainedVisualProofs = {
+    requiredKeys: requiredProofKeys ?? new Map(),
+    accessibleKeys: accessibleProofKeys,
+  };
   return {
     evidenceRow,
     evidence:
@@ -429,10 +540,12 @@ export async function readRetainedRunValidationEvidence({
                   }),
                 ),
             accessibleAssetKeys,
+            visualProofs,
           }
         : null,
     evidenceAssets,
     accessibleAssetKeys,
+    visualProofs,
     browserEvidence,
   };
 }
@@ -447,7 +560,7 @@ export async function evaluateExactRunValidationEvidence({
   source: ExactRunValidationSource;
   requiredKeys: string[];
 }) {
-  const { evidence, accessibleAssetKeys, browserEvidence } =
+  const { evidence, accessibleAssetKeys, visualProofs, browserEvidence } =
     await readRetainedRunValidationEvidence({
       admin,
       checkpoint: source,
@@ -459,6 +572,7 @@ export async function evaluateExactRunValidationEvidence({
     treeSha: source.validation_tree_sha,
     records: evidence?.records ?? [],
     accessibleAssetKeys,
+    visualProofs,
     browserEvidence,
   });
 }

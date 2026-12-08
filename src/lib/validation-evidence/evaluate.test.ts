@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluateValidationEvidence } from "./evaluate";
+import { evaluateValidationEvidence, NO_RETAINED_VISUAL_PROOFS } from "./evaluate";
 import type { ValidationEvidenceRecord } from "./contracts";
 const sha = "a".repeat(40),
   tree = "b".repeat(40);
@@ -18,13 +18,18 @@ const record = (): ValidationEvidenceRecord => ({
   reportKeys: ["unit/report"],
   missingRequiredReports: [],
 });
-const evaluate = (records: ValidationEvidenceRecord[], keys = new Set(["unit/report"])) =>
+const evaluate = (
+  records: ValidationEvidenceRecord[],
+  keys = new Set(["unit/report"]),
+  visualProofs = NO_RETAINED_VISUAL_PROOFS,
+) =>
   evaluateValidationEvidence({
     requiredKeys: ["unit"],
     commitSha: sha,
     treeSha: tree,
     records,
     accessibleAssetKeys: keys,
+    visualProofs,
   });
 describe("validation receipt matching", () => {
   it("requires an observed record rather than markdown assertions", () =>
@@ -48,5 +53,32 @@ describe("validation receipt matching", () => {
       "unavailable",
     );
     expect(evaluate([record(), record()])[0].status).toBe("missing");
+  });
+  it("requires every planned screenshot proof, which receipts never list as report keys", () => {
+    const requiredKeys = new Map([["unit", ["unit/desktop", "unit/mobile"]]]);
+    expect(
+      evaluate([record()], undefined, {
+        requiredKeys,
+        accessibleKeys: new Set(["unit/desktop", "unit/mobile"]),
+      }),
+    ).toEqual([{ key: "unit", status: "passed" }]);
+    // A withheld, missing, or digest-mismatched proof is simply not accessible.
+    expect(
+      evaluate([record()], undefined, { requiredKeys, accessibleKeys: new Set(["unit/desktop"]) }),
+    ).toEqual([{ key: "unit", status: "unavailable" }]);
+    // A text report with the same key cannot stand in for the proof.
+    expect(
+      evaluate([record()], new Set(["unit/report", "unit/mobile", "unit/desktop"]), {
+        requiredKeys,
+        accessibleKeys: new Set(),
+      }),
+    ).toEqual([{ key: "unit", status: "unavailable" }]);
+    // Proofs planned for another command do not gate this one.
+    expect(
+      evaluate([record()], undefined, {
+        requiredKeys: new Map([["e2e", ["e2e/desktop"]]]),
+        accessibleKeys: new Set(),
+      }),
+    ).toEqual([{ key: "unit", status: "passed" }]);
   });
 });

@@ -214,9 +214,9 @@ it("opens newly captured private artifact evidence after the entire source check
     storage: { from: () => ({ download }) },
     rpc: async (
       name: string,
-      input: Database["public"]["Functions"]["record_session_validation_evidence"]["Args"],
+      input: Database["public"]["Functions"]["record_session_validation_evidence_with_visual_proofs"]["Args"],
     ) => {
-      expect(name).toBe("record_session_validation_evidence");
+      expect(name).toBe("record_session_validation_evidence_with_visual_proofs");
       rows.session_validation_evidence = [
         {
           run_id: input.p_run_id,

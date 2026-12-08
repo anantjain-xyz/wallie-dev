@@ -10,7 +10,11 @@ import {
 import { loadPinnedFactoryExecution } from "@/lib/factory-definitions/runtime-definition";
 import type { BrowserVerificationEvidence } from "@/lib/validation-evidence/browser-contract";
 import type { ValidationEvidenceRecord } from "@/lib/validation-evidence/contracts";
-import { evaluateValidationEvidence } from "@/lib/validation-evidence/evaluate";
+import {
+  evaluateValidationEvidence,
+  NO_RETAINED_VISUAL_PROOFS,
+  type RetainedVisualProofs,
+} from "@/lib/validation-evidence/evaluate";
 import {
   readRetainedRunValidationEvidence,
   storedEvidenceRecordsSchema,
@@ -165,6 +169,7 @@ export type PrReadinessEvaluatorInput = {
     validationTreeSha: string;
     records: StoredEvidenceRecord[];
     accessibleAssetKeys: ReadonlySet<string>;
+    visualProofs: RetainedVisualProofs;
   } | null;
   browserEvidence?: BrowserVerificationEvidence | null;
   blockingFeedbackCount: number;
@@ -331,6 +336,7 @@ export function evaluatePrReadiness(input: PrReadinessEvaluatorInput): PrReadine
       treeSha: input.evidence?.validationTreeSha ?? "",
       records,
       accessibleAssetKeys: input.evidence?.accessibleAssetKeys ?? new Set<string>(),
+      visualProofs: input.evidence?.visualProofs ?? NO_RETAINED_VISUAL_PROOFS,
       browserEvidence: input.browserEvidence,
     });
     for (const result of results) {
@@ -453,6 +459,7 @@ type LoadedPrReadinessInput = {
     size_bytes: number;
   }>;
   accessibleAssetKeys: ReadonlySet<string>;
+  visualProofs: RetainedVisualProofs;
   artifactBlockingTarget: PrReadinessArtifactBlockingTarget | null;
 };
 
@@ -578,12 +585,18 @@ async function loadEvaluatorInput(
     throw new Error("PR delivery identity is unavailable.");
 
   const checkpoint = checkpointResult.data;
-  const { evidenceRow, evidence, accessibleAssetKeys, evidenceAssets, browserEvidence } =
-    await readRetainedRunValidationEvidence({
-      admin,
-      checkpoint,
-      requiredKeys: policy.requirements.requiredEvidence,
-    });
+  const {
+    evidenceRow,
+    evidence,
+    accessibleAssetKeys,
+    visualProofs,
+    evidenceAssets,
+    browserEvidence,
+  } = await readRetainedRunValidationEvidence({
+    admin,
+    checkpoint,
+    requiredKeys: policy.requirements.requiredEvidence,
+  });
 
   const githubObservation =
     githubResult.data && githubResult.data.source === "github" ? githubResult.data : null;
@@ -714,6 +727,7 @@ async function loadEvaluatorInput(
       : null,
     evidenceAssets,
     accessibleAssetKeys,
+    visualProofs,
     artifactBlockingTarget: blockingResult.data?.[0]
       ? {
           threadId: blockingResult.data[0].id,
@@ -1059,6 +1073,7 @@ export async function loadSessionPrReadinessDetails(
     treeSha: loaded.evidenceRow?.validation_tree_sha ?? "",
     records: loaded.input.evidence?.records ?? [],
     accessibleAssetKeys: loaded.accessibleAssetKeys,
+    visualProofs: loaded.visualProofs,
     browserEvidence: loaded.input.browserEvidence,
   });
   const evidence = {

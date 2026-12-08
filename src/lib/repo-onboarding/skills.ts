@@ -102,6 +102,29 @@ Do not rely on a Playwright MCP server being present in Wallie cloud runs.
 `,
 );
 
+const WALLIE_SCREENSHOT_SKILL_V3 = skill(
+  "screenshot",
+  "Capture Playwright proof screenshots for user-facing changes.",
+  `
+# Screenshot
+
+Use repo-local Playwright or install it in the working copy when the repo does not provide it.
+
+Preferred flow:
+- Start the app locally using the repo's normal dev or preview command.
+- If Playwright is missing, install it in the sandbox working copy with \`npm install --no-save playwright\` and \`npx playwright install chromium\`.
+- Capture full-page screenshots for every reviewer-relevant state: happy path, loading, error, empty, mobile, and hover when applicable.
+- Store temporary captures under \`.wallie/screenshots/\`.
+- Screenshots are proof artifacts only and must never be part of the final PR diff.
+- If the PR description needs screenshot proof, create a screenshot-only commit and push it so the screenshots are reviewable in one commit.
+- Add one \`Screenshot proof\` link to the PR description using \`https://github.com/<owner>/<repo>/commit/<screenshot-commit-sha>\`. Do not list or embed each screenshot file.
+- Do not embed \`raw.githubusercontent.com\` or \`media.githubusercontent.com\` URLs from repo commits in private-repo PR descriptions. They require an auth header or expiring token and render as broken images in GitHub markdown.
+- After updating the PR description, immediately run \`git revert <screenshot-commit-sha>\` and push the revert before final review.
+
+Do not rely on a Playwright MCP server being present in Wallie cloud runs.
+`,
+);
+
 const WALLIE_COMMIT_SKILL_V4 = skill(
   "commit",
   "Create a well-scoped git commit from the intended changes.",
@@ -147,6 +170,20 @@ const WALLIE_AGENTS_INSTRUCTIONS_V1 = [
   "",
 ].join("\n");
 
+const WALLIE_AGENTS_INSTRUCTIONS_V2 = [
+  "# Wallie Workflow",
+  "",
+  "This repository is configured for Wallie cloud execution.",
+  "",
+  "- Use repo-local skills under `.agents/skills/<name>/SKILL.md` for repeatable workflow mechanics.",
+  "- The default workflow skills are `workpad`, `pull`, `commit`, `push`, `pr-feedback`, `screenshot`, and `land`.",
+  "- Linear status routing is managed in Wallie settings; do not hard-code status names in repo scripts.",
+  "- Keep changes scoped to the active issue branch and avoid overwriting unrelated user work.",
+  "- For user-facing changes, use the `screenshot` skill and Playwright CLI proof when available.",
+  "- Screenshots are proof artifacts only; never leave them in the final PR diff.",
+  "",
+].join("\n");
+
 export const UPGRADABLE_WALLIE_LEGACY_FILES = [
   { content: WALLIE_COMMIT_SKILL_V1.content, path: WALLIE_COMMIT_SKILL_V1.path },
   { content: WALLIE_COMMIT_SKILL_V4.content, path: WALLIE_COMMIT_SKILL_V4.path },
@@ -154,7 +191,9 @@ export const UPGRADABLE_WALLIE_LEGACY_FILES = [
   { content: WALLIE_PR_FEEDBACK_SKILL_V2.content, path: WALLIE_PR_FEEDBACK_SKILL_V2.path },
   { content: WALLIE_SCREENSHOT_SKILL_V1.content, path: WALLIE_SCREENSHOT_SKILL_V1.path },
   { content: WALLIE_SCREENSHOT_SKILL_V2.content, path: WALLIE_SCREENSHOT_SKILL_V2.path },
+  { content: WALLIE_SCREENSHOT_SKILL_V3.content, path: WALLIE_SCREENSHOT_SKILL_V3.path },
   { content: WALLIE_AGENTS_INSTRUCTIONS_V1, path: WALLIE_AGENTS_INSTRUCTIONS_PATH },
+  { content: WALLIE_AGENTS_INSTRUCTIONS_V2, path: WALLIE_AGENTS_INSTRUCTIONS_PATH },
 ] as const;
 
 export const DEFAULT_WALLIE_SKILLS: DefaultWallieSkill[] = [
@@ -267,14 +306,12 @@ Use repo-local Playwright or install it in the working copy when the repo does n
 
 Preferred flow:
 - Start the app locally using the repo's normal dev or preview command.
-- If Playwright is missing, install it in the sandbox working copy with \`npm install --no-save playwright\` and \`npx playwright install chromium\`.
+- If Playwright is missing, install it during the implementation turn with \`npm install --no-save playwright\` and \`npx playwright install chromium\`.
 - Capture full-page screenshots for every reviewer-relevant state: happy path, loading, error, empty, mobile, and hover when applicable.
-- Store temporary captures under \`.wallie/screenshots/\`.
-- Screenshots are proof artifacts only and must never be part of the final PR diff.
-- If the PR description needs screenshot proof, create a screenshot-only commit and push it so the screenshots are reviewable in one commit.
-- Add one \`Screenshot proof\` link to the PR description using \`https://github.com/<owner>/<repo>/commit/<screenshot-commit-sha>\`. Do not list or embed each screenshot file.
-- Do not embed \`raw.githubusercontent.com\` or \`media.githubusercontent.com\` URLs from repo commits in private-repo PR descriptions. They require an auth header or expiring token and render as broken images in GitHub markdown.
-- After updating the PR description, immediately run \`git revert <screenshot-commit-sha>\` and push the revert before final review.
+- Do not commit screenshots and do not create temporary screenshot commits. Wallie's trusted publisher retains private visual proofs and links them from the pull request.
+- Declare each capture as a screenshot report in this run's validation plan, for example \`{"key":"desktop-ready","path":"desktop-ready.png","required":false,"kind":"screenshot"}\`.
+- Write each PNG into the fresh \`$WALLIE_EVIDENCE_DIR\` supplied to that validation command. Keep capture commands fast and bounded; the validation window is shared.
+- Do not push branches, edit pull request descriptions, or run \`gh pr edit\`. Wallie publishes the managed PR summary and visual proof links after the run.
 
 Do not rely on a Playwright MCP server being present in Wallie cloud runs.
 `,
@@ -308,8 +345,8 @@ export const WALLIE_AGENTS_INSTRUCTIONS = [
   "- The default workflow skills are `workpad`, `pull`, `commit`, `push`, `pr-feedback`, `screenshot`, and `land`.",
   "- Linear status routing is managed in Wallie settings; do not hard-code status names in repo scripts.",
   "- Keep changes scoped to the active issue branch and avoid overwriting unrelated user work.",
-  "- For user-facing changes, use the `screenshot` skill and Playwright CLI proof when available.",
-  "- Screenshots are proof artifacts only; never leave them in the final PR diff.",
+  "- For user-facing changes, capture visual proofs through the run validation plan; never commit screenshots or create temporary screenshot commits.",
+  "- Wallie publishes private visual proofs and the managed PR summary after the run. Do not push branches or edit pull requests yourself.",
   "",
 ].join("\n");
 

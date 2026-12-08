@@ -23,6 +23,7 @@ import { recordBrowserVerification } from "./browser-service";
 import type { captureValidationEvidence } from "./capture";
 import { VALIDATION_EVIDENCE_BUCKET, type ValidationPlan } from "./contracts";
 import { pinValidationPlan } from "./plan";
+import { visualProofPath } from "./visual-proof-assets";
 
 export { VALIDATION_EVIDENCE_BUCKET } from "./contracts";
 type CapturedEvidence = Awaited<ReturnType<typeof captureValidationEvidence>>;
@@ -96,6 +97,18 @@ export async function persistValidationEvidence(input: {
     contentType: string;
     sizeBytes: number;
   }> = [];
+  const visualProofManifests: Array<{
+    id: string;
+    evidenceKey: string;
+    label: string;
+    required: boolean;
+    storagePath: string;
+    sha256: string;
+    contentType: string;
+    sizeBytes: number;
+    widthPx: number;
+    heightPx: number;
+  }> = [];
   async function uploadAssets(
     assets: CapturedEvidence["assets"],
     uploadSignal: AbortSignal | undefined,
@@ -134,11 +147,56 @@ export async function persistValidationEvidence(input: {
       });
     }
   }
+  async function uploadVisualProofs(
+    proofs: CapturedEvidence["visualProofs"],
+    uploadSignal: AbortSignal | undefined,
+  ) {
+    for (const proof of proofs) {
+      signal?.throwIfAborted();
+      if (uploadSignal?.aborted) break;
+      const storagePath = visualProofPath(workspaceId, runId, proof.id);
+      try {
+        const { error } = await untilAbort(
+          () =>
+            uploadWorkspaceObject(admin, {
+              bucket: VALIDATION_EVIDENCE_BUCKET,
+              bytes: proof.bytes,
+              contentType: "image/png",
+              path: storagePath,
+              workspaceId,
+              signal: uploadSignal,
+            }),
+          uploadSignal,
+        );
+        if (error) throw new Error("Upload unavailable.");
+      } catch {
+        signal?.throwIfAborted();
+        continue;
+      }
+      visualProofManifests.push({
+        id: proof.id,
+        evidenceKey: proof.key,
+        label: proof.label,
+        required: proof.required,
+        storagePath,
+        sha256: createHash("sha256").update(proof.bytes).digest("hex"),
+        contentType: "image/png",
+        sizeBytes: proof.bytes.length,
+        widthPx: proof.width,
+        heightPx: proof.height,
+      });
+    }
+  }
   if (finalizationDeadlineMs === undefined) {
     await uploadAssets(evidence.assets, signal);
+    await uploadVisualProofs(evidence.visualProofs, signal);
   } else {
     await uploadAssets(
       evidence.assets.filter((asset) => asset.required),
+      signal,
+    );
+    await uploadVisualProofs(
+      evidence.visualProofs.filter((proof) => proof.required),
       signal,
     );
     const now = Date.now();
@@ -151,17 +209,29 @@ export async function persistValidationEvidence(input: {
       evidence.assets.filter((asset) => !asset.required),
       optional.signal,
     );
+    await uploadVisualProofs(
+      evidence.visualProofs.filter((proof) => !proof.required),
+      optional.signal,
+    );
   }
   const missing = new Set(
     evidence.assets
       .filter((asset) => asset.required && !manifests.some((entry) => entry.id === asset.id))
       .map((asset) => asset.key),
   );
+  // Required screenshots are not text report keys, so fold each one that was
+  // captured but not retained into its producing command's receipt.
+  const missingVisualProofs = evidence.visualProofs.filter(
+    (proof) => proof.required && !visualProofManifests.some((entry) => entry.id === proof.id),
+  );
   const records = evidence.records.map((record) => {
     const missingRequiredReports = [
       ...new Set([
         ...record.missingRequiredReports,
         ...record.reportKeys.filter((key) => missing.has(key)),
+        ...missingVisualProofs
+          .filter((proof) => proof.commandKey === record.key)
+          .map((proof) => proof.key),
       ]),
     ];
     return {
@@ -172,12 +242,14 @@ export async function persistValidationEvidence(input: {
     };
   });
   signal?.throwIfAborted();
-  const request = admin.rpc("record_session_validation_evidence", {
+  // One transaction: receipts are never retained without the proof manifest.
+  const request = admin.rpc("record_session_validation_evidence_with_visual_proofs", {
     p_run_id: runId,
     p_commit_sha: evidence.commitSha,
     p_validation_tree_sha: evidence.treeSha,
     p_records: records as unknown as Json,
     p_assets: manifests as unknown as Json,
+    p_visual_proofs: visualProofManifests as unknown as Json,
   });
   const { error } = await untilAbort(
     () => (signal ? request.abortSignal(signal) : request),
@@ -191,7 +263,7 @@ export async function persistValidationEvidence(input: {
       ...(errorCode ? { errorCode } : {}),
     });
   }
-  return missing.size === 0;
+  return missing.size === 0 && missingVisualProofs.length === 0;
 }
 
 type ValidationHandoff = {
@@ -458,6 +530,7 @@ export async function validateCheckpoint(input: {
       // Mark every earlier receipt stale even if a command reported exit zero.
       evidence.records = evidence.records.map((record) => ({ ...record, status: "stale" }));
       evidence.commitSha = checkpoint.headSha;
+      evidence.visualProofs = [];
       try {
         const process = await input.sandbox.exec("git", ["rev-parse", "--verify", "HEAD^{tree}"], {
           env: { GIT_NO_REPLACE_OBJECTS: "1" },

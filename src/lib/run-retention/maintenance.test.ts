@@ -24,6 +24,8 @@ it("retries the exact object after a Storage failure and acknowledges only the c
         switch (endpoint) {
           case "mark_expired_workspace_run_content":
             return Response.json([{ transcripts_expired: 0, evidence_expired: 0 }]);
+          case "mark_expired_visual_proofs":
+            return Response.json(0);
           case "purge_expired_run_transcripts":
           case "purge_expired_factory_memory_bodies":
             return Response.json(0);
@@ -31,6 +33,8 @@ it("retries the exact object after a Storage failure and acknowledges only the c
             return Response.json(
               completed ? [] : [{ storage_path: path, claim_id: `claim-${++claimNumber}` }],
             );
+          case "claim_visual_proof_purges":
+            return Response.json([]);
           case "session-validation-evidence": {
             expect(init?.method).toBe("DELETE");
             removals.push(JSON.parse(String(init?.body)).prefixes);
@@ -46,6 +50,8 @@ it("retries the exact object after a Storage failure and acknowledges only the c
             acknowledgements.push(JSON.parse(String(init?.body)).p_claim_ids);
             completed = true;
             return Response.json(1);
+          case "complete_visual_proof_purges":
+            return Response.json(0);
           default:
             throw new Error(`Unexpected request ${url.pathname}`);
         }

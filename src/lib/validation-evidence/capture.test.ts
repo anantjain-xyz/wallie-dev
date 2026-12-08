@@ -12,8 +12,18 @@ import {
 } from "@/lib/pipeline/attempt-handoff";
 import type { SandboxHandle } from "@/lib/sandbox/types";
 import { shellQuote } from "@/lib/sandbox/command";
-import { captureValidationEvidence, redactValidationText } from "./capture";
+import {
+  captureValidationEvidence,
+  MAX_VISUAL_PROOF_TOTAL_BYTES,
+  MAX_VISUAL_PROOFS,
+  redactValidationText,
+} from "./capture";
 import { MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS, validationPlanSchema } from "./contracts";
+import {
+  MAX_VISUAL_PROOF_BYTES,
+  MAX_VISUAL_PROOF_HEIGHT,
+  MAX_VISUAL_PROOF_WIDTH,
+} from "./screenshot-png";
 import {
   pinValidationPlan,
   prepareValidationPlan,
@@ -424,7 +434,7 @@ describe("trusted validation capture", { timeout: 20_000 }, () => {
     const { sandbox, plan, sha } = await fixture();
     const captured = await captureValidationEvidence({ sandbox, plan, commitSha: sha });
     expect(captured.records).toEqual([]);
-    expect(captured.assets).toEqual([]);
+    expect(captured.assets.filter((asset) => asset.kind !== "log")).toEqual([]);
     expect(captured.treeSha).toMatch(/^[a-f0-9]{40}$/);
   });
 
@@ -499,7 +509,7 @@ describe("trusted validation capture", { timeout: 20_000 }, () => {
         exitCode: null,
         missingRequiredReports: ["detached/results"],
       });
-      expect(captured.assets).toEqual([]);
+      expect(captured.assets.filter((asset) => asset.kind !== "log")).toEqual([]);
     } finally {
       // A setsid descendant escapes the command's process group. In production
       // the provider sandbox teardown owns it; this local adapter must reap it.
@@ -918,5 +928,109 @@ describe("evidence contracts and redaction", () => {
     expect(redacted).not.toContain("$API_KEY");
     expect(redacted).not.toContain("another-token");
     expect(redacted).not.toContain("private material");
+  });
+});
+
+describe("harness-captured visual proof reports", { timeout: 20_000 }, () => {
+  it("never captures more visual proof bytes than the recording RPC accepts", async () => {
+    const migration = await readFile(
+      join(process.cwd(), "supabase/migrations/20261215131000_harness_visual_proofs.sql"),
+      "utf8",
+    );
+    const recorder = migration.slice(
+      migration.indexOf("create function internal.record_session_visual_proofs"),
+    );
+    expect(recorder).toContain(`jsonb_array_length(p_visual_proofs) > ${MAX_VISUAL_PROOFS}`);
+    expect(recorder).toContain(`total_bytes > ${MAX_VISUAL_PROOF_TOTAL_BYTES}`);
+    expect(MAX_VISUAL_PROOF_TOTAL_BYTES).toBeLessThanOrEqual(
+      MAX_VISUAL_PROOFS * MAX_VISUAL_PROOF_BYTES,
+    );
+    // Per-proof bounds: the sanitizer, the immutable table, the recorder, and
+    // the Storage guard must all accept exactly what the capture admits.
+    for (const fragment of [
+      `size_bytes integer not null check (size_bytes between 1 and ${MAX_VISUAL_PROOF_BYTES})`,
+      `width_px integer not null check (width_px between 1 and ${MAX_VISUAL_PROOF_WIDTH})`,
+      `height_px integer not null check (height_px between 1 and ${MAX_VISUAL_PROOF_HEIGHT})`,
+      `size_bytes::integer > ${MAX_VISUAL_PROOF_BYTES} then`,
+      `(proof->>'sizeBytes')::numeric not between 1 and ${MAX_VISUAL_PROOF_BYTES}`,
+      `(proof->>'widthPx')::numeric not between 1 and ${MAX_VISUAL_PROOF_WIDTH}`,
+      `(proof->>'heightPx')::numeric not between 1 and ${MAX_VISUAL_PROOF_HEIGHT}`,
+    ]) {
+      expect(migration).toContain(fragment);
+    }
+  });
+
+  const png =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMQVDIGAACuAGcVHqFfAAAAAElFTkSuQmCC";
+  const screenshotReport = {
+    key: "desktop",
+    path: "desktop.png",
+    kind: "screenshot" as const,
+    required: true,
+  };
+
+  it("sanitizes a full-page PNG into a separate visual proof collection", async () => {
+    const script = `require('node:fs').writeFileSync(process.env.WALLIE_EVIDENCE_DIR + '/desktop.png', Buffer.from('${png}','base64'))`;
+    const { sandbox, sha, plan } = await fixture([
+      command("e2e", `node -e ${shellQuote(script)}`, [screenshotReport]),
+    ]);
+    const captured = await captureValidationEvidence({ sandbox, commitSha: sha, plan });
+    expect(captured.records[0]).toMatchObject({
+      key: "e2e",
+      status: "passed",
+      reportKeys: [],
+      missingRequiredReports: [],
+    });
+    expect(captured.assets.filter((asset) => asset.kind !== "log")).toEqual([]);
+    expect(captured.visualProofs).toHaveLength(1);
+    expect(captured.visualProofs[0]).toMatchObject({
+      key: "e2e/desktop",
+      label: "desktop",
+      required: true,
+      width: 1,
+      height: 1,
+    });
+    expect(captured.visualProofs[0]!.bytes.subarray(0, 8)).toEqual(
+      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    );
+  });
+
+  it("fails the command when a required screenshot exceeds the proof count cap", async () => {
+    const reports = (prefix: string, count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        ...screenshotReport,
+        key: `${prefix}-${index}`,
+        path: `${prefix}-${index}.png`,
+      }));
+    const write = (prefix: string, count: number) =>
+      `node -e ${shellQuote(
+        `const fs=require('node:fs');for(let i=0;i<${count};i++)fs.writeFileSync(process.env.WALLIE_EVIDENCE_DIR+'/${prefix}-'+i+'.png',Buffer.from('${png}','base64'))`,
+      )}`;
+    const { sandbox, sha, plan } = await fixture([
+      command("first", write("shot", MAX_VISUAL_PROOFS), reports("shot", MAX_VISUAL_PROOFS)),
+      command("second", write("extra", 1), reports("extra", 1)),
+    ]);
+    const captured = await captureValidationEvidence({ sandbox, commitSha: sha, plan });
+    expect(captured.visualProofs).toHaveLength(MAX_VISUAL_PROOFS);
+    expect(captured.visualProofs.every((proof) => proof.commandKey === "first")).toBe(true);
+    expect(captured.records[0]).toMatchObject({ status: "passed", missingRequiredReports: [] });
+    expect(captured.records[1]).toMatchObject({
+      status: "failed",
+      reportKeys: [],
+      missingRequiredReports: ["second/extra-0"],
+    });
+  });
+
+  it("fails a required screenshot report that is not a PNG", async () => {
+    const script = `require('node:fs').writeFileSync(process.env.WALLIE_EVIDENCE_DIR + '/desktop.png', 'not a png')`;
+    const { sandbox, sha, plan } = await fixture([
+      command("e2e", `node -e ${shellQuote(script)}`, [screenshotReport]),
+    ]);
+    const captured = await captureValidationEvidence({ sandbox, commitSha: sha, plan });
+    expect(captured.visualProofs).toEqual([]);
+    expect(captured.records[0]).toMatchObject({
+      status: "failed",
+      missingRequiredReports: ["e2e/desktop"],
+    });
   });
 });

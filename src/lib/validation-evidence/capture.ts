@@ -20,15 +20,20 @@ import { redactSecrets } from "@/lib/sandbox/command";
 import type { SandboxHandle } from "@/lib/sandbox/types";
 import {
   type CapturedValidationEvidence,
+  type CapturedVisualProof,
   type ValidationEvidenceAsset,
   type ValidationEvidenceRecord,
   type ValidationPlan,
 } from "./contracts";
+import { MAX_VISUAL_PROOF_BYTES, sanitizeVisualProofPng } from "./screenshot-png";
 
 const SHA = /^[a-f0-9]{40}$/;
 export const MAX_EVIDENCE_LOG_BYTES = 64 * 1024;
 export const MAX_EVIDENCE_ASSET_BYTES = 1024 * 1024;
 export const MAX_EVIDENCE_TOTAL_BYTES = 4 * 1024 * 1024;
+/** Must match internal.record_session_visual_proofs, which rejects larger manifests. */
+export const MAX_VISUAL_PROOFS = 10;
+export const MAX_VISUAL_PROOF_TOTAL_BYTES = 10 * 1024 * 1024;
 /** The smallest declarable timeout. Less runway than this cannot run any command. */
 const MIN_COMMAND_RUNWAY_MS = 1_000;
 
@@ -128,7 +133,8 @@ if(cancelPath) cancellationPoll=setInterval(()=>{
   if(fs.existsSync(cancelPath)) timeOut();
 },50);
 function report(spec) {
-  if(spec.kind === 'screenshot') return null;
+  const screenshot = spec.kind === 'screenshot';
+  const max = screenshot ? ${MAX_VISUAL_PROOF_BYTES} : ${MAX_EVIDENCE_ASSET_BYTES};
   try {
     const parts=spec.path.split('/');
     if(parts.some(part => !part || part==='.' || part==='..') || path.isAbsolute(spec.path)) return null;
@@ -138,13 +144,18 @@ function report(spec) {
       if(fs.lstatSync(current).isSymbolicLink()) return null;
     }
     const stat=fs.statSync(current);
-    if(!stat.isFile() || stat.size > 1048576) return null;
+    if(!stat.isFile() || stat.size > max) return null;
     const fd=fs.openSync(current,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);
     try {
       const buffer=Buffer.alloc(stat.size+1);
       const count=fs.readSync(fd,buffer,0,buffer.length,0);
-      if(count>1048576 || count!==stat.size) return null;
+      if(count>max || count!==stat.size) return null;
       const bytes=buffer.subarray(0,count);
+      if(screenshot) {
+        if(bytes.length < 8 || bytes[0]!==137 || bytes[1]!==80 || bytes[2]!==78 || bytes[3]!==71
+          || bytes[4]!==13 || bytes[5]!==10 || bytes[6]!==26 || bytes[7]!==10) return null;
+        return bytes.toString('base64');
+      }
       if(bytes.includes(0)) return null;
       new TextDecoder('utf-8',{fatal:true}).decode(bytes);
       return bytes.toString('base64');
@@ -332,6 +343,7 @@ export async function captureValidationEvidence(
     treeSha: initial.treeSha,
     records: [],
     assets: [],
+    visualProofs: [],
   };
   const identities = JSON.stringify(
     input.plan.commands.map((command) => ({
@@ -346,6 +358,17 @@ export async function captureValidationEvidence(
     });
   }
   let totalBytes = 0;
+  let visualProofBytes = 0;
+  const addVisualProof = (proof: Omit<CapturedVisualProof, "id">): boolean => {
+    if (
+      result.visualProofs.length >= MAX_VISUAL_PROOFS ||
+      visualProofBytes + proof.bytes.length > MAX_VISUAL_PROOF_TOTAL_BYTES
+    )
+      return false;
+    visualProofBytes += proof.bytes.length;
+    result.visualProofs.push({ ...proof, id: randomUUID() });
+    return true;
+  };
   const addAsset = (asset: Omit<ValidationEvidenceAsset, "id">): boolean => {
     if (
       asset.bytes.length > MAX_EVIDENCE_ASSET_BYTES ||
@@ -375,7 +398,7 @@ export async function captureValidationEvidence(
       finalCommitSha: null,
       finalTreeSha: null,
       reportKeys: command.reports
-        .filter((report) => report.required)
+        .filter((report) => report.required && report.kind !== "screenshot")
         .map((report) => `${command.key}/${report.key}`),
       missingRequiredReports: [],
     };
@@ -457,6 +480,26 @@ export async function captureValidationEvidence(
         });
       for (const report of command.reports) {
         const bytes = raw.reports.find((candidate) => candidate.key === report.key)?.bytes;
+        const key = `${command.key}/${report.key}`;
+        if (report.kind === "screenshot") {
+          const proof =
+            bytes === null || bytes === undefined
+              ? null
+              : sanitizeVisualProofPng(Buffer.from(bytes, "base64"));
+          const accepted =
+            proof !== null &&
+            addVisualProof({
+              commandKey: command.key,
+              key,
+              label: report.key.slice(0, 200),
+              required: report.required,
+              bytes: proof.bytes,
+              width: proof.width,
+              height: proof.height,
+            });
+          if (!accepted && report.required) record.missingRequiredReports.push(key);
+          continue;
+        }
         const text =
           bytes === null || bytes === undefined
             ? null
@@ -464,14 +507,13 @@ export async function captureValidationEvidence(
         const accepted =
           text !== null &&
           addAsset({
-            key: `${command.key}/${report.key}`,
+            key,
             kind: report.kind,
             required: report.required,
             bytes: text,
             contentType: "text/plain",
           });
-        if (!accepted && report.required)
-          record.missingRequiredReports.push(`${command.key}/${report.key}`);
+        if (!accepted && report.required) record.missingRequiredReports.push(key);
       }
       const after = await readValidationIdentity(sandbox, signal, ioMs);
       record.finalCommitSha = after.commitSha;

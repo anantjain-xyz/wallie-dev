@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { deliveryRequirementsSchema } from "@/lib/delivery-policy/contracts";
 import type { Tables } from "@/lib/supabase/database.types";
 import { BROWSER_CAPTURE_POLICY } from "@/lib/validation-evidence/browser-contract";
+import { NO_RETAINED_VISUAL_PROOFS } from "@/lib/validation-evidence/evaluate";
 import {
   evaluateExactRunValidationEvidence,
   storedEvidenceRecordsSchema,
@@ -123,6 +124,7 @@ function evaluatorInput(
         },
       ]),
       accessibleAssetKeys: new Set(["tests/report"]),
+      visualProofs: NO_RETAINED_VISUAL_PROOFS,
     },
     blockingFeedbackCount: 0,
     ...overrides,
@@ -269,6 +271,7 @@ describe("PR readiness truth table", () => {
             },
           ]),
           accessibleAssetKeys: new Set(),
+          visualProofs: NO_RETAINED_VISUAL_PROOFS,
         },
       }),
     );
@@ -298,6 +301,7 @@ describe("PR readiness truth table", () => {
             },
           ]),
           accessibleAssetKeys: new Set(),
+          visualProofs: NO_RETAINED_VISUAL_PROOFS,
         },
       }),
     );
@@ -593,10 +597,18 @@ const reportAsset = {
   size_bytes: reportBytes.byteLength,
 };
 
+const testsCommand = {
+  key: "tests",
+  command: "pnpm test",
+  timeoutSeconds: 300,
+  reports: [{ key: "report", path: "report.txt", kind: "report", required: true }],
+};
+
 const validationPlan = {
   ...exactAttempt,
   commit_sha: shaB,
   validation_tree_sha: shaC,
+  plan: { version: 1, commands: [testsCommand] },
 };
 
 const validationReceipt = {
@@ -687,6 +699,133 @@ describe("exact run validation evidence", () => {
     ).resolves.toEqual([{ key: "tests", status: "passed" }]);
     expect(download).toHaveBeenCalledTimes(1);
     expect(rpc).not.toHaveBeenCalled();
+  });
+
+  describe("required screenshot proofs", () => {
+    const proofId = "10000000-0000-4000-8000-000000000009";
+    const proofBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+    const proofPath = `${workspaceId}/${runId}/visual-proofs/${proofId}.png`;
+    // Visual proof reads verify UUID identities, so this attempt uses a UUID session.
+    const sessionId = "10000000-0000-4000-8000-000000000010";
+    const proofSource = { ...source, session_id: sessionId };
+    const proofRow = {
+      id: proofId,
+      workspace_id: workspaceId,
+      session_id: sessionId,
+      run_id: runId,
+      evidence_key: "tests/desktop",
+      label: "desktop",
+      required: true,
+      storage_path: proofPath,
+      sha256: createHash("sha256").update(proofBytes).digest("hex"),
+      content_type: "image/png",
+      size_bytes: proofBytes.byteLength,
+      width_px: 1280,
+      height_px: 900,
+      created_at: "2026-11-06T00:01:00Z",
+    };
+    const screenshotPlan = {
+      ...validationPlan,
+      session_id: sessionId,
+      plan: {
+        version: 1,
+        commands: [
+          {
+            ...testsCommand,
+            reports: [
+              ...testsCommand.reports,
+              { key: "desktop", path: "desktop.png", kind: "screenshot", required: true },
+            ],
+          },
+        ],
+      },
+    };
+    function storageByPath(stored: Record<string, Uint8Array>) {
+      const download = vi.fn((path: string) => ({
+        asStream: async () => ({
+          data: new ReadableStream({
+            start(controller) {
+              controller.enqueue(stored[path] ?? new Uint8Array());
+              controller.close();
+            },
+          }),
+          error: null,
+        }),
+      }));
+      return { storage: { from: vi.fn(() => ({ download })) }, download };
+    }
+    async function evaluateProof({
+      proofs = [proofRow] as unknown[],
+      withholding = null as unknown,
+      stored = { [reportAsset.storage_path]: reportBytes, [proofPath]: proofBytes } as Record<
+        string,
+        Uint8Array
+      >,
+    } = {}) {
+      const { storage, download } = storageByPath(stored);
+      const admin = buildServiceAdminClient(
+        {
+          session_validation_evidence: queryableTable({
+            ...validationReceipt,
+            session_id: sessionId,
+          }),
+          session_validation_assets: queryableTable([{ ...reportAsset, session_id: sessionId }]),
+          session_validation_asset_withholdings: queryableTable(null),
+          session_validation_plans: queryableTable(screenshotPlan),
+          session_visual_proof_assets: queryableTable(proofs),
+          session_visual_proof_withholdings: queryableTable(withholding),
+        },
+        vi.fn(),
+        storage as never,
+      );
+      const result = await evaluateExactRunValidationEvidence({
+        admin: admin as never,
+        source: proofSource,
+        requiredKeys: ["tests"],
+      });
+      return { result, download };
+    }
+
+    it("passes only after the planned proof's retained bytes verify", async () => {
+      const { result, download } = await evaluateProof();
+      expect(result).toEqual([{ key: "tests", status: "passed" }]);
+      expect(download).toHaveBeenCalledWith(proofPath, {}, expect.anything());
+    });
+
+    it.each([
+      ["the proof row is missing", { proofs: [] }],
+      ["the proof is recorded as optional", { proofs: [{ ...proofRow, required: false }] }],
+      ["the proof has expired", { withholding: { state: "expired" } }],
+      ["the proof has been erased", { withholding: { state: "erased" } }],
+      [
+        "the stored bytes no longer match the digest",
+        { stored: { [reportAsset.storage_path]: reportBytes, [proofPath]: new Uint8Array(7) } },
+      ],
+      ["the stored object is gone", { stored: { [reportAsset.storage_path]: reportBytes } }],
+    ])("is unavailable when %s", async (_name, fixture) => {
+      const { result } = await evaluateProof(fixture);
+      expect(result).toEqual([{ key: "tests", status: "unavailable" }]);
+    });
+
+    it("treats an unreadable frozen plan as stale rather than proof-free", async () => {
+      const { storage, download } = storageByPath({});
+      const admin = buildServiceAdminClient(
+        {
+          ...validationOnlyTables(),
+          session_validation_plans: queryableTable({ ...validationPlan, plan: { commands: "x" } }),
+        },
+        vi.fn(),
+        storage as never,
+      );
+      await expect(
+        evaluateExactRunValidationEvidence({
+          admin: admin as never,
+          source,
+          requiredKeys: ["tests"],
+        }),
+      ).resolves.toEqual([{ key: "tests", status: "stale" }]);
+      expect(download).not.toHaveBeenCalled();
+    });
   });
 
   it.each([
@@ -856,7 +995,7 @@ describe("session readiness service", () => {
           session_validation_evidence: queryableTable({ ...validationReceipt, ...identity }),
         }),
         vi.fn(),
-        storage,
+        storage as never,
       );
       const outcome = await evaluateSessionPrReadiness(admin as never, "sess-1", { record: false });
       expect(outcome?.evaluation.blockers).toContainEqual({

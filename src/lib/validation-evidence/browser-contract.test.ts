@@ -10,7 +10,7 @@ import {
   type BrowserVerificationEvidence,
 } from "./browser-contract";
 import { validationPlanSchema, type ValidationEvidenceRecord } from "./contracts";
-import { evaluateValidationEvidence } from "./evaluate";
+import { evaluateValidationEvidence, NO_RETAINED_VISUAL_PROOFS } from "./evaluate";
 
 const browserCheck = {
   key: "inbox",
@@ -226,6 +226,7 @@ describe("trusted browser outcomes", () => {
         treeSha: identity.treeSha,
         records: [text, { ...text, key: visualKey }],
         accessibleAssetKeys: new Set(),
+        visualProofs: NO_RETAINED_VISUAL_PROOFS,
         browserEvidence: { ...exactEvidence, receipts: [unavailable[0], failed] },
       }),
     ).toEqual([

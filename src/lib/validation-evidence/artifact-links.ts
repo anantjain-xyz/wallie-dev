@@ -54,18 +54,37 @@ export async function loadArtifactEvidenceLinks(
   const runId = await loadArtifactEvidenceRun(input);
   if (!runId) return links;
 
-  const { data: assets, error } = await input.supabase
-    .from("session_validation_assets")
-    .select("id, evidence_key")
-    .eq("run_id", runId)
-    .eq("session_id", input.sessionId)
-    .eq("workspace_id", input.workspaceId)
-    .limit(100);
+  const [{ data: assets, error }, { data: proofs, error: proofError }] = await Promise.all([
+    input.supabase
+      .from("session_validation_assets")
+      .select("id, evidence_key")
+      .eq("run_id", runId)
+      .eq("session_id", input.sessionId)
+      .eq("workspace_id", input.workspaceId)
+      .limit(100),
+    // Screenshot reports are retained as visual proofs under the same
+    // `${command}/${report}` key space the frozen plan keeps unique.
+    input.supabase
+      .from("session_visual_proof_assets")
+      .select("id, evidence_key")
+      .eq("run_id", runId)
+      .eq("session_id", input.sessionId)
+      .eq("workspace_id", input.workspaceId)
+      .limit(10),
+  ]);
   if (error) return links;
   for (const asset of assets ?? []) {
     links.set(
       `wallie-evidence:${asset.evidence_key}`,
       `/api/sessions/${input.sessionId}/validation-evidence/assets/${asset.id}?artifactId=${input.artifactId}`,
+    );
+  }
+  for (const proof of proofError ? [] : (proofs ?? [])) {
+    const key = `wallie-evidence:${proof.evidence_key}`;
+    if (links.has(key)) continue;
+    links.set(
+      key,
+      `/api/sessions/${input.sessionId}/validation-evidence/visual-proofs/${proof.id}?artifactId=${input.artifactId}`,
     );
   }
   return links;

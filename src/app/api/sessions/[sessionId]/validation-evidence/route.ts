@@ -78,25 +78,56 @@ export async function GET(request: Request, { params }: RouteContext) {
       });
       return projected ? [projected] : [];
     });
-    if (!evidence?.length) return reviewJson({ evidence: [], assets: [], browserEvidence });
-
+    if (!evidence?.length)
+      return reviewJson({ evidence: [], assets: [], browserEvidence, visualProofs: [] });
+    const runIds = evidence.map((item) => item.run_id);
     // Ten receipts with at most 100 manifests each fit within PostgREST's
     // default 1,000-row ceiling, preserving every selected receipt's assets.
-    const { data: assets, error: assetError } = await supabase
-      .from("session_validation_assets")
-      .select("id, run_id, evidence_key, kind, required, sha256, content_type, size_bytes")
-      .eq("session_id", session.id)
-      .eq("workspace_id", session.workspace_id)
-      .in(
-        "run_id",
-        evidence.map((item) => item.run_id),
-      )
-      .order("id", { ascending: true })
-      .limit(1000);
+    // Visual proofs are read for the same receipts (at most ten per run), so
+    // older runs can never crowd the selected runs' proofs out of the limit.
+    const [{ data: assets, error: assetError }, visual] = await Promise.all([
+      supabase
+        .from("session_validation_assets")
+        .select("id, run_id, evidence_key, kind, required, sha256, content_type, size_bytes")
+        .eq("session_id", session.id)
+        .eq("workspace_id", session.workspace_id)
+        .in("run_id", runIds)
+        .order("id", { ascending: true })
+        .limit(1000),
+      supabase
+        .from("session_visual_proof_assets")
+        .select(
+          "id, run_id, evidence_key, label, width_px, height_px, size_bytes, sha256, created_at",
+        )
+        .eq("session_id", session.id)
+        .eq("workspace_id", session.workspace_id)
+        .in("run_id", runIds)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .limit(100),
+    ]);
+    if (visual.error) throw visual.error;
+    // Resolve each proof's identity from its own producing run. A session can
+    // retain proofs from several commits, so the newest receipt never describes
+    // an older proof.
+    const evidenceByRun = new Map(evidence.map((receipt) => [receipt.run_id, receipt]));
+    const visualProofs = (visual.data ?? []).flatMap((proof) => {
+      const receipt = evidenceByRun.get(proof.run_id);
+      if (!receipt) return [];
+      return [
+        {
+          ...proof,
+          commitSha: receipt.commit_sha,
+          treeSha: receipt.validation_tree_sha,
+          downloadUrl: `/api/sessions/${session.id}/validation-evidence/visual-proofs/${proof.id}`,
+        },
+      ];
+    });
     if (assetError) throw assetError;
     return reviewJson({
       evidence,
       browserEvidence,
+      visualProofs,
       assets: (assets ?? []).map((asset) => ({
         ...asset,
         downloadUrl: `/api/sessions/${session.id}/validation-evidence/assets/${asset.id}`,

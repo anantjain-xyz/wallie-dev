@@ -43,6 +43,7 @@ const evidence = () => ({
   commitSha: sha,
   treeSha: tree,
   records: [record()],
+  visualProofs: [],
   assets: [
     {
       id: "33333333-3333-4333-8333-333333333333",
@@ -221,7 +222,7 @@ describe("durable validation evidence", () => {
       });
       expect(mocks.capture).toHaveBeenCalledWith(expect.objectContaining({ plan, commitSha: sha }));
       expect(admin.rpc).toHaveBeenCalledWith(
-        "record_session_validation_evidence",
+        "record_session_validation_evidence_with_visual_proofs",
         expect.objectContaining({ p_run_id: runId }),
       );
     },
@@ -264,7 +265,7 @@ describe("durable validation evidence", () => {
     });
     expect(captureScreenshot).not.toHaveBeenCalled();
     expect(admin.rpc.mock.calls.map(([name]) => name)).toEqual([
-      "record_session_validation_evidence",
+      "record_session_validation_evidence_with_visual_proofs",
       "record_session_browser_verification",
     ]);
     expect(admin.rpc).toHaveBeenLastCalledWith(
@@ -293,6 +294,135 @@ describe("durable validation evidence", () => {
     expect(mocks.capture).not.toHaveBeenCalled();
     expect(admin.rpc).not.toHaveBeenCalled();
   });
+  const visualProof = (required = true) => ({
+    id: "77777777-7777-4777-8777-777777777777",
+    commandKey: "unit",
+    key: "unit/desktop",
+    label: "desktop",
+    required,
+    bytes: Buffer.from("png bytes"),
+    width: 1280,
+    height: 900,
+  });
+
+  it("uploads sanitized visual proofs and records them with the receipts in one call", async () => {
+    const admin = adminMock();
+    const proof = visualProof();
+    expect(
+      await persistValidationEvidence({
+        admin: admin as never,
+        workspaceId: "ws",
+        runId: "run",
+        evidence: { ...evidence(), visualProofs: [proof] },
+      }),
+    ).toBe(true);
+    expect(mocks.upload).toHaveBeenCalledWith(
+      admin,
+      expect.objectContaining({
+        bucket: "session-validation-evidence",
+        path: `ws/run/visual-proofs/${proof.id}.png`,
+        bytes: proof.bytes,
+        contentType: "image/png",
+      }),
+    );
+    expect(admin.rpc.mock.calls.map(([name]) => name)).toEqual([
+      "record_session_validation_evidence_with_visual_proofs",
+    ]);
+    const call = admin.rpc.mock.calls[0]![1] as {
+      p_records: Array<Record<string, unknown>>;
+      p_visual_proofs: Array<Record<string, unknown>>;
+    };
+    expect(call).toMatchObject({
+      p_run_id: "run",
+      p_commit_sha: sha,
+      p_validation_tree_sha: tree,
+      p_records: [expect.objectContaining({ status: "passed", missingRequiredReports: [] })],
+      p_visual_proofs: [
+        expect.objectContaining({
+          id: proof.id,
+          evidenceKey: proof.key,
+          required: true,
+          storagePath: `ws/run/visual-proofs/${proof.id}.png`,
+          widthPx: 1280,
+          heightPx: 900,
+          contentType: "image/png",
+        }),
+      ],
+    });
+    // Exactly the ten keys internal.record_session_visual_proofs accepts.
+    expect(Object.keys(call.p_visual_proofs[0]!).sort()).toEqual(
+      [
+        "contentType",
+        "evidenceKey",
+        "heightPx",
+        "id",
+        "label",
+        "required",
+        "sha256",
+        "sizeBytes",
+        "storagePath",
+        "widthPx",
+      ].sort(),
+    );
+  });
+
+  it.each([
+    ["the upload fails", undefined],
+    ["the required upload is skipped at the finalization deadline", Date.now() - 1],
+  ])(
+    "fails the producing receipt when a required visual proof is not retained (%s)",
+    async (_case, deadline) => {
+      mocks.upload.mockImplementation(async (_admin, input: { path: string }) =>
+        input.path.includes("/visual-proofs/")
+          ? { error: new Error("unavailable") }
+          : { error: null },
+      );
+      const admin = adminMock();
+      const other = { ...record(), key: "lint", reportKeys: [] };
+      expect(
+        await persistValidationEvidence({
+          admin: admin as never,
+          workspaceId: "ws",
+          runId: "run",
+          evidence: { ...evidence(), records: [record(), other], visualProofs: [visualProof()] },
+          ...(deadline === undefined ? {} : { finalizationDeadlineMs: deadline }),
+        }),
+      ).toBe(false);
+      expect(admin.rpc.mock.calls[0]![1]).toMatchObject({
+        p_visual_proofs: [],
+        p_records: [
+          expect.objectContaining({
+            key: "unit",
+            status: "failed",
+            missingRequiredReports: ["unit/desktop"],
+          }),
+          expect.objectContaining({ key: "lint", status: "passed", missingRequiredReports: [] }),
+        ],
+      });
+    },
+  );
+
+  it("keeps a receipt passing when only an optional visual proof is lost", async () => {
+    mocks.upload.mockImplementation(async (_admin, input: { path: string }) =>
+      input.path.includes("/visual-proofs/")
+        ? { error: new Error("unavailable") }
+        : { error: null },
+    );
+    const admin = adminMock();
+    expect(
+      await persistValidationEvidence({
+        admin: admin as never,
+        workspaceId: "ws",
+        runId: "run",
+        evidence: { ...evidence(), visualProofs: [visualProof(false)] },
+      }),
+    ).toBe(true);
+    expect(admin.rpc.mock.calls[0]![1]).toMatchObject({
+      p_visual_proofs: [],
+      p_records: [expect.objectContaining({ status: "passed", missingRequiredReports: [] })],
+    });
+  });
+
   it("uploads redacted bytes with immutable workspace identity and hashes the persisted bytes", async () => {
     const admin = adminMock();
     await persistValidationEvidence({
@@ -310,7 +440,7 @@ describe("durable validation evidence", () => {
       }),
     );
     expect(admin.rpc).toHaveBeenCalledWith(
-      "record_session_validation_evidence",
+      "record_session_validation_evidence_with_visual_proofs",
       expect.objectContaining({
         p_commit_sha: sha,
         p_validation_tree_sha: tree,
@@ -401,7 +531,7 @@ describe("durable validation evidence", () => {
         if (parentAborted) expect(admin.rpc).not.toHaveBeenCalled();
         else
           expect(admin.rpc).toHaveBeenCalledWith(
-            "record_session_validation_evidence",
+            "record_session_validation_evidence_with_visual_proofs",
             expect.objectContaining({
               p_assets: [expect.objectContaining({ key: "unit/report" })],
               p_records: [expect.objectContaining({ status: "passed" })],

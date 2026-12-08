@@ -69,6 +69,101 @@ select public.pin_session_validation_plan((select run_id from report_run),repeat
   jsonb_set((select value from plan),'{commands,0,reports}','[{"key":"report","path":"tests.json","kind":"report","required":true}]'));
 select is(pg_temp.failure_state($$select public.record_session_validation_evidence((select run_id from report_run),repeat('b',40),repeat('c',40),pg_temp.command_receipt())$$),'23514','a receipt cannot omit reports required by the frozen plan');
 
+create temp table screenshot_run as select * from pg_temp.evidence_fixture('Required screenshot in frozen plan');
+select public.pin_session_validation_plan((select run_id from screenshot_run),repeat('b',40),repeat('c',40),
+  jsonb_set((select value from plan),'{commands,0,reports}','[{"key":"shot","path":"shot.png","kind":"screenshot","required":true}]'));
+select is((public.record_session_validation_evidence((select run_id from screenshot_run),repeat('b',40),repeat('c',40),pg_temp.command_receipt())).records->0->>'status','passed','required screenshot reports are stored as visual proofs, not text receipt keys');
+
+create temp table missing_shot_run as select * from pg_temp.evidence_fixture('Missing required screenshot');
+select public.pin_session_validation_plan((select run_id from missing_shot_run),repeat('b',40),repeat('c',40),
+  jsonb_set((select value from plan),'{commands,0,reports}','[{"key":"shot","path":"shot.png","kind":"screenshot","required":true}]'));
+select is(pg_temp.failure_state($$select public.record_session_validation_evidence_with_visual_proofs((select run_id from missing_shot_run),
+  repeat('b',40),repeat('c',40),jsonb_set(jsonb_set(pg_temp.command_receipt(),'{0,status}','"passed"'),'{0,missingRequiredReports}','["tests/shot"]'),
+  '[]','[]')$$),'23514','a receipt missing a required screenshot cannot pass');
+select is(pg_temp.failure_state($$select public.record_session_validation_evidence_with_visual_proofs((select run_id from missing_shot_run),
+  repeat('b',40),repeat('c',40),pg_temp.command_receipt(),'[]','[{"id":"not-a-proof"}]')$$),'23514','an invalid proof manifest rejects the receipts with it');
+select is((select count(*) from public.session_validation_evidence where run_id=(select run_id from missing_shot_run)),0::bigint,
+  'receipts never commit without their visual proof manifest');
+select is((public.record_session_validation_evidence_with_visual_proofs((select run_id from missing_shot_run),repeat('b',40),repeat('c',40),
+  jsonb_set(jsonb_set(jsonb_set(pg_temp.command_receipt(),'{0,status}','"failed"'),'{0,exitCode}','0'),'{0,missingRequiredReports}','["tests/shot"]'),
+  '[]','[]')).records->0->'missingRequiredReports','["tests/shot"]'::jsonb,'a missing required screenshot is recorded on its failed command');
+
+-- Visual proofs answer the frozen plan's screenshot declarations, and the
+-- factory command gate keeps requiring every required proof after recording.
+create temp table proof_run as select * from pg_temp.evidence_fixture('Retained visual proofs');
+create temp table proof_plan as select jsonb_set((select value from plan),'{commands,0,reports}',
+  '[{"key":"desktop","path":"desktop.png","kind":"screenshot","required":true},
+    {"key":"mobile","path":"mobile.png","kind":"screenshot","required":false}]') as value;
+select public.pin_session_validation_plan((select run_id from proof_run),repeat('b',40),repeat('c',40),(select value from proof_plan));
+create function pg_temp.proof_path(p_id uuid) returns text language sql stable as $$
+  select 'b1b2c3d4-0001-4000-8000-000000000001/' || (select run_id from proof_run)::text || '/visual-proofs/' || p_id::text || '.png';
+$$;
+create function pg_temp.proof(p_id uuid,p_key text,p_required boolean) returns jsonb language sql stable as $$
+  select jsonb_build_object('id',p_id,'evidenceKey',p_key,'label',split_part(p_key,'/',2),'required',p_required,
+    'storagePath',pg_temp.proof_path(p_id),'sha256',repeat('d',64),'contentType','image/png',
+    'sizeBytes',120,'widthPx',1280,'heightPx',900);
+$$;
+create temp table proof_ids as select '5e000000-0000-4000-8000-000000000001'::uuid as required_id,
+  '5e000000-0000-4000-8000-000000000002'::uuid as optional_id;
+select public.begin_workspace_resource_operation('b1b2c3d4-0001-4000-8000-000000000001','upload','',pg_temp.proof_path(id),
+  'session-validation-evidence',clock_timestamp()+interval '5 minutes')
+from (select required_id as id from proof_ids union all select optional_id from proof_ids) ids;
+insert into storage.objects(bucket_id,name,metadata)
+select 'session-validation-evidence',pg_temp.proof_path(id),'{"size":120,"mimetype":"image/png"}'::jsonb
+from (select required_id as id from proof_ids union all select optional_id from proof_ids) ids;
+create function pg_temp.record_proofs(p_proofs jsonb) returns text language sql as $$
+  select pg_temp.failure_state(format('select public.record_session_validation_evidence_with_visual_proofs(%L,%L,%L,%L,%L,%L)',
+    (select run_id from proof_run),repeat('b',40),repeat('c',40),pg_temp.command_receipt(),'[]',p_proofs));
+$$;
+select is(pg_temp.record_proofs(jsonb_build_array(
+  pg_temp.proof((select required_id from proof_ids),'tests/desktop',false),
+  pg_temp.proof((select optional_id from proof_ids),'tests/mobile',false))),'23514',
+  'a proof cannot drop the requiredness its frozen plan declared');
+select is(pg_temp.record_proofs(jsonb_build_array(
+  pg_temp.proof((select required_id from proof_ids),'tests/desktop',true),
+  pg_temp.proof((select optional_id from proof_ids),'tests/mobile',true))),'23514',
+  'a proof cannot claim requiredness its frozen plan did not declare');
+select is(pg_temp.record_proofs(jsonb_build_array(
+  pg_temp.proof((select required_id from proof_ids),'tests/tablet',true))),'23514',
+  'a proof must answer a screenshot the frozen plan declared');
+select is(pg_temp.record_proofs(jsonb_build_array(
+  pg_temp.proof((select required_id from proof_ids),'tests/desktop',true)-'required')),'23514',
+  'a proof manifest must state its requiredness');
+select is(pg_temp.record_proofs(jsonb_build_array(
+  pg_temp.proof((select required_id from proof_ids),'tests/desktop',true),
+  pg_temp.proof((select optional_id from proof_ids),'tests/mobile',false))),'00000',
+  'proofs matching the frozen plan record with their receipts');
+select is((select array_agg(evidence_key || '=' || required::text order by evidence_key)
+  from public.session_visual_proof_assets where run_id=(select run_id from proof_run)),
+  array['tests/desktop=true','tests/mobile=false'],'each proof keeps the requiredness its plan declared');
+select is(pg_temp.failure_state(format('select public.begin_workspace_resource_operation(%L,%L,%L,%L,%L,%L)',
+  'b1b2c3d4-0001-4000-8000-000000000001','upload','',pg_temp.proof_path((select required_id from proof_ids)),
+  'session-validation-evidence',clock_timestamp()+interval '5 minutes')),'23514','a retained visual proof path cannot be reserved again');
+select is(pg_temp.failure_state(format('select public.begin_workspace_resource_operation(%L,%L,%L,%L,%L,%L)',
+  'b1b2c3d4-0001-4000-8000-000000000001','upload','',
+  '00000000-0000-4000-8000-000000000000/' || (select run_id from proof_run)::text || '/visual-proofs/' || gen_random_uuid()::text || '.png',
+  'session-validation-evidence',clock_timestamp()+interval '5 minutes')),'23514','a visual proof path is reserved only inside its own workspace');
+
+create function pg_temp.proof_gate(p_run_id uuid) returns boolean language sql stable as $$
+  select internal.factory_workflow_command_evidence_passes(pinned,'tests')
+  from public.session_validation_plans pinned where pinned.run_id=p_run_id;
+$$;
+select ok(pg_temp.proof_gate((select run_id from proof_run)),'retained required proofs satisfy the factory command gate');
+select ok(not pg_temp.proof_gate((select run_id from screenshot_run)),
+  'a passed receipt without its required proof never satisfies the factory command gate');
+insert into public.session_visual_proof_withholdings(asset_id,state) select optional_id,'expired' from proof_ids;
+select ok(pg_temp.proof_gate((select run_id from proof_run)),'an expired optional proof does not fail the gate');
+insert into public.session_visual_proof_withholdings(asset_id,state) select required_id,'expired' from proof_ids;
+select ok(not pg_temp.proof_gate((select run_id from proof_run)),'an expired required proof fails the gate');
+update public.session_visual_proof_withholdings set state='erased' where asset_id=(select required_id from proof_ids);
+select ok(not pg_temp.proof_gate((select run_id from proof_run)),'an erased required proof fails the gate');
+delete from public.session_visual_proof_withholdings where asset_id=(select required_id from proof_ids);
+select ok(pg_temp.proof_gate((select run_id from proof_run)),'the gate reads current withholding state');
+set local storage.allow_delete_query='true';
+delete from storage.objects where name=pg_temp.proof_path((select required_id from proof_ids));
+reset storage.allow_delete_query;
+select ok(not pg_temp.proof_gate((select run_id from proof_run)),'a required proof whose object is gone fails the gate');
+
 create temp table stale_run as select * from pg_temp.evidence_fixture('Source changed during validation');
 select public.pin_session_validation_plan((select run_id from stale_run),repeat('b',40),repeat('c',40),(select value from plan));
 select is((public.record_session_validation_evidence((select run_id from stale_run),repeat('d',40),repeat('e',40),pg_temp.command_receipt('stale'))).records->0->>'status','stale','later source remains recoverable with explicitly stale evidence');

@@ -33,6 +33,7 @@ import type {
   SessionArtifactSummary,
 } from "@/features/sessions/types";
 import { cn } from "@/lib/utils";
+import { ARTIFACT_ID_PARAM, ARTIFACT_STAGE_PARAM, ARTIFACT_VERSION_PARAM } from "@/lib/routes";
 import { InlineArtifactReview } from "@/features/sessions/review/inline-artifact-review";
 import type { ReviewSessionReadOnlyReason } from "@/features/sessions/review/comment-access";
 import {
@@ -41,6 +42,7 @@ import {
   SCREENSHOT_EVIDENCE_PARAM,
 } from "@/features/wallie/browser-evidence-contracts";
 import { useBrowserEvidenceHash } from "@/features/wallie/browser-evidence-client";
+import { isVisualProofHash } from "@/features/wallie/visual-proof-evidence-contracts";
 import { ArtifactEvidenceInspector } from "@/features/wallie/artifact-evidence-inspector";
 
 export type DisplayedArtifactIdentity = Pick<
@@ -116,9 +118,7 @@ type CachedArtifactBody = Omit<SessionArtifactBody, "sanitizedHtml"> & {
 };
 
 const VIEW_TABS = ["rendered", "raw"] as const;
-export const ARTIFACT_ID_PARAM = "artifactId";
-export const ARTIFACT_VERSION_PARAM = "artifactVersion";
-export const ARTIFACT_STAGE_PARAM = "artifactStage";
+export { ARTIFACT_ID_PARAM, ARTIFACT_STAGE_PARAM, ARTIFACT_VERSION_PARAM };
 
 function stageCacheKey(sessionId: string, stageSlug: string) {
   return `${sessionId}:${stageSlug}`;
@@ -355,7 +355,10 @@ function ArtifactPanelStage({
   const evidenceRegion = useRef<HTMLDivElement>(null);
   const focusEvidenceOnOpen = useRef(false);
   const hash = useBrowserEvidenceHash();
-  const isEvidenceHash = isBrowserScreenshotHash(hash) || Boolean(parseBrowserRecordingHash(hash));
+  const isEvidenceHash =
+    isBrowserScreenshotHash(hash) ||
+    Boolean(parseBrowserRecordingHash(hash)) ||
+    isVisualProofHash(hash);
   const evidenceOpen = showEvidence || (dismissedEvidenceHash !== hash && isEvidenceHash);
   const showRawArtifact = useCallback(() => setSelectedTab("raw"), []);
   // URL is authoritative for shared links; local state updates immediately on

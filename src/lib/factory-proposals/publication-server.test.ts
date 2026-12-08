@@ -91,6 +91,7 @@ const pullRequest = {
   state: "open",
   draft: true,
   headSha: head.commitSha,
+  body: "",
   updatedAt: createdAt,
 } satisfies CanonicalPullRequest;
 const arm = { passes: 3, passRateBps: 10_000, meanCostUsd: 0.1, p95LatencyMs: 500 };
@@ -176,6 +177,7 @@ function fixture({
       return null;
     },
     get: vi.fn(),
+    updateBody: vi.fn(),
     create,
   }));
   const verifyHead = vi.fn().mockResolvedValue(undefined);
