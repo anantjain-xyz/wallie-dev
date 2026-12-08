@@ -568,7 +568,8 @@ begin
       'prNumber',epoch.pr_number,'repositoryFullName',epoch.repository_full_name,
       'githubRepositoryId',epoch.github_repository_id,'installationId',installation.installation_id,
       'installationSuspended',installation.suspended,'repositoryArchived',coalesce(repository.is_archived,false),
-      'replyCommentId',target.reply_comment_id,'attempt',target.write_back_attempts+1));
+      'replyCommentId',target.reply_comment_id,'lastCommentId',target.last_comment_id,
+      'attempt',target.write_back_attempts+1));
   end loop;
   return claims;
 end;
@@ -576,7 +577,9 @@ $$;
 revoke all on function public.claim_session_review_thread_write_backs(integer) from public,anon,authenticated,service_role;
 grant execute on function public.claim_session_review_thread_write_backs(integer) to service_role;
 
--- Settle one leased write-back. `done`: replied (and resolved for `fixed`).
+-- Settle one leased write-back. `done`: replied (and resolved for `fixed`,
+-- unless a comment newer than the watermark appeared, recorded with
+-- `thread_has_newer_comments` and left open).
 -- `retry`: a GitHub error; retried with backoff until the attempt limit, then
 -- `failed`. `failed`/`skipped`: final, with a fixed reason code. A reply or
 -- resolution observed by an attempt that then fails is still recorded, so a
@@ -609,7 +612,7 @@ begin
     else p_outcome end;
   update public.session_review_thread_dispositions set
     write_back_status=next_status,
-    write_back_error=case when p_outcome='done' then null else p_error_code end,
+    write_back_error=p_error_code,
     write_back_claim_token=null,write_back_claimed_until=null,
     write_back_next_at=case when next_status='pending'
       then clock_timestamp()+make_interval(mins=>least(power(2,target.write_back_attempts)::integer,30)) end,

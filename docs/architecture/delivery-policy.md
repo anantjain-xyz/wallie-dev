@@ -528,7 +528,12 @@ recorded dispositions through `claim_session_review_thread_write_backs`:
 For each lease, the worker mints a pull-request-write token for the pinned
 repository, re-reads the thread on GitHub, and skips it when the PR head is
 not the repaired commit. `fixed`: replies "Wallie addressed this comment in
-commit <sha>" and resolves the thread. `declined`: replies with the reason
+commit <sha>" and resolves the thread, unless the thread has a comment
+not written by Wallie's App newer than the disposition's watermark (the bot
+commented again, or a person replied): then it replies but leaves the thread
+open (`thread_has_newer_comments`, shown in the session panel), and the hold
+sees the thread as unaddressed again. Wallie's earlier reply is recognized by
+its marker only on a comment its own App wrote. `declined`: replies with the reason
 and leaves the thread unresolved. Threads with no disposition get no reply.
 Replies are fixed Wallie framing; a reason is redacted again, bounded, placed
 in a plain-text code block, with `@`, `<`, `>`, and a leading `/` or `!`

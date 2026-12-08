@@ -416,8 +416,9 @@ select ok((select pg_temp.rc_sync(session_id,7301) from rc_main),'main: the repa
 create temp table rc_claims as select public.claim_session_review_thread_write_backs() as value;
 select is((select jsonb_array_length(value) from rc_claims),2,'the fixed and declined threads are claimed');
 select ok((select bool_and(item->>'commitSha'=repeat('c',40) and (item->>'prNumber')::integer=7301
-    and item->>'threadId' in ('PRRT_bot1','PRRT_bot2') and (item->>'attempt')::integer=1)
-  from rc_claims cross join jsonb_array_elements(value) item),'claims name the repaired commit and the pull request');
+    and item->>'threadId' in ('PRRT_bot1','PRRT_bot2') and (item->>'attempt')::integer=1
+    and (item->>'lastCommentId')::bigint=(item->>'rootCommentId')::bigint)
+  from rc_claims cross join jsonb_array_elements(value) item),'claims name the repaired commit, the pull request, and the watermark');
 select is(public.claim_session_review_thread_write_backs(),'[]'::jsonb,'a leased write-back is not claimed twice');
 select is(public.finish_session_review_thread_write_back(
   (select (item->>'id')::uuid from rc_claims cross join jsonb_array_elements(value) item where item->>'threadId'='PRRT_bot1'),
@@ -681,6 +682,19 @@ select is((select jsonb_agg(item->>'threadId') from rc_small_batch cross join js
 select ok((select write_back_status='pending' and write_back_attempts=0
   from public.session_review_thread_dispositions where thread_id='PRRT_wait'),
   'the waiting write-back stays pending without spending an attempt');
+
+-- A fixed thread with a comment newer than the watermark is replied to, not resolved.
+create temp table rc_newer as select pg_temp.rc_published('Newer comment after repair',7310,'PRRT_newer',7003,true)
+  as session_id;
+create temp table rc_newer_claim as select item from jsonb_array_elements(public.claim_session_review_thread_write_backs(50)) item
+  where item->>'threadId'='PRRT_newer';
+select is(public.finish_session_review_thread_write_back((select (item->>'id')::uuid from rc_newer_claim),
+  (select (item->>'claimToken')::uuid from rc_newer_claim),'done',77,false,'thread_has_newer_comments'),true,
+  'a reply that leaves the thread open settles as done');
+select ok((select write_back_status='done' and write_back_error='thread_has_newer_comments'
+    and reply_comment_id=77 and resolved_at is null
+  from public.session_review_thread_dispositions where thread_id='PRRT_newer'),
+  'the write-back records why the fixed thread was left open');
 
 -- A lease that is never settled cannot be claimed forever ------------------------------
 do $$

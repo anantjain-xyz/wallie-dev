@@ -82,6 +82,9 @@ function ReviewThreadSummary({ repair }: { repair: ReviewRepair }) {
   const permissionMissing = repair.reviewThreads.some(
     (thread) => thread.writeBackError === "github_permission_missing",
   );
+  const leftOpen = repair.reviewThreads.filter(
+    (thread) => thread.writeBackError === "thread_has_newer_comments",
+  ).length;
   return (
     <>
       <p>
@@ -96,6 +99,13 @@ function ReviewThreadSummary({ repair }: { repair: ReviewRepair }) {
             </li>
           ))}
         </ul>
+      ) : null}
+      {leftOpen ? (
+        <p>
+          {leftOpen === 1
+            ? "Wallie replied but left 1 fixed thread open: someone commented after the repair read it."
+            : `Wallie replied but left ${leftOpen} fixed threads open: someone commented after the repair read them.`}
+        </p>
       ) : null}
       {permissionMissing ? (
         <p>

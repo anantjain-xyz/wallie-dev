@@ -50,6 +50,8 @@ const claimSchema = z.object({
   installationSuspended: z.boolean(),
   repositoryArchived: z.boolean(),
   replyCommentId: z.coerce.number().int().positive().safe().nullable(),
+  /** The newest reviewer comment the repair saw: its addressed watermark. */
+  lastCommentId: z.coerce.number().int().positive().safe(),
 });
 type Claim = z.infer<typeof claimSchema>;
 
@@ -110,7 +112,7 @@ export async function drainReviewThreadWriteBacks(
   if (error) throw new Error("Review thread write-backs are unavailable.");
   const claims = Array.isArray(data) ? data : [];
   // One credential per installation and repository for the whole batch.
-  const credentials = new Map<string, Promise<string>>();
+  const credentials = new Map<string, Promise<{ token: string; appSlug: string | null }>>();
 
   for (const raw of claims) {
     const parsed = claimSchema.safeParse(raw);
@@ -145,7 +147,10 @@ export async function drainReviewThreadWriteBacks(
   }
   return result;
 
-  async function token(claim: Claim, signal: AbortSignal): Promise<string> {
+  async function credential(
+    claim: Claim,
+    signal: AbortSignal,
+  ): Promise<{ token: string; appSlug: string | null }> {
     const key = `${claim.installationId}:${claim.githubRepositoryId}`;
     let pending = credentials.get(key);
     if (!pending) {
@@ -156,7 +161,7 @@ export async function drainReviewThreadWriteBacks(
           signal,
           environment: deps.environment,
         })
-        .then((credential) => credential.token);
+        .then((minted) => ({ token: minted.token, appSlug: minted.appSlug ?? null }));
       credentials.set(key, pending);
       pending.catch(() => credentials.delete(key));
     }
@@ -167,11 +172,13 @@ export async function drainReviewThreadWriteBacks(
     if (claim.installationSuspended)
       return { outcome: "failed", errorCode: "github_installation_unavailable" };
     if (claim.repositoryArchived) return { outcome: "skipped", errorCode: "repository_archived" };
-    const client = { token: await token(claim, signal), signal, fetch: deps.fetch };
+    const { token, appSlug } = await credential(claim, signal);
+    const client = { token, signal, fetch: deps.fetch };
     const state = await deps.readThread({
       ...client,
       threadId: claim.threadId,
       dispositionId: claim.id,
+      appSlug,
     });
     if (!state) return { outcome: "skipped", errorCode: "github_not_found" };
     if (
@@ -183,6 +190,15 @@ export async function drainReviewThreadWriteBacks(
       return { outcome: "skipped", errorCode: "head_superseded" };
 
     let replyCommentId = claim.replyCommentId ?? state.existingReplyId;
+    // A reviewer's or a person's comment newer than the repair's watermark
+    // was never seen by the agent: reply for what was fixed, but leave the
+    // thread open so the hold sees it as unaddressed again.
+    const unseen = state.reviewerCommentIds.some(
+      (commentId) =>
+        commentId > claim.lastCommentId &&
+        commentId !== claim.replyCommentId &&
+        commentId !== state.existingReplyId,
+    );
     try {
       if (replyCommentId === null)
         replyCommentId = await deps.reply({
@@ -198,6 +214,13 @@ export async function drainReviewThreadWriteBacks(
             secrets: [client.token],
           }),
         });
+      if (claim.disposition === "fixed" && unseen && !state.isResolved)
+        return {
+          outcome: "done",
+          replyCommentId,
+          resolved: false,
+          errorCode: "thread_has_newer_comments",
+        };
       let resolved = false;
       if (claim.disposition === "fixed") {
         if (!state.isResolved) await deps.resolve({ ...client, threadId: claim.threadId });

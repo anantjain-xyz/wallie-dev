@@ -27,6 +27,7 @@ const claim = (overrides: Record<string, unknown> = {}) => ({
   installationSuspended: false,
   repositoryArchived: false,
   replyCommentId: null,
+  lastCommentId: 10,
   attempt: 1,
   ...overrides,
 });
@@ -45,6 +46,7 @@ function harness(claims: unknown[]) {
       headSha: sha,
       repositoryId: 42,
       existingReplyId: null as number | null,
+      reviewerCommentIds: [10] as number[],
     })),
     reply: vi.fn(async () => 555),
     resolve: vi.fn(async () => undefined),
@@ -109,6 +111,7 @@ describe("review thread write-back", () => {
       headSha: sha,
       repositoryId: 42,
       existingReplyId: 333,
+      reviewerCommentIds: [10],
     });
     await drainReviewThreadWriteBacks(marked.admin, marked.deps as never);
     expect(marked.deps.reply).not.toHaveBeenCalled();
@@ -124,10 +127,49 @@ describe("review thread write-back", () => {
       headSha: "d".repeat(40),
       repositoryId: 42,
       existingReplyId: null,
+      reviewerCommentIds: [10],
     });
     await drainReviewThreadWriteBacks(admin, deps as never);
     expect(deps.reply).not.toHaveBeenCalled();
     expect(finishes()[0]).toMatchObject({ p_outcome: "skipped", p_error_code: "head_superseded" });
+  });
+
+  it("replies but never resolves over a comment the repair did not see", async () => {
+    for (const newer of [
+      [10, 11], // the bot commented again after the repair read the thread
+      [10, 12], // a person replied on the bot's thread
+    ]) {
+      const { admin, deps, finishes } = harness([claim()]);
+      deps.readThread.mockResolvedValue({
+        isResolved: false,
+        prNumber: 7,
+        headSha: sha,
+        repositoryId: 42,
+        existingReplyId: null,
+        reviewerCommentIds: newer,
+      });
+      await drainReviewThreadWriteBacks(admin, deps as never);
+      expect(deps.reply).toHaveBeenCalledOnce();
+      expect(deps.resolve).not.toHaveBeenCalled();
+      expect(finishes()[0]).toMatchObject({
+        p_outcome: "done",
+        p_reply_comment_id: 555,
+        p_resolved: false,
+        p_error_code: "thread_has_newer_comments",
+      });
+    }
+    // Wallie's own earlier reply on this disposition never counts as newer.
+    const retried = harness([claim({ replyCommentId: 444 })]);
+    retried.deps.readThread.mockResolvedValue({
+      isResolved: false,
+      prNumber: 7,
+      headSha: sha,
+      repositoryId: 42,
+      existingReplyId: 444,
+      reviewerCommentIds: [10, 444],
+    });
+    await drainReviewThreadWriteBacks(retried.admin, retried.deps as never);
+    expect(retried.deps.resolve).toHaveBeenCalledOnce();
   });
 
   it("keeps a posted reply when resolving fails, and retries", async () => {
@@ -241,6 +283,7 @@ describe("review thread reply text", () => {
         fetch: fetch as never,
         threadId: "PRRT_1",
         dispositionId: id,
+        appSlug: null,
       }),
     ).rejects.toMatchObject({ code: "github_unavailable" });
     const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
@@ -257,8 +300,16 @@ describe("review thread reply text", () => {
             pullRequest: { number: 7, headRefOid: sha, repository: { databaseId: 42 } },
             comments: {
               nodes: [
-                { databaseId: 10, body: "bot comment" },
-                { databaseId: 11, body: `Wallie...\n<!-- wallie-review-thread:${id} -->` },
+                {
+                  databaseId: 10,
+                  body: "bot comment",
+                  author: { __typename: "Bot", login: "reviewbot" },
+                },
+                {
+                  databaseId: 11,
+                  body: `Wallie...\n<!-- wallie-review-thread:${id} -->`,
+                  author: { __typename: "Bot", login: "wallie" },
+                },
               ],
             },
           },
@@ -272,6 +323,7 @@ describe("review thread reply text", () => {
         fetch: fetch as never,
         threadId: "PRRT_1",
         dispositionId: id,
+        appSlug: "wallie",
       }),
     ).resolves.toEqual({
       isResolved: false,
@@ -279,6 +331,7 @@ describe("review thread reply text", () => {
       headSha: sha,
       repositoryId: 42,
       existingReplyId: 11,
+      reviewerCommentIds: [10],
     });
   });
 });

@@ -98,6 +98,31 @@ describe("SessionReviewRepairs", () => {
     ).toMatch(/CI failed and automated reviewers commented on/);
   });
 
+  it("says when a fixed thread was left open over a newer comment", async () => {
+    const leftOpen: ReviewRepair = {
+      ...repair,
+      reason: "review_comments",
+      failedChecks: [],
+      reviewThreads: [
+        {
+          path: "src/a.ts",
+          line: 3,
+          disposition: "fixed",
+          reason: null,
+          writeBack: "done",
+          writeBackError: "thread_has_newer_comments",
+        },
+      ],
+    };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ repairs: [leftOpen] })));
+    render(<SessionReviewRepairs refreshKey="a" sessionId="session-1" />);
+    expect(
+      await screen.findByText(
+        "Wallie replied but left 1 fixed thread open: someone commented after the repair read it.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("renders nothing without repairs or on a malformed response", async () => {
     const fetch = vi.fn().mockResolvedValue(Response.json({ repairs: [{ id: "x" }] }));
     vi.stubGlobal("fetch", fetch);

@@ -106,6 +106,9 @@ const threadSchema = z.object({
             z.object({
               databaseId: z.number().int().positive().safe().nullable(),
               body: z.string(),
+              author: z
+                .object({ __typename: z.string().max(40), login: z.string().max(200) })
+                .nullable(),
             }),
           ),
         }),
@@ -117,7 +120,7 @@ const threadSchema = z.object({
 const threadQuery = `query WallieReviewThread($id:ID!) {
   node(id:$id) { ... on PullRequestReviewThread { id isResolved
     pullRequest { number headRefOid repository { databaseId } }
-    comments(last:50) { nodes { databaseId body } }
+    comments(last:50) { nodes { databaseId body author { __typename login } } }
   } }
 }`;
 
@@ -132,7 +135,19 @@ export type ReviewThreadState = {
   repositoryId: number;
   /** The id of Wallie's earlier reply for this disposition, if one exists. */
   existingReplyId: number | null;
+  /**
+   * Ids of the thread's newest comments not written by Wallie's App: a
+   * reviewer's or a person's. One newer than the repair's watermark is a
+   * comment the repair never saw.
+   */
+  reviewerCommentIds: number[];
 };
+
+/** Wallie's own comments: its App's Bot account (GraphQL omits the `[bot]` suffix). */
+function isSelf(author: { __typename: string; login: string } | null, appSlug: string | null) {
+  if (!appSlug || author?.__typename !== "Bot") return false;
+  return author.login.toLowerCase().replace(/\[bot\]$/, "") === appSlug.toLowerCase();
+}
 
 type Client = {
   token: string;
@@ -191,7 +206,12 @@ function graphQlError(errors: unknown): ReviewWriteError {
 }
 
 export async function readReviewThreadState(
-  client: Client & { threadId: string; dispositionId: string },
+  client: Client & {
+    threadId: string;
+    dispositionId: string;
+    /** Wallie's App slug; without it no comment counts as Wallie's. */
+    appSlug: string | null;
+  },
 ): Promise<ReviewThreadState | null> {
   const json = await call(client, "https://api.github.com/graphql", {
     query: threadQuery,
@@ -208,8 +228,14 @@ export async function readReviewThreadState(
   const node = parsed.data.data.node;
   if (!node || node.id !== client.threadId) return null;
   const marker = reviewReplyMarker(client.dispositionId);
+  // Anyone can post the marker text; only Wallie's App's comment is its reply.
+  // Without the App's slug, a marked comment still counts (it can only stop
+  // a duplicate reply) but every comment counts as a reviewer's.
   const existing = node.comments.nodes.find(
-    (comment) => comment.databaseId !== null && comment.body.includes(marker),
+    (comment) =>
+      comment.databaseId !== null &&
+      comment.body.includes(marker) &&
+      (client.appSlug === null || isSelf(comment.author, client.appSlug)),
   );
   return {
     isResolved: node.isResolved,
@@ -217,6 +243,11 @@ export async function readReviewThreadState(
     headSha: node.pullRequest.headRefOid,
     repositoryId: node.pullRequest.repository.databaseId,
     existingReplyId: existing?.databaseId ?? null,
+    reviewerCommentIds: node.comments.nodes.flatMap((comment) =>
+      comment.databaseId !== null && !isSelf(comment.author, client.appSlug)
+        ? [comment.databaseId]
+        : [],
+    ),
   };
 }
 
