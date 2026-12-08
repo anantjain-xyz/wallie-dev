@@ -90,6 +90,11 @@ const workflowSchema = z.object({
   check_suite_id: id.nullable(),
   head_sha: sha,
   event: z.string(),
+  // Optional so a response without run state still proves provenance; a run
+  // without a status never counts toward the all-checks summary.
+  name: z.string().max(1000).nullish(),
+  status: z.string().max(100).nullish(),
+  conclusion: z.string().max(100).nullish(),
 });
 const pageInfo = z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() });
 const reviewSchema = z.object({
@@ -199,6 +204,78 @@ async function readJson(response: Response, signal: AbortSignal) {
     signal.removeEventListener("abort", cancel);
     reader.releaseLock();
   }
+}
+
+const PASSING_CONCLUSIONS = new Set(["success", "neutral", "skipped"]);
+const ALL_CHECKS_ITEM_LIMIT = 100;
+
+type AllChecksItem = { kind: "check_run" | "status" | "workflow_run"; name: string };
+
+/**
+ * Every check run, commit status, and workflow run reported on one commit,
+ * not only the required ones. Finished success/neutral/skipped passes; queued
+ * or running waits; any other conclusion (failure, cancelled, timed out,
+ * action required, ...) fails. Nothing reported at all is not success.
+ */
+export function summarizeAllChecks(evidence: {
+  sha: string;
+  checkRuns: Array<{ name: string; status: string; conclusion: string | null }>;
+  statuses: Array<{ context: string; state: string }>;
+  workflows: Array<{
+    id: number;
+    name?: string | null;
+    status?: string | null;
+    conclusion?: string | null;
+  }>;
+}) {
+  const pending: AllChecksItem[] = [];
+  const failed: Array<AllChecksItem & { conclusion: string | null }> = [];
+  for (const check of evidence.checkRuns) {
+    if (check.status !== "completed") pending.push({ kind: "check_run", name: check.name });
+    else if (!PASSING_CONCLUSIONS.has(check.conclusion ?? ""))
+      failed.push({ kind: "check_run", name: check.name, conclusion: check.conclusion });
+  }
+  for (const status of evidence.statuses) {
+    if (status.state === "pending") pending.push({ kind: "status", name: status.context });
+    else if (status.state !== "success")
+      failed.push({ kind: "status", name: status.context, conclusion: status.state });
+  }
+  // A superseded run of the same workflow (for example one cancelled by a
+  // concurrency group) does not count: the latest run per workflow name wins,
+  // exactly as check runs keep the latest run per App and name.
+  const latestWorkflows = new Map<string, (typeof evidence.workflows)[number]>();
+  for (const run of evidence.workflows) {
+    if (typeof run.status !== "string") continue;
+    const key = run.name?.trim() || `#${run.id}`;
+    if ((latestWorkflows.get(key)?.id ?? 0) < run.id) latestWorkflows.set(key, run);
+  }
+  const workflows = [...latestWorkflows.values()];
+  for (const run of workflows) {
+    const name = (run.name?.trim() || `Workflow run ${run.id}`).slice(0, 200);
+    if (run.status !== "completed") pending.push({ kind: "workflow_run", name });
+    else if (!PASSING_CONCLUSIONS.has(run.conclusion ?? ""))
+      failed.push({ kind: "workflow_run", name, conclusion: run.conclusion ?? null });
+  }
+  const total = evidence.checkRuns.length + evidence.statuses.length + workflows.length;
+  const unique = <T extends AllChecksItem>(items: T[]) => [
+    ...new Map(items.map((item) => [`${item.kind}:${item.name}`, item])).values(),
+  ];
+  const pendingItems = unique(pending);
+  const failedItems = unique(failed);
+  return {
+    version: 1,
+    sha: evidence.sha,
+    outcome: failedItems.length
+      ? "blocked"
+      : pendingItems.length || total === 0
+        ? "checking"
+        : "passed",
+    total,
+    pending: pendingItems.slice(0, ALL_CHECKS_ITEM_LIMIT),
+    failed: failedItems.slice(0, ALL_CHECKS_ITEM_LIMIT),
+    truncated:
+      pendingItems.length > ALL_CHECKS_ITEM_LIMIT || failedItems.length > ALL_CHECKS_ITEM_LIMIT,
+  } satisfies { [key: string]: Json };
 }
 
 /**
@@ -618,7 +695,7 @@ export async function collectPrVerification(input: {
       for (const rule of [...new Set(unsupportedRules)]) add("github_rule_unsupported", rule);
     }
 
-    const collectChecks = async (commitSha: string) => {
+    const collectChecks = async (commitSha: string, allWorkflows = false) => {
       const checkRuns = await list(
         `commits/${commitSha}/check-runs?filter=all`,
         checkSchema,
@@ -627,8 +704,11 @@ export async function collectPrVerification(input: {
       const statuses = await list(`commits/${commitSha}/statuses`, statusSchema);
       if (checkRuns.some((check) => check.head_sha !== commitSha))
         throw new PrVerificationApiError("github_identity_mismatch");
+      // The head also reads workflow runs that have not created check runs
+      // yet, so a queued Actions workflow is never mistaken for "no CI".
       const workflows =
-        canRead("actions") && checkRuns.some((check) => check.app.slug === "github-actions")
+        canRead("actions") &&
+        (allWorkflows || checkRuns.some((check) => check.app.slug === "github-actions"))
           ? await list(`actions/runs?head_sha=${commitSha}`, workflowSchema, "workflow_runs")
           : [];
       if (workflows.some((run) => run.head_sha !== commitSha))
@@ -649,7 +729,7 @@ export async function collectPrVerification(input: {
         workflows,
       };
     };
-    const headChecks = await collectChecks(initial.head.sha);
+    const headChecks = await collectChecks(initial.head.sha, true);
     let selectedChecks = headChecks;
     let mergeChecks: Awaited<ReturnType<typeof collectChecks>> | null = null;
     if (graph.potentialMergeCommit && state === "open") {
@@ -851,6 +931,7 @@ export async function collectPrVerification(input: {
         unsupportedRules: [...new Set(unsupportedRules)],
       },
       checkEvidence: { selectedSha: selectedChecks.sha, head: headChecks, merge: mergeChecks },
+      allChecks: summarizeAllChecks(headChecks),
       reviewEvidence: {
         decision: graph.reviewDecision,
         currentHeadApprovals: approvals,

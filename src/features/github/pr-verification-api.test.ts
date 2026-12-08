@@ -2,7 +2,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { DeliveryRequirements } from "@/lib/delivery-policy/contracts";
 
-import { collectPrVerification, PrVerificationApiError } from "./pr-verification-api";
+import {
+  collectPrVerification,
+  PrVerificationApiError,
+  summarizeAllChecks,
+} from "./pr-verification-api";
 
 const head = "a".repeat(40);
 const base = "b".repeat(40);
@@ -233,6 +237,129 @@ it.each([
     expect((await collect()).payload.checks).toBe(expected);
   },
 );
+
+it("summarizes every head check, status, and workflow run for review-ready", async () => {
+  // The E2E workflow run is read although no check came from GitHub Actions.
+  const { collect, routes } = setup();
+  routes.set(`/commits/${head}/check-runs`, {
+    check_runs: [check(), check({ id: 11, name: "lint", conclusion: "failure" })],
+  });
+  routes.set(`/commits/${head}/statuses`, [
+    { id: 1, context: "preview", state: "pending", updated_at: now },
+  ]);
+  routes.set("/actions/runs", {
+    workflow_runs: [
+      {
+        id: 100,
+        check_suite_id: 1,
+        head_sha: head,
+        event: "pull_request",
+        name: "E2E",
+        status: "queued",
+        conclusion: null,
+      },
+    ],
+  });
+  const { payload } = await collect();
+  // Required checks alone still pass: ready semantics are unchanged.
+  expect(payload.checks).toBe("passed");
+  expect(payload.allChecks).toEqual({
+    version: 1,
+    sha: head,
+    outcome: "blocked",
+    total: 4,
+    pending: [
+      { kind: "status", name: "preview" },
+      { kind: "workflow_run", name: "E2E" },
+    ],
+    failed: [{ kind: "check_run", name: "lint", conclusion: "failure" }],
+    truncated: false,
+  });
+});
+
+it("summarizes an all-green head as passed and an empty head as checking", async () => {
+  const green = setup();
+  green.routes.set("/actions/runs", { workflow_runs: [] });
+  expect((await green.collect()).payload.allChecks).toMatchObject({
+    outcome: "passed",
+    total: 1,
+    pending: [],
+    failed: [],
+  });
+  vi.unstubAllGlobals();
+  const empty = setup();
+  empty.routes.set(`/commits/${head}/check-runs`, { check_runs: [] });
+  empty.routes.set("/actions/runs", { workflow_runs: [] });
+  expect((await empty.collect()).payload.allChecks).toMatchObject({
+    outcome: "checking",
+    total: 0,
+  });
+});
+
+it.each([
+  { status: "completed", conclusion: "success", outcome: "passed" },
+  { status: "completed", conclusion: "neutral", outcome: "passed" },
+  { status: "completed", conclusion: "skipped", outcome: "passed" },
+  { status: "queued", conclusion: null, outcome: "checking" },
+  { status: "in_progress", conclusion: null, outcome: "checking" },
+  { status: "completed", conclusion: "failure", outcome: "blocked" },
+  { status: "completed", conclusion: "cancelled", outcome: "blocked" },
+  { status: "completed", conclusion: "timed_out", outcome: "blocked" },
+  { status: "completed", conclusion: "action_required", outcome: "blocked" },
+  { status: "completed", conclusion: "stale", outcome: "blocked" },
+])("classifies any check $status/$conclusion as $outcome", ({ status, conclusion, outcome }) => {
+  const summary = summarizeAllChecks({
+    sha: head,
+    checkRuns: [{ name: "any", status, conclusion }],
+    statuses: [],
+    workflows: [],
+  });
+  expect(summary.outcome).toBe(outcome);
+});
+
+it.each([
+  { state: "success", outcome: "passed" },
+  { state: "pending", outcome: "checking" },
+  { state: "failure", outcome: "blocked" },
+  { state: "error", outcome: "blocked" },
+])("classifies any commit status $state as $outcome", ({ state, outcome }) => {
+  expect(
+    summarizeAllChecks({
+      sha: head,
+      checkRuns: [],
+      statuses: [{ context: "any", state }],
+      workflows: [],
+    }).outcome,
+  ).toBe(outcome);
+});
+
+it("counts only the latest run of each workflow and bounds the item lists", () => {
+  const superseded = summarizeAllChecks({
+    sha: head,
+    checkRuns: [],
+    statuses: [],
+    workflows: [
+      { id: 1, name: "CI", status: "completed", conclusion: "cancelled" },
+      { id: 2, name: "CI", status: "completed", conclusion: "success" },
+      // Runs without a status (legacy observations) are not counted.
+      { id: 3, name: "Legacy" },
+    ],
+  });
+  expect(superseded).toMatchObject({ outcome: "passed", total: 1, failed: [] });
+
+  const many = summarizeAllChecks({
+    sha: head,
+    checkRuns: Array.from({ length: 150 }, (_, index) => ({
+      name: `check-${index}`,
+      status: "queued",
+      conclusion: null,
+    })),
+    statuses: [],
+    workflows: [],
+  });
+  expect(many).toMatchObject({ outcome: "checking", total: 150, truncated: true });
+  expect(many.pending).toHaveLength(100);
+});
 
 it("does not vacuously pass empty check lists even when the configured required list is deliberately empty", async () => {
   const { collect, input, routes } = setup();
