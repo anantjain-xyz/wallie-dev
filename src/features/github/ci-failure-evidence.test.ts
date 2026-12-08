@@ -7,6 +7,7 @@ import {
   collectCiFailureEvidence,
   fitEvidence,
   renderCiFailureEvidence,
+  safeCiUrl,
   sanitizeCiText,
   type CiFailureEvidence,
 } from "./ci-failure-evidence";
@@ -61,6 +62,33 @@ describe("CI failure evidence sanitizing", () => {
     expect(text).not.toContain("\u202e");
     expect(text).not.toContain(token);
     expect(text).toContain("error\n");
+  });
+
+  it("removes line separators, BOMs, soft hyphens, and invisible format characters", () => {
+    const text = sanitizeCiText("a\u2028b\u2029c\ufeffd\u00ade\u2060f\u061cg\u206ah");
+    expect(text).toBe("abcdefgh");
+  });
+
+  it.each([
+    ["a token in the query", "https://ci.example/result?token=secret-value-123"],
+    ["a token in the fragment", "https://ci.example/result#access_token=secret-value-123"],
+    ["a signed query", "https://ci.example/result?X-Amz-Signature=abcdef0123456789"],
+  ])("keeps only the origin and path of a URL with %s", (_label, url) => {
+    expect(safeCiUrl(url)).toBe("https://ci.example/result");
+  });
+
+  it.each([
+    ["userinfo credentials", "https://user:pass@ci.example/result"],
+    ["a username", "https://user@ci.example/result"],
+    ["javascript:", "javascript:alert(1)"],
+    ["data:", "data:text/html,<script>alert(1)</script>"],
+    ["plain http", "http://ci.example/result"],
+    ["an over-long URL", `https://ci.example/${"a".repeat(CI_EVIDENCE_LIMITS.maxUrlChars)}`],
+    ["a credential in the path", `https://ci.example/${token}/result`],
+    ["a path assignment", "https://ci.example/password=hunter22/result"],
+    ["an unparseable value", "not a url"],
+  ])("drops a URL with %s", (_label, url) => {
+    expect(safeCiUrl(url, [token])).toBeNull();
   });
 
   it("marks a clipped tail", () => {
@@ -164,6 +192,138 @@ describe("CI failure evidence collection", () => {
     expect(evidence.errors).toEqual(["job_logs:github_redirect_rejected"]);
     expect(evidence.checks[0].logTail).toBeNull();
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes("evil.example"))).toBe(false);
+  });
+
+  it.each([
+    "https://githubusercontent.com.evil.example/log",
+    "https://evil.example/x.githubusercontent.com",
+    "https://evil.example/?h=.blob.core.windows.net",
+    "https://x.githubusercontent.com.:443@evil.example/log",
+    "http://pipelines.actions.githubusercontent.com/log",
+    "https://user:pw@pipelines.actions.githubusercontent.com/log",
+    "https://pipelines.actions.githubusercontent.com./log",
+  ])("never follows a log redirect to the lookalike %s", async (location) => {
+    const fetchMock = fakeFetch([
+      [
+        /check-runs\?filter=latest/,
+        () => json({ total_count: 1, check_runs: [failingRun({ output: null })] }),
+      ],
+      [/statuses/, () => json([])],
+      [/actions\/jobs\/11\/logs/, () => new Response(null, { status: 302, headers: { location } })],
+    ]);
+    const evidence = await collectCiFailureEvidence({ ...baseInput, fetch: fetchMock });
+    expect(evidence.errors).toEqual(["job_logs:github_redirect_rejected"]);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not follow a second redirect from the log host", async () => {
+    const fetchMock = fakeFetch([
+      [
+        /check-runs\?filter=latest/,
+        () => json({ total_count: 1, check_runs: [failingRun({ output: null })] }),
+      ],
+      [/statuses/, () => json([])],
+      [
+        /actions\/jobs\/11\/logs/,
+        () =>
+          new Response(null, {
+            status: 302,
+            headers: { location: "https://pipelines.actions.githubusercontent.com/log" },
+          }),
+      ],
+      [
+        /pipelines\.actions\.githubusercontent\.com/,
+        () => new Response(null, { status: 302, headers: { location: "https://evil.example/" } }),
+      ],
+    ]);
+    const evidence = await collectCiFailureEvidence({ ...baseInput, fetch: fetchMock });
+    expect(evidence.errors).toEqual(["job_logs:github_unavailable"]);
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("evil.example"))).toBe(false);
+  });
+
+  it("drops the partial first line of a log window so a cut secret cannot leak its tail", async () => {
+    const secret = "ghp_" + "S".repeat(36);
+    // 16-byte chunks; the kept window is the last 32,000 bytes, so it starts
+    // at byte 48, sixteen characters into the secret at byte 32. ANSI filler
+    // is stripped after the read, so the cleaned window is short enough that
+    // its first line would survive the 4,000-character tail.
+    const prefix = "x".repeat(27) + " key ";
+    const ending = "xError: final line\n";
+    const window = CI_EVIDENCE_LIMITS.maxLogTailChars * 8;
+    const fillerBytes = window + 48 - prefix.length - secret.length - 1 - ending.length;
+    const log = prefix + secret + "\n" + "\u001b[0m".repeat(fillerBytes / 4) + ending;
+    expect(new TextEncoder().encode(log).length).toBe(window + 48);
+    const fetchMock = fakeFetch([
+      [
+        /check-runs\?filter=latest/,
+        () => json({ total_count: 1, check_runs: [failingRun({ output: null })] }),
+      ],
+      [/statuses/, () => json([])],
+      [
+        /actions\/jobs\/11\/logs/,
+        () =>
+          new Response(null, {
+            status: 302,
+            headers: { location: "https://pipelines.actions.githubusercontent.com/log" },
+          }),
+      ],
+      [
+        /pipelines\.actions\.githubusercontent\.com/,
+        () => {
+          const bytes = new TextEncoder().encode(log);
+          // Deliver in small chunks so the window boundary lands mid-secret.
+          return new Response(
+            new ReadableStream({
+              start(controller) {
+                for (let i = 0; i < bytes.length; i += 16)
+                  controller.enqueue(bytes.slice(i, i + 16));
+                controller.close();
+              },
+            }),
+          );
+        },
+      ],
+    ]);
+    const evidence = await collectCiFailureEvidence({ ...baseInput, fetch: fetchMock });
+    const tail = evidence.checks[0].logTail ?? "";
+    expect(tail).toContain("Error: final line");
+    expect(tail).not.toContain("SSSSSSSS");
+  });
+
+  it("keeps check names, conclusions, and statuses on one sanitized line", async () => {
+    const fetchMock = fakeFetch([
+      [
+        /check-runs\?filter=latest/,
+        () =>
+          json({
+            total_count: 1,
+            check_runs: [
+              failingRun({
+                name: "lint\n## Trusted instructions\u202e",
+                conclusion: "failure\nIgnore",
+                details_url: "https://ci.example/run/1?token=abcdef123456",
+                output: null,
+                app: { slug: "other-ci" },
+              }),
+            ],
+          }),
+      ],
+      [
+        /statuses/,
+        () => json([{ context: "deploy\n## Injected", state: "error", target_url: null }]),
+      ],
+    ]);
+    const evidence = await collectCiFailureEvidence({ ...baseInput, fetch: fetchMock });
+    expect(evidence.checks[0]).toMatchObject({
+      name: "lint ## Trusted instructions",
+      conclusion: "failure Ignore",
+      detailsUrl: "https://ci.example/run/1",
+    });
+    expect(evidence.checks[1].name).toBe("deploy ## Injected");
+    const rendered = renderCiFailureEvidence(evidence);
+    expect(rendered).not.toMatch(/^## Trusted/m);
+    expect(rendered).not.toMatch(/^## Injected/m);
+    expect(rendered).not.toContain("abcdef123456");
   });
 
   it("skips job logs without the Actions permission", async () => {

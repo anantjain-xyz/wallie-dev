@@ -142,7 +142,12 @@ const annotationSchema = z.object({
 const ANSI_CSI = /\u001b\[[0-?]*[ -/]*[@-~]/g;
 const ANSI_OSC = /\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g;
 const ANSI_OTHER = /\u001b[@-Z\\-_]/g;
-const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g;
+// C0/C1 controls (except tab and newline), soft hyphen, Arabic letter mark,
+// Mongolian vowel separator, zero-width and directional marks, line and
+// paragraph separators, bidi embeddings/overrides/isolates, invisible
+// operators, deprecated format characters, and the byte order mark.
+const CONTROL =
+  /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/g;
 const ACTIONS_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z /gm;
 
 /** Strip ANSI and control characters, normalize newlines, and redact secrets. */
@@ -156,6 +161,14 @@ export function sanitizeCiText(value: string, secrets: readonly string[] = []): 
   for (const secret of secrets)
     if (secret.length >= 8) text = text.split(secret).join("[redacted]");
   return redactRunSensitiveText(text);
+}
+
+/** Sanitize a GitHub label (name, App, conclusion, path) onto one bounded line. */
+function sanitizeLabel(value: string, max: number, secrets: readonly string[]): string {
+  return clipHead(sanitizeCiText(value, secrets).replace(/\s+/g, " ").trim(), max).text.replace(
+    /\n/g,
+    " ",
+  );
 }
 
 /** Keep the head of a text within `max` characters, marking any cut. */
@@ -172,15 +185,28 @@ export function clipTail(value: string, max: number): { text: string; truncated:
   return { text: `${TRUNCATION_MARKER}\n${value.slice(value.length - keep)}`, truncated: true };
 }
 
-function safeUrl(value: string | null | undefined): string | null {
+/**
+ * A provider-supplied link kept for orientation only: an `https` origin and
+ * path, never userinfo, query, or fragment (where CI providers put signed
+ * tokens), redacted like any other untrusted text. Anything else is dropped.
+ */
+export function safeCiUrl(
+  value: string | null | undefined,
+  secrets: readonly string[] = [],
+): string | null {
   if (!value || value.length > CI_EVIDENCE_LIMITS.maxUrlChars) return null;
+  let url: URL;
   try {
-    const url = new URL(value);
-    if (url.protocol !== "https:" || url.username || url.password) return null;
-    return url.toString();
+    url = new URL(value);
   } catch {
     return null;
   }
+  if (url.protocol !== "https:" || url.username || url.password || !url.hostname) return null;
+  const kept = `${url.origin}${url.pathname}`;
+  if (kept.length > CI_EVIDENCE_LIMITS.maxUrlChars || /\s/.test(kept)) return null;
+  // The path can still carry a credential; the redaction helper and the
+  // token itself decide, and a redacted path is no longer a usable link.
+  return sanitizeCiText(kept, secrets) === kept ? kept : null;
 }
 
 const LOG_REDIRECT_HOSTS = [/\.githubusercontent\.com$/i, /\.blob\.core\.windows\.net$/i];
@@ -221,13 +247,14 @@ async function readBounded(
   signal: AbortSignal,
   maxBytes: number,
   keepTail?: number,
-): Promise<{ text: string; truncated: boolean }> {
+): Promise<{ text: string; truncated: boolean; headDropped: boolean }> {
   const reader = response.body?.getReader();
   if (!reader) throw new CiEvidenceError("github_invalid_response");
   const chunks: Uint8Array[] = [];
   let held = 0;
   let total = 0;
   let truncated = false;
+  let headDropped = false;
   try {
     for (;;) {
       signal.throwIfAborted();
@@ -240,6 +267,7 @@ async function readBounded(
         while (chunks.length > 1 && held - chunks[0].byteLength >= keepTail) {
           held -= chunks.shift()!.byteLength;
           truncated = true;
+          headDropped = true;
         }
       }
       if (total > maxBytes) {
@@ -261,6 +289,7 @@ async function readBounded(
   return {
     text: new TextDecoder("utf-8", { fatal: false, ignoreBOM: false }).decode(bytes),
     truncated,
+    headDropped,
   };
 }
 
@@ -279,6 +308,7 @@ export async function collectCiFailureEvidence(input: {
   const errors = new Set<string>();
   const secrets = [input.token];
   const sanitize = (value: string) => sanitizeCiText(value, secrets);
+  const label = (value: string, max: number) => sanitizeLabel(value, max, secrets);
   const evidence: CiFailureEvidence = {
     version: 1,
     reason: "ci_failure",
@@ -292,8 +322,8 @@ export async function collectCiFailureEvidence(input: {
   const fallbackChecks = () =>
     input.failedChecks.slice(0, limits.maxListedChecks).map((check) => ({
       kind: check.kind,
-      name: clipHead(sanitize(check.name), 200).text || "unnamed check",
-      conclusion: check.conclusion ? clipHead(sanitize(check.conclusion), 100).text : null,
+      name: label(check.name, 200) || "unnamed check",
+      conclusion: check.conclusion ? label(check.conclusion, 100) || null : null,
     }));
 
   const repository = /^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/.exec(input.repositoryFullName);
@@ -427,9 +457,9 @@ export async function collectCiFailureEvidence(input: {
       const title = spend(parsed.data.title, limits.maxTitleChars);
       truncated ||= message.truncated || title.truncated;
       annotations.push({
-        path: clipHead(sanitize(parsed.data.path ?? ""), 300).text,
+        path: label(parsed.data.path ?? "", 300),
         startLine: parsed.data.start_line ?? null,
-        level: clipHead(sanitize(parsed.data.annotation_level ?? "notice"), 40).text,
+        level: label(parsed.data.annotation_level ?? "notice", 40) || "notice",
         title: title.text,
         message: message.text ?? "",
       });
@@ -456,12 +486,16 @@ export async function collectCiFailureEvidence(input: {
         second.response.status === 404 ? "github_not_found" : "github_unavailable",
       );
     }
-    const { text, truncated } = await readBounded(
+    const read = await readBounded(
       second.response,
       second.signal,
       limits.maxLogBytes,
       limits.maxLogTailChars * 8,
     );
+    // The byte window can start inside a line, and so inside a secret whose
+    // prefix the redaction patterns need: drop that partial first line.
+    const text = read.headDropped ? read.text.slice(read.text.indexOf("\n") + 1) : read.text;
+    const truncated = read.truncated;
     const cleaned = sanitize(text.replace(ACTIONS_TIMESTAMP, "")).trimEnd();
     const tail = clipTail(cleaned, Math.min(limits.maxLogTailChars, Math.max(budget, 0)));
     budget -= tail.text.length;
@@ -497,10 +531,10 @@ export async function collectCiFailureEvidence(input: {
     }
     detailed.push({
       kind: "check_run",
-      name: clipHead(sanitize(run.name), 200).text,
-      app: app ? clipHead(sanitize(app), 100).text : null,
-      conclusion: run.conclusion ? clipHead(sanitize(run.conclusion), 100).text : null,
-      detailsUrl: safeUrl(run.details_url),
+      name: label(run.name, 200) || "unnamed check",
+      app: app ? label(app, 100) || null : null,
+      conclusion: run.conclusion ? label(run.conclusion, 100) || null : null,
+      detailsUrl: safeCiUrl(run.details_url, secrets),
       title: title.text,
       summary: summary.text,
       annotations,
@@ -513,10 +547,10 @@ export async function collectCiFailureEvidence(input: {
     const summary = spend(status.description, limits.maxTitleChars);
     detailed.push({
       kind: "status",
-      name: clipHead(sanitize(status.context), 200).text,
+      name: label(status.context, 200) || "unnamed status",
       app: null,
-      conclusion: status.state,
-      detailsUrl: safeUrl(status.target_url),
+      conclusion: label(status.state, 100) || null,
+      detailsUrl: safeCiUrl(status.target_url, secrets),
       title: null,
       summary: summary.text,
       annotations: [],
@@ -536,14 +570,14 @@ export async function collectCiFailureEvidence(input: {
   for (const run of failingRuns)
     remember({
       kind: "check_run",
-      name: clipHead(sanitize(run.name), 200).text,
-      conclusion: run.conclusion,
+      name: label(run.name, 200) || "unnamed check",
+      conclusion: run.conclusion ? label(run.conclusion, 100) || null : null,
     });
   for (const status of failingStatuses)
     remember({
       kind: "status",
-      name: clipHead(sanitize(status.context), 200).text,
-      conclusion: status.state,
+      name: label(status.context, 200) || "unnamed status",
+      conclusion: label(status.state, 100) || null,
     });
   for (const ref of fallbackChecks()) remember(ref);
   const omittedList = [...omitted.values()];

@@ -122,9 +122,13 @@ per summary, 500 per annotation, a 4,000-character log tail (reading at most
 8 MiB of log); 24,000 characters of untrusted text in total; serialized
 evidence under 80 KB (log tails, then annotations, then summaries are dropped
 first). Every cut carries a `[truncated]` marker. All text is stripped of ANSI
-escapes, control and bidirectional-override characters, and Actions log
-timestamps, then redacted with the run redaction helper and the token itself.
-URLs are kept only when they are plain `https`.
+escapes, control, zero-width, line-separator, and bidirectional characters, and
+Actions log timestamps, then redacted with the run redaction helper and the
+token itself; names, conclusions, and paths are kept on one line. A log window
+that starts mid-line drops that partial line, so a secret cut by the window
+cannot leave an unredactable tail. Check and status URLs keep only an `https`
+origin and path (never userinfo, query, or fragment, where CI providers put
+signed tokens), and are dropped when redaction would change them.
 
 Provider trouble never fails the hold loop: each failed request records a
 fixed code (`check_runs:github_rate_limited`, `job_logs:github_redirect_rejected`,
