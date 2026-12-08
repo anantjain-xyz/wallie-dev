@@ -568,8 +568,14 @@ function SessionDetailContent({
     (searchParams.get(SCREENSHOT_EVIDENCE_PARAM) === "1" ||
       searchParams.get(RECORDING_EVIDENCE_PARAM) === "1") &&
     Boolean(searchParams.get(ARTIFACT_ID_PARAM));
+  // A finished run publishing its PR may be held until checks settle; the
+  // banner reads that hold from the same evidence.
   const reviewEvidence = useReviewEvidence(
-    (exactTarget ? exactTargetIsCurrent : !runIsFocus || pinnedEvidenceArtifact)
+    (
+      exactTarget
+        ? exactTargetIsCurrent
+        : !runIsFocus || pinnedEvidenceArtifact || publishingPullRequest
+    )
       ? session.id
       : undefined,
   );

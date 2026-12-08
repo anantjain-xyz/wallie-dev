@@ -23,6 +23,12 @@ import {
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { Database, Json } from "@/lib/supabase/database.types";
 import type { PrReadinessStatus } from "@/lib/pipeline/types";
+import {
+  type ClassifiedReviewReadyBlocker,
+  prioritizeReviewReadyBlockers,
+  type ReviewReadyBlockerClass,
+  type ReviewReadyEvaluation,
+} from "@/lib/pipeline/review-ready";
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -92,6 +98,31 @@ export const githubObservationPayloadSchema = z.object({
 
 export type GitHubObservationPayload = z.infer<typeof githubObservationPayloadSchema>;
 
+const allChecksItemSchema = z
+  .object({
+    kind: z.enum(["check_run", "status", "workflow_run"]),
+    name: z.string().min(1).max(200),
+  })
+  .strip();
+
+/**
+ * The collector's summary of every check run, commit status, and workflow run
+ * on the PR head. Parsed separately from the base payload: observations stored
+ * before it existed (or with a malformed summary) still evaluate `ready`, but
+ * are never read as "all green" for review-ready.
+ */
+export const allChecksObservationSchema = z.object({
+  version: z.literal(1),
+  sha: z.string().regex(/^[a-f0-9]{40}$/),
+  outcome: z.enum(["passed", "checking", "blocked"]),
+  total: z.number().int().nonnegative().safe(),
+  pending: z.array(allChecksItemSchema).max(100),
+  failed: z.array(allChecksItemSchema).max(100),
+  truncated: z.boolean(),
+});
+
+export type AllChecksObservation = z.infer<typeof allChecksObservationSchema>;
+
 const requiredCheckDetailSchema = z.object({
   context: z.string().min(1).max(200),
   appId: z.number().int().safe().nullable(),
@@ -154,6 +185,8 @@ export type PrReadinessEvaluatorInput = {
       observedAt: string;
     };
     payload: GitHubObservationPayload;
+    /** Every check on the head; absent for observations collected before it existed. */
+    allChecks?: AllChecksObservation | null;
   } | null;
   /** Refresh-queue status for the consumed observation's session. */
   refreshQueueStatus: "current" | "pending" | "claimed" | "error" | null;
@@ -205,6 +238,22 @@ function combineState(
   return "unknown";
 }
 
+type EvaluationCore = {
+  github: GitHubObservationPayload;
+  allChecks: AllChecksObservation | null;
+  dimensions: PrReadinessEvaluation["dimensions"];
+  /** Every evaluator and collector blocker, deduplicated and not yet bounded. */
+  blockers: PrReadinessBlocker[];
+};
+
+function dedupeBlockers(blockers: PrReadinessBlocker[]): PrReadinessBlocker[] {
+  return [
+    ...new Map(
+      blockers.map((blocker) => [`${blocker.code}:${blocker.requirement ?? ""}`, blocker]),
+    ).values(),
+  ];
+}
+
 /**
  * Deterministic readiness decision. Every unknown input fails closed with a
  * named blocker; nothing absent is treated as satisfied, and no client can
@@ -212,13 +261,8 @@ function combineState(
  * observation. Ready never depends on artifact approval, which would cycle.
  */
 export function evaluatePrReadiness(input: PrReadinessEvaluatorInput): PrReadinessEvaluation {
-  const blockers: PrReadinessBlocker[] = [];
-  const add = (code: string, requirement?: string) =>
-    blockers.push({ code, ...(requirement ? { requirement } : {}) });
-  const github = input.github?.payload ?? null;
-  const githubIdentity = input.github?.observation ?? null;
-
-  if (!github || !githubIdentity) {
+  const core = evaluateCore(input);
+  if (!core) {
     return {
       state: "unknown",
       blockers: [{ code: "github_observation_missing" }],
@@ -234,6 +278,241 @@ export function evaluatePrReadiness(input: PrReadinessEvaluatorInput): PrReadine
       },
     };
   }
+  const state = combineState(core.dimensions, core.github.pr.state);
+  if (state === "ready") {
+    return {
+      state,
+      blockers: [],
+      summary: {
+        githubAccess: "available",
+        checks: "passed",
+        reviews: "passed",
+        evidence: "passed",
+        threads: "passed",
+      },
+      dimensions: core.dimensions,
+    };
+  }
+  return {
+    state,
+    blockers: core.blockers.slice(0, MAX_BLOCKERS),
+    summary: null,
+    dimensions: core.dimensions,
+  };
+}
+
+/** Human-review requirements that review-ready deliberately leaves to the reviewer. */
+const HUMAN_REVIEW_BLOCKER_CODES = new Set([
+  "github_approvals_required",
+  "github_review_decision_unknown",
+  "github_code_owner_policy_unverified",
+  "github_code_owner_review_required",
+  // GitHub reports BLOCKED while required reviews are missing; failing checks
+  // and threads are evaluated separately, so the merge state adds nothing here.
+  "github_merge_blocked",
+]);
+
+const DIMENSION_SUMMARY_CODES = new Set([
+  "github_checks_not_passed",
+  "github_reviews_not_passed",
+  "github_threads_not_passed",
+  "github_mergeability_not_passed",
+]);
+
+const REQUIRED_CHECK_BLOCKER_PREFIXES = [
+  "github_checks_",
+  "github_required_",
+  "github_actions_",
+  "github_branch_protection",
+  "github_rule_",
+  "github_administration_",
+];
+
+/**
+ * Identity codes that mean the consumed observation describes another PR head:
+ * a superseded checkpoint, a predecessor epoch, or a PR head other than the
+ * accepted checkpoint (typically collected before the canonical push landed;
+ * a real divergence is caught by PR synchronization, which fails open). Its
+ * payload says nothing about the current head, so none of its blockers may
+ * hold or release it.
+ */
+const OBSERVATION_FOR_ANOTHER_HEAD_CODES = new Set([
+  "checkpoint_changed",
+  "pr_epoch_changed",
+  "pr_head_checkpoint_mismatch",
+]);
+
+/** Blockers derived from current Wallie state rather than the observation payload. */
+const OBSERVATION_INDEPENDENT_CODES = new Set([
+  "canonical_pr_missing",
+  "pr_epoch_changed",
+  "pr_sync_missing",
+  "pr_sync_pending",
+  "checkpoint_missing",
+  "checkpoint_changed",
+  "pr_head_checkpoint_mismatch",
+  "policy_revision_changed",
+  "review_revision_changed",
+  "github_refresh_missing",
+  "github_refresh_pending",
+  "github_refresh_in_progress",
+  "github_refresh_failed",
+  "github_observation_time_unknown",
+  "github_observation_future",
+  "github_observation_expired",
+  "github_repository_unavailable",
+  "github_repository_archived",
+  "github_installation_suspended",
+  "artifact_blocking_feedback_open",
+]);
+
+const ALL_CHECKS_BLOCKER: Record<AllChecksObservation["pending"][number]["kind"], string> = {
+  check_run: "github_check",
+  status: "github_status",
+  workflow_run: "github_workflow",
+};
+
+/**
+ * Review-ready: everything `ready` requires except the human-review
+ * requirements (approval count, code-owner review, a pending review-required
+ * decision), plus every check run, status, and workflow run on the head being
+ * finished and non-failing. Explicit requested changes still block. It is
+ * derived by the same evaluator from the same stored observation; old
+ * observations without an all-checks summary are never all green.
+ */
+export function evaluateReviewReadiness(input: PrReadinessEvaluatorInput): ReviewReadyEvaluation {
+  const core = evaluateCore(input);
+  if (!core) return { state: "unknown", blockers: [{ code: "github_observation_missing" }] };
+  const { github, allChecks, dimensions } = core;
+  if (core.blockers.some((blocker) => OBSERVATION_FOR_ANOTHER_HEAD_CODES.has(blocker.code))) {
+    // Wait for an observation of the current head: a superseded observation's
+    // checks, rules, or unknown states must neither keep nor release the hold.
+    const waiting = collapseOutcomes([dimensions.githubAccess, dimensions.identity]);
+    return {
+      state: waiting === "passed" ? "checking" : waiting,
+      blockers: limitReviewReadyBlockers([
+        ...core.blockers.filter(
+          (blocker) =>
+            OBSERVATION_INDEPENDENT_CODES.has(blocker.code) || blocker.code.startsWith("evidence_"),
+        ),
+        { code: "github_all_checks_unobserved" },
+      ]),
+    };
+  }
+  const blockers = core.blockers.filter(
+    (blocker) =>
+      !HUMAN_REVIEW_BLOCKER_CODES.has(blocker.code) && !DIMENSION_SUMMARY_CODES.has(blocker.code),
+  );
+  const has = (predicate: (code: string) => boolean) =>
+    blockers.some((blocker) => predicate(blocker.code));
+
+  const reviews: PrReadinessDimensionOutcome = github.blockers.some(
+    (blocker) => blocker.code === "github_changes_requested",
+  )
+    ? "blocked"
+    : "passed";
+  const mergeBlockedOnly = github.blockers.some(
+    (blocker) => blocker.code === "github_merge_blocked",
+  );
+  const mergeability = collapseOutcomes([
+    mergeBlockedOnly && github.mergeability === "blocked" ? "passed" : github.mergeability,
+    github.pr.draft ? "blocked" : "passed",
+  ]);
+
+  // Every check on the head, required or not.
+  let everyCheck: PrReadinessDimensionOutcome = "passed";
+  const checkBlockers: PrReadinessBlocker[] = [];
+  if (!allChecks || allChecks.sha !== github.pr.headSha) {
+    everyCheck = "checking";
+    checkBlockers.push({ code: "github_all_checks_unobserved" });
+  } else {
+    if (allChecks.total === 0) checkBlockers.push({ code: "github_head_checks_not_reported" });
+    for (const item of allChecks.failed)
+      checkBlockers.push({
+        code: `${ALL_CHECKS_BLOCKER[item.kind]}_failed`,
+        requirement: item.name,
+      });
+    for (const item of allChecks.pending)
+      checkBlockers.push({
+        code: `${ALL_CHECKS_BLOCKER[item.kind]}_pending`,
+        requirement: item.name,
+      });
+    everyCheck =
+      allChecks.outcome === "blocked"
+        ? "blocked"
+        : allChecks.outcome === "checking"
+          ? "checking"
+          : "passed";
+  }
+
+  // A dimension that is not passing but has no specific explanation keeps its
+  // summary code, which classifies as an unknown state.
+  if (
+    dimensions.checks !== "passed" &&
+    !has((code) => REQUIRED_CHECK_BLOCKER_PREFIXES.some((prefix) => code.startsWith(prefix)))
+  )
+    blockers.push({ code: "github_checks_not_passed" });
+  if (github.threads !== "passed" && !has((code) => code === "github_review_threads_unresolved"))
+    blockers.push({ code: "github_threads_not_passed" });
+  if (
+    mergeability !== "passed" &&
+    !has(
+      (code) =>
+        code === "github_pr_draft" ||
+        code.startsWith("github_merge") ||
+        code === "github_base_update_required",
+    )
+  )
+    blockers.push({ code: "github_mergeability_not_passed" });
+
+  const outcome = collapseOutcomes([
+    dimensions.githubAccess,
+    dimensions.identity,
+    dimensions.checks,
+    everyCheck,
+    reviews,
+    dimensions.threads,
+    dimensions.evidence,
+    mergeability,
+  ]);
+  // A terminal state is only authoritative for the current PR identity: a
+  // predecessor epoch's merged/closed PR says nothing about its successor.
+  const terminal = dimensions.identity === "passed" ? github.pr.state : "open";
+  const state: ReviewReadyEvaluation["state"] =
+    terminal === "merged"
+      ? "merged"
+      : terminal === "closed"
+        ? "closed"
+        : outcome === "passed"
+          ? "review_ready"
+          : outcome;
+  if (state === "review_ready") return { state, blockers: [] };
+  return {
+    state,
+    blockers: limitReviewReadyBlockers([...blockers, ...checkBlockers]),
+  };
+}
+
+/**
+ * Caps the review-ready blocker list without changing what it decides: the
+ * hold reads this list, so a wait or unknown-state blocker must not be cut
+ * off behind a long run of failed checks.
+ */
+function limitReviewReadyBlockers(blockers: PrReadinessBlocker[]): PrReadinessBlocker[] {
+  const unique = dedupeBlockers(blockers);
+  return unique.length <= MAX_BLOCKERS
+    ? unique
+    : prioritizeReviewReadyBlockers(unique).slice(0, MAX_BLOCKERS);
+}
+
+function evaluateCore(input: PrReadinessEvaluatorInput): EvaluationCore | null {
+  const blockers: PrReadinessBlocker[] = [];
+  const add = (code: string, requirement?: string) =>
+    blockers.push({ code, ...(requirement ? { requirement } : {}) });
+  const github = input.github?.payload ?? null;
+  const githubIdentity = input.github?.observation ?? null;
+
+  if (!github || !githubIdentity) return null;
 
   // GitHub access is attested only by a completed authoritative collection,
   // and only while its repository and installation remain available.
@@ -370,32 +649,13 @@ export function evaluatePrReadiness(input: PrReadinessEvaluatorInput): PrReadine
     evidence,
     mergeability,
   };
-  const state = combineState(dimensions, github.pr.state);
 
-  const deduped = [
-    ...new Map(
-      [...blockers, ...github.blockers].map((blocker) => [
-        `${blocker.code}:${blocker.requirement ?? ""}`,
-        blocker,
-      ]),
-    ).values(),
-  ].slice(0, MAX_BLOCKERS);
-
-  if (state === "ready") {
-    return {
-      state,
-      blockers: [],
-      summary: {
-        githubAccess: "available",
-        checks: "passed",
-        reviews: "passed",
-        evidence: "passed",
-        threads: "passed",
-      },
-      dimensions,
-    };
-  }
-  return { state, blockers: deduped, summary: null, dimensions };
+  return {
+    github,
+    allChecks: input.github?.allChecks ?? null,
+    dimensions,
+    blockers: dedupeBlockers([...blockers, ...github.blockers]),
+  };
 }
 
 // --- Loading + recording (service) ---
@@ -461,6 +721,7 @@ type LoadedPrReadinessInput = {
   accessibleAssetKeys: ReadonlySet<string>;
   visualProofs: RetainedVisualProofs;
   artifactBlockingTarget: PrReadinessArtifactBlockingTarget | null;
+  reviewHold: PrReviewHoldDetail | null;
 };
 
 async function loadSessionPolicy(
@@ -506,6 +767,13 @@ async function loadSessionPolicy(
   };
 }
 
+/** The all-checks summary, or null when absent or malformed (never read as green). */
+function readAllChecksObservation(payload: Json): AllChecksObservation | null {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
+  const parsed = allChecksObservationSchema.safeParse(payload.allChecks);
+  return parsed.success ? parsed.data : null;
+}
+
 async function loadEvaluatorInput(
   admin: AdminClient,
   sessionId: string,
@@ -516,7 +784,7 @@ async function loadEvaluatorInput(
   const { data: session, error: sessionError } = await admin
     .from("sessions")
     .select(
-      "id, workspace_id, pipeline_id, artifact_review_revision, current_stage_id, archived_at, phase_status",
+      "id, workspace_id, pipeline_id, artifact_review_revision, current_stage_id, current_artifact_id, archived_at, phase_status",
     )
     .eq("id", sessionId)
     .maybeSingle();
@@ -525,7 +793,9 @@ async function loadEvaluatorInput(
   const [syncResult, headResult, queueResult, blockingResult] = await Promise.all([
     admin
       .from("session_pr_sync")
-      .select("status, current_epoch_id")
+      .select(
+        "status, current_epoch_id, review_hold_artifact_id, review_hold_started_at, review_hold_deadline_at, review_hold_observed_at, review_hold_released_at, review_hold_outcome, review_hold_blockers",
+      )
       .eq("session_id", sessionId)
       .maybeSingle(),
     admin
@@ -606,6 +876,9 @@ async function loadEvaluatorInput(
   const githubDetailPayload = githubObservation
     ? githubObservationDetailPayloadSchema.safeParse(githubObservation.payload)
     : null;
+  const allChecksPayload = githubObservation
+    ? readAllChecksObservation(githubObservation.payload)
+    : null;
 
   // Repository/installation availability for the consumed observation, mirroring
   // the currentness view. A missing repository row is unavailable, not neutral.
@@ -660,6 +933,7 @@ async function loadEvaluatorInput(
                 observedAt: githubObservation.observed_at,
               },
               payload: githubPayload.data,
+              allChecks: allChecksPayload,
             }
           : null,
       refreshQueueStatus: (queueResult.data?.status ??
@@ -728,6 +1002,7 @@ async function loadEvaluatorInput(
     evidenceAssets,
     accessibleAssetKeys,
     visualProofs,
+    reviewHold: presentReviewHold(syncResult.data ?? null, session.current_artifact_id ?? null),
     artifactBlockingTarget: blockingResult.data?.[0]
       ? {
           threadId: blockingResult.data[0].id,
@@ -915,7 +1190,90 @@ export type PrReadinessDetails = {
     canRefresh: boolean;
   };
   sourceObservationId: string | null;
+  /** The review-ready hold on the current pending review gate, if one ran. */
+  reviewHold: PrReviewHoldDetail | null;
 };
+
+export type PrReviewHoldOutcome =
+  | "review_ready"
+  | "not_waiting"
+  | "timed_out"
+  | "fail_open"
+  | "canceled";
+
+export type PrReviewHoldDetail = {
+  status: "held" | "released";
+  startedAt: string;
+  deadlineAt: string;
+  observedAt: string | null;
+  releasedAt: string | null;
+  outcome: PrReviewHoldOutcome | null;
+  blockers: ClassifiedReviewReadyBlocker[];
+};
+
+const REVIEW_HOLD_OUTCOMES: ReadonlySet<string> = new Set<PrReviewHoldOutcome>([
+  "review_ready",
+  "not_waiting",
+  "timed_out",
+  "fail_open",
+  "canceled",
+]);
+
+const storedHoldBlockersSchema = z
+  .array(
+    z
+      .object({
+        code: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
+        class: z.enum(["wait", "repairable", "human_only"]),
+        requirement: z.string().min(1).max(200).optional(),
+      })
+      .strip(),
+  )
+  .max(64);
+
+type ReviewHoldRow = {
+  review_hold_artifact_id: string | null;
+  review_hold_started_at: string | null;
+  review_hold_deadline_at: string | null;
+  review_hold_observed_at: string | null;
+  review_hold_released_at: string | null;
+  review_hold_outcome: string | null;
+  review_hold_blockers: Json;
+};
+
+/**
+ * Present a stored hold record for the session's current artifact. A released
+ * record outlives its gate, so a later artifact that was never held (or whose
+ * gate did not replace the record) never shows another artifact's hold.
+ * Malformed blockers are dropped, never trusted.
+ */
+export function presentReviewHold(
+  row: ReviewHoldRow | null,
+  currentArtifactId: string | null,
+): PrReviewHoldDetail | null {
+  if (!row?.review_hold_started_at || !row.review_hold_deadline_at) return null;
+  if (!currentArtifactId || row.review_hold_artifact_id !== currentArtifactId) return null;
+  const blockers = storedHoldBlockersSchema.safeParse(row.review_hold_blockers);
+  const outcome =
+    row.review_hold_outcome && REVIEW_HOLD_OUTCOMES.has(row.review_hold_outcome)
+      ? (row.review_hold_outcome as PrReviewHoldOutcome)
+      : null;
+  return {
+    status: row.review_hold_released_at ? "released" : "held",
+    startedAt: row.review_hold_started_at,
+    deadlineAt: row.review_hold_deadline_at,
+    observedAt: row.review_hold_observed_at,
+    releasedAt: row.review_hold_released_at,
+    outcome,
+    blockers: blockers.success
+      ? blockers.data.map((blocker) => ({
+          code: blocker.code,
+          ...(blocker.requirement ? { requirement: blocker.requirement } : {}),
+          class: blocker.class as ReviewReadyBlockerClass,
+        }))
+      : [],
+  };
+}
 
 function safeHttpsUrl(value: string | null | undefined): string | null {
   if (!value) return null;
@@ -1121,6 +1479,31 @@ export async function loadSessionPrReadinessDetails(
         Boolean(loaded.installation && !loaded.installation.suspended),
     },
     sourceObservationId: observationMatchesEpoch ? (loaded.observationRow?.id ?? null) : null,
+    reviewHold: loaded.reviewHold,
+  };
+}
+
+export type SessionReviewReadiness = {
+  requirements: DeliveryRequirements;
+  evaluation: ReviewReadyEvaluation;
+  /** The GitHub observation the evaluation consumed; a review-ready release is bound to it. */
+  sourceObservationId: string | null;
+};
+
+/**
+ * Review-ready for one session, from the same loader and stored observation as
+ * readiness. Null when the session has no delivery policy. Never records.
+ */
+export async function evaluateSessionReviewReadiness(
+  admin: AdminClient,
+  sessionId: string,
+): Promise<SessionReviewReadiness | null> {
+  const loaded = await loadEvaluatorInput(admin, sessionId);
+  if (!loaded) return null;
+  return {
+    requirements: loaded.policy.requirements,
+    evaluation: evaluateReviewReadiness(loaded.input),
+    sourceObservationId: loaded.input.github?.observation.id ?? null,
   };
 }
 

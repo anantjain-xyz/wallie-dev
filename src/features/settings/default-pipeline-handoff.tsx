@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { PipelineReadView } from "@/features/pipeline/pipeline-read-view";
 import { DeliveryPolicySection } from "@/features/settings/delivery-policy-section";
+import { ReviewReadyHoldSection } from "@/features/settings/review-ready-hold-section";
 import {
   FactoryDraftReviewHandoff,
   useFactorySettings,
@@ -94,6 +95,11 @@ export function DefaultDeliveryPolicy({
     <Section anchorId="delivery-policy" disclosure={{}} heading="h3" title="Delivery policy">
       <div className="space-y-4">
         <DeliveryPolicySection
+          canManage={canManage}
+          pipelineId={pipelineId}
+          workspaceId={workspaceId}
+        />
+        <ReviewReadyHoldSection
           canManage={canManage}
           pipelineId={pipelineId}
           workspaceId={workspaceId}

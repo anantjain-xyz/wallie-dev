@@ -65,6 +65,41 @@ creator's user ID or login is not an App identity.
 Collection does not require generic artifact approval and does not bypass it.
 See the independent [delivery policy contract](delivery-policy.md).
 
+### All-checks summary
+
+Required checks decide `ready`; the [review-ready hold](delivery-policy.md#review-ready-hold)
+also needs every check on the head. Each collection therefore adds an
+`allChecks` object to the observation payload, summarizing every check run and
+commit status on the PR head (latest per App and name, and per status context)
+plus the latest workflow run per workflow and triggering event, required or not:
+
+- `success`, `neutral`, and `skipped` pass;
+- queued, in-progress, waiting, and other unfinished runs, and `pending`
+  statuses, wait;
+- any other finished conclusion or status (`failure`, `cancelled`,
+  `timed_out`, `action_required`, `error`, and anything unknown) fails.
+
+The summary is `{ version: 1, sha, outcome, total, pending, failed, truncated }`.
+`outcome` is `blocked` when anything failed, `checking` when anything is
+pending or nothing at all is reported, and `passed` otherwise. `pending` and
+`failed` hold at most 100 `{ kind, name }` items each (`check_run`, `status`,
+or `workflow_run`); `truncated` marks a longer list. Names are GitHub check,
+context, and workflow names, never provider bodies.
+
+To see workflows that have not created check runs yet, the head always reads
+`actions/runs?head_sha=` when the installation has Actions read; without it,
+workflow runs are simply not counted and their check runs still are. A
+superseded run of the same workflow (for example one cancelled by a
+concurrency group) does not count against the head. Workflows are told apart
+by `workflow_id`, not by display name, which two workflow files may share; the
+same workflow started by two events (`push` and `pull_request`) counts both
+runs, and a run with no workflow id is never treated as superseded.
+
+The change is additive: the base payload, its version, and required-check
+semantics are unchanged, and readers parse `allChecks` separately. Observations
+stored before this field existed, or with a malformed summary, still evaluate
+`ready` as before but never read as all green for review-ready.
+
 ## Queue and recovery
 
 At most one refresh queue entry exists per session. Events received during an

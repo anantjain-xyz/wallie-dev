@@ -84,3 +84,34 @@ Migrations are forward-only and do not backfill fabricated historical SHAs. Run 
 Checkpoint adoption no longer flips a code-producing session to `awaiting_review` on its own. For a production, enrolled run whose effective ref carries code, `adopt_session_checkpoint_publication` keeps `sessions.phase_status = 'in_progress'` and records a pending-review gate on `session_pr_sync` (`pending_review_artifact_id`, `pending_review_run_id`, `pending_review_since`). The worker then drains the canonical PR outbox immediately rather than waiting for the maintenance interval. `finish_session_pr_sync` (and its merge variant) atomically records the PR number/URL and promotes the session to `awaiting_review`, appends the `review_ready` conversation message, and lets the Slack/GitHub/Linear review notices fire only once the PR row is committed in the same transaction.
 
 No-code stages whose pinned input carries no code, specification stages, delegated child sessions, benchmark trials, paused release control, and sessions whose existing epoch is already closed/merged still transition immediately. Transient GitHub failures keep the session in progress while retries run on an accelerated cadence. Terminal blockers (`conflict`, `pr_creation_uncertain`, `repository_unavailable`, `legacy_pr_cutover_required`), retry exhaustion (5 attempts), or the 5-minute grace window release the session to `awaiting_review` via `release_expired_pending_pr_reviews`, preserving the accepted checkpoint and failing the delivery gate closed. Canceling or archiving a session clears the gate so a late PR receipt cannot resurrect review.
+
+## Review-ready hold
+
+A pipeline can opt in to hold the pending-review gate one step longer, until
+the canonical PR is review-ready (see the [delivery policy](delivery-policy.md#review-ready-hold)).
+Only the successful path changes: when a promotion site finds the sync row
+`synced` on an open epoch for the current pending artifact of an in-progress,
+unarchived session, with continuity enabled, an opted-in pipeline, and a
+current code policy, it starts a hold instead of promoting. The session stays
+`in_progress`; `session_pr_sync` records `review_hold_artifact_id`,
+`review_hold_started_at`, and `review_hold_deadline_at` (default 30 minutes
+after the sync), then the latest classified blockers and finally
+`review_hold_released_at` and `review_hold_outcome`. A re-sync of the same
+artifact keeps the original deadline.
+
+Every other path still fails open exactly as above: PR sync failures, terminal
+blockers, closed or merged epochs, paused continuity, and opt-out promote as
+before. `settle_session_review_hold` releases a held gate when the worker sees
+the PR review-ready, only non-wait blockers, or a fail-open state, and
+`release_expired_pending_pr_reviews` releases it at its deadline even if the
+worker never evaluates it. All releases run under the session →
+`session_pr_sync` locks and promote through the original promotion body, so
+the `review_ready` message and review notices fire exactly once. A trigger
+closes an active hold whenever its pending gate is cleared or replaced: as
+`fail_open` when the session reached review, otherwise `canceled` (cancel,
+archive, or a newer checkpoint). A late settle then returns `not_held` and
+cannot resurrect review. The released record stays on the row for the
+reviewer until the next gate replaces it.
+
+This step adds no repair runs, GitHub writes, or prompt changes. Repairable
+blockers are recorded with their class so later repair runs can act on them.

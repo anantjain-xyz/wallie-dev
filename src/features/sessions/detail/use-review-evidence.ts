@@ -71,7 +71,7 @@ export function useReviewEvidence(sessionId: string | undefined) {
     return () => window.clearTimeout(timer);
   }, [load, state.value?.pr?.observedAt, state.value?.requirements.freshnessSeconds]);
 
-  // Thread, queue, and observation writes all change the server-owned answer.
+  // Thread, queue, observation, and PR sync writes all change the server-owned answer.
   useEffect(() => {
     if (!config || !sessionId) return;
     return recovery.register({
@@ -120,6 +120,19 @@ export function useReviewEvidence(sessionId: string | undefined) {
                   filter: `session_id=eq.${sessionId}`,
                 },
                 () => {
+                  if (isCurrent()) void load();
+                },
+              )
+              .on(
+                "postgres_changes",
+                {
+                  event: "*",
+                  schema: "public",
+                  table: "session_pr_sync",
+                  filter: `session_id=eq.${sessionId}`,
+                },
+                () => {
+                  // A review-ready hold starts, settles, or releases here.
                   if (isCurrent()) void load();
                 },
               ),

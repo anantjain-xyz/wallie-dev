@@ -292,6 +292,60 @@ describe("SessionReviewEvidence", () => {
     expect(screen.getByText(/No review details recorded/)).toBeTruthy();
   });
 
+  it("says why review opened before every check passed", async () => {
+    const released = delivery({
+      reviewHold: {
+        status: "released",
+        startedAt: "2026-11-06T00:00:00Z",
+        deadlineAt: "2026-11-06T00:30:00Z",
+        observedAt: "2026-11-06T00:29:00Z",
+        releasedAt: "2026-11-06T00:30:00Z",
+        outcome: "timed_out",
+        blockers: [
+          { code: "github_workflow_pending", requirement: "E2E", class: "wait" },
+          { code: "github_check_failed", requirement: "lint", class: "repairable" },
+        ],
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ delivery: released })));
+    renderPanel();
+    expect(await screen.findByText(/checks were still running when the wait ran out/)).toBeTruthy();
+    const items = screen.getByRole("list", { name: "Open items when review opened" });
+    expect(items).toHaveTextContent("Workflow “E2E” is still running.");
+    expect(items).toHaveTextContent("Check “lint” did not pass on the current head.");
+  });
+
+  it("adds no hold notice after a review-ready release or for historical artifacts", async () => {
+    const hold = {
+      status: "released",
+      startedAt: "2026-11-06T00:00:00Z",
+      deadlineAt: "2026-11-06T00:30:00Z",
+      observedAt: null,
+      releasedAt: "2026-11-06T00:10:00Z",
+      outcome: "review_ready",
+      blockers: [],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(jsonResponse({ delivery: delivery({ reviewHold: hold }) })),
+    );
+    renderPanel();
+    expect(await screen.findByRole("heading", { name: "Delivery readiness" })).toBeTruthy();
+    expect(screen.queryByText(/Review opened before every check passed/)).toBeNull();
+    cleanup();
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          jsonResponse({ delivery: delivery({ reviewHold: { ...hold, outcome: "fail_open" } }) }),
+        ),
+    );
+    renderPanel({ historical: true });
+    expect(await screen.findByRole("heading", { name: "Delivery readiness" })).toBeTruthy();
+    expect(screen.queryByText(/Review opened before every check passed/)).toBeNull();
+  });
+
   it("keeps a failed API read recoverable", async () => {
     const fetchMock = vi
       .fn()

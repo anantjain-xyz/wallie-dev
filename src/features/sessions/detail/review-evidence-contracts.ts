@@ -28,6 +28,26 @@ const evidenceRecordSchema = z.object({
   missingRequiredReports: z.array(z.string().max(200)).max(100),
 });
 
+const reviewHoldSchema = z.object({
+  status: z.enum(["held", "released"]),
+  startedAt: z.string().datetime({ offset: true }),
+  deadlineAt: z.string().datetime({ offset: true }),
+  observedAt: z.string().datetime({ offset: true }).nullable(),
+  releasedAt: z.string().datetime({ offset: true }).nullable(),
+  outcome: z.enum(["review_ready", "not_waiting", "timed_out", "fail_open", "canceled"]).nullable(),
+  blockers: z
+    .array(
+      z
+        .object({
+          code: z.string().min(1).max(200),
+          requirement: z.string().min(1).max(200).optional(),
+          class: z.enum(["wait", "repairable", "human_only"]),
+        })
+        .strict(),
+    )
+    .max(64),
+});
+
 export const reviewEvidenceDeliverySchema = z.object({
   requirements: deliveryRequirementsSchema,
   policyRevisionId: z.string().uuid(),
@@ -132,6 +152,8 @@ export const reviewEvidenceDeliverySchema = z.object({
     canRefresh: z.boolean(),
   }),
   sourceObservationId: z.string().uuid().nullable(),
+  /** The review-ready hold on the current review gate; absent in older responses. */
+  reviewHold: reviewHoldSchema.nullable().default(null),
 });
 
 export const reviewEvidenceResponseSchema = z
@@ -174,5 +196,6 @@ export const prDiffSchema = z.object({
 export const prDiffResponseSchema = z.object({ diff: prDiffSchema }).strict();
 
 export type ReviewEvidenceDelivery = z.infer<typeof reviewEvidenceDeliverySchema>;
+export type ReviewEvidenceHold = NonNullable<ReviewEvidenceDelivery["reviewHold"]>;
 export type PrDiff = z.infer<typeof prDiffSchema>;
 export type PrDiffFile = z.infer<typeof prDiffFileSchema>;
