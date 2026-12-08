@@ -63,6 +63,7 @@ function ReviewReadyHoldControls({
   const [setting, setSetting] = useState<ReviewReadyHoldSetting | null>(null);
   const [enabled, setEnabled] = useState(false);
   const [autoRepairCi, setAutoRepairCi] = useState(false);
+  const [autoRepairComments, setAutoRepairComments] = useState(false);
   const [minutes, setMinutes] = useState("30");
   const [message, setMessage] = useState<FlashMessage | null>(null);
   const [conflict, setConflict] = useState(false);
@@ -71,6 +72,7 @@ function ReviewReadyHoldControls({
     setSetting(saved);
     setEnabled(saved.holdUntilReviewReady);
     setAutoRepairCi(saved.autoRepairCi);
+    setAutoRepairComments(saved.autoRepairReviewComments);
     setMinutes(String(Math.round(saved.settleTimeoutSeconds / 60)));
   }
 
@@ -97,8 +99,11 @@ function ReviewReadyHoldControls({
     return () => controller.abort();
   }, [loadRevision, pipelineId, workspaceId]);
 
-  const save = useApiAction<{ setting: ReviewReadyHoldSetting }, [boolean, number, boolean]>({
-    call: async (holdUntilReviewReady, settleTimeoutSeconds, repairCi) => {
+  const save = useApiAction<
+    { setting: ReviewReadyHoldSetting },
+    [boolean, number, boolean, boolean]
+  >({
+    call: async (holdUntilReviewReady, settleTimeoutSeconds, repairCi, repairComments) => {
       const response = await fetch(`/api/workspaces/${workspaceId}/review-ready-hold`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -108,6 +113,7 @@ function ReviewReadyHoldControls({
           holdUntilReviewReady,
           settleTimeoutSeconds,
           autoRepairCi: repairCi,
+          autoRepairReviewComments: repairComments,
         }),
       });
       if (response.status === 409) {
@@ -146,6 +152,7 @@ function ReviewReadyHoldControls({
       settleTimeoutSeconds: minutes === "" ? null : Number(minutes) * 60,
       // Turning the hold off always turns automatic repair off with it.
       autoRepairCi: enabled && autoRepairCi,
+      autoRepairReviewComments: enabled && autoRepairComments,
     });
     if (!parsed.success) {
       setMessage({
@@ -158,6 +165,7 @@ function ReviewReadyHoldControls({
       parsed.data.holdUntilReviewReady,
       parsed.data.settleTimeoutSeconds,
       parsed.data.autoRepairCi ?? false,
+      parsed.data.autoRepairReviewComments ?? false,
     );
   }
 
@@ -222,6 +230,29 @@ function ReviewReadyHoldControls({
                 When every check has finished and at least one failed, Wallie reruns the stage once
                 per commit with the failure details, counted against the session’s repair budget.
                 Reviewers are still asked to review; nothing is merged or approved automatically.
+                {!enabled ? " Turn on the hold to use this." : ""}
+              </p>
+            </div>
+            <div className="space-y-1">
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 text-[13px] font-medium text-foreground has-[:disabled]:cursor-not-allowed has-[:disabled]:text-muted">
+                <input
+                  aria-describedby={`${descriptionId}-comments`}
+                  checked={enabled && autoRepairComments}
+                  className="h-4 w-4 shrink-0 accent-accent"
+                  disabled={!enabled}
+                  onChange={(event) => {
+                    setAutoRepairComments(event.target.checked);
+                    setMessage(null);
+                  }}
+                  type="checkbox"
+                />
+                Automatically address automated reviewer comments before review
+              </label>
+              <p className="pl-7 text-xs text-muted" id={`${descriptionId}-comments`}>
+                Waits a few minutes after each push for review bots, then reruns the stage on
+                unresolved threads a bot opened, once per commit and within the same repair budget.
+                Wallie replies on each thread and resolves the ones it fixed. Threads people opened
+                are left to reviewers.
                 {!enabled ? " Turn on the hold to use this." : ""}
               </p>
             </div>
