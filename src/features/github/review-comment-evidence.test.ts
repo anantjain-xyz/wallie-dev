@@ -38,7 +38,7 @@ const node = (comments: unknown[], totalCount = comments.length) => ({
   },
 });
 const comment = (body: string, login = "reviewbot", type = "Bot", databaseId = 10) => ({
-  databaseId,
+  fullDatabaseId: String(databaseId),
   body,
   createdAt: "2026-12-08T00:00:00Z",
   author: { __typename: type, login },

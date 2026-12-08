@@ -684,14 +684,16 @@ it("records bounded per-thread metadata for automated-review gating, never comme
     path: "src/app.ts",
     line: 12,
     root: {
-      nodes: [{ databaseId: 100, createdAt: "2026-12-08T00:00:00Z", author: author("reviewbot") }],
+      nodes: [
+        { fullDatabaseId: "100", createdAt: "2026-12-08T00:00:00Z", author: author("reviewbot") },
+      ],
     },
     recent: {
       totalCount: 3,
       nodes: [
-        { databaseId: 100, createdAt: "2026-12-08T00:00:00Z", author: author("reviewbot") },
-        { databaseId: 101, createdAt: "2026-12-08T00:01:00Z", author: author("wallie") },
-        { databaseId: 102, createdAt: "2026-12-08T00:02:00Z", author: null },
+        { fullDatabaseId: "100", createdAt: "2026-12-08T00:00:00Z", author: author("reviewbot") },
+        { fullDatabaseId: "101", createdAt: "2026-12-08T00:01:00Z", author: author("wallie") },
+        { fullDatabaseId: "4837082885", createdAt: "2026-12-08T00:02:00Z", author: null },
       ],
     },
     ...overrides,
@@ -701,7 +703,11 @@ it("records bounded per-thread metadata for automated-review gating, never comme
     node("person", {
       root: {
         nodes: [
-          { databaseId: 200, createdAt: "2026-12-08T00:00:00Z", author: author("octocat", "User") },
+          {
+            fullDatabaseId: "200",
+            createdAt: "2026-12-08T00:00:00Z",
+            author: author("octocat", "User"),
+          },
         ],
       },
     }),
@@ -730,7 +736,12 @@ it("records bounded per-thread metadata for automated-review gating, never comme
       comments: [
         expect.objectContaining({ databaseId: 100, self: false }),
         expect.objectContaining({ databaseId: 101, authorType: "Bot", self: true }),
-        expect.objectContaining({ databaseId: 102, authorType: "Other", authorLogin: null }),
+        // Review comment ids passed 32 bits; GitHub sends them as BigInt strings.
+        expect.objectContaining({
+          databaseId: 4837082885,
+          authorType: "Other",
+          authorLogin: null,
+        }),
       ],
       commentCount: 3,
     },
@@ -747,6 +758,10 @@ it("records bounded per-thread metadata for automated-review gating, never comme
   ).query as string;
   expect(query).toContain("root: comments(first:1)");
   expect(query).toContain("recent: comments(last:5)");
+  // The 32-bit `databaseId` is deprecated on review comments; only the
+  // repository still reads it.
+  expect(query.match(/\bdatabaseId\b/g)).toHaveLength(1);
+  expect(query.match(/\bfullDatabaseId\b/g)).toHaveLength(2);
   expect(query).not.toContain("body");
 });
 
@@ -763,7 +778,7 @@ it("describes at most fifty unresolved threads in detail", async () => {
       root: {
         nodes: [
           {
-            databaseId: index + 1,
+            fullDatabaseId: String(index + 1),
             createdAt: "2026-12-08T00:00:00Z",
             author: { __typename: "Bot", login: "bot" },
           },

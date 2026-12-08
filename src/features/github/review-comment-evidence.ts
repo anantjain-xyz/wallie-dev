@@ -13,6 +13,7 @@ import {
   sanitizeLabel,
   TRUNCATION_MARKER,
 } from "./ci-failure-evidence";
+import { fullDatabaseIdSchema } from "./graphql-ids";
 
 /**
  * Trusted-side collection of automated-reviewer thread text for one repair.
@@ -86,12 +87,14 @@ export type ReviewCommentEvidence = {
   errors: string[];
 };
 
-const commentSchema = z.object({
-  databaseId: z.number().int().positive().safe().nullable(),
-  body: z.string(),
-  createdAt: z.string().max(40),
-  author: z.object({ __typename: z.string().max(40), login: z.string().max(200) }).nullable(),
-});
+const commentSchema = z
+  .object({
+    fullDatabaseId: fullDatabaseIdSchema,
+    body: z.string(),
+    createdAt: z.string().max(40),
+    author: z.object({ __typename: z.string().max(40), login: z.string().max(200) }).nullable(),
+  })
+  .transform(({ fullDatabaseId, ...comment }) => ({ ...comment, databaseId: fullDatabaseId }));
 const threadNodeSchema = z.object({
   id: z.string().min(1).max(200),
   root: z.object({ nodes: z.array(commentSchema).max(1) }),
@@ -102,16 +105,18 @@ const threadNodeSchema = z.object({
 });
 const responseSchema = z.object({
   data: z
-    .object({ nodes: z.array(z.union([threadNodeSchema, z.object({}).passthrough(), z.null()])) })
+    // Each node is parsed once, below: the comment schema renames a field,
+    // so a parsed node does not parse again.
+    .object({ nodes: z.array(z.unknown()) })
     .nullable(),
   errors: z.array(z.unknown()).optional(),
 });
 
 const threadQuery = `query ReviewThreads($ids:[ID!]!) {
   nodes(ids:$ids) { ... on PullRequestReviewThread { id
-    root: comments(first:1) { nodes { databaseId body createdAt author { __typename login } } }
+    root: comments(first:1) { nodes { fullDatabaseId body createdAt author { __typename login } } }
     recent: comments(last:${REVIEW_COMMENT_EVIDENCE_LIMITS.maxRecentComments}) { totalCount
-      nodes { databaseId body createdAt author { __typename login } } }
+      nodes { fullDatabaseId body createdAt author { __typename login } } }
   } }
 }`;
 

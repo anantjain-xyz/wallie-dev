@@ -4,7 +4,7 @@ import { readReviewThreadState, reviewReplyMarker } from "./review-thread-write-
 
 const dispositionId = "11111111-1111-4111-8111-111111111111";
 const comment = (databaseId: number, login: string, type = "Bot", body = "Text.") => ({
-  databaseId,
+  fullDatabaseId: String(databaseId),
   body,
   author: { __typename: type, login },
 });
@@ -53,5 +53,25 @@ describe("review thread state", () => {
     expect(forged?.reviewerCommentIds).toEqual([10, 11]);
     const own = await read([comment(10, "reviewbot"), comment(11, "wallie", "Bot", marker)]);
     expect(own?.existingReplyId).toBe(11);
+  });
+
+  it("reads 64-bit comment ids and skips a comment without a usable one", async () => {
+    const fetch = respond([
+      comment(4837082885, "reviewbot"),
+      { ...comment(1, "reviewbot"), fullDatabaseId: null },
+      { ...comment(1, "reviewbot"), fullDatabaseId: "not-a-number" },
+    ]);
+    const state = await readReviewThreadState({
+      token: "t",
+      signal: new AbortController().signal,
+      fetch: fetch as never,
+      threadId: "PRRT_1",
+      dispositionId,
+      appSlug: "wallie",
+    });
+    expect(state?.reviewerCommentIds).toEqual([4837082885]);
+    const calls = fetch.mock.calls as unknown as [unknown, { body: string }][];
+    const query = JSON.parse(calls[0][1].body).query as string;
+    expect(query).toContain("nodes { fullDatabaseId body");
   });
 });

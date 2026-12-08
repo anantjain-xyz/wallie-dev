@@ -319,12 +319,12 @@ describe("review thread reply text", () => {
             comments: {
               nodes: [
                 {
-                  databaseId: 10,
+                  fullDatabaseId: "10",
                   body: "bot comment",
                   author: { __typename: "Bot", login: "reviewbot" },
                 },
                 {
-                  databaseId: 11,
+                  fullDatabaseId: "11",
                   body: `Wallie...\n<!-- wallie-review-thread:${id} -->`,
                   author: { __typename: "Bot", login: "wallie" },
                 },

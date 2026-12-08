@@ -10,6 +10,7 @@ import {
   readBounded,
   sanitizeCiText,
 } from "./ci-failure-evidence";
+import { fullDatabaseIdSchema } from "./graphql-ids";
 
 /**
  * Trusted GitHub writes for automated-review repair: a reply on a review
@@ -103,13 +104,18 @@ const threadSchema = z.object({
         }),
         comments: z.object({
           nodes: z.array(
-            z.object({
-              databaseId: z.number().int().positive().safe().nullable(),
-              body: z.string(),
-              author: z
-                .object({ __typename: z.string().max(40), login: z.string().max(200) })
-                .nullable(),
-            }),
+            z
+              .object({
+                fullDatabaseId: fullDatabaseIdSchema,
+                body: z.string(),
+                author: z
+                  .object({ __typename: z.string().max(40), login: z.string().max(200) })
+                  .nullable(),
+              })
+              .transform(({ fullDatabaseId, ...comment }) => ({
+                ...comment,
+                databaseId: fullDatabaseId,
+              })),
           ),
         }),
       })
@@ -120,7 +126,7 @@ const threadSchema = z.object({
 const threadQuery = `query WallieReviewThread($id:ID!) {
   node(id:$id) { ... on PullRequestReviewThread { id isResolved
     pullRequest { number headRefOid repository { databaseId } }
-    comments(last:50) { nodes { databaseId body author { __typename login } } }
+    comments(last:50) { nodes { fullDatabaseId body author { __typename login } } }
   } }
 }`;
 

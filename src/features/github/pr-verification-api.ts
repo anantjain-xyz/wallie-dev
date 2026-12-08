@@ -13,6 +13,7 @@ import {
 import type { Json } from "@/lib/supabase/database.types";
 
 import { sanitizeLabel } from "./ci-failure-evidence";
+import { fullDatabaseIdSchema } from "./graphql-ids";
 
 type Outcome = "passed" | "checking" | "blocked" | "unknown";
 type Blocker = { code: string; requirement?: string };
@@ -113,11 +114,13 @@ const reviewSchema = z.object({
   authorCanPushToRepository: z.boolean(),
   commit: z.object({ oid: sha }).nullable(),
 });
-const threadCommentSchema = z.object({
-  databaseId: id.nullable(),
-  createdAt: z.string().max(40),
-  author: z.object({ __typename: z.string().max(40), login: z.string().max(200) }).nullable(),
-});
+const threadCommentSchema = z
+  .object({
+    fullDatabaseId: fullDatabaseIdSchema,
+    createdAt: z.string().max(40),
+    author: z.object({ __typename: z.string().max(40), login: z.string().max(200) }).nullable(),
+  })
+  .transform(({ fullDatabaseId, ...comment }) => ({ ...comment, databaseId: fullDatabaseId }));
 const threadSchema = z.object({
   id: z.string().min(1),
   isResolved: z.boolean(),
@@ -181,8 +184,8 @@ const graphQuery = `query Verification($owner:String!,$repo:String!,$number:Int!
       }
       reviewThreads(first:100,after:$threads) @include(if:$readThreads) {
         nodes { id isResolved isOutdated path line
-          root: comments(first:1) { nodes { databaseId createdAt author { __typename login } } }
-          recent: comments(last:${AUTOMATED_REVIEW_RECENT_COMMENT_LIMIT}) { totalCount nodes { databaseId createdAt author { __typename login } } }
+          root: comments(first:1) { nodes { fullDatabaseId createdAt author { __typename login } } }
+          recent: comments(last:${AUTOMATED_REVIEW_RECENT_COMMENT_LIMIT}) { totalCount nodes { fullDatabaseId createdAt author { __typename login } } }
         } pageInfo { hasNextPage endCursor }
       }
     }
@@ -246,7 +249,7 @@ function describeUnresolvedThreads(
   });
 }
 
-function parse<T>(schema: z.ZodType<T>, value: unknown): T {
+function parse<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, value: unknown): T {
   const result = schema.safeParse(value);
   if (!result.success) throw new PrVerificationApiError("github_invalid_response");
   return result.data;

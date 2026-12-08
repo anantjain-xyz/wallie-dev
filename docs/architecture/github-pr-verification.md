@@ -119,7 +119,7 @@ stored before this field existed, or with a malformed summary, still evaluate
 (`{ id, isResolved, isOutdated }`). Since automated-review repair, each
 collection also requests, per thread, its `path`, `line`, the root comment
 (`comments(first:1)`) and the newest five comments (`comments(last:5)`, with
-`totalCount`) — each as `databaseId`, `createdAt`, and the author's
+`totalCount`) — each as `fullDatabaseId`, `createdAt`, and the author's
 `__typename` and `login`, never the body — and marks the payload with
 `reviewEvidence.threadDetail: 1`. The first 50 unresolved threads are stored
 as `{ id, isResolved, isOutdated, path, line, root, comments, commentCount }`,
@@ -129,6 +129,11 @@ Wallie's own App, matched by the installation's App slug from
 `GET /app/installations/{id}`, ignoring a `[bot]` suffix). Threads past that
 limit, or without a readable root comment, keep only their identity, which
 the hold treats as unverified (human-only). Paths are sanitized onto one line.
+
+Comment ids are read as GraphQL `fullDatabaseId` (a BigInt, sent as a decimal
+string): review comment ids no longer fit the deprecated 32-bit `databaseId`.
+Wallie stores the parsed number as `databaseId`; a comment whose id is missing
+or not a positive safe integer is treated as having none.
 
 Comment bodies are deliberately absent: members read observation payloads in
 full. When a repair starts, the worker reads the bodies of at most ten
