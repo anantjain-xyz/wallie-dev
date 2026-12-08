@@ -327,6 +327,36 @@ const REQUIRED_CHECK_BLOCKER_PREFIXES = [
   "github_administration_",
 ];
 
+/**
+ * Identity codes that mean the consumed observation describes another PR head
+ * (a superseded checkpoint or a predecessor epoch). Its payload says nothing
+ * about the current head, so none of its blockers may hold or release it.
+ */
+const OBSERVATION_FOR_ANOTHER_HEAD_CODES = new Set(["checkpoint_changed", "pr_epoch_changed"]);
+
+/** Blockers derived from current Wallie state rather than the observation payload. */
+const OBSERVATION_INDEPENDENT_CODES = new Set([
+  "canonical_pr_missing",
+  "pr_epoch_changed",
+  "pr_sync_missing",
+  "pr_sync_pending",
+  "checkpoint_missing",
+  "checkpoint_changed",
+  "policy_revision_changed",
+  "review_revision_changed",
+  "github_refresh_missing",
+  "github_refresh_pending",
+  "github_refresh_in_progress",
+  "github_refresh_failed",
+  "github_observation_time_unknown",
+  "github_observation_future",
+  "github_observation_expired",
+  "github_repository_unavailable",
+  "github_repository_archived",
+  "github_installation_suspended",
+  "artifact_blocking_feedback_open",
+]);
+
 const ALL_CHECKS_BLOCKER: Record<AllChecksObservation["pending"][number]["kind"], string> = {
   check_run: "github_check",
   status: "github_status",
@@ -345,6 +375,20 @@ export function evaluateReviewReadiness(input: PrReadinessEvaluatorInput): Revie
   const core = evaluateCore(input);
   if (!core) return { state: "unknown", blockers: [{ code: "github_observation_missing" }] };
   const { github, allChecks, dimensions } = core;
+  if (core.blockers.some((blocker) => OBSERVATION_FOR_ANOTHER_HEAD_CODES.has(blocker.code))) {
+    // Wait for an observation of the current head: a superseded observation's
+    // checks, rules, or unknown states must neither keep nor release the hold.
+    return {
+      state: collapseOutcomes([dimensions.githubAccess, dimensions.identity, "checking"]),
+      blockers: dedupeBlockers([
+        ...core.blockers.filter(
+          (blocker) =>
+            OBSERVATION_INDEPENDENT_CODES.has(blocker.code) || blocker.code.startsWith("evidence_"),
+        ),
+        { code: "github_all_checks_unobserved" },
+      ]).slice(0, MAX_BLOCKERS),
+    };
+  }
   const blockers = core.blockers.filter(
     (blocker) =>
       !HUMAN_REVIEW_BLOCKER_CODES.has(blocker.code) && !DIMENSION_SUMMARY_CODES.has(blocker.code),

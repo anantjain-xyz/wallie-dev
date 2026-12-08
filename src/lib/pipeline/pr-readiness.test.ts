@@ -21,6 +21,7 @@ import {
   type GitHubObservationPayload,
   type PrReadinessEvaluatorInput,
 } from "./pr-readiness";
+import { decideReviewReadyHold } from "./review-ready";
 
 const shaA = "a".repeat(40);
 const shaB = "b".repeat(40);
@@ -605,6 +606,52 @@ describe("review-ready truth table", () => {
     expect(evaluation.blockers).toEqual([{ code: "github_threads_not_passed" }]);
     const checks = evaluateReviewReadiness(reviewInput({ checks: "unknown" }));
     expect(checks.blockers).toEqual([{ code: "github_checks_not_passed" }]);
+  });
+
+  it("never lets a superseded head's observation hold or release the current head", () => {
+    // The queue's latest observation still describes the previous checkpoint:
+    // its fail-open, failed-check, and human-only findings are about another
+    // head and must only make the hold wait for a fresh observation.
+    const superseded = reviewInput(
+      {
+        checks: "unknown",
+        mergeability: "unknown",
+        pr: { ...githubPayload().pr, headSha: shaA, draft: true },
+        blockers: [
+          { code: "github_required_check_stale", requirement: "CI" },
+          { code: "github_merge_state_unsupported" },
+          { code: "github_review_threads_unresolved" },
+        ],
+      },
+      allChecks({ sha: shaA, outcome: "blocked", failed: [{ kind: "check_run", name: "lint" }] }),
+      { checkpoint: { runId: "10000000-0000-4000-8000-0000000000ff", outputSha: shaB } },
+    );
+    const evaluation = evaluateReviewReadiness(superseded);
+    expect(evaluation.blockers).toEqual([
+      { code: "checkpoint_changed" },
+      { code: "github_all_checks_unobserved" },
+    ]);
+    expect(decideReviewReadyHold(evaluation).decision).toBe("hold");
+
+    const predecessor = evaluateReviewReadiness(
+      reviewInput(
+        { protection: "unknown", blockers: [{ code: "github_administration_permission_missing" }] },
+        allChecks(),
+        { epoch: { id: "epoch-2", prNumber: 506 } },
+      ),
+    );
+    expect(predecessor.blockers).toEqual([
+      { code: "pr_epoch_changed" },
+      { code: "github_all_checks_unobserved" },
+    ]);
+    expect(decideReviewReadyHold(predecessor).decision).toBe("hold");
+
+    // Current-state problems still count while the observation catches up.
+    const archived = evaluateReviewReadiness({
+      ...superseded,
+      repository: { archived: true, installationSuspended: false },
+    });
+    expect(decideReviewReadyHold(archived).decision).toBe("fail_open");
   });
 
   it("reports merged and closed only for the current PR identity", () => {

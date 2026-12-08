@@ -203,7 +203,11 @@ and non-failing (see the [collector's all-checks summary](github-pr-verification
 An observation without that summary, or with one for another SHA, is never
 all green (`github_all_checks_unobserved`); a head with nothing reported yet
 waits (`github_head_checks_not_reported`). Merged/closed come only from the
-current PR identity.
+current PR identity. An observation of a superseded checkpoint or a
+predecessor epoch (`checkpoint_changed`, `pr_epoch_changed`) contributes none
+of its own blockers: only current-state blockers remain, so the hold waits for
+an observation of the current head rather than holding or releasing on another
+head's checks.
 
 ### Blocker classes
 
