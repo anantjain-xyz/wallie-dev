@@ -674,6 +674,111 @@ it("keeps requested changes and outdated unresolved review threads blocking", as
   expect((await collect()).payload).toMatchObject({ reviews: "blocked", threads: "blocked" });
 });
 
+it("records bounded per-thread metadata for automated-review gating, never comment text", async () => {
+  const { collect, graphs, fetch, input } = setup();
+  const author = (login: string, type = "Bot") => ({ __typename: type, login });
+  const node = (id: string, overrides: Record<string, unknown> = {}) => ({
+    id,
+    isResolved: false,
+    isOutdated: false,
+    path: "src/app.ts",
+    line: 12,
+    root: {
+      nodes: [{ databaseId: 100, createdAt: "2026-12-08T00:00:00Z", author: author("reviewbot") }],
+    },
+    recent: {
+      totalCount: 3,
+      nodes: [
+        { databaseId: 100, createdAt: "2026-12-08T00:00:00Z", author: author("reviewbot") },
+        { databaseId: 101, createdAt: "2026-12-08T00:01:00Z", author: author("wallie") },
+        { databaseId: 102, createdAt: "2026-12-08T00:02:00Z", author: null },
+      ],
+    },
+    ...overrides,
+  });
+  (graphs[0].data.repository.pullRequest.reviewThreads.nodes as unknown[]) = [
+    node("bot"),
+    node("person", {
+      root: {
+        nodes: [
+          { databaseId: 200, createdAt: "2026-12-08T00:00:00Z", author: author("octocat", "User") },
+        ],
+      },
+    }),
+    node("resolved", { isResolved: true }),
+    node("no-root", { root: { nodes: [] } }),
+  ];
+  (input as { appSlug?: string }).appSlug = "wallie";
+  const payload = (await collect()).payload as {
+    reviewEvidence: { threadDetail: number; unresolvedThreads: unknown[] };
+  };
+  expect(payload.reviewEvidence.threadDetail).toBe(1);
+  expect(payload.reviewEvidence.unresolvedThreads).toEqual([
+    {
+      id: "bot",
+      isResolved: false,
+      isOutdated: false,
+      path: "src/app.ts",
+      line: 12,
+      root: {
+        databaseId: 100,
+        authorType: "Bot",
+        authorLogin: "reviewbot",
+        self: false,
+        createdAt: "2026-12-08T00:00:00Z",
+      },
+      comments: [
+        expect.objectContaining({ databaseId: 100, self: false }),
+        expect.objectContaining({ databaseId: 101, authorType: "Bot", self: true }),
+        expect.objectContaining({ databaseId: 102, authorType: "Other", authorLogin: null }),
+      ],
+      commentCount: 3,
+    },
+    expect.objectContaining({
+      id: "person",
+      root: expect.objectContaining({ authorType: "User", self: false }),
+    }),
+    // A thread without a readable root keeps only its identity.
+    { id: "no-root", isResolved: false, isOutdated: false },
+  ]);
+  expect(JSON.stringify(payload)).not.toMatch(/"body"/);
+  const query = JSON.parse(
+    String(fetch.mock.calls.find(([url]) => String(url).endsWith("/graphql"))?.[1]?.body),
+  ).query as string;
+  expect(query).toContain("root: comments(first:1)");
+  expect(query).toContain("recent: comments(last:5)");
+  expect(query).not.toContain("body");
+});
+
+it("describes at most fifty unresolved threads in detail", async () => {
+  const { collect, graphs } = setup();
+  (graphs[0].data.repository.pullRequest.reviewThreads.nodes as unknown[]) = Array.from(
+    { length: 60 },
+    (_, index) => ({
+      id: `t${index}`,
+      isResolved: false,
+      isOutdated: false,
+      path: "a.ts",
+      line: 1,
+      root: {
+        nodes: [
+          {
+            databaseId: index + 1,
+            createdAt: "2026-12-08T00:00:00Z",
+            author: { __typename: "Bot", login: "bot" },
+          },
+        ],
+      },
+      recent: { totalCount: 1, nodes: [] },
+    }),
+  );
+  const threads = (
+    (await collect()).payload as { reviewEvidence: { unresolvedThreads: { root?: unknown }[] } }
+  ).reviewEvidence.unresolvedThreads;
+  expect(threads).toHaveLength(60);
+  expect(threads.filter((thread) => thread.root)).toHaveLength(50);
+});
+
 it("paginates reviews and threads independently and preserves later unresolved threads", async () => {
   const { collect, graphs, fetch } = setup();
   graphs[0].data.repository.pullRequest.reviewThreads.pageInfo = {

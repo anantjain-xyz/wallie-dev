@@ -274,6 +274,7 @@ describe("review-ready hold automatic CI repair", () => {
       artifactId: "artifact-1",
       observationId: "obs-1",
       decision: expect.objectContaining({ decision: "repair", reason: "ci_failure" }),
+      reviewThreads: [],
     });
     expect(rpc).not.toHaveBeenCalled();
     expect(result).toMatchObject({ evaluated: 1, repairing: 1, released: 0 });
@@ -327,7 +328,7 @@ describe("review-ready hold automatic CI repair", () => {
     },
   );
 
-  it("never consults the driver while checks run, on fail-open, or without CI failures", async () => {
+  it("never consults the driver while checks run or on fail-open, and never starts without CI failures", async () => {
     const repair = driver();
     for (const evaluation of [
       {
@@ -338,6 +339,19 @@ describe("review-ready hold automatic CI repair", () => {
         state: "unknown" as const,
         blockers: [{ code: "github_check_failed" }, { code: "github_refresh_failed" }],
       },
+    ]) {
+      vi.mocked(evaluateSessionReviewReadiness).mockResolvedValue({
+        requirements: code,
+        evaluation,
+        sourceObservationId: "obs-1",
+      });
+      const { admin } = adminWith([row]);
+      await reconcileReviewReadyHolds(admin as never, { repair: repair as never });
+    }
+    expect(repair.options).not.toHaveBeenCalled();
+    // A releasing decision reads the opt-ins (the automated-review gate needs
+    // them) but starts nothing without a failure the pipeline opted into.
+    for (const evaluation of [
       { state: "blocked" as const, blockers: [{ code: "github_merge_conflict" }] },
       { state: "review_ready" as const, blockers: [] },
     ]) {
@@ -349,7 +363,6 @@ describe("review-ready hold automatic CI repair", () => {
       const { admin } = adminWith([row]);
       await reconcileReviewReadyHolds(admin as never, { repair: repair as never });
     }
-    expect(repair.options).not.toHaveBeenCalled();
     expect(repair.start).not.toHaveBeenCalled();
   });
 
@@ -362,5 +375,143 @@ describe("review-ready hold automatic CI repair", () => {
     const { admin } = adminWith([row]);
     await reconcileReviewReadyHolds(admin as never, { repair: repair as never });
     expect(repair.start).not.toHaveBeenCalled();
+  });
+});
+
+describe("review-ready hold automated-review gate", () => {
+  const now = new Date("2026-12-08T01:00:00Z");
+  const botThread = {
+    id: "PRRT_1",
+    isResolved: false,
+    isOutdated: false,
+    path: "src/a.ts",
+    line: 4,
+    root: {
+      databaseId: 10,
+      authorType: "Bot" as const,
+      authorLogin: "reviewbot",
+      self: false,
+      createdAt: "2026-12-08T00:00:00Z",
+    },
+    comments: [],
+    commentCount: 1,
+  };
+  const readiness = (
+    overrides: { startedAt?: string; threads?: (typeof botThread)[] } = {},
+    evaluation: { state: "review_ready" | "blocked"; blockers: { code: string }[] } = {
+      state: "review_ready",
+      blockers: [],
+    },
+  ) => ({
+    requirements: code,
+    evaluation,
+    sourceObservationId: "obs-1",
+    reviewThreads: { detail: true, threads: overrides.threads ?? [botThread], undescribed: 0 },
+    holdWindow: {
+      startedAt: overrides.startedAt ?? "2026-12-08T00:00:00Z",
+      deadlineAt: "2026-12-08T02:00:00Z",
+    },
+  });
+  const driver = (options: Record<string, boolean>, addressed = new Map<string, number>()) => ({
+    options: vi.fn(async () => options),
+    addressedReviewThreads: vi.fn(async () => addressed),
+    start: vi.fn(async () => ({ outcome: "started" })),
+  });
+
+  it("is off unless the pipeline opted in: a bot thread alone never holds", async () => {
+    vi.mocked(evaluateSessionReviewReadiness).mockResolvedValue(readiness());
+    const repair = driver({ ci_failure: true });
+    const { admin, rpc } = adminWith([row], () => ({ data: "released", error: null }));
+    await reconcileReviewReadyHolds(admin as never, { repair: repair as never, now: () => now });
+    expect(repair.addressedReviewThreads).not.toHaveBeenCalled();
+    expect(rpc).toHaveBeenCalledWith(
+      "settle_session_review_hold",
+      expect.objectContaining({ p_decision: "review_ready" }),
+    );
+  });
+
+  it("holds through the quiet period after the head was published", async () => {
+    vi.mocked(evaluateSessionReviewReadiness).mockResolvedValue(
+      readiness({ startedAt: "2026-12-08T00:59:00Z", threads: [] }),
+    );
+    const repair = driver({ review_comments: true });
+    const { admin, rpc } = adminWith([row]);
+    await reconcileReviewReadyHolds(admin as never, { repair: repair as never, now: () => now });
+    expect(rpc).toHaveBeenCalledWith(
+      "settle_session_review_hold",
+      expect.objectContaining({
+        p_decision: "hold",
+        p_blockers: [{ code: "github_automated_review_settling", class: "wait" }],
+      }),
+    );
+    expect(repair.start).not.toHaveBeenCalled();
+  });
+
+  it("starts one repair with the unaddressed bot threads", async () => {
+    vi.mocked(evaluateSessionReviewReadiness).mockResolvedValue(readiness());
+    const repair = driver({ review_comments: true });
+    const { admin, rpc } = adminWith([row]);
+    const result = await reconcileReviewReadyHolds(admin as never, {
+      repair: repair as never,
+      now: () => now,
+    });
+    expect(repair.start).toHaveBeenCalledExactlyOnceWith({
+      sessionId: "session-1",
+      artifactId: "artifact-1",
+      observationId: "obs-1",
+      decision: expect.objectContaining({
+        reason: "review_comments",
+        reasons: ["review_comments"],
+      }),
+      reviewThreads: [botThread],
+    });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ repairing: 1 });
+  });
+
+  it("combines failed CI and bot threads into one repair", async () => {
+    vi.mocked(evaluateSessionReviewReadiness).mockResolvedValue(
+      readiness({}, { state: "blocked", blockers: [{ code: "github_check_failed" }] }),
+    );
+    const repair = driver({ ci_failure: true, review_comments: true });
+    const { admin } = adminWith([row]);
+    await reconcileReviewReadyHolds(admin as never, { repair: repair as never, now: () => now });
+    expect(repair.start).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        decision: expect.objectContaining({
+          reason: "ci_failure",
+          reasons: ["ci_failure", "review_comments"],
+        }),
+        reviewThreads: [botThread],
+      }),
+    );
+  });
+
+  it("releases once every bot thread is addressed", async () => {
+    vi.mocked(evaluateSessionReviewReadiness).mockResolvedValue(readiness());
+    const repair = driver({ review_comments: true }, new Map([["PRRT_1", 10]]));
+    const { admin, rpc } = adminWith([row], () => ({ data: "released", error: null }));
+    await reconcileReviewReadyHolds(admin as never, { repair: repair as never, now: () => now });
+    expect(repair.start).not.toHaveBeenCalled();
+    expect(rpc).toHaveBeenCalledWith(
+      "settle_session_review_hold",
+      expect.objectContaining({ p_decision: "review_ready", p_source_observation_id: "obs-1" }),
+    );
+  });
+
+  it("fails open when the recorded dispositions cannot be read", async () => {
+    vi.mocked(evaluateSessionReviewReadiness).mockResolvedValue(readiness());
+    const repair = driver({ review_comments: true });
+    repair.addressedReviewThreads.mockRejectedValue(new Error("db down"));
+    const { admin, rpc } = adminWith([row], () => ({ data: "released", error: null }));
+    await reconcileReviewReadyHolds(admin as never, { repair: repair as never, now: () => now });
+    expect(repair.start).not.toHaveBeenCalled();
+    expect(rpc).toHaveBeenCalledWith(
+      "settle_session_review_hold",
+      expect.objectContaining({
+        p_decision: "fail_open",
+        p_blockers: [{ code: "review_ready_evaluation_failed", class: "human_only" }],
+      }),
+    );
   });
 });

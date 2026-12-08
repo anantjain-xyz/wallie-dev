@@ -101,7 +101,12 @@ describe("review-ready blocker classification", () => {
       if (entry.class === "repairable") expect(entry).toHaveProperty("repair");
       else expect(reviewReadyBlockerRepair(code)).toBeNull();
     }
-    expect(REVIEW_READY_REPAIR_REASONS).toEqual(["ci_failure"]);
+    expect(
+      Object.keys(REVIEW_READY_BLOCKER_CLASSIFICATION).filter(
+        (code) => reviewReadyBlockerRepair(code) === "review_comments",
+      ),
+    ).toEqual(["github_automated_review_thread_unaddressed"]);
+    expect(REVIEW_READY_REPAIR_REASONS).toEqual(["ci_failure", "review_comments"]);
   });
 
   it.each([
@@ -246,6 +251,7 @@ describe("automatic CI repair decision", () => {
     expect(decideReviewReadyHold(failed, { ci_failure: true })).toEqual({
       decision: "repair",
       reason: "ci_failure",
+      reasons: ["ci_failure"],
       blockers: [{ code: "github_check_failed", requirement: "lint", class: "repairable" }],
       repairBlockers: [{ code: "github_check_failed", requirement: "lint", class: "repairable" }],
     });

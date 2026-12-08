@@ -23,7 +23,7 @@ export type ReviewReadyBlockerClass = "wait" | "repairable" | "human_only";
  * its own opt-in, fence, and evidence collector; add a reason here (and in the
  * `session_review_repairs.reason` check) to introduce another loop.
  */
-export const REVIEW_READY_REPAIR_REASONS = ["ci_failure"] as const;
+export const REVIEW_READY_REPAIR_REASONS = ["ci_failure", "review_comments"] as const;
 export type ReviewReadyRepairReason = (typeof REVIEW_READY_REPAIR_REASONS)[number];
 
 export type ReviewReadyBlocker = { code: string; requirement?: string };
@@ -40,6 +40,8 @@ type Classification =
 const wait: Classification = { class: "wait" };
 /** A failed CI signal on the head: automatic CI repair may handle it. */
 const ciFailure: Classification = { class: "repairable", repair: "ci_failure" };
+/** An unaddressed automated-reviewer thread: automatic comment repair may handle it. */
+const reviewComments: Classification = { class: "repairable", repair: "review_comments" };
 /** An agent could fix it, but no automatic repair loop handles it yet. */
 const repairable: Classification = { class: "repairable", repair: null };
 const human: Classification = { class: "human_only" };
@@ -110,8 +112,18 @@ export const REVIEW_READY_BLOCKER_CLASSIFICATION: Readonly<Record<string, Classi
   github_code_owner_review_required: human,
   artifact_blocking_feedback_open: human,
 
-  // Threads.
+  // Threads. Branch-protection resolution is not repaired automatically;
+  // unresolved threads an automated reviewer (a GitHub Bot) opened, which
+  // Wallie has not addressed yet, are, when the pipeline opted in. Bot
+  // reviewers post minutes after a push, so with that opt-in the hold first
+  // waits a short quiet period after the head was published. An observation
+  // without per-thread detail waits for the next refresh; more threads than
+  // the collector describes go to the human.
   github_review_threads_unresolved: repairable,
+  github_automated_review_thread_unaddressed: reviewComments,
+  github_automated_review_settling: wait,
+  github_review_threads_unobserved: wait,
+  github_automated_review_threads_unverified: human,
 
   // Validation evidence.
   evidence_missing: repairable,
@@ -226,7 +238,14 @@ export type ReviewReadyHoldOutcome =
   | {
       /** Start an automatic repair run instead of releasing to the human. */
       decision: "repair";
+      /** The primary reason: the first of `reasons` in table order. */
       reason: ReviewReadyRepairReason;
+      /**
+       * Every opted-in reason with blockers on this head. One repair run
+       * carries all of them, so failed CI and reviewer comments on the same
+       * head never start two competing runs.
+       */
+      reasons: ReviewReadyRepairReason[];
       blockers: ClassifiedReviewReadyBlocker[];
       /** The subset of `blockers` the repair addresses. */
       repairBlockers: ClassifiedReviewReadyBlocker[];
@@ -243,8 +262,9 @@ export type ReviewReadyRepairOptions = { readonly [reason in ReviewReadyRepairRe
  * opted into a repair reason and at least one remaining blocker names it, the
  * decision is `repair`; else the session is released with the blockers
  * recorded. Human-only blockers that do not fail open (requested changes,
- * missing approvals) do not prevent a CI repair: the human sees them anyway
- * once the repaired head is held and released.
+ * missing approvals) do not prevent a repair: the human sees them anyway
+ * once the repaired head is held and released. Several opted-in reasons on
+ * one head make one decision that names them all.
  */
 export function decideReviewReadyHold(
   evaluation: ReviewReadyEvaluation,
@@ -275,12 +295,17 @@ export function decideReviewReadyHold(
   if (blockers.some((blocker) => reviewReadyBlockerFailsOpen(blocker.code)))
     return { decision: "fail_open", blockers };
   if (blockers.some((blocker) => blocker.class === "wait")) return { decision: "hold", blockers };
-  for (const reason of REVIEW_READY_REPAIR_REASONS) {
-    if (repair[reason] !== true) continue;
-    const repairBlockers = blockers.filter(
-      (blocker) => reviewReadyBlockerRepair(blocker.code) === reason,
-    );
-    if (repairBlockers.length) return { decision: "repair", reason, blockers, repairBlockers };
+  const reasons = REVIEW_READY_REPAIR_REASONS.filter(
+    (reason) =>
+      repair[reason] === true &&
+      blockers.some((blocker) => reviewReadyBlockerRepair(blocker.code) === reason),
+  );
+  if (reasons.length) {
+    const repairBlockers = blockers.filter((blocker) => {
+      const reason = reviewReadyBlockerRepair(blocker.code);
+      return reason !== null && reasons.includes(reason);
+    });
+    return { decision: "repair", reason: reasons[0], reasons, blockers, repairBlockers };
   }
   return { decision: "not_waiting", blockers };
 }

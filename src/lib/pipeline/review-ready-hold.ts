@@ -3,7 +3,15 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { maybeAutoApprovePlanStage } from "@/lib/pipeline/auto-approve-plan";
-import { evaluateSessionReviewReadiness } from "@/lib/pipeline/pr-readiness";
+import {
+  applyAutomatedReviewGate,
+  type ObservedReviewThread,
+  unaddressedAutomatedThreads,
+} from "@/lib/pipeline/automated-review";
+import {
+  evaluateSessionReviewReadiness,
+  type SessionReviewReadiness,
+} from "@/lib/pipeline/pr-readiness";
 import {
   type ClassifiedReviewReadyBlocker,
   classifyReviewReadyBlockers,
@@ -12,6 +20,7 @@ import {
   reviewReadyRepairCandidates,
   type ReviewReadyEvaluation,
   type ReviewReadyHoldOutcome,
+  type ReviewReadyRepairOptions,
 } from "@/lib/pipeline/review-ready";
 import type { ReviewRepairDriver } from "@/lib/pipeline/review-repair";
 import type { Database, Json } from "@/lib/supabase/database.types";
@@ -58,43 +67,78 @@ const failOpen = (code: string): ReviewReadyHoldOutcome => ({
   blockers: classifyReviewReadyBlockers([{ code }]),
 });
 
+type SessionDecision = {
+  outcome: ReviewReadyHoldOutcome;
+  evaluation: ReviewReadyEvaluation | null;
+  sourceObservationId: string | null;
+  /** Unresolved automated-review threads Wallie has not addressed on the consumed observation. */
+  reviewThreads: ObservedReviewThread[];
+  readiness: SessionReviewReadiness | null;
+};
+
 /**
  * The hold's decision for one session. Every failure to reach a trustworthy
  * evaluation (no policy, a non-code policy, a load error) fails open: the
  * hold only ever delays the review gate on a positive "still waiting".
  */
-async function decideSession(
-  admin: AdminClient,
-  sessionId: string,
-): Promise<{
-  outcome: ReviewReadyHoldOutcome;
-  evaluation: ReviewReadyEvaluation | null;
-  sourceObservationId: string | null;
-}> {
+async function decideSession(admin: AdminClient, sessionId: string): Promise<SessionDecision> {
+  const none = { evaluation: null, sourceObservationId: null, reviewThreads: [], readiness: null };
   try {
     const result = await evaluateSessionReviewReadiness(admin, sessionId);
-    if (!result)
-      return {
-        outcome: failOpen("delivery_policy_missing"),
-        evaluation: null,
-        sourceObservationId: null,
-      };
+    if (!result) return { ...none, outcome: failOpen("delivery_policy_missing") };
     if (result.requirements.deliveryMode !== "code")
-      return {
-        outcome: failOpen("delivery_policy_not_code"),
-        evaluation: null,
-        sourceObservationId: null,
-      };
+      return { ...none, outcome: failOpen("delivery_policy_not_code") };
     return {
       outcome: decideReviewReadyHold(result.evaluation),
       evaluation: result.evaluation,
       sourceObservationId: result.sourceObservationId,
+      reviewThreads: [],
+      readiness: result,
+    };
+  } catch {
+    return { ...none, outcome: failOpen("review_ready_evaluation_failed") };
+  }
+}
+
+/**
+ * With automated-review repair on, the evaluation also gates on unaddressed
+ * automated-reviewer threads and on the quiet period after the head was
+ * published, independent of branch protection. Only a decision that would
+ * release (review-ready or not waiting) can change; failing to read the
+ * recorded dispositions fails open like any other evaluation failure.
+ */
+async function gateAutomatedReview(
+  repair: ReviewRepairDriver,
+  sessionId: string,
+  decision: SessionDecision,
+  now: Date,
+): Promise<SessionDecision> {
+  const readiness = decision.readiness;
+  if (!readiness) return decision;
+  try {
+    const addressed = await repair.addressedReviewThreads(sessionId);
+    const evaluation = applyAutomatedReviewGate(readiness.evaluation, {
+      observed: readiness.reviewThreads ?? null,
+      addressed,
+      holdStartedAt: readiness.holdWindow?.startedAt ?? null,
+      holdDeadlineAt: readiness.holdWindow?.deadlineAt ?? null,
+      now,
+    });
+    return {
+      ...decision,
+      outcome: decideReviewReadyHold(evaluation),
+      evaluation,
+      reviewThreads: readiness.reviewThreads
+        ? unaddressedAutomatedThreads(readiness.reviewThreads, addressed)
+        : [],
     };
   } catch {
     return {
+      ...decision,
       outcome: failOpen("review_ready_evaluation_failed"),
       evaluation: null,
       sourceObservationId: null,
+      reviewThreads: [],
     };
   }
 }
@@ -109,18 +153,19 @@ type RepairAttempt = "started" | "released" | "skipped" | "settle";
  */
 async function attemptRepair(
   repair: ReviewRepairDriver,
+  options: ReviewReadyRepairOptions,
   input: {
     sessionId: string;
     artifactId: string;
     evaluation: ReviewReadyEvaluation | null;
     outcome: ReviewReadyHoldOutcome;
     sourceObservationId: string | null;
+    reviewThreads: ObservedReviewThread[];
   },
 ): Promise<RepairAttempt> {
   if (!input.evaluation || !input.sourceObservationId) return "settle";
   if (!reviewReadyRepairCandidates(input.outcome).length) return "settle";
   try {
-    const options = await repair.options(input.sessionId);
     const decision = decideReviewReadyHold(input.evaluation, options);
     if (decision.decision !== "repair") return "settle";
     const started = await repair.start({
@@ -128,6 +173,7 @@ async function attemptRepair(
       artifactId: input.artifactId,
       observationId: input.sourceObservationId,
       decision,
+      reviewThreads: decision.reasons.includes("review_comments") ? input.reviewThreads : [],
     });
     switch (started.outcome) {
       case "started":
@@ -157,14 +203,16 @@ async function attemptRepair(
  * reaches still release at their deadline through the SQL timeout sweep.
  *
  * With a repair driver, a hold that would release as not waiting because CI
- * failed on the exact held head starts one automatic repair run instead,
+ * failed on the exact held head, or because automated reviewers left
+ * threads Wallie has not addressed, starts one automatic repair run instead,
  * when the pipeline opted in (`start_session_review_repair` decides
  * atomically). Without one, behavior is exactly the plain hold.
  */
 export async function reconcileReviewReadyHolds(
   admin: AdminClient,
-  options: { limit?: number; repair?: ReviewRepairDriver } = {},
+  options: { limit?: number; repair?: ReviewRepairDriver; now?: () => Date } = {},
 ): Promise<ReviewReadyHoldReconcileResult> {
+  const now = options.now ?? (() => new Date());
   const limit = Math.min(Math.max(options.limit ?? 10, 1), 25);
   const result: ReviewReadyHoldReconcileResult = {
     evaluated: 0,
@@ -186,14 +234,28 @@ export async function reconcileReviewReadyHolds(
   for (const row of rows ?? []) {
     if (!row.review_hold_artifact_id) continue;
     result.evaluated++;
-    const { outcome, evaluation, sourceObservationId } = await decideSession(admin, row.session_id);
+    let decision = await decideSession(admin, row.session_id);
+    // The pipeline's opt-ins matter only when the hold would otherwise
+    // release; unreadable settings mean no repair and no automated-review
+    // gate, exactly the plain hold.
+    let repairOptions: ReviewReadyRepairOptions = {};
+    if (
+      options.repair &&
+      (decision.outcome.decision === "review_ready" || decision.outcome.decision === "not_waiting")
+    ) {
+      repairOptions = await options.repair.options(row.session_id).catch(() => ({}));
+      if (repairOptions.review_comments === true)
+        decision = await gateAutomatedReview(options.repair, row.session_id, decision, now());
+    }
+    const { outcome, evaluation, sourceObservationId, reviewThreads } = decision;
     if (options.repair) {
-      const attempt = await attemptRepair(options.repair, {
+      const attempt = await attemptRepair(options.repair, repairOptions, {
         sessionId: row.session_id,
         artifactId: row.review_hold_artifact_id,
         evaluation,
         outcome,
         sourceObservationId,
+        reviewThreads,
       });
       if (attempt === "started") {
         result.repairing = (result.repairing ?? 0) + 1;

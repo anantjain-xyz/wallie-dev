@@ -24,6 +24,10 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { Database, Json } from "@/lib/supabase/database.types";
 import type { PrReadinessStatus } from "@/lib/pipeline/types";
 import {
+  readObservedReviewThreads,
+  type ObservedReviewThreads,
+} from "@/lib/pipeline/automated-review";
+import {
   type ClassifiedReviewReadyBlocker,
   prioritizeReviewReadyBlockers,
   type ReviewReadyBlockerClass,
@@ -676,6 +680,8 @@ export type PrReadinessArtifactBlockingTarget = {
 
 type LoadedPrReadinessInput = {
   policy: SessionPolicyRow;
+  /** The active hold's window, for the automated-review quiet period. */
+  holdWindow: { startedAt: string | null; deadlineAt: string | null };
   input: PrReadinessEvaluatorInput;
   session: { archived_at: string | null };
   observationRow: {
@@ -914,6 +920,10 @@ async function loadEvaluatorInput(
 
   return {
     policy,
+    holdWindow: {
+      startedAt: syncResult.data?.review_hold_started_at ?? null,
+      deadlineAt: syncResult.data?.review_hold_deadline_at ?? null,
+    },
     input: {
       requirements: policy.requirements,
       github:
@@ -1494,6 +1504,9 @@ export type SessionReviewReadiness = {
   evaluation: ReviewReadyEvaluation;
   /** The GitHub observation the evaluation consumed; a review-ready release is bound to it. */
   sourceObservationId: string | null;
+  /** The consumed observation's unresolved review threads, when it describes them. */
+  reviewThreads?: ObservedReviewThreads | null;
+  holdWindow?: { startedAt: string | null; deadlineAt: string | null };
 };
 
 /**
@@ -1510,6 +1523,12 @@ export async function evaluateSessionReviewReadiness(
     requirements: loaded.policy.requirements,
     evaluation: evaluateReviewReadiness(loaded.input),
     sourceObservationId: loaded.input.github?.observation.id ?? null,
+    // Only an observation the evaluator consumed (current source, parsed) counts.
+    reviewThreads:
+      loaded.input.github && loaded.observationRow
+        ? readObservedReviewThreads(loaded.observationRow.payload)
+        : null,
+    holdWindow: loaded.holdWindow,
   };
 }
 

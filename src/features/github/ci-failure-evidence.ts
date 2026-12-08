@@ -93,7 +93,7 @@ export type CiEvidenceErrorCode =
   | "github_actions_permission_missing"
   | "github_pagination_limit";
 
-class CiEvidenceError extends Error {
+export class CiEvidenceError extends Error {
   constructor(readonly code: CiEvidenceErrorCode) {
     super("GitHub CI evidence could not be read.");
   }
@@ -224,7 +224,7 @@ function allowedLogRedirect(location: string | null): URL | null {
 
 type Fetch = typeof fetch;
 
-function errorFromStatus(response: Response): CiEvidenceError {
+export function errorFromStatus(response: Response): CiEvidenceError {
   const rateLimited =
     response.status === 429 ||
     (response.status === 403 &&
@@ -242,7 +242,7 @@ function errorFromStatus(response: Response): CiEvidenceError {
 }
 
 /** Read a body up to `maxBytes`; a longer body keeps only its last `keepTail` bytes. */
-async function readBounded(
+export async function readBounded(
   response: Response,
   signal: AbortSignal,
   maxBytes: number,
@@ -594,7 +594,10 @@ export async function collectCiFailureEvidence(input: {
 const encodedLength = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
 
 /** Drop the bulkiest fields (log tails, then annotations, then summaries) until the evidence fits. */
-export function fitEvidence(evidence: CiFailureEvidence): CiFailureEvidence {
+export function fitEvidence(
+  evidence: CiFailureEvidence,
+  maxBytes: number = CI_EVIDENCE_LIMITS.maxEvidenceBytes,
+): CiFailureEvidence {
   const steps: Array<(check: CiEvidenceCheck) => CiEvidenceCheck> = [
     (check) => (check.logTail ? { ...check, logTail: null, truncated: true } : check),
     (check) => (check.annotations.length ? { ...check, annotations: [], truncated: true } : check),
@@ -602,7 +605,7 @@ export function fitEvidence(evidence: CiFailureEvidence): CiFailureEvidence {
   ];
   let fitted = evidence;
   for (const step of steps) {
-    if (encodedLength(fitted) <= CI_EVIDENCE_LIMITS.maxEvidenceBytes) return fitted;
+    if (encodedLength(fitted) <= maxBytes) return fitted;
     fitted = { ...fitted, truncated: true, checks: fitted.checks.map(step) };
   }
   return fitted;
@@ -613,7 +616,7 @@ export function fitEvidence(evidence: CiFailureEvidence): CiFailureEvidence {
  * data (it embeds GitHub text) and only ever enters a prompt through
  * `untrustedPromptValue`.
  */
-export function renderCiFailureEvidence(evidence: CiFailureEvidence): string {
+export function renderCiFailureEvidence(evidence: CiFailureEvidence, maxChars = 39_000): string {
   const lines: string[] = [`Failing CI on commit ${evidence.headSha}`, ""];
   for (const check of evidence.checks) {
     lines.push(
@@ -646,5 +649,5 @@ export function renderCiFailureEvidence(evidence: CiFailureEvidence): string {
     lines.push(`Some CI details could not be read (${evidence.errors.join(", ")}).`);
   if (evidence.truncated)
     lines.push(`Some CI output was truncated to fit; ${TRUNCATION_MARKER} marks each cut.`);
-  return clipHead(lines.join("\n").trim(), 39_000).text;
+  return clipHead(lines.join("\n").trim(), maxChars).text;
 }
