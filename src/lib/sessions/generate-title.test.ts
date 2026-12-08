@@ -93,40 +93,54 @@ describe("generateSessionTitle", () => {
   );
 
   it.each([
-    "",
-    "   ",
-    '""',
-    "x".repeat(61),
-    "First title\nSecond title",
-    "First title\u2028Second title",
-    "Title\u0000injection",
-    "# Heading",
-    "**Bold title**",
-    "`Code title`",
-    "- Bullet title",
-    "[Link title](https://example.com)",
-    null,
-    { title },
-  ])("rejects unusable content: %j", async (content) => {
+    ["", "length"],
+    ["   ", "length"],
+    ['""', "length"],
+    ["x".repeat(61), "length"],
+    ["First title\nSecond title", "format"],
+    ["First title\u2028Second title", "format"],
+    ["Title\u0000injection", "format"],
+    ["# Heading", "format"],
+    ["**Bold title**", "format"],
+    ["`Code title`", "format"],
+    ["- Bullet title", "format"],
+    ["[Link title](https://example.com)", "format"],
+    [null, "schema"],
+    [{ title }, "schema"],
+  ])("rejects unusable content %j with reason %s", async (content, responseReason) => {
     fetchMock.mockResolvedValue(Response.json(completion(content)));
     await expect(generateSessionTitle(prompt)).resolves.toBeNull();
-    expect(console.info).toHaveBeenCalledWith("[session-title]", {
+    expect(console.info).toHaveBeenCalledExactlyOnceWith("[session-title]", {
       outcome: "fallback",
       durationMs: expect.any(Number),
       failureCategory: "response",
+      responseReason,
     });
   });
 
   it.each([
-    {},
-    { choices: [] },
-    completion(title, "length"),
-    completion(title, "content_filter"),
-    { choices: [{ finish_reason: "stop", message: { content: title, refusal: "Refused" } }] },
-  ])("rejects malformed or incomplete completions: %j", async (body) => {
-    fetchMock.mockResolvedValue(Response.json(body));
-    await expect(generateSessionTitle(prompt)).resolves.toBeNull();
-  });
+    [{}, "schema"],
+    [{ choices: [] }, "schema"],
+    [{ choices: [{ message: { content: title } }] }, "schema"],
+    [completion(null, "length"), "finish_reason"],
+    [completion(title, "content_filter"), "finish_reason"],
+    [
+      { choices: [{ finish_reason: "stop", message: { content: title, refusal: "Refused" } }] },
+      "schema",
+    ],
+  ])(
+    "rejects malformed or incomplete completion %j with reason %s",
+    async (body, responseReason) => {
+      fetchMock.mockResolvedValue(Response.json(body));
+      await expect(generateSessionTitle(prompt)).resolves.toBeNull();
+      expect(console.info).toHaveBeenCalledExactlyOnceWith("[session-title]", {
+        outcome: "fallback",
+        durationMs: expect.any(Number),
+        failureCategory: "response",
+        responseReason,
+      });
+    },
+  );
 
   it.each(["OPENROUTER_API_KEY", "WALLIE_TITLE_MODEL"])(
     "skips the request when %s is missing or blank",
@@ -162,6 +176,7 @@ describe("generateSessionTitle", () => {
       outcome: "fallback",
       durationMs: expect.any(Number),
       failureCategory: "http",
+      httpStatus: status,
     });
   });
 
@@ -176,12 +191,29 @@ describe("generateSessionTitle", () => {
     });
   });
 
-  it("falls back for invalid JSON", async () => {
-    fetchMock.mockResolvedValue(new Response("not JSON"));
+  it("falls back for invalid JSON without logging the body", async () => {
+    fetchMock.mockResolvedValue(new Response("private provider body (not JSON)"));
     await expect(generateSessionTitle(prompt)).resolves.toBeNull();
+    expect(console.info).toHaveBeenCalledExactlyOnceWith("[session-title]", {
+      outcome: "fallback",
+      durationMs: expect.any(Number),
+      failureCategory: "response",
+      responseReason: "json",
+    });
   });
 
-  it.each(["connection", "body"])("aborts a stalled %s after two seconds", async (stall) => {
+  it.each([3_000, 4_999])("accepts a valid response after %d ms", async (delay) => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementation(
+      () => new Promise((resolve) => setTimeout(() => resolve(Response.json(completion())), delay)),
+    );
+    const result = generateSessionTitle(prompt);
+    await vi.advanceTimersByTimeAsync(delay);
+    await expect(result).resolves.toBe(title);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each(["connection", "body"])("aborts a stalled %s at five seconds", async (stall) => {
     vi.useFakeTimers();
     if (stall === "connection") {
       fetchMock.mockReturnValue(new Promise(() => {}));
@@ -195,13 +227,15 @@ describe("generateSessionTitle", () => {
       settled = true;
       return value;
     });
-    await vi.advanceTimersByTimeAsync(1_999);
+    const signal = fetchMock.mock.calls[0]![1]!.signal!;
+    await vi.advanceTimersByTimeAsync(4_999);
     expect(settled).toBe(false);
+    expect(signal.aborted).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     await expect(result).resolves.toBeNull();
-    expect(fetchMock.mock.calls[0]![1]!.signal!.aborted).toBe(true);
+    expect(signal.aborted).toBe(true);
     expect(fetchMock).toHaveBeenCalledOnce();
-    expect(console.info).toHaveBeenCalledWith("[session-title]", {
+    expect(console.info).toHaveBeenCalledExactlyOnceWith("[session-title]", {
       outcome: "fallback",
       durationMs: expect.any(Number),
       failureCategory: "timeout",
@@ -213,7 +247,7 @@ describe("generateSessionTitle", () => {
     vi.useFakeTimers();
     await expect(generateSessionTitle(prompt)).resolves.toBe(title);
     expect(vi.getTimerCount()).toBe(0);
-    await vi.advanceTimersByTimeAsync(2_000);
+    await vi.advanceTimersByTimeAsync(5_000);
     expect(fetchMock.mock.calls[0]![1]!.signal!.aborted).toBe(false);
   });
 });

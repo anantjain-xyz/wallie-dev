@@ -10,7 +10,7 @@ import {
   type UntrustedPromptValue,
 } from "@/lib/pipeline/prompt-safety";
 
-const TITLE_TIMEOUT_MS = 2_000;
+const TITLE_TIMEOUT_MS = 5_000;
 const MAX_PROMPT_CHARACTERS = 12_000;
 const MAX_TITLE_CHARACTERS = 60;
 const titleInstructions = trustedPromptValue(
@@ -26,21 +26,29 @@ const completionSchema = z.object({
   choices: z
     .array(
       z.object({
-        finish_reason: z.literal("stop"),
-        message: z.object({
-          content: z.string(),
-          refusal: z.null().optional(),
-        }),
+        finish_reason: z.string(),
+        message: z.unknown(),
       }),
     )
     .length(1),
 });
 
-type FailureCategory = "configuration" | "http" | "network" | "response" | "timeout";
+const messageSchema = z.object({
+  content: z.string(),
+  refusal: z.null().optional(),
+});
+
+type TitleGenerationFailure =
+  | { failureCategory: "configuration" | "network" | "timeout" }
+  | { failureCategory: "http"; httpStatus: number }
+  | {
+      failureCategory: "response";
+      responseReason: "json" | "schema" | "finish_reason" | "length" | "format";
+    };
 
 class TitleGenerationError extends Error {
-  constructor(readonly category: FailureCategory) {
-    super(category);
+  constructor(readonly failure: TitleGenerationFailure) {
+    super(failure.failureCategory);
   }
 }
 
@@ -53,9 +61,22 @@ function buildTitleMessages(prompt: UntrustedPromptValue) {
 
 function parseTitle(body: unknown): string {
   const parsed = completionSchema.safeParse(body);
-  if (!parsed.success) throw new TitleGenerationError("response");
+  if (!parsed.success) {
+    throw new TitleGenerationError({ failureCategory: "response", responseReason: "schema" });
+  }
+  const choice = parsed.data.choices[0]!;
+  if (choice.finish_reason !== "stop") {
+    throw new TitleGenerationError({
+      failureCategory: "response",
+      responseReason: "finish_reason",
+    });
+  }
+  const message = messageSchema.safeParse(choice.message);
+  if (!message.success) {
+    throw new TitleGenerationError({ failureCategory: "response", responseReason: "schema" });
+  }
 
-  let title = parsed.data.choices[0]!.message.content.trim();
+  let title = message.data.content.trim();
   const quotationPairs = [
     ['"', '"'],
     ["'", "'"],
@@ -69,14 +90,16 @@ function parseTitle(body: unknown): string {
     }
   }
 
+  const characters = Array.from(title);
+  if (!title || characters.length > MAX_TITLE_CHARACTERS) {
+    throw new TitleGenerationError({ failureCategory: "response", responseReason: "length" });
+  }
   if (
-    !title ||
-    Array.from(title).length > MAX_TITLE_CHARACTERS ||
     /[\r\n\u2028\u2029]/.test(title) ||
-    Array.from(title).some((character) => character.charCodeAt(0) < 32 || character === "\x7f") ||
+    characters.some((character) => character.charCodeAt(0) < 32 || character === "\x7f") ||
     /^(?:#{1,6}\s|[-*+]\s|\d+[.)]\s)|[`*]|\[[^\]]*\]\(/.test(title)
   ) {
-    throw new TitleGenerationError("response");
+    throw new TitleGenerationError({ failureCategory: "response", responseReason: "format" });
   }
   return title;
 }
@@ -85,14 +108,14 @@ function parseTitle(body: unknown): string {
 export async function generateSessionTitle(prompt: string): Promise<string | null> {
   const startedAt = performance.now();
   let outcome: "generated" | "fallback" | "disabled" = "fallback";
-  let failureCategory: FailureCategory | undefined;
+  let failure: TitleGenerationFailure | undefined;
   let timeout: ReturnType<typeof setTimeout> | undefined;
   const controller = new AbortController();
 
   try {
     // Parse only this optional integration, independently of unrelated server settings.
     const parsed = titleGenerationEnvSchema.safeParse(process.env);
-    if (!parsed.success) throw new TitleGenerationError("configuration");
+    if (!parsed.success) throw new TitleGenerationError({ failureCategory: "configuration" });
     const { OPENROUTER_API_KEY: apiKey, WALLIE_TITLE_MODEL: model } = parsed.data;
     if (!apiKey || !model) {
       outcome = "disabled";
@@ -107,7 +130,7 @@ export async function generateSessionTitle(prompt: string): Promise<string | nul
     );
     const deadline = new Promise<never>((_, reject) => {
       timeout = setTimeout(() => {
-        reject(new TitleGenerationError("timeout"));
+        reject(new TitleGenerationError({ failureCategory: "timeout" }));
         controller.abort();
       }, TITLE_TIMEOUT_MS);
     });
@@ -124,13 +147,13 @@ export async function generateSessionTitle(prompt: string): Promise<string | nul
       });
       if (!response.ok) {
         controller.abort();
-        throw new TitleGenerationError("http");
+        throw new TitleGenerationError({ failureCategory: "http", httpStatus: response.status });
       }
       let body: unknown;
       try {
         body = await response.json();
       } catch {
-        throw new TitleGenerationError("response");
+        throw new TitleGenerationError({ failureCategory: "response", responseReason: "json" });
       }
       return parseTitle(body);
     };
@@ -139,14 +162,15 @@ export async function generateSessionTitle(prompt: string): Promise<string | nul
     outcome = "generated";
     return title;
   } catch (error) {
-    failureCategory = error instanceof TitleGenerationError ? error.category : "network";
+    failure =
+      error instanceof TitleGenerationError ? error.failure : { failureCategory: "network" };
     return null;
   } finally {
     clearTimeout(timeout);
     console.info("[session-title]", {
       outcome,
       durationMs: Math.round(performance.now() - startedAt),
-      ...(failureCategory ? { failureCategory } : {}),
+      ...failure,
     });
   }
 }
