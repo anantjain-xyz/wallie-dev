@@ -315,7 +315,7 @@ describe("SessionReviewEvidence", () => {
     expect(items).toHaveTextContent("Check “lint” did not pass on the current head.");
   });
 
-  it("summarizes items that cleared after review opened instead of listing them as open", async () => {
+  it("summarizes items that cleared after review opened and drops the note once all have", async () => {
     const hold = {
       status: "released",
       startedAt: "2026-11-06T00:00:00Z",
@@ -348,11 +348,26 @@ describe("SessionReviewEvidence", () => {
       ),
     );
     renderPanel();
-    expect(
-      await screen.findByText("All 2 items open at that time have since cleared."),
-    ).toBeTruthy();
-    expect(screen.queryByRole("list", { name: "Open items when review opened" })).toBeNull();
+    // Nothing recorded is still open: the warning is gone.
+    expect(await screen.findByRole("heading", { name: "Delivery readiness" })).toBeTruthy();
+    expect(screen.queryByText(/Review opened before every check passed/)).toBeNull();
+    expect(screen.queryByText(/have since cleared/)).toBeNull();
     expect(screen.queryByText(/still running/)).toBeNull();
+    cleanup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          delivery: delivery({
+            reviewHold: { ...hold, outcome: "repair_started", blockers: hold.blockers.slice(1) },
+          }),
+        }),
+      ),
+    );
+    renderPanel();
+    // A repair under way is still reported.
+    expect(await screen.findByText(/Wallie started an automatic repair run/)).toBeTruthy();
+    expect(screen.getByText("All 2 items open at that time have since cleared.")).toBeTruthy();
   });
 
   it("adds no hold notice after a review-ready release or for historical artifacts", async () => {

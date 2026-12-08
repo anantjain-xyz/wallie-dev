@@ -382,12 +382,18 @@ export function SessionReviewEvidenceView({
   const prChecksUrl = pr?.url ? `${pr.url}/checks` : null;
   const terminal = delivery.evaluation.state === "merged" || delivery.evaluation.state === "closed";
   const hold = delivery.reviewHold;
-  const holdNote =
-    !historical && hold?.status === "released" ? reviewHoldReleaseNote(hold.outcome) : null;
   // The hold records what was open when review opened. Items the current head
   // no longer reports are summarized, never listed as if they were still open.
   const holdOpenBlockers = hold?.blockers.filter((blocker) => !blocker.resolved) ?? [];
   const holdResolvedCount = (hold?.blockers.length ?? 0) - holdOpenBlockers.length;
+  // Once everything recorded has cleared, an early-opened review needs no
+  // warning. A repair that is under way is still worth saying.
+  const holdSettled =
+    holdResolvedCount > 0 && !holdOpenBlockers.length && hold?.outcome !== "repair_started";
+  const holdNote =
+    !historical && hold?.status === "released" && !holdSettled
+      ? reviewHoldReleaseNote(hold.outcome)
+      : null;
   const historicalNote = historical
     ? "Readiness and changes reflect the current PR, not this historical artifact."
     : !delivery.finalStage
