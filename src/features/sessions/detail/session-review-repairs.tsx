@@ -114,6 +114,8 @@ function skipReason(reason: ReviewRepair["skipReason"]): string {
       return "The session’s repair budget is used up.";
     case "execution_unavailable":
       return "Wallie couldn’t start another run.";
+    case "repair_unsupported":
+      return "Automatic repair doesn’t run on a specification stage.";
     case null:
       return "Wallie didn’t start a repair.";
   }

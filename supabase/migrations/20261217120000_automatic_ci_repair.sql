@@ -63,7 +63,7 @@ create table public.session_review_repairs (
   outcome text not null check (outcome in
     ('started','skipped','completed','run_failed','run_canceled','superseded')),
   skip_reason text check (skip_reason is null or skip_reason in
-    ('execution_budget_exhausted','repair_limit_reached','execution_unavailable')),
+    ('execution_budget_exhausted','repair_limit_reached','execution_unavailable','repair_unsupported')),
   execution_exhaustion_code text check (execution_exhaustion_code is null
     or execution_exhaustion_code ~ '^[a-z][a-z0-9_]{0,63}$'),
   -- The nth automatic repair of this session's stage, and the session's repair
@@ -258,7 +258,11 @@ begin
   -- commits first (disabled) or waits for this decision.
   select setting.auto_repair_ci into auto_repair from public.pipeline_review_ready_settings setting
     where setting.pipeline_id=owner.pipeline_id and setting.workspace_id=owner.workspace_id for share;
-  if not coalesce(auto_repair,false) or internal.session_review_hold_settle_seconds(p_session_id) is null then
+  -- Paused continuity releases every gate through the sweep; never start
+  -- new work behind it.
+  if not coalesce(auto_repair,false) or internal.session_review_hold_settle_seconds(p_session_id) is null
+    or not exists (select 1 from internal.git_continuity_release_control control
+      where control.singleton and control.enabled) then
     return jsonb_build_object('outcome','disabled');
   end if;
 
@@ -327,6 +331,22 @@ begin
 
   select count(*) into prior_repairs from public.session_review_repairs r
     where r.session_id=owner.id and r.stage_id=stage.id and r.job_id is not null;
+
+  -- A specification stage (including a factory workflow root's joined
+  -- artifact) runs Markdown-only and cannot change source, and a workflow join
+  -- is repaired only through its own review-repair flow. A same-stage rerun
+  -- would spend a repair without addressing CI, so the human decides.
+  if owner.specification_stage_id is not distinct from stage.id then
+    insert into public.session_review_repairs(workspace_id,session_id,reason,artifact_id,stage_id,artifact_version,
+      source_run_id,checkpoint_run_id,pr_epoch_id,pr_number,head_sha,observation_id,failed_checks,evidence,
+      outcome,skip_reason,repair_number,finished_at)
+    values(owner.workspace_id,owner.id,p_reason,p_artifact_id,stage.id,owner.current_artifact_version,
+      sync.pending_review_run_id,checkpoint.run_id,epoch.id,epoch.pr_number,p_head_sha,p_observation_id,
+      p_failed_checks,p_evidence,'skipped','repair_unsupported',prior_repairs+1,clock_timestamp())
+    returning * into repair;
+    perform internal.release_review_hold_without_repair(p_session_id,p_blockers,'automatic_repair_unsupported');
+    return jsonb_build_object('outcome','skipped','repairId',repair.id);
+  end if;
 
   provider := p_agent_model_provider;
   model := p_agent_model_name;

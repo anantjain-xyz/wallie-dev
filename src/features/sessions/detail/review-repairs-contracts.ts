@@ -10,7 +10,12 @@ export const reviewRepairSchema = z.object({
   reason: z.enum(["ci_failure"]),
   outcome: z.enum(["started", "skipped", "completed", "run_failed", "run_canceled", "superseded"]),
   skipReason: z
-    .enum(["execution_budget_exhausted", "repair_limit_reached", "execution_unavailable"])
+    .enum([
+      "execution_budget_exhausted",
+      "repair_limit_reached",
+      "execution_unavailable",
+      "repair_unsupported",
+    ])
     .nullable(),
   headSha: z.string().regex(/^[a-f0-9]{40}$/),
   prNumber: z.number().int().positive(),

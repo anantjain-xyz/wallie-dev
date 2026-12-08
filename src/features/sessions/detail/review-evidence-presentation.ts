@@ -196,6 +196,8 @@ export function formatDeliveryBlocker(blocker: DeliveryBlocker): string {
       return "The session’s repair budget is used up, so no automatic CI repair started.";
     case "automatic_repair_unavailable":
       return "Wallie couldn’t start an automatic CI repair.";
+    case "automatic_repair_unsupported":
+      return "Automatic CI repair doesn’t run on a specification stage.";
     default:
       return `${blocker.code.replaceAll("_", " ")}${blocker.requirement ? `: ${blocker.requirement}` : ""}.`;
   }

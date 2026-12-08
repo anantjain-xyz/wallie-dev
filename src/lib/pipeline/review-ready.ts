@@ -148,6 +148,7 @@ export const REVIEW_READY_BLOCKER_CLASSIFICATION: Readonly<Record<string, Classi
   automatic_repair_limit_reached: human,
   automatic_repair_budget_exhausted: human,
   automatic_repair_unavailable: human,
+  automatic_repair_unsupported: human,
 };
 
 function classification(code: string): Classification {

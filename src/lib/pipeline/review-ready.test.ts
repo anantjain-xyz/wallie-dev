@@ -121,6 +121,7 @@ describe("review-ready blocker classification", () => {
     "automatic_repair_limit_reached",
     "automatic_repair_budget_exhausted",
     "automatic_repair_unavailable",
+    "automatic_repair_unsupported",
   ])("classifies the repair release reason %s as human-only without failing open", (code) => {
     expect(Object.hasOwn(REVIEW_READY_BLOCKER_CLASSIFICATION, code)).toBe(true);
     expect(classifyReviewReadyBlocker(code)).toBe("human_only");

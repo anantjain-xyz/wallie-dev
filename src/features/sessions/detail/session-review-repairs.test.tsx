@@ -72,6 +72,11 @@ describe("SessionReviewRepairs", () => {
       "Automatic repair skipped",
       /limit of automatic repairs/,
     ],
+    [
+      { outcome: "skipped", skipReason: "repair_unsupported" },
+      "Automatic repair skipped",
+      /specification stage/,
+    ],
   ] as const)("describes %o", (overrides, heading, detail) => {
     const value = { ...repair, ...overrides } as ReviewRepair;
     expect(repairHeading(value)).toContain(heading);

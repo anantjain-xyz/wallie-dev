@@ -591,6 +591,55 @@ select ok((
   join public.session_review_repairs r on r.session_id=s.id and r.head_sha=repeat('b',40)
 ),'the skipped repair is recorded and no job is queued');
 
+-- Paused continuity never starts new work --------------------------------------------
+create temp table cr_paused as select pg_temp.cr_fixture('Continuity paused during hold',
+  '5e5e0000-0000-4000-8000-0000000000a1',repeat('b',40)) as session_id;
+select ok((select pg_temp.cr_sync(session_id,7211) from cr_paused),'paused: canonical PR synchronizes');
+create temp table cr_paused_observation as select pg_temp.cr_refresh((select session_id from cr_paused),
+  repeat('b',40),array['Unit tests']) as observation_id;
+do $$
+declare current_state record;
+begin
+  select * into strict current_state from public.get_git_continuity_release_state();
+  perform public.set_git_continuity_release(false, current_state.revision, 'Pause for automatic CI repair tests');
+end;
+$$;
+select is((select pg_temp.cr_repair(session_id,repeat('b',40),(select observation_id from cr_paused_observation))->>'outcome'
+  from cr_paused),'disabled','paused continuity starts no repair');
+select ok((select sync.review_hold_released_at is null
+    and not exists(select 1 from public.session_review_repairs r where r.session_id=sync.session_id)
+    and not exists(select 1 from public.agent_jobs j where j.session_id=sync.session_id and j.status='queued')
+  from public.session_pr_sync sync where sync.session_id=(select session_id from cr_paused)),
+  'paused continuity leaves the hold for the sweep to release');
+do $$
+declare current_state record;
+begin
+  select * into strict current_state from public.get_git_continuity_release_state();
+  perform public.set_git_continuity_release(true, current_state.revision, 'Resume for automatic CI repair tests');
+end;
+$$;
+
+-- A specification-stage artifact is never repaired by a same-stage rerun ----------
+create temp table cr_spec as select pg_temp.cr_fixture('Specification stage held',
+  '5e5e0000-0000-4000-8000-0000000000a1',repeat('b',40)) as session_id;
+select ok((select pg_temp.cr_sync(session_id,7212) from cr_spec),'spec: canonical PR synchronizes');
+-- Specification stages exist only on pinned factory sessions; relax that
+-- unrelated shape rule (rolled back) to exercise the start RPC's own refusal.
+alter table public.sessions drop constraint specification_requires_pinned_definition;
+update public.sessions set specification_stage_id=current_stage_id where id=(select session_id from cr_spec);
+select is((select pg_temp.cr_repair(session_id,repeat('b',40),
+  pg_temp.cr_refresh(session_id,repeat('b',40),array['Unit tests']))->>'outcome' from cr_spec),'skipped',
+  'a specification-stage hold does not start a Markdown-only rerun');
+select ok((
+  select s.phase_status='awaiting_review' and sync.review_hold_outcome='repair_skipped'
+    and sync.review_hold_blockers @> '[{"code":"automatic_repair_unsupported","class":"human_only"}]'::jsonb
+    and r.skip_reason='repair_unsupported' and r.job_id is null and s.execution_repair_attempts=b.execution_repair_attempts
+    and not exists(select 1 from public.agent_jobs j where j.session_id=s.id and j.status='queued')
+  from cr_spec f join public.sessions s on s.id=f.session_id join public.session_pr_sync sync on sync.session_id=s.id
+  join public.session_review_repairs r on r.session_id=s.id
+  cross join lateral (select 0 as execution_repair_attempts) b
+),'the specification-stage hold opens human review with the reason and spends nothing');
+
 -- Budget exhaustion fails open instead of repairing -----------------------------------
 create temp table cr_budget_policy as select * from public.save_execution_policy(
   'b1b2c3d4-0001-4000-8000-000000000001','a1b2c3d4-0001-4000-8000-000000000001',
