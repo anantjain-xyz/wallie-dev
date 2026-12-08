@@ -226,16 +226,17 @@ declare candidate record; released integer := 0; sync public.session_pr_sync; en
 begin
   perform internal.assert_checkpoint_publication_service();
   for candidate in
-    select sync.session_id
-    from public.session_pr_sync sync
+    -- The table alias must differ from the `sync` row variable.
+    select gate.session_id
+    from public.session_pr_sync gate
     cross join internal.git_continuity_release_control control
-    where control.singleton and sync.pending_review_artifact_id is not null
+    where control.singleton and gate.pending_review_artifact_id is not null
       and (not control.enabled
-        or case when sync.review_hold_started_at is not null and sync.review_hold_released_at is null
-            then sync.review_hold_deadline_at <= clock_timestamp()
-              or internal.session_review_hold_settle_seconds(sync.session_id) is null
-          else sync.pending_review_since <= clock_timestamp() - interval '5 minutes' end)
-    order by sync.pending_review_since, sync.session_id
+        or case when gate.review_hold_started_at is not null and gate.review_hold_released_at is null
+            then gate.review_hold_deadline_at <= clock_timestamp()
+              or internal.session_review_hold_settle_seconds(gate.session_id) is null
+          else gate.pending_review_since <= clock_timestamp() - interval '5 minutes' end)
+    order by gate.pending_review_since, gate.session_id
   loop
     perform 1 from public.sessions where id = candidate.session_id for no key update skip locked;
     if not found then continue; end if;
