@@ -69,24 +69,29 @@ boundaries.
 - Tenant-owned rows carry `workspace_id`.
 - User-global exceptions include profiles and personal agent credentials.
 - Active workspace membership is the reusable authorization relationship.
-- Tenant-owned references should enforce that a child and its parent belong to
-  the same workspace. Most such relationships are checked by constraints or
-  triggers, but `repository_onboarding_status.github_repository_id` and
-  `sandbox_capability_checks.github_repository_id` currently are not. An
-  authenticated manager who knows another workspace's repository UUID can
-  write either kind of row in their own workspace with that cross-workspace
-  reference.
+- Tenant-owned references enforce that a child and its parent belong to the
+  same workspace, through constraints or `internal.enforce_*_refs` triggers.
+  BEFORE triggers fire in name order, so name a new reference trigger to sort
+  after the table's `*_workspace_admission` trigger; otherwise a write to a
+  deleted workspace reports a missing reference instead of the admission error.
 - RLS policy and SQL privilege are separate gates. A policy cannot compensate
   for an accidentally broad grant, and a revoke cannot express row-level
   identity.
-- Plaintext credential decryption stays in server-only services. However, the
-  baseline grants table-wide `SELECT` on a user's own
-  `user_codex_credentials` and `user_claude_code_credentials` rows, so
-  authenticated browser clients can read ciphertext and non-preview columns.
-  Minimum preview/status projection is a desired boundary, not one currently
-  enforced for those two tables.
+- Plaintext credential decryption stays in server-only services. Personal agent
+  credential tables (`user_codex_credentials`, `user_claude_code_credentials`,
+  `user_cursor_credentials`, `user_opencode_credentials`,
+  `user_opencode_provider_credentials`) grant `authenticated` only column-level
+  `SELECT` on non-ciphertext status columns, limited to the caller's own row by
+  RLS, plus self-`DELETE`. Ciphertext columns are readable only by
+  `service_role`. Routes read status and decrypt through the admin client after
+  verifying the caller and scoping to that user id.
 - Service-only tables revoke authenticated access and use explicit restrictive
   policies as defense in depth.
+- Every `internal` table has RLS enabled with no policies. Access is through
+  roles that bypass RLS (`postgres`, `service_role`) or definer functions owned
+  by `postgres`.
+- Owner policies call `(select auth.uid())`, never a bare `auth.uid()`, so the
+  identity is resolved once per statement instead of once per row.
 - Execution policy revisions and current pointers are readable only through
   workspace-membership RLS. `save_execution_policy` is service-only and rechecks
   active manager identity plus optimistic revision. Session pins, repair
@@ -128,6 +133,18 @@ transactional invariant. Every definer function must:
 - Accept only already-authorized inputs when service-role-only.
 - Have success, wrong-workspace, wrong-role, stale-state, and direct-call tests
   appropriate to its authority.
+
+RLS predicates are evaluated per row, so their shape decides read cost:
+
+- Do not write `EXISTS (select … from <parent> where … and <definer helper>(…))`
+  in a policy. The planner may hash that subquery over the entire parent table,
+  calling the helper once per parent row. Use one definer helper keyed on the
+  row's own foreign key instead, as `internal.can_access_agent_run` does for run
+  transcripts.
+- A SQL-language definer helper that calls another non-inlinable SQL helper
+  re-plans the inner one on every call (about 0.5 ms on Postgres 17). Write
+  per-row helpers in PL/pgSQL and make the nested call a bare `return <call>`
+  expression so its plan is reused for the rest of the transaction.
 
 Service-role RPCs such as atomic session creation or job claim do not replace
 route authorization. They own atomicity after a trusted caller has established
@@ -230,11 +247,6 @@ substitute for applying the migration or exercising Postgres identities.
 - Existing definer functions use several `search_path` styles rather than one
   documented exception model.
 - A temporary loose Supabase client remains in production call paths.
-- Personal agent credential tables grant authenticated users table-wide
-  self-`SELECT`, exposing ciphertext and non-preview columns to browser clients.
-- `repository_onboarding_status.github_repository_id` and
-  `sandbox_capability_checks.github_repository_id` lack database-enforced
-  workspace consistency with their referenced repositories.
 - Manager-triggered maintenance scopes stall and Linear work to one workspace
   but runs sandbox reaping globally.
 - Generated-type freshness and a global applied-schema RLS/grant inventory are
