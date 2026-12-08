@@ -61,17 +61,30 @@ an earlier artifact's released hold. Older responses without it parse as
   banner while the hold is active; it calls the
   [release route](delivery-policy.md#opening-a-held-review-early) and the hold
   closes as `released_by_member`.
-- While an automatic CI repair runs (`repair_started` on the held artifact,
-  session `in_progress`), the banner reads **Fixing failing CI**. A
-  **Automatic CI repairs** panel (`GET /api/sessions/{sessionId}/review-repairs`,
-  readable through RLS only with access to the session's factory; the member
-  column grant excludes `evidence` and `rendered_feedback_text`, which only the
-  worker reads) lists the latest repairs:
+- While an automatic repair runs (`repair_started` on the held artifact,
+  session `in_progress`), the banner names what it is fixing from the hold's
+  blockers: **Fixing failing CI**, **Addressing reviewer comments**
+  ([automated-review repair](delivery-policy.md#automated-review-comment-repair)),
+  or **Fixing failing CI and reviewer comments** when one repair covers both.
+  An **Automatic repairs** panel
+  (`GET /api/sessions/{sessionId}/review-repairs`, readable through RLS only
+  with access to the session's factory; the member column grant excludes
+  `evidence` and `rendered_feedback_text`, which only the worker reads) lists
+  the latest repairs:
   running, produced a new version, failed or canceled (review opened on the
   version CI failed on), replaced by other work, or skipped and why (already
   tried for this commit, specification stage, stage limit, repair budget), with the short commit,
   PR number, attempt N of 3, the session's repair budget when a policy pins
   one, and the failed check names as plain text.
+- A repair that included reviewer threads also shows per-thread results from
+  `session_review_thread_dispositions` (read with
+  `internal.can_access_session`; the member column grant excludes the
+  write-back claim token, and the table never stores comment text): "Reviewer
+  threads: X fixed, Y declined, Z left for review.", each declined thread's
+  `path:line` and the agent's bounded reason as plain text, and a note when
+  Wallie could not reply on GitHub because the App lacks a permission. Threads
+  the agent did not report, reported invalidly, or that changed after the
+  repair are counted as left.
 
 The evidence hook loads during a finished run's PR publication, so the banner
 sees the hold, and reloads on `session_pr_sync` changes as the hold starts,
