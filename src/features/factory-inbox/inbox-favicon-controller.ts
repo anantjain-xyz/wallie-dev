@@ -3,6 +3,8 @@
 import { badgedFaviconSvgDataUrl, renderBadgedFaviconDataUrl } from "./inbox-favicon";
 
 const MANAGED_ATTRIBUTE = "data-wallie-inbox-favicon";
+const BRAND = "Wallie";
+const BRAND_SEPARATOR = /^\s+[—–·|-]\s+/;
 
 type SuppressedIcon = { originalRel: string; suppressedRel: string | null };
 
@@ -11,6 +13,15 @@ export type InboxFaviconController = {
   clear: () => void;
   dispose: () => void;
 };
+
+export function formatInboxDocumentTitle(baseTitle: string, label: string | null): string {
+  if (!label || !baseTitle.trim()) return baseTitle;
+  if (baseTitle === BRAND) return `${BRAND} (${label})`;
+  if (baseTitle.startsWith(BRAND) && BRAND_SEPARATOR.test(baseTitle.slice(BRAND.length))) {
+    return `${BRAND} (${label})${baseTitle.slice(BRAND.length)}`;
+  }
+  return `(${label}) ${baseTitle}`;
+}
 
 function isLinkElement(node: Node): node is HTMLLinkElement {
   return typeof HTMLLinkElement !== "undefined" && node instanceof HTMLLinkElement;
@@ -50,10 +61,12 @@ function iconLinks(head: HTMLElement): HTMLLinkElement[] {
 }
 
 /**
- * Owns the dynamic browser-tab icon. Static icon links stay attached to `<head>`
- * with their icon `rel` tokens stripped while a verified badge is displayed, and
- * restored when the count clears. Detaching React-hoisted `<link rel="icon">`
- * nodes causes React 19 to throw on soft navigation when unmounting `<Head>`.
+ * Owns the dynamic browser-tab icon and unread title count. Static icon links
+ * stay attached to `<head>` with their icon `rel` tokens stripped while a
+ * verified badge is displayed, and both icons and title are restored when
+ * cleared without clobbering a newer route's title. Detaching React-hoisted
+ * `<link rel="icon">` nodes causes React 19 to throw on soft navigation when
+ * unmounting `<Head>`.
  */
 export function createInboxFaviconController(
   getDocument: () => Document | null = () => (typeof document === "undefined" ? null : document),
@@ -62,8 +75,30 @@ export function createInboxFaviconController(
   let managedHref: string | null = null;
   const suppressed = new Map<HTMLLinkElement, SuppressedIcon>();
   let observer: MutationObserver | null = null;
+  let titleLabel: string | null = null;
+  let baseTitle: string | null = null;
+  let appliedTitle: string | null = null;
   let active = false;
   let generation = 0;
+
+  function syncTitle(doc: Document) {
+    if (!titleLabel) return;
+    const current = doc.title;
+    if (current !== appliedTitle) baseTitle = current;
+    const next = formatInboxDocumentTitle(baseTitle ?? current, titleLabel);
+    if (next !== current) doc.title = next;
+    // Read back so browser whitespace normalization cannot re-trigger baseTitle capture.
+    appliedTitle = doc.title;
+  }
+
+  function restoreTitle(doc: Document) {
+    titleLabel = null;
+    if (baseTitle !== null && doc.title === appliedTitle && doc.title !== baseTitle) {
+      doc.title = baseTitle;
+    }
+    baseTitle = null;
+    appliedTitle = null;
+  }
 
   function suppress(node: HTMLLinkElement): boolean {
     const originalRel = node.getAttribute("rel");
@@ -127,10 +162,12 @@ export function createInboxFaviconController(
       if (suppressedAny && managed?.parentNode === head && head.lastElementChild !== managed) {
         head.append(managed);
       }
+      syncTitle(head.ownerDocument);
     });
     observer.observe(head, {
       attributes: true,
       attributeFilter: ["rel"],
+      characterData: true,
       childList: true,
       subtree: true,
     });
@@ -150,6 +187,7 @@ export function createInboxFaviconController(
     generation++;
     observer?.disconnect();
     observer = null;
+    restoreTitle(head.ownerDocument);
     restore(head);
     managed?.remove();
     managed = null;
@@ -162,6 +200,12 @@ export function createInboxFaviconController(
       if (!doc) return;
       const head = doc.head;
       activate(head);
+      if (label && label !== "0") {
+        titleLabel = label;
+        syncTitle(doc);
+      } else {
+        restoreTitle(doc);
+      }
       const request = ++generation;
       // Paint the badge synchronously so the tab updates even if canvas
       // rasterization is slow, blocked, or never resolves.
