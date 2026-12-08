@@ -249,7 +249,6 @@ describe("SessionPullRequestBanner", () => {
           requirements: { ...delivery().requirements, deliveryMode: "analysis" },
           evaluation: { ...delivery().evaluation, state: "blocked" },
         })}
-        showEvidenceAnchor
         session={session()}
       />,
     );
@@ -284,18 +283,12 @@ describe("SessionPullRequestBanner", () => {
     expect(screen.queryByText("Session complete")).toBeNull();
   });
 
-  it("links to delivery readiness only when the evidence section is mounted", () => {
-    const { rerender } = render(
-      <SessionPullRequestBanner delivery={delivery()} session={session()} />,
-    );
-    expect(screen.queryByRole("link", { name: "Delivery readiness" })).toBeNull();
-    rerender(
-      <SessionPullRequestBanner delivery={delivery()} session={session()} showEvidenceAnchor />,
-    );
-    expect(screen.getByRole("link", { name: "Delivery readiness" })).toHaveAttribute(
-      "href",
-      "#review-evidence",
-    );
+  it("only links to the PR even when code delivery readiness is available", () => {
+    render(<SessionPullRequestBanner delivery={delivery()} session={session()} />);
+    expect(screen.getAllByRole("link")).toEqual([
+      screen.getByRole("link", { name: /Open PR #142/ }),
+    ]);
+    expect(screen.queryByRole("link", { name: "Delivery readiness" })).not.toBeInTheDocument();
   });
 
   describe("review-ready hold", () => {
