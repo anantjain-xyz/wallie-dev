@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { RECOVERY_POLL_MS } from "@/features/wallie/realtime-recovery";
 import type { SupabasePublicConfig } from "@/lib/supabase/config";
 import {
   PendingInboxFetchError,
@@ -207,6 +208,41 @@ describe("pending Inbox subscription", () => {
     pending.resolve({ clarification: 0, review: 1 });
     await Promise.resolve();
     await Promise.resolve();
+    expect(subscription.getSnapshot()).toMatchObject({ status: "ready", total: 5 });
+  });
+
+  it("hides a verified count when a later read hangs past the recovery deadline", async () => {
+    const fetchCounts = vi
+      .fn<() => Promise<PendingInboxCounts>>()
+      .mockResolvedValueOnce({ clarification: 0, review: 2 })
+      .mockImplementationOnce(() => new Promise<PendingInboxCounts>(() => {}))
+      .mockResolvedValue({ clarification: 0, review: 1 });
+    const { subscription } = setup(fetchCounts);
+    await settle();
+    expect(subscription.getSnapshot()).toMatchObject({ status: "ready", total: 2 });
+
+    trigger("sessions", "UPDATE");
+    await settle();
+    expect(fetchCounts).toHaveBeenCalledTimes(2);
+    expect(subscription.getSnapshot()).toMatchObject({ status: "ready", total: 2 });
+
+    await vi.advanceTimersByTimeAsync(RECOVERY_POLL_MS);
+    expect(subscription.getSnapshot()).toEqual({ counts: null, status: "loading", total: null });
+
+    await vi.advanceTimersByTimeAsync(RECOVERY_POLL_MS + 1_000);
+    expect(fetchCounts).toHaveBeenCalledTimes(3);
+    expect(subscription.getSnapshot()).toMatchObject({ status: "ready", total: 1 });
+  });
+
+  it("keeps a newer Inbox page report when the superseded read is abandoned", async () => {
+    const fetchCounts = vi.fn(() => new Promise<PendingInboxCounts>(() => {}));
+    const { subscription } = setup(fetchCounts);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(fetchCounts).toHaveBeenCalledOnce();
+
+    subscription.reportVerifiedCounts({ clarification: 1, review: 4 });
+    await vi.advanceTimersByTimeAsync(RECOVERY_POLL_MS);
+
     expect(subscription.getSnapshot()).toMatchObject({ status: "ready", total: 5 });
   });
 

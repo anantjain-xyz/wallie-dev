@@ -135,6 +135,13 @@ export function createPendingInboxSubscription(
       return;
     }
     if (snapshot.status !== "ready") publish(HIDDEN.loading);
+    // A read that recovery abandons (a hung request hits its deadline) can no
+    // longer vouch for the count on screen, so hide it until a read succeeds.
+    // A newer verified report supersedes this request and keeps its count.
+    const hideUnverified = () => {
+      if (current()) publish(online() ? HIDDEN.loading : HIDDEN.offline);
+    };
+    signal.addEventListener("abort", hideUnverified, { once: true });
     try {
       const counts = await loadCounts(signal);
       if (!current() || signal.aborted || !online()) return;
@@ -151,6 +158,8 @@ export function createPendingInboxSubscription(
       }
       publish(HIDDEN.error);
       throw error;
+    } finally {
+      signal.removeEventListener("abort", hideUnverified);
     }
   }
 
