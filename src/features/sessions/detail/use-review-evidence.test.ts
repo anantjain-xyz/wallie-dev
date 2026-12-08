@@ -171,6 +171,7 @@ it("reloads when review threads, the refresh queue, or observations change", asy
     "artifact_review_threads",
     "session_pr_refresh_queue",
     "session_pr_verification_observations",
+    "session_pr_sync",
   ]);
   const before = fetcher.mock.calls.length;
   act(() => {

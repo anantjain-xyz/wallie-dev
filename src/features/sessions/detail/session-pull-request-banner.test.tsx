@@ -291,4 +291,77 @@ describe("SessionPullRequestBanner", () => {
       "#review-evidence",
     );
   });
+
+  describe("review-ready hold", () => {
+    const hold = {
+      status: "held",
+      startedAt: "2026-11-06T00:00:00Z",
+      deadlineAt: "2026-11-06T00:30:00Z",
+      observedAt: null,
+      releasedAt: null,
+      outcome: null,
+      blockers: [{ code: "github_check_pending", requirement: "e2e", class: "wait" }],
+    };
+
+    it("reads as waiting on checks with the deadline while held", () => {
+      render(
+        <SessionPullRequestBanner
+          delivery={delivery({
+            reviewHold: hold,
+            evaluation: { ...delivery().evaluation, state: "blocked", summary: null },
+          })}
+          publishingPullRequest
+          session={session({ phaseStatus: "in_progress" })}
+        />,
+      );
+      expect(screen.getByRole("heading", { name: "Waiting on CI checks" })).toBeTruthy();
+      expect(
+        screen.getByText(/Review opens when the pull request’s checks finish, or by/),
+      ).toBeTruthy();
+      expect(screen.queryByText("Publishing updates…")).toBeNull();
+      // Ready semantics (human approvals) would read Blocked; the hold hides it.
+      expect(screen.queryByRole("status")).toBeNull();
+      expect(screen.getByRole("link", { name: /Open PR #142/ })).toBeTruthy();
+    });
+
+    it("shows the canonical PR link before the session's PR list has it", () => {
+      render(
+        <SessionPullRequestBanner
+          delivery={delivery({ reviewHold: hold })}
+          session={session({ phaseStatus: "in_progress", pullRequests: [] })}
+        />,
+      );
+      expect(screen.getByRole("link", { name: /Open PR #142/ })).toHaveAttribute(
+        "href",
+        "https://github.com/acme/app/pull/142",
+      );
+    });
+
+    it("stops reading as held once released or archived", () => {
+      const released = {
+        ...hold,
+        status: "released",
+        releasedAt: "2026-11-06T00:30:00Z",
+        outcome: "timed_out",
+      };
+      const { rerender } = render(
+        <SessionPullRequestBanner
+          delivery={delivery({ reviewHold: released })}
+          session={session()}
+        />,
+      );
+      expect(screen.queryByRole("heading", { name: "Waiting on CI checks" })).toBeNull();
+      rerender(
+        <SessionPullRequestBanner
+          delivery={delivery({ reviewHold: hold })}
+          session={session({ phaseStatus: "in_progress", archivedAt: "2026-11-06T00:05:00Z" })}
+        />,
+      );
+      expect(screen.queryByRole("heading", { name: "Waiting on CI checks" })).toBeNull();
+    });
+
+    it("accepts older responses without a hold", () => {
+      expect(delivery().reviewHold).toBeNull();
+    });
+  });
 });

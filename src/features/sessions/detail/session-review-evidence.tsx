@@ -18,6 +18,7 @@ import {
   evidenceStatusLabel,
   formatDeliveryBlocker,
   readinessStateLabel,
+  reviewHoldReleaseNote,
 } from "./review-evidence-presentation";
 import { SessionReviewDiff } from "./session-review-diff";
 import { useReviewEvidence } from "./use-review-evidence";
@@ -379,6 +380,9 @@ export function SessionReviewEvidenceView({
   const evidenceHref = "#review-evidence-evidence";
   const prChecksUrl = pr?.url ? `${pr.url}/checks` : null;
   const terminal = delivery.evaluation.state === "merged" || delivery.evaluation.state === "closed";
+  const hold = delivery.reviewHold;
+  const holdNote =
+    !historical && hold?.status === "released" ? reviewHoldReleaseNote(hold.outcome) : null;
   const historicalNote = historical
     ? "Readiness and changes reflect the current PR, not this historical artifact."
     : !delivery.finalStage
@@ -436,6 +440,26 @@ export function SessionReviewEvidenceView({
         >
           {historicalNote}
         </p>
+      ) : null}
+      {holdNote && hold ? (
+        <div
+          className="mt-3 rounded-[4px] border border-warning/20 bg-warning-soft px-3 py-2 text-xs text-warning"
+          role="note"
+        >
+          <p>{holdNote}</p>
+          {hold.blockers.length ? (
+            <ul aria-label="Open items when review opened" className="mt-1 list-disc pl-4">
+              {hold.blockers.map((blocker) => (
+                <li
+                  className="[overflow-wrap:anywhere]"
+                  key={`${blocker.code}:${blocker.requirement ?? ""}`}
+                >
+                  {formatDeliveryBlocker(blocker)}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
       ) : null}
       {delivery.observationStale ? (
         <p

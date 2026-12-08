@@ -14,6 +14,8 @@ type BannerState = {
   archived: boolean;
   draft: boolean;
   inFlight: boolean;
+  /** Deadline of an active review-ready hold: the run finished, checks are settling. */
+  heldUntil: string | null;
   readiness: ReviewEvidenceDelivery["evaluation"]["state"] | null;
 };
 
@@ -37,16 +39,34 @@ export function SessionPullRequestBanner({
 }) {
   if (session.phaseStatus === "approved") return null;
 
-  const pullRequests = session.pullRequests.filter((pr): pr is LinkedPullRequest =>
+  const codeDelivery = delivery?.requirements.deliveryMode === "code" ? delivery : null;
+  const inFlight = session.phaseStatus === "in_progress" || session.phaseStatus === "rejected";
+  const hold = codeDelivery?.reviewHold ?? null;
+  const linked = session.pullRequests.filter((pr): pr is LinkedPullRequest =>
     Boolean(pr.pullRequestUrl),
   );
+  // A held session always has a canonical PR; show it even before the
+  // session's pull request list catches up.
+  const pullRequests: LinkedPullRequest[] =
+    linked.length === 0 && hold?.status === "held" && codeDelivery?.pr?.url
+      ? [
+          {
+            id: "canonical",
+            pullRequestNumber: codeDelivery.pr.number,
+            pullRequestUrl: codeDelivery.pr.url,
+          },
+        ]
+      : linked;
   if (pullRequests.length === 0) return null;
 
-  const codeDelivery = delivery?.requirements.deliveryMode === "code" ? delivery : null;
   const state: BannerState = {
     archived: Boolean(session.archivedAt),
     draft: codeDelivery?.pr?.draft === true,
-    inFlight: session.phaseStatus === "in_progress" || session.phaseStatus === "rejected",
+    inFlight,
+    heldUntil:
+      session.phaseStatus === "in_progress" && !session.archivedAt && hold?.status === "held"
+        ? hold.deadlineAt
+        : null,
     readiness: codeDelivery?.evaluation.state ?? null,
   };
   const note = bannerNote(state, publishingPullRequest);
@@ -72,7 +92,7 @@ export function SessionPullRequestBanner({
             <h2 className="min-w-0 text-sm font-semibold text-foreground" aria-live="polite">
               {bannerHeading(state)}
             </h2>
-            {state.readiness && codeDelivery ? (
+            {state.readiness && codeDelivery && !state.heldUntil ? (
               <span
                 className={cn(
                   "rounded-[4px] border px-2 py-0.5 text-xs font-medium",
@@ -116,6 +136,7 @@ export function SessionPullRequestBanner({
 }
 
 function bannerHeading(state: BannerState): string {
+  if (state.heldUntil) return "Waiting on CI checks";
   if (state.inFlight || state.archived) return "Pull request linked";
   if (state.draft) return "Draft pull request";
   if (state.readiness) return state.readiness === "ready" ? "Pull request ready" : "Pull request";
@@ -123,6 +144,12 @@ function bannerHeading(state: BannerState): string {
 }
 
 function bannerNote(state: BannerState, publishingPullRequest: boolean): string | null {
+  if (state.heldUntil) {
+    const deadline = formatClockTime(state.heldUntil);
+    return deadline
+      ? `Review opens when the pull request’s checks finish, or by ${deadline}.`
+      : "Review opens when the pull request’s checks finish.";
+  }
   if (state.inFlight)
     return publishingPullRequest
       ? "Publishing updates…"
@@ -130,6 +157,12 @@ function bannerNote(state: BannerState, publishingPullRequest: boolean): string 
   if (state.archived) return "This session was archived before completion.";
   if (state.draft) return "This pull request is a draft on GitHub.";
   return null;
+}
+
+function formatClockTime(value: string): string | null {
+  const time = Date.parse(value);
+  if (!Number.isFinite(time)) return null;
+  return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(time);
 }
 
 function bannerLocation(
@@ -150,6 +183,7 @@ function pullRequestName(pr: LinkedPullRequest, index: number, total: number): s
 }
 
 function bannerTone(state: BannerState): string {
+  if (state.heldUntil) return "bg-warning-soft text-warning";
   if (state.inFlight || state.archived) return "bg-accent-soft text-accent";
   if (state.draft) return "bg-warning-soft text-warning";
   if (state.readiness === "ready") return "bg-success-soft text-success";

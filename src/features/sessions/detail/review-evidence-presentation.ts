@@ -4,6 +4,10 @@ export type DeliveryBlocker = ReviewEvidenceDelivery["evaluation"]["blockers"][n
 
 const CHECK_CODE_PREFIXES = [
   "github_check_",
+  "github_status_",
+  "github_workflow_",
+  "github_head_checks",
+  "github_all_checks",
   "github_checks_",
   "github_required_check",
   "github_required_status",
@@ -156,6 +160,34 @@ export function formatDeliveryBlocker(blocker: DeliveryBlocker): string {
       return "GitHub reported an unsupported merge state.";
     case "github_merge_blocked":
       return "GitHub reports the pull request as blocked from merging.";
+    case "github_all_checks_unobserved":
+      return "Wallie hasn’t observed every check on the current head yet.";
+    case "github_head_checks_not_reported":
+      return "No checks have reported on the current head yet.";
+    case "github_check_pending":
+      return `Check${requirement} is still running.`;
+    case "github_check_failed":
+      return `Check${requirement} did not pass on the current head.`;
+    case "github_status_pending":
+      return `Status${requirement} is still pending.`;
+    case "github_status_failed":
+      return `Status${requirement} did not pass on the current head.`;
+    case "github_workflow_pending":
+      return `Workflow${requirement} is still running.`;
+    case "github_workflow_failed":
+      return `Workflow${requirement} did not pass on the current head.`;
+    case "github_pr_merged":
+      return "The pull request was merged on GitHub.";
+    case "github_pr_closed":
+      return "The pull request was closed on GitHub.";
+    case "delivery_policy_missing":
+      return "The pipeline has no delivery policy.";
+    case "delivery_policy_not_code":
+      return "The pipeline’s delivery policy doesn’t deliver code.";
+    case "review_ready_evaluation_failed":
+      return "Wallie couldn’t evaluate the pull request’s checks.";
+    case "review_ready_state_unknown":
+      return "The pull request’s check state is unknown.";
     default:
       return `${blocker.code.replaceAll("_", " ")}${blocker.requirement ? `: ${blocker.requirement}` : ""}.`;
   }
@@ -270,5 +302,26 @@ export function evidenceStatusLabel(status: EvidenceRequirementStatus): string {
       return "Failed";
     default:
       return "Unavailable";
+  }
+}
+
+export type ReviewHoldOutcome = NonNullable<
+  NonNullable<ReviewEvidenceDelivery["reviewHold"]>["outcome"]
+>;
+
+/**
+ * Why a review-ready hold opened review without every check green, or null
+ * when it released because the pull request was review-ready (or never ran).
+ */
+export function reviewHoldReleaseNote(outcome: ReviewHoldOutcome | null): string | null {
+  switch (outcome) {
+    case "not_waiting":
+      return "Review opened before every check passed: only problems that need changes or a person remained.";
+    case "timed_out":
+      return "Review opened before every check passed: checks were still running when the wait ran out.";
+    case "fail_open":
+      return "Review opened before every check passed: Wallie couldn’t confirm the pull request’s check state.";
+    default:
+      return null;
   }
 }
