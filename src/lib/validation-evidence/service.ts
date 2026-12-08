@@ -101,6 +101,7 @@ export async function persistValidationEvidence(input: {
     id: string;
     evidenceKey: string;
     label: string;
+    required: boolean;
     storagePath: string;
     sha256: string;
     contentType: string;
@@ -176,6 +177,7 @@ export async function persistValidationEvidence(input: {
         id: proof.id,
         evidenceKey: proof.key,
         label: proof.label,
+        required: proof.required,
         storagePath,
         sha256: createHash("sha256").update(proof.bytes).digest("hex"),
         contentType: "image/png",

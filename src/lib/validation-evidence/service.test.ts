@@ -341,6 +341,7 @@ describe("durable validation evidence", () => {
         expect.objectContaining({
           id: proof.id,
           evidenceKey: proof.key,
+          required: true,
           storagePath: `ws/run/visual-proofs/${proof.id}.png`,
           widthPx: 1280,
           heightPx: 900,
@@ -348,7 +349,7 @@ describe("durable validation evidence", () => {
         }),
       ],
     });
-    // Exactly the nine keys internal.record_session_visual_proofs accepts.
+    // Exactly the ten keys internal.record_session_visual_proofs accepts.
     expect(Object.keys(call.p_visual_proofs[0]!).sort()).toEqual(
       [
         "contentType",
@@ -356,6 +357,7 @@ describe("durable validation evidence", () => {
         "heightPx",
         "id",
         "label",
+        "required",
         "sha256",
         "sizeBytes",
         "storagePath",

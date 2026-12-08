@@ -15,6 +15,18 @@ recorded in one transaction. A required screenshot that is missing, invalid,
 over the per-run cap, or not retained is listed in its command's
 `missingRequiredReports`, and that command cannot pass.
 
+Each proof row copies its `required` flag from the frozen plan's report
+declaration, and recording rejects a proof that answers no declared screenshot
+or disagrees with its requiredness. Receipts never list screenshots in
+`reportKeys`, so delivery readiness, exact-run factory checks, the SQL factory
+command gate, and failure-cohort evidence read the frozen plan instead: a
+policy-required command passes only while every required screenshot it declares
+has a retained proof row, an unwithheld object, and (in the worker) verified
+bytes. Optional proofs follow the workspace evidence retention window; required
+proofs are protected until their session is archived, like required text
+reports. Artifact Markdown can link a proof with
+`wallie-evidence:<command-key>/<report-key>`.
+
 Command-captured visual proofs are intentionally separate from the
 `isolated-fixture-v1` browser runtime. They never satisfy `browser:screenshot:*`
 or `browser:video:*` delivery requirements, which remain bound to the separately

@@ -9217,6 +9217,7 @@ export type Database = {
           height_px: number
           id: string
           label: string
+          required: boolean
           run_id: string
           session_id: string
           sha256: string
@@ -9232,6 +9233,7 @@ export type Database = {
           height_px: number
           id: string
           label: string
+          required: boolean
           run_id: string
           session_id: string
           sha256: string
@@ -9247,6 +9249,7 @@ export type Database = {
           height_px?: number
           id?: string
           label?: string
+          required?: boolean
           run_id?: string
           session_id?: string
           sha256?: string

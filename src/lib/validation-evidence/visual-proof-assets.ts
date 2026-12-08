@@ -12,7 +12,7 @@ import {
 } from "./screenshot-png";
 
 export const VISUAL_PROOF_FIELDS =
-  "id, workspace_id, session_id, run_id, evidence_key, label, storage_path, sha256, content_type, size_bytes, width_px, height_px, created_at" as const;
+  "id, workspace_id, session_id, run_id, evidence_key, label, required, storage_path, sha256, content_type, size_bytes, width_px, height_px, created_at" as const;
 
 export function visualProofPath(workspaceId: string, runId: string, assetId: string): string {
   return `${workspaceId}/${runId}/visual-proofs/${assetId}.png`;

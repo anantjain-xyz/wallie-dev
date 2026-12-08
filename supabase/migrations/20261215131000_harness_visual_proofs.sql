@@ -12,6 +12,8 @@ create table public.session_visual_proof_assets (
   session_id uuid not null references public.sessions(id) on delete cascade,
   evidence_key text not null check (length(btrim(evidence_key)) between 1 and 200),
   label text not null check (length(btrim(label)) between 1 and 200),
+  -- Copied from the frozen plan's report declaration when the proof is recorded.
+  required boolean not null,
   storage_path text not null unique,
   sha256 text not null check (sha256 ~ '^[a-f0-9]{64}$'),
   content_type text not null check (content_type = 'image/png'),
@@ -164,6 +166,32 @@ begin
 end;
 $$;
 
+-- Like browser media, a visual proof path is reserved only inside its own
+-- workspace, never for an erased run, and never again once it is retained.
+create function internal.guard_visual_proof_reservation() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if split_part(new.resource_id, '/', 1) is distinct from new.workspace_id::text
+    or new.resource_id !~ '^[0-9a-f-]{36}/[0-9a-f-]{36}/visual-proofs/[0-9a-f-]{36}[.]png$' then
+    raise exception 'Invalid visual proof reservation path.' using errcode = '23514';
+  end if;
+  perform internal.assert_workspace_accepts_work(new.workspace_id);
+  if internal.visual_proof_run_erased(new.workspace_id, split_part(new.resource_id, '/', 2)::uuid) then
+    raise exception 'Visual proof content has been erased.' using errcode = 'PT409';
+  end if;
+  if exists(select 1 from public.session_visual_proof_assets asset where asset.storage_path = new.resource_id) then
+    raise exception 'Visual proof path is already retained.' using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function internal.guard_visual_proof_reservation() from public, anon, authenticated, service_role;
+create trigger visual_proof_reservation_guard
+  after insert or update of workspace_id, kind, storage_bucket, resource_id on public.workspace_resource_operations
+  for each row when (new.kind = 'upload' and new.storage_bucket = 'session-validation-evidence'
+    and split_part(new.resource_id, '/', 3) = 'visual-proofs')
+  execute function internal.guard_visual_proof_reservation();
+
 create function internal.record_session_visual_proofs(
   p_run_id uuid, p_commit_sha text, p_validation_tree_sha text, p_visual_proofs jsonb
 ) returns integer language plpgsql security definer set search_path = '' as $$
@@ -179,6 +207,9 @@ begin
     or evidence.validation_tree_sha is distinct from p_validation_tree_sha then
     raise exception 'Visual proofs do not match the recorded validation checkpoint.' using errcode = 'PT409';
   end if;
+  if internal.visual_proof_run_erased(evidence.workspace_id, evidence.run_id) then
+    raise exception 'Visual proof content has been erased.' using errcode = 'PT409';
+  end if;
   if jsonb_typeof(p_visual_proofs) is distinct from 'array'
     or jsonb_array_length(p_visual_proofs) > 10
     or pg_column_size(p_visual_proofs) > 131072 then
@@ -189,14 +220,27 @@ begin
   end if;
   for proof in select * from jsonb_array_elements(p_visual_proofs) loop
     if jsonb_typeof(proof) is distinct from 'object'
-      or not proof ?& array['id','evidenceKey','label','storagePath','sha256','contentType','sizeBytes','widthPx','heightPx']
-      or (select count(*) from jsonb_object_keys(proof)) <> 9
+      or not proof ?& array['id','evidenceKey','label','required','storagePath','sha256','contentType','sizeBytes','widthPx','heightPx']
+      or (select count(*) from jsonb_object_keys(proof)) <> 10
       or jsonb_typeof(proof->'id') is distinct from 'string'
       or proof->>'id' !~ '^[a-f0-9]{8}-[a-f0-9]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[a-f0-9]{12}$'
       or jsonb_typeof(proof->'evidenceKey') is distinct from 'string'
       or length(btrim(proof->>'evidenceKey')) not between 1 and 200
       or jsonb_typeof(proof->'label') is distinct from 'string'
       or length(btrim(proof->>'label')) not between 1 and 200
+      or jsonb_typeof(proof->'required') is distinct from 'boolean'
+      -- Every proof answers one screenshot report declared by the run's frozen
+      -- plan, and carries that declaration's requiredness unchanged.
+      or not exists (
+        select 1 from public.session_validation_plans pinned
+        cross join lateral jsonb_array_elements(pinned.plan->'commands') command
+        cross join lateral jsonb_array_elements(coalesce(command->'reports', '[]'::jsonb)) report
+        where (pinned.run_id, pinned.workspace_id, pinned.session_id) =
+              (evidence.run_id, evidence.workspace_id, evidence.session_id)
+          and report->>'kind' = 'screenshot'
+          and (command->>'key') || '/' || (report->>'key') = proof->>'evidenceKey'
+          and report->'required' = proof->'required'
+      )
       or proof->>'storagePath' is distinct from evidence.workspace_id::text || '/' || evidence.run_id::text
         || '/visual-proofs/' || (proof->>'id') || '.png'
       or jsonb_typeof(proof->'sha256') is distinct from 'string' or proof->>'sha256' !~ '^[a-f0-9]{64}$'
@@ -228,11 +272,11 @@ begin
     raise exception 'Visual proof identities must be unique.' using errcode = '23514';
   end if;
   insert into public.session_visual_proof_assets(
-    id, run_id, workspace_id, session_id, evidence_key, label, storage_path, sha256,
+    id, run_id, workspace_id, session_id, evidence_key, label, required, storage_path, sha256,
     content_type, size_bytes, width_px, height_px
   )
   select (value->>'id')::uuid, evidence.run_id, evidence.workspace_id, evidence.session_id,
-    value->>'evidenceKey', value->>'label', value->>'storagePath', value->>'sha256',
+    value->>'evidenceKey', value->>'label', (value->>'required')::boolean, value->>'storagePath', value->>'sha256',
     'image/png', (value->>'sizeBytes')::integer, (value->>'widthPx')::integer, (value->>'heightPx')::integer
   from jsonb_array_elements(p_visual_proofs);
   get diagnostics inserted = row_count;
@@ -314,7 +358,9 @@ begin
     where run.workspace_id = target and run.status in ('success', 'error', 'canceled')
       and coalesce(run.finished_at, run.updated_at) <= evidence_cutoff
       and evidence.created_at <= evidence_cutoff
-      and owner.archived_at is not null
+      -- Like text reports: optional proofs follow the retention window, while
+      -- proofs a delivery policy may depend on wait for the session archive.
+      and (not asset.required or owner.archived_at is not null)
       and not exists (select 1 from public.session_visual_proof_withholdings existing
         where existing.asset_id = asset.id)
     order by coalesce(run.finished_at, run.updated_at), run.id, asset.id
@@ -398,3 +444,245 @@ begin
 end;
 $$;
 revoke all on function internal.guard_validation_plan_receipt() from public,anon,authenticated,service_role;
+
+-- Factory command gates also require every screenshot the frozen plan marks
+-- required, so a retained passed receipt cannot outlive its visual proof. The
+-- text-report clause is unchanged from 20261122231526.
+create or replace function internal.factory_workflow_command_evidence_passes(
+  p_plan public.session_validation_plans, p_key text
+) returns boolean language sql stable set search_path = '' as $$
+  select count(*) = 1 and coalesce(bool_and(
+    receipt->>'provenance' = 'harness' and receipt->>'status' = 'passed' and receipt->'exitCode' = '0'::jsonb
+    and receipt->>'commitSha' = p_plan.commit_sha and receipt->>'finalCommitSha' = p_plan.commit_sha
+    and receipt->>'treeSha' = p_plan.validation_tree_sha and receipt->>'finalTreeSha' = p_plan.validation_tree_sha
+    and receipt->'missingRequiredReports' = '[]'::jsonb
+    and exists (select 1 from jsonb_array_elements(p_plan.plan->'commands') command
+      where command->>'key' = p_key and command->>'command' = receipt->>'command')
+    and not exists (
+      select 1 from jsonb_array_elements_text(receipt->'reportKeys') required(key)
+      where not exists (
+        select 1 from jsonb_array_elements(evidence.assets) manifest
+        join public.session_validation_assets asset
+          on (asset.run_id, asset.workspace_id, asset.session_id, asset.id::text, asset.evidence_key) =
+             (evidence.run_id, evidence.workspace_id, evidence.session_id, manifest->>'id', required.key)
+        join storage.objects object on object.bucket_id = 'session-validation-evidence'
+          and object.name = asset.storage_path and object.metadata->>'size' = asset.size_bytes::text
+          and object.metadata->>'mimetype' = asset.content_type
+        where manifest->>'key' = required.key and asset.required and asset.kind <> 'log'
+          and manifest->'required' = 'true'::jsonb
+          and (asset.storage_path, asset.sha256, asset.content_type, asset.size_bytes::text, asset.kind) =
+            (manifest->>'storagePath', manifest->>'sha256', manifest->>'contentType', manifest->>'sizeBytes', manifest->>'kind')
+          and not exists (select 1 from public.session_validation_asset_withholdings withheld where withheld.asset_id = asset.id)
+      )
+    )
+    -- Required screenshots are recorded as visual proofs instead of text
+    -- report keys. Each one the frozen plan declares must remain retained.
+    and not exists (
+      select 1 from jsonb_array_elements(p_plan.plan->'commands') command
+      cross join lateral jsonb_array_elements(coalesce(command->'reports', '[]'::jsonb)) report
+      where command->>'key' = p_key and report->>'kind' = 'screenshot' and report->'required' = 'true'::jsonb
+        and not exists (
+          select 1 from public.session_visual_proof_assets proof
+          join storage.objects object on object.bucket_id = 'session-validation-evidence'
+            and object.name = proof.storage_path and object.metadata->>'size' = proof.size_bytes::text
+            and object.metadata->>'mimetype' = proof.content_type
+          where (proof.run_id, proof.workspace_id, proof.session_id, proof.evidence_key) =
+                (evidence.run_id, evidence.workspace_id, evidence.session_id, p_key || '/' || (report->>'key'))
+            and proof.required
+            and not exists (select 1 from public.session_visual_proof_withholdings withheld where withheld.asset_id = proof.id)
+        )
+    )), false)
+  from public.session_validation_evidence evidence
+  cross join lateral jsonb_array_elements(evidence.records) receipt
+  where (evidence.run_id, evidence.workspace_id, evidence.session_id, evidence.job_id, evidence.attempt_count,
+         evidence.repository_id, evidence.commit_sha, evidence.validation_tree_sha) =
+        (p_plan.run_id, p_plan.workspace_id, p_plan.session_id, p_plan.job_id, p_plan.attempt_count,
+         p_plan.repository_id, p_plan.commit_sha, p_plan.validation_tree_sha)
+    and receipt->>'key' = p_key;
+$$;
+
+-- Failure cohort evidence follows the same split: a planned required
+-- screenshot is a retained visual proof, never a text report asset. The rest
+-- is unchanged from 20261122024955.
+create or replace function internal.factory_failure_member_evidence_state(p_member internal.factory_failure_cohort_members)
+returns text language plpgsql stable set search_path = '' as $$
+declare
+  score public.factory_evaluation_receipts;
+  validation public.session_validation_evidence;
+  observed_record jsonb;
+  frozen_plan public.session_validation_plans;
+  planned_command jsonb;
+begin
+  if p_member.source_kind = 'scorer' then
+    select * into score from public.factory_evaluation_receipts receipt
+    where (receipt.attempt_id, receipt.workspace_id, receipt.factory_id, receipt.session_id,
+           receipt.run_id, receipt.job_id, receipt.scorer_revision_id, receipt.target_commit_sha) =
+      (p_member.evaluation_attempt_id, p_member.workspace_id, p_member.factory_id, p_member.session_id,
+       p_member.run_id, p_member.evaluation_job_id, p_member.scorer_revision_id, p_member.target_commit_sha);
+    if not found then return 'unavailable'; end if;
+    return internal.factory_evaluation_receipt_evidence_availability(score);
+  end if;
+
+  select * into validation from public.session_validation_evidence receipt
+  where (receipt.run_id, receipt.workspace_id, receipt.session_id, receipt.attempt_count,
+         receipt.commit_sha, receipt.validation_tree_sha) =
+    (p_member.validation_run_id, p_member.workspace_id, p_member.session_id, p_member.run_attempt_count,
+     p_member.target_commit_sha, p_member.target_tree_sha);
+  if not found then return 'unavailable'; end if;
+  select item.value into observed_record
+  from jsonb_array_elements(validation.records) item(value)
+  where item.value->>'key' = p_member.validation_record_key;
+  if not found then return 'unavailable'; end if;
+
+  if exists (
+    select 1 from public.session_validation_assets asset
+    join public.session_validation_asset_withholdings withholding on withholding.asset_id = asset.id
+    where (asset.workspace_id, asset.session_id, asset.run_id) =
+      (p_member.workspace_id, p_member.session_id, p_member.run_id)
+      and (
+        asset.evidence_key = p_member.validation_record_key || '/log'
+        or (observed_record->'reportKeys') ? asset.evidence_key
+      )
+  ) then return 'withheld'; end if;
+
+  select * into frozen_plan
+  from public.session_validation_plans plan where plan.run_id = validation.run_id;
+  if found then
+    if (frozen_plan.workspace_id, frozen_plan.session_id, frozen_plan.job_id, frozen_plan.attempt_count,
+        frozen_plan.repository_id, frozen_plan.commit_sha, frozen_plan.validation_tree_sha) is distinct from
+      (validation.workspace_id, validation.session_id, validation.job_id, validation.attempt_count,
+       validation.repository_id, validation.commit_sha, validation.validation_tree_sha) then
+      return 'unavailable';
+    end if;
+    select command.value into planned_command
+    from jsonb_array_elements(frozen_plan.plan->'commands') command(value)
+    where command.value->>'key' = p_member.validation_record_key;
+    if not found then return 'unavailable'; end if;
+    -- Required screenshots are retained as visual proofs, not text reports.
+    if exists (
+      select 1 from jsonb_array_elements(planned_command->'reports') report(value)
+      join public.session_visual_proof_assets proof
+        on (proof.workspace_id, proof.session_id, proof.run_id, proof.evidence_key) =
+          (p_member.workspace_id, p_member.session_id, p_member.run_id,
+           (planned_command->>'key') || '/' || (report.value->>'key'))
+      join public.session_visual_proof_withholdings withholding on withholding.asset_id = proof.id
+      where report.value->>'kind' = 'screenshot' and report.value->'required' = 'true'::jsonb
+    ) then return 'withheld'; end if;
+    if exists (
+      select 1 from jsonb_array_elements(planned_command->'reports') report(value)
+      where report.value->>'kind' = 'screenshot' and report.value->'required' = 'true'::jsonb
+        and not exists (
+          select 1 from public.session_visual_proof_assets proof
+          join storage.objects object on object.bucket_id = 'session-validation-evidence' and object.name = proof.storage_path
+          where (proof.workspace_id, proof.session_id, proof.run_id, proof.evidence_key) =
+            (p_member.workspace_id, p_member.session_id, p_member.run_id,
+             (planned_command->>'key') || '/' || (report.value->>'key'))
+            and proof.required
+            and object.metadata->>'size' = proof.size_bytes::text and object.metadata->>'mimetype' = proof.content_type
+        )
+    ) then return 'unavailable'; end if;
+  end if;
+
+  -- Planned commands expect exact log and report assets. Older receipts
+  -- without a plan still identify their required reports.
+  if exists (
+    select 1 from (
+      select (planned_command->>'key') || '/log' as evidence_key, 'log' as kind
+      where planned_command is not null
+      union all
+      select (planned_command->>'key') || '/' || (report.value->>'key'), report.value->>'kind'
+      from jsonb_array_elements(planned_command->'reports') report(value)
+      where report.value->'required' = 'true'::jsonb and report.value->>'kind' is distinct from 'screenshot'
+      union all
+      select report.evidence_key, null
+      from jsonb_array_elements_text(
+        case when jsonb_typeof(observed_record->'reportKeys') = 'array' then observed_record->'reportKeys' else '[]'::jsonb end
+      ) report(evidence_key)
+      where planned_command is null
+    ) required
+    where not exists (
+      select 1 from public.session_validation_assets asset
+      join storage.objects object on object.bucket_id = 'session-validation-evidence' and object.name = asset.storage_path
+      where (asset.workspace_id, asset.session_id, asset.run_id, asset.evidence_key) =
+        (p_member.workspace_id, p_member.session_id, p_member.run_id, required.evidence_key)
+        and (required.kind is null or asset.kind = required.kind)
+        and object.metadata->>'size' = asset.size_bytes::text and object.metadata->>'mimetype' = asset.content_type
+    )
+  ) then return 'unavailable'; end if;
+  return 'available';
+end;
+$$;
+
+-- Improvement proposals hold the objects behind cited failure evidence through
+-- settlement; that now includes required visual proofs. The rest is unchanged
+-- from 20261122043250.
+create or replace function internal.lock_factory_improvement_source_objects(diagnosis internal.factory_diagnoses)
+returns void language plpgsql set search_path = '' as $$
+begin
+  perform object.id from storage.objects object
+  join (
+    with members as materialized (
+      select member.* from internal.factory_failure_cohort_members member
+      where (member.workspace_id, member.factory_id, member.cohort_id) =
+        (diagnosis.workspace_id, diagnosis.factory_id, diagnosis.cohort_id)
+        and member.id = any(diagnosis.member_ids)
+    ), scored_assets as materialized (
+      select member.workspace_id, member.session_id, member.run_id,
+        (reference.value->>'id')::uuid as asset_id, reference.value->>'kind' as kind
+      from members member
+      join public.factory_evaluation_receipts receipt on
+        (receipt.workspace_id, receipt.factory_id, receipt.session_id, receipt.run_id, receipt.attempt_id,
+         receipt.job_id, receipt.scorer_revision_id, receipt.target_commit_sha) =
+        (member.workspace_id, member.factory_id, member.session_id, member.run_id, member.evaluation_attempt_id,
+         member.evaluation_job_id, member.scorer_revision_id, member.target_commit_sha)
+      cross join lateral jsonb_array_elements(receipt.result->'evidence') reference(value)
+      where member.source_kind = 'scorer'
+        and reference.value->>'kind' in ('validation_report', 'browser_screenshot', 'browser_recording')
+    )
+    select asset.storage_path from members member
+    join public.session_validation_evidence receipt on
+      (receipt.workspace_id, receipt.session_id, receipt.run_id, receipt.attempt_count, receipt.commit_sha,
+       receipt.validation_tree_sha) =
+      (member.workspace_id, member.session_id, member.validation_run_id, member.run_attempt_count,
+       member.target_commit_sha, member.target_tree_sha)
+    cross join lateral jsonb_array_elements(receipt.records) command(value)
+    join public.session_validation_assets asset on (asset.workspace_id, asset.session_id, asset.run_id) =
+      (member.workspace_id, member.session_id, member.run_id)
+    left join public.session_validation_plans plan on plan.run_id = member.run_id
+    where member.source_kind = 'validation' and command.value->>'key' = member.validation_record_key
+      and (
+        asset.evidence_key = member.validation_record_key || '/log'
+        or command.value->'reportKeys' ? asset.evidence_key
+        or exists (select 1 from jsonb_array_elements(plan.plan->'commands') planned(value)
+          cross join lateral jsonb_array_elements(planned.value->'reports') report(value)
+          where planned.value->>'key' = member.validation_record_key and report.value->'required' = 'true'
+            and asset.evidence_key = member.validation_record_key || '/' || (report.value->>'key'))
+      )
+    union
+    select asset.storage_path from scored_assets ref join public.session_validation_assets asset on
+      (asset.workspace_id, asset.session_id, asset.run_id, asset.id) =
+      (ref.workspace_id, ref.session_id, ref.run_id, ref.asset_id)
+    where ref.kind = 'validation_report' and asset.kind = 'report'
+    union
+    select asset.storage_path from scored_assets ref join public.session_browser_verification_assets asset on
+      (asset.workspace_id, asset.session_id, asset.run_id, asset.id) =
+      (ref.workspace_id, ref.session_id, ref.run_id, ref.asset_id)
+    where ref.kind in ('browser_screenshot','browser_recording')
+    union
+    select proof.storage_path from members member
+    join public.session_validation_plans plan on plan.run_id = member.run_id
+    cross join lateral jsonb_array_elements(plan.plan->'commands') planned(value)
+    cross join lateral jsonb_array_elements(planned.value->'reports') report(value)
+    join public.session_visual_proof_assets proof on
+      (proof.workspace_id, proof.session_id, proof.run_id, proof.evidence_key) =
+      (member.workspace_id, member.session_id, member.run_id,
+       member.validation_record_key || '/' || (report.value->>'key'))
+    where member.source_kind = 'validation' and planned.value->>'key' = member.validation_record_key
+      and report.value->>'kind' = 'screenshot' and report.value->'required' = 'true'
+  ) source on object.name = source.storage_path
+  where object.bucket_id = 'session-validation-evidence'
+  order by object.id for share of object nowait;
+exception when lock_not_available then
+  raise exception 'Evidence storage is changing. Retry saving the proposal.' using errcode = 'PT409';
+end;
+$$;

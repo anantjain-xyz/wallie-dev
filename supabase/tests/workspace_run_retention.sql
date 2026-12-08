@@ -81,6 +81,18 @@ insert into storage.objects(bucket_id, name) select 'session-validation-evidence
 from public.session_validation_assets where run_id = '53800000-0005-4000-8000-000000000001';
 insert into public.session_validation_asset_withholdings(asset_id, state)
 values ('53800000-0006-4000-8000-000000000003', 'redacted');
+insert into public.session_visual_proof_assets(
+  id, run_id, workspace_id, session_id, evidence_key, label, required, storage_path, sha256,
+  content_type, size_bytes, width_px, height_px
+)
+select id, '53800000-0005-4000-8000-000000000001', '53800000-0001-4000-8000-000000000001',
+  '53800000-0003-4000-8000-000000000001', 'tests/' || label, label, required,
+  '53800000-0001-4000-8000-000000000001/53800000-0005-4000-8000-000000000001/visual-proofs/' || id::text || '.png',
+  repeat('e',64), 'image/png', 120, 1280, 900
+from (values
+  ('53800000-0007-4000-8000-000000000001'::uuid, 'desktop', true),
+  ('53800000-0007-4000-8000-000000000002'::uuid, 'mobile', false)
+) fixtures(id, label, required);
 
 set local role service_role;
 select ok(not has_table_privilege(current_user, 'public.agent_run_transcript_expirations', 'INSERT')
@@ -131,6 +143,14 @@ select is((select transcripts_expired from initial_retention_sweep), 2,
   'the exact terminal, past-cutoff ordered transcripts expire');
 select is((select evidence_expired from initial_retention_sweep), 1,
   'optional validation evidence expires while required active-session evidence remains and existing redaction is preserved');
+select is(public.mark_expired_visual_proofs(), 1,
+  'an optional visual proof expires after the cutoff in an unarchived session');
+select results_eq($$select asset.label || '=' || coalesce(withheld.state, 'retained')
+  from public.session_visual_proof_assets asset
+  left join public.session_visual_proof_withholdings withheld on withheld.asset_id = asset.id
+  where asset.run_id = '53800000-0005-4000-8000-000000000001' order by asset.label$$,
+  $$values ('desktop=retained'), ('mobile=expired')$$,
+  'a required visual proof stays retained until its session is archived');
 select is((select count(*) from public.agent_run_transcript_expirations where workspace_id =
   '53800000-0001-4000-8000-000000000002'), 0::bigint,
   'retention cannot expire another workspace');
@@ -226,6 +246,10 @@ select is((select evidence_expired from public.mark_expired_workspace_run_conten
   'archival makes formerly required evidence eligible after its retention interval');
 select is((select state from public.session_validation_asset_withholdings where asset_id =
   '53800000-0006-4000-8000-000000000001'), 'expired', 'required evidence keeps its catalog entry after expiry');
+select is(public.mark_expired_visual_proofs(), 1,
+  'archival makes a required visual proof eligible after its retention interval');
+select is((select state from public.session_visual_proof_withholdings where asset_id =
+  '53800000-0007-4000-8000-000000000001'), 'expired', 'the required visual proof is withheld as expired');
 select is((public.save_workspace_run_retention(
   '53800000-0001-4000-8000-000000000001', 'a1b2c3d4-0001-4000-8000-000000000001',
   '{"transcriptDays":1,"evidenceDays":1,"contextDays":null}', false)).evidence_days, null,
