@@ -1,0 +1,251 @@
+"use client";
+
+import { useEffect, useId, useState, type FormEvent } from "react";
+
+import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import type { FlashMessage } from "@/features/settings/settings-types";
+import { InlineActionMessage } from "@/features/settings/settings-ui";
+import { readResponseJson, useApiAction } from "@/features/settings/use-api-action";
+import {
+  REVIEW_READY_SETTLE_MAX_SECONDS,
+  REVIEW_READY_SETTLE_MIN_SECONDS,
+  reviewReadyHoldResponseSchema,
+  reviewReadyHoldUpdateSchema,
+  type ReviewReadyHoldSetting,
+} from "@/lib/delivery-policy/review-ready-hold";
+
+const MIN_MINUTES = REVIEW_READY_SETTLE_MIN_SECONDS / 60;
+const MAX_MINUTES = REVIEW_READY_SETTLE_MAX_SECONDS / 60;
+
+function readSetting(payload: unknown, pipelineId: string): ReviewReadyHoldSetting {
+  const parsed = reviewReadyHoldResponseSchema.safeParse(payload);
+  if (!parsed.success || parsed.data.setting.pipelineId !== pipelineId)
+    throw new Error("The server returned an invalid review-ready setting. Reload to try again.");
+  return parsed.data.setting;
+}
+
+/**
+ * Per-pipeline opt-in that keeps a code session in progress until its PR's
+ * checks settle. A live setting: it applies to new review gates immediately,
+ * independent of the delivery policy revision or a factory draft.
+ */
+export function ReviewReadyHoldSection({
+  canManage,
+  pipelineId,
+  workspaceId,
+}: {
+  canManage: boolean;
+  pipelineId: string;
+  workspaceId: string;
+}) {
+  return (
+    <ReviewReadyHoldControls
+      canManage={canManage}
+      key={`${workspaceId}:${pipelineId}`}
+      pipelineId={pipelineId}
+      workspaceId={workspaceId}
+    />
+  );
+}
+
+function ReviewReadyHoldControls({
+  canManage,
+  pipelineId,
+  workspaceId,
+}: {
+  canManage: boolean;
+  pipelineId: string;
+  workspaceId: string;
+}) {
+  const descriptionId = useId();
+  const [loadRevision, setLoadRevision] = useState(0);
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
+  const [setting, setSetting] = useState<ReviewReadyHoldSetting | null>(null);
+  const [enabled, setEnabled] = useState(false);
+  const [minutes, setMinutes] = useState("30");
+  const [message, setMessage] = useState<FlashMessage | null>(null);
+  const [conflict, setConflict] = useState(false);
+
+  function apply(saved: ReviewReadyHoldSetting) {
+    setSetting(saved);
+    setEnabled(saved.holdUntilReviewReady);
+    setMinutes(String(Math.round(saved.settleTimeoutSeconds / 60)));
+  }
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const response = await fetch(
+          `/api/workspaces/${workspaceId}/review-ready-hold?pipelineId=${encodeURIComponent(pipelineId)}`,
+          { cache: "no-store", signal: controller.signal },
+        );
+        const saved = readSetting(await readResponseJson(response), pipelineId);
+        if (controller.signal.aborted) return;
+        apply(saved);
+        setConflict(false);
+        setLoadState("ready");
+      } catch {
+        if (controller.signal.aborted) return;
+        setLoadState("error");
+        setMessage({ kind: "error", text: "Couldn’t load the review-ready setting. Try again." });
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [loadRevision, pipelineId, workspaceId]);
+
+  const save = useApiAction<{ setting: ReviewReadyHoldSetting }, [boolean, number]>({
+    call: async (holdUntilReviewReady, settleTimeoutSeconds) => {
+      const response = await fetch(`/api/workspaces/${workspaceId}/review-ready-hold`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          pipelineId,
+          expectedRevision: setting?.revision ?? 0,
+          holdUntilReviewReady,
+          settleTimeoutSeconds,
+        }),
+      });
+      if (response.status === 409) {
+        setConflict(true);
+        return Response.json({ code: "stale_review_ready_hold" }, { status: 409 });
+      }
+      return response;
+    },
+    errorText: "Couldn’t save the review-ready setting. Try again.",
+    safeError: {
+      messages: {
+        stale_review_ready_hold:
+          "The review-ready setting changed. Reload it before editing again.",
+      },
+      unconfirmed: "Couldn’t confirm the setting was saved. Reload it before trying again.",
+    },
+    onSuccess: (payload) => apply(readSetting(payload, pipelineId)),
+    setFlashMessage: setMessage,
+    successText: "Review-ready setting saved. It applies to the next review gate.",
+  });
+
+  function reload() {
+    setLoadState("loading");
+    setMessage(null);
+    setLoadRevision((revision) => revision + 1);
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canManage || conflict || save.isBusy || loadState !== "ready") return;
+    setMessage(null);
+    const parsed = reviewReadyHoldUpdateSchema.safeParse({
+      pipelineId,
+      expectedRevision: setting?.revision ?? 0,
+      holdUntilReviewReady: enabled,
+      settleTimeoutSeconds: minutes === "" ? null : Number(minutes) * 60,
+    });
+    if (!parsed.success) {
+      setMessage({
+        kind: "error",
+        text: `Enter a wait between ${MIN_MINUTES} and ${MAX_MINUTES} whole minutes.`,
+      });
+      return;
+    }
+    await save.run(parsed.data.holdUntilReviewReady, parsed.data.settleTimeoutSeconds);
+  }
+
+  return (
+    <section
+      aria-labelledby={`${descriptionId}-title`}
+      className="mt-8 space-y-4 border-t border-border pt-6"
+    >
+      <div className="max-w-2xl space-y-2">
+        <h4 className="text-[15px] font-semibold text-foreground" id={`${descriptionId}-title`}>
+          Wait for checks before review
+        </h4>
+        <p className="text-[13px] leading-5 text-muted" id={descriptionId}>
+          Keep a code session in progress until its pull request’s checks finish, so reviewers
+          aren’t asked to look at work that is still building. Sessions are released for review when
+          every check passes, when only failures remain, or when the wait runs out. Requires a code
+          delivery policy.
+        </p>
+      </div>
+      {loadState === "loading" ? (
+        <p aria-busy="true" className="text-sm text-muted" role="status">
+          Loading review-ready setting…
+        </p>
+      ) : null}
+      {loadState === "ready" ? (
+        <form aria-describedby={descriptionId} className="space-y-4" onSubmit={submit}>
+          {!canManage ? (
+            <p className="text-[13px] text-muted">
+              Only workspace owners and admins can change this setting.
+            </p>
+          ) : null}
+          <fieldset className="space-y-4" disabled={!canManage || save.isBusy || conflict}>
+            <legend className="sr-only">Wait for checks before review</legend>
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-[13px] font-medium text-foreground">
+              <input
+                checked={enabled}
+                className="h-4 w-4 shrink-0 accent-accent"
+                onChange={(event) => {
+                  setEnabled(event.target.checked);
+                  setMessage(null);
+                }}
+                type="checkbox"
+              />
+              Hold review until the pull request is review-ready
+            </label>
+            <label className="block max-w-xs space-y-1.5 text-[13px] font-medium text-foreground">
+              <span>Longest wait (minutes)</span>
+              <input
+                className="ui-input"
+                max={MAX_MINUTES}
+                min={MIN_MINUTES}
+                onChange={(event) => {
+                  setMinutes(event.target.value);
+                  setMessage(null);
+                }}
+                required
+                step={1}
+                type="number"
+                value={minutes}
+              />
+              <span className="block text-xs font-normal text-muted">
+                {MIN_MINUTES} to {MAX_MINUTES} minutes, counted from when the pull request is
+                updated.
+              </span>
+            </label>
+          </fieldset>
+          <div className="flex flex-wrap gap-3">
+            {canManage ? (
+              <button
+                className="ui-button-primary"
+                disabled={save.isBusy || conflict}
+                type="submit"
+              >
+                <ActionButtonLabel
+                  idle="Save review-ready setting"
+                  pending={save.isBusy}
+                  pendingLabel="Saving…"
+                />
+              </button>
+            ) : null}
+            <button
+              className="ui-button-secondary"
+              disabled={save.isBusy}
+              onClick={reload}
+              type="button"
+            >
+              Reload saved setting
+            </button>
+          </div>
+        </form>
+      ) : null}
+      {loadState === "error" ? (
+        <button className="ui-button-secondary" onClick={reload} type="button">
+          Retry loading setting
+        </button>
+      ) : null}
+      <InlineActionMessage message={message} />
+    </section>
+  );
+}
