@@ -514,8 +514,12 @@ and the combined evidence as one untrusted value
 protected from run events. The worker reads it (bounded to 32 KiB), keeps
 entries for the repair's own keys, redacts and bounds reasons to 500
 characters, and calls `record_session_review_repair_dispositions`, which only
-accepts the repair's own running run and records each thread once. A missing,
-malformed, or unrecordable report records nothing and never fails the run.
+accepts the attempt that currently owns the repair's job and records each
+thread once per attempt. A retried attempt of the same job has a new run and
+reports for itself; its report replaces one an earlier attempt recorded before
+failing. A repair a person retried runs as a different job and reports
+nothing. A missing, malformed, or unrecordable report records nothing and
+never fails the run.
 
 ### Write-back
 

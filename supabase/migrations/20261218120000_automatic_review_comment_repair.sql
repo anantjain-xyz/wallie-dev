@@ -427,15 +427,20 @@ revoke all on function public.start_session_review_repair(uuid,uuid,text,text,uu
 grant execute on function public.start_session_review_repair(uuid,uuid,text,text,uuid,jsonb,jsonb,jsonb,text,text,text,text,jsonb)
   to service_role;
 
--- Record the repair run's validated per-thread report, once per thread, while
--- the repair's own run is still the one in progress. Called by the worker
--- before the repaired version is published, so the next hold already sees the
--- threads as addressed. Unknown keys are ignored; threads without a report
--- stay unaddressed. Returns how many dispositions were recorded.
+-- Record the repair run's validated per-thread report, once per thread and
+-- attempt, from the attempt that currently owns the repair's job. A retried
+-- attempt of that job has a new run and reports for itself; an attempt that
+-- lost the job is no longer active and is refused. A report from an earlier
+-- attempt describes work that was discarded, so the owning attempt's report
+-- replaces it. Called by the worker before the repaired version is published,
+-- so the next hold already sees the threads as addressed. Unknown keys are
+-- ignored; threads without a report stay unaddressed. Returns how many
+-- dispositions were recorded.
 create function public.record_session_review_repair_dispositions(
   p_repair_id uuid,p_run_id uuid,p_dispositions jsonb
 ) returns integer language plpgsql security definer set search_path='' as $$
-declare target public.session_review_repairs; item jsonb; recorded integer := 0; changed integer;
+declare target public.session_review_repairs; attempt public.agent_runs; item jsonb;
+  recorded integer := 0; changed integer;
 begin
   perform internal.assert_checkpoint_publication_service();
   if p_repair_id is null or p_run_id is null or jsonb_typeof(p_dispositions) is distinct from 'array'
@@ -461,7 +466,14 @@ begin
   perform 1 from public.agent_jobs where agent_jobs.session_id=target.session_id order by id for update;
   perform 1 from public.agent_runs where agent_runs.session_id=target.session_id order by id for update;
   select * into target from public.session_review_repairs where id=p_repair_id for update;
-  if target.outcome <> 'started' or target.run_id is distinct from p_run_id then return 0; end if;
+  if target.outcome <> 'started' or target.job_id is null then return 0; end if;
+  select * into attempt from public.agent_runs r where r.id=p_run_id and r.agent_job_id=target.job_id
+    and r.session_id=target.session_id and r.status in ('queued','started','running');
+  if not found then return 0; end if;
+  update public.session_review_thread_dispositions d set disposition=null,reason=null,recorded_at=null,
+    write_back_status=null,updated_at=clock_timestamp()
+  where d.repair_id=p_repair_id and d.write_back_status='pending' and d.write_back_attempts=0
+    and d.write_back_claim_token is null and d.recorded_at < attempt.started_at;
   for item in select value from jsonb_array_elements(p_dispositions) loop
     update public.session_review_thread_dispositions d set disposition=item->>'disposition',
       reason=case when item->>'disposition'='declined' then item->>'reason' end,

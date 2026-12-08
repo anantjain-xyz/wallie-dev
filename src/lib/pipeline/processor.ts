@@ -937,8 +937,8 @@ async function runStage(input: {
       runEvents.protectPrivatePath(factoryMemoryProposalPath(runId));
     }
     // An automated-review repair reports per-thread dispositions in a file
-    // outside the checkout; a retried repair cannot record them (its run is
-    // not the repair's run), so it gets no report path.
+    // outside the checkout; a repair a person retried cannot record them (its
+    // job is not the repair's job), so it gets no report path.
     const automaticRepair = feedbackInput?.ciRepair;
     const dispositionReport =
       automaticRepair?.repairId &&

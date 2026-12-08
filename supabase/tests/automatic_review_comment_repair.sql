@@ -582,6 +582,66 @@ select ok((select d.write_back_status='skipped' and d.write_back_error='repair_n
   from public.session_review_thread_dispositions d where d.thread_id='PRRT_x1'),
   'the unpublished write-back is recorded as skipped');
 
+-- A retried attempt of the repair's job reports for itself ----------------------------
+create temp table rc_retry as select pg_temp.rc_fixture('Comment repair retries',
+  '5e5e0000-0000-4000-8000-0000000000c1',repeat('b',40)) as session_id;
+select ok((select pg_temp.rc_sync(session_id,7312) from rc_retry),'retry: canonical PR synchronizes');
+create temp table rc_retry_started as select pg_temp.rc_repair(session_id,repeat('b',40),
+  pg_temp.rc_refresh(session_id,repeat('b',40),'{}'::text[],'{}'::text[],
+    jsonb_build_array(pg_temp.rc_thread('PRRT_r1',6001,'Bot'),pg_temp.rc_thread('PRRT_r2',6002,'Bot'))),
+  'review_comments','[]'::jsonb,
+  jsonb_build_array(pg_temp.rc_ref('t1','PRRT_r1',6001),pg_temp.rc_ref('t2','PRRT_r2',6002))) as result from rc_retry;
+create temp table rc_retry_runs(repair_id uuid, job_id uuid, first_run uuid, second_run uuid);
+do $$
+declare repair_job uuid; repair uuid; first_run uuid; second_run uuid;
+begin
+  select (result->>'jobId')::uuid,(result->>'repairId')::uuid into strict repair_job,repair from rc_retry_started;
+  first_run := pg_temp.rc_start(repair_job);
+  perform public.record_session_review_repair_dispositions(repair,first_run,
+    '[{"key":"t1","disposition":"fixed"},{"key":"t2","disposition":"fixed"}]'::jsonb);
+  perform public.fail_session_job_attempt(repair_job,
+    (select attempt_count from public.agent_jobs where id=repair_job),'Provider unavailable',true,3,first_run);
+  -- This file runs in one transaction, so the first attempt's report is moved
+  -- to before the retry starts, where a real one always is.
+  update public.session_review_thread_dispositions set recorded_at=recorded_at - interval '1 hour'
+    where repair_id=repair;
+  second_run := pg_temp.rc_start(repair_job);
+  insert into rc_retry_runs values(repair,repair_job,first_run,second_run);
+end;
+$$;
+select isnt((select second_run from rc_retry_runs),(select first_run from rc_retry_runs),
+  'a retried attempt of the repair job has a new run');
+select is((select run_id from public.session_review_repairs r join rc_retry_runs c on c.repair_id=r.id),
+  (select first_run from rc_retry_runs),'the repair still names its first run');
+select is((select public.record_session_review_repair_dispositions(repair_id,first_run,
+  '[{"key":"t1","disposition":"declined","reason":"Too late."}]'::jsonb) from rc_retry_runs),0,
+  'an attempt that lost the repair job no longer reports');
+select is((select count(*) from public.session_review_thread_dispositions d join rc_retry_runs c on c.repair_id=d.repair_id
+  where d.disposition='fixed'),2::bigint,'a refused report changes nothing');
+select is((select public.record_session_review_repair_dispositions(repair_id,second_run,
+  '[{"key":"t1","disposition":"declined","reason":"The suggestion breaks the public API."}]'::jsonb) from rc_retry_runs),1,
+  'the retried attempt that owns the repair job reports');
+select ok((select d.disposition='declined' and d.reason='The suggestion breaks the public API.'
+    and d.write_back_status='pending'
+  from public.session_review_thread_dispositions d join rc_retry_runs c on c.repair_id=d.repair_id where d.thread_key='t1'),
+  'the retried attempt''s report replaces the earlier attempt''s');
+select ok((select d.disposition is null and d.recorded_at is null and d.write_back_status is null
+  from public.session_review_thread_dispositions d join rc_retry_runs c on c.repair_id=d.repair_id where d.thread_key='t2'),
+  'a thread only the discarded attempt reported is unaddressed again');
+select is((select public.record_session_review_repair_dispositions(repair_id,second_run,
+  '[{"key":"t1","disposition":"fixed"},{"key":"t2","disposition":"fixed"}]'::jsonb) from rc_retry_runs),1,
+  'the same attempt still records each thread once');
+do $$
+declare target record;
+begin
+  select * into strict target from rc_retry_runs;
+  perform pg_temp.rc_publish(target.job_id,target.second_run,repeat('d',40));
+end;
+$$;
+select is(public.settle_session_review_repairs(),1,'the retried comment repair settles');
+select is((select outcome from public.session_review_repairs r join rc_retry_runs c on c.repair_id=r.id),
+  'completed','the retried comment repair completed');
+
 -- Session-scoped reads ----------------------------------------------------------------
 select is(pg_temp.rc_member_rows('public.session_review_thread_dispositions',(select session_id from rc_main),
   'c1b2c3d4-0002-4000-8000-000000000002'),3::bigint,'a member with access to the session''s factory reads its dispositions');
