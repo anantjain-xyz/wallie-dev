@@ -37,7 +37,14 @@ const startResultSchema = z.object({
   jobId: z.string().uuid().nullish(),
   runId: z.string().uuid().nullish(),
 });
-export type ReviewRepairStartResult = z.infer<typeof startResultSchema>;
+/**
+ * The RPC's outcomes, plus `not_applicable`: the consumed observation carries
+ * no failed check the RPC could accept, so no repair can ever start for it and
+ * the hold settles exactly as without repair.
+ */
+export type ReviewRepairStartResult =
+  | z.infer<typeof startResultSchema>
+  | { outcome: "not_applicable"; repairId?: never; jobId?: never; runId?: never };
 
 /** What the hold reconciler needs from automatic repair; injected so both runtimes share it. */
 export type ReviewRepairDriver = {
@@ -139,11 +146,11 @@ export function createReviewRepairDriver(
         return { outcome: "stale" };
       const headSha = observation.data.head_sha;
       const failedChecks = observedFailedChecks(observation.data.payload.allChecks.failed);
-      if (!failedChecks.length) return { outcome: "stale" };
+      if (!failedChecks.length) return { outcome: "not_applicable" };
 
       const { data: session, error: sessionError } = await admin
         .from("sessions")
-        .select("id, workspace_id, current_stage_id")
+        .select("id, workspace_id, current_stage_id, specification_stage_id")
         .eq("id", sessionId)
         .maybeSingle();
       if (sessionError || !session) throw new Error("The held session is unavailable.");
@@ -158,8 +165,12 @@ export function createReviewRepairDriver(
         .maybeSingle();
       if (fenceError) throw new Error("Automatic repair history is unavailable.");
 
+      // A fenced head, or a specification stage the RPC refuses to repair,
+      // skips GitHub entirely and lets the RPC record the release.
       let evidence: CiFailureEvidence;
       if (fenced) evidence = fallbackEvidence(headSha, failedChecks, ["already_attempted"]);
+      else if (session.specification_stage_id === session.current_stage_id)
+        evidence = fallbackEvidence(headSha, failedChecks, ["repair_unsupported"]);
       else evidence = await collect(sessionId, observation.data.pr_epoch_id, headSha, failedChecks);
 
       const runConfig = await deps.resolveRunConfig(admin, session, {

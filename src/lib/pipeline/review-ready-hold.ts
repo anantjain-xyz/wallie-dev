@@ -136,6 +136,7 @@ async function attemptRepair(
         // The RPC released the hold with the reason recorded.
         return "released";
       case "disabled":
+      case "not_applicable":
         return "settle";
       case "not_held":
       case "stale":

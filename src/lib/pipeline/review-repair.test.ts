@@ -206,6 +206,39 @@ describe("automatic repair driver", () => {
     expect(deps.mintToken).not.toHaveBeenCalled();
   });
 
+  it("skips GitHub on a specification stage and lets the RPC record the refusal", async () => {
+    const deps = dependencies();
+    const tables = baseTables();
+    const session = tables.sessions as {
+      current_stage_id: string;
+      specification_stage_id?: string;
+    };
+    session.specification_stage_id = session.current_stage_id;
+    const { admin } = fakeAdmin(tables, { data: { outcome: "skipped" }, error: null });
+    await expect(
+      createReviewRepairDriver(admin as never, deps as never).start(startInput),
+    ).resolves.toMatchObject({ outcome: "skipped" });
+    expect(deps.mintToken).not.toHaveBeenCalled();
+    expect(deps.collect).not.toHaveBeenCalled();
+    const args = (admin.rpc.mock.calls[0] as unknown[])[1] as { p_evidence: { errors: string[] } };
+    expect(args.p_evidence.errors).toEqual(["repair_unsupported"]);
+  });
+
+  it("reports not applicable when the observation lists no usable failed check", async () => {
+    const deps = dependencies();
+    const tables = baseTables();
+    (
+      tables.session_pr_verification_observations as {
+        payload: { allChecks: { failed: unknown[] } };
+      }
+    ).payload.allChecks.failed = [{ kind: "unknown", name: "" }];
+    const { admin } = fakeAdmin(tables, { data: null, error: null });
+    await expect(
+      createReviewRepairDriver(admin as never, deps as never).start(startInput),
+    ).resolves.toEqual({ outcome: "not_applicable" });
+    expect(admin.rpc).not.toHaveBeenCalled();
+  });
+
   it("reports stale for an observation of another session or without failures", async () => {
     const deps = dependencies();
     const tables = baseTables();

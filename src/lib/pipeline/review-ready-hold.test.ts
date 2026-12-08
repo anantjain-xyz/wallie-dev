@@ -286,6 +286,10 @@ describe("review-ready hold automatic CI repair", () => {
       driver(undefined, async () => ({ outcome: "disabled" })),
     ],
     [
+      "the observation has no failed check a repair could use",
+      driver(undefined, async () => ({ outcome: "not_applicable" })),
+    ],
+    [
       "the driver fails",
       driver(undefined, async () => {
         throw new Error("github down");
