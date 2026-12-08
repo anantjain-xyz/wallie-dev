@@ -148,6 +148,26 @@ describe("automated-review gate", () => {
     expect(decideReviewReadyHold(gate(payload([]))).decision).toBe("review_ready");
   });
 
+  it("keeps a long thread location within the hold's blocker limit", () => {
+    const path = `src/${"deep/".repeat(57)}file.ts`;
+    expect(path.length).toBeGreaterThan(290);
+    const located = (line: number | null) => {
+      const evaluation = gate(payload([{ ...thread("T", comment(1)), path, line }]));
+      return (evaluation.blockers[0] as { requirement: string }).requirement;
+    };
+    const withLine = located(123456);
+    expect(withLine).toHaveLength(200);
+    expect(withLine.startsWith("…")).toBe(true);
+    expect(withLine.endsWith("deep/file.ts:123456")).toBe(true);
+    const withoutLine = located(null);
+    expect(withoutLine).toHaveLength(200);
+    expect(withoutLine.endsWith("deep/file.ts")).toBe(true);
+    // A path that fits is shown whole.
+    const exact = `${"a".repeat(196)}.ts`;
+    const fits = gate(payload([{ ...thread("T", comment(1)), path: exact, line: null }]));
+    expect(fits.blockers[0]).toMatchObject({ requirement: exact });
+  });
+
   it("blocks review-ready on an unaddressed automated thread even without branch protection", () => {
     const evaluation = gate(payload([thread("T", comment(1))]));
     expect(evaluation).toEqual({

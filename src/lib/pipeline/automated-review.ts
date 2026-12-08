@@ -147,9 +147,17 @@ export type AutomatedReviewGateContext = {
 
 const MAX_THREAD_BLOCKERS = 20;
 
+/** The hold RPCs accept a blocker requirement of at most this many characters. */
+const BLOCKER_REQUIREMENT_MAX_CHARS = 200;
+
+/** The thread's location, keeping the end of a path too long for a blocker. */
 function threadRequirement(thread: ObservedReviewThread): string | undefined {
   if (!thread.path) return undefined;
-  return thread.line ? `${thread.path}:${thread.line}` : thread.path;
+  const suffix = thread.line ? `:${thread.line}` : "";
+  const room = BLOCKER_REQUIREMENT_MAX_CHARS - suffix.length;
+  const path = Array.from(thread.path);
+  const shown = path.length <= room ? thread.path : `…${path.slice(1 - room).join("")}`;
+  return `${shown}${suffix}`;
 }
 
 /**
