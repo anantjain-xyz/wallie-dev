@@ -3,7 +3,7 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createInboxFaviconController } from "./inbox-favicon-controller";
+import { createInboxFaviconController, formatInboxDocumentTitle } from "./inbox-favicon-controller";
 
 const render = vi.hoisted(() => vi.fn<(label: string) => Promise<string>>());
 
@@ -146,5 +146,106 @@ describe("Inbox favicon controller", () => {
 
     expect(managed()).toBeNull();
     expect(hrefs()).toEqual(before);
+  });
+});
+
+const DEFAULT_TITLE = "Wallie — Agents and your team in one shared workspace";
+
+describe("Inbox title formatting", () => {
+  it.each([
+    [DEFAULT_TITLE, "1", "Wallie (1) — Agents and your team in one shared workspace"],
+    [DEFAULT_TITLE, "99+", "Wallie (99+) — Agents and your team in one shared workspace"],
+    ["Wallie", "2", "Wallie (2)"],
+    ["Wallie - Inbox", "3", "Wallie (3) - Inbox"],
+    ["Wallie | Inbox", "4", "Wallie (4) | Inbox"],
+    ["Wallie · Inbox", "5", "Wallie (5) · Inbox"],
+    ["Inbox | Wallie", "1", "(1) Inbox | Wallie"],
+    ["Wallie link help | Wallie", "1", "(1) Wallie link help | Wallie"],
+    ["", "1", ""],
+    [DEFAULT_TITLE, null, DEFAULT_TITLE],
+  ])("formats %j with %j as %j", (baseTitle, label, expected) => {
+    expect(formatInboxDocumentTitle(baseTitle, label)).toBe(expected);
+  });
+});
+
+describe("Inbox document title syncing", () => {
+  it("inserts the unread count after Wallie, updates in place, and omits (0)", async () => {
+    document.title = DEFAULT_TITLE;
+    const controller = makeController();
+
+    await controller.show("1");
+    expect(document.title).toBe("Wallie (1) — Agents and your team in one shared workspace");
+
+    await controller.show("12");
+    expect(document.title).toBe("Wallie (12) — Agents and your team in one shared workspace");
+
+    await controller.show("0");
+    expect(document.title).toBe(DEFAULT_TITLE);
+    expect(managed()).toHaveAttribute("href", "data:image/png;base64,0");
+  });
+
+  it("restores the original title on clear and dispose, including Strict Mode reuse", async () => {
+    document.title = DEFAULT_TITLE;
+    const controller = makeController();
+
+    await controller.show("3");
+    controller.clear();
+    expect(document.title).toBe(DEFAULT_TITLE);
+
+    await controller.show("4");
+    expect(document.title).toBe("Wallie (4) — Agents and your team in one shared workspace");
+    controller.dispose();
+    expect(document.title).toBe(DEFAULT_TITLE);
+  });
+
+  it("re-applies the count when Next.js updates title text during a soft navigation", async () => {
+    document.title = DEFAULT_TITLE;
+    const controller = makeController();
+    await controller.show("2");
+
+    document.title = "Inbox | Wallie";
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(document.title).toBe("(2) Inbox | Wallie");
+
+    controller.clear();
+    expect(document.title).toBe("Inbox | Wallie");
+  });
+
+  it("re-applies the count when the <title> element is replaced in head", async () => {
+    document.title = DEFAULT_TITLE;
+    const controller = makeController();
+    await controller.show("5");
+
+    document.head.querySelector("title")?.remove();
+    const replacement = document.createElement("title");
+    replacement.textContent = DEFAULT_TITLE;
+    document.head.append(replacement);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(document.title).toBe("Wallie (5) — Agents and your team in one shared workspace");
+  });
+
+  it("waits for a title when initially empty without creating a blank count", async () => {
+    const controller = makeController();
+    await controller.show("1");
+    expect(document.title).toBe("");
+
+    const title = document.createElement("title");
+    title.textContent = DEFAULT_TITLE;
+    document.head.append(title);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(document.title).toBe("Wallie (1) — Agents and your team in one shared workspace");
+  });
+
+  it("does not overwrite a newer route title when disposed", async () => {
+    document.title = DEFAULT_TITLE;
+    const controller = makeController();
+    await controller.show("2");
+    document.title = "Sign in · Wallie";
+
+    controller.dispose();
+    expect(document.title).toBe("Sign in · Wallie");
   });
 });

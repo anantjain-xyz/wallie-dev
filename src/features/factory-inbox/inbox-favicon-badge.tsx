@@ -8,41 +8,21 @@ import {
   type InboxFaviconController,
 } from "./inbox-favicon-controller";
 import { usePendingInbox } from "./inbox-pending-context";
-import {
-  createInboxTitleController,
-  formatInboxTitleCount,
-  type InboxTitleController,
-} from "./inbox-title-controller";
 
 export function InboxFaviconBadge() {
   const { status, total } = usePendingInbox();
-  const faviconController = useRef<InboxFaviconController | null>(null);
-  const titleController = useRef<InboxTitleController | null>(null);
+  const controller = useRef<InboxFaviconController | null>(null);
 
   useEffect(() => {
-    const favicon = (faviconController.current ??= createInboxFaviconController());
-    const title = (titleController.current ??= createInboxTitleController());
+    const current = (controller.current ??= createInboxFaviconController());
     if (status === "ready" && total !== null) {
-      void favicon.show(formatFaviconBadgeCount(total));
-      const titleCount = formatInboxTitleCount(total);
-      if (titleCount) {
-        title.show(titleCount);
-      } else {
-        title.clear();
-      }
+      void current.show(formatFaviconBadgeCount(total));
     } else {
-      favicon.clear();
-      title.clear();
+      current.clear();
     }
   }, [status, total]);
 
-  useEffect(
-    () => () => {
-      faviconController.current?.dispose();
-      titleController.current?.dispose();
-    },
-    [],
-  );
+  useEffect(() => () => controller.current?.dispose(), []);
 
   return null;
 }
