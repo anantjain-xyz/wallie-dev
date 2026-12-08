@@ -386,8 +386,9 @@ export function evaluateReviewReadiness(input: PrReadinessEvaluatorInput): Revie
   if (core.blockers.some((blocker) => OBSERVATION_FOR_ANOTHER_HEAD_CODES.has(blocker.code))) {
     // Wait for an observation of the current head: a superseded observation's
     // checks, rules, or unknown states must neither keep nor release the hold.
+    const waiting = collapseOutcomes([dimensions.githubAccess, dimensions.identity]);
     return {
-      state: collapseOutcomes([dimensions.githubAccess, dimensions.identity, "checking"]),
+      state: waiting === "passed" ? "checking" : waiting,
       blockers: dedupeBlockers([
         ...core.blockers.filter(
           (blocker) =>
