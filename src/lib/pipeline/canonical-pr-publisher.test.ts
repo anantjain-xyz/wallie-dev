@@ -1249,6 +1249,32 @@ it("merges the managed block into an existing open PR without replacing human te
   expect(state.pr!.body).toContain("Human-authored PR description");
 });
 
+it("completes publication when a best-effort body refresh is rejected", async () => {
+  const { state, admin } = makeState({ pinned: true });
+  state.pr!.body = "Human-authored PR description";
+  mocked.updateBody.mockRejectedValueOnce(
+    new CanonicalPrApiError("pr_api_failed", { status: 422 }),
+  );
+  expect(await drainCanonicalPullRequests(admin, { limit: 1 })).toEqual({
+    processed: 1,
+    failed: 0,
+  });
+  expect(state.pr!.body).toBe("Human-authored PR description");
+  expect(mocked.create).not.toHaveBeenCalled();
+});
+
+it("leaves an existing PR body alone when the review summary cannot be read", async () => {
+  const { state, admin } = makeState({ pinned: true });
+  state.pr!.body = "Human-authored PR description";
+  state.checkpointUnavailable = true;
+  expect(await drainCanonicalPullRequests(admin, { limit: 1 })).toEqual({
+    processed: 1,
+    failed: 0,
+  });
+  expect(mocked.updateBody).not.toHaveBeenCalled();
+  expect(mocked.create).not.toHaveBeenCalled();
+});
+
 it("includes the accepted checkpoint artifact output inside the managed review block", async () => {
   const { admin } = makeState();
   await drainCanonicalPullRequests(admin, { limit: 1 });
