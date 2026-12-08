@@ -1,5 +1,7 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { join } from "node:path";
-import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+
+import type { TestInfo } from "@playwright/test";
 import type { z } from "zod";
 
 import type { reviewEvidenceDeliverySchema } from "../src/features/sessions/detail/review-evidence-contracts";
