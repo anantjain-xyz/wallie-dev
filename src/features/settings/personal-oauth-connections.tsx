@@ -2,6 +2,7 @@ import "server-only";
 
 import Link from "next/link";
 
+import { EmptyState } from "@/components/ui/page-sections";
 import { ConnectionEvidence, connectionViewLink } from "@/features/settings/connection-evidence";
 import { DisconnectPersonalClient } from "@/features/settings/personal-oauth-actions";
 import {
@@ -174,13 +175,24 @@ export async function PersonalOAuthConnections({
           ))}
         </ul>
       ) : (
-        <p className="mt-3 type-secondary text-muted">
-          {afterOAuthGrant
-            ? "No connections on this page."
-            : history
-              ? "No expired or disconnected app connections."
-              : "No active connections."}
-        </p>
+        <EmptyState
+          density="compact"
+          description={
+            afterOAuthGrant
+              ? "You’ve reached the end of your app connections."
+              : history
+                ? "Apps you disconnect, or whose access expires, appear here."
+                : "When you approve an app’s sign-in request, it appears here."
+          }
+          illustration={afterOAuthGrant ? "page-end" : "shield-idle"}
+          title={
+            afterOAuthGrant
+              ? "No connections on this page"
+              : history
+                ? "No past connections"
+                : "No active connections"
+          }
+        />
       )}
       {(afterOAuthGrant || data.next) && (
         <div className="mt-3 flex flex-wrap gap-2">
