@@ -192,12 +192,18 @@ $$;
 -- Grants, RLS, and authorization ------------------------------------------------
 select ok((select relrowsecurity from pg_class where oid='public.session_review_repairs'::regclass),
   'automatic repair records enforce RLS');
-select ok(has_table_privilege('authenticated','public.session_review_repairs','SELECT')
+select ok(has_column_privilege('authenticated','public.session_review_repairs','failed_checks','SELECT')
+  and has_column_privilege('authenticated','public.session_review_repairs','outcome','SELECT')
+  and has_table_privilege('service_role','public.session_review_repairs','SELECT')
   and not has_table_privilege('authenticated','public.session_review_repairs','INSERT')
   and not has_table_privilege('service_role','public.session_review_repairs','INSERT')
   and not has_table_privilege('service_role','public.session_review_repairs','UPDATE')
   and not has_table_privilege('anon','public.session_review_repairs','SELECT'),
   'members read automatic repairs; only the definer RPCs write them');
+select ok(not has_column_privilege('authenticated','public.session_review_repairs','evidence','SELECT')
+  and not has_column_privilege('authenticated','public.session_review_repairs','rendered_feedback_text','SELECT')
+  and not has_table_privilege('authenticated','public.session_review_repairs','SELECT'),
+  'members never read the untrusted evidence or the rendered repair prompt text');
 select ok(not has_function_privilege(role_name, signature, 'EXECUTE'), role_name || ' cannot execute ' || signature)
 from (values ('anon'), ('authenticated')) roles(role_name)
 cross join (values
@@ -682,6 +688,29 @@ select ok((select job_id is not null from cr_retry_job),'retry: a person retries
 select ok(pg_temp.cr_start((select job_id from cr_retry_job)) is not null,'retry: the manual retry starts');
 select is((select count(*) from public.artifact_feedback_batch_jobs where job_id=(select job_id from cr_retry_job)),0::bigint,
   'the retried repair does not replay the version-one feedback the revision already addressed');
+
+-- An older repair that is still running never starves a finished one ------------
+create temp table cr_starve as select pg_temp.cr_fixture('Finished behind a running repair',
+  '5e5e0000-0000-4000-8000-0000000000a1',repeat('b',40)) as session_id;
+select ok((select pg_temp.cr_sync(session_id,7214) from cr_starve),'starve: canonical PR synchronizes');
+create temp table cr_starve_started as select pg_temp.cr_repair(session_id,repeat('b',40),
+  pg_temp.cr_refresh(session_id,repeat('b',40),array['Unit tests'])) as result from cr_starve;
+do $$
+declare repair_job uuid; started uuid;
+begin
+  select (result->>'jobId')::uuid into strict repair_job from cr_starve_started;
+  started := pg_temp.cr_start(repair_job);
+  perform public.fail_session_job_attempt(repair_job,
+    (select attempt_count from public.agent_jobs where id=repair_job),'Agent crashed',false,0,started);
+end;
+$$;
+select ok((select r.outcome='started' and exists(select 1 from public.agent_jobs j where j.session_id=r.session_id
+    and j.status in ('queued','started','running'))
+  from public.session_review_repairs r cross join cr_retry_started c where r.id=(c.result->>'repairId')::uuid),
+  'starve: the older repair session still has active work');
+select is(public.settle_session_review_repairs(1),1,'a one-row settle batch reaches the finished repair');
+select is((select outcome from public.session_review_repairs r cross join cr_starve_started c
+  where r.id=(c.result->>'repairId')::uuid),'run_failed','the finished repair settled past the running one');
 
 -- Budget exhaustion fails open instead of repairing -----------------------------------
 create temp table cr_budget_policy as select * from public.save_execution_policy(

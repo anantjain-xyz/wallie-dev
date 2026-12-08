@@ -41,7 +41,7 @@ create table public.session_review_repairs (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
   session_id uuid not null references public.sessions(id) on delete cascade,
-  reason text not null check (reason in ('ci_failure')),
+  reason text not null default 'ci_failure' check (reason in ('ci_failure')),
   -- Automatic repairs are attributed to Wallie, never to a workspace member.
   actor_kind text not null default 'system' check (actor_kind = 'system'),
   artifact_id uuid not null references public.session_artifacts(id) on delete cascade,
@@ -94,7 +94,14 @@ create index session_review_repairs_started_idx
   on public.session_review_repairs(created_at, id) where outcome = 'started';
 alter table public.session_review_repairs enable row level security;
 revoke all on public.session_review_repairs from public,anon,authenticated,service_role;
-grant select on public.session_review_repairs to authenticated,service_role;
+grant select on public.session_review_repairs to service_role;
+-- Members read the audit record, never the untrusted evidence or the rendered
+-- prompt text: those reach only the trusted worker and the repair run.
+grant select (id,workspace_id,session_id,reason,actor_kind,artifact_id,stage_id,artifact_version,
+  source_run_id,checkpoint_run_id,pr_epoch_id,pr_number,head_sha,observation_id,failed_checks,
+  outcome,skip_reason,execution_exhaustion_code,repair_number,repair_attempts_used,
+  repair_attempts_limit,job_id,run_id,created_at,finished_at)
+  on public.session_review_repairs to authenticated;
 create policy session_review_repairs_read on public.session_review_repairs
   for select to authenticated using (workspace_id in (select internal.current_user_workspace_ids()));
 comment on table public.session_review_repairs is
@@ -451,8 +458,12 @@ declare candidate record; repair public.session_review_repairs; owner public.ses
 begin
   perform internal.assert_checkpoint_publication_service();
   for candidate in
+    -- Repairs whose session still has active work are not candidates, so a
+    -- batch of long-running repairs cannot starve the finished ones.
     select r.id, r.session_id from public.session_review_repairs r
-    where r.outcome='started' order by r.created_at, r.id limit least(greatest(coalesce(p_limit,20),1),100)
+    where r.outcome='started' and not exists (select 1 from public.agent_jobs pending
+      where pending.session_id=r.session_id and pending.status in ('queued','started','running'))
+    order by r.created_at, r.id limit least(greatest(coalesce(p_limit,20),1),100)
   loop
     perform 1 from public.sessions where id=candidate.session_id for no key update skip locked;
     if not found then continue; end if;

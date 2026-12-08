@@ -8747,7 +8747,7 @@ export type Database = {
           outcome: string
           pr_epoch_id: string
           pr_number: number
-          reason: string
+          reason?: string
           rendered_feedback_text?: string | null
           repair_attempts_limit?: number | null
           repair_attempts_used?: number | null
