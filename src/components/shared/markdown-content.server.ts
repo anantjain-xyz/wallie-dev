@@ -8,10 +8,6 @@ import remarkRehype from "remark-rehype";
 import { unified } from "unified";
 
 import type { SanitizedMarkdownHtml } from "@/components/shared/markdown-content";
-import {
-  createHeadingIdFactory,
-  type MarkdownHeading,
-} from "@/components/shared/markdown-headings";
 
 type HtmlNode = {
   children?: HtmlNode[];
@@ -274,36 +270,6 @@ function styleMarkdownHtml(images: "link" | "text" = "link") {
   return (tree: unknown) => styleNode(tree as HtmlNode, images);
 }
 
-const headingLevels = new Map([
-  ["h1", 1],
-  ["h2", 2],
-  ["h3", 3],
-  ["h4", 4],
-]);
-
-/**
- * Attach stable, app-namespaced IDs to artifact headings and collect their
- * outline. Runs after sanitization so the generated `id` attributes survive,
- * and before source positions so inline-comment anchors are unaffected.
- */
-function extractArtifactHeadings(headings: MarkdownHeading[]) {
-  const nextId = createHeadingIdFactory();
-  function visit(node: HtmlNode) {
-    const level = node.tagName ? headingLevels.get(node.tagName) : undefined;
-    if (node.type === "element" && level) {
-      const text = textContent(node).replace(/\s+/gu, " ").trim();
-      if (text) {
-        const id = nextId(text);
-        node.properties ??= {};
-        node.properties.id = id;
-        headings.push({ id, level: level as MarkdownHeading["level"], text });
-      }
-    }
-    for (const child of node.children ?? []) visit(child);
-  }
-  return (tree: unknown) => visit(tree as HtmlNode);
-}
-
 type MarkdownOutputPolicy = {
   text: (value: string) => string;
   link: (href: string) => string | null;
@@ -355,13 +321,7 @@ function restrictMarkdownOutput(policy: MarkdownOutputPolicy) {
 
 export type RenderedMarkdown = Readonly<{
   bodyHtml: SanitizedMarkdownHtml;
-  headings: readonly MarkdownHeading[];
   html: string;
-}>;
-
-type RenderedMarkdownBody = Readonly<{
-  bodyHtml: SanitizedMarkdownHtml;
-  headings: readonly MarkdownHeading[];
 }>;
 
 /** The only parsing, GFM, sanitization, and styling pipeline for Wallie Markdown. */
@@ -371,9 +331,7 @@ function renderMarkdownBody(
   evidenceLinks: ReadonlyMap<string, string>,
   images: "link" | "text",
   outputPolicy?: MarkdownOutputPolicy,
-  includeHeadingIds = false,
-): RenderedMarkdownBody {
-  const headings: MarkdownHeading[] = [];
+): SanitizedMarkdownHtml {
   const processor = unified()
     .use(remarkParse)
     .use(remarkGfm)
@@ -382,10 +340,9 @@ function renderMarkdownBody(
     .use(rehypeSanitize)
     .use(styleMarkdownHtml, images);
   if (outputPolicy) processor.use(restrictMarkdownOutput, outputPolicy);
-  if (includeHeadingIds) processor.use(extractArtifactHeadings, headings);
   if (reviewSource) processor.use(reviewSourcePositions, markdown);
   const rendered = processor.use(rehypeStringify).processSync(markdown);
-  return { bodyHtml: String(rendered) as SanitizedMarkdownHtml, headings };
+  return String(rendered) as SanitizedMarkdownHtml;
 }
 
 export function renderMarkdown(
@@ -393,17 +350,9 @@ export function renderMarkdown(
   reviewSource = false,
   evidenceLinks: ReadonlyMap<string, string> = new Map(),
 ): RenderedMarkdown {
-  const { bodyHtml, headings } = renderMarkdownBody(
-    markdown,
-    reviewSource,
-    evidenceLinks,
-    "link",
-    undefined,
-    true,
-  );
+  const bodyHtml = renderMarkdownBody(markdown, reviewSource, evidenceLinks, "link");
   return {
     bodyHtml,
-    headings,
     html: `<div class="artifact-content">${bodyHtml}</div>`,
   };
 }
@@ -412,7 +361,7 @@ export function renderConversationMarkdown(
   markdown: string,
   outputPolicy?: MarkdownOutputPolicy,
 ): SanitizedMarkdownHtml {
-  return renderMarkdownBody(markdown, false, new Map(), "text", outputPolicy).bodyHtml;
+  return renderMarkdownBody(markdown, false, new Map(), "text", outputPolicy);
 }
 
 /** Preserve the artifact API's existing full-document-fragment contract. */

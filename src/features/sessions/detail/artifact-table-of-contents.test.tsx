@@ -1,10 +1,16 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { MarkdownHeading } from "@/components/shared/markdown-headings";
-import { ArtifactTableOfContents } from "./artifact-table-of-contents";
+import {
+  ArtifactTableOfContents,
+  ArtifactTableOfContentsPlaceholder,
+} from "./artifact-table-of-contents";
 
 const elements = new Map<string, HTMLElement>();
 const tops = new Map<string, number>();
@@ -67,6 +73,7 @@ afterEach(() => {
   elements.clear();
   tops.clear();
   delete document.documentElement.dataset.reducedMotion;
+  window.history.replaceState(null, "", window.location.pathname);
   vi.unstubAllGlobals();
 });
 
@@ -162,6 +169,45 @@ describe("ArtifactTableOfContents", () => {
     expect(target.focus).toHaveBeenCalledWith({ preventScroll: true });
   });
 
+  it("jumps to the heading named by the URL fragment once its outline arrives", () => {
+    const target = addHeading("artifact-section-café", 2, 900);
+    const scrollIntoView = vi.fn();
+    target.scrollIntoView = scrollIntoView;
+    window.history.replaceState(null, "", "#artifact-section-caf%C3%A9");
+    const headings = [heading("artifact-section-café", 2, "Café")];
+
+    const first = render(<ArtifactTableOfContents headings={headings} />);
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+
+    // Switching views remounts the outline; the reader is not pulled back.
+    first.unmount();
+    const second = render(<ArtifactTableOfContents headings={headings} />);
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+
+    // Another session can reuse the heading ID and gets its own jump.
+    second.unmount();
+    const firstPath = window.location.pathname;
+    window.history.replaceState(null, "", "/other-session#artifact-section-caf%C3%A9");
+    render(<ArtifactTableOfContents headings={headings} />);
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
+    window.history.replaceState(null, "", firstPath);
+  });
+
+  it("ignores fragments that are malformed or name something else", () => {
+    const target = addHeading("a", 2, 500);
+    const scrollIntoView = vi.fn();
+    target.scrollIntoView = scrollIntoView;
+
+    for (const fragment of ["#session-run-activity", "#%E0%A4%A"]) {
+      window.history.replaceState(null, "", fragment);
+      render(<ArtifactTableOfContents headings={[heading("a", 2, "Alpha")]} />);
+      cleanup();
+    }
+
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
   it("uses instant scrolling when reduced motion is requested", () => {
     document.documentElement.dataset.reducedMotion = "reduce";
     const target = addHeading("a", 2, 500);
@@ -175,5 +221,29 @@ describe("ArtifactTableOfContents", () => {
       block: "start",
       behavior: "instant",
     });
+  });
+});
+
+describe("ArtifactTableOfContentsPlaceholder", () => {
+  it("reserves the rail in server HTML and disappears once hydrated", async () => {
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(<ArtifactTableOfContentsPlaceholder />);
+    document.body.appendChild(container);
+    const placeholder = container.querySelector('nav[aria-label="Table of contents"]');
+    expect(placeholder?.getAttribute("aria-busy")).toBe("true");
+    expect(placeholder?.querySelector("a")).toBeNull();
+
+    const root = await act(async () =>
+      hydrateRoot(container, <ArtifactTableOfContentsPlaceholder />),
+    );
+    expect(container.querySelector("nav")).toBeNull();
+
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  it("renders nothing when mounted after navigation in the browser", () => {
+    const { container } = render(<ArtifactTableOfContentsPlaceholder />);
+    expect(container.querySelector("nav")).toBeNull();
   });
 });
