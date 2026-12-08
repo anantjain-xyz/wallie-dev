@@ -47,8 +47,8 @@ type SandboxCapabilitySectionProps = {
   canManage: boolean;
   initialCheck: SettingsPageData["latestSandboxCapabilityCheck"];
   matchesCurrentSetup?: (check: SandboxCapabilityCheckState) => boolean;
-  /** Whether the shown check passed and still verifies the current setup. */
-  onCurrentChange?: (current: boolean) => void;
+  /** Whether the shown check passed and still verifies the current setup; `null` while it loads. */
+  onCurrentChange?: (current: boolean | null) => void;
   onCheckChange?: (check: NonNullable<SettingsPageData["latestSandboxCapabilityCheck"]>) => void;
   preferredRepositoryId?: string | null;
   repositories: readonly CapabilityRepository[];
@@ -162,8 +162,8 @@ export function SandboxCapabilitySection({
   const current = Boolean(check?.status === "success" && !previousCheck);
 
   useEffect(() => {
-    onCurrentChange?.(current);
-  }, [current, onCurrentChange]);
+    onCurrentChange?.(loading ? null : current);
+  }, [current, loading, onCurrentChange]);
 
   const repositoryIdsKey = selectableRepositories.map((repository) => repository.id).join("|");
 
