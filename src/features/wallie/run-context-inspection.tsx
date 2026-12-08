@@ -19,14 +19,6 @@ const reasonLabels = {
   revision_mismatch: "Upstream did not match the recorded revision",
 };
 
-function digest(value: string) {
-  return (
-    <code className="[overflow-wrap:anywhere]" translate="no">
-      {value}
-    </code>
-  );
-}
-
 export function RunContextInspection({
   result,
   workspaceSlug,
@@ -55,7 +47,7 @@ export function RunContextInspection({
     >
       <div className="ui-sheet min-w-0 divide-y divide-border">
         <div className="p-4 sm:p-5">
-          <MetadataList className="sm:grid-cols-3 [&>div]:grid-cols-1 [&>div]:gap-1 [&>div]:border-0 [&>div]:py-0">
+          <MetadataList variant="compact">
             <MetadataItem
               label="Frozen"
               value={<TimeDisplay value={createdAt} initialNow={initialNow} />}
@@ -185,7 +177,11 @@ export function RunContextInspection({
               {manifest.required.map((item) => (
                 <li className="min-w-0" key={item.key}>
                   <MetadataList>
-                    <MetadataItem label={item.key} value={digest(item.sha256)} monospace />
+                    <MetadataItem
+                      label={item.key}
+                      copyLabel={`${item.key} SHA-256`}
+                      copyValue={item.sha256}
+                    />
                     <MetadataItem
                       label="Size"
                       value={`${item.utf8Bytes.toLocaleString("en")} bytes`}

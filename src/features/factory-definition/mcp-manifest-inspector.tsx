@@ -20,7 +20,7 @@ export function FactoryMcpManifestInspector({
         {manifest ? (
           <>
             <MetadataList>
-              <MetadataItem label="Agent ID" monospace value={manifest.agentId} />
+              <MetadataItem label="Agent ID" copyValue={manifest.agentId} />
             </MetadataList>
             <ul className="space-y-4" aria-label="Approved MCP servers">
               {manifest.servers.map((server) => (
@@ -29,7 +29,7 @@ export function FactoryMcpManifestInspector({
                     {server.serverSlug} · Revision {server.revisionNumber}
                   </h4>
                   <MetadataList>
-                    <MetadataItem label="Revision ID" monospace value={server.toolRevisionId} />
+                    <MetadataItem label="Revision ID" copyValue={server.toolRevisionId} />
                     <MetadataItem
                       label="Endpoint"
                       value={<span className="break-all">{server.endpoint}</span>}
@@ -47,8 +47,7 @@ export function FactoryMcpManifestInspector({
                     {server.auth.kind === "bearer" && (
                       <MetadataItem
                         label="Secret binding ID"
-                        monospace
-                        value={server.auth.secretBindingId}
+                        copyValue={server.auth.secretBindingId}
                       />
                     )}
                   </MetadataList>

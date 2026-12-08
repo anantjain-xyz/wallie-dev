@@ -4,7 +4,6 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { TimeDisplay } from "@/components/shared/time-display";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
-import { cn } from "@/lib/utils";
 
 import {
   fetchBrowserEvidenceAsset,
@@ -205,35 +204,17 @@ function RecordingReceipt({
     : record.key;
   const capturedAt = captured?.startedAt ?? evidence.createdAt;
   const receipt = (
-    <MetadataList
-      className={cn(
-        "[overflow-wrap:anywhere]",
-        !trial &&
-          "@max-[36rem]:grid-cols-1 @max-[22rem]:[&>div]:grid-cols-1 @max-[22rem]:[&>div]:gap-1",
-      )}
-    >
+    <MetadataList className={trial ? undefined : "@max-[36rem]:grid-cols-1"}>
       {trial ? <MetadataItem label="Check key" monospace value={record.key} /> : null}
       <MetadataItem
         label="Fixture path"
         monospace
         value={<span className="break-all">{record.path}</span>}
       />
-      <MetadataItem
-        label="Producing run"
-        monospace
-        value={<span className="break-all">{evidence.runId}</span>}
-      />
+      <MetadataItem label="Producing run" copyValue={evidence.runId} />
       <MetadataItem label="Attempt" value={evidence.attemptCount} />
-      <MetadataItem
-        label="Validated commit"
-        monospace
-        value={<span className="break-all">{evidence.commitSha}</span>}
-      />
-      <MetadataItem
-        label="Validation tree"
-        monospace
-        value={<span className="break-all">{evidence.treeSha}</span>}
-      />
+      <MetadataItem label="Validated commit" copyValue={evidence.commitSha} />
+      <MetadataItem label="Validation tree" copyValue={evidence.treeSha} />
       {captured ? (
         <>
           <MetadataItem
@@ -245,14 +226,8 @@ function RecordingReceipt({
             value={<TimeDisplay value={captured.completedAt} initialNow={captured.completedAt} />}
           />
           <MetadataItem label="Duration" value={formatOffset(captured.manifest.durationMs)} />
-          {trial ? (
-            <MetadataItem label="Asset ID" monospace value={captured.manifest.assetId} />
-          ) : null}
-          <MetadataItem
-            label="SHA-256"
-            monospace
-            value={<span className="break-all">{captured.manifest.sha256}</span>}
-          />
+          {trial ? <MetadataItem label="Asset ID" copyValue={captured.manifest.assetId} /> : null}
+          <MetadataItem label="SHA-256" copyValue={captured.manifest.sha256} />
         </>
       ) : (
         <MetadataItem

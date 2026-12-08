@@ -53,15 +53,7 @@ export function RegisteredOAuthClients({ data, navigation, paged, workspaceId }:
                       .map((scope) => factoryCommandLabels[scope])
                       .join(", ")}
                   />
-                  <MetadataItem
-                    label="Client ID"
-                    monospace
-                    value={
-                      <span className="select-all [overflow-wrap:anywhere]" translate="no">
-                        {client.id}
-                      </span>
-                    }
-                  />
+                  <MetadataItem label="Client ID" copyValue={client.id} />
                   <MetadataItem
                     label="Registered"
                     value={<GovernanceTime value={client.created_at} />}

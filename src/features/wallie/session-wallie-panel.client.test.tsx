@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SessionExecutionProvider } from "@/features/sessions/detail/execution-summary";
@@ -1433,7 +1434,7 @@ describe("SessionWalliePanel run history lifecycle", () => {
       expect(view.container.querySelector('[data-run-id="run-new"]')).not.toBeNull(),
     );
     fireEvent.click(view.container.querySelector('[data-run-id="run-new"] button[aria-expanded]')!);
-    expect(screen.getByText("Requested by Riley Offline")).not.toBeNull();
+    expect(screen.getByText("Riley Offline", { selector: "dd" })).not.toBeNull();
   });
 
   it("cancels the selected paginated row in place without a route refresh", async () => {
@@ -2021,7 +2022,9 @@ describe("SessionWalliePanel activity states", () => {
     ).not.toBeNull();
   });
 
-  it("shows each run's persisted branch and falls back only for legacy rows", () => {
+  it("copies each run's persisted branch and falls back only for legacy rows", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText");
     const current = run(1, {
       branchName: "wallie/build-session-1-job-new-attempt-2",
       sandboxId: "sandbox-new",
@@ -2051,9 +2054,10 @@ describe("SessionWalliePanel activity states", () => {
       const card = view.container.querySelector(`[data-run-id="${id}"]`) as HTMLElement;
       fireEvent.click(card.querySelector("button[aria-expanded]")!);
       fireEvent.click(within(card).getByText("Run details"));
-      expect(within(card).getByText(branch)).not.toBeNull();
+      await user.click(within(card).getByRole("button", { name: /^Copy branch:/ }));
+      expect(writeText).toHaveBeenLastCalledWith(branch);
     }
-    expect(view.container.textContent).not.toContain("wallie/renamed-stage-session-1");
+    writeText.mockRestore();
   });
 
   it("hides the derived branch when no sandbox was created", () => {

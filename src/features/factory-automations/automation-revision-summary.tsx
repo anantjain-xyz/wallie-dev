@@ -25,7 +25,7 @@ export function AutomationRevisionSummary({
   const linear = useAutomationLinearCatalog();
   return (
     <div className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5">
-      <MetadataList className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+      <MetadataList>
         <MetadataItem label="Trigger" value={automationTriggerLabels[trigger.kind]} />
         {trigger.kind === "schedule" ? (
           <>
@@ -80,7 +80,7 @@ export function AutomationRevisionSummary({
             })
           : null}
       </MetadataList>
-      <MetadataList className="grid gap-x-6 gap-y-3 border-t border-border pt-4 sm:grid-cols-2">
+      <MetadataList className="border-t border-border pt-2">
         <MetadataItem label="Assigned agent" value={names.agent ?? "Agent name unavailable"} />
         {target.kind === "workflow" ? (
           <MetadataItem
@@ -122,7 +122,7 @@ export function AutomationAssignmentPanel({
       title="Assignment for this draft"
     >
       <div className="ui-sheet min-w-0 p-4 sm:p-5">
-        <MetadataList className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+        <MetadataList>
           <MetadataItem label="Agent" value={names.agent ?? "Agent name unavailable"} />
           {target.kind === "workflow" ? (
             <MetadataItem label="Workflow" value={names.workflow ?? "Workflow name unavailable"} />

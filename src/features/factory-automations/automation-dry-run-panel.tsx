@@ -167,7 +167,7 @@ function Eligibility({
           </p>
         ) : null}
       </div>
-      <MetadataList className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+      <MetadataList>
         {assignment.status === "eligible" ? (
           <>
             <MetadataItem label="Agent" value={assignment.agentName} />

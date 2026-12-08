@@ -3,6 +3,7 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 
 const selectionMessage = "Select at least one factory to allow access.";
 
@@ -19,7 +20,6 @@ export function ConsentForm({
   const firstError = useRef<HTMLParagraphElement>(null);
   const [pending, setPending] = useState<"allow" | "deny" | null>(null);
   const [selectionError, setSelectionError] = useState(false);
-  const [copyStatus, setCopyStatus] = useState("");
 
   useEffect(() => {
     function resetPending(event: PageTransitionEvent) {
@@ -102,37 +102,22 @@ export function ConsentForm({
         </button>
       </div>
       {technicalDetails && (
-        <div className="border-t border-border pt-3">
-          <dl className="min-w-0 space-y-2 [overflow-wrap:anywhere]">
-            <div>
-              <dt className="type-label text-foreground">Issuer</dt>
-              <dd className="type-secondary text-muted">{technicalDetails.issuer}</dd>
-            </div>
-            <div>
-              <dt className="type-label text-foreground">Resource</dt>
-              <dd className="type-secondary text-muted">{technicalDetails.resource}</dd>
-            </div>
-          </dl>
-          <button
-            className="ui-button mt-3 min-h-11"
-            type="button"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(technicalDetails.resource);
-                setCopyStatus("Resource URL copied.");
-              } catch {
-                setCopyStatus(
-                  "Couldn’t copy automatically. Select and copy the resource URL above.",
-                );
-              }
-            }}
-          >
-            Copy resource URL
-          </button>
-          <p className="type-secondary mt-2 text-muted" role="status">
-            {copyStatus}
-          </p>
-        </div>
+        <MetadataList className="border-t border-border pt-3" variant="compact">
+          <MetadataItem
+            label="Issuer"
+            copyLabel="Issuer URL"
+            copyValue={technicalDetails.issuer}
+            monospace={false}
+            truncate="none"
+          />
+          <MetadataItem
+            label="Resource"
+            copyLabel="Resource URL"
+            copyValue={technicalDetails.resource}
+            monospace={false}
+            truncate="none"
+          />
+        </MetadataList>
       )}
       <span className="sr-only" role="status">
         {pending === "allow" ? "Allowing access…" : pending === "deny" ? "Denying access…" : ""}

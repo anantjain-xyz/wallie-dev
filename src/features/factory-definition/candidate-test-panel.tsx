@@ -5,6 +5,7 @@ import { useId } from "react";
 
 import { formatUtcTimestamp } from "@/components/shared/time-format";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { Status, type StatusValue } from "@/components/ui/status";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import type { CandidateSmokeTest } from "@/lib/factory-definitions/candidate-smoke-contracts";
@@ -69,30 +70,19 @@ function ReceiptEvidence({ test }: { test: CandidateSmokeTest }) {
           </time>
         )}
       </div>
-      <dl className="grid gap-2 sm:grid-cols-2">
-        <div>
-          <dt className="text-muted">Receipt ID</dt>
-          <dd className={digestClass}>{test.id}</dd>
-        </div>
-        <div>
-          <dt className="text-muted">Test policy</dt>
-          <dd>Version {test.policyVersion}</dd>
-        </div>
+      <MetadataList>
+        <MetadataItem label="Receipt ID" copyValue={test.id} />
+        <MetadataItem label="Test policy" value={`Version ${test.policyVersion}`} />
         {evidence?.runtimeProfile && (
-          <div>
-            <dt className="text-muted">Sandbox</dt>
-            <dd>{evidence.runtimeProfile}</dd>
-          </div>
+          <MetadataItem label="Sandbox" value={evidence.runtimeProfile} />
         )}
         {evidence?.stageCount !== undefined && evidence.completedStageCount !== undefined && (
-          <div>
-            <dt className="text-muted">Stages completed</dt>
-            <dd>
-              {evidence.completedStageCount} of {evidence.stageCount}
-            </dd>
-          </div>
+          <MetadataItem
+            label="Stages completed"
+            value={`${evidence.completedStageCount} of ${evidence.stageCount}`}
+          />
         )}
-      </dl>
+      </MetadataList>
       {test.error && <p className="text-danger">{test.error}</p>}
       {reason && <p className="text-muted">{reason}</p>}
       {evidence?.cleanupPending && <p className="text-warning">Sandbox cleanup is pending.</p>}
@@ -218,10 +208,9 @@ export function CandidateTestPanel({
           <Status compact {...status} />
         </span>
       </div>
-      <dl className="space-y-1 text-xs">
-        <dt className="text-muted">Candidate digest</dt>
-        <dd className={digestClass}>{target.digest}</dd>
-      </dl>
+      <MetadataList variant="compact">
+        <MetadataItem label="Candidate digest" copyValue={target.digest} />
+      </MetadataList>
       {mutable && (
         <p aria-live="polite" className="text-sm text-muted" id={eligibilityId}>
           {readiness}

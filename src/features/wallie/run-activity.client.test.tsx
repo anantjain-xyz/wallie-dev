@@ -113,9 +113,11 @@ describe("concise run activity", () => {
     view.unmount();
   });
 
-  it("copies the exact run ID from technical details without reading it in the log button name", async () => {
+  it("copies run, branch, and sandbox values from the compact details", async () => {
     const props = cardProps();
     const id = "55555555-5555-4555-8555-555555555555";
+    const branch = "wallie/build-ef32c4b9-637c-4c51-b194-479e95c01091-attempt-1";
+    const sandboxId = "i56plbdccneiebc713ycb";
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.spyOn(window, "navigator", "get").mockReturnValue(
       Object.create(navigator, {
@@ -123,14 +125,25 @@ describe("concise run activity", () => {
       }),
     );
     try {
-      render(<WallieRunCard {...props} isExpanded run={{ ...props.run, id }} />);
+      render(
+        <WallieRunCard
+          {...props}
+          branchName={branch}
+          isExpanded
+          run={{ ...props.run, id, sandboxId, sandboxProvider: "e2b" }}
+        />,
+      );
       expect(
         screen.getByRole("button", { name: "Hide transcript", expanded: true }),
       ).toHaveAttribute("aria-controls", `wallie-run-details-${id}`);
       fireEvent.click(screen.getByText("Run details"));
-      fireEvent.click(screen.getByRole("button", { name: "Copy run ID" }));
-      expect(writeText).toHaveBeenCalledExactlyOnceWith(id);
-      expect(await screen.findByText("Run ID copied.")).toBeVisible();
+      const runIdButton = screen.getByRole("button", { name: `Copy run ID: ${id}` });
+      expect(runIdButton).toHaveTextContent(id);
+      fireEvent.click(runIdButton);
+      fireEvent.click(screen.getByRole("button", { name: /^Copy branch: wallie\/build-/ }));
+      fireEvent.click(screen.getByRole("button", { name: `Copy sandbox: e2b/${sandboxId}` }));
+      expect(writeText.mock.calls).toEqual([[id], [branch], [`e2b/${sandboxId}`]]);
+      expect(await screen.findByText("Run ID copied.")).toHaveAttribute("role", "status");
     } finally {
       vi.restoreAllMocks();
     }

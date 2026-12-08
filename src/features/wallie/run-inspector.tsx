@@ -479,12 +479,14 @@ export function RunInspector({
                       />
                       <MetadataItem
                         label="Endpoint"
-                        value={<span className="break-all">{server.endpoint}</span>}
+                        copyValue={server.endpoint}
+                        monospace={false}
                       />
                       {server.auth.kind === "bearer" && (
                         <MetadataItem
                           label="Credential binding"
-                          value={<span className="break-all">{server.auth.secretBindingId}</span>}
+                          copyLabel="Binding ID"
+                          copyValue={server.auth.secretBindingId}
                         />
                       )}
                     </MetadataList>
@@ -1533,16 +1535,8 @@ function RunSkillRevisions({
               </p>
             </div>
             <MetadataList>
-              <MetadataItem
-                label="Revision ID"
-                monospace
-                value={<span className="[overflow-wrap:anywhere]">{revision.revisionId}</span>}
-              />
-              <MetadataItem
-                label="Content SHA-256"
-                monospace
-                value={<span className="[overflow-wrap:anywhere]">{revision.contentSha256}</span>}
-              />
+              <MetadataItem label="Revision ID" copyValue={revision.revisionId} />
+              <MetadataItem label="Content SHA-256" copyValue={revision.contentSha256} />
             </MetadataList>
           </li>
         ))}

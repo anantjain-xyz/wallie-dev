@@ -96,7 +96,7 @@ function RoutingDraftEvidenceDetails({
           ? ` It counts only trials captured from the ${evidence.evidenceStageSlug} stage.`
           : null}
       </p>
-      <MetadataList className="flex flex-wrap gap-4">
+      <MetadataList variant="compact">
         {evidence.evidenceStageSlug ? (
           <MetadataItem label="Evidence stage" value={evidence.evidenceStageSlug} />
         ) : null}

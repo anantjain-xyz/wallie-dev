@@ -158,8 +158,8 @@ describe("SessionWalliePanel", () => {
     const html = renderPanel(data());
 
     expect(html).toContain("Product run");
-    expect(html).not.toContain("Requested by Anant Jain");
-    expect(renderExpandedCard(data())).toContain("Requested by Anant Jain");
+    expect(html).not.toContain("Anant Jain");
+    expect(renderExpandedCard(data())).toContain(">Anant Jain</dd>");
     expect(html).not.toContain("Code mode");
     expect(html).not.toContain("Run With Wallie");
     expect(html).not.toContain("Required:");
@@ -520,7 +520,7 @@ describe("SessionWalliePanel", () => {
       }),
     );
 
-    expect(html).toContain("Requested by workspace owner");
+    expect(html).toContain(">workspace owner</dd>");
     expect(html).not.toContain("unavailable member");
   });
 

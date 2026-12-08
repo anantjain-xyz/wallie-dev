@@ -103,23 +103,19 @@ function FactoryProfileMetadata({ profile, readiness }: FactoryEditorExecutionPr
         {authority.kind === "service" && (
           <>
             <MetadataItem
-              label="Execution grant"
-              value={
-                <span className="[overflow-wrap:anywhere]">
-                  {authority.grantId} · v{authority.grantVersion}
-                </span>
-              }
+              label={`Execution grant · v${authority.grantVersion}`}
+              copyLabel="Grant ID"
+              copyValue={authority.grantId}
             />
-            <MetadataItem
-              label="Credential binding"
-              value={
-                authority.bindingId ? (
-                  <span className="[overflow-wrap:anywhere]">{authority.bindingId}</span>
-                ) : (
-                  "Missing"
-                )
-              }
-            />
+            {authority.bindingId ? (
+              <MetadataItem
+                label="Credential binding"
+                copyLabel="Binding ID"
+                copyValue={authority.bindingId}
+              />
+            ) : (
+              <MetadataItem label="Credential binding" value="Missing" />
+            )}
           </>
         )}
         {readiness.status === "checked" && (

@@ -26,6 +26,12 @@ import {
 } from "@/lib/routes";
 
 type ScopeProps = { scope: GovernanceScope; data: GovernanceData };
+type MemberLinkProps = {
+  scope: Pick<GovernanceScope, "workspaceSlug"> & {
+    factory: Pick<GovernanceScope["factory"], "id" | "status">;
+  };
+  data: Pick<GovernanceData, "memberOptions">;
+};
 type Grant = GovernanceData["grantList"]["entries"][number];
 type Principal = GovernanceData["principalList"]["entries"][number];
 type Credential = GovernanceData["bindings"][number];
@@ -42,13 +48,13 @@ function listPhrase(parts: string[]) {
   return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
 }
 
-function actorLabel(data: GovernanceData, memberId: string | null) {
+function actorLabel(data: MemberLinkProps["data"], memberId: string | null) {
   return (
     data.memberOptions.find(({ id }) => id === memberId)?.label ?? "Workspace member unavailable"
   );
 }
 
-function MemberLink({ scope, data, id }: ScopeProps & { id: string }) {
+function MemberLink({ scope, data, id }: MemberLinkProps & { id: string }) {
   return (
     <GovernanceResourceLink
       archived={scope.factory.status === "archived"}
@@ -505,7 +511,7 @@ export function PrincipalDetails({
   scope,
   data,
   principal,
-}: ScopeProps & {
+}: MemberLinkProps & {
   principal: Principal;
 }) {
   return (

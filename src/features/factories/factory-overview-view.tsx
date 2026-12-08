@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 
 import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
 import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
-import { PageContainer, PageHeader } from "@/components/ui/page-shell";
+import { MetadataItem, MetadataList, PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { ContentSection, ListSheet } from "@/components/ui/page-sections";
 import { Status } from "@/components/ui/status";
 import { PhoneDisclosure } from "@/features/factory-overview/phone-disclosure";
@@ -671,36 +671,46 @@ function LiveRelease({
             title="Release details"
           >
             <div className="px-4 pb-3 pt-2 max-sm:border-t max-sm:border-border sm:px-5">
-              <dl className="ui-metadata-list">
-                <Fact term="Stages">
-                  {stageList(release.stageNames) ?? "Not configured"}
-                  {runtimeHref ? (
-                    <Link
-                      className="ms-2 whitespace-nowrap text-accent underline underline-offset-2"
-                      href={`${runtimeHref}${STAGES_ANCHOR}`}
-                      prefetch={false}
-                    >
-                      Edit stages
-                    </Link>
-                  ) : null}
-                </Fact>
-                <Fact term="Repository">{release.repositoryName ?? "Unavailable"}</Fact>
-                <Fact term="Sandbox">
-                  {sandboxLabels[release.sandboxProvider] ?? release.sandboxProvider}
-                </Fact>
-                <Fact term="Model">
-                  {formatProvider(release.agentProvider)} · {release.agentModel}
-                </Fact>
-                <Fact term="Runs as">
-                  {release.hasExecutionGrant
-                    ? "Service execution grant"
-                    : "The person who starts the session"}
-                </Fact>
-                <Fact term="Skills and tools">
-                  {plural(release.pinnedSkillsCount, "skill")} ·{" "}
-                  {plural(release.pinnedMcpCount, "MCP tool")}
-                </Fact>
-              </dl>
+              <MetadataList>
+                <MetadataItem
+                  label="Stages"
+                  value={
+                    <>
+                      {stageList(release.stageNames) ?? "Not configured"}
+                      {runtimeHref ? (
+                        <Link
+                          className="ms-2 whitespace-nowrap text-accent underline underline-offset-2"
+                          href={`${runtimeHref}${STAGES_ANCHOR}`}
+                          prefetch={false}
+                        >
+                          Edit stages
+                        </Link>
+                      ) : null}
+                    </>
+                  }
+                />
+                <MetadataItem label="Repository" value={release.repositoryName ?? "Unavailable"} />
+                <MetadataItem
+                  label="Sandbox"
+                  value={sandboxLabels[release.sandboxProvider] ?? release.sandboxProvider}
+                />
+                <MetadataItem
+                  label="Model"
+                  value={`${formatProvider(release.agentProvider)} · ${release.agentModel}`}
+                />
+                <MetadataItem
+                  label="Runs as"
+                  value={
+                    release.hasExecutionGrant
+                      ? "Service execution grant"
+                      : "The person who starts the session"
+                  }
+                />
+                <MetadataItem
+                  label="Skills and tools"
+                  value={`${plural(release.pinnedSkillsCount, "skill")} · ${plural(release.pinnedMcpCount, "MCP tool")}`}
+                />
+              </MetadataList>
             </div>
           </PhoneDisclosure>
         </div>
@@ -724,14 +734,5 @@ function LiveRelease({
         </div>
       )}
     </ContentSection>
-  );
-}
-
-function Fact({ children, term }: { children: ReactNode; term: string }) {
-  return (
-    <div className="ui-metadata-item">
-      <dt className="ui-metadata-term">{term}</dt>
-      <dd className="ui-metadata-value wrap-anywhere">{children}</dd>
-    </div>
   );
 }

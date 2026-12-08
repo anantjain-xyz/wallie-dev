@@ -1,7 +1,8 @@
 "use client";
 
-import { useId, useState, type ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 
+import { CopyableValue } from "@/components/ui/copyable-value";
 import { SelectField } from "@/components/ui/select";
 
 export type GovernanceChoice = { id: string; label: string };
@@ -54,35 +55,5 @@ export function GovernanceSelect({
 }
 
 export function CopyGovernanceId({ label, value }: { label: string; value: string }) {
-  const field = useId();
-  const [feedback, setFeedback] = useState("");
-  const object = label.charAt(0).toLowerCase() + label.slice(1);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(value);
-      setFeedback(`${label} copied.`);
-    } catch {
-      setFeedback(`Select and copy the ${object} manually.`);
-    }
-  }
-
-  return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-      <code className="select-all [overflow-wrap:anywhere]" id={field}>
-        {value}
-      </code>
-      <button
-        aria-describedby={field}
-        className="ui-button"
-        onClick={() => void copy()}
-        type="button"
-      >
-        Copy {object}
-      </button>
-      <span className="type-secondary text-muted" role="status">
-        {feedback}
-      </span>
-    </div>
-  );
+  return <CopyableValue label={label} value={value} />;
 }

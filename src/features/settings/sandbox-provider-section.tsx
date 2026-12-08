@@ -3,7 +3,7 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
-import { PageSection } from "@/components/ui/page-shell";
+import { MetadataItem, MetadataList, PageSection } from "@/components/ui/page-shell";
 import { ConnectionEvidence, quietConnectionAction } from "@/features/settings/connection-evidence";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { Section } from "@/features/settings/settings-ui";
@@ -598,10 +598,10 @@ function ConnectionMetadata({
   if (provider === "vercel") {
     const vercel = connection as VercelSandboxConnectionPreview;
     return (
-      <dl className="grid gap-1 text-xs break-all select-text">
-        <MetadataRow label="Team ID" value={vercel.teamId} />
-        <MetadataRow label="Project ID" value={vercel.projectId} />
-      </dl>
+      <MetadataList variant="compact">
+        <MetadataItem label="Team ID" copyValue={vercel.teamId} />
+        <MetadataItem label="Project ID" copyValue={vercel.projectId} />
+      </MetadataList>
     );
   }
   if (provider === "daytona") {
@@ -612,28 +612,19 @@ function ConnectionMetadata({
     ].filter((row): row is { label: string; value: string } => row !== null);
     if (rows.length === 0) return null;
     return (
-      <dl className="grid gap-1 text-xs">
-        {rows.map((row) => (
-          <MetadataRow key={row.label} label={row.label} value={row.value} />
+      <MetadataList variant="compact">
+        {rows.map(({ label, value }) => (
+          <MetadataItem key={label} label={label} copyValue={value} />
         ))}
-      </dl>
+      </MetadataList>
     );
   }
   const { template } = connection as E2BSandboxConnectionPreview;
   if (!template) return null;
   return (
-    <dl className="grid gap-1 text-xs break-all select-text">
-      <MetadataRow label="Template" value={template} />
-    </dl>
-  );
-}
-
-function MetadataRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex flex-wrap gap-x-2">
-      <dt className="text-muted">{label}</dt>
-      <dd className="font-mono text-foreground">{value}</dd>
-    </div>
+    <MetadataList variant="compact">
+      <MetadataItem label="Template" copyValue={template} />
+    </MetadataList>
   );
 }
 

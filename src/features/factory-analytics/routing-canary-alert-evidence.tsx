@@ -74,7 +74,7 @@ export function RoutingCanaryAlertEvidence({
       <p className="type-secondary text-muted">
         This comparison shows the observations used to raise the alert.
       </p>
-      <MetadataList className="grid gap-x-6 sm:grid-cols-2">
+      <MetadataList>
         <MetadataItem label="Observed" value={timeLabel(alert.observedAt)} />
         <MetadataItem label="Degradation metric" value={metric.label} />
         <MetadataItem
