@@ -1328,7 +1328,7 @@ describe("phone-pinned decision layout", () => {
       "utf8",
     );
     const phone = css.slice(css.indexOf("@media (width < 40rem) and (height >= 28rem)"));
-    expect(phone).toMatch(/> \.decision \{\s*position: fixed;/);
+    expect(phone).toMatch(/> \.rail\s*> \.decision \{\s*position: fixed;/);
     expect(phone).toContain(`padding-block-end: var(${DECISION_BLOCK_SIZE_PROPERTY}, 7.5rem);`);
     expect(css).not.toMatch(/z-index: 20/);
     expect(css).toMatch(

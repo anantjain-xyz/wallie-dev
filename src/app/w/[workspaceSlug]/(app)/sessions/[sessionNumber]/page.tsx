@@ -8,6 +8,7 @@ import {
   mayContainEvidenceLinks,
   renderMarkdown,
 } from "@/components/shared/markdown-content.server";
+import { containsOutlineHeading } from "@/components/shared/markdown-headings";
 import {
   SessionActivity,
   SessionActivityFallback,
@@ -123,12 +124,12 @@ export default async function SessionDetailPage({ params, searchParams }: Sessio
           artifactId: latestArtifact.id,
         })
       : undefined;
+  const initialArtifactHtml =
+    latestArtifact && typeof latestArtifact.payload === "string"
+      ? renderMarkdown(latestArtifact.payload, true, evidenceLinks).bodyHtml
+      : null;
   const initialFormattedArtifact =
-    latestArtifact && typeof latestArtifact.payload === "string" ? (
-      <MarkdownContent
-        html={renderMarkdown(latestArtifact.payload, true, evidenceLinks).bodyHtml}
-      />
-    ) : null;
+    initialArtifactHtml === null ? null : <MarkdownContent html={initialArtifactHtml} />;
 
   return (
     <>
@@ -157,6 +158,9 @@ export default async function SessionDetailPage({ params, searchParams }: Sessio
         initialNow={initialNow}
         initialFormattedArtifact={initialFormattedArtifact}
         initialFormattedArtifactKey={initialFormattedArtifactKey}
+        initialArtifactHasHeadings={
+          initialArtifactHtml !== null && containsOutlineHeading(initialArtifactHtml)
+        }
         initialExactReviewTarget={exactReview?.target}
         repository={data.repository}
         workflowInspection={data.workflowInspection ?? undefined}

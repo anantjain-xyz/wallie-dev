@@ -1851,6 +1851,145 @@ describe("phone artifact toolbar", () => {
     const other = renderPanel({ sessionTitle: "Another session" });
     expect(other.container.querySelector("[data-artifact-title-repeat]")).toBeNull();
   });
+
+  it("derives rendered artifact headings and their IDs, and clears them on Markdown", async () => {
+    const onHeadingsChange = vi.fn();
+    const { container } = renderPanel({
+      onHeadingsChange,
+      initialFormattedArtifact: createElement(
+        "div",
+        { className: "artifact-content" },
+        createElement("h1", null, "Intro"),
+        createElement("h2", null, "Setup"),
+        createElement("h2", null, "Setup"),
+        createElement("h5", null, "Too deep"),
+      ),
+    });
+
+    await waitFor(() =>
+      expect(onHeadingsChange).toHaveBeenLastCalledWith([
+        { id: "artifact-section-intro", level: 1, text: "Intro" },
+        { id: "artifact-section-setup", level: 2, text: "Setup" },
+        { id: "artifact-section-setup-2", level: 2, text: "Setup" },
+      ]),
+    );
+    expect(
+      [...container.querySelectorAll(".artifact-content > *")].map((element) => element.id),
+    ).toEqual(["artifact-section-intro", "artifact-section-setup", "artifact-section-setup-2", ""]);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Markdown" }));
+    await waitFor(() => expect(onHeadingsChange).toHaveBeenLastCalledWith([]));
+
+    fireEvent.click(screen.getByRole("tab", { name: "Rendered" }));
+    await waitFor(() =>
+      expect(onHeadingsChange).toHaveBeenLastCalledWith([
+        { id: "artifact-section-intro", level: 1, text: "Intro" },
+        { id: "artifact-section-setup", level: 2, text: "Setup" },
+        { id: "artifact-section-setup-2", level: 2, text: "Setup" },
+      ]),
+    );
+  });
+
+  it("clears headings when switching to Versions", async () => {
+    const onHeadingsChange = vi.fn();
+    vi.mocked(fetch).mockImplementation(() => response({ artifacts: [] }));
+    renderPanel({
+      onHeadingsChange,
+      initialFormattedArtifact: createElement(
+        "div",
+        { className: "artifact-content" },
+        createElement("h1", null, "Intro"),
+      ),
+    });
+
+    await waitFor(() =>
+      expect(onHeadingsChange).toHaveBeenLastCalledWith([
+        { id: "artifact-section-intro", level: 1, text: "Intro" },
+      ]),
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Versions" }));
+    await waitFor(() => expect(onHeadingsChange).toHaveBeenLastCalledWith([]));
+  });
+
+  it("extracts headings when a lazily fetched rendered body arrives", async () => {
+    const onHeadingsChange = vi.fn();
+    vi.mocked(fetch).mockImplementationOnce(() =>
+      response({
+        artifact: {
+          ...latestArtifact,
+          id: "lazy-heading-artifact",
+          sanitizedHtml: '<div class="artifact-content"><h1>Loaded</h1><h2>Next</h2></div>',
+        },
+      }),
+    );
+    renderPanel({
+      currentArtifactId: "lazy-heading-artifact",
+      latestArtifact: null,
+      initialFormattedArtifact: null,
+      initialFormattedArtifactKey: null,
+      onHeadingsChange,
+    });
+
+    expect(await screen.findByText("Loaded")).toBeTruthy();
+    await waitFor(() =>
+      expect(onHeadingsChange).toHaveBeenLastCalledWith([
+        { id: "artifact-section-loaded", level: 1, text: "Loaded" },
+        { id: "artifact-section-next", level: 2, text: "Next" },
+      ]),
+    );
+  });
+
+  it("keeps the replacement stage outline when switching between cached bodies", async () => {
+    const onHeadingsChange = vi.fn();
+    vi.mocked(fetch).mockImplementation(() => response({ artifacts: [] }));
+    const buildArtifact: SessionArtifactSummary = {
+      ...latestArtifact,
+      id: "build-artifact",
+      payload: "# Build\n\nBuild body",
+      stageSlug: "build",
+    };
+    const planArtifact: SessionArtifactSummary = {
+      ...latestArtifact,
+      id: "plan-artifact",
+      payload: "# Plan\n\nPlan body",
+      stageSlug: "plan",
+    };
+    const content = (stage: "build" | "plan") => {
+      const artifact = stage === "build" ? buildArtifact : planArtifact;
+      return createElement(ArtifactPanel, {
+        currentArtifactId: artifact.id,
+        emptyText: "No artifact recorded for this stage.",
+        initialFormattedArtifact: createElement(
+          "div",
+          { className: "artifact-content" },
+          createElement("h1", null, stage === "build" ? "Build" : "Plan"),
+        ),
+        initialFormattedArtifactKey: `${SESSION_ID}:${stage}:id:${artifact.id}`,
+        isDrafting: false,
+        latestArtifact: artifact,
+        loadLatest: true,
+        onHeadingsChange,
+        sessionId: SESSION_ID,
+        stageSlug: stage,
+      });
+    };
+    const view = render(content("build"));
+
+    await waitFor(() =>
+      expect(onHeadingsChange).toHaveBeenLastCalledWith([
+        { id: "artifact-section-build", level: 1, text: "Build" },
+      ]),
+    );
+
+    view.rerender(content("plan"));
+    await waitFor(() =>
+      expect(onHeadingsChange).toHaveBeenLastCalledWith([
+        { id: "artifact-section-plan", level: 1, text: "Plan" },
+      ]),
+    );
+    expect(onHeadingsChange).not.toHaveBeenLastCalledWith([]);
+  });
 });
 
 describe("leadingHeadingRepeatsTitle", () => {

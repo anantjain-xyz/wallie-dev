@@ -271,4 +271,10 @@ describe("artifact table styles", () => {
     expect(stylesheet).toContain("@keyframes artifact-table-scroll-fade");
     expect(stylesheet).toMatch(/@property --artifact-table-fade-end \{[^}]*initial-value: 0px;/);
   });
+
+  it("clears the sticky shell header when jumping to a heading", () => {
+    expect(stylesheet).toMatch(
+      /\.artifact-heading-1,\s*\.artifact-heading-2,\s*\.artifact-heading-3,\s*\.artifact-heading-4 \{[^}]*scroll-margin-block-start: calc\(var\(--shell-scroll-padding\) \+ 1rem\);/,
+    );
+  });
 });

@@ -617,6 +617,8 @@
     color: var(--foreground);
     font-weight: 650;
     text-wrap: balance;
+    /* Clear the sticky shell header on native and programmatic jumps. */
+    scroll-margin-block-start: calc(var(--shell-scroll-padding) + 1rem);
   }
 
   .artifact-heading-1 {

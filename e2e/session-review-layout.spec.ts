@@ -95,6 +95,42 @@ for (const width of [320, 390, 1024, 1440]) {
   });
 }
 
+test("shows a rendered artifact table of contents in the desktop right rail", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, sessionPath);
+
+  const renderedTab = page
+    .getByRole("group", { name: "Artifact views" })
+    .getByRole("tab", { name: /^(Rendered|Full artifact)$/ });
+  await renderedTab.click();
+
+  const toc = page.locator('nav[aria-label="Table of contents"]');
+  await expect(toc).toBeVisible();
+  // The outline is filled in from the rendered artifact after hydration.
+  const links = toc.getByRole("link");
+  await expect(links.first()).toHaveAttribute("aria-current", "location");
+
+  // The outline follows the rendered body only.
+  await page.getByRole("tab", { name: "Markdown" }).click();
+  await expect(toc).toBeHidden();
+  await renderedTab.click();
+  await expect(toc).toBeVisible();
+});
+
+test("hides the table of contents below the desktop breakpoint", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 720 });
+  await signIn(page, sessionPath);
+
+  await page
+    .getByRole("group", { name: "Artifact views" })
+    .getByRole("tab", { name: /^(Rendered|Full artifact)$/ })
+    .click();
+
+  const toc = page.locator('nav[aria-label="Table of contents"]');
+  await expect(toc).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
 test("waits for the exact approval and keeps review available after a stale response", async ({
   page,
 }) => {
