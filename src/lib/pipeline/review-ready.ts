@@ -151,6 +151,28 @@ export function classifyReviewReadyBlockers(
   }));
 }
 
+/**
+ * Orders blockers so the ones the hold decision depends on survive any later
+ * truncation: unknown/unavailable states first (they release the hold), then
+ * wait blockers (they keep it), then human-only, then repairable. The order
+ * within each group is preserved. A head with more failed checks than the
+ * blocker limit must still show that another check is running.
+ */
+export function prioritizeReviewReadyBlockers<T extends ReviewReadyBlocker>(
+  blockers: readonly T[],
+): T[] {
+  const rank = (blocker: T) => {
+    const entry = classification(blocker.code);
+    if (entry.failOpen) return 0;
+    if (entry.class === "wait") return 1;
+    return entry.class === "human_only" ? 2 : 3;
+  };
+  return blockers
+    .map((blocker, index) => ({ blocker, index, rank: rank(blocker) }))
+    .sort((left, right) => left.rank - right.rank || left.index - right.index)
+    .map((entry) => entry.blocker);
+}
+
 export type ReviewReadyState =
   | "review_ready"
   | "checking"

@@ -526,6 +526,30 @@ describe("review-ready truth table", () => {
     ).toEqual({ state: "checking", blockers: [{ code: "github_head_checks_not_reported" }] });
   });
 
+  it("keeps the wait blocker when failed checks alone exceed the blocker limit", () => {
+    const evaluation = evaluateReviewReadiness(
+      reviewInput(
+        {},
+        allChecks({
+          outcome: "blocked",
+          total: 101,
+          failed: Array.from({ length: 100 }, (_, index) => ({
+            kind: "check_run" as const,
+            name: `matrix (${index})`,
+          })),
+          pending: [{ kind: "check_run", name: "slow e2e" }],
+          truncated: false,
+        }),
+      ),
+    );
+    expect(evaluation.blockers).toHaveLength(64);
+    expect(evaluation.blockers[0]).toEqual({
+      code: "github_check_pending",
+      requirement: "slow e2e",
+    });
+    expect(decideReviewReadyHold(evaluation).decision).toBe("hold");
+  });
+
   it("names every pending and failed non-required check", () => {
     const evaluation = evaluateReviewReadiness(
       reviewInput(

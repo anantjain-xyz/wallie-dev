@@ -250,6 +250,13 @@ Node worker and Cloudflare maintenance) evaluates each active hold and calls
 | Only repairable/human-only blockers                                         | `not_waiting`  | Promote; record blockers                                   |
 | Merged/closed, unknown state, missing/non-code policy, any evaluation error | `fail_open`    | Promote; record the reason                                 |
 
+The evaluation carries at most 64 blockers. When a head has more than that
+(a large CI matrix), unknown-state and wait blockers are kept ahead of
+human-only and repairable ones, so a long list of failed checks cannot hide
+that another check is still running. The decision is made from that list; the
+blockers stored on the hold are then cut in the same order to fit the 16 KiB
+the settle RPC accepts.
+
 `release_expired_pending_pr_reviews` (already swept by both runtimes) releases
 holds whose deadline passed as `timed_out`, and holds whose pipeline opted out
 or lost its code policy at once, so a stopped worker or stuck refresh cannot

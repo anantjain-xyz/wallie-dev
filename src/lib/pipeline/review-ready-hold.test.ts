@@ -8,7 +8,7 @@ vi.mock("@/lib/pipeline/auto-approve-plan", () => ({ maybeAutoApprovePlanStage: 
 import { maybeAutoApprovePlanStage } from "@/lib/pipeline/auto-approve-plan";
 import { evaluateSessionReviewReadiness } from "@/lib/pipeline/pr-readiness";
 
-import { reconcileReviewReadyHolds } from "./review-ready-hold";
+import { reconcileReviewReadyHolds, storedReviewHoldBlockers } from "./review-ready-hold";
 
 const code = deliveryRequirementsSchema.parse({
   version: 1,
@@ -167,6 +167,42 @@ describe("review-ready hold reconcile", () => {
       p_decision: "fail_open",
       p_blockers: [{ code: blocker, class: "human_only" }],
     });
+  });
+
+  it("stores a blocker list the settle RPC accepts, keeping the reason it is waiting", async () => {
+    const failed = Array.from({ length: 63 }, (_, index) => ({
+      code: "github_check_failed",
+      requirement: `${"é".repeat(190)} ${index}`,
+    }));
+    vi.mocked(evaluateSessionReviewReadiness).mockResolvedValue({
+      requirements: code,
+      evaluation: {
+        state: "blocked",
+        blockers: [...failed, { code: "github_check_pending", requirement: "slow e2e" }],
+      },
+      sourceObservationId: "observation-1",
+    } as never);
+    const { admin, rpc } = adminWith([row]);
+    const result = await reconcileReviewReadyHolds(admin as never);
+    expect(result.held).toBe(1);
+    const args = rpc.mock.calls[0][1];
+    expect(args.p_decision).toBe("hold");
+    const stored = args.p_blockers as Array<{ code: string; requirement?: string; class: string }>;
+    expect(stored[0]).toEqual({
+      code: "github_check_pending",
+      requirement: "slow e2e",
+      class: "wait",
+    });
+    expect(stored.length).toBeLessThan(64);
+    expect(new TextEncoder().encode(JSON.stringify(stored)).byteLength).toBeLessThanOrEqual(12_000);
+  });
+
+  it("stores short blocker lists unchanged", () => {
+    const blockers = [
+      { code: "github_check_pending", requirement: "CI", class: "wait" as const },
+      { code: "github_check_failed", requirement: "lint", class: "repairable" as const },
+    ];
+    expect(storedReviewHoldBlockers(blockers)).toEqual(blockers);
   });
 
   it("counts stale and already-settled holds as skipped and continues past RPC errors", async () => {

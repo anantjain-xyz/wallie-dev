@@ -25,6 +25,7 @@ import type { Database, Json } from "@/lib/supabase/database.types";
 import type { PrReadinessStatus } from "@/lib/pipeline/types";
 import {
   type ClassifiedReviewReadyBlocker,
+  prioritizeReviewReadyBlockers,
   type ReviewReadyBlockerClass,
   type ReviewReadyEvaluation,
 } from "@/lib/pipeline/review-ready";
@@ -389,13 +390,13 @@ export function evaluateReviewReadiness(input: PrReadinessEvaluatorInput): Revie
     const waiting = collapseOutcomes([dimensions.githubAccess, dimensions.identity]);
     return {
       state: waiting === "passed" ? "checking" : waiting,
-      blockers: dedupeBlockers([
+      blockers: limitReviewReadyBlockers([
         ...core.blockers.filter(
           (blocker) =>
             OBSERVATION_INDEPENDENT_CODES.has(blocker.code) || blocker.code.startsWith("evidence_"),
         ),
         { code: "github_all_checks_unobserved" },
-      ]).slice(0, MAX_BLOCKERS),
+      ]),
     };
   }
   const blockers = core.blockers.filter(
@@ -488,8 +489,20 @@ export function evaluateReviewReadiness(input: PrReadinessEvaluatorInput): Revie
   if (state === "review_ready") return { state, blockers: [] };
   return {
     state,
-    blockers: dedupeBlockers([...blockers, ...checkBlockers]).slice(0, MAX_BLOCKERS),
+    blockers: limitReviewReadyBlockers([...blockers, ...checkBlockers]),
   };
+}
+
+/**
+ * Caps the review-ready blocker list without changing what it decides: the
+ * hold reads this list, so a wait or unknown-state blocker must not be cut
+ * off behind a long run of failed checks.
+ */
+function limitReviewReadyBlockers(blockers: PrReadinessBlocker[]): PrReadinessBlocker[] {
+  const unique = dedupeBlockers(blockers);
+  return unique.length <= MAX_BLOCKERS
+    ? unique
+    : prioritizeReviewReadyBlockers(unique).slice(0, MAX_BLOCKERS);
 }
 
 function evaluateCore(input: PrReadinessEvaluatorInput): EvaluationCore | null {

@@ -7,6 +7,7 @@ import {
   classifyReviewReadyBlocker,
   classifyReviewReadyBlockers,
   decideReviewReadyHold,
+  prioritizeReviewReadyBlockers,
   reviewReadyBlockerFailsOpen,
 } from "./review-ready";
 
@@ -91,6 +92,30 @@ describe("review-ready blocker classification", () => {
     ).toEqual([
       { code: "github_check_failed", requirement: "lint", class: "repairable" },
       { code: "github_check_pending", class: "wait" },
+    ]);
+  });
+});
+
+describe("review-ready blocker priority", () => {
+  it("orders unknown states, then waits, then human-only, then repairable, stably", () => {
+    expect(
+      prioritizeReviewReadyBlockers([
+        { code: "github_check_failed", requirement: "a" },
+        { code: "github_pr_draft" },
+        { code: "github_check_pending", requirement: "b" },
+        { code: "github_check_failed", requirement: "c" },
+        { code: "github_access_unavailable" },
+        { code: "github_workflow_pending", requirement: "d" },
+        { code: "some_future_code" },
+      ]),
+    ).toEqual([
+      { code: "github_access_unavailable" },
+      { code: "some_future_code" },
+      { code: "github_check_pending", requirement: "b" },
+      { code: "github_workflow_pending", requirement: "d" },
+      { code: "github_pr_draft" },
+      { code: "github_check_failed", requirement: "a" },
+      { code: "github_check_failed", requirement: "c" },
     ]);
   });
 });

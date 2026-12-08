@@ -5,8 +5,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { maybeAutoApprovePlanStage } from "@/lib/pipeline/auto-approve-plan";
 import { evaluateSessionReviewReadiness } from "@/lib/pipeline/pr-readiness";
 import {
+  type ClassifiedReviewReadyBlocker,
   classifyReviewReadyBlockers,
   decideReviewReadyHold,
+  prioritizeReviewReadyBlockers,
   type ReviewReadyHoldOutcome,
 } from "@/lib/pipeline/review-ready";
 import type { Database, Json } from "@/lib/supabase/database.types";
@@ -20,6 +22,31 @@ export type ReviewReadyHoldReconcileResult = {
   skipped: number;
   failed: number;
 };
+
+// `settle_session_review_hold` rejects a blocker list over 16 KiB. JSONB is a
+// little larger than its JSON text, so the stored list is cut well below that.
+const MAX_STORED_BLOCKER_BYTES = 12_000;
+
+/**
+ * The blockers recorded on the hold. The decision is already made from the
+ * full list; this only bounds what is stored and shown, dropping the least
+ * decision-relevant blockers first so long check names cannot make the
+ * settlement fail and leave the hold unevaluated.
+ */
+export function storedReviewHoldBlockers(
+  blockers: readonly ClassifiedReviewReadyBlocker[],
+): ClassifiedReviewReadyBlocker[] {
+  const encoder = new TextEncoder();
+  const kept: ClassifiedReviewReadyBlocker[] = [];
+  let bytes = 2;
+  for (const blocker of prioritizeReviewReadyBlockers(blockers)) {
+    const size = encoder.encode(JSON.stringify(blocker)).byteLength + 1;
+    if (bytes + size > MAX_STORED_BLOCKER_BYTES) break;
+    kept.push(blocker);
+    bytes += size;
+  }
+  return kept;
+}
 
 const failOpen = (code: string): ReviewReadyHoldOutcome => ({
   decision: "fail_open",
@@ -87,7 +114,7 @@ export async function reconcileReviewReadyHolds(
       p_session_id: row.session_id,
       p_artifact_id: row.review_hold_artifact_id,
       p_decision: outcome.decision,
-      p_blockers: outcome.blockers as unknown as Json,
+      p_blockers: storedReviewHoldBlockers(outcome.blockers) as unknown as Json,
       // Only a review-ready release is bound to an observation; the RPC
       // accepts null for every other decision.
       p_source_observation_id: sourceObservationId as string,
