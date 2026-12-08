@@ -12115,14 +12115,6 @@ export type Database = {
           storage_path: string
         }[]
       }
-      claim_visual_proof_purges: {
-        Args: { p_limit?: number }
-        Returns: {
-          asset_id: string
-          claim_id: string
-          storage_path: string
-        }[]
-      }
       claim_run_export: {
         Args: never
         Returns: {
@@ -12177,6 +12169,14 @@ export type Database = {
           lease_id: string
           session_id: string
           workspace_id: string
+        }[]
+      }
+      claim_visual_proof_purges: {
+        Args: { p_limit?: number }
+        Returns: {
+          asset_id: string
+          claim_id: string
+          storage_path: string
         }[]
       }
       close_factory_benchmark_live_inference: {
@@ -12259,10 +12259,6 @@ export type Database = {
         Args: { p_export_id: string; p_lease_token: string }
         Returns: boolean
       }
-      complete_visual_proof_purges: {
-        Args: { p_claim_ids: string[] }
-        Returns: number
-      }
       complete_session_job_attempt: {
         Args: { p_attempt_count: number; p_job_id: string; p_run_id: string }
         Returns: boolean
@@ -12276,6 +12272,10 @@ export type Database = {
           p_run_type?: string
         }
         Returns: string
+      }
+      complete_visual_proof_purges: {
+        Args: { p_claim_ids: string[] }
+        Returns: number
       }
       configure_connector_installation: {
         Args: {
@@ -15509,16 +15509,16 @@ export type Database = {
         }
         Returns: undefined
       }
+      mark_expired_visual_proofs: {
+        Args: { p_item_limit?: number; p_workspace_limit?: number }
+        Returns: number
+      }
       mark_expired_workspace_run_content: {
         Args: { p_item_limit?: number; p_workspace_limit?: number }
         Returns: {
           evidence_expired: number
           transcripts_expired: number
         }[]
-      }
-      mark_expired_visual_proofs: {
-        Args: { p_item_limit?: number; p_workspace_limit?: number }
-        Returns: number
       }
       open_factory_benchmark_replay_execution: {
         Args: {
