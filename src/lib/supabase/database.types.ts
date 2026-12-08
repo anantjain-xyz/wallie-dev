@@ -8641,6 +8641,65 @@ export type Database = {
           },
         ]
       }
+      session_review_hold_releases: {
+        Row: {
+          artifact_id: string
+          hold_started_at: string
+          id: string
+          member_id: string
+          released_at: string
+          session_id: string
+          workspace_id: string
+        }
+        Insert: {
+          artifact_id: string
+          hold_started_at: string
+          id?: string
+          member_id: string
+          released_at?: string
+          session_id: string
+          workspace_id: string
+        }
+        Update: {
+          artifact_id?: string
+          hold_started_at?: string
+          id?: string
+          member_id?: string
+          released_at?: string
+          session_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "session_review_hold_releases_artifact_id_fkey"
+            columns: ["artifact_id"]
+            isOneToOne: false
+            referencedRelation: "session_artifacts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "session_review_hold_releases_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "session_review_hold_releases_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "sessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "session_review_hold_releases_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       session_review_repairs: {
         Row: {
           actor_kind: string
@@ -17564,6 +17623,15 @@ export type Database = {
       release_session_checkpoint_publication: {
         Args: { p_claim_id: string; p_run_id: string }
         Returns: boolean
+      }
+      release_session_review_hold: {
+        Args: {
+          p_artifact_id: string
+          p_member_id: string
+          p_session_id: string
+          p_workspace_id: string
+        }
+        Returns: string
       }
       remove_workspace_member: {
         Args: { expected_workspace_id: string; target_member_id: string }
