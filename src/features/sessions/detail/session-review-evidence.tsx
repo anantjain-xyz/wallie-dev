@@ -398,7 +398,7 @@ export function SessionReviewEvidenceView({
   return (
     <section
       aria-labelledby="review-evidence-heading"
-      className="min-w-0 border-t border-border pt-5"
+      className="@container min-w-0 border-t border-border pt-5"
       id="review-evidence"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -600,7 +600,7 @@ export function SessionReviewEvidenceView({
         />
       </MetadataList>
 
-      <div className="mt-5 grid min-w-0 gap-5 lg:grid-cols-2">
+      <div className="mt-5 grid min-w-0 gap-5 @xl:grid-cols-2">
         <section aria-labelledby="review-evidence-checks-heading">
           <h3 id="review-evidence-checks-heading" className="text-sm font-semibold text-foreground">
             Checks

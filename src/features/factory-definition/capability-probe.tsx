@@ -1,4 +1,4 @@
-import { useCallback, useId, useState, type ComponentProps } from "react";
+import { useCallback, useEffect, useId, useState, type ComponentProps } from "react";
 
 import { SelectField } from "@/components/ui/select";
 import { SandboxCapabilitySection } from "@/features/settings/sandbox-capability-section";
@@ -12,6 +12,7 @@ type FactoryCapabilityProbeProps = Pick<
   ComponentProps<typeof SandboxCapabilitySection>,
   | "canManage"
   | "onCheckChange"
+  | "onCurrentChange"
   | "repositories"
   | "sandboxConnected"
   | "setFlashMessage"
@@ -26,11 +27,13 @@ type FactoryCapabilityProbeProps = Pick<
 /**
  * The sandbox check for a saved definition. A definition whose stages use
  * more than one runtime gets one check per runtime; activation needs all of
- * them current.
+ * them current. `onCurrentChange` reports whether every check is current, and
+ * `null` while any of them is still loading.
  */
 export function FactoryCapabilityProbe({
   connectionRevision,
   definitionEndpoint,
+  onCurrentChange,
   pinnedRepositoryId,
   repositories,
   target,
@@ -38,7 +41,7 @@ export function FactoryCapabilityProbe({
 }: FactoryCapabilityProbeProps) {
   const headingId = useId();
   const [repositoryId, setRepositoryId] = useState(target.bundle.repositoryId);
-  const [current, setCurrent] = useState<Record<string, boolean>>({});
+  const [current, setCurrent] = useState<Record<string, boolean | null>>({});
   const writableIds = factoryWritableRepositoryIds(target.bundle);
   const writableRepositories = repositories.filter(({ id }) => writableIds.includes(id));
   const provider = target.bundle.sandboxProvider;
@@ -58,20 +61,29 @@ export function FactoryCapabilityProbe({
   };
   const runtimes = capabilityRuntimeRows(target.bundle);
   const currentChange = useCallback(
-    (key: string) => (value: boolean) =>
+    (key: string) => (value: boolean | null) =>
       setCurrent((previous) =>
         previous[key] === value ? previous : { ...previous, [key]: value },
       ),
     [],
   );
 
-  if (runtimes.length === 1) {
+  const several = runtimes.length !== 1;
+  const allCurrent = runtimes.some(({ key }) => current[key] == null)
+    ? null
+    : runtimes.every(({ key }) => current[key]);
+  useEffect(() => {
+    if (several) onCurrentChange?.(allCurrent);
+  }, [allCurrent, onCurrentChange, several]);
+
+  if (!several) {
     return (
       <SandboxCapabilitySection
         {...props}
         definitionTarget={definitionTarget}
         initialCheck={null}
         matchesCurrentSetup={matchesCurrentSetup}
+        onCurrentChange={onCurrentChange}
         repositories={writableRepositories}
       />
     );

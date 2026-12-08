@@ -1361,4 +1361,18 @@ describe("desktop decision rail sizing", () => {
     expect(desktop).toMatch(/grid-template-columns: minmax\(0, 1fr\) minmax\(20rem, 32%\);/);
     expect(desktop).not.toMatch(/minmax\(15\.25rem, 27%\)/);
   });
+
+  it("keeps delivery below the artifact and beside the spanning desktop rail", () => {
+    const css = readFileSync(
+      join(process.cwd(), "src/features/sessions/detail/session-review-layout.module.css"),
+      "utf8",
+    );
+    const desktop = css.slice(
+      css.indexOf("@media (width >= 64rem)"),
+      css.indexOf("@media (width >= 48rem)"),
+    );
+    expect(desktop).toMatch(/\.workbench[^{}]+\{[^}]*grid-template-rows: auto 1fr;/);
+    expect(desktop).toMatch(/> \.rail \{\s*grid-column: 2;\s*grid-row: 1 \/ span 2;/);
+    expect(desktop).toMatch(/\.delivery \{\s*grid-column: 1;\s*\}/);
+  });
 });

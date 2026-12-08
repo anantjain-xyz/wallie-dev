@@ -18,10 +18,13 @@ import { stageRuntimeNames } from "./stage-runtime";
 type Result = { kind: "ready"; value: FactoryEditorExecutionProfileResponse } | { kind: "failed" };
 
 export function FactoryExecutionProfilePanel({
+  anchorId = "execution-profile",
   api,
   target,
   refresh,
 }: {
+  /** Links to `#execution-profile` land on the panel that keeps the default. */
+  anchorId?: string;
   api: string;
   target: Pick<FactoryEditorDocument, "id" | "kind" | "digest"> & {
     bundle?: { stages: readonly { id: string; name: string }[] };
@@ -50,7 +53,7 @@ export function FactoryExecutionProfilePanel({
   const current = result?.key === key ? result.data : null;
   return (
     <DefinitionPanel
-      anchorId="execution-profile"
+      anchorId={anchorId}
       readOnly
       title={
         kind === "draft"

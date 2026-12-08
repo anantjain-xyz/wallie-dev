@@ -1,8 +1,10 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { join } from "node:path";
 
 import { signIn } from "./helpers/auth";
 
 const sessionPath = "/w/acme-corp/sessions/18";
+const planSessionPath = "/w/acme-corp/sessions/1";
 const sha = "a".repeat(40);
 const baseSha = "b".repeat(40);
 const headMovedSha = "c".repeat(40);
@@ -157,7 +159,7 @@ function largeDiff() {
         additions: 2,
         deletions: 1,
         changes: 3,
-        patch: "@@ -1,3 +1,4 @@\n-removed line\n+added line\n+another line\n context",
+        patch: `@@ -1,3 +1,4 @@\n-removed line\n+${"long diff line ".repeat(24)}\n+another line\n context`,
         patchTruncated: true,
         patchUnavailable: false,
         blobUrl:
@@ -207,6 +209,117 @@ async function mockReadiness(
   );
 }
 
+async function capture(page: Page, name: string) {
+  if (process.env.WALLIE_EVIDENCE_DIR) {
+    await page.screenshot({
+      path: join(process.env.WALLIE_EVIDENCE_DIR, `${name}.png`),
+      fullPage: true,
+      animations: "disabled",
+    });
+  }
+}
+
+for (const { width, height } of [
+  { width: 1024, height: 720 },
+  { width: 1440, height: 900 },
+]) {
+  test(`keeps delivery evidence beside the sticky rail at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await mockReadiness(page, { ...readyDelivery(), finalStage: false, approvalGated: false });
+    const releaseDiff = Promise.withResolvers<void>();
+    await page.route(/\/api\/sessions\/[^/]+\/review-evidence\/diff$/, async (route) => {
+      await releaseDiff.promise;
+      await route.fulfill({ json: { diff: largeDiff() } });
+    });
+    await signIn(page, planSessionPath);
+    await page.getByRole("tab", { name: "Rendered", exact: true }).click();
+
+    const evidence = page.locator("#review-evidence");
+    const workbench = evidence.locator("xpath=../..");
+    const reader = page.getByRole("region", { name: "Artifact text" });
+    const toc = page.getByRole("navigation", { name: "Table of contents" });
+    const decision = page.getByRole("region", { name: "Stage decision" });
+    await expect(toc.getByRole("link").nth(1)).toBeVisible();
+    await expect(
+      evidence.getByText("Readiness is advisory until final-stage approval."),
+    ).toBeVisible();
+    const expectNoOverflow = async () => {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+    };
+    const expectBesideRail = async () => {
+      const [delivery, artifact, outline, bar] = await Promise.all(
+        [evidence, reader, toc, decision].map((element) => element.boundingBox()),
+      );
+      expect(delivery!.x).toBeCloseTo(artifact!.x, 0);
+      expect(delivery!.x + delivery!.width).toBeLessThanOrEqual(Math.min(outline!.x, bar!.x));
+      await expectNoOverflow();
+    };
+    const gridColumns = (locator: Locator) =>
+      locator.evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(" ").length);
+    const metadata = evidence.locator("dl").first();
+    const checksAndReviews = evidence.getByRole("region", { name: "Checks" }).locator("xpath=..");
+    const expectResponsiveMetadata = async () => {
+      const sectionWidth = await evidence.evaluate((node) => node.clientWidth);
+      await expect(metadata).toHaveCSS("display", "flex");
+      await expect(metadata).toHaveCSS("flex-wrap", "wrap");
+      expect(await metadata.evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(
+        await metadata.evaluate((node) => node.clientWidth),
+      );
+      await expect(
+        metadata.getByRole("button", { name: `Copy head SHA: ${sha.slice(0, 7)}` }),
+      ).toBeVisible();
+      expect(await gridColumns(checksAndReviews)).toBe(sectionWidth >= 576 ? 2 : 1);
+    };
+    const expectFullWidth = async () => {
+      await expect(workbench).not.toHaveCSS("display", "grid");
+      await expect(toc).toBeHidden();
+      const [delivery, sheet] = await Promise.all([
+        evidence.boundingBox(),
+        workbench.boundingBox(),
+      ]);
+      // The sheet border and existing section padding stay in place.
+      expect(delivery!.width).toBeCloseTo(sheet!.width - 42, 0);
+      await expectResponsiveMetadata();
+      await expectNoOverflow();
+    };
+
+    await expectBesideRail();
+    await expectResponsiveMetadata();
+    await evidence.locator("h2").evaluate((heading) => heading.scrollIntoView({ block: "start" }));
+    await expect(toc).toBeInViewport();
+    await expectBesideRail();
+    const [deliveryBox, tocBox] = await Promise.all([evidence.boundingBox(), toc.boundingBox()]);
+    expect(deliveryBox!.y).toBeLessThan(tocBox!.y + tocBox!.height);
+    await capture(page, `desktop-${width}`);
+
+    await evidence.getByRole("button", { name: "Show code changes" }).click();
+    try {
+      await expect(evidence.getByText("Loading code changes from GitHub…")).toBeVisible();
+      if (width === 1440) await capture(page, "loading");
+    } finally {
+      releaseDiff.resolve();
+    }
+    const diff = evidence.locator('pre[aria-label^="Unified diff for"]');
+    await expect(diff).toBeVisible();
+    expect(await diff.evaluate((node) => node.scrollWidth)).toBeGreaterThan(
+      await diff.evaluate((node) => node.clientWidth),
+    );
+    await expectBesideRail();
+    if (width === 1440) await capture(page, "desktop-diff");
+
+    await decision.getByRole("button", { name: "Request changes" }).click();
+    await expect(page.getByRole("dialog", { name: "Request changes" })).toBeVisible();
+    await expectFullWidth();
+    await page.keyboard.press("Escape");
+
+    await page.getByRole("button", { name: "Comments", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Close comments" })).toBeVisible();
+    await expectFullWidth();
+  });
+}
+
 test("ready state renders identity, checks, evidence, and an enabled approval", async ({
   page,
 }, testInfo) => {
@@ -237,9 +350,7 @@ test("blocking comments and GitHub verification have separate recovery actions",
   await summary.getByRole("link", { name: "Jump to decision" }).press("Enter");
   const decision = page.getByRole("region", { name: "Stage decision" });
   await expect(decision).toBeFocused();
-  await expect(
-    decision.getByText("1 open blocking request must be resolved before approval."),
-  ).toBeVisible();
+  await expect(decision.getByText("Resolve 1 blocking request before approving.")).toBeVisible();
   await expect(decision.getByRole("button", { name: "Approve Land" })).toBeDisabled();
   await expect(decision.getByRole("button", { name: "Request changes" })).toBeEnabled();
   await expect(decision.getByRole("link", { name: "View GitHub evidence" })).toHaveAttribute(
@@ -269,15 +380,32 @@ test("historical blocked view lists sources and bounded large/binary diffs", asy
     route.fulfill({ json: { diff: largeDiff() } }),
   );
   await signIn(page, sessionPath);
-  await expect(page.getByText(/Required check “CI” failed/)).toBeVisible();
-  await expect(page.getByRole("link", { name: /Open GitHub checks/ }).first()).toBeVisible();
+  const evidence = page.locator("#review-evidence");
+  await expect(evidence.getByText(/Required check “CI” failed/)).toBeVisible();
+  await expect(evidence.getByRole("link", { name: /Open GitHub checks/ }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Approve Land" })).toBeDisabled();
+  await expect(page.getByRole("navigation", { name: "Table of contents" })).toBeVisible();
+  const [artifactBottom, railHeight, artifactHeight, evidenceTop] = await evidence.evaluate(
+    (section) => {
+      const [artifact, rail] = section.parentElement!.parentElement!.children;
+      const artifactBox = artifact.getBoundingClientRect();
+      return [
+        artifactBox.bottom,
+        rail.getBoundingClientRect().height,
+        artifactBox.height,
+        section.getBoundingClientRect().top,
+      ];
+    },
+  );
+  expect(railHeight).toBeGreaterThan(artifactHeight);
+  expect(evidenceTop).toBeCloseTo(artifactBottom, 0);
   await page.getByRole("button", { name: /^Plan:/ }).click();
   await expect(page.getByRole("note")).toContainText(
     "Readiness and changes reflect the current PR, not this historical artifact.",
   );
   await page.getByRole("button", { name: "Show code changes" }).click();
-  await expect(page.getByText(/Current canonical PR diff/)).toBeVisible();
+  const changes = page.getByRole("region", { name: "Code changes" });
+  await expect(changes.getByText(/Changes for the current pull request/)).toBeVisible();
   await expect(page.getByText(/Only the first 100 changed files/)).toBeVisible();
   await expect(page.getByText("GitHub didn’t provide a text diff for this file.")).toBeVisible();
   await expect(page.getByText(/This file's diff is truncated/)).toBeVisible();
@@ -286,6 +414,11 @@ test("historical blocked view lists sources and bounded large/binary diffs", asy
     path: testInfo.outputPath("op509-blocked-desktop.png"),
     fullPage: true,
   });
+
+  await page.getByRole("tab", { name: "Markdown" }).click();
+  await expect(page.getByRole("region", { name: "Stage decision" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Table of contents" })).toHaveCount(0);
+  await expect(evidence.locator("xpath=../..")).not.toHaveCSS("display", "grid");
 });
 
 test("readiness API failure is recoverable and refresh pending is visible", async ({ page }) => {
@@ -319,6 +452,29 @@ test("readiness API failure is recoverable and refresh pending is visible", asyn
   );
   await page.getByRole("button", { name: "Refresh verification" }).click();
   await expect(page.getByText(/Verification queued/)).toBeVisible();
+
+  if (process.env.WALLIE_EVIDENCE_DIR) {
+    await page.route(/\/api\/sessions\/[^/]+\/review-evidence$/, (route) =>
+      route.fulfill({ status: 503, json: { error: "unavailable" } }),
+    );
+    await page.reload();
+    await expect(error).toBeVisible();
+    await capture(page, "error");
+  }
+});
+
+test("an analysis-only session does not show a delivery readiness section", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route(/\/api\/sessions\/[^/]+\/review-evidence$/, (route) =>
+    route.fulfill({ json: { delivery: null } }),
+  );
+  const evidenceLoaded = page.waitForResponse(/\/api\/sessions\/[^/]+\/review-evidence$/);
+  await signIn(page, planSessionPath);
+  await evidenceLoaded;
+  await page.getByRole("tab", { name: "Rendered", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Table of contents" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Delivery readiness" })).toHaveCount(0);
+  await capture(page, "empty");
 });
 
 test("gated approval follows refreshed verification from blocked to ready and back", async ({
@@ -379,11 +535,11 @@ test("gated approval follows refreshed verification from blocked to ready and ba
   for (const target of ["ready", "blocked"] as const) {
     refreshTo(target);
     await page.getByRole("button", { name: "Refresh verification" }).click();
-    await expect(page.getByText("GitHub delivery readiness: Checking…")).toBeVisible();
-    await expect(approve).toBeDisabled();
     await expect(
       page.getByText(target === "ready" ? "Ready" : "Blocked", { exact: true }),
     ).toBeVisible();
+    await expect(page.getByText("Checking review comments…")).toBeAttached();
+    await expect(approve).toBeDisabled();
     release();
     if (target === "ready") {
       await expect(approve).toBeEnabled();
@@ -407,7 +563,11 @@ test("390px layout keeps the readiness panel and diff controls usable", async ({
   await expect(page.getByRole("heading", { name: "Delivery readiness" })).toBeVisible();
   await page.getByRole("button", { name: "Show code changes" }).click();
   await expect(page.getByText(/Only the first 100 changed files/)).toBeVisible();
+  const decision = page.getByRole("region", { name: "Stage decision" });
+  await expect(decision).toHaveCSS("position", "fixed");
+  await expect(decision).toBeInViewport({ ratio: 1 });
   const documentWidth = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(documentWidth).toBeLessThanOrEqual(390);
+  await capture(page, "mobile");
   await page.screenshot({ path: testInfo.outputPath("op509-ready-mobile.png"), fullPage: true });
 });
