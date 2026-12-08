@@ -100,6 +100,5 @@ describe("DEFAULT_AGENT_RUNNER_CONFIG", () => {
     expect(DEFAULT_CODEX_MODEL).toBe("gpt-5.6-sol");
     expect(DEFAULT_CLAUDE_CODE_MODEL).toBe("claude-opus-4-8[1m]");
     expect(DEFAULT_OPENCODE_MODEL).toBe("opencode/gpt-5.6-sol");
-    expect(DEFAULT_AGENT_RUNNER_CONFIG.maxTurns).toBe(5);
   });
 });

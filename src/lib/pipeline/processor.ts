@@ -55,7 +55,6 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   createAgentRunner,
   DEFAULT_AGENT_EFFORT,
-  DEFAULT_AGENT_RUNNER_CONFIG,
   DEFAULT_OPENCODE_MODEL,
   DEFAULT_PI_MODEL,
   loadWorkspaceAgentConfig,
@@ -1129,11 +1128,6 @@ async function runStage(input: {
       throw new ExecutionOwnershipLostError();
     throwIfAborted(signal);
     const checkoutSha = resumed ? await readSourceBase(sandbox, signal) : gitInput.input_sha;
-    const maxTurns = profile
-      ? (profile.maxTurns ?? undefined)
-      : provider === "claude-code"
-        ? (config.maxTurns ?? DEFAULT_AGENT_RUNNER_CONFIG.maxTurns)
-        : undefined;
     const effort = profile
       ? (profile.effort ?? undefined)
       : agentProviderSupportsEffort(provider)
@@ -1155,7 +1149,6 @@ async function runStage(input: {
           : session.creator_member_id,
         workerRuntime,
         ...(effort ? { effort } : {}),
-        maxTurns,
         signal,
       }))
     ) {
@@ -1175,7 +1168,6 @@ async function runStage(input: {
     const runner = createSessionAgentRunner({
       admin,
       effort,
-      maxTurns,
       model,
       provider,
       session,
@@ -2039,7 +2031,6 @@ async function loadSessionById(admin: AdminClient, id: string): Promise<SessionR
 function createSessionAgentRunner(input: {
   admin: AdminClient;
   effort?: AgentEffort;
-  maxTurns?: number;
   model?: string;
   provider: AgentProvider;
   session: Pick<SessionRow, "creator_member_id" | "workspace_id">;
@@ -2073,7 +2064,6 @@ function createSessionAgentRunner(input: {
             ? async () => ({ secret: await loadScopedCredential() })
             : () => getClaudeCodeCredentialForSession(input.admin, input.session),
           effort: input.effort,
-          maxTurns: input.maxTurns,
           model: input.model,
         },
       });

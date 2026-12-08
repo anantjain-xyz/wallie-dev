@@ -99,7 +99,6 @@ const agentFields = [
   { label: "Agent concurrency limit", read: (value) => value.concurrencyLimit },
   { label: "Agent stall timeout (ms)", read: (value) => value.stallTimeoutMs },
   { label: "Agent max retries", read: (value) => value.maxRetries },
-  { label: "Agent max turns", read: (value) => value.maxTurns },
 ] satisfies readonly DiffField<Agent>[];
 
 const stageFields = [

@@ -20,8 +20,7 @@ This example uses `default` and `team/service` as aliases in the caller's catalo
     "model": "gpt-5.6-sol",
     "concurrencyLimit": 1,
     "stallTimeoutMs": 900000,
-    "maxRetries": 3,
-    "maxTurns": 5
+    "maxRetries": 3
   },
   "stages": [
     {
@@ -94,8 +93,12 @@ Add an optional `agent` object to the stage:
 
 The override has exactly `provider`, `model`, and `effort`. It replaces all
 three for that stage. Effort isn't inherited: an omitted or `null` effort uses
-the harness default. Concurrency, stall timeout, retries, and max turns stay on
-the definition agent.
+the harness default. Concurrency, stall timeout, and retries stay on the
+definition agent.
+
+`agent.maxTurns` is a legacy field. Runs are not turn-capped, so the compiler
+accepts and preserves it only to keep revisions stored with it byte-stable; it
+has no effect.
 
 The compiler validates each override with the same model and effort rules as
 the definition agent. It drops an override that matches the definition agent's

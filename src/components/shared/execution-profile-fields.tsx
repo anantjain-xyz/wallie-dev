@@ -11,10 +11,8 @@ const sandboxLabels = {
 export function ExecutionProfileFields({
   profile,
 }: {
-  profile: Pick<
-    RecordedRunExecutionProfile,
-    "provider" | "model" | "effort" | "maxTurns" | "sandboxProvider"
-  >;
+  profile: Pick<RecordedRunExecutionProfile, "provider" | "model" | "effort" | "sandboxProvider"> &
+    Partial<Pick<RecordedRunExecutionProfile, "maxTurns">>;
 }) {
   return (
     <>
@@ -25,7 +23,7 @@ export function ExecutionProfileFields({
         value={<span className="[overflow-wrap:anywhere]">{profile.model}</span>}
       />
       {profile.effort && <MetadataItem label="Effort" value={profile.effort} />}
-      {profile.maxTurns !== null && <MetadataItem label="Maximum turns" value={profile.maxTurns} />}
+      {profile.maxTurns != null && <MetadataItem label="Maximum turns" value={profile.maxTurns} />}
       <MetadataItem
         label="Sandbox"
         value={profile.sandboxProvider ? sandboxLabels[profile.sandboxProvider] : "Unrecorded"}

@@ -135,7 +135,6 @@ describe("ClaudeCodeRunner", () => {
     const runner = new ClaudeCodeRunner({
       credential: anthropicCredential,
       effort: "max",
-      maxTurns: 12,
     });
     const events = [];
     for await (const ev of runner.start({
@@ -159,7 +158,7 @@ describe("ClaudeCodeRunner", () => {
     expect(call.args[0]).toBe("-lc");
     expect(call.args[1]).toContain("'--model' 'claude-opus-4-8[1m]'");
     expect(call.args[1]).toContain("'--effort' 'max'");
-    expect(call.args[1]).toContain("'--max-turns' '12'");
+    expect(call.args[1]).not.toContain("--max-turns");
     expect(call.args[1]).toContain("'--bare'");
     expect(call.args[1]).toContain("'--add-dir' '/vercel/sandbox'");
     expect(call.args[1]).toContain("'--no-chrome'");
@@ -1229,7 +1228,6 @@ describe("Claude Code terminal outcomes", () => {
       events.push(event);
     expect(events.some((event) => event.type === "error")).toBe(true);
     expect(events.some((event) => event.type === "completion")).toBe(false);
-    expect(runnerCalls(sandbox)[0].args[1]).toContain("'--max-turns' '5'");
   });
 
   it("streams unsuccessful result usage without treating it as task completion", async () => {

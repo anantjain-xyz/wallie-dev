@@ -155,8 +155,6 @@ export interface AgentRunnerConfig {
   model?: string;
   /** Reasoning effort passed to the selected agent CLI. */
   effort?: AgentEffort;
-  /** Maximum turns per agent invocation. */
-  maxTurns?: number;
 }
 
 export const DEFAULT_CODEX_MODEL = getRecommendedAgentModel("codex");
@@ -172,5 +170,4 @@ export const DEFAULT_AGENT_RUNNER_CONFIG: AgentRunnerConfig = {
   provider: "codex",
   model: DEFAULT_CODEX_MODEL,
   effort: DEFAULT_AGENT_EFFORT,
-  maxTurns: 5,
 };

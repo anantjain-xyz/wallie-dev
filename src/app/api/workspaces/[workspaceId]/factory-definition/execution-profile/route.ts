@@ -140,7 +140,6 @@ export async function GET(request: Request, { params }: FactoryDefinitionRouteCo
       provider: effective.provider,
       model: effective.model,
       effort: effective.effort,
-      maxTurns: effective.maxTurns,
       sandboxProvider: effective.sandboxProvider,
       credentialAuthority:
         authority.kind === "human"
@@ -197,7 +196,6 @@ export async function GET(request: Request, { params }: FactoryDefinitionRouteCo
               provider: stageProfile.provider,
               model: stageProfile.model,
               effort: stageProfile.effort,
-              maxTurns: stageProfile.maxTurns,
               stageIds,
               readiness: stageReadiness[index],
             })),

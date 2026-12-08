@@ -44,7 +44,6 @@ const first: FactorySettingsSnapshot = {
     concurrencyLimit: 1,
     stallTimeoutMs: 900_000,
     maxRetries: 3,
-    maxTurns: 5,
   },
   executionPolicy: {
     version: 1,

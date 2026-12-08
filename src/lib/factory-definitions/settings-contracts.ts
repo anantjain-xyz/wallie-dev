@@ -40,7 +40,6 @@ export const factorySettingsAgentSchema = z.object({
   concurrencyLimit: config.concurrency_limit,
   stallTimeoutMs: config.stall_timeout_ms,
   maxRetries: config.max_retries,
-  maxTurns: config.max_turns,
 });
 
 const patch = z.discriminatedUnion("kind", [

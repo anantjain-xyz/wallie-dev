@@ -31,7 +31,6 @@ const groups = [
   { label: "Concurrency limit", fields: [["Concurrency limit", ["agent", "concurrencyLimit"]]] },
   { label: "Stall timeout", fields: [["Stall timeout (ms)", ["agent", "stallTimeoutMs"]]] },
   { label: "Maximum retries", fields: [["Maximum retries", ["agent", "maxRetries"]]] },
-  { label: "Maximum turns", fields: [["Maximum turns", ["agent", "maxTurns"]]] },
   { label: "Sandbox provider", fields: [["Sandbox provider", ["sandboxProvider"]]] },
   {
     label: "Pipeline and workflow",

@@ -13,7 +13,6 @@ const profile: FactoryEditorExecutionProfileResponse["profile"] = {
   provider: "codex",
   model: "gpt-5.5",
   effort: "high",
-  maxTurns: null,
   sandboxProvider: "vercel",
   credentialAuthority: { kind: "human", memberId: id(9) },
 };
@@ -57,7 +56,6 @@ it("shows readiness for each stage runtime", async () => {
         provider: "claude-code",
         model: "claude-sonnet-4-6",
         effort: null,
-        maxTurns: 40,
         stageIds: [id(3)],
         readiness: {
           status: "checked",

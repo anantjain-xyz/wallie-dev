@@ -122,11 +122,12 @@ delimiters, or unexpectedly large content — they are labeled and delimited, no
 stripped.
 
 Configuration query failures stop the attempt; only absent configuration keys
-use defaults. Claude Code receives the workspace `max_turns` budget (1–100, default 5), editable in Coding agent Settings or through `/api/agent-config`
-within one CLI invocation, including its tool round trips. All assistant content
-blocks are preserved. A successful Claude result and zero process exit are both
-required before emitting completion; error results, turn-limit exhaustion, and
-missing results cannot publish partial work. The pipeline requires a successful
+use defaults. Wallie passes no turn limit to any CLI: Claude Code runs without
+`--max-turns`, like the other harnesses, and an attempt is bounded by its
+elapsed deadline, the stall timeout, and its execution budget. All assistant
+content blocks are preserved. A successful Claude result and zero process exit
+are both required before emitting completion; error results and missing results
+cannot publish partial work. The pipeline requires a successful
 completion event from every runner before it publishes reviewable output.
 
 ## Runner and credential contract

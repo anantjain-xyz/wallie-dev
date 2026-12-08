@@ -1,7 +1,6 @@
 import {
   agentProviderSupportsEffort,
   modelMatchesProvider,
-  RECOMMENDED_AGENT_CONFIG_DEFAULTS,
   RECOMMENDED_AGENT_EFFORT,
 } from "@/lib/agent-config/contracts";
 import { unavailableMcpAdapterReason } from "@/lib/factory-mcp/adapter-readiness";
@@ -14,8 +13,7 @@ type ExecutionProfileDefinition = Pick<
   CompiledFactoryDefinition,
   "sandboxProvider" | "executionGrant" | "credentialBindingId" | "mcpManifest"
 > & {
-  agent: Pick<DefinedAgent, "provider" | "model"> &
-    Partial<Pick<DefinedAgent, "effort" | "maxTurns">>;
+  agent: Pick<DefinedAgent, "provider" | "model"> & Partial<Pick<DefinedAgent, "effort">>;
   implementationAgent?: Pick<
     NonNullable<CompiledFactoryDefinition["implementationAgent"]>,
     "agentId"
@@ -36,15 +34,14 @@ type CredentialAuthority =
 /**
  * Resolve configured execution semantics before checking any current
  * credentials. With a stage, that stage's runtime override replaces the
- * definition agent's provider, model, and effort; limits stay definition-wide.
+ * definition agent's provider, model, and effort.
  */
 export function resolveFactoryExecutionProfile(
   definition: ExecutionProfileDefinition,
   creatorMemberId?: string | null,
   stageId?: string | null,
 ) {
-  const { agent, sandboxProvider, executionGrant, credentialBindingId, implementationAgent } =
-    definition;
+  const { sandboxProvider, executionGrant, credentialBindingId, implementationAgent } = definition;
   const { model, provider, effort } = resolveStageAgent(definition, stageId);
   const credentialAuthority: CredentialAuthority = executionGrant
     ? {
@@ -63,10 +60,6 @@ export function resolveFactoryExecutionProfile(
     provider,
     model,
     effort: agentProviderSupportsEffort(provider) ? (effort ?? RECOMMENDED_AGENT_EFFORT) : null,
-    maxTurns:
-      provider === "claude-code"
-        ? (agent.maxTurns ?? RECOMMENDED_AGENT_CONFIG_DEFAULTS.max_turns)
-        : null,
     sandboxProvider,
     credentialAuthority,
     unavailableReason: modelMatchesProvider(provider, model)

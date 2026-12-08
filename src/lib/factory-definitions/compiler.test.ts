@@ -1018,6 +1018,28 @@ describe("compileFactoryDefinition", () => {
     );
   });
 
+  it("compiles without a turn cap and keeps a stored legacy cap byte-stable", () => {
+    const { maxTurns, ...agent } = candidate().agent;
+    expect(maxTurns).toBe(12);
+    const uncapped = compile({ ...candidate(), agent });
+    expect(uncapped.ok).toBe(true);
+    if (!uncapped.ok) return;
+    expect(uncapped.bundle.agent).not.toHaveProperty("maxTurns");
+    expect(
+      recompileStoredFactoryDefinition(uncapped.definitionJson, uncapped.canonicalDigest, catalog),
+    ).toEqual(uncapped);
+
+    // Revisions written before the cap was removed must keep their digest.
+    const legacy = compile(candidate());
+    expect(legacy.ok).toBe(true);
+    if (!legacy.ok) return;
+    expect(legacy.bundle.agent.maxTurns).toBe(12);
+    expect(legacy.canonicalDigest).not.toBe(uncapped.canonicalDigest);
+    expect(
+      recompileStoredFactoryDefinition(legacy.definitionJson, legacy.canonicalDigest, catalog),
+    ).toEqual(legacy);
+  });
+
   it("preserves custom stage order as part of definition identity", () => {
     const input = candidate();
     const stages = input.stages.map((stage) => ({

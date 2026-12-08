@@ -13,11 +13,7 @@ import { redactRunSensitiveText } from "./redact-sensitive-text";
 import { type AgentOutputSafety, prepareRunnerDirectory } from "./safety";
 import { withRunnerCredentials, type ScopedRunnerMaterial } from "./scoped-credentials";
 import { ToolEventTracker } from "./tool-event-tracker";
-import {
-  DEFAULT_AGENT_RUNNER_CONFIG,
-  DEFAULT_CLAUDE_CODE_EFFORT,
-  DEFAULT_CLAUDE_CODE_MODEL,
-} from "./types";
+import { DEFAULT_CLAUDE_CODE_EFFORT, DEFAULT_CLAUDE_CODE_MODEL } from "./types";
 import type { AgentEffort } from "@/lib/agent-config/contracts";
 import { WALLIE_GIT_IDENTITY_ENV } from "@/lib/sandbox/commit-author";
 import { shellQuote } from "@/lib/sandbox/command";
@@ -32,8 +28,6 @@ export interface ClaudeCodeRunnerOptions {
   model?: string;
   /** Reasoning effort passed to Claude Code. */
   effort?: AgentEffort;
-  /** Agentic turns allowed within this invocation (including tool round trips). */
-  maxTurns?: number;
 }
 
 /**
@@ -51,12 +45,6 @@ export class ClaudeCodeRunner implements AgentRunner {
   constructor(private readonly options: ClaudeCodeRunnerOptions) {
     if (!options.loadCredential && !options.credential?.secret) {
       throw new Error("ClaudeCodeRunner requires an Anthropic API key.");
-    }
-    if (
-      options.maxTurns !== undefined &&
-      (!Number.isSafeInteger(options.maxTurns) || options.maxTurns < 1)
-    ) {
-      throw new Error("Claude Code maxTurns must be a positive integer.");
     }
   }
 
@@ -132,8 +120,6 @@ export class ClaudeCodeRunner implements AgentRunner {
       "bypassPermissions",
       "--output-format",
       "stream-json",
-      "--max-turns",
-      String(this.options.maxTurns ?? DEFAULT_AGENT_RUNNER_CONFIG.maxTurns),
       "--verbose",
     ];
     if (mcp) cliArgs.push("--setting-sources", "", "--no-session-persistence");

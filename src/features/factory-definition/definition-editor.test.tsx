@@ -451,7 +451,6 @@ function setup({
           provider,
           model,
           effort,
-          maxTurns: null,
           sandboxProvider: candidate.bundle.sandboxProvider,
           credentialAuthority: { kind: "human", memberId: null },
         },

@@ -104,7 +104,6 @@ const numericAgentFields = [
     ...STALL_TIMEOUT_MINUTE_LIMITS,
   },
   { key: "maxRetries", label: "Maximum retries", ...AGENT_CONFIG_LIMITS.max_retries },
-  { key: "maxTurns", label: "Maximum turns", ...AGENT_CONFIG_LIMITS.max_turns },
 ] as const satisfies readonly {
   key: keyof SerialFactoryDefinition["agent"];
   label: string;
@@ -488,7 +487,10 @@ export function StructuredFactoryDefinitionEditor({
   }
 
   function updateAgent(patch: Partial<SerialFactoryDefinition["agent"]>) {
-    update("agent", { ...agent, ...patch });
+    const next = { ...agent, ...patch };
+    // Editing the agent drops the legacy, ignored turn cap from the draft.
+    delete next.maxTurns;
+    update("agent", next);
   }
 
   function updateStage(index: number, patch: Partial<Stage>) {

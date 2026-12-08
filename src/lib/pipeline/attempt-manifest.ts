@@ -23,7 +23,6 @@ export async function pinSessionAttemptManifest(input: {
   workerRuntime: AttemptWorkerRuntime;
   credentialOwnerMemberId: string | null;
   effort?: AgentEffort;
-  maxTurns?: number;
   signal?: AbortSignal;
 }) {
   const bytes = Buffer.from(input.prompt, "utf8");
@@ -37,7 +36,6 @@ export async function pinSessionAttemptManifest(input: {
     p_checkout_sha: input.checkoutSha,
     p_predecessors: input.predecessors,
     p_worker_runtime: input.workerRuntime,
-    ...(input.maxTurns === undefined ? {} : { p_max_turns: input.maxTurns }),
     ...(input.effort === undefined ? {} : { p_agent_effort: input.effort }),
     ...(input.credentialOwnerMemberId === null
       ? {}
