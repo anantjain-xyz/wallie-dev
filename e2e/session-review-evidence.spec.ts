@@ -1,8 +1,14 @@
 import { join } from "node:path";
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import type { z } from "zod";
 
-import type { ReviewEvidenceHold } from "../src/features/sessions/detail/review-evidence-contracts";
+import type { reviewEvidenceDeliverySchema } from "../src/features/sessions/detail/review-evidence-contracts";
 import { signIn } from "./helpers/auth";
+
+// Mock HTTP responses are schema inputs; the client applies defaults when parsing them.
+type ReviewEvidenceHoldPayload = NonNullable<
+  z.input<typeof reviewEvidenceDeliverySchema>["reviewHold"]
+>;
 
 const sessionPath = "/w/acme-corp/sessions/18";
 const sha = "a".repeat(40);
@@ -189,7 +195,7 @@ function largeDiff() {
 async function mockReadiness(
   page: Page,
   delivery: (ReturnType<typeof readyDelivery> | ReturnType<typeof blockedDelivery>) & {
-    reviewHold?: ReviewEvidenceHold;
+    reviewHold?: ReviewEvidenceHoldPayload;
   },
   approvalState = delivery.evaluation.state,
 ) {
@@ -524,7 +530,7 @@ test.describe("isolated PR banner", () => {
       releasedAt: null,
       outcome: null,
       blockers: [],
-    } satisfies ReviewEvidenceHold;
+    } satisfies ReviewEvidenceHoldPayload;
     await mockReadiness(page, { ...readyDelivery(), reviewHold });
     await page.goto(`${preview}?state=in-flight`);
     const banner = page.getByRole("region", { name: "Pull request", exact: true });
