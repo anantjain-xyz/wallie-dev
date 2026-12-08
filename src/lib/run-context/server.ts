@@ -72,7 +72,9 @@ export function requiredRunContextInputs(input: {
     { key: "session/title", body: input.sessionPrompt.title },
     { key: "session/prompt", body: input.sessionPrompt.promptMd },
   ];
-  if (input.feedback) required.push(input.feedback);
+  // Callers pass richer feedback records (an automatic repair carries its
+  // framing alongside); only the key and body are a frozen input.
+  if (input.feedback) required.push({ key: input.feedback.key, body: input.feedback.body });
 
   for (const predecessor of input.predecessors) {
     if (predecessor.status !== "approved") {

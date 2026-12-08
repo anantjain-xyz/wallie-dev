@@ -408,6 +408,23 @@ describe("frozen context", () => {
     ).not.toEqual(requiredInputs);
   });
 
+  it("freezes only the key and body of automatic repair feedback", async () => {
+    const repo = database();
+    const feedback = {
+      key: "feedback/ci-repair/" + id(17),
+      body: "CI failed on the published head",
+      ciRepair: { headSha: "c".repeat(40), sourceRunId: id(18), repairNumber: 1, repairLimit: 3 },
+    };
+    const requiredInputs = requiredRunContextInputs({ ...userInput, feedback });
+    vi.mocked(retrieveFactoryContextDocuments).mockResolvedValue({ documents: [], receipts: [] });
+
+    expect(requiredInputs[2]).toEqual({ key: feedback.key, body: feedback.body });
+    await expect(
+      prepareRunContext(repo.scope(firstRunId), { references: [], requiredInputs }),
+    ).resolves.toBeDefined();
+    expect(repo.state.pinned[0].p_manifest.required[2].key).toBe(feedback.key);
+  });
+
   it("stops replay when an exact predecessor or feedback no longer matches", async () => {
     const repo = database();
     const requiredInputs = requiredRunContextInputs(userInput);
