@@ -47,13 +47,12 @@ function proofResponse() {
   return new Response(png, { headers: { "content-type": "image/png" } });
 }
 
-it("keeps visual proofs lazy until the section opens", async () => {
+it("opens by default and lists the retained proofs without a click", async () => {
   fetchMock
     .mockResolvedValueOnce(Response.json({ visualProofs: [proof] }))
     .mockResolvedValueOnce(proofResponse());
   render(<VisualProofsInspector sessionId={sessionId} artifactId={undefined} />);
-  expect(fetchMock).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Visual proofs" }));
+  expect(screen.getByRole("button", { name: "Visual proofs", expanded: true })).toBeTruthy();
   await screen.findByText("desktop-ready");
   expect(String(fetchMock.mock.calls[0]![0])).toBe(
     `/api/sessions/${sessionId}/validation-evidence`,
@@ -66,7 +65,6 @@ it("shows the verified screenshot without a click and revokes it when the sectio
     .mockResolvedValueOnce(Response.json({ visualProofs: [proof] }))
     .mockResolvedValueOnce(proofResponse());
   render(<VisualProofsInspector sessionId={sessionId} artifactId={undefined} />);
-  fireEvent.click(screen.getByRole("button", { name: "Visual proofs" }));
   const image = await screen.findByAltText("Visual proof captured for desktop-ready");
   expect(image.getAttribute("src")).toBe("blob:visual-proof");
   expect(String(fetchMock.mock.calls[1]![0])).toBe(proof.downloadUrl);
@@ -77,6 +75,20 @@ it("shows the verified screenshot without a click and revokes it when the sectio
   );
   fireEvent.click(screen.getByRole("button", { name: "Visual proofs" }));
   expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:visual-proof");
+  expect(screen.getByRole("button", { name: "Visual proofs", expanded: false })).toBeTruthy();
+  expect(screen.queryByText("desktop-ready")).toBeNull();
+});
+
+it("reloads the listing when a closed section is reopened", async () => {
+  fetchMock.mockImplementation(async () => Response.json({ visualProofs: [] }));
+  render(<VisualProofsInspector sessionId={sessionId} artifactId={undefined} />);
+  await screen.findByText("No visual proofs were captured for this checkpoint.");
+  const disclosure = screen.getByRole("button", { name: "Visual proofs" });
+  fireEvent.click(disclosure);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  fireEvent.click(disclosure);
+  await screen.findByText("No visual proofs were captured for this checkpoint.");
+  expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
 it("folds the exact retained manifest behind capture details", async () => {
@@ -84,7 +96,6 @@ it("folds the exact retained manifest behind capture details", async () => {
     .mockResolvedValueOnce(Response.json({ visualProofs: [proof] }))
     .mockResolvedValueOnce(proofResponse());
   render(<VisualProofsInspector sessionId={sessionId} artifactId={undefined} />);
-  fireEvent.click(screen.getByRole("button", { name: "Visual proofs" }));
   const summary = await screen.findByText("Capture details");
   const details = summary.closest("details")!;
   expect(details.open).toBe(false);
@@ -117,7 +128,6 @@ it("defers screenshot bytes until the proof nears the viewport", async () => {
     .mockResolvedValueOnce(Response.json({ visualProofs: [proof] }))
     .mockResolvedValueOnce(proofResponse());
   render(<VisualProofsInspector sessionId={sessionId} artifactId={undefined} />);
-  fireEvent.click(screen.getByRole("button", { name: "Visual proofs" }));
   await screen.findByText("Loading screenshot…");
   expect(fetchMock).toHaveBeenCalledTimes(1);
   act(() => reveal!());
@@ -153,7 +163,6 @@ it("crops a tall capture and expands it in place", async () => {
       )
       .mockResolvedValueOnce(new Response(tall, { headers: { "content-type": "image/png" } }));
     render(<VisualProofsInspector sessionId={sessionId} artifactId={undefined} />);
-    fireEvent.click(screen.getByRole("button", { name: "Visual proofs" }));
     const expand = await screen.findByRole("button", { name: "Show full screenshot" });
     expect(expand.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(expand);
@@ -169,7 +178,6 @@ it("crops a tall capture and expands it in place", async () => {
 it("renders the empty state", async () => {
   fetchMock.mockResolvedValueOnce(Response.json({ visualProofs: [] }));
   render(<VisualProofsInspector sessionId={sessionId} artifactId={undefined} />);
-  fireEvent.click(screen.getByRole("button", { name: "Visual proofs" }));
   await screen.findByText("No visual proofs were captured for this checkpoint.");
 });
 
@@ -183,7 +191,6 @@ it("reports withheld bytes while keeping the capture receipt available", async (
       ),
     );
   render(<VisualProofsInspector sessionId={sessionId} artifactId={undefined} />);
-  fireEvent.click(screen.getByRole("button", { name: "Visual proofs" }));
   await screen.findByText("This visual proof expired under the workspace retention policy.");
   expect(screen.queryByRole("button", { name: "Retry screenshot" })).toBeNull();
   expect(screen.getByText(proof.sha256)).toBeTruthy();
@@ -195,7 +202,6 @@ it("retries a screenshot whose bytes fail verification", async () => {
     .mockResolvedValueOnce(new Response("nope", { headers: { "content-type": "image/png" } }))
     .mockResolvedValueOnce(proofResponse());
   render(<VisualProofsInspector sessionId={sessionId} artifactId={undefined} />);
-  fireEvent.click(screen.getByRole("button", { name: "Visual proofs" }));
   fireEvent.click(await screen.findByRole("button", { name: "Retry screenshot" }));
   await screen.findByAltText("Visual proof captured for desktop-ready");
   expect(fetchMock).toHaveBeenCalledTimes(3);

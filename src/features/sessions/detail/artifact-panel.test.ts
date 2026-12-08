@@ -448,6 +448,8 @@ describe("ArtifactPanel", () => {
     const historicalProvenanceUrl = `${artifactApi}/${historical.id}/provenance`;
     const currentProvenanceUrl = `${artifactApi}/${current.id}/provenance`;
     const historyUrl = `${artifactApi}?stage=build`;
+    const historicalProofsUrl = `/api/sessions/${SESSION_ID}/validation-evidence?artifactId=${historical.id}`;
+    const currentProofsUrl = `/api/sessions/${SESSION_ID}/validation-evidence?artifactId=${current.id}`;
     const historicalItemUrl = `/api/workspaces/${workspaceId}/runs/${runId}/artifacts/stage_markdown/${historical.id}`;
     const query = `?artifactStage=build&artifactVersion=${historical.version}&artifactId=${historical.id}`;
     window.history.replaceState(null, "", mockedNavigation.pathname + query);
@@ -458,6 +460,9 @@ describe("ArtifactPanel", () => {
           return response({ artifact: historical });
         case historicalProvenanceUrl:
           return response({ workspaceId, workspaceSlug: "demo", runId });
+        case historicalProofsUrl:
+        case currentProofsUrl:
+          return response({ visualProofs: [] });
         case currentProvenanceUrl:
           return response({ workspaceId, workspaceSlug: "demo", runId: null });
         case historicalItemUrl:
@@ -508,7 +513,8 @@ describe("ArtifactPanel", () => {
     const evidence = screen.getByRole("button", { name: "Evidence", expanded: false });
     evidence.focus();
     await user.keyboard("{Enter}");
-    expect(calls()).toEqual([selectedBodyUrl]);
+    // Visual proofs open with the evidence panel; provenance stays on demand.
+    expect(calls()).toEqual([selectedBodyUrl, historicalProofsUrl]);
     const inspector = screen.getByRole("button", {
       name: "Show artifact provenance",
       expanded: false,
@@ -516,7 +522,12 @@ describe("ArtifactPanel", () => {
     inspector.focus();
     await user.keyboard("{Enter}");
     await waitFor(() =>
-      expect(calls()).toEqual([selectedBodyUrl, historicalProvenanceUrl, historicalItemUrl]),
+      expect(calls()).toEqual([
+        selectedBodyUrl,
+        historicalProofsUrl,
+        historicalProvenanceUrl,
+        historicalItemUrl,
+      ]),
     );
 
     await user.click(screen.getByRole("tab", { name: "Versions" }));
@@ -524,6 +535,7 @@ describe("ArtifactPanel", () => {
     expect(screen.getByText("Latest formatted")).toBeTruthy();
     expect(calls()).toEqual([
       selectedBodyUrl,
+      historicalProofsUrl,
       historicalProvenanceUrl,
       historicalItemUrl,
       historyUrl,
@@ -535,9 +547,11 @@ describe("ArtifactPanel", () => {
     await waitFor(() =>
       expect(calls()).toEqual([
         selectedBodyUrl,
+        historicalProofsUrl,
         historicalProvenanceUrl,
         historicalItemUrl,
         historyUrl,
+        currentProofsUrl,
         currentProvenanceUrl,
       ]),
     );

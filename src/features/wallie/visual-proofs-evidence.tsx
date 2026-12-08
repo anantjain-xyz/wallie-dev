@@ -60,7 +60,8 @@ async function loadPng(
 export function VisualProofsInspector(scope: BrowserEvidenceInspectorProps) {
   const sectionId = useId();
   const hash = useBrowserEvidenceHash();
-  const [open, setOpen] = useState(false);
+  // Proofs are the evidence reviewers come for, so the section starts open.
+  const [open, setOpen] = useState(true);
   const [dismissedHash, setDismissedHash] = useState("");
   const anchorOpen = hash !== dismissedHash && isVisualProofHash(hash);
   const expanded = open || anchorOpen;

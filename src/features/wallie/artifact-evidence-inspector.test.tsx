@@ -45,7 +45,14 @@ const report: InspectedArtifact = {
   availability: "recorded",
 };
 
+const proofsPath = `/api/sessions/${sessionId}/validation-evidence`;
+
 const fetchMock = vi.fn<typeof fetch>();
+// Visual proofs open with the inspector, so their listing loads on mount. It is
+// answered apart from `fetchMock`, which keeps counting on-demand provenance.
+const proofsMock = vi.fn<typeof fetch>();
+const routedFetch: typeof fetch = (input, init) =>
+  String(input).startsWith(proofsPath) ? proofsMock(input, init) : fetchMock(input, init);
 
 function trigger() {
   return screen.getByRole("button", {
@@ -63,7 +70,9 @@ function deferred<T>() {
 
 beforeEach(() => {
   fetchMock.mockReset();
-  vi.stubGlobal("fetch", fetchMock);
+  proofsMock.mockReset();
+  proofsMock.mockImplementation(async () => Response.json({ visualProofs: [] }));
+  vi.stubGlobal("fetch", routedFetch);
 });
 
 afterEach(() => {
@@ -226,6 +235,16 @@ describe("artifact provenance inspector", () => {
       );
     },
   );
+
+  it("loads visual proofs for the exact review artifact as soon as it renders", async () => {
+    render(<ArtifactEvidenceInspector source={reviewSource} />);
+    await screen.findByText("No visual proofs were captured for this checkpoint.");
+    expect(proofsMock.mock.calls.map(([path]) => path)).toEqual([
+      `${proofsPath}?artifactId=${artifactId}`,
+    ]);
+    expect(screen.getByRole("button", { name: "Visual proofs", expanded: true })).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 
   it("starts from the first catalog page when no accepted artifact was recorded", async () => {
     fetchMock.mockResolvedValueOnce(Response.json({ items: [report], nextCursor: "page2" }));
