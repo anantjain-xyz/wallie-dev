@@ -166,7 +166,21 @@ const WALLIE_AGENTS_INSTRUCTIONS_V1 = [
   "- The default workflow skills are `workpad`, `pull`, `commit`, `push`, `pr-feedback`, `screenshot`, and `land`.",
   "- Linear status routing is managed in Wallie settings; do not hard-code status names in repo scripts.",
   "- Keep changes scoped to the active issue branch and avoid overwriting unrelated user work.",
-  "- For user-facing changes, capture visual proofs through the run validation plan; never commit screenshots or create temporary screenshot commits.",
+  "- For user-facing changes, use the `screenshot` skill and Playwright CLI proof when available.",
+  "",
+].join("\n");
+
+const WALLIE_AGENTS_INSTRUCTIONS_V2 = [
+  "# Wallie Workflow",
+  "",
+  "This repository is configured for Wallie cloud execution.",
+  "",
+  "- Use repo-local skills under `.agents/skills/<name>/SKILL.md` for repeatable workflow mechanics.",
+  "- The default workflow skills are `workpad`, `pull`, `commit`, `push`, `pr-feedback`, `screenshot`, and `land`.",
+  "- Linear status routing is managed in Wallie settings; do not hard-code status names in repo scripts.",
+  "- Keep changes scoped to the active issue branch and avoid overwriting unrelated user work.",
+  "- For user-facing changes, use the `screenshot` skill and Playwright CLI proof when available.",
+  "- Screenshots are proof artifacts only; never leave them in the final PR diff.",
   "",
 ].join("\n");
 
@@ -179,6 +193,7 @@ export const UPGRADABLE_WALLIE_LEGACY_FILES = [
   { content: WALLIE_SCREENSHOT_SKILL_V2.content, path: WALLIE_SCREENSHOT_SKILL_V2.path },
   { content: WALLIE_SCREENSHOT_SKILL_V3.content, path: WALLIE_SCREENSHOT_SKILL_V3.path },
   { content: WALLIE_AGENTS_INSTRUCTIONS_V1, path: WALLIE_AGENTS_INSTRUCTIONS_PATH },
+  { content: WALLIE_AGENTS_INSTRUCTIONS_V2, path: WALLIE_AGENTS_INSTRUCTIONS_PATH },
 ] as const;
 
 export const DEFAULT_WALLIE_SKILLS: DefaultWallieSkill[] = [
