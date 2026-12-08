@@ -328,11 +328,18 @@ const REQUIRED_CHECK_BLOCKER_PREFIXES = [
 ];
 
 /**
- * Identity codes that mean the consumed observation describes another PR head
- * (a superseded checkpoint or a predecessor epoch). Its payload says nothing
- * about the current head, so none of its blockers may hold or release it.
+ * Identity codes that mean the consumed observation describes another PR head:
+ * a superseded checkpoint, a predecessor epoch, or a PR head other than the
+ * accepted checkpoint (typically collected before the canonical push landed;
+ * a real divergence is caught by PR synchronization, which fails open). Its
+ * payload says nothing about the current head, so none of its blockers may
+ * hold or release it.
  */
-const OBSERVATION_FOR_ANOTHER_HEAD_CODES = new Set(["checkpoint_changed", "pr_epoch_changed"]);
+const OBSERVATION_FOR_ANOTHER_HEAD_CODES = new Set([
+  "checkpoint_changed",
+  "pr_epoch_changed",
+  "pr_head_checkpoint_mismatch",
+]);
 
 /** Blockers derived from current Wallie state rather than the observation payload. */
 const OBSERVATION_INDEPENDENT_CODES = new Set([
@@ -342,6 +349,7 @@ const OBSERVATION_INDEPENDENT_CODES = new Set([
   "pr_sync_pending",
   "checkpoint_missing",
   "checkpoint_changed",
+  "pr_head_checkpoint_mismatch",
   "policy_revision_changed",
   "review_revision_changed",
   "github_refresh_missing",

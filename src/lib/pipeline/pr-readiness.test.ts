@@ -593,11 +593,18 @@ describe("review-ready truth table", () => {
     expect(pending.state).toBe("checking");
     expect(pending.blockers).toEqual([{ code: "github_refresh_pending" }]);
 
+    // An observation of another PR head (here: collected before the canonical
+    // push landed) waits for the current head instead of releasing on the old
+    // head's green checks.
     const mismatch = evaluateReviewReadiness(
       reviewInput({ pr: { ...githubPayload().pr, headSha: shaA } }, allChecks({ sha: shaA })),
     );
     expect(mismatch.state).toBe("blocked");
-    expect(mismatch.blockers).toEqual([{ code: "pr_head_checkpoint_mismatch" }]);
+    expect(mismatch.blockers).toEqual([
+      { code: "pr_head_checkpoint_mismatch" },
+      { code: "github_all_checks_unobserved" },
+    ]);
+    expect(decideReviewReadyHold(mismatch).decision).toBe("hold");
   });
 
   it("keeps an unexplained dimension summary so the hold fails open", () => {
