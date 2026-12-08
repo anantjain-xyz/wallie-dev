@@ -20,7 +20,12 @@ import type {
   BrowserScreenshotRuntime,
   BrowserVideoRuntime,
 } from "@/lib/validation-evidence/browser-contract";
-import { prepareValidationPlan, validationPlanInstructions } from "@/lib/validation-evidence/plan";
+import {
+  carriedValidationPlanInstructions,
+  loadCarriedValidationPlan,
+  prepareValidationPlan,
+  validationPlanInstructions,
+} from "@/lib/validation-evidence/plan";
 import {
   AttemptHandoffError,
   createAttemptTimings,
@@ -930,7 +935,17 @@ async function runStage(input: {
     if (context?.memoryProposalsEnabled) {
       runEvents.protectPrivatePath(factoryMemoryProposalPath(runId));
     }
-    if (validationProfile) await prepareValidationPlan(sandbox, runId);
+    // An automatic CI repair starts from the failed version's frozen plan so
+    // its screenshot proofs carry forward with the same requiredness.
+    const carriedPlan =
+      validationProfile && feedbackInput?.ciRepair
+        ? await loadCarriedValidationPlan(admin, {
+            sessionId: session.id,
+            workspaceId: session.workspace_id,
+            runId: feedbackInput.ciRepair.sourceRunId,
+          })
+        : null;
+    if (validationProfile) await prepareValidationPlan(sandbox, runId, carriedPlan ?? undefined);
     throwIfAborted(signal);
     const retryDeadlineMs = handoff?.agentDeadlineMs;
     const checkpointAt =
@@ -1050,6 +1065,7 @@ async function runStage(input: {
                           `- Retain these required evidence keys for this repair: ${reviewRepair.requiredEvidence.join(", ")}.`,
                         ]
                       : []),
+                    ...(carriedPlan ? [carriedValidationPlanInstructions(carriedPlan)] : []),
                   ].join("\n"),
                 ),
               }

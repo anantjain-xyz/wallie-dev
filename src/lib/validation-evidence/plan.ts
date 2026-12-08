@@ -106,10 +106,70 @@ Write this run's validation commands to \`${validationPlanPath(runId)}\` before 
   ].join("\n");
 }
 
-export async function prepareValidationPlan(sandbox: SandboxHandle, runId: string): Promise<void> {
-  await sandbox.writeFile(validationPlanPath(runId), JSON.stringify({ version: 1, commands: [] }), {
-    mode: 0o600,
-  });
+/**
+ * Initialize the run's plan file: empty, or (for an automatic CI repair) the
+ * frozen plan of the version CI failed on, so its screenshot proofs carry
+ * forward with the same keys and requiredness unless the agent changes them.
+ */
+export async function prepareValidationPlan(
+  sandbox: SandboxHandle,
+  runId: string,
+  initial?: ValidationPlan,
+): Promise<void> {
+  const plan = initial ? validationPlanSchema.parse(initial) : { version: 1, commands: [] };
+  await sandbox.writeFile(validationPlanPath(runId), JSON.stringify(plan), { mode: 0o600 });
+}
+
+/**
+ * The frozen plan of an earlier run of the same session, or null when it is
+ * missing or no longer parses. A repair without it starts from an empty plan.
+ */
+export async function loadCarriedValidationPlan(
+  admin: SupabaseClient<Database>,
+  source: { sessionId: string; workspaceId: string; runId: string },
+): Promise<ValidationPlan | null> {
+  const { data, error } = await admin
+    .from("session_validation_plans")
+    .select("plan")
+    .eq("run_id", source.runId)
+    .eq("session_id", source.sessionId)
+    .eq("workspace_id", source.workspaceId)
+    .maybeSingle();
+  if (error || !data) return null;
+  const parsed = validationPlanSchema.safeParse(data.plan);
+  return parsed.success ? parsed.data : null;
+}
+
+const CARRIED_KEY = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/;
+
+/** Screenshot reports a carried plan declares, as `command/report` keys with requiredness. */
+export function carriedScreenshotProofs(
+  plan: ValidationPlan,
+): Array<{ key: string; required: boolean }> {
+  return plan.commands.flatMap((command) =>
+    command.reports
+      .filter((report) => report.kind === "screenshot")
+      .map((report) => ({ key: `${command.key}/${report.key}`, required: report.required }))
+      .filter((proof) => CARRIED_KEY.test(proof.key)),
+  );
+}
+
+/**
+ * Trusted plan guidance for a run whose plan file starts from an earlier
+ * run's frozen plan. Keys are schema-validated identifiers, never free text.
+ */
+export function carriedValidationPlanInstructions(plan: ValidationPlan): string {
+  const proofs = carriedScreenshotProofs(plan);
+  return [
+    "- The plan file starts from the validation plan of the version CI failed on. Keep its commands unless the repair requires changing them, and fix commands that are themselves broken rather than removing checks.",
+    ...(proofs.length
+      ? [
+          `- Keep these screenshot proofs with the same keys and requiredness so reviewers can compare versions: ${proofs
+            .map((proof) => `${proof.key} (${proof.required ? "required" : "optional"})`)
+            .join(", ")}.`,
+        ]
+      : []),
+  ].join("\n");
 }
 
 export async function readValidationPlan(input: {

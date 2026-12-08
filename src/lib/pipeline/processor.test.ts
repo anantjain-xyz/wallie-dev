@@ -423,9 +423,11 @@ interface MockOptions {
     id: string;
     stage_id: string;
     head_sha: string;
+    source_run_id: string;
     repair_number: number;
     rendered_feedback_text: string;
   } | null;
+  carriedPlan?: unknown;
   runSandboxUpdateError?: { message: string } | null;
   sourcePreparationError?: { message: string } | null;
   retentionUpdateError?: { message: string } | null;
@@ -825,6 +827,18 @@ function buildAdminMock(opts: MockOptions) {
           limit: () => chain,
         });
         return chain;
+      },
+    },
+    session_validation_plans: {
+      select: () => {
+        const builder = {
+          eq: () => builder,
+          maybeSingle: async () => ({
+            data: opts.carriedPlan === undefined ? null : { plan: opts.carriedPlan },
+            error: null,
+          }),
+        };
+        return builder;
       },
     },
     session_review_repairs: {
@@ -3918,12 +3932,51 @@ describe("processPipelineJob (generic stage runner)", () => {
         id: "repair-1",
         stage_id: "stage-product",
         head_sha: "e".repeat(40),
+        source_run_id: "run-0",
         repair_number: 1,
         rendered_feedback_text: evidence,
       },
+      carriedPlan: {
+        version: 1,
+        commands: [
+          {
+            key: "visual",
+            command: "pnpm screenshot",
+            timeoutSeconds: 60,
+            reports: [{ key: "desktop", path: "desktop.png", kind: "screenshot", required: true }],
+          },
+        ],
+      },
       latestFeedback: { feedback_text: "An older human note must not replace the evidence." },
     });
+    const writeFile = vi.fn();
+    mocked.createSessionSandbox.mockImplementationOnce(async (input) => {
+      await input.onSandboxCreated?.({ provider: "vercel", sandboxId: "sandbox-1" });
+      return {
+        id: "sandbox-1",
+        repoPath: "/vercel/sandbox",
+        exec: vi.fn(),
+        readFile: vi.fn(),
+        stop: vi.fn().mockResolvedValue(undefined),
+        writeFile,
+      };
+    });
     await processPipelineJob({ admin, job: baseJob() });
+    // The failed version's screenshot proof carries forward with its requiredness.
+    const seeded = writeFile.mock.calls.find(([path]) =>
+      String(path).startsWith("/tmp/wallie-validation-plan-"),
+    );
+    expect(JSON.parse(String(seeded?.[1]))).toMatchObject({
+      commands: [{ key: "visual", reports: [{ key: "desktop", required: true }] }],
+    });
+    expect(mocked.renderStagePrompt).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        validationPlanInstructions: expect.objectContaining({
+          value: expect.stringContaining("visual/desktop (required)"),
+        }),
+      }),
+    );
     expect(mocked.renderStagePrompt).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({

@@ -134,6 +134,7 @@ describe("loadJobFeedback", () => {
       id: "repair-1",
       stage_id: "stage-1",
       head_sha: "c".repeat(40),
+      source_run_id: "run-0",
       repair_number: 2,
       rendered_feedback_text: "Failing CI on commit ccc",
     };
@@ -141,7 +142,7 @@ describe("loadJobFeedback", () => {
     expect(await loadJobFeedback(admin, job, "stage-1")).toEqual({
       key: "feedback/ci-repair/repair-1",
       body: "Failing CI on commit ccc",
-      ciRepair: { headSha: "c".repeat(40), repairNumber: 2, repairLimit: 3 },
+      ciRepair: { headSha: "c".repeat(40), sourceRunId: "run-0", repairNumber: 2, repairLimit: 3 },
     });
     expect(filters).toContainEqual(["session_review_repairs", "job_id", job.id]);
     expect(filters).toContainEqual(["session_review_repairs", "workspace_id", job.workspace_id]);

@@ -9,6 +9,8 @@ export const CI_REPAIR_LIMIT_PER_STAGE = 3;
 /** A job started by automatic CI repair: system evidence, never human feedback. */
 export type CiRepairFeedback = {
   headSha: string;
+  /** The run that produced the version CI failed on; its frozen plan seeds the repair. */
+  sourceRunId: string;
   repairNumber: number;
   repairLimit: number;
 };
@@ -50,7 +52,7 @@ export async function loadJobFeedback(
   // was started, before (and never confused with) the latest human note.
   const { data: repair, error: repairError } = await admin
     .from("session_review_repairs")
-    .select("id, stage_id, head_sha, repair_number, rendered_feedback_text")
+    .select("id, stage_id, head_sha, source_run_id, repair_number, rendered_feedback_text")
     .eq("job_id", job.id)
     .eq("session_id", job.session_id)
     .eq("workspace_id", job.workspace_id)
@@ -64,6 +66,7 @@ export async function loadJobFeedback(
       body: repair.rendered_feedback_text,
       ciRepair: {
         headSha: repair.head_sha,
+        sourceRunId: repair.source_run_id,
         repairNumber: repair.repair_number,
         repairLimit: CI_REPAIR_LIMIT_PER_STAGE,
       },
