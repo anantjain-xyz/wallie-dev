@@ -1636,8 +1636,9 @@ function ArtifactBodyView({
     };
   }, []);
 
-  // Sync the outline from the rendered DOM so heading IDs and structure match
-  // exactly what the reader shows, and clear it for non-rendered views.
+  // Derive the outline and its heading IDs from the rendered DOM, the only
+  // place they exist: the server ships the artifact HTML once, without them.
+  // Clear the outline for non-rendered views.
   useLayoutEffect(() => {
     if (!onHeadingsChange) return;
     if (displayMode !== "rendered" || !isMarkdown) {

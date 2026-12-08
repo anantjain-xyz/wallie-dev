@@ -1,6 +1,6 @@
 "use client";
 
-import { type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type MouseEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import type { MarkdownHeading } from "@/components/shared/markdown-headings";
 import { allowsMotion } from "@/components/ui/motion";
@@ -21,10 +21,49 @@ function activationOffset(): number {
   return padding + ACTIVATION_BREATHING_ROOM;
 }
 
+// Heading IDs are assigned in the browser, so the native fragment jump finds
+// nothing while the page loads. Remember the fragment already honored so a
+// remounted outline does not pull the reader back to it.
+let honoredFragment: string | null = null;
+
+function scrollToFragment(headings: readonly MarkdownHeading[]) {
+  const fragment = window.location.hash;
+  if (fragment.length < 2 || fragment === honoredFragment) return;
+  let id: string;
+  try {
+    id = decodeURIComponent(fragment.slice(1));
+  } catch {
+    return;
+  }
+  if (!headings.some((heading) => heading.id === id)) return;
+  honoredFragment = fragment;
+  document.getElementById(id)?.scrollIntoView({ block: "start" });
+}
+
+const subscribeToNothing = () => () => undefined;
+
 /**
- * Outline for the rendered artifact. Extracted headings arrive from the
- * canonical server renderer and are re-synced from the live DOM, so the active
- * section is tracked without parsing untrusted Markdown in the browser.
+ * Holds the rail open in server HTML so the artifact column does not reflow
+ * when the outline arrives. Renders nothing once the page has hydrated.
+ */
+export function ArtifactTableOfContentsPlaceholder() {
+  const hydrated = useSyncExternalStore(
+    subscribeToNothing,
+    () => true,
+    () => false,
+  );
+  if (hydrated) return null;
+  return (
+    <nav aria-busy="true" aria-label="Table of contents" className={styles.toc}>
+      <p className="mb-1.5 text-sm font-semibold text-foreground">Table of contents</p>
+    </nav>
+  );
+}
+
+/**
+ * Outline for the rendered artifact. Headings are read from the live DOM of
+ * the canonical server-rendered HTML, so the active section is tracked without
+ * parsing untrusted Markdown in the browser.
  */
 export function ArtifactTableOfContents({
   headings,
@@ -93,6 +132,7 @@ export function ArtifactTableOfContents({
       lockRef.current = null;
     };
 
+    scrollToFragment(headings);
     resolveActive();
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);

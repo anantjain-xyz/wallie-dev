@@ -1852,15 +1852,17 @@ describe("phone artifact toolbar", () => {
     expect(other.container.querySelector("[data-artifact-title-repeat]")).toBeNull();
   });
 
-  it("reports rendered artifact headings and clears them on Markdown", async () => {
+  it("derives rendered artifact headings and their IDs, and clears them on Markdown", async () => {
     const onHeadingsChange = vi.fn();
-    renderPanel({
+    const { container } = renderPanel({
       onHeadingsChange,
       initialFormattedArtifact: createElement(
         "div",
         { className: "artifact-content" },
-        createElement("h1", { id: "artifact-section-intro" }, "Intro"),
-        createElement("h2", { id: "artifact-section-setup" }, "Setup"),
+        createElement("h1", null, "Intro"),
+        createElement("h2", null, "Setup"),
+        createElement("h2", null, "Setup"),
+        createElement("h5", null, "Too deep"),
       ),
     });
 
@@ -1868,8 +1870,12 @@ describe("phone artifact toolbar", () => {
       expect(onHeadingsChange).toHaveBeenLastCalledWith([
         { id: "artifact-section-intro", level: 1, text: "Intro" },
         { id: "artifact-section-setup", level: 2, text: "Setup" },
+        { id: "artifact-section-setup-2", level: 2, text: "Setup" },
       ]),
     );
+    expect(
+      [...container.querySelectorAll(".artifact-content > *")].map((element) => element.id),
+    ).toEqual(["artifact-section-intro", "artifact-section-setup", "artifact-section-setup-2", ""]);
 
     fireEvent.click(screen.getByRole("tab", { name: "Markdown" }));
     await waitFor(() => expect(onHeadingsChange).toHaveBeenLastCalledWith([]));
@@ -1879,6 +1885,7 @@ describe("phone artifact toolbar", () => {
       expect(onHeadingsChange).toHaveBeenLastCalledWith([
         { id: "artifact-section-intro", level: 1, text: "Intro" },
         { id: "artifact-section-setup", level: 2, text: "Setup" },
+        { id: "artifact-section-setup-2", level: 2, text: "Setup" },
       ]),
     );
   });
@@ -1891,7 +1898,7 @@ describe("phone artifact toolbar", () => {
       initialFormattedArtifact: createElement(
         "div",
         { className: "artifact-content" },
-        createElement("h1", { id: "artifact-section-intro" }, "Intro"),
+        createElement("h1", null, "Intro"),
       ),
     });
 
@@ -1912,8 +1919,7 @@ describe("phone artifact toolbar", () => {
         artifact: {
           ...latestArtifact,
           id: "lazy-heading-artifact",
-          sanitizedHtml:
-            '<div class="artifact-content"><h1 id="artifact-section-loaded">Loaded</h1><h2 id="artifact-section-next">Next</h2></div>',
+          sanitizedHtml: '<div class="artifact-content"><h1>Loaded</h1><h2>Next</h2></div>',
         },
       }),
     );
@@ -1957,11 +1963,7 @@ describe("phone artifact toolbar", () => {
         initialFormattedArtifact: createElement(
           "div",
           { className: "artifact-content" },
-          createElement(
-            "h1",
-            { id: `artifact-section-${stage}` },
-            stage === "build" ? "Build" : "Plan",
-          ),
+          createElement("h1", null, stage === "build" ? "Build" : "Plan"),
         ),
         initialFormattedArtifactKey: `${SESSION_ID}:${stage}:id:${artifact.id}`,
         isDrafting: false,

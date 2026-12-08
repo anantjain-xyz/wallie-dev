@@ -64,7 +64,10 @@ import { ArchivedRetentionActions } from "./archived-retention-actions";
 import { useApprovalReview } from "./use-approval-review";
 import { useReviewEvidence } from "./use-review-evidence";
 import { SessionStageWorkspace } from "./session-stage-workspace";
-import { ArtifactTableOfContents } from "./artifact-table-of-contents";
+import {
+  ArtifactTableOfContents,
+  ArtifactTableOfContentsPlaceholder,
+} from "./artifact-table-of-contents";
 import { SESSION_REVIEW_DECISION_ID, SessionReviewHandoff } from "./session-review-handoff";
 import { SessionSpecificationControl, useSessionSpecification } from "./session-specification";
 import { SessionActivityPresentationProvider } from "./session-activity-presentation";
@@ -208,7 +211,8 @@ type SessionDetailPageClientProps = {
   initialExactReviewTarget?: ExactSessionReviewTarget | null;
   initialFormattedArtifact: ReactNode | null;
   initialFormattedArtifactKey: string | null;
-  initialArtifactHeadings?: readonly MarkdownHeading[];
+  /** Reserves the outline rail in server HTML; the outline itself is read from the DOM. */
+  initialArtifactHasHeadings?: boolean;
   initialNow?: string;
   repository?: SessionReviewRepository | null;
   workflowInspection?: WorkflowInspectionHeader;
@@ -331,7 +335,7 @@ function SessionDetailContent({
   initialExactReviewTarget: exactTarget,
   initialFormattedArtifact,
   initialFormattedArtifactKey,
-  initialArtifactHeadings,
+  initialArtifactHasHeadings = false,
   initialNow,
   repository = null,
   workflowInspection,
@@ -393,9 +397,7 @@ function SessionDetailContent({
   const [displayedArtifact, setDisplayedArtifact] = useState<DisplayedArtifactIdentity | null>(
     null,
   );
-  const [artifactHeadings, setArtifactHeadings] = useState<readonly MarkdownHeading[]>(
-    initialArtifactHeadings ?? [],
-  );
+  const [artifactHeadings, setArtifactHeadings] = useState<readonly MarkdownHeading[]>([]);
   const archiveUndoVersionRef = useRef<ArchiveUndoVersion | null>(null);
   const pullRequestUpdatedAtRef = useRef(new Map<string, string>());
   const capabilitiesEffectSkipRef = useRef(true);
@@ -1796,7 +1798,11 @@ function SessionDetailContent({
     />
   ) : null;
   const artifactToc =
-    artifactHeadings.length > 0 ? <ArtifactTableOfContents headings={artifactHeadings} /> : null;
+    artifactHeadings.length > 0 ? (
+      <ArtifactTableOfContents headings={artifactHeadings} />
+    ) : initialArtifactHasHeadings ? (
+      <ArtifactTableOfContentsPlaceholder />
+    ) : null;
   const stopControl = exactTarget ? null : !session.archivedAt &&
     !publishingPullRequest &&
     (session.phaseStatus === "in_progress" || stopPending) &&

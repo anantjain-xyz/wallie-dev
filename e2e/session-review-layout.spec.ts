@@ -80,8 +80,8 @@ test("shows a rendered artifact table of contents in the desktop right rail", as
 
   const toc = page.locator('nav[aria-label="Table of contents"]');
   await expect(toc).toBeVisible();
+  // The outline is filled in from the rendered artifact after hydration.
   const links = toc.getByRole("link");
-  expect(await links.count()).toBeGreaterThan(0);
   await expect(links.first()).toHaveAttribute("aria-current", "location");
 
   // The outline follows the rendered body only.
