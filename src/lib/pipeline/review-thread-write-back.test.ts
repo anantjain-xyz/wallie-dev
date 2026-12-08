@@ -217,6 +217,24 @@ describe("review thread write-back", () => {
     ]);
   });
 
+  it("never starts a write-back that could outlive its lease, and releases it unspent", async () => {
+    const second = "55555555-5555-4555-8555-555555555555";
+    const { admin, deps, finishes } = harness([claim(), claim({ id: second })]);
+    let clock = 0;
+    deps.reply.mockImplementation(async () => {
+      // A slow GitHub: the first write-back takes most of the lease.
+      clock += 110_000;
+      return 555;
+    });
+    const result = await drainReviewThreadWriteBacks(admin, { ...deps, now: () => clock } as never);
+    expect(deps.reply).toHaveBeenCalledOnce();
+    expect(result).toMatchObject({ claimed: 2, done: 1 });
+    expect(finishes()).toMatchObject([
+      { p_id: id, p_outcome: "done" },
+      { p_id: second, p_outcome: "released" },
+    ]);
+  });
+
   it("throws when claims are unavailable", async () => {
     const rpc = vi.fn(async () => ({ data: null, error: { code: "XX000" } }));
     await expect(drainReviewThreadWriteBacks({ rpc } as never)).rejects.toThrow();

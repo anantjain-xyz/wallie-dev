@@ -541,7 +541,11 @@ in a plain-text code block, with `@`, `<`, `>`, and a leading `/` or `!`
 marker: a retry that finds it (or a recorded reply id) never posts again, and
 a reply posted before a failed resolution is kept. GitHub errors retry with
 backoff up to five attempts, then `failed`; a lease that expires unsettled
-spends its attempt too (`write_back_attempts_exhausted` at the limit), and a
+spends its attempt too (`write_back_attempts_exhausted` at the limit); a
+drain starts a write-back only while it can still finish inside the lease
+(the rest are `released` unspent, so two drains never write the same thread,
+which the marker alone cannot prevent when both read before either posts);
+and a
 write-back waiting for the PR to synchronize moves to the back of the queue
 without spending one; a missing pull-request write
 permission is final (`github_permission_missing`) and shown in the session

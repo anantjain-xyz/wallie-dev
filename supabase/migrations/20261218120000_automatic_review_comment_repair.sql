@@ -581,7 +581,8 @@ grant execute on function public.claim_session_review_thread_write_backs(integer
 -- unless a comment newer than the watermark appeared, recorded with
 -- `thread_has_newer_comments` and left open).
 -- `retry`: a GitHub error; retried with backoff until the attempt limit, then
--- `failed`. `failed`/`skipped`: final, with a fixed reason code. A reply or
+-- `failed`. `released`: the drain did not start it in time to finish inside
+-- its lease; pending again at once, its attempt not spent. `failed`/`skipped`: final, with a fixed reason code. A reply or
 -- resolution observed by an attempt that then fails is still recorded, so a
 -- retry never replies twice.
 create function public.finish_session_review_thread_write_back(
@@ -592,10 +593,12 @@ declare target public.session_review_thread_dispositions; next_status text;
 begin
   perform internal.assert_checkpoint_publication_service();
   if p_id is null or p_claim_token is null or p_outcome is null
-    or p_outcome not in ('done','retry','failed','skipped')
+    or p_outcome not in ('done','retry','failed','skipped','released')
     or (p_reply_comment_id is not null and p_reply_comment_id <= 0)
     or (p_error_code is not null and p_error_code !~ '^[a-z][a-z0-9_]{0,63}$')
-    or (p_outcome <> 'done' and p_error_code is null) then
+    or (p_outcome in ('retry','failed','skipped') and p_error_code is null)
+    or (p_outcome = 'released' and (p_error_code is not null or p_reply_comment_id is not null
+      or coalesce(p_resolved,false))) then
     raise exception 'Invalid review thread write-back.' using errcode='22023';
   end if;
   select * into target from public.session_review_thread_dispositions where id=p_id for update;
@@ -605,6 +608,12 @@ begin
   end if;
   if coalesce(p_resolved,false) and target.disposition is distinct from 'fixed' then
     raise exception 'Invalid review thread write-back.' using errcode='22023';
+  end if;
+  if p_outcome = 'released' then
+    update public.session_review_thread_dispositions set write_back_claim_token=null,write_back_claimed_until=null,
+      write_back_attempts=greatest(write_back_attempts-1,0),updated_at=clock_timestamp()
+    where id=p_id;
+    return true;
   end if;
   next_status := case p_outcome
     when 'retry' then case when target.write_back_attempts >= internal.review_thread_write_back_attempt_limit()

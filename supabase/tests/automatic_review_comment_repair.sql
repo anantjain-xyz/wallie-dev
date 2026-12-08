@@ -696,6 +696,23 @@ select ok((select write_back_status='done' and write_back_error='thread_has_newe
   from public.session_review_thread_dispositions where thread_id='PRRT_newer'),
   'the write-back records why the fixed thread was left open');
 
+-- A drain that cannot finish inside its lease hands the write-back back unspent.
+create temp table rc_release as select pg_temp.rc_published('Released write-back',7311,'PRRT_release',7004,true)
+  as session_id;
+create temp table rc_release_claim as select item from jsonb_array_elements(public.claim_session_review_thread_write_backs(50)) item
+  where item->>'threadId'='PRRT_release';
+select is(public.finish_session_review_thread_write_back((select (item->>'id')::uuid from rc_release_claim),
+  (select (item->>'claimToken')::uuid from rc_release_claim),'released'),true,'a drain releases a lease it cannot use');
+select ok((select write_back_status='pending' and write_back_attempts=0 and write_back_claim_token is null
+    and write_back_next_at is null and write_back_error is null
+  from public.session_review_thread_dispositions where thread_id='PRRT_release'),
+  'a released write-back is pending again without a spent attempt');
+select is((select count(*) from jsonb_array_elements(public.claim_session_review_thread_write_backs(50)) item
+  where item->>'threadId'='PRRT_release'),1::bigint,'a released write-back is claimed again at once');
+select is(public.finish_session_review_thread_write_back((select (item->>'id')::uuid from rc_release_claim),
+  (select (item->>'claimToken')::uuid from rc_release_claim),'done',78,true,null),false,
+  'a drain that lost its lease cannot settle over the new claimant');
+
 -- A lease that is never settled cannot be claimed forever ------------------------------
 do $$
 declare claimed jsonb; i integer;

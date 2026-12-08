@@ -70,14 +70,22 @@ type Dependencies = {
   resolve: typeof resolveReviewThread;
   environment?: Record<string, string | undefined>;
   fetch?: typeof fetch;
+  now?: () => number;
 };
 
 type Finish = {
-  outcome: "done" | "retry" | "failed" | "skipped";
+  outcome: "done" | "retry" | "failed" | "skipped" | "released";
   replyCommentId?: number | null;
   resolved?: boolean;
   errorCode?: string;
 };
+
+/** Mirrors the lease `claim_session_review_thread_write_backs` takes. */
+const CLAIM_LEASE_MS = 180_000;
+/** The most one write-back may take, GitHub calls included. */
+const WRITE_BACK_TIMEOUT_MS = 60_000;
+/** Slack for the settle call and clock differences. */
+const LEASE_MARGIN_MS = 15_000;
 
 const FINAL_FAILURES = new Set(["github_permission_missing", "github_access_denied"]);
 
@@ -106,6 +114,11 @@ export async function drainReviewThreadWriteBacks(
     failed: 0,
     skipped: 0,
   };
+  const now = options.now ?? (() => Date.now());
+  // Leases are taken when the claim runs; measured from before the call, a
+  // write-back started by this time ends (at its timeout) inside its lease,
+  // so no other drain can claim it while this one may still post.
+  const startBy = now() + CLAIM_LEASE_MS - WRITE_BACK_TIMEOUT_MS - LEASE_MARGIN_MS;
   const { data, error } = await admin.rpc("claim_session_review_thread_write_backs", {
     p_limit: Math.min(Math.max(options.limit ?? 10, 1), 50),
   });
@@ -128,9 +141,15 @@ export async function drainReviewThreadWriteBacks(
     }
     result.claimed++;
     const claim = parsed.data;
+    if (now() > startBy) {
+      // Too late to finish inside the lease: hand it back without spending
+      // an attempt, for a later drain.
+      await finish(admin, claim.id, claim.claimToken, { outcome: "released" });
+      continue;
+    }
     const signal = AbortSignal.any([
       ...(options.signal ? [options.signal] : []),
-      AbortSignal.timeout(60_000),
+      AbortSignal.timeout(WRITE_BACK_TIMEOUT_MS),
     ]);
     const settled = await writeBack(claim, signal).catch((cause): Finish => {
       const code = errorCode(cause);
