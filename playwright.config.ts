@@ -3,6 +3,8 @@ import { defineConfig, devices } from "@playwright/test";
 const port = process.env.PLAYWRIGHT_PORT ?? "3100";
 const host = process.env.PLAYWRIGHT_HOST ?? "localhost";
 const localAppUrl = `http://${host}:${port}`;
+// Isolated fixtures can run without a full production build or a seeded database.
+const serverScript = process.env.PLAYWRIGHT_DEV_SERVER === "1" ? "dev" : "start";
 
 export default defineConfig({
   expect: {
@@ -20,7 +22,7 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   webServer: {
-    command: `pnpm start --hostname ${host} --port ${port}`,
+    command: `pnpm ${serverScript} --hostname ${host} --port ${port}`,
     env: {
       ...process.env,
       // Fixture routes require an explicit preview deployment on a production server.

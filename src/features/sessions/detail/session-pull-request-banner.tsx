@@ -37,7 +37,6 @@ export function SessionPullRequestBanner({
   publishingPullRequest = false,
   repositoryFullName = null,
   session,
-  showEvidenceAnchor = false,
 }: {
   /** The viewer may approve the held stage, so may open its review early. */
   canOpenReview?: boolean;
@@ -49,7 +48,6 @@ export function SessionPullRequestBanner({
     SessionReviewSession,
     "archivedAt" | "phaseStatus" | "pullRequests" | "currentArtifactId" | "id"
   >;
-  showEvidenceAnchor?: boolean;
 }) {
   const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState<string | null>(null);
@@ -127,42 +125,44 @@ export function SessionPullRequestBanner({
       aria-label="Pull request"
       className="ui-sheet mb-4 px-3 py-2.5 sm:mb-5 sm:px-4 sm:py-3"
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span
-          aria-hidden="true"
-          className={cn(
-            "flex h-7 w-7 shrink-0 items-center justify-center rounded-full",
-            bannerTone(state),
-          )}
-        >
-          <GitHubIcon className="h-4 w-4" />
-        </span>
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="min-w-0 text-sm font-semibold text-foreground" aria-live="polite">
-              {bannerHeading(state)}
-            </h2>
-            {state.readiness && codeDelivery && !state.heldUntil && !state.repairing ? (
-              <span
-                className={cn(
-                  "rounded-[4px] border px-2 py-0.5 text-xs font-medium",
-                  readinessTone(state.readiness),
-                )}
-                role="status"
-              >
-                {readinessStateLabel(state.readiness)}
-              </span>
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3 sm:gap-y-2">
+        <div className="flex min-w-0 items-center gap-3 sm:flex-[1_1_14rem]">
+          <span
+            aria-hidden="true"
+            className={cn(
+              "flex h-7 w-7 shrink-0 items-center justify-center rounded-full",
+              bannerTone(state),
+            )}
+          >
+            <GitHubIcon className="h-4 w-4" />
+          </span>
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="min-w-0 text-sm font-semibold text-foreground" aria-live="polite">
+                {bannerHeading(state)}
+              </h2>
+              {state.readiness && codeDelivery && !state.heldUntil && !state.repairing ? (
+                <span
+                  className={cn(
+                    "rounded-[4px] border px-2 py-0.5 text-xs font-medium",
+                    readinessTone(state.readiness),
+                  )}
+                  role="status"
+                >
+                  {readinessStateLabel(state.readiness)}
+                </span>
+              ) : null}
+            </div>
+            <p className="text-xs wrap-anywhere text-muted">{location}</p>
+            {note ? <p className="text-xs text-muted">{note}</p> : null}
+            {openError ? (
+              <p className="text-xs text-danger" role="alert">
+                {openError}
+              </p>
             ) : null}
           </div>
-          <p className="min-w-0 truncate text-xs text-muted">{location}</p>
-          {note ? <p className="min-w-0 text-xs text-muted">{note}</p> : null}
-          {openError ? (
-            <p className="min-w-0 text-xs text-danger" role="alert">
-              {openError}
-            </p>
-          ) : null}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           {pullRequests.map((pr, index) => (
             <a
               key={pr.id}
@@ -186,14 +186,6 @@ export function SessionPullRequestBanner({
             >
               {opening ? "Opening review…" : "Open for review now"}
             </button>
-          ) : null}
-          {showEvidenceAnchor ? (
-            <a
-              className="inline-flex min-h-11 items-center text-accent hover:underline focus-visible:outline-accent sm:min-h-9"
-              href="#review-evidence"
-            >
-              Delivery readiness
-            </a>
           ) : null}
         </div>
       </div>

@@ -1,5 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { join } from "node:path";
+import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 
+import type { ReviewEvidenceHold } from "../src/features/sessions/detail/review-evidence-contracts";
 import { signIn } from "./helpers/auth";
 
 const sessionPath = "/w/acme-corp/sessions/18";
@@ -186,7 +188,9 @@ function largeDiff() {
 
 async function mockReadiness(
   page: Page,
-  delivery: ReturnType<typeof readyDelivery> | ReturnType<typeof blockedDelivery>,
+  delivery: (ReturnType<typeof readyDelivery> | ReturnType<typeof blockedDelivery>) & {
+    reviewHold?: ReviewEvidenceHold;
+  },
   approvalState = delivery.evaluation.state,
 ) {
   await page.route(/\/api\/sessions\/[^/]+\/review-evidence$/, (route) =>
@@ -410,4 +414,182 @@ test("390px layout keeps the readiness panel and diff controls usable", async ({
   const documentWidth = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(documentWidth).toBeLessThanOrEqual(390);
   await page.screenshot({ path: testInfo.outputPath("op509-ready-mobile.png"), fullPage: true });
+});
+
+async function captureBanner(page: Page, testInfo: TestInfo, name: string) {
+  const file = `${name}.png`;
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await page.screenshot({
+    path: process.env.WALLIE_EVIDENCE_DIR
+      ? join(process.env.WALLIE_EVIDENCE_DIR, file)
+      : testInfo.outputPath(file),
+    fullPage: true,
+  });
+}
+
+async function assertBannerLayout(banner: Locator, { stacked }: { stacked: boolean }) {
+  await expect(banner).toBeVisible();
+  // Wait for the real controls before measuring the rendered layout.
+  await expect(banner.getByRole("link", { name: /Open PR #592/ })).toBeVisible();
+  const layout = await banner.evaluate(async (element) => {
+    await document.fonts.ready;
+    const bounds = element.getBoundingClientRect();
+    const items = [
+      ...element.querySelectorAll('h2, [role="status"], p, a[target="_blank"], button'),
+    ];
+    const rects = items.map((item) => item.getBoundingClientRect());
+    const actionTop = element.querySelector('a[target="_blank"]')!.getBoundingClientRect().top;
+    const locationBottom = element.querySelector("p")!.getBoundingClientRect().bottom;
+    return {
+      fits: items.every((item, index) => {
+        const rect = rects[index];
+        return (
+          rect.left >= bounds.left &&
+          rect.right <= bounds.right &&
+          item.scrollWidth <= item.clientWidth
+        );
+      }),
+      overlaps: rects.some((a, i) =>
+        rects
+          .slice(i + 1)
+          .some(
+            (b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top,
+          ),
+      ),
+      stacked: actionTop >= locationBottom,
+      pageFits: document.documentElement.scrollWidth <= innerWidth,
+    };
+  });
+  expect(layout).toEqual({ fits: true, overlaps: false, stacked, pageFits: true });
+  await expect(banner.locator('a[href="#review-evidence"]')).toHaveCount(0);
+}
+
+test.describe("isolated PR banner", () => {
+  const preview = "/dev/pull-request-banner";
+
+  test.beforeEach(async ({ page }) => {
+    // The preview uses the real detail client, but makes no writes to a workspace.
+    await page.route("**/api/sessions/pull-request-banner-preview/**", (route) =>
+      route.fulfill({ status: 503, json: {} }),
+    );
+  });
+
+  for (const [width, height] of [
+    [375, 812],
+    [390, 844],
+    [1280, 800],
+  ] as const) {
+    test(`keeps PR metadata legible and delivery controls usable at ${width}px`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height });
+      const blocked = width === 375;
+      await mockReadiness(page, blocked ? blockedDelivery() : readyDelivery());
+      await page.route(/\/review-evidence\/diff$/, (route) =>
+        route.fulfill({ json: { diff: largeDiff() } }),
+      );
+      await page.goto(preview);
+      const banner = page.getByRole("region", { name: "Pull request", exact: true });
+      await expect(
+        banner.getByRole("heading", {
+          name: blocked ? "Pull request" : "Pull request ready",
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect(banner.getByRole("status")).toHaveText(blocked ? "Blocked" : "Ready");
+      await expect(banner.getByText("anantjain-xyz/wallie-dev #592")).toBeVisible();
+      await assertBannerLayout(banner, { stacked: width < 640 });
+      const evidence = page.getByRole("region", { name: "Delivery readiness" });
+      await expect(evidence).toHaveAttribute("id", "review-evidence");
+      if (blocked) {
+        await page.getByRole("link", { name: "View GitHub evidence" }).click();
+        await expect(page).toHaveURL(/#review-evidence$/);
+        await expect(evidence).toBeInViewport();
+      }
+      await evidence.getByRole("button", { name: "Show code changes" }).click();
+      await expect(evidence.getByText(/Only the first 100 changed files/)).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      await captureBanner(page, testInfo, width === 1280 ? "desktop" : `mobile-${width}`);
+    });
+  }
+
+  test("wraps multiple PR actions during a review hold and repair", async ({ page }, testInfo) => {
+    const reviewHold = {
+      status: "held",
+      startedAt: "2026-11-08T12:00:00Z",
+      deadlineAt: "2026-11-08T12:30:00Z",
+      observedAt: null,
+      releasedAt: null,
+      outcome: null,
+      blockers: [],
+    } satisfies ReviewEvidenceHold;
+    await mockReadiness(page, { ...readyDelivery(), reviewHold });
+    await page.goto(`${preview}?state=in-flight`);
+    const banner = page.getByRole("region", { name: "Pull request", exact: true });
+    await expect(banner.getByRole("heading", { name: "Waiting on CI checks" })).toBeVisible();
+    await expect(banner.getByRole("link")).toHaveCount(3);
+    await expect(banner.getByRole("button", { name: "Open for review now" })).toBeVisible();
+    for (const width of [375, 390, 640]) {
+      await page.setViewportSize({ width, height: 844 });
+      await assertBannerLayout(banner, { stacked: true });
+      if (width === 390) await captureBanner(page, testInfo, "mobile-hold");
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockReadiness(page, {
+      ...blockedDelivery(),
+      reviewHold: {
+        ...reviewHold,
+        status: "released",
+        releasedAt: "2026-11-08T12:05:00Z",
+        outcome: "repair_started",
+        blockers: [
+          { code: "github_automated_review_thread_unaddressed", class: "repairable" },
+          { code: "github_required_check_failed", class: "repairable" },
+        ],
+      },
+    });
+    await page.reload();
+    await expect(
+      banner.getByRole("heading", { name: "Fixing failing CI and reviewer comments" }),
+    ).toBeVisible();
+    await assertBannerLayout(banner, { stacked: true });
+    await captureBanner(page, testInfo, "mobile-repair");
+  });
+
+  test("keeps the PR accessible while evidence loads or fails, and omits unlinked PRs", async ({
+    page,
+  }, testInfo) => {
+    let finishLoading = () => {};
+    const gate = new Promise<void>((resolve) => {
+      finishLoading = resolve;
+    });
+    await page.route(/\/review-evidence$/, async (route) => {
+      await gate;
+      await route.fulfill({ status: 503, json: {} });
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    try {
+      await page.goto(preview);
+      const banner = page.getByRole("region", { name: "Pull request", exact: true });
+      await assertBannerLayout(banner, { stacked: true });
+      await expect(page.getByRole("region", { name: "Delivery readiness" })).toHaveCount(0);
+      await captureBanner(page, testInfo, "mobile-loading");
+    } finally {
+      finishLoading();
+    }
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Couldn’t load delivery evidence." }),
+    ).toBeVisible();
+    await captureBanner(page, testInfo, "mobile-error");
+    await page.unroute(/\/review-evidence$/);
+    await page.route(/\/review-evidence$/, (route) => route.fulfill({ json: { delivery: null } }));
+    await page.goto(`${preview}?state=unlinked`);
+    await expect(
+      page.getByRole("heading", { name: "Workspace branding and logo upload" }),
+    ).toBeVisible();
+    await expect(page.getByRole("region", { name: "Pull request", exact: true })).toHaveCount(0);
+    await captureBanner(page, testInfo, "mobile-unlinked");
+  });
 });

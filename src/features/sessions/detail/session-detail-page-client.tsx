@@ -1906,11 +1906,6 @@ function SessionDetailContent({
           publishingPullRequest={publishingPullRequest}
           repositoryFullName={repository?.fullName ?? null}
           session={session}
-          showEvidenceAnchor={
-            stageFocus !== "run" &&
-            !exactReadOnly &&
-            verification?.requirements.deliveryMode === "code"
-          }
         />
         {verification?.requirements.deliveryMode === "code" && !exactReadOnly ? (
           <SessionReviewRepairs
