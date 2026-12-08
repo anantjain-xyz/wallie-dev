@@ -5682,6 +5682,51 @@ export type Database = {
           },
         ]
       }
+      pipeline_review_ready_settings: {
+        Row: {
+          hold_until_review_ready: boolean
+          pipeline_id: string
+          revision: number
+          settle_timeout_seconds: number
+          updated_at: string
+          updated_by: string
+          workspace_id: string
+        }
+        Insert: {
+          hold_until_review_ready?: boolean
+          pipeline_id: string
+          revision?: number
+          settle_timeout_seconds?: number
+          updated_at?: string
+          updated_by: string
+          workspace_id: string
+        }
+        Update: {
+          hold_until_review_ready?: boolean
+          pipeline_id?: string
+          revision?: number
+          settle_timeout_seconds?: number
+          updated_at?: string
+          updated_by?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pipeline_review_ready_settings_pipeline_id_fkey"
+            columns: ["pipeline_id"]
+            isOneToOne: true
+            referencedRelation: "pipelines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pipeline_review_ready_settings_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pipeline_stages: {
         Row: {
           anyone_can_approve: boolean
@@ -8093,6 +8138,13 @@ export type Database = {
           pending_review_artifact_id: string | null
           pending_review_run_id: string | null
           pending_review_since: string | null
+          review_hold_artifact_id: string | null
+          review_hold_blockers: Json
+          review_hold_deadline_at: string | null
+          review_hold_observed_at: string | null
+          review_hold_outcome: string | null
+          review_hold_released_at: string | null
+          review_hold_started_at: string | null
           session_id: string
           status: string
           target_generation: number
@@ -8110,6 +8162,13 @@ export type Database = {
           pending_review_artifact_id?: string | null
           pending_review_run_id?: string | null
           pending_review_since?: string | null
+          review_hold_artifact_id?: string | null
+          review_hold_blockers?: Json
+          review_hold_deadline_at?: string | null
+          review_hold_observed_at?: string | null
+          review_hold_outcome?: string | null
+          review_hold_released_at?: string | null
+          review_hold_started_at?: string | null
           session_id: string
           status: string
           target_generation?: number
@@ -8127,6 +8186,13 @@ export type Database = {
           pending_review_artifact_id?: string | null
           pending_review_run_id?: string | null
           pending_review_since?: string | null
+          review_hold_artifact_id?: string | null
+          review_hold_blockers?: Json
+          review_hold_deadline_at?: string | null
+          review_hold_observed_at?: string | null
+          review_hold_outcome?: string | null
+          review_hold_released_at?: string | null
+          review_hold_started_at?: string | null
           session_id?: string
           status?: string
           target_generation?: number
@@ -18593,6 +18659,17 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      save_pipeline_review_ready_hold: {
+        Args: {
+          p_actor_user_id: string
+          p_expected_revision: number
+          p_hold_until_review_ready: boolean
+          p_pipeline_id: string
+          p_settle_timeout_seconds: number
+          p_workspace_id: string
+        }
+        Returns: number
+      }
       save_session_retry_checkpoint: {
         Args: {
           p_attempt_count: number
@@ -18930,6 +19007,16 @@ export type Database = {
           p_obligation_id: string
         }
         Returns: boolean
+      }
+      settle_session_review_hold: {
+        Args: {
+          p_artifact_id: string
+          p_blockers: Json
+          p_decision: string
+          p_session_id: string
+          p_source_observation_id: string
+        }
+        Returns: string
       }
       settle_slack_connector_event: {
         Args: {
