@@ -10,6 +10,7 @@ const artifactId = "33333333-3333-4333-8333-333333333333";
 const runId = "58400000-0000-4000-8000-000000000010";
 const availableId = "58400000-0000-4000-8000-000000000011";
 const missingId = "58400000-0000-4000-8000-000000000012";
+const proofId = "58400000-0000-4000-8000-000000000014";
 const path = "/dev/artifact-evidence";
 const commitSha = "a39cadb8125a6c1eced1b3f36fdbf8ed62fd580a";
 const treeSha = "b776e07946a04c2cc201588fadc53d1a14373112";
@@ -67,7 +68,21 @@ for (const profile of ["desktop", "mobile"] as const) {
         if (reads === 2) await metadataReady.promise;
         await route.fulfill({
           json: {
-            visualProofs: [],
+            visualProofs: [
+              {
+                id: proofId,
+                run_id: runId,
+                evidence_key: "review/desktop",
+                label: "Review queue proof",
+                width_px: 590,
+                height_px: 280,
+                size_bytes: png.length,
+                sha256: digest,
+                created_at: "2026-11-19T17:25:00.000Z",
+                commitSha,
+                treeSha,
+              },
+            ],
             browserEvidence: [
               {
                 runId,
@@ -84,6 +99,10 @@ for (const profile of ["desktop", "mobile"] as const) {
           },
         });
       },
+    );
+    await page.route(
+      (url) => url.pathname === `${metadataPath}/visual-proofs/${proofId}`,
+      (route) => route.fulfill({ contentType: "image/png", body: png }),
     );
     await page.route(
       (url) => url.pathname.startsWith(imagePath),
@@ -110,9 +129,17 @@ for (const profile of ["desktop", "mobile"] as const) {
     await expect(disclosure).toBeVisible();
     // Visual proofs open with the panel and read the same receipt endpoint;
     // browser screenshots stay unread until their own disclosure opens.
+    const proof = page.locator(`#visual-proof-${proofId}`);
+    const captureDetails = proof.locator("details");
+    await expect(captureDetails).toHaveJSProperty("open", false);
+    await proof.scrollIntoViewIfNeeded();
     await expect(
-      page.getByText("No visual proofs were captured for this checkpoint."),
+      proof.getByRole("img", { name: "Visual proof captured for Review queue proof" }),
     ).toBeVisible();
+    await captureDetails.getByText("Capture details", { exact: true }).press("Enter");
+    const proofDigest = captureDetails.getByRole("button", { name: `Copy SHA-256: ${digest}` });
+    await proofDigest.press("Space");
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(digest);
     expect(reads).toBe(1);
     expect(byteRequests).toEqual([]);
 
