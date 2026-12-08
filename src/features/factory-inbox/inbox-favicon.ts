@@ -38,8 +38,11 @@ export function buildBadgedWallieFaviconSvg(label: string) {
   const centerY = y + height / 2;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
   <title>Wallie</title>
-  <g transform="${BADGED_MARK_TRANSFORM}">${WALLIE_MARK}</g>
-  <rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${BADGE_RADIUS}" fill="#FFFFFF" />
+  <mask id="badge-cutout" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+    <rect width="512" height="512" fill="#FFFFFF" />
+    <rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${BADGE_RADIUS}" fill="#000000" />
+  </mask>
+  <g mask="url(#badge-cutout)"><g transform="${BADGED_MARK_TRANSFORM}">${WALLIE_MARK}</g></g>
   <text x="${centerX}" y="${centerY}" fill="#111827" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="${fontSize}" font-weight="800" text-anchor="middle" dominant-baseline="central">${label}</text>
 </svg>`;
 }
