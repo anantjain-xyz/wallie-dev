@@ -7,7 +7,6 @@ import type { Database, Json, Tables } from "@/lib/supabase/database.types";
 
 import {
   neutralizeEvidenceLinks,
-  renderCanonicalPrBody,
   type BrowserProofLink,
   type CanonicalPrBodyInput,
   type ValidationSummary,
@@ -38,11 +37,11 @@ function validationSummary(records: Json): ValidationSummary[] {
  * unavailable read falls back to the minimal legacy body rather than blocking
  * Git promotion or PR identity checks.
  */
-export async function loadCanonicalPrBody(
+export async function loadCanonicalPrBodyInput(
   admin: Admin,
   operation: Operation,
   signal: AbortSignal,
-): Promise<string | null> {
+): Promise<CanonicalPrBodyInput | null> {
   try {
     const [
       sessionResult,
@@ -172,7 +171,7 @@ export async function loadCanonicalPrBody(
       visualProofs,
       browserProofs,
     };
-    return renderCanonicalPrBody(input);
+    return input;
   } catch {
     signal.throwIfAborted();
     return null;

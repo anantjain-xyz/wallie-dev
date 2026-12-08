@@ -9,6 +9,7 @@ import {
   MAX_CANONICAL_PR_BODY_LENGTH,
   buildCanonicalPullRequestBody,
   closeOpenMarkdown,
+  fitManagedPrBody,
   mergeManagedPrBody,
   neutralizeEvidenceLinks,
   renderCanonicalPrBody,
@@ -292,4 +293,56 @@ it("never splits a UTF-16 surrogate pair when truncating", () => {
   expect(body.length).toBeLessThanOrEqual(MAX_CANONICAL_PR_BODY_LENGTH);
   expect(body.endsWith(footer)).toBe(true);
   expect(hasLoneSurrogate(body)).toBe(false);
+});
+
+const proofAnchor = "#visual-proof-33333333-3333-4333-8333-333333333333";
+const longStage = `Intro\n\n\`\`\`ts\n${"const value = 1;\n".repeat(4_000)}`;
+
+it("fits the managed block into the room left by preserved human text", () => {
+  const human = `Reviewer notes\n${"h".repeat(50_000)}`;
+  const merged = fitManagedPrBody(human, { ...input, stageOutput: longStage })!;
+  expect(merged.length).toBeLessThanOrEqual(MAX_CANONICAL_PR_BODY_LENGTH);
+  expect(merged.startsWith(`${human}\n\n${CHECKPOINT_SUMMARY_START}`)).toBe(true);
+  expect(merged).toContain(CHECKPOINT_SUMMARY_END);
+  expect(merged).toContain(proofAnchor);
+  expect(merged).toContain("[Stage output truncated");
+  expectManagedSectionsIntact(merged.slice(merged.indexOf(CHECKPOINT_SUMMARY_START)).trimEnd());
+});
+
+it("drops stage output before the proof links when the room is tight", () => {
+  const minimal = renderCanonicalPrBody(input);
+  const human = "h".repeat(MAX_CANONICAL_PR_BODY_LENGTH - minimal.length - 3);
+  const merged = fitManagedPrBody(human, { ...input, stageOutput: longStage })!;
+  expect(merged).toBe(`${human}\n\n${minimal}\n`);
+  expect(merged.length).toBeLessThanOrEqual(MAX_CANONICAL_PR_BODY_LENGTH);
+});
+
+it("counts GitHub's UTF-16 limit and the managed byte budget separately", () => {
+  const human = "\u{1F600}".repeat(28_000);
+  const merged = fitManagedPrBody(human, { ...input, stageOutput: "\u{1F600}".repeat(20_000) })!;
+  expect(merged.length).toBeLessThanOrEqual(MAX_CANONICAL_PR_BODY_LENGTH);
+  expect(merged.startsWith(human)).toBe(true);
+  expect(merged).toContain(proofAnchor);
+});
+
+it("refuses to merge when preserved text leaves no room, instead of cutting it", () => {
+  const human = "h".repeat(MAX_CANONICAL_PR_BODY_LENGTH - 100);
+  expect(fitManagedPrBody(human, input)).toBeNull();
+  const block = renderCanonicalPrBody(input);
+  const around = `${"a".repeat(40_000)}\n${block}\n${"b".repeat(25_000)}`;
+  expect(fitManagedPrBody(around, input)).toBeNull();
+});
+
+it("replaces a full legacy Wallie body instead of treating it as human text", () => {
+  const legacy = buildCanonicalPullRequestBody({
+    sessionId: "22222222-2222-4222-8222-222222222222",
+    checkpointRunId: "55555555-5555-4555-8555-555555555555",
+    artifactJson: `# Build summary\n\n${"Shipped.\n".repeat(4_000)}`,
+  });
+  const block = renderCanonicalPrBody(input);
+  expect(fitManagedPrBody(legacy, input)).toBe(block);
+  expect(fitManagedPrBody(legacy.replace(/\n/g, "\r\n"), input)).toBe(block);
+  expect(mergeManagedPrBody(legacy, block)).toBe(block);
+  const edited = `${legacy}\n\nHuman follow-up`;
+  expect(fitManagedPrBody(edited, input)).toBe(`${edited}\n\n${block}\n`);
 });

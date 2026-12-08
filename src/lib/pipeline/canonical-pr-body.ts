@@ -217,27 +217,46 @@ export function closeOpenMarkdown(markdown: string): string {
   return closed;
 }
 
-/** Deterministic, marker-delimited GitHub PR description block. */
-export function renderCanonicalPrBody(input: CanonicalPrBodyInput): string {
+/**
+ * Render the managed block within `maxLength` UTF-16 units (GitHub's unit) and
+ * the managed byte budget. Stage output shrinks first and is then dropped, so
+ * the review links, proofs, and validation table always survive. Returns null
+ * only when even the block without stage output cannot fit.
+ */
+function renderFittedManagedBody(input: CanonicalPrBodyInput, maxLength: number): string | null {
+  const fits = (body: string) =>
+    body.length <= maxLength && Buffer.byteLength(body) <= MAX_MANAGED_PR_BODY_BYTES;
   const stageOutput = input.stageOutput?.trim() ?? "";
   let budget = Math.min(stageOutput.length, MAX_STAGE_OUTPUT_CHARS);
-  for (let attempt = 0; attempt < 6; attempt++) {
+  while (budget > 0) {
     const clipped =
       budget >= stageOutput.length
         ? closeOpenMarkdown(stageOutput)
         : `${closeOpenMarkdown(safeTruncate(stageOutput, budget))}\n\n[Stage output truncated to fit the pull request description.]`;
-    const body = renderManagedBody(input, clipped || null);
-    if (Buffer.byteLength(body) <= MAX_MANAGED_PR_BODY_BYTES || budget === 0) return body;
-    budget = Math.floor(budget * 0.75);
+    const body = renderManagedBody(input, clipped.trim() ? clipped : null);
+    if (fits(body)) return body;
+    budget = budget < 256 ? 0 : Math.floor(budget * 0.75);
   }
-  return renderManagedBody(input, null);
+  const minimal = renderManagedBody(input, null);
+  return fits(minimal) ? minimal : null;
 }
 
-const LEGACY_STUB =
-  /^Wallie session [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\n\nAccepted checkpoint: [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** Deterministic, marker-delimited GitHub PR description block. */
+export function renderCanonicalPrBody(input: CanonicalPrBodyInput): string {
+  return (
+    renderFittedManagedBody(input, MAX_CANONICAL_PR_BODY_LENGTH) ?? renderManagedBody(input, null)
+  );
+}
 
-/** Replace only the managed block, preserving human-authored text outside it. */
-export function mergeManagedPrBody(existingBody: string | null, managedSection: string): string {
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const LEGACY_FOOTER = `Wallie session ${UUID}\\r?\\n\\r?\\nAccepted checkpoint: ${UUID}`;
+/** Bodies written by Wallie before the managed block: the bare stub, or stage output above it. */
+const LEGACY_WALLIE_BODY = new RegExp(
+  `^(?:${LEGACY_FOOTER}|[\\s\\S]*\\r?\\n\\r?\\n---\\r?\\n\\r?\\n${LEGACY_FOOTER})$`,
+);
+
+/** The text kept around the managed block: never shortened or dropped. */
+function preservedSlots(existingBody: string | null): { before: string; after: string } {
   const existing = existingBody ?? "";
   // Pair the first end marker that follows a start marker with the nearest
   // start before it. Stray or reordered markers in human text are left alone,
@@ -252,11 +271,36 @@ export function mergeManagedPrBody(existingBody: string | null, managedSection: 
       CHECKPOINT_SUMMARY_START,
       end - CHECKPOINT_SUMMARY_START.length,
     );
-    const after = end + CHECKPOINT_SUMMARY_END.length;
-    return `${existing.slice(0, start)}${managedSection}${existing.slice(after)}`;
+    return {
+      before: existing.slice(0, start),
+      after: existing.slice(end + CHECKPOINT_SUMMARY_END.length),
+    };
   }
-  if (!existing.trim() || LEGACY_STUB.test(existing.trim())) return managedSection;
-  return `${existing.replace(/\s+$/, "")}\n\n${managedSection}\n`;
+  // Wallie's own earlier descriptions are replaced, not treated as human text.
+  if (!existing.trim() || LEGACY_WALLIE_BODY.test(existing.trim()))
+    return { before: "", after: "" };
+  return { before: `${existing.replace(/\s+$/, "")}\n\n`, after: "\n" };
+}
+
+/** Replace only the managed block, preserving human-authored text outside it. */
+export function mergeManagedPrBody(existingBody: string | null, managedSection: string): string {
+  const { before, after } = preservedSlots(existingBody);
+  return `${before}${managedSection}${after}`;
+}
+
+/**
+ * Merge a managed block rendered to the room left by the preserved text, so
+ * the result never exceeds GitHub's limit. Returns null when the preserved
+ * text leaves no room for even the minimal block; human text is never cut.
+ */
+export function fitManagedPrBody(
+  existingBody: string | null,
+  input: CanonicalPrBodyInput,
+): string | null {
+  const { before, after } = preservedSlots(existingBody);
+  const room = MAX_CANONICAL_PR_BODY_LENGTH - before.length - after.length;
+  const managed = room > 0 ? renderFittedManagedBody(input, room) : null;
+  return managed === null ? null : `${before}${managed}${after}`;
 }
 
 function evidenceDestination(destination: string): boolean {

@@ -28,7 +28,12 @@ vi.mock("./source-delivery", () => ({ resolveSourceDeliveryRepository: mocked.re
 vi.mock("./source-delivery-sandbox", () => ({ withSourceGitSandbox: mocked.sandbox }));
 
 import { CanonicalPrApiError } from "./canonical-pr-api";
-import { renderCanonicalPrBody } from "./canonical-pr-body";
+import {
+  CHECKPOINT_SUMMARY_END,
+  CHECKPOINT_SUMMARY_START,
+  MAX_CANONICAL_PR_BODY_LENGTH,
+  renderCanonicalPrBody,
+} from "./canonical-pr-body";
 import { CanonicalRefConflictError } from "./canonical-pr-git";
 import { drainCanonicalPullRequests, publishCanonicalPullRequest } from "./canonical-pr-publisher";
 
@@ -445,7 +450,8 @@ it("updates only the pinned PR by GET and scopes every remote and receipt to the
     processed: 1,
     failed: 0,
   });
-  expect(mocked.get.mock.calls).toEqual([[17], [17], [17]]);
+  // Pinned read, pre-push check, fresh body read before the refresh, final read.
+  expect(mocked.get.mock.calls).toEqual([[17], [17], [17], [17]]);
   expect(mocked.find).not.toHaveBeenCalled();
   expect(mocked.create).not.toHaveBeenCalled();
   expect(mocked.api).toHaveBeenCalledWith({
@@ -1273,6 +1279,49 @@ it("leaves an existing PR body alone when the review summary cannot be read", as
   });
   expect(mocked.updateBody).not.toHaveBeenCalled();
   expect(mocked.create).not.toHaveBeenCalled();
+});
+
+it("keeps a merged body within GitHub's limit without shortening human text", async () => {
+  const { state, publish } = makeState({ pinned: true });
+  const human = `Human-authored PR description\n${"h".repeat(60_000)}`;
+  state.pr!.body = human;
+  await publish();
+  expect(mocked.updateBody).toHaveBeenCalledOnce();
+  const sent = mocked.updateBody.mock.calls[0]![1] as string;
+  expect(sent.length).toBeLessThanOrEqual(MAX_CANONICAL_PR_BODY_LENGTH);
+  expect(sent.startsWith(`${human}\n\n${CHECKPOINT_SUMMARY_START}`)).toBe(true);
+  expect(sent).toContain(CHECKPOINT_SUMMARY_END);
+  expect(sent).toContain("### Visual Proofs");
+  expect(sent).toContain("| `tests` | passed | 0 |");
+  expect(sent).toContain("https://wallie.dev/w/acme/sessions/1");
+});
+
+it("skips the refresh when preserved text leaves no room for the managed block", async () => {
+  const { state, admin } = makeState({ pinned: true });
+  const human = "h".repeat(MAX_CANONICAL_PR_BODY_LENGTH - 10);
+  state.pr!.body = human;
+  expect(await drainCanonicalPullRequests(admin, { limit: 1 })).toEqual({
+    processed: 1,
+    failed: 0,
+  });
+  expect(mocked.updateBody).not.toHaveBeenCalled();
+  expect(state.pr!.body).toBe(human);
+  expect(console.warn).toHaveBeenCalledWith(
+    "Canonical PR body has no room for the managed summary.",
+    expect.anything(),
+  );
+});
+
+it("merges into the body as it is after promotion, not a stale copy", async () => {
+  const { state, publish } = makeState({ pinned: true });
+  state.pr!.body = "Original description";
+  state.afterPush = () => {
+    state.pr!.body = "Edited by a reviewer during promotion";
+  };
+  await publish();
+  expect(mocked.updateBody.mock.calls[0]![1]).toMatch(
+    /^Edited by a reviewer during promotion\n\n<!-- wallie:checkpoint-summary:start -->/,
+  );
 });
 
 it("includes the accepted checkpoint artifact output inside the managed review block", async () => {
