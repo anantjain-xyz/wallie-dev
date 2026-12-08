@@ -26,11 +26,13 @@ export type TrustedPromptSource =
   | "wallie.benchmarkReplayInstructions"
   | "wallie.retryCheckpointInstructions"
   | "wallie.ciRepairInstructions"
+  | "wallie.reviewCommentRepairInstructions"
   | "wallie.specificationStagePolicy";
 
 export type UntrustedPromptSource =
   | "attempt.feedback"
   | "ci.failureEvidence"
+  | "review.automatedRepairEvidence"
   | `conversation.message.${number}`
   | `artifact.previousStages.${string}`
   | "repo.defaultBranch"

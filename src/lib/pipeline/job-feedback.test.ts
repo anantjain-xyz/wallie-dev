@@ -168,6 +168,33 @@ describe("loadJobFeedback", () => {
     );
   });
 
+  it("adds thread keys and the repair id for a repair that received reviewer threads", async () => {
+    const repair = {
+      id: "repair-2",
+      stage_id: "stage-1",
+      head_sha: "c".repeat(40),
+      source_run_id: "run-0",
+      repair_number: 1,
+      rendered_feedback_text: "Automated review threads on commit ccc",
+      reason: "review_comments",
+      review_threads: [{ key: "t1" }, { key: "bad key" }, { key: "t2" }],
+    };
+    const { admin } = client(null, null, false, repair);
+    expect(await loadJobFeedback(admin, job, "stage-1")).toEqual({
+      key: "feedback/ci-repair/repair-2",
+      body: "Automated review threads on commit ccc",
+      ciRepair: {
+        headSha: "c".repeat(40),
+        sourceRunId: "run-0",
+        repairNumber: 1,
+        repairLimit: 3,
+        repairId: "repair-2",
+        reviewThreadKeys: ["t1", "t2"],
+        includesCi: false,
+      },
+    });
+  });
+
   const failedRepair = {
     id: "repair-7",
     stage_id: "stage-1",

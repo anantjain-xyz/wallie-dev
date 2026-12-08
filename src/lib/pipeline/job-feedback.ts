@@ -1,12 +1,15 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database, Tables } from "@/lib/supabase/database.types";
+import type { Database, Json, Tables } from "@/lib/supabase/database.types";
 
 /** Mirrors `internal.session_review_repair_limit()`. */
 export const CI_REPAIR_LIMIT_PER_STAGE = 3;
 
-/** A job started by automatic CI repair: system evidence, never human feedback. */
+/**
+ * A job started by automatic repair (failed CI, automated-review threads, or
+ * both): system evidence, never human feedback.
+ */
 export type CiRepairFeedback = {
   headSha: string;
   /** The run that produced the version CI failed on; its frozen plan seeds the repair. */
@@ -15,6 +18,12 @@ export type CiRepairFeedback = {
   repairLimit: number;
   /** A person retried the repair after its run ended without publishing. */
   retried?: true;
+  /** Present for a repair that received automated-review threads. */
+  repairId?: string;
+  /** Wallie's keys (t1, t2, ...) for the threads, in evidence order. */
+  reviewThreadKeys?: string[];
+  /** Whether failed CI is part of the repair alongside the threads. */
+  includesCi?: boolean;
 };
 
 type RepairRow = {
@@ -24,11 +33,28 @@ type RepairRow = {
   source_run_id: string;
   repair_number: number;
   rendered_feedback_text: string | null;
+  reason?: string | null;
+  review_threads?: Json | null;
 };
+
+/** Thread keys from the stored thread list; anything malformed is not a key. */
+function threadKeys(value: Json | null | undefined): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) =>
+    item &&
+    typeof item === "object" &&
+    !Array.isArray(item) &&
+    typeof item.key === "string" &&
+    /^t[1-9][0-9]?$/.test(item.key)
+      ? [item.key]
+      : [],
+  );
+}
 
 function repairFeedback(repair: RepairRow, retried: boolean): JobFeedback {
   if (!repair.rendered_feedback_text)
     throw new Error("The job's automatic repair evidence is unavailable.");
+  const keys = threadKeys(repair.review_threads);
   return {
     key: "feedback/ci-repair/" + repair.id,
     body: repair.rendered_feedback_text,
@@ -38,6 +64,13 @@ function repairFeedback(repair: RepairRow, retried: boolean): JobFeedback {
       repairNumber: repair.repair_number,
       repairLimit: CI_REPAIR_LIMIT_PER_STAGE,
       ...(retried ? { retried: true as const } : {}),
+      ...(keys.length
+        ? {
+            repairId: repair.id,
+            reviewThreadKeys: keys,
+            includesCi: repair.reason !== "review_comments",
+          }
+        : {}),
     },
   };
 }
@@ -79,7 +112,9 @@ export async function loadJobFeedback(
   // was started, before (and never confused with) the latest human note.
   const { data: repair, error: repairError } = await admin
     .from("session_review_repairs")
-    .select("id, stage_id, head_sha, source_run_id, repair_number, rendered_feedback_text")
+    .select(
+      "id, stage_id, head_sha, source_run_id, repair_number, rendered_feedback_text, reason, review_threads",
+    )
     .eq("job_id", job.id)
     .eq("session_id", job.session_id)
     .eq("workspace_id", job.workspace_id)
@@ -110,7 +145,7 @@ export async function loadJobFeedback(
   const { data: latestRepair, error: latestRepairError } = await admin
     .from("session_review_repairs")
     .select(
-      "id, stage_id, artifact_version, head_sha, source_run_id, repair_number, rendered_feedback_text",
+      "id, stage_id, artifact_version, head_sha, source_run_id, repair_number, rendered_feedback_text, reason, review_threads",
     )
     .eq("session_id", job.session_id)
     .eq("workspace_id", job.workspace_id)
