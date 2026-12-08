@@ -324,36 +324,104 @@ export async function collectReviewCommentEvidence(input: {
 
 const fence = (text: string) => text.replaceAll("```", "'''");
 
+export type RenderedReviewCommentEvidence = {
+  text: string;
+  /**
+   * Per thread key, the newest comment id not written by Wallie whose whole
+   * text is in `text`; null when none is. A watermark never goes past it.
+   */
+  received: ReadonlyMap<string, number | null>;
+};
+
+const authorLabel = (comment: ReviewEvidenceComment) =>
+  comment.self
+    ? "Wallie (an earlier reply)"
+    : `${comment.author ?? "unknown"} (${comment.authorType === "Bot" ? "bot" : comment.authorType === "User" ? "person" : "account"})`;
+
 /**
- * Plain markdown rendering of the threads. The result is untrusted data (it
- * embeds reviewer text) and only ever enters a prompt through
- * `untrustedPromptValue`.
+ * Plain markdown rendering of the threads within `maxChars`, and which
+ * comments it carries. Comments are kept or left out whole (never cut by
+ * the final size cap), so the agent sees exactly the comments `received`
+ * names. The text is untrusted data (it embeds reviewer text) and only ever
+ * enters a prompt through `untrustedPromptValue`.
  */
+export function renderReviewCommentEvidenceWithCoverage(
+  evidence: ReviewCommentEvidence,
+  headSha: string,
+  maxChars = 14_000,
+): RenderedReviewCommentEvidence {
+  const footer: string[] = [];
+  if (evidence.errors.length)
+    footer.push(`Some review comments could not be read (${evidence.errors.join(", ")}).`);
+  const cutNotice = `Some review text was truncated to fit; ${TRUNCATION_MARKER} marks each cut.`;
+  const budget =
+    maxChars - footer.reduce((total, line) => total + line.length + 1, 0) - cutNotice.length - 1;
+  const lines: string[] = [`Automated review threads on commit ${headSha}`, ""];
+  let length = lines.join("\n").length;
+  const add = (block: string[]) => {
+    const extra = block.reduce((total, line) => total + line.length + 1, 0);
+    if (length + extra > budget) return false;
+    lines.push(...block);
+    length += extra;
+    return true;
+  };
+  const received = new Map<string, number | null>();
+  let cut = false;
+  for (const thread of evidence.threads) {
+    received.set(thread.key, null);
+    const location = thread.path
+      ? `${thread.path}${thread.line ? `:${thread.line}` : ""}`
+      : "(no file location)";
+    if (!add([`## Thread ${thread.key}: ${location}${thread.outdated ? " (outdated)" : ""}`])) {
+      cut = true;
+      continue;
+    }
+    if (!thread.comments.length && !add(["Comment text could not be read."])) cut = true;
+    let shown = 0;
+    let newest: number | null = null;
+    for (const comment of thread.comments) {
+      if (
+        !add([
+          `- ${authorLabel(comment)} at ${comment.createdAt}:`,
+          "```text",
+          fence(comment.body),
+          "```",
+        ])
+      ) {
+        cut = true;
+        continue;
+      }
+      shown++;
+      if (
+        !comment.self &&
+        comment.commentId !== null &&
+        comment.body.replace(TRUNCATION_MARKER, "").trim() &&
+        (newest === null || comment.commentId > newest)
+      )
+        newest = comment.commentId;
+    }
+    const omitted = thread.omittedComments + thread.comments.length - shown;
+    if (omitted && !add([`(${omitted} more comments not shown)`])) cut = true;
+    if ((thread.truncated || shown < thread.comments.length) && !add([TRUNCATION_MARKER]))
+      cut = true;
+    add([""]);
+    received.set(thread.key, newest);
+  }
+  if (evidence.truncated || cut) footer.push(cutNotice);
+  const text = [...lines, ...footer].join("\n").trim();
+  if (text.length <= maxChars) return { text, received };
+  // Only a cap too small for the heading gets here: no comment is received.
+  return {
+    text: clipHead(text, maxChars).text,
+    received: new Map(evidence.threads.map((thread) => [thread.key, null])),
+  };
+}
+
+/** The rendered text alone; see `renderReviewCommentEvidenceWithCoverage`. */
 export function renderReviewCommentEvidence(
   evidence: ReviewCommentEvidence,
   headSha: string,
   maxChars = 14_000,
 ): string {
-  const lines: string[] = [`Automated review threads on commit ${headSha}`, ""];
-  for (const thread of evidence.threads) {
-    const location = thread.path
-      ? `${thread.path}${thread.line ? `:${thread.line}` : ""}`
-      : "(no file location)";
-    lines.push(`## Thread ${thread.key}: ${location}${thread.outdated ? " (outdated)" : ""}`);
-    if (!thread.comments.length) lines.push("Comment text could not be read.");
-    for (const comment of thread.comments) {
-      const who = comment.self
-        ? "Wallie (an earlier reply)"
-        : `${comment.author ?? "unknown"} (${comment.authorType === "Bot" ? "bot" : comment.authorType === "User" ? "person" : "account"})`;
-      lines.push(`- ${who} at ${comment.createdAt}:`, "```text", fence(comment.body), "```");
-    }
-    if (thread.omittedComments) lines.push(`(${thread.omittedComments} more comments not shown)`);
-    if (thread.truncated) lines.push(TRUNCATION_MARKER);
-    lines.push("");
-  }
-  if (evidence.errors.length)
-    lines.push(`Some review comments could not be read (${evidence.errors.join(", ")}).`);
-  if (evidence.truncated)
-    lines.push(`Some review text was truncated to fit; ${TRUNCATION_MARKER} marks each cut.`);
-  return clipHead(lines.join("\n").trim(), maxChars).text;
+  return renderReviewCommentEvidenceWithCoverage(evidence, headSha, maxChars).text;
 }

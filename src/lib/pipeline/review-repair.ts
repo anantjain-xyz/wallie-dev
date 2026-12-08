@@ -16,10 +16,9 @@ import { mintPrVerificationToken } from "@/features/github/pr-verification-auth"
 import {
   collectReviewCommentEvidence,
   fallbackReviewCommentEvidence,
-  renderReviewCommentEvidence,
+  renderReviewCommentEvidenceWithCoverage,
   type ReviewCommentEvidence,
   type ReviewThreadRef,
-  suppliedReviewerCommentId,
 } from "@/features/github/review-comment-evidence";
 import {
   type AddressedReviewThreads,
@@ -114,37 +113,46 @@ export function reviewThreadRefs(threads: readonly ObservedReviewThread[]): Revi
 }
 
 /**
- * Each thread's watermark, bounded by the newest reviewer comment whose text
- * the repair actually received: a comment the agent never saw can never be
- * recorded as addressed. Without any received text the root comment, the
- * lowest watermark there is, stands in.
+ * Each thread's watermark, bounded by the newest reviewer comment whose whole
+ * text is in the exact feedback the agent is given (`received`, from the
+ * rendering): a comment the agent never saw can never be recorded as
+ * addressed. Without any received text the root comment, the lowest
+ * watermark there is, stands in; the driver gives such a thread no key.
  */
 export function boundReviewThreadWatermarks(
   threads: readonly ReviewThreadRef[],
-  evidence: ReviewCommentEvidence | null,
+  received: ReadonlyMap<string, number | null> | null,
 ): ReviewThreadRef[] {
   return threads.map((thread) => {
-    const received = evidence?.threads.find((item) => item.key === thread.key);
-    const supplied = received ? suppliedReviewerCommentId(received) : null;
+    const supplied = received?.get(thread.key) ?? null;
     const bounded = Math.min(thread.lastCommentId, supplied ?? thread.rootCommentId);
     return { ...thread, lastCommentId: Math.max(bounded, thread.rootCommentId) };
   });
 }
 
 /**
- * The rendered prompt evidence. CI-only keeps the step-3 rendering; with
- * threads, each part gets its own share so the whole stays under the RPC's
- * 40,000-character cap.
+ * The rendered prompt evidence, and which thread comments it carries. CI-only
+ * keeps the step-3 rendering; with threads, each part gets its own share so
+ * the whole stays under the RPC's 40,000-character cap. Nothing cuts the text
+ * after this: it is stored and given to the agent as is.
  */
-export function renderReviewRepairEvidence(evidence: ReviewRepairEvidence): string {
+export function renderReviewRepairEvidenceWithCoverage(evidence: ReviewRepairEvidence): {
+  text: string;
+  received: ReadonlyMap<string, number | null> | null;
+} {
   const comments = "reviewComments" in evidence ? evidence.reviewComments : null;
   if (evidence.reason === "review_comments")
-    return renderReviewCommentEvidence(comments!, evidence.headSha, 39_000);
-  if (!comments) return renderCiFailureEvidence(evidence);
-  return [
-    renderCiFailureEvidence(evidence, 24_000),
-    renderReviewCommentEvidence(comments, evidence.headSha, 14_000),
-  ].join("\n\n");
+    return renderReviewCommentEvidenceWithCoverage(comments!, evidence.headSha, 39_000);
+  if (!comments) return { text: renderCiFailureEvidence(evidence), received: null };
+  const threads = renderReviewCommentEvidenceWithCoverage(comments, evidence.headSha, 14_000);
+  return {
+    text: [renderCiFailureEvidence(evidence, 24_000), threads.text].join("\n\n"),
+    received: threads.received,
+  };
+}
+
+export function renderReviewRepairEvidence(evidence: ReviewRepairEvidence): string {
+  return renderReviewRepairEvidenceWithCoverage(evidence).text;
 }
 
 /** Joins the parts, fitting the CI part into what the thread part leaves. */
@@ -344,10 +352,17 @@ export function createReviewRepairDriver(
           }
         : await collect(sessionId, observation.data.pr_epoch_id, headSha, failedChecks, threads);
       const evidence = combineReviewRepairEvidence({ headSha, ...collected });
+      const rendered = renderReviewRepairEvidenceWithCoverage(evidence);
+      // A thread none of whose comments is in the text the agent gets cannot
+      // be reported on: it gets no key, and stays for a later repair or the
+      // human. A fenced or unsupported repair never runs, so it keeps them.
       const boundThreads = boundReviewThreadWatermarks(
-        threads,
-        "reviewComments" in evidence ? evidence.reviewComments : null,
+        skipCode
+          ? threads
+          : threads.filter((thread) => (rendered.received?.get(thread.key) ?? null) !== null),
+        rendered.received,
       );
+      if (!failedChecks.length && !boundThreads.length) return { outcome: "not_applicable" };
 
       const runConfig = await deps.resolveRunConfig(admin, session, {
         stage: { stageId: session.current_stage_id },
@@ -363,7 +378,7 @@ export function createReviewRepairDriver(
         p_failed_checks: failedChecks as unknown as Json,
         p_review_threads: boundThreads as unknown as Json,
         p_evidence: evidence as unknown as Json,
-        p_rendered_feedback: renderReviewRepairEvidence(evidence),
+        p_rendered_feedback: rendered.text,
         p_agent_model_provider: runConfig.modelProvider,
         p_agent_model_name: runConfig.modelName,
         p_run_type: runConfig.runType,

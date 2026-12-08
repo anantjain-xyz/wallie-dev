@@ -469,24 +469,106 @@ describe("automated-review repair driver", () => {
       decision: threadDecision,
       reviewThreads: [botThread],
     });
-    let args = (admin.rpc.mock.calls[0] as unknown[])[1] as {
+    const args = (admin.rpc.mock.calls[0] as unknown[])[1] as {
       p_review_threads: { lastCommentId: number }[];
     };
     // The observation's newest reviewer comment is 12, but the agent only saw 10.
     expect(args.p_review_threads[0].lastCommentId).toBe(10);
 
-    // No comment text at all: the root comment, the lowest watermark there is.
+    // No comment text at all: the thread cannot be reported on, so a
+    // thread-only repair has nothing to start.
     deps.collectReviewComments.mockResolvedValue({
       ...reviewComments,
       threads: [{ ...reviewComments.threads[0], comments: [] }],
     });
+    await expect(
+      createReviewRepairDriver(admin as never, deps as never).start({
+        ...startInput,
+        decision: threadDecision,
+        reviewThreads: [botThread],
+      }),
+    ).resolves.toEqual({ outcome: "not_applicable" });
+    expect(admin.rpc).toHaveBeenCalledOnce();
+  });
+
+  it("bounds every watermark by the exact text the agent is given", async () => {
+    // Ten threads of four 300-character comments fit the collection limits
+    // but not the 14,000 characters combined evidence leaves the threads.
+    const body = (thread: number, comment: number) =>
+      `T${thread}C${comment} ` + "x".repeat(300 - `T${thread}C${comment} `.length);
+    const commentMeta = (databaseId: number) => ({
+      databaseId,
+      authorType: "Bot" as const,
+      authorLogin: "reviewbot",
+      self: false,
+      createdAt: "2026-12-08T00:00:00Z",
+    });
+    const observed = Array.from({ length: 10 }, (_, thread) => ({
+      ...botThread,
+      id: `PRRT_${thread}`,
+      root: commentMeta(1000 * (thread + 1)),
+      comments: [1, 2, 3].map((comment) => commentMeta(1000 * (thread + 1) + comment)),
+      commentCount: 4,
+    }));
+    const deps = withComments();
+    deps.collectReviewComments.mockResolvedValue({
+      version: 1,
+      truncated: false,
+      errors: [],
+      threads: observed.map((thread, index) => ({
+        key: `t${index + 1}`,
+        path: "src/a.ts",
+        line: 4,
+        outdated: false,
+        omittedComments: 0,
+        truncated: false,
+        comments: [0, 1, 2, 3].map((comment) => ({
+          author: "reviewbot",
+          authorType: "Bot" as const,
+          self: false,
+          createdAt: "2026-12-08T00:00:00Z",
+          body: body(index, comment),
+          truncated: false,
+          commentId: 1000 * (index + 1) + comment,
+        })),
+      })),
+    } as never);
+    const combined = decideReviewReadyHold(
+      {
+        state: "blocked",
+        blockers: [
+          { code: "github_check_failed" },
+          { code: "github_automated_review_thread_unaddressed" },
+        ],
+      },
+      { ci_failure: true, review_comments: true },
+    ) as ReviewRepairDecision;
+    const { admin } = fakeAdmin(baseTables(), { data: { outcome: "started" }, error: null });
     await createReviewRepairDriver(admin as never, deps as never).start({
       ...startInput,
-      decision: threadDecision,
-      reviewThreads: [botThread],
+      decision: combined,
+      reviewThreads: observed,
     });
-    args = (admin.rpc.mock.calls[1] as unknown[])[1] as typeof args;
-    expect(args.p_review_threads[0].lastCommentId).toBe(10);
+    const args = (admin.rpc.mock.calls[0] as unknown[])[1] as {
+      p_review_threads: { key: string; threadId: string; lastCommentId: number }[];
+      p_rendered_feedback: string;
+    };
+    const text = args.p_rendered_feedback;
+    // Some comment text did not fit.
+    expect(text).not.toContain(body(9, 3));
+    for (const thread of args.p_review_threads) {
+      const index = Number(thread.threadId.slice("PRRT_".length));
+      const comment = thread.lastCommentId - 1000 * (index + 1);
+      // The watermark names a comment whose whole text the agent was given.
+      expect(text).toContain(body(index, comment));
+    }
+    // A thread none of whose text fits cannot be reported on.
+    for (const index of observed.keys()) {
+      if (!text.includes(body(index, 0)))
+        expect(args.p_review_threads.map((thread) => thread.threadId)).not.toContain(
+          `PRRT_${index}`,
+        );
+    }
   });
 
   it("carries failed CI and threads in one combined repair", async () => {
@@ -534,8 +616,23 @@ describe("automated-review repair driver", () => {
     await driver.start({ ...startInput, reviewThreads: [botThread] });
     let args = (admin.rpc.mock.calls[0] as unknown[])[1] as Record<string, unknown>;
     expect(args.p_review_threads).toEqual([]);
-    await driver.start({ ...startInput, decision: threadDecision, reviewThreads: [botThread] });
+    // Unreadable threads stay with the human; failed CI is still repaired.
+    await expect(
+      driver.start({ ...startInput, decision: threadDecision, reviewThreads: [botThread] }),
+    ).resolves.toEqual({ outcome: "not_applicable" });
+    const combined = decideReviewReadyHold(
+      {
+        state: "blocked",
+        blockers: [
+          { code: "github_check_failed" },
+          { code: "github_automated_review_thread_unaddressed" },
+        ],
+      },
+      { ci_failure: true, review_comments: true },
+    ) as ReviewRepairDecision;
+    await driver.start({ ...startInput, decision: combined, reviewThreads: [botThread] });
     args = (admin.rpc.mock.calls[1] as unknown[])[1] as Record<string, unknown>;
+    expect(args.p_review_threads).toEqual([]);
     expect(args.p_evidence).toMatchObject({
       reviewComments: { threads: [{ key: "t1", comments: [] }], errors: ["github_rate_limited"] },
     });
@@ -554,6 +651,12 @@ describe("automated-review repair driver", () => {
 
   it("gives at most ten threads to one repair", async () => {
     const deps = withComments();
+    deps.collectReviewComments.mockImplementation((async (input: {
+      threads: { key: string }[];
+    }) => ({
+      ...reviewComments,
+      threads: input.threads.map((thread) => ({ ...reviewComments.threads[0], key: thread.key })),
+    })) as never);
     const { admin } = fakeAdmin(baseTables(), { data: { outcome: "started" }, error: null });
     await createReviewRepairDriver(admin as never, deps as never).start({
       ...startInput,
