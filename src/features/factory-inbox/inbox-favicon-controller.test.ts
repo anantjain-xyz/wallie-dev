@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
+import { createElement, Fragment, useInsertionEffect, useState } from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createInboxFaviconController } from "./inbox-favicon-controller";
@@ -14,10 +17,15 @@ vi.mock("./inbox-favicon", () => ({
 
 const managed = () =>
   document.head.querySelector<HTMLLinkElement>("link[data-wallie-inbox-favicon]");
-const hrefs = () =>
-  [...document.head.querySelectorAll<HTMLLinkElement>("link")].map((link) =>
-    link.getAttribute("href"),
+const activeStaticIcons = () =>
+  document.head.querySelectorAll<HTMLLinkElement>(
+    'link[rel~="icon"]:not([data-wallie-inbox-favicon])',
   );
+const linkDescriptors = () =>
+  [...document.head.querySelectorAll<HTMLLinkElement>("link")].map((link) => ({
+    href: link.getAttribute("href"),
+    rel: link.getAttribute("rel"),
+  }));
 
 let controllers: ReturnType<typeof createInboxFaviconController>[] = [];
 
@@ -44,7 +52,9 @@ afterEach(() => {
 });
 
 describe("Inbox favicon controller", () => {
-  it("replaces the static icon links with one managed badge", async () => {
+  it("suppresses static icon links in place and appends one managed badge", async () => {
+    const svgIcon = document.head.querySelector('link[href="/wallie-mark.svg"]');
+    const icoIcon = document.head.querySelector('link[href="/favicon.ico"]');
     const controller = makeController();
     await controller.show("3");
 
@@ -54,10 +64,19 @@ describe("Inbox favicon controller", () => {
     expect(link).toHaveAttribute("type", "image/png");
     expect(link).toHaveAttribute("href", "data:image/png;base64,3");
     expect(document.head.querySelectorAll("link[data-wallie-inbox-favicon]")).toHaveLength(1);
-    expect(document.head.querySelector('link[href="/wallie-mark.svg"]')).toBeNull();
-    expect(document.head.querySelector('link[href="/favicon.ico"]')).toBeNull();
-    expect(document.head.querySelector('link[href="/apple-touch-icon.png"]')).not.toBeNull();
-    expect(document.head.querySelector('link[href="/site.webmanifest"]')).not.toBeNull();
+    expect(activeStaticIcons()).toHaveLength(0);
+    expect(svgIcon?.parentNode).toBe(document.head);
+    expect(svgIcon).not.toHaveAttribute("rel");
+    expect(icoIcon?.parentNode).toBe(document.head);
+    expect(icoIcon).not.toHaveAttribute("rel");
+    expect(document.head.querySelector('link[href="/apple-touch-icon.png"]')).toHaveAttribute(
+      "rel",
+      "apple-touch-icon",
+    );
+    expect(document.head.querySelector('link[href="/site.webmanifest"]')).toHaveAttribute(
+      "rel",
+      "manifest",
+    );
   });
 
   it("paints the badge synchronously before the PNG rasterization resolves", () => {
@@ -83,7 +102,7 @@ describe("Inbox favicon controller", () => {
     expect(document.head.querySelectorAll("link[data-wallie-inbox-favicon]")).toHaveLength(1);
   });
 
-  it("keeps the managed badge last when a static icon is re-inserted", async () => {
+  it("suppresses re-inserted static icons in place and keeps the managed badge last", async () => {
     const controller = makeController();
     await controller.show("3");
 
@@ -93,28 +112,133 @@ describe("Inbox favicon controller", () => {
     document.head.append(reinserted);
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(document.head.querySelector('link[href="/wallie-mark.svg"]')).toBeNull();
+    expect(reinserted.parentNode).toBe(document.head);
+    expect(reinserted).not.toHaveAttribute("rel");
+    expect(activeStaticIcons()).toHaveLength(0);
     expect(document.head.lastElementChild).toBe(managed());
   });
 
-  it("restores the original icon links in order when cleared", async () => {
-    const before = hrefs();
+  it("preserves non-icon rel tokens and does not overwrite unrelated rel updates", async () => {
+    document.head.innerHTML =
+      '<link rel="alternate icon" href="/alt.svg">' + '<link rel="ICON" href="/upper.ico">';
+    const alt = document.head.querySelector<HTMLLinkElement>('link[href="/alt.svg"]')!;
+    const upper = document.head.querySelector<HTMLLinkElement>('link[href="/upper.ico"]')!;
+    const controller = makeController();
+    await controller.show("2");
+
+    expect(alt).toHaveAttribute("rel", "alternate");
+    expect(upper).not.toHaveAttribute("rel");
+
+    // Re-setting an icon rel is suppressed again and becomes the restored value.
+    upper.setAttribute("rel", "shortcut icon");
+    // Re-purposing a link to a non-icon relation opts it out of restoration.
+    alt.setAttribute("rel", "canonical");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(upper).not.toHaveAttribute("rel");
+    expect(alt).toHaveAttribute("rel", "canonical");
+
+    controller.clear();
+
+    expect(upper).toHaveAttribute("rel", "shortcut icon");
+    expect(alt).toHaveAttribute("rel", "canonical");
+  });
+
+  it("restores the original icon links and rel attributes in order when cleared", async () => {
+    const before = linkDescriptors();
     const controller = makeController();
     await controller.show("9");
     controller.clear();
 
     expect(managed()).toBeNull();
-    expect(hrefs()).toEqual(before);
+    expect(linkDescriptors()).toEqual(before);
   });
 
   it("restores the static icon on dispose", async () => {
+    const before = linkDescriptors();
     const controller = makeController();
     await controller.show("4");
     controller.dispose();
 
     expect(managed()).toBeNull();
-    expect(document.head.querySelector('link[href="/wallie-mark.svg"]')).not.toBeNull();
-    expect(document.head.querySelector('link[href="/favicon.ico"]')).not.toBeNull();
+    expect(linkDescriptors()).toEqual(before);
+  });
+
+  it("does not break React 19 hoisted icon unmounting on soft navigation", async () => {
+    document.head.innerHTML = "";
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    const initialPath = window.location.pathname;
+    let navigate!: (route: string) => void;
+
+    function HistoryUpdater({ route }: { route: string }) {
+      useInsertionEffect(() => {
+        window.history.pushState({}, "", route);
+      }, [route]);
+      return null;
+    }
+
+    function Head({ route }: { route: string }) {
+      return createElement(
+        Fragment,
+        null,
+        createElement("title", null, `Title ${route}`),
+        createElement("link", { href: "/wallie-mark.svg", rel: "icon", type: "image/svg+xml" }),
+        createElement("link", { href: "/favicon.ico", rel: "shortcut icon" }),
+      );
+    }
+
+    function Wrapper({ children }: { children: ReturnType<typeof createElement>[] }) {
+      return createElement(Fragment, null, ...children);
+    }
+
+    function App() {
+      const [route, setRoute] = useState("/a");
+      navigate = setRoute;
+      return createElement(
+        Fragment,
+        null,
+        createElement(HistoryUpdater, { route }),
+        createElement(Wrapper, null, [
+          createElement(Head, { key: route, route }),
+          createElement("main", { key: "main" }, `Page ${route}`),
+        ]),
+      );
+    }
+
+    try {
+      flushSync(() => root.render(createElement(App)));
+      const controller = makeController();
+      await controller.show("3");
+
+      // First navigation must commit both the URL and the new route tree.
+      expect(() => flushSync(() => navigate("/b"))).not.toThrow();
+      expect(window.location.pathname).toBe("/b");
+      expect(container.querySelector("main")).toHaveTextContent("Page /b");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(activeStaticIcons()).toHaveLength(0);
+      expect(document.head.lastElementChild).toBe(managed());
+
+      // Subsequent navigations also unmount the suppressed icons cleanly.
+      expect(() => flushSync(() => navigate("/c"))).not.toThrow();
+      expect(window.location.pathname).toBe("/c");
+      expect(container.querySelector("main")).toHaveTextContent("Page /c");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(activeStaticIcons()).toHaveLength(0);
+      expect(document.head.querySelectorAll('link[href="/wallie-mark.svg"]')).toHaveLength(1);
+
+      // Clearing restores only the active route's static icons.
+      controller.clear();
+      expect(linkDescriptors()).toEqual([
+        { href: "/wallie-mark.svg", rel: "icon" },
+        { href: "/favicon.ico", rel: "shortcut icon" },
+      ]);
+    } finally {
+      flushSync(() => root.unmount());
+      container.remove();
+      window.history.replaceState(null, "", initialPath);
+    }
   });
 
   it("ignores an out-of-order render that finishes after a newer count", async () => {
@@ -137,7 +261,7 @@ describe("Inbox favicon controller", () => {
     const pending = Promise.withResolvers<string>();
     render.mockReturnValue(pending.promise);
     const controller = makeController();
-    const before = hrefs();
+    const before = linkDescriptors();
 
     const showing = controller.show("5");
     controller.clear();
@@ -145,6 +269,6 @@ describe("Inbox favicon controller", () => {
     await showing;
 
     expect(managed()).toBeNull();
-    expect(hrefs()).toEqual(before);
+    expect(linkDescriptors()).toEqual(before);
   });
 });
