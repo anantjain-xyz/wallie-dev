@@ -1,6 +1,8 @@
 import { Children, type ReactElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { DictationAvailabilityProvider } from "@/components/dictation/dictation-availability-context";
+
 const mocked = vi.hoisted(() => ({
   AppShell: vi.fn(() => null),
   InboxFaviconBadge: vi.fn(() => null),
@@ -97,19 +99,32 @@ describe("workspace app route group layout", () => {
 
       expect(provider.type).toBe(mocked.InboxPendingProvider);
       expect(provider.props).toMatchObject({ memberId: "member-1", workspaceId: "workspace-1" });
-      const [element, badge] = Children.toArray(provider.props.children) as ReactElement<{
-        canManageFactoryDefinition: boolean;
-        factories: typeof factories;
-        children: string;
-        onboarding: typeof onboarding;
-        viewerAvatarUrl: string | null;
-        viewerEmail: string;
-        viewerId: string;
-        workspace: typeof workspace;
-        workspaceAvatarUrl: string | null;
-        workspaceOptions: typeof workspaceOptions;
-      }>[];
+      const [dictation, badge] = Children.toArray(provider.props.children) as [
+        ReactElement<{
+          children: ReactElement<{
+            canManageFactoryDefinition: boolean;
+            factories: typeof factories;
+            children: string;
+            onboarding: typeof onboarding;
+            viewerAvatarUrl: string | null;
+            viewerEmail: string;
+            viewerId: string;
+            workspace: typeof workspace;
+            workspaceAvatarUrl: string | null;
+            workspaceOptions: typeof workspaceOptions;
+          }>;
+          enabled: boolean;
+          workspaceId: string;
+        }>,
+        ReactElement,
+      ];
       expect(badge.type).toBe(mocked.InboxFaviconBadge);
+
+      expect(dictation.type).toBe(DictationAvailabilityProvider);
+      expect(dictation.props.workspaceId).toBe("workspace-1");
+      expect(typeof dictation.props.enabled).toBe("boolean");
+
+      const element = dictation.props.children;
       expect(element.type).toBe(mocked.AppShell);
       expect(element.props).toMatchObject({
         canManageFactoryDefinition: canManage,

@@ -14,6 +14,7 @@ import {
   expireExactFactoryWorkflowReview,
 } from "@/lib/factory-workflows/exact-review-runtime";
 import { drainCheckpointPublications } from "@/lib/pipeline/checkpoint-publication";
+import { drainAutoApprovedPlanStages } from "@/lib/pipeline/auto-approve-plan";
 import { drainFactoryWorkflowSandboxStops } from "@/lib/factory-workflows/sandbox-stop-drain";
 import { drainCheckpointCleanup } from "@/lib/pipeline/checkpoint-cleanup";
 import { cleanupRunExports, drainRunExports } from "@/lib/run-exports/worker";
@@ -267,6 +268,7 @@ async function main() {
         timerTasks.run("reconciliation", async () => {
           await drainCheckpointPublications(admin, { prDrain: "skip" });
           await drainCanonicalPullRequests(admin);
+          await drainAutoApprovedPlanStages(admin);
           await reconcileGitHubPrVerification(admin);
           // Best-effort readiness drain: a failed evaluation leaves the prior
           // decision, and the approval gate still fails closed without one.

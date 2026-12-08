@@ -116,13 +116,16 @@ describe("session repositories route", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     await expect(response.json()).resolves.toEqual({
+      canAutoApprovePlanStage: true,
       defaultGithubRepositoryId: "repo-primary",
       pipelineId: "pipeline-1",
       repositoryOptions: [
         { fullName: "acme/primary", id: "repo-primary" },
         { fullName: "acme/selected", id: "repo-selected" },
       ],
-      stageOptions: [{ description: "Plan the work", id: "stage-1", name: "Plan", position: 1 }],
+      stageOptions: [
+        { description: "Plan the work", id: "stage-1", name: "Plan", position: 1, slug: "plan" },
+      ],
     });
     expect(mocked.loadSessionRepositoryOptionsWithPrimary).toHaveBeenCalledTimes(1);
     expect(mocked.loadSessionRepositoryOptionsWithPrimary).toHaveBeenCalledWith({
@@ -341,10 +344,13 @@ describe("session repositories route", () => {
     const response = await GET(new Request("http://localhost"), routeContext());
 
     await expect(response.json()).resolves.toEqual({
+      canAutoApprovePlanStage: true,
       defaultGithubRepositoryId: null,
       pipelineId: "pipeline-1",
       repositoryOptions: [],
-      stageOptions: [{ description: "Plan the work", id: "stage-1", name: "Plan", position: 1 }],
+      stageOptions: [
+        { description: "Plan the work", id: "stage-1", name: "Plan", position: 1, slug: "plan" },
+      ],
     });
   });
 

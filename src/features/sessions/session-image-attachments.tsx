@@ -27,6 +27,8 @@ type SessionImageAttachmentsProps = {
   onFiles: (files: File[]) => void;
   onRemove: (clientId: string) => void;
   onRetry: (clientId: string) => void;
+  /** Controls pushed to the far end of the action row, apart from the attach actions. */
+  trailingActions?: ReactNode;
 };
 
 export function SessionImageAttachments({
@@ -37,6 +39,7 @@ export function SessionImageAttachments({
   onFiles,
   onRemove,
   onRetry,
+  trailingActions,
 }: SessionImageAttachmentsProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const atLimit = images.length >= maxImages;
@@ -122,6 +125,11 @@ export function SessionImageAttachments({
         {actions}
         {atLimit ? (
           <span className="type-annotation px-1 text-muted">5-image limit reached</span>
+        ) : null}
+        {trailingActions ? (
+          <div className="ms-auto flex flex-wrap items-center gap-1" data-composer-trailing="">
+            {trailingActions}
+          </div>
         ) : null}
       </div>
     </div>

@@ -182,6 +182,45 @@ describe("createSessionPayloadSchema", () => {
   });
 });
 
+describe("auto-approve plan option", () => {
+  it("accepts the option only for a plain pipeline session", () => {
+    expect(
+      createSessionPayloadSchema.safeParse({
+        autoApprovePlanStage: true,
+        promptMd: "Build it",
+        workspaceId: WORKSPACE_ID,
+      }).success,
+    ).toBe(true);
+    expect(
+      createSessionPayloadSchema.safeParse({
+        autoApprovePlanStage: true,
+        factoryDefinitionDigest: "a".repeat(64),
+        promptMd: "Build it",
+        requestId: SOURCE_SESSION_ID,
+        workspaceId: WORKSPACE_ID,
+        workflowSelection: { activationId: STAGE_ID, workflowId: ATTACHMENT_ID },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("normalizes the option only when enabled", () => {
+    const base = { promptMd: "Build it", workspaceId: WORKSPACE_ID };
+    expect(
+      normalizeCreateSessionPayload(createSessionPayloadSchema.parse(base)),
+    ).not.toHaveProperty("autoApprovePlanStage");
+    expect(
+      normalizeCreateSessionPayload(
+        createSessionPayloadSchema.parse({ ...base, autoApprovePlanStage: false }),
+      ),
+    ).not.toHaveProperty("autoApprovePlanStage");
+    expect(
+      normalizeCreateSessionPayload(
+        createSessionPayloadSchema.parse({ ...base, autoApprovePlanStage: true }),
+      ),
+    ).toMatchObject({ autoApprovePlanStage: true });
+  });
+});
+
 describe("normalizeCreateSessionPayload", () => {
   it("keeps an empty prompt when a Linear issue is the work source", () => {
     const parsed = createSessionPayloadSchema.parse({

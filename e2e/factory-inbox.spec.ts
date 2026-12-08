@@ -343,8 +343,6 @@ test("Inbox opens exact reviews and reconciles supersession, approval and access
     await defaultLink.press("Enter");
     const approval = page.getByRole("button", { name: /^Approve / });
     await expect(approval).toBeEnabled();
-    const fullArtifact = page.getByRole("tab", { name: "Full artifact" });
-    if (await fullArtifact.count()) await fullArtifact.click();
     await expect(page.getByText("Updated delivery checklist.", { exact: true })).toBeVisible();
     await approval.click();
     await expect(page.getByText("Review approved.", { exact: true })).toBeVisible();

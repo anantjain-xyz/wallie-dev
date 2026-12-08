@@ -263,6 +263,41 @@ export function UiPrimitivesShowcase() {
           </ShowcaseCard>
 
           <ShowcaseCard
+            description="From 768px a drawer docks beside the page, which stays in use."
+            title="Docked drawer"
+          >
+            <Dialog>
+              <DialogTrigger asChild>
+                <button className="ui-button" type="button">
+                  Take notes
+                </button>
+              </DialogTrigger>
+              <DialogContent
+                description="Keep reading and scrolling the page while you write."
+                title="Review notes"
+                variant="drawer"
+              >
+                <label className="block space-y-1.5 text-sm font-medium">
+                  Notes
+                  <textarea className="ui-textarea min-h-32" name="review-notes" />
+                </label>
+                <DialogFooter>
+                  <DialogClose asChild>
+                    <button className="ui-button" type="button">
+                      Close
+                    </button>
+                  </DialogClose>
+                  <DialogClose asChild>
+                    <button className="ui-button-primary" type="button">
+                      Save notes
+                    </button>
+                  </DialogClose>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          </ShowcaseCard>
+
+          <ShowcaseCard
             description="Actions support arrows, Home/End, typeahead, and Escape."
             title="Menu"
           >

@@ -5,14 +5,9 @@ export const LEADING_ACCEPTED_SCOPE_DIRECTIVE =
 
 const SCOPE_MARKDOWN_PUNCTUATION = /[\\<>`*_\[\]{}!#|~&]/;
 const SCOPE_MARKDOWN_ESCAPE = new RegExp(SCOPE_MARKDOWN_PUNCTUATION.source, "g");
-const SCOPE_MARKDOWN_UNESCAPE = new RegExp(`\\\\(${SCOPE_MARKDOWN_PUNCTUATION.source})`, "g");
 
 export function escapeSpecificationScopeMarkdown(text: string) {
   return text.replace(SCOPE_MARKDOWN_ESCAPE, "\\$&");
-}
-
-export function specificationScopeMarkdownToPlainText(text: string) {
-  return text.replace(SCOPE_MARKDOWN_UNESCAPE, "$1");
 }
 
 const id = z.string().uuid();

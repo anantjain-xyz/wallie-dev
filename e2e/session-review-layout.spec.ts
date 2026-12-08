@@ -14,7 +14,7 @@ test.beforeEach(({ baseURL }) => {
   }
 });
 
-for (const width of [320, 390, 1440]) {
+for (const width of [320, 390, 1024, 1440]) {
   test(`keeps review decisions within reach at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 720 });
     await signIn(page, sessionPath);
@@ -38,7 +38,33 @@ for (const width of [320, 390, 1440]) {
     expect(toolRows).toHaveLength(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 
-    await tools.getByRole("tab", { name: /^(Rendered|Full artifact)$/ }).click();
+    if (width >= 1024) {
+      const [approveBox, requestBox] = await Promise.all([
+        approve.boundingBox(),
+        requestChanges.boundingBox(),
+      ]);
+      expect(approveBox).not.toBeNull();
+      expect(requestBox).not.toBeNull();
+      // Both decisions share one padded row in the desktop rail.
+      expect(approveBox!.y).toBeCloseTo(requestBox!.y, 0);
+      expect(approveBox!.height).toBeCloseTo(requestBox!.height, 0);
+
+      // The label keeps its full `.ui-button` px-3 gutter on both edges.
+      const labelBox = await approve.locator("[data-action-label]").boundingBox();
+      expect(labelBox).not.toBeNull();
+      expect(labelBox!.x - approveBox!.x).toBeGreaterThanOrEqual(12);
+      expect(
+        approveBox!.x + approveBox!.width - (labelBox!.x + labelBox!.width),
+      ).toBeGreaterThanOrEqual(12);
+
+      const keycapBox = await approve.locator("kbd").boundingBox();
+      expect(keycapBox).not.toBeNull();
+      expect(
+        approveBox!.x + approveBox!.width - (keycapBox!.x + keycapBox!.width),
+      ).toBeGreaterThanOrEqual(12);
+    }
+
+    await tools.getByRole("tab", { name: "Rendered", exact: true }).click();
     const reader = page.getByRole("region", { name: "Artifact text" });
     const lastHeading = reader.getByRole("heading").last();
     await lastHeading.evaluate((node) => node.scrollIntoView({ block: "center" }));
@@ -90,8 +116,20 @@ test("waits for the exact approval and keeps review available after a stale resp
   await expect(approve).toBeEnabled();
   await approve.press("Enter");
   try {
-    await expect(decision.getByRole("button", { name: "Approving…" })).toBeDisabled();
+    const pending = decision.getByRole("button", { name: "Approving…" });
+    await expect(pending).toBeDisabled();
     await expect(decision.getByRole("button", { name: "Request changes" })).toBeDisabled();
+    const [pendingBox, pendingLabelBox] = await Promise.all([
+      pending.boundingBox(),
+      pending.locator("[data-action-label]").boundingBox(),
+    ]);
+    expect(pendingBox).not.toBeNull();
+    expect(pendingLabelBox).not.toBeNull();
+    // Pending text reserves its width without spilling into the horizontal padding.
+    expect(pendingLabelBox!.x - pendingBox!.x).toBeGreaterThanOrEqual(12);
+    expect(
+      pendingBox!.x + pendingBox!.width - (pendingLabelBox!.x + pendingLabelBox!.width),
+    ).toBeGreaterThanOrEqual(12);
     expect(await sent.promise).toEqual({
       action: "approve",
       artifactId: expect.any(String),
@@ -108,4 +146,91 @@ test("waits for the exact approval and keeps review available after a stale resp
   ).toBeVisible();
   await expect(review).toBeVisible();
   await expect(approve).toBeEnabled();
+});
+
+test("approves with A, advertises the binding, and respects suppression", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 720 });
+  const sent = Promise.withResolvers<Record<string, unknown>>();
+  const release = Promise.withResolvers<void>();
+  let requestCount = 0;
+  await page.route("**/phase-action", async (route) => {
+    requestCount += 1;
+    sent.resolve(route.request().postDataJSON());
+    await release.promise;
+    await route.fulfill({
+      status: 409,
+      json: { code: "stale_version", error: "This review changed. Refresh before approving." },
+    });
+  });
+  await signIn(page, sessionPath);
+  const decision = page.getByRole("region", { name: "Stage decision" });
+  const review = page.getByRole("heading", { name: /^Review Plan v\d+$/ });
+  const version = Number((await review.innerText()).split(" v")[1]);
+  const approve = decision.getByRole("button", { name: "Approve Plan" });
+  await expect(approve).toBeEnabled();
+  await expect(approve).toHaveAttribute("aria-keyshortcuts", "a");
+  await expect(approve.locator("kbd")).toHaveText("A");
+
+  await page.keyboard.press("Shift+Slash");
+  const shortcutsDialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(shortcutsDialog).toBeVisible();
+  await expect(shortcutsDialog.getByText("Approve Plan")).toBeVisible();
+  await expect(shortcutsDialog.getByText("Request changes").first()).toBeVisible();
+  await expect(shortcutsDialog.locator("kbd", { hasText: "A" })).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(shortcutsDialog).toBeHidden();
+
+  await page.keyboard.press("r");
+  const feedback = page.getByRole("dialog", { name: "Request changes" });
+  await expect(feedback).toBeVisible();
+  const note = feedback.getByRole("textbox", { name: "Feedback for Wallie" });
+  await note.click();
+  await page.keyboard.press("a");
+  await expect(note).toHaveValue("a");
+  expect(requestCount).toBe(0);
+  await page.keyboard.press("Escape");
+  await expect(feedback).toBeHidden();
+
+  await review.click();
+  await page.keyboard.press("a");
+  try {
+    await expect(decision.getByRole("button", { name: "Approving…" })).toBeDisabled();
+    await expect(decision.getByRole("button", { name: "Request changes" })).toBeDisabled();
+    expect(await sent.promise).toEqual({
+      action: "approve",
+      artifactId: expect.any(String),
+      stageId: expect.any(String),
+      version,
+      expectedReviewRevision: expect.any(Number),
+    });
+  } finally {
+    release.resolve();
+  }
+  await expect(
+    page.getByText("This review changed. Refresh the review before approving."),
+  ).toBeVisible();
+  await expect(approve).toBeEnabled();
+
+  await page.keyboard.press("Shift+Slash");
+  await expect(shortcutsDialog).toBeVisible();
+  await shortcutsDialog.getByRole("checkbox", { name: /Single-key shortcuts/u }).uncheck();
+  await shortcutsDialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(shortcutsDialog).toBeHidden();
+  await expect(approve).not.toHaveAttribute("aria-keyshortcuts");
+  await expect(approve.locator("kbd")).toHaveCount(0);
+  const [approveBox, requestBox] = await Promise.all([
+    approve.boundingBox(),
+    decision.getByRole("button", { name: "Request changes" }).boundingBox(),
+  ]);
+  expect(approveBox).not.toBeNull();
+  expect(requestBox).not.toBeNull();
+  expect(approveBox!.y).toBeCloseTo(requestBox!.y, 0);
+  const labelBox = await approve.locator("[data-action-label]").boundingBox();
+  expect(labelBox).not.toBeNull();
+  expect(labelBox!.x - approveBox!.x).toBeGreaterThanOrEqual(12);
+  const countBefore = requestCount;
+  await review.click();
+  await page.keyboard.press("a");
+  await page.waitForTimeout(250);
+  expect(requestCount).toBe(countBefore);
 });

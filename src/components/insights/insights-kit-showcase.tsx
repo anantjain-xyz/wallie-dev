@@ -20,7 +20,7 @@ import {
   StepTrack,
 } from "@/components/insights/marks";
 import { compareMeasures, StatTile, StatTiles } from "@/components/insights/stat-tiles";
-import { Timeline } from "@/components/insights/timeline";
+import { timeAxisTicks, Timeline } from "@/components/insights/timeline";
 import { Verdict } from "@/components/insights/verdict";
 import { FilterSearch } from "@/components/ui/filter-controls";
 import { ContentSection } from "@/components/ui/page-sections";
@@ -41,6 +41,8 @@ const failed = [1, 0, 2, 1, 0, 0, 0, 1, 2, 3, 2, 1, 0, 0, 2, 3, 2, 1, 1, 0, null
 const weeks = ["5 Oct", "12 Oct", "19 Oct", "26 Oct (3 days)"];
 const t0 = Date.UTC(2026, 9, 21, 9, 40);
 const minute = 60_000;
+const inFlightNow = Date.UTC(2026, 9, 21, 18, 36);
+const inFlightStart = inFlightNow - 60 * minute;
 
 export function InsightsKitShowcase() {
   const throughput = compareMeasures(64, 52, { better: "higher" });
@@ -625,6 +627,57 @@ export function InsightsKitShowcase() {
                   ]}
                 />
               </div>
+            </div>
+            <div
+              className="space-y-3 border-t border-border px-5 py-4"
+              data-testid="in-flight-timeline-specimen"
+            >
+              <h3 className="type-label">Runs in flight over the last 60 minutes</h3>
+              <Timeline
+                end={inFlightNow}
+                label="Runs in flight over the last 60 minutes"
+                lanes={[
+                  {
+                    key: "working",
+                    label:
+                      "Align the approval button with the request changes button in the review toolbar",
+                    sublabel: "#82 · Build · attempt 1 · OpenCode",
+                    spans: [{ label: "Working", start: inFlightNow - 34 * minute }],
+                    value: "34m",
+                  },
+                  {
+                    key: "quiet",
+                    label:
+                      "Keep the report filters and the selected date range when navigating between pages",
+                    sublabel: "#81 · Build · attempt 2 · OpenCode",
+                    spans: [
+                      {
+                        label: "Working",
+                        start: inFlightNow - 26 * minute,
+                        end: inFlightNow - 18 * minute,
+                      },
+                      {
+                        label: "No recent activity",
+                        start: inFlightNow - 18 * minute,
+                        tone: "warn",
+                      },
+                    ],
+                    value: "26m, quiet 18m",
+                  },
+                  {
+                    key: "queued",
+                    label:
+                      "Add a table of contents to rendered session artifacts with several long sections",
+                    sublabel: "#77 · Plan · attempt 1 · OpenCode",
+                    spans: [{ label: "Queued", start: inFlightNow - 9 * minute, tone: "idle" }],
+                    value: "Queued 9m",
+                  },
+                ]}
+                markers={[{ at: inFlightNow, label: "18:36 now" }]}
+                start={inFlightStart}
+                ticks={timeAxisTicks(inFlightStart, inFlightNow, 5)}
+              />
+              <p className="type-annotation text-muted">Times are UTC.</p>
             </div>
           </div>
         </ContentSection>

@@ -6,6 +6,7 @@ import {
   resolveDefaultSessionRepositoryId,
 } from "@/features/sessions/repository-options";
 import type { SessionRepositoryOptionsResult } from "@/features/sessions/client";
+import { canApproveSessionStage } from "@/features/sessions/detail/review-capabilities";
 import { isWorkspaceOperator } from "@/features/workspaces/authenticated-context";
 import { factoryWritableRepositoryIds } from "@/lib/factory-definitions/repository-bindings";
 import { loadActiveFactoryExecution } from "@/lib/factory-definitions/runtime-definition";
@@ -148,19 +149,24 @@ export async function GET(request: Request, context: RouteContext) {
         });
       }
     }
+    const planStage = pinned.stages.find((stage) => stage.slug === "plan");
     return sessionOptions({
       ...target,
       ...(pinned.implementationAgent ? { canDraftSpecification: true } : {}),
+      ...(planStage && canApproveSessionStage(planStage, currentMember)
+        ? { canAutoApprovePlanStage: true }
+        : {}),
       ...(routingOverrideOptions ? { routingOverrideOptions } : {}),
       defaultGithubRepositoryId: pinned.repositoryId,
       factoryDefinitionDigest: pinned.canonicalDigest,
       pipelineId: pinned.pipelineId,
       repositoryOptions: repositories.map(({ id, full_name }) => ({ id, fullName: full_name })),
-      stageOptions: pinned.stages.map(({ description, id, name }, index) => ({
+      stageOptions: pinned.stages.map(({ description, id, name, slug }, index) => ({
         description,
         id,
         name,
         position: index + 1,
+        slug,
       })),
     });
   }
@@ -216,17 +222,22 @@ export async function GET(request: Request, context: RouteContext) {
     selectedGithubRepositoryId: onboardingResult.data?.selected_github_repository_id ?? null,
   });
 
+  const planStage = pipeline?.stages.find((stage) => stage.slug === "plan");
   return sessionOptions({
     ...target,
+    ...(planStage && canApproveSessionStage(planStage, currentMember)
+      ? { canAutoApprovePlanStage: true }
+      : {}),
     defaultGithubRepositoryId,
     pipelineId: pipeline?.id ?? null,
     repositoryOptions: repositoryResult.repositoryOptions,
     stageOptions:
-      pipeline?.stages.map(({ description, id, name, position }) => ({
+      pipeline?.stages.map(({ description, id, name, position, slug }) => ({
         description,
         id,
         name,
         position,
+        slug,
       })) ?? [],
   });
 }

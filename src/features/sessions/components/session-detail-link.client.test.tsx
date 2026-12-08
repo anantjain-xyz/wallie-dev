@@ -15,8 +15,16 @@ vi.mock("next/link", () => ({
 
 const href = "/w/acme/sessions/7";
 
+/** The keyed address of the latest prefetch; a click opens the same one. */
+function destination() {
+  const prefetched = router.prefetch.mock.calls.at(-1)?.[0] as string | undefined;
+  if (!prefetched) throw new Error("No prefetch has started.");
+  expect(prefetched).toMatch(/^\/w\/acme\/sessions\/7\?prefetched=[a-z0-9]+$/);
+  return prefetched;
+}
+
 class ResourceTiming {
-  name = `${location.origin}${href}?_rsc=page`;
+  name = `${location.origin}${destination()}&_rsc=page`;
   startTime = 100;
   responseEnd = 120;
   responseStatus: number | undefined = 200;
@@ -47,20 +55,20 @@ class ResourceObserver {
 }
 
 let now: number;
-let resources: ResourceTiming[];
+let resources: () => ResourceTiming[];
 let frames: FrameRequestCallback[];
 
 beforeEach(() => {
   vi.useFakeTimers();
   now = 100;
-  resources = [];
+  resources = () => [];
   frames = [];
   ResourceObserver.instances = [];
   vi.stubGlobal("PerformanceResourceTiming", ResourceTiming);
   vi.stubGlobal("PerformanceObserver", ResourceObserver);
   vi.stubGlobal("performance", {
     now: () => now,
-    getEntriesByType: () => resources,
+    getEntriesByType: () => resources(),
     mark: vi.fn(),
     measure: vi.fn(),
     clearMarks: vi.fn(),
@@ -116,7 +124,7 @@ describe("session prefetch completion", () => {
     fireEvent.focusIn(link);
     fireEvent.click(link);
     const observer = ResourceObserver.instances[0]!;
-    expect(router.prefetch).toHaveBeenCalledExactlyOnceWith(href, expect.any(Object));
+    expect(router.prefetch).toHaveBeenCalledExactlyOnceWith(destination(), expect.any(Object));
     expect(router.push).not.toHaveBeenCalled();
     await act(async () => controller.abort());
     expect(observer.disconnect).toHaveBeenCalledOnce();
@@ -136,34 +144,34 @@ describe("session prefetch completion", () => {
     expect(frames).toHaveLength(1);
     expect(router.push).not.toHaveBeenCalled();
     await paintFrame();
-    expect(router.push).toHaveBeenCalledExactlyOnceWith(href);
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(destination());
     expect(observer.disconnect).toHaveBeenCalledOnce();
     await act(() => vi.advanceTimersByTimeAsync(2_000));
     expect(router.push).toHaveBeenCalledOnce();
   });
 
   it("keeps buffered marked-page evidence when a tree response is delivered again", async () => {
-    resources = [new ResourceTiming()];
+    resources = () => [new ResourceTiming()];
     const observer = clickSession();
     observer.deliver([new ResourceTiming({ serverTiming: [] })]);
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(frames).toHaveLength(1);
     expect(router.push).not.toHaveBeenCalled();
     await paintFrame();
-    expect(router.push).toHaveBeenCalledExactlyOnceWith(href);
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(destination());
   });
 
   it.each([
-    ["unmarked", { serverTiming: [] }],
-    ["failed", { responseStatus: 500 }],
-    ["unsupported", { responseStatus: undefined }],
-    ["stale", { startTime: 99 }],
-    ["foreign", { name: `https://other.example${href}?_rsc=page` }],
-  ] satisfies Array<[string, Partial<ResourceTiming>]>)(
+    ["unmarked", () => ({ serverTiming: [] })],
+    ["failed", () => ({ responseStatus: 500 })],
+    ["unsupported", () => ({ responseStatus: undefined })],
+    ["stale", () => ({ startTime: 99 })],
+    ["foreign", () => ({ name: `https://other.example${destination()}&_rsc=page` })],
+  ] satisfies Array<[string, () => Partial<ResourceTiming>]>)(
     "retains the 80 ms fallback for %s page evidence",
     async (_kind, entry) => {
       const observer = clickSession();
-      observer.deliver([new ResourceTiming(entry)]);
+      observer.deliver([new ResourceTiming(entry())]);
       await act(() => vi.advanceTimersByTimeAsync(79));
       expect(frames).toHaveLength(0);
       expect(router.push).not.toHaveBeenCalled();
@@ -171,7 +179,7 @@ describe("session prefetch completion", () => {
       expect(frames).toHaveLength(1);
       expect(router.push).not.toHaveBeenCalled();
       await paintFrame();
-      expect(router.push).toHaveBeenCalledExactlyOnceWith(href);
+      expect(router.push).toHaveBeenCalledExactlyOnceWith(destination());
     },
   );
 
@@ -188,6 +196,56 @@ describe("session prefetch completion", () => {
     expect(frames).toHaveLength(1);
     expect(router.push).not.toHaveBeenCalled();
     await paintFrame();
-    expect(router.push).toHaveBeenCalledExactlyOnceWith(href);
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(destination());
+  });
+
+  it("ignores the response of an earlier prefetch of the same session", async () => {
+    const view = render(
+      createElement(SessionDetailLink, { href, version: "in_progress" }, "Open session"),
+    );
+    const link = view.getByRole("link", { name: "Open session" });
+    fireEvent.focusIn(link);
+    const earlier = new ResourceTiming();
+    resources = () => [earlier];
+
+    view.rerender(
+      createElement(SessionDetailLink, { href, version: "awaiting_review" }, "Open session"),
+    );
+    now = 5_000;
+    fireEvent.click(link);
+    expect(router.prefetch).toHaveBeenCalledTimes(2);
+    expect(earlier.name).not.toContain(destination());
+
+    const observer = ResourceObserver.instances[0]!;
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(frames).toHaveLength(0);
+    observer.deliver([new ResourceTiming({ startTime: 5_010, responseEnd: 5_200 })]);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    await paintFrame();
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(destination());
+  });
+
+  it("opens a recent prefetch of the unchanged session without requesting it again", async () => {
+    const view = render(createElement(SessionDetailLink, { href, version: "v1" }, "Open session"));
+    const link = view.getByRole("link", { name: "Open session" });
+    fireEvent.focusIn(link);
+    resources = () => [new ResourceTiming()];
+    now = 10_000;
+    fireEvent.click(link);
+    expect(router.prefetch).toHaveBeenCalledOnce();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    await paintFrame();
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(destination());
+  });
+
+  it("requests the session again when the last prefetch is no longer recent", async () => {
+    const view = render(createElement(SessionDetailLink, { href, version: "v1" }, "Open session"));
+    const link = view.getByRole("link", { name: "Open session" });
+    fireEvent.focusIn(link);
+    const first = destination();
+    now = 100 + 15_001;
+    fireEvent.click(link);
+    expect(router.prefetch).toHaveBeenCalledTimes(2);
+    expect(destination()).not.toBe(first);
   });
 });

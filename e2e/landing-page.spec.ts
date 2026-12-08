@@ -25,16 +25,19 @@ test("the shared skip link bypasses the mast and the tour links reach hosted sig
     ["Run", "run"],
     ["Improve", "improve"],
     ["Back to top", "top"],
-    ["See setup options", "start"],
   ]) {
     await page.getByRole("link", { name, exact: true }).press("Enter");
     await expect(page).toHaveURL(new RegExp(`/#${target}$`));
     await expect(page.locator(`#${target}`)).toBeFocused();
   }
 
+  await expect(page.getByRole("link", { name: "See setup options" })).toHaveCount(0);
+  await expect(page.locator("#start")).toHaveAttribute("tabindex", "-1");
+
   await expect(
     main.getByRole("heading", { name: "Make your own software factory", exact: true }),
   ).toBeVisible();
+  await page.locator("#start").focus();
   await page.keyboard.press("Tab");
   await expect(hosted).toBeFocused();
   await expect(hosted).toHaveAccessibleDescription(
@@ -49,6 +52,28 @@ test("the shared skip link bypasses the mast and the tour links reach hosted sig
   await expect(page.getByRole("heading", { name: "Sign in to Wallie" })).toBeVisible();
   await expect(page.getByLabel("Email address")).toBeVisible();
   await expect(page.getByRole("button", { name: "Send sign-in email" })).toBeVisible();
+});
+
+test("the masthead sign in is the primary action and signs in by keyboard", async ({ page }) => {
+  await page.goto("/");
+  const banner = page.getByRole("banner");
+  await expect(page.getByRole("link", { name: "See setup options" })).toHaveCount(0);
+
+  const signIn = banner.getByRole("link", { name: "Sign in" });
+  await expect(signIn).toBeVisible();
+  await expect(signIn).toHaveAttribute("href", "/login");
+
+  await signIn.focus();
+  await expect(signIn).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole("heading", { name: "Sign in to Wallie" })).toBeVisible();
+  await expect(page.getByLabel("Email address")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send sign-in email" })).toBeVisible();
+
+  await page.goto("/");
+  await banner.getByRole("link", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/login$/);
 });
 
 test("legacy tour fragments still land inside the corresponding chapters", async ({ page }) => {
@@ -66,9 +91,17 @@ test("legacy tour fragments still land inside the corresponding chapters", async
 test("the setup, exact-version run proof and adoption receipt are entirely local", async ({
   page,
 }) => {
-  await page.goto("/");
   const requests: string[] = [];
-  page.on("request", (request) => requests.push(request.url()));
+  const loginRequests: string[] = [];
+  let collecting = false;
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname.startsWith("/login")) loginRequests.push(pathname);
+    if (collecting) requests.push(pathname);
+  });
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  collecting = true;
 
   await page.getByRole("link", { name: "Start the tour" }).click();
   const configure = page.locator("#configure");
@@ -137,6 +170,7 @@ test("the setup, exact-version run proof and adoption receipt are entirely local
   await before.press("End");
   await expect(after).toBeFocused();
   await expect(next).toHaveText(/WO–025\s*R08/);
+  expect(loginRequests).toEqual([]);
   expect(requests).toEqual([]);
 });
 
@@ -153,6 +187,7 @@ test("the narrow dark tour keeps the cutaway and the work order usable with redu
   await expect(
     page.getByRole("img", { name: "Cutaway drawing of the Wallie software factory" }),
   ).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("banner").getByRole("link", { name: "Sign in" })).toBeVisible();
   await expect(page.getByRole("main").locator("..")).toHaveCSS(
     "background-color",
     "rgb(25, 25, 25)",

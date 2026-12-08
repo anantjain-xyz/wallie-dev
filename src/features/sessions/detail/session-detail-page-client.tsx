@@ -8,6 +8,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -67,6 +68,7 @@ import { SESSION_REVIEW_DECISION_ID, SessionReviewHandoff } from "./session-revi
 import { SessionSpecificationControl, useSessionSpecification } from "./session-specification";
 import { SessionActivityPresentationProvider } from "./session-activity-presentation";
 import { SessionCompletionSummary } from "@/features/sessions/detail/session-completion-summary";
+import { SessionPullRequestBanner } from "@/features/sessions/detail/session-pull-request-banner";
 import { SessionReviewEvidenceView } from "@/features/sessions/detail/session-review-evidence";
 import { isWallieRunActiveStatus } from "@/features/wallie/utils";
 import {
@@ -120,6 +122,7 @@ import {
   subscribeDeferredAuthenticatedChannel,
 } from "@/lib/supabase/deferred-browser";
 import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
+import { withoutSessionPrefetchParam } from "@/lib/performance/session-prefetch";
 import { workspaceSessionDetailPath, workspaceSessionsPath } from "@/lib/routes";
 import type { ExactSessionReviewTarget } from "@/lib/sessions/review-link";
 import type { parseSessionBrowseReturn } from "@/lib/sessions/browse-return";
@@ -296,6 +299,13 @@ function exactReviewStatus(
 }
 
 export function SessionDetailPageClient(props: SessionDetailPageClientProps) {
+  // An intent prefetch is opened under its own key. Drop the key before the
+  // first paint; a null state has the router adopt the address, so a later
+  // refresh requests the plain session page.
+  useLayoutEffect(() => {
+    const address = withoutSessionPrefetchParam(window.location.href, window.location.origin);
+    if (address) window.history.replaceState(null, "", address);
+  }, []);
   const target = props.initialExactReviewTarget;
   const key = target
     ? `${props.initialData.session.id}:${target.stageId}:${target.artifactId}:${target.artifactVersion}:${target.reviewRevision}:${target.clarificationId ?? ""}`
@@ -360,7 +370,7 @@ function SessionDetailContent({
   );
   const [pendingPhaseAction, setPendingPhaseAction] = useState<{
     action: "approve" | "reject";
-    briefArtifact: SessionReviewArtifact | null;
+    rejectedArtifact: SessionReviewArtifact | null;
   } | null>(null);
   const phaseActionPending = pendingPhaseAction?.action ?? null;
   const [approvalHandoff, setApprovalHandoff] = useState<{
@@ -449,12 +459,12 @@ function SessionDetailContent({
     confirmedAdvance && (!advancedRun || advancedRun.status === "queued")
       ? session.currentStageId
       : undefined;
-  const pendingBriefArtifact = pendingPhaseAction?.briefArtifact;
+  const pendingRejectedArtifact = pendingPhaseAction?.rejectedArtifact;
   const stageTimeline = useMemo(
     () =>
       buildStageTimeline(
-        pendingBriefArtifact?.artifactId === session.currentArtifactId &&
-          pendingBriefArtifact?.stageId === session.currentStageId &&
+        pendingRejectedArtifact?.artifactId === session.currentArtifactId &&
+          pendingRejectedArtifact?.stageId === session.currentStageId &&
           !session.archivedAt
           ? { ...session, phaseStatus: "awaiting_review" }
           : session,
@@ -464,7 +474,7 @@ function SessionDetailContent({
           queuedStageId,
         },
       ),
-    [advancedRun, failedStageSlug, currentRun, pendingBriefArtifact, queuedStageId, session],
+    [advancedRun, failedStageSlug, currentRun, pendingRejectedArtifact, queuedStageId, session],
   );
   const stageNames = useMemo(
     () => Object.fromEntries(session.pipeline.stages.map(({ slug, name }) => [slug, name])),
@@ -1243,7 +1253,7 @@ function SessionDetailContent({
       return "rejected";
     setPendingPhaseAction({
       action,
-      briefArtifact:
+      rejectedArtifact:
         action === "reject" &&
         reviewStillCurrent &&
         session.phaseStatus === "awaiting_review" &&
@@ -1768,18 +1778,8 @@ function SessionDetailContent({
       onDisplayedArtifactChange={setDisplayedArtifact}
       onRefreshSession={refreshSession}
       persistStageInUrl={!selectedStageIsCurrent}
-      preferFullArtifact={selectedStageIsCurrent && !hasFailedRun}
       readOnlyReason={readOnlyReason ?? (exactReadOnly ? "historical_review" : null)}
       rejectionCount={selectedStageIsCurrent ? (session.rejectionCount ?? 0) : undefined}
-      retainBriefFor={
-        selectedStageIsCurrent &&
-        !readOnlyReason &&
-        pendingBriefArtifact?.stageId === session.currentStageId &&
-        pendingBriefArtifact.artifactId === session.currentArtifactId &&
-        pendingBriefArtifact.version === session.currentArtifactVersion
-          ? pendingBriefArtifact
-          : undefined
-      }
       sessionId={session.id}
       sessionTitle={session.title}
       specification={selectedStageIsSpecification}
@@ -1875,6 +1875,17 @@ function SessionDetailContent({
           pendingLabel="Stopping and archiving…"
           restoreFocusRef={archiveFocusRef}
           title={`Stop work and archive session #${session.number}?`}
+        />
+        <SessionPullRequestBanner
+          delivery={verification}
+          publishingPullRequest={publishingPullRequest}
+          repositoryFullName={repository?.fullName ?? null}
+          session={session}
+          showEvidenceAnchor={
+            stageFocus !== "run" &&
+            !exactReadOnly &&
+            verification?.requirements.deliveryMode === "code"
+          }
         />
         <SessionCompletionSummary session={session} />
         <div className="mb-3 flex min-w-0 items-center gap-3 border-b border-border">

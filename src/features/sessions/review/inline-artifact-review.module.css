@@ -23,7 +23,9 @@
   z-index: 10;
   inset-inline-start: clamp(0px, var(--selection-left), 100% - 9rem);
   top: var(--selection-top);
-  transform: translateY(calc(-100% - 0.25rem));
+  /* Not `transform`: the global pressed-button nudge sets it, and would slide
+     the action out from under the pointer before the click lands. */
+  translate: 0 calc(-100% - 0.25rem);
   white-space: nowrap;
   box-shadow: var(--shadow-elevated);
 }
@@ -73,10 +75,22 @@
     inset-inline-start: auto;
     inset-inline-end: max(0.75rem, env(safe-area-inset-right));
     bottom: calc(var(--comments-sheet-bottom) + max(0.75rem, env(safe-area-inset-bottom)));
-    transform: none;
+    translate: none;
   }
 
   .workspace[data-comments-open="true"] .selectionAction {
     bottom: calc(var(--comments-sheet-bottom) + var(--comments-sheet-height) + 0.5rem);
+  }
+}
+
+/* A docked drawer covers the viewport's inline-end edge. The page moves over for it, but these
+   fixed surfaces do not: keep the comments sheet and its action beside the drawer. */
+@media (48rem <= width < 64rem) {
+  :global(:root[data-wallie-drawer-docked]) .panel {
+    inset-inline-end: var(--drawer-inline-size);
+  }
+
+  :global(:root[data-wallie-drawer-docked]) .selectionAction {
+    inset-inline-end: calc(var(--drawer-inline-size) + max(0.75rem, env(safe-area-inset-right)));
   }
 }

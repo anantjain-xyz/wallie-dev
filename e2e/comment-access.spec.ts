@@ -382,7 +382,7 @@ for (const width of [1440, 390]) {
 }
 
 for (const width of [1440, 390]) {
-  test(`Full artifact selection saves one exact thread after an uncertain retry at ${width}px`, async ({
+  test(`Rendered artifact selection saves one exact thread after an uncertain retry at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -419,7 +419,7 @@ for (const width of [1440, 390]) {
       });
     });
     await page.goto("/dev/interaction-motion?reviewState=editable&reviewVersion=2&reviewText=rich");
-    await page.getByRole("tab", { name: "Full artifact" }).click();
+    await expect(page.getByRole("tab", { name: "Review brief" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Comments", exact: true })).toHaveAttribute(
       "aria-expanded",
       "false",
@@ -565,6 +565,27 @@ test("native pointer and keyboard selection can activate the comment action", as
   await page.keyboard.press("Enter");
   await expect(page.getByRole("textbox", { name: "Comment", exact: true })).toBeFocused();
   await expect(page.locator("blockquote")).toHaveText("Im");
+});
+
+test("the selection action stays under the pointer while it is pressed", async ({ page }) => {
+  await page.route("**/api/sessions/preview/reviews?*", (route) =>
+    route.fulfill({ json: reviewSnapshot("editable") }),
+  );
+  await page.goto("/dev/interaction-motion?reviewState=editable");
+  await page.locator(".artifact-content p span").dblclick({ position: { x: 10, y: 10 } });
+  const action = page.getByRole("button", { name: "Add comment on selected text" });
+  await expect(action).toBeEnabled();
+  const rest = await action.boundingBox();
+  // A person holds the button far longer than an instant synthetic click. The
+  // pressed style must not move the action out from under the pointer.
+  await action.hover({ position: { x: 12, y: 4 } });
+  await page.mouse.down();
+  await page.waitForTimeout(200);
+  const pressed = await action.boundingBox();
+  await page.mouse.up();
+  expect(Math.abs((pressed?.y ?? 0) - (rest?.y ?? 0))).toBeLessThanOrEqual(1);
+  await expect(page.getByRole("textbox", { name: "Comment", exact: true })).toBeFocused();
+  await expect(page.locator("blockquote")).toHaveText("Version");
 });
 
 for (const mode of ["rendered", "raw"]) {

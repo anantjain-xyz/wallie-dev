@@ -6,7 +6,7 @@ import { formatLocalizedTimestamp, timestampMs } from "@/components/shared/time-
 import { SelectField } from "@/components/ui/select";
 import type { SessionArtifactMetadata } from "@/features/sessions/types";
 import { reviewArtifactLink } from "./artifact-review-link";
-import { compareRevisionSources, summarizeRevisionChanges } from "./revision";
+import { compareRevisionSources } from "./revision";
 import type { FeedbackBatchDetail, FeedbackHistoryPage, ReviewRun } from "./feedback-history";
 import type { ReviewCursor, ReviewThreadListPayload } from "./types";
 import { RunActivityLink } from "./run-activity-link";
@@ -53,14 +53,12 @@ export function RevisionReviewPanel({
   version,
   stageSlug,
   source,
-  view = "compare",
 }: {
   sessionId: string;
   artifactId: string;
   version: number;
   stageSlug: string;
   source: unknown;
-  view?: "brief" | "compare";
 }) {
   const base = `/api/sessions/${sessionId}`;
   const [history, setHistory] = useState<FeedbackHistoryPage | null>(null);
@@ -79,7 +77,6 @@ export function RevisionReviewPanel({
   const [batchPage, setBatchPage] = useState<ReviewCursor | null>(null);
   const [threadPage, setThreadPage] = useState<ReviewCursor | null>(null);
   const detailSequence = useRef(0);
-  if (view === "brief" && selectedBeforeId !== null) setSelectedBeforeId(null);
 
   const predecessors = versions?.filter((row) => row.version === version - 1) ?? [];
   const previous = predecessors.length === 1 ? predecessors[0] : null;
@@ -102,7 +99,7 @@ export function RevisionReviewPanel({
         ]
       : [],
   );
-  const beforeId = (view === "compare" ? selectedBeforeId : null) ?? previousId;
+  const beforeId = selectedBeforeId ?? previousId;
   const compareError = beforeError?.id === beforeId ? beforeError.message : null;
   useEffect(
     () => () => {
@@ -132,7 +129,6 @@ export function RevisionReviewPanel({
   }, [base, stageSlug, refresh]);
 
   useEffect(() => {
-    if (view !== "compare") return;
     const controller = new AbortController();
     const cursorParams = (cursor: ReviewCursor | null): Record<string, string> =>
       cursor ? { cursorCreatedAt: cursor.createdAt, cursorId: cursor.id } : {};
@@ -189,7 +185,7 @@ export function RevisionReviewPanel({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [artifactId, base, refresh, batchPage, threadPage, view]);
+  }, [artifactId, base, refresh, batchPage, threadPage]);
 
   useEffect(() => {
     if (!beforeId) return;
@@ -256,86 +252,6 @@ export function RevisionReviewPanel({
     } finally {
       if (sequence === detailSequence.current) setDetailLoading(false);
     }
-  }
-
-  if (view === "brief") {
-    const failure = versionsError ?? compareError;
-    const brief =
-      comparison?.kind === "line_diff" ? summarizeRevisionChanges(comparison.rows) : null;
-    let content;
-    if (failure) {
-      content = (
-        <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-danger">
-          <p>{failure}</p>
-          <button type="button" className={buttonClass} onClick={() => setRefresh((n) => n + 1)}>
-            Retry comparison
-          </button>
-        </div>
-      );
-    } else if (!versions || (beforeId && before?.id !== beforeId)) {
-      content = (
-        <p role="status" className="text-sm text-muted">
-          Loading artifact changes…
-        </p>
-      );
-    } else if (!previousId) {
-      content = (
-        <p className="text-sm text-muted">
-          {predecessors.length > 1
-            ? "Several artifacts share that version number. Compare by date and attempt."
-            : compareOptions.length
-              ? "No exact previous version. Choose a version to compare."
-              : "No earlier version is available to compare."}
-        </p>
-      );
-    } else if (comparison?.kind === "complete_sources") {
-      content = (
-        <p className="text-sm text-muted">Too large to summarize. Compare versions to read both.</p>
-      );
-    } else if (!brief || brief.changes.length === 0) {
-      content = (
-        <p className="text-sm text-muted">
-          {brief ? "No Markdown source changes." : "Only Markdown artifacts can be compared."}
-        </p>
-      );
-    } else {
-      content = (
-        <>
-          <ul className="divide-y divide-border border-t border-border">
-            {brief.changes.map((change, index) => (
-              <li key={index} className="flex items-start gap-3 py-3">
-                <span
-                  className={`w-16 shrink-0 rounded-[4px] px-1.5 py-0.5 text-center text-xs font-semibold capitalize ${change.kind === "added" ? "bg-success-soft text-success" : change.kind === "removed" ? "bg-warning-soft text-warning" : "bg-accent-soft text-accent"}`}
-                >
-                  {change.kind}
-                </span>
-                <p className="min-w-0 whitespace-pre-wrap text-sm text-foreground [overflow-wrap:anywhere]">
-                  {change.excerpt || "Whitespace change"}
-                </p>
-              </li>
-            ))}
-          </ul>
-          {brief.remaining > 0 ? (
-            <p className="text-xs text-muted">
-              {brief.remaining} more {brief.remaining === 1 ? "change" : "changes"}.
-            </p>
-          ) : null}
-        </>
-      );
-    }
-    return (
-      <section aria-label="Artifact changes" className="min-w-0 space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <h4 className="text-base font-semibold">What changed in v{version}</h4>
-          {previousId && previous ? (
-            <span className="rounded-[4px] bg-accent-soft px-2 py-1 text-xs font-semibold text-accent">
-              v{previous.version} → v{version}
-            </span>
-          ) : null}
-        </div>
-        {content}
-      </section>
-    );
   }
 
   const groups = [
