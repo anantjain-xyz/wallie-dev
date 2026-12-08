@@ -1887,35 +1887,58 @@ it("explains a newer activation and preserves unsaved input when the reviewer re
   expect(requests).toHaveLength(0);
 });
 
-it("checks readiness for the selected revision's provider and refreshes it with the editor", async () => {
+it("checks a selected revision's provider beside its history, leaving the saved draft's check in Test", async () => {
   const { updateReadyProviders } = setup();
-  const runCheck = () => screen.getByRole("button", { name: "Run sandbox check" });
+  const draftCheck = () =>
+    within(screen.getByRole("region", { name: "Test" })).getByRole("button", {
+      name: "Run sandbox check",
+    });
   await screen.findByRole("button", { name: "Run sandbox check" });
-  await waitFor(() => expect(runCheck()).toBeEnabled());
+  await waitFor(() => expect(draftCheck()).toBeEnabled());
 
   fireEvent.click(screen.getByRole("button", { name: /Release #1/ }));
+  const history = within(window.document.getElementById("revision-history")!);
+  const revisionCheck = () => history.getByRole("button", { name: "Run sandbox check" });
   expect(
-    await screen.findByText("Connect a sandbox provider before running a capability check."),
+    await history.findByText("Connect a sandbox provider before running a capability check."),
   ).toBeVisible();
-  expect(runCheck()).toBeDisabled();
+  expect(revisionCheck()).toBeDisabled();
+  expect(window.document.getElementById("selected-revision-capability-check")).toContainElement(
+    revisionCheck(),
+  );
+  await waitFor(() => expect(draftCheck()).toBeEnabled());
+  expect(window.document.getElementById("capability-check")).toContainElement(draftCheck());
 
   updateReadyProviders(["vercel", "e2b"]);
   fireEvent.click(screen.getByRole("button", { name: "Reload definition" }));
-  await waitFor(() => expect(runCheck()).toBeEnabled());
+  await waitFor(() => expect(revisionCheck()).toBeEnabled());
 });
 
-it("loads the execution profile for the selected saved definition and refreshes that target", async () => {
+it("loads the saved draft's execution profile in Test and a selected revision's beside its history", async () => {
   const { executionProfileReads } = setup();
-  const heading = await screen.findByRole("heading", { name: "Execution profile for this draft" });
+  const heading = await within(await screen.findByRole("region", { name: "Test" })).findByRole(
+    "heading",
+    { name: "Execution profile for this draft" },
+  );
   const section = heading.closest("section");
   if (!section) throw new Error("Execution profile section is missing.");
   const profile = within(section);
   expect(await profile.findByText("Vercel Sandbox", { exact: true })).toBeVisible();
   expect(profile.getByText("Run a capability check for the primary repository.")).toBeVisible();
+  expect(section).toHaveAttribute("id", "execution-profile");
   expect(executionProfileReads).toEqual([`${endpoint}/execution-profile?draftId=${draft.id}`]);
 
   fireEvent.click(screen.getByRole("button", { name: /Release #1/ }));
-  expect(await profile.findByText("E2B", { exact: true })).toBeVisible();
+  const revisionHeading = await within(
+    window.document.getElementById("revision-history")!,
+  ).findByRole("heading", { name: "Execution profile for this revision" });
+  const revisionSection = revisionHeading.closest("section");
+  if (!revisionSection) throw new Error("Selected revision's execution profile is missing.");
+  expect(await within(revisionSection).findByText("E2B", { exact: true })).toBeVisible();
+  // Links to #execution-profile follow the selection; the draft's panel stays on the draft.
+  expect(revisionSection).toHaveAttribute("id", "execution-profile");
+  expect(section).toHaveAttribute("id", "release-execution-profile");
+  expect(profile.getByText("Vercel Sandbox", { exact: true })).toBeVisible();
   expect(executionProfileReads).toContain(
     `${endpoint}/execution-profile?revisionId=${previous.id}`,
   );
@@ -2261,7 +2284,7 @@ const outlineTargets = () =>
     .getAllByRole("link")
     .map((link) => link.getAttribute("href"));
 
-it("reads top to bottom in working order, with each panel under the fields that produce it", async () => {
+it("reads top to bottom in working order, with the checks beside the tests they gate", async () => {
   setup();
   expect(await screen.findByRole("button", { name: "Add stage" })).toBeVisible();
   expect(screen.queryByText("Runtime and advanced settings")).not.toBeInTheDocument();
@@ -2291,16 +2314,28 @@ it("reads top to bottom in working order, with each panel under the fields that 
     }
   }
 
-  expect(
-    within(screen.getByRole("region", { name: "Runtime" })).getByRole("heading", {
-      name: "Sandbox capability",
-    }),
-  ).toBeVisible();
+  const runtime = within(screen.getByRole("region", { name: "Runtime" }));
+  expect(runtime.queryByRole("heading", { name: "Sandbox check" })).not.toBeInTheDocument();
+  expect(runtime.getByRole("link", { name: "Go to Test" })).toHaveAttribute(
+    "href",
+    "#capability-check",
+  );
   const tools = within(screen.getByRole("region", { name: "Tools & access" }));
   expect(tools.getByRole("heading", { name: "MCP tool manifest" })).toBeVisible();
-  expect(
-    await tools.findByRole("heading", { name: "Execution profile for this draft" }),
-  ).toBeVisible();
+  expect(tools.queryByRole("heading", { name: /Execution profile/ })).not.toBeInTheDocument();
+  const test = within(screen.getByRole("region", { name: "Test" }));
+  const checks = [
+    await test.findByRole("heading", { name: "Execution profile for this draft" }),
+    test.getByRole("heading", { name: "Sandbox check" }),
+    test.getByRole("heading", { name: "Draft configuration tests" }),
+  ];
+  for (const [index, check] of checks.entries()) {
+    const next = checks[index + 1];
+    if (next) {
+      expect(check.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  }
+  expect(window.document.getElementById("capability-check")).toContainElement(checks[1]);
   expect(
     within(screen.getByRole("region", { name: "Model routing" })).getByRole("region", {
       name: "Routing preview",
@@ -2321,6 +2356,60 @@ it("reads top to bottom in working order, with each panel under the fields that 
       name: "Review publication",
     }),
   ).toBeVisible();
+});
+
+it("groups the page body like the outline and numbers the release steps on their own", async () => {
+  setup();
+  await screen.findByRole("button", { name: "Add stage" });
+  const stepNumbers = (group: string) =>
+    within(screen.getByRole("list", { name: group }))
+      .getAllByRole("link")
+      .map((link) => link.querySelector("[aria-hidden]")?.textContent);
+  expect(stepNumbers("Configure")).toEqual(["1", "2", "3", "4", "5", "6", "7"]);
+  expect(stepNumbers("Release")).toEqual(["1", "2", "3"]);
+
+  const configure = screen.getByText("Edits stay in your working copy until you save a draft.");
+  const release = screen.getByText(/replaces release #\d+ when published/);
+  expect(release).toHaveTextContent(`Saved draft ${draft.digest.slice(0, 12)}`);
+  const stages = window.document.getElementById("definition-section-stages")!;
+  const routing = window.document.getElementById("definition-section-routing")!;
+  const review = window.document.getElementById("definition-section-review")!;
+  const follows = (first: Node, second: Node) =>
+    Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(follows(configure, stages)).toBe(true);
+  expect(follows(routing, release)).toBe(true);
+  expect(follows(release, review)).toBe(true);
+});
+
+it("shows the saved draft's test and publish state in the page outline", async () => {
+  setup();
+  await screen.findByRole("button", { name: "Add stage" });
+  const outline = within(screen.getByRole("navigation", { name: "On this page" }));
+  expect(await outline.findByRole("link", { name: "Test Passed" })).toBeVisible();
+  expect(outline.getByRole("link", { name: "Publish Ready" })).toBeVisible();
+
+  fireEvent.change(screen.getByLabelText("Model"), { target: { value: "gpt-next" } });
+  expect(outline.getByRole("link", { name: "Publish Blocked" })).toBeVisible();
+});
+
+it("marks an untested saved draft in the page outline", async () => {
+  setup({ initialDraftPasses: false });
+  await screen.findByRole("button", { name: "Add stage" });
+  const outline = within(screen.getByRole("navigation", { name: "On this page" }));
+  expect(await outline.findByRole("link", { name: "Test Not run" })).toBeVisible();
+  expect(outline.getByRole("link", { name: "Publish Blocked" })).toBeVisible();
+});
+
+it("reports the saved draft's sandbox check in Runtime", async () => {
+  setup();
+  const runtime = within(await screen.findByRole("region", { name: "Runtime" }));
+  expect(await runtime.findByText("Not passed")).toBeVisible();
+  expect(runtime.getByText(/Sandbox check for the saved draft/)).toBeVisible();
+
+  const run = screen.getByRole("button", { name: "Run sandbox check" });
+  await waitFor(() => expect(run).toBeEnabled());
+  fireEvent.click(run);
+  expect(await runtime.findByText("Passed")).toBeVisible();
 });
 
 it("flags edited sections and validation issues in the page outline", async () => {
@@ -2365,7 +2454,12 @@ it("keeps the resolved panels and release steps in JSON source", async () => {
     "#revision-history",
   ]);
   const resolved = within(screen.getByRole("region", { name: "Resolved definition" }));
-  expect(resolved.getByRole("heading", { name: "Sandbox capability" })).toBeVisible();
+  expect(resolved.queryByRole("heading", { name: "Sandbox check" })).not.toBeInTheDocument();
+  expect(
+    within(screen.getByRole("region", { name: "Test" })).getByRole("heading", {
+      name: "Sandbox check",
+    }),
+  ).toBeVisible();
   expect(resolved.getByRole("heading", { name: "MCP tool manifest" })).toBeVisible();
   expect(resolved.getByRole("region", { name: "Routing preview" })).toBeVisible();
 });
@@ -2439,8 +2533,11 @@ it("says which definition the MCP manifest shows while a past revision is select
   await screen.findByRole("heading", { name: "Selected revision comparison" });
   expect(
     screen.getByText(
-      /MCP tool manifest, execution profile, and service credentials below describe this selection/,
+      /MCP tool manifest and service credentials under Tools & access describe this selection/,
     ),
+  ).toBeVisible();
+  expect(
+    screen.getByText(/Its sandbox check and execution profile are in Revision history/),
   ).toBeVisible();
 
   fireEvent.change(screen.getByLabelText("Model"), { target: { value: "gpt-next" } });

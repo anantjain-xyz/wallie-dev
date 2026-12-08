@@ -6,8 +6,10 @@ import { z } from "zod";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { PageContainer, PageHeader, PageSection } from "@/components/ui/page-shell";
+import { Status } from "@/components/ui/status";
 import { FactoryCapabilityProbe } from "@/features/factory-definition/capability-probe";
 import {
+  DefinitionGroupHeading,
   DefinitionPanel,
   DefinitionSection,
   DefinitionSectionNav,
@@ -366,6 +368,10 @@ export function FactoryDefinitionEditor({
   const draftFeedbackRef = useRef<HTMLDivElement>(null);
   const writeStatusRef = useRef<HTMLDivElement>(null);
   const [diagnostics, setDiagnostics] = useState<EditorDiagnostic[]>([]);
+  const [releaseSandbox, setReleaseSandbox] = useState<{
+    target: string;
+    current: boolean | null;
+  } | null>(null);
   const [profileRefresh, setProfileRefresh] = useState(0);
   const refreshProfile = useCallback(() => setProfileRefresh((value) => value + 1), []);
   const refreshProfileAfterCheck = useCallback(
@@ -556,6 +562,24 @@ export function FactoryDefinitionEditor({
         : "Current release";
   const credentialScope = credentialScopeFrom(capabilityTarget);
   const workingTarget = snapshot?.draft ?? snapshot?.published;
+  // The release steps always check the working target. A different definition picked from
+  // history gets its own checks beside its configuration tests.
+  const selectionChecksTarget =
+    historyCandidate && historyCandidate.id !== workingTarget?.id ? historyCandidate : null;
+  const workingTargetKey = workingTarget ? `${workingTarget.kind}:${workingTarget.id}` : null;
+  const reportReleaseSandbox = useCallback(
+    (current: boolean | null) => {
+      if (!workingTargetKey) return;
+      setReleaseSandbox((previous) =>
+        previous?.target === workingTargetKey && previous.current === current
+          ? previous
+          : { target: workingTargetKey, current },
+      );
+    },
+    [workingTargetKey],
+  );
+  const releaseSandboxCurrent =
+    releaseSandbox?.target === workingTargetKey ? releaseSandbox.current : null;
   const canUseCredentialBinding =
     Boolean(edit && workingTarget && workingTarget.id === capabilityTarget?.id) &&
     !locked &&
@@ -1551,80 +1575,108 @@ export function FactoryDefinitionEditor({
     </div>
   ) : null;
 
-  const checkedProvider = capabilityTarget?.bundle.sandboxProvider;
-  const sandboxConnected = Boolean(
-    checkedProvider && snapshot?.readySandboxProviders.includes(checkedProvider),
-  );
-  const capabilityTagline =
-    capabilityTarget && !capabilityUnavailable
-      ? `Capability check for the ${selected ? "selected" : "current"} ${capabilityTarget.kind} · ${capabilityTarget.digest.slice(0, 12)}`
-      : undefined;
-  const capabilityBody = (
-    <div className="ui-sheet space-y-4 p-4 sm:p-5">
-      {snapshot && capabilityTarget && !capabilityUnavailable ? (
-        <>
-          <p className="type-secondary text-muted">
-            This checks the sandbox. It doesn’t run a configuration test or change workspace
-            readiness.
-          </p>
-          <FactoryCapabilityProbe
-            key={`${capabilityTarget.kind}:${capabilityTarget.id}:${capabilityRepository ?? ""}`}
-            canManage={!busy}
-            connectionRevision={
-              snapshot.sandboxProviders?.find(({ provider }) => provider === checkedProvider)
-                ?.connectionRevision
-            }
-            definitionEndpoint={`${api}/capability-check`}
-            onCheckChange={refreshProfileAfterCheck}
-            pinnedRepositoryId={capabilityRepository}
-            repositories={repositories}
-            sandboxConnected={sandboxConnected}
-            setFlashMessage={capabilityFeedback}
-            target={capabilityTarget}
-            workspaceId={workspaceId}
-          />
-          {!sandboxConnected ? (
-            <Link className="ui-button" href={`${settingsHref}#sandbox`}>
-              Sandbox connections
-            </Link>
-          ) : null}
-        </>
-      ) : (
-        <p className="type-secondary text-muted" role="status">
-          {capabilityUnavailable
-            ? "The linked factory definition is unavailable. Reload the definition to try again."
-            : "Loading the linked factory definition…"}
+  const capabilityProbe = (
+    target: FactoryEditorDocument,
+    onCurrentChange?: (current: boolean | null) => void,
+  ) => {
+    const provider = target.bundle.sandboxProvider;
+    const sandboxConnected = Boolean(snapshot?.readySandboxProviders.includes(provider));
+    return (
+      <>
+        <p className="type-secondary text-muted">
+          This checks the sandbox. It doesn’t run a configuration test or change workspace
+          readiness.
         </p>
-      )}
-      {capabilityRepository ? (
-        <div className="flex flex-wrap gap-3">
-          <Link className="ui-button" href={`${settingsHref}#verify`}>
-            Back to Verify setup
+        <FactoryCapabilityProbe
+          key={`${target.kind}:${target.id}:${capabilityRepository ?? ""}`}
+          canManage={!busy}
+          connectionRevision={
+            snapshot?.sandboxProviders?.find((entry) => entry.provider === provider)
+              ?.connectionRevision
+          }
+          definitionEndpoint={`${api}/capability-check`}
+          onCheckChange={refreshProfileAfterCheck}
+          onCurrentChange={onCurrentChange}
+          pinnedRepositoryId={capabilityRepository}
+          repositories={repositories}
+          sandboxConnected={sandboxConnected}
+          setFlashMessage={capabilityFeedback}
+          target={target}
+          workspaceId={workspaceId}
+        />
+        {!sandboxConnected ? (
+          <Link className="ui-button" href={`${settingsHref}#sandbox`}>
+            Sandbox connections
           </Link>
-          <Link
-            className="ui-button"
-            href={workspaceFactoryDefinitionPath(workspaceSlug, { factory: factoryId })}
-          >
-            Open Runtime &amp; Releases
-          </Link>
-        </div>
-      ) : null}
-    </div>
-  );
-  const sandboxCapability =
-    (capabilityTarget && snapshot) || capabilityRepository ? (
-      <div className="scroll-mt-8" id="capability-check" tabIndex={-1}>
-        {capabilityRepository ? (
-          <PageSection title="Sandbox capability" tagline={capabilityTagline}>
-            {capabilityBody}
-          </PageSection>
-        ) : (
-          <DefinitionPanel title="Sandbox capability" tagline={capabilityTagline}>
-            {capabilityBody}
-          </DefinitionPanel>
-        )}
+        ) : null}
+      </>
+    );
+  };
+  /** The sandbox check and the readiness it feeds, for one saved definition. */
+  const definitionChecks = (
+    target: FactoryEditorDocument,
+    options: {
+      capabilityAnchorId: string;
+      profileAnchorId?: string;
+      subject: string;
+      onCurrentChange?: (current: boolean | null) => void;
+    },
+  ) => (
+    <>
+      <FactoryExecutionProfilePanel
+        anchorId={options.profileAnchorId}
+        api={api}
+        refresh={profileRefresh}
+        target={target}
+      />
+      <div className="scroll-mt-8" id={options.capabilityAnchorId} tabIndex={-1}>
+        <DefinitionPanel
+          title="Sandbox check"
+          tagline={`${options.subject} · ${target.digest.slice(0, 12)}`}
+        >
+          <div className="ui-sheet space-y-4 p-4 sm:p-5">
+            {capabilityProbe(target, options.onCurrentChange)}
+          </div>
+        </DefinitionPanel>
       </div>
-    ) : null;
+    </>
+  );
+  // The page a Verify setup link opens: one repository's check for one exact definition.
+  const linkedSandboxCapability = capabilityRepository ? (
+    <div className="scroll-mt-8" id="capability-check" tabIndex={-1}>
+      <PageSection
+        title="Sandbox capability"
+        tagline={
+          capabilityTarget && !capabilityUnavailable
+            ? `Capability check for the selected ${capabilityTarget.kind} · ${capabilityTarget.digest.slice(0, 12)}`
+            : undefined
+        }
+      >
+        <div className="ui-sheet space-y-4 p-4 sm:p-5">
+          {snapshot && capabilityTarget && !capabilityUnavailable ? (
+            capabilityProbe(capabilityTarget)
+          ) : (
+            <p className="type-secondary text-muted" role="status">
+              {capabilityUnavailable
+                ? "The linked factory definition is unavailable. Reload the definition to try again."
+                : "Loading the linked factory definition…"}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-3">
+            <Link className="ui-button" href={`${settingsHref}#verify`}>
+              Back to Verify setup
+            </Link>
+            <Link
+              className="ui-button"
+              href={workspaceFactoryDefinitionPath(workspaceSlug, { factory: factoryId })}
+            >
+              Open Runtime &amp; Releases
+            </Link>
+          </div>
+        </div>
+      </PageSection>
+    </div>
+  ) : null;
   const setup = snapshot?.setup;
   const setupPanel = setup && snapshot && (
     <FactorySetupPanel
@@ -1685,6 +1737,27 @@ export function FactoryDefinitionEditor({
         : 0;
     // Present from the start so Test and Publish keep their step numbers once an edit is validated.
     const showChanges = Boolean(edit || draft || snapshot.published);
+    const showTest = Boolean(edit || draft);
+    const latestDraftTest = draftTests.panel.tests.find(
+      ({ baseActivationNumber }) => baseActivationNumber === activationNumber,
+    );
+    const testsKnown = Boolean(draft) && !draftTests.panel.loading && !draftTests.panel.error;
+    const testBadge: DefinitionNavItem["badge"] = !testsKnown
+      ? undefined
+      : draftTests.eligible
+        ? { tone: "success", text: "Passed" }
+        : latestDraftTest?.status === "running"
+          ? { tone: "neutral", text: "Running" }
+          : latestDraftTest?.status === "failed"
+            ? { tone: "issue", text: "Failed" }
+            : latestDraftTest?.status === "blocked"
+              ? { tone: "issue", text: "Blocked" }
+              : { tone: "warning", text: latestDraftTest ? "Not passed" : "Not run" };
+    const publishBadge: DefinitionNavItem["badge"] = !testsKnown
+      ? undefined
+      : draftTests.eligible && !dirty && !conflict && !stale && !writeRecovery
+        ? { tone: "success", text: "Ready" }
+        : { tone: "neutral", text: "Blocked" };
 
     const configureItems: DefinitionNavItem[] = structured
       ? definitionSections.map(({ key, title }, index) => {
@@ -1712,9 +1785,12 @@ export function FactoryDefinitionEditor({
             },
           ]
         : []),
-      ...(edit || draft ? [{ id: definitionSectionId("test"), label: "Test" }] : []),
-      ...(edit ? [{ id: definitionSectionId("publish"), label: "Publish" }] : []),
-    ].map((item, index) => ({ ...item, number: configureItems.length + index + 1 }));
+      ...(showTest ? [{ id: definitionSectionId("test"), label: "Test", badge: testBadge }] : []),
+      ...(edit
+        ? [{ id: definitionSectionId("publish"), label: "Publish", badge: publishBadge }]
+        : []),
+      // Release is its own sequence, so its steps count from one.
+    ].map((item, index) => ({ ...item, number: index + 1 }));
     const numbered = [...configureItems, ...releaseItems];
     const sectionNumber = (key: string) =>
       numbered.find(({ id }) => id === definitionSectionId(key))?.number;
@@ -1813,16 +1889,37 @@ export function FactoryDefinitionEditor({
               : undefined
           }
         />
-        {capabilityTarget ? (
-          <FactoryExecutionProfilePanel
-            api={api}
-            refresh={profileRefresh}
-            target={capabilityTarget}
-          />
-        ) : null}
         {serviceCredentials}
       </>
     );
+    const workingSubject = workingTarget?.kind === "draft" ? "Saved draft" : "Current release";
+    const releaseChecks = workingTarget
+      ? definitionChecks(workingTarget, {
+          capabilityAnchorId: "capability-check",
+          // A linked revision keeps `#execution-profile` when it has a panel of its own.
+          profileAnchorId: selectionChecksTarget ? "release-execution-profile" : undefined,
+          subject: workingSubject,
+          onCurrentChange: reportReleaseSandbox,
+        })
+      : null;
+    const sandboxStatus =
+      workingTarget && showTest ? (
+        <p className="type-secondary flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-[6px] border border-border px-4 py-2.5 text-muted">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            Sandbox check for the {workingSubject.toLowerCase()}
+            {releaseSandboxCurrent === null ? null : (
+              <Status
+                compact
+                label={releaseSandboxCurrent ? "Passed" : "Not passed"}
+                value={releaseSandboxCurrent ? "healthy" : "needs_attention"}
+              />
+            )}
+          </span>
+          <a className="text-accent underline underline-offset-2" href="#capability-check">
+            Go to Test
+          </a>
+        </p>
+      ) : null;
     const selectedComparison =
       selected && !selectedMatchesDraft ? (
         <DefinitionPanel
@@ -2124,8 +2221,11 @@ export function FactoryDefinitionEditor({
                   : "a historical draft"}{" "}
                 · <code>{selected.digest.slice(0, 12)}</code>.{" "}
                 {preview
-                  ? "The sandbox check, execution profile, and service credentials below describe this selection. The MCP tool manifest shows your validated edit."
-                  : "The sandbox check, MCP tool manifest, execution profile, and service credentials below describe this selection."}{" "}
+                  ? "The service credentials under Tools & access describe this selection. The MCP tool manifest shows your validated edit."
+                  : "The MCP tool manifest and service credentials under Tools & access describe this selection."}{" "}
+                {selectionChecksTarget
+                  ? "Its sandbox check and execution profile are in Revision history. "
+                  : null}
                 <a
                   className="text-accent underline underline-offset-2"
                   href="#selected-revision-diff"
@@ -2160,289 +2260,319 @@ export function FactoryDefinitionEditor({
             ) : null}
           </div>
           <div className="mt-6 min-w-0 space-y-10">
-            {edit?.input.kind === "structured" ? (
-              <StructuredFactoryDefinitionEditor
-                agentsHref={workspaceAgentsPath(workspaceSlug, { factory: factoryId })}
-                benchmarksHref={workspaceBenchmarksPath(workspaceSlug, {
-                  factory: factoryId,
-                })}
-                contextHref={workspaceContextPath(workspaceSlug, { factory: factoryId })}
-                contextProposal={contextProposal}
-                diagnostics={diagnostics}
-                governanceHref={`${workspaceGovernancePath(workspaceSlug, {
-                  factory: factoryId,
-                })}#execution-grants`}
-                disabled={busy}
-                enabledSandboxProviders={
-                  snapshot.sandboxProviders?.map(({ provider }) => provider) ??
-                  snapshot.readySandboxProviders
-                }
-                extras={{
-                  runtime: sandboxCapability,
-                  agent: scorerBindings,
-                  tools: toolPanels,
-                  routing: routingPreview,
-                }}
-                repositories={repositories}
-                namedReferences={namedReferences}
-                onPipelineNameChange={renamePipeline}
-                pipelineNameError={
-                  diagnostics.find(({ path }) => path[0] === "pipelineName")?.message
-                }
-                pipeline={
-                  snapshot.pipeline
-                    ? {
-                        ...snapshot.pipeline,
-                        name: edit.pipelineRename?.name ?? snapshot.pipeline.name,
-                      }
-                    : undefined
-                }
-                publishedAgentRevision={snapshot.published?.source.implementationAgent}
-                routingQualification={workingTarget?.routingQualification}
-                readySandboxProviders={snapshot.readySandboxProviders}
-                sandboxConnectionsHref={`${settingsHref}#sandbox`}
-                workingAgent={
-                  workingTarget?.bundle.implementationAgent
-                    ? {
-                        agentId: workingTarget.bundle.implementationAgent.agentId,
-                        revisionId: workingTarget.bundle.implementationAgent.promptRevisionId,
-                      }
-                    : undefined
-                }
-                value={edit.input.value}
-                onChange={(value) => replaceInput({ kind: "structured", value })}
-              />
-            ) : (
-              <>
-                {edit?.input.kind === "json" ? (
-                  <DefinitionSection
-                    headingId="definition-source-heading"
-                    id={definitionSectionId("source")}
-                    number={sectionNumber("source")}
-                    title="Definition source"
-                  >
-                    <div className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5">
-                      {edit.pipelineRename ? (
-                        <p className="type-secondary text-muted">
-                          Pending pipeline name: {edit.pipelineRename.name || "(empty)"}.{" "}
-                          <button
-                            className="ui-button"
+            <div className="min-w-0 space-y-5">
+              <DefinitionGroupHeading label="Configure">
+                {edit ? "Edits stay in your working copy until you save a draft." : null}
+              </DefinitionGroupHeading>
+              {edit?.input.kind === "structured" ? (
+                <StructuredFactoryDefinitionEditor
+                  agentsHref={workspaceAgentsPath(workspaceSlug, { factory: factoryId })}
+                  benchmarksHref={workspaceBenchmarksPath(workspaceSlug, {
+                    factory: factoryId,
+                  })}
+                  contextHref={workspaceContextPath(workspaceSlug, { factory: factoryId })}
+                  contextProposal={contextProposal}
+                  diagnostics={diagnostics}
+                  governanceHref={`${workspaceGovernancePath(workspaceSlug, {
+                    factory: factoryId,
+                  })}#execution-grants`}
+                  disabled={busy}
+                  enabledSandboxProviders={
+                    snapshot.sandboxProviders?.map(({ provider }) => provider) ??
+                    snapshot.readySandboxProviders
+                  }
+                  extras={{
+                    runtime: sandboxStatus,
+                    agent: scorerBindings,
+                    tools: toolPanels,
+                    routing: routingPreview,
+                  }}
+                  repositories={repositories}
+                  namedReferences={namedReferences}
+                  onPipelineNameChange={renamePipeline}
+                  pipelineNameError={
+                    diagnostics.find(({ path }) => path[0] === "pipelineName")?.message
+                  }
+                  pipeline={
+                    snapshot.pipeline
+                      ? {
+                          ...snapshot.pipeline,
+                          name: edit.pipelineRename?.name ?? snapshot.pipeline.name,
+                        }
+                      : undefined
+                  }
+                  publishedAgentRevision={snapshot.published?.source.implementationAgent}
+                  routingQualification={workingTarget?.routingQualification}
+                  readySandboxProviders={snapshot.readySandboxProviders}
+                  sandboxConnectionsHref={`${settingsHref}#sandbox`}
+                  workingAgent={
+                    workingTarget?.bundle.implementationAgent
+                      ? {
+                          agentId: workingTarget.bundle.implementationAgent.agentId,
+                          revisionId: workingTarget.bundle.implementationAgent.promptRevisionId,
+                        }
+                      : undefined
+                  }
+                  value={edit.input.value}
+                  onChange={(value) => replaceInput({ kind: "structured", value })}
+                />
+              ) : (
+                <div className="min-w-0 space-y-10">
+                  {edit?.input.kind === "json" ? (
+                    <DefinitionSection
+                      headingId="definition-source-heading"
+                      id={definitionSectionId("source")}
+                      number={sectionNumber("source")}
+                      title="Definition source"
+                    >
+                      <div className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5">
+                        {edit.pipelineRename ? (
+                          <p className="type-secondary text-muted">
+                            Pending pipeline name: {edit.pipelineRename.name || "(empty)"}.{" "}
+                            <button
+                              className="ui-button"
+                              disabled={busy}
+                              onClick={() => renamePipeline(undefined)}
+                              type="button"
+                            >
+                              Clear rename
+                            </button>
+                          </p>
+                        ) : null}
+                        <label className="block min-w-0 space-y-2 text-sm font-medium">
+                          <span>Definition JSON</span>
+                          <textarea
+                            className="ui-textarea min-h-72 w-full resize-y font-mono text-sm"
+                            id="definition-json"
+                            rows={14}
                             disabled={busy}
-                            onClick={() => renamePipeline(undefined)}
-                            type="button"
-                          >
-                            Clear rename
-                          </button>
-                        </p>
-                      ) : null}
-                      <label className="block min-w-0 space-y-2 text-sm font-medium">
-                        <span>Definition JSON</span>
-                        <textarea
-                          className="ui-textarea min-h-72 w-full resize-y font-mono text-sm"
-                          id="definition-json"
-                          rows={14}
-                          disabled={busy}
-                          onChange={(event) =>
-                            replaceInput({ kind: "json", text: event.target.value })
-                          }
-                          spellCheck={false}
-                          value={edit.input.text}
-                        />
-                      </label>
-                    </div>
-                  </DefinitionSection>
-                ) : null}
-                <DefinitionSection
-                  description="What the definition resolves to, and the checks you can run against it."
-                  headingId="definition-resolved-heading"
-                  id={definitionSectionId("resolved")}
-                  number={sectionNumber("resolved")}
-                  title="Resolved definition"
-                >
-                  {sandboxCapability}
-                  {scorerBindings}
-                  {toolPanels}
-                  {routingPreview}
-                </DefinitionSection>
-              </>
-            )}
-            {showChanges ? (
-              <DefinitionSection
-                description={
-                  validatedEdit && draft
-                    ? "Your validated edit and the saved draft, each compared with the current release."
-                    : validatedEdit
-                      ? "The current release compared with the validated edit."
-                      : draft
-                        ? "The current release compared with the saved draft."
-                        : undefined
-                }
-                headingId="definition-review-heading"
-                id={definitionSectionId("review")}
-                number={sectionNumber("review")}
-                title="Review changes"
-              >
-                <div className="min-w-0 space-y-6" id="semantic-diff">
-                  {validatedEdit ? (
-                    <div className="min-w-0 space-y-4">
-                      {draft ? (
-                        <h3 className="text-sm font-semibold text-foreground">
-                          Validated edit, not saved yet
-                        </h3>
-                      ) : null}
-                      {snapshot.pipeline && previewRename ? (
-                        <p className="type-secondary">
-                          Pipeline name: {snapshot.pipeline.liveName} → {previewRename}
-                        </p>
-                      ) : null}
-                      <FactorySemanticDiff
-                        before={publishedBundle}
-                        after={validatedEdit.bundle}
-                        afterLabel="Validated edit"
-                        {...diffOptions}
-                      />
-                    </div>
+                            onChange={(event) =>
+                              replaceInput({ kind: "json", text: event.target.value })
+                            }
+                            spellCheck={false}
+                            value={edit.input.text}
+                          />
+                        </label>
+                      </div>
+                    </DefinitionSection>
                   ) : null}
-                  {draft ? (
-                    <div className="min-w-0 space-y-4" id="saved-draft-diff">
-                      {validatedEdit ? (
-                        <h3 className="text-sm font-semibold text-foreground">Saved draft</h3>
-                      ) : null}
-                      {snapshot.pipeline && draftRename ? (
-                        <p className="type-secondary">
-                          Pipeline name: {snapshot.pipeline.liveName} → {draftRename}
-                        </p>
-                      ) : null}
-                      <StagedPolicyRequirements stagedPolicies={draft.stagedPolicies} />
-                      <FactorySemanticDiff
-                        before={publishedBundle}
-                        after={draft.bundle}
-                        afterLabel="Saved draft"
-                        stagedPolicies={draft.stagedPolicies}
-                        {...diffOptions}
-                      />
-                    </div>
-                  ) : null}
-                  {validatedEdit || draft ? null : (
-                    <p className="type-secondary text-muted">
-                      {snapshot.published
-                        ? "Validate an edit to compare it with the current release."
-                        : "Validate an edit to review what it would publish."}
-                    </p>
-                  )}
-                </div>
-              </DefinitionSection>
-            ) : null}
-            {edit || draft ? (
-              <DefinitionSection
-                description="Publishing needs a passing configuration test for the saved draft."
-                headingId="definition-test-heading"
-                id={definitionSectionId("test")}
-                number={sectionNumber("test")}
-                title="Test"
-              >
-                {draft ? (
-                  <div
-                    className="scroll-mt-8"
-                    id={useHistoricalTestAnchor ? undefined : "candidate-tests"}
-                    tabIndex={reviewActivation === undefined ? undefined : -1}
+                  <DefinitionSection
+                    description="What the definition resolves to, and the checks you can run against it."
+                    headingId="definition-resolved-heading"
+                    id={definitionSectionId("resolved")}
+                    number={sectionNumber("resolved")}
+                    title="Resolved definition"
                   >
-                    <div className="scroll-mt-8" id="saved-draft-tests">
-                      <CandidateTestPanel
-                        {...draftTests.panel}
-                        activationNumber={activationNumber}
-                        target={{ kind: "draft", id: draft.id, digest: draft.digest }}
-                        purpose="publish"
-                        allowStart={!locked && !dirty && draftTests.canTest}
-                        disableReason={
-                          conflictReason ??
-                          (dirty ? "Save your changes before testing the new draft." : null)
-                        }
-                        evidenceHref={(test) => receiptHref(draft, test)}
-                      />
-                    </div>
-                    {reviewActivation === undefined ? null : (
-                      <a className="ui-button mt-3" href="#saved-draft-diff">
-                        Review saved draft changes
-                      </a>
-                    )}
-                  </div>
-                ) : (
-                  <p className="ui-sheet type-secondary p-4 text-muted">
-                    Save a draft to run a configuration test.
-                  </p>
-                )}
-              </DefinitionSection>
-            ) : null}
-            {edit ? (
-              <DefinitionSection
-                headingId="definition-publish-heading"
-                id={definitionSectionId("publish")}
-                number={sectionNumber("publish")}
-                title="Publish"
-              >
-                <div className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5">
-                  {draft ? null : (
-                    <p className="type-secondary text-muted">
-                      Save a draft and pass a configuration test to publish.
-                    </p>
-                  )}
+                    {showTest ? null : releaseChecks}
+                    {scorerBindings}
+                    {toolPanels}
+                    {routingPreview}
+                  </DefinitionSection>
+                </div>
+              )}
+            </div>
+            {releaseItems.length ? (
+              <div className="min-w-0 space-y-5">
+                <DefinitionGroupHeading divided label="Release">
                   {draft ? (
-                    <PublishReview
-                      activationNumber={activationNumber}
-                      draft={draft}
-                      pending={pending === "publish"}
-                      passingTest={draftTests.passingTest}
-                      testHref={
-                        draftTests.passingTest
-                          ? receiptHref(draft, draftTests.passingTest.id)
-                          : undefined
+                    <>
+                      Saved draft <code>{draft.digest.slice(0, 12)}</code>
+                      {snapshot.published
+                        ? ` · replaces release #${activationNumber} when published`
+                        : " · becomes the first release when published"}
+                    </>
+                  ) : edit ? (
+                    "No saved draft yet. Save a draft to test and publish it."
+                  ) : null}
+                </DefinitionGroupHeading>
+                <div className="min-w-0 space-y-10">
+                  {showChanges ? (
+                    <DefinitionSection
+                      description={
+                        validatedEdit && draft
+                          ? "Your validated edit and the saved draft, each compared with the current release."
+                          : validatedEdit
+                            ? "The current release compared with the validated edit."
+                            : draft
+                              ? "The current release compared with the saved draft."
+                              : undefined
                       }
-                      reason={publishReason}
-                      recoveryHref={publishRecoveryHref}
-                      onPublish={publish}
-                      changeCount={countChanges(draft, draftRename)}
-                    />
+                      headingId="definition-review-heading"
+                      id={definitionSectionId("review")}
+                      number={sectionNumber("review")}
+                      title="Review changes"
+                    >
+                      <div className="min-w-0 space-y-6" id="semantic-diff">
+                        {validatedEdit ? (
+                          <div className="min-w-0 space-y-4">
+                            {draft ? (
+                              <h3 className="text-sm font-semibold text-foreground">
+                                Validated edit, not saved yet
+                              </h3>
+                            ) : null}
+                            {snapshot.pipeline && previewRename ? (
+                              <p className="type-secondary">
+                                Pipeline name: {snapshot.pipeline.liveName} → {previewRename}
+                              </p>
+                            ) : null}
+                            <FactorySemanticDiff
+                              before={publishedBundle}
+                              after={validatedEdit.bundle}
+                              afterLabel="Validated edit"
+                              {...diffOptions}
+                            />
+                          </div>
+                        ) : null}
+                        {draft ? (
+                          <div className="min-w-0 space-y-4" id="saved-draft-diff">
+                            {validatedEdit ? (
+                              <h3 className="text-sm font-semibold text-foreground">Saved draft</h3>
+                            ) : null}
+                            {snapshot.pipeline && draftRename ? (
+                              <p className="type-secondary">
+                                Pipeline name: {snapshot.pipeline.liveName} → {draftRename}
+                              </p>
+                            ) : null}
+                            <StagedPolicyRequirements stagedPolicies={draft.stagedPolicies} />
+                            <FactorySemanticDiff
+                              before={publishedBundle}
+                              after={draft.bundle}
+                              afterLabel="Saved draft"
+                              stagedPolicies={draft.stagedPolicies}
+                              {...diffOptions}
+                            />
+                          </div>
+                        ) : null}
+                        {validatedEdit || draft ? null : (
+                          <p className="type-secondary text-muted">
+                            {snapshot.published
+                              ? "Validate an edit to compare it with the current release."
+                              : "Validate an edit to review what it would publish."}
+                          </p>
+                        )}
+                      </div>
+                    </DefinitionSection>
                   ) : null}
-                  {draft?.source.modelRouting ? (
-                    <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-                      <ReviewedRoutingActivation
-                        activationNumber={activationNumber}
-                        baselineAvailable={Boolean(snapshot.published && !snapshot.routingCanary)}
-                        draft={draft}
-                        eligible={
-                          !locked &&
-                          !dirty &&
-                          draftTests.eligible &&
-                          draft.routingQualification?.status !== "stale" &&
-                          Boolean(draft.routingDraftReceipts?.length)
-                        }
-                        factoryId={history?.factoryId ?? factoryId}
-                        onActivate={activateReviewedRouting}
-                        pending={pending === "activate-routing"}
-                        restoreFocusRef={reloadButtonRef}
-                        testHref={
-                          reviewedRoutingTest
-                            ? receiptHref(draft, reviewedRoutingTest.id)
-                            : undefined
-                        }
-                        workspaceSlug={workspaceSlug}
-                      />
-                    </div>
+                  {showTest ? (
+                    <DefinitionSection
+                      description={
+                        releaseChecks
+                          ? "Publishing needs a current sandbox check and a passing configuration test for the saved draft."
+                          : "Publishing needs a passing configuration test for the saved draft."
+                      }
+                      headingId="definition-test-heading"
+                      id={definitionSectionId("test")}
+                      number={sectionNumber("test")}
+                      title="Test"
+                    >
+                      {releaseChecks}
+                      {draft ? (
+                        <div
+                          className="scroll-mt-8"
+                          id={useHistoricalTestAnchor ? undefined : "candidate-tests"}
+                          tabIndex={reviewActivation === undefined ? undefined : -1}
+                        >
+                          <div className="scroll-mt-8" id="saved-draft-tests">
+                            <CandidateTestPanel
+                              {...draftTests.panel}
+                              activationNumber={activationNumber}
+                              target={{ kind: "draft", id: draft.id, digest: draft.digest }}
+                              purpose="publish"
+                              allowStart={!locked && !dirty && draftTests.canTest}
+                              disableReason={
+                                conflictReason ??
+                                (dirty ? "Save your changes before testing the new draft." : null)
+                              }
+                              evidenceHref={(test) => receiptHref(draft, test)}
+                            />
+                          </div>
+                          {reviewActivation === undefined ? null : (
+                            <a className="ui-button mt-3" href="#saved-draft-diff">
+                              Review saved draft changes
+                            </a>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="ui-sheet type-secondary p-4 text-muted">
+                          Save a draft to run a configuration test.
+                        </p>
+                      )}
+                    </DefinitionSection>
                   ) : null}
-                  <RoutingQualificationNotice
-                    status={draft?.routingQualification}
-                    subject="Draft"
-                  />
-                  {draft?.source.modelRouting &&
-                  !draft.routingDraftReceipts?.length &&
-                  draft.routingQualification?.status !== "stale" ? (
-                    <p className="type-secondary text-muted">
-                      Apply a qualified benchmark finding before activating routing.
-                    </p>
+                  {edit ? (
+                    <DefinitionSection
+                      headingId="definition-publish-heading"
+                      id={definitionSectionId("publish")}
+                      number={sectionNumber("publish")}
+                      title="Publish"
+                    >
+                      <div className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5">
+                        {draft ? null : (
+                          <p className="type-secondary text-muted">
+                            Save a draft and pass a configuration test to publish.
+                          </p>
+                        )}
+                        {draft ? (
+                          <PublishReview
+                            activationNumber={activationNumber}
+                            draft={draft}
+                            pending={pending === "publish"}
+                            passingTest={draftTests.passingTest}
+                            testHref={
+                              draftTests.passingTest
+                                ? receiptHref(draft, draftTests.passingTest.id)
+                                : undefined
+                            }
+                            reason={publishReason}
+                            recoveryHref={publishRecoveryHref}
+                            onPublish={publish}
+                            changeCount={countChanges(draft, draftRename)}
+                          />
+                        ) : null}
+                        {draft?.source.modelRouting ? (
+                          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
+                            <ReviewedRoutingActivation
+                              activationNumber={activationNumber}
+                              baselineAvailable={Boolean(
+                                snapshot.published && !snapshot.routingCanary,
+                              )}
+                              draft={draft}
+                              eligible={
+                                !locked &&
+                                !dirty &&
+                                draftTests.eligible &&
+                                draft.routingQualification?.status !== "stale" &&
+                                Boolean(draft.routingDraftReceipts?.length)
+                              }
+                              factoryId={history?.factoryId ?? factoryId}
+                              onActivate={activateReviewedRouting}
+                              pending={pending === "activate-routing"}
+                              restoreFocusRef={reloadButtonRef}
+                              testHref={
+                                reviewedRoutingTest
+                                  ? receiptHref(draft, reviewedRoutingTest.id)
+                                  : undefined
+                              }
+                              workspaceSlug={workspaceSlug}
+                            />
+                          </div>
+                        ) : null}
+                        <RoutingQualificationNotice
+                          status={draft?.routingQualification}
+                          subject="Draft"
+                        />
+                        {draft?.source.modelRouting &&
+                        !draft.routingDraftReceipts?.length &&
+                        draft.routingQualification?.status !== "stale" ? (
+                          <p className="type-secondary text-muted">
+                            Apply a qualified benchmark finding before activating routing.
+                          </p>
+                        ) : null}
+                      </div>
+                    </DefinitionSection>
                   ) : null}
                 </div>
-              </DefinitionSection>
+              </div>
             ) : null}
             {showHistory ? (
               <div className="min-w-0 space-y-6">
@@ -2479,38 +2609,52 @@ export function FactoryDefinitionEditor({
                   }
                   candidateTests={
                     historyCandidate ? (
-                      <div
-                        className="scroll-mt-8"
-                        id={!draft || useHistoricalTestAnchor ? "candidate-tests" : undefined}
-                      >
-                        {restoreConflict ? (
-                          <p className="ui-sheet type-secondary mb-3 p-4 text-muted" role="status">
-                            {restoreConflict}
-                          </p>
-                        ) : null}
-                        <div className="scroll-mt-8" id="selected-revision-tests">
-                          <CandidateTestPanel
-                            {...revisionTests.panel}
-                            activationNumber={activationNumber}
-                            target={{
-                              kind: historyCandidate.kind,
-                              id: historyCandidate.id,
-                              digest: historyCandidate.digest,
-                            }}
-                            purpose={isRollbackCandidate ? "rollback" : "history"}
-                            allowStart={
-                              !restoreHeadChanged && !locked && !dirty && revisionTests.canTest
-                            }
-                            disableReason={
-                              conflictReason ??
-                              (dirty && isRollbackCandidate
-                                ? "Save or discard your edits before testing a revision."
-                                : null)
-                            }
-                            evidenceHref={(test) => receiptHref(historyCandidate, test)}
-                          />
+                      <>
+                        {selectionChecksTarget
+                          ? definitionChecks(selectionChecksTarget, {
+                              capabilityAnchorId: "selected-revision-capability-check",
+                              subject:
+                                selectionChecksTarget.kind === "revision"
+                                  ? "Selected revision"
+                                  : "Selected draft",
+                            })
+                          : null}
+                        <div
+                          className="scroll-mt-8"
+                          id={!draft || useHistoricalTestAnchor ? "candidate-tests" : undefined}
+                        >
+                          {restoreConflict ? (
+                            <p
+                              className="ui-sheet type-secondary mb-3 p-4 text-muted"
+                              role="status"
+                            >
+                              {restoreConflict}
+                            </p>
+                          ) : null}
+                          <div className="scroll-mt-8" id="selected-revision-tests">
+                            <CandidateTestPanel
+                              {...revisionTests.panel}
+                              activationNumber={activationNumber}
+                              target={{
+                                kind: historyCandidate.kind,
+                                id: historyCandidate.id,
+                                digest: historyCandidate.digest,
+                              }}
+                              purpose={isRollbackCandidate ? "rollback" : "history"}
+                              allowStart={
+                                !restoreHeadChanged && !locked && !dirty && revisionTests.canTest
+                              }
+                              disableReason={
+                                conflictReason ??
+                                (dirty && isRollbackCandidate
+                                  ? "Save or discard your edits before testing a revision."
+                                  : null)
+                              }
+                              evidenceHref={(test) => receiptHref(historyCandidate, test)}
+                            />
+                          </div>
                         </div>
-                      </div>
+                      </>
                     ) : null
                   }
                   onSelect={(activation) => void selectRevision(activation)}
@@ -2605,7 +2749,7 @@ export function FactoryDefinitionEditor({
       ) : null}
       {writeRecovery && (!writeRecovery.atDraft || !reviewMatches) ? writeStatus : null}
       {capabilityRepository ? (
-        sandboxCapability
+        linkedSandboxCapability
       ) : !reviewMatches ? (
         !loading ? (
           <section

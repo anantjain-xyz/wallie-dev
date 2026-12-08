@@ -15,8 +15,8 @@ export type OnThisPageItem = {
   label: string;
   /** Only when the sections are numbered steps. */
   number?: number;
-  /** `edited` for unsaved changes, `issue` for errors, `warning` for "1 expiring". */
-  badge?: { tone: "edited" | "issue" | "neutral" | "warning"; text: string };
+  /** `edited` for unsaved changes, `issue` for errors, `warning` for "1 expiring", `success` for a passed step. */
+  badge?: { tone: "edited" | "issue" | "neutral" | "success" | "warning"; text: string };
 };
 export type OnThisPageGroup = { label: string; items: OnThisPageItem[] };
 
@@ -24,6 +24,7 @@ const badgeTones = {
   edited: "bg-accent-soft text-accent",
   issue: "bg-danger-soft text-danger",
   neutral: "bg-control-muted text-muted",
+  success: "bg-success-soft text-success",
   warning: "bg-warning-soft text-warning",
 } as const;
 

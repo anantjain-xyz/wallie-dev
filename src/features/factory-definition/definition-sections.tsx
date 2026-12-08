@@ -1,6 +1,9 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import type { SerialFactoryDefinition } from "@/lib/factory-definitions/schema";
+import { cn } from "@/lib/utils";
 
 /**
  * The definition reads top to bottom in the order it is worked on. Every
@@ -61,6 +64,33 @@ export function editedDefinitionSections(
         ),
       )
       .map(({ key }) => key),
+  );
+}
+
+/**
+ * Names a group of sections in the page body, matching the group labels in the
+ * "On this page" list, and says which copy of the definition the group acts on.
+ */
+export function DefinitionGroupHeading({
+  children,
+  divided = false,
+  label,
+}: {
+  children?: ReactNode;
+  /** Draws a rule above the heading, for every group after the first. */
+  divided?: boolean;
+  label: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1",
+        divided && "border-t border-border pt-6",
+      )}
+    >
+      <p className="type-label uppercase tracking-wide text-muted">{label}</p>
+      {children ? <p className="type-secondary min-w-0 text-muted">{children}</p> : null}
+    </div>
   );
 }
 
