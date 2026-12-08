@@ -20,6 +20,11 @@ import {
 } from "./capture";
 import { MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS, validationPlanSchema } from "./contracts";
 import {
+  MAX_VISUAL_PROOF_BYTES,
+  MAX_VISUAL_PROOF_HEIGHT,
+  MAX_VISUAL_PROOF_WIDTH,
+} from "./screenshot-png";
+import {
   pinValidationPlan,
   prepareValidationPlan,
   readValidationPlan,
@@ -937,6 +942,22 @@ describe("harness-captured visual proof reports", { timeout: 20_000 }, () => {
     );
     expect(recorder).toContain(`jsonb_array_length(p_visual_proofs) > ${MAX_VISUAL_PROOFS}`);
     expect(recorder).toContain(`total_bytes > ${MAX_VISUAL_PROOF_TOTAL_BYTES}`);
+    expect(MAX_VISUAL_PROOF_TOTAL_BYTES).toBeLessThanOrEqual(
+      MAX_VISUAL_PROOFS * MAX_VISUAL_PROOF_BYTES,
+    );
+    // Per-proof bounds: the sanitizer, the immutable table, the recorder, and
+    // the Storage guard must all accept exactly what the capture admits.
+    for (const fragment of [
+      `size_bytes integer not null check (size_bytes between 1 and ${MAX_VISUAL_PROOF_BYTES})`,
+      `width_px integer not null check (width_px between 1 and ${MAX_VISUAL_PROOF_WIDTH})`,
+      `height_px integer not null check (height_px between 1 and ${MAX_VISUAL_PROOF_HEIGHT})`,
+      `size_bytes::integer > ${MAX_VISUAL_PROOF_BYTES} then`,
+      `(proof->>'sizeBytes')::numeric not between 1 and ${MAX_VISUAL_PROOF_BYTES}`,
+      `(proof->>'widthPx')::numeric not between 1 and ${MAX_VISUAL_PROOF_WIDTH}`,
+      `(proof->>'heightPx')::numeric not between 1 and ${MAX_VISUAL_PROOF_HEIGHT}`,
+    ]) {
+      expect(migration).toContain(fragment);
+    }
   });
 
   const png =

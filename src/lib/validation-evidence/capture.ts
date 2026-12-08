@@ -25,7 +25,7 @@ import {
   type ValidationEvidenceRecord,
   type ValidationPlan,
 } from "./contracts";
-import { sanitizeVisualProofPng } from "./screenshot-png";
+import { MAX_VISUAL_PROOF_BYTES, sanitizeVisualProofPng } from "./screenshot-png";
 
 const SHA = /^[a-f0-9]{40}$/;
 export const MAX_EVIDENCE_LOG_BYTES = 64 * 1024;
@@ -134,7 +134,7 @@ if(cancelPath) cancellationPoll=setInterval(()=>{
 },50);
 function report(spec) {
   const screenshot = spec.kind === 'screenshot';
-  const max = screenshot ? 2097152 : 1048576;
+  const max = screenshot ? ${MAX_VISUAL_PROOF_BYTES} : ${MAX_EVIDENCE_ASSET_BYTES};
   try {
     const parts=spec.path.split('/');
     if(parts.some(part => !part || part==='.' || part==='..') || path.isAbsolute(spec.path)) return null;
