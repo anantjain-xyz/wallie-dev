@@ -130,6 +130,7 @@ const delivery = {
     canRefresh: true,
   },
   sourceObservationId: observationId,
+  reviewHold: null,
 };
 
 beforeEach(() => {
