@@ -19,6 +19,7 @@ import {
   renderReviewCommentEvidence,
   type ReviewCommentEvidence,
   type ReviewThreadRef,
+  suppliedReviewerCommentId,
 } from "@/features/github/review-comment-evidence";
 import {
   type AddressedReviewThreads,
@@ -110,6 +111,24 @@ export function reviewThreadRefs(threads: readonly ObservedReviewThread[]): Revi
     line: thread.line,
     outdated: thread.isOutdated,
   }));
+}
+
+/**
+ * Each thread's watermark, bounded by the newest reviewer comment whose text
+ * the repair actually received: a comment the agent never saw can never be
+ * recorded as addressed. Without any received text the root comment, the
+ * lowest watermark there is, stands in.
+ */
+export function boundReviewThreadWatermarks(
+  threads: readonly ReviewThreadRef[],
+  evidence: ReviewCommentEvidence | null,
+): ReviewThreadRef[] {
+  return threads.map((thread) => {
+    const received = evidence?.threads.find((item) => item.key === thread.key);
+    const supplied = received ? suppliedReviewerCommentId(received) : null;
+    const bounded = Math.min(thread.lastCommentId, supplied ?? thread.rootCommentId);
+    return { ...thread, lastCommentId: Math.max(bounded, thread.rootCommentId) };
+  });
 }
 
 /**
@@ -325,6 +344,10 @@ export function createReviewRepairDriver(
           }
         : await collect(sessionId, observation.data.pr_epoch_id, headSha, failedChecks, threads);
       const evidence = combineReviewRepairEvidence({ headSha, ...collected });
+      const boundThreads = boundReviewThreadWatermarks(
+        threads,
+        "reviewComments" in evidence ? evidence.reviewComments : null,
+      );
 
       const runConfig = await deps.resolveRunConfig(admin, session, {
         stage: { stageId: session.current_stage_id },
@@ -338,7 +361,7 @@ export function createReviewRepairDriver(
         // The same bound the hold settlement applies; the RPC rejects over 16 KiB.
         p_blockers: storedReviewHoldBlockers(decision.blockers) as unknown as Json,
         p_failed_checks: failedChecks as unknown as Json,
-        p_review_threads: threads as unknown as Json,
+        p_review_threads: boundThreads as unknown as Json,
         p_evidence: evidence as unknown as Json,
         p_rendered_feedback: renderReviewRepairEvidence(evidence),
         p_agent_model_provider: runConfig.modelProvider,

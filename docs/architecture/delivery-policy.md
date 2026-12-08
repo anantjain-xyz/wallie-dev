@@ -492,7 +492,10 @@ same head start **one** repair; its primary `reason` is `ci_failure` whenever
 failed checks are included, else `review_comments`. A running check still
 wins: the hold waits until every check has finished. The driver gives at most
 ten threads to one repair (keys `t1`…`t10`), reads their comment text with
-the read-only installation token, and calls `start_session_review_repair`
+the read-only installation token (each thread's root and newest 19
+comments, the newest first in the text budget), bounds each thread's
+watermark by the newest reviewer comment whose text the repair received (the
+root comment when none was), and calls `start_session_review_repair`
 with `p_review_threads`. The RPC additionally requires the comment opt-in for
 threads (`disabled` otherwise), accepts an all-checks summary that `passed`
 for a thread-only repair, and checks that each requested thread is an

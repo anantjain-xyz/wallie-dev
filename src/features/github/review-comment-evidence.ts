@@ -28,6 +28,12 @@ import {
 
 export const REVIEW_COMMENT_EVIDENCE_LIMITS = {
   maxCommentsPerThread: 20,
+  /**
+   * The newest comments read per thread, besides the root. A long thread's
+   * newest comments are the ones that reopen it, so the repair always gets
+   * them; the middle of the discussion is what is left out.
+   */
+  maxRecentComments: 19,
   maxCommentChars: 4_000,
   /** Total untrusted comment text across every thread. */
   maxTotalChars: 12_000,
@@ -57,6 +63,8 @@ export type ReviewEvidenceComment = {
   createdAt: string;
   body: string;
   truncated: boolean;
+  /** GitHub's comment id; bounds the watermark to what the repair received. */
+  commentId: number | null;
 };
 
 export type ReviewEvidenceThread = {
@@ -86,9 +94,10 @@ const commentSchema = z.object({
 });
 const threadNodeSchema = z.object({
   id: z.string().min(1).max(200),
-  comments: z.object({
+  root: z.object({ nodes: z.array(commentSchema).max(1) }),
+  recent: z.object({
     totalCount: z.number().int().nonnegative(),
-    nodes: z.array(commentSchema).max(REVIEW_COMMENT_EVIDENCE_LIMITS.maxCommentsPerThread),
+    nodes: z.array(commentSchema).max(REVIEW_COMMENT_EVIDENCE_LIMITS.maxRecentComments),
   }),
 });
 const responseSchema = z.object({
@@ -100,10 +109,35 @@ const responseSchema = z.object({
 
 const threadQuery = `query ReviewThreads($ids:[ID!]!) {
   nodes(ids:$ids) { ... on PullRequestReviewThread { id
-    comments(first:${REVIEW_COMMENT_EVIDENCE_LIMITS.maxCommentsPerThread}) { totalCount
+    root: comments(first:1) { nodes { databaseId body createdAt author { __typename login } } }
+    recent: comments(last:${REVIEW_COMMENT_EVIDENCE_LIMITS.maxRecentComments}) { totalCount
       nodes { databaseId body createdAt author { __typename login } } }
   } }
 }`;
+
+/** The root comment and the newest ones, in thread order, without repeats. */
+function threadComments(node: z.infer<typeof threadNodeSchema>) {
+  const recent = node.recent.nodes;
+  const root = node.root.nodes[0];
+  if (!root || node.recent.totalCount <= recent.length) return recent;
+  return [root, ...recent];
+}
+
+/**
+ * The newest comment id, not written by Wallie, whose text the repair
+ * received (a comment cut to nothing was not received). A disposition's
+ * watermark never goes past it, so a reviewer comment the agent never saw
+ * can never count as addressed.
+ */
+export function suppliedReviewerCommentId(thread: ReviewEvidenceThread): number | null {
+  let newest: number | null = null;
+  for (const comment of thread.comments) {
+    if (comment.self || comment.commentId === null) continue;
+    if (!comment.body.replace(TRUNCATION_MARKER, "").trim()) continue;
+    if (newest === null || comment.commentId > newest) newest = comment.commentId;
+  }
+  return newest;
+}
 
 function locationOnly(thread: ReviewThreadRef): ReviewEvidenceThread {
   return {
@@ -238,27 +272,36 @@ export async function collectReviewCommentEvidence(input: {
         errors.add("github_not_found");
         return locationOnly(ref);
       }
-      let threadTruncated = node.comments.totalCount > node.comments.nodes.length;
-      const comments = node.comments.nodes.map((comment): ReviewEvidenceComment => {
-        const clean = sanitizeCiText(comment.body, secrets).trim();
-        const clipped = clipHead(clean, Math.min(limits.maxCommentChars, Math.max(remaining, 0)));
-        remaining -= clipped.text.length;
-        if (clipped.truncated) threadTruncated = true;
-        const type = comment.author?.__typename;
-        return {
-          author: comment.author ? sanitizeLabel(comment.author.login, 100, secrets) || null : null,
-          authorType: type === "Bot" ? "Bot" : type === "User" ? "User" : "Other",
-          self: isSelf(comment.author, input.appSlug),
-          createdAt: sanitizeLabel(comment.createdAt, 40),
-          body: clipped.text,
-          truncated: clipped.truncated,
-        };
-      });
+      const read = threadComments(node);
+      let threadTruncated = node.recent.totalCount > read.length;
+      // The text budget goes to the newest comments first.
+      const comments = read
+        .slice()
+        .reverse()
+        .map((comment): ReviewEvidenceComment => {
+          const clean = sanitizeCiText(comment.body, secrets).trim();
+          const clipped = clipHead(clean, Math.min(limits.maxCommentChars, Math.max(remaining, 0)));
+          remaining -= clipped.text.length;
+          if (clipped.truncated) threadTruncated = true;
+          const type = comment.author?.__typename;
+          return {
+            author: comment.author
+              ? sanitizeLabel(comment.author.login, 100, secrets) || null
+              : null,
+            authorType: type === "Bot" ? "Bot" : type === "User" ? "User" : "Other",
+            self: isSelf(comment.author, input.appSlug),
+            createdAt: sanitizeLabel(comment.createdAt, 40),
+            body: clipped.text,
+            truncated: clipped.truncated,
+            commentId: comment.databaseId,
+          };
+        })
+        .reverse();
       if (threadTruncated) truncated = true;
       return {
         ...locationOnly(ref),
         comments,
-        omittedComments: Math.max(node.comments.totalCount - comments.length, 0),
+        omittedComments: Math.max(node.recent.totalCount - comments.length, 0),
         truncated: threadTruncated,
       };
     });

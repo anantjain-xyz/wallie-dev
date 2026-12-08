@@ -6,6 +6,7 @@ import {
   fitReviewCommentEvidence,
   REVIEW_COMMENT_EVIDENCE_LIMITS,
   renderReviewCommentEvidence,
+  suppliedReviewerCommentId,
   type ReviewThreadRef,
 } from "./review-comment-evidence";
 
@@ -24,12 +25,20 @@ function respond(body: unknown, status = 200) {
   return vi.fn(async () => Response.json(body, { status }));
 }
 
+/** A thread node as GitHub returns it: the root comment and the newest comments. */
 const node = (comments: unknown[], totalCount = comments.length) => ({
   id: "PRRT_1",
-  comments: { totalCount, nodes: comments },
+  root: { nodes: comments.slice(0, 1) },
+  recent: {
+    totalCount,
+    nodes:
+      totalCount <= REVIEW_COMMENT_EVIDENCE_LIMITS.maxRecentComments
+        ? comments
+        : comments.slice(1).slice(-REVIEW_COMMENT_EVIDENCE_LIMITS.maxRecentComments),
+  },
 });
-const comment = (body: string, login = "reviewbot", type = "Bot") => ({
-  databaseId: 10,
+const comment = (body: string, login = "reviewbot", type = "Bot", databaseId = 10) => ({
+  databaseId,
   body,
   createdAt: "2026-12-08T00:00:00Z",
   author: { __typename: type, login },
@@ -92,6 +101,45 @@ describe("review comment evidence", () => {
     expect(new TextEncoder().encode(JSON.stringify(evidence)).length).toBeLessThanOrEqual(
       REVIEW_COMMENT_EVIDENCE_LIMITS.maxEvidenceBytes,
     );
+  });
+
+  it("gives the repair the root and the newest comments of a long thread", async () => {
+    const comments = Array.from({ length: 30 }, (_, index) =>
+      comment(`Comment ${index + 1}`, "reviewbot", "Bot", 100 + index),
+    );
+    const fetch = respond({ data: { nodes: [node(comments)] } });
+    const evidence = await collectReviewCommentEvidence({
+      token: "t",
+      threads: [{ ...ref, rootCommentId: 100, lastCommentId: 129 }],
+      appSlug: null,
+      signal: new AbortController().signal,
+      fetch: fetch as never,
+    });
+    const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body)).query).toMatch(/comments\(last:\d+\)/);
+    const supplied = evidence.threads[0].comments;
+    expect(supplied[0]).toMatchObject({ body: "Comment 1", commentId: 100 });
+    expect(supplied.at(-1)).toMatchObject({ body: "Comment 30", commentId: 129 });
+    expect(evidence.threads[0].omittedComments).toBe(30 - supplied.length);
+    expect(suppliedReviewerCommentId(evidence.threads[0])).toBe(129);
+  });
+
+  it("counts only reviewer comments whose text the repair received", () => {
+    const thread = fallbackReviewCommentEvidence([ref], []).threads[0];
+    const base = {
+      author: "reviewbot",
+      authorType: "Bot" as const,
+      createdAt: "2026-12-08T00:00:00Z",
+      truncated: false,
+    };
+    expect(suppliedReviewerCommentId(thread)).toBeNull();
+    thread.comments = [
+      { ...base, self: false, commentId: 10, body: "Use a constant." },
+      { ...base, self: false, commentId: 11, body: "\n[truncated]", truncated: true },
+      { ...base, self: true, commentId: 12, body: "Answered." },
+      { ...base, self: false, commentId: null, body: "No id." },
+    ];
+    expect(suppliedReviewerCommentId(thread)).toBe(10);
   });
 
   it("degrades to thread locations with a fixed code on GitHub errors", async () => {
