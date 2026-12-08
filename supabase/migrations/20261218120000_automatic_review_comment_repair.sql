@@ -486,13 +486,16 @@ grant execute on function internal.review_thread_write_back_attempt_limit() to s
 -- is exactly the repaired commit. A write-back whose repair never published,
 -- or whose commit is no longer the session's head, is skipped for good: Wallie
 -- never replies for a head that is not current. One still waiting for the PR
--- to synchronize to the repaired commit is left for a later tick.
+-- to synchronize to the repaired commit moves to the back of the queue
+-- without spending an attempt; it neither counts against the batch limit nor
+-- holds the front of the queue, so waiting rows never starve ready ones.
 create function public.claim_session_review_thread_write_backs(p_limit integer default 10)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare candidate record; target public.session_review_thread_dispositions; repair public.session_review_repairs;
   owner public.sessions; sync public.session_pr_sync; epoch public.session_pr_epochs;
   produced public.session_git_checkpoints; head_run uuid; repository public.github_repositories;
   installation public.github_installations; token uuid; claims jsonb := '[]'::jsonb;
+  batch integer := least(greatest(coalesce(p_limit,10),1),50);
 begin
   perform internal.assert_checkpoint_publication_service();
   for candidate in
@@ -501,8 +504,9 @@ begin
     where d.write_back_status='pending' and r.outcome <> 'started'
       and (d.write_back_claimed_until is null or d.write_back_claimed_until <= clock_timestamp())
       and (d.write_back_next_at is null or d.write_back_next_at <= clock_timestamp())
-    order by d.updated_at, d.id limit least(greatest(coalesce(p_limit,10),1),50)
+    order by d.updated_at, d.id limit batch*4
   loop
+    exit when jsonb_array_length(claims) >= batch;
     perform 1 from public.sessions where id=candidate.session_id for no key update skip locked;
     if not found then continue; end if;
     select * into target from public.session_review_thread_dispositions where id=candidate.id for update skip locked;
@@ -531,8 +535,9 @@ begin
         write_back_error='pull_request_unavailable',updated_at=clock_timestamp() where id=target.id;
       continue;
     end if;
-    -- Not yet synchronized to the repaired commit: wait.
+    -- Not yet synchronized to the repaired commit: wait, out of the way.
     if sync.status is distinct from 'synced' or epoch.pr_head_sha is distinct from produced.output_sha then
+      update public.session_review_thread_dispositions set updated_at=clock_timestamp() where id=target.id;
       continue;
     end if;
     select * into repository from public.github_repositories where id=epoch.repository_id;

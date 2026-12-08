@@ -644,5 +644,43 @@ select ok((
 drop trigger rc_explode on public.session_review_repairs;
 select is(public.settle_session_review_repairs(),1,'the bad row settles on a later tick once it can');
 
+-- Write-backs waiting for a pull request sync never starve ready ones ---------------
+-- A published comment repair with one `fixed` thread. `synced` decides whether
+-- the pull request already shows the repaired commit.
+create function pg_temp.rc_published(label text, pr integer, thread text, root_id bigint, synced boolean)
+returns uuid language plpgsql as $$
+declare fixture uuid; started_result jsonb; repair_job uuid; started uuid;
+begin
+  fixture := pg_temp.rc_fixture(label,'5e5e0000-0000-4000-8000-0000000000c1',repeat('b',40));
+  perform pg_temp.rc_sync(fixture,pr);
+  started_result := pg_temp.rc_repair(fixture,repeat('b',40),
+    pg_temp.rc_refresh(fixture,repeat('b',40),'{}'::text[],'{}'::text[],
+      jsonb_build_array(pg_temp.rc_thread(thread,root_id,'Bot'))),'review_comments','[]'::jsonb,
+    jsonb_build_array(pg_temp.rc_ref('t1',thread,root_id)));
+  if started_result->>'outcome' <> 'started' then raise exception 'Expected a started repair: %', started_result; end if;
+  repair_job := (started_result->>'jobId')::uuid;
+  started := pg_temp.rc_start(repair_job);
+  perform public.record_session_review_repair_dispositions((started_result->>'repairId')::uuid,started,
+    '[{"key":"t1","disposition":"fixed"}]'::jsonb);
+  perform pg_temp.rc_publish(repair_job,started,repeat('c',40));
+  perform public.settle_session_review_repairs();
+  if synced then perform pg_temp.rc_sync(fixture,pr); end if;
+  return fixture;
+end;
+$$;
+create temp table rc_waiting as select pg_temp.rc_published('Write-back waits for sync',7308,'PRRT_wait',7001,false)
+  as session_id;
+create temp table rc_ready as select pg_temp.rc_published('Write-back is ready',7309,'PRRT_ready',7002,true)
+  as session_id;
+-- The waiting write-back is the oldest pending row.
+update public.session_review_thread_dispositions set updated_at=clock_timestamp()-interval '1 hour'
+  where thread_id='PRRT_wait';
+create temp table rc_small_batch as select public.claim_session_review_thread_write_backs(1) as value;
+select is((select jsonb_agg(item->>'threadId') from rc_small_batch cross join jsonb_array_elements(value) item),
+  '["PRRT_ready"]'::jsonb,'a write-back waiting for its pull request does not starve a ready one');
+select ok((select write_back_status='pending' and write_back_attempts=0
+  from public.session_review_thread_dispositions where thread_id='PRRT_wait'),
+  'the waiting write-back stays pending without spending an attempt');
+
 select * from finish();
 rollback;
