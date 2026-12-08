@@ -3,9 +3,8 @@
 import { badgedFaviconSvgDataUrl, renderBadgedFaviconDataUrl } from "./inbox-favicon";
 
 const MANAGED_ATTRIBUTE = "data-wallie-inbox-favicon";
-const ICON_SELECTOR = 'link[rel~="icon"], link[rel="shortcut icon"]';
 
-type DetachedIcon = { nextSibling: Node | null; node: HTMLLinkElement };
+type SuppressedIcon = { originalRel: string; suppressedRel: string | null };
 
 export type InboxFaviconController = {
   show: (label: string) => Promise<void>;
@@ -13,33 +12,68 @@ export type InboxFaviconController = {
   dispose: () => void;
 };
 
-function isManaged(node: Node): node is HTMLLinkElement {
-  return (
-    typeof HTMLLinkElement !== "undefined" &&
-    node instanceof HTMLLinkElement &&
-    node.hasAttribute(MANAGED_ATTRIBUTE)
-  );
+function isLinkElement(node: Node): node is HTMLLinkElement {
+  return typeof HTMLLinkElement !== "undefined" && node instanceof HTMLLinkElement;
 }
 
-function iconLinks(head: HTMLElement) {
-  return [...head.querySelectorAll<HTMLLinkElement>(ICON_SELECTOR)].filter(
-    (link) => !link.hasAttribute(MANAGED_ATTRIBUTE),
-  );
+function isManaged(link: HTMLLinkElement): boolean {
+  return link.hasAttribute(MANAGED_ATTRIBUTE);
+}
+
+function hasIconRel(link: HTMLLinkElement): boolean {
+  const rel = link.getAttribute("rel");
+  if (!rel) return false;
+  return rel
+    .trim()
+    .split(/\s+/)
+    .some((token) => token.toLowerCase() === "icon");
+}
+
+function stripIconRel(rel: string): string | null {
+  const remaining = rel
+    .trim()
+    .split(/\s+/)
+    .filter((token) => {
+      const lower = token.toLowerCase();
+      return lower !== "icon" && lower !== "shortcut";
+    })
+    .join(" ");
+  return remaining || null;
+}
+
+function isStaticIconLink(node: Node, head: HTMLElement): node is HTMLLinkElement {
+  return isLinkElement(node) && node.parentNode === head && !isManaged(node) && hasIconRel(node);
+}
+
+function iconLinks(head: HTMLElement): HTMLLinkElement[] {
+  return [...head.children].filter((node): node is HTMLLinkElement => isStaticIconLink(node, head));
 }
 
 /**
- * Owns the dynamic browser-tab icon. Static icon links are detached while a
- * verified badge is displayed and restored exactly when the count clears.
+ * Owns the dynamic browser-tab icon. Static icon links stay attached to `<head>`
+ * with their icon `rel` tokens stripped while a verified badge is displayed, and
+ * restored when the count clears. Detaching React-hoisted `<link rel="icon">`
+ * nodes causes React 19 to throw on soft navigation when unmounting `<Head>`.
  */
 export function createInboxFaviconController(
   getDocument: () => Document | null = () => (typeof document === "undefined" ? null : document),
 ): InboxFaviconController {
   let managed: HTMLLinkElement | null = null;
   let managedHref: string | null = null;
-  let detached: DetachedIcon[] = [];
+  const suppressed = new Map<HTMLLinkElement, SuppressedIcon>();
   let observer: MutationObserver | null = null;
   let active = false;
   let generation = 0;
+
+  function suppress(node: HTMLLinkElement): boolean {
+    const originalRel = node.getAttribute("rel");
+    if (originalRel === null) return false;
+    const suppressedRel = stripIconRel(originalRel);
+    suppressed.set(node, { originalRel, suppressedRel });
+    if (suppressedRel === null) node.removeAttribute("rel");
+    else node.setAttribute("rel", suppressedRel);
+    return true;
+  }
 
   function writeManaged(head: HTMLElement, href: string, type: string) {
     if (managed?.isConnected && managedHref === href) return;
@@ -60,36 +94,55 @@ export function createInboxFaviconController(
   function activate(head: HTMLElement) {
     if (active) return;
     active = true;
-    detached = iconLinks(head).map((node) => ({ nextSibling: node.nextSibling, node }));
-    for (const { node } of detached) node.remove();
+    for (const node of iconLinks(head)) suppress(node);
     if (typeof MutationObserver === "undefined") return;
     observer = new MutationObserver((records) => {
       if (!active) return;
+      let suppressedAny = false;
       for (const record of records) {
-        for (const added of record.addedNodes) {
-          if (
-            !isManaged(added) &&
-            added instanceof HTMLLinkElement &&
-            added.matches(ICON_SELECTOR)
-          ) {
-            added.remove();
+        if (record.type === "childList" && record.target === head) {
+          for (const removed of record.removedNodes) {
+            if (isLinkElement(removed) && removed.parentNode !== head) {
+              suppressed.delete(removed);
+            }
+          }
+          for (const added of record.addedNodes) {
+            if (isStaticIconLink(added, head) && suppress(added)) {
+              suppressedAny = true;
+            }
+          }
+        } else if (record.type === "attributes") {
+          const target = record.target;
+          if (!isLinkElement(target) || target.parentNode !== head || isManaged(target)) continue;
+          if (hasIconRel(target)) {
+            if (suppress(target)) suppressedAny = true;
+          } else {
+            const entry = suppressed.get(target);
+            if (entry && target.getAttribute("rel") !== entry.suppressedRel) {
+              suppressed.delete(target);
+            }
           }
         }
       }
-      const icons = [...head.querySelectorAll<HTMLLinkElement>(ICON_SELECTOR)];
-      if (managed && icons.at(-1) !== managed) {
+      if (suppressedAny && managed?.parentNode === head && head.lastElementChild !== managed) {
         head.append(managed);
       }
     });
-    observer.observe(head, { childList: true });
+    observer.observe(head, {
+      attributes: true,
+      attributeFilter: ["rel"],
+      childList: true,
+      subtree: true,
+    });
   }
 
   function restore(head: HTMLElement) {
-    for (const { nextSibling, node } of [...detached].reverse()) {
-      const anchor = nextSibling?.parentNode === head ? nextSibling : null;
-      head.insertBefore(node, anchor);
+    for (const [node, entry] of suppressed) {
+      if (node.parentNode === head && node.getAttribute("rel") === entry.suppressedRel) {
+        node.setAttribute("rel", entry.originalRel);
+      }
     }
-    detached = [];
+    suppressed.clear();
   }
 
   function deactivate(head: HTMLElement) {
@@ -97,10 +150,10 @@ export function createInboxFaviconController(
     generation++;
     observer?.disconnect();
     observer = null;
+    restore(head);
     managed?.remove();
     managed = null;
     managedHref = null;
-    restore(head);
   }
 
   return {
