@@ -27,7 +27,7 @@ const storedFailedChecks = z.array(
     .strip(),
 );
 
-/** Recent automatic repairs for one session, read through RLS (members only). */
+/** Recent automatic repairs for one session, read through RLS (session access only). */
 export async function GET(_request: Request, { params }: Params) {
   const { sessionId } = await params;
   if (!z.string().uuid().safeParse(sessionId).success) {

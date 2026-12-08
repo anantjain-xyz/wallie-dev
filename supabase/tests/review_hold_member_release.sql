@@ -223,6 +223,26 @@ update public.workspace_members set is_active=true where id='c1b2c3d4-0002-4000-
 select is(pg_temp.rr_release((select session_id from rr_anyone),'c1b2c3d4-0002-4000-8000-000000000002'),'released',
   'any active human member opens the review when anyone can approve');
 
+-- The release record is session scoped: a member reads it only with access to
+-- the session's factory, not through workspace membership alone.
+create function pg_temp.rr_member_rows(target regclass, target_session uuid, member uuid)
+returns bigint language plpgsql as $$
+declare visible bigint;
+begin
+  perform set_config('request.jwt.claim.sub',
+    (select user_id::text from public.workspace_members where id=member),true);
+  perform set_config('request.jwt.claim.role','authenticated',true);
+  set local role authenticated;
+  execute format('select count(id) from %s where session_id=$1',target) into visible using target_session;
+  reset role;
+  perform set_config('request.jwt.claim.sub','',true);
+  perform set_config('request.jwt.claim.role','service_role',true);
+  return visible;
+end;
+$$;
+select is(pg_temp.rr_member_rows('public.session_review_hold_releases',(select session_id from rr_anyone),
+  'c1b2c3d4-0002-4000-8000-000000000002'),1::bigint,'a member with access to the session''s factory reads its release');
+
 -- Approval also requires a live grant on the session's factory; so does release.
 create temp table rr_unscoped as select pg_temp.rr_fixture('Open held review without factory access',
   '5e5e0000-0000-4000-8000-0000000000b1',repeat('f',40)) as session_id;
@@ -236,6 +256,10 @@ select ok((select sync.review_hold_released_at is null and not exists(select 1 f
     where r.session_id=sync.session_id)
   from public.session_pr_sync sync where sync.session_id=(select session_id from rr_unscoped)),
   'a refused release leaves the hold in place and records nothing');
+select is(pg_temp.rr_member_rows('public.session_review_hold_releases',(select session_id from rr_anyone),
+  'c1b2c3d4-0002-4000-8000-000000000002'),0::bigint,'a member without access to the session''s factory reads no release');
+select is(pg_temp.rr_member_rows('public.session_review_hold_releases',(select session_id from rr_anyone),
+  'c1b2c3d4-0001-4000-8000-000000000001'),1::bigint,'the workspace owner still reads the release');
 
 -- A canceled session's hold cannot be released.
 create temp table rr_canceled as select pg_temp.rr_fixture('Canceled held review',

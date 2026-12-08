@@ -736,5 +736,32 @@ select ok((
   join public.session_review_repairs r on r.session_id=s.id
 ),'budget exhaustion fails open to the human with the reason and no job');
 
+-- The audit record is session scoped: a member reads it only with access to
+-- the session's factory, not through workspace membership alone.
+create function pg_temp.cr_member_rows(target regclass, target_session uuid, member uuid)
+returns bigint language plpgsql as $$
+declare visible bigint;
+begin
+  perform set_config('request.jwt.claim.sub',
+    (select user_id::text from public.workspace_members where id=member),true);
+  perform set_config('request.jwt.claim.role','authenticated',true);
+  set local role authenticated;
+  execute format('select count(id) from %s where session_id=$1',target) into visible using target_session;
+  reset role;
+  perform set_config('request.jwt.claim.sub','',true);
+  perform set_config('request.jwt.claim.role','service_role',true);
+  return visible;
+end;
+$$;
+select is(pg_temp.cr_member_rows('public.session_review_repairs',(select session_id from cr_budget),
+  'c1b2c3d4-0002-4000-8000-000000000002'),1::bigint,'a member with access to the session''s factory reads its repairs');
+update public.factory_members set revoked_at=now()
+  where member_id='c1b2c3d4-0002-4000-8000-000000000002'
+    and factory_id=(select factory_id from public.sessions where id=(select session_id from cr_budget));
+select is(pg_temp.cr_member_rows('public.session_review_repairs',(select session_id from cr_budget),
+  'c1b2c3d4-0002-4000-8000-000000000002'),0::bigint,'a member without access to the session''s factory reads no repair');
+select is(pg_temp.cr_member_rows('public.session_review_repairs',(select session_id from cr_budget),
+  'c1b2c3d4-0001-4000-8000-000000000001'),1::bigint,'the workspace owner still reads the repairs');
+
 select * from finish();
 rollback;

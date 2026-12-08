@@ -102,8 +102,10 @@ grant select (id,workspace_id,session_id,reason,actor_kind,artifact_id,stage_id,
   outcome,skip_reason,execution_exhaustion_code,repair_number,repair_attempts_used,
   repair_attempts_limit,job_id,run_id,created_at,finished_at)
   on public.session_review_repairs to authenticated;
+-- Session-scoped like every other session record: workspace membership alone
+-- does not cross the factory boundary.
 create policy session_review_repairs_read on public.session_review_repairs
-  for select to authenticated using (workspace_id in (select internal.current_user_workspace_ids()));
+  for select to authenticated using (internal.can_access_session(session_id));
 comment on table public.session_review_repairs is
   'One automatic repair decision per session and PR head SHA: the fence, the audit record, and the immutable untrusted evidence the repair run received.';
 

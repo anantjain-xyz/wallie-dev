@@ -37,7 +37,7 @@ create index session_review_hold_releases_member_idx
   on public.session_review_hold_releases(member_id);
 alter table public.session_review_hold_releases enable row level security;
 create policy session_review_hold_releases_read on public.session_review_hold_releases
-  for select to authenticated using (workspace_id in (select internal.current_user_workspace_ids()));
+  for select to authenticated using (internal.can_access_session(session_id));
 revoke all on table public.session_review_hold_releases from public, anon, authenticated, service_role;
 grant select on table public.session_review_hold_releases to authenticated, service_role;
 
