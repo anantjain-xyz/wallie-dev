@@ -682,5 +682,23 @@ select ok((select write_back_status='pending' and write_back_attempts=0
   from public.session_review_thread_dispositions where thread_id='PRRT_wait'),
   'the waiting write-back stays pending without spending an attempt');
 
+-- A lease that is never settled cannot be claimed forever ------------------------------
+do $$
+declare claimed jsonb; i integer;
+begin
+  for i in 1..10 loop
+    -- The worker took the lease and never came back.
+    update public.session_review_thread_dispositions set write_back_claimed_until=clock_timestamp()-interval '1 second'
+      where thread_id='PRRT_ready' and write_back_claim_token is not null;
+    claimed := public.claim_session_review_thread_write_backs();
+    exit when not exists (select 1 from jsonb_array_elements(claimed) item where item->>'threadId'='PRRT_ready');
+  end loop;
+end;
+$$;
+select ok((select write_back_status='failed' and write_back_error='write_back_attempts_exhausted'
+    and write_back_attempts=5 and write_back_claim_token is null
+  from public.session_review_thread_dispositions where thread_id='PRRT_ready'),
+  'an abandoned lease is claimed at most the attempt limit, then recorded as failed');
+
 select * from finish();
 rollback;

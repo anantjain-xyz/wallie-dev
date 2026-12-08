@@ -532,7 +532,10 @@ in a plain-text code block, with `@`, `<`, and `>` replaced by full-width
 forms. Each reply carries a hidden `wallie-review-thread:<disposition id>`
 marker: a retry that finds it (or a recorded reply id) never posts again, and
 a reply posted before a failed resolution is kept. GitHub errors retry with
-backoff up to five attempts, then `failed`; a missing pull-request write
+backoff up to five attempts, then `failed`; a lease that expires unsettled
+spends its attempt too (`write_back_attempts_exhausted` at the limit), and a
+write-back waiting for the PR to synchronize moves to the back of the queue
+without spending one; a missing pull-request write
 permission is final (`github_permission_missing`) and shown in the session
 panel. Write-back status never changes whether a thread is addressed.
 

@@ -514,6 +514,15 @@ begin
       or (target.write_back_claimed_until is not null and target.write_back_claimed_until > clock_timestamp()) then
       continue;
     end if;
+    -- Every claim spends an attempt, including one whose lease expired
+    -- without being settled (a worker that died or timed out mid-write), so
+    -- an abandoned write-back is never leased again past the limit.
+    if target.write_back_attempts >= internal.review_thread_write_back_attempt_limit() then
+      update public.session_review_thread_dispositions set write_back_status='failed',
+        write_back_error='write_back_attempts_exhausted',write_back_claim_token=null,write_back_claimed_until=null,
+        updated_at=clock_timestamp() where id=target.id;
+      continue;
+    end if;
     select * into repair from public.session_review_repairs where id=target.repair_id;
     select * into owner from public.sessions where id=target.session_id;
     if repair.outcome <> 'completed' then
