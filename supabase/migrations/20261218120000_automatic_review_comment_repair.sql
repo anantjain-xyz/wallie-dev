@@ -432,7 +432,7 @@ grant execute on function public.start_session_review_repair(uuid,uuid,text,text
 -- attempt of that job has a new run and reports for itself; an attempt that
 -- lost the job is no longer active and is refused. A report from an earlier
 -- attempt describes work that was discarded, so the owning attempt's report
--- replaces it. Called by the worker before the repaired version is published,
+-- replaces it, even when that report is empty. Called by the worker before the repaired version is published,
 -- so the next hold already sees the threads as addressed. Unknown keys are
 -- ignored; threads without a report stay unaddressed. Returns how many
 -- dispositions were recorded.
@@ -547,6 +547,16 @@ begin
     if produced.run_id is null or owner.archived_at is not null or head_run is distinct from produced.run_id then
       update public.session_review_thread_dispositions set write_back_status='skipped',
         write_back_error='head_superseded',updated_at=clock_timestamp() where id=target.id;
+      continue;
+    end if;
+    -- A report recorded before the publishing attempt started came from an
+    -- earlier attempt of the job whose work was discarded. It says nothing
+    -- about the published commit, so the thread is unaddressed again and is
+    -- never replied to or resolved.
+    if target.recorded_at < (select r.started_at from public.agent_runs r where r.id=produced.run_id) then
+      update public.session_review_thread_dispositions set disposition=null,reason=null,recorded_at=null,
+        write_back_status=null,write_back_claim_token=null,write_back_claimed_until=null,write_back_next_at=null,
+        updated_at=clock_timestamp() where id=target.id;
       continue;
     end if;
     select * into sync from public.session_pr_sync where session_id=owner.id;

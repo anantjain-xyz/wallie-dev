@@ -642,6 +642,49 @@ select is(public.settle_session_review_repairs(),1,'the retried comment repair s
 select is((select outcome from public.session_review_repairs r join rc_retry_runs c on c.repair_id=r.id),
   'completed','the retried comment repair completed');
 
+-- A discarded attempt's report is never written back --------------------------------
+create temp table rc_stale as select pg_temp.rc_fixture('Comment repair retries without a report',
+  '5e5e0000-0000-4000-8000-0000000000c1',repeat('b',40)) as session_id;
+select ok((select pg_temp.rc_sync(session_id,7313) from rc_stale),'stale: canonical PR synchronizes');
+create temp table rc_stale_started as select pg_temp.rc_repair(session_id,repeat('b',40),
+  pg_temp.rc_refresh(session_id,repeat('b',40),'{}'::text[],'{}'::text[],
+    jsonb_build_array(pg_temp.rc_thread('PRRT_q1',6101,'Bot'),pg_temp.rc_thread('PRRT_q2',6102,'Bot'))),
+  'review_comments','[]'::jsonb,
+  jsonb_build_array(pg_temp.rc_ref('t1','PRRT_q1',6101),pg_temp.rc_ref('t2','PRRT_q2',6102))) as result from rc_stale;
+do $$
+declare repair_job uuid; repair uuid; first_run uuid; second_run uuid;
+begin
+  select (result->>'jobId')::uuid,(result->>'repairId')::uuid into strict repair_job,repair from rc_stale_started;
+  first_run := pg_temp.rc_start(repair_job);
+  perform public.record_session_review_repair_dispositions(repair,first_run,
+    '[{"key":"t1","disposition":"fixed"},{"key":"t2","disposition":"fixed"}]'::jsonb);
+  perform public.fail_session_job_attempt(repair_job,
+    (select attempt_count from public.agent_jobs where id=repair_job),'Worker lost',true,3,first_run);
+  update public.session_review_thread_dispositions set recorded_at=recorded_at - interval '1 hour'
+    where repair_id=repair;
+  second_run := pg_temp.rc_start(repair_job);
+  -- The retried attempt reported on no thread: the worker records an empty report.
+  if public.record_session_review_repair_dispositions(repair,second_run,'[]'::jsonb) <> 0 then
+    raise exception 'An empty report records nothing.';
+  end if;
+  -- Had that empty report never reached the database, the old row would remain.
+  update public.session_review_thread_dispositions set disposition='fixed',
+    recorded_at=clock_timestamp() - interval '1 hour',write_back_status='pending'
+    where repair_id=repair and thread_key='t2';
+  perform pg_temp.rc_publish(repair_job,second_run,repeat('e',40));
+end;
+$$;
+select ok((select d.disposition is null and d.write_back_status is null
+  from public.session_review_thread_dispositions d where d.thread_id='PRRT_q1'),
+  'an empty report from the owning attempt withdraws the discarded attempt''s report');
+select is(public.settle_session_review_repairs(),1,'the retried repair without a report settles');
+select is(public.claim_session_review_thread_write_backs(),'[]'::jsonb,
+  'a report recorded before the publishing attempt started is never leased');
+select ok((select d.disposition is null and d.recorded_at is null and d.write_back_status is null
+    and d.write_back_attempts=0
+  from public.session_review_thread_dispositions d where d.thread_id='PRRT_q2'),
+  'the discarded attempt''s report is withdrawn, leaving the thread unaddressed');
+
 -- Session-scoped reads ----------------------------------------------------------------
 select is(pg_temp.rc_member_rows('public.session_review_thread_dispositions',(select session_id from rc_main),
   'c1b2c3d4-0002-4000-8000-000000000002'),3::bigint,'a member with access to the session''s factory reads its dispositions');

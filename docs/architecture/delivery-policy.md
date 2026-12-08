@@ -517,9 +517,12 @@ characters, and calls `record_session_review_repair_dispositions`, which only
 accepts the attempt that currently owns the repair's job and records each
 thread once per attempt. A retried attempt of the same job has a new run and
 reports for itself; its report replaces one an earlier attempt recorded before
-failing. A repair a person retried runs as a different job and reports
-nothing. A missing, malformed, or unrecordable report records nothing and
-never fails the run.
+failing. A missing or malformed report is recorded as an empty one, so it
+also withdraws the earlier attempt's. If even that cannot be recorded, the
+write-back claim withdraws any report recorded before the publishing attempt
+started, so a discarded attempt's report is never replied to or resolved. A
+repair a person retried runs as a different job and reports nothing. A report
+problem never fails the run.
 
 ### Write-back
 

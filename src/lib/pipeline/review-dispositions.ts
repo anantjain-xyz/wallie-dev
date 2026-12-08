@@ -81,7 +81,12 @@ export function parseReviewDispositions(
   return result;
 }
 
-/** Read, validate, and record the agent's report. Returns how many threads were recorded. */
+/**
+ * Read, validate, and record the agent's report. Returns how many threads
+ * were recorded. A missing, malformed, or empty report is still recorded, as
+ * an empty one: this attempt reported on no thread, which withdraws anything
+ * an earlier, discarded attempt of the same job recorded.
+ */
 export async function stageReviewDispositions(input: {
   admin: ReturnType<typeof createSupabaseAdminClient>;
   sandbox: SandboxHandle;
@@ -97,9 +102,8 @@ export async function stageReviewDispositions(input: {
     maxBytes: REVIEW_DISPOSITIONS_MAX_BYTES,
     signal: input.signal,
   });
-  if (text === null) return 0;
-  const dispositions = parseReviewDispositions(text, new Set(input.keys), input.secrets);
-  if (!dispositions?.length) return 0;
+  const dispositions =
+    text === null ? [] : (parseReviewDispositions(text, new Set(input.keys), input.secrets) ?? []);
   const record = input.admin.rpc("record_session_review_repair_dispositions", {
     p_repair_id: input.repairId,
     p_run_id: input.runId,
