@@ -74,6 +74,20 @@ select public.pin_session_validation_plan((select run_id from screenshot_run),re
   jsonb_set((select value from plan),'{commands,0,reports}','[{"key":"shot","path":"shot.png","kind":"screenshot","required":true}]'));
 select is((public.record_session_validation_evidence((select run_id from screenshot_run),repeat('b',40),repeat('c',40),pg_temp.command_receipt())).records->0->>'status','passed','required screenshot reports are stored as visual proofs, not text receipt keys');
 
+create temp table missing_shot_run as select * from pg_temp.evidence_fixture('Missing required screenshot');
+select public.pin_session_validation_plan((select run_id from missing_shot_run),repeat('b',40),repeat('c',40),
+  jsonb_set((select value from plan),'{commands,0,reports}','[{"key":"shot","path":"shot.png","kind":"screenshot","required":true}]'));
+select is(pg_temp.failure_state($$select public.record_session_validation_evidence_with_visual_proofs((select run_id from missing_shot_run),
+  repeat('b',40),repeat('c',40),jsonb_set(jsonb_set(pg_temp.command_receipt(),'{0,status}','"passed"'),'{0,missingRequiredReports}','["tests/shot"]'),
+  '[]','[]')$$),'23514','a receipt missing a required screenshot cannot pass');
+select is(pg_temp.failure_state($$select public.record_session_validation_evidence_with_visual_proofs((select run_id from missing_shot_run),
+  repeat('b',40),repeat('c',40),pg_temp.command_receipt(),'[]','[{"id":"not-a-proof"}]')$$),'23514','an invalid proof manifest rejects the receipts with it');
+select is((select count(*) from public.session_validation_evidence where run_id=(select run_id from missing_shot_run)),0::bigint,
+  'receipts never commit without their visual proof manifest');
+select is((public.record_session_validation_evidence_with_visual_proofs((select run_id from missing_shot_run),repeat('b',40),repeat('c',40),
+  jsonb_set(jsonb_set(jsonb_set(pg_temp.command_receipt(),'{0,status}','"failed"'),'{0,exitCode}','0'),'{0,missingRequiredReports}','["tests/shot"]'),
+  '[]','[]')).records->0->'missingRequiredReports','["tests/shot"]'::jsonb,'a missing required screenshot is recorded on its failed command');
+
 create temp table stale_run as select * from pg_temp.evidence_fixture('Source changed during validation');
 select public.pin_session_validation_plan((select run_id from stale_run),repeat('b',40),repeat('c',40),(select value from plan));
 select is((public.record_session_validation_evidence((select run_id from stale_run),repeat('d',40),repeat('e',40),pg_temp.command_receipt('stale'))).records->0->>'status','stale','later source remains recoverable with explicitly stale evidence');

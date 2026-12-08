@@ -489,6 +489,7 @@ export async function captureValidationEvidence(
           const accepted =
             proof !== null &&
             addVisualProof({
+              commandKey: command.key,
               key,
               label: report.key.slice(0, 200),
               required: report.required,

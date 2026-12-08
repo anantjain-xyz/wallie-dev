@@ -10,7 +10,10 @@ inflated pixel dimensions (up to 2560×8000, 2 MiB each; at most 10 proofs and
 bytes to the private `session-validation-evidence` bucket under
 `<workspace>/<run>/visual-proofs/<asset>.png`. The immutable
 `session_visual_proof_assets` manifest binds each proof to the exact run, commit,
-validation tree, and SHA-256.
+validation tree, and SHA-256. The command receipts and the proof manifest are
+recorded in one transaction. A required screenshot that is missing, invalid,
+over the per-run cap, or not retained is listed in its command's
+`missingRequiredReports`, and that command cannot pass.
 
 Command-captured visual proofs are intentionally separate from the
 `isolated-fixture-v1` browser runtime. They never satisfy `browser:screenshot:*`

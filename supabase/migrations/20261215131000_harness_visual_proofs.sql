@@ -239,15 +239,28 @@ begin
   return inserted;
 end;
 $$;
-create function public.record_session_visual_proofs(
-  p_run_id uuid, p_commit_sha text, p_validation_tree_sha text, p_visual_proofs jsonb
-) returns integer language sql security invoker set search_path = '' as $$
-  select internal.record_session_visual_proofs(p_run_id, p_commit_sha, p_validation_tree_sha, p_visual_proofs);
+revoke all on function internal.record_session_visual_proofs(uuid, text, text, jsonb)
+  from public, anon, authenticated, service_role;
+grant execute on function internal.record_session_visual_proofs(uuid, text, text, jsonb) to service_role;
+
+-- Command receipts and the visual proofs they depend on commit together. A
+-- receipt can never be retained as passed while its proof manifest is absent.
+create function public.record_session_validation_evidence_with_visual_proofs(
+  p_run_id uuid, p_commit_sha text, p_validation_tree_sha text,
+  p_records jsonb, p_assets jsonb, p_visual_proofs jsonb
+) returns public.session_validation_evidence language plpgsql security invoker set search_path = '' as $$
+declare result public.session_validation_evidence;
+begin
+  select * into strict result from internal.record_session_validation_evidence(
+    p_run_id, p_commit_sha, p_validation_tree_sha, p_records, p_assets);
+  perform internal.record_session_visual_proofs(p_run_id, p_commit_sha, p_validation_tree_sha, p_visual_proofs);
+  return result;
+end;
 $$;
-revoke all on function internal.record_session_visual_proofs(uuid, text, text, jsonb),
-  public.record_session_visual_proofs(uuid, text, text, jsonb) from public, anon, authenticated, service_role;
-grant execute on function internal.record_session_visual_proofs(uuid, text, text, jsonb),
-  public.record_session_visual_proofs(uuid, text, text, jsonb) to service_role;
+revoke all on function public.record_session_validation_evidence_with_visual_proofs(uuid, text, text, jsonb, jsonb, jsonb)
+  from public, anon, authenticated, service_role;
+grant execute on function public.record_session_validation_evidence_with_visual_proofs(uuid, text, text, jsonb, jsonb, jsonb)
+  to service_role;
 
 -- Archived-session erasure withholds visual proof bytes alongside the other
 -- private evidence families.

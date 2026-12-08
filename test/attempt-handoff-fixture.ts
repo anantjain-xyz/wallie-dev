@@ -142,7 +142,8 @@ function fixture(
         validation_tree_sha: treeSha,
         plan,
       });
-    if (path === "record_session_validation_evidence") return Response.json(null);
+    if (path === "record_session_validation_evidence_with_visual_proofs")
+      return Response.json(null);
     if (path === "record_session_attempt_timing") return Response.json(true);
     if (path === "prepare_session_source_and_checkpoint_publication") {
       source = {
@@ -318,7 +319,7 @@ export function testAttemptHandoff() {
       ).toBe("adopted");
       expect(f.launches).toHaveLength(4);
       expect(f.requests).toContainEqual({
-        path: "record_session_validation_evidence",
+        path: "record_session_validation_evidence_with_visual_proofs",
         body: expect.objectContaining({
           p_run_id: runId,
           p_commit_sha: headSha,
@@ -358,7 +359,7 @@ export function testAttemptHandoff() {
         (pinned.body.p_plan as ValidationPlan).commands.map(({ timeoutSeconds }) => timeoutSeconds),
       ).toEqual([300, 300, 300, 120]);
       expect(f.requests).toContainEqual({
-        path: "record_session_validation_evidence",
+        path: "record_session_validation_evidence_with_visual_proofs",
         body: expect.objectContaining({
           p_commit_sha: headSha,
           p_validation_tree_sha: treeSha,
@@ -446,7 +447,9 @@ export function testAttemptHandoff() {
       const checkpoint = await f.validate(new AbortController().signal, finalization);
       expect(checkpoint.headSha).toBe(headSha);
       expect(finalization).toHaveBeenCalledWith("completed");
-      const evidence = f.requests.find(({ path }) => path === "record_session_validation_evidence");
+      const evidence = f.requests.find(
+        ({ path }) => path === "record_session_validation_evidence_with_visual_proofs",
+      );
       expect(evidence?.body).toMatchObject({
         p_commit_sha: headSha,
         p_validation_tree_sha: treeSha,
@@ -475,7 +478,7 @@ export function testAttemptHandoff() {
         });
         expect(finalization).toHaveBeenCalledWith("failed");
         const evidence = f.requests.find(
-          ({ path }) => path === "record_session_validation_evidence",
+          ({ path }) => path === "record_session_validation_evidence_with_visual_proofs",
         );
         expect(evidence?.body).toMatchObject({
           p_commit_sha: headSha,

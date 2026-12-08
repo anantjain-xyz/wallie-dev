@@ -995,6 +995,32 @@ describe("harness-captured visual proof reports", { timeout: 20_000 }, () => {
     );
   });
 
+  it("fails the command when a required screenshot exceeds the proof count cap", async () => {
+    const reports = (prefix: string, count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        ...screenshotReport,
+        key: `${prefix}-${index}`,
+        path: `${prefix}-${index}.png`,
+      }));
+    const write = (prefix: string, count: number) =>
+      `node -e ${shellQuote(
+        `const fs=require('node:fs');for(let i=0;i<${count};i++)fs.writeFileSync(process.env.WALLIE_EVIDENCE_DIR+'/${prefix}-'+i+'.png',Buffer.from('${png}','base64'))`,
+      )}`;
+    const { sandbox, sha, plan } = await fixture([
+      command("first", write("shot", MAX_VISUAL_PROOFS), reports("shot", MAX_VISUAL_PROOFS)),
+      command("second", write("extra", 1), reports("extra", 1)),
+    ]);
+    const captured = await captureValidationEvidence({ sandbox, commitSha: sha, plan });
+    expect(captured.visualProofs).toHaveLength(MAX_VISUAL_PROOFS);
+    expect(captured.visualProofs.every((proof) => proof.commandKey === "first")).toBe(true);
+    expect(captured.records[0]).toMatchObject({ status: "passed", missingRequiredReports: [] });
+    expect(captured.records[1]).toMatchObject({
+      status: "failed",
+      reportKeys: [],
+      missingRequiredReports: ["second/extra-0"],
+    });
+  });
+
   it("fails a required screenshot report that is not a PNG", async () => {
     const script = `require('node:fs').writeFileSync(process.env.WALLIE_EVIDENCE_DIR + '/desktop.png', 'not a png')`;
     const { sandbox, sha, plan } = await fixture([

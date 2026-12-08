@@ -217,11 +217,19 @@ export async function persistValidationEvidence(input: {
       .filter((asset) => asset.required && !manifests.some((entry) => entry.id === asset.id))
       .map((asset) => asset.key),
   );
+  // Required screenshots are not text report keys, so fold each one that was
+  // captured but not retained into its producing command's receipt.
+  const missingVisualProofs = evidence.visualProofs.filter(
+    (proof) => proof.required && !visualProofManifests.some((entry) => entry.id === proof.id),
+  );
   const records = evidence.records.map((record) => {
     const missingRequiredReports = [
       ...new Set([
         ...record.missingRequiredReports,
         ...record.reportKeys.filter((key) => missing.has(key)),
+        ...missingVisualProofs
+          .filter((proof) => proof.commandKey === record.key)
+          .map((proof) => proof.key),
       ]),
     ];
     return {
@@ -232,12 +240,14 @@ export async function persistValidationEvidence(input: {
     };
   });
   signal?.throwIfAborted();
-  const request = admin.rpc("record_session_validation_evidence", {
+  // One transaction: receipts are never retained without the proof manifest.
+  const request = admin.rpc("record_session_validation_evidence_with_visual_proofs", {
     p_run_id: runId,
     p_commit_sha: evidence.commitSha,
     p_validation_tree_sha: evidence.treeSha,
     p_records: records as unknown as Json,
     p_assets: manifests as unknown as Json,
+    p_visual_proofs: visualProofManifests as unknown as Json,
   });
   const { error } = await untilAbort(
     () => (signal ? request.abortSignal(signal) : request),
@@ -251,34 +261,7 @@ export async function persistValidationEvidence(input: {
       ...(errorCode ? { errorCode } : {}),
     });
   }
-  const missingVisualProofs = new Set(
-    evidence.visualProofs
-      .filter(
-        (proof) => proof.required && !visualProofManifests.some((entry) => entry.id === proof.id),
-      )
-      .map((proof) => proof.key),
-  );
-  if (visualProofManifests.length) {
-    const visualRequest = admin.rpc("record_session_visual_proofs", {
-      p_run_id: runId,
-      p_commit_sha: evidence.commitSha,
-      p_validation_tree_sha: evidence.treeSha,
-      p_visual_proofs: visualProofManifests as unknown as Json,
-    });
-    const visual = await untilAbort(
-      () => (signal ? visualRequest.abortSignal(signal) : visualRequest),
-      signal,
-    );
-    if (visual.error) {
-      const errorCode = safeDatabaseErrorCode(visual.error);
-      throw new ValidationDiagnosticError("Visual proof evidence could not be recorded.", {
-        stage: "persist",
-        failure: "evidence_persist_failed",
-        ...(errorCode ? { errorCode } : {}),
-      });
-    }
-  }
-  return missing.size === 0 && missingVisualProofs.size === 0;
+  return missing.size === 0 && missingVisualProofs.length === 0;
 }
 
 type ValidationHandoff = {

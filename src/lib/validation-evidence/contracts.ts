@@ -95,6 +95,8 @@ export type ValidationEvidenceAsset = {
 
 export type CapturedVisualProof = {
   id: string;
+  /** The producing command; keys may contain "/", so never parse it from `key`. */
+  commandKey: string;
   key: string;
   label: string;
   required: boolean;

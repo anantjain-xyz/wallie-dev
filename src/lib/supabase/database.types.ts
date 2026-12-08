@@ -17177,14 +17177,35 @@ export type Database = {
           isSetofReturn: false
         }
       }
-      record_session_visual_proofs: {
+      record_session_validation_evidence_with_visual_proofs: {
         Args: {
+          p_assets: Json
           p_commit_sha: string
+          p_records: Json
           p_run_id: string
           p_validation_tree_sha: string
           p_visual_proofs: Json
         }
-        Returns: number
+        Returns: {
+          assets: Json
+          attempt_count: number
+          commit_sha: string
+          created_at: string
+          job_id: string
+          records: Json
+          repository_full_name: string
+          repository_id: string
+          run_id: string
+          session_id: string
+          validation_tree_sha: string
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "session_validation_evidence"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       record_workspace_resource_operation: {
         Args: { p_operation_id: string; p_resource_id: string }
