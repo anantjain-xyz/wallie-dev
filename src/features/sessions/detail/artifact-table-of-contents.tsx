@@ -12,13 +12,23 @@ const ACTIVATION_BREATHING_ROOM = 32;
 const DEFAULT_SHELL_SCROLL_PADDING = 48;
 const ACTIVE_LOCK_MS = 900;
 
-function activationOffset(): number {
-  const raw =
-    typeof window === "undefined"
-      ? Number.NaN
-      : Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingBlockStart);
-  const padding = Number.isFinite(raw) ? raw : DEFAULT_SHELL_SCROLL_PADDING;
-  return padding + ACTIVATION_BREATHING_ROOM;
+function pixels(value: string, fallback: number): number {
+  const parsed = Number.parseFloat(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+/**
+ * The viewport line a heading must reach to count as current. A jump rests a
+ * heading below the shell's scroll padding by its own scroll margin, so the
+ * line sits past both; otherwise the destination of a jump is never current.
+ */
+function activationOffset(heading: Element): number {
+  const padding = pixels(
+    getComputedStyle(document.documentElement).scrollPaddingBlockStart,
+    DEFAULT_SHELL_SCROLL_PADDING,
+  );
+  const margin = pixels(getComputedStyle(heading).scrollMarginBlockStart, 0);
+  return padding + margin + ACTIVATION_BREATHING_ROOM;
 }
 
 // Heading IDs are assigned in the browser, so the native fragment jump finds
@@ -104,7 +114,7 @@ export function ArtifactTableOfContents({
       }
       lockRef.current = null;
 
-      const offset = activationOffset();
+      let offset: number | null = null;
       const atPageBottom =
         window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
       // Default to the first heading so reading above the first section still
@@ -113,6 +123,8 @@ export function ArtifactTableOfContents({
       for (const heading of current) {
         const element = document.getElementById(heading.id);
         if (!element) continue;
+        // Artifact headings share one scroll margin, so measure it once.
+        offset ??= activationOffset(element);
         const top = element.getBoundingClientRect().top;
         if (top <= offset) next = heading.id;
         // Short trailing sections never cross the activation line; at the

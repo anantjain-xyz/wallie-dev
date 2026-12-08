@@ -114,6 +114,37 @@ describe("ArtifactTableOfContents", () => {
     await waitFor(() => expect(activeText()).toBe("C"));
   });
 
+  it("counts a heading resting at its jump destination as current", async () => {
+    // A jump leaves the heading below the shell padding by its scroll margin.
+    const computed = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      const style = computed(element, pseudo);
+      return new Proxy(style, {
+        get(target, property) {
+          if (property === "scrollPaddingBlockStart") {
+            return element === document.documentElement ? "48px" : "auto";
+          }
+          if (property === "scrollMarginBlockStart") {
+            return element === document.documentElement ? "0px" : "64px";
+          }
+          const value = Reflect.get(target, property);
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+    });
+    addHeading("a", 2, -400);
+    addHeading("b", 2, 112);
+    addHeading("c", 2, 600);
+    render(
+      <ArtifactTableOfContents
+        headings={[heading("a", 2, "A"), heading("b", 2, "B"), heading("c", 2, "C")]}
+      />,
+    );
+
+    await waitFor(() => expect(activeText()).toBe("B"));
+    vi.mocked(window.getComputedStyle).mockRestore();
+  });
+
   it("keeps the first heading active above the first section", async () => {
     addHeading("a", 1, 120);
     addHeading("b", 2, 400);
