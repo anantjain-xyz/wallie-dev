@@ -131,4 +131,39 @@ describe("artifact evidence links", () => {
       expect((await load()).size).toBe(0);
     },
   );
+
+  describe("visual proofs", () => {
+    const proofId = "66666666-6666-4666-8666-666666666666";
+    beforeEach(() => {
+      rows.session_visual_proof_assets = [
+        {
+          id: proofId,
+          evidence_key: "checks/desktop",
+          run_id: runId,
+          session_id: sessionId,
+          workspace_id: workspaceId,
+        },
+      ];
+    });
+
+    it("resolves a screenshot report key to the verifying visual proof route", async () => {
+      expect((await load()).get("wallie-evidence:checks/desktop")).toBe(
+        `/api/sessions/${sessionId}/validation-evidence/visual-proofs/${proofId}?artifactId=${artifactId}`,
+      );
+    });
+
+    it.each(["run_id", "session_id", "workspace_id"])(
+      "does not resolve a proof with a mismatched %s",
+      async (field) => {
+        rows.session_visual_proof_assets[0]![field] = "another";
+        expect((await load()).has("wallie-evidence:checks/desktop")).toBe(false);
+      },
+    );
+
+    it("keeps text report links when proofs are inaccessible", async () => {
+      errors.session_visual_proof_assets = { message: "private database detail" };
+      const links = await load();
+      expect([...links.keys()]).toEqual(["wallie-evidence:checks/report"]);
+    });
+  });
 });
