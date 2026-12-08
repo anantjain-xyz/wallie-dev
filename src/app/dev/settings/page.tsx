@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 
+import { EmptyState } from "@/components/ui/page-sections";
 import { isProductionDeploy } from "@/env/deploy";
 import { verificationData } from "@/features/onboarding/fixtures";
 import { ConnectorSettingsPanel } from "@/features/settings/connector-settings/section";
@@ -189,7 +190,12 @@ export default async function SettingsPreviewPage({
         personalConnections={
           selectedCategory === "personal" ? (
             <Section anchorId="connected-clients" title="App connections">
-              <p className="type-secondary text-muted">No active connections.</p>
+              <EmptyState
+                density="compact"
+                description="When you approve an app’s sign-in request, it appears here."
+                illustration="shield-idle"
+                title="No active connections"
+              />
             </Section>
           ) : undefined
         }
