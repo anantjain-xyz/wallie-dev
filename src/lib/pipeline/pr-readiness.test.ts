@@ -12,9 +12,12 @@ import {
 
 import {
   evaluatePrReadiness,
+  evaluateReviewReadiness,
   evaluateSessionPrReadiness,
+  presentReviewHold,
   loadSessionPrReadinessDetails,
   reconcilePrReadiness,
+  type AllChecksObservation,
   type GitHubObservationPayload,
   type PrReadinessEvaluatorInput,
 } from "./pr-readiness";
@@ -440,6 +443,241 @@ describe("PR readiness truth table", () => {
     const codes = evaluation.blockers.map((blocker) => blocker.code);
     expect(new Set(codes).size).toBe(codes.length);
     expect(evaluation.state).toBe("blocked");
+  });
+});
+
+describe("review-ready truth table", () => {
+  function allChecks(overrides: Partial<AllChecksObservation> = {}): AllChecksObservation {
+    return {
+      version: 1,
+      sha: shaB,
+      outcome: "passed",
+      total: 3,
+      pending: [],
+      failed: [],
+      truncated: false,
+      ...overrides,
+    };
+  }
+
+  function reviewInput(
+    payload: Partial<GitHubObservationPayload> = {},
+    checks: AllChecksObservation | null = allChecks(),
+    overrides: Partial<PrReadinessEvaluatorInput> = {},
+  ): PrReadinessEvaluatorInput {
+    return evaluatorInput({
+      github: { ...githubInput({}, payload), allChecks: checks },
+      ...overrides,
+    });
+  }
+
+  it("is review-ready when everything ready needs, and every check, passes", () => {
+    expect(evaluateReviewReadiness(reviewInput())).toEqual({
+      state: "review_ready",
+      blockers: [],
+    });
+  });
+
+  it("ignores the human review requirements ready still enforces", () => {
+    const input = reviewInput({
+      reviews: "blocked",
+      mergeability: "blocked",
+      blockers: [
+        { code: "github_approvals_required" },
+        { code: "github_code_owner_review_required" },
+        { code: "github_merge_blocked" },
+      ],
+    });
+    expect(evaluatePrReadiness(input).state).toBe("blocked");
+    expect(evaluateReviewReadiness(input)).toEqual({ state: "review_ready", blockers: [] });
+
+    const unknownDecision = reviewInput({
+      reviews: "unknown",
+      blockers: [{ code: "github_review_decision_unknown" }],
+    });
+    expect(evaluatePrReadiness(unknownDecision).state).toBe("unknown");
+    expect(evaluateReviewReadiness(unknownDecision).state).toBe("review_ready");
+  });
+
+  it("keeps explicit requested changes blocking", () => {
+    const evaluation = evaluateReviewReadiness(
+      reviewInput({ reviews: "blocked", blockers: [{ code: "github_changes_requested" }] }),
+    );
+    expect(evaluation.state).toBe("blocked");
+    expect(evaluation.blockers).toEqual([{ code: "github_changes_requested" }]);
+  });
+
+  it("never reads an observation without an all-checks summary as all green", () => {
+    const input = reviewInput({}, null);
+    expect(evaluatePrReadiness(input).state).toBe("ready");
+    expect(evaluateReviewReadiness(input)).toEqual({
+      state: "checking",
+      blockers: [{ code: "github_all_checks_unobserved" }],
+    });
+    expect(evaluateReviewReadiness(reviewInput({}, allChecks({ sha: shaA }))).blockers).toEqual([
+      { code: "github_all_checks_unobserved" },
+    ]);
+  });
+
+  it("waits for checks that have not been reported yet", () => {
+    expect(
+      evaluateReviewReadiness(reviewInput({}, allChecks({ outcome: "checking", total: 0 }))),
+    ).toEqual({ state: "checking", blockers: [{ code: "github_head_checks_not_reported" }] });
+  });
+
+  it("names every pending and failed non-required check", () => {
+    const evaluation = evaluateReviewReadiness(
+      reviewInput(
+        {},
+        allChecks({
+          outcome: "blocked",
+          pending: [
+            { kind: "check_run", name: "e2e" },
+            { kind: "workflow_run", name: "Deploy preview" },
+          ],
+          failed: [
+            { kind: "status", name: "ci/coverage" },
+            { kind: "check_run", name: "lint" },
+          ],
+        }),
+      ),
+    );
+    expect(evaluation.state).toBe("blocked");
+    expect(evaluation.blockers).toEqual([
+      { code: "github_status_failed", requirement: "ci/coverage" },
+      { code: "github_check_failed", requirement: "lint" },
+      { code: "github_check_pending", requirement: "e2e" },
+      { code: "github_workflow_pending", requirement: "Deploy preview" },
+    ]);
+  });
+
+  it("keeps every ready requirement other than human review", () => {
+    const required = evaluateReviewReadiness(
+      reviewInput({
+        checks: "checking",
+        blockers: [{ code: "github_required_check_pending", requirement: "CI" }],
+      }),
+    );
+    expect(required.state).toBe("checking");
+    expect(required.blockers).toEqual([
+      { code: "github_required_check_pending", requirement: "CI" },
+    ]);
+
+    const threads = evaluateReviewReadiness(
+      reviewInput({ threads: "blocked", blockers: [{ code: "github_review_threads_unresolved" }] }),
+    );
+    expect(threads.state).toBe("blocked");
+    expect(threads.blockers).toEqual([{ code: "github_review_threads_unresolved" }]);
+
+    const draft = evaluateReviewReadiness(
+      reviewInput({ pr: { ...githubPayload().pr, draft: true } }),
+    );
+    expect(draft.state).toBe("blocked");
+    expect(draft.blockers).toEqual([{ code: "github_pr_draft" }]);
+
+    const conflict = evaluateReviewReadiness(
+      reviewInput({ mergeability: "blocked", blockers: [{ code: "github_merge_conflict" }] }),
+    );
+    expect(conflict.state).toBe("blocked");
+    expect(conflict.blockers).toEqual([{ code: "github_merge_conflict" }]);
+
+    const feedback = evaluateReviewReadiness(
+      reviewInput({}, allChecks(), { blockingFeedbackCount: 1 }),
+    );
+    expect(feedback.blockers).toEqual([{ code: "artifact_blocking_feedback_open" }]);
+
+    const pending = evaluateReviewReadiness(
+      reviewInput({}, allChecks(), { refreshQueueStatus: "pending" }),
+    );
+    expect(pending.state).toBe("checking");
+    expect(pending.blockers).toEqual([{ code: "github_refresh_pending" }]);
+
+    const mismatch = evaluateReviewReadiness(
+      reviewInput({ pr: { ...githubPayload().pr, headSha: shaA } }, allChecks({ sha: shaA })),
+    );
+    expect(mismatch.state).toBe("blocked");
+    expect(mismatch.blockers).toEqual([{ code: "pr_head_checkpoint_mismatch" }]);
+  });
+
+  it("keeps an unexplained dimension summary so the hold fails open", () => {
+    const evaluation = evaluateReviewReadiness(reviewInput({ threads: "unknown" }));
+    expect(evaluation.state).toBe("unknown");
+    expect(evaluation.blockers).toEqual([{ code: "github_threads_not_passed" }]);
+    const checks = evaluateReviewReadiness(reviewInput({ checks: "unknown" }));
+    expect(checks.blockers).toEqual([{ code: "github_checks_not_passed" }]);
+  });
+
+  it("reports merged and closed only for the current PR identity", () => {
+    const merged = { pr: { ...githubPayload().pr, state: "merged" as const } };
+    expect(evaluateReviewReadiness(reviewInput(merged)).state).toBe("merged");
+    expect(
+      evaluateReviewReadiness(reviewInput({ pr: { ...githubPayload().pr, state: "closed" } }))
+        .state,
+    ).toBe("closed");
+    const predecessor = evaluateReviewReadiness(
+      reviewInput(merged, allChecks(), { epoch: { id: "epoch-2", prNumber: 506 } }),
+    );
+    expect(predecessor.state).toBe("unknown");
+    expect(predecessor.blockers).toContainEqual({ code: "pr_epoch_changed" });
+  });
+
+  it("is unknown without an authoritative observation", () => {
+    expect(evaluateReviewReadiness(evaluatorInput({ github: null }))).toEqual({
+      state: "unknown",
+      blockers: [{ code: "github_observation_missing" }],
+    });
+  });
+
+  it("leaves ready decisions unchanged by the all-checks summary", () => {
+    const failing = reviewInput(
+      {},
+      allChecks({ outcome: "blocked", failed: [{ kind: "check_run", name: "lint" }] }),
+    );
+    expect(evaluatePrReadiness(failing)).toEqual(evaluatePrReadiness(evaluatorInput()));
+  });
+});
+
+describe("review hold presentation", () => {
+  const row = {
+    review_hold_started_at: "2026-12-01T00:00:00Z",
+    review_hold_deadline_at: "2026-12-01T00:30:00Z",
+    review_hold_observed_at: null,
+    review_hold_released_at: null,
+    review_hold_outcome: null,
+    review_hold_blockers: [],
+  };
+
+  it("is absent without a hold", () => {
+    expect(presentReviewHold(null)).toBeNull();
+    expect(presentReviewHold({ ...row, review_hold_started_at: null })).toBeNull();
+  });
+
+  it("presents an active hold and a released one with its blockers", () => {
+    expect(presentReviewHold(row)).toMatchObject({ status: "held", outcome: null, blockers: [] });
+    expect(
+      presentReviewHold({
+        ...row,
+        review_hold_released_at: "2026-12-01T00:10:00Z",
+        review_hold_outcome: "not_waiting",
+        review_hold_blockers: [
+          { code: "github_check_failed", class: "repairable", requirement: "lint" },
+        ],
+      }),
+    ).toMatchObject({
+      status: "released",
+      outcome: "not_waiting",
+      blockers: [{ code: "github_check_failed", class: "repairable", requirement: "lint" }],
+    });
+  });
+
+  it("drops malformed stored blockers and outcomes", () => {
+    const presented = presentReviewHold({
+      ...row,
+      review_hold_released_at: "2026-12-01T00:10:00Z",
+      review_hold_outcome: "mystery",
+      review_hold_blockers: [{ code: "<b>bad</b>", class: "wait" }],
+    });
+    expect(presented).toMatchObject({ outcome: null, blockers: [] });
   });
 });
 
