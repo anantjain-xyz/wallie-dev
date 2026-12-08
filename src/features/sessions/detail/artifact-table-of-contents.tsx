@@ -22,13 +22,15 @@ function activationOffset(): number {
 }
 
 // Heading IDs are assigned in the browser, so the native fragment jump finds
-// nothing while the page loads. Remember the fragment already honored so a
-// remounted outline does not pull the reader back to it.
+// nothing while the page loads. Remember the fragment already honored on this
+// page so a remounted outline does not pull the reader back to it; another
+// session can share the same heading IDs and still gets its own jump.
 let honoredFragment: string | null = null;
 
 function scrollToFragment(headings: readonly MarkdownHeading[]) {
   const fragment = window.location.hash;
-  if (fragment.length < 2 || fragment === honoredFragment) return;
+  const target = window.location.pathname + fragment;
+  if (fragment.length < 2 || target === honoredFragment) return;
   let id: string;
   try {
     id = decodeURIComponent(fragment.slice(1));
@@ -36,7 +38,7 @@ function scrollToFragment(headings: readonly MarkdownHeading[]) {
     return;
   }
   if (!headings.some((heading) => heading.id === id)) return;
-  honoredFragment = fragment;
+  honoredFragment = target;
   document.getElementById(id)?.scrollIntoView({ block: "start" });
 }
 

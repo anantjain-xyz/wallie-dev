@@ -182,8 +182,16 @@ describe("ArtifactTableOfContents", () => {
 
     // Switching views remounts the outline; the reader is not pulled back.
     first.unmount();
-    render(<ArtifactTableOfContents headings={headings} />);
+    const second = render(<ArtifactTableOfContents headings={headings} />);
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
+
+    // Another session can reuse the heading ID and gets its own jump.
+    second.unmount();
+    const firstPath = window.location.pathname;
+    window.history.replaceState(null, "", "/other-session#artifact-section-caf%C3%A9");
+    render(<ArtifactTableOfContents headings={headings} />);
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
+    window.history.replaceState(null, "", firstPath);
   });
 
   it("ignores fragments that are malformed or name something else", () => {
