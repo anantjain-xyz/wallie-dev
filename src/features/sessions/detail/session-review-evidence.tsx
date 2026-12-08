@@ -17,7 +17,6 @@ import {
   deliveryBlockerSource,
   evidenceStatusLabel,
   formatDeliveryBlocker,
-  readinessStateLabel,
   reviewHoldReleaseNote,
   reviewHoldResolvedNote,
 } from "./review-evidence-presentation";
@@ -38,15 +37,6 @@ function freshnessLabel(seconds: number) {
   if (seconds < 3600) return `${Math.round(seconds / 60)} min`;
   if (seconds < 86_400) return `${Math.round(seconds / 3600)} hr`;
   return `${Math.round(seconds / 86_400)} days`;
-}
-
-function stateTone(state: ReviewEvidenceDelivery["evaluation"]["state"]) {
-  if (state === "ready") return "border-success/30 bg-success-soft text-success";
-  if (state === "blocked") return "border-danger/30 bg-danger-soft text-danger";
-  if (state === "checking") return "border-warning/30 bg-warning-soft text-warning";
-  if (state === "merged" || state === "closed")
-    return "border-accent/20 bg-accent-soft text-accent";
-  return "border-border bg-control-muted text-muted";
 }
 
 function checkTone(status: ReviewEvidenceDelivery["checks"][number]["status"]) {
@@ -416,15 +406,6 @@ export function SessionReviewEvidenceView({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span
-            className={cn(
-              "rounded-[4px] border px-2 py-1 text-xs font-medium",
-              stateTone(delivery.evaluation.state),
-            )}
-            role="status"
-          >
-            {readinessStateLabel(delivery.evaluation.state)}
-          </span>
           {delivery.refresh.canRefresh ? (
             <button
               id="review-evidence-refresh"

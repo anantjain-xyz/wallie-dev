@@ -174,7 +174,6 @@ describe("SessionReviewEvidence", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ delivery: delivery() })));
     renderPanel();
     expect(await screen.findByRole("heading", { name: "Delivery readiness" })).toBeTruthy();
-    expect(screen.getByText("Ready")).toBeTruthy();
     expect(screen.getByRole("link", { name: /acme\/app#42/ })).toHaveAttribute(
       "href",
       "https://github.com/acme/app/pull/42",
