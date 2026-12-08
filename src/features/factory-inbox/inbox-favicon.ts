@@ -15,23 +15,34 @@ export function formatFaviconBadgeCount(total: number): string {
   return value >= 100 ? "99+" : String(value);
 }
 
+const BADGE_STROKE_WIDTH = 16;
+const BADGE_INSET = BADGE_STROKE_WIDTH / 2;
+const BADGE_RADIUS = 72;
+const BADGE_HEIGHT = 304;
+// Nudge the mark into its unused top margin so the larger badge matches Gmail's
+// proportions without covering Wallie's eyes.
+const BADGED_MARK_TRANSFORM = "translate(-14 -74) scale(0.88)";
+
 function badgeGeometry(label: string) {
-  const width = label.length >= 3 ? 248 : label.length === 2 ? 216 : 188;
-  const height = 188;
-  const x = 512 - width - 10;
-  const y = 512 - height - 12;
-  const fontSize = label.length >= 3 ? 104 : label.length === 2 ? 126 : 148;
+  // Inner white box matches Gmail's 16x18 Retina tab badge (256x288 at 512px)
+  // and stays aligned to whole pixels when rasterized at 64x64 and 32x32.
+  const width = label.length >= 3 ? 432 : label.length === 2 ? 352 : 272;
+  const height = BADGE_HEIGHT;
+  const x = 512 - width - BADGE_INSET;
+  const y = 512 - height - BADGE_INSET;
+  const fontSize = label.length >= 3 ? 184 : label.length === 2 ? 228 : 280;
   return { fontSize, height, width, x, y };
 }
 
 export function buildBadgedWallieFaviconSvg(label: string) {
   const { fontSize, height, width, x, y } = badgeGeometry(label);
   const centerX = x + width / 2;
-  const centerY = y + height / 2 + 4;
+  const centerY = y + height / 2;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
-  <title>Wallie</title>${WALLIE_MARK}
-  <rect x="${x}" y="${y}" width="${width}" height="${height}" rx="54" fill="#FFFFFF" stroke="#1D2027" stroke-width="18" />
-  <text x="${centerX}" y="${centerY}" fill="#111827" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="${fontSize}" font-weight="800" text-anchor="middle" dominant-baseline="middle">${label}</text>
+  <title>Wallie</title>
+  <g transform="${BADGED_MARK_TRANSFORM}">${WALLIE_MARK}</g>
+  <rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${BADGE_RADIUS}" fill="#FFFFFF" stroke="#1D2027" stroke-width="${BADGE_STROKE_WIDTH}" />
+  <text x="${centerX}" y="${centerY}" fill="#111827" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="${fontSize}" font-weight="800" text-anchor="middle" dominant-baseline="central">${label}</text>
 </svg>`;
 }
 

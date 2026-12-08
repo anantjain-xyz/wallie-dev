@@ -9,25 +9,40 @@ import type { PendingInboxState } from "./inbox-pending-context";
 const state = vi.hoisted(() => ({
   current: { counts: null, status: "loading", total: null } as PendingInboxState,
 }));
-const controller = vi.hoisted(() => ({
+const faviconController = vi.hoisted(() => ({
   clear: vi.fn(),
   dispose: vi.fn(),
   show: vi.fn(async () => {}),
+}));
+const titleController = vi.hoisted(() => ({
+  clear: vi.fn(),
+  dispose: vi.fn(),
+  show: vi.fn(),
 }));
 
 vi.mock("./inbox-pending-context", () => ({
   usePendingInbox: () => state.current,
 }));
 vi.mock("./inbox-favicon-controller", () => ({
-  createInboxFaviconController: () => controller,
+  createInboxFaviconController: () => faviconController,
 }));
+vi.mock("./inbox-title-controller", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./inbox-title-controller")>();
+  return {
+    ...actual,
+    createInboxTitleController: () => titleController,
+  };
+});
 
 import { InboxFaviconBadge } from "./inbox-favicon-badge";
 
 beforeEach(() => {
-  controller.clear.mockClear();
-  controller.dispose.mockClear();
-  controller.show.mockClear();
+  faviconController.clear.mockClear();
+  faviconController.dispose.mockClear();
+  faviconController.show.mockClear();
+  titleController.clear.mockClear();
+  titleController.dispose.mockClear();
+  titleController.show.mockClear();
   state.current = {
     counts: null,
     reportVerifiedCounts: vi.fn(),
@@ -41,7 +56,7 @@ afterEach(() => {
 });
 
 describe("InboxFaviconBadge", () => {
-  it("shows the formatted count once the workspace count is verified", () => {
+  it("shows the formatted count in the favicon and title once verified", () => {
     state.current = {
       counts: { clarification: 1, review: 2 },
       reportVerifiedCounts: vi.fn(),
@@ -49,11 +64,26 @@ describe("InboxFaviconBadge", () => {
       total: 3,
     };
     render(<InboxFaviconBadge />);
-    expect(controller.show).toHaveBeenCalledWith("3");
-    expect(controller.clear).not.toHaveBeenCalled();
+    expect(faviconController.show).toHaveBeenCalledWith("3");
+    expect(faviconController.clear).not.toHaveBeenCalled();
+    expect(titleController.show).toHaveBeenCalledWith("3");
+    expect(titleController.clear).not.toHaveBeenCalled();
   });
 
-  it("caps a large count at 99+", () => {
+  it("shows 0 in the favicon while omitting (0) from the document title", () => {
+    state.current = {
+      counts: { clarification: 0, review: 0 },
+      reportVerifiedCounts: vi.fn(),
+      status: "ready",
+      total: 0,
+    };
+    render(<InboxFaviconBadge />);
+    expect(faviconController.show).toHaveBeenCalledWith("0");
+    expect(titleController.show).not.toHaveBeenCalled();
+    expect(titleController.clear).toHaveBeenCalledOnce();
+  });
+
+  it("caps a large count at 99+ in both favicon and title", () => {
     state.current = {
       counts: { clarification: 40, review: 80 },
       reportVerifiedCounts: vi.fn(),
@@ -61,15 +91,19 @@ describe("InboxFaviconBadge", () => {
       total: 120,
     };
     render(<InboxFaviconBadge />);
-    expect(controller.show).toHaveBeenCalledWith("99+");
+    expect(faviconController.show).toHaveBeenCalledWith("99+");
+    expect(titleController.show).toHaveBeenCalledWith("99+");
   });
 
-  it("clears an unverified count and restores the icon on unmount", () => {
+  it("clears an unverified count and restores the icon and title on unmount", () => {
     const view = render(<InboxFaviconBadge />);
-    expect(controller.clear).toHaveBeenCalled();
-    expect(controller.show).not.toHaveBeenCalled();
+    expect(faviconController.clear).toHaveBeenCalled();
+    expect(faviconController.show).not.toHaveBeenCalled();
+    expect(titleController.clear).toHaveBeenCalled();
+    expect(titleController.show).not.toHaveBeenCalled();
 
     view.unmount();
-    expect(controller.dispose).toHaveBeenCalledOnce();
+    expect(faviconController.dispose).toHaveBeenCalledOnce();
+    expect(titleController.dispose).toHaveBeenCalledOnce();
   });
 });
