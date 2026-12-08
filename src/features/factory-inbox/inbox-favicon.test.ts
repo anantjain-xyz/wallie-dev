@@ -19,12 +19,12 @@ describe("Inbox favicon rendering", () => {
     expect(formatFaviconBadgeCount(total)).toBe(label);
   });
 
-  it("draws an unoutlined rounded badge with the count", () => {
+  it("cuts a transparent rounded badge with the count", () => {
     const svg = buildBadgedWallieFaviconSvg("12");
     expect(svg).toContain('width="512"');
     expect(svg).toContain('height="512"');
     expect(svg).toContain('viewBox="0 0 512 512"');
-    expect(svg).toMatch(/<rect [^>]*rx="72" fill="#FFFFFF" \/>/);
+    expect(svg).toMatch(/<rect [^>]*rx="72" fill="#000000" \/>/);
     expect(svg).toContain('fill="#111827"');
     expect(svg).toContain('font-weight="800"');
     expect(svg).toContain('dominant-baseline="central"');
@@ -41,7 +41,7 @@ describe("Inbox favicon rendering", () => {
     const badge = (label: string) => {
       const svg = buildBadgedWallieFaviconSvg(label);
       const rect =
-        /<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)" rx="\d+" fill="#FFFFFF"/.exec(svg);
+        /<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)" rx="\d+" fill="#000000"/.exec(svg);
       const fontSize = Number(/font-size="(\d+)"/.exec(svg)?.[1]);
       expect(rect).not.toBeNull();
       const [, x, y, width, height] = rect!.map(Number);
