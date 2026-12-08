@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 import { GitHubIcon } from "@/components/shared/icons/github-icon";
 import type { SessionConnectionPullRequest } from "@/features/sessions/components/session-connections";
 import type { SessionReviewSession } from "@/features/sessions/detail/data";
@@ -16,6 +18,8 @@ type BannerState = {
   inFlight: boolean;
   /** Deadline of an active review-ready hold: the run finished, checks are settling. */
   heldUntil: string | null;
+  /** The hold ended because Wallie started an automatic CI repair run. */
+  repairing: boolean;
   readiness: ReviewEvidenceDelivery["evaluation"]["state"] | null;
 };
 
@@ -25,18 +29,28 @@ type BannerState = {
  * owns the top slot, so this banner yields to it and never doubles up.
  */
 export function SessionPullRequestBanner({
+  canOpenReview = false,
   delivery = null,
+  onReviewOpened,
   publishingPullRequest = false,
   repositoryFullName = null,
   session,
   showEvidenceAnchor = false,
 }: {
+  /** The viewer may approve the held stage, so may open its review early. */
+  canOpenReview?: boolean;
   delivery?: ReviewEvidenceDelivery | null;
+  onReviewOpened?: () => void;
   publishingPullRequest?: boolean;
   repositoryFullName?: string | null;
-  session: Pick<SessionReviewSession, "archivedAt" | "phaseStatus" | "pullRequests">;
+  session: Pick<
+    SessionReviewSession,
+    "archivedAt" | "phaseStatus" | "pullRequests" | "currentArtifactId" | "id"
+  >;
   showEvidenceAnchor?: boolean;
 }) {
+  const [opening, setOpening] = useState(false);
+  const [openError, setOpenError] = useState<string | null>(null);
   if (session.phaseStatus === "approved") return null;
 
   const codeDelivery = delivery?.requirements.deliveryMode === "code" ? delivery : null;
@@ -67,8 +81,41 @@ export function SessionPullRequestBanner({
       session.phaseStatus === "in_progress" && !session.archivedAt && hold?.status === "held"
         ? hold.deadlineAt
         : null,
+    repairing:
+      session.phaseStatus === "in_progress" &&
+      !session.archivedAt &&
+      hold?.status === "released" &&
+      hold.outcome === "repair_started",
     readiness: codeDelivery?.evaluation.state ?? null,
   };
+  const heldArtifactId = state.heldUntil ? (session.currentArtifactId ?? null) : null;
+
+  async function openReviewNow() {
+    if (!heldArtifactId || opening) return;
+    setOpening(true);
+    setOpenError(null);
+    try {
+      const response = await fetch(`/api/sessions/${session.id}/review-hold`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ artifactId: heldArtifactId }),
+      });
+      if (response.ok) onReviewOpened?.();
+      else
+        setOpenError(
+          response.status === 403
+            ? "Only someone who can approve this stage can open it for review."
+            : response.status === 409
+              ? "This review is no longer waiting."
+              : "Couldn’t open the review. Try again.",
+        );
+      if (response.status === 409) onReviewOpened?.();
+    } catch {
+      setOpenError("Couldn’t open the review. Try again.");
+    } finally {
+      setOpening(false);
+    }
+  }
   const note = bannerNote(state, publishingPullRequest);
   const location = bannerLocation(pullRequests, repositoryFullName);
 
@@ -92,7 +139,7 @@ export function SessionPullRequestBanner({
             <h2 className="min-w-0 text-sm font-semibold text-foreground" aria-live="polite">
               {bannerHeading(state)}
             </h2>
-            {state.readiness && codeDelivery && !state.heldUntil ? (
+            {state.readiness && codeDelivery && !state.heldUntil && !state.repairing ? (
               <span
                 className={cn(
                   "rounded-[4px] border px-2 py-0.5 text-xs font-medium",
@@ -106,6 +153,11 @@ export function SessionPullRequestBanner({
           </div>
           <p className="min-w-0 truncate text-xs text-muted">{location}</p>
           {note ? <p className="min-w-0 text-xs text-muted">{note}</p> : null}
+          {openError ? (
+            <p className="min-w-0 text-xs text-danger" role="alert">
+              {openError}
+            </p>
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {pullRequests.map((pr, index) => (
@@ -121,6 +173,17 @@ export function SessionPullRequestBanner({
               <span className="sr-only"> (opens in a new tab)</span>
             </a>
           ))}
+          {heldArtifactId && canOpenReview ? (
+            <button
+              aria-busy={opening}
+              className="ui-button-secondary min-h-11 sm:min-h-9"
+              disabled={opening}
+              onClick={() => void openReviewNow()}
+              type="button"
+            >
+              {opening ? "Opening review…" : "Open for review now"}
+            </button>
+          ) : null}
           {showEvidenceAnchor ? (
             <a
               className="inline-flex min-h-11 items-center text-accent hover:underline focus-visible:outline-accent sm:min-h-9"
@@ -137,6 +200,7 @@ export function SessionPullRequestBanner({
 
 function bannerHeading(state: BannerState): string {
   if (state.heldUntil) return "Waiting on CI checks";
+  if (state.repairing) return "Fixing failing CI";
   if (state.inFlight || state.archived) return "Pull request linked";
   if (state.draft) return "Draft pull request";
   if (state.readiness) return state.readiness === "ready" ? "Pull request ready" : "Pull request";
@@ -150,6 +214,8 @@ function bannerNote(state: BannerState, publishingPullRequest: boolean): string 
       ? `Review opens when the pull request’s checks finish, or by ${deadline}.`
       : "Review opens when the pull request’s checks finish.";
   }
+  if (state.repairing)
+    return "CI failed, so Wallie is rerunning this stage to fix it. Review opens when the new version’s checks finish.";
   if (state.inFlight)
     return publishingPullRequest
       ? "Publishing updates…"
@@ -183,7 +249,7 @@ function pullRequestName(pr: LinkedPullRequest, index: number, total: number): s
 }
 
 function bannerTone(state: BannerState): string {
-  if (state.heldUntil) return "bg-warning-soft text-warning";
+  if (state.heldUntil || state.repairing) return "bg-warning-soft text-warning";
   if (state.inFlight || state.archived) return "bg-accent-soft text-accent";
   if (state.draft) return "bg-warning-soft text-warning";
   if (state.readiness === "ready") return "bg-success-soft text-success";

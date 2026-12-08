@@ -188,6 +188,14 @@ export function formatDeliveryBlocker(blocker: DeliveryBlocker): string {
       return "Wallie couldn’t evaluate the pull request’s checks.";
     case "review_ready_state_unknown":
       return "The pull request’s check state is unknown.";
+    case "automatic_repair_already_attempted":
+      return "Wallie already ran an automatic CI repair for this commit.";
+    case "automatic_repair_limit_reached":
+      return "This stage reached its limit of automatic CI repairs.";
+    case "automatic_repair_budget_exhausted":
+      return "The session’s repair budget is used up, so no automatic CI repair started.";
+    case "automatic_repair_unavailable":
+      return "Wallie couldn’t start an automatic CI repair.";
     default:
       return `${blocker.code.replaceAll("_", " ")}${blocker.requirement ? `: ${blocker.requirement}` : ""}.`;
   }
@@ -321,6 +329,12 @@ export function reviewHoldReleaseNote(outcome: ReviewHoldOutcome | null): string
       return "Review opened before every check passed: checks were still running when the wait ran out.";
     case "fail_open":
       return "Review opened before every check passed: Wallie couldn’t confirm the pull request’s check state.";
+    case "repair_skipped":
+      return "Review opened before every check passed: CI failed and Wallie didn’t start another automatic repair.";
+    case "released_by_member":
+      return "Review opened early by a reviewer before every check finished.";
+    case "repair_started":
+      return "CI failed on this version. Wallie started an automatic repair run.";
     default:
       return null;
   }

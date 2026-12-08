@@ -73,6 +73,7 @@ import { SessionSpecificationControl, useSessionSpecification } from "./session-
 import { SessionActivityPresentationProvider } from "./session-activity-presentation";
 import { SessionCompletionSummary } from "@/features/sessions/detail/session-completion-summary";
 import { SessionPullRequestBanner } from "@/features/sessions/detail/session-pull-request-banner";
+import { SessionReviewRepairs } from "@/features/sessions/detail/session-review-repairs";
 import { SessionReviewEvidenceView } from "@/features/sessions/detail/session-review-evidence";
 import { isWallieRunActiveStatus } from "@/features/wallie/utils";
 import {
@@ -1899,7 +1900,9 @@ function SessionDetailContent({
           title={`Stop work and archive session #${session.number}?`}
         />
         <SessionPullRequestBanner
+          canOpenReview={canApprove && !exactReadOnly}
           delivery={verification}
+          onReviewOpened={() => void reviewEvidence.refresh()}
           publishingPullRequest={publishingPullRequest}
           repositoryFullName={repository?.fullName ?? null}
           session={session}
@@ -1909,6 +1912,17 @@ function SessionDetailContent({
             verification?.requirements.deliveryMode === "code"
           }
         />
+        {verification?.requirements.deliveryMode === "code" && !exactReadOnly ? (
+          <SessionReviewRepairs
+            refreshKey={[
+              session.phaseStatus,
+              session.currentArtifactId ?? "",
+              verification.reviewHold?.status ?? "",
+              verification.reviewHold?.outcome ?? "",
+            ].join(":")}
+            sessionId={session.id}
+          />
+        ) : null}
         <SessionCompletionSummary session={session} />
         <div className="mb-3 flex min-w-0 items-center gap-3 border-b border-border">
           <StageTimeline

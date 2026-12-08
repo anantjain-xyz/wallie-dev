@@ -2,8 +2,9 @@
 
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   reviewEvidenceDeliverySchema,
@@ -111,6 +112,8 @@ function session(
   overrides: Partial<Parameters<typeof SessionPullRequestBanner>[0]["session"]> = {},
 ): Parameters<typeof SessionPullRequestBanner>[0]["session"] {
   return {
+    id: "session-1",
+    currentArtifactId: "77777777-7777-4777-8777-777777777777",
     archivedAt: null,
     phaseStatus: "awaiting_review",
     pullRequests: [
@@ -124,7 +127,10 @@ function session(
   };
 }
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("SessionPullRequestBanner", () => {
   it("renders nothing without a linked pull request URL", () => {
@@ -358,6 +364,74 @@ describe("SessionPullRequestBanner", () => {
         />,
       );
       expect(screen.queryByRole("heading", { name: "Waiting on CI checks" })).toBeNull();
+    });
+
+    it("offers to open the held review now only to someone who can approve", async () => {
+      const fetch = vi.fn().mockResolvedValue(Response.json({ outcome: "released" }));
+      vi.stubGlobal("fetch", fetch);
+      const onReviewOpened = vi.fn();
+      const { rerender } = render(
+        <SessionPullRequestBanner
+          delivery={delivery({ reviewHold: hold })}
+          session={session({ phaseStatus: "in_progress" })}
+        />,
+      );
+      expect(screen.queryByRole("button", { name: "Open for review now" })).toBeNull();
+      rerender(
+        <SessionPullRequestBanner
+          canOpenReview
+          delivery={delivery({ reviewHold: hold })}
+          onReviewOpened={onReviewOpened}
+          session={session({ phaseStatus: "in_progress" })}
+        />,
+      );
+      await userEvent.setup().click(screen.getByRole("button", { name: "Open for review now" }));
+      await waitFor(() => expect(onReviewOpened).toHaveBeenCalledOnce());
+      expect(fetch).toHaveBeenCalledExactlyOnceWith(
+        "/api/sessions/session-1/review-hold",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ artifactId: "77777777-7777-4777-8777-777777777777" }),
+        }),
+      );
+    });
+
+    it("explains a refused early review", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(Response.json({ error: "no" }, { status: 403 })),
+      );
+      render(
+        <SessionPullRequestBanner
+          canOpenReview
+          delivery={delivery({ reviewHold: hold })}
+          session={session({ phaseStatus: "in_progress" })}
+        />,
+      );
+      await userEvent.setup().click(screen.getByRole("button", { name: "Open for review now" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Only someone who can approve this stage can open it for review.",
+      );
+    });
+
+    it("reads as fixing failing CI while an automatic repair runs", () => {
+      render(
+        <SessionPullRequestBanner
+          canOpenReview
+          delivery={delivery({
+            reviewHold: {
+              ...hold,
+              status: "released",
+              releasedAt: "2026-11-06T00:10:00Z",
+              outcome: "repair_started",
+            },
+          })}
+          session={session({ phaseStatus: "in_progress" })}
+        />,
+      );
+      expect(screen.getByRole("heading", { name: "Fixing failing CI" })).toBeTruthy();
+      expect(screen.getByText(/Wallie is rerunning this stage to fix it/)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Open for review now" })).toBeNull();
     });
 
     it("accepts older responses without a hold", () => {
