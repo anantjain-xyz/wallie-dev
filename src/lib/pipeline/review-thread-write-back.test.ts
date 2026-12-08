@@ -218,6 +218,23 @@ describe("review thread reply text", () => {
     ).toThrow();
   });
 
+  it("refuses a redirected GitHub response without following it", async () => {
+    const fetch = vi.fn(
+      async () => new Response(null, { status: 302, headers: { location: "https://x" } }),
+    );
+    await expect(
+      readReviewThreadState({
+        token: "t",
+        signal: new AbortController().signal,
+        fetch: fetch as never,
+        threadId: "PRRT_1",
+        dispositionId: id,
+      }),
+    ).rejects.toMatchObject({ code: "github_unavailable" });
+    const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.redirect).toBe("manual");
+  });
+
   it("finds Wallie's earlier reply by its marker", async () => {
     const fetch = vi.fn(async () =>
       Response.json({

@@ -55,6 +55,7 @@ describe("review comment evidence", () => {
       fetch: fetch as never,
     });
     const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.redirect).toBe("manual");
     expect(new Headers(init.headers).get("authorization")).toBe(
       "Bearer ghs_private-app-token-value",
     );
@@ -99,6 +100,10 @@ describe("review comment evidence", () => {
       [respond({ message: "private" }, 502), "github_unavailable"],
       [respond({ data: null }), "github_invalid_response"],
       [respond({ data: { nodes: [null] } }), "github_not_found"],
+      [
+        vi.fn(async () => new Response(null, { status: 302, headers: { location: "https://x" } })),
+        "github_unavailable",
+      ],
     ] as const) {
       const evidence = await collectReviewCommentEvidence({
         token: "t",

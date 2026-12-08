@@ -2,6 +2,8 @@ import "server-only";
 
 import { z } from "zod";
 
+import { fetchRefusingRedirects } from "@/lib/http/refuse-redirects";
+
 import {
   CiEvidenceError,
   clipHead,
@@ -190,21 +192,24 @@ export async function collectReviewCommentEvidence(input: {
   if (!input.threads.length) return fallbackReviewCommentEvidence([], []);
   try {
     const signal = AbortSignal.any([input.signal, AbortSignal.timeout(limits.requestTimeoutMs)]);
-    const response = await (input.fetch ?? fetch)("https://api.github.com/graphql", {
-      method: "POST",
-      redirect: "error",
-      signal,
-      headers: {
-        accept: "application/vnd.github+json",
-        authorization: `Bearer ${input.token}`,
-        "content-type": "application/json",
-        "user-agent": "wallie-review-repair",
+    const response = await fetchRefusingRedirects(
+      "https://api.github.com/graphql",
+      {
+        method: "POST",
+        signal,
+        headers: {
+          accept: "application/vnd.github+json",
+          authorization: `Bearer ${input.token}`,
+          "content-type": "application/json",
+          "user-agent": "wallie-review-repair",
+        },
+        body: JSON.stringify({
+          query: threadQuery,
+          variables: { ids: input.threads.map((thread) => thread.threadId) },
+        }),
       },
-      body: JSON.stringify({
-        query: threadQuery,
-        variables: { ids: input.threads.map((thread) => thread.threadId) },
-      }),
-    });
+      input.fetch,
+    );
     if (!response.ok) {
       void response.body?.cancel().catch(() => undefined);
       throw errorFromStatus(response);

@@ -2,6 +2,8 @@ import "server-only";
 
 import { z } from "zod";
 
+import { fetchRefusingRedirects } from "@/lib/http/refuse-redirects";
+
 import {
   CiEvidenceError,
   errorFromStatus,
@@ -139,19 +141,22 @@ async function call(client: Client, url: string, body: unknown): Promise<unknown
   const signal = AbortSignal.any([client.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
   let response: Response;
   try {
-    response = await (client.fetch ?? fetch)(url, {
-      method: "POST",
-      redirect: "error",
-      signal,
-      headers: {
-        accept: "application/vnd.github+json",
-        authorization: `Bearer ${client.token}`,
-        "content-type": "application/json",
-        "user-agent": "wallie-review-repair",
-        "x-github-api-version": "2022-11-28",
+    response = await fetchRefusingRedirects(
+      url,
+      {
+        method: "POST",
+        signal,
+        headers: {
+          accept: "application/vnd.github+json",
+          authorization: `Bearer ${client.token}`,
+          "content-type": "application/json",
+          "user-agent": "wallie-review-repair",
+          "x-github-api-version": "2022-11-28",
+        },
+        body: JSON.stringify(body),
       },
-      body: JSON.stringify(body),
-    });
+      client.fetch,
+    );
   } catch {
     throw new ReviewWriteError(
       client.signal.aborted ? "github_request_aborted" : "github_unavailable",
