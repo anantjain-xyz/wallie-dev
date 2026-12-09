@@ -31,7 +31,7 @@ pnpm test -t "name of test"     # run tests matching a name
 pnpm test:watch                 # Vitest watch mode
 pnpm lint                       # ESLint, zero warnings allowed
 pnpm typecheck                  # tsc --noEmit
-pnpm check:migrations           # offline migration naming/uniqueness/immutability/ordering vs origin/main
+pnpm check:migrations           # offline migration naming/uniqueness/immutability/ordering vs origin/main + squawk on new migrations
 pnpm db:migration:new <name>    # create supabase/migrations/<next version>_<name>.sql
 pnpm dev                        # Next.js dev server (localhost:3000)
 pnpm worker                     # background worker daemon (required for jobs to progress)
@@ -73,7 +73,7 @@ Wallie turns Linear issues into **sessions** that move through a user-configurab
 ## Key Conventions
 
 - **Multi-tenancy via RLS.** Every row is scoped to `workspace_id`; Supabase RLS enforces isolation. Three client flavors in `src/lib/supabase/`: `admin.ts` (service role, bypasses RLS — only the worker runtimes and the exact modules in `scripts/privileged-admin-allowlist.ts`; `import "server-only"` does not qualify, and `pnpm check:privileged-imports` fails new or stale entries, so add one only after confirming the RLS client cannot do the work), `server.ts` (RLS, user session), `browser.ts` (anon). `database.types.ts` is auto-generated — don't hand-edit.
-- **Migrations are forward-only.** `20260422000000_init.sql` is the consolidated baseline (tables, RLS, triggers, RPCs); add new migrations rather than editing it. Later migrations redefine many baseline RPCs, so the latest definition wins. Create migrations with `pnpm db:migration:new <name>`; `check:migrations` enforces valid unique timestamps, byte-identical base-branch migrations (no edits, deletes, or renames), and new versions after the base's latest.
+- **Migrations are forward-only.** `20260422000000_init.sql` is the consolidated baseline (tables, RLS, triggers, RPCs); add new migrations rather than editing it. Later migrations redefine many baseline RPCs, so the latest definition wins. Create migrations with `pnpm db:migration:new <name>`; `check:migrations` enforces valid unique timestamps, byte-identical base-branch migrations (no edits, deletes, or renames), and new versions after the base's latest. It also runs squawk (`.squawk.toml`) on new migrations: start with `set lock_timeout`, and waive a finding only with `-- squawk-ignore <rule>` directly under a comment that says why.
 - **Env vars are Zod-validated** in `src/env/` (`client.ts`, `server.ts`, `deploy.ts`). Add new env vars to the schema there and to `.env.example`.
 - **Workspace secrets live in the DB, not env.** Linear keys, agent credentials, and sandbox provider connections are entered in Settings and stored AES-256-GCM encrypted (`src/lib/secrets/crypto.ts`).
 - **Tests are colocated** as `src/**/*.test.ts` (Vitest, node environment, globals enabled). `@/` aliases `src/`; the `server-only` package is stubbed via `test/server-only-stub.ts`. Set `WALLIE_SANDBOX_IMPL=fake` to use the in-process sandbox fake (`src/lib/sandbox/`).

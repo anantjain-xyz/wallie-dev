@@ -1,13 +1,15 @@
 // Offline migration hygiene for supabase/migrations (`pnpm check:migrations`):
 // naming, unique versions, and, against the merge-base with the base branch,
-// immutability of existing migrations and ordering of added ones. Rules live
-// in src/lib/verification/migration-hygiene.ts.
+// immutability of existing migrations, ordering of added ones, and a squawk
+// lint of added ones (configured in .squawk.toml). Rules live in
+// src/lib/verification/migration-hygiene.ts.
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  checkLintIgnoreReasons,
   checkMigrationNames,
   checkMigrationsAgainstBase,
   gitBlobId,
@@ -15,6 +17,7 @@ import {
   type MigrationFile,
   migrationsDirectory,
   resolveMigrationsBaseRef,
+  squawkDiagnostics,
 } from "../src/lib/verification/migration-hygiene";
 
 export type CheckMigrationsResult = Readonly<{
@@ -54,6 +57,37 @@ function readBaseMigrations(projectDirectory: string, commit: string): Migration
     files.push({ blobId, name: entry.slice(tab + 1).slice(migrationsDirectory.length + 1) });
   }
   return files;
+}
+
+/** Lint the given migrations with squawk; it exits 1 when it reports findings. */
+function lintMigrations(projectDirectory: string, names: readonly string[]) {
+  const binary = resolve(projectDirectory, "node_modules", ".bin", "squawk");
+  if (!existsSync(binary)) {
+    throw new Error("squawk is not installed; run `pnpm install`.");
+  }
+  const args = [
+    "--config",
+    resolve(projectDirectory, ".squawk.toml"),
+    "--reporter",
+    "json",
+    ...names.map((name) => `${migrationsDirectory}/${name}`),
+  ];
+  try {
+    return execFileSync(binary, args, {
+      cwd: projectDirectory,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  } catch (error) {
+    const { status, stdout, stderr } = error as {
+      status?: number;
+      stdout?: string;
+      stderr?: string;
+    };
+    if (status === 1 && stdout) return stdout;
+    throw new Error(`squawk failed: ${stderr || String(error)}`, { cause: error });
+  }
 }
 
 export function checkMigrations(
@@ -99,8 +133,21 @@ export function checkMigrations(
     }));
   const base = readBaseMigrations(projectDirectory, mergeBase);
   diagnostics.push(...checkMigrationsAgainstBase(base, current));
+  const baseNames = new Set(base.map((file) => file.name));
+  const added = current
+    .map((file) => file.name)
+    .filter((name) => name.endsWith(".sql") && !baseNames.has(name))
+    .sort();
+  if (added.length > 0) {
+    diagnostics.push(...squawkDiagnostics(lintMigrations(projectDirectory, added)));
+    for (const name of added) {
+      diagnostics.push(
+        ...checkLintIgnoreReasons(name, readFileSync(resolve(directory, name), "utf8")),
+      );
+    }
+  }
   notes.push(
-    `Compared against ${baseRef} at merge-base ${mergeBase.slice(0, 12)} (${base.length} base migrations).`,
+    `Compared against ${baseRef} at merge-base ${mergeBase.slice(0, 12)} (${base.length} base migrations); linted ${added.length} added migration(s) with squawk.`,
   );
   return { diagnostics, errors, notes, warnings };
 }

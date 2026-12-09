@@ -137,6 +137,7 @@
     "lefthook": "^2.3.2",
     "openapi-typescript": "7.13.0",
     "prettier": "^3.8.1",
+    "squawk-cli": "^2.75.0",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "4.1.8",

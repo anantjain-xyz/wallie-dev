@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  checkLintIgnoreReasons,
   checkMigrationNames,
   checkMigrationsAgainstBase,
   gitBlobId,
@@ -9,6 +10,7 @@ import {
   nextMigrationVersion,
   parseMigrationVersion,
   resolveMigrationsBaseRef,
+  squawkDiagnostics,
 } from "./migration-hygiene";
 
 const codes = (diagnostics: readonly { code: string; file: string }[]) =>
@@ -175,5 +177,82 @@ describe("checkMigrationsAgainstBase", () => {
     expect(
       checkMigrationsAgainstBase([], [{ name: "20200101000000_first.sql", blobId: "a" }]),
     ).toEqual([]);
+  });
+});
+
+describe("squawkDiagnostics", () => {
+  it("reports each finding with its 1-based line, rule, and how to waive it", () => {
+    const report = JSON.stringify([
+      {
+        file: "supabase/migrations/20990101000000_drop_column.sql",
+        line: 2,
+        column: 23,
+        level: "Warning",
+        message: "dropping a column may break existing clients",
+        note: null,
+        help: null,
+        rule_name: "ban-drop-column",
+      },
+    ]);
+    const [diagnostic, ...rest] = squawkDiagnostics(report);
+    expect(rest).toEqual([]);
+    expect(diagnostic.code).toBe("lint");
+    expect(diagnostic.file).toBe("20990101000000_drop_column.sql");
+    expect(diagnostic.message).toContain("20990101000000_drop_column.sql:3 [ban-drop-column]");
+    expect(diagnostic.message).toContain("-- squawk-ignore ban-drop-column");
+  });
+
+  it("accepts an empty report", () => {
+    expect(squawkDiagnostics("[]")).toEqual([]);
+    expect(squawkDiagnostics("")).toEqual([]);
+  });
+
+  it("throws on output that is not squawk's report, so a broken linter never passes", () => {
+    expect(() => squawkDiagnostics("error: could not parse config")).toThrow();
+    expect(() => squawkDiagnostics(JSON.stringify([{ file: "a.sql" }]))).toThrow(
+      "squawk did not return its JSON report.",
+    );
+  });
+});
+
+describe("checkLintIgnoreReasons", () => {
+  const file = "20990101000000_retire_column.sql";
+
+  it("accepts directives under a comment that explains them", () => {
+    const sql = [
+      "set lock_timeout = '5s';",
+      "-- No reader has used this column since the 2026-11 release.",
+      "-- squawk-ignore ban-drop-column",
+      "alter table public.sessions drop column legacy_note;",
+      "-- Both constraints are replaced in the same transaction below.",
+      "-- squawk-ignore ban-drop-constraint",
+      "-- squawk-ignore constraint-missing-not-valid",
+      "alter table public.sessions drop constraint a, add constraint b check (true);",
+    ].join("\n");
+    expect(checkLintIgnoreReasons(file, sql)).toEqual([]);
+  });
+
+  it("rejects directives with no reason above them", () => {
+    const sql = [
+      "set lock_timeout = '5s';",
+      "-- squawk-ignore ban-drop-column",
+      "alter table public.sessions drop column legacy_note;",
+      "",
+      "-- squawk-ignore ban-drop-table",
+      "drop table public.retired;",
+      "--",
+      "/* squawk-ignore ban-drop-function */ drop function public.retired();",
+    ].join("\n");
+    expect(
+      checkLintIgnoreReasons(file, sql).map(({ code, message }) => [code, message.split(" ")[0]]),
+    ).toEqual([
+      ["unexplained-lint-ignore", `${file}:2`],
+      ["unexplained-lint-ignore", `${file}:5`],
+      ["unexplained-lint-ignore", `${file}:8`],
+    ]);
+  });
+
+  it("ignores text that only mentions squawk-ignore inside a statement", () => {
+    expect(checkLintIgnoreReasons(file, "select 'squawk-ignore ban-drop-table';")).toEqual([]);
   });
 });
