@@ -102,7 +102,10 @@ Every artifact value remains agent-generated input.
 
 The production `runStage()` path classifies every prompt slot before rendering.
 Control text uses `trustedPromptValue()`; session, feedback, attachment, and
-artifact data uses `untrustedPromptValue()`.
+artifact data uses `untrustedPromptValue()`. `pnpm check:trusted-prompts` maps
+each trusted source to the modules allowed to mint it and rejects values that
+are not literals, static consts, or expressions allowlisted with a reason in
+`scripts/trusted-prompt-sources.config.ts`.
 [`renderStagePrompt()`](../../src/lib/prompt-templates/index.ts) accepts only those
 pre-classified values. The single crossing into a renderer string is
 [`verifyPromptBoundary()`](../../src/lib/pipeline/prompt-safety.ts): trusted

@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   formatPrivilegedImportDiagnostics,
+  generateExactPathAllowlist,
   type PrivilegedImportBoundaryConfig,
+  renderAdminAllowlist,
   verifyPrivilegedImports,
 } from "../../../scripts/verify-privileged-imports";
 
@@ -59,6 +61,122 @@ function verifyFixture(
     tsconfigPath: "tsconfig.json",
   });
 }
+
+const allowlistRoot = "cases/explicit-allowlist";
+
+function allowlistConfig(exactPaths: readonly string[]): PrivilegedImportBoundaryConfig {
+  const base = fixtureConfig("explicit-allowlist");
+  return {
+    ...base,
+    ownerRules: [
+      ...base.ownerRules,
+      {
+        boundary: "explicit-allowlist",
+        description: "fixture service-role allowlist",
+        exactPaths,
+        id: "admin-client-allowlist",
+      },
+    ],
+    privilegedModules: [
+      {
+        approvedOwnerIds: ["worker", "admin-client-allowlist"],
+        description: "fixture service-role client",
+        path: `${allowlistRoot}/admin.ts`,
+        remediation: "Add a reviewed entry to the fixture allowlist file.",
+        requiresServerOnlyImport: true,
+      },
+    ],
+  };
+}
+
+function verifyAllowlist(exactPaths: readonly string[]) {
+  return verifyPrivilegedImports({
+    config: allowlistConfig(exactPaths),
+    projectRoot: fixtureRoot,
+    tsconfigPath: "tsconfig.json",
+  });
+}
+
+const exactAllowlist = [
+  `${allowlistRoot}/app/api/jobs/route.ts`,
+  `${allowlistRoot}/server/allowlisted.ts`,
+  `${allowlistRoot}/server/server-only-importer.ts`,
+];
+
+describe("explicit service-role allowlist", () => {
+  it("accepts allowlisted importers and worker-runtime importers", () => {
+    expect(verifyAllowlist(exactAllowlist)).toEqual([]);
+  });
+
+  it("rejects a new importer that only adds server-only, pointing to the allowlist", () => {
+    const diagnostics = verifyAllowlist(
+      exactAllowlist.filter((path) => !path.endsWith("server-only-importer.ts")),
+    );
+
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]).toMatchObject({
+      approvedOwners: ["fixture worker", "fixture service-role allowlist"],
+      code: "unapproved-owner",
+      from: `${allowlistRoot}/server/server-only-importer.ts`,
+      to: `${allowlistRoot}/admin.ts`,
+    });
+    expect(diagnostics[0]?.message).toContain(
+      "Add a reviewed entry to the fixture allowlist file.",
+    );
+  });
+
+  it("rejects a route handler that is not allowlisted", () => {
+    const diagnostics = verifyAllowlist(
+      exactAllowlist.filter((path) => !path.endsWith("route.ts")),
+    );
+
+    expect(diagnostics).toEqual([
+      expect.objectContaining({
+        code: "unapproved-owner",
+        from: `${allowlistRoot}/app/api/jobs/route.ts`,
+      }),
+    ]);
+  });
+
+  it("fails on stale entries for removed, type-only, and already-covered modules", () => {
+    const diagnostics = verifyAllowlist(
+      [
+        ...exactAllowlist,
+        `${allowlistRoot}/server/removed.ts`,
+        `${allowlistRoot}/server/type-only.ts`,
+        `${allowlistRoot}/worker/process.ts`,
+      ].sort(),
+    );
+
+    expect(diagnostics.map((diagnostic) => [diagnostic.code, diagnostic.from])).toEqual([
+      ["stale-allowlist-entry", `${allowlistRoot}/server/removed.ts`],
+      ["stale-allowlist-entry", `${allowlistRoot}/server/type-only.ts`],
+      ["stale-allowlist-entry", `${allowlistRoot}/worker/process.ts`],
+    ]);
+    expect(diagnostics[0]?.message).toContain("Remove this stale entry");
+  });
+
+  it("requires a sorted, duplicate-free list", () => {
+    const diagnostics = verifyAllowlist([...exactAllowlist].reverse());
+
+    expect(diagnostics).toEqual([expect.objectContaining({ code: "invalid-config" })]);
+    expect(diagnostics[0]?.message).toContain("sorted and without duplicates");
+  });
+
+  it("generates exactly the list the check enforces", () => {
+    const generated = generateExactPathAllowlist({
+      config: allowlistConfig([]),
+      ownerId: "admin-client-allowlist",
+      projectRoot: fixtureRoot,
+      tsconfigPath: "tsconfig.json",
+    });
+
+    expect(generated).toEqual(exactAllowlist);
+    expect(renderAdminAllowlist(generated)).toContain(
+      `export const privilegedAdminClientAllowlist = [\n  "${exactAllowlist[0]}",\n`,
+    );
+  });
+});
 
 describe("privileged import boundary verifier", () => {
   it("reports an indirect aliased browser path and its forbidden edge", () => {

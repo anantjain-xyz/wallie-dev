@@ -1,18 +1,20 @@
+import { privilegedAdminClientAllowlist } from "./privileged-admin-allowlist";
 import type { PrivilegedImportBoundaryConfig } from "./verify-privileged-imports";
 
 export const privilegedImportBoundaryConfig = {
   browserEntryPoints: ["src/lib/supabase/browser.ts"],
   exceptions: [],
-  // `privileged-route` approves ALL route handlers (`src/app` files named
-  // route.ts), not a curated subset. Combined with `worker` and
-  // `server-service`, this is a direct-import restriction plus a
-  // browser-reachability check. Unapproved modules that import a privileged
-  // module directly are flagged; privileged modules reachable from configured
-  // browser entry points are flagged. An ordinary server module that imports
-  // a `server-only` service which itself imports admin is not flagged. This
-  // does not distinguish the RLS-versus-admin choice inside server code.
-  // Narrowing `privileged-route` to a specific allowlist of routes that
-  // truly need service-role would be a future improvement.
+  // Service-role (RLS-bypassing) Supabase access is an explicit allowlist:
+  // the worker runtimes plus the exact module paths generated into
+  // scripts/privileged-admin-allowlist.ts. Neither `import "server-only"` nor
+  // being a route handler qualifies a module for it, so a new service-role
+  // importer needs a reviewed allowlist entry. Stale entries fail the check.
+  //
+  // Server env and secret crypto still accept any route handler
+  // (`privileged-route`) or module that imports "server-only"
+  // (`server-service`). This is a direct-import restriction plus a
+  // browser-reachability check: an ordinary server module that calls an
+  // approved owner which itself imports a privileged module is not flagged.
   ownerRules: [
     {
       boundary: "worker-runtime",
@@ -38,12 +40,21 @@ export const privilegedImportBoundaryConfig = {
       description: 'server service (direct import of "server-only")',
       id: "server-service",
     },
+    {
+      boundary: "explicit-allowlist",
+      description:
+        "explicitly allowlisted service-role owner (scripts/privileged-admin-allowlist.ts)",
+      exactPaths: privilegedAdminClientAllowlist,
+      id: "admin-client-allowlist",
+    },
   ],
   privilegedModules: [
     {
-      approvedOwnerIds: ["worker", "cloudflare-worker", "privileged-route", "server-service"],
+      approvedOwnerIds: ["worker", "cloudflare-worker", "admin-client-allowlist"],
       description: "service-role Supabase client",
       path: "src/lib/supabase/admin.ts",
+      remediation:
+        'The service-role client bypasses Row Level Security, so `import "server-only"` and route handlers do not qualify. Use the RLS-scoped client (src/lib/supabase/server.ts) instead, or, if service-role access is truly required, add this module to scripts/privileged-admin-allowlist.ts (`pnpm check:privileged-imports --write-allowlist`) and get that entry reviewed.',
       requiresServerOnlyImport: true,
     },
     {

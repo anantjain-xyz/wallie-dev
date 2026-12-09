@@ -2,14 +2,21 @@
 // browser-reachability check. Unapproved modules that import admin, server
 // env, or crypto directly are flagged; privileged modules reachable from
 // configured browser entry points are flagged. Transitive reachability from
-// an ordinary server module through a `server-only` service is not.
+// an ordinary server module through an approved owner is not.
 //
-// Approved owners are the worker (src/worker), any route handler
-// (src/app files named route.ts), and any module that imports "server-only".
-// The check does not distinguish, within server code, between routes that
-// need service-role and routes that could use the RLS client.
+// The service-role Supabase client (RLS-bypassing) is owned by the worker
+// runtimes plus an explicit, generated list of exact module paths in
+// scripts/privileged-admin-allowlist.ts. Importing "server-only" or being a
+// route handler does not qualify a module for it. Server env and secret crypto
+// still accept any route handler or "server-only" module.
+//
+// Every `explicit-allowlist` entry must be needed: a listed module that no
+// longer imports its privileged module (or no longer exists, or is already
+// covered by another owner) fails as stale, so the list stays exact.
+// Regenerate it with `pnpm check:privileged-imports --write-allowlist`.
 import { resolveModuleName } from "typescript";
 import ts from "typescript";
+import { writeFileSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -19,6 +26,7 @@ export type PrivilegedImportDiagnosticCode =
   | "client-reachability"
   | "invalid-config"
   | "missing-server-only-boundary"
+  | "stale-allowlist-entry"
   | "unapproved-owner"
   | "unused-exception";
 
@@ -31,7 +39,7 @@ export type PrivilegedImportException = Readonly<{
 }>;
 
 export type PrivilegedOwnerRule = Readonly<{
-  boundary: "next-route" | "server-only-import" | "worker-runtime";
+  boundary: "explicit-allowlist" | "next-route" | "server-only-import" | "worker-runtime";
   description: string;
   exactPaths?: readonly string[];
   id: string;
@@ -43,6 +51,8 @@ export type PrivilegedModule = Readonly<{
   approvedOwnerIds: readonly string[];
   description: string;
   path: string;
+  /** Appended to unapproved-owner diagnostics to explain how to get approval. */
+  remediation?: string;
   requiresServerOnlyImport: boolean;
 }>;
 
@@ -98,7 +108,7 @@ function isInSourceRoots(path: string, sourceRoots: readonly string[]) {
   return sourceRoots.some((root) => path === root || path.startsWith(`${root}/`));
 }
 
-function readProgram(tsconfigPath: string) {
+export function readProgram(tsconfigPath: string, extraRootNames: readonly string[] = []) {
   const configFile = ts.readConfigFile(tsconfigPath, ts.sys.readFile);
   if (configFile.error) {
     throw new Error(ts.flattenDiagnosticMessageText(configFile.error.messageText, "\n"));
@@ -121,7 +131,7 @@ function readProgram(tsconfigPath: string) {
 
   return ts.createProgram({
     options: parsed.options,
-    rootNames: parsed.fileNames,
+    rootNames: [...new Set([...parsed.fileNames, ...extraRootNames])],
   });
 }
 
@@ -293,6 +303,24 @@ function invalidConfigDiagnostics(
         message: "Every approved owner rule must include a non-empty id and description.",
       });
     }
+    if (rule.boundary === "explicit-allowlist" && !rule.exactPaths) {
+      diagnostics.push({
+        code: "invalid-config",
+        message: `Approved owner "${rule.id}" uses the explicit-allowlist boundary without exactPaths.`,
+      });
+    }
+    if (rule.exactPaths) {
+      const sorted = [...new Set(rule.exactPaths)].sort();
+      if (
+        sorted.length !== rule.exactPaths.length ||
+        sorted.some((path, index) => path !== rule.exactPaths?.[index])
+      ) {
+        diagnostics.push({
+          code: "invalid-config",
+          message: `Approved owner "${rule.id}" must list exactPaths sorted and without duplicates. Regenerate the list with \`pnpm check:privileged-imports --write-allowlist\`.`,
+        });
+      }
+    }
     if (
       rule.boundary !== "server-only-import" &&
       !rule.exactPaths &&
@@ -379,11 +407,11 @@ function formatPath(edges: readonly ImportEdge[]) {
   ].join(" -> ");
 }
 
-export function verifyPrivilegedImports({
+function buildModuleGraph({
   config,
   projectRoot = process.cwd(),
   tsconfigPath = "tsconfig.json",
-}: VerificationInput): PrivilegedImportDiagnostic[] {
+}: VerificationInput): ReadonlyMap<string, ModuleRecord> {
   const absoluteRoot = resolve(projectRoot);
   const program = readProgram(
     isAbsolute(tsconfigPath) ? tsconfigPath : resolve(absoluteRoot, tsconfigPath),
@@ -404,12 +432,62 @@ export function verifyPrivilegedImports({
   const sourcePathByAbsolutePath = new Map(
     sourceFiles.map(({ path, sourceFile }) => [resolve(sourceFile.fileName), path]),
   );
-  const modules = new Map(
+  return new Map(
     sourceFiles.map(({ path, sourceFile }) => [
       path,
       collectModule(sourceFile, path, program.getCompilerOptions(), sourcePathByAbsolutePath),
     ]),
   );
+}
+
+/**
+ * Modules that need an `exactPaths` entry on owner `ownerId`: those with a
+ * value import of a privileged module that approves `ownerId`, which no other
+ * approved owner of that module covers and no exception suppresses. This is
+ * the exact list `--write-allowlist` generates and the stale check enforces.
+ */
+function requiredExactPaths(
+  config: PrivilegedImportBoundaryConfig,
+  modules: ReadonlyMap<string, ModuleRecord>,
+  ownerId: string,
+) {
+  const required = new Set<string>();
+  for (const moduleRecord of modules.values()) {
+    const otherOwnerIds = new Set(
+      config.ownerRules
+        .filter((rule) => rule.id !== ownerId && ownerRuleMatches(rule, moduleRecord))
+        .map((rule) => rule.id),
+    );
+    for (const edge of moduleRecord.edges) {
+      if (edge.isTypeOnly) continue;
+      const privilegedModule = config.privilegedModules.find(
+        (candidate) => candidate.path === edge.to,
+      );
+      if (!privilegedModule?.approvedOwnerIds.includes(ownerId)) continue;
+      if (privilegedModule.approvedOwnerIds.some((id) => otherOwnerIds.has(id))) continue;
+      if (
+        config.exceptions.some((exception) =>
+          exceptionMatches(exception, "unapproved-owner", edge.from, edge.to),
+        )
+      ) {
+        continue;
+      }
+      required.add(moduleRecord.path);
+    }
+  }
+  return [...required].sort();
+}
+
+/** Computes the exact, sorted `exactPaths` list owner `ownerId` needs today. */
+export function generateExactPathAllowlist(
+  input: VerificationInput & Readonly<{ ownerId: string }>,
+): string[] {
+  return requiredExactPaths(input.config, buildModuleGraph(input), input.ownerId);
+}
+
+export function verifyPrivilegedImports(input: VerificationInput): PrivilegedImportDiagnostic[] {
+  const { config } = input;
+  const modules = buildModuleGraph(input);
   const diagnostics = invalidConfigDiagnostics(config, modules);
   const ownerRuleById = new Map(config.ownerRules.map((rule) => [rule.id, rule]));
   const privilegedModuleByPath = new Map(
@@ -462,7 +540,7 @@ export function verifyPrivilegedImports({
         code: "unapproved-owner",
         from: edge.from,
         line: edge.line,
-        message: `${edge.from}:${edge.line} has forbidden edge ${edge.from} -> ${edge.to} (${privilegedModule.description}). Approved owner(s): ${approvedOwners.join(", ")}.`,
+        message: `${edge.from}:${edge.line} has forbidden edge ${edge.from} -> ${edge.to} (${privilegedModule.description}). Approved owner(s): ${approvedOwners.join(", ")}.${privilegedModule.remediation ? ` ${privilegedModule.remediation}` : ""}`,
         to: edge.to,
       });
     }
@@ -511,6 +589,22 @@ export function verifyPrivilegedImports({
     }
   }
 
+  for (const rule of config.ownerRules) {
+    if (!rule.exactPaths) continue;
+    const required = new Set(requiredExactPaths(config, modules, rule.id));
+    for (const path of rule.exactPaths) {
+      if (required.has(path)) continue;
+      const reason = !modules.has(path)
+        ? "the module no longer exists"
+        : "the module no longer value-imports a privileged module this owner covers, or another owner already covers it";
+      diagnostics.push({
+        code: "stale-allowlist-entry",
+        from: path,
+        message: `Stale "${rule.id}" entry "${path}": ${reason}. Remove this stale entry (or run \`pnpm check:privileged-imports --write-allowlist\`) so the list only names modules that need it.`,
+      });
+    }
+  }
+
   config.exceptions.forEach((exception, index) => {
     if (consumedExceptions.has(index)) return;
     diagnostics.push({
@@ -530,10 +624,46 @@ export function formatPrivilegedImportDiagnostics(
   return diagnostics.map((diagnostic) => `[${diagnostic.code}] ${diagnostic.message}`).join("\n");
 }
 
+export const ADMIN_ALLOWLIST_OWNER_ID = "admin-client-allowlist";
+export const ADMIN_ALLOWLIST_PATH = "scripts/privileged-admin-allowlist.ts";
+
+export function renderAdminAllowlist(paths: readonly string[]) {
+  return `// GENERATED by \`pnpm check:privileged-imports --write-allowlist\`. Review every change.
+//
+// Exact production modules allowed to import the service-role Supabase client
+// (src/lib/supabase/admin.ts), which bypasses Row Level Security. Importing
+// "server-only" or being a route handler does not grant this. Before adding a
+// module, confirm the RLS-scoped client (src/lib/supabase/server.ts) cannot do
+// the work and that the module enforces workspace scoping itself.
+// The worker runtimes (src/worker/**, cloudflare/**) are approved separately.
+// Stale entries fail \`pnpm check:privileged-imports\`.
+export const privilegedAdminClientAllowlist = [
+${paths.map((path) => `  ${JSON.stringify(path)},`).join("\n")}
+] as const;
+`;
+}
+
 export function runPrivilegedImportCheck(
   projectRoot = process.cwd(),
   tsconfigPath = "tsconfig.json",
+  args: readonly string[] = [],
 ) {
+  const write = args.includes("--write-allowlist");
+  if (write || args.includes("--print-allowlist")) {
+    const paths = generateExactPathAllowlist({
+      config: privilegedImportBoundaryConfig,
+      ownerId: ADMIN_ALLOWLIST_OWNER_ID,
+      projectRoot,
+      tsconfigPath,
+    });
+    if (!write) {
+      console.log(paths.join("\n"));
+      return 0;
+    }
+    writeFileSync(resolve(projectRoot, ADMIN_ALLOWLIST_PATH), renderAdminAllowlist(paths));
+    console.log(`Wrote ${paths.length} entries to ${ADMIN_ALLOWLIST_PATH}.`);
+    return 0;
+  }
   const diagnostics = verifyPrivilegedImports({
     config: privilegedImportBoundaryConfig,
     projectRoot,
@@ -548,5 +678,9 @@ export function runPrivilegedImportCheck(
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  process.exitCode = runPrivilegedImportCheck();
+  process.exitCode = runPrivilegedImportCheck(
+    process.cwd(),
+    "tsconfig.json",
+    process.argv.slice(2),
+  );
 }

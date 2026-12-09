@@ -69,3 +69,7 @@ jobs:
       - name: Check privileged imports
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm check:privileged-imports
+
+      - name: Check trusted prompt sources
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm check:trusted-prompts
