@@ -550,6 +550,7 @@ it.each([
         [linearDiscoveryFailure, "Linear issue discovery"],
         [linearOutcomesFailure, "Linear linked outcomes"],
         [judgeFailure, "factory judges"],
+        [diagnosisFailure, "factory diagnosis"],
       ].flatMap(([failed, task]) => (failed ? [task] : []));
       // A dispatcher-scheduled pass can start before the spy is installed.
       if (!dispatchFailure) expect(retriedTasks(warn)).toEqual(expectedRetries);
