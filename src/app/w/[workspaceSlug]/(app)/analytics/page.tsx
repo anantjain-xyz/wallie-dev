@@ -39,6 +39,11 @@ import { parseScorerTrendQuery } from "@/lib/factory-evaluations/score-trend-que
 import { loadScoreTrendPanel } from "@/lib/factory-evaluations/score-trends";
 import { workspaceAnalyticsPath } from "@/lib/routes";
 
+// Reporting aggregates tolerate brief staleness, and the page has a manual refresh.
+// Revisiting the tab within 30 seconds reuses the last payload. See
+// docs/performance/client-router-cache.md.
+export const unstable_dynamicStaleTime = 30;
+
 const ANALYTICS_FACTORY_RESET_PARAMS = [
   "metric",
   "period",

@@ -9,6 +9,11 @@ import { loadAuthenticatedWorkspaceContext } from "@/features/workspaces/authent
 import { FactoryInboxCursorError, loadFactoryInbox } from "@/lib/factories/inbox";
 import { factoryInboxKindSchema } from "@/lib/factories/inbox-schema";
 
+// Reuse this page's payload for a minute when switching back to the tab. The inbox
+// re-verifies itself through realtime recovery as soon as it mounts, so a cached
+// first paint is reconciled within a moment. See docs/performance/client-router-cache.md.
+export const unstable_dynamicStaleTime = 60;
+
 export default async function InboxPage({
   params,
   searchParams,

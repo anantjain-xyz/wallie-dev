@@ -7,6 +7,11 @@ import { loadPipelineDashboardData } from "@/features/pipeline/data";
 import { PipelinePageClient } from "@/features/pipeline/pipeline-page-client";
 import { SessionsViewNavigation } from "@/features/sessions/components/sessions-view-navigation";
 
+// Reuse this page's payload for a minute when switching back to the tab. The board
+// re-reads itself through realtime recovery as soon as it mounts, so a cached first
+// paint is reconciled within a moment. See docs/performance/client-router-cache.md.
+export const unstable_dynamicStaleTime = 60;
+
 type WorkspaceHomePageProps = {
   params: Promise<{
     workspaceSlug: string;
