@@ -163,25 +163,10 @@ export async function prepareSourceDelivery(input: {
         }
       : {}),
   };
-  let { data, error } = await abortable(
+  const { data, error } = await abortable(
     input.admin.rpc("prepare_run_source_and_checkpoint_publication", args),
     input.signal,
   );
-  if (error?.code === "PGRST202") {
-    // PGRST202: PostgREST does not know the RPC yet, so nothing ran. Until
-    // migration 20261220182400 applies and the schema cache reloads, only the
-    // previous RPC exists, and it requires a title and body that nothing reads.
-    // Remove this retry with that RPC once every environment has the migration.
-    input.signal?.throwIfAborted();
-    ({ data, error } = await abortable(
-      input.admin.rpc("prepare_session_source_and_checkpoint_publication", {
-        ...args,
-        p_title: "",
-        p_body: "",
-      }),
-      input.signal,
-    ));
-  }
   if (error)
     throw new SourcePreservationError(checkpoint.kind === "unchanged", undefined, {
       stage: "prepare",
