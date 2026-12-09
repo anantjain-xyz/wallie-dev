@@ -43,6 +43,6 @@ accb963c2243ba32d6f95fd11f453f5a6eaf38c916cd9d96c4aee9b320143dca  internal.finis
 6cf9a4147e75d1fc26317802fc5508c93a165dcec5219687c73f65d83d842d7b  internal.reject_session_stage(uuid,uuid,integer,text,text,text,text,uuid)
 c772525ea8455eabfe863780b0185e4ab9720dd4ed50e8023195fefbdbf6d083  public.cancel_session_job_attempts(uuid,uuid,text,uuid,boolean)
 a178c919999c058f00faa9601f407180e1055bdad1dc6ef418f7c9d159c64f4d  public.archive_session_job_attempts(uuid,uuid,text,boolean)
-8e63aaa04967273459d7ef6e7d81544efd1ce3aa26387533a7e843b46ea93f33  public.apply_linear_session_transition(uuid,uuid,text,timestamp with time zone,timestamp with time zone,text,timestamp with time zone,text,timestamp with time zone,text,text,text,text)
+fb2ce6da6791558da8cc1e7a0786e4504dc6b09f09b2e19b744c6e35ef941989  public.apply_linear_session_transition(uuid,uuid,text,timestamp with time zone,timestamp with time zone,text,timestamp with time zone,text,timestamp with time zone,text,text,text,text)
 9cf7885b8cc19d29f8c6af3282fa89d2b29dd5ed2ecf3d89449a5dcaa69910b6  internal.runtime_invariant_violations()
 f973ace9705131d8ec875809eeab0c5df7701a7cbcb31482bedfaf5e9ca04766  public.record_runtime_invariant_violations()
