@@ -2766,14 +2766,15 @@
   animation: wallie-list-arrival var(--motion-duration-slow) var(--motion-ease-out);
 }
 
-/* Success toast mark: the badge pops on the shared spring, then the tick draws in. */
-.ui-success-mark {
-  animation: wallie-success-pop var(--motion-duration-spring) var(--motion-ease-spring) both;
+/* Row Wallie glyph: the eyes read back and forth while a session runs. */
+.ui-wallie-glyph-scan {
+  animation: wallie-glyph-scan calc(var(--motion-duration-slow) * 6) var(--motion-ease-out) infinite
+    alternate;
 }
 
-.ui-success-mark .ui-completion-check {
-  animation-delay: var(--motion-duration-instant);
-  animation-fill-mode: backwards;
+/* Toast Wallie: pops in on the shared spring, then the rig takes over. */
+.ui-success-mark {
+  animation: wallie-success-pop var(--motion-duration-spring) var(--motion-ease-spring) both;
 }
 
 .ui-completion-check {
@@ -2939,6 +2940,15 @@
     opacity: 0;
     transform: translateY(-4px);
     background-color: color-mix(in srgb, var(--accent) 8%, transparent);
+  }
+}
+
+@keyframes wallie-glyph-scan {
+  from {
+    transform: translateX(-1px);
+  }
+  to {
+    transform: translateX(1px);
   }
 }
 

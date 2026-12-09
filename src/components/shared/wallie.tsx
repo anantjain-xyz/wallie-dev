@@ -32,11 +32,27 @@ const SPARK_PATH =
  * browser a spring rig takes over while Wallie is on screen and the tab is visible. Decorative:
  * pair it with text that says what the mood means. The body takes `currentColor`.
  */
-export function Wallie({ mood = "idle", className }: { mood?: WallieMood; className?: string }) {
+export function Wallie({
+  animate = true,
+  className,
+  mood = "idle",
+}: {
+  /** `false` holds the still pose, for always-visible places such as the header. */
+  animate?: boolean;
+  className?: string;
+  mood?: WallieMood;
+}) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const svgRef = useRef<SVGSVGElement>(null);
   const simRef = useRef<WallieSim | null>(null);
+  const animateRef = useRef(animate);
+  const syncRef = useRef<() => void>(() => {});
   const [frame, setFrame] = useState<WallieGeometry | null>(null);
+
+  useEffect(() => {
+    animateRef.current = animate;
+    syncRef.current();
+  }, [animate]);
 
   useEffect(() => {
     if (simRef.current) setWallieMood(simRef.current, mood);
@@ -58,7 +74,12 @@ export function Wallie({ mood = "idle", className }: { mood?: WallieMood; classN
     const sync = () => {
       cancelAnimationFrame(raf);
       last = 0;
-      if (onScreen && document.visibilityState === "visible" && allowsMotion()) {
+      if (
+        animateRef.current &&
+        onScreen &&
+        document.visibilityState === "visible" &&
+        allowsMotion()
+      ) {
         raf = requestAnimationFrame(tick);
       } else {
         setFrame(null);
@@ -72,10 +93,12 @@ export function Wallie({ mood = "idle", className }: { mood?: WallieMood; classN
           })
         : null;
     observer?.observe(svg);
+    syncRef.current = sync;
     const unsubscribeMotion = subscribeToMotionPreference(sync);
     document.addEventListener("visibilitychange", sync);
     sync();
     return () => {
+      syncRef.current = () => {};
       cancelAnimationFrame(raf);
       observer?.disconnect();
       unsubscribeMotion();

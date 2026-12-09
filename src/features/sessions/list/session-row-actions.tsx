@@ -622,6 +622,7 @@ export function SessionRowIsland({
           compact
           label={statusLabel}
           value={displayStatus}
+          wallie
         />
       </div>
 

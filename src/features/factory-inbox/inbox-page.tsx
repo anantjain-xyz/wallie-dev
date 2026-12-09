@@ -722,6 +722,7 @@ function InboxRow({
           className={`${sessionInlineStatusClass} font-semibold text-foreground`}
           label={clarification ? CLARIFICATION_STATUS_LABEL : REVIEW_STATUS_LABEL}
           value="awaiting_review"
+          wallie
         />
         {item.hasBlockingFeedback ? (
           <Status

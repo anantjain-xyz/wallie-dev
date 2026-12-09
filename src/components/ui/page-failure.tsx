@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useTransition } from "react";
 
+import { Wallie } from "@/components/shared/wallie";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { BackLink } from "@/components/ui/back-link";
 
@@ -46,6 +47,10 @@ export function PageFailure({
       data-route-error
       data-page-failure=""
     >
+      <Wallie
+        mood={notFound ? "thinking" : "concerned"}
+        className="mb-4 h-16 w-[70px] text-accent"
+      />
       <p className="type-secondary mb-2 font-medium text-muted" data-page-failure-brand="">
         Wallie
       </p>

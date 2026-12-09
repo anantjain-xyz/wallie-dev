@@ -654,9 +654,9 @@ describe("accessible overlay primitives", () => {
     expect(screen.getAllByText("Session archived.")).toHaveLength(1);
     const undoArchive = await screen.findByRole("button", { name: "Undo" });
     expect(undoArchive).toHaveAttribute("data-radix-toast-announce-alt", "Undo session archive");
-    const mark = document.querySelector("[data-toast-success-mark]");
-    expect(mark).toHaveAttribute("aria-hidden", "true");
-    expect(mark?.querySelector(".ui-completion-check")).toHaveAttribute("pathLength", "1");
+    const wallie = document.querySelector("[data-toast-wallie='success'] svg[data-wallie]");
+    expect(wallie).toHaveAttribute("aria-hidden", "true");
+    expect(wallie).toHaveAttribute("data-wallie-mood", "happy");
     await user.click(undoArchive);
     expect(undo).toHaveBeenCalledTimes(1);
   });
@@ -677,7 +677,7 @@ describe("accessible overlay primitives", () => {
     renderWithOverlays(<BackgroundNotice />);
     await user.click(screen.getByRole("button", { name: "Show result" }));
     await screen.findByText("Background result");
-    expect(document.querySelector("[data-toast-success-mark]")).toBeNull();
+    expect(document.querySelector("[data-toast-wallie]")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Dismiss notification" }));
     await waitFor(() => expect(onDismiss).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByText("Background result")).toBeNull());
