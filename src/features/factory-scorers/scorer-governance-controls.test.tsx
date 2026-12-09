@@ -141,6 +141,31 @@ it("publishes the next version from the saved revision without waiting for the r
   expect(screen.getByLabelText("Calibration set name")).toHaveValue("Initial set");
 });
 
+it("keeps name edits made while a version is publishing", async () => {
+  const response = Promise.withResolvers<Response>();
+  vi.stubGlobal("fetch", vi.fn().mockReturnValue(response.promise));
+  render(
+    <CalibrationForm
+      current={current}
+      candidatePage={candidatePage}
+      endpoint="/governance"
+      workspaceSlug="wallie"
+      scorerRevisionId={id(12)}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Publish next version" }));
+  const name = screen.getByLabelText("Calibration set name");
+  fireEvent.change(name, { target: { value: "Edited while saving" } });
+  response.resolve(
+    Response.json({
+      action: "calibration",
+      calibration: { ...current, revision: 4, case_refs: refs(id(4), id(5)) },
+    }),
+  );
+  expect(await screen.findByText("Calibration version published.")).toBeVisible();
+  expect(name).toHaveValue("Edited while saving");
+});
+
 it("counts trimmed Unicode code points and publishes a name at the server limit", async () => {
   const valid = `${"a".repeat(119)}🚀`;
   const submit = vi.fn(async () =>

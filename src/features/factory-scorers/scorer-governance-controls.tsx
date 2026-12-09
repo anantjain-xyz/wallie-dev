@@ -220,11 +220,10 @@ export function CalibrationForm({
       return;
     }
     void action.run(command.data).then((result) => {
-      if (result?.action !== "calibration") return;
-      // The form now drafts the next version of the saved set.
-      newSet.current = null;
-      setCalibrationName(result.calibration.name);
-      setChoices({});
+      // The form now drafts the next version of the saved set. Name and case
+      // edits made while publishing are kept: the saved set already holds the
+      // submitted ones.
+      if (result?.action === "calibration") newSet.current = null;
     });
   }
 
