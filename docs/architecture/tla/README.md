@@ -100,7 +100,9 @@ progress. Runs without an `agent_job_id` predate the job queue.
 The 5-minute allowance covers the Cloudflare maintenance workflow, which runs
 its steps one after another with a 5-minute step timeout. The stall timeout and
 `max_retries` resolve like the stall detector: the pinned agent settings, then
-the workspace setting, then 15 minutes and 3 retries.
+the workspace setting, then 15 minutes and 3 retries. `RetryLimitExceeded`
+skips an unpinned job when the workspace `max_retries` changed after the job
+was created, since the limit the job ran under is then unknown.
 
 ### Test oracle
 

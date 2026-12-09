@@ -73,7 +73,7 @@ $$;
 -- Fixture writes run in one block so they print nothing into the TAP stream.
 do $fixtures$
 begin
-  perform pg_temp.riv_session(n) from generate_series(1, 22) n;
+  perform pg_temp.riv_session(n) from generate_series(1, 24) n;
 
   -- OneActiveJob: the unique index is the enforcement; the check is the backstop.
   drop index public.agent_jobs_active_session_idx;
@@ -171,6 +171,18 @@ begin
   from generate_series(1, 19) claim;
   set local session_replication_role = origin;
 
+  -- RetryLimitExceeded against a workspace max_retries of 1: three claims on a
+  -- job created under that setting (23); the same claims on a job created
+  -- before the setting changed, whose governing limit is unknown (24).
+  insert into public.workspace_agent_config(workspace_id, key, value_json)
+  values ('b1b2c3d4-0001-4000-8000-000000000001', 'max_retries', '1')
+  on conflict (workspace_id, key) do update set value_json = excluded.value_json;
+  perform pg_temp.riv_job(2301, pg_temp.riv_id(23), 'error', 3);
+  perform pg_temp.riv_job(2401, pg_temp.riv_id(24), 'error', 3);
+  set local session_replication_role = replica;
+  update public.agent_jobs set created_at = now() - interval '1 day' where id = pg_temp.riv_id(2401);
+  set local session_replication_role = origin;
+
   -- RepairBudgetExceeded: two reserved repairs under a one-repair policy (20);
   -- one reserved repair under the same policy (21).
   set local session_replication_role = replica;
@@ -218,6 +230,8 @@ select ok(pg_temp.riv_fired('OverdueCheckpointPublication', pg_temp.riv_id(1711)
 select ok(not pg_temp.riv_fired('OverdueCheckpointPublication', pg_temp.riv_id(1611)), 'OverdueCheckpointPublication ignores a future deadline');
 select ok(pg_temp.riv_fired('RetryLimitExceeded', pg_temp.riv_id(1801)), 'RetryLimitExceeded reports twenty claims');
 select ok(not pg_temp.riv_fired('RetryLimitExceeded', pg_temp.riv_id(1901)), 'release-only deferral credits are not retries');
+select ok(pg_temp.riv_fired('RetryLimitExceeded', pg_temp.riv_id(2301)), 'RetryLimitExceeded applies the workspace limit the job ran under');
+select ok(not pg_temp.riv_fired('RetryLimitExceeded', pg_temp.riv_id(2401)), 'a limit changed after the job was created is not applied to it');
 select ok(pg_temp.riv_fired('RepairBudgetExceeded', pg_temp.riv_id(20)), 'RepairBudgetExceeded reports reservations over the pinned budget');
 select ok(not pg_temp.riv_fired('RepairBudgetExceeded', pg_temp.riv_id(21)), 'RepairBudgetExceeded accepts the final slot');
 select is_empty($$select check_name, entity_id from internal.runtime_invariant_violations()

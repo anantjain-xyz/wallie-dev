@@ -93,7 +93,9 @@ set local lock_timeout = '5s';
 --     which fail_session_job_attempt and control_factory_workflow_lifecycle
 --     do not count as retries. max_retries resolves like the stall detector:
 --     pinned agent.maxRetries (0 for benchmark trials), else workspace
---     max_retries, else 3.
+--     max_retries, else 3. An unpinned job is skipped when the workspace
+--     setting changed after the job was created: the limit it ran under is
+--     unknown.
 --   * RepairBudgetExceeded: sessions.execution_repair_attempts above the
 --     pinned execution_policy_revisions maxRepairAttempts.
 --
@@ -292,7 +294,7 @@ language sql stable security definer set search_path = '' set jit = off as $$
   from public.agent_jobs job
   left join lateral internal.runtime_invariant_recovery_settings(job.id) pinned on true
   left join lateral (
-    select setting.value::integer as max_retries
+    select setting.value::integer as max_retries, config.updated_at
     from public.workspace_agent_config config
     cross join lateral (select case when jsonb_typeof(config.value_json) = 'number'
       then (config.value_json #>> '{}')::numeric end as value) setting
@@ -313,6 +315,10 @@ language sql stable security definer set search_path = '' set jit = off as $$
           where command.action = 'resume' and resumed.entry ->> 'jobId' = job.id::text) as attempts
   ) effective
   where job.attempt_count > 1 and effective.attempts > retries.max_retries + 1
+    -- Without a pinned limit, the workspace setting is only known to have
+    -- governed the job if it has not changed since the job was created.
+    and (pinned.max_retries is not null or configured.updated_at is null
+      or configured.updated_at <= job.created_at)
 
   union all
   -- Operational: more reserved repairs than the pinned execution policy allows.
