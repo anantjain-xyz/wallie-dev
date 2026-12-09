@@ -167,6 +167,16 @@ describe("trusted prompt source verifier", () => {
     expect(diagnostics[0]?.message).toContain("cases/cross-module/source.ts:4");
   });
 
+  it("rejects a namespace re-export of the prompt-safety module", () => {
+    expect(verifyFixture("namespace-reexport", {})).toEqual([
+      expect.objectContaining({
+        code: "indirect-reference",
+        line: 1,
+        module: "cases/namespace-reexport/barrel.ts",
+      }),
+    ]);
+  });
+
   it("rejects a computed source", () => {
     expect(verifyFixture("computed-source", {})).toEqual([
       expect.objectContaining({ code: "non-literal-source", line: 4 }),

@@ -438,30 +438,20 @@ export function analyzeTrustedPrompts({
     ) {
       continue;
     }
-    const text = sourceFile.text;
-    if (
-      !text.includes(FUNCTION_NAME) &&
-      !text.includes("prompt-safety") &&
-      !/\bimport\s*\(/.test(text)
-    ) {
-      continue;
-    }
-
-    // Syntax alone cannot find every call (`ns["trustedPromptValue"](...)`
-    // reaches it through element access). In any module that imports the
-    // prompt-safety module, every call whose resolved signature is the
-    // trusted constructor is checked, however its callee is spelled.
-    const importsPromptSafety = sourceFile.statements.some((statement) => {
-      if (
-        !(ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) ||
-        !statement.moduleSpecifier
-      ) {
-        return false;
-      }
-      return (
-        checker.getSymbolAtLocation(statement.moduleSpecifier)?.valueDeclaration === promptSafety
-      );
-    });
+    // Syntax alone cannot find every call: `ns["trustedPromptValue"](...)`
+    // reaches it through element access. Every other route to the constructor
+    // is rejected below (non-call references, namespace imports, star and
+    // namespace re-exports, dynamic imports), so only a module that imports
+    // the prompt-safety module directly can call it. In those modules every
+    // call whose resolved signature is the trusted constructor is checked,
+    // however its callee is spelled. Resolving every call in every module
+    // would cost about a minute.
+    const importsPromptSafety = sourceFile.statements.some(
+      (statement) =>
+        (ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) &&
+        statement.moduleSpecifier !== undefined &&
+        checker.getSymbolAtLocation(statement.moduleSpecifier)?.valueDeclaration === promptSafety,
+    );
     const checkedCalls = new Set<ts.CallExpression>();
     const checkOnce = (call: ts.CallExpression) => {
       if (checkedCalls.has(call)) return;
@@ -509,18 +499,28 @@ export function analyzeTrustedPrompts({
           ts.isImportDeclaration(node) &&
           node.importClause?.namedBindings &&
           ts.isNamespaceImport(node.importClause.namedBindings);
-        const starExport = ts.isExportDeclaration(node) && !node.exportClause;
+        const starExport =
+          ts.isExportDeclaration(node) &&
+          (!node.exportClause || ts.isNamespaceExport(node.exportClause));
         if (reachesPromptSafety && (namespaceImport || starExport)) {
           const line = lineOf(node);
           diagnostics.push({
             code: "indirect-reference",
             line,
-            message: `${filePath}:${line} uses a namespace import or star re-export of ${config.promptSafetyModule}. Import ${FUNCTION_NAME} by name so every trusted prompt call can be checked.`,
+            message: `${filePath}:${line} uses a namespace import or star or namespace re-export of ${config.promptSafetyModule}. Import ${FUNCTION_NAME} by name so every trusted prompt call can be checked.`,
             module: filePath,
           });
         }
       }
-      if (ts.isIdentifier(node) && resolvesToTrustedPromptValue(node)) {
+      // Outside a module that imports prompt-safety directly, the constructor
+      // can only be named by its own name: any module that re-exports or
+      // aliases it is itself flagged. Skipping other identifiers there keeps
+      // symbol resolution off the bulk of the codebase.
+      if (
+        ts.isIdentifier(node) &&
+        (importsPromptSafety || node.text === FUNCTION_NAME) &&
+        resolvesToTrustedPromptValue(node)
+      ) {
         const parent = node.parent;
         const isDeclarationName = parent === declaration;
         const isImportBinding = ts.isImportSpecifier(parent);
