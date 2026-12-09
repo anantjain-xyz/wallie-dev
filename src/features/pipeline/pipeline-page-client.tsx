@@ -35,6 +35,7 @@ import {
 } from "@/features/sessions/display-status";
 import { TimeDisplay } from "@/components/shared/time-display";
 import { CommandBar, PageHeader } from "@/components/ui/page-shell";
+import { EmptyState } from "@/components/ui/page-sections";
 import {
   STATUS_DEFINITIONS,
   sessionPhaseStatusValue,
@@ -1239,9 +1240,7 @@ function PipelinePageContent({
       ) : !showBoard ? (
         <div>
           {initialData.showCreationOnboarding === false ? (
-            <section className="ui-sheet border-dashed px-6 py-14 text-center">
-              <p className="text-sm font-semibold text-foreground">No unarchived sessions</p>
-            </section>
+            <EmptyState headingAs="h2" illustration="archive-box" title="No unarchived sessions" />
           ) : (
             <SessionsZeroState
               onboarding={onboarding}

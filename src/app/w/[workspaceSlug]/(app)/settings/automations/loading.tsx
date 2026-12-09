@@ -1,12 +1,9 @@
-import { PageContainer, PageHeader } from "@/components/ui/page-shell";
+import { ListSheetSkeleton, RouteLoadingPage } from "@/components/ui/route-loading";
 
 export default function AutomationsLoading() {
   return (
-    <PageContainer>
-      <PageHeader title="Automations" />
-      <p className="ui-sheet p-4 text-sm text-muted sm:p-5" role="status">
-        Loading automations…
-      </p>
-    </PageContainer>
+    <RouteLoadingPage label="Loading automations" title="Automations">
+      <ListSheetSkeleton rows={3} />
+    </RouteLoadingPage>
   );
 }
