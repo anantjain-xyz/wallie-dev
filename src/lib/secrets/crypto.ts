@@ -4,7 +4,10 @@ import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } f
 
 const algorithm = "aes-256-gcm";
 const ivByteLength = 12;
+const authTagByteLength = 16;
 const keyByteLength = 32;
+// version.iv.ciphertext.authTag
+const payloadPartCount = 4;
 const currentVersion = "v2";
 
 // HKDF parameters are part of the v2 ciphertext contract — changing either
@@ -65,7 +68,7 @@ export function encryptSecretValue(
 ) {
   const key = deriveKeyForVersion(currentVersion, getEncryptionSecret(input));
   const iv = randomBytes(ivByteLength);
-  const cipher = createCipheriv(algorithm, key, iv);
+  const cipher = createCipheriv(algorithm, key, iv, { authTagLength: authTagByteLength });
   const ciphertext = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
   const authTag = cipher.getAuthTag();
 
@@ -76,15 +79,31 @@ export function decryptSecretValue(
   encrypted: string,
   input: Record<string, string | undefined> = process.env,
 ) {
-  const [encodedVersion, encodedIv, encodedCiphertext, encodedAuthTag] = encrypted.split(".");
+  const parts = encrypted.split(".");
+
+  if (parts.length !== payloadPartCount) {
+    throw new Error("Encrypted secret payload is invalid.");
+  }
+
+  const [encodedVersion, encodedIv, encodedCiphertext, encodedAuthTag] = parts;
 
   if (!encodedVersion || !encodedIv || !encodedCiphertext || !encodedAuthTag) {
     throw new Error("Encrypted secret payload is invalid.");
   }
 
+  const iv = decodePart(encodedIv);
+  const authTag = decodePart(encodedAuthTag);
+
+  // Without an explicit authTagLength, Node accepts GCM tags truncated to as
+  // little as 4 bytes, which weakens forgery resistance. Every payload this
+  // module has written carries the full 16-byte tag from getAuthTag().
+  if (iv.length !== ivByteLength || authTag.length !== authTagByteLength) {
+    throw new Error("Encrypted secret payload is invalid.");
+  }
+
   const key = deriveKeyForVersion(encodedVersion, getEncryptionSecret(input));
-  const decipher = createDecipheriv(algorithm, key, decodePart(encodedIv));
-  decipher.setAuthTag(decodePart(encodedAuthTag));
+  const decipher = createDecipheriv(algorithm, key, iv, { authTagLength: authTagByteLength });
+  decipher.setAuthTag(authTag);
 
   const plaintext = Buffer.concat([
     decipher.update(decodePart(encodedCiphertext)),
