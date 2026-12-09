@@ -43,6 +43,7 @@
     "factory:client:build": "tsc --project packages/factory-client/tsconfig.json",
     "check:route-budgets": "tsx scripts/check-route-budgets.ts",
     "check:migrations": "tsx scripts/check-migrations.ts",
+    "check:tla": "bash scripts/tla/run-tlc.sh",
     "check:types-drift": "pnpm db:types:check",
     "start": "next start",
     "format": "prettier --write .",

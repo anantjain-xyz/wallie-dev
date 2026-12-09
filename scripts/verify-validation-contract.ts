@@ -44,6 +44,8 @@ const classifiedScripts = {
     "analyze:authenticated-bundle",
     "db:types",
     "check:factory-runtime",
+    // Needs Java; runs in .github/workflows/tla.yml, never in check:fast.
+    "check:tla",
     "test:e2e:onboarding",
     "test:e2e:responsive",
     "test:e2e:session-prefetch",

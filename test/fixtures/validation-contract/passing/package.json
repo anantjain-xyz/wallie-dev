@@ -7,6 +7,7 @@
     "check:privileged-imports": "tsx scripts/verify-privileged-imports.ts",
     "check:migrations": "tsx scripts/check-migrations.ts",
     "check:route-budgets": "fixture",
+    "check:tla": "fixture",
     "db:types": "fixture",
     "format:check": "prettier --check .",
     "lint": "eslint . --max-warnings=0",

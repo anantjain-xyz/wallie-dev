@@ -70,24 +70,25 @@ The [signed-in runtime benchmark](../performance/authenticated-runtime.md) has a
 
 ## Verification lanes
 
-| Lane                       | Command                                           | What it proves                                                                            | What it does not prove                                      |
-| -------------------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Focused unit or contract   | `pnpm test path/to/file.test.ts`                  | The selected Vitest file in the Node test environment                                     | Unrelated tests, formatting, types, browser behavior        |
-| Focused behavior           | `pnpm test -t "name"`                             | Tests matching one title                                                                  | That the intended file was the only match                   |
-| Migration hygiene          | `pnpm check:migrations`                           | Valid, unique migration versions; base migrations unchanged; new ones sort last           | That migrations apply or behave correctly                   |
-| Formatting                 | `pnpm format:check`                               | Tracked and nonignored files match Prettier                                               | Types or behavior                                           |
-| Static analysis            | `pnpm lint`                                       | ESLint and repository custom rules pass with zero warnings                                | TypeScript or runtime behavior                              |
-| Types                      | `pnpm typecheck`                                  | TypeScript compiles with no emit                                                          | Database runtime compatibility                              |
-| Unit suite                 | `pnpm test`                                       | All colocated Vitest tests pass                                                           | A real browser, worker, provider, or hosted database        |
-| Canonical fast profile     | `pnpm check:fast`                                 | Validation contract, migration hygiene, format, lint, types, and privileged imports pass  | Unit tests, production build, route budgets, E2E            |
-| Native worker profile      | `pnpm check:cloudflare`                           | Native types, simulated workerd execution, and Wrangler build pass                        | Live sandbox/agent parity or deployed configuration         |
-| Canonical full profile     | `pnpm check`                                      | Fast validation, unit tests, and the native worker profile pass together                  | Web production build, route budgets, E2E, live integrations |
-| Production route budget    | `pnpm build && pnpm check:route-budgets`          | Next production build succeeds and committed route ceilings hold                          | Interaction latency or user-perceived behavior              |
-| Authenticated bundle check | `pnpm build && pnpm analyze:authenticated-bundle` | Selected authenticated chunks omit the script's prohibited bundle markers                 | A general dependency audit or runtime correctness           |
-| Local schema reset         | `supabase db reset`                               | The full migration chain and seed apply to a clean local stack                            | Upgrade compatibility from an older deployed schema         |
-| SQL test suite             | `pnpm check:db-tests`                             | The checked-in pgTAP tests pass against local Supabase                                    | Complete RLS/RPC coverage beyond the checked-in assertions  |
-| Generated-types comparison | `pnpm db:types:check` / `pnpm check:types-drift`  | Actual local schema projection exactly matches committed types without rewriting the file | RLS behavior or unapplied migrations                        |
-| Generated types            | `pnpm db:types` followed by a clean diff          | Applied local schema projects to the committed TypeScript types                           | RLS behavior for multiple identities                        |
+| Lane                       | Command                                           | What it proves                                                                                                  | What it does not prove                                            |
+| -------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Focused unit or contract   | `pnpm test path/to/file.test.ts`                  | The selected Vitest file in the Node test environment                                                           | Unrelated tests, formatting, types, browser behavior              |
+| Focused behavior           | `pnpm test -t "name"`                             | Tests matching one title                                                                                        | That the intended file was the only match                         |
+| Migration hygiene          | `pnpm check:migrations`                           | Valid, unique migration versions; base migrations unchanged; new ones sort last                                 | That migrations apply or behave correctly                         |
+| Formatting                 | `pnpm format:check`                               | Tracked and nonignored files match Prettier                                                                     | Types or behavior                                                 |
+| Static analysis            | `pnpm lint`                                       | ESLint and repository custom rules pass with zero warnings                                                      | TypeScript or runtime behavior                                    |
+| Types                      | `pnpm typecheck`                                  | TypeScript compiles with no emit                                                                                | Database runtime compatibility                                    |
+| Unit suite                 | `pnpm test`                                       | All colocated Vitest tests pass                                                                                 | A real browser, worker, provider, or hosted database              |
+| Canonical fast profile     | `pnpm check:fast`                                 | Validation contract, migration hygiene, format, lint, types, and privileged imports pass                        | Unit tests, production build, route budgets, E2E                  |
+| Native worker profile      | `pnpm check:cloudflare`                           | Native types, simulated workerd execution, and Wrangler build pass                                              | Live sandbox/agent parity or deployed configuration               |
+| Canonical full profile     | `pnpm check`                                      | Fast validation, unit tests, and the native worker profile pass together                                        | Web production build, route budgets, E2E, live integrations       |
+| Production route budget    | `pnpm build && pnpm check:route-budgets`          | Next production build succeeds and committed route ceilings hold                                                | Interaction latency or user-perceived behavior                    |
+| Authenticated bundle check | `pnpm build && pnpm analyze:authenticated-bundle` | Selected authenticated chunks omit the script's prohibited bundle markers                                       | A general dependency audit or runtime correctness                 |
+| Local schema reset         | `supabase db reset`                               | The full migration chain and seed apply to a clean local stack                                                  | Upgrade compatibility from an older deployed schema               |
+| SQL test suite             | `pnpm check:db-tests`                             | The checked-in pgTAP tests pass against local Supabase                                                          | Complete RLS/RPC coverage beyond the checked-in assertions        |
+| Generated-types comparison | `pnpm db:types:check` / `pnpm check:types-drift`  | Actual local schema projection exactly matches committed types without rewriting the file                       | RLS behavior or unapplied migrations                              |
+| Generated types            | `pnpm db:types` followed by a clean diff          | Applied local schema projects to the committed TypeScript types                                                 | RLS behavior for multiple identities                              |
+| TLA+ model check           | `pnpm check:tla`                                  | The session lifecycle model holds its invariants and still reaches the race its must-fail configuration replays | That the model matches the SQL; it transcribes RPC guards by hand |
 
 `pnpm db:types` rewrites a generated file. Run it only against the intended
 local Supabase schema and inspect the diff.
@@ -118,6 +119,33 @@ Database, browser, sandbox-provider, and hosted-integration checks depend on
 additional local services, credentials, or external environments. Run the
 relevant lane explicitly when the change makes that claim; neither canonical
 profile substitutes for it.
+
+## TLA+ model check
+
+`docs/architecture/tla/SessionLifecycle.tla` models the session, job, and run
+RPCs. Re-run it after changing those RPCs:
+
+```bash
+pnpm check:tla
+```
+
+The command needs Java 17 or later. `scripts/tla/run-tlc.sh` downloads the
+pinned `tla2tools.jar` into the git-ignored `.wallie/tla/` and verifies its
+SHA-256 before every run. It then runs two configurations:
+
+1. `SessionLifecycleMustFail.cfg` sets `ClearGateOnStart = FALSE`. It passes
+   only when TLC exits with code 12 and reports a `NoReviewWhileGenerating`
+   counterexample, which takes about a second. A clean pass means the model has
+   become vacuous; any other violation or a parse error also fails.
+2. `SessionLifecycle.cfg`, the shipped configuration, must pass. It explores
+   about 5.4 million distinct states in about 3 minutes on 4 cores.
+
+The `TLA+ Model Check` workflow (`.github/workflows/tla.yml`, job
+`tla-model-check`) runs both on pull requests and main pushes that change
+`supabase/migrations/**`, `docs/architecture/tla/**`, `scripts/tla/**`, or the
+workflow, and on manual dispatch. It is not a required check and is not part of
+`pnpm check:fast` or `pnpm check`. See
+[the model README](../architecture/tla/README.md).
 
 ## Runtime development
 

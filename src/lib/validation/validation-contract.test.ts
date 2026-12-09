@@ -64,6 +64,19 @@ describe("validation contract verifier", () => {
     );
   });
 
+  it("keeps the TLA+ model check classified as environment-dependent", () => {
+    const projectDirectory = mkdtempSync(join(tmpdir(), "wallie-validation-contract-"));
+    temporaryDirectories.push(projectDirectory);
+    cpSync(resolve(fixturesDirectory, "passing"), projectDirectory, { recursive: true });
+    const packagePath = join(projectDirectory, "package.json");
+    const packageJson = JSON.parse(readFileSync(packagePath, "utf8"));
+    delete packageJson.scripts["check:tla"];
+    writeFileSync(packagePath, JSON.stringify(packageJson));
+    expect(verifyValidationContract(projectDirectory)).toContain(
+      'environment-dependent validation references missing package script "check:tla". Restore "check:tla" in package.json#scripts or deliberately update its explicit classification.',
+    );
+  });
+
   it.each(["if", "continue-on-error"])(
     "rejects a continuity fixture bypass using %s",
     (control) => {
