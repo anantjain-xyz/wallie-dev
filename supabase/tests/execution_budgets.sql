@@ -85,8 +85,8 @@ begin
   select * into strict selected from public.session_job_git_inputs where job_id=target_job;
   perform public.pin_session_job_git_input(target_job,1,target_run,selected.repository_id,
     selected.base_branch,selected.input_sha);
-  if not public.prepare_session_source_and_checkpoint_publication(target_run,selected.repository_id,
-    selected.base_branch,selected.input_sha,selected.input_sha,'Budget checkpoint','Review body','','','',
+  if not public.prepare_run_source_and_checkpoint_publication(target_run,selected.repository_id,
+    selected.base_branch,selected.input_sha,selected.input_sha,'','','',
     owner.current_artifact_version,'Review this checkpoint',null,null,null) then
     raise exception 'Budget checkpoint preparation failed';
   end if;

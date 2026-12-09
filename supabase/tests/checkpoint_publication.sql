@@ -22,7 +22,7 @@ begin
   perform public.pin_session_job_git_input(f.job_id,1,f.run_id,'12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40));
   if prepare_source then
   perform internal.prepare_session_source_delivery(f.run_id,'12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),head_sha,
-    label,'Truncated PR body','',case when head_sha<>repeat('a',40) then encode(extensions.digest('private checkpoint'::bytea,'sha256'),'hex') else '' end,
+    '',case when head_sha<>repeat('a',40) then encode(extensions.digest('private checkpoint'::bytea,'sha256'),'hex') else '' end,
     case when head_sha<>repeat('a',40) then encode('private checkpoint'::bytea,'base64') else '' end);
   end if;
   return f.run_id;
@@ -31,9 +31,9 @@ $$;
 create temp table publication_fixtures(label text primary key,run_id uuid,claim_id uuid);
 insert into publication_fixtures(label,run_id) values('atomic',pg_temp.publication_fixture('Atomic preparation',repeat('b',40),false));
 update public.agent_runs set source_recovery_required=true where id=(select run_id from publication_fixtures where label='atomic');
-select throws_ok($$select public.prepare_session_source_and_checkpoint_publication(
+select throws_ok($$select public.prepare_run_source_and_checkpoint_publication(
   (select run_id from publication_fixtures where label='atomic'),'12b2c3d4-0001-4000-8000-000000000001',
-  'main',repeat('a',40),repeat('b',40),'Atomic preparation','PR body','',
+  'main',repeat('a',40),repeat('b',40),'',
   encode(extensions.digest('private checkpoint'::bytea,'sha256'),'hex'),encode('private checkpoint'::bytea,'base64'),
   99,'Complete artifact',null,1234,567)$$,'23514','Checkpoint publication intent could not be prepared.',
   'refused publication intent rolls back source preparation in the same transaction');
@@ -44,9 +44,9 @@ select ok((select source_recovery_required from public.agent_runs where id=(sele
 select ok((select input_tokens is null and output_tokens is null from public.agent_runs
   where id=(select run_id from publication_fixtures where label='atomic')),
   'refused atomic preparation does not persist token usage independently of its intent');
-select is(public.prepare_session_source_and_checkpoint_publication(
+select is(public.prepare_run_source_and_checkpoint_publication(
   (select run_id from publication_fixtures where label='atomic'),'12b2c3d4-0001-4000-8000-000000000001',
-  'main',repeat('a',40),repeat('b',40),'Atomic preparation','PR body','',
+  'main',repeat('a',40),repeat('b',40),'',
   encode(extensions.digest('private checkpoint'::bytea,'sha256'),'hex'),encode('private checkpoint'::bytea,'base64'),
   0,'Complete artifact',null,1234,567),true,'combined preparation saves durable source and complete artifact intent');
 select ok((select not source_recovery_required from public.agent_runs where id=(select run_id from publication_fixtures where label='atomic'))
@@ -56,23 +56,23 @@ select ok((select not source_recovery_required from public.agent_runs where id=(
 select ok((select status='running' and input_tokens=1234 and output_tokens=567 from public.agent_runs
   where id=(select run_id from publication_fixtures where label='atomic')),
   'usage is durable on the exact running attempt before any remote publication or adoption');
-select is(public.prepare_session_source_and_checkpoint_publication(
+select is(public.prepare_run_source_and_checkpoint_publication(
   (select run_id from publication_fixtures where label='atomic'),'12b2c3d4-0001-4000-8000-000000000001',
-  'main',repeat('a',40),repeat('b',40),'Atomic preparation','PR body','',
+  'main',repeat('a',40),repeat('b',40),'',
   encode(extensions.digest('private checkpoint'::bytea,'sha256'),'hex'),encode('private checkpoint'::bytea,'base64'),
   0,'Complete artifact'),true,'legacy omitted usage arguments can retry the prepared obligation');
 select ok((select input_tokens=1234 and output_tokens=567 from public.agent_runs
   where id=(select run_id from publication_fixtures where label='atomic')),
   'omitted optional usage arguments preserve previously recorded token counts');
-select throws_ok($$select public.prepare_session_source_and_checkpoint_publication(
+select throws_ok($$select public.prepare_run_source_and_checkpoint_publication(
   (select run_id from publication_fixtures where label='atomic'),'12b2c3d4-0001-4000-8000-000000000001',
-  'main',repeat('a',40),repeat('b',40),'Atomic preparation','PR body','',
+  'main',repeat('a',40),repeat('b',40),'',
   encode(extensions.digest('private checkpoint'::bytea,'sha256'),'hex'),encode('private checkpoint'::bytea,'base64'),
   0,'Complete artifact',null,-1,567)$$,'23514','Token usage must not be negative.',
   'negative input usage is rejected without changing the prepared obligation');
-select throws_ok($$select public.prepare_session_source_and_checkpoint_publication(
+select throws_ok($$select public.prepare_run_source_and_checkpoint_publication(
   (select run_id from publication_fixtures where label='atomic'),'12b2c3d4-0001-4000-8000-000000000001',
-  'main',repeat('a',40),repeat('b',40),'Atomic preparation','PR body','',
+  'main',repeat('a',40),repeat('b',40),'',
   encode(extensions.digest('private checkpoint'::bytea,'sha256'),'hex'),encode('private checkpoint'::bytea,'base64'),
   0,'Complete artifact',null,1234,-1)$$,'23514','Token usage must not be negative.',
   'negative output usage is rejected without changing the prepared obligation');
@@ -89,7 +89,7 @@ select ok((select r.status='running' and j.status='running' and j.attempt_count=
   where r.id=(select run_id from publication_fixtures where label='atomic')),
   'stall protection does not retire or retry the original agent execution');
 select ok(not has_function_privilege('authenticated',
-  'public.prepare_session_source_and_checkpoint_publication(uuid,uuid,text,text,text,text,text,text,text,text,integer,text,timestamptz,bigint,bigint)','EXECUTE')
+  'public.prepare_run_source_and_checkpoint_publication(uuid,uuid,text,text,text,text,text,text,integer,text,timestamptz,bigint,bigint)','EXECUTE')
   and not has_function_privilege('authenticated','public.fail_stalled_session_job_attempt(uuid,integer,text,boolean,integer,uuid)','EXECUTE')
   and not has_function_privilege('authenticated','public.fail_deadline_session_job_attempt(uuid,integer,text,uuid)','EXECUTE'),
   'browser cannot prepare privileged obligations or decide stalled ownership');
@@ -103,7 +103,7 @@ select ok((select r.status='success' and r.input_tokens=1234 and r.output_tokens
   join public.agent_jobs j on j.id=r.agent_job_id join public.session_checkpoint_publications p on p.run_id=r.id where label='atomic'),
   'recovered successful execution retains complete token usage for analytics');
 select ok(has_function_privilege('service_role',
-  'public.prepare_session_source_and_checkpoint_publication(uuid,uuid,text,text,text,text,text,text,text,text,integer,text,timestamptz,bigint,bigint)','EXECUTE'),
+  'public.prepare_run_source_and_checkpoint_publication(uuid,uuid,text,text,text,text,text,text,integer,text,timestamptz,bigint,bigint)','EXECUTE'),
   'service workers can invoke the usage-bearing atomic preparation signature');
 
 insert into publication_fixtures(label,run_id) values('code',pg_temp.publication_fixture('Code publication'));

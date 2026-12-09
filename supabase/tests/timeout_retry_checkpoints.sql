@@ -41,9 +41,9 @@ from public.create_session_with_first_job(
 ) f;
 select ok(public.record_session_attempt_timing(job_id,started,1,'finalization',0,120000),
   'no-check output records only the finalization phase') from plan;
-select ok(public.prepare_session_source_and_checkpoint_publication(started,
+select ok(public.prepare_run_source_and_checkpoint_publication(started,
   '12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),repeat('a',40),
-  'Plan','Approved base','','','',0,'Plan body'),'prepare ordinary Plan publication') from plan;
+  '','','',0,'Plan body'),'prepare ordinary Plan publication') from plan;
 select ok(public.adopt_session_checkpoint_publication(started,
   public.claim_session_checkpoint_publication(started),null,null),'adopt ordinary Plan publication') from plan;
 select is((select outcome from public.session_attempt_phase_timings where run_id=plan.started and phase='finalization'),

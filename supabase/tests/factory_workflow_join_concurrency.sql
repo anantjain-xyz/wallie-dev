@@ -67,8 +67,8 @@ begin
       'status', 'passed', 'exitCode', 0, 'startedAt', clock_timestamp(), 'completedAt', clock_timestamp(),
       'commitSha', commit_sha, 'treeSha', tree_sha, 'finalCommitSha', commit_sha, 'finalTreeSha', tree_sha,
       'reportKeys', '[]'::jsonb, 'missingRequiredReports', '[]'::jsonb)));
-  if not public.prepare_session_source_and_checkpoint_publication(run_id, pg_temp.op651_id(34), 'main',
-    commit_sha, commit_sha, 'Joined output', 'Same-commit join for review', '', '', '',
+  if not public.prepare_run_source_and_checkpoint_publication(run_id, pg_temp.op651_id(34), 'main',
+    commit_sha, commit_sha, '', '', '',
     (started->>'artifactVersion')::integer, 'Joined artifact with exact validation.',
     (started->>'deadlineAt')::timestamptz) then
     raise exception 'Expected a durable validated no-code join publication.';

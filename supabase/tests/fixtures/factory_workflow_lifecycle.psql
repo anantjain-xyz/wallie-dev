@@ -141,8 +141,8 @@ begin
     'codex', 'gpt-5.5', 'code', 'wallie/op650-root-' || p_job_id);
   if started is null then raise exception 'Root attempt failed to start.'; end if;
   perform public.pin_session_job_git_input(p_job_id, 1, started, pg_temp.workflow_fixture_id(34), 'main', repeat('a', 40));
-  if not found or not public.prepare_session_source_and_checkpoint_publication(started, pg_temp.workflow_fixture_id(34), 'main',
-    repeat('a', 40), repeat('a', 40), 'Root source', 'Delegation source proof', '', '', '', 0, 'Private root checkpoint.') then
+  if not found or not public.prepare_run_source_and_checkpoint_publication(started, pg_temp.workflow_fixture_id(34), 'main',
+    repeat('a', 40), repeat('a', 40), '', '', '', 0, 'Private root checkpoint.') then
     raise exception 'Root checkpoint preparation failed.';
   end if;
   lease := public.claim_session_checkpoint_publication(started);
@@ -237,8 +237,8 @@ begin
     'codex', 'gpt-5.5', 'code', 'wallie/op650-child-' || claimed.id);
   if started is null then raise exception 'Lifecycle child attempt failed to start.'; end if;
   perform public.pin_session_job_git_input(claimed.id, 1, started, pg_temp.workflow_fixture_id(34), 'main', repeat('a',40));
-  if not found or not public.prepare_session_source_and_checkpoint_publication(started, pg_temp.workflow_fixture_id(34), 'main',
-    repeat('a',40), repeat('a',40), 'Race child', 'Private output', '', '', '', 0, 'Exact race checkpoint.') then
+  if not found or not public.prepare_run_source_and_checkpoint_publication(started, pg_temp.workflow_fixture_id(34), 'main',
+    repeat('a',40), repeat('a',40), '', '', '', 0, 'Exact race checkpoint.') then
     raise exception 'Lifecycle child publication failed to prepare.';
   end if;
   publication_claim := public.claim_session_checkpoint_publication(started);

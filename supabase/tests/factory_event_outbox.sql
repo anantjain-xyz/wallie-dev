@@ -294,8 +294,8 @@ begin
     p_job,1,started,pg_temp.outbox_id(21),'main',repeat('a',40))) then
     raise exception 'Could not pin canonical outbox fixture source';
   end if;
-  if not public.prepare_session_source_and_checkpoint_publication(started,pg_temp.outbox_id(21),'main',repeat('a',40),repeat('a',40),
-    'Private draft','never-project-private-delivery-handle','','','',0,p_markdown) then raise exception 'Could not prepare fixture'; end if;
+  if not public.prepare_run_source_and_checkpoint_publication(started,pg_temp.outbox_id(21),'main',repeat('a',40),repeat('a',40),
+    '','','',0,p_markdown) then raise exception 'Could not prepare fixture'; end if;
   claim:=public.claim_session_checkpoint_publication(started);
   if not public.adopt_session_checkpoint_publication(started,claim) then raise exception 'Could not publish fixture'; end if;
   return started;

@@ -73,9 +73,9 @@ from export_run f;
 insert into public.session_validation_asset_withholdings(asset_id, state)
 select a.id, 'redacted' from fixture_assets a where a.withheld;
 
-select public.prepare_session_source_and_checkpoint_publication(
+select public.prepare_run_source_and_checkpoint_publication(
   f.run_id, '12b2c3d4-0001-4000-8000-000000000001', 'main', repeat('a', 40), repeat('a', 40),
-  'Export fixture', 'Private source fixture', '', '', '', 0, '# Exact Markdown'
+  '', '', '', 0, '# Exact Markdown'
 ) from export_run f;
 create temp table export_checkpoint_claim as
 select f.run_id, public.claim_session_checkpoint_publication(f.run_id) as token

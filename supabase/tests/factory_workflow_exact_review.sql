@@ -22,8 +22,8 @@ $$;
 
 create function pg_temp.prepare_join(p_claim jsonb,p_commit text)
 returns boolean language sql as $$
-  select public.prepare_session_source_and_checkpoint_publication((p_claim->>'runId')::uuid,pg_temp.op651_id(34),'main',
-    repeat('a',40),p_commit,'Integrated output','Parent integration','',
+  select public.prepare_run_source_and_checkpoint_publication((p_claim->>'runId')::uuid,pg_temp.op651_id(34),'main',
+    repeat('a',40),p_commit,'',
     encode(sha256(convert_to('Joined bundle fixture','UTF8')),'hex'),encode(convert_to('Joined bundle fixture','UTF8'),'base64'),
     (p_claim->>'artifactVersion')::integer,'Joined output with exact validation.',(p_claim->>'deadlineAt')::timestamptz)
 $$;
@@ -93,8 +93,8 @@ create temp table triage_branch_artifact as
 select '<!-- wallie-accepted-scope: ' || rtrim(translate(encode(convert_to(
   '{"acceptanceCriteria":["Exclude contractors."],"evidenceReferences":["required:session/prompt"],"scope":"Invite administrators only.","version":1}',
   'UTF8'), 'base64'), E'+/\n', '-_'), '=') || E' -->\n## Scope\nInvite administrators only.\n\n## Acceptance criteria\n- Exclude contractors.\n\n## Evidence\n- `required:session/prompt`' as body;
-select ok(public.prepare_session_source_and_checkpoint_publication(root.run_id, pg_temp.op651_id(34), 'main',
-  repeat('a', 40), repeat('a', 40), 'Accepted triage source', 'Source stays unchanged during triage',
+select ok(public.prepare_run_source_and_checkpoint_publication(root.run_id, pg_temp.op651_id(34), 'main',
+  repeat('a', 40), repeat('a', 40),
   '', '', '', 0, artifact.body), 'the specification publishes its contrasting accepted scope')
 from triage_branch_run root cross join triage_branch_artifact artifact;
 create temp table triage_branch_claim as
@@ -481,8 +481,8 @@ from exact_repair_run exact;
 
 savepoint no_op_repair;
 select pg_temp.record_join_validation(exact.run_id,repeat('e',40),repeat('f',40),true) from exact_repair_run exact;
-select ok((select public.prepare_session_source_and_checkpoint_publication(exact.run_id, pg_temp.op651_id(34),
-  'main',repeat('e',40),repeat('e',40),'No-op repair','Source byte-identical to prior join', '', '', '',
+select ok((select public.prepare_run_source_and_checkpoint_publication(exact.run_id, pg_temp.op651_id(34),
+  'main',repeat('e',40),repeat('e',40), '', '', '',
   parent.current_artifact_version,'Fresh validated no-op repair.')
   from exact_repair_run exact join public.agent_jobs job on job.id=exact.job_id
   join public.sessions parent on parent.id=job.session_id),
@@ -513,8 +513,8 @@ select public.pin_session_validation_plan(exact.run_id,repeat('1',40),repeat('2'
   '{"version":1,"commands":[{"key":"tests","command":"pnpm test","timeoutSeconds":30,"reports":[]}]}')
 from exact_repair_run exact;
 create function pg_temp.prepare_review_repair() returns boolean language sql as $$
-  select public.prepare_session_source_and_checkpoint_publication(exact.run_id, pg_temp.op651_id(34),
-    'main',repeat('e',40),repeat('1',40),'Repair output','Repair validation proof','',
+  select public.prepare_run_source_and_checkpoint_publication(exact.run_id, pg_temp.op651_id(34),
+    'main',repeat('e',40),repeat('1',40),'',
     encode(sha256(convert_to('private-exact-repair','UTF8')),'hex'),encode(convert_to('private-exact-repair','UTF8'),'base64'),
     parent.current_artifact_version,'Private repair artifact.')
   from exact_repair_run exact join public.agent_jobs job on job.id=exact.job_id
@@ -523,8 +523,8 @@ $$;
 select throws_ok($$select pg_temp.prepare_review_repair()$$,
   '23514','Specification publication requires unchanged source from the exact execution attempt.',
   'earlier passing evidence cannot prepare changed source for this triage repair');
-select throws_ok($$select public.prepare_session_source_and_checkpoint_publication(exact.run_id, pg_temp.op651_id(34),
-  'main',repeat('e',40),repeat('e',40),'No-code repair','Repair evidence must still be fresh', '', '', '',
+select throws_ok($$select public.prepare_run_source_and_checkpoint_publication(exact.run_id, pg_temp.op651_id(34),
+  'main',repeat('e',40),repeat('e',40), '', '', '',
   parent.current_artifact_version,'Private repair artifact.')
   from exact_repair_run exact join public.agent_jobs job on job.id=exact.job_id
   join public.sessions parent on parent.id=job.session_id$$,

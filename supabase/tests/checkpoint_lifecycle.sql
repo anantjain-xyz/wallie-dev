@@ -55,8 +55,8 @@ declare owner public.sessions; selected_input public.session_job_git_inputs; cla
 begin
   select s.* into strict owner from public.sessions s join public.agent_jobs j on j.session_id=s.id where j.id=target_job;
   select * into strict selected_input from public.session_job_git_inputs where job_id=target_job;
-  if not public.prepare_session_source_and_checkpoint_publication(target_run,selected_input.repository_id,
-    selected_input.base_branch,selected_input.input_sha,output_sha,'Lifecycle checkpoint','PR body','',
+  if not public.prepare_run_source_and_checkpoint_publication(target_run,selected_input.repository_id,
+    selected_input.base_branch,selected_input.input_sha,output_sha,'',
     case when selected_input.input_sha<>output_sha then encode(extensions.digest('lifecycle source'::bytea,'sha256'),'hex') else '' end,
     case when selected_input.input_sha<>output_sha then encode('lifecycle source'::bytea,'base64') else '' end,
     owner.current_artifact_version,artifact_md) then raise exception 'Lifecycle source preparation failed'; end if;
@@ -146,7 +146,7 @@ select is(pg_temp.lifecycle_failure_state($$update public.session_job_git_inputs
 
 create temp table carry_started as select pg_temp.lifecycle_start((select job_id from carry_next),1,null,false) as run_id;
 select is(pg_temp.lifecycle_failure_state($$select internal.prepare_session_source_delivery((select run_id from carry_started),
-  '12b2c3d4-0001-4000-8000-000000000001','main',repeat('b',40),repeat('b',40),'Unbound output','Not accepted','','','')$$),
+  '12b2c3d4-0001-4000-8000-000000000001','main',repeat('b',40),repeat('b',40),'','','')$$),
   '23514','a started worker cannot preserve output until its preselected input is bound to an owned execution');
 select is((select count(*) from public.pin_session_job_git_input((select job_id from carry_next),1,
   (select run_id from carry_started),'12b2c3d4-0001-4000-8000-000000000001','main',repeat('b',40))),1::bigint,
@@ -186,7 +186,7 @@ select is((select feedback_text from public.session_artifact_feedback where sess
 
 create temp table revision_started as select pg_temp.lifecycle_start((select job_id from revised)) as run_id;
 select is(internal.prepare_session_source_delivery((select run_id from revision_started),
-  '12b2c3d4-0001-4000-8000-000000000001','main',repeat('b',40),repeat('c',40),'Partial failed code','Never reviewed','',
+  '12b2c3d4-0001-4000-8000-000000000001','main',repeat('b',40),repeat('c',40),'',
   encode(extensions.digest('partial failed source'::bytea,'sha256'),'hex'),encode('partial failed source'::bytea,'base64')),
   true,'failed attempt can retain a private candidate without accepting it');
 select is(public.fail_session_job_attempt((select job_id from revised),1,'Agent failed before artifact publication',true,3,
@@ -209,7 +209,7 @@ select is((select count(*) from public.pin_session_job_git_input((select job_id 
 select is((select count(*) from public.session_job_git_inputs where job_id=(select job_id from revised)),1::bigint,
   'claim retry creates no second input selection');
 select is(internal.prepare_session_source_delivery((select run_id from revision_started),
-  '12b2c3d4-0001-4000-8000-000000000001','main',repeat('b',40),repeat('c',40),'Late partial','Ignored','','',''),false,
+  '12b2c3d4-0001-4000-8000-000000000001','main',repeat('b',40),repeat('c',40),'','',''),false,
   'late failed attempt cannot preserve or adopt code after replacement ownership');
 
 create temp table revised_text as select pg_temp.lifecycle_publish((select job_id from revised),(select run_id from retried),

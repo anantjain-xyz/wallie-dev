@@ -439,8 +439,8 @@ begin
     'codex', 'gpt-5.5', 'project', 'wallie/op645-input-' || p_run_id::text);
   if started is distinct from p_run_id then raise exception 'Checkpoint fixture did not start its admitted run'; end if;
   perform public.pin_session_job_git_input(p_job_id, 1, p_run_id, owner.github_repository_id, 'main', base_sha);
-  if not public.prepare_session_source_and_checkpoint_publication(p_run_id, owner.github_repository_id, 'main', base_sha,
-    base_sha, 'Validation checkpoint', 'Validation evidence fixture', '', '', '', owner.current_artifact_version,
+  if not public.prepare_run_source_and_checkpoint_publication(p_run_id, owner.github_repository_id, 'main', base_sha,
+    base_sha, '', '', '', owner.current_artifact_version,
     'Validate the admitted output.', p_deadline) then raise exception 'Checkpoint fixture could not prepare its publication'; end if;
 end;
 $$;

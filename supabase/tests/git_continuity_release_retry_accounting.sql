@@ -180,8 +180,8 @@ select is(pg_temp.retry_claim((select job_id from publication_job)),1,'a separat
 create temp table publication_run as select pg_temp.retry_start((select job_id from publication_job)) as run_id;
 select * from public.pin_session_job_git_input((select job_id from publication_job),1,(select run_id from publication_run),
   '12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40));
-select is(public.prepare_session_source_and_checkpoint_publication((select run_id from publication_run),
-  '12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),repeat('b',40),'Retry publication guard','Body','',
+select is(public.prepare_run_source_and_checkpoint_publication((select run_id from publication_run),
+  '12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),repeat('b',40),'',
   encode(extensions.digest('retry publication'::bytea,'sha256'),'hex'),encode('retry publication'::bytea,'base64'),0,
   'Recover this exact accepted source'),true,'the owned execution prepares a durable publication obligation');
 select pg_temp.retry_release(false);

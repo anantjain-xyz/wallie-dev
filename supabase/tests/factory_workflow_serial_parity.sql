@@ -64,8 +64,8 @@ begin
   if started is null then raise exception 'Canonical attempt start was rejected.'; end if;
   perform public.pin_session_job_git_input(claimed.id,1,started,pg_temp.op657_id(35),'main',p_base_sha);
   if not found then raise exception 'The exact Git input was not pinned.'; end if;
-  if not public.prepare_session_source_and_checkpoint_publication(started,pg_temp.op657_id(35),
-    'main',p_base_sha,p_output_sha,'Serial qualification','Serial qualification','',
+  if not public.prepare_run_source_and_checkpoint_publication(started,pg_temp.op657_id(35),
+    'main',p_base_sha,p_output_sha,'',
     encode(sha256(convert_to('synthetic source at '||p_output_sha,'UTF8')),'hex'),
     encode(convert_to('synthetic source at '||p_output_sha,'UTF8'),'base64'),
     session_row.current_artifact_version,p_artifact,null,12,4) then

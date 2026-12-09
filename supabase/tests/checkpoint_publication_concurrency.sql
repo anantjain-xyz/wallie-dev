@@ -29,8 +29,8 @@ from public.agent_jobs j where j.id::text like 'aef49600-0000-4000-8000-%';
 select public.pin_session_job_git_input(r.agent_job_id,1,r.id,'12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40))
 from public.agent_runs r where r.id::text like 'aef49600-0000-4000-8000-%';
 -- Fixtures 4 and 6 begin without source or intent for preparation races.
-select public.prepare_session_source_and_checkpoint_publication(r.id,'12b2c3d4-0001-4000-8000-000000000001',
-  'main',repeat('a',40),repeat('b',40),'Concurrent checkpoint','PR body','',
+select public.prepare_run_source_and_checkpoint_publication(r.id,'12b2c3d4-0001-4000-8000-000000000001',
+  'main',repeat('a',40),repeat('b',40),'',
   encode(extensions.digest('concurrent checkpoint'::bytea,'sha256'),'hex'),encode('concurrent checkpoint'::bytea,'base64'),
   0,'Complete concurrent artifact',null,4321,765)
 from public.agent_runs r where r.id in (
@@ -141,8 +141,8 @@ select is((select count(*) from public.session_checkpoint_publications where run
   'stall observer initially sees no publication obligation');
 select extensions.dblink_exec('checkpoint_owner','begin');
 select is((select prepared from extensions.dblink('checkpoint_owner',$q$
-  select public.prepare_session_source_and_checkpoint_publication('aef49600-0000-4000-8000-000000000204',
-    '12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),repeat('b',40),'Concurrent checkpoint','PR body','',
+  select public.prepare_run_source_and_checkpoint_publication('aef49600-0000-4000-8000-000000000204',
+    '12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),repeat('b',40),'',
     encode(extensions.digest('concurrent checkpoint'::bytea,'sha256'),'hex'),encode('concurrent checkpoint'::bytea,'base64'),
     0,'Complete concurrent artifact',null,4321,765)
 $q$) as result(prepared boolean)),true,'atomic preparation records source and full intent under the lifecycle lock');
@@ -170,8 +170,8 @@ select count(*) from extensions.dblink('checkpoint_owner',$q$
   select id from public.sessions where id='aef49600-0000-4000-8000-000000000006' for no key update
 $q$) as locked(id uuid);
 select extensions.dblink_send_query('checkpoint_contender',$q$
-  select public.prepare_session_source_and_checkpoint_publication('aef49600-0000-4000-8000-000000000206',
-    '12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),repeat('b',40),'Concurrent checkpoint','PR body','',
+  select public.prepare_run_source_and_checkpoint_publication('aef49600-0000-4000-8000-000000000206',
+    '12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),repeat('b',40),'',
     encode(extensions.digest('concurrent checkpoint'::bytea,'sha256'),'hex'),encode('concurrent checkpoint'::bytea,'base64'),
     0,'Complete concurrent artifact',null,4321,765)
 $q$);

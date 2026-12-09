@@ -66,9 +66,8 @@ begin
   started_run := pg_temp.start_outcome_attempt(job);
   perform pg_temp.write_outcome_usage(job.id,started_run,0.1,'measured');
   perform public.pin_session_job_git_input(job.id,1,started_run,pg_temp.live_id(42),'main',repeat('a',40));
-  if not public.prepare_session_source_and_checkpoint_publication(
-    started_run,pg_temp.live_id(42),'main',repeat('a',40),repeat('b',40),'Outcome checkpoint',
-    'Retained outcome source','',encode(sha256('outcome source'::bytea),'hex'),
+  if not public.prepare_run_source_and_checkpoint_publication(
+    started_run,pg_temp.live_id(42),'main',repeat('a',40),repeat('b',40),'',encode(sha256('outcome source'::bytea),'hex'),
     encode('outcome source'::bytea,'base64'),0,'Approve this retained output.')
   then raise exception 'Expected checkpoint preparation for the exact outcome.'; end if;
   claim := public.claim_session_checkpoint_publication(started_run);

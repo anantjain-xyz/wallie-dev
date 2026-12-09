@@ -20,8 +20,8 @@ begin
     perform public.pin_session_validation_plan(started,repeat('a',40),repeat('d',40),
       '{"version":1,"commands":[{"key":"tests","command":"pnpm test","timeoutSeconds":30,"reports":[]}]}');
   end if;
-  if not public.prepare_session_source_and_checkpoint_publication(started, pg_temp.op651_id(34), 'main',
-    repeat('a', 40), repeat('a', 40), 'Root source', 'Delegation source proof', '', '', '',
+  if not public.prepare_run_source_and_checkpoint_publication(started, pg_temp.op651_id(34), 'main',
+    repeat('a', 40), repeat('a', 40), '', '', '',
     p_expected_artifact_version, 'Private root checkpoint.') then
     raise exception 'Root checkpoint preparation failed.';
   end if;
@@ -47,8 +47,8 @@ begin
     'wallie/op651-branch-' || p_job_id);
   if execution_id is null then raise exception 'The branch attempt did not start.'; end if;
   perform public.pin_session_job_git_input(p_job_id, 1, execution_id, pg_temp.op651_id(34), 'main', repeat('a', 40));
-  if not public.prepare_session_source_and_checkpoint_publication(execution_id, pg_temp.op651_id(34), 'main',
-    repeat('a', 40), p_output_sha, 'Private branch output', 'Retained branch code', '',
+  if not public.prepare_run_source_and_checkpoint_publication(execution_id, pg_temp.op651_id(34), 'main',
+    repeat('a', 40), p_output_sha, '',
     encode(sha256(bundle), 'hex'), encode(bundle, 'base64'), 0, 'Private branch artifact.') then
     raise exception 'The branch checkpoint was not prepared.';
   end if;

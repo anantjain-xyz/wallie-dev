@@ -232,8 +232,8 @@ begin
   perform public.pin_session_job_git_input(fixture.job_id, 1, started, '12b2c3d4-0001-4000-8000-000000000001',
     coalesce(selected.base_branch, 'main'), coalesce(selected.input_sha, repeat('a', 40)));
   select * into strict selected from public.session_job_git_inputs where job_id = fixture.job_id;
-  if not public.prepare_session_source_and_checkpoint_publication(started, selected.repository_id,
-    selected.base_branch, selected.input_sha, repeat('b', 40), 'Canonical source checkpoint', 'PR body', '',
+  if not public.prepare_run_source_and_checkpoint_publication(started, selected.repository_id,
+    selected.base_branch, selected.input_sha, repeat('b', 40), '',
     encode(extensions.digest('canonical source'::bytea, 'sha256'), 'hex'), encode('canonical source'::bytea, 'base64'),
     owner.current_artifact_version, 'Review this canonical checkpoint') then
     raise exception 'Canonical source preparation failed';

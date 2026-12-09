@@ -50,8 +50,8 @@ returns uuid language plpgsql as $$
 declare execution uuid; output text:=coalesce(head_sha,encode(extensions.digest(label,'sha1'),'hex'));
 begin
   execution:=pg_temp.gc_execution(label);
-  if not public.prepare_session_source_and_checkpoint_publication(execution,
-    '12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),output,label,'PR summary','',
+  if not public.prepare_run_source_and_checkpoint_publication(execution,
+    '12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),output,'',
     case when output<>repeat('a',40) then encode(extensions.digest('private cleanup source'::bytea,'sha256'),'hex') else '' end,
     case when output<>repeat('a',40) then encode('private cleanup source'::bytea,'base64') else '' end,
     0,'Private complete artifact '||repeat('retained source ',10000),clock_timestamp()+deadline_offset) then

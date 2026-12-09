@@ -35,9 +35,9 @@ returns uuid language plpgsql as $$
 declare r public.agent_runs; prepared boolean; claim uuid; retained text;
 begin
   select * into strict r from public.agent_runs where id = target_run;
-  prepared := public.prepare_session_source_and_checkpoint_publication(
+  prepared := public.prepare_run_source_and_checkpoint_publication(
     r.id, '12b2c3d4-0001-4000-8000-000000000001', 'main', repeat('a', 40), head,
-    'Fixture retained source', 'Private draft source', '',
+    '',
     case when head <> repeat('a', 40)
       then encode(sha256(convert_to('private source fixture', 'UTF8')), 'hex') else '' end,
     case when head <> repeat('a', 40)

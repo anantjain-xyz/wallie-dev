@@ -79,8 +79,8 @@ declare owner public.sessions; selected public.session_job_git_inputs; claim uui
 begin
   select s.* into strict owner from public.sessions s join public.agent_jobs j on j.session_id=s.id where j.id=target_job;
   select * into strict selected from public.session_job_git_inputs where job_id=target_job;
-  if not public.prepare_session_source_and_checkpoint_publication(target_run,selected.repository_id,
-    selected.base_branch,selected.input_sha,output_sha,'Automatic repair checkpoint','PR body','',
+  if not public.prepare_run_source_and_checkpoint_publication(target_run,selected.repository_id,
+    selected.base_branch,selected.input_sha,output_sha,'',
     case when selected.input_sha<>output_sha then encode(extensions.digest(('cr-'||target_run::text)::bytea,'sha256'),'hex') else '' end,
     case when selected.input_sha<>output_sha then encode(('cr-'||target_run::text)::bytea,'base64') else '' end,
     owner.current_artifact_version,'Review artifact for '||target_run::text) then

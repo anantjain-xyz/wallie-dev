@@ -46,25 +46,25 @@ select hasnt_function('public','prepare_session_source_delivery',
   array['uuid','uuid','text','text','text','text','text','text','text','text'],
   'source preparation is no longer a public RPC');
 select has_function('internal','prepare_session_source_delivery',
-  array['uuid','uuid','text','text','text','text','text','text','text','text'],'source preparation lives in internal');
+  array['uuid','uuid','text','text','text','text','text','text'],'source preparation lives in internal');
 select ok(not exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
   where p.proname='prepare_session_source_delivery' and n.nspname not in ('internal')),
   'no exposed schema has a source preparation function');
 select ok(not prosecdef and proconfig=array['search_path=""'] and proowner='postgres'::regrole,
   'source preparation keeps SECURITY INVOKER, its empty search_path and its owner')
-from pg_proc where oid='internal.prepare_session_source_delivery(uuid,uuid,text,text,text,text,text,text,text,text)'::regprocedure;
+from pg_proc where oid='internal.prepare_session_source_delivery(uuid,uuid,text,text,text,text,text,text)'::regprocedure;
 select ok(not has_function_privilege(grantee,
-    'internal.prepare_session_source_delivery(uuid,uuid,text,text,text,text,text,text,text,text)','EXECUTE'),
+    'internal.prepare_session_source_delivery(uuid,uuid,text,text,text,text,text,text)','EXECUTE'),
   grantee||' cannot execute source preparation')
 from unnest(array['anon','authenticated']) grantee;
 select ok(not exists(select 1 from pg_proc p cross join lateral aclexplode(p.proacl) acl
-  where p.oid='internal.prepare_session_source_delivery(uuid,uuid,text,text,text,text,text,text,text,text)'::regprocedure
+  where p.oid='internal.prepare_session_source_delivery(uuid,uuid,text,text,text,text,text,text)'::regprocedure
     and acl.grantee=0),'PUBLIC cannot execute source preparation');
 select ok(has_function_privilege('service_role',
-    'internal.prepare_session_source_delivery(uuid,uuid,text,text,text,text,text,text,text,text)','EXECUTE')
-  and has_function_privilege('service_role','public.prepare_session_source_and_checkpoint_publication(uuid,uuid,text,text,text,text,text,text,text,text,integer,text,timestamp with time zone,bigint,bigint)','EXECUTE'),
+    'internal.prepare_session_source_delivery(uuid,uuid,text,text,text,text,text,text)','EXECUTE')
+  and has_function_privilege('service_role','public.prepare_run_source_and_checkpoint_publication(uuid,uuid,text,text,text,text,text,text,integer,text,timestamp with time zone,bigint,bigint)','EXECUTE'),
   'the invoker publication RPC can still run source preparation for service_role');
-select ok(pg_get_functiondef('public.prepare_session_source_and_checkpoint_publication(uuid,uuid,text,text,text,text,text,text,text,text,integer,text,timestamp with time zone,bigint,bigint)'::regprocedure)
+select ok(pg_get_functiondef('public.prepare_run_source_and_checkpoint_publication(uuid,uuid,text,text,text,text,text,text,integer,text,timestamp with time zone,bigint,bigint)'::regprocedure)
   ~ 'internal\.prepare_session_source_delivery\(' ,'the publication RPC calls internal source preparation');
 
 -- The publication RPC records a durable source end to end as service_role.
@@ -82,12 +82,12 @@ from dropped_fixture f;
 grant select on dropped_fixture to service_role;
 
 set local role service_role;
-select set_config('wallie.dropped_queue_prepared',(select public.prepare_session_source_and_checkpoint_publication(
-  f.run_id,'12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),repeat('b',40),'Dropped queue','PR body','',
+select set_config('wallie.dropped_queue_prepared',(select public.prepare_run_source_and_checkpoint_publication(
+  f.run_id,'12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),repeat('b',40),'',
   encode(extensions.digest('private source'::bytea,'sha256'),'hex'),encode('private source'::bytea,'base64'),
   0,'Complete artifact',null,10,20) from dropped_fixture f)::text,true);
-select set_config('wallie.dropped_queue_retried',(select public.prepare_session_source_and_checkpoint_publication(
-  f.run_id,'12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),repeat('b',40),'Dropped queue','PR body','',
+select set_config('wallie.dropped_queue_retried',(select public.prepare_run_source_and_checkpoint_publication(
+  f.run_id,'12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),repeat('b',40),'',
   encode(extensions.digest('private source'::bytea,'sha256'),'hex'),encode('private source'::bytea,'base64'),
   0,'Complete artifact',null,10,20) from dropped_fixture f)::text,true);
 reset role;

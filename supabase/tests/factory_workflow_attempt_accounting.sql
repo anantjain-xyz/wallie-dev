@@ -151,8 +151,8 @@ begin
   if not found then
     raise exception 'Could not pin the source attempt Git input.';
   end if;
-  if not public.prepare_session_source_and_checkpoint_publication(
-    started, pg_temp.op647_id(34), 'main', base_sha, p_head_sha, p_label, 'Delegated attempt fixture source', '',
+  if not public.prepare_run_source_and_checkpoint_publication(
+    started, pg_temp.op647_id(34), 'main', base_sha, p_head_sha, '',
     case when p_head_sha <> base_sha then encode(sha256(convert_to(bundle, 'UTF8')), 'hex') else '' end,
     case when p_head_sha <> base_sha then encode(convert_to(bundle, 'UTF8'), 'base64') else '' end,
     0, 'Source is ready for a delegated attempt.') then
@@ -656,9 +656,9 @@ select ok((select bool_and(job.attempt_count = 2 and current_run.status = 'runni
   join public.agent_runs retired_run on retired_run.id = run.old_run_id),
   'late accounting leaves ownership and lifecycle states untouched');
 
-select ok(public.prepare_session_source_and_checkpoint_publication(
+select ok(public.prepare_run_source_and_checkpoint_publication(
   run.new_run_id, pg_temp.op647_id(34), 'main', repeat('b', 40), repeat('d', 40),
-  'Delegated output', 'Private delegated fixture checkpoint', '',
+  '',
   encode(sha256(convert_to('OP647 private child bundle', 'UTF8')), 'hex'),
   encode(convert_to('OP647 private child bundle', 'UTF8'), 'base64'), 0, 'Private delegated output.'),
   'the current child attempt can prepare a private source checkpoint')

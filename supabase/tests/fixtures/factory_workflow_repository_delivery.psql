@@ -150,8 +150,8 @@ begin
     'codex', 'gpt-5.5', 'code', 'wallie/op653-branch-' || child.job_id);
   perform public.pin_session_job_git_input(child.job_id, 1, artifact_run, input.repository_id, input.base_branch, input.input_sha);
   perform pg_temp.record_multi_evidence(artifact_run, p_output, repeat('e',40));
-  if not public.prepare_session_source_and_checkpoint_publication(artifact_run,input.repository_id,input.base_branch,
-    input.input_sha,p_output,'Component output','Retained branch work','',encode(sha256(bundle),'hex'),encode(bundle,'base64'),
+  if not public.prepare_run_source_and_checkpoint_publication(artifact_run,input.repository_id,input.base_branch,
+    input.input_sha,p_output,'',encode(sha256(bundle),'hex'),encode(bundle,'base64'),
     0,'Private branch output') then raise exception 'The component output could not be prepared.'; end if;
   publication_lease := public.claim_session_checkpoint_publication(artifact_run);
   select publication.retained_ref into strict checkpoint_ref from public.session_checkpoint_publications publication where publication.run_id = artifact_run;
@@ -200,8 +200,8 @@ select ok((select public.record_active_factory_workflow_join_candidate(
   (claim->>'jobId')::uuid,(claim->>'runId')::uuid,(claim->>'attemptCount')::integer,
   repeat('a',40),repeat('3',40)) from primary_claim), 'the primary integration retains its exact candidate');
 select pg_temp.record_multi_evidence((claim->>'runId')::uuid,repeat('a',40),repeat('3',40)) from primary_claim;
-select ok((select public.prepare_session_source_and_checkpoint_publication((claim->>'runId')::uuid,pg_temp.op651_id(34),'main',
-  repeat('a',40),repeat('a',40),'Integrated primary','Primary validation','','','',
+select ok((select public.prepare_run_source_and_checkpoint_publication((claim->>'runId')::uuid,pg_temp.op651_id(34),'main',
+  repeat('a',40),repeat('a',40),'','','',
   (claim->>'artifactVersion')::integer,'Integrated primary output.',(claim->>'deadlineAt')::timestamptz) from primary_claim),
   'the primary checkpoint outbox opens normally');
 create temp table primary_lease as

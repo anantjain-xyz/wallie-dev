@@ -67,8 +67,8 @@ select ok((select link.batch_id = revision.feedback_batch_id and batch.rendered_
 select input.input_sha from feedback_revision revision cross join resumed_feedback fresh
 cross join lateral public.pin_session_job_git_input(revision.job_id, 2, fresh.run_id,
   pg_temp.workflow_fixture_id(34), 'main', repeat('a', 40)) input;
-select public.prepare_session_source_and_checkpoint_publication(fresh.run_id, pg_temp.workflow_fixture_id(34),
-  'main', repeat('a', 40), repeat('a', 40), 'Resumed feedback', 'The revised output', '', '', '', 1, 'Exact feedback revision.')
+select public.prepare_run_source_and_checkpoint_publication(fresh.run_id, pg_temp.workflow_fixture_id(34),
+  'main', repeat('a', 40), repeat('a', 40), '', '', '', 1, 'Exact feedback revision.')
 from resumed_feedback fresh;
 create temp table resumed_publication as
 select fresh.run_id, public.claim_session_checkpoint_publication(fresh.run_id) as claim_id from resumed_feedback fresh;

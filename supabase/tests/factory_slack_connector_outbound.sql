@@ -396,8 +396,8 @@ begin
   started := public.start_session_job_attempt(p_job_id, 1, pg_temp.op651_id(32), 0,
     'codex', 'gpt-5.5', 'code', 'wallie/op679-spec-' || p_job_id);
   perform public.pin_session_job_git_input(p_job_id, 1, started, pg_temp.op651_id(34), 'main', repeat('a', 40));
-  if not public.prepare_session_source_and_checkpoint_publication(started, pg_temp.op651_id(34), 'main',
-    repeat('a', 40), repeat('a', 40), 'Fixture specification', 'Exact Slack review', '', '', '', 0, markdown) then
+  if not public.prepare_run_source_and_checkpoint_publication(started, pg_temp.op651_id(34), 'main',
+    repeat('a', 40), repeat('a', 40), '', '', '', 0, markdown) then
     return false;
   end if;
   lease := public.claim_session_checkpoint_publication(started);

@@ -85,8 +85,8 @@ begin
           'reportKeys', '[]'::jsonb, 'missingRequiredReports', '[]'::jsonb)));
     end if;
   end if;
-  if not public.prepare_session_source_and_checkpoint_publication(started, pg_temp.workflow_proof_id(34),
-    'main', base_sha, head_sha, label, 'Checkpoint test PR body', '',
+  if not public.prepare_run_source_and_checkpoint_publication(started, pg_temp.workflow_proof_id(34),
+    'main', base_sha, head_sha, '',
     case when head_sha <> base_sha then encode(sha256(convert_to('fixture source bundle', 'UTF8')), 'hex') else '' end,
     case when head_sha <> base_sha then encode(convert_to('fixture source bundle', 'UTF8'), 'base64') else '' end,
     0, 'Review the exact checkpoint.') then

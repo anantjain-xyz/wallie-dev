@@ -140,8 +140,8 @@ begin
   perform public.pin_session_job_git_input(fixture.job_id, 1, run_id, pg_temp.sampling_id(41), 'main', commit_sha);
   if not found then raise exception 'Could not pin fixture checkpoint.'; end if;
   if p_with_report then perform pg_temp.record_judge_report(run_id, commit_sha); end if;
-  if public.prepare_session_source_and_checkpoint_publication(run_id, pg_temp.sampling_id(41), 'main',
-    commit_sha, commit_sha, 'No code change', artifact, '', '', '', 0, artifact) is distinct from true then
+  if public.prepare_run_source_and_checkpoint_publication(run_id, pg_temp.sampling_id(41), 'main',
+    commit_sha, commit_sha, '', '', '', 0, artifact) is distinct from true then
     raise exception 'Could not prepare fixture checkpoint.';
   end if;
   publication_claim := public.claim_session_checkpoint_publication(run_id);

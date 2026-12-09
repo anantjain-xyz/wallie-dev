@@ -107,8 +107,8 @@ declare owner public.sessions; selected public.session_job_git_inputs;
 begin
   select s.* into strict owner from public.sessions s join public.agent_runs r on r.session_id=s.id where r.id=target_run;
   select i.* into strict selected from public.session_job_git_inputs i join public.agent_runs r on r.agent_job_id=i.job_id where r.id=target_run;
-  return public.prepare_session_source_and_checkpoint_publication(target_run,selected.repository_id,selected.base_branch,
-    selected.input_sha,head_sha,'Release recovery checkpoint','Recovery body','',
+  return public.prepare_run_source_and_checkpoint_publication(target_run,selected.repository_id,selected.base_branch,
+    selected.input_sha,head_sha,'',
     encode(extensions.digest('release recovery'::bytea,'sha256'),'hex'),encode('release recovery'::bytea,'base64'),
     owner.current_artifact_version,'Accepted while release admission is paused');
 end;

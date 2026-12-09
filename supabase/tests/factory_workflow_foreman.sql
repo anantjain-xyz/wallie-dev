@@ -160,8 +160,8 @@ begin
     'codex', 'gpt-5.5', 'code', 'wallie/op648-smoke-' || p_job_id);
   if started is null then raise exception 'Root attempt failed to start.'; end if;
   perform public.pin_session_job_git_input(p_job_id, 1, started, pg_temp.op648_id(34), 'main', repeat('a', 40));
-  if not found or not public.prepare_session_source_and_checkpoint_publication(started, pg_temp.op648_id(34), 'main',
-    repeat('a', 40), repeat('a', 40), 'Root source', 'Delegation source proof', '', '', '', artifact_version, 'Private root checkpoint.') then
+  if not found or not public.prepare_run_source_and_checkpoint_publication(started, pg_temp.op648_id(34), 'main',
+    repeat('a', 40), repeat('a', 40), '', '', '', artifact_version, 'Private root checkpoint.') then
     raise exception 'Root checkpoint preparation failed.';
   end if;
   lease := public.claim_session_checkpoint_publication(started);
