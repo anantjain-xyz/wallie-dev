@@ -128,6 +128,30 @@ describe("trusted prompt source verifier", () => {
     ]);
   });
 
+  it("checks a runtime directory that its tsconfig leaves out, skipping its tests", () => {
+    const verifyRuntime = (additionalProgramRoots?: readonly string[]) =>
+      verifyTrustedPrompts({
+        config: {
+          additionalProgramRoots,
+          promptSafetyModule: "prompt-safety.ts",
+          sourceRoots: ["separate-runtime"],
+          sources: { "agent.prompt": { modules: ["separate-runtime/worker.ts"] } },
+        },
+        projectRoot: fixtureRoot,
+        tsconfigPath: "tsconfig.json",
+      });
+
+    expect(verifyRuntime(["separate-runtime"])).toEqual([
+      expect.objectContaining({
+        code: "untrusted-value",
+        line: 4,
+        module: "separate-runtime/worker.ts",
+      }),
+    ]);
+    // Outside the program the call is invisible, and the mapped module is reported as stale.
+    expect(verifyRuntime().map(({ code }) => code)).toEqual(["stale-config-entry"]);
+  });
+
   it("rejects a computed source", () => {
     expect(verifyFixture("computed-source", {})).toEqual([
       expect.objectContaining({ code: "non-literal-source", line: 4 }),

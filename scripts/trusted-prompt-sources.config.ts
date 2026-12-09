@@ -236,7 +236,8 @@ const sources: Partial<Record<TrustedPromptSource, TrustedPromptSourceRule>> = {
 };
 
 export const trustedPromptSourceConfig = {
+  additionalProgramRoots: ["cloudflare"],
   promptSafetyModule: "src/lib/pipeline/prompt-safety.ts",
-  sourceRoots: ["src"],
+  sourceRoots: ["src", "cloudflare"],
   sources,
 } satisfies TrustedPromptConfig;

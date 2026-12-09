@@ -37,6 +37,12 @@ export type TrustedPromptSourceRule = Readonly<{
 export type TrustedPromptConfig = Readonly<{
   /** Module that declares `trustedPromptValue`. */
   promptSafetyModule: string;
+  /**
+   * Directories outside the tsconfig's program (such as `cloudflare`, which the
+   * root tsconfig excludes) whose TypeScript files are added to it, so a
+   * runtime with its own tsconfig cannot mint trusted prompts unchecked.
+   */
+  additionalProgramRoots?: readonly string[];
   sourceRoots: readonly string[];
   sources: Readonly<Partial<Record<string, TrustedPromptSourceRule>>>;
 }>;
@@ -114,8 +120,14 @@ export function analyzeTrustedPrompts({
   tsconfigPath = "tsconfig.json",
 }: VerificationInput) {
   const absoluteRoot = resolve(projectRoot);
+  const extraRootNames = (config.additionalProgramRoots ?? []).flatMap((root) =>
+    ts.sys
+      .readDirectory(resolve(absoluteRoot, root), [".ts", ".mts", ".tsx"], ["**/node_modules"])
+      .filter((file) => !file.endsWith(".d.ts") && !excludedProductionFilePattern.test(file)),
+  );
   const program = readProgram(
     isAbsolute(tsconfigPath) ? tsconfigPath : resolve(absoluteRoot, tsconfigPath),
+    extraRootNames,
   );
   const checker = program.getTypeChecker();
   const diagnostics: TrustedPromptDiagnostic[] = [];
