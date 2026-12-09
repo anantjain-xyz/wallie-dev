@@ -21,10 +21,34 @@ where workspace_id = '55300000-1000-4000-8000-000000000001' and is_default;
 insert into skill_fixture select 'other_factory', id from public.factories
 where workspace_id = '55300000-1000-4000-8000-000000000002' and is_default;
 
+-- Built-ins follow DEFAULT_WALLIE_SKILLS at onboarding skill version 7, which
+-- retired push, pr-feedback, and land.
+select set_eq(
+  $sql$select skill.slug, revision.source_ref, revision.revision_number
+    from public.factory_skill_revisions revision
+    join public.factory_skills skill on skill.id = revision.skill_id
+    where revision.factory_id = (select id from skill_fixture where key = 'factory')
+      and revision.source_kind = 'wallie_builtin'$sql$,
+  $sql$values
+    ('workpad', 'wallie-onboarding/v7/.agents/skills/workpad/SKILL.md', 1),
+    ('pull', 'wallie-onboarding/v7/.agents/skills/pull/SKILL.md', 1),
+    ('commit', 'wallie-onboarding/v7/.agents/skills/commit/SKILL.md', 1),
+    ('screenshot', 'wallie-onboarding/v7/.agents/skills/screenshot/SKILL.md', 1)$sql$,
+  'a newly provisioned factory receives the four current onboarding skills at version 7');
+select is_empty(
+  $sql$select skill.slug from public.factory_skills skill
+    where skill.factory_id in (select id from skill_fixture where key in ('factory', 'other_factory'))
+      and skill.slug in ('push', 'pr-feedback', 'land')$sql$,
+  'new workspaces are not provisioned with the retired push, pr-feedback, and land skills');
+select is_empty(
+  $sql$select revision.id from public.factory_skill_revisions revision
+    where revision.factory_id in (select id from skill_fixture where key in ('factory', 'other_factory'))
+      and revision.source_kind = 'wallie_builtin'
+      and revision.content_sha256 <> encode(sha256(convert_to(revision.content_md, 'UTF8')), 'hex')$sql$,
+  'each provisioned built-in records the digest of its exact bytes');
 select is((select count(*) from public.factory_skill_revisions
-  where factory_id = (select id from skill_fixture where key = 'factory')
-    and source_kind = 'wallie_builtin' and revision_number = 1), 7::bigint,
-  'a newly provisioned factory receives all seven onboarding skills');
+  where factory_id = '55300000-2000-4000-8000-000000000001' and source_kind = 'wallie_builtin'), 4::bigint,
+  'a non-default factory is provisioned with the same four built-ins');
 select ok(not has_table_privilege('authenticated', 'public.factory_skills', 'INSERT')
   and not has_table_privilege('service_role', 'public.factory_skill_revisions', 'UPDATE'),
   'registry writes require scoped mutation RPCs');
@@ -188,9 +212,11 @@ select is((select count(*) from public.factory_audit_events
 set local role authenticated;
 set local request.jwt.claim.role = 'authenticated';
 set local request.jwt.claim.sub = '55300000-0000-4000-8000-000000000002';
-select is((select count(*) from public.factory_skills), 9::bigint,
+-- The default factory's four built-ins plus the manual and repository skills;
+-- the manual skill has two revisions.
+select is((select count(*) from public.factory_skills), 6::bigint,
   'member reads only permitted factory identities');
-select is((select count(*) from public.factory_skill_revisions), 10::bigint,
+select is((select count(*) from public.factory_skill_revisions), 7::bigint,
   'revision history is isolated by factory membership and workspace');
 
 select * from finish();
