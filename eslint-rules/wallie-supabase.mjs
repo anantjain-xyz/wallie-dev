@@ -859,17 +859,26 @@ function createNoIgnoredQueryError(context) {
 
   return {
     CallExpression(node) {
-      if (!isChainEnd(node) || classifySupabaseRequestChain(node) !== "request") return;
+      if (!isChainEnd(node)) return;
+      const kind = classifySupabaseRequestChain(node);
+      if (kind !== "request" && kind !== "throws") return;
 
       const expression = outermostTransparentExpression(node);
       const parent = expression.parent;
+      const discardedUnawaited =
+        parent?.type === "ExpressionStatement" ||
+        (parent?.type === "UnaryExpression" && parent.operator === "void");
+
+      if (kind === "throws") {
+        // `.throwOnError()` answers the error question, but the builder stays
+        // lazy: nothing is sent unless the chain is awaited.
+        if (discardedUnawaited) context.report({ messageId: "notAwaited", node });
+        return;
+      }
 
       if (parent?.type === "AwaitExpression") {
         checkSettledResult(outermostTransparentExpression(parent), node);
-      } else if (
-        parent?.type === "ExpressionStatement" ||
-        (parent?.type === "UnaryExpression" && parent.operator === "void")
-      ) {
+      } else if (discardedUnawaited) {
         context.report({ messageId: "notAwaited", node });
       } else if (parent?.type === "ArrayExpression") {
         checkPromiseAllElement(parent, expression, node);
