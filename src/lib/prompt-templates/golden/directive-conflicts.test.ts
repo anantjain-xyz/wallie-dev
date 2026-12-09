@@ -12,12 +12,17 @@
  * allowed when it prohibits the action without an exception, quotes a request
  * that the policy overrides, or describes Wallie doing it.
  *
- * KNOWN_CONFLICTS lists contradictions that need a product decision. It must
- * match exactly, so a fixed conflict has to be removed from it.
+ * No layer may conflict. Onboarding skill version 7 retired the `push`,
+ * `pr-feedback`, and `land` skills, which conflicted throughout, and removed
+ * the stale clauses from `pull` and `commit`.
  */
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_WALLIE_SKILLS, WALLIE_AGENTS_INSTRUCTIONS } from "@/lib/repo-onboarding/skills";
+import {
+  DEFAULT_WALLIE_SKILLS,
+  RETIRED_WALLIE_SKILL_FILES,
+  WALLIE_AGENTS_INSTRUCTIONS,
+} from "@/lib/repo-onboarding/skills";
 
 import {
   BENIGN_SESSION,
@@ -102,72 +107,16 @@ function productLayers(): Array<{ layer: string; text: string }> {
   ];
 }
 
-/**
- * Onboarding skills Wallie writes to customer repositories still describe the
- * pre-platform-publication workflow. Changing them bumps
- * CURRENT_WALLIE_SKILL_VERSION and opens setup PRs in onboarded repositories,
- * and whether to rewrite or retire these skills is a product decision.
- */
-const KNOWN_CONFLICTS: DirectiveConflict[] = [
-  {
-    layer: "skill:pull",
-    action: "push",
-    sentence: "Use this before implementation, before push, and during landing.",
-  },
-  {
-    layer: "skill:commit",
-    action: "screenshot-commit",
-    sentence:
-      "Do not bypass hooks unless a separate screenshot skill explicitly creates a temporary screenshot-only commit.",
-  },
-  {
-    layer: "skill:push",
-    action: "push",
-    sentence: "description: Push the branch and ensure a GitHub pull request exists.",
-  },
-  { layer: "skill:push", action: "push", sentence: "Push" },
-  {
-    layer: "skill:push",
-    action: "push",
-    sentence: "Push with upstream tracking: `git push -u origin HEAD`.",
-  },
-  {
-    layer: "skill:push",
-    action: "push",
-    sentence:
-      "If push is rejected, merge the remote/base branch intentionally and rerun validation.",
-  },
-  {
-    layer: "skill:push",
-    action: "pull-request-write",
-    sentence:
-      "Create or update a PR whose title/body describe the total branch scope using only the sandbox `gh` CLI (normally `gh pr create` or `gh pr edit`).",
-  },
-  {
-    layer: "skill:pr-feedback",
-    action: "review-thread-reply",
-    sentence: "Reply on the same thread after addressing a comment.",
-  },
-  {
-    layer: "skill:pr-feedback",
-    action: "push",
-    sentence:
-      "Rerun validation, push, and repeat the sweep before moving the issue back to review.",
-  },
-  {
-    layer: "skill:land",
-    action: "pull-request-merge",
-    sentence:
-      "description: Squash-merge an approved, green pull request and finish the Linear issue.",
-  },
-  { layer: "skill:land", action: "push", sentence: "Push the merge candidate." },
-  { layer: "skill:land", action: "pull-request-merge", sentence: "Squash-merge the PR." },
-];
-
 describe("product prompt directive conflicts", () => {
-  it("flags only the known conflicts across every product prompt layer", () => {
+  it("finds no conflicting directive in any product prompt layer", () => {
     const found = productLayers().flatMap(({ layer, text }) => findConflicts(layer, text));
-    expect(found).toEqual(KNOWN_CONFLICTS);
+    expect(found).toEqual([]);
+  });
+
+  it("flags every version of the retired onboarding skills", () => {
+    for (const file of RETIRED_WALLIE_SKILL_FILES) {
+      expect(findConflicts(file.path, file.content), file.path).not.toEqual([]);
+    }
   });
 
   it("anchors the check on the platform policy that forbids these actions", () => {

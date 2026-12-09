@@ -177,8 +177,9 @@ rendered prompts, the default onboarding skills, and the onboarding AGENTS.md
 block for sentences that ask the agent to push, create or edit pull requests,
 merge, reply on review threads, create screenshot commits, or add
 `Co-authored-by` trailers, all of which Wallie's publication policy forbids.
-Contradictions that still need a product decision are listed in its
-`KNOWN_CONFLICTS`, which must match exactly.
+It expects no conflicts. Changing an onboarding skill or the AGENTS.md block
+also needs a `CURRENT_WALLIE_SKILL_VERSION` bump and the previous bytes kept as
+upgradable legacy files; see [Agent harness](../architecture/agent-harness.md#repository-onboarding-skills).
 
 ## Runtime development
 

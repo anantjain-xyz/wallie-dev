@@ -1,5 +1,7 @@
 import {
   DEFAULT_WALLIE_SKILLS,
+  RETIRED_WALLIE_SKILL_FILES,
+  RETIRED_WALLIE_SKILL_PATHS,
   UPGRADABLE_WALLIE_LEGACY_FILES,
   WALLIE_AGENTS_INSTRUCTIONS,
   WALLIE_AGENTS_INSTRUCTIONS_PATH,
@@ -23,6 +25,8 @@ export type RepositoryOnboardingFile = {
 export type RepositoryOnboardingPlan = {
   conflicts: RepositoryOnboardingConflict[];
   filesToCreate: RepositoryOnboardingFile[];
+  /** Retired Wallie skill files that still hold exact Wallie-written content. */
+  filesToDelete: string[];
   manifestHash: string;
   missingSkillCount: number;
   skillVersion: number;
@@ -38,6 +42,12 @@ function isUpgradeableLegacyWallieFile(path: string, content: string | null): bo
   );
 }
 
+function isRetiredWallieFile(path: string, content: string | null): boolean {
+  return RETIRED_WALLIE_SKILL_FILES.some(
+    (file) => file.path === path && contentsEqual(content, file.content),
+  );
+}
+
 export function buildRepositoryOnboardingPlan(input: {
   existingFiles: readonly ExistingRepositoryFile[];
   skillVersion: number;
@@ -47,6 +57,7 @@ export function buildRepositoryOnboardingPlan(input: {
   const existing = new Map(input.existingFiles.map((file) => [file.path, file]));
   const conflicts: RepositoryOnboardingConflict[] = [];
   const filesToCreate: RepositoryOnboardingFile[] = [];
+  const filesToDelete: string[] = [];
   let missingSkillCount = 0;
 
   for (const entry of skills) {
@@ -106,9 +117,23 @@ export function buildRepositoryOnboardingPlan(input: {
     });
   }
 
+  // A retired skill is removed only while it still holds bytes Wallie wrote.
+  // Any other content is the repository's own file, so it is left untouched
+  // and does not block setup.
+  for (const path of RETIRED_WALLIE_SKILL_PATHS) {
+    if (skills.some((entry) => entry.path === path)) continue;
+    const file = existing.get(path);
+    if (file?.error) {
+      conflicts.push({ message: file.error, path, reason: "github_read_failed" });
+      continue;
+    }
+    if (file?.exists && isRetiredWallieFile(path, file.content)) filesToDelete.push(path);
+  }
+
   return {
     conflicts,
     filesToCreate,
+    filesToDelete,
     manifestHash: wallieSkillManifestHash(skills),
     missingSkillCount,
     skillVersion: input.skillVersion,

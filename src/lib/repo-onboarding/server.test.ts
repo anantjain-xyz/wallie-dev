@@ -4,7 +4,14 @@ import {
   markRepositoryOnboardingReady,
   startRepositoryOnboarding,
 } from "@/lib/repo-onboarding/server";
-import { WALLIE_SKILL_VERSION, wallieSkillManifestHash } from "@/lib/repo-onboarding/skills";
+import {
+  DEFAULT_WALLIE_SKILLS,
+  RETIRED_WALLIE_SKILL_FILES,
+  WALLIE_AGENTS_INSTRUCTIONS,
+  WALLIE_AGENTS_INSTRUCTIONS_PATH,
+  WALLIE_SKILL_VERSION,
+  wallieSkillManifestHash,
+} from "@/lib/repo-onboarding/skills";
 import { WorkspaceDeletingError } from "@/lib/workspaces/resource-operations";
 
 function buildAdmin(input: {
@@ -240,6 +247,51 @@ describe("startRepositoryOnboarding", () => {
       expect.anything(),
     );
     expect(upserts).toHaveLength(0);
+  });
+
+  it("opens a setup PR that only removes exact retired Wallie skills", async () => {
+    const f = buildAdmin({ onboardingRow: null });
+    const github = setupGitHub();
+    const land = RETIRED_WALLIE_SKILL_FILES.find((file) => file.path.includes("/land/"))!;
+    const push = RETIRED_WALLIE_SKILL_FILES.find((file) => file.path.includes("/push/"))!;
+    const files = new Map<string, string>([
+      ...DEFAULT_WALLIE_SKILLS.map((skill) => [skill.path, skill.content] as const),
+      [WALLIE_AGENTS_INSTRUCTIONS_PATH, WALLIE_AGENTS_INSTRUCTIONS],
+      [land.path, land.content],
+      [push.path, `${push.content}- Edited by the repository owner.\n`],
+    ]);
+    const octokit = {
+      request: vi.fn(async (route: string, params?: Record<string, unknown>) => {
+        if (route !== "GET /repos/{owner}/{repo}/contents/{path}")
+          return github.request(route, params);
+        const content = files.get(String(params?.path));
+        if (content === undefined) throw { status: 404 };
+        return {
+          data: {
+            content: Buffer.from(content).toString("base64"),
+            encoding: "base64",
+            type: "file",
+          },
+        };
+      }),
+    };
+
+    const result = await start(f, octokit as never);
+
+    expect(result.pullRequestResult).toBe("created");
+    const treeRequest = octokit.request.mock.calls.find(
+      ([route]) => route === "POST /repos/{owner}/{repo}/git/trees",
+    );
+    expect(treeRequest?.[1]).toMatchObject({
+      base_tree: "base-tree",
+      tree: [{ mode: "100644", path: land.path, sha: null, type: "blob" }],
+    });
+    expect(f.upserts[0]).toMatchObject({
+      conflict_report: [],
+      installed_skill_hash: wallieSkillManifestHash(),
+      installed_skill_version: WALLIE_SKILL_VERSION,
+      status: "pr_open",
+    });
   });
 
   it.each([

@@ -12,6 +12,7 @@ import {
 } from "@/lib/repo-onboarding/planner";
 import {
   DEFAULT_WALLIE_SKILLS,
+  RETIRED_WALLIE_SKILL_PATHS,
   WALLIE_AGENTS_INSTRUCTIONS_PATH,
   WALLIE_SKILL_VERSION,
   wallieSkillManifestHash,
@@ -477,6 +478,7 @@ async function readExistingFile(input: {
 async function createSetupPullRequest(input: {
   assertWorkspaceActive: () => Promise<void>;
   baseBranch: string;
+  deletePaths: readonly string[];
   files: readonly { content: string; path: string }[];
   githubRepoId: number;
   octokit: InstallationOctokit;
@@ -511,12 +513,16 @@ async function createSetupPullRequest(input: {
       base_tree: baseCommit.tree.sha,
       owner: input.owner,
       repo: input.repo,
-      tree: input.files.map((file) => ({
-        content: file.content,
-        mode: "100644",
-        path: file.path,
-        type: "blob",
-      })),
+      tree: [
+        ...input.files.map((file) => ({
+          content: file.content,
+          mode: "100644",
+          path: file.path,
+          type: "blob",
+        })),
+        // A null sha removes the path from the base tree.
+        ...input.deletePaths.map((path) => ({ mode: "100644", path, sha: null, type: "blob" })),
+      ],
     },
   );
 
@@ -556,7 +562,7 @@ async function createSetupPullRequest(input: {
       body: [
         "Wallie setup adds or updates repo-local workflow skills so cloud agents can run the same mechanics every time.",
         "",
-        "This PR only writes missing files or exact Wallie-owned legacy defaults. User-edited skill files are never overwritten.",
+        "This PR only writes missing files or exact Wallie-owned legacy defaults, and removes retired Wallie skills only when they still match a version Wallie wrote. User-edited skill files are never overwritten or removed.",
       ].join("\n"),
       head: branchName,
       owner: input.owner,
@@ -582,6 +588,7 @@ export async function startRepositoryOnboarding(input: {
   const paths = [
     ...DEFAULT_WALLIE_SKILLS.map((entry) => entry.path),
     WALLIE_AGENTS_INSTRUCTIONS_PATH,
+    ...RETIRED_WALLIE_SKILL_PATHS,
   ];
 
   const existingFiles = await Promise.all(
@@ -592,8 +599,9 @@ export async function startRepositoryOnboarding(input: {
     skillVersion: WALLIE_SKILL_VERSION,
   });
   const existingOnboarding = await loadOnboardingRow(input);
+  const hasChanges = plan.filesToCreate.length > 0 || plan.filesToDelete.length > 0;
 
-  if (plan.filesToCreate.length > 0 && hasInFlightSetupPullRequest(existingOnboarding)) {
+  if (hasChanges && hasInFlightSetupPullRequest(existingOnboarding)) {
     const result = await refreshSetupPullRequest({
       ...input,
       octokit,
@@ -608,7 +616,7 @@ export async function startRepositoryOnboarding(input: {
       : result;
   }
 
-  if (plan.conflicts.length > 0 && plan.filesToCreate.length === 0) {
+  if (plan.conflicts.length > 0 && !hasChanges) {
     const onboarding = await upsertOnboardingState({
       admin: input.admin,
       conflictReport: plan.conflicts,
@@ -621,7 +629,7 @@ export async function startRepositoryOnboarding(input: {
     return { onboarding };
   }
 
-  if (plan.filesToCreate.length === 0) {
+  if (!hasChanges) {
     const onboarding = await upsertOnboardingState({
       admin: input.admin,
       conflictReport: [],
@@ -639,6 +647,7 @@ export async function startRepositoryOnboarding(input: {
   const pr = await createSetupPullRequest({
     assertWorkspaceActive: () => assertWorkspaceAllowsSetup(input.admin, input.workspaceId),
     baseBranch,
+    deletePaths: plan.filesToDelete,
     files: plan.filesToCreate,
     githubRepoId: repository.repo_id,
     octokit,
