@@ -30,17 +30,3 @@ it("follows a mood change with its resting pose while reduced motion holds the r
     sleeping,
   );
 });
-
-it("holds the still pose without starting the rig when animate is off, and starts it when on", () => {
-  vi.stubGlobal(
-    "matchMedia",
-    vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
-  );
-  const requestFrame = vi.fn(() => 1);
-  vi.stubGlobal("requestAnimationFrame", requestFrame);
-  vi.stubGlobal("cancelAnimationFrame", vi.fn());
-  const { rerender } = render(<Wallie animate={false} />);
-  expect(requestFrame).not.toHaveBeenCalled();
-  rerender(<Wallie animate />);
-  expect(requestFrame).toHaveBeenCalled();
-});

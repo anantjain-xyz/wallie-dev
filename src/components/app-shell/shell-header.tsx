@@ -17,7 +17,6 @@ import {
   type ReactNode,
 } from "react";
 
-import { Wallie } from "@/components/shared/wallie";
 import { AccountMenu } from "@/components/app-shell/account-menu";
 import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
 import { RouteEntrance } from "@/components/app-shell/navigation-motion";
@@ -703,7 +702,6 @@ export function ShellHeader({
                   />
                 </DialogContent>
               </Dialog>
-              <HeaderWallie />
               <WorkspaceSwitcher
                 active={workspace}
                 avatarUrl={workspaceAvatarUrl}
@@ -832,19 +830,5 @@ export function ShellHeader({
         />
       ) : null}
     </WorkspaceScopeContext.Provider>
-  );
-}
-
-/** A still Wallie beside the workspace name that wakes up and waves while hovered. */
-function HeaderWallie() {
-  const [awake, setAwake] = useState(false);
-  return (
-    <span
-      className="hidden shrink-0 px-1 text-accent sm:block"
-      onPointerEnter={() => setAwake(true)}
-      onPointerLeave={() => setAwake(false)}
-    >
-      <Wallie animate={awake} mood={awake ? "hello" : "idle"} className="block h-7 w-[30px]" />
-    </span>
   );
 }
