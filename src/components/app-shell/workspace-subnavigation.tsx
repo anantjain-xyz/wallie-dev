@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { LinkPendingHint } from "@/components/ui/link-pending-hint";
 import { useEffect, useRef } from "react";
 
 import type {
@@ -88,6 +89,7 @@ export function WorkspaceSubNavigation({
                 prefetch={false}
               >
                 {itemLabel}
+                <LinkPendingHint />
               </Link>
             ))}
           </div>
@@ -150,6 +152,7 @@ export function WorkspaceViewTabs({
               prefetch={false}
             >
               {itemLabel}
+              <LinkPendingHint />
             </Link>
           ))}
         </nav>

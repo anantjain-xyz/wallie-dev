@@ -12,6 +12,7 @@ import { registerSettingsLeaveGuard } from "@/features/settings/settings-leave-g
 const navigate = vi.fn();
 
 vi.mock("next/link", () => ({
+  useLinkStatus: () => ({ pending: false }),
   default: ({
     children,
     href,
