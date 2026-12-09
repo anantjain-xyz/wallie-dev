@@ -145,7 +145,7 @@ function fixture(
     if (path === "record_session_validation_evidence_with_visual_proofs")
       return Response.json(null);
     if (path === "record_session_attempt_timing") return Response.json(true);
-    if (path === "prepare_session_source_and_checkpoint_publication") {
+    if (path === "prepare_run_source_and_checkpoint_publication") {
       source = {
         base_sha: body.p_base_sha,
         head_sha: body.p_head_sha,
@@ -297,8 +297,6 @@ export function testAttemptHandoff() {
         await prepareSourceDelivery({
           admin: f.admin,
           baseBranch: "main",
-          body: title,
-          title,
           checkpoint: result,
           repositoryId: "repo",
           runId,

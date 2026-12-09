@@ -26,9 +26,9 @@ begin
   perform public.pin_session_job_git_input(target_job, 1, started,
     owner.github_repository_id, coalesce(selected.base_branch, 'main'), coalesce(selected.input_sha, repeat('a', 40)));
   select * into strict selected from public.session_job_git_inputs where job_id = target_job;
-  if not public.prepare_session_source_and_checkpoint_publication(
+  if not public.prepare_run_source_and_checkpoint_publication(
     started, selected.repository_id, selected.base_branch, selected.input_sha, output_sha,
-    'Merge observation checkpoint', 'Canonical publication body', '',
+    '',
     encode(extensions.digest('merge observation source'::bytea, 'sha256'), 'hex'),
     encode('merge observation source'::bytea, 'base64'),
     owner.current_artifact_version, 'Canonical merge observation artifact'

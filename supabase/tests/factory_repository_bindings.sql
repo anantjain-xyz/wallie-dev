@@ -207,7 +207,7 @@ select is((select (input.repository_id, input.input_sha)::text from alternate_se
   '(' || pg_temp.fixture_repository(2)::text || ',' || repeat('a', 40) || ')',
   'the execution pins exactly the selected writer and its source SHA');
 select throws_ok($$select internal.prepare_session_source_delivery(run_id, pg_temp.fixture_repository(3), 'main',
-  repeat('a', 40), repeat('a', 40), 'Fixture', 'Artifact', '', '', '') from alternate_session$$,
+  repeat('a', 40), repeat('a', 40), '', '', '') from alternate_session$$,
   '23514', 'Source does not match the pinned Git input.',
   'read context cannot be used for checkpoint publication');
 -- The canonical PR publisher takes its repository from the pinned Git input

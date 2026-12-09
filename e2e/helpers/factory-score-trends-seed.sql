@@ -97,8 +97,8 @@ begin
         'project', 'wallie/scorer-trends-' || accepted.job_id::text);
       if target_run is null then raise exception 'Could not start scorer browser fixture run.'; end if;
       perform public.pin_session_job_git_input(accepted.job_id, 1, target_run, repo.id, 'main', target_sha);
-      if public.prepare_session_source_and_checkpoint_publication(target_run, repo.id, 'main',
-        target_sha, target_sha, 'No code change', artifact_md, '', '', '', 0, artifact_md) is distinct from true then
+      if public.prepare_run_source_and_checkpoint_publication(target_run, repo.id, 'main',
+        target_sha, target_sha, '', '', '', 0, artifact_md) is distinct from true then
         raise exception 'Could not prepare scorer browser fixture checkpoint.';
       end if;
       publication := public.claim_session_checkpoint_publication(target_run);

@@ -38,8 +38,8 @@ begin
       'codex','gpt-5.5','project','wallie/canonical-race-'||created.job_id::text);
     perform public.pin_session_job_git_input(created.job_id,1,started,
       '498c0000-0000-4000-8000-000000000006','main',repeat('a',40));
-    if not public.prepare_session_source_and_checkpoint_publication(started,
-      '498c0000-0000-4000-8000-000000000006','main',repeat('a',40),repeat('b',40),'Canonical race checkpoint','PR body','',
+    if not public.prepare_run_source_and_checkpoint_publication(started,
+      '498c0000-0000-4000-8000-000000000006','main',repeat('a',40),repeat('b',40),'',
       encode(extensions.digest('canonical race source'::bytea,'sha256'),'hex'),encode('canonical race source'::bytea,'base64'),
       0,'Canonical race accepted artifact') then raise exception 'Race checkpoint preparation failed'; end if;
     source_claim:=public.claim_session_checkpoint_publication(started);

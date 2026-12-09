@@ -63,8 +63,8 @@ create temp table triage_branch_artifact as
 select '<!-- wallie-accepted-scope: ' || rtrim(translate(encode(convert_to(
   '{"acceptanceCriteria":["Exclude contractors."],"evidenceReferences":["required:session/prompt"],"scope":"Invite administrators only.","version":1}',
   'UTF8'), 'base64'), E'+/\n', '-_'), '=') || E' -->\n## Scope\nInvite administrators only.\n\n## Acceptance criteria\n- Exclude contractors.\n\n## Evidence\n- `required:session/prompt`' as body;
-select ok(public.prepare_session_source_and_checkpoint_publication(root.run_id, pg_temp.op651_id(34), 'main',
-  repeat('a', 40), repeat('a', 40), 'Accepted triage source', 'Source stays unchanged during triage',
+select ok(public.prepare_run_source_and_checkpoint_publication(root.run_id, pg_temp.op651_id(34), 'main',
+  repeat('a', 40), repeat('a', 40),
   '', '', '', 0, artifact.body), 'the specification publishes its contrasting accepted scope')
 from triage_branch_run root cross join triage_branch_artifact artifact;
 create temp table triage_branch_claim as

@@ -76,8 +76,8 @@ $$;
 
 create function pg_temp.prepare_join(p_claim jsonb,p_commit text)
 returns boolean language sql as $$
-  select public.prepare_session_source_and_checkpoint_publication((p_claim->>'runId')::uuid,pg_temp.op651_id(34),'main',
-    repeat('a',40),p_commit,'Integrated output','Parent integration','',
+  select public.prepare_run_source_and_checkpoint_publication((p_claim->>'runId')::uuid,pg_temp.op651_id(34),'main',
+    repeat('a',40),p_commit,'',
     encode(sha256(convert_to('Joined bundle fixture','UTF8')),'hex'),encode(convert_to('Joined bundle fixture','UTF8'),'base64'),
     (p_claim->>'artifactVersion')::integer,'Joined output with exact validation.',(p_claim->>'deadlineAt')::timestamptz)
 $$;

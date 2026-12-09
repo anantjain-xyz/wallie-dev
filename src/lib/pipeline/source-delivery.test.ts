@@ -32,7 +32,13 @@ function query<T>(value: T) {
   });
 }
 function makeAdmin(
-  input: { fallback?: boolean; download?: Promise<unknown>; prepareError?: boolean } = {},
+  input: {
+    fallback?: boolean;
+    download?: Promise<unknown>;
+    prepareError?: boolean;
+    /** The RPC is missing from PostgREST's schema cache. */
+    missingRpcs?: string[];
+  } = {},
 ) {
   const row = {
     run_id: "run",
@@ -50,12 +56,18 @@ function makeAdmin(
     bundle_sha256: checkpoint.sha256,
     bundle_base64: input.fallback ? bytes.toString("base64") : null,
     checkpoint_path: input.fallback ? null : "workspace/run.bundle",
-    title: "Build",
-    body: "Done",
     created_at: "2026-10-01T00:00:00Z",
   } as SourceDelivery;
   const rpc = vi.fn((name: string) => {
-    if (name === "prepare_session_source_and_checkpoint_publication")
+    if (input.missingRpcs?.includes(name))
+      return query({
+        data: null,
+        error: { code: "PGRST202", message: `Could not find the function public.${name}` },
+      });
+    if (
+      name === "prepare_run_source_and_checkpoint_publication" ||
+      name === "prepare_session_source_and_checkpoint_publication"
+    )
       return query({
         data: !input.prepareError,
         error: input.prepareError
@@ -117,13 +129,11 @@ it("uses the deterministic tenant key but confirms the source row before releasi
     await prepareSourceDelivery({
       admin,
       baseBranch: "trunk",
-      body: "done",
       checkpoint,
       onDurable: durable,
       publication: { artifactMarkdown: "done", expectedArtifactVersion: 0 },
       repositoryId: "repository",
       runId: "run",
-      title: "Build",
       workspaceId: "workspace",
     }),
   ).toBe(true);
@@ -139,7 +149,7 @@ it("uses the deterministic tenant key but confirms the source row before releasi
   expect(durable).toHaveBeenCalledOnce();
   expect(durable.mock.invocationCallOrder[0]).toBeGreaterThan(rpc.mock.invocationCallOrder[0]);
   expect(rpc).toHaveBeenCalledExactlyOnceWith(
-    "prepare_session_source_and_checkpoint_publication",
+    "prepare_run_source_and_checkpoint_publication",
     expect.objectContaining({ p_checkpoint_path: "workspace/run.bundle", p_bundle_base64: "" }),
   );
 });
@@ -153,20 +163,18 @@ it("atomically prepares source and the full original artifact intent with its ve
     await prepareSourceDelivery({
       admin,
       baseBranch: "trunk",
-      body: artifactMarkdown,
       checkpoint,
       onDurable: durable,
       publication: { artifactMarkdown, expectedArtifactVersion: 7, deadlineAt },
       repositoryId: "repository",
       runId: "run",
-      title: "Build",
       workspaceId: "workspace",
     }),
   ).toBe(true);
   expect(durable).toHaveBeenCalledOnce();
   expect(durable.mock.invocationCallOrder[0]).toBeGreaterThan(rpc.mock.invocationCallOrder[0]);
   expect(rpc).toHaveBeenCalledExactlyOnceWith(
-    "prepare_session_source_and_checkpoint_publication",
+    "prepare_run_source_and_checkpoint_publication",
     expect.objectContaining({
       p_run_id: "run",
       p_repository_id: "repository",
@@ -174,7 +182,6 @@ it("atomically prepares source and the full original artifact intent with its ve
       p_artifact_md: artifactMarkdown,
       p_expected_artifact_version: 7,
       p_deadline_at: deadlineAt,
-      p_body: artifactMarkdown.slice(0, 60_000),
     }),
   );
   expect((rpc.mock.calls[0] as unknown[])[1]).not.toHaveProperty("p_input_tokens");
@@ -192,18 +199,16 @@ it.each([
     await prepareSourceDelivery({
       admin,
       baseBranch: "trunk",
-      body: "Done",
       checkpoint,
       onDurable: vi.fn(),
       publication: { artifactMarkdown: "Done", expectedArtifactVersion: 1, usage },
       repositoryId: "repository",
       runId: "run",
-      title: "Build",
       workspaceId: "workspace",
     }),
   ).toBe(true);
   expect(rpc).toHaveBeenCalledExactlyOnceWith(
-    "prepare_session_source_and_checkpoint_publication",
+    "prepare_run_source_and_checkpoint_publication",
     expect.objectContaining({
       p_run_id: "run",
       p_input_tokens: usage.inputTokens,
@@ -226,7 +231,6 @@ it("waits for the source, artifact and usage transaction receipt before resolvin
   const preparing = prepareSourceDelivery({
     admin,
     baseBranch: "trunk",
-    body: "Done",
     checkpoint,
     onDurable: durable,
     publication: {
@@ -236,7 +240,6 @@ it("waits for the source, artifact and usage transaction receipt before resolvin
     },
     repositoryId: "repository",
     runId: "run",
-    title: "Build",
     workspaceId: "workspace",
   }).then((prepared) => {
     resolved = true;
@@ -244,7 +247,7 @@ it("waits for the source, artifact and usage transaction receipt before resolvin
   });
   await vi.waitFor(() => expect(rpc).toHaveBeenCalledOnce());
   expect(rpc).toHaveBeenCalledWith(
-    "prepare_session_source_and_checkpoint_publication",
+    "prepare_run_source_and_checkpoint_publication",
     expect.objectContaining({ p_input_tokens: 10, p_output_tokens: 20 }),
   );
   expect(resolved).toBe(false);
@@ -262,18 +265,16 @@ it("stores the private bundle fallback and publication intent in the same transa
     await prepareSourceDelivery({
       admin,
       baseBranch: "trunk",
-      body: "PR summary",
       checkpoint,
       onDurable: durable,
       publication: { artifactMarkdown: "Full original artifact", expectedArtifactVersion: 3 },
       repositoryId: "repository",
       runId: "run",
-      title: "Build",
       workspaceId: "workspace",
     }),
   ).toBe(true);
   expect(rpc).toHaveBeenCalledExactlyOnceWith(
-    "prepare_session_source_and_checkpoint_publication",
+    "prepare_run_source_and_checkpoint_publication",
     expect.objectContaining({
       p_checkpoint_path: "",
       p_bundle_base64: bytes.toString("base64"),
@@ -292,19 +293,17 @@ it("prepares no-code source and artifact intent together without uploading or in
     await prepareSourceDelivery({
       admin,
       baseBranch: "trunk",
-      body: "No code changed",
       checkpoint: { kind: "unchanged", baseSha: checkpoint.baseSha, headSha: checkpoint.baseSha },
       onDurable: vi.fn(),
       publication: { artifactMarkdown: "No code changed", expectedArtifactVersion: 0 },
       repositoryId: "repository",
       runId: "run",
-      title: "Build",
       workspaceId: "workspace",
     }),
   ).toBe(true);
   expect(mocked.upload).not.toHaveBeenCalled();
   expect(rpc).toHaveBeenCalledExactlyOnceWith(
-    "prepare_session_source_and_checkpoint_publication",
+    "prepare_run_source_and_checkpoint_publication",
     expect.objectContaining({
       p_base_sha: checkpoint.baseSha,
       p_head_sha: checkpoint.baseSha,
@@ -325,13 +324,11 @@ it.each([false, true])(
     const preparing = prepareSourceDelivery({
       admin,
       baseBranch: "trunk",
-      body: "Private PR body",
       checkpoint,
       onDurable: durable,
       publication: { artifactMarkdown: "Private original artifact", expectedArtifactVersion: 3 },
       repositoryId: "repository",
       runId: "run",
-      title: "Build",
       workspaceId: "workspace",
     });
     await expect(preparing).rejects.toThrow("No artifact was published");
@@ -344,6 +341,82 @@ it.each([false, true])(
   },
 );
 
+it("retries the previous RPC with an empty title and body while the new RPC is not deployed", async () => {
+  const { admin, rpc } = makeAdmin({
+    missingRpcs: ["prepare_run_source_and_checkpoint_publication"],
+  });
+  const durable = vi.fn();
+  const usage = { inputTokens: 10, outputTokens: 20 };
+  expect(
+    await prepareSourceDelivery({
+      admin,
+      baseBranch: "trunk",
+      checkpoint,
+      onDurable: durable,
+      publication: { artifactMarkdown: "Done", expectedArtifactVersion: 2, usage },
+      repositoryId: "repository",
+      runId: "run",
+      workspaceId: "workspace",
+    }),
+  ).toBe(true);
+  expect(rpc).toHaveBeenCalledTimes(2);
+  const [[current, args], [previous, previousArgs]] = rpc.mock.calls as unknown as [
+    string,
+    Record<string, unknown>,
+  ][];
+  expect(current).toBe("prepare_run_source_and_checkpoint_publication");
+  expect(args).not.toHaveProperty("p_title");
+  expect(args).not.toHaveProperty("p_body");
+  expect(previous).toBe("prepare_session_source_and_checkpoint_publication");
+  expect(previousArgs).toEqual({ ...args, p_title: "", p_body: "" });
+  expect(durable).toHaveBeenCalledOnce();
+  expect(durable.mock.invocationCallOrder[0]).toBeGreaterThan(rpc.mock.invocationCallOrder[1]);
+});
+
+it("does not retry the previous RPC after the new RPC ran and failed", async () => {
+  const { admin, rpc } = makeAdmin({ prepareError: true });
+  await expect(
+    prepareSourceDelivery({
+      admin,
+      baseBranch: "trunk",
+      checkpoint,
+      onDurable: vi.fn(),
+      publication: { artifactMarkdown: "Done", expectedArtifactVersion: 0 },
+      repositoryId: "repository",
+      runId: "run",
+      workspaceId: "workspace",
+    }),
+  ).rejects.toThrow("Diagnostic: stage=prepare failure=record error=40001.");
+  expect(rpc).toHaveBeenCalledExactlyOnceWith(
+    "prepare_run_source_and_checkpoint_publication",
+    expect.anything(),
+  );
+});
+
+it("reports a missing preparation RPC when neither RPC is deployed", async () => {
+  const { admin, rpc } = makeAdmin({
+    missingRpcs: [
+      "prepare_run_source_and_checkpoint_publication",
+      "prepare_session_source_and_checkpoint_publication",
+    ],
+  });
+  const durable = vi.fn();
+  await expect(
+    prepareSourceDelivery({
+      admin,
+      baseBranch: "trunk",
+      checkpoint,
+      onDurable: durable,
+      publication: { artifactMarkdown: "Done", expectedArtifactVersion: 0 },
+      repositoryId: "repository",
+      runId: "run",
+      workspaceId: "workspace",
+    }),
+  ).rejects.toThrow("Diagnostic: stage=prepare failure=record error=PGRST202.");
+  expect(rpc).toHaveBeenCalledTimes(2);
+  expect(durable).not.toHaveBeenCalled();
+});
+
 it("uses the bounded private DB fallback during a Storage outage and reads it back without Storage", async () => {
   mocked.upload.mockRejectedValue(new Error("Storage offline"));
   const { admin, rpc, row, download } = makeAdmin({ fallback: true });
@@ -351,17 +424,15 @@ it("uses the bounded private DB fallback during a Storage outage and reads it ba
   await prepareSourceDelivery({
     admin,
     baseBranch: "trunk",
-    body: "done",
     checkpoint,
     onDurable: durable,
     publication: { artifactMarkdown: "done", expectedArtifactVersion: 0 },
     repositoryId: "repository",
     runId: "run",
-    title: "Build",
     workspaceId: "workspace",
   });
   expect(rpc).toHaveBeenCalledExactlyOnceWith(
-    "prepare_session_source_and_checkpoint_publication",
+    "prepare_run_source_and_checkpoint_publication",
     expect.objectContaining({ p_checkpoint_path: "", p_bundle_base64: bytes.toString("base64") }),
   );
   expect(durable).toHaveBeenCalledOnce();
@@ -385,13 +456,11 @@ it("does not report durability when both storage and database writes fail or exp
     prepareSourceDelivery({
       admin,
       baseBranch: "trunk",
-      body: "done",
       checkpoint,
       onDurable: durable,
       publication: { artifactMarkdown: "done", expectedArtifactVersion: 0 },
       repositoryId: "repository",
       runId: "run",
-      title: "Build",
       workspaceId: "workspace",
     }),
   ).rejects.toThrow("No artifact was published");
@@ -405,13 +474,11 @@ it("keeps the sandbox recoverable when the upload succeeds but the source receip
     prepareSourceDelivery({
       admin,
       baseBranch: "trunk",
-      body: "done",
       checkpoint,
       onDurable: durable,
       publication: { artifactMarkdown: "done", expectedArtifactVersion: 0 },
       repositoryId: "repository",
       runId: "run",
-      title: "Build",
       workspaceId: "workspace",
     }),
   ).rejects.toThrow("The sandbox is retained until its provider expiry for recovery.");

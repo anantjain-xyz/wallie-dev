@@ -118,8 +118,8 @@ begin
 end;
 $$;
 create function pg_temp.spec_prepare(p_run uuid, p_markdown text, p_head text default repeat('a',40)) returns boolean language sql as $$
-  select public.prepare_session_source_and_checkpoint_publication(run.id,pg_temp.spec_id(21),'main',repeat('a',40),p_head,
-    'Specification','Fixture source','',case when p_head<>repeat('a',40) then encode(sha256('fixture'::bytea),'hex') else '' end,
+  select public.prepare_run_source_and_checkpoint_publication(run.id,pg_temp.spec_id(21),'main',repeat('a',40),p_head,
+    '',case when p_head<>repeat('a',40) then encode(sha256('fixture'::bytea),'hex') else '' end,
     case when p_head<>repeat('a',40) then encode('fixture'::bytea,'base64') else '' end,session.current_artifact_version,p_markdown)
   from public.agent_runs run join public.sessions session on session.id=run.session_id where run.id=p_run;
 $$;

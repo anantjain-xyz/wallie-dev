@@ -9065,7 +9065,6 @@ export type Database = {
           attempt_count: number
           base_branch: string
           base_sha: string
-          body: string
           branch_name: string
           bundle_base64: string | null
           bundle_sha256: string | null
@@ -9078,14 +9077,12 @@ export type Database = {
           repository_id: string | null
           run_id: string
           session_id: string
-          title: string
           workspace_id: string
         }
         Insert: {
           attempt_count: number
           base_branch: string
           base_sha: string
-          body: string
           branch_name: string
           bundle_base64?: string | null
           bundle_sha256?: string | null
@@ -9098,14 +9095,12 @@ export type Database = {
           repository_id?: string | null
           run_id: string
           session_id: string
-          title: string
           workspace_id: string
         }
         Update: {
           attempt_count?: number
           base_branch?: string
           base_sha?: string
-          body?: string
           branch_name?: string
           bundle_base64?: string | null
           bundle_sha256?: string | null
@@ -9118,7 +9113,6 @@ export type Database = {
           repository_id?: string | null
           run_id?: string
           session_id?: string
-          title?: string
           workspace_id?: string
         }
         Relationships: [
@@ -16134,6 +16128,24 @@ export type Database = {
           p_workspace_id: string
         }
         Returns: Json
+      }
+      prepare_run_source_and_checkpoint_publication: {
+        Args: {
+          p_artifact_md: string
+          p_base_branch: string
+          p_base_sha: string
+          p_bundle_base64: string
+          p_bundle_sha256: string
+          p_checkpoint_path: string
+          p_deadline_at?: string
+          p_expected_artifact_version: number
+          p_head_sha: string
+          p_input_tokens?: number
+          p_output_tokens?: number
+          p_repository_id: string
+          p_run_id: string
+        }
+        Returns: boolean
       }
       prepare_session_checkpoint_publication: {
         Args: {

@@ -62,9 +62,9 @@ begin
     select 1 from public.record_session_run_usage(target_job, 1, started, p_cost_usd => cost,
       p_cost_provenance => 'measured', p_finalize => true) usage where usage.accepted
   ) then raise exception 'Fixture could not record production attempt usage.'; end if;
-  if not public.prepare_session_source_and_checkpoint_publication(
+  if not public.prepare_run_source_and_checkpoint_publication(
     started, selected.repository_id, selected.base_branch, selected.input_sha, output_sha,
-    'Cost checkpoint', 'Canonical PR body', '',
+    '',
     encode(extensions.digest('cost fixture source'::bytea, 'sha256'), 'hex'),
     encode('cost fixture source'::bytea, 'base64'), owner.current_artifact_version, 'Cost fixture accepted artifact'
   ) then raise exception 'Fixture could not prepare its checkpoint.'; end if;

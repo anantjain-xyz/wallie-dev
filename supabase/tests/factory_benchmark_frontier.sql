@@ -1012,8 +1012,8 @@ update public.agent_runs set sandbox_provider='vercel',sandbox_connection_revisi
 where id=(select run_id from canary_quality_run);
 select ok(public.pin_session_attempt_manifest(job_id,run_id,1,repeat('c',64),24,3,repeat('a',40),'[]','workerd',
   null,execution->>'effort',pg_temp.live_id(21)),'verify exact exposure for the scored retry') from canary_quality_run;
-select ok(public.prepare_session_source_and_checkpoint_publication(run_id,pg_temp.live_id(42),'main',repeat('a',40),
-  repeat('a',40),'Canary quality','Exact retry output','','','',0,'Observed canary output'),
+select ok(public.prepare_run_source_and_checkpoint_publication(run_id,pg_temp.live_id(42),'main',repeat('a',40),
+  repeat('a',40),'','','',0,'Observed canary output'),
   'stage the canary retry original output') from canary_quality_run;
 select ok(public.adopt_session_checkpoint_publication(run_id, public.claim_session_checkpoint_publication(run_id)),
   'retain the concrete output checkpoint for the canary') from canary_quality_run;

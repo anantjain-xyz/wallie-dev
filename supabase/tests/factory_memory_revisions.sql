@@ -114,8 +114,8 @@ begin
   end if;
   insert into memory_stage_results values (p_slot, target.job_id, started_run, staged);
   if not p_publish then return started_run; end if;
-  if not public.prepare_session_source_and_checkpoint_publication(started_run, pg_temp.memory_fixture_id(13), 'main',
-    repeat('a',40), repeat('a',40), 'Fixture spec', 'Fixture source', '', '', '', 0, p_markdown) then
+  if not public.prepare_run_source_and_checkpoint_publication(started_run, pg_temp.memory_fixture_id(13), 'main',
+    repeat('a',40), repeat('a',40), '', '', '', 0, p_markdown) then
     raise exception 'Memory fixture did not prepare publication';
   end if;
   claim := public.claim_session_checkpoint_publication(started_run);

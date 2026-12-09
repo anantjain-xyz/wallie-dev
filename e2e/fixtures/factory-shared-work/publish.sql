@@ -70,8 +70,8 @@ begin
   if principal_id is distinct from current_setting('wallie.m04_principal')::uuid then
     raise exception 'The attempt did not resolve the pinned writer service principal.';
   end if;
-  if not public.prepare_session_source_and_checkpoint_publication(run_id,target.github_repository_id,'main',
-    input_sha,input_sha,'M04 fixture publication','Synthetic unchanged source','','','',version_guard,markdown) then
+  if not public.prepare_run_source_and_checkpoint_publication(run_id,target.github_repository_id,'main',
+    input_sha,input_sha,'','','',version_guard,markdown) then
     raise exception 'The fixture could not prepare the exact publication.';
   end if;
   claim := public.claim_session_checkpoint_publication(run_id);

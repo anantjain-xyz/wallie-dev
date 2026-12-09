@@ -22,7 +22,7 @@ create function pg_temp.prepare_source(path text default '',bundle text default 
 returns boolean language sql as $$
   select internal.prepare_session_source_delivery(f.run_id,
     (select id from public.github_repositories where workspace_id='b1b2c3d4-0001-4000-8000-000000000001' limit 1),
-    'trunk',repeat('a',40),repeat('b',40),'Build','Artifact',path,
+    'trunk',repeat('a',40),repeat('b',40),path,
     encode(extensions.digest('private source'::bytea,'sha256'),'hex'),bundle)
   from source_fixture f;
 $$;
@@ -100,7 +100,7 @@ select lives_ok($$update public.session_source_deliveries set bundle_base64=enco
 select ok((select not public from storage.buckets where id='session-source-checkpoints'),'checkpoint bucket is private');
 select ok(not has_table_privilege('authenticated','public.session_source_deliveries','SELECT'),
   'browser sessions cannot read source bundles or source metadata');
-select ok(not has_function_privilege('authenticated','internal.prepare_session_source_delivery(uuid,uuid,text,text,text,text,text,text,text,text)','EXECUTE'),
+select ok(not has_function_privilege('authenticated','internal.prepare_session_source_delivery(uuid,uuid,text,text,text,text,text,text)','EXECUTE'),
   'browser sessions cannot record privileged source');
 
 delete from public.github_repositories where id=(select repository_id from pg_temp.source());

@@ -34,8 +34,8 @@ begin
     'wallie/feedback-fixture-'||fixture.session_id::text);
   perform public.pin_session_job_git_input(fixture.job_id,1,started,
     '12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40));
-  if not public.prepare_session_source_and_checkpoint_publication(started,
-    '12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),repeat('b',40),'Feedback checkpoint','Body','',
+  if not public.prepare_run_source_and_checkpoint_publication(started,
+    '12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),repeat('b',40),'',
     encode(extensions.digest('feedback source'::bytea,'sha256'),'hex'),encode('feedback source'::bytea,'base64'),
     0,'Reviewed source') then raise exception 'Feedback fixture preparation failed'; end if;
   claim:=public.claim_session_checkpoint_publication(started);
@@ -471,8 +471,8 @@ declare owner public.sessions; selected_input public.session_job_git_inputs; cla
 begin
   select s.* into strict owner from public.sessions s join public.agent_jobs j on j.session_id=s.id where j.id=target_job;
   select * into strict selected_input from public.session_job_git_inputs where job_id=target_job;
-  if not public.prepare_session_source_and_checkpoint_publication(target_run,selected_input.repository_id,
-    selected_input.base_branch,selected_input.input_sha,output_sha,'Lifecycle checkpoint','PR body','',
+  if not public.prepare_run_source_and_checkpoint_publication(target_run,selected_input.repository_id,
+    selected_input.base_branch,selected_input.input_sha,output_sha,'',
     case when selected_input.input_sha<>output_sha then encode(extensions.digest('lifecycle source'::bytea,'sha256'),'hex') else '' end,
     case when selected_input.input_sha<>output_sha then encode('lifecycle source'::bytea,'base64') else '' end,
     owner.current_artifact_version,artifact_md) then raise exception 'Lifecycle source preparation failed'; end if;

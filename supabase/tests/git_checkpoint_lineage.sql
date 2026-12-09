@@ -81,14 +81,14 @@ select throws_ok($$delete from public.agent_runs where id=(select run_id from gi
   '23514','Git lineage is immutable.','deleting the original pinning run cannot orphan the retry input');
 select is(internal.prepare_session_source_delivery((select run_id from git_fixture),
   '12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),repeat('a',40),
-  'No code','Artifact','','',''),false,'stale run cannot prepare source after retry claim');
+  '','',''),false,'stale run cannot prepare source after retry claim');
 select throws_ok($$select internal.prepare_session_source_delivery((select run_id from git_retry),
   '12b2c3d4-0001-4000-8000-000000000001','main',repeat('c',40),repeat('c',40),
-  'Wrong base','Artifact','','','')$$,'23514','Source does not match the pinned Git input.',
+  '','','')$$,'23514','Source does not match the pinned Git input.',
   'preparation refuses output from a different input SHA');
 select is(internal.prepare_session_source_delivery((select run_id from git_retry),
   '12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),repeat('a',40),
-  'No code','Artifact','','',''),true,'no-code source retains the exact input commit');
+  '','',''),true,'no-code source retains the exact input commit');
 
 -- Cross-workspace metadata cannot be smuggled in by privileged SQL.
 insert into public.workspaces(id,name,slug) values('49400000-0001-4000-8000-000000000001','Foreign Git fixture','foreign-git-fixture');
@@ -180,7 +180,7 @@ select is((select count(*) from public.pin_session_job_git_input(
   'an unbound session can pin a repository from its factory');
 select internal.prepare_session_source_delivery((select run_id from git_other),
   '12b2c3d4-0001-4000-8000-000000000001','main',repeat('b',40),repeat('c',40),
-  'Code','Artifact','',encode(extensions.digest('source'::bytea,'sha256'),'hex'),encode('source'::bytea,'base64'));
+  '',encode(extensions.digest('source'::bytea,'sha256'),'hex'),encode('source'::bytea,'base64'));
 update public.session_source_deliveries set session_id=(select session_id from git_fixture) where run_id=(select run_id from git_other);
 select throws_ok($$select public.publish_session_job_with_source((select job_id from git_other),1,(select run_id from git_other),0,'Other artifact')$$,
   '23514','Exact retained remote checkpoint proof is required.',

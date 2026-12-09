@@ -77,7 +77,7 @@ older worker's writes.
 | API                                                            | Atomic boundary                                                                                               |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `start_session_job_attempt`                                    | Validate the claimed attempt, expected stage/version, bind legacy job stage, and claim/start its run.         |
-| `prepare_session_source_and_checkpoint_publication`            | Save source and immutable artifact intent for the exact attempt before remote publication.                    |
+| `prepare_run_source_and_checkpoint_publication`                | Save source and immutable artifact intent for the exact attempt before remote publication.                    |
 | `adopt_session_checkpoint_publication`                         | Validate the publication claim and retained-ref proof, adopt source/artifact, and complete the exact job/run. |
 | `complete_session_job_attempt`                                 | Close only the exact published job/run, including after approval advances the session.                        |
 | `fail_session_job_attempt`                                     | Fail/retry only the captured owner; a published run remains successful and its artifact remains intact.       |

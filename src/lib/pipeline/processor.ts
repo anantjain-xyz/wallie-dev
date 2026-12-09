@@ -1712,7 +1712,6 @@ async function runStage(input: {
           prepareSourceDelivery({
             admin,
             baseBranch: gitInput.base_branch,
-            body: artifactMarkdown,
             checkpoint,
             onDurable: () => {
               retainSource = false;
@@ -1727,7 +1726,6 @@ async function runStage(input: {
             repositoryId: github!.repo.id,
             runId: runId!,
             signal,
-            title: `${stage.name}: ${session.title}`,
             workspaceId: session.workspace_id,
           }),
         signal,

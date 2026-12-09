@@ -968,7 +968,7 @@ function buildAdminMock(opts: MockOptions) {
         error: opts.pinInputError ?? null,
       };
     }
-    if (fn === "prepare_session_source_and_checkpoint_publication") {
+    if (fn === "prepare_run_source_and_checkpoint_publication") {
       if (opts.sourcePreparationError) return { data: false, error: opts.sourcePreparationError };
       const run = runRows.find((row) => row.id === payload.p_run_id && row.status === "running");
       if (!run) return { data: false, error: null };
@@ -4773,7 +4773,7 @@ describe("processPipelineJob (generic stage runner)", () => {
     mocked.publishSessionCheckpoint.mockImplementationOnce(async () => {
       expect(runRows[0]).toMatchObject({ status: "running", input_tokens: 10, output_tokens: 20 });
       expect(rpc).toHaveBeenCalledWith(
-        "prepare_session_source_and_checkpoint_publication",
+        "prepare_run_source_and_checkpoint_publication",
         expect.objectContaining({ p_run_id: "run-1", p_input_tokens: 10, p_output_tokens: 20 }),
       );
       return "pending";
@@ -4792,7 +4792,7 @@ describe("processPipelineJob (generic stage runner)", () => {
       expect.objectContaining({ input_tokens: expect.anything() }),
     );
     const preparationIndex = rpc.mock.calls.findIndex(
-      ([name]) => name === "prepare_session_source_and_checkpoint_publication",
+      ([name]) => name === "prepare_run_source_and_checkpoint_publication",
     );
     expect(rpc.mock.invocationCallOrder[preparationIndex]).toBeLessThan(
       mocked.publishSessionCheckpoint.mock.invocationCallOrder[0],
@@ -6341,9 +6341,11 @@ describe("processPipelineJob (generic stage runner)", () => {
     expect(call.repositoryId).toBe("repo-1");
     expect(call.runId).toBe("run-1");
     expect(call.workspaceId).toBe(session.workspace_id);
-
-    expect(call.title).toBe(`${productStage.name}: ${session.title}`);
-    expect(call.body).toContain("Drafted spec body");
+    expect(call.publication).toMatchObject({
+      artifactMarkdown: expect.stringContaining("Drafted spec body"),
+    });
+    expect(call).not.toHaveProperty("title");
+    expect(call).not.toHaveProperty("body");
   });
 
   it("uses the selected saved repository profile before alphabetical fallback", async () => {
@@ -6434,7 +6436,7 @@ describe("processPipelineJob (generic stage runner)", () => {
     );
     expect((await processPipelineJob({ admin, job: baseJob() })).result).toBe("error");
     expect(rpc).toHaveBeenCalledWith(
-      "prepare_session_source_and_checkpoint_publication",
+      "prepare_run_source_and_checkpoint_publication",
       expect.objectContaining({ p_input_tokens: 10, p_output_tokens: 20 }),
     );
     expect(mocked.publishSessionCheckpoint).not.toHaveBeenCalled();

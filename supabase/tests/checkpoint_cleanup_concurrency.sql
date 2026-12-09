@@ -34,8 +34,8 @@ begin
     output:=case when n=1 then repeat('b',40) else repeat('c',40) end;
     perform public.pin_session_job_git_input(('aef49900-0000-4000-8000-'||lpad((100+n)::text,12,'0'))::uuid,
       1,execution,'12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40));
-    if not public.prepare_session_source_and_checkpoint_publication(execution,
-      '12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),output,'Concurrent cleanup checkpoint','PR summary','',
+    if not public.prepare_run_source_and_checkpoint_publication(execution,
+      '12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),output,'',
       encode(extensions.digest('cleanup race source'::bytea,'sha256'),'hex'),encode('cleanup race source'::bytea,'base64'),
       0,'Private concurrent output',clock_timestamp()-interval '8 days') then
       raise exception 'Concurrent cleanup fixture could not prepare';

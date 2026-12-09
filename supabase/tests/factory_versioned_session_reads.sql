@@ -129,8 +129,8 @@ begin
     target.job_id,1,started_run,pg_temp.read_id(21),'main',repeat('a',40))) then
     raise exception 'Read fixture did not pin construction source';
   end if;
-  if not public.prepare_session_source_and_checkpoint_publication(started_run,pg_temp.read_id(21),'main',
-    repeat('a',40),repeat('a',40),'Fixture spec','Fixture source','','','',0,
+  if not public.prepare_run_source_and_checkpoint_publication(started_run,pg_temp.read_id(21),'main',
+    repeat('a',40),repeat('a',40),'','','',0,
     E'<!-- wallie-clarification: {"question":"Which deadline applies?"} -->\n\n# Exact Markdown') then
     raise exception 'Read fixture did not prepare publication';
   end if;

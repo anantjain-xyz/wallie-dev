@@ -162,8 +162,8 @@ begin
   perform public.record_session_validation_evidence(fixture_run_id, commit_sha, tree_sha, records, assets);
   perform public.record_session_validation_evidence(fixture_run_id, commit_sha, tree_sha, records, assets);
 
-  if public.prepare_session_source_and_checkpoint_publication(fixture_run_id, pg_temp.cohort_fixture_id(41),
-    'main', commit_sha, commit_sha, 'No code change', artifact, '', '', '', 0, artifact) is distinct from true then
+  if public.prepare_run_source_and_checkpoint_publication(fixture_run_id, pg_temp.cohort_fixture_id(41),
+    'main', commit_sha, commit_sha, '', '', '', 0, artifact) is distinct from true then
     raise exception 'Could not prepare the exact checkpoint.';
   end if;
   publication_claim := public.claim_session_checkpoint_publication(fixture_run_id);

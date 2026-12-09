@@ -34,7 +34,6 @@ const fixtureExec = promisify(execFile);
 const fixtureSha = "a".repeat(40);
 const model = "gpt-5.5";
 const specificationAgent = "Scope reviewer";
-const title = "Draft a rollout specification";
 const userPrompt = "Specify how the invite flow should roll out.";
 const question = "Which group should receive the first invitations?";
 const answer = "Start with workspace administrators, then invite the pilot group.";
@@ -363,14 +362,12 @@ async function publish(
   const markdown = input.prepareResult ? await input.prepareResult(runId) : input.markdown;
   expect(
     await row(
-      admin.rpc("prepare_session_source_and_checkpoint_publication", {
+      admin.rpc("prepare_run_source_and_checkpoint_publication", {
         p_run_id: runId,
         p_repository_id: input.repositoryId,
         p_base_branch: "main",
         p_base_sha: fixtureSha,
         p_head_sha: fixtureSha,
-        p_title: title,
-        p_body: markdown,
         p_checkpoint_path: "",
         p_bundle_sha256: "",
         p_bundle_base64: "",

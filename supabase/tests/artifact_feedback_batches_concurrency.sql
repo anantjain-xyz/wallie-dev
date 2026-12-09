@@ -46,8 +46,8 @@ begin
       'wallie/feedback-race-'||execution.id::text);
     perform public.pin_session_job_git_input(execution.agent_job_id,1,execution.id,
       '12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40));
-    if not public.prepare_session_source_and_checkpoint_publication(execution.id,
-      '12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),repeat('b',40),'Feedback race source','Body','',
+    if not public.prepare_run_source_and_checkpoint_publication(execution.id,
+      '12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),repeat('b',40),'',
       encode(extensions.digest('feedback race source'::bytea,'sha256'),'hex'),encode('feedback race source'::bytea,'base64'),
       0,'Reviewed concurrent code') then raise exception 'Feedback race source preparation failed'; end if;
     claim:=public.claim_session_checkpoint_publication(execution.id);
