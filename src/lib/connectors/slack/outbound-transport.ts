@@ -85,7 +85,7 @@ const providerMessage = z.object({
   bot_id: botId.optional(),
   team: teamId.optional(),
   channel: channelId.optional(),
-  reply_count: z.number().int().nonnegative().safe().optional(),
+  reply_count: z.number().int().nonnegative().optional(),
   latest_reply: timestamp.optional(),
   edited: z.object({ ts: timestamp }).optional(),
   blocks: z

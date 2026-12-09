@@ -98,7 +98,7 @@ export function factoryJudgeOutputSchema(scoring: FactoryScorerDefinition["scori
   });
 }
 
-const tokenCount = z.number().int().nonnegative().safe().optional().catch(undefined);
+const tokenCount = z.number().int().nonnegative().optional().catch(undefined);
 const usageSchema = z.object({
   prompt_tokens: tokenCount,
   completion_tokens: tokenCount,

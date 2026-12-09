@@ -60,6 +60,7 @@ export function firstPassageRect(ranges: Range[]): DOMRect | undefined {
     const rect = Array.from(range.getClientRects?.() ?? []).find(({ height }) => height > 0);
     if (rect) return rect;
   }
+  return undefined;
 }
 
 export function artifactPassageRects(reader: HTMLElement, ranges: Range[]) {

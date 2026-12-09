@@ -34,8 +34,8 @@ const reviewTarget = z.object({
   stageId: z.uuid(),
   stageSlug: slug,
   artifactId: z.uuid(),
-  artifactVersion: z.number().int().positive().safe(),
-  reviewRevision: z.number().int().nonnegative().safe(),
+  artifactVersion: z.number().int().positive(),
+  reviewRevision: z.number().int().nonnegative(),
   clarificationId: z.uuid().nullable(),
 });
 const notice = z.object({
@@ -46,7 +46,7 @@ const notice = z.object({
 });
 const deliveryContext = z.object({
   session_id: z.uuid(),
-  session_number: z.number().int().positive().safe(),
+  session_number: z.number().int().positive(),
   workspace_slug: slug,
   team_id: slackTeamIdSchema,
   app_id: slackAppIdSchema,
@@ -57,7 +57,7 @@ const deliveryContext = z.object({
   original_write_authorized_at: z.iso.datetime({ offset: true }),
   deadline_at: z.iso.datetime({ offset: true }),
   action_target_id: z.uuid().nullable(),
-  review_revision: z.number().int().nonnegative().safe().nullable(),
+  review_revision: z.number().int().nonnegative().nullable(),
   previous_correlation_id: z.uuid().nullable(),
   superseded: z.boolean(),
   review_paused: z.boolean(),

@@ -134,6 +134,7 @@ export async function resolveLatestRunFailure({
   sessionId: string;
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>;
 }): Promise<Pick<SessionReviewCapabilities, "failedStageSlug" | "hasFailedRun" | "latestRun">> {
+  // eslint-disable-next-line wallie-supabase/no-ignored-query-error -- frozen: a read error is shown as no rows
   const { data: latestRun } = await supabase
     .from("agent_runs")
     .select("id, stage_id, stage_slug, status, created_at, updated_at")

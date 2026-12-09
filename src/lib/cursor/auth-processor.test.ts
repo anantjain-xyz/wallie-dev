@@ -5,6 +5,7 @@ import {
   claimNextCursorAuthFlow,
   completeCursorAuthFlow,
   createCursorAuthClaimToken,
+  processClaimedCursorAuthFlow,
   processNextCursorAuthFlow,
   publishCursorLoginUrl,
   startCursorAuthProcessor,
@@ -272,6 +273,38 @@ describe("processNextCursorAuthFlow", () => {
       },
     ]);
     expect(filters).toContainEqual(["in", ["status", ["processing", "prompted"]]]);
+  });
+});
+
+describe("processClaimedCursorAuthFlow", () => {
+  it("records a failed sign-in and logs when that write fails", async () => {
+    loginCursor.mockRejectedValueOnce(new Error("login failed"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const writeError = new Error("statement timeout");
+    const builder = {
+      eq: () => builder,
+      in: vi.fn().mockResolvedValue({ data: null, error: writeError }),
+    };
+    const update = vi.fn(() => builder);
+
+    try {
+      await expect(
+        processClaimedCursorAuthFlow(
+          { from: () => ({ update }) } as never,
+          { expires_at: new Date(Date.now() + 60_000).toISOString(), id: "flow-1" },
+          "worker-1:claim-1",
+        ),
+      ).resolves.toBe(true);
+
+      expect(update).toHaveBeenCalledWith({ error_message: "login failed", status: "error" });
+      expect(builder.in).toHaveBeenCalledWith("status", ["processing", "prompted"]);
+      expect(warn).toHaveBeenCalledWith("[cursor-auth] could not record the incomplete sign-in", {
+        error: "statement timeout",
+        flowId: "flow-1",
+      });
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 

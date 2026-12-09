@@ -160,6 +160,7 @@ export async function promoteCanonicalRefsWithWorkspace(
   } catch (error) {
     if (error instanceof CanonicalRefConflictError) throw error;
     // Git and ownership errors can include authorization headers or tokens.
+    // eslint-disable-next-line preserve-caught-error -- git errors can carry tokens, so the cause is dropped
     throw new Error(PROMOTION_ERROR);
   } finally {
     if (workspace) {

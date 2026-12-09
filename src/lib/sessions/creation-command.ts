@@ -587,6 +587,7 @@ export async function createSessionCommand({
         });
       }
       if (firstRunPrereqsResult.error || !firstRunPrereqsResult.data) {
+        // eslint-disable-next-line @typescript-eslint/only-throw-error -- frozen: rethrows a Supabase error typed without Error
         throw firstRunPrereqsResult.error ?? new Error("Wallie is not ready to run.");
       }
       agentConfig = assertSessionFirstRunReady({
@@ -707,6 +708,8 @@ export async function createSessionCommand({
           "One or more session images expired or changed. Remove them and upload again.",
           "session_attachments_changed",
         );
+      default:
+        break;
     }
 
     if (error instanceof WallieActionError) {

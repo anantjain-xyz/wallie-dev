@@ -107,7 +107,7 @@ export class Dispatcher extends DurableObject<Env> {
       await this.ctx.storage.setAlarm(Date.now() + 1);
   }
 
-  async alarm() {
+  override async alarm() {
     // RPC wake-ups may arrive while remote APIs are pending. Share one batch
     // without holding blockConcurrencyWhile's 30-second initialization gate.
     if (this.activeDispatch) return this.activeDispatch;
@@ -217,7 +217,7 @@ export class Dispatcher extends DurableObject<Env> {
 }
 
 export class SessionAttemptWorkflow extends WorkflowEntrypoint<Env, AttemptParams> {
-  async run(event: WorkflowEvent<AttemptParams>, step: WorkflowStep) {
+  override async run(event: WorkflowEvent<AttemptParams>, step: WorkflowStep) {
     const { jobId, attemptCount, workflowId } = event.payload;
     if (workflowId !== event.instanceId) throw new Error("Workflow identity mismatch.");
     const { WALLIE_ORDERED_RUN_CAPTURE_ENABLED: captureOrderedEvents } =
@@ -285,6 +285,7 @@ export class SessionAttemptWorkflow extends WorkflowEntrypoint<Env, AttemptParam
             await Promise.allSettled(heartbeats);
             await deregisterWorker(admin, workerId);
           }
+          return undefined;
         },
       );
       if (execution === "deadline_elapsed")
@@ -311,7 +312,7 @@ export class SessionAttemptWorkflow extends WorkflowEntrypoint<Env, AttemptParam
 }
 
 export class CursorAuthWorkflow extends WorkflowEntrypoint<Env, AuthParams> {
-  async run(event: WorkflowEvent<AuthParams>, step: WorkflowStep) {
+  override async run(event: WorkflowEvent<AuthParams>, step: WorkflowStep) {
     const { flowId, claimToken, workflowId } = event.payload;
     if (workflowId !== event.instanceId) throw new Error("Workflow identity mismatch.");
     await step.do(
@@ -347,7 +348,7 @@ export class CursorAuthWorkflow extends WorkflowEntrypoint<Env, AuthParams> {
 }
 
 export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number }> {
-  async run(_event: WorkflowEvent<{ tick: number }>, step: WorkflowStep) {
+  override async run(_event: WorkflowEvent<{ tick: number }>, step: WorkflowStep) {
     const admin = createSupabaseAdminClient();
     const tasks = [
       [

@@ -177,8 +177,9 @@ export async function processClaimedCursorAuthFlow(
       flowId: claimed.id,
       outcome: shutdownSignal?.aborted ? "released" : shouldExpire ? "expired" : "error",
     });
+    let recordError: unknown = null;
     if (shutdownSignal?.aborted) {
-      await admin
+      ({ error: recordError } = await admin
         .from("cursor_auth_flows")
         .update({
           claimed_at: null,
@@ -189,9 +190,9 @@ export async function processClaimedCursorAuthFlow(
         })
         .eq("id", claimed.id)
         .eq("claimed_by", claimToken)
-        .in("status", ["processing", "prompted"]);
+        .in("status", ["processing", "prompted"]));
     } else {
-      await admin
+      ({ error: recordError } = await admin
         .from("cursor_auth_flows")
         .update({
           error_message: shouldExpire ? "Cursor sign-in expired." : errorMessage(effectiveError),
@@ -199,7 +200,14 @@ export async function processClaimedCursorAuthFlow(
         })
         .eq("id", claimed.id)
         .eq("claimed_by", claimToken)
-        .in("status", ["processing", "prompted"]);
+        .in("status", ["processing", "prompted"]));
+    }
+    if (recordError) {
+      // The claim lease lapses; the next sweep reclaims or expires the flow.
+      console.warn("[cursor-auth] could not record the incomplete sign-in", {
+        error: errorMessage(recordError),
+        flowId: claimed.id,
+      });
     }
   } finally {
     clearInterval(claimHeartbeat);

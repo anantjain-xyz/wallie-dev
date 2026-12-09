@@ -194,6 +194,7 @@ export function matchWorkspaceLocation(
       return { ...rule, route, indexPath, detail: true };
     }
   }
+  return undefined;
 }
 
 export type WorkspaceScope =

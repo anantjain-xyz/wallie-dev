@@ -397,25 +397,29 @@ export function createReviewRepairDriver(
       reviewComments: threads.length ? fallbackReviewCommentEvidence(threads, [code]) : null,
     });
     try {
-      const { data: epoch } = await admin
+      const { data: epoch, error: epochError } = await admin
         .from("session_pr_epochs")
         .select("session_id, repository_id, github_repository_id, repository_full_name")
         .eq("id", epochId)
         .maybeSingle();
+      // A failed read is not proof that the repository is gone.
+      if (epochError) return fallback("github_evidence_unavailable");
       if (!epoch || epoch.session_id !== sessionId || !epoch.repository_id)
         return fallback("github_repository_unavailable");
-      const { data: repository } = await admin
+      const { data: repository, error: repositoryError } = await admin
         .from("github_repositories")
         .select("github_installation_id, repo_id, is_archived")
         .eq("id", epoch.repository_id)
         .maybeSingle();
+      if (repositoryError) return fallback("github_evidence_unavailable");
       if (!repository || repository.repo_id !== epoch.github_repository_id)
         return fallback("github_repository_unavailable");
-      const { data: installation } = await admin
+      const { data: installation, error: installationError } = await admin
         .from("github_installations")
         .select("installation_id, suspended")
         .eq("id", repository.github_installation_id)
         .maybeSingle();
+      if (installationError) return fallback("github_evidence_unavailable");
       if (!installation || installation.suspended)
         return fallback("github_installation_unavailable");
       const signal = AbortSignal.timeout(50_000);

@@ -72,6 +72,8 @@ async function restoreReadyStatus(
   attachmentId: string,
   deleteClaimedAt: string,
 ) {
+  // best-effort: the caller already reports the storage failure; if this
+  // restore fails, the row stays leased in "deleting" for expiry cleanup.
   await admin
     .from("session_attachments")
     .update({ delete_claimed_at: null, status: "ready" })

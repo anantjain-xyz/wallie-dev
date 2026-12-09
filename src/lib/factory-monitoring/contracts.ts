@@ -2,7 +2,7 @@ import { z } from "zod/v4";
 
 export const monitoringBindingId = z.uuid();
 const externalId = z.string().regex(/^[1-9][0-9]{0,19}$/);
-const providerId = z.union([externalId, z.number().int().positive().safe().transform(String)]);
+const providerId = z.union([externalId, z.number().int().positive().transform(String)]);
 const revision = z.string().regex(/^[a-f0-9]{40}$/);
 const eventId = z.string().regex(/^[a-f0-9]{32}$/);
 const environment = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/);

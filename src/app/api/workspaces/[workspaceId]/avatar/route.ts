@@ -90,6 +90,8 @@ export async function POST(request: Request, context: WorkspaceAvatarRouteContex
     .eq("id", access.context.workspace.id);
 
   if (updateError) {
+    // best-effort: the workspace still points at its old avatar, so a failed
+    // cleanup leaves only an unreferenced object; the update error is reported.
     await admin.storage.from(workspaceAvatarBucket).remove([nextAvatarPath]);
     throw updateError;
   }
@@ -98,6 +100,8 @@ export async function POST(request: Request, context: WorkspaceAvatarRouteContex
     access.context.workspace.avatar_path &&
     access.context.workspace.avatar_path !== nextAvatarPath
   ) {
+    // best-effort: the new avatar is saved; a failed removal leaves only an
+    // unreferenced old object.
     await admin.storage.from(workspaceAvatarBucket).remove([access.context.workspace.avatar_path]);
   }
 

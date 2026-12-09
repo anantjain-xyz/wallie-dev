@@ -63,6 +63,7 @@ function firstForwardCycle(nodes: readonly WorkflowNode[], outgoing: EdgesByNode
       if (cycle) return cycle;
     }
     state.set(nodeId, "visited");
+    return undefined;
   }
 
   for (const { id } of nodes) {
@@ -70,6 +71,7 @@ function firstForwardCycle(nodes: readonly WorkflowNode[], outgoing: EdgesByNode
     const cycle = visit(id);
     if (cycle) return cycle;
   }
+  return undefined;
 }
 
 function validateBranch(

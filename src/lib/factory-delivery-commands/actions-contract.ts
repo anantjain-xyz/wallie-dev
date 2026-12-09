@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-export const actionsNumericId = z.number().int().positive().safe();
+export const actionsNumericId = z.number().int().positive();
 const workflowPath = z
   .string()
   .regex(/^\.github\/workflows\/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,95}\.ya?ml$/);

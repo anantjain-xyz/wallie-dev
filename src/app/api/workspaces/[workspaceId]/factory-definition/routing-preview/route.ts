@@ -56,6 +56,8 @@ export async function POST(request: Request, { params }: FactoryDefinitionRouteC
         return errorResponse("Active factory manager access is required.", 403);
       case "P0002":
         return errorResponse("The saved draft is unavailable.", 404);
+      default:
+        break;
     }
     if (error) throw error;
 

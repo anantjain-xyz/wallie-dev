@@ -30,6 +30,7 @@ function retryAfterSeconds(value: string | undefined) {
       ? Math.ceil((Date.parse(value) - Date.now()) / 1_000)
       : NaN;
   if (Number.isFinite(seconds)) return Math.min(3_600, Math.max(1, seconds));
+  return undefined;
 }
 
 type DeliverySettlement = {

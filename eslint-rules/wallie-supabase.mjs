@@ -692,8 +692,226 @@ function createNoUnboundSupabaseClientMethods(context) {
   };
 }
 
+/**
+ * Methods that start a PostgREST request after `.from(...)`, or a Storage
+ * request after `.storage.from(...)`. A `.from(...)` chain counts as a
+ * Supabase request only when one of these follows it, so `Array.from(...)`
+ * and `Buffer.from(...)` chains never match.
+ */
+const supabaseRequestMethodsAfterFrom = new Set([
+  "copy",
+  "createSignedUploadUrl",
+  "createSignedUrl",
+  "createSignedUrls",
+  "delete",
+  "download",
+  "exists",
+  "info",
+  "insert",
+  "list",
+  "move",
+  "remove",
+  "select",
+  "update",
+  "upload",
+  "uploadToSignedUrl",
+  "upsert",
+]);
+
+/** Chained calls that send the lazy request by consuming its promise. */
+const promiseConsumerMethods = new Set(["catch", "finally", "then"]);
+
+const BEST_EFFORT_COMMENT_PATTERN = /^\s*best-effort:\s*\S/;
+
+function memberCallName(node) {
+  if (node?.type !== "CallExpression") return undefined;
+  const callee = unwrapExpression(node.callee);
+  if (callee?.type !== "MemberExpression") return undefined;
+  return staticPropertyName(callee);
+}
+
+/** Method names of a member-call chain, from its root outward. */
+function callChainMethodNames(node) {
+  const names = [];
+  let current = unwrapExpression(node);
+  while (current?.type === "CallExpression") {
+    const name = memberCallName(current);
+    if (name === undefined) break;
+    names.push(name);
+    current = unwrapExpression(unwrapExpression(current.callee).object);
+  }
+  return names.reverse();
+}
+
+function classifySupabaseRequestChain(node) {
+  const names = callChainMethodNames(node);
+  const startsRequest = names.some(
+    (name, index) =>
+      name === "rpc" ||
+      (name === "from" && supabaseRequestMethodsAfterFrom.has(names[index + 1] ?? "")),
+  );
+  if (!startsRequest) return "none";
+  const consumed = names.some((name) => promiseConsumerMethods.has(name));
+  // `.throwOnError()` turns failures into rejections; the builder stays lazy
+  // until something awaits or consumes it.
+  if (names.includes("throwOnError")) return consumed ? "handled" : "throws";
+  // `.then()` sees the settled `{ error }`.
+  if (names.includes("then")) return "handled";
+  // `.catch()` and `.finally()` send the request but never see `{ error }`.
+  return consumed ? "sent" : "request";
+}
+
+function isChainEnd(node) {
+  const expression = outermostTransparentExpression(node);
+  const parent = expression.parent;
+  return !(parent?.type === "MemberExpression" && parent.object === expression);
+}
+
+function objectPatternChecksError(pattern) {
+  return pattern.properties.some(
+    (property) =>
+      property.type === "RestElement" ||
+      (property.type === "Property" && staticPropertyName(property) === "error"),
+  );
+}
+
+function isPromiseAllCall(node) {
+  if (node?.type !== "CallExpression") return false;
+  const callee = unwrapExpression(node.callee);
+  const receiver = callee?.type === "MemberExpression" ? unwrapExpression(callee.object) : null;
+  return (
+    receiver?.type === "Identifier" &&
+    receiver.name === "Promise" &&
+    staticPropertyName(callee) === "all"
+  );
+}
+
+/** The binding pattern an awaited value is assigned to, if any. */
+function assignmentPattern(awaited) {
+  const consumer = awaited.parent;
+  if (consumer?.type === "VariableDeclarator" && consumer.init === awaited) return consumer.id;
+  if (consumer?.type === "AssignmentExpression" && consumer.right === awaited) {
+    return consumer.left;
+  }
+  return undefined;
+}
+
+function createNoIgnoredQueryError(context) {
+  const sourceCode = context.sourceCode;
+
+  function hasBestEffortComment(statement) {
+    return sourceCode
+      .getCommentsBefore(statement)
+      .some((comment) => BEST_EFFORT_COMMENT_PATTERN.test(comment.value));
+  }
+
+  function checkDiscarded(awaited, reportNode) {
+    let consumer = awaited.parent;
+    if (consumer?.type === "UnaryExpression" && consumer.operator === "void") {
+      consumer = outermostTransparentExpression(consumer).parent;
+    }
+    if (consumer?.type !== "ExpressionStatement") return false;
+    if (!hasBestEffortComment(consumer)) {
+      context.report({ messageId: "discarded", node: reportNode });
+    }
+    return true;
+  }
+
+  /**
+   * Checks how the settled `{ data, error }` result of an awaited request is
+   * consumed. `awaited` is the outermost expression that evaluates to it.
+   */
+  function checkSettledResult(awaited, reportNode) {
+    if (checkDiscarded(awaited, reportNode)) return;
+
+    const pattern = assignmentPattern(awaited);
+    if (pattern?.type === "ObjectPattern") {
+      if (!objectPatternChecksError(pattern)) {
+        context.report({ messageId: "unchecked", node: reportNode });
+      }
+      return;
+    }
+
+    const consumer = awaited.parent;
+    if (
+      consumer?.type === "MemberExpression" &&
+      consumer.object === awaited &&
+      staticPropertyName(consumer) !== "error"
+    ) {
+      context.report({ messageId: "unchecked", node: reportNode });
+    }
+  }
+
+  /** `const [{ data: a }, { data: b }] = await Promise.all([qa, qb])`. */
+  function checkPromiseAllElement(arrayExpression, element, reportNode) {
+    const promiseAll = outermostTransparentExpression(arrayExpression).parent;
+    if (!isPromiseAllCall(promiseAll) || promiseAll.arguments[0] !== arrayExpression) return;
+    const awaitExpression = outermostTransparentExpression(promiseAll).parent;
+    if (awaitExpression?.type !== "AwaitExpression") return;
+    const awaited = outermostTransparentExpression(awaitExpression);
+    if (checkDiscarded(awaited, reportNode)) return;
+
+    const pattern = assignmentPattern(awaited);
+    if (pattern?.type !== "ArrayPattern") return;
+    if (pattern.elements.some((candidate) => candidate?.type === "RestElement")) return;
+    const target = pattern.elements[arrayExpression.elements.indexOf(element)];
+    if (target === null || target === undefined) {
+      context.report({ messageId: "discarded", node: reportNode });
+    } else if (target.type === "ObjectPattern" && !objectPatternChecksError(target)) {
+      context.report({ messageId: "unchecked", node: reportNode });
+    }
+  }
+
+  return {
+    CallExpression(node) {
+      if (!isChainEnd(node)) return;
+      const kind = classifySupabaseRequestChain(node);
+      if (kind !== "request" && kind !== "sent" && kind !== "throws") return;
+
+      const expression = outermostTransparentExpression(node);
+      const parent = expression.parent;
+      const discardedUnawaited =
+        parent?.type === "ExpressionStatement" ||
+        (parent?.type === "UnaryExpression" && parent.operator === "void");
+
+      if (kind === "throws") {
+        if (discardedUnawaited) context.report({ messageId: "notAwaited", node });
+        return;
+      }
+
+      if (parent?.type === "AwaitExpression") {
+        checkSettledResult(outermostTransparentExpression(parent), node);
+      } else if (discardedUnawaited) {
+        // A `.catch()`/`.finally()` chain is sent, but its `{ error }` is dropped.
+        if (kind === "sent") checkDiscarded(expression, node);
+        else context.report({ messageId: "notAwaited", node });
+      } else if (parent?.type === "ArrayExpression") {
+        checkPromiseAllElement(parent, expression, node);
+      }
+    },
+  };
+}
+
 const wallieSupabasePlugin = {
   rules: {
+    "no-ignored-query-error": {
+      create: createNoIgnoredQueryError,
+      meta: {
+        docs: {
+          description: "Require awaited Supabase query, RPC, and Storage results to check `error`.",
+        },
+        messages: {
+          discarded:
+            "supabase-js resolves failures as `{ error }` instead of throwing, so discarding this result hides a failed request. Check `error`, chain `.throwOnError()`, or mark deliberate fire-and-forget work with a preceding `// best-effort: <reason>` comment.",
+          notAwaited:
+            "Supabase query builders are lazy: this request is never sent unless it is awaited. Await it and check `error`, or chain `.throwOnError()`.",
+          unchecked:
+            "supabase-js resolves failures as `{ error }` instead of throwing, so reading only `data` turns a failed request into an empty result. Destructure and check `error`, or chain `.throwOnError()`.",
+        },
+        schema: [],
+        type: "problem",
+      },
+    },
     "no-unbound-client-methods": {
       create: createNoUnboundSupabaseClientMethods,
       meta: {

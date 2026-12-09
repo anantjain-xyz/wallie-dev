@@ -87,6 +87,7 @@ export async function loadDefaultWorkflowStageNames(
   }
   const { data: pipeline } = await selectFactoryBaselinePipeline(supabase, workspaceId, factory);
   if (!pipeline) return [];
+  // eslint-disable-next-line wallie-supabase/no-ignored-query-error -- frozen: a read error is shown as no rows
   const { data: stages } = await supabase
     .from("pipeline_stages")
     .select("name")

@@ -171,6 +171,7 @@ it("polls the submitted ID until terminal, then reads stdout and stderr once", a
       expect(new URL(request.url).search).toBe("");
       return Response.json({ stdout: "final output\n", stderr: "failure details\n" });
     }
+    return undefined;
   });
   const sandbox = await utility();
   try {

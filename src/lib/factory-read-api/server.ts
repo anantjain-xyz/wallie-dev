@@ -109,6 +109,11 @@ function projectReadArgs(operation: FactoryReadOperation, rawParams: unknown, ra
       cursorScope = { ...scope, kind: operation, sessionId };
       selectors.p_conversation_direction = filters.direction ?? "before";
       break;
+    case "session":
+    case "run":
+    case "artifact":
+      // Single-resource reads are not paginated.
+      break;
   }
   if (cursorScope) {
     selectors.p_limit = Number(filters.limit ?? 25);

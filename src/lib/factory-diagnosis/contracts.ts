@@ -116,7 +116,7 @@ export const diagnosisTargetIdSchema = id;
 export const diagnosisUsageSchema = z.object({
   input_tokens: z.number().int().nonnegative().max(1_000_000_000).optional(),
   output_tokens: z.number().int().nonnegative().max(1_000_000_000).optional(),
-  cost_usd: z.number().finite().nonnegative().max(1_000_000_000).optional(),
+  cost_usd: z.number().nonnegative().max(1_000_000_000).optional(),
 });
 
 export const diagnosisTraceSchema = z.object({

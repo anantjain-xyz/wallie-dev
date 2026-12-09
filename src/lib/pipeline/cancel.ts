@@ -309,6 +309,7 @@ async function loadTerminalWorkspaceRunIds(admin: AdminClient, workspaceId: stri
         .limit(500);
       if (afterId) query = query.gt("id", afterId);
       const { data, error }: { data: { id: string }[] | null; error: unknown } = await query;
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- frozen: rethrows a Supabase error typed without Error
       if (error) throw error;
       runIds.push(...(data ?? []).map((run) => run.id));
       if (!data || data.length < 500) break;
