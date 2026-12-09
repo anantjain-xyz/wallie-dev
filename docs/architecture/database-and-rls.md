@@ -220,8 +220,8 @@ either its checkpoint object or its fallback bytes
 through the Data API. `20261220182400_drop_source_delivery_title_body.sql`
 dropped the unused `title` and `body` columns, which only the retired queue read.
 It kept `prepare_session_source_and_checkpoint_publication`, the previous RPC
-with `p_title` and `p_body`, as a wrapper that ignores both and calls the new
-RPC, so workers deployed before it keep working; a follow-up drops it.
+with `p_title` and `p_body`, as a wrapper for workers deployed before it;
+`20261220182600_drop_legacy_source_publication_rpc.sql` dropped that wrapper.
 
 Service-role RPCs such as atomic session creation or job claim do not replace
 route authorization. They own atomicity after a trusted caller has established

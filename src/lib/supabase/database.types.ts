@@ -16156,26 +16156,6 @@ export type Database = {
         }
         Returns: boolean
       }
-      prepare_session_source_and_checkpoint_publication: {
-        Args: {
-          p_artifact_md: string
-          p_base_branch: string
-          p_base_sha: string
-          p_body: string
-          p_bundle_base64: string
-          p_bundle_sha256: string
-          p_checkpoint_path: string
-          p_deadline_at?: string
-          p_expected_artifact_version: number
-          p_head_sha: string
-          p_input_tokens?: number
-          p_output_tokens?: number
-          p_repository_id: string
-          p_run_id: string
-          p_title: string
-        }
-        Returns: boolean
-      }
       prepare_slack_clarification_modal: {
         Args: {
           p_actor_id: string

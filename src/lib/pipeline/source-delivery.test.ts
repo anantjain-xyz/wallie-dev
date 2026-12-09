@@ -64,10 +64,7 @@ function makeAdmin(
         data: null,
         error: { code: "PGRST202", message: `Could not find the function public.${name}` },
       });
-    if (
-      name === "prepare_run_source_and_checkpoint_publication" ||
-      name === "prepare_session_source_and_checkpoint_publication"
-    )
+    if (name === "prepare_run_source_and_checkpoint_publication")
       return query({
         data: !input.prepareError,
         error: input.prepareError
@@ -341,39 +338,7 @@ it.each([false, true])(
   },
 );
 
-it("retries the previous RPC with an empty title and body while the new RPC is not deployed", async () => {
-  const { admin, rpc } = makeAdmin({
-    missingRpcs: ["prepare_run_source_and_checkpoint_publication"],
-  });
-  const durable = vi.fn();
-  const usage = { inputTokens: 10, outputTokens: 20 };
-  expect(
-    await prepareSourceDelivery({
-      admin,
-      baseBranch: "trunk",
-      checkpoint,
-      onDurable: durable,
-      publication: { artifactMarkdown: "Done", expectedArtifactVersion: 2, usage },
-      repositoryId: "repository",
-      runId: "run",
-      workspaceId: "workspace",
-    }),
-  ).toBe(true);
-  expect(rpc).toHaveBeenCalledTimes(2);
-  const [[current, args], [previous, previousArgs]] = rpc.mock.calls as unknown as [
-    string,
-    Record<string, unknown>,
-  ][];
-  expect(current).toBe("prepare_run_source_and_checkpoint_publication");
-  expect(args).not.toHaveProperty("p_title");
-  expect(args).not.toHaveProperty("p_body");
-  expect(previous).toBe("prepare_session_source_and_checkpoint_publication");
-  expect(previousArgs).toEqual({ ...args, p_title: "", p_body: "" });
-  expect(durable).toHaveBeenCalledOnce();
-  expect(durable.mock.invocationCallOrder[0]).toBeGreaterThan(rpc.mock.invocationCallOrder[1]);
-});
-
-it("does not retry the previous RPC after the new RPC ran and failed", async () => {
+it("reports a failed preparation without retrying it", async () => {
   const { admin, rpc } = makeAdmin({ prepareError: true });
   await expect(
     prepareSourceDelivery({
@@ -393,12 +358,9 @@ it("does not retry the previous RPC after the new RPC ran and failed", async () 
   );
 });
 
-it("reports a missing preparation RPC when neither RPC is deployed", async () => {
+it("reports a missing preparation RPC without falling back to the dropped legacy RPC", async () => {
   const { admin, rpc } = makeAdmin({
-    missingRpcs: [
-      "prepare_run_source_and_checkpoint_publication",
-      "prepare_session_source_and_checkpoint_publication",
-    ],
+    missingRpcs: ["prepare_run_source_and_checkpoint_publication"],
   });
   const durable = vi.fn();
   await expect(
@@ -413,7 +375,11 @@ it("reports a missing preparation RPC when neither RPC is deployed", async () =>
       workspaceId: "workspace",
     }),
   ).rejects.toThrow("Diagnostic: stage=prepare failure=record error=PGRST202.");
-  expect(rpc).toHaveBeenCalledTimes(2);
+  expect(rpc).toHaveBeenCalledOnce();
+  const [[name, args]] = rpc.mock.calls as unknown as [string, Record<string, unknown>][];
+  expect(name).toBe("prepare_run_source_and_checkpoint_publication");
+  expect(args).not.toHaveProperty("p_title");
+  expect(args).not.toHaveProperty("p_body");
   expect(durable).not.toHaveBeenCalled();
 });
 
