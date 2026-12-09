@@ -167,6 +167,26 @@ RLS predicates are evaluated per row, so their shape decides read cost:
   per-row helpers in PL/pgSQL and make the nested call a bare `return <call>`
   expression so its plan is reused for the rest of the transaction.
 
+RPCs that the worker polls should not pay for a wide candidate query when there
+is nothing to do. After authorization, locks, and any housekeeping the idle
+path already performs, add an `EXISTS` guard over a subset of the candidate
+query's own tables and conditions, and return the idle result when it finds
+nothing. The guard must be implied by every row the candidate query can return.
+`20261219100000_guard_benchmark_evaluation_reconcile.sql` and
+`20261220125700_polling_rpc_idle_guards.sql` are the examples. Do not restate a
+frequently edited function such as `claim_next_agent_job` only to add a guard.
+
+`session_source_deliveries` is the durable source record of every attempt
+(bundle, fallback, source identity) and is referenced by checkpoint publication
+and Git lineage. Its `status` belongs to the legacy per-attempt PR queue:
+`pending → claimed → delivered`, with failures returning to `pending` with
+backoff. A session that has canonical PR state (`session_pr_sync`) or may not
+publish pull requests can never be delivered that way, so
+`claim_session_source_delivery` settles its unleased rows to the terminal
+`superseded` status. `pending` therefore means "may still be delivered".
+Settled rows keep their source data, and their pull requests are owned by
+`session_pr_sync`.
+
 Service-role RPCs such as atomic session creation or job claim do not replace
 route authorization. They own atomicity after a trusted caller has established
 who may request the operation.
