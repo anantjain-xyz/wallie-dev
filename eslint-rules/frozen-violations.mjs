@@ -40,7 +40,6 @@ export const frozenLintViolations = {
     "src/lib/pipeline/source-delivery-git-core.ts",
     "src/lib/pipeline/source-delivery-sandbox.ts",
     "src/lib/pipeline/source-delivery.ts",
-    "src/worker/cloudflare/dispatch.ts",
     "src/worker/reconciler.ts",
   ],
   /** Client forms that rethrow a caught error as a new message without `cause`. */
