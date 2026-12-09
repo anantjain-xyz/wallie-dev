@@ -26,15 +26,13 @@ returns boolean language sql as $$
  select public.apply_github_pull_request_event('af100000-0000-4000-8000-000000000001',repository,branch,number,
   'https://github.com/freshness/pr/'||number,state,draft,source_time,head_matches);
 $$;
-create function pg_temp.record(number integer, state text, source_time timestamptz,
- repository uuid default 'af100000-0000-4000-8000-000000000011', session uuid default 'af100000-0000-4000-8000-000000000031')
-returns public.session_pull_requests language sql as $$
- select public.record_session_pull_request(session,'af100000-0000-4000-8000-000000000001',repository,'wallie/build-shared',number,
-  'https://github.com/freshness/pr/'||number,state,false,source_time);
-$$;
 
 set local role service_role;
-select is((pg_temp.record(42,'open','2026-10-10 00:00:02Z')).pull_request_state,'open','worker creates the exact repository PR link');
+-- The session's PR link, as the canonical publisher would have recorded it.
+insert into public.session_pull_requests(session_id,workspace_id,github_repository_id,branch_name,pull_request_number,
+ pull_request_url,pull_request_state,is_draft,github_updated_at) values
+ ('af100000-0000-4000-8000-000000000031','af100000-0000-4000-8000-000000000001','af100000-0000-4000-8000-000000000011',
+  'wallie/build-shared',42,'https://github.com/freshness/pr/42','open',false,'2026-10-10 00:00:02Z');
 select ok(pg_temp.deliver(42,'closed','2026-10-10 00:00:03Z'),'newer close delivery applies');
 select ok(not pg_temp.deliver(42,'open','2026-10-10 00:00:01Z'),'older distinct open delivery is ignored');
 select is((select pull_request_state from public.session_pull_requests where branch_name='wallie/build-shared'),'closed','arrival order cannot regress closed to open');
@@ -44,26 +42,20 @@ select ok(not pg_temp.deliver(42,'open','2026-10-10 00:00:04Z'),'stale ready-for
 select is((select is_draft from public.session_pull_requests where branch_name='wallie/build-shared'),true,'stale events cannot regress draft state');
 select ok(pg_temp.deliver(42,'merged','2026-10-10 00:00:05Z'),'merged wins the equal-second timestamp tie');
 select ok(not pg_temp.deliver(42,'open','2026-10-10 00:00:06Z'),'merged is terminal for this exact PR even with a newer open snapshot');
-select is((pg_temp.record(42,'open','2026-10-10 00:00:04Z')).pull_request_state,'merged','stale worker read returns the canonical merged row');
 select ok(not pg_temp.deliver(42,'open','2026-10-10 00:00:07Z','af100000-0000-4000-8000-000000000012'),'another repository with the same branch and number cannot claim the link');
 select is((select github_repository_id from public.session_pull_requests where branch_name='wallie/build-shared'),'af100000-0000-4000-8000-000000000011'::uuid,'repository identity is preserved');
 select ok(not pg_temp.deliver(42,'open','2026-10-10 00:00:07Z','af100000-0000-4000-8000-000000000099'),'unknown repositories cannot claim branch links');
 select ok(not pg_temp.deliver(43,'open','2026-10-10 00:00:07Z'),'webhooks cannot replace a known PR number using branch fallback');
-select is((pg_temp.record(43,'open','2026-10-10 00:00:01Z')).github_updated_at,'2026-10-10 00:00:01Z'::timestamptz,'replacement identity starts with its own source watermark');
+-- A replacement PR on the same branch, as recorded by the trusted publisher.
+update public.session_pull_requests set pull_request_number=43,pull_request_url='https://github.com/freshness/pr/43',
+ pull_request_state='open',is_draft=false,github_updated_at='2026-10-10 00:00:01Z'
+ where branch_name='wallie/build-shared';
 select ok(not pg_temp.deliver(42,'merged','2026-10-10 00:00:09Z'),'old PR delivery cannot overwrite its replacement');
-select is((pg_temp.record(42,'merged','2026-10-10 00:00:09Z')).pull_request_number,43,'old worker retry cannot overwrite a newer PR identity');
-select throws_ok($$select pg_temp.record(44,'open','2026-10-10 00:00:10Z','af100000-0000-4000-8000-000000000012')$$,
- '23514','Pull request repository must match its session','writer validates session repository scope');
-select throws_ok($$select pg_temp.record(44,'open','2026-10-10 00:00:10Z','af100000-0000-4000-8000-000000000012','af100000-0000-4000-8000-000000000032')$$,
- '23514','Pull request branch belongs to another session or repository','writer refuses a second repository and session with the same branch');
-select throws_ok($$select pg_temp.record(44,'open',null)$$,'22023','Invalid GitHub pull request snapshot','missing provider time is rejected at the durable boundary');
-
--- Older sessions use the workspace-selected repository rather than an explicit pin.
-update public.sessions set github_repository_id=null where id='af100000-0000-4000-8000-000000000031';
-select is((public.record_session_pull_request('af100000-0000-4000-8000-000000000031','af100000-0000-4000-8000-000000000001',
- 'af100000-0000-4000-8000-000000000011','wallie/fallback',51,'https://github.com/freshness/a/pull/51','open',false,'2026-10-10 00:00:01Z')).pull_request_number,
- 51,'service writer can record the resolved workspace repository for an unpinned session');
-update public.sessions set github_repository_id='af100000-0000-4000-8000-000000000011' where id='af100000-0000-4000-8000-000000000031';
+select is((select (pull_request_number,pull_request_state)::text from public.session_pull_requests where branch_name='wallie/build-shared'),
+ '(43,open)','the replacement PR identity and state are preserved');
+select throws_ok($$insert into public.session_pull_requests(session_id,workspace_id,github_repository_id,branch_name)
+ values ('af100000-0000-4000-8000-000000000032','af100000-0000-4000-8000-000000000001','af100000-0000-4000-8000-000000000012','wallie/build-shared')$$,
+ '23505',null,'a second repository and session cannot link the same workspace branch');
 
 -- Legacy links require positive repository evidence from their owning session.
 insert into public.session_pull_requests(session_id,workspace_id,branch_name) values
@@ -77,9 +69,6 @@ select ok(not pg_temp.deliver(72,'open','2026-10-10 00:00:02Z',branch=>'wallie/l
 insert into public.session_pull_requests(session_id,workspace_id,branch_name,pull_request_number,pull_request_state,github_updated_at) values
  ('af100000-0000-4000-8000-000000000031','af100000-0000-4000-8000-000000000001','wallie/unknown-origin',99,'merged','2026-10-10 00:00:10Z');
 select ok(not pg_temp.deliver(99,'open','2026-10-10 00:00:20Z',branch=>'wallie/unknown-origin'),'known PR without repository evidence cannot be rebound by a webhook after repository deletion');
-select is((public.record_session_pull_request('af100000-0000-4000-8000-000000000031','af100000-0000-4000-8000-000000000001',
- 'af100000-0000-4000-8000-000000000011','wallie/unknown-origin',51,'https://github.com/freshness/a/pull/51','open',false,'2026-10-10 00:00:01Z')).pull_request_number,
- 51,'trusted worker resolving the exact repository branch replaces an unknown-origin identity with its own watermark');
 
 insert into public.repository_onboarding_status(workspace_id,github_repository_id,status,setup_branch_name,setup_pr_number,setup_pr_url,conflict_report) values
  ('af100000-0000-4000-8000-000000000001','af100000-0000-4000-8000-000000000011','pr_open','wallie/setup-a',81,'https://github.com/freshness/a/pull/81','[]');
@@ -107,7 +96,6 @@ select is((select status from public.repository_onboarding_status where github_r
 reset role;
 select ok(not has_function_privilege('anon','public.apply_github_pull_request_event(uuid,uuid,text,integer,text,text,boolean,timestamptz,boolean)','execute'),'anonymous callers cannot reconcile webhooks');
 select ok(not has_function_privilege('authenticated','public.apply_github_pull_request_event(uuid,uuid,text,integer,text,text,boolean,timestamptz,boolean)','execute'),'authenticated callers cannot spoof webhooks');
-select ok(not has_function_privilege('authenticated','public.record_session_pull_request(uuid,uuid,uuid,text,integer,text,text,boolean,timestamptz)','execute'),'authenticated callers cannot write worker PR metadata');
-select ok(not has_function_privilege('anon','public.record_session_pull_request(uuid,uuid,uuid,text,integer,text,text,boolean,timestamptz)','execute'),'anonymous callers cannot write worker PR metadata');
+select ok(to_regprocedure('public.record_session_pull_request(uuid,uuid,uuid,text,integer,text,text,boolean,timestamptz)') is null,'the legacy worker PR writer is retired');
 select * from finish();
 rollback;

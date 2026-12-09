@@ -41,19 +41,18 @@ returns boolean language sql as $$
  'af120000-0000-4000-8000-000000000011','wallie/build-tie',42,'https://github.com/freshness/a/pull/42',state,draft,source_time);
 $$;
 
-select public.record_session_pull_request('af120000-0000-4000-8000-000000000031',
- 'af120000-0000-4000-8000-000000000001','af120000-0000-4000-8000-000000000011',
- 'wallie/build-tie',42,'https://github.com/freshness/a/pull/42','closed',false,'2026-10-10 00:00:01Z');
+insert into public.session_pull_requests(session_id,workspace_id,github_repository_id,branch_name,pull_request_number,
+ pull_request_url,pull_request_state,is_draft,github_updated_at) values
+ ('af120000-0000-4000-8000-000000000031','af120000-0000-4000-8000-000000000001','af120000-0000-4000-8000-000000000011',
+  'wallie/build-tie',42,'https://github.com/freshness/a/pull/42','closed',false,'2026-10-10 00:00:01Z');
 select ok(not pg_temp.deliver('open'),'equal-time reopen cannot order itself by delivery arrival');
 insert into observation_tokens values ('reopen',pg_temp.observe('open'));
 select ok((select token is not null from observation_tokens where name='reopen'),'conflicting reopen admits an authoritative read');
 select ok(pg_temp.complete((select token from observation_tokens where name='reopen'),'open'),'authoritative same-second reopen applies');
 select is((select pull_request_state from public.session_pull_requests where branch_name='wallie/build-tie'),'open','closed PR is reopened');
 select ok(not pg_temp.complete((select token from observation_tokens where name='reopen'),'closed'),'observation token cannot be replayed');
-select is((public.record_session_pull_request('af120000-0000-4000-8000-000000000031',
- 'af120000-0000-4000-8000-000000000001','af120000-0000-4000-8000-000000000011',
- 'wallie/build-tie',42,'https://github.com/freshness/a/pull/42','closed',false,'2026-10-10 00:00:01Z')).pull_request_state,
- 'open','ordinary cached worker snapshot has no equal-time authority');
+select ok(not pg_temp.deliver('closed'),'ordinary equal-time snapshot has no authority over an observed reopen');
+select is((select pull_request_state from public.session_pull_requests where branch_name='wallie/build-tie'),'open','observed reopen is preserved');
 select is(pg_temp.observe('open'),null::uuid,'identical state without an active observation needs no GitHub read');
 select is(pg_temp.observe('closed',source_time=>'2026-10-10 00:00:00Z'),null::uuid,'older provider snapshot needs no authoritative read');
 select is(pg_temp.observe('closed',number=>999),null::uuid,'different PR number cannot reserve an observation');
@@ -100,9 +99,9 @@ select ok(not has_function_privilege('anon','public.finish_github_pull_request_o
 select ok(not has_function_privilege('authenticated','public.finish_github_pull_request_observation(uuid,uuid,text,integer,text,text,boolean,timestamptz,uuid)','execute'),'authenticated caller cannot finish authority');
 
 -- Commit the namespaced fixture so two independent transactions can contend.
-select public.record_session_pull_request('af120000-0000-4000-8000-000000000031',
- 'af120000-0000-4000-8000-000000000001','af120000-0000-4000-8000-000000000011',
- 'wallie/build-tie',43,'https://github.com/freshness/a/pull/43','open',false,'2026-10-10 00:00:01Z');
+update public.session_pull_requests set pull_request_number=43,pull_request_url='https://github.com/freshness/a/pull/43',
+ pull_request_state='open',is_draft=false,github_updated_at='2026-10-10 00:00:01Z'
+ where branch_name='wallie/build-tie';
 insert into observation_tokens values ('race_old',pg_temp.observe('closed',number=>43));
 commit;
 begin;
