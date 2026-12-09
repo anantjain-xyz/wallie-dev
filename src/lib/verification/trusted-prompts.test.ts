@@ -96,6 +96,21 @@ describe("trusted prompt source verifier", () => {
     ]);
   });
 
+  it("rejects a const array that is mutated, passed on, or exported before it is joined, but not one whose length is only read", () => {
+    const runner = "cases/mutated-array/runner.ts";
+    const diagnostics = verifyFixture("mutated-array", {
+      "wallie.policy": { modules: [runner] },
+    });
+
+    expect(diagnostics.map(({ code, line }) => [code, line])).toEqual([
+      ["untrusted-value", 10],
+      ["untrusted-value", 16],
+      ["untrusted-value", 22],
+      ["untrusted-value", 26],
+      ["untrusted-value", 36],
+    ]);
+  });
+
   it("rejects a computed source", () => {
     expect(verifyFixture("computed-source", {})).toEqual([
       expect.objectContaining({ code: "non-literal-source", line: 4 }),

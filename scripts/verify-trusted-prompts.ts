@@ -170,6 +170,59 @@ export function analyzeTrustedPrompts({
     return { initializer: variable.initializer, variable };
   }
 
+  // `const` stops rebinding, not mutation: `parts.push(untrusted)` changes what
+  // `parts.join()` returns after the initializer was checked. An array binding
+  // counts as static only when it is not exported and every reference to it in
+  // its file only reads it: as the receiver of `.join(...)`, as a spread inside
+  // an array literal, or through `.length` that is not assigned.
+  function isUnmutatedArrayBinding(identifier: ts.Identifier) {
+    const symbol = checker.getSymbolAtLocation(identifier);
+    if (symbol && symbol.flags & ts.SymbolFlags.Alias) return false;
+    const variable = symbol?.valueDeclaration;
+    if (!symbol || !variable || !ts.isVariableDeclaration(variable)) return false;
+    const statement = variable.parent?.parent;
+    if (
+      statement &&
+      ts.isVariableStatement(statement) &&
+      statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
+    ) {
+      return false;
+    }
+    let readOnly = true;
+    const visit = (node: ts.Node): void => {
+      if (!readOnly) return;
+      if (
+        ts.isIdentifier(node) &&
+        node !== variable.name &&
+        checker.getSymbolAtLocation(node) === symbol
+      ) {
+        const parent = node.parent;
+        const joinReceiver =
+          ts.isPropertyAccessExpression(parent) &&
+          parent.expression === node &&
+          parent.name.text === "join" &&
+          ts.isCallExpression(parent.parent) &&
+          parent.parent.expression === parent;
+        const spreadIntoArray =
+          ts.isSpreadElement(parent) && ts.isArrayLiteralExpression(parent.parent);
+        const lengthRead =
+          ts.isPropertyAccessExpression(parent) &&
+          parent.expression === node &&
+          parent.name.text === "length" &&
+          !(
+            ts.isBinaryExpression(parent.parent) &&
+            parent.parent.left === parent &&
+            parent.parent.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+            parent.parent.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+          );
+        if (!joinReceiver && !spreadIntoArray && !lengthRead) readOnly = false;
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(variable.getSourceFile());
+    return readOnly;
+  }
+
   function analyzeValue(
     root: ts.Expression,
     allowed: ReadonlyMap<string, string>,
@@ -213,7 +266,9 @@ export function analyzeTrustedPrompts({
         if (!visitArray(expression.whenFalse)) leaves.push(expression.whenFalse);
         return true;
       }
-      if (ts.isIdentifier(expression)) return followConst(expression, visitArray);
+      if (ts.isIdentifier(expression)) {
+        return isUnmutatedArrayBinding(expression) && followConst(expression, visitArray);
+      }
       return false;
     }
 
