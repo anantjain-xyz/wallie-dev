@@ -164,19 +164,34 @@ beforeEach(() => {
   });
   vi.stubGlobal("fetch", fetchMock);
 });
+// Vitest abandons a timed-out test without stopping it, so an unfinished
+// `user.type` keeps typing into whichever field the next test focuses and
+// interleaves two drafts. Each session is bound to its test and stops at its
+// next keystroke once that test ends.
+let userEventTest = 0;
+function setupUser() {
+  const test = userEventTest;
+  return userEvent.setup({
+    advanceTimers: () =>
+      test === userEventTest
+        ? undefined
+        : Promise.reject(new Error("user-event input outlived its test")),
+  });
+}
 afterEach(() => {
+  userEventTest++;
   cleanup();
   vi.unstubAllGlobals();
 });
 
-async function selectThread(user: ReturnType<typeof userEvent.setup>) {
+async function selectThread(user: ReturnType<typeof setupUser>) {
   await user.click(await screen.findByRole("button", { name: /Discussion · open/ }));
   await screen.findByLabelText("Reply to thread");
 }
 
 describe("artifact threaded review", () => {
   it("refreshes mounted submission labels after an exact accepted receipt without losing drafts or selection", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     const scope = {
       sessionId: "11111111-1111-4111-8111-111111111111",
       artifactId: "22222222-2222-4222-8222-222222222222",
@@ -247,7 +262,7 @@ describe("artifact threaded review", () => {
   });
 
   it("keeps an accepted coverage refresh authoritative when another page is requested", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     const scope = {
       sessionId: "11111111-1111-4111-8111-111111111111",
       artifactId: "22222222-2222-4222-8222-222222222222",
@@ -335,7 +350,7 @@ describe("artifact threaded review", () => {
     expect(screen.getByText("Not submitted")).toBeVisible();
   });
   it("focuses an anchored composer and keeps an unchanged failed draft's idempotency key on retry", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     saveFailures = 1;
     render(panel({ anchor }));
     const composer = await screen.findByLabelText("Comment", { exact: true });
@@ -354,7 +369,7 @@ describe("artifact threaded review", () => {
   });
 
   it("retains the exact request key after a network error with an unknown save outcome", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     networkFailures = 1;
     render(panel({ anchor }));
     await user.type(await screen.findByLabelText("Comment", { exact: true }), "Network retry");
@@ -366,7 +381,7 @@ describe("artifact threaded review", () => {
   });
 
   it("refreshes a confirmed stale edit and rebuilds its revision and request key without losing the draft", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     saveFailures = 1;
     failureStatus = 409;
     render(panel());
@@ -388,7 +403,7 @@ describe("artifact threaded review", () => {
   });
 
   it("uses a new idempotency key when the failed draft is changed", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     saveFailures = 1;
     render(panel({ anchor }));
     const composer = await screen.findByLabelText("Comment", { exact: true });
@@ -402,7 +417,7 @@ describe("artifact threaded review", () => {
   });
 
   it("renders hostile comment text as text and only offers edits for the current author", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     comments = [
       makeComment("mine", { body: '<img src=x onerror="alert(1)">' }),
       makeComment("theirs", {
@@ -430,7 +445,7 @@ describe("artifact threaded review", () => {
   });
 
   it("keeps an edit target when realtime refresh drops the comment's later page", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     realtime.enabled = true;
     const responder = fetchMock.getMockImplementation()!;
     fetchMock.mockImplementation((input: string, init?: RequestInit) => {
@@ -476,7 +491,7 @@ describe("artifact threaded review", () => {
   });
 
   it("recovers a stale later-page edit by fetching that exact comment before retrying", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     saveFailures = 1;
     failureStatus = 409;
     const responder = fetchMock.getMockImplementation()!;
@@ -540,7 +555,7 @@ describe("artifact threaded review", () => {
   });
 
   it("stashes the current thread draft before opening a newly created thread", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     const view = render(panel());
     await selectThread(user);
     await user.type(screen.getByLabelText("Reply to thread"), "Draft for the original thread");
@@ -564,7 +579,7 @@ describe("artifact threaded review", () => {
   it.each([null, "57200000-0000-4000-8000-000000000003"])(
     "links to the exact artifact discussion from a stale decision page (%s)",
     async (clarificationId) => {
-      const user = userEvent.setup();
+      const user = setupUser();
       const target = {
         stageId: "57200000-0000-4000-8000-000000000001",
         stageSlug: "plan",
@@ -600,7 +615,7 @@ describe("artifact threaded review", () => {
   );
 
   it("makes archived historical artifacts readable without any write controls", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     snapshot.viewer.readOnlyReason = "archived";
     render(panel({ anchor, historical: true }));
     expect(
@@ -622,7 +637,7 @@ describe("artifact threaded review", () => {
   });
 
   it("describes approved, unarchived artifacts without claiming archival", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     snapshot.viewer.readOnlyReason = "approved";
     render(panel({ anchor }));
     expect(
@@ -647,7 +662,7 @@ describe("artifact threaded review", () => {
   });
 
   it("withholds authoring during permission loading and recovers after a failed lookup", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     let resolve: ((response: Response) => void) | undefined;
     fetchMock.mockImplementationOnce(
       () =>
@@ -667,7 +682,7 @@ describe("artifact threaded review", () => {
   });
 
   it("retains a failed permission refresh retry after overlapping comments succeed", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     realtime.enabled = true;
     render(panel());
     await selectThread(user);
@@ -720,7 +735,7 @@ describe("artifact threaded review", () => {
   });
 
   it("retains a failed comment refresh retry after overlapping permission refresh succeeds", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     realtime.enabled = true;
     render(panel());
     await selectThread(user);
@@ -763,7 +778,7 @@ describe("artifact threaded review", () => {
     { timing: "before deselection", failBeforeDeselect: true },
     { timing: "after deselection", failBeforeDeselect: false },
   ])("discards obsolete comment errors completed $timing", async ({ failBeforeDeselect }) => {
-    const user = userEvent.setup();
+    const user = setupUser();
     realtime.enabled = true;
     render(
       panel({
@@ -808,7 +823,7 @@ describe("artifact threaded review", () => {
   });
 
   it("retains the new-comment draft and exact anchor through a live read-only transition", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     const view = render(panel({ anchor }));
     await user.type(
       await screen.findByLabelText("Comment", { exact: true }),
@@ -832,7 +847,7 @@ describe("artifact threaded review", () => {
   });
 
   it("retains an unsaved reply through a realtime update and refreshes persisted comments", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     realtime.enabled = true;
     const view = render(panel());
     await selectThread(user);
@@ -857,7 +872,7 @@ describe("artifact threaded review", () => {
   });
 
   it("restores focus to the opener when comments close", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     const openerRef = createRef<HTMLButtonElement>();
     const close = vi.fn();
     render(
@@ -987,7 +1002,7 @@ describe("artifact threaded review", () => {
   );
 
   it("retains verified submitted coverage on earlier pages when loading more threads", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     snapshot.threads = [makeThread("first", { author_label: "First reviewer" })];
     snapshot.submittedThreadRevisions = { first: 1 };
     snapshot.nextCursor = { createdAt: "2026-11-05T00:00:00Z", id: "first" };
@@ -1015,7 +1030,7 @@ describe("artifact threaded review", () => {
   });
 
   it("requires a human-entered reason and reviewer authority to resolve a blocking request", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     snapshot.threads = [makeThread("thread-1", { kind: "blocking" })];
     snapshot.viewer.canReview = true;
     render(panel());
