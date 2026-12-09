@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { allowsMotion } from "@/components/ui/motion";
+import { allowsMotion, subscribeToMotionPreference } from "@/components/ui/motion";
 import {
   createWallieSim,
   settledWallie,
@@ -18,11 +18,9 @@ export type { WallieMood } from "./wallie-rig";
 const SCREEN = "#12141d";
 
 /** jsdom and very old browsers lack these; Wallie then holds its resting pose. */
-function canAnimate() {
+function supportsRig() {
   return (
-    typeof window.matchMedia === "function" &&
-    typeof window.requestAnimationFrame === "function" &&
-    allowsMotion()
+    typeof window.matchMedia === "function" && typeof window.requestAnimationFrame === "function"
   );
 }
 const EYE = "#e9ecff";
@@ -46,14 +44,12 @@ export function Wallie({ mood = "idle", className }: { mood?: WallieMood; classN
 
   useEffect(() => {
     const svg = svgRef.current;
-    if (!svg || !canAnimate()) return;
+    if (!svg || !supportsRig()) return;
     const sim = (simRef.current ??= createWallieSim(mood));
     let raf = 0;
     let last = 0;
     let onScreen = true;
     const tick = (now: number) => {
-      // The app's reduced-motion setting has no change event, so check it every frame.
-      if (!canAnimate()) return sync();
       stepWallie(sim, last ? (now - last) / 1000 : 0);
       last = now;
       setFrame(wallieGeometry(sim));
@@ -62,7 +58,7 @@ export function Wallie({ mood = "idle", className }: { mood?: WallieMood; classN
     const sync = () => {
       cancelAnimationFrame(raf);
       last = 0;
-      if (onScreen && document.visibilityState === "visible" && canAnimate()) {
+      if (onScreen && document.visibilityState === "visible" && allowsMotion()) {
         raf = requestAnimationFrame(tick);
       } else {
         setFrame(null);
@@ -76,21 +72,20 @@ export function Wallie({ mood = "idle", className }: { mood?: WallieMood; classN
           })
         : null;
     observer?.observe(svg);
-    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-    motionQuery.addEventListener("change", sync);
+    const unsubscribeMotion = subscribeToMotionPreference(sync);
     document.addEventListener("visibilitychange", sync);
     sync();
     return () => {
       cancelAnimationFrame(raf);
       observer?.disconnect();
-      motionQuery.removeEventListener("change", sync);
+      unsubscribeMotion();
       document.removeEventListener("visibilitychange", sync);
     };
     // The mood effect above retargets a running rig; restarting the loop would reset it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const g = frame ?? settledWallie(simRef.current?.mood ?? mood);
+  const g = frame ?? settledWallie(mood);
   const [left, right] = g.eyes;
   return (
     <svg
