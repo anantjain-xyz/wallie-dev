@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const CURRENT_WALLIE_SKILL_VERSION = 6;
+export const CURRENT_WALLIE_SKILL_VERSION = 7;
 export const REPOSITORY_SETUP_PR_RESULT_HEADER = "X-Wallie-Setup-PR-Result";
 
 export const REPOSITORY_ONBOARDING_STATUSES = [

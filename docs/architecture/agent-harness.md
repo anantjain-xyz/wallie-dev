@@ -168,6 +168,23 @@ Repository-local `AGENTS.md` files and installed skills are interpreted by the
 selected CLI. Wallie prepares those assets during repository onboarding, but
 the target repository remains their runtime semantic owner.
 
+### Repository onboarding skills
+
+Repository setup writes the `workpad`, `pull`, `commit`, and `screenshot`
+skills under `.agents/skills/<name>/SKILL.md`, plus a Wallie `AGENTS.md` block
+when the repository has none. None of them asks the agent to push, edit pull
+requests, reply on review threads, or merge; the trusted publisher owns those
+writes.
+
+Setup never overwrites or deletes a user-edited file. It replaces a file only
+when the file holds the exact bytes of an earlier Wallie version
+(`UPGRADABLE_WALLIE_LEGACY_FILES`). Version 7 retired the `push`,
+`pr-feedback`, and `land` skills: setup deletes those files only when they hold
+the exact bytes of a version Wallie wrote (`RETIRED_WALLIE_SKILL_FILES`), and
+an edited copy stays in place without blocking setup. A repository recorded at
+an older `CURRENT_WALLIE_SKILL_VERSION` shows the setup action again, and
+running it opens one setup PR with those writes and deletions.
+
 [Factory MCP manifests](factory-mcp-manifests.md) pin reviewed server revisions and
 operations separately from runner credentials. Default launches use an isolated empty
 MCP configuration.

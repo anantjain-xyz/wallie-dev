@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(5);
+select plan(8);
 set local "request.jwt.claim.role" = 'service_role';
 -- Resolve the fixture's current review token; stale-token cases live in atomic_approval_handoff.sql.
 create function pg_temp.approve_current_review(target uuid, workspace uuid, version integer, reviewer uuid)
@@ -43,6 +43,27 @@ select results_eq(
   $$,
   $$ values (1, 'plan'::text), (2, 'build'::text) $$,
   'new workspaces inherit the two-stage plan and build default'
+);
+
+-- Digests of the default prompt text. src/lib/prompt-templates/golden/prompt-golden.test.ts
+-- reads the same text from the latest migration and requires these values, so a
+-- default prompt change must update both the rendered-prompt goldens and this file.
+select is(
+  (select md5(prompt_template_md) from internal.default_pipeline_stages() where slug = 'plan'),
+  'daeac0ceb2539e0317025e372d148b61',
+  'default plan prompt matches the rendered-prompt goldens'
+);
+
+select is(
+  (select md5(prompt_template_md) from internal.default_pipeline_stages() where slug = 'build'),
+  '665e3d0e8c38edd6d5e9bfa9c46c9984',
+  'default build prompt matches the rendered-prompt goldens'
+);
+
+select is(
+  md5(internal.default_pipeline_operating_rules()),
+  '9bfa7f59110f46ae77d3bd59a97bf7e4',
+  'default operating rules match the rendered-prompt goldens'
 );
 
 select is(
