@@ -33,6 +33,7 @@
   "exclude": [
     "node_modules",
     "test/fixtures/privileged-imports",
+    "test/fixtures/trusted-prompts",
     "cloudflare",
     ".wallie",
     ".wrangler"

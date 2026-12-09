@@ -1,0 +1,497 @@
+// Trusted-prompt lint: restricts where prompt text can be minted as trusted.
+//
+// `trustedPromptValue(source, value)` marks text as control instructions that
+// bypass the untrusted-data boundary markers. This check requires that every
+// call:
+//   - names its source with a string literal, mapped in the config to the exact
+//     modules allowed to mint that source;
+//   - passes a value built only from string literals, substitution-free
+//     templates, `const` bindings whose initializers satisfy the same rule,
+//     and expressions explicitly allowlisted (with a reason) for that source
+//     and module. Templates, conditionals (both branches), `+`, and
+//     `[...].join(...)` over such parts are decomposed and checked piecewise.
+//   - calls `trustedPromptValue` directly: aliasing it into a value,
+//     re-exporting it, or reaching it through a namespace import fails.
+//
+// Config entries that no call site uses fail as stale, so the mapping stays
+// exact. `--print` prints the call sites and their unresolved expressions.
+import ts from "typescript";
+import { isAbsolute, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+import { trustedPromptSourceConfig } from "./trusted-prompt-sources.config";
+import { readProgram } from "./verify-privileged-imports";
+
+export type TrustedPromptExpression = Readonly<{
+  /** Whitespace-normalized expression text, as `--print` reports it. */
+  expression: string;
+  module: string;
+  reason: string;
+}>;
+
+export type TrustedPromptSourceRule = Readonly<{
+  modules: readonly string[];
+  trustedExpressions?: readonly TrustedPromptExpression[];
+}>;
+
+export type TrustedPromptConfig = Readonly<{
+  /** Module that declares `trustedPromptValue`. */
+  promptSafetyModule: string;
+  sourceRoots: readonly string[];
+  sources: Readonly<Partial<Record<string, TrustedPromptSourceRule>>>;
+}>;
+
+export type TrustedPromptDiagnosticCode =
+  | "disallowed-module"
+  | "indirect-reference"
+  | "invalid-config"
+  | "non-literal-source"
+  | "stale-config-entry"
+  | "unmapped-source"
+  | "untrusted-value";
+
+export type TrustedPromptDiagnostic = Readonly<{
+  code: TrustedPromptDiagnosticCode;
+  line?: number;
+  message: string;
+  module?: string;
+  source?: string;
+}>;
+
+export type TrustedPromptCallSite = Readonly<{
+  line: number;
+  module: string;
+  source: string | null;
+  /** Normalized text of every value part that is not statically trusted. */
+  unresolved: readonly string[];
+}>;
+
+type VerificationInput = Readonly<{
+  config: TrustedPromptConfig;
+  projectRoot?: string;
+  tsconfigPath?: string;
+}>;
+
+const CONFIG_PATH = "scripts/trusted-prompt-sources.config.ts";
+const FUNCTION_NAME = "trustedPromptValue";
+const excludedProductionFilePattern = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
+
+function normalizePath(path: string) {
+  return path.split("\\").join("/");
+}
+
+/** Collapses formatting so allowlisted expressions survive reformatting. */
+export function normalizeExpressionText(text: string) {
+  return text
+    .replace(/\s+/g, " ")
+    .replace(/([([{]) /g, "$1")
+    .replace(/,? ([)\]}])/g, "$1")
+    .trim();
+}
+
+function unwrap(expression: ts.Expression): ts.Expression {
+  let current = expression;
+  while (
+    ts.isParenthesizedExpression(current) ||
+    ts.isAsExpression(current) ||
+    ts.isSatisfiesExpression(current) ||
+    ts.isNonNullExpression(current) ||
+    ts.isTypeAssertionExpression(current)
+  ) {
+    current = current.expression;
+  }
+  return current;
+}
+
+function lineOf(node: ts.Node) {
+  const sourceFile = node.getSourceFile();
+  return sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+}
+
+export function analyzeTrustedPrompts({
+  config,
+  projectRoot = process.cwd(),
+  tsconfigPath = "tsconfig.json",
+}: VerificationInput) {
+  const absoluteRoot = resolve(projectRoot);
+  const program = readProgram(
+    isAbsolute(tsconfigPath) ? tsconfigPath : resolve(absoluteRoot, tsconfigPath),
+  );
+  const checker = program.getTypeChecker();
+  const diagnostics: TrustedPromptDiagnostic[] = [];
+  const callSites: TrustedPromptCallSite[] = [];
+  const modulePath = (sourceFile: ts.SourceFile) =>
+    normalizePath(resolve(sourceFile.fileName).slice(absoluteRoot.length + 1));
+
+  const promptSafety = program
+    .getSourceFiles()
+    .find((sourceFile) => modulePath(sourceFile) === config.promptSafetyModule);
+  const declaration = promptSafety?.statements.find(
+    (statement): statement is ts.FunctionDeclaration =>
+      ts.isFunctionDeclaration(statement) && statement.name?.text === FUNCTION_NAME,
+  );
+  if (!promptSafety || !declaration) {
+    return {
+      callSites,
+      diagnostics: [
+        {
+          code: "invalid-config" as const,
+          message: `${config.promptSafetyModule} must declare function ${FUNCTION_NAME}.`,
+        },
+      ],
+    };
+  }
+
+  const usedModules = new Set<string>();
+  const usedExpressions = new Set<string>();
+  const expressionKey = (source: string, module: string, expression: string) =>
+    `${source}\0${module}\0${expression}`;
+
+  function resolvesToTrustedPromptValue(node: ts.Node) {
+    let symbol = checker.getSymbolAtLocation(node);
+    if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+    return symbol?.declarations?.includes(declaration!) ?? false;
+  }
+
+  function constInitializer(identifier: ts.Identifier) {
+    let symbol = checker.getSymbolAtLocation(identifier);
+    if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+    const variable = symbol?.valueDeclaration;
+    if (
+      !variable ||
+      !ts.isVariableDeclaration(variable) ||
+      !ts.isIdentifier(variable.name) ||
+      !variable.initializer ||
+      !ts.isVariableDeclarationList(variable.parent) ||
+      !(variable.parent.flags & ts.NodeFlags.Const)
+    ) {
+      return null;
+    }
+    return { initializer: variable.initializer, variable };
+  }
+
+  function analyzeValue(
+    root: ts.Expression,
+    allowed: ReadonlyMap<string, string>,
+  ): { leaves: ts.Expression[]; matched: string[] } {
+    const leaves: ts.Expression[] = [];
+    const matched: string[] = [];
+    const visiting = new Set<ts.Node>();
+
+    function allowedMatch(expression: ts.Expression) {
+      const key = allowed.get(normalizeExpressionText(expression.getText()));
+      if (key === undefined) return false;
+      matched.push(key);
+      return true;
+    }
+
+    function followConst(expression: ts.Identifier, visit: (node: ts.Expression) => boolean) {
+      const resolved = constInitializer(expression);
+      if (!resolved || visiting.has(resolved.variable)) return false;
+      visiting.add(resolved.variable);
+      const ok = visit(resolved.initializer);
+      visiting.delete(resolved.variable);
+      return ok;
+    }
+
+    // Returns false when `expression` is not a statically known array.
+    function visitArray(raw: ts.Expression): boolean {
+      if (allowedMatch(raw)) return true;
+      const expression = unwrap(raw);
+      if (ts.isArrayLiteralExpression(expression)) {
+        for (const element of expression.elements) {
+          if (ts.isSpreadElement(element)) {
+            if (!visitArray(element.expression)) leaves.push(element.expression);
+          } else {
+            visitString(element);
+          }
+        }
+        return true;
+      }
+      if (ts.isConditionalExpression(expression)) {
+        if (!visitArray(expression.whenTrue)) leaves.push(expression.whenTrue);
+        if (!visitArray(expression.whenFalse)) leaves.push(expression.whenFalse);
+        return true;
+      }
+      if (ts.isIdentifier(expression)) return followConst(expression, visitArray);
+      return false;
+    }
+
+    function visitString(raw: ts.Expression): void {
+      if (allowedMatch(raw)) return;
+      const expression = unwrap(raw);
+      if (
+        ts.isStringLiteral(expression) ||
+        ts.isNoSubstitutionTemplateLiteral(expression) ||
+        ts.isNumericLiteral(expression)
+      ) {
+        return;
+      }
+      if (ts.isTemplateExpression(expression)) {
+        for (const span of expression.templateSpans) visitString(span.expression);
+        return;
+      }
+      if (ts.isConditionalExpression(expression)) {
+        visitString(expression.whenTrue);
+        visitString(expression.whenFalse);
+        return;
+      }
+      if (
+        ts.isBinaryExpression(expression) &&
+        expression.operatorToken.kind === ts.SyntaxKind.PlusToken
+      ) {
+        visitString(expression.left);
+        visitString(expression.right);
+        return;
+      }
+      if (
+        ts.isCallExpression(expression) &&
+        ts.isPropertyAccessExpression(expression.expression) &&
+        expression.expression.name.text === "join" &&
+        expression.arguments.length <= 1 &&
+        expression.arguments.every((argument) => !ts.isSpreadElement(argument))
+      ) {
+        const before = leaves.length;
+        if (visitArray(expression.expression.expression)) {
+          for (const argument of expression.arguments) visitString(argument);
+          return;
+        }
+        leaves.length = before;
+      }
+      if (
+        ts.isIdentifier(expression) &&
+        followConst(expression, (node) => (visitString(node), true))
+      )
+        return;
+      leaves.push(raw);
+    }
+
+    visitString(root);
+    return { leaves, matched };
+  }
+
+  function checkCall(call: ts.CallExpression, module: string) {
+    const line = lineOf(call);
+    const [sourceArgument, valueArgument] = call.arguments;
+    if (
+      call.arguments.length !== 2 ||
+      call.arguments.some((argument) => ts.isSpreadElement(argument)) ||
+      !sourceArgument ||
+      !valueArgument
+    ) {
+      diagnostics.push({
+        code: "non-literal-source",
+        line,
+        message: `${module}:${line} must call ${FUNCTION_NAME}(source, value) with exactly two plain arguments.`,
+        module,
+      });
+      return;
+    }
+    const sourceNode = unwrap(sourceArgument);
+    if (!ts.isStringLiteral(sourceNode) && !ts.isNoSubstitutionTemplateLiteral(sourceNode)) {
+      diagnostics.push({
+        code: "non-literal-source",
+        line,
+        message: `${module}:${line} passes a computed source to ${FUNCTION_NAME}. Name the trusted source with a string literal so ${CONFIG_PATH} can map it.`,
+        module,
+      });
+      callSites.push({ line, module, source: null, unresolved: [] });
+      return;
+    }
+    const source = sourceNode.text;
+    const rule = Object.hasOwn(config.sources, source) ? config.sources[source] : undefined;
+    const allowed = new Map<string, string>();
+    for (const entry of rule?.trustedExpressions ?? []) {
+      if (entry.module !== module) continue;
+      allowed.set(entry.expression, expressionKey(source, module, entry.expression));
+    }
+    const { leaves, matched } = analyzeValue(valueArgument, allowed);
+    callSites.push({
+      line,
+      module,
+      source,
+      unresolved: leaves.map((leaf) => normalizeExpressionText(leaf.getText())),
+    });
+
+    if (!rule) {
+      diagnostics.push({
+        code: "unmapped-source",
+        line,
+        message: `${module}:${line} mints trusted prompt source "${source}", which ${CONFIG_PATH} does not map. Classify external or user data with untrustedPromptValue(); add a reviewed sources entry only for Wallie-controlled text.`,
+        module,
+        source,
+      });
+      return;
+    }
+    if (!rule.modules.includes(module)) {
+      diagnostics.push({
+        code: "disallowed-module",
+        line,
+        message: `${module}:${line} may not mint trusted prompt source "${source}". Allowed module(s): ${rule.modules.join(", ")}. Add this module to the source in ${CONFIG_PATH} only after review.`,
+        module,
+        source,
+      });
+    } else {
+      usedModules.add(`${source}\0${module}`);
+    }
+    for (const key of matched) usedExpressions.add(key);
+    for (const leaf of leaves) {
+      const text = normalizeExpressionText(leaf.getText());
+      const leafModule = modulePath(leaf.getSourceFile());
+      const location = `${leafModule}:${lineOf(leaf)}`;
+      diagnostics.push({
+        code: "untrusted-value",
+        line,
+        message: `${module}:${line} marks \`${text}\` (${location}) as trusted prompt source "${source}". A trusted value may only use string literals, substitution-free templates, const bindings with such initializers, or an expression allowlisted for this source and module. Wrap session, feedback, repository, CI, or reviewer data with untrustedPromptValue(); if it is genuinely Wallie-controlled, add a reviewed trustedExpressions entry with a reason in ${CONFIG_PATH}.`,
+        module,
+        source,
+      });
+    }
+  }
+
+  for (const sourceFile of program.getSourceFiles()) {
+    const filePath = modulePath(sourceFile);
+    if (
+      sourceFile.isDeclarationFile ||
+      filePath.startsWith("..") ||
+      !config.sourceRoots.some((root) => filePath.startsWith(`${root}/`)) ||
+      excludedProductionFilePattern.test(filePath)
+    ) {
+      continue;
+    }
+    const text = sourceFile.text;
+    if (!text.includes(FUNCTION_NAME) && !text.includes("prompt-safety")) continue;
+
+    const visit = (node: ts.Node): void => {
+      if (
+        (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+        node.moduleSpecifier &&
+        ts.isStringLiteralLike(node.moduleSpecifier)
+      ) {
+        const target = checker.getSymbolAtLocation(node.moduleSpecifier);
+        const targetFile = target?.valueDeclaration;
+        const reachesPromptSafety =
+          targetFile && ts.isSourceFile(targetFile) && targetFile === promptSafety;
+        const namespaceImport =
+          ts.isImportDeclaration(node) &&
+          node.importClause?.namedBindings &&
+          ts.isNamespaceImport(node.importClause.namedBindings);
+        const starExport = ts.isExportDeclaration(node) && !node.exportClause;
+        if (reachesPromptSafety && (namespaceImport || starExport)) {
+          const line = lineOf(node);
+          diagnostics.push({
+            code: "indirect-reference",
+            line,
+            message: `${filePath}:${line} uses a namespace import or star re-export of ${config.promptSafetyModule}. Import ${FUNCTION_NAME} by name so every trusted prompt call can be checked.`,
+            module: filePath,
+          });
+        }
+      }
+      if (ts.isIdentifier(node) && resolvesToTrustedPromptValue(node)) {
+        const parent = node.parent;
+        const isDeclarationName = parent === declaration;
+        const isImportBinding = ts.isImportSpecifier(parent);
+        const isDirectCallee = ts.isCallExpression(parent) && parent.expression === node;
+        const isNamespaceCallee =
+          ts.isPropertyAccessExpression(parent) &&
+          parent.name === node &&
+          ts.isCallExpression(parent.parent) &&
+          parent.parent.expression === parent;
+        if (isDirectCallee) {
+          checkCall(parent, filePath);
+        } else if (isNamespaceCallee) {
+          checkCall(parent.parent as ts.CallExpression, filePath);
+        } else if (!isDeclarationName && !isImportBinding) {
+          const line = lineOf(node);
+          diagnostics.push({
+            code: "indirect-reference",
+            line,
+            message: `${filePath}:${line} references ${FUNCTION_NAME} without calling it directly. Aliasing, passing, or re-exporting it hides trusted prompt sources from ${CONFIG_PATH}.`,
+            module: filePath,
+          });
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+  }
+
+  for (const [source, rule] of Object.entries(config.sources)) {
+    if (!rule) continue;
+    const modules = new Set<string>();
+    for (const listed of rule.modules) {
+      if (modules.has(listed)) {
+        diagnostics.push({
+          code: "invalid-config",
+          message: `Source "${source}" lists module "${listed}" more than once.`,
+          module: listed,
+          source,
+        });
+      }
+      modules.add(listed);
+      if (!usedModules.has(`${source}\0${listed}`)) {
+        diagnostics.push({
+          code: "stale-config-entry",
+          message: `Stale entry: "${listed}" no longer mints trusted prompt source "${source}". Remove it from ${CONFIG_PATH}.`,
+          module: listed,
+          source,
+        });
+      }
+    }
+    for (const entry of rule.trustedExpressions ?? []) {
+      if (!entry.reason.trim()) {
+        diagnostics.push({
+          code: "invalid-config",
+          message: `Trusted expression \`${entry.expression}\` for "${source}" in ${entry.module} needs a reason.`,
+          module: entry.module,
+          source,
+        });
+      }
+      if (!usedExpressions.has(expressionKey(source, entry.module, entry.expression))) {
+        diagnostics.push({
+          code: "stale-config-entry",
+          message: `Stale entry: trusted expression \`${entry.expression}\` for "${source}" in ${entry.module} is no longer used. Remove it from ${CONFIG_PATH}.`,
+          module: entry.module,
+          source,
+        });
+      }
+    }
+  }
+
+  callSites.sort((a, b) => a.module.localeCompare(b.module) || a.line - b.line);
+  return { callSites, diagnostics };
+}
+
+export function verifyTrustedPrompts(input: VerificationInput): TrustedPromptDiagnostic[] {
+  return analyzeTrustedPrompts(input).diagnostics;
+}
+
+export function formatTrustedPromptDiagnostics(diagnostics: readonly TrustedPromptDiagnostic[]) {
+  return diagnostics.map((diagnostic) => `[${diagnostic.code}] ${diagnostic.message}`).join("\n");
+}
+
+export function runTrustedPromptCheck(
+  projectRoot = process.cwd(),
+  tsconfigPath = "tsconfig.json",
+  args: readonly string[] = [],
+) {
+  const { callSites, diagnostics } = analyzeTrustedPrompts({
+    config: trustedPromptSourceConfig,
+    projectRoot,
+    tsconfigPath,
+  });
+  if (args.includes("--print")) {
+    console.log(JSON.stringify(callSites, null, 2));
+    return 0;
+  }
+  if (diagnostics.length === 0) {
+    console.log(`Trusted prompt sources: PASS (${callSites.length} call sites)`);
+    return 0;
+  }
+  console.error(formatTrustedPromptDiagnostics(diagnostics));
+  return 1;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  process.exitCode = runTrustedPromptCheck(process.cwd(), "tsconfig.json", process.argv.slice(2));
+}

@@ -6,3 +6,6 @@
 # change to it or to the boundary config that enforces it needs owner review.
 /scripts/privileged-admin-allowlist.ts @anantjain-xyz
 /scripts/privileged-import-boundaries.config.ts @anantjain-xyz
+
+# Which modules may mint trusted prompt text, and from which expressions.
+/scripts/trusted-prompt-sources.config.ts @anantjain-xyz

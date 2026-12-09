@@ -1,0 +1,148 @@
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+import {
+  analyzeTrustedPrompts,
+  normalizeExpressionText,
+  type TrustedPromptConfig,
+  verifyTrustedPrompts,
+} from "../../../scripts/verify-trusted-prompts";
+
+const fixtureRoot = resolve(process.cwd(), "test/fixtures/trusted-prompts");
+
+function verifyFixture(fixture: string, sources: TrustedPromptConfig["sources"]) {
+  return verifyTrustedPrompts({
+    config: { promptSafetyModule: "prompt-safety.ts", sourceRoots: [`cases/${fixture}`], sources },
+    projectRoot: fixtureRoot,
+    tsconfigPath: "tsconfig.json",
+  });
+}
+
+const allowedPolicy = "cases/allowed/policy.ts";
+
+describe("trusted prompt source verifier", () => {
+  it("accepts literals, static consts, and allowlisted expressions in an allowed module", () => {
+    expect(
+      verifyFixture("allowed", {
+        "wallie.policy": {
+          modules: [allowedPolicy],
+          trustedExpressions: [
+            { expression: "input.sha", module: allowedPolicy, reason: "Validated hex SHA." },
+          ],
+        },
+      }),
+    ).toEqual([]);
+  });
+
+  it("rejects a non-allowlisted expression even in an allowed module", () => {
+    const diagnostics = verifyFixture("allowed", {
+      "wallie.policy": { modules: [allowedPolicy] },
+    });
+
+    expect(diagnostics).toEqual([
+      expect.objectContaining({ code: "untrusted-value", line: 14, module: allowedPolicy }),
+    ]);
+    expect(diagnostics[0]?.message).toContain("`input.sha`");
+  });
+
+  it("rejects session data marked as trusted, including through a local const", () => {
+    const runner = "cases/session-prompt/runner.ts";
+    const diagnostics = verifyFixture("session-prompt", { x: { modules: [runner] } });
+
+    expect(diagnostics.map(({ code, line }) => [code, line])).toEqual([
+      ["untrusted-value", 4],
+      ["untrusted-value", 9],
+    ]);
+    expect(diagnostics[0]?.message).toContain("marks `session.prompt` (cases/session-prompt/");
+    expect(diagnostics[0]?.message).toContain("untrustedPromptValue()");
+  });
+
+  it("rejects an allowed source minted from a module that is not mapped to it", () => {
+    const diagnostics = verifyFixture("disallowed-module", {
+      "wallie.policy": { modules: ["cases/disallowed-module/allowed.ts"] },
+    });
+
+    expect(diagnostics).toEqual([
+      expect.objectContaining({
+        code: "disallowed-module",
+        module: "cases/disallowed-module/other.ts",
+        source: "wallie.policy",
+      }),
+    ]);
+  });
+
+  it("rejects a source missing from the mapping", () => {
+    expect(verifyFixture("disallowed-module", {})).toEqual([
+      expect.objectContaining({
+        code: "unmapped-source",
+        module: "cases/disallowed-module/allowed.ts",
+      }),
+      expect.objectContaining({
+        code: "unmapped-source",
+        module: "cases/disallowed-module/other.ts",
+      }),
+    ]);
+  });
+
+  it("rejects aliasing, namespace access, and re-exports of trustedPromptValue", () => {
+    const diagnostics = verifyFixture("indirect", {
+      "wallie.policy": { modules: ["cases/indirect/alias.ts"] },
+    });
+
+    expect(diagnostics.map(({ code, line }) => [code, line])).toEqual([
+      ["indirect-reference", 2],
+      ["indirect-reference", 4],
+      ["indirect-reference", 8],
+    ]);
+  });
+
+  it("rejects a computed source", () => {
+    expect(verifyFixture("computed-source", {})).toEqual([
+      expect.objectContaining({ code: "non-literal-source", line: 4 }),
+    ]);
+  });
+
+  it("fails on stale modules and expressions", () => {
+    const diagnostics = verifyFixture("allowed", {
+      "wallie.policy": {
+        modules: [allowedPolicy, "cases/allowed/removed.ts"],
+        trustedExpressions: [
+          { expression: "input.sha", module: allowedPolicy, reason: "Validated hex SHA." },
+          { expression: "input.gone", module: allowedPolicy, reason: "Removed." },
+        ],
+      },
+      "wallie.unused": { modules: [allowedPolicy] },
+    });
+
+    expect(diagnostics.map(({ code, module }) => [code, module])).toEqual([
+      ["stale-config-entry", "cases/allowed/removed.ts"],
+      ["stale-config-entry", allowedPolicy],
+      ["stale-config-entry", allowedPolicy],
+    ]);
+    expect(diagnostics.every(({ message }) => message.includes("Remove it from"))).toBe(true);
+  });
+
+  it("reports each call site's unresolved expressions for config generation", () => {
+    const { callSites } = analyzeTrustedPrompts({
+      config: {
+        promptSafetyModule: "prompt-safety.ts",
+        sourceRoots: ["cases/allowed"],
+        sources: {},
+      },
+      projectRoot: fixtureRoot,
+      tsconfigPath: "tsconfig.json",
+    });
+
+    expect(callSites).toEqual([
+      { line: 6, module: allowedPolicy, source: "wallie.policy", unresolved: [] },
+      { line: 7, module: allowedPolicy, source: "wallie.policy", unresolved: [] },
+      { line: 14, module: allowedPolicy, source: "wallie.policy", unresolved: ["input.sha"] },
+    ]);
+  });
+
+  it("normalizes formatting in expression text", () => {
+    expect(normalizeExpressionText("format(\n  runId,\n  handoff,\n)")).toBe(
+      "format(runId, handoff)",
+    );
+  });
+});

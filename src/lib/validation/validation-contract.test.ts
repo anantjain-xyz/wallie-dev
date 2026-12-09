@@ -145,6 +145,19 @@ describe("validation contract verifier", () => {
     }
   });
 
+  it.each(["check:privileged-imports", "check:trusted-prompts"])(
+    "rejects dropping the %s CI step",
+    (script) => {
+      const errors = mutatedFixtureErrors("lint-and-format.yml", (jobs) => {
+        const steps = jobs["lint-and-format"].steps;
+        jobs["lint-and-format"].steps = steps.filter(
+          (step: { run?: string }) => step.run !== `pnpm ${script}`,
+        );
+      });
+      expect(errors.some((error) => error.includes("lint-and-format.yml drifted"))).toBe(true);
+    },
+  );
+
   it("checks out full history so check:migrations can diff against the merge-base", () => {
     const { jobs } = readFixtureWorkflow("lint-and-format.yml");
     expect(jobs["lint-and-format"].steps[0]).toMatchObject({

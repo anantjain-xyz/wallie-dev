@@ -108,7 +108,7 @@ function isInSourceRoots(path: string, sourceRoots: readonly string[]) {
   return sourceRoots.some((root) => path === root || path.startsWith(`${root}/`));
 }
 
-function readProgram(tsconfigPath: string) {
+export function readProgram(tsconfigPath: string) {
   const configFile = ts.readConfigFile(tsconfigPath, ts.sys.readFile);
   if (configFile.error) {
     throw new Error(ts.flattenDiagnosticMessageText(configFile.error.messageText, "\n"));
