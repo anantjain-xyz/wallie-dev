@@ -5,6 +5,7 @@ import type { WorkspaceScopeSnapshot } from "@/components/app-shell/workspace-sc
 import { FactoryIcon } from "@/components/shared/icons/factory-icon";
 import { LayersIcon } from "@/components/shared/icons/layers-icon";
 import { LockIcon } from "@/components/shared/icons/lock-icon";
+import { Tooltip } from "@/components/ui/tooltip";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 import { FactorySelector, factoryOptionLabel } from "@/features/factories/factory-selector";
 
@@ -66,14 +67,13 @@ export function WorkspaceFactoryPicker({
 
   const content =
     !canPick || !choices.length || onlyChoice ? (
-      <span
-        className="inline-flex min-h-11 min-w-0 items-center gap-1.5 rounded-content px-1.5 py-1 text-[13px] font-medium text-muted sm:px-2 md:h-8 md:min-h-8"
-        title={label ? `Factory: ${label}` : undefined}
-      >
-        {readOnlyIcon}
-        <span className="sr-only">Factory: </span>
-        <span className="min-w-0 truncate">{label}</span>
-      </span>
+      <Tooltip content={`Factory: ${label}`} disabled={!label}>
+        <span className="inline-flex min-h-11 min-w-0 items-center gap-1.5 rounded-content px-1.5 py-1 text-[13px] font-medium text-muted sm:px-2 md:h-8 md:min-h-8">
+          {readOnlyIcon}
+          <span className="sr-only">Factory: </span>
+          <span className="min-w-0 truncate">{label}</span>
+        </span>
+      </Tooltip>
     ) : guardTarget ? (
       <div className="min-w-0" ref={guardTarget} />
     ) : (

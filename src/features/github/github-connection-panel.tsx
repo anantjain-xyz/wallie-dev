@@ -294,11 +294,6 @@ export function GitHubConnectionPanel({
             className="ui-button-primary"
             disabled={!canManage || !hasGitHubAppConfig || launchInstall.isBusy}
             onClick={() => void launchInstall.run()}
-            title={
-              hasGitHubAppConfig
-                ? undefined
-                : "Set the missing GitHub App variables, then restart the app to enable install."
-            }
             type="button"
           >
             {launchInstall.isBusy ? "Opening GitHub…" : "Install GitHub App"}

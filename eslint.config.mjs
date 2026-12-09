@@ -231,6 +231,23 @@ const eslintConfig = defineConfig([
     },
   },
   {
+    // A native title tooltip is mouse-only and unstyled (docs/design/accessibility-primitives.md).
+    // Inputs keep it as the browser's pattern-mismatch hint; iframes need it as their name.
+    files: ["src/**/*.tsx"],
+    ignores: testFileIgnores,
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "JSXOpeningElement[name.name=/^(?!input$|iframe$)[a-z]/] > JSXAttribute[name.name='title']",
+          message:
+            "Use Tooltip, ControlTooltip or CopyableValue instead of a native title attribute.",
+        },
+      ],
+    },
+  },
+  {
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/components/ui/**/*.{ts,tsx}"],
     rules: {

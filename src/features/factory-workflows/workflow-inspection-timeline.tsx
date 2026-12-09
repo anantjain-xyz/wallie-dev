@@ -5,6 +5,7 @@ import { useId } from "react";
 
 import { TimeDisplay } from "@/components/shared/time-display";
 import { Status, type StatusValue } from "@/components/ui/status";
+import { CopyableValue } from "@/components/ui/copyable-value";
 import type {
   WorkflowInspectionEvent as Event,
   WorkflowInspectionHeader,
@@ -379,16 +380,23 @@ function EventItem({
         {content.commitSha || content.validationTreeSha ? (
           <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
             {content.commitSha ? (
-              <span>
-                Commit <code title={content.commitSha}>{content.commitSha.slice(0, 12)}</code>
+              <span className="inline-flex min-w-0 items-center gap-1">
+                Commit
+                <CopyableValue
+                  displayValue={content.commitSha.slice(0, 12)}
+                  label="commit SHA"
+                  value={content.commitSha}
+                />
               </span>
             ) : null}
             {content.validationTreeSha ? (
-              <span>
-                Validation tree{" "}
-                <code title={content.validationTreeSha}>
-                  {content.validationTreeSha.slice(0, 12)}
-                </code>
+              <span className="inline-flex min-w-0 items-center gap-1">
+                Validation tree
+                <CopyableValue
+                  displayValue={content.validationTreeSha.slice(0, 12)}
+                  label="validation tree SHA"
+                  value={content.validationTreeSha}
+                />
               </span>
             ) : null}
           </div>

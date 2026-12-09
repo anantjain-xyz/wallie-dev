@@ -12,6 +12,7 @@ import {
   type ValueFormat,
 } from "./format";
 import { clamp01, pct, seriesColor, type SeriesColor } from "./scale";
+import { Tooltip } from "@/components/ui/tooltip";
 
 /*
  * Small server-rendered data marks for sheets and table cells. Each carries its
@@ -162,19 +163,19 @@ export function SegmentBar({
         const color = seriesColor(segment.color, segment.index);
         const text = `${formatValue(segment.value, format)} ${segment.label}`;
         return (
-          <span
-            className={cn(
-              "min-w-0.5",
-              tall &&
-                "overflow-hidden whitespace-nowrap rounded-content px-2 text-xs font-semibold leading-7",
-              tall && (segment.color === "muted" ? "text-foreground" : "text-white"),
-            )}
-            key={segment.index}
-            style={{ background: color, ...weight(segment.value) }}
-            title={text}
-          >
-            {tall ? text : null}
-          </span>
+          <Tooltip content={text} key={segment.index}>
+            <span
+              className={cn(
+                "min-w-0.5",
+                tall &&
+                  "overflow-hidden whitespace-nowrap rounded-content px-2 text-xs font-semibold leading-7",
+                tall && (segment.color === "muted" ? "text-foreground" : "text-white"),
+              )}
+              style={{ background: color, ...weight(segment.value) }}
+            >
+              {tall ? text : null}
+            </span>
+          </Tooltip>
         );
       })}
       {remaining > 0 ? (
@@ -617,24 +618,24 @@ export function HeatStrip({
           const available = isAvailable(cell.value);
           const level = available ? heatLevel(cell.value as number, top) : 0;
           return (
-            <i
-              className={cn(
-                "block rounded-content",
-                size === "sm" && "h-2 w-2",
-                size === "md" && "aspect-square max-h-[22px]",
-                size === "fill" && "flex-1",
-                !available && "border border-dashed border-border-strong",
-              )}
-              key={index}
-              style={{
-                background: !available
-                  ? "transparent"
-                  : level === 0
-                    ? "var(--control-muted)"
-                    : `var(--viz-seq-${level})`,
-              }}
-              title={`${cell.label}: ${formatValue(cell.value, format)}`}
-            />
+            <Tooltip content={`${cell.label}: ${formatValue(cell.value, format)}`} key={index}>
+              <i
+                className={cn(
+                  "block rounded-content",
+                  size === "sm" && "h-2 w-2",
+                  size === "md" && "aspect-square max-h-[22px]",
+                  size === "fill" && "flex-1",
+                  !available && "border border-dashed border-border-strong",
+                )}
+                style={{
+                  background: !available
+                    ? "transparent"
+                    : level === 0
+                      ? "var(--control-muted)"
+                      : `var(--viz-seq-${level})`,
+                }}
+              />
+            </Tooltip>
           );
         })}
       </div>

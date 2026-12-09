@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useOptionalRouteProgress } from "@/components/ui/route-progress";
 import { scrollSelectOptionIntoView } from "@/components/ui/select-popup";
+import { ControlTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 export const WORKSPACE_FACTORY_TRIGGER_CLASS =
@@ -77,32 +78,33 @@ export function HeaderFactoryMenu({
         setOpen(next);
       }}
     >
-      <DropdownMenuTrigger asChild disabled={disabled}>
-        <button
-          aria-busy={pending}
-          aria-describedby={labelId}
-          aria-label="Factory"
-          className={cn(
-            "touch-manipulation [-webkit-tap-highlight-color:transparent]",
-            WORKSPACE_FACTORY_TRIGGER_CLASS,
-          )}
-          data-value={value}
-          id="workspace-factory-trigger"
-          ref={trigger}
-          title={`Factory: ${label}`}
-          type="button"
-        >
-          {value === "all" ? (
-            <LayersIcon className="hidden size-3.5 shrink-0 text-accent sm:inline-block" />
-          ) : (
-            <FactoryIcon className="hidden size-3.5 shrink-0 text-muted sm:inline-block" />
-          )}
-          <span className="min-w-0 truncate" id={labelId}>
-            {label}
-          </span>
-          <ChevronsUpDownIcon className="size-3.5 shrink-0 text-muted" />
-        </button>
-      </DropdownMenuTrigger>
+      <ControlTooltip className="max-w-full" content={`Factory: ${label}`}>
+        <DropdownMenuTrigger asChild disabled={disabled}>
+          <button
+            aria-busy={pending}
+            aria-describedby={labelId}
+            aria-label="Factory"
+            className={cn(
+              "touch-manipulation [-webkit-tap-highlight-color:transparent]",
+              WORKSPACE_FACTORY_TRIGGER_CLASS,
+            )}
+            data-value={value}
+            id="workspace-factory-trigger"
+            ref={trigger}
+            type="button"
+          >
+            {value === "all" ? (
+              <LayersIcon className="hidden size-3.5 shrink-0 text-accent sm:inline-block" />
+            ) : (
+              <FactoryIcon className="hidden size-3.5 shrink-0 text-muted sm:inline-block" />
+            )}
+            <span className="min-w-0 truncate" id={labelId}>
+              {label}
+            </span>
+            <ChevronsUpDownIcon className="size-3.5 shrink-0 text-muted" />
+          </button>
+        </DropdownMenuTrigger>
+      </ControlTooltip>
       <DropdownMenuContent
         className="ui-scope-menu w-max min-w-[max(15rem,var(--radix-dropdown-menu-trigger-width))] max-w-[min(24rem,var(--radix-dropdown-menu-content-available-width),calc(100vw-16px))]"
         label="Factory"

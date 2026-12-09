@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
+import { Tooltip } from "@/components/ui/tooltip";
 
 import { formatUtcDateTime, formatUtcDay, formatUtcTime, toDate, type DateInput } from "./format";
 import { HeatStrip, type HeatCell } from "./marks";
@@ -243,18 +244,19 @@ export function Timeline({
                   key={`${tick.position}-${tick.row}`}
                   style={{ left: pct(tick.position) }}
                 >
-                  <span
-                    className={cn(
-                      "type-annotation absolute left-0 w-max truncate tabular-nums",
-                      tick.minor ? "text-muted" : "font-medium text-foreground",
-                      tick.align === "end" && "-translate-x-full",
-                      tick.align === "center" && "-translate-x-1/2",
-                    )}
-                    style={{ maxWidth: `${room * 100}cqw`, top: tick.row * 20 }}
-                    title={tick.minor ? undefined : tick.label}
-                  >
-                    {tick.label}
-                  </span>
+                  <Tooltip content={tick.label} disabled={tick.minor}>
+                    <span
+                      className={cn(
+                        "type-annotation absolute left-0 w-max truncate tabular-nums",
+                        tick.minor ? "text-muted" : "font-medium text-foreground",
+                        tick.align === "end" && "-translate-x-full",
+                        tick.align === "center" && "-translate-x-1/2",
+                      )}
+                      style={{ maxWidth: `${room * 100}cqw`, top: tick.row * 20 }}
+                    >
+                      {tick.label}
+                    </span>
+                  </Tooltip>
                   <span
                     className={cn(
                       "absolute top-full h-1.5 w-px",
@@ -274,17 +276,18 @@ export function Timeline({
             <li className="col-span-3 grid grid-cols-subgrid items-center" key={lane.key}>
               <span className="min-w-0">
                 {lane.href ? (
-                  <Link
-                    className="block truncate text-foreground hover:text-accent"
-                    href={lane.href}
-                    title={title}
-                  >
-                    {lane.label}
-                  </Link>
+                  <Tooltip content={title} disabled={!title}>
+                    <Link
+                      className="block truncate text-foreground hover:text-accent"
+                      href={lane.href}
+                    >
+                      {lane.label}
+                    </Link>
+                  </Tooltip>
                 ) : (
-                  <span className="block truncate text-foreground" title={title}>
-                    {lane.label}
-                  </span>
+                  <Tooltip content={title} disabled={!title}>
+                    <span className="block truncate text-foreground">{lane.label}</span>
+                  </Tooltip>
                 )}
                 {lane.sublabel ? (
                   <span className="block truncate text-xs text-muted">{lane.sublabel}</span>
@@ -329,18 +332,18 @@ export function Timeline({
                       open ? "now" : formatUtcTime(span.end, { seconds: true })
                     } UTC`;
                     return (
-                      <i
-                        className="absolute inset-y-0 z-[1] min-w-[3px] rounded-content"
-                        key={index}
-                        style={{
-                          background: toneFill[span.tone ?? "accent"],
-                          left: pct(left),
-                          width: pct(right - left),
-                        }}
-                        title={title}
-                      >
-                        <span className="sr-only">{title}</span>
-                      </i>
+                      <Tooltip content={title} key={index}>
+                        <i
+                          className="absolute inset-y-0 z-[1] min-w-[3px] rounded-content"
+                          style={{
+                            background: toneFill[span.tone ?? "accent"],
+                            left: pct(left),
+                            width: pct(right - left),
+                          }}
+                        >
+                          <span className="sr-only">{title}</span>
+                        </i>
+                      </Tooltip>
                     );
                   })}
                 </span>

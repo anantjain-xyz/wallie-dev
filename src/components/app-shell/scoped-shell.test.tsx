@@ -129,6 +129,7 @@ describe("scoped application shell", () => {
       "ResizeObserver",
       class {
         observe() {}
+        unobserve() {}
         disconnect() {}
       },
     );
