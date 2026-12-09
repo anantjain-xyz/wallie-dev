@@ -16,7 +16,7 @@ pnpm check
 The fast profile runs:
 
 ```text
-verify:validation → format:check → lint → typecheck → check:privileged-imports
+verify:validation → check:migrations → format:check → lint → typecheck → check:privileged-imports
 ```
 
 The full profile runs `check:fast`, the complete Node Vitest suite, and
@@ -37,7 +37,7 @@ main pushes:
 
 | Job                 | Coverage                                                                |
 | ------------------- | ----------------------------------------------------------------------- |
-| `lint-and-format`   | Validation contract, formatting, lint, types, and privileged imports    |
+| `lint-and-format`   | Every `pnpm check:fast` command, each as its own step                   |
 | `test-shard (n/3)`  | One third of the Vitest suite each, via `pnpm test --shard=n/3`         |
 | `test`              | Passes only when every `test-shard` job succeeded; runs no tests itself |
 | `cloudflare-worker` | Native runtime types, workerd tests, and Wrangler build                 |
@@ -48,6 +48,9 @@ main pushes:
   same order as the package script. Each step runs after a successful install
   even when an earlier step failed, so one CI round reports every fast-check
   failure. The validation contract keeps these steps identical to `check:fast`.
+  The job checks out full history so `check:migrations` can compare
+  `supabase/migrations` with the merge-base of the base branch; in CI an
+  unresolvable base fails the check instead of skipping it.
 - The unit suite runs as a three-shard matrix with `fail-fast: false`, so every
   shard reports its failures. The `test` job uses `if: always()` and fails
   unless `needs.test-shard.result` is `success`; failed, cancelled, or skipped
@@ -71,11 +74,12 @@ The [signed-in runtime benchmark](../performance/authenticated-runtime.md) has a
 | -------------------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | Focused unit or contract   | `pnpm test path/to/file.test.ts`                  | The selected Vitest file in the Node test environment                                     | Unrelated tests, formatting, types, browser behavior        |
 | Focused behavior           | `pnpm test -t "name"`                             | Tests matching one title                                                                  | That the intended file was the only match                   |
+| Migration hygiene          | `pnpm check:migrations`                           | Valid, unique migration versions; base migrations unchanged; new ones sort last           | That migrations apply or behave correctly                   |
 | Formatting                 | `pnpm format:check`                               | Tracked and nonignored files match Prettier                                               | Types or behavior                                           |
 | Static analysis            | `pnpm lint`                                       | ESLint and repository custom rules pass with zero warnings                                | TypeScript or runtime behavior                              |
 | Types                      | `pnpm typecheck`                                  | TypeScript compiles with no emit                                                          | Database runtime compatibility                              |
 | Unit suite                 | `pnpm test`                                       | All colocated Vitest tests pass                                                           | A real browser, worker, provider, or hosted database        |
-| Canonical fast profile     | `pnpm check:fast`                                 | Validation contract, format, lint, types, and privileged imports pass                     | Unit tests, production build, route budgets, E2E            |
+| Canonical fast profile     | `pnpm check:fast`                                 | Validation contract, migration hygiene, format, lint, types, and privileged imports pass  | Unit tests, production build, route budgets, E2E            |
 | Native worker profile      | `pnpm check:cloudflare`                           | Native types, simulated workerd execution, and Wrangler build pass                        | Live sandbox/agent parity or deployed configuration         |
 | Canonical full profile     | `pnpm check`                                      | Fast validation, unit tests, and the native worker profile pass together                  | Web production build, route budgets, E2E, live integrations |
 | Production route budget    | `pnpm build && pnpm check:route-budgets`          | Next production build succeeds and committed route ceilings hold                          | Interaction latency or user-perceived behavior              |

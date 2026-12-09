@@ -17,6 +17,7 @@ type ExpectedWorkflow = {
 
 const expectedScripts = {
   "verify:validation": "tsx scripts/verify-validation-contract.ts",
+  "check:migrations": "tsx scripts/check-migrations.ts",
   "format:check": "prettier --check .",
   lint: "eslint . --max-warnings=0",
   typecheck: "tsc --noEmit",
@@ -27,7 +28,7 @@ const expectedScripts = {
   "check:factory-runtime": "node --import tsx scripts/check-factory-runtime.ts",
   "db:types:check": "tsx scripts/check-db-types-drift.ts",
   "check:fast":
-    "pnpm verify:validation && pnpm format:check && pnpm lint && pnpm typecheck && pnpm check:privileged-imports",
+    "pnpm verify:validation && pnpm check:migrations && pnpm format:check && pnpm lint && pnpm typecheck && pnpm check:privileged-imports",
   "typecheck:cloudflare": "tsc --noEmit -p cloudflare/tsconfig.json",
   "test:cloudflare":
     "CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false WRANGLER_SEND_METRICS=false vitest run --config cloudflare/vitest.config.mts",
@@ -98,6 +99,7 @@ const setupSteps = [
 // steps identical to the package script, in order.
 const fastValidationSteps = [
   { name: "Verify validation contract", script: "verify:validation" },
+  { name: "Check migration hygiene", script: "check:migrations" },
   { name: "Check formatting", script: "format:check" },
   { name: "Lint", script: "lint" },
   { name: "Typecheck", script: "typecheck" },
@@ -119,9 +121,14 @@ const expectedWorkflows: readonly ExpectedWorkflow[] = [
           "runs-on": "ubuntu-latest",
           "timeout-minutes": 10,
           steps: [
-            ...setupSteps.map((step) =>
-              step.name === "Install dependencies" ? { ...step, id: "install" } : step,
-            ),
+            ...setupSteps.map((step) => {
+              // check:migrations diffs migrations against the base branch, so
+              // it needs history back to the merge-base.
+              if (step.name === "Check out repository") {
+                return { ...step, with: { "fetch-depth": 0 } };
+              }
+              return step.name === "Install dependencies" ? { ...step, id: "install" } : step;
+            }),
             ...fastValidationSteps.map(({ name, script }) => ({
               name,
               if: afterSuccessfulInstall,
