@@ -159,6 +159,7 @@ export async function ReportingHealth({
           </Suspense>
           {health?.canManage ? (
             <ProjectionControls
+              evaluatedAt={health.evaluatedAt}
               factoryId={factoryId}
               key={`${workspaceId}:${factoryId}`}
               paused={health.paused}

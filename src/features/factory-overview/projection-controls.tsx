@@ -1,7 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useLayoutEffect, useState, useTransition } from "react";
+import { useLayoutEffect, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import {
@@ -20,6 +19,7 @@ import {
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { toneClass } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
+import { useSavedValue } from "@/features/settings/use-saved-value";
 
 const confirmations = {
   pause: "Analytics projection paused.",
@@ -45,14 +45,21 @@ const pendingLabels = {
 
 export function ProjectionControls({
   disabled: locked = false,
+  evaluatedAt,
   factoryId,
   onBusyChange,
   onHealthChange,
   workspaceId,
-  paused,
-  rebuilding,
+  paused: serverPaused,
+  rebuilding: serverRebuilding,
 }: {
   disabled?: boolean;
+  /**
+   * When the server read the health shown in `paused` and `rebuilding`. Each
+   * read is newer, so a refresh that lands with the same state as before (a
+   * rebuild that already finished) still replaces the saved state.
+   */
+  evaluatedAt?: string;
   factoryId: string;
   onBusyChange?: (busy: boolean) => void;
   onHealthChange?: (health: ProjectionHealth) => void;
@@ -60,8 +67,14 @@ export function ProjectionControls({
   paused: boolean;
   rebuilding: boolean;
 }) {
-  const router = useRouter();
-  const [refreshing, startRefresh] = useTransition();
+  // Without a health callback, show the health the command returned while the
+  // page refreshes in the background.
+  const [state, save] = useSavedValue({
+    paused: serverPaused,
+    rebuilding: serverRebuilding,
+    evaluatedAt,
+  });
+  const { paused, rebuilding } = state;
   const [message, setMessage] = useState<FlashMessage | null>(null);
   const [actionInFlight, setActionInFlight] = useState<ProjectionAction | null>(null);
   const command = useApiAction<unknown, [ProjectionAction]>({
@@ -77,18 +90,33 @@ export function ProjectionControls({
     errorText: "Could not update the analytics projection.",
     successText: (_, [action]) => confirmations[action],
     setFlashMessage: setMessage,
-    onSuccess: (receipt) => {
+    onSuccess: (receipt, [action]) => {
       if (onHealthChange) {
         const health = projectionHealthSchema.safeParse(receipt);
         if (!health.success)
           throw new Error("Could not confirm reporting status. Reopen Reporting to check it.");
         onHealthChange(health.data);
       } else {
-        startRefresh(() => router.refresh());
+        const health = projectionHealthSchema.safeParse(receipt);
+        save(
+          health.success
+            ? {
+                paused: health.data.paused,
+                rebuilding:
+                  health.data.rebuild.state === "queued" ||
+                  health.data.rebuild.state === "building",
+                evaluatedAt: health.data.evaluatedAt,
+              }
+            : {
+                paused: action === "rebuild" ? paused : action === "pause",
+                rebuilding: rebuilding || action === "rebuild",
+                evaluatedAt: state.evaluatedAt,
+              },
+        );
       }
     },
   });
-  const busy = command.isBusy || refreshing;
+  const busy = command.isBusy;
   useLayoutEffect(() => {
     onBusyChange?.(busy);
     return () => onBusyChange?.(false);

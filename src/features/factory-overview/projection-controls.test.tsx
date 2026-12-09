@@ -31,10 +31,32 @@ afterEach(() => {
 });
 
 it.each([
-  { action: "pause", label: "Pause projection", pending: "Pausing…", paused: false },
-  { action: "resume", label: "Resume projection", pending: "Resuming…", paused: true },
-  { action: "rebuild", label: "Rebuild projection", pending: "Requesting rebuild…", paused: true },
-])("names the pending $action, prevents more requests, and reports the result", async (item) => {
+  {
+    action: "pause",
+    label: "Pause projection",
+    pending: "Pausing…",
+    paused: false,
+    after: "Resume projection",
+    disabledAfter: "false",
+  },
+  {
+    action: "resume",
+    label: "Resume projection",
+    pending: "Resuming…",
+    paused: true,
+    after: "Pause projection",
+    disabledAfter: "false",
+  },
+  {
+    action: "rebuild",
+    label: "Rebuild projection",
+    pending: "Requesting rebuild…",
+    paused: true,
+    after: "Rebuild projection",
+    // The requested rebuild is queued, so another can't be requested.
+    disabledAfter: "true",
+  },
+])("names the pending $action, prevents more requests, and shows the saved state", async (item) => {
   const response = Promise.withResolvers<Response>();
   const fetch = vi.fn().mockReturnValue(response.promise);
   vi.stubGlobal("fetch", fetch);
@@ -64,8 +86,8 @@ it.each([
     expect(status).toHaveTextContent(
       item.action === "rebuild" ? "Rebuild requested." : `Analytics projection ${item.action}d.`,
     );
-    expect(action).toHaveAccessibleName(item.label);
-    expect(action).toHaveAttribute("aria-disabled", "false");
+    expect(action).toHaveAccessibleName(item.after);
+    expect(action).toHaveAttribute("aria-disabled", item.disabledAfter);
   });
   expect(controls.getByRole("status")).toBe(status);
   expect(refresh).toHaveBeenCalledOnce();
@@ -100,4 +122,28 @@ it("keeps queued rebuilds unavailable and reports a rejected action without refr
     "false",
   );
   expect(rebuild).toHaveAttribute("aria-disabled", "true");
+});
+
+it("shows a finished rebuild from a newer health read, even when it matches the old state", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ ok: true })));
+  const props = { ...scope, paused: false, rebuilding: false };
+  const { rerender } = render(
+    <OverlayProvider>
+      <ProjectionControls {...props} evaluatedAt="2026-12-09T06:00:00Z" />
+    </OverlayProvider>,
+  );
+  const rebuild = screen.getByRole("button", { name: "Rebuild projection" });
+  fireEvent.click(rebuild);
+  const dialog = await screen.findByRole("alertdialog", { name: "Rebuild projection?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Rebuild projection" }));
+  await waitFor(() => expect(rebuild).toHaveAttribute("aria-disabled", "true"));
+  expect(refresh).toHaveBeenCalledOnce();
+
+  // The refresh read the health after the rebuild had already finished.
+  rerender(
+    <OverlayProvider>
+      <ProjectionControls {...props} evaluatedAt="2026-12-09T06:00:05Z" />
+    </OverlayProvider>,
+  );
+  expect(rebuild).toHaveAttribute("aria-disabled", "false");
 });

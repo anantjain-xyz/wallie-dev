@@ -25,6 +25,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { SelectField } from "@/components/ui/select";
+import { useSavedValue } from "@/features/settings/use-saved-value";
 import {
   failureCohortReviewResultSchema,
   maxFailureCohortSplitRuns,
@@ -150,8 +151,8 @@ export function FailureGroupActions({
   endpoint,
   diagnosisEndpoint,
   diagnosisReadEndpoint,
-  revision,
-  label,
+  revision: serverRevision,
+  label: serverLabel,
   split,
   agents = [],
   agentsTruncated = false,
@@ -175,6 +176,14 @@ export function FailureGroupActions({
   inconclusive?: boolean;
 }) {
   const router = useRouter();
+  // A saved change returns the group's new review revision and name, so the
+  // controls unlock at once while the page refreshes in the background.
+  const [review, saveReview] = useSavedValue({
+    revision: serverRevision,
+    label: serverLabel,
+    canReview: true,
+  });
+  const { revision, label, canReview } = review;
   const [saving, setSaving] = useState<ReviewInput["action"] | null>(null);
   const [refreshing, startRefresh] = useTransition();
   const [message, setMessage] = useState<Message | null>(null);
@@ -184,7 +193,8 @@ export function FailureGroupActions({
   const splitPanelId = useId();
   const previous = useRef<{ payload: string; requestId: string } | null>(null);
   const previousDiagnosis = useRef<{ promptRevisionId: string; requestId: string } | null>(null);
-  const busy = saving !== null || refreshing;
+  // Dismissing or splitting closes review of this group until the page shows its new state.
+  const busy = saving !== null || refreshing || !canReview;
 
   function refresh() {
     startRefresh(() => router.refresh());
@@ -215,7 +225,7 @@ export function FailureGroupActions({
         });
         return false;
       }
-      failureCohortReviewResultSchema.parse(result);
+      const saved = failureCohortReviewResultSchema.parse(result).review;
       previous.current = null;
       setMessage({
         text:
@@ -228,7 +238,7 @@ export function FailureGroupActions({
         action: input.action,
       });
       if (input.action === "split") setSplitOpen(false);
-      refresh();
+      saveReview({ revision: saved.revision, label: saved.label, canReview: saved.can_review });
       return true;
     } catch {
       setMessage({

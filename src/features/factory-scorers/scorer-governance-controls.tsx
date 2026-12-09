@@ -58,12 +58,21 @@ export function GovernanceFeedback({
 
 type ScorerResponse = z.output<typeof scorerGovernanceResponseSchema>;
 
-export function ScorerPauseControl({ endpoint, pause }: { endpoint: string; pause: ScorerPause }) {
-  const action = useGovernanceAction<ScorerGovernanceCommand, ScorerResponse>({
+export function ScorerPauseControl({
+  endpoint,
+  pause: serverPause,
+}: {
+  endpoint: string;
+  pause: ScorerPause;
+}) {
+  const action = useGovernanceAction<ScorerGovernanceCommand, ScorerResponse, ScorerPause>({
     endpoint,
     response: scorerGovernanceResponseSchema,
     successText: "Scorer admission updated.",
+    current: serverPause,
+    savedCurrent: (result) => (result.action === "pause" ? result.pause : undefined),
   });
+  const pause = action.current;
   const toggle = () =>
     void action.run({ action: "pause", expectedRevision: pause.revision, paused: !pause.paused });
   return (
@@ -114,7 +123,7 @@ export function ScorerPauseControl({ endpoint, pause }: { endpoint: string; paus
 
 export function CalibrationForm({
   endpoint,
-  current,
+  current: serverCurrent,
   candidatePage,
   scorerRevisionId,
   workspaceSlug,
@@ -127,7 +136,7 @@ export function CalibrationForm({
 }) {
   const newSet = useRef<string | null>(null);
   const descriptionId = useId();
-  const [calibrationName, setCalibrationName] = useState(current?.name ?? "");
+  const [calibrationName, setCalibrationName] = useState(serverCurrent?.name ?? "");
   const [choices, setChoices] = useState<Record<string, boolean>>({});
   const [search, setSearch] = useState("");
   const [older, setOlder] = useState<CalibrationCandidatePage | null>(null);
@@ -170,11 +179,18 @@ export function CalibrationForm({
     errorText: "Could not load older calibration cases.",
     setFlashMessage: setPageMessage,
   });
-  const action = useGovernanceAction<ScorerGovernanceCommand, ScorerResponse>({
+  const action = useGovernanceAction<
+    ScorerGovernanceCommand,
+    ScorerResponse,
+    CalibrationRevision | undefined
+  >({
     endpoint,
     response: scorerGovernanceResponseSchema,
     successText: "Calibration version published.",
+    current: serverCurrent,
+    savedCurrent: (result) => (result.action === "calibration" ? result.calibration : undefined),
   });
+  const current = action.current;
   const selected = new Set(current?.adjudication_ids);
   const savedRefs = new Map(
     current?.case_refs.map((reference) => [reference.adjudication_id, reference]),
@@ -204,12 +220,10 @@ export function CalibrationForm({
       return;
     }
     void action.run(command.data).then((result) => {
-      if (result?.action === "calibration" && !current) {
-        newSet.current = null;
-        setCalibrationName("");
-        setChoices({});
-        setSearch("");
-      }
+      // The form now drafts the next version of the saved set. Name and case
+      // edits made while publishing are kept: the saved set already holds the
+      // submitted ones.
+      if (result?.action === "calibration") newSet.current = null;
     });
   }
 
