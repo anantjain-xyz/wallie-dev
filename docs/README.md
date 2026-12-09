@@ -10,7 +10,7 @@ implementation.
 | Understand how Wallie works       | [Architecture](architecture/architecture.md) and the contracts in [architecture/](architecture/)                                   |
 | Deploy or operate Wallie          | [Self-hosting](deployment/self-hosting.md), [deployment guides](deployment/), or the [AWS runbook index](deployment/aws/README.md) |
 | Validate a change                 | [Verification](development/verification.md)                                                                                        |
-| Build a UI consistent with Wallie | [Current design gallery](design/factory-reference/README.md) and [accessibility and typography](design/)                           |
+| Build a UI consistent with Wallie | [Design contracts](design/) and the [design reference suite](development/verification.md#current-design-reference)                 |
 | Measure performance               | [Navigation benchmark](performance/navigation-bench.md) and [performance reports](performance/)                                    |
 | Plan future work                  | [Factory roadmap and capability register](plans/)                                                                                  |
 

@@ -69,7 +69,7 @@ For factory roadmap work, use the [implementation plan](docs/plans/factory-imple
 - **Keep PRs small and focused.** Each factory issue yields one PR; split newly discovered independent work into separate issues.
 - **Branch** off `main` and open your PR against `main`.
 - **Write a clear description** — what changed and why. Link the issue; for roadmap work, include its stable plan key, milestone and affected capability IDs.
-- **Include screenshots or a short clip** for any user-facing UI change. Compare against the [current design gallery](docs/design/factory-reference/README.md) and name the exercised state, theme and viewport.
+- **Include screenshots or a short clip** for any user-facing UI change. Capture the affected surfaces with the [design reference suite](docs/development/verification.md#current-design-reference) and name the exercised state, theme and viewport.
 - **Update docs** (README, `docs/`, `.env.example`) when behavior, setup, or env vars change.
 - **Add or update tests** for behavior changes where practical.
 - **Match evidence to the claim.** Report commands and results, environment, and any unverified acceptance criteria using the [verification matrix](docs/development/verification.md#claim-to-proof-matrix). Record roadmap completion with the [shared completion fields](docs/plans/factory-implementation-plan.md#milestone-completion-record); a supporting PR alone does not complete its capability.

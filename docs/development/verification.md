@@ -619,9 +619,8 @@ chromium` if needed. The build fetches the same fonts as the application.
 | Route recovery   | Recoverable page error                                       |
 
 The suite writes 60 named PNGs to `test-results/factory-reference/` and attaches
-them to its test results. The [design reference gallery](../design/factory-reference/README.md)
-holds representative captures of each surface. Update the relevant reference
-when an intentional visual change lands.
+them to its test results. The repository keeps no committed reference images;
+run the suite on `main` and on your branch to compare.
 
 The suite checks keyboard focus, document scrolling, Settings anchors and axe
 on the populated surfaces. The Sessions ledger allows two existing axe findings
