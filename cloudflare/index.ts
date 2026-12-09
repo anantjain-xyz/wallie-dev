@@ -454,13 +454,6 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
           emitRecoveryEvents(result.events, { origin: "cloudflare-maintenance" });
         },
       ],
-      [
-        "runtime invariant monitor",
-        async () => {
-          if (event.payload.tick % RUNTIME_INVARIANT_MONITOR_TICKS !== 0) return;
-          await monitorRuntimeInvariants(admin);
-        },
-      ],
       ["attachment cleanup", () => cleanupExpiredSessionAttachments(admin)],
       ["run retention", () => drainRunRetention(admin)],
       ["OAuth credential cleanup", () => pruneFactoryOAuthCredentials(admin)],
@@ -516,6 +509,13 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
       ],
       ["Linear issue discovery", () => reconcileLinearIssueDiscovery(admin)],
       ["Linear linked outcomes", () => reconcileLinearLinkedOutcomes(admin)],
+      [
+        "runtime invariant monitor",
+        async () => {
+          if (event.payload.tick % RUNTIME_INVARIANT_MONITOR_TICKS !== 0) return;
+          await monitorRuntimeInvariants(admin);
+        },
+      ],
     ] as const;
     for (const [name, task] of tasks) {
       try {

@@ -7,8 +7,9 @@ import type { Database } from "@/lib/supabase/database.types";
 import { monitorRuntimeInvariants } from "./invariant-monitor";
 
 function adminReturning(result: { data: unknown; error: { message: string } | null }) {
-  const rpc = vi.fn().mockResolvedValue(result);
-  return { admin: { rpc } as unknown as SupabaseClient<Database>, rpc };
+  const abortSignal = vi.fn().mockResolvedValue(result);
+  const rpc = vi.fn().mockReturnValue({ abortSignal });
+  return { admin: { rpc } as unknown as SupabaseClient<Database>, rpc, abortSignal };
 }
 
 function violation(index: number) {
@@ -25,11 +26,15 @@ describe("monitorRuntimeInvariants", () => {
 
   it("logs one structured line per new violation", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const { admin, rpc } = adminReturning({ data: [violation(1), violation(2)], error: null });
+    const { admin, rpc, abortSignal } = adminReturning({
+      data: [violation(1), violation(2)],
+      error: null,
+    });
 
     await expect(monitorRuntimeInvariants(admin)).resolves.toEqual({ newViolations: 2 });
 
     expect(rpc).toHaveBeenCalledWith("record_runtime_invariant_violations");
+    expect(abortSignal).toHaveBeenCalledWith(expect.any(AbortSignal));
     expect(errors).toHaveBeenCalledTimes(2);
     expect(JSON.parse(String(errors.mock.calls[0]?.[0]))).toEqual({
       event: "invariant_violation",

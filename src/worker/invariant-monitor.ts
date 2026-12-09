@@ -13,6 +13,9 @@ export const RUNTIME_INVARIANT_MONITOR_INTERVAL_MS = 5 * 60_000;
  */
 export const RUNTIME_INVARIANT_MONITOR_TICKS = 5;
 
+/** Bounds one pass, well inside the Cloudflare maintenance step timeout. */
+const RUNTIME_INVARIANT_MONITOR_TIMEOUT_MS = 60_000;
+
 /** A first pass over legacy rows can report many; log a bounded number per pass. */
 const MAX_LOGGED_VIOLATIONS = 100;
 
@@ -30,9 +33,11 @@ interface RuntimeInvariantMonitorResult {
 // The generated database types do not yet declare this RPC (they are
 // regenerated from a local stack), so the call is typed here and its rows are
 // checked at runtime before they are logged.
-type RecordRuntimeInvariantViolations = (
-  fn: "record_runtime_invariant_violations",
-) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
+type RecordRuntimeInvariantViolations = (fn: "record_runtime_invariant_violations") => {
+  abortSignal(
+    signal: AbortSignal,
+  ): PromiseLike<{ data: unknown; error: { message: string } | null }>;
+};
 
 function isViolation(row: unknown): row is RuntimeInvariantViolation {
   if (typeof row !== "object" || row === null) return false;
@@ -56,8 +61,12 @@ export async function monitorRuntimeInvariants(
   admin: AdminClient,
 ): Promise<RuntimeInvariantMonitorResult> {
   const client = admin as unknown as { rpc: RecordRuntimeInvariantViolations };
-  const { data, error } = await client.rpc("record_runtime_invariant_violations");
-  if (error) throw new Error(`Runtime invariant monitor failed: ${error.message}`);
+  const { data, error } = await client
+    .rpc("record_runtime_invariant_violations")
+    .abortSignal(AbortSignal.timeout(RUNTIME_INVARIANT_MONITOR_TIMEOUT_MS));
+  if (error) {
+    throw new Error(`Runtime invariant monitor failed: ${error.message}`, { cause: error });
+  }
   if (!Array.isArray(data) || !data.every(isViolation)) {
     throw new Error("Runtime invariant monitor returned malformed rows.");
   }
