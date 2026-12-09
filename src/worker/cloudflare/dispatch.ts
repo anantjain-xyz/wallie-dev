@@ -23,9 +23,10 @@ export async function ensureWorkflow<Params>(
 ) {
   try {
     await binding.create({ id, params });
-  } catch {
+  } catch (createError) {
     const status = await (await binding.get(id)).status();
-    if (status.status === "unknown") throw new Error("Workflow delivery is unconfirmed.");
+    if (status.status === "unknown")
+      throw new Error("Workflow delivery is unconfirmed.", { cause: createError });
   }
 }
 
@@ -44,14 +45,15 @@ export async function recoverAttempt(
       .eq("agent_job_id", jobId)
       .eq("attempt_count", attemptCount)
       .maybeSingle();
-    if (error) throw new Error("Could not inspect interrupted attempt.");
+    if (error) throw new Error("Could not inspect interrupted attempt.", { cause: error });
     if (run?.status === "success") {
       const result = await admin.rpc("complete_session_job_attempt", {
         p_job_id: jobId,
         p_attempt_count: attemptCount,
         p_run_id: run.id,
       });
-      if (result.error) throw new Error("Could not acknowledge published attempt.");
+      if (result.error)
+        throw new Error("Could not acknowledge published attempt.", { cause: result.error });
       // The attempt published but its execution never acknowledged it: the
       // Workflow was interrupted mid-protocol, as in the stall sweep.
       if (result.data === true)
@@ -79,7 +81,7 @@ export async function recoverAttempt(
         .eq("workspace_id", run.workspace_id)
         .eq("key", "max_retries")
         .maybeSingle();
-      if (config.error) throw new Error("Could not load retry policy.");
+      if (config.error) throw new Error("Could not load retry policy.", { cause: config.error });
       if (typeof config.data?.value_json === "number") maxRetries = config.data.value_json;
     }
     // Interruption can follow a committed publication intent whose response was
@@ -97,7 +99,8 @@ export async function recoverAttempt(
           p_retry: !run?.source_recovery_required,
           p_max_retries: maxRetries,
         });
-    if (result.error) throw new Error("Could not recover interrupted attempt.");
+    if (result.error)
+      throw new Error("Could not recover interrupted attempt.", { cause: result.error });
     if (run || result.data !== "stale") return;
   }
 }
@@ -118,14 +121,15 @@ export async function dispatchWork(
       .select("status, attempt_count")
       .eq("id", dispatch.job_id)
       .maybeSingle();
-    if (error) throw new Error("Could not inspect dispatch ownership.");
+    if (error) throw new Error("Could not inspect dispatch ownership.", { cause: error });
     if (job?.status !== "running" || job.attempt_count !== dispatch.attempt_count) {
       const obsolete = await admin
         .from("worker_dispatches")
         .delete()
         .eq("job_id", dispatch.job_id)
         .eq("attempt_count", dispatch.attempt_count);
-      if (obsolete.error) throw new Error("Could not discard obsolete dispatch.");
+      if (obsolete.error)
+        throw new Error("Could not discard obsolete dispatch.", { cause: obsolete.error });
       return;
     }
     if (Date.parse(dispatch.deadline_at) <= Date.now()) {
@@ -147,7 +151,7 @@ export async function dispatchWork(
       .update({ dispatched_at: new Date().toISOString() })
       .eq("job_id", dispatch.job_id)
       .eq("attempt_count", dispatch.attempt_count);
-    if (ackError) throw new Error("Could not acknowledge workflow dispatch.");
+    if (ackError) throw new Error("Could not acknowledge workflow dispatch.", { cause: ackError });
     delivered++;
   };
   const safely = async (work: () => Promise<void>) => {
@@ -167,7 +171,8 @@ export async function dispatchWork(
       .is("dispatched_at", null)
       .order("created_at")
       .limit(100);
-    if (pending.error) throw new Error("Could not load pending dispatches.");
+    if (pending.error)
+      throw new Error("Could not load pending dispatches.", { cause: pending.error });
     for (const dispatch of pending.data ?? []) await safely(() => deliverJob(dispatch));
     let timeoutMs = config.timeoutMs;
     const claim = () =>
@@ -189,7 +194,8 @@ export async function dispatchWork(
         timeoutMs = DEFAULT_WORKER_JOB_TIMEOUT_MS;
         claimed = await claim();
       }
-      if (claimed.error) throw new Error("Could not claim workflow dispatch.");
+      if (claimed.error)
+        throw new Error("Could not claim workflow dispatch.", { cause: claimed.error });
       const dispatch = claimed.data?.[0];
       if (!dispatch) break;
       await safely(() => deliverJob(dispatch));
@@ -202,7 +208,8 @@ export async function dispatchWork(
       .select("claimed_by, status, expires_at")
       .eq("id", dispatch.flow_id)
       .maybeSingle();
-    if (current.error) throw new Error("Could not inspect auth dispatch.");
+    if (current.error)
+      throw new Error("Could not inspect auth dispatch.", { cause: current.error });
     if (
       current.data?.claimed_by !== dispatch.claim_token ||
       !["processing", "prompted"].includes(current.data.status) ||
@@ -213,7 +220,8 @@ export async function dispatchWork(
         .delete()
         .eq("flow_id", dispatch.flow_id)
         .eq("claim_token", dispatch.claim_token);
-      if (obsolete.error) throw new Error("Could not discard obsolete auth dispatch.");
+      if (obsolete.error)
+        throw new Error("Could not discard obsolete auth dispatch.", { cause: obsolete.error });
       return;
     }
     await ensureWorkflow(bindings.auth, dispatch.workflow_id, {
@@ -226,7 +234,7 @@ export async function dispatchWork(
       .update({ dispatched_at: new Date().toISOString() })
       .eq("flow_id", dispatch.flow_id)
       .eq("claim_token", dispatch.claim_token);
-    if (ack.error) throw new Error("Could not acknowledge auth dispatch.");
+    if (ack.error) throw new Error("Could not acknowledge auth dispatch.", { cause: ack.error });
   };
   const authPending = await admin
     .from("worker_auth_dispatches")
@@ -234,11 +242,12 @@ export async function dispatchWork(
     .is("dispatched_at", null)
     .order("created_at")
     .limit(20);
-  if (authPending.error) throw new Error("Could not load auth dispatches.");
+  if (authPending.error)
+    throw new Error("Could not load auth dispatches.", { cause: authPending.error });
   for (const dispatch of authPending.data ?? []) await safely(() => deliverAuth(dispatch));
   for (let slot = 0; slot < 4; slot++) {
     const claimed = await admin.rpc("claim_next_worker_auth_dispatch");
-    if (claimed.error) throw new Error("Could not claim Cursor sign-in.");
+    if (claimed.error) throw new Error("Could not claim Cursor sign-in.", { cause: claimed.error });
     const dispatch = claimed.data?.[0];
     if (!dispatch) break;
     await safely(() => deliverAuth(dispatch));

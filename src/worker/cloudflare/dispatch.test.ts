@@ -226,6 +226,48 @@ describe("durable workflow dispatch", () => {
     }
   });
 
+  it("logs a failed delivery with its underlying database error as the redacted cause", async () => {
+    const f = fixture();
+    const base = f.admin.from.bind(f.admin);
+    const dbError = { code: "57014", message: "canceling statement due to statement timeout" };
+    vi.spyOn(f.admin, "from").mockImplementation(((table: string) => {
+      const builder = base(table as never);
+      if (table !== "agent_jobs") return builder;
+      return Object.assign(builder, {
+        maybeSingle: async () => ({ data: null, error: dbError }),
+      });
+    }) as never);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      expect(await dispatchWork(f.admin, f, { maxConcurrent: 1, timeoutMs: 1_800_000 })).toEqual({
+        delivered: 0,
+        failed: 1,
+      });
+      expect(warn).toHaveBeenCalledExactlyOnceWith("[cloudflare-dispatch] delivery will retry", {
+        error:
+          "Error: Could not inspect dispatch ownership. <- caused by: canceling statement due to statement timeout",
+      });
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("keeps an unconfirmed Workflow creation's error as the cause", async () => {
+    const f = fixture();
+    const createError = new Error("ambiguous timeout");
+    vi.mocked(f.attempts.create).mockRejectedValueOnce(createError);
+    vi.mocked(f.attempts.get).mockResolvedValueOnce({
+      status: vi.fn().mockResolvedValue({ status: "unknown" }),
+    });
+    await expect(
+      ensureWorkflow(f.attempts, "job-job-2", {
+        jobId: "job",
+        attemptCount: 2,
+        workflowId: "job-job-2",
+      }),
+    ).rejects.toMatchObject({ message: "Workflow delivery is unconfirmed.", cause: createError });
+  });
+
   it("claims at the configured deadline, up to the 24-hour ceiling", async () => {
     const f = fixture();
     f.dispatch.dispatched_at = new Date().toISOString();
@@ -359,11 +401,37 @@ describe("durable workflow dispatch", () => {
     try {
       await expect(
         recoverAttempt({ from: () => query, rpc } as never, "job", 2, "interrupted"),
-      ).rejects.toThrow("Could not acknowledge published attempt.");
+      ).rejects.toMatchObject({
+        message: "Could not acknowledge published attempt.",
+        cause: { message: "unavailable" },
+      });
       expect(consoleError).not.toHaveBeenCalled();
     } finally {
       consoleError.mockRestore();
     }
+  });
+
+  it("keeps the database error as the cause when interruption recovery cannot read or retire", async () => {
+    const readError = { code: "57014", message: "statement timeout" };
+    const unreadable = {
+      select: () => unreadable,
+      eq: () => unreadable,
+      maybeSingle: async () => ({ data: null, error: readError }),
+    };
+    await expect(
+      recoverAttempt({ from: () => unreadable, rpc: vi.fn() } as never, "job", 2, "interrupted"),
+    ).rejects.toMatchObject({
+      message: "Could not inspect interrupted attempt.",
+      cause: readError,
+    });
+
+    const f = interruptedFixture("pending");
+    const rpcError = { code: "40001", message: "could not serialize access" };
+    f.rpc.mockResolvedValueOnce({ data: null, error: rpcError } as never);
+    await expect(recoverAttempt(f.admin, "job", 2, "interrupted")).rejects.toMatchObject({
+      message: "Could not recover interrupted attempt.",
+      cause: rpcError,
+    });
   });
 
   it.each(["pending", "claimed"] as const)(

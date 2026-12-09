@@ -866,7 +866,7 @@ it("logs redacted errors when a dispatch batch or a background canonical PR drai
     });
 
     expect(error).toHaveBeenCalledWith("[cloudflare-dispatch] batch failed; recovery alarm armed", {
-      error: "Error: Could not load pending dispatches.",
+      error: "Error: Could not load pending dispatches. <- caused by: statement timeout",
     });
     expect(warn).toHaveBeenCalledWith("[cloudflare-dispatch] canonical PR drain deferred", {
       error: expect.stringContaining("Error: GitHub request failed"),
