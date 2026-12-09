@@ -2702,6 +2702,80 @@
   }
 }
 
+/* Overlay exits. Radix keeps a closing overlay mounted until its exit animation ends, so
+   each surface leaves the way it arrived, faster and accelerating away. Under reduced motion
+   the global rule collapses these to a frame and Radix unmounts at once. */
+.ui-overlay-backdrop[data-state="closed"] {
+  animation: wallie-overlay-fade-out var(--overlay-exit-duration) var(--overlay-exit-easing)
+    forwards;
+}
+
+.ui-dialog-content[data-state="closed"] {
+  animation: wallie-dialog-exit var(--overlay-exit-duration) var(--overlay-exit-easing) forwards;
+}
+
+.ui-nav-sheet-content[data-state="closed"] {
+  animation: wallie-nav-sheet-exit var(--overlay-exit-duration) var(--overlay-exit-easing) forwards;
+}
+
+.ui-nav-sheet-content-end[data-state="closed"] {
+  animation-name: wallie-nav-sheet-exit-end;
+}
+
+:is(.ui-menu-content, .ui-tooltip-content)[data-state="closed"] {
+  animation: wallie-popover-exit var(--overlay-exit-duration) var(--overlay-exit-easing) forwards;
+}
+
+.ui-toast[data-state="closed"] {
+  animation: wallie-toast-exit var(--overlay-exit-duration) var(--overlay-exit-easing) forwards;
+}
+
+/* Swipe-to-dismiss follows the finger, springs back on cancel and flies out on release. */
+.ui-toast[data-swipe="move"] {
+  transform: translateX(var(--radix-toast-swipe-move-x));
+}
+
+.ui-toast[data-swipe="cancel"] {
+  transform: translateX(0);
+  transition: transform var(--motion-duration-spring) var(--motion-ease-spring);
+}
+
+.ui-toast[data-swipe="end"] {
+  animation: wallie-toast-swipe-out var(--overlay-exit-duration) var(--overlay-exit-easing) forwards;
+}
+
+@media (width < 40rem) {
+  .ui-dialog-sheet[data-state="closed"],
+  .ui-menu-sheet[data-state="closed"]:not(.ui-dialog-content:not(.ui-dialog-sheet) *) {
+    animation: wallie-sheet-exit var(--overlay-exit-duration) var(--overlay-exit-easing) forwards;
+  }
+}
+
+/* Press feedback: controls give a little under the pointer and spring back on release. */
+:is(.ui-button, .ui-button-primary, .ui-button-danger, .ui-icon-button) {
+  transition-timing-function: var(--motion-ease-out);
+}
+
+:is(.ui-button, .ui-button-primary, .ui-button-danger, .ui-icon-button):active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: var(--motion-duration-instant);
+}
+
+/* Rows that arrive while a list is open slide in once; rows present on load do not. */
+.ui-list-arrival {
+  animation: wallie-list-arrival var(--motion-duration-slow) var(--motion-ease-out);
+}
+
+/* Success toast mark: the badge pops on the shared spring, then the tick draws in. */
+.ui-success-mark {
+  animation: wallie-success-pop var(--motion-duration-spring) var(--motion-ease-spring) both;
+}
+
+.ui-success-mark .ui-completion-check {
+  animation-delay: var(--motion-duration-instant);
+  animation-fill-mode: backwards;
+}
+
 .ui-completion-check {
   stroke-dasharray: 1;
   stroke-dashoffset: 0;
@@ -2800,6 +2874,78 @@
   from {
     opacity: 0;
     transform: translateY(8px);
+  }
+}
+
+@keyframes wallie-overlay-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes wallie-dialog-exit {
+  to {
+    opacity: 0;
+    transform: translate(-50%, 4px) scale(0.98);
+  }
+}
+
+@keyframes wallie-sheet-exit {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes wallie-nav-sheet-exit {
+  to {
+    opacity: 0;
+    transform: translateX(-0.75rem);
+  }
+}
+
+@keyframes wallie-nav-sheet-exit-end {
+  to {
+    opacity: 0;
+    transform: translateX(0.75rem);
+  }
+}
+
+@keyframes wallie-popover-exit {
+  to {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+@keyframes wallie-toast-exit {
+  to {
+    opacity: 0;
+    transform: translateX(1rem);
+  }
+}
+
+@keyframes wallie-toast-swipe-out {
+  from {
+    transform: translateX(var(--radix-toast-swipe-end-x));
+  }
+  to {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+}
+
+@keyframes wallie-list-arrival {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+    background-color: color-mix(in srgb, var(--accent) 8%, transparent);
+  }
+}
+
+@keyframes wallie-success-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
   }
 }
 

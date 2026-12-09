@@ -1,7 +1,16 @@
 "use client";
 
 import * as ToastPrimitive from "@radix-ui/react-toast";
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefCallback,
+} from "react";
 import { createPortal } from "react-dom";
 
 import { XIcon } from "@/components/shared/icons/x-icon";
@@ -25,7 +34,8 @@ export type ToastInput = {
   tone?: ToastTone;
 };
 
-type ToastRecord = ToastInput & { id: number };
+/** `open` turns false on dismissal; the record stays until the toast finishes leaving. */
+type ToastRecord = ToastInput & { id: number; open: boolean };
 type ToastContextValue = {
   dismissToast: (id: number) => void;
   pushToast: (toast: ToastInput) => number;
@@ -56,13 +66,32 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const overlayContainer = useOverlayContainer();
   const [toasts, setToasts] = useState<ToastRecord[]>([]);
   const dismissToast = useCallback((id: number) => {
-    setToasts((current) => current.filter((toast) => toast.id !== id));
+    setToasts((current) =>
+      current.map((toast) => (toast.id === id && toast.open ? { ...toast, open: false } : toast)),
+    );
   }, []);
   const pushToast = useCallback((toast: ToastInput) => {
     const id = ++toastId;
-    setToasts((current) => [...current, { ...toast, id }]);
+    setToasts((current) => [...current, { ...toast, id, open: true }]);
     return id;
   }, []);
+  // Radix keeps a closed toast's element mounted through its exit animation; drop the record
+  // once that element unmounts. One stable ref per toast, so re-renders never detach it early.
+  const unmountRefs = useRef(new Map<number, RefCallback<HTMLLIElement>>());
+  const unmountRef = (id: number) => {
+    let ref = unmountRefs.current.get(id);
+    if (!ref) {
+      ref = (node) => {
+        if (!node) return;
+        return () => {
+          unmountRefs.current.delete(id);
+          setToasts((current) => current.filter((toast) => toast.id !== id || toast.open));
+        };
+      };
+      unmountRefs.current.set(id, ref);
+    }
+    return ref;
+  };
   const context = useMemo(() => ({ dismissToast, pushToast }), [dismissToast, pushToast]);
 
   return (
@@ -83,35 +112,40 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                     key={toast.id}
                     onOpenChange={(open) => {
                       if (!open) {
-                        setToasts((current) => current.filter((item) => item.id !== toast.id));
+                        dismissToast(toast.id);
                         toast.onDismiss?.();
                       }
                     }}
+                    open={toast.open}
+                    ref={unmountRef(toast.id)}
                     type={toast.priority === "assertive" ? "foreground" : "background"}
                   >
-                    <div className="min-w-0">
-                      <ToastPrimitive.Title className="text-sm font-semibold text-foreground">
-                        {toast.title}
-                      </ToastPrimitive.Title>
-                      {toast.description ? (
-                        <ToastPrimitive.Description className="mt-1 text-sm leading-5 text-muted">
-                          {toast.description}
-                        </ToastPrimitive.Description>
-                      ) : null}
-                      {toast.action ? (
-                        <ToastPrimitive.Action
-                          altText={toast.action.altText ?? toast.action.label}
-                          asChild
-                        >
-                          <button
-                            className="ui-toast-action"
-                            onClick={toast.action.onClick}
-                            type="button"
+                    <div className="flex min-w-0 gap-2.5">
+                      {toast.tone === "success" ? <SuccessMark /> : null}
+                      <div className="min-w-0 flex-1">
+                        <ToastPrimitive.Title className="text-sm font-semibold text-foreground">
+                          {toast.title}
+                        </ToastPrimitive.Title>
+                        {toast.description ? (
+                          <ToastPrimitive.Description className="mt-1 text-sm leading-5 text-muted">
+                            {toast.description}
+                          </ToastPrimitive.Description>
+                        ) : null}
+                        {toast.action ? (
+                          <ToastPrimitive.Action
+                            altText={toast.action.altText ?? toast.action.label}
+                            asChild
                           >
-                            {toast.action.label}
-                          </button>
-                        </ToastPrimitive.Action>
-                      ) : null}
+                            <button
+                              className="ui-toast-action"
+                              onClick={toast.action.onClick}
+                              type="button"
+                            >
+                              {toast.action.label}
+                            </button>
+                          </ToastPrimitive.Action>
+                        ) : null}
+                      </div>
                     </div>
                     <ToastPrimitive.Close
                       aria-label="Dismiss notification"
@@ -128,5 +162,29 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           : null}
       </ToastPrimitive.Provider>
     </ToastContext>
+  );
+}
+
+/** A tick that pops in and draws itself, so a success toast lands as a small moment. */
+function SuccessMark() {
+  return (
+    <svg
+      aria-hidden="true"
+      className="ui-success-mark mt-0.5 size-5 shrink-0 text-success"
+      data-toast-success-mark=""
+      fill="none"
+      viewBox="0 0 20 20"
+    >
+      <circle cx="10" cy="10" fill="currentColor" opacity="0.14" r="10" />
+      <path
+        className="ui-completion-check"
+        d="M6 10.5l2.5 2.5L14 7.5"
+        pathLength={1}
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.75"
+      />
+    </svg>
   );
 }

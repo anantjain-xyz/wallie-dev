@@ -5,6 +5,8 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 type SessionsLedgerVisibilityContextValue = {
   hideSession: (sessionId: string) => void;
   hiddenCount: number;
+  /** True for a session that joined this result set after it first rendered. */
+  isArrival: (sessionId: string) => boolean;
   showSession: (sessionId: string) => void;
 };
 
@@ -23,6 +25,9 @@ export function SessionsLedgerVisibilityProvider({
   sessionIds: readonly string[];
 }) {
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set());
+  // The provider is keyed by query, so this is the set the person first saw for it.
+  const [initialIds] = useState<ReadonlySet<string>>(() => new Set(sessionIds));
+  const isArrival = useCallback((sessionId: string) => !initialIds.has(sessionId), [initialIds]);
 
   const sessionIdSet = useMemo(() => new Set(sessionIds), [sessionIds]);
 
@@ -53,8 +58,8 @@ export function SessionsLedgerVisibilityProvider({
   }, [hiddenIds, sessionIdSet]);
 
   const value = useMemo(
-    () => ({ hideSession, hiddenCount, showSession }),
-    [hideSession, hiddenCount, showSession],
+    () => ({ hideSession, hiddenCount, isArrival, showSession }),
+    [hideSession, hiddenCount, isArrival, showSession],
   );
 
   // Keep row islands mounted under the empty presentation so pending hide state

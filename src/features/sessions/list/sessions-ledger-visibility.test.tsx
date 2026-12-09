@@ -161,4 +161,29 @@ describe("SessionsLedgerVisibilityProvider", () => {
     root.unmount();
     container.remove();
   });
+
+  it("marks only sessions that join the result set after it first rendered as arrivals", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    let isArrival: ((id: string) => boolean) | null = null;
+    function Probe() {
+      isArrival = useSessionsLedgerVisibility()?.isArrival ?? null;
+      return null;
+    }
+
+    await act(async () => {
+      root.render(renderProvider(["a", "b"], <Probe />));
+    });
+    await act(async () => {
+      root.render(renderProvider(["c", "a", "b"], <Probe />));
+    });
+
+    expect(isArrival!("a")).toBe(false);
+    expect(isArrival!("b")).toBe(false);
+    expect(isArrival!("c")).toBe(true);
+
+    root.unmount();
+    container.remove();
+  });
 });
