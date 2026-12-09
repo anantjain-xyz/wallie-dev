@@ -112,6 +112,35 @@ it("keeps earlier cases in their saved order and appends newly selected cases", 
   expect(refresh).toHaveBeenCalledOnce();
 });
 
+it("publishes the next version from the saved revision without waiting for the refresh", async () => {
+  const saved = (revision: number) =>
+    Response.json({
+      action: "calibration",
+      calibration: { ...current, revision, case_refs: refs(id(4), id(5)) },
+    });
+  const submit = vi.fn().mockResolvedValueOnce(saved(4)).mockResolvedValueOnce(saved(5));
+  vi.stubGlobal("fetch", submit);
+  render(
+    <CalibrationForm
+      current={current}
+      candidatePage={candidatePage}
+      endpoint="/governance"
+      workspaceSlug="wallie"
+      scorerRevisionId={id(12)}
+    />,
+  );
+  const publish = screen.getByRole("button", { name: "Publish next version" });
+  fireEvent.click(publish);
+  expect(await screen.findByText("Calibration version published.")).toBeVisible();
+  // The page refresh hasn't delivered revision 4, but the form is ready for it.
+  await waitFor(() => expect(publish).toBeEnabled());
+  fireEvent.click(publish);
+  await waitFor(() => expect(submit).toHaveBeenCalledTimes(2));
+  const bodies = submit.mock.calls.map(([, init]) => JSON.parse(String(init.body)));
+  expect(bodies.map(({ expectedRevision }) => expectedRevision)).toEqual([3, 4]);
+  expect(screen.getByLabelText("Calibration set name")).toHaveValue("Initial set");
+});
+
 it("counts trimmed Unicode code points and publishes a name at the server limit", async () => {
   const valid = `${"a".repeat(119)}🚀`;
   const submit = vi.fn(async () =>

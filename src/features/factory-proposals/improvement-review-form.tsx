@@ -13,6 +13,7 @@ import {
 import { z } from "zod";
 
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
+import { useSavedValue } from "@/features/settings/use-saved-value";
 import { factoryProposalUuidSchema } from "@/lib/factory-proposals/contracts";
 import {
   proposalReviewCommandSchema,
@@ -76,8 +77,8 @@ export function ImprovementReviewForm({
   proposalRevisionId,
   revisionNumber,
   reviewerMemberId,
-  reviewVersion,
-  canReview,
+  reviewVersion: serverReviewVersion,
+  canReview: serverCanReview,
 }: {
   endpoint: string;
   proposalRevisionId: string;
@@ -87,6 +88,19 @@ export function ImprovementReviewForm({
   canReview: boolean;
 }) {
   const router = useRouter();
+  // A saved review returns its new version, so the next action can be sent
+  // right away while the rest of the page refreshes in the background.
+  const [savedReview, saveReview] = useSavedValue({
+    revisionId: proposalRevisionId,
+    version: serverReviewVersion,
+    canReview: serverCanReview,
+  });
+  const review =
+    savedReview.revisionId === proposalRevisionId
+      ? savedReview
+      : { version: serverReviewVersion, canReview: serverCanReview };
+  const reviewVersion = review.version;
+  const canReview = review.canReview;
   const [editing, setEditing] = useState({ revisionId: proposalRevisionId, note: "" });
   const [saving, setSaving] = useState(false);
   const [refreshing, startRefresh] = useTransition();
@@ -250,7 +264,12 @@ export function ImprovementReviewForm({
               ? "Revision request recorded. No revision was started."
               : "Review saved.",
       });
-      refresh();
+      saveReview({
+        revisionId: command.proposalRevisionId,
+        version: event.version,
+        // Dismissal closes review for this revision.
+        canReview: command.action !== "dismiss",
+      });
     } catch {
       setMessage({
         error: true,

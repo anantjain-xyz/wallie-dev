@@ -31,10 +31,32 @@ afterEach(() => {
 });
 
 it.each([
-  { action: "pause", label: "Pause projection", pending: "Pausing…", paused: false },
-  { action: "resume", label: "Resume projection", pending: "Resuming…", paused: true },
-  { action: "rebuild", label: "Rebuild projection", pending: "Requesting rebuild…", paused: true },
-])("names the pending $action, prevents more requests, and reports the result", async (item) => {
+  {
+    action: "pause",
+    label: "Pause projection",
+    pending: "Pausing…",
+    paused: false,
+    after: "Resume projection",
+    disabledAfter: "false",
+  },
+  {
+    action: "resume",
+    label: "Resume projection",
+    pending: "Resuming…",
+    paused: true,
+    after: "Pause projection",
+    disabledAfter: "false",
+  },
+  {
+    action: "rebuild",
+    label: "Rebuild projection",
+    pending: "Requesting rebuild…",
+    paused: true,
+    after: "Rebuild projection",
+    // The requested rebuild is queued, so another can't be requested.
+    disabledAfter: "true",
+  },
+])("names the pending $action, prevents more requests, and shows the saved state", async (item) => {
   const response = Promise.withResolvers<Response>();
   const fetch = vi.fn().mockReturnValue(response.promise);
   vi.stubGlobal("fetch", fetch);
@@ -64,8 +86,8 @@ it.each([
     expect(status).toHaveTextContent(
       item.action === "rebuild" ? "Rebuild requested." : `Analytics projection ${item.action}d.`,
     );
-    expect(action).toHaveAccessibleName(item.label);
-    expect(action).toHaveAttribute("aria-disabled", "false");
+    expect(action).toHaveAccessibleName(item.after);
+    expect(action).toHaveAttribute("aria-disabled", item.disabledAfter);
   });
   expect(controls.getByRole("status")).toBe(status);
   expect(refresh).toHaveBeenCalledOnce();
