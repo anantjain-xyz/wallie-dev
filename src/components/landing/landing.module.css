@@ -18,8 +18,8 @@
   --art-roller: light-dark(#84837d, #83837d);
   --tour-accent: var(--accent);
   --on-accent: var(--paper);
-  --sans: "Helvetica Neue", Arial, sans-serif;
-  --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --sans: var(--font-inter), "Helvetica Neue", Arial, sans-serif;
+  --mono: var(--font-ibm-plex-mono), ui-monospace, "SFMono-Regular", Consolas, monospace;
   background: var(--paper);
   color: var(--ink);
   font-family: var(--sans);
