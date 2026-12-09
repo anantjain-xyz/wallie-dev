@@ -216,8 +216,8 @@ describe("artifact evidence links", () => {
 
     expect(html).not.toContain("javascript:");
     expect(html).not.toContain("href=");
-    expect(html).toContain('data-review-text-start="1"');
-    expect(html).toContain('data-review-text-end="14"');
+    expect(html).toContain('data-ts="1"');
+    expect(html).toContain('data-te="14"');
     expect(html).toContain("Review report");
   });
 });

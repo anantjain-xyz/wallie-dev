@@ -391,9 +391,7 @@ export function InlineArtifactReview({
             const native = window.getSelection();
             if (!native || typeof native.modify !== "function") return;
             if (!native.anchorNode || !event.currentTarget.contains(native.anchorNode)) {
-              const text = event.currentTarget.querySelector(
-                "[data-review-text-start], [data-review-rendered-start]",
-              )?.firstChild;
+              const text = event.currentTarget.querySelector("[data-ts], [data-rs]")?.firstChild;
               if (!text) return;
               native.collapse(text, 0);
             }

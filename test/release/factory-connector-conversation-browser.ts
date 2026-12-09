@@ -281,7 +281,7 @@ export async function openConnectorConversationBrowser({
         if ((await comments.getAttribute("aria-expanded")) !== "true") await comments.click();
         const passage = owner
           .getByRole("region", { name: "Artifact text", exact: true })
-          .locator("p [data-review-text-start]")
+          .locator("p [data-ts]")
           .first();
         await passage.evaluate((element) => {
           const range = document.createRange();

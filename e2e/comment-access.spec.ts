@@ -96,7 +96,7 @@ async function capture(page: Page, name: string) {
 async function selectPassage(page: Page, event: "keyup" | "pointerup") {
   const passage = page
     .locator("p")
-    .filter({ has: page.locator("[data-review-text-start]") })
+    .filter({ has: page.locator("[data-ts]") })
     .first();
   await passage.evaluate((element) => {
     const range = document.createRange();
@@ -494,7 +494,7 @@ for (const kind of ["transformed", "oversized"]) {
     await capture(page, `unsupported-selection-${kind}`);
     await page.getByRole("button", { name: "Open Markdown", exact: true }).click();
     await expect(page.getByRole("tab", { name: "Markdown", selected: true })).toBeVisible();
-    const raw = page.locator("pre[data-review-text-start]");
+    const raw = page.locator("pre[data-ts]");
     await raw.evaluate((element) => {
       const range = document.createRange();
       range.setStart(element.firstChild!, 0);
@@ -600,10 +600,7 @@ for (const mode of ["rendered", "raw"]) {
     });
     await page.goto("/dev/interaction-motion?reviewState=editable&reviewText=rich");
     if (mode === "raw") await page.getByRole("tab", { name: "Markdown", exact: true }).click();
-    const text =
-      mode === "raw"
-        ? page.locator("pre[data-review-text-start]")
-        : page.locator("pre code [data-review-text-start]");
+    const text = mode === "raw" ? page.locator("pre[data-ts]") : page.locator("pre code [data-ts]");
     const quote = "rocket = '🚀'";
     await text.evaluate((element, selected) => {
       const node = element.firstChild!;

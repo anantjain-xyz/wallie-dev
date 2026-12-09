@@ -731,6 +731,73 @@
     letter-spacing: normal;
   }
 
+  /* Rendered Markdown carries no per-element utility classes: a long artifact
+     repeats each tag thousands of times, and every copy ships in both the HTML
+     document and the RSC payload. Style the elements from their container. */
+  .artifact-content :is(p, ul, ol) {
+    @apply my-2 first:mt-0 last:mb-0;
+  }
+
+  .artifact-content p {
+    @apply leading-6 text-foreground;
+  }
+
+  .artifact-content :is(ul, ol) {
+    @apply space-y-1 pl-5;
+  }
+
+  .artifact-content ul {
+    @apply list-disc;
+  }
+
+  .artifact-content ol {
+    @apply list-decimal;
+  }
+
+  .artifact-content li {
+    @apply leading-6;
+  }
+
+  .artifact-content a {
+    @apply text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent;
+  }
+
+  .artifact-content blockquote {
+    @apply my-3 border-l-2 border-border pl-3 text-muted italic;
+  }
+
+  .artifact-content em {
+    @apply italic;
+  }
+
+  .artifact-content strong {
+    @apply font-semibold text-foreground;
+  }
+
+  .artifact-content hr {
+    @apply my-4 border-border;
+  }
+
+  .artifact-content .artifact-pre {
+    @apply first:mt-0 last:mb-0;
+  }
+
+  .artifact-content .artifact-table-scroll {
+    @apply my-3 overflow-x-auto;
+  }
+
+  .artifact-content table {
+    @apply w-full border-collapse text-left text-[13px];
+  }
+
+  .artifact-content td {
+    @apply border border-border px-2 py-1 align-top;
+  }
+
+  .artifact-content th {
+    @apply border border-border bg-control-muted px-2 py-1 font-semibold;
+  }
+
   /* Routine grouping is flat: a sheet plus rules and spacing. */
   .ui-sheet {
     @apply rounded-[6px] border border-border bg-sheet;

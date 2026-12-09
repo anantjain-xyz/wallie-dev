@@ -27,10 +27,10 @@ function sourcePoint(
   if (!boundary) return null;
   const { node, offset } = boundary;
   const element = node.nodeType === 1 ? (node as Element) : node.parentElement;
-  const span = element?.closest<HTMLElement>("[data-review-text-start]");
+  const span = element?.closest<HTMLElement>("[data-ts]");
   if (!span || !root.contains(span)) return null;
-  const start = Number(span.dataset.reviewTextStart);
-  const end = Number(span.dataset.reviewTextEnd);
+  const start = Number(span.dataset.ts);
+  const end = Number(span.dataset.te);
   if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) return null;
   const range = document.createRange();
   range.selectNodeContents(span);
