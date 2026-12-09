@@ -1,3 +1,4 @@
+-- invariant-oracle: allow NoStrandedInProgress -- cancels queued jobs by a direct write to isolate later dispatch cases
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(104);

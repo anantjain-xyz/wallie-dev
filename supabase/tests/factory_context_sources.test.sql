@@ -234,10 +234,11 @@ from fixture_scopes
 cross join lateral (select jsonb_build_object(
   'schemaVersion', 1, 'kind', 'serial', 'pipelineId', pg_temp.fixture_id(61))::text as body) definition
 where slot = 1;
+-- The source session finished its run and was approved.
 insert into public.sessions(id, workspace_id, factory_id, number, title, pipeline_id, current_stage_id,
-  factory_definition_provenance, factory_definition_revision_id)
+  factory_definition_provenance, factory_definition_revision_id, phase_status)
 select pg_temp.fixture_id(64), workspace_id, factory_id, 1, 'Benchmark source', pg_temp.fixture_id(61),
-  pg_temp.fixture_id(62), 'pinned', pg_temp.fixture_id(63)
+  pg_temp.fixture_id(62), 'pinned', pg_temp.fixture_id(63), 'approved'
 from fixture_scopes where slot = 1;
 insert into public.agent_jobs(id, workspace_id, session_id, stage_id, stage_slug, trigger_type, status,
   attempt_count, finished_at)

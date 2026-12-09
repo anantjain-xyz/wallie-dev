@@ -1,3 +1,4 @@
+-- invariant-oracle: allow ReviewHasArtifact, NoReviewWhileGenerating -- opens review by a direct phase write to prove enqueue and retries leave the review state alone
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();

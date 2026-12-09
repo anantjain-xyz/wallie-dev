@@ -63,10 +63,11 @@ insert into public.factory_definition_revisions(id, workspace_id, factory_id, sc
 select pg_temp.schedule_id(slot + offset_slot), workspace_id, factory_id, 1, compiled,
   encode(sha256(convert_to(compiled, 'UTF8')), 'hex'), owner_id from definitions;
 
+-- The source session finished its run and was approved.
 insert into public.sessions(id, workspace_id, factory_id, number, title, pipeline_id, current_stage_id,
-  factory_definition_provenance, factory_definition_revision_id)
+  factory_definition_provenance, factory_definition_revision_id, phase_status)
 select pg_temp.schedule_id(slot + 7), workspace_id, factory_id, case when is_default then 1 else 2 end,
-  'Original replay source', pg_temp.schedule_id(slot), pg_temp.schedule_id(slot + 1), 'pinned', pg_temp.schedule_id(slot + 3)
+  'Original replay source', pg_temp.schedule_id(slot), pg_temp.schedule_id(slot + 1), 'pinned', pg_temp.schedule_id(slot + 3), 'approved'
 from experiment_scope;
 insert into public.agent_jobs(id, workspace_id, session_id, stage_id, stage_slug, trigger_type, status, attempt_count, finished_at)
 select pg_temp.schedule_id(slot + 13), workspace_id, pg_temp.schedule_id(slot + 7), pg_temp.schedule_id(slot + 1),

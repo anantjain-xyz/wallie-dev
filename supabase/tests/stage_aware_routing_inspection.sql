@@ -1,3 +1,4 @@
+-- invariant-oracle: allow NoStrandedInProgress -- cancels fixture jobs by a direct write before inspecting their history
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();

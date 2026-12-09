@@ -349,6 +349,9 @@ it.each([
       if (name === "claim_connector_outbound_delivery") {
         return { abortSignal: () => Promise.resolve({ data: [], error: null }) };
       }
+      if (name === "record_runtime_invariant_violations") {
+        return { abortSignal: () => Promise.resolve({ data: [], error: null }) };
+      }
       return {
         abortSignal: () =>
           Promise.resolve(
@@ -456,6 +459,9 @@ it.each([
       expect(slackReviewClaims).toBe(Math.min(slackReviewCleanupClaims + 1, 32));
       expect(warn).not.toHaveBeenCalledWith("[cloudflare-maintenance] task will retry next cycle", {
         task: "Slack review actions",
+      });
+      expect(warn).not.toHaveBeenCalledWith("[cloudflare-maintenance] task will retry next cycle", {
+        task: "runtime invariant monitor",
       });
       expect(drainAcceptedTriageRoute).toHaveBeenCalledExactlyOnceWith(admin);
       expect(drainAuthoredFactoryWorkflowBatch).toHaveBeenCalledExactlyOnceWith(admin);

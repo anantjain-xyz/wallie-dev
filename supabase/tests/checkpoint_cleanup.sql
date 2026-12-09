@@ -1,3 +1,4 @@
+-- invariant-oracle: allow OverdueCheckpointPublication -- backdates publication deadlines so retained checkpoints become eligible for cleanup
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();

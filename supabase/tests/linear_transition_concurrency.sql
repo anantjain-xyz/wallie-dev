@@ -1,3 +1,4 @@
+-- invariant-oracle: allow ReviewHasArtifact -- inserts sessions already in review without an artifact
 begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;

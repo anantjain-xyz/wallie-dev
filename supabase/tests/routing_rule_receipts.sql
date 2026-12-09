@@ -1,3 +1,4 @@
+-- invariant-oracle: allow NoStrandedInProgress -- cancels routed jobs and runs by direct writes between cases
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();

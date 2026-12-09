@@ -1,3 +1,4 @@
+-- invariant-oracle: allow NoStrandedInProgress, RunningRunHasRunningJob -- fails jobs by direct writes while their runs still run, to prove late events are refused
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();

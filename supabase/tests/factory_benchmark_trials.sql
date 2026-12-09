@@ -45,10 +45,11 @@ insert into public.factory_definition_revisions(id, workspace_id, factory_id, sc
 select pg_temp.replay_id(49), workspace_id, factory_id, 1, body,
   encode(sha256(convert_to(body, 'UTF8')), 'hex'), owner_id from definition;
 
+-- The source session finished its run and was approved.
 insert into public.sessions(id, workspace_id, factory_id, number, title, pipeline_id, current_stage_id,
-  factory_definition_provenance, factory_definition_revision_id)
+  factory_definition_provenance, factory_definition_revision_id, phase_status)
 select pg_temp.replay_id(42), workspace_id, factory_id, 1, 'Replay source', pg_temp.replay_id(40), pg_temp.replay_id(41),
-  'pinned', pg_temp.replay_id(49) from replay_scope where key = 'primary';
+  'pinned', pg_temp.replay_id(49), 'approved' from replay_scope where key = 'primary';
 insert into public.agent_jobs(id, workspace_id, session_id, stage_id, stage_slug, trigger_type, status, attempt_count, finished_at)
 values (pg_temp.replay_id(44), pg_temp.replay_id(11), pg_temp.replay_id(42), pg_temp.replay_id(41), 'review',
   'manual_run', 'success', 1, clock_timestamp());
@@ -280,10 +281,11 @@ insert into public.execution_policy_revisions(id, workspace_id, revision, requir
 values (pg_temp.replay_id(52), pg_temp.replay_id(11), 1,
   '{"version":1,"maxRepairAttempts":0,"maxExecutionMs":1000,"maxTotalTokens":null,"maxCostUsd":null}',
   pg_temp.replay_id(1));
+-- The source session finished its run and was approved.
 insert into public.sessions(id, workspace_id, factory_id, number, title, pipeline_id, current_stage_id,
-  factory_definition_provenance, factory_definition_revision_id, execution_policy_revision_id)
+  factory_definition_provenance, factory_definition_revision_id, execution_policy_revision_id, phase_status)
 select pg_temp.replay_id(54), workspace_id, factory_id, 2, 'Budgeted replay source',
-  pg_temp.replay_id(40), pg_temp.replay_id(41), 'pinned', pg_temp.replay_id(49), pg_temp.replay_id(52)
+  pg_temp.replay_id(40), pg_temp.replay_id(41), 'pinned', pg_temp.replay_id(49), pg_temp.replay_id(52), 'approved'
 from replay_scope where key = 'primary';
 insert into public.agent_jobs(id, workspace_id, session_id, stage_id, stage_slug, trigger_type, status, attempt_count, finished_at)
 values (pg_temp.replay_id(55), pg_temp.replay_id(11), pg_temp.replay_id(54), pg_temp.replay_id(41), 'review',

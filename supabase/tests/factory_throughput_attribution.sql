@@ -1,3 +1,4 @@
+-- invariant-oracle: allow NoStrandedInProgress -- inserts succeeded producer attempts on sessions it keeps in progress
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();

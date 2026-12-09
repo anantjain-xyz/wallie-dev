@@ -290,6 +290,11 @@ const expectedWorkflows: readonly ExpectedWorkflow[] = [
               run: "pnpm db:types",
             },
             {
+              name: "Print database type drift",
+              if: "always() && steps.db-types.outcome == 'failure'",
+              run: "git diff --no-color -- src/lib/supabase/database.types.ts",
+            },
+            {
               name: "Upload regenerated database types",
               if: "always() && steps.db-types.outcome == 'failure'",
               uses: "actions/upload-artifact@v4",

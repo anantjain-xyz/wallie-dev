@@ -1,3 +1,4 @@
+-- invariant-oracle: allow FrozenHasNoWork -- approves and archives linked sessions by a direct write while their first job is still queued
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;

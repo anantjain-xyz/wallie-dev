@@ -22,6 +22,10 @@ import {
 import { sweepStalledRuns } from "@/worker/stall-detector";
 import { reapOrphanSandboxes } from "@/worker/sandbox-reaper";
 import { emitRecoveryEvents, reportStallSweep } from "@/lib/worker/recovery-events";
+import {
+  monitorRuntimeInvariants,
+  RUNTIME_INVARIANT_MONITOR_TICKS,
+} from "@/worker/invariant-monitor";
 import { reconcileLinearIssueDiscovery } from "@/lib/connectors/linear-discovery";
 import { reconcileLinearLinkedOutcomes } from "@/lib/connectors/linear-outcomes";
 import { reconcileLinearState } from "@/worker/reconciler";
@@ -362,7 +366,7 @@ export class CursorAuthWorkflow extends WorkflowEntrypoint<Env, AuthParams> {
 }
 
 export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number }> {
-  override async run(_event: WorkflowEvent<{ tick: number }>, step: WorkflowStep) {
+  override async run(event: WorkflowEvent<{ tick: number }>, step: WorkflowStep) {
     const admin = createSupabaseAdminClient();
     const tasks = [
       [
@@ -505,6 +509,13 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
       ],
       ["Linear issue discovery", () => reconcileLinearIssueDiscovery(admin)],
       ["Linear linked outcomes", () => reconcileLinearLinkedOutcomes(admin)],
+      [
+        "runtime invariant monitor",
+        async () => {
+          if (event.payload.tick % RUNTIME_INVARIANT_MONITOR_TICKS !== 0) return;
+          await monitorRuntimeInvariants(admin);
+        },
+      ],
     ] as const;
     for (const [name, task] of tasks) {
       try {

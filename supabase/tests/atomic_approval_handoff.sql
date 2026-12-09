@@ -1,3 +1,4 @@
+-- invariant-oracle: allow NoReviewWhileGenerating -- marks a run running beside an open review to prove approval refuses competing work
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
