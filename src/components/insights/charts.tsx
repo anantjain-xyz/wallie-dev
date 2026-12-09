@@ -282,7 +282,7 @@ function TwinTable({
             {columns.map((column, index) => (
               <th
                 className={cn(
-                  "border-b border-border px-3 py-2 type-annotation max-sm:text-xs font-semibold uppercase tracking-[0.06em] text-muted whitespace-nowrap first:pl-0 last:pr-0",
+                  "border-b border-border px-3 py-2 type-label font-semibold uppercase tracking-[0.06em] text-muted whitespace-nowrap first:pl-0 last:pr-0",
                   index === 0 ? "text-left" : "text-right",
                 )}
                 key={column}

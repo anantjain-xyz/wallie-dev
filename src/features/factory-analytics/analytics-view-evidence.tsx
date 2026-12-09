@@ -822,7 +822,7 @@ export function AnalyticsEvidence({
                   <tr className="border-b border-border">
                     {["Session", ...headers, "Recorded"].map((header) => (
                       <th
-                        className="type-annotation px-4 py-2.5 font-semibold tracking-[0.06em] whitespace-nowrap text-muted uppercase first:pl-4 sm:first:pl-5"
+                        className="type-label px-4 py-2.5 font-semibold tracking-[0.06em] whitespace-nowrap text-muted uppercase first:pl-4 sm:first:pl-5"
                         key={header}
                         scope="col"
                       >

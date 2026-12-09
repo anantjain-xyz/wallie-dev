@@ -2,7 +2,7 @@
 
 export const failureTableClass = "w-full min-w-[640px] border-collapse text-[13px]";
 export const failureHeadRowClass =
-  "type-annotation border-b border-border text-left font-semibold uppercase tracking-[0.06em] text-muted";
+  "type-label border-b border-border text-left font-semibold uppercase tracking-[0.06em] text-muted";
 export const failureRowClass = "border-b border-border align-top last:border-b-0";
 export const failureFirstCellClass = "px-4 py-3 sm:px-5";
 export const failureCellClass = "px-3 py-3";

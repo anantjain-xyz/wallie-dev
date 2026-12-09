@@ -1711,7 +1711,7 @@ function CardReferenceLine({
   }
 
   return (
-    <p className="type-annotation leading-4 text-muted">
+    <p className="type-label text-muted">
       {parts.map((part, index) => (
         <span key={index}>
           {index > 0 ? " · " : null}
@@ -1830,7 +1830,7 @@ export const PipelineCard = memo(function PipelineCard({
     />
   );
   const updated = (
-    <div className="type-annotation leading-4 text-muted">
+    <div className="type-label text-muted">
       {!opening && (
         <p>
           Updated <TimeDisplay initialNow={initialNow} value={updatedAt} variant="relative" />

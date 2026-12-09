@@ -299,7 +299,7 @@ export function RankedBars({
     max ?? Math.max(0, ...rows.flatMap((row) => [row.value, row.previous]).filter(isAvailable));
   const width = (value: number) => (scaleMax > 0 ? clamp01(value / scaleMax) : 0);
   const head = showHeader
-    ? "border-b border-border type-annotation font-semibold uppercase tracking-[0.06em] text-muted max-sm:text-xs"
+    ? "border-b border-border type-label font-semibold uppercase tracking-[0.06em] text-muted"
     : "sr-only";
   return (
     // Positioned, so screen-reader-only text stays inside a scrolling wrapper.

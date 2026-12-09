@@ -37,7 +37,7 @@ export function FactoryScorerBindings({
       <dl className="ui-sheet divide-y divide-border">
         {rows.map(({ label, ids }) => (
           <div className="space-y-1.5 p-4" key={label}>
-            <dt className="type-annotation text-muted">{label}</dt>
+            <dt className="type-label text-muted">{label}</dt>
             <dd className="min-w-0 text-sm">
               {ids.length ? (
                 <ul className="space-y-1">

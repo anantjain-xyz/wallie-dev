@@ -542,7 +542,7 @@ export function SessionRowIsland({
           </form>
         ) : (
           <div className="sessions-ledger-session-summary min-w-0">
-            <span className="sessions-ledger-session-number font-mono type-annotation text-muted">
+            <span className="sessions-ledger-session-number type-code text-xs text-muted">
               #{session.number}
             </span>
             <Tooltip content={displayTitle}>
@@ -643,7 +643,7 @@ export function SessionRowIsland({
 
       <div className="sessions-ledger-cell sessions-ledger-cell-updated" role="cell">
         <span className="sessions-ledger-cell-label">Updated</span>
-        <span className="block type-annotation text-muted">{updated}</span>
+        <span className="block type-label font-normal text-muted">{updated}</span>
       </div>
 
       <div

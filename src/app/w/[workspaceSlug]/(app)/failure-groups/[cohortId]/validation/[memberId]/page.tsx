@@ -144,7 +144,7 @@ export default async function FailureValidationPage({
           <div className="ui-sheet space-y-4 p-4 sm:p-5">
             {logPreview ? (
               <pre
-                className="type-annotation max-h-96 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]"
+                className="type-code max-h-96 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]"
                 aria-label="Check log preview"
                 tabIndex={0}
               >
@@ -168,7 +168,7 @@ export default async function FailureValidationPage({
               </a>
             ) : null}
             {truncated ? (
-              <p className="type-annotation text-muted">
+              <p className="type-secondary text-muted">
                 Showing the start of the log. Download it for the full output.
               </p>
             ) : null}

@@ -33,7 +33,7 @@ import { benchmarkPurposeLabel } from "./curation-labels";
 /* Shared table chrome for the benchmark pages (catalog, first run and suite). */
 export const tableClass = "w-full min-w-[640px] border-collapse text-[13px] leading-5";
 export const headRowClass =
-  "type-annotation border-b border-border text-left font-semibold uppercase tracking-[0.06em] text-muted";
+  "type-label border-b border-border text-left font-semibold uppercase tracking-[0.06em] text-muted";
 export const headCellClass =
   "px-3 py-2.5 align-bottom first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5";
 export const cellClass = "px-3 py-3 align-top first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5";

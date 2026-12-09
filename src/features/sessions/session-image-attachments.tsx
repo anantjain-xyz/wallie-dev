@@ -69,7 +69,7 @@ export function SessionImageAttachments({
               />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-medium text-foreground">{image.fileName}</p>
-                <p className="type-annotation text-muted">
+                <p className="type-label text-muted">
                   {formatBytes(image.sizeBytes)} · {statusLabel(image.status)}
                 </p>
                 {image.error ? <p className="mt-1 text-xs text-danger">{image.error}</p> : null}
@@ -123,9 +123,7 @@ export function SessionImageAttachments({
           />
         </label>
         {actions}
-        {atLimit ? (
-          <span className="type-annotation px-1 text-muted">5-image limit reached</span>
-        ) : null}
+        {atLimit ? <span className="type-label px-1 text-muted">5-image limit reached</span> : null}
         {trailingActions ? (
           <div className="ms-auto flex flex-wrap items-center gap-1" data-composer-trailing="">
             {trailingActions}
