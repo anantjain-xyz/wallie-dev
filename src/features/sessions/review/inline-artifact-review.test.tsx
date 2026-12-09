@@ -38,7 +38,7 @@ const props = {
 function content() {
   return (
     <p>
-      <span data-review-text-start="8" data-review-text-end="23">
+      <span data-ts="8" data-te="23">
         Retain changes.
       </span>
     </p>

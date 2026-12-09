@@ -1,6 +1,9 @@
-import { z } from "zod/v4";
+// The browser parses these receipts on Insights and Settings. Stay on the Zod 3
+// entry that other client code already ships: importing "zod/v4" here added
+// about 210 KB of JavaScript to Insights on its own.
+import { z } from "zod";
 
-const timestamp = z.iso.datetime({ offset: true }).nullable();
+const timestamp = z.string().datetime({ offset: true }).nullable();
 export const projectionActionSchema = z.enum(["pause", "resume", "rebuild"]);
 
 export const projectionHealthSchema = z.object({
@@ -21,7 +24,7 @@ export const projectionHealthSchema = z.object({
     requestedAt: timestamp,
     completedAt: timestamp,
   }),
-  evaluatedAt: z.iso.datetime({ offset: true }),
+  evaluatedAt: z.string().datetime({ offset: true }),
 });
 
 export type ProjectionAction = z.infer<typeof projectionActionSchema>;

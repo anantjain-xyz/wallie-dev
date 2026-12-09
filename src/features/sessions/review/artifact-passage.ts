@@ -1,13 +1,11 @@
 import type { ArtifactSourceAnchor } from "./source-anchor";
 
 export function indexArtifactText(reader: HTMLElement) {
-  return Array.from(
-    reader.querySelectorAll<HTMLElement>("[data-review-text-start], [data-review-rendered-start]"),
-  )
+  return Array.from(reader.querySelectorAll<HTMLElement>("[data-ts], [data-rs]"))
     .flatMap((element) => {
-      const exact = element.dataset.reviewTextStart !== undefined;
-      const start = Number(element.dataset.reviewTextStart ?? element.dataset.reviewRenderedStart);
-      const end = Number(element.dataset.reviewTextEnd ?? element.dataset.reviewRenderedEnd);
+      const exact = element.dataset.ts !== undefined;
+      const start = Number(element.dataset.ts ?? element.dataset.rs);
+      const end = Number(element.dataset.te ?? element.dataset.re);
       const node = element.firstChild;
       if (!(node instanceof Text) || node !== element.lastChild || !(start < end)) return [];
       return [{ start, end, node, exact }];

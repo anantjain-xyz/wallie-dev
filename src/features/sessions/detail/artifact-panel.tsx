@@ -1707,8 +1707,8 @@ function ArtifactBodyView({
       (serverTree ?? <div dangerouslySetInnerHTML={{ __html: artifact.sanitizedHtml ?? "" }} />)
     ) : (
       <pre
-        data-review-text-start={isMarkdown ? 0 : undefined}
-        data-review-text-end={isMarkdown ? Array.from(formatted).length : undefined}
+        data-ts={isMarkdown ? 0 : undefined}
+        data-te={isMarkdown ? Array.from(formatted).length : undefined}
         className={cn(
           "whitespace-pre-wrap break-words rounded-[4px] p-3 text-xs leading-5 text-foreground",
           !isMarkdown && "bg-canvas",

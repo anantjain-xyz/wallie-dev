@@ -83,10 +83,10 @@ function InteractionMotionContent({
           <div dangerouslySetInnerHTML={{ __html: reviewArtifact.html }} />
         ) : (
           <div>
-            <h2 data-review-text-start={2} data-review-text-end={25}>
+            <h2 data-ts={2} data-te={25}>
               Implementation complete
             </h2>
-            <p data-review-text-start={paragraphStart} data-review-text-end={source.length}>
+            <p data-ts={paragraphStart} data-te={source.length}>
               Version {version} is ready for review.
             </p>
           </div>

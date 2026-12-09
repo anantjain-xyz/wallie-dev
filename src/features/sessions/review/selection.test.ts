@@ -14,9 +14,9 @@ beforeEach(() => {
 function select(source: string, text: string, occurrence = 0, from = 0, to = text.length) {
   document.body.innerHTML = renderMarkdownToHtml(source, true);
   const root = document.body.firstElementChild as HTMLElement;
-  const span = [...root.querySelectorAll("[data-review-text-start]")].filter(
-    (node) => node.textContent === text,
-  )[occurrence]!;
+  const span = [...root.querySelectorAll("[data-ts]")].filter((node) => node.textContent === text)[
+    occurrence
+  ]!;
   const range = document.createRange();
   range.setStart(span.firstChild!, from);
   range.setEnd(span.firstChild!, to);
@@ -55,8 +55,8 @@ describe("rendered artifact source selection", () => {
     expect(artifactPassageRanges(text, rawAnchor)).toEqual([]);
 
     const raw = document.createElement("pre");
-    raw.dataset.reviewTextStart = "0";
-    raw.dataset.reviewTextEnd = String(source.length);
+    raw.dataset.ts = "0";
+    raw.dataset.te = String(source.length);
     raw.textContent = source;
     document.body.replaceChildren(raw);
     expect(artifactPassageRanges(indexArtifactText(document.body), rawAnchor)[0]?.toString()).toBe(
@@ -89,7 +89,7 @@ describe("rendered artifact source selection", () => {
   });
   it("does not invent coordinates for decoded entities", () => {
     document.body.innerHTML = renderMarkdownToHtml("café &amp; tea", true);
-    expect(document.querySelector("[data-review-text-start]")).toBeNull();
+    expect(document.querySelector("[data-ts]")).toBeNull();
   });
   it("maps paragraph element boundaries across formatted text nodes", () => {
     const source = "A **retry** then `code` 🚀.";
@@ -105,8 +105,8 @@ describe("rendered artifact source selection", () => {
   it("maps Raw element boundaries and preserves CRLF and Unicode", () => {
     const source = "# 🚀\r\n\r\nRepeat é\r\nRepeat é";
     const pre = document.createElement("pre");
-    pre.dataset.reviewTextStart = "0";
-    pre.dataset.reviewTextEnd = String(Array.from(source).length);
+    pre.dataset.ts = "0";
+    pre.dataset.te = String(Array.from(source).length);
     pre.textContent = source;
     document.body.append(pre);
     const range = document.createRange();
@@ -127,11 +127,8 @@ describe("rendered artifact source selection", () => {
     expect(selectedArtifactSourceAnchor(document.createElement("div"), "hello")).toBeNull();
   });
   it("cannot accept source-coordinate attributes from untrusted Markdown", () => {
-    const html = renderMarkdownToHtml(
-      '<span data-review-text-start="0" onclick="evil()">Fake</span>',
-      true,
-    );
-    expect(html).not.toContain('data-review-text-start="0"');
+    const html = renderMarkdownToHtml('<span data-ts="0" onclick="evil()">Fake</span>', true);
+    expect(html).not.toContain('data-ts="0"');
     expect(html).not.toContain("onclick");
   });
 });

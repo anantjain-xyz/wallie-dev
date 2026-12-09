@@ -21,6 +21,8 @@ The benchmark requires exact HTTP 200 and the expected media type, doesn't follo
 
 The body budgets below count identity-encoded response bytes with HTTP framing removed. They use the largest warmed response at pinned main `d3ffb34acbf0ffff7900ffb342f5f9d459eb8956` as a baseline, with rounded headroom for incidental markup and asset metadata changes. Review these numbers when intentionally changing the response; don't raise them to make a regression pass.
 
+The four detail rows were re-baselined after rendered Markdown stopped repeating utility classes on every element and its review source markers got short names (`data-ts`/`data-te`, `data-rs`/`data-re`). The long artifact's rendered markup was about 2.4 times its Markdown source, and it ships twice in the document (HTML and the RSC payload) and once on client navigation. Measured locally on the same fixture, the long document fell from 797,493 B to 647,677 B and the long Flight response from 418,091 B to 343,823 B. The raw Markdown (about 112 KB) still ships once in each response, because the review tools read it on the client.
+
 | Case                     | 178 sessions: baseline → ceiling (B) | 3,218 sessions: baseline → ceiling (B) |
 | ------------------------ | -----------------------------------: | -------------------------------------: |
 | Pipeline document        |                    296,007 → 325,000 |                      313,178 → 345,000 |
@@ -28,10 +30,10 @@ The body budgets below count identity-encoded response bytes with HTTP framing r
 | Pipeline Awaiting review |                      23,556 → 27,000 |                        56,656 → 64,000 |
 | Ledger document          |                    274,628 → 305,000 |                      274,643 → 305,000 |
 | Ledger Awaiting review   |                    234,489 → 260,000 |                      282,455 → 312,000 |
-| Short detail document    |                    112,188 → 126,000 |                      112,188 → 126,000 |
-| Long detail document     |                    796,052 → 850,000 |                      796,052 → 850,000 |
-| Short detail Flight      |                      50,305 → 57,000 |                        50,305 → 57,000 |
-| Long detail Flight       |                    416,304 → 440,000 |                      416,304 → 440,000 |
+| Short detail document    |                    105,029 → 116,000 |                      105,029 → 116,000 |
+| Long detail document     |                    647,677 → 700,000 |                      647,677 → 700,000 |
+| Short detail Flight      |                      47,840 → 53,000 |                        47,840 → 53,000 |
+| Long detail Flight       |                    343,823 → 370,000 |                      343,823 → 370,000 |
 
 The timing JSON reports per-case medians, ranges, and valid/failed counts. Document and Flight readiness is the arrival of the chunk completing the required content markers, verified after the full response drains. JSON readiness is full-body receipt, followed by JSON and row validation. Neither marks browser paint or interactivity; Flight is a full-tree request, not a router click or prefetch. For click-to-review-ready and separate browser CPU/network traces, use the [navigation benchmark](navigation-bench.md) on its own disposable fixture. For database costs use separate query plans; returned row caps don't measure the number of rows Postgres examined.
 

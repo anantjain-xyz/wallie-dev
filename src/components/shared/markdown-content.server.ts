@@ -18,29 +18,16 @@ type HtmlNode = {
   value?: string;
 };
 
+// Only classes that other code or CSS selects by name. Every other element is
+// styled from `.artifact-content` in globals.css, because a long artifact repeats
+// each tag thousands of times in both the HTML document and the RSC payload.
 const classesByTag: Record<string, string> = {
-  a: "text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent",
-  blockquote: "my-3 border-l-2 border-border pl-3 text-muted italic",
-  em: "italic",
   h1: "artifact-heading-1",
   h2: "artifact-heading-2",
   h3: "artifact-heading-3",
   h4: "artifact-heading-4",
-  hr: "my-4 border-border",
-  li: "leading-6",
-  ol: "my-2 list-decimal space-y-1 pl-5 first:mt-0 last:mb-0",
-  p: "my-2 leading-6 text-foreground first:mt-0 last:mb-0",
-  pre: "artifact-pre first:mt-0 last:mb-0",
-  strong: "font-semibold text-foreground",
-  table: "w-full border-collapse text-left text-[13px]",
-  td: "border border-border px-2 py-1 align-top",
-  th: "border border-border bg-control-muted px-2 py-1 font-semibold",
-  ul: "my-2 list-disc space-y-1 pl-5 first:mt-0 last:mb-0",
+  pre: "artifact-pre",
 };
-
-function classNames(value: string) {
-  return value.split(" ").filter(Boolean);
-}
 
 function textContent(node: HtmlNode): string {
   if (node.type === "text") return node.value ?? "";
@@ -139,7 +126,7 @@ function styleNode(node: HtmlNode, images: "link" | "text", parent?: HtmlNode, i
   if (node.type !== "element" || !node.tagName) return;
   node.properties ??= {};
   const tagClass = classesByTag[node.tagName];
-  if (tagClass) node.properties.className = classNames(tagClass);
+  if (tagClass) node.properties.className = [tagClass];
 
   if (node.tagName === "a") {
     node.properties.target = "_blank";
@@ -177,7 +164,6 @@ function styleNode(node: HtmlNode, images: "link" | "text", parent?: HtmlNode, i
     parent.children[index] = {
       children: [{ type: "text", value: `🖼 ${alt || href || "image"}`, position: node.position }],
       properties: {
-        className: classNames(classesByTag.a!),
         href,
         rel: ["noopener", "noreferrer", "nofollow"],
         target: "_blank",
@@ -192,7 +178,7 @@ function styleNode(node: HtmlNode, images: "link" | "text", parent?: HtmlNode, i
       children: [node],
       properties: {
         ariaLabel: "Table",
-        className: ["artifact-table-scroll", "my-3", "overflow-x-auto"],
+        className: ["artifact-table-scroll"],
         role: "region",
         tabIndex: 0,
       },
@@ -207,7 +193,14 @@ function styleNode(node: HtmlNode, images: "link" | "text", parent?: HtmlNode, i
   }
 }
 
-/** Attach only server-derived source coordinates, after sanitization. */
+/**
+ * Attach only server-derived source coordinates, after sanitization.
+ *
+ * Exact text spans carry `data-ts`/`data-te` (source text start/end) and
+ * transformed text carries `data-rs`/`data-re` (rendered start/end), both in
+ * code points. The names are short on purpose: a long artifact has one span per
+ * text run, and each copy ships in the HTML document and the RSC payload.
+ */
 function reviewSourcePositions(source: string) {
   const offsets = new Map<number, number>();
   let utf16 = 0;
@@ -252,10 +245,10 @@ function reviewSourcePositions(source: string) {
             tagName: "span",
             properties:
               source.slice(start, end) === child.value
-                ? { dataReviewTextStart: offsets.get(start), dataReviewTextEnd: offsets.get(end) }
+                ? { dataTs: offsets.get(start), dataTe: offsets.get(end) }
                 : {
-                    dataReviewRenderedStart: offsets.get(start),
-                    dataReviewRenderedEnd: offsets.get(end),
+                    dataRs: offsets.get(start),
+                    dataRe: offsets.get(end),
                   },
             children: [child],
           };
