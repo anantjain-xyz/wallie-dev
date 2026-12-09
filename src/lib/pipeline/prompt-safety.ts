@@ -16,6 +16,7 @@ export type TrustedPromptSource =
   | "wallie.foremanInstructions"
   | "wallie.exactReviewInstructions"
   | "workflow.repairInstructions"
+  | "workflow.reviewRuleIds"
   | "wallie.artifactEvidencePolicy"
   | "wallie.buildGitPublicationPolicy"
   | "wallie.readContextInstructions"

@@ -305,7 +305,12 @@ async function executeReview(admin: Admin, permit: ReviewPermit, key: string, si
         role: "system",
         content: [
           verifyPromptBoundary(instructions),
-          `Declared rule IDs: ${JSON.stringify(permit.ruleIds)}`,
+          verifyPromptBoundary(
+            trustedPromptValue(
+              "workflow.reviewRuleIds",
+              `Declared rule IDs: ${JSON.stringify(permit.ruleIds)}`,
+            ),
+          ),
           verifyPromptBoundary(trustedPromptValue("agent.prompt", profile.data.promptMd)),
         ].join("\n\n"),
       },
