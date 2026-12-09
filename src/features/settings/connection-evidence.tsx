@@ -1,26 +1,18 @@
 import type { ReactNode } from "react";
 
-import { cn } from "@/lib/utils";
+import { Status, type StatusValue } from "@/components/ui/status";
 
+/** Connection evidence on the shared Status grammar: tone and icon come from the status value. */
 const states = {
-  linked: [
-    "bg-accent-soft text-accent",
-    "M5.8 8.3l2.5-2.6m-2.6-.8 1.7-1.7a2.1 2.1 0 013 3l-2 2m-.1.9-1.7 1.7a2.1 2.1 0 01-3-3l2-2",
-  ],
-  saved: ["bg-control-muted text-muted", "M3 2.5h8v9l-4-2.4L3 11.5z"],
-  ready: ["bg-success-soft text-success", "m2.4 7.2 3 3.1 6-6.3"],
-  checked: [
-    "bg-success-soft text-success",
-    "M7 1.75a5.25 5.25 0 100 10.5 5.25 5.25 0 000-10.5zM4.6 7l1.4 1.6 3.3-3.2",
-  ],
-  attention: ["bg-warning-soft text-warning", "M7 2l5.5 9.5h-11zM7 5.4v2.9m0 1.5h.01"],
-  unavailable: [
-    "bg-danger-soft text-danger",
-    "M7 1.75a5.25 5.25 0 100 10.5 5.25 5.25 0 000-10.5zM5 5l4 4m0-4L5 9",
-  ],
-  checking: ["bg-accent-soft text-accent", "M10.9 3.1A5.2 5.2 0 102 8m8.9-4.9h-3m3 0v3"],
-  neutral: ["bg-control-muted text-muted", "M3 7h8"],
-} as const;
+  linked: "healthy",
+  saved: "not_started",
+  ready: "healthy",
+  checked: "complete",
+  attention: "needs_attention",
+  unavailable: "blocked",
+  checking: "running",
+  neutral: "not_started",
+} as const satisfies Record<string, StatusValue>;
 
 export type ConnectionState = keyof typeof states;
 
@@ -33,28 +25,16 @@ export function ConnectionEvidence({
   state: ConnectionState;
   announce?: boolean;
 }) {
-  const [tone, glyph] = states[state];
   return (
-    <span
+    <Status
       aria-label={announce ? undefined : label}
-      className={cn(
-        "inline-flex w-fit max-w-full items-center gap-1.5 rounded-content px-2 py-0.5 text-xs leading-5 font-medium [overflow-wrap:anywhere]",
-        tone,
-      )}
+      className="w-fit [overflow-wrap:anywhere] [&>span]:whitespace-normal"
+      compact
       data-connection-state={state}
+      label={label}
       role={announce ? "status" : "img"}
-    >
-      <svg aria-hidden="true" className="size-3.5 shrink-0" fill="none" viewBox="0 0 14 14">
-        <path
-          d={glyph}
-          stroke="currentColor"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth="1.25"
-        />
-      </svg>
-      <span>{label}</span>
-    </span>
+      value={states[state]}
+    />
   );
 }
 

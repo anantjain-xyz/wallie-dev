@@ -392,16 +392,11 @@ function StandingBadge({ standing }: { standing: Standing }) {
     return <Status compact label={standing.label} value="needs_attention" />;
   }
   return (
-    <span
-      className={cn(
-        "type-annotation inline-flex rounded-full px-2 py-0.5 font-medium",
-        standing.kind === "recommended"
-          ? "bg-accent-soft text-accent"
-          : "bg-control-muted text-muted",
-      )}
-    >
-      {standing.label}
-    </span>
+    <Status
+      compact
+      label={standing.label}
+      value={standing.kind === "recommended" ? "healthy" : "not_started"}
+    />
   );
 }
 

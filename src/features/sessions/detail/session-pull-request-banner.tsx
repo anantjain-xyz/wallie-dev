@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { GitHubIcon } from "@/components/shared/icons/github-icon";
+import { Status, type StatusValue } from "@/components/ui/status";
 import type { SessionConnectionPullRequest } from "@/features/sessions/components/session-connections";
 import type { SessionReviewSession } from "@/features/sessions/detail/data";
 import { cn } from "@/lib/utils";
@@ -142,15 +143,12 @@ export function SessionPullRequestBanner({
                 {bannerHeading(state)}
               </h2>
               {state.readiness && codeDelivery && !state.heldUntil && !state.repairing ? (
-                <span
-                  className={cn(
-                    "rounded-content border px-2 py-0.5 text-xs font-medium",
-                    readinessTone(state.readiness),
-                  )}
+                <Status
+                  compact
+                  label={readinessStateLabel(state.readiness)}
                   role="status"
-                >
-                  {readinessStateLabel(state.readiness)}
-                </span>
+                  value={readinessStatus(state.readiness)}
+                />
               ) : null}
             </div>
             <p className="text-xs wrap-anywhere text-muted">{location}</p>
@@ -267,11 +265,11 @@ function bannerTone(state: BannerState): string {
   return "bg-accent-soft text-accent";
 }
 
-function readinessTone(state: ReviewEvidenceDelivery["evaluation"]["state"]): string {
-  if (state === "ready") return "border-success/30 bg-success-soft text-success";
-  if (state === "blocked") return "border-danger/30 bg-danger-soft text-danger";
-  if (state === "checking") return "border-warning/30 bg-warning-soft text-warning";
-  if (state === "merged" || state === "closed")
-    return "border-accent/20 bg-accent-soft text-accent";
-  return "border-border bg-control-muted text-muted";
+function readinessStatus(state: ReviewEvidenceDelivery["evaluation"]["state"]): StatusValue {
+  if (state === "ready") return "healthy";
+  if (state === "blocked") return "blocked";
+  if (state === "checking") return "running";
+  if (state === "merged") return "complete";
+  if (state === "closed") return "archived";
+  return "not_started";
 }
