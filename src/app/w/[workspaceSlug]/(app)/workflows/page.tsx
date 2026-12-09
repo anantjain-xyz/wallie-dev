@@ -124,6 +124,13 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
 
   const { id: factoryId, name: factoryName, isDefault } = factory;
   const directoryScope = { workspaceId, factoryId, supabase };
+  // Card notes depend only on the directory, so read them alongside the
+  // prerequisites and stage names instead of after them.
+  const cardNotesRead = loadWorkflowDirectoryCardNotes(
+    directoryScope,
+    directory.baseDefinition,
+    directory.workflows,
+  ).catch(() => new Map<string, { runtimeMessages: string[]; graphMessages: string[] }>());
   const [prerequisites, { onboarding }, publishedRevision] = await Promise.all([
     loadWorkflowTemplatePrerequisites(directoryScope, directory.baseDefinition),
     loadWorkspaceLayoutContext(workspaceSlug),
@@ -161,11 +168,7 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
   const setupHref = isWorkspaceOperator(currentMember)
     ? workspaceFactoryDefinitionPath(workspaceSlug, { factory: factoryId })
     : undefined;
-  const cardNotes = await loadWorkflowDirectoryCardNotes(
-    directoryScope,
-    directory.baseDefinition,
-    directory.workflows,
-  ).catch(() => new Map<string, { runtimeMessages: string[]; graphMessages: string[] }>());
+  const cardNotes = await cardNotesRead;
   const empty = !directory.workflows.length && !directory.cursorUnavailable && !q && !after;
   const showSearch = directory.workflows.length > 1 || Boolean(q) || Boolean(after);
   const released = Boolean(directory.baseDefinition);

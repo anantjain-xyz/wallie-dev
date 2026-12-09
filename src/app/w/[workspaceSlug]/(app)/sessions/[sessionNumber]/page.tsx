@@ -15,6 +15,8 @@ import {
 } from "@/features/sessions/detail/session-activity";
 import { loadSessionDetailPageData } from "@/features/sessions/detail/data";
 import { SessionDetailPageClient } from "@/features/sessions/detail/session-detail-page-client";
+import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
+import { loadAuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
 import { parseSessionBrowseReturn } from "@/lib/sessions/browse-return";
 import { workspaceSessionDetailPath } from "@/lib/routes";
 import {
@@ -81,12 +83,46 @@ async function loadExactReview(
   };
 }
 
+async function loadDisplayedArtifact(
+  data: Awaited<ReturnType<typeof loadSessionDetailPageData>>,
+  requested: RequestedSessionReviewTarget | null,
+) {
+  const exactReview = requested ? await loadExactReview(data, requested) : null;
+  const latestArtifact =
+    exactReview?.artifact ??
+    data.review.session.artifacts.find(
+      (artifact) => artifact.id === data.review.session.currentArtifactId,
+    ) ??
+    null;
+  const evidenceLinks =
+    latestArtifact?.id &&
+    typeof latestArtifact.payload === "string" &&
+    mayContainEvidenceLinks(latestArtifact.payload)
+      ? await loadArtifactEvidenceLinks({
+          supabase: await createSupabaseServerClient(),
+          ...data.activityContext,
+          artifactId: latestArtifact.id,
+        })
+      : undefined;
+  return { evidenceLinks, exactReview, latestArtifact };
+}
+
 export default async function SessionDetailPage({ params, searchParams }: SessionDetailPageProps) {
   const { sessionNumber, workspaceSlug } = await params;
   const query = (await searchParams) ?? {};
   const browseReturn = parseSessionBrowseReturn(workspaceSlug, query.returnTo);
   const request = parseSessionReviewTarget(query);
   if (request.kind === "invalid") notFound();
+  // The scope snapshot needs only the workspace context and factory options,
+  // so start both now instead of after the session data, exact review and
+  // evidence links resolve. Both loaders are request-cached, so the awaited
+  // scope call below reuses these promises. The session data still decides login,
+  // onboarding and not-found outcomes first, so a rejection here is only
+  // surfaced if the page gets that far.
+  Promise.all([
+    loadAuthenticatedWorkspaceContext(workspaceSlug),
+    loadWorkspaceFactoryOptions(workspaceSlug),
+  ]).catch(() => undefined);
   const data =
     request.kind === "exact"
       ? await loadSessionDetailPageData(workspaceSlug, sessionNumber, {
@@ -98,32 +134,18 @@ export default async function SessionDetailPage({ params, searchParams }: Sessio
           sessionNumber,
           browseReturn ? { returnTo: browseReturn.href } : undefined,
         );
-  const exactReview = request.kind === "exact" ? await loadExactReview(data, request.target) : null;
-  const snapshot = await loadWorkspaceResourceScope({
-    factoryId: data.factoryId,
-    pathname: workspaceSessionDetailPath(workspaceSlug, sessionNumber),
-    workspaceSlug,
-  });
+  const [{ exactReview, latestArtifact, evidenceLinks }, snapshot] = await Promise.all([
+    loadDisplayedArtifact(data, request.kind === "exact" ? request.target : null),
+    loadWorkspaceResourceScope({
+      factoryId: data.factoryId,
+      pathname: workspaceSessionDetailPath(workspaceSlug, sessionNumber),
+      workspaceSlug,
+    }),
+  ]);
   const initialNow = new Date().toISOString();
-  const latestArtifact =
-    exactReview?.artifact ??
-    data.review.session.artifacts.find(
-      (artifact) => artifact.id === data.review.session.currentArtifactId,
-    ) ??
-    null;
   const initialFormattedArtifactKey = latestArtifact
     ? `${data.review.session.id}:${latestArtifact.stageSlug}:${latestArtifact.id ? `id:${latestArtifact.id}` : latestArtifact.version}`
     : null;
-  const evidenceLinks =
-    latestArtifact?.id &&
-    typeof latestArtifact.payload === "string" &&
-    mayContainEvidenceLinks(latestArtifact.payload)
-      ? await loadArtifactEvidenceLinks({
-          supabase: await createSupabaseServerClient(),
-          ...data.activityContext,
-          artifactId: latestArtifact.id,
-        })
-      : undefined;
   const initialArtifactHtml =
     latestArtifact && typeof latestArtifact.payload === "string"
       ? renderMarkdown(latestArtifact.payload, true, evidenceLinks).bodyHtml
