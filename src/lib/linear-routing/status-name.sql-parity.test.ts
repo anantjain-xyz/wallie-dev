@@ -8,7 +8,7 @@ import { normalizeLinearStatusName } from "./contracts";
 
 // The reconciler classifies a Linear status with normalizeLinearStatusName();
 // public.apply_linear_session_transition() decides the route again in SQL
-// with internal.normalize_linear_status_name(). Migration 20261220182700
+// with internal.normalize_linear_status_name(). Migration 20261220182800
 // introduced the helper so both normalize whitespace the same way. This test
 // proves the helper's whitespace class is exactly the set JavaScript's trim()
 // and \s strip, that TypeScript returns what the pgTAP cases say SQL returns,
@@ -16,7 +16,7 @@ import { normalizeLinearStatusName } from "./contracts";
 // normalization expressions replaced.
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const migrations = join(root, "supabase/migrations");
-const replacement = "20261220182700_normalize_linear_status_whitespace.sql";
+const replacement = "20261220182800_normalize_linear_status_whitespace.sql";
 const previous = "20261116021941_persist_linear_route_stage_identity.sql";
 const transition = "public.apply_linear_session_transition";
 const substitutions = [

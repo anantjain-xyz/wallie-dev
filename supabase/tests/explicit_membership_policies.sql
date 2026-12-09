@@ -1,4 +1,4 @@
--- Migration 20261220182500 makes four SELECT policies call a membership helper
+-- Migration 20261220182600 makes four SELECT policies call a membership helper
 -- directly. This proves each caller sees exactly the rows the previous USING
 -- clauses admitted. The previous clauses are evaluated as the same caller over
 -- an unfiltered snapshot of the fixture rows, so they read
