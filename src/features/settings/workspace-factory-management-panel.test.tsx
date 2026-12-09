@@ -184,3 +184,41 @@ it("does not revive a saved name when the server later returns to the old value"
   rerender("Payments");
   expect(name).toHaveValue("Payments");
 });
+
+it("keeps a second saved name when the first save's refresh lands mid-request", async () => {
+  const user = userEvent.setup();
+  const second = deferred<Response>();
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({ factory: { ...factory, is_default: false, name: "Billing" } }),
+      )
+      .mockReturnValueOnce(second.promise),
+  );
+  const view = renderPanel();
+  const name = screen.getByRole("textbox", { name: "Display name" });
+  await user.clear(name);
+  await user.type(name, "Billing");
+  await user.click(screen.getByRole("button", { name: "Save name" }));
+  await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+
+  await user.clear(name);
+  await user.type(name, "Invoices");
+  await user.click(screen.getByRole("button", { name: "Save name" }));
+  // The first save's refresh lands while the second request is in flight.
+  view.rerender(
+    <OverlayProvider>
+      <WorkspaceFactoryManagementPanel
+        factory={{ ...factory, name: "Billing" }}
+        members={[riley, sam]}
+        workspaceId="ws"
+      />
+    </OverlayProvider>,
+  );
+  second.resolve(Response.json({ factory: { ...factory, is_default: false, name: "Invoices" } }));
+
+  await waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+  expect(name).toHaveValue("Invoices");
+});

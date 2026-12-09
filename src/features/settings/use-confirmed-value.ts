@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 type Override<T> = { base: T; value: T };
 
@@ -17,25 +17,32 @@ type Override<T> = { base: T; value: T };
  */
 export function useConfirmedValue<T>(server: T) {
   const [override, setOverride] = useState<Override<T> | null>(null);
+  // Handlers can outlive the render that made them: a save's success callback
+  // runs after its request, and a refresh from an earlier save may have landed
+  // by then. They read the latest server value from here, so a confirmation is
+  // always based on what is on screen now.
+  const latestServer = useRef(server);
+  useLayoutEffect(() => {
+    latestServer.current = server;
+  }, [server]);
   // Discard the override for good once the server value moves past its base,
   // so a later server value that happens to equal the old base can't revive it.
   if (override && !Object.is(override.base, server)) setOverride(null);
   const value = override && Object.is(override.base, server) ? override.value : server;
 
-  // `server` comes from the render that created these handlers. If a newer
-  // server value has landed since, the override's stale base drops it and the
-  // newer server value shows, which is what we want.
   function apply(next: T | ((current: T) => T)) {
+    const base = latestServer.current;
     setOverride((previous) => {
-      const current = previous && Object.is(previous.base, server) ? previous.value : server;
+      const current = previous && Object.is(previous.base, base) ? previous.value : base;
       const resolved = typeof next === "function" ? (next as (current: T) => T)(current) : next;
-      return { base: server, value: resolved };
+      return { base, value: resolved };
     });
   }
 
   /** Restores a value captured before an optimistic change. */
   function restore(previous: T) {
-    setOverride(Object.is(previous, server) ? null : { base: server, value: previous });
+    const base = latestServer.current;
+    setOverride(Object.is(previous, base) ? null : { base, value: previous });
   }
 
   return [value, apply, restore] as const;
