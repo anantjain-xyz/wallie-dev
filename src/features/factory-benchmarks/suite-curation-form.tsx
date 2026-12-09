@@ -421,7 +421,7 @@ export function SuiteCurationForm({
             </p>
           ) : null}
           {(mode === "explicit" ? options.size : displayed.length) ? (
-            <ul className="divide-y divide-border rounded-md border border-border">
+            <ul className="divide-y divide-border rounded-content border border-border">
               {(mode === "explicit" ? [...options.values()] : displayed).map((latest) => {
                 const original = pinned.get(latest.task_id);
                 const selected = picks.get(latest.task_id);

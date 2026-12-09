@@ -316,7 +316,7 @@ export function AnalyticsExportMenu(props: Parameters<typeof AnalyticsExportCont
         Export
       </button>
       <div
-        className="absolute right-0 z-30 mt-2 w-[min(24rem,calc(100vw-2rem))] rounded-[6px] border border-border bg-sheet p-4 shadow-lg"
+        className="absolute right-0 z-30 mt-2 w-[min(24rem,calc(100vw-2rem))] rounded-content border border-border bg-sheet p-4 shadow-lg"
         hidden={!open}
         id={panelId}
         ref={panel}

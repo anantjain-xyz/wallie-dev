@@ -57,7 +57,7 @@ export function PageFailure({
       <h1
         ref={heading}
         tabIndex={canRetry ? -1 : undefined}
-        className="type-page-title w-fit max-w-full wrap-anywhere focus-visible:rounded-xs focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+        className="type-page-title w-fit max-w-full wrap-anywhere focus-visible:rounded-content focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
       >
         {title ?? (notFound ? "This page isn’t available" : "This page couldn’t load")}
       </h1>

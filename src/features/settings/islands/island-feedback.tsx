@@ -10,7 +10,7 @@ export function useIslandFeedback(initialMessage: FlashMessage | null = null) {
   const feedback = message ? (
     <div
       aria-live="polite"
-      className={`mb-4 rounded-[6px] border px-4 py-3 text-sm ${toneClass(message.kind)}`}
+      className={`mb-4 rounded-content border px-4 py-3 text-sm ${toneClass(message.kind)}`}
       role={message.kind === "error" ? "alert" : "status"}
     >
       {message.text}

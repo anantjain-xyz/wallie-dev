@@ -192,7 +192,7 @@ export function AnalyticsReportingFilters({
           <p className="type-secondary text-muted">
             Could not load deployment environments.{" "}
             <button
-              className="cursor-pointer rounded-sm text-accent underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-accent"
+              className="cursor-pointer rounded-content text-accent underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-accent"
               disabled={pending}
               onClick={() => startTransition(() => router.refresh())}
               type="button"

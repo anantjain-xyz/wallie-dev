@@ -201,7 +201,7 @@ function ArchivedReportingDisclosure({
     >
       <summary
         aria-disabled={locked || undefined}
-        className="min-h-11 cursor-pointer rounded-md px-2 py-3 type-body font-medium marker:text-muted hover:bg-control-muted"
+        className="min-h-11 cursor-pointer rounded-content px-2 py-3 type-body font-medium marker:text-muted hover:bg-control-muted"
         onClick={(event) => {
           if (locked) event.preventDefault();
         }}

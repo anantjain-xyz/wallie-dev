@@ -79,7 +79,7 @@ export default function GitHubStep({
             Open GitHub App setup guide
           </a>
           <details className="border-t border-border">
-            <summary className="min-h-11 cursor-pointer rounded-sm py-3 text-[13px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40">
+            <summary className="min-h-11 cursor-pointer rounded-content py-3 text-[13px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40">
               GitHub configuration details
             </summary>
             <p className="text-[13px] leading-5 text-muted">

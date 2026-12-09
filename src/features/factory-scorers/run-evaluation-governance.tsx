@@ -216,7 +216,7 @@ export function RunEvaluationControls({
         </h4>
         {selectedOutsidePage ? (
           <div
-            className="scroll-mt-24 space-y-2 rounded-md border border-border px-3 py-2.5"
+            className="scroll-mt-24 space-y-2 rounded-content border border-border px-3 py-2.5"
             id={`adjudication-${selected.id}`}
           >
             <h5 className="type-label font-semibold">Saved adjudication</h5>
@@ -231,7 +231,7 @@ export function RunEvaluationControls({
         {review?.adjudications.length ? (
           <ul
             aria-label="Adjudication history"
-            className="divide-y divide-border rounded-md border border-border"
+            className="divide-y divide-border rounded-content border border-border"
           >
             {review.adjudications.map((record) => (
               <li
@@ -294,7 +294,7 @@ export function RunEvaluationControls({
         {reevaluations?.jobs.length ? (
           <ul
             aria-label="Re-evaluation history"
-            className="divide-y divide-border rounded-md border border-border"
+            className="divide-y divide-border rounded-content border border-border"
           >
             {reevaluations.jobs.map((child) => (
               <li

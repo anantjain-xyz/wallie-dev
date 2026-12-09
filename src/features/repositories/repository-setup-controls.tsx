@@ -144,7 +144,7 @@ export function RepositorySetupMessages({ repository }: { repository: WorkspaceG
   return (
     <>
       {repository.onboarding.status === "conflict" ? (
-        <div className="rounded-[6px] border border-warning/20 bg-warning-soft px-3 py-2 text-xs leading-5 text-warning">
+        <div className="rounded-content border border-warning/20 bg-warning-soft px-3 py-2 text-xs leading-5 text-warning">
           <p className="font-semibold">
             Review the listed skill files in GitHub, then retry setup.
           </p>

@@ -286,7 +286,7 @@ export function WorkspaceInvitationsSection({
       </div>
       {feedback}
       {invitations.length === 0 ? (
-        <div className="rounded-[6px] border border-border bg-sheet px-4 py-3 text-sm text-muted">
+        <div className="rounded-content border border-border bg-sheet px-4 py-3 text-sm text-muted">
           No pending invitations.
         </div>
       ) : (

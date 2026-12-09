@@ -129,7 +129,7 @@ function PreviousArtifact({
       className="group/previous min-w-0 border-t border-border pt-3"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary className="flex min-h-9 cursor-pointer list-none flex-wrap items-center gap-2 rounded-[4px] text-xs text-muted hover:text-foreground focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-9 cursor-pointer list-none flex-wrap items-center gap-2 rounded-content text-xs text-muted hover:text-foreground focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
         <ChevronDownIcon className="size-3.5 -rotate-90 group-open/previous:rotate-0" />
         {specification ? "Previous specification" : "Previous artifact"}
         <span className="type-label font-normal">Earlier output · not ready for review</span>

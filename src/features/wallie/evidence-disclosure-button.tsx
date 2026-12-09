@@ -25,7 +25,7 @@ export function EvidenceDisclosureButton({
       className={
         standalone
           ? "ui-button min-h-11 max-w-full"
-          : "type-body flex min-h-11 w-full items-center justify-between gap-3 rounded-sm px-1.5 py-2 text-start font-semibold hover:bg-control-muted"
+          : "type-body flex min-h-11 w-full items-center justify-between gap-3 rounded-content px-1.5 py-2 text-start font-semibold hover:bg-control-muted"
       }
       onClick={onClick}
       ref={ref}

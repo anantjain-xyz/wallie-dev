@@ -57,7 +57,7 @@ export function TranscriptRow({
           className={cn(
             "type-body mt-1 max-w-[70ch] whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]",
             output &&
-              "max-sm:max-h-60 max-sm:overflow-auto max-sm:rounded-[6px] max-sm:bg-control-hover max-sm:p-2 max-sm:font-mono max-sm:text-[13px] max-sm:leading-5 max-sm:whitespace-pre max-sm:[overflow-wrap:normal]",
+              "max-sm:max-h-60 max-sm:overflow-auto max-sm:rounded-content max-sm:bg-control-hover max-sm:p-2 max-sm:font-mono max-sm:text-[13px] max-sm:leading-5 max-sm:whitespace-pre max-sm:[overflow-wrap:normal]",
           )}
         >
           {code ? (

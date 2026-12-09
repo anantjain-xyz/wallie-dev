@@ -54,7 +54,7 @@ type Candidate = BenchmarkFrontierCandidate;
 type Latency = BenchmarkComparison["candidates"][number]["latency"];
 
 const link =
-  "rounded-sm font-medium text-accent underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+  "rounded-content font-medium text-accent underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 export function rowId(key: string) {
   return `frontier-configuration-${key}`;
@@ -434,7 +434,7 @@ function HowSure({ frontier, names }: { frontier: BenchmarkFrontier; names: Conf
       {difference ? (
         <p
           className={cn(
-            "type-secondary rounded-[6px] border px-3 py-2",
+            "type-secondary rounded-content border px-3 py-2",
             difference.established
               ? "border-border bg-control-hover"
               : "border-warning/40 bg-warning-soft text-foreground",

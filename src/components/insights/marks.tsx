@@ -88,7 +88,7 @@ export function Meter({
       {target !== undefined ? (
         <span
           aria-hidden="true"
-          className="absolute -top-[3px] -bottom-[3px] z-[1] w-0.5 -translate-x-1/2 rounded-[1px] bg-foreground"
+          className="absolute -top-[3px] -bottom-[3px] z-[1] w-0.5 -translate-x-1/2 rounded-content bg-foreground"
           style={{ left: pct(clamp01(target / max)) }}
         />
       ) : null}
@@ -166,7 +166,7 @@ export function SegmentBar({
             className={cn(
               "min-w-0.5",
               tall &&
-                "overflow-hidden whitespace-nowrap rounded-[4px] px-2 text-xs font-semibold leading-7",
+                "overflow-hidden whitespace-nowrap rounded-content px-2 text-xs font-semibold leading-7",
               tall && (segment.color === "muted" ? "text-foreground" : "text-white"),
             )}
             key={segment.index}
@@ -179,7 +179,7 @@ export function SegmentBar({
       })}
       {remaining > 0 ? (
         <span
-          className={cn("min-w-0.5 bg-control-muted", tall && "rounded-[4px]")}
+          className={cn("min-w-0.5 bg-control-muted", tall && "rounded-content")}
           style={weight(remaining)}
         />
       ) : null}
@@ -226,7 +226,7 @@ export function StepTrack({
       >
         {steps.map((step, index) => (
           <span
-            className="flex-1 rounded-[2px]"
+            className="flex-1 rounded-content"
             key={index}
             style={{ background: stepColors[step.state] }}
           />
@@ -351,13 +351,13 @@ export function RankedBars({
                 <span className="relative block h-3.5">
                   {available ? (
                     <span
-                      className="absolute inset-y-0 left-0 min-w-0.5 rounded-r-[4px]"
+                      className="absolute inset-y-0 left-0 min-w-0.5 rounded-r-content"
                       style={{ background: color, width: pct(width(row.value as number)) }}
                     />
                   ) : null}
                   {isAvailable(row.previous) ? (
                     <span
-                      className="absolute -top-[3px] -bottom-[3px] w-0.5 rounded-[1px] bg-foreground"
+                      className="absolute -top-[3px] -bottom-[3px] w-0.5 rounded-content bg-foreground"
                       style={{ left: `calc(${pct(width(row.previous))} - 1px)` }}
                     />
                   ) : null}
@@ -619,7 +619,7 @@ export function HeatStrip({
           return (
             <i
               className={cn(
-                "block rounded-[2px]",
+                "block rounded-content",
                 size === "sm" && "h-2 w-2",
                 size === "md" && "aspect-square max-h-[22px]",
                 size === "fill" && "flex-1",

@@ -38,7 +38,7 @@ function ExportParts({
       : { label: "Configuration rows", partLabel: "configuration", segment: "candidate-parts" };
   return (
     <details
-      className="rounded-md border border-border"
+      className="rounded-content border border-border"
       onToggle={(event) => setShowParts(event.currentTarget.open)}
     >
       <summary className="type-label cursor-pointer px-3 py-2">

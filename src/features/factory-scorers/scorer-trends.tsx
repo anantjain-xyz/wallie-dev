@@ -25,7 +25,7 @@ const calendar = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 const linkClass =
-  "rounded-sm text-accent underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-accent";
+  "rounded-content text-accent underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-accent";
 
 function withFields(path: string, fields: Fields, anchor: string) {
   const search = new URLSearchParams();
@@ -73,14 +73,14 @@ function TrendsFigure({ trend, dayHref }: { trend: ScoreTrend; dayHref: (day: st
                 <li key={day}>
                   <Link
                     aria-label={`${label}, ${point.pass_count} passed of ${point.decided_count} decided, open cohort results`}
-                    className="grid min-w-0 grid-cols-[minmax(5rem,auto)_1fr_auto] items-center gap-3 rounded-sm text-sm focus-visible:outline-2 focus-visible:outline-accent"
+                    className="grid min-w-0 grid-cols-[minmax(5rem,auto)_1fr_auto] items-center gap-3 rounded-content text-sm focus-visible:outline-2 focus-visible:outline-accent"
                     href={dayHref(day)}
                     prefetch={false}
                   >
                     <span className="text-accent underline underline-offset-4">{label}</span>
                     <span
                       aria-hidden="true"
-                      className="bg-accent-soft h-2 min-w-0 overflow-hidden rounded-sm"
+                      className="bg-accent-soft h-2 min-w-0 overflow-hidden rounded-content"
                     >
                       <span
                         className="bg-accent block h-full"

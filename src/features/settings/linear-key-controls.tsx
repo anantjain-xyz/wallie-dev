@@ -243,7 +243,7 @@ export function LinearKeyControls({
         </div>
         {feedbackMessage?.kind === "success" && feedbackMessage.text === keyAccepted ? (
           <div
-            className="type-secondary flex flex-wrap items-center gap-2 rounded-[6px] bg-success-soft p-2 text-success"
+            className="type-secondary flex flex-wrap items-center gap-2 rounded-content bg-success-soft p-2 text-success"
             role="status"
           >
             <ConnectionEvidence label="Test passed" state="checked" />

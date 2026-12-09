@@ -72,9 +72,7 @@ export function PageHeader({
   const eyebrowContent = eyebrow ? (
     <div
       className={cn(
-        eyebrowAsPlain
-          ? "type-label text-muted"
-          : "type-label uppercase tracking-[0.08em] text-muted",
+        eyebrowAsPlain ? "type-label text-muted" : "type-technical text-muted",
         PHONE_FULL_ROW_CLASS,
         actionsRightOnDesktop && "sm:col-span-2",
       )}

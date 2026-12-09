@@ -65,7 +65,7 @@ const countFormat = new Intl.NumberFormat();
 
 function SummaryCell({ label, value }: { label: string; value: number }) {
   return (
-    <div className="flex flex-col gap-1 rounded-[6px] border border-border bg-canvas px-3 py-2">
+    <div className="flex flex-col gap-1 rounded-content border border-border bg-canvas px-3 py-2">
       <dt className="type-label text-muted">{label}</dt>
       <dd className="text-[13px] font-semibold tabular-nums text-foreground">
         {countFormat.format(value)}

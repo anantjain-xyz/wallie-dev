@@ -477,7 +477,7 @@ export function ScorerForm({
 
   const recovery =
     requiresReload || unconfirmed ? (
-      <div className="space-y-2 rounded-md border border-border p-3">
+      <div className="space-y-2 rounded-content border border-border p-3">
         {requiresReload ? (
           <p className="type-secondary">
             Another revision was saved. Reloading discards these edits. Copy them first to compare

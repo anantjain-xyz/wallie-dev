@@ -1307,7 +1307,7 @@ function ArtifactPanelStage({
           <div ref={setCommentControlHost} />
         ) : hasComments ? (
           <button
-            className="min-h-11 min-w-11 rounded-[4px] px-1.5 text-xs text-muted hover:text-foreground hover:underline focus-visible:outline-accent sm:min-h-8 sm:px-2"
+            className="min-h-11 min-w-11 rounded-content px-1.5 text-xs text-muted hover:text-foreground hover:underline focus-visible:outline-accent sm:min-h-8 sm:px-2"
             onClick={() => {
               setSelectedTab("rendered");
               setOpenComments(true);
@@ -1325,7 +1325,7 @@ function ArtifactPanelStage({
             aria-controls={evidenceId}
             onClick={toggleEvidence}
             ref={evidenceDisclosure}
-            className="inline-flex min-h-11 min-w-11 items-center gap-1 rounded-[4px] px-1.5 text-xs text-muted hover:text-foreground hover:underline focus-visible:outline-accent max-sm:hidden sm:min-h-8 sm:px-2"
+            className="inline-flex min-h-11 min-w-11 items-center gap-1 rounded-content px-1.5 text-xs text-muted hover:text-foreground hover:underline focus-visible:outline-accent max-sm:hidden sm:min-h-8 sm:px-2"
           >
             Evidence
             <ChevronDownIcon
@@ -1404,7 +1404,7 @@ function ArtifactPanelStage({
                           {isLatest ? " · Latest" : ""}
                         </span>
                         {artifact.changesRequested ? (
-                          <span className="rounded-[4px] bg-warning-soft px-1.5 py-0.5 text-xs font-medium text-warning">
+                          <span className="rounded-content bg-warning-soft px-1.5 py-0.5 text-xs font-medium text-warning">
                             Changes requested
                           </span>
                         ) : null}
@@ -1572,7 +1572,7 @@ function TabButton({
       aria-controls={controls}
       aria-selected={active}
       className={cn(
-        "min-h-11 min-w-11 rounded-[4px] px-0.5 py-1 text-xs font-medium focus-visible:outline-accent sm:min-h-8 sm:px-2.5",
+        "min-h-11 min-w-11 rounded-content px-0.5 py-1 text-xs font-medium focus-visible:outline-accent sm:min-h-8 sm:px-2.5",
         active
           ? "rounded-b-none text-foreground shadow-[inset_0_-2px_var(--accent)]"
           : "text-muted hover:bg-control-hover hover:text-foreground",
@@ -1710,7 +1710,7 @@ function ArtifactBodyView({
         data-ts={isMarkdown ? 0 : undefined}
         data-te={isMarkdown ? Array.from(formatted).length : undefined}
         className={cn(
-          "whitespace-pre-wrap break-words rounded-[4px] p-3 text-xs leading-5 text-foreground",
+          "whitespace-pre-wrap break-words rounded-content p-3 text-xs leading-5 text-foreground",
           !isMarkdown && "bg-canvas",
         )}
       >
@@ -1729,7 +1729,7 @@ function ArtifactBodyView({
         <div className="mb-2 flex justify-end">
           <button
             type="button"
-            className="inline-grid min-h-11 items-center justify-center rounded-[4px] border border-border px-2.5 py-1 text-xs font-medium text-foreground hover:bg-control-muted focus-visible:outline-accent sm:min-h-8"
+            className="inline-grid min-h-11 items-center justify-center rounded-content border border-border px-2.5 py-1 text-xs font-medium text-foreground hover:bg-control-muted focus-visible:outline-accent sm:min-h-8"
             aria-disabled={copyPending}
             aria-busy={copyPending}
             onClick={() => {
@@ -1787,7 +1787,7 @@ export function leadingHeadingRepeatsTitle(markdown: string, title = ""): boolea
 
 function EmptyHint({ text }: { text: string }) {
   return (
-    <p className="rounded-[4px] border border-dashed border-border px-3 py-6 text-center text-xs text-muted">
+    <p className="rounded-content border border-dashed border-border px-3 py-6 text-center text-xs text-muted">
       {text}
     </p>
   );
@@ -1804,7 +1804,7 @@ function FailureHint({
 }) {
   return (
     <div
-      className="mb-3 flex items-center justify-between gap-3 rounded-[4px] border border-warning/20 bg-warning-soft px-3 py-2 text-xs text-warning"
+      className="mb-3 flex items-center justify-between gap-3 rounded-content border border-warning/20 bg-warning-soft px-3 py-2 text-xs text-warning"
       role="alert"
     >
       <span>{message}</span>
@@ -1822,7 +1822,7 @@ function FailureHint({
 function ProgressHint({ text }: { text: string }) {
   return (
     <div
-      className="mb-3 flex items-center justify-center gap-2 rounded-[4px] border border-accent/20 bg-accent-soft px-3 py-4 text-xs font-medium text-accent"
+      className="mb-3 flex items-center justify-center gap-2 rounded-content border border-accent/20 bg-accent-soft px-3 py-4 text-xs font-medium text-accent"
       role="status"
     >
       <Spinner />

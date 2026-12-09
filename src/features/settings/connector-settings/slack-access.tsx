@@ -233,7 +233,7 @@ export function SlackConnectorAccess({
             />
           ) : null}
           {installation ? (
-            <div className="space-y-2 rounded-md border border-border p-3">
+            <div className="space-y-2 rounded-content border border-border p-3">
               <p className="text-sm text-muted">
                 <strong className="text-base font-semibold text-foreground">
                   {slackWorkspaceName(installation)}

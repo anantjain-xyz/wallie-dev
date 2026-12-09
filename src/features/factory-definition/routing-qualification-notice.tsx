@@ -44,7 +44,7 @@ export function RoutingQualificationNotice({
   ]);
   const baseline = status.baseline?.status === "stale" ? status.baseline : null;
   return (
-    <div className="type-secondary rounded-[6px] border border-border bg-control-muted p-3">
+    <div className="type-secondary rounded-content border border-border bg-control-muted p-3">
       <p className="font-medium text-foreground">
         {subject} routing needs new qualification evidence
       </p>

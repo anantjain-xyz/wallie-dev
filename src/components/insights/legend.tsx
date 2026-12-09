@@ -49,9 +49,9 @@ export function LegendKey({
       aria-hidden="true"
       className={cn(
         "inline-block shrink-0",
-        shape === "square" && "h-[9px] w-[9px] rounded-[2px]",
+        shape === "square" && "h-[9px] w-[9px] rounded-content",
         shape === "dot" && "h-2 w-2 rounded-full",
-        shape === "tick" && "h-3 w-0.5 rounded-[1px]",
+        shape === "tick" && "h-3 w-0.5 rounded-content",
       )}
       style={{ background: shape === "tick" ? "var(--foreground)" : background }}
     />

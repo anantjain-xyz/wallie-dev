@@ -84,7 +84,7 @@ export function TaskCurationEditor({
       {draftBase ? (
         <form
           aria-label="Task criteria"
-          className="space-y-4 rounded-md border border-border p-3 sm:p-4"
+          className="space-y-4 rounded-content border border-border p-3 sm:p-4"
           onSubmit={submit}
         >
           <fieldset

@@ -736,7 +736,7 @@ function InboxRow({
       <div className="min-w-0 max-sm:flex-1">
         <h3 className="max-w-[68ch] text-[15px] leading-5 font-semibold text-foreground [overflow-wrap:anywhere] max-sm:truncate">
           <Link
-            className="rounded-[2px] after:absolute after:inset-0 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-accent max-sm:focus-visible:outline-0 max-sm:focus-visible:after:outline-2 max-sm:focus-visible:after:-outline-offset-2 max-sm:focus-visible:after:outline-accent"
+            className="rounded-content after:absolute after:inset-0 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-accent max-sm:focus-visible:outline-0 max-sm:focus-visible:after:outline-2 max-sm:focus-visible:after:-outline-offset-2 max-sm:focus-visible:after:outline-accent"
             href={workspaceSessionDetailPath(workspaceSlug, item.sessionNumber, {
               ...sessionReviewQuery(item),
               returnTo,
@@ -779,7 +779,7 @@ function InboxRow({
       </p>
       <span
         aria-hidden="true"
-        className="inline-flex h-8 shrink-0 items-center rounded-[6px] border border-border-control bg-sheet px-3 text-[13px] font-semibold text-foreground sm:hidden"
+        className="inline-flex h-8 shrink-0 items-center rounded-content border border-border-control bg-sheet px-3 text-[13px] font-semibold text-foreground sm:hidden"
       >
         {clarification ? "Answer" : "Review"}
       </span>

@@ -342,9 +342,9 @@ describe("Precision Console surface contract", () => {
     expect(stylesheet).not.toMatch(/--(?:canvas|sheet|raised|surface-strong|surface-muted):/u);
   });
 
-  it("reserves ten-pixel radii and elevation for overlays", () => {
-    expect(stylesheet).toContain("--content-radius: 6px;");
-    expect(stylesheet).toContain("--overlay-radius: 10px;");
+  it("keeps corners square and reserves elevation for overlays", () => {
+    expect(stylesheet).toContain("--content-radius: 0px;");
+    expect(stylesheet).toContain("--overlay-radius: 0px;");
     expect(stylesheet).toContain("box-shadow: var(--shadow-elevated);");
     expect(stylesheet).not.toContain("--shadow-ambient:");
     expect(stylesheet).not.toContain("--shadow-control:");

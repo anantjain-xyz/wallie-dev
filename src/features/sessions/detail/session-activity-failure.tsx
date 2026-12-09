@@ -14,7 +14,7 @@ export function SessionActivityFailure() {
 
   return (
     <SessionActivityPlaceholder>
-      <div className="rounded-[6px] border border-border bg-control-muted p-4">
+      <div className="rounded-content border border-border bg-control-muted p-4">
         <p className="text-sm font-medium text-foreground" role="status">
           Couldn’t load run history.
         </p>

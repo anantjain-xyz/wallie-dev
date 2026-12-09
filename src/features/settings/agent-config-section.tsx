@@ -475,7 +475,7 @@ export function AgentConfigSection({
       <div
         className={
           canManage && !blocked
-            ? "space-y-5 rounded-[6px] border border-border bg-sheet p-3 sm:p-4"
+            ? "space-y-5 rounded-content border border-border bg-sheet p-3 sm:p-4"
             : "space-y-4"
         }
       >

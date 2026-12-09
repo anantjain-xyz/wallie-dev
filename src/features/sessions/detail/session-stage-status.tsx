@@ -64,7 +64,7 @@ export function SessionStageStatus({
   return (
     <section
       aria-label="Stage status"
-      className="flex min-w-0 items-start gap-3 rounded-[6px] border border-border bg-sheet px-4 py-3"
+      className="flex min-w-0 items-start gap-3 rounded-content border border-border bg-sheet px-4 py-3"
     >
       <Wallie mood={stageStatusMood(label)} className="-my-1 h-12 w-[52px] shrink-0 text-accent" />
       <div className="min-w-0 flex-1">

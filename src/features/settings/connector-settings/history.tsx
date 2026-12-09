@@ -210,7 +210,7 @@ function DeliveryPage({
     <div className="space-y-3">
       {discovery ? <LinearDiscoveryHealth discovery={discovery} /> : null}
       {loadError ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-r-[6px] border-l-2 border-danger bg-control-hover p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-r-content border-l-2 border-danger bg-control-hover p-3">
           <p role="alert" className="text-sm text-danger">
             Delivery history is unavailable.
           </p>
@@ -223,7 +223,7 @@ function DeliveryPage({
           Loading delivery history…
         </p>
       ) : data.deliveries.length ? (
-        <ul className="divide-y divide-border rounded-md border border-border">
+        <ul className="divide-y divide-border rounded-content border border-border">
           {data.deliveries.map((row) => (
             <DeliveryRow
               key={`${row.kind}:${row.id}`}
@@ -303,7 +303,7 @@ function LinearDiscoveryHealth({
     );
   }
   return (
-    <div className="space-y-1 rounded-md border border-border px-3 py-2 text-sm text-muted">
+    <div className="space-y-1 rounded-content border border-border px-3 py-2 text-sm text-muted">
       <p>
         <strong className="font-medium text-foreground">Linear discovery</strong>
         {" · "}
@@ -394,7 +394,7 @@ function DeliveryRow({
           Recorded <Timestamp value={row.recordedAt} />
         </p>
         <details className="text-xs text-muted">
-          <summary className="w-fit cursor-pointer rounded-[4px] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+          <summary className="w-fit cursor-pointer rounded-content hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
             Delivery details
           </summary>
           <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5">

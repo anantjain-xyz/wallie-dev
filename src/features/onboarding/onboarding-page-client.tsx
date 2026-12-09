@@ -100,7 +100,7 @@ type RuntimeCompletionState = {
 };
 
 const quietAction =
-  "inline-flex min-h-11 items-center gap-1.5 rounded-[6px] px-2 text-[13px] font-medium hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex min-h-11 items-center gap-1.5 rounded-content px-2 text-[13px] font-medium hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-60";
 
 function applyGithubHealth(
   health: OnboardingSetupHealth,
@@ -904,7 +904,7 @@ export function OnboardingPageClient({
 
               {error ? (
                 <div
-                  className="rounded-[6px] border border-danger/20 bg-danger-soft px-3 py-2 text-[13px] text-danger"
+                  className="rounded-content border border-danger/20 bg-danger-soft px-3 py-2 text-[13px] text-danger"
                   role="alert"
                 >
                   {error}
@@ -973,7 +973,7 @@ export function OnboardingPageClient({
                       <Link
                         href={linearSettingsDestination}
                         onNavigate={(event) => guardLink(event, linearSettingsDestination)}
-                        className="rounded-sm text-accent underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                        className="rounded-content text-accent underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                       >
                         Settings → Linear
                       </Link>

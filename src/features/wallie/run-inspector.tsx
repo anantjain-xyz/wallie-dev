@@ -205,7 +205,7 @@ export function RunInspector({
         }
         eyebrow={
           <BackLink
-            className="min-h-11 rounded-sm hover:text-foreground sm:min-h-8"
+            className="min-h-11 rounded-content hover:text-foreground sm:min-h-8"
             href={returnTo?.href ?? workspaceRunsPath(workspaceSlug)}
           >
             {returnTo?.label ?? "Back to runs"}

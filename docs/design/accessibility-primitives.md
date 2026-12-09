@@ -67,6 +67,14 @@ The development-only `/dev/ui-primitives` route exercises all seven patterns in 
 reduced-motion override. The override exists only for deterministic visual testing; the production
 styles also honor `prefers-reduced-motion: reduce`.
 
+## Ink, paper, and square corners
+
+The app and the landing page share one look. Neutrals are a warm ink-on-paper ramp. The primary
+action (`ui-button-primary`) is ink on paper (`--ink`, `--ink-hover`, `--on-ink`); indigo `accent` is
+kept for links, focus, and selection. Corners are square: use `rounded-content` and
+`rounded-overlay`, which read `--content-radius` and `--overlay-radius`, instead of a pixel radius or
+a Tailwind radius step. `rounded-full` stays reserved for status, avatars, and dots.
+
 ## Quiet borders
 
 Use `border-border` for decorative sheet edges, dividers, navigation rails, overlays, and labelled

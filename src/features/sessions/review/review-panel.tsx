@@ -75,9 +75,9 @@ export type PassageThreadRequest =
 type LoadedReviewSnapshot = ReviewThreadListPayload & { knownCoverageIds: Set<string> };
 
 const buttonClass =
-  "min-h-11 rounded-[4px] border border-border px-3 py-2 text-xs font-medium text-foreground hover:bg-control-muted disabled:cursor-wait disabled:opacity-60";
+  "min-h-11 rounded-content border border-border px-3 py-2 text-xs font-medium text-foreground hover:bg-control-muted disabled:cursor-wait disabled:opacity-60";
 const fieldClass =
-  "w-full rounded-[4px] border border-border bg-surface px-3 py-2 text-sm text-foreground";
+  "w-full rounded-content border border-border bg-surface px-3 py-2 text-sm text-foreground";
 const inlineLinkClass =
   "inline-flex min-h-11 items-center text-xs font-medium text-accent hover:underline";
 
@@ -653,7 +653,7 @@ export function ArtifactReviewPanel({
       id={panelId}
       className={cn(
         "min-w-0 bg-surface p-3 sm:p-4",
-        !inline && "rounded-[6px] border border-border",
+        !inline && "rounded-content border border-border",
       )}
     >
       <div
@@ -704,7 +704,7 @@ export function ArtifactReviewPanel({
             aria-label="Close comments"
             className={
               inline
-                ? "flex size-11 shrink-0 items-center justify-center rounded-[4px] border border-border text-muted hover:bg-control-muted"
+                ? "flex size-11 shrink-0 items-center justify-center rounded-content border border-border text-muted hover:bg-control-muted"
                 : buttonClass
             }
             onClick={() => {
@@ -730,7 +730,7 @@ export function ArtifactReviewPanel({
         </p>
       ) : null}
       {readOnlyReason ? (
-        <p className="mt-3 rounded-[4px] bg-control-muted p-2 text-xs text-muted">
+        <p className="mt-3 rounded-content bg-control-muted p-2 text-xs text-muted">
           {reviewReadOnlyMessage(readOnlyReason)}
         </p>
       ) : null}
@@ -897,7 +897,7 @@ export function ArtifactReviewPanel({
                 aria-current={selectedId === thread.id ? "true" : undefined}
                 disabled={pending}
                 className={cn(
-                  "min-h-11 w-full rounded-[4px] border p-2 text-left",
+                  "min-h-11 w-full rounded-content border p-2 text-left",
                   selectedId === thread.id
                     ? "border-accent bg-accent-soft"
                     : "border-border hover:bg-control-muted",
@@ -952,7 +952,7 @@ export function ArtifactReviewPanel({
             <h5
               className={cn(
                 "text-xs font-semibold text-foreground",
-                inline && "rounded-[4px] bg-control-muted px-1.5 py-0.5",
+                inline && "rounded-content bg-control-muted px-1.5 py-0.5",
                 inline &&
                   selectedThread.kind === "blocking" &&
                   selectedThread.status === "open" &&
@@ -1034,7 +1034,7 @@ export function ArtifactReviewPanel({
                     aria-label="Edit comment"
                     className={
                       inline
-                        ? "flex size-11 items-center justify-center rounded-[4px] text-muted hover:bg-control-muted"
+                        ? "flex size-11 items-center justify-center rounded-content text-muted hover:bg-control-muted"
                         : cn(buttonClass, "mt-1")
                     }
                     disabled={pending}

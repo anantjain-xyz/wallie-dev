@@ -60,7 +60,7 @@ function ShortcutChordIndicator({
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed right-4 bottom-4 z-[var(--z-toast)] flex max-w-[calc(100vw-2rem)] flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-sheet px-3 py-2 text-xs text-muted shadow-[var(--shadow-elevated)]"
+      className="pointer-events-none fixed right-4 bottom-4 z-[var(--z-toast)] flex max-w-[calc(100vw-2rem)] flex-wrap items-center gap-x-3 gap-y-1 rounded-content border border-border bg-sheet px-3 py-2 text-xs text-muted shadow-[var(--shadow-elevated)]"
       data-shortcut-chord-indicator=""
       role="status"
     >

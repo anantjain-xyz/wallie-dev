@@ -338,7 +338,7 @@ function ScreenshotPreview({
               width={preview.width}
               height={preview.height}
               alt={`Screenshot captured for ${label}`}
-              className="h-auto max-w-full rounded-md border border-border"
+              className="h-auto max-w-full rounded-content border border-border"
               onError={() => {
                 clear();
                 setPreview({ status: "unavailable" });

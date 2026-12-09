@@ -112,12 +112,12 @@ export function SettingsSectionFallback({
     <section
       aria-busy="true"
       aria-label={`Loading ${label}`}
-      className={`${minHeight} rounded-[6px] border border-border bg-sheet p-5`}
+      className={`${minHeight} rounded-content border border-border bg-sheet p-5`}
       role="status"
     >
-      <div className="h-5 w-40 animate-pulse rounded bg-control-hover motion-reduce:animate-none" />
-      <div className="mt-4 h-4 w-full max-w-xl animate-pulse rounded bg-control-hover motion-reduce:animate-none" />
-      <div className="mt-8 h-20 animate-pulse rounded bg-control-hover motion-reduce:animate-none" />
+      <div className="h-5 w-40 animate-pulse rounded-content bg-control-hover motion-reduce:animate-none" />
+      <div className="mt-4 h-4 w-full max-w-xl animate-pulse rounded-content bg-control-hover motion-reduce:animate-none" />
+      <div className="mt-8 h-20 animate-pulse rounded-content bg-control-hover motion-reduce:animate-none" />
     </section>
   );
 }
@@ -131,7 +131,7 @@ export function SettingsSectionError({
 }) {
   return (
     <section
-      className={`${minHeight} rounded-[6px] border border-danger/20 bg-danger-soft p-5 text-danger`}
+      className={`${minHeight} rounded-content border border-danger/20 bg-danger-soft p-5 text-danger`}
       role="alert"
     >
       <h2 className="text-[15px] font-semibold">Couldn’t load {label.toLowerCase()}.</h2>

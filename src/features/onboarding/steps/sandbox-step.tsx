@@ -20,7 +20,7 @@ export default function SandboxStep({
     <div className="space-y-5">
       {error ? (
         <div
-          className="rounded-[6px] border border-danger/20 bg-danger-soft px-3 py-2 text-[13px] text-danger"
+          className="rounded-content border border-danger/20 bg-danger-soft px-3 py-2 text-[13px] text-danger"
           role="alert"
         >
           {error}
@@ -28,7 +28,7 @@ export default function SandboxStep({
       ) : null}
       {message ? (
         <div
-          className="rounded-[6px] border border-success/20 bg-success-soft px-3 py-2 text-[13px] text-success"
+          className="rounded-content border border-success/20 bg-success-soft px-3 py-2 text-[13px] text-success"
           role="status"
         >
           {message}

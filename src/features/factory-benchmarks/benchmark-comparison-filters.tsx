@@ -7,7 +7,7 @@ import { FILTER_CONTROL_CLASS } from "@/components/ui/filter-controls";
 import { cn } from "@/lib/utils";
 
 const fieldClass = cn(
-  "inline-flex items-center gap-2 rounded-[6px] border border-border-control bg-sheet px-2.5 focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-accent",
+  "inline-flex items-center gap-2 rounded-content border border-border-control bg-sheet px-2.5 focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-accent",
   FILTER_CONTROL_CLASS,
 );
 const inputClass =

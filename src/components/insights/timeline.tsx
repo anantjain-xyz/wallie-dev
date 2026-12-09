@@ -297,7 +297,7 @@ export function Timeline({
                   size="fill"
                 />
               ) : (
-                <span className="@container relative block h-4 rounded-[3px] bg-control-muted">
+                <span className="@container relative block h-4 rounded-content bg-control-muted">
                   {guides.map((tick) => (
                     <span
                       aria-hidden="true"
@@ -330,7 +330,7 @@ export function Timeline({
                     } UTC`;
                     return (
                       <i
-                        className="absolute inset-y-0 z-[1] min-w-[3px] rounded-[3px]"
+                        className="absolute inset-y-0 z-[1] min-w-[3px] rounded-content"
                         key={index}
                         style={{
                           background: toneFill[span.tone ?? "accent"],

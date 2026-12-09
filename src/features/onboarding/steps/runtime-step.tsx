@@ -392,7 +392,7 @@ const AGENT_CONFIG_FIELDS: FieldDescriptor[] = [
 ];
 
 const setupDisclosureSummary =
-  "flex min-h-12 cursor-pointer list-none flex-wrap items-center gap-x-2 rounded-[6px] py-2 text-[13px] font-semibold hover:bg-control-hover [&::-webkit-details-marker]:hidden";
+  "flex min-h-12 cursor-pointer list-none flex-wrap items-center gap-x-2 rounded-content py-2 text-[13px] font-semibold hover:bg-control-hover [&::-webkit-details-marker]:hidden";
 
 function RuntimeRequirementList({
   requirements,
@@ -796,7 +796,7 @@ export default function RuntimeStep({
     <div className="space-y-5">
       {runtimeError ? (
         <div
-          className="rounded-[6px] border border-danger/20 bg-danger-soft px-3 py-2 text-[13px] text-danger"
+          className="rounded-content border border-danger/20 bg-danger-soft px-3 py-2 text-[13px] text-danger"
           role="alert"
         >
           {runtimeError}
@@ -804,7 +804,7 @@ export default function RuntimeStep({
       ) : null}
       {runtimeMessage ? (
         <div
-          className="rounded-[6px] border border-success/20 bg-success-soft px-3 py-2 text-[13px] text-success"
+          className="rounded-content border border-success/20 bg-success-soft px-3 py-2 text-[13px] text-success"
           role="status"
         >
           {runtimeMessage}

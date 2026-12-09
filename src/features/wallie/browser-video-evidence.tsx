@@ -492,7 +492,7 @@ function RecordingPlayer({
     <video
       ref={media}
       aria-label={`Recording captured for ${label}`}
-      className="block h-auto max-w-full rounded-md border border-border bg-black"
+      className="block h-auto max-w-full rounded-content border border-border bg-black"
       width={Math.max(252, manifest.widthPx)}
       style={{ aspectRatio: `${manifest.widthPx}/${manifest.heightPx}` }}
       src={url}

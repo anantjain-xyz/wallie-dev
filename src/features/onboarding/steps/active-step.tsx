@@ -26,12 +26,12 @@ export function StepLoading() {
     <div
       aria-busy="true"
       aria-label="Loading setup step…"
-      className="min-h-[420px] rounded-[6px] border border-border bg-sheet p-5 motion-safe:animate-pulse"
+      className="min-h-[420px] rounded-content border border-border bg-sheet p-5 motion-safe:animate-pulse"
       role="status"
     >
-      <div className="h-4 w-40 rounded bg-control-hover" />
-      <div className="mt-3 h-3 w-3/4 rounded bg-control-hover" />
-      <div className="mt-8 h-36 rounded bg-control-hover" />
+      <div className="h-4 w-40 rounded-content bg-control-hover" />
+      <div className="mt-3 h-3 w-3/4 rounded-content bg-control-hover" />
+      <div className="mt-8 h-36 rounded-content bg-control-hover" />
     </div>
   );
 }
@@ -72,7 +72,7 @@ export class StepErrorBoundary extends Component<
     if (!this.state.error) return this.props.children;
     return (
       <div
-        className="min-h-[420px] rounded-[6px] border border-danger/20 bg-danger-soft p-5"
+        className="min-h-[420px] rounded-content border border-danger/20 bg-danger-soft p-5"
         role="alert"
       >
         <h3 className="text-[14px] font-semibold text-danger">This setup step couldn’t load</h3>

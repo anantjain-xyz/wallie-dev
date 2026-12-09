@@ -61,7 +61,7 @@ export function OneTimeSecret({
       <p className="type-secondary text-foreground" role="status">
         {sentence}
       </p>
-      <code className="block rounded-md border border-border bg-background p-3 text-sm text-foreground select-all [overflow-wrap:anywhere]">
+      <code className="block rounded-content border border-border bg-background p-3 text-sm text-foreground select-all [overflow-wrap:anywhere]">
         {value}
       </code>
       <InlineActionMessage message={feedback?.value === value ? feedback.message : null} />

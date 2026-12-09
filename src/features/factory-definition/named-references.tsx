@@ -303,7 +303,10 @@ export function ReferenceSelectionList({
   return (
     <div className="min-w-0 space-y-2">
       {values.length ? (
-        <ul aria-label={label} className="divide-y divide-border rounded-md border border-border">
+        <ul
+          aria-label={label}
+          className="divide-y divide-border rounded-content border border-border"
+        >
           {values.map((value, index) => {
             const name = displayedReference(findReference(options, value), unavailable);
             return (

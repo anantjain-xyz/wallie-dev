@@ -385,7 +385,7 @@ export function SettingsCategoryNav({
         />
       </button>
       <ul
-        className="space-y-0.5 max-lg:w-[min(16rem,calc(100vw-2rem))] max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:rounded-[10px] max-lg:border max-lg:border-border max-lg:bg-overlay max-lg:p-1 max-lg:text-foreground max-lg:shadow-[var(--shadow-elevated)] lg:static lg:block lg:h-auto lg:w-auto lg:overflow-visible lg:bg-transparent lg:text-inherit"
+        className="space-y-0.5 max-lg:w-[min(16rem,calc(100vw-2rem))] max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:rounded-overlay max-lg:border max-lg:border-border max-lg:bg-overlay max-lg:p-1 max-lg:text-foreground max-lg:shadow-[var(--shadow-elevated)] lg:static lg:block lg:h-auto lg:w-auto lg:overflow-visible lg:bg-transparent lg:text-inherit"
         id={pickerId}
         onToggle={(event) => {
           const open = event.newState === "open";

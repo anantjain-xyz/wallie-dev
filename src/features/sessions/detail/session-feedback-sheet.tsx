@@ -168,7 +168,7 @@ export function SessionFeedbackSheet({
           {feedbackVersion ? (
             <span
               aria-hidden="true"
-              className="rounded-sm bg-control-muted px-1.5 py-0.5 text-xs font-medium [overflow-wrap:anywhere]"
+              className="rounded-content bg-control-muted px-1.5 py-0.5 text-xs font-medium [overflow-wrap:anywhere]"
             >
               {feedbackVersion}
             </span>
@@ -264,7 +264,7 @@ export function SessionFeedbackSheet({
               return (
                 <label
                   key={thread.id}
-                  className="flex min-h-11 cursor-pointer items-start gap-3 rounded-[4px] border border-border p-3"
+                  className="flex min-h-11 cursor-pointer items-start gap-3 rounded-content border border-border p-3"
                 >
                   <input
                     type="checkbox"

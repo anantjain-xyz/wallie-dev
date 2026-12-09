@@ -40,7 +40,7 @@ export default async function WorkspaceOnboardingPage() {
           <Link
             href="/"
             aria-label="Wallie home"
-            className="flex min-h-11 items-center gap-2 rounded-[6px] px-1 text-[22px] font-bold tracking-tight text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+            className="flex min-h-11 items-center gap-2 rounded-content px-1 text-[22px] font-bold tracking-tight text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
           >
             <Wallie mood="hello" className="h-9 w-[38px] shrink-0 text-accent" />
             Wallie

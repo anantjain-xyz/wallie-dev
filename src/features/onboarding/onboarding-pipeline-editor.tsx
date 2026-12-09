@@ -93,7 +93,7 @@ export function OnboardingPipelineEditor({
   if (!pipeline) {
     return (
       <div
-        className="space-y-1 rounded-[6px] border border-danger/20 bg-danger-soft px-3 py-2 text-[13px] text-danger"
+        className="space-y-1 rounded-content border border-danger/20 bg-danger-soft px-3 py-2 text-[13px] text-danger"
         role="alert"
       >
         <p className="font-medium">This workspace has no default pipeline.</p>
@@ -185,7 +185,7 @@ export function OnboardingPipelineEditor({
       {error ? (
         <div
           role="alert"
-          className="rounded-[6px] border border-danger/20 bg-danger-soft px-3 py-2 text-[13px] text-danger"
+          className="rounded-content border border-danger/20 bg-danger-soft px-3 py-2 text-[13px] text-danger"
         >
           {error}
         </div>

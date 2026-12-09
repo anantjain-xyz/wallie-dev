@@ -34,7 +34,7 @@ type SessionRowActionsSheetProps = {
 
 // `!` because the unlayered coarse-pointer rule in globals.css sets every button to 44px.
 const actionClassName =
-  "flex min-h-12! w-full items-center gap-3 rounded-[6px] px-3 text-left text-[15px] font-medium hover:bg-control-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent active:bg-control-muted";
+  "flex min-h-12! w-full items-center gap-3 rounded-content px-3 text-left text-[15px] font-medium hover:bg-control-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent active:bg-control-muted";
 
 /**
  * Phone presentation of a session row's actions: a bottom action sheet titled with the

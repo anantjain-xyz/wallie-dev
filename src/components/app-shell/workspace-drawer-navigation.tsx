@@ -173,7 +173,7 @@ export function WorkspaceDrawerNavigation({
       <dl className="flex min-w-0 shrink-0 items-center gap-2.5 border-y border-border p-2">
         <span
           aria-hidden="true"
-          className="flex size-7 shrink-0 items-center justify-center rounded-[6px] border border-border bg-control-muted text-[13px] font-semibold text-foreground"
+          className="flex size-7 shrink-0 items-center justify-center rounded-content border border-border bg-control-muted text-[13px] font-semibold text-foreground"
         >
           {workspaceName.trim().charAt(0).toUpperCase()}
         </span>

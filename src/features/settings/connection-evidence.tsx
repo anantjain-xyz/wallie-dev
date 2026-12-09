@@ -38,7 +38,7 @@ export function ConnectionEvidence({
     <span
       aria-label={announce ? undefined : label}
       className={cn(
-        "inline-flex w-fit max-w-full items-center gap-1.5 rounded-[4px] px-2 py-0.5 text-xs leading-5 font-medium [overflow-wrap:anywhere]",
+        "inline-flex w-fit max-w-full items-center gap-1.5 rounded-content px-2 py-0.5 text-xs leading-5 font-medium [overflow-wrap:anywhere]",
         tone,
       )}
       data-connection-state={state}
@@ -92,14 +92,14 @@ export function CredentialSummary({
 
 export function ConnectionReceipt({ children }: { children: ReactNode }) {
   return (
-    <span className="my-2.5 block space-y-1 rounded-[6px] border border-border bg-control-hover px-3 py-2.5 [overflow-wrap:anywhere]">
+    <span className="my-2.5 block space-y-1 rounded-content border border-border bg-control-hover px-3 py-2.5 [overflow-wrap:anywhere]">
       {children}
     </span>
   );
 }
 
 export const connectionViewLink =
-  "inline-flex min-h-11 items-center border-b-2 border-transparent px-1 text-sm font-medium text-muted hover:text-foreground focus-visible:rounded-[4px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-[current=page]:border-accent aria-[current=page]:font-semibold aria-[current=page]:text-foreground";
+  "inline-flex min-h-11 items-center border-b-2 border-transparent px-1 text-sm font-medium text-muted hover:text-foreground focus-visible:rounded-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-[current=page]:border-accent aria-[current=page]:font-semibold aria-[current=page]:text-foreground";
 
 export const quietConnectionAction =
   "ui-button min-h-10 border-transparent bg-transparent px-2 text-muted underline underline-offset-4 hover:text-foreground";

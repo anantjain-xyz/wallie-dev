@@ -1,24 +1,25 @@
 .page {
   color-scheme: light dark;
-  --paper: light-dark(var(--neutral-0), #191919);
-  --ink: light-dark(#23231f, #eaeae5);
-  --tour-muted: light-dark(#54534e, #b4b3ae);
-  --rule: light-dark(#cecdc6, #575754);
+  /* Ink, paper and rules are the app's own tokens (src/app/globals.css); only
+     the drawing colours below are local to this page. */
+  --paper: var(--surface-sheet);
+  --ink: var(--text-primary);
+  --tour-muted: var(--text-secondary);
+  --rule: var(--border-strong);
   --fine: light-dark(#908e85, #858580);
   --plate-rule: light-dark(#74726c, #94948e);
   --plate-inset: clamp(10px, 1.2vw, 14px);
-  --mist: light-dark(#f5f5f2, #272727);
-  --ink-hover: light-dark(#464540, #cdcdc6);
+  --mist: light-dark(var(--neutral-75), var(--neutral-800));
   --art-ink: light-dark(#292925, #c9c9c1);
   --art-label: light-dark(#65645f, #bdbdb6);
   --art-guide: light-dark(#a09f99, #777772);
   --art-face: light-dark(#e9e9e4, #323230);
   --art-index: light-dark(#454541, #d1d1cb);
   --art-roller: light-dark(#84837d, #83837d);
-  --tour-accent: light-dark(var(--indigo-600), var(--indigo-300));
+  --tour-accent: var(--accent);
   --on-accent: var(--paper);
-  --sans: "Helvetica Neue", Arial, sans-serif;
-  --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --sans: var(--font-inter), "Helvetica Neue", Arial, sans-serif;
+  --mono: var(--font-ibm-plex-mono), ui-monospace, "SFMono-Regular", Consolas, monospace;
   background: var(--paper);
   color: var(--ink);
   font-family: var(--sans);

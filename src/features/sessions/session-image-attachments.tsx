@@ -56,12 +56,12 @@ export function SessionImageAttachments({
         <ul className="space-y-2 px-2 pt-2" aria-live="polite">
           {images.map((image) => (
             <li
-              className="flex items-center gap-3 rounded-[5px] border border-border bg-control-muted/40 p-2"
+              className="flex items-center gap-3 rounded-content border border-border bg-control-muted/40 p-2"
               key={image.clientId}
             >
               <Image
                 alt={`Preview of ${image.fileName}`}
-                className="h-12 w-12 shrink-0 rounded-[4px] border border-border object-cover"
+                className="h-12 w-12 shrink-0 rounded-content border border-border object-cover"
                 height={48}
                 src={image.previewUrl}
                 unoptimized

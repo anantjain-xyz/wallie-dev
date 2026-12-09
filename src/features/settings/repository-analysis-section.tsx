@@ -402,14 +402,14 @@ export function RepositoryAnalysisSection({
       <div className="space-y-5">
         {profileError ? (
           <p
-            className="rounded-[6px] border border-danger/20 bg-danger-soft px-3 py-2 text-[13px] text-danger"
+            className="rounded-content border border-danger/20 bg-danger-soft px-3 py-2 text-[13px] text-danger"
             role="alert"
           >
             {profileError}
           </p>
         ) : null}
         {selectableRepositories.length === 0 ? (
-          <p className="rounded-[6px] border border-border bg-sheet p-4 text-[13px] leading-6 text-muted">
+          <p className="rounded-content border border-border bg-sheet p-4 text-[13px] leading-6 text-muted">
             {!data.github.installation
               ? data.github.missingAppKeys.length
                 ? "Repositories appear here after the GitHub App is configured and installed."
@@ -419,7 +419,7 @@ export function RepositoryAnalysisSection({
                 : "No repositories are available. Check the app’s repository access on GitHub, then refresh repositories here."}
           </p>
         ) : (
-          <ul className="divide-y divide-border rounded-[6px] border border-border bg-sheet">
+          <ul className="divide-y divide-border rounded-content border border-border bg-sheet">
             {selectableRepositories.map((repository) => {
               const selected = selectedRepositoryId === repository.id;
               const ownsDraft = profileDraft?.githubRepositoryId === repository.id;
@@ -483,7 +483,7 @@ export function RepositoryAnalysisSection({
 
                   <RepositorySetupMessages repository={repository} />
                   <details className="type-secondary border-t border-border pt-2 text-muted">
-                    <summary className="w-fit cursor-pointer rounded-[4px] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+                    <summary className="w-fit cursor-pointer rounded-content hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
                       Repository details
                     </summary>
                     <div className="mt-2 space-y-1">

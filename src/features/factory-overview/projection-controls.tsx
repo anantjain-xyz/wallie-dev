@@ -178,7 +178,7 @@ export function ProjectionControls({
       <div
         className={
           result
-            ? `type-secondary rounded-md border px-3 py-2 ${toneClass(result.kind)}`
+            ? `type-secondary rounded-content border px-3 py-2 ${toneClass(result.kind)}`
             : undefined
         }
         role="status"

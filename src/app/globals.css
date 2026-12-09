@@ -153,25 +153,27 @@
 
 :root {
   color-scheme: light;
-  /* One perceptual neutral ramp and one accent family feed both themes. */
+  /* One warm neutral ramp (ink on paper, shared with the landing page) and one
+     accent family feed both themes. */
   --neutral-0: #ffffff;
-  --neutral-50: #f7f8fa;
-  --neutral-75: #f4f5f7;
-  --neutral-100: #eff1f5;
-  --neutral-300: #b9bec7;
-  --neutral-500: #7f8793;
-  --neutral-600: #5b616b;
-  --neutral-750: #343943;
-  --neutral-800: #292d35;
-  --neutral-900: #1d2027;
-  --neutral-950: #13161b;
+  --neutral-50: #fafaf8;
+  --neutral-75: #f5f5f2;
+  --neutral-100: #eeeee9;
+  --neutral-300: #b4b3ae;
+  --neutral-500: #74726c;
+  --neutral-600: #54534e;
+  --neutral-750: #323230;
+  --neutral-800: #272727;
+  --neutral-900: #23231f;
+  --neutral-950: #111110;
   --indigo-50: #eeedff;
   --indigo-300: #a5b4fc;
   --indigo-600: #4f46e5;
 
   /* Precision Console surface contract: canvas → sheet → overlay.
-     Content uses 6px radius; floating overlays use 10px and are the only
-     surfaces allowed to cast --shadow-elevated. */
+     Corners are square: content and overlays take their radius from
+     --content-radius / --overlay-radius (`rounded-content`, `rounded-overlay`).
+     Floating overlays are the only surfaces allowed to cast --shadow-elevated. */
   --surface-canvas: var(--neutral-75);
   --surface-sheet: var(--neutral-0);
   --surface-overlay: var(--neutral-0);
@@ -180,10 +182,14 @@
   --control-muted: var(--neutral-100);
   --text-primary: var(--neutral-900);
   --text-secondary: var(--neutral-600);
+  /* The primary action is ink on paper; indigo stays for links, focus and selection. */
+  --ink: var(--text-primary);
+  --ink-hover: #464540;
+  --on-ink: var(--surface-sheet);
   /* Decorative framing stays quiet; fields use a separate identifiable edge. */
-  --border: #e2e5ea;
-  --border-strong: #c4cad3;
-  --border-control: #8a9099;
+  --border: #e3e2dc;
+  --border-strong: #cecdc6;
+  --border-control: #84837d;
   --border-control-hover: var(--neutral-500);
   --primary: var(--indigo-600);
   --primary-foreground: var(--neutral-0);
@@ -205,9 +211,9 @@
   --viz-4: #f2a600;
   --viz-5: #ee7fac;
   --viz-6: #008a17;
-  --viz-muted: #b9bec7;
-  --viz-grid: #eceef2;
-  --viz-axis: #c4cad3;
+  --viz-muted: #b4b3ae;
+  --viz-grid: #ecebe6;
+  --viz-axis: #cecdc6;
   --viz-seq-1: #d4d1ff;
   --viz-seq-2: #c3bfff;
   --viz-seq-3: #9c95f8;
@@ -217,10 +223,10 @@
   --viz-good: #1f9d63;
   --viz-warn: #e59a1f;
   --viz-bad: #d9483b;
-  --viz-idle: #b9bec7;
+  --viz-idle: #b4b3ae;
 
-  --content-radius: 6px;
-  --overlay-radius: 10px;
+  --content-radius: 0px;
+  --overlay-radius: 0px;
   --foreground: var(--text-primary);
   --muted: var(--text-secondary);
   --accent: var(--primary);
@@ -233,7 +239,7 @@
   --subtle-hover: rgba(47, 45, 40, 0.04);
   --sidebar-hover: rgba(0, 0, 0, 0.035);
   --dropdown-item-foreground: var(--text-secondary);
-  --overlay-backdrop: rgba(14, 17, 23, 0.46);
+  --overlay-backdrop: rgba(17, 17, 16, 0.46);
   --overlay-gutter: 16px;
   --overlay-gutter-block-start: max(var(--overlay-gutter), env(safe-area-inset-top));
   --overlay-gutter-block-end: max(var(--overlay-gutter), env(safe-area-inset-bottom));
@@ -277,16 +283,17 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --surface-canvas: var(--neutral-950);
-  --surface-sheet: var(--neutral-900);
+  --surface-sheet: #191919;
   --surface-overlay: var(--neutral-800);
   --control-hover: var(--neutral-800);
   --control-muted: var(--neutral-750);
-  --text-primary: var(--neutral-50);
+  --text-primary: #eaeae5;
   --text-secondary: var(--neutral-300);
-  --border: var(--neutral-750);
-  --border-strong: #4a515e;
-  --border-control: #707784;
-  --border-control-hover: #7b8390;
+  --ink-hover: #cdcdc6;
+  --border: #343432;
+  --border-strong: #575754;
+  --border-control: #858580;
+  --border-control-hover: #94948e;
   --primary: var(--indigo-300);
   --primary-foreground: var(--neutral-950);
   --primary-soft: #2b2b50;
@@ -303,9 +310,9 @@
   --viz-4: #d28e05;
   --viz-5: #e24d8b;
   --viz-6: #0aac23;
-  --viz-muted: #5b616b;
-  --viz-grid: #2a2e37;
-  --viz-axis: #4a515e;
+  --viz-muted: #65645f;
+  --viz-grid: #2c2c2a;
+  --viz-axis: #575754;
   --viz-seq-1: #2b2b50;
   --viz-seq-2: #3d3a80;
   --viz-seq-3: #5750b8;
@@ -315,7 +322,7 @@
   --viz-good: #3dbb82;
   --viz-warn: #e0a23a;
   --viz-bad: #ec6a5e;
-  --viz-idle: #5b616b;
+  --viz-idle: #65645f;
 
   --foreground: var(--text-primary);
   --muted: var(--text-secondary);
@@ -329,7 +336,7 @@
   --subtle-hover: rgba(255, 255, 255, 0.06);
   --sidebar-hover: rgba(255, 255, 255, 0.055);
   --dropdown-item-foreground: var(--text-secondary);
-  --overlay-backdrop: rgba(4, 6, 10, 0.72);
+  --overlay-backdrop: rgba(8, 8, 7, 0.72);
 }
 
 @supports (animation-timing-function: linear(0, 1)) {
@@ -402,6 +409,11 @@
   --color-viz-warn: var(--viz-warn);
   --color-viz-bad: var(--viz-bad);
   --color-viz-idle: var(--viz-idle);
+  --radius-content: var(--content-radius);
+  --radius-overlay: var(--overlay-radius);
+  --color-ink: var(--ink);
+  --color-ink-hover: var(--ink-hover);
+  --color-on-ink: var(--on-ink);
   --font-sans: var(--font-inter);
   --font-mono: var(--font-ibm-plex-mono);
 }
@@ -487,7 +499,7 @@
   }
 
   .ui-link-action {
-    @apply inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-[6px] px-2 py-1 text-start text-sm font-medium text-muted underline decoration-border-strong underline-offset-4 hover:text-foreground hover:decoration-foreground;
+    @apply inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-content px-2 py-1 text-start text-sm font-medium text-muted underline decoration-border-strong underline-offset-4 hover:text-foreground hover:decoration-foreground;
   }
 
   .ui-workspace-tab {
@@ -499,7 +511,7 @@
   }
 
   .ui-factory-nav-link {
-    @apply inline-flex min-h-11 shrink-0 touch-manipulation items-center rounded-[6px] ps-3 pe-2.5 py-1 text-[13px]/5 font-medium whitespace-nowrap text-muted transition-colors duration-150 hover:bg-control-hover hover:text-foreground md:min-h-8 md:whitespace-normal;
+    @apply inline-flex min-h-11 shrink-0 touch-manipulation items-center rounded-content ps-3 pe-2.5 py-1 text-[13px]/5 font-medium whitespace-nowrap text-muted transition-colors duration-150 hover:bg-control-hover hover:text-foreground md:min-h-8 md:whitespace-normal;
   }
 
   .ui-factory-nav-link[aria-current="page"] {
@@ -507,7 +519,7 @@
   }
 
   .ui-shell-nav-link {
-    @apply inline-flex min-h-9 shrink-0 items-center rounded-[6px] px-2.5 text-[13px] font-medium text-muted transition-[color,background-color,transform] duration-150 lg:px-3;
+    @apply inline-flex min-h-9 shrink-0 items-center rounded-content px-2.5 text-[13px] font-medium text-muted transition-[color,background-color,transform] duration-150 lg:px-3;
   }
 
   .ui-shell-nav-link:hover {
@@ -531,7 +543,7 @@
     width: var(--nav-width, 0px);
     height: var(--nav-height, 0px);
     transform: translate(var(--nav-x, 0px), var(--nav-y, 0px));
-    border-radius: 6px;
+    border-radius: var(--content-radius);
     background: var(--control-muted);
     visibility: hidden;
   }
@@ -589,8 +601,8 @@
   .type-display {
     color: var(--foreground);
     font-size: 2rem;
-    font-weight: 650;
-    letter-spacing: -0.03em;
+    font-weight: 750;
+    letter-spacing: -0.045em;
     line-height: 2.5rem;
     text-wrap: balance;
   }
@@ -598,8 +610,8 @@
   .type-page-title {
     color: var(--foreground);
     font-size: 1.75rem;
-    font-weight: 600;
-    letter-spacing: -0.025em;
+    font-weight: 700;
+    letter-spacing: -0.04em;
     line-height: 2.25rem;
     text-wrap: balance;
 
@@ -613,8 +625,8 @@
   .type-section-title {
     color: var(--foreground);
     font-size: 1.125rem;
-    font-weight: 600;
-    letter-spacing: -0.015em;
+    font-weight: 700;
+    letter-spacing: -0.025em;
     line-height: 1.625rem;
   }
 
@@ -639,6 +651,17 @@
     font-size: 0.8125rem;
     letter-spacing: normal;
     line-height: 1.25rem;
+  }
+
+  /* Eyebrows and plate-style captions: the landing page's technical label.
+     Never the only label for a control or value. */
+  .type-technical {
+    font-family: var(--font-ibm-plex-mono);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.085em;
+    line-height: 1rem;
+    text-transform: uppercase;
   }
 
   /* Reserved for non-essential metadata, counters, and annotations. */
@@ -747,7 +770,7 @@
   }
 
   .artifact-inline-code {
-    border-radius: 3px;
+    border-radius: var(--content-radius);
     background: var(--control-muted);
     padding: 0.125rem 0.25rem;
     color: var(--foreground);
@@ -763,7 +786,7 @@
     margin-block: 1rem;
     overflow-x: auto;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: var(--content-radius);
     background: var(--surface-canvas);
     padding: 0.875rem;
     font-size: 0.8125rem;
@@ -846,7 +869,7 @@
 
   /* Routine grouping is flat: a sheet plus rules and spacing. */
   .ui-sheet {
-    @apply rounded-[6px] border border-border bg-sheet;
+    @apply rounded-content border border-border bg-sheet;
   }
 
   .ui-command-bar {
@@ -882,7 +905,7 @@
   }
 
   .ui-copyable-value {
-    @apply inline-flex min-h-6 min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-[4px] px-1 text-start align-baseline hover:bg-control-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent;
+    @apply inline-flex min-h-6 min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-content px-1 text-start align-baseline hover:bg-control-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent;
 
     @media (width < 48rem), (pointer: coarse) {
       @apply min-h-11 min-w-11;
@@ -896,7 +919,7 @@
   .ui-input,
   .ui-select,
   .ui-textarea {
-    @apply border-border-control w-full rounded-[6px] border bg-sheet px-3 py-2.5 text-sm text-foreground outline-none transition-[border-color,box-shadow,background-color] duration-150;
+    @apply border-border-control w-full rounded-content border bg-sheet px-3 py-2.5 text-sm text-foreground outline-none transition-[border-color,box-shadow,background-color] duration-150;
   }
 
   .ui-textarea {
@@ -917,11 +940,11 @@
   /* A composer frames a borderless textarea and the actions attached to it as
      one field, so it carries the control edge instead of the textarea. */
   .ui-composer {
-    @apply border-border-control rounded-[6px] border bg-sheet transition-[border-color,box-shadow] duration-150;
+    @apply border-border-control rounded-content border bg-sheet transition-[border-color,box-shadow] duration-150;
   }
 
   .ui-composer > textarea {
-    @apply block w-full resize-y rounded-[5px] border-0 bg-transparent px-3 py-3 text-foreground outline-none;
+    @apply block w-full resize-y rounded-content border-0 bg-transparent px-3 py-3 text-foreground outline-none;
   }
 
   .ui-composer > textarea::placeholder {
@@ -929,7 +952,7 @@
   }
 
   .ui-composer-action {
-    @apply inline-flex min-h-9 items-center gap-1.5 rounded-[5px] px-2 text-xs font-medium text-muted transition-[color,background-color] duration-150;
+    @apply inline-flex min-h-9 items-center gap-1.5 rounded-content px-2 text-xs font-medium text-muted transition-[color,background-color] duration-150;
   }
 
   .ui-composer-action:hover {
@@ -948,7 +971,7 @@
   .ui-button,
   .ui-button-primary,
   .ui-button-danger {
-    @apply inline-flex cursor-pointer items-center justify-center rounded-[6px] border px-3 py-2 text-[13px] font-medium transition-[color,background-color,border-color,box-shadow,opacity,transform] duration-150 disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex cursor-pointer items-center justify-center rounded-content border px-3 py-2 text-[13px] font-medium transition-[color,background-color,border-color,box-shadow,opacity,transform] duration-150 disabled:cursor-not-allowed disabled:opacity-60;
   }
 
   .ui-button {
@@ -964,19 +987,20 @@
   }
 
   .ui-button-primary {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: var(--accent-foreground);
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--on-ink);
+    font-weight: 600;
   }
 
   .ui-button-primary:hover {
-    background: color-mix(in srgb, var(--accent) 88%, white);
-    border-color: color-mix(in srgb, var(--accent) 88%, white);
+    background: var(--ink-hover);
+    border-color: var(--ink-hover);
   }
 
   .ui-button-primary:active:not(:disabled) {
-    background: color-mix(in srgb, var(--accent) 84%, black);
-    border-color: color-mix(in srgb, var(--accent) 84%, black);
+    background: color-mix(in srgb, var(--ink) 84%, var(--surface-sheet));
+    border-color: color-mix(in srgb, var(--ink) 84%, var(--surface-sheet));
   }
 
   .ui-button-danger {
@@ -999,7 +1023,7 @@
   }
 
   .ui-dropdown {
-    @apply absolute top-full z-50 mt-1 min-w-[180px] rounded-[10px] border border-border bg-overlay py-1;
+    @apply absolute top-full z-50 mt-1 min-w-[180px] rounded-overlay border border-border bg-overlay py-1;
     box-shadow: var(--shadow-elevated);
   }
 
@@ -1064,7 +1088,7 @@
 
   .ui-dialog-close,
   .ui-toast-close {
-    @apply inline-flex h-8 w-8 items-center justify-center rounded-[6px] text-muted outline-none transition-[color,background-color,transform] hover:bg-control-muted hover:text-foreground;
+    @apply inline-flex h-8 w-8 items-center justify-center rounded-content text-muted outline-none transition-[color,background-color,transform] hover:bg-control-muted hover:text-foreground;
   }
 
   .ui-dialog-close:active:not(:disabled),
@@ -1253,11 +1277,11 @@
   }
 
   .ui-menu-item {
-    @apply relative flex min-h-9 cursor-pointer select-none items-center gap-2 rounded-[6px] px-3 py-2 text-sm text-foreground outline-none;
+    @apply relative flex min-h-9 cursor-pointer select-none items-center gap-2 rounded-content px-3 py-2 text-sm text-foreground outline-none;
   }
 
   .ui-select-item {
-    @apply relative flex min-h-9 cursor-pointer select-none items-center gap-2 rounded-[6px] pl-8 pr-3 py-2 text-sm text-foreground outline-none;
+    @apply relative flex min-h-9 cursor-pointer select-none items-center gap-2 rounded-content pl-8 pr-3 py-2 text-sm text-foreground outline-none;
   }
 
   .ui-menu-item[data-highlighted],
@@ -1277,7 +1301,7 @@
   }
 
   .ui-select-trigger {
-    @apply flex min-h-10 items-center justify-between gap-3 rounded-[6px] border border-border-control bg-sheet px-3 py-2.5 text-left text-sm text-foreground outline-none transition-[border-color,box-shadow,background-color] duration-150 disabled:cursor-not-allowed disabled:opacity-60;
+    @apply flex min-h-10 items-center justify-between gap-3 rounded-content border border-border-control bg-sheet px-3 py-2.5 text-left text-sm text-foreground outline-none transition-[border-color,box-shadow,background-color] duration-150 disabled:cursor-not-allowed disabled:opacity-60;
   }
 
   .ui-select-trigger:hover {
@@ -1296,7 +1320,7 @@
 
   /* Single-row breadcrumb scope triggers shared by WorkspaceSwitcher and FactorySelector. */
   .ui-shell-scope-trigger {
-    @apply inline-flex h-auto min-h-11 w-auto min-w-0 items-center justify-start gap-1.5 rounded-[6px] border border-transparent bg-transparent px-1.5 py-1 text-start text-[13px] leading-5 text-foreground outline-none transition-[color,background-color] duration-150 disabled:cursor-not-allowed disabled:opacity-60 sm:px-2 md:h-8 md:min-h-8;
+    @apply inline-flex h-auto min-h-11 w-auto min-w-0 items-center justify-start gap-1.5 rounded-content border border-transparent bg-transparent px-1.5 py-1 text-start text-[13px] leading-5 text-foreground outline-none transition-[color,background-color] duration-150 disabled:cursor-not-allowed disabled:opacity-60 sm:px-2 md:h-8 md:min-h-8;
   }
 
   .ui-shell-scope-trigger:hover {
@@ -1346,7 +1370,7 @@
   .ui-tooltip-content {
     z-index: var(--z-tooltip);
     max-width: min(18rem, calc(100vw - (var(--overlay-gutter-inline) * 2)));
-    border-radius: 6px;
+    border-radius: var(--content-radius);
     border: 1px solid var(--border);
     background: var(--surface-overlay);
     padding: 0.375rem 0.5rem;
@@ -1400,7 +1424,7 @@
   }
 
   .ui-toast-action {
-    @apply mt-3 inline-flex min-h-8 items-center rounded-[6px] border border-border bg-sheet px-3 text-[13px] font-semibold text-foreground outline-none transition-[color,background-color,border-color,box-shadow] duration-150;
+    @apply mt-3 inline-flex min-h-8 items-center rounded-content border border-border bg-sheet px-3 text-[13px] font-semibold text-foreground outline-none transition-[color,background-color,border-color,box-shadow] duration-150;
   }
 
   .ui-toast-action:hover {
@@ -1516,7 +1540,7 @@
   }
 
   .settings-anchor {
-    @apply flex items-center justify-between gap-2 rounded-[6px] px-3 py-1.5 text-[13px] font-medium text-muted transition-colors duration-100;
+    @apply flex items-center justify-between gap-2 rounded-content px-3 py-1.5 text-[13px] font-medium text-muted transition-colors duration-100;
   }
 
   .settings-anchor:hover {
@@ -1591,7 +1615,7 @@
   }
 
   .ui-tab {
-    @apply inline-flex cursor-pointer items-center rounded-[6px] border border-transparent px-2.5 py-1 text-xs font-medium text-muted transition-[color,background-color,border-color,box-shadow,transform] duration-150;
+    @apply inline-flex cursor-pointer items-center rounded-content border border-transparent px-2.5 py-1 text-xs font-medium text-muted transition-[color,background-color,border-color,box-shadow,transform] duration-150;
   }
 
   .ui-tab:hover {
@@ -1607,7 +1631,7 @@
   }
 
   .ui-top-nav-tab {
-    @apply inline-flex h-8 items-center whitespace-nowrap rounded-[6px] px-3 text-[13px] font-medium text-muted transition-[color,background-color,transform] duration-150;
+    @apply inline-flex h-8 items-center whitespace-nowrap rounded-content px-3 text-[13px] font-medium text-muted transition-[color,background-color,transform] duration-150;
   }
 
   .ui-top-nav-tab:hover {
@@ -1623,7 +1647,7 @@
   }
 
   .ui-icon-button {
-    @apply inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[6px] border border-border bg-sheet text-muted transition-[color,background-color,border-color,box-shadow,opacity,transform] duration-150;
+    @apply inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-content border border-border bg-sheet text-muted transition-[color,background-color,border-color,box-shadow,opacity,transform] duration-150;
   }
 
   .ui-icon-button:hover {
@@ -1635,7 +1659,7 @@
   }
 
   .ui-filter-chip {
-    @apply inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[6px] border border-border bg-sheet px-3 text-[13px] font-medium text-muted transition-[color,background-color,border-color,box-shadow,transform] duration-150;
+    @apply inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-content border border-border bg-sheet px-3 text-[13px] font-medium text-muted transition-[color,background-color,border-color,box-shadow,transform] duration-150;
   }
 
   .ui-filter-chip:hover {
@@ -1730,7 +1754,7 @@
   }
 
   .ui-skip-link {
-    @apply fixed left-4 top-4 z-[100] rounded-[6px] border border-foreground bg-overlay px-4 py-2 text-sm font-semibold text-foreground;
+    @apply fixed left-4 top-4 z-[100] rounded-content border border-foreground bg-overlay px-4 py-2 text-sm font-semibold text-foreground;
     transform: translateY(-200%);
     transition: transform var(--motion-duration-fast) var(--motion-ease-out);
     box-shadow: var(--shadow-elevated);
@@ -1743,7 +1767,7 @@
   /* ── Issue detail: Linear-style sidebar controls ── */
 
   .sidebar-property-row {
-    @apply flex min-h-[30px] items-center rounded-[5px] px-2 transition-colors duration-75;
+    @apply flex min-h-[30px] items-center rounded-content px-2 transition-colors duration-75;
   }
 
   .sidebar-property-row:hover {
@@ -1751,7 +1775,7 @@
   }
 
   .sidebar-property-trigger {
-    @apply flex w-full cursor-pointer items-center gap-1.5 rounded-[4px] py-0.5 text-[13px] text-foreground outline-none transition-colors duration-75;
+    @apply flex w-full cursor-pointer items-center gap-1.5 rounded-content py-0.5 text-[13px] text-foreground outline-none transition-colors duration-75;
   }
 
   .sidebar-property-trigger:hover {
@@ -1759,7 +1783,7 @@
   }
 
   .sidebar-icon-btn {
-    @apply inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[5px] text-muted transition-[color,background-color,transform] duration-75;
+    @apply inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-content text-muted transition-[color,background-color,transform] duration-75;
   }
 
   .sidebar-icon-btn:hover {
@@ -1775,7 +1799,7 @@
   }
 
   .sidebar-dropdown {
-    @apply absolute right-0 top-full z-50 mt-0.5 min-w-[160px] rounded-[10px] border border-border bg-overlay py-1;
+    @apply absolute right-0 top-full z-50 mt-0.5 min-w-[160px] rounded-overlay border border-border bg-overlay py-1;
     max-width: calc(272px - 24px);
     box-shadow: var(--shadow-elevated);
   }
@@ -1810,7 +1834,7 @@
   }
 
   .sidebar-input {
-    @apply rounded-[5px] border border-border-control bg-sheet px-2 py-1 text-[13px] text-foreground outline-none transition-[border-color,box-shadow] duration-150;
+    @apply rounded-content border border-border-control bg-sheet px-2 py-1 text-[13px] text-foreground outline-none transition-[border-color,box-shadow] duration-150;
   }
 
   .sidebar-input::placeholder {
@@ -1822,7 +1846,7 @@
   }
 
   .sidebar-action-btn {
-    @apply inline-flex h-8 shrink-0 cursor-pointer items-center rounded-[5px] border border-border bg-sheet px-2 text-xs font-medium text-muted transition-[color,background-color,border-color,transform] duration-100;
+    @apply inline-flex h-8 shrink-0 cursor-pointer items-center rounded-content border border-border bg-sheet px-2 text-xs font-medium text-muted transition-[color,background-color,border-color,transform] duration-100;
   }
 
   .sidebar-action-btn:hover {
@@ -1839,7 +1863,7 @@
 
   /* ── Issue detail: borderless textarea ── */
   .issue-textarea {
-    @apply w-full resize-y rounded-[6px] border border-transparent bg-transparent px-0 py-1 text-[14px] leading-[1.7] text-foreground outline-none transition-[border-color,background-color,box-shadow] duration-150;
+    @apply w-full resize-y rounded-content border border-transparent bg-transparent px-0 py-1 text-[14px] leading-[1.7] text-foreground outline-none transition-[border-color,background-color,box-shadow] duration-150;
   }
 
   .issue-textarea::placeholder {

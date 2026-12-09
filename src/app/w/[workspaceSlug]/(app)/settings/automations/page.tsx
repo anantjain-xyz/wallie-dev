@@ -418,7 +418,7 @@ export default async function AutomationSettingsPage({
             )}
             {archived.length ? (
               <details className="min-w-0">
-                <summary className="type-secondary w-fit cursor-pointer rounded-sm py-2 text-muted focus-visible:outline-2 focus-visible:outline-accent">
+                <summary className="type-secondary w-fit cursor-pointer rounded-content py-2 text-muted focus-visible:outline-2 focus-visible:outline-accent">
                   Archived ({archived.length})
                 </summary>
                 <ListSheet className="mt-2" label="Archived automations">

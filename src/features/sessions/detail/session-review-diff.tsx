@@ -83,7 +83,7 @@ function SessionReviewDiffRevision({
           {open ? (
             <button
               type="button"
-              className="min-h-11 rounded-[4px] px-3 text-xs font-medium text-muted hover:bg-control-muted hover:text-foreground"
+              className="min-h-11 rounded-content px-3 text-xs font-medium text-muted hover:bg-control-muted hover:text-foreground"
               disabled={loading}
               onClick={() => void refresh()}
             >
@@ -94,7 +94,7 @@ function SessionReviewDiffRevision({
             type="button"
             aria-controls="review-evidence-diff-region"
             aria-expanded={open}
-            className="min-h-11 rounded-[4px] px-3 text-xs font-medium text-accent hover:bg-control-muted"
+            className="min-h-11 rounded-content px-3 text-xs font-medium text-accent hover:bg-control-muted"
             onClick={onToggle}
           >
             {open ? "Hide code changes" : "Show code changes"}
@@ -109,7 +109,10 @@ function SessionReviewDiffRevision({
             </p>
           ) : null}
           {error ? (
-            <div className="rounded-[4px] border border-danger/20 bg-danger-soft p-3" role="alert">
+            <div
+              className="rounded-content border border-danger/20 bg-danger-soft p-3"
+              role="alert"
+            >
               <p className="text-xs text-danger">{error}</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <button type="button" className="ui-button min-h-11" onClick={() => void refresh()}>
@@ -148,7 +151,7 @@ function SessionReviewDiffRevision({
                 {value.draft ? <span>Draft</span> : null}
               </div>
               {revisionMismatch ? (
-                <div className="mt-2 rounded-[4px] border border-warning/20 bg-warning-soft px-3 py-2 text-xs text-warning">
+                <div className="mt-2 rounded-content border border-warning/20 bg-warning-soft px-3 py-2 text-xs text-warning">
                   <p role="status">
                     This diff and delivery verification cover different revisions. Refresh
                     verification before approving. Reload code changes to inspect the current
@@ -199,7 +202,7 @@ function SessionReviewDiffRevision({
                   {value.files.map((file) => (
                     <li
                       key={`${file.status}:${file.filename}`}
-                      className="min-w-0 rounded-[4px] border border-border p-3"
+                      className="min-w-0 rounded-content border border-border p-3"
                     >
                       <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
                         <div className="min-w-0">

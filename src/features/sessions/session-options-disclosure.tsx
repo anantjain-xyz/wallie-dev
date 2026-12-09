@@ -31,7 +31,7 @@ export function SessionOptionsDisclosure({
         <button
           aria-controls={id}
           aria-expanded={open}
-          className="flex min-h-11 w-full items-center gap-3 rounded-[6px] border border-border bg-sheet px-3 py-2 text-start sm:hidden"
+          className="flex min-h-11 w-full items-center gap-3 rounded-content border border-border bg-sheet px-3 py-2 text-start sm:hidden"
           onClick={() => onOpenChange(!open)}
           type="button"
         >

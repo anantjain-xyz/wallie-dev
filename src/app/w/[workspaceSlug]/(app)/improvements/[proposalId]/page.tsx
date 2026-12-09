@@ -383,7 +383,7 @@ export default async function ImprovementPage({
           <ImprovementDiff proposal={proposal} scope={scope} />
         ) : (
           <ul
-            className="divide-y divide-border rounded-md border border-border"
+            className="divide-y divide-border rounded-content border border-border"
             aria-label="Validation errors"
           >
             {proposal.diagnostics.map((diagnostic, index) => (
@@ -597,7 +597,7 @@ export default async function ImprovementPage({
             ) : null}
             {review.events.length ? (
               <ol
-                className="divide-y divide-border rounded-md border border-border"
+                className="divide-y divide-border rounded-content border border-border"
                 aria-label="Revision discussion"
               >
                 {review.events.map((event) => (

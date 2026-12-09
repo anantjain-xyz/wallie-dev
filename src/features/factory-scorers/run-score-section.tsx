@@ -108,7 +108,7 @@ function EvidenceLinks({
           >
             {href ? (
               <a
-                className="rounded-sm text-accent underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-accent"
+                className="rounded-content text-accent underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-accent"
                 href={href}
               >
                 {evidenceAction[kind]}

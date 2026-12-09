@@ -1966,7 +1966,7 @@ function CreateSessionDialogBody({
             }}
           >
             {launchConflictsWithRetry && !factoryConflictsWithRetry ? (
-              <div className="space-y-2 rounded-[6px] border border-warning/25 bg-warning-soft px-3 py-2">
+              <div className="space-y-2 rounded-content border border-warning/25 bg-warning-soft px-3 py-2">
                 <p className="text-sm text-warning" role="status">
                   An earlier request may already have created a session.
                   {openOriginalDraft
@@ -1983,7 +1983,7 @@ function CreateSessionDialogBody({
                 role="status"
                 ref={errorRef}
                 tabIndex={-1}
-                className="rounded-[6px] border border-danger/25 bg-danger-soft px-3 py-3 text-sm text-danger focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+                className="rounded-content border border-danger/25 bg-danger-soft px-3 py-3 text-sm text-danger focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
               >
                 <p>{visibleErrorMessage}</p>
                 {setupHref ? (
@@ -1994,7 +1994,7 @@ function CreateSessionDialogBody({
               </div>
             ) : null}
             {chooseFactory || targetFactoryName || fixedWorkflowLabel || fixedRepository ? (
-              <div className="grid min-w-0 gap-2 rounded-[6px] border border-border bg-control-hover px-3 py-2.5 focus-within:border-accent">
+              <div className="grid min-w-0 gap-2 rounded-content border border-border bg-control-hover px-3 py-2.5 focus-within:border-accent">
                 <div
                   className={cn(
                     "grid min-w-0 gap-x-4 gap-y-2.5",
@@ -2094,7 +2094,7 @@ function CreateSessionDialogBody({
               ) : null
             ) : null}
             {factoryConflictsWithRetry ? (
-              <div className="space-y-2 rounded-[6px] border border-warning/25 bg-warning-soft px-3 py-2">
+              <div className="space-y-2 rounded-content border border-warning/25 bg-warning-soft px-3 py-2">
                 <p className="text-sm text-warning" role="status">
                   A session may already exist in{" "}
                   {unconfirmedAttempt.snapshot.factoryName ?? "the original factory"}.
@@ -2344,21 +2344,21 @@ function CreateSessionDialogBody({
                     {stageOptions.map((stage, index) => (
                       <li className="flex min-w-0 items-center gap-1.5" key={stage.id}>
                         {index > 0 ? <ArrowRightIcon className="size-3.5 text-muted" /> : null}
-                        <span className="flex min-w-0 items-center gap-1.5 rounded-[6px] border border-border bg-sheet py-1 ps-1 pe-2.5 text-[13px] font-medium">
+                        <span className="flex min-w-0 items-center gap-1.5 rounded-content border border-border bg-sheet py-1 ps-1 pe-2.5 text-[13px] font-medium">
                           <span
                             aria-hidden="true"
-                            className="grid size-5 shrink-0 place-items-center rounded-[4px] bg-control-muted type-annotation font-semibold text-muted tabular-nums"
+                            className="grid size-5 shrink-0 place-items-center rounded-content bg-control-muted type-annotation font-semibold text-muted tabular-nums"
                           >
                             {index + 1}
                           </span>
                           <span className="min-w-0 wrap-anywhere">{stage.name}</span>
                           {index === 0 && draftSpecification ? (
-                            <span className="rounded-[4px] bg-accent-soft px-1.5 type-annotation font-semibold text-accent">
+                            <span className="rounded-content bg-accent-soft px-1.5 type-annotation font-semibold text-accent">
                               Spec
                             </span>
                           ) : null}
                           {stage.slug === "plan" && autoApprovePlanStage ? (
-                            <span className="rounded-[4px] bg-accent-soft px-1.5 type-annotation font-semibold text-accent">
+                            <span className="rounded-content bg-accent-soft px-1.5 type-annotation font-semibold text-accent">
                               Auto-approve
                             </span>
                           ) : null}
@@ -2474,7 +2474,7 @@ function CreateSessionDialogBody({
                 </label>
               ) : null}
               {overrideTargets.length || overrideChoice ? (
-                <fieldset className="min-w-0 space-y-3 rounded-md border border-border p-3">
+                <fieldset className="min-w-0 space-y-3 rounded-content border border-border p-3">
                   <legend className="px-1 text-sm font-medium">Routing override</legend>
                   <SelectField
                     disabled={isSubmitting || unconfirmed || repositorySnapshot.isStale}
@@ -2546,7 +2546,7 @@ function CreateSessionDialogBody({
                   onClose();
                   onReset();
                 }}
-                className="me-auto min-h-11 rounded px-0.5 text-[13px] text-muted underline max-sm:mx-auto underline-offset-2 hover:text-danger focus-visible:outline-2 focus-visible:outline-offset-2 disabled:no-underline sm:min-h-9"
+                className="me-auto min-h-11 rounded-content px-0.5 text-[13px] text-muted underline max-sm:mx-auto underline-offset-2 hover:text-danger focus-visible:outline-2 focus-visible:outline-offset-2 disabled:no-underline sm:min-h-9"
               >
                 Discard draft
               </button>
@@ -2634,7 +2634,7 @@ export function RepositoryField({
       <div
         aria-busy="true"
         aria-live="polite"
-        className="rounded-[6px] border border-border bg-control-muted px-3 py-2 text-xs text-muted"
+        className="rounded-content border border-border bg-control-muted px-3 py-2 text-xs text-muted"
         role="status"
       >
         Loading session options…
@@ -2645,7 +2645,7 @@ export function RepositoryField({
   if (!snapshot.data && snapshot.error) {
     return (
       <div
-        className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-warning/20 bg-warning-soft px-3 py-2 text-xs text-warning"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-content border border-warning/20 bg-warning-soft px-3 py-2 text-xs text-warning"
         role="alert"
       >
         <span>
@@ -2695,7 +2695,7 @@ export function RepositoryField({
       ) : (
         <div
           aria-live="polite"
-          className="rounded-[6px] border border-border bg-control-muted px-3 py-2 text-xs text-muted"
+          className="rounded-content border border-border bg-control-muted px-3 py-2 text-xs text-muted"
           role="status"
         >
           {snapshot.data.factoryDefinitionDigest
@@ -2707,7 +2707,7 @@ export function RepositoryField({
       {snapshot.isStale ? (
         <div
           aria-live="polite"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-warning/20 bg-warning-soft px-3 py-2 text-xs text-warning"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-content border border-warning/20 bg-warning-soft px-3 py-2 text-xs text-warning"
           role={snapshot.error ? "alert" : "status"}
         >
           <span>

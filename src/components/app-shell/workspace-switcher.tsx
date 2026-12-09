@@ -31,7 +31,10 @@ function WorkspaceBadge({
     return (
       <Image
         alt=""
-        className={cn("size-5 shrink-0 rounded-[5px] border border-border object-cover", className)}
+        className={cn(
+          "size-5 shrink-0 rounded-content border border-border object-cover",
+          className,
+        )}
         height={20}
         src={avatarUrl}
         width={20}
@@ -42,7 +45,7 @@ function WorkspaceBadge({
     <span
       aria-hidden="true"
       className={cn(
-        "flex size-5 shrink-0 items-center justify-center rounded-[5px] border border-border bg-control-muted text-xs font-semibold text-foreground",
+        "flex size-5 shrink-0 items-center justify-center rounded-content border border-border bg-control-muted text-xs font-semibold text-foreground",
         className,
       )}
     >

@@ -97,7 +97,7 @@ import { productDeliveryDraft, productDeliveryGraphBlockers } from "./product-de
 import { TemplateSetup } from "./template-setup";
 
 const mapBox =
-  "absolute grid content-center gap-0.5 rounded-md border border-border-strong bg-sheet px-1.5 text-left hover:border-border-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-pressed:border-accent aria-pressed:bg-accent-soft forced-colors:aria-pressed:outline-2 forced-colors:aria-pressed:-outline-offset-2 forced-colors:aria-pressed:outline-[Highlight]";
+  "absolute grid content-center gap-0.5 rounded-content border border-border-strong bg-sheet px-1.5 text-left hover:border-border-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-pressed:border-accent aria-pressed:bg-accent-soft forced-colors:aria-pressed:outline-2 forced-colors:aria-pressed:-outline-offset-2 forced-colors:aria-pressed:outline-[Highlight]";
 const rowHeader =
   "flex min-h-11 w-full flex-wrap items-baseline gap-x-2 gap-y-0.5 px-4 py-3 text-left text-muted hover:bg-control-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-expanded:bg-accent-soft aria-expanded:text-foreground sm:px-5";
 const badge = "type-annotation shrink-0 rounded-full px-1.5 py-px font-medium";

@@ -47,7 +47,7 @@ export function SetupStepMap({
 
   return (
     <details className="group mb-4 border-y border-border" ref={disclosureRef}>
-      <summary className="grid min-h-12 cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-[6px] px-2 py-1.5 text-[13px] leading-5 hover:bg-control-hover sm:grid-cols-[auto_1fr_auto] sm:gap-x-4 [&::-webkit-details-marker]:hidden">
+      <summary className="grid min-h-12 cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-content px-2 py-1.5 text-[13px] leading-5 hover:bg-control-hover sm:grid-cols-[auto_1fr_auto] sm:gap-x-4 [&::-webkit-details-marker]:hidden">
         <span className="font-semibold tabular-nums" id="onboarding-step-position">
           Step {steps.find(({ isActive }) => isActive)?.position} of {steps.length}
         </span>
@@ -75,7 +75,7 @@ export function SetupStepMap({
                   aria-current={step.isActive ? "step" : undefined}
                   aria-label={stateLabel ? `${label} ${stateLabel}` : label}
                   className={cn(
-                    "grid min-h-11 w-full grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-x-1 rounded-[6px] px-2 py-1 text-left text-[13px] disabled:cursor-not-allowed disabled:opacity-60",
+                    "grid min-h-11 w-full grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-x-1 rounded-content px-2 py-1 text-left text-[13px] disabled:cursor-not-allowed disabled:opacity-60",
                     step.isActive ? "bg-accent-soft text-accent" : "hover:bg-control-hover",
                   )}
                   disabled={!canSelect || !step.isNavigable}

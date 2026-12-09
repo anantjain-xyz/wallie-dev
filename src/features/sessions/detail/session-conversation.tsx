@@ -151,7 +151,7 @@ export function SessionConversationPanel({
     <section
       aria-label="Conversation"
       aria-busy={loading}
-      className="mt-3 min-w-0 space-y-3 rounded-[6px] border border-border bg-sheet p-4"
+      className="mt-3 min-w-0 space-y-3 rounded-content border border-border bg-sheet p-4"
     >
       {view.status === "unavailable" ? (
         <p role="status" className="text-xs text-muted">

@@ -14,7 +14,7 @@ export const dateFormatter = new Intl.DateTimeFormat(undefined, {
 });
 
 export const interactiveLinkClass =
-  "font-semibold text-foreground transition-colors duration-150 hover:text-accent focus-visible:rounded-[4px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30";
+  "font-semibold text-foreground transition-colors duration-150 hover:text-accent focus-visible:rounded-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30";
 
 /**
  * Makes a settings `Section` collapse to a summary row below `sm`; from `sm` up
@@ -145,7 +145,7 @@ export function InlineActionMessage({
   return (
     <div
       aria-live="polite"
-      className={`rounded-[6px] border px-3 py-2 text-[13px] leading-5 ${toneClass(message.kind)} ${className}`}
+      className={`rounded-content border px-3 py-2 text-[13px] leading-5 ${toneClass(message.kind)} ${className}`}
       role={message.kind === "error" ? "alert" : "status"}
     >
       {message.text}
@@ -159,7 +159,7 @@ export function ConfigState({ missingKeys, title }: { missingKeys: string[]; tit
   }
 
   return (
-    <div className="space-y-1 rounded-[6px] border border-warning/20 bg-warning-soft px-4 py-3 text-sm leading-6 text-warning">
+    <div className="space-y-1 rounded-content border border-warning/20 bg-warning-soft px-4 py-3 text-sm leading-6 text-warning">
       <p className="font-semibold">{title}</p>
       <p>Missing env vars: {missingKeys.join(", ")}</p>
     </div>
@@ -230,7 +230,7 @@ export function UsageSummary({ usage }: { usage: WorkspaceUsageData }) {
       ? "Unavailable"
       : `${usdCost.format(usage.totalCostUsd)}${usage.costUnavailable ? "+" : ""}`;
   return (
-    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-[6px] border border-border bg-border [&>div]:bg-sheet [&>div:first-child]:bg-control-hover sm:grid-cols-[1fr_1fr_1fr_1.15fr]">
+    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-content border border-border bg-border [&>div]:bg-sheet [&>div:first-child]:bg-control-hover sm:grid-cols-[1fr_1fr_1fr_1.15fr]">
       <UsageCell label="Runs started" lead value={runCount.format(usage.totalRuns)} />
       <UsageCell
         label="Input tokens"

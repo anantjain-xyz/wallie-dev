@@ -72,7 +72,7 @@ export function StagedPolicyRequirements({
   return (
     <section
       aria-label="Staged policy requirements"
-      className="space-y-4 rounded-[4px] border border-border p-3"
+      className="space-y-4 rounded-content border border-border p-3"
     >
       <p className="type-secondary text-muted">
         Publication creates policy revisions from these requirements.

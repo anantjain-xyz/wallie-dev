@@ -145,7 +145,7 @@ function ConfigurationFields({
   const key = value.experimentId ? routingConfigurationKey(value) : "";
   const selected = findReference(options, key);
   return (
-    <fieldset className="min-w-0 rounded-md border border-border p-3">
+    <fieldset className="min-w-0 rounded-content border border-border p-3">
       <legend className="px-1 text-sm font-medium">{title}</legend>
       <div className="space-y-2">
         <ReferencePicker
@@ -191,7 +191,7 @@ function ThresholdFields({
   onChange: (constraints: Constraints) => void;
 }) {
   return (
-    <fieldset className="min-w-0 rounded-md border border-border p-3">
+    <fieldset className="min-w-0 rounded-content border border-border p-3">
       <legend className="px-1 text-sm font-medium">Evidence requirements</legend>
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">
         {thresholdFields.map(({ key, label, min, max, step, scale, required }) => {
@@ -493,7 +493,7 @@ export function ModelRoutingEditor({
                 const slugMessage = slugError(index);
                 return (
                   <li
-                    className="min-w-0 space-y-3 rounded-md border border-border p-3"
+                    className="min-w-0 space-y-3 rounded-content border border-border p-3"
                     key={entry.id}
                   >
                     <div className="grid gap-3 sm:grid-cols-2">
@@ -636,7 +636,7 @@ export function ModelRoutingEditor({
                 const detailsId = ruleToggleId(rule.id) + "-details";
                 return (
                   <li
-                    className="min-w-0 space-y-3 rounded-md border border-border p-3"
+                    className="min-w-0 space-y-3 rounded-content border border-border p-3"
                     key={rule.id}
                   >
                     <div className="grid gap-3 sm:grid-cols-2">

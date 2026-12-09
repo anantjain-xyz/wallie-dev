@@ -1179,7 +1179,7 @@ export function StructuredFactoryDefinitionEditor({
                     );
                     return (
                       <li
-                        className="min-w-0 space-y-4 rounded-md border border-border p-4"
+                        className="min-w-0 space-y-4 rounded-content border border-border p-4"
                         key={index}
                       >
                         <div className="grid gap-4 sm:grid-cols-2">

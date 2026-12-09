@@ -94,7 +94,7 @@ function FieldChanges({
               return (
                 <MetadataItem
                   className={cn(
-                    "rounded-[4px] border border-border bg-sheet px-2",
+                    "rounded-content border border-border bg-sheet px-2",
                     change.multiline && "grid-cols-1 gap-y-1",
                   )}
                   key={index}
@@ -306,7 +306,7 @@ export function FactorySemanticDiffComparison({
       ) : (
         <>
           {comparison.fields.length ? (
-            <div className="rounded-[6px] border border-border bg-surface px-4 py-3">
+            <div className="rounded-content border border-border bg-surface px-4 py-3">
               <FieldChanges changes={comparison.fields} {...fieldLabels} />
             </div>
           ) : null}
@@ -314,7 +314,7 @@ export function FactorySemanticDiffComparison({
             <ul aria-label="Stage changes" className="space-y-2">
               {comparison.stages.map((stage) => (
                 <li
-                  className="min-w-0 rounded-[6px] border border-border bg-surface"
+                  className="min-w-0 rounded-content border border-border bg-surface"
                   key={stage.id}
                 >
                   <details>

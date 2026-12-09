@@ -133,7 +133,7 @@ export function FactoryRevisionHistory({
       <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-4">
           {activations.length ? (
-            <ol className="divide-y divide-border rounded-[6px] border border-border bg-surface">
+            <ol className="divide-y divide-border rounded-content border border-border bg-surface">
               {activations.map((activation) => {
                 const isCurrent = activation.activationNumber === activeActivationNumber;
                 const isSelected =
@@ -190,7 +190,7 @@ export function FactoryRevisionHistory({
             </p>
           ) : null}
           {selectedDocument && (
-            <div className="space-y-3 rounded-[6px] border border-border bg-surface p-4">
+            <div className="space-y-3 rounded-content border border-border bg-surface p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-[13px] font-medium text-foreground">
                   {selectedIsRevision ? "Selected revision" : "Selected source draft"}
@@ -258,7 +258,7 @@ export function FactoryRevisionHistory({
                   View saved source
                 </summary>
                 <pre
-                  className="max-h-72 overflow-auto whitespace-pre-wrap rounded-[4px] border border-border bg-sheet p-3 font-mono text-xs text-foreground [overflow-wrap:anywhere]"
+                  className="max-h-72 overflow-auto whitespace-pre-wrap rounded-content border border-border bg-sheet p-3 font-mono text-xs text-foreground [overflow-wrap:anywhere]"
                   tabIndex={0}
                 >
                   {JSON.stringify(selectedDocument.source, null, 2)}

@@ -203,7 +203,7 @@ export function ReviewedRoutingActivation({
           ) : null}
           <fieldset
             disabled={pending}
-            className="min-w-0 space-y-2 rounded-md border border-border p-3 text-sm"
+            className="min-w-0 space-y-2 rounded-content border border-border p-3 text-sm"
           >
             <legend className="px-1 font-medium">Rollout</legend>
             <label className="flex min-h-9 items-center gap-2">

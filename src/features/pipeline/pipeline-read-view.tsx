@@ -27,7 +27,7 @@ export function PipelineReadView({
         </details>
       ) : null}
       {pipeline.stages.length ? (
-        <ol className="divide-y divide-border rounded-md border border-border">
+        <ol className="divide-y divide-border rounded-content border border-border">
           {pipeline.stages.map((stage, index) => (
             <li className="px-3 py-2" key={stage.id}>
               <details>
