@@ -4,6 +4,7 @@ import { loadSandboxProviderDriver } from "@/lib/sandbox/provider-contract";
 import { SANDBOX_PROVIDER_IDS } from "@/lib/sandbox/types";
 import { encryptSecretValue, decryptSecretValue } from "@/lib/secrets/crypto";
 import { loginCursor, DEFAULT_LOGIN_API_KEY_TTL_MS } from "@/lib/cursor/login-native";
+import "./sandbox-adapters";
 afterEach(() => vi.unstubAllGlobals());
 
 describe("native worker runtime", () => {
