@@ -110,6 +110,7 @@ export function useFactoryManagementGuard(dirty: boolean, busy: boolean) {
   const register = navigation?.register;
   useLayoutEffect(() => {
     if (dirty || busy) return register?.(id, { dirty, busy });
+    return undefined;
   }, [busy, dirty, id, register]);
   useEffect(() => {
     if (!dirty) return;

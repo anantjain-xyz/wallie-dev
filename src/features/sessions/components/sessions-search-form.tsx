@@ -100,6 +100,7 @@ export function SessionsSearchForm({
           cleanup();
         };
       }
+      return undefined;
     },
     [inputRef],
   );

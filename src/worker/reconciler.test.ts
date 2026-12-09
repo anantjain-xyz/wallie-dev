@@ -815,6 +815,7 @@ describe("reconcileLinearState", () => {
         offsetStarted.resolve();
         return offsetRead.promise;
       }
+      return undefined;
     });
     readCursor.mockResolvedValue({
       data: [{ after_session_id: "session-049", generation: 7 }],
@@ -858,6 +859,7 @@ describe("reconcileLinearState", () => {
       if (table === "sessions" && !filters.workspace_id && filters["gt.id"] === "session-049") {
         return laterLifecyclePage.promise;
       }
+      return undefined;
     });
     readCursor.mockImplementation(async (_, input) => ({
       data: [

@@ -76,6 +76,7 @@ export function preloadCreateSessionDialogOnce(
     .then((module) => {
       if (module.CreateSessionDialog) publishCreateSessionDialog(module.CreateSessionDialog);
       if (factoryId) return module.preloadSessionRepositories({ userId, workspaceId, factoryId });
+      return undefined;
     })
     .catch(() => {
       startedKeys.delete(key);

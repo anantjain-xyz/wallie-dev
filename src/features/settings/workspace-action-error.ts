@@ -15,4 +15,5 @@ export function workspaceActionError(status: number, body: unknown): string | un
   if (status === 409 && error === "Workspace deletion is in progress.") {
     return error;
   }
+  return undefined;
 }

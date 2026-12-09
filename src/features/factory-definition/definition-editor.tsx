@@ -812,6 +812,7 @@ export function FactoryDefinitionEditor({
       inFlight.current = false;
       setPending(null);
     }
+    return undefined;
   }
 
   function replaceInput(input: DraftInput) {

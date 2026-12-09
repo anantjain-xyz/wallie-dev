@@ -338,6 +338,7 @@ export function ArtifactReviewPanel({
       } finally {
         if (mounted.current && sequence === commentLoadSequence.current) setCommentsLoading(false);
       }
+      return undefined;
     },
     [baseUrl],
   );

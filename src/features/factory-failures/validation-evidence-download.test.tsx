@@ -53,8 +53,8 @@ it("retries the same exact file on a transient error and only downloads an attac
   const create = vi.fn(() => "blob:checked-evidence");
   const revoke = vi.fn();
   const url = class extends URL {
-    static createObjectURL = create;
-    static revokeObjectURL = revoke;
+    static override createObjectURL = create;
+    static override revokeObjectURL = revoke;
   };
   vi.stubGlobal("URL", url);
   let saved: string | undefined;
