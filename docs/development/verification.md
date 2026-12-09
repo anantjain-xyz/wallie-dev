@@ -148,6 +148,30 @@ workflow, and on manual dispatch. It is not a required check and is not part of
 `pnpm check:fast` or `pnpm check`. See
 [the model README](../architecture/tla/README.md).
 
+## Rendered prompt goldens
+
+`src/lib/prompt-templates/golden/prompt-golden.test.ts` renders the default plan
+and build stages, CI and review-comment repair, a full-context build, and the
+specification stage from a fixed session whose untrusted data contains template
+syntax, forged boundary markers, and injection-like text. It compares each
+prompt with `src/lib/prompt-templates/golden/__golden__/<case>.txt`. The default
+stage prompts and operating rules are read from the latest migration that
+defines them.
+
+`__golden__/manifest.json` records `STAGE_PROMPT_RENDERER_VERSION` and a digest
+per prompt. Changed output at the same version fails, also under `-u`; a
+version bump without regenerated goldens fails too. After an intentional
+change, bump the version in `src/lib/prompt-templates/index.ts` and the mock
+that pins it in `src/lib/pipeline/processor.test.ts`, then run:
+
+```bash
+pnpm test src/lib/prompt-templates/golden -u
+```
+
+Review the `.txt` diffs before committing. When a default prompt changes, also
+update the MD5 digests in `supabase/tests/default_pipeline.sql`; the golden test
+names the ones that are stale, and pgTAP checks them against the database.
+
 ## Runtime development
 
 An end-to-end local session needs three services:
