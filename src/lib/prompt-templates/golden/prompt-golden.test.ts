@@ -1,7 +1,7 @@
 /**
  * Golden tests for fully rendered stage prompts (audit item T11).
  *
- * Each case in `prompt-cases.ts` is rendered and compared with
+ * Each case in `test/support/prompt-templates/prompt-cases.ts` is rendered and compared with
  * `__golden__/<case>.txt`. `__golden__/manifest.json` records
  * `STAGE_PROMPT_RENDERER_VERSION` and a SHA-256 per case:
  *
@@ -26,7 +26,10 @@ import { describe, expect, it } from "vitest";
 
 import { STAGE_PROMPT_RENDERER_VERSION } from "../index";
 import { loadDefaultPipelinePrompts } from "./default-pipeline-sql";
-import { buildPromptCases, HOSTILE_SESSION } from "./prompt-cases";
+import {
+  buildPromptCases,
+  HOSTILE_SESSION,
+} from "../../../../test/support/prompt-templates/prompt-cases";
 
 type GoldenManifest = { rendererVersion: number; prompts: Record<string, string> };
 

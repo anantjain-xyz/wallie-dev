@@ -14,8 +14,8 @@ import {
   validationPlanInstructions,
 } from "@/lib/validation-evidence/plan";
 
-import { ciRepairInstructions, renderStagePrompt } from "../index";
-import { loadDefaultPipelinePrompts } from "./default-pipeline-sql";
+import { ciRepairInstructions, renderStagePrompt } from "@/lib/prompt-templates";
+import { loadDefaultPipelinePrompts } from "@/lib/prompt-templates/golden/default-pipeline-sql";
 
 /**
  * Test support: deterministic prompt assemblies shaped like the ones

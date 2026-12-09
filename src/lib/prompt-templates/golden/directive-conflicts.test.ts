@@ -19,7 +19,10 @@ import { describe, expect, it } from "vitest";
 
 import { DEFAULT_WALLIE_SKILLS, WALLIE_AGENTS_INSTRUCTIONS } from "@/lib/repo-onboarding/skills";
 
-import { BENIGN_SESSION, buildPromptCases } from "./prompt-cases";
+import {
+  BENIGN_SESSION,
+  buildPromptCases,
+} from "../../../../test/support/prompt-templates/prompt-cases";
 
 const FORBIDDEN_ACTIONS: ReadonlyArray<{ id: string; pattern: RegExp }> = [
   { id: "push", pattern: /\b(?:force[- ])?push(?:es|ed|ing)?\b/gi },
