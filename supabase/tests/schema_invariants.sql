@@ -108,18 +108,12 @@ select set_eq(
 -- ===========================================================================
 -- 3. Every SECURITY DEFINER function pins an empty search_path.
 -- ===========================================================================
--- Baseline offenders. New definers use search_path = '' and schema-qualify
--- every reference; supabase/tests/definer_rpc_exposure.sql separately
--- requires every definer to pin some search_path.
-create temp table definer_search_path_baseline(signature text primary key, reason text not null);
-insert into definer_search_path_baseline values
-  ('internal.get_session_detail_page(text,integer)',
-    'baseline: pins search_path = public, pg_temp; browser roles cannot create objects in public');
-
-select set_eq(
+-- No exceptions today. Add none: a definer uses search_path = '' and
+-- schema-qualifies every reference. supabase/tests/definer_rpc_exposure.sql
+-- separately requires every definer to pin some search_path.
+select is_empty(
   $$select signature from app_functions
     where prosecdef and not ('search_path=""' = any(coalesce(proconfig, '{}'::text[])))$$,
-  $$select signature from definer_search_path_baseline$$,
   'every public and internal SECURITY DEFINER function sets search_path to an empty string'
 );
 
@@ -308,15 +302,7 @@ insert into policy_membership_exemptions values
   ('public.user_opencode_credentials.user_opencode_credentials_delete_self', 'own row only: user_id = auth.uid()'),
   ('public.user_opencode_credentials.user_opencode_credentials_select_self', 'own row only: user_id = auth.uid()'),
   ('public.user_opencode_provider_credentials.user_opencode_provider_credentials_delete_self', 'own row only: user_id = auth.uid()'),
-  ('public.user_opencode_provider_credentials.user_opencode_provider_credentials_select_self', 'own row only: user_id = auth.uid()'),
-  ('public.factory_oauth_grants.factory_oauth_grants_read',
-    'baseline: inlines an active human workspace_members check for auth.uid() instead of calling a helper'),
-  ('public.repository_onboarding_status.repository_onboarding_status_select_membership',
-    'baseline: membership is inherited from the github_repositories RLS policy inside its EXISTS'),
-  ('public.sandbox_capability_checks.sandbox_capability_checks_select_membership',
-    'baseline: membership is inherited from the github_repositories RLS policy inside its EXISTS'),
-  ('public.workspace_repository_profiles.workspace_repository_profiles_select_membership',
-    'baseline: membership is inherited from the github_repositories RLS policy inside its EXISTS');
+  ('public.user_opencode_provider_credentials.user_opencode_provider_credentials_select_self', 'own row only: user_id = auth.uid()');
 
 select set_eq(
   $$select namespace.nspname || '.' || relation.relname || '.' || policy.polname
@@ -354,7 +340,6 @@ select set_eq(
 
 select is_empty(
   $$select 'tenant_scope_exemptions.' || table_name from tenant_scope_exemptions where btrim(reason) = ''
-    union all select 'definer_search_path_baseline.' || signature from definer_search_path_baseline where btrim(reason) = ''
     union all select 'readable_secret_like_columns.' || column_name from readable_secret_like_columns where btrim(reason) = ''
     union all select 'policy_membership_exemptions.' || policy_name from policy_membership_exemptions where btrim(reason) = ''$$,
   'every exception has a reason'
