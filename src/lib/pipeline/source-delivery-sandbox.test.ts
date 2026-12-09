@@ -80,7 +80,7 @@ function fixture(provider: (typeof SANDBOX_PROVIDER_IDS)[number] = "vercel", rem
   vi.mocked(reserveWorkspaceSandbox).mockResolvedValue("operation");
   vi.mocked(recordWorkspaceSandbox).mockResolvedValue(true);
   vi.mocked(settleWorkspaceResource).mockResolvedValue(undefined);
-  vi.mocked(stopSandboxById).mockResolvedValue(undefined);
+  vi.mocked(stopSandboxById).mockResolvedValue(true);
   vi.mocked(createUtilitySandbox).mockImplementation(async (request) => {
     await request.onSandboxCreated({ provider, sandboxId: handle.id });
     return handle;

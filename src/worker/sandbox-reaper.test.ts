@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({
-  stopSandboxById: vi.fn().mockResolvedValue(undefined),
+  stopSandboxById: vi.fn().mockResolvedValue(true),
   listRunningSandboxes: vi.fn(),
   loadAllConnectedSandboxConnections: vi.fn(),
 }));
@@ -205,7 +205,6 @@ describe("reapOrphanSandboxes", () => {
         provider: "vercel",
         revision: "revision-1",
       },
-      throwOnError: true,
       workspaceId: "workspace-1",
     });
     expect(result.connections).toEqual([
@@ -559,6 +558,7 @@ describe("reapOrphanSandboxes", () => {
           if (sandboxId === "stuck-orphan" && options.throwOnError) {
             throw new Error("stop rejected for vca_secret");
           }
+          return true;
         },
       );
       const { admin } = buildAdminMock([
@@ -585,7 +585,7 @@ describe("reapOrphanSandboxes", () => {
         expect.objectContaining({ sandboxId: "stuck-orphan" }),
       );
     } finally {
-      mocked.stopSandboxById.mockReset().mockResolvedValue(undefined);
+      mocked.stopSandboxById.mockReset().mockResolvedValue(true);
       error.mockRestore();
       log.mockRestore();
     }
@@ -594,13 +594,8 @@ describe("reapOrphanSandboxes", () => {
   it("reports a provider listing failure instead of an empty provider", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      // Like the real provider wrapper: without throwOnError a failure lists as [].
-      mocked.listRunningSandboxes.mockImplementationOnce(
-        async (options: { throwOnError?: boolean }) => {
-          if (options.throwOnError) throw new Error("401 invalid token vca_secret");
-          return [];
-        },
-      );
+      // The real provider wrapper always throws a listing failure.
+      mocked.listRunningSandboxes.mockRejectedValueOnce(new Error("401 invalid token vca_secret"));
       const { admin, queries } = buildAdminMock([]);
 
       const result = await reapOrphanSandboxes(admin as never);

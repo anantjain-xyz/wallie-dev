@@ -239,23 +239,28 @@ export async function findSandboxAcquisition(
   }
 }
 
+/**
+ * Stop one sandbox. Resolves `true` once the provider confirms the stop. A
+ * failure throws with `throwOnError`; otherwise it is logged and resolves
+ * `false`, so best-effort callers can still tell a stop from a failure.
+ */
 export async function stopSandboxById(
   sandboxId: string,
   options: {
     connection?: SandboxConnection;
     throwOnError?: boolean;
   } = {},
-): Promise<void> {
+): Promise<boolean> {
   const connection = options.connection;
   if (!connection) {
     if (resolveSandboxImplementation() === "fake") {
       const { stopFakeSandboxById } = await import("./fake");
       await stopFakeSandboxById(sandboxId);
-      return;
+      return true;
     }
     if (options.throwOnError) throw new Error("Cannot stop sandbox without its connection.");
     console.error("[sandbox] cannot stop sandbox without its connection", { sandboxId });
-    return;
+    return false;
   }
 
   try {
@@ -264,6 +269,7 @@ export async function stopSandboxById(
       provider: connection.provider,
       run: async () => (await loadProviderDriver(connection)).stopById(sandboxId, connection),
     });
+    return true;
   } catch (error) {
     if (options.throwOnError) throw error;
     console.error("[sandbox] failed to stop sandbox", {
@@ -271,13 +277,19 @@ export async function stopSandboxById(
       provider: connection.provider,
       sandboxId,
     });
+    return false;
   }
 }
 
+/**
+ * List a connection's active sandboxes. A provider failure (for example a
+ * revoked key) always throws, so an empty list only ever means nothing is
+ * running. The error is raw: pass it through `redactSandboxProviderError`
+ * before logging or returning it.
+ */
 export async function listRunningSandboxes(
   options: {
     connection?: SandboxConnection;
-    throwOnError?: boolean;
     workspaceId?: string;
   } = {},
 ): Promise<RunningSandboxSummary[]> {
@@ -287,33 +299,24 @@ export async function listRunningSandboxes(
       const { listRunningFakeSandboxes } = await import("./fake");
       return listRunningFakeSandboxes();
     }
-    if (options.throwOnError) throw new Error("Cannot list sandboxes without a connection.");
-    return [];
+    throw new Error("Cannot list sandboxes without a connection.");
   }
 
-  try {
-    return await runBoundedSandboxProviderOperation({
-      operation: "listRunning",
-      provider: connection.provider,
-      run: async () =>
-        (await loadProviderDriver(connection)).listRunning(connection, {
-          workspaceId: options.workspaceId,
-        }),
-    });
-  } catch (error) {
-    if (options.throwOnError) throw error;
-    console.error("[sandbox] failed to list sandboxes", {
-      error: redactSandboxProviderError(error, connection),
-      provider: connection.provider,
-    });
-    return [];
-  }
+  return runBoundedSandboxProviderOperation({
+    operation: "listRunning",
+    provider: connection.provider,
+    run: async () =>
+      (await loadProviderDriver(connection)).listRunning(connection, {
+        workspaceId: options.workspaceId,
+      }),
+  });
 }
 
 /**
  * Error text from a provider operation with the connection's credentials
- * removed, safe to log or return. `throwOnError` callers receive the raw error
- * and must pass it through here before surfacing it.
+ * removed, safe to log or return. Errors that `listRunningSandboxes` and
+ * `stopSandboxById({ throwOnError: true })` throw are raw and must pass
+ * through here before surfacing.
  */
 export function redactSandboxProviderError(error: unknown, connection: SandboxConnection): string {
   return redactSecrets(

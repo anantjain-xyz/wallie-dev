@@ -4,8 +4,11 @@ import {
   createSessionSandbox,
   createUtilitySandbox,
   hasRecoverableSandboxSource,
+  listRunningSandboxes,
+  stopSandboxById,
   validateSandboxConnection,
 } from "./index";
+import { FakeSandbox } from "./fake";
 import { getSandboxProviderContract } from "./provider-contract";
 import { SandboxCheckpointRecoveryError } from "./checkout";
 import { SANDBOX_PROVIDER_IDS, type SandboxHandle, type SandboxProviderDriver } from "./types";
@@ -202,4 +205,85 @@ describe("utility sandbox acquisition", () => {
       }
     },
   );
+});
+
+describe("sandbox stop and list outcomes", () => {
+  const connection = {
+    provider: "e2b",
+    revision: "revision",
+    credentials: { apiKey: "provider-secret" },
+  } as const;
+  function withDriver(driver: Partial<SandboxProviderDriver>) {
+    const contract = getSandboxProviderContract("e2b");
+    const originalLoad = contract.driver.load;
+    contract.driver.load = async () => driver as unknown as SandboxProviderDriver;
+    return () => {
+      contract.driver.load = originalLoad;
+    };
+  }
+
+  it("resolves true only when the provider confirms a stop", async () => {
+    const restore = withDriver({ stopById: vi.fn().mockResolvedValue(undefined) });
+    try {
+      await expect(stopSandboxById("sbx-1", { connection })).resolves.toBe(true);
+    } finally {
+      restore();
+    }
+  });
+
+  it("resolves false for a failed best-effort stop and throws with throwOnError", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const restore = withDriver({
+      stopById: vi.fn().mockRejectedValue(new Error("403 key provider-secret revoked")),
+    });
+    try {
+      await expect(stopSandboxById("sbx-1", { connection })).resolves.toBe(false);
+      expect(error).toHaveBeenCalledWith("[sandbox] failed to stop sandbox", {
+        error: "403 key [REDACTED] revoked",
+        provider: "e2b",
+        sandboxId: "sbx-1",
+      });
+      await expect(stopSandboxById("sbx-1", { connection, throwOnError: true })).rejects.toThrow(
+        "revoked",
+      );
+    } finally {
+      restore();
+      error.mockRestore();
+    }
+  });
+
+  it("throws a listing failure instead of reporting nothing running", async () => {
+    const restore = withDriver({
+      listRunning: vi.fn().mockRejectedValue(new Error("401 invalid key provider-secret")),
+    });
+    try {
+      await expect(listRunningSandboxes({ connection })).rejects.toThrow("401 invalid key");
+    } finally {
+      restore();
+    }
+  });
+
+  it("refuses to list without a connection outside fake mode", async () => {
+    vi.stubEnv("WALLIE_SANDBOX_IMPL", "vercel");
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(listRunningSandboxes()).rejects.toThrow("without a connection");
+      await expect(stopSandboxById("sbx-1")).resolves.toBe(false);
+    } finally {
+      error.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("lists and stops fake sandboxes in fake mode", async () => {
+    vi.stubEnv("WALLIE_SANDBOX_IMPL", "fake");
+    try {
+      const sandbox = new FakeSandbox("fake-outcome-sandbox");
+      expect((await listRunningSandboxes()).map(({ id }) => id)).toContain(sandbox.id);
+      await expect(stopSandboxById(sandbox.id)).resolves.toBe(true);
+      expect((await listRunningSandboxes()).map(({ id }) => id)).not.toContain(sandbox.id);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });

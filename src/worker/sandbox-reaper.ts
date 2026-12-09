@@ -102,7 +102,6 @@ export async function reapOrphanSandboxes(
     try {
       providerSandboxes = await listRunningSandboxes({
         connection: connection.connection,
-        throwOnError: true,
         workspaceId,
       });
     } catch (error) {

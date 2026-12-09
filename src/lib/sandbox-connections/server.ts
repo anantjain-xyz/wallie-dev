@@ -494,7 +494,6 @@ export async function stopWorkspaceOwnedSandboxes(input: {
   }
   const sandboxes = await listRunningSandboxes({
     connection: input.connection,
-    throwOnError: true,
     workspaceId: input.workspaceId,
   });
   if (sandboxes.length === 0) return;
