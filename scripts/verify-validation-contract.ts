@@ -23,13 +23,15 @@ const expectedScripts = {
   typecheck: "tsc --noEmit",
   "check:privileged-imports": "tsx scripts/verify-privileged-imports.ts",
   "check:trusted-prompts": "tsx scripts/verify-trusted-prompts.ts",
+  "check:deps":
+    "depcruise src cloudflare --config .dependency-cruiser.mjs --ignore-known .dependency-cruiser-known-violations.json && depcruise src/worker/index.ts cloudflare/index.ts --config .dependency-cruiser-runtime.mjs",
   test: "vitest run",
   "check:db-tests": "node --import tsx scripts/check-db-tests.ts",
   "check:continuity": "node --import tsx scripts/check-continuity.ts",
   "check:factory-runtime": "node --import tsx scripts/check-factory-runtime.ts",
   "db:types:check": "tsx scripts/check-db-types-drift.ts",
   "check:fast":
-    "pnpm verify:validation && pnpm check:migrations && pnpm format:check && pnpm lint && pnpm typecheck && pnpm check:privileged-imports && pnpm check:trusted-prompts",
+    "pnpm verify:validation && pnpm check:migrations && pnpm format:check && pnpm lint && pnpm typecheck && pnpm check:privileged-imports && pnpm check:trusted-prompts && pnpm check:deps",
   "typecheck:cloudflare": "tsc --noEmit -p cloudflare/tsconfig.json",
   "test:cloudflare":
     "CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false WRANGLER_SEND_METRICS=false vitest run --config cloudflare/vitest.config.mts",
@@ -108,6 +110,7 @@ const fastValidationSteps = [
   { name: "Typecheck", script: "typecheck" },
   { name: "Check privileged imports", script: "check:privileged-imports" },
   { name: "Check trusted prompt sources", script: "check:trusted-prompts" },
+  { name: "Check module layering", script: "check:deps" },
 ] as const;
 
 const afterSuccessfulInstall = "${{ !cancelled() && steps.install.outcome == 'success' }}";

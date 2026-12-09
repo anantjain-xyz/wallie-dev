@@ -16,7 +16,7 @@ pnpm check
 The fast profile runs:
 
 ```text
-verify:validation → check:migrations → format:check → lint → typecheck → check:privileged-imports
+verify:validation → check:migrations → format:check → lint → typecheck → check:privileged-imports → check:trusted-prompts → check:deps
 ```
 
 The full profile runs `check:fast`, the complete Node Vitest suite, and
@@ -78,8 +78,9 @@ The [signed-in runtime benchmark](../performance/authenticated-runtime.md) has a
 | Formatting                 | `pnpm format:check`                               | Tracked and nonignored files match Prettier                                                                     | Types or behavior                                                 |
 | Static analysis            | `pnpm lint`                                       | ESLint and repository custom rules pass with zero warnings                                                      | TypeScript or runtime behavior                                    |
 | Types                      | `pnpm typecheck`                                  | TypeScript compiles with no emit                                                                                | Database runtime compatibility                                    |
+| Module layering            | `pnpm check:deps`                                 | No new layering, cycle, SDK-adapter, or worker-runtime import violations beyond baseline                        | That the baselined violations are fixed                           |
 | Unit suite                 | `pnpm test`                                       | All colocated Vitest tests pass                                                                                 | A real browser, worker, provider, or hosted database              |
-| Canonical fast profile     | `pnpm check:fast`                                 | Contract, migrations, format, lint, types, privileged imports, and trusted prompts pass                         | Unit tests, production build, route budgets, E2E                  |
+| Canonical fast profile     | `pnpm check:fast`                                 | Contract, migrations, format, lint, types, privileged imports, trusted prompts, and layering pass               | Unit tests, production build, route budgets, E2E                  |
 | Native worker profile      | `pnpm check:cloudflare`                           | Native types, simulated workerd execution, and Wrangler build pass                                              | Live sandbox/agent parity or deployed configuration               |
 | Canonical full profile     | `pnpm check`                                      | Fast validation, unit tests, and the native worker profile pass together                                        | Web production build, route budgets, E2E, live integrations       |
 | Production route budget    | `pnpm build && pnpm check:route-budgets`          | Next production build succeeds and committed route ceilings hold                                                | Interaction latency or user-perceived behavior                    |

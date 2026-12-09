@@ -171,6 +171,33 @@ describe("validation contract verifier", () => {
     ).toBe(true);
   });
 
+  it("runs the module layering check last in the fast validation profile", () => {
+    const { jobs } = readFixtureWorkflow("lint-and-format.yml");
+    expect(jobs["lint-and-format"].steps.at(-1)).toEqual({
+      name: "Check module layering",
+      if: "${{ !cancelled() && steps.install.outcome == 'success' }}",
+      run: "pnpm check:deps",
+    });
+    expect(
+      mutatedFixtureErrors("lint-and-format.yml", (mutated) => {
+        mutated["lint-and-format"].steps.pop();
+      }).some((error) => error.includes("lint-and-format.yml drifted")),
+    ).toBe(true);
+  });
+
+  it("rejects a module layering check that skips the runtime reachability pass", () => {
+    const projectDirectory = mkdtempSync(join(tmpdir(), "wallie-validation-contract-"));
+    temporaryDirectories.push(projectDirectory);
+    cpSync(resolve(fixturesDirectory, "passing"), projectDirectory, { recursive: true });
+    const packagePath = join(projectDirectory, "package.json");
+    const packageJson = JSON.parse(readFileSync(packagePath, "utf8"));
+    packageJson.scripts["check:deps"] = packageJson.scripts["check:deps"].split(" && ")[0];
+    writeFileSync(packagePath, JSON.stringify(packageJson));
+    expect(verifyValidationContract(projectDirectory)).toContain(
+      'Package script "check:deps" drifted from the approved validation contract. Restore its exact non-mutating command: "depcruise src cloudflare --config .dependency-cruiser.mjs --ignore-known .dependency-cruiser-known-violations.json && depcruise src/worker/index.ts cloudflare/index.ts --config .dependency-cruiser-runtime.mjs".',
+    );
+  });
+
   it.each(["if", "continue-on-error"])("rejects a fast validation bypass using %s", (control) => {
     const errors = mutatedFixtureErrors("lint-and-format.yml", (jobs) => {
       const typecheck = jobs["lint-and-format"].steps.find(

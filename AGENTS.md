@@ -19,7 +19,8 @@ Use Vercel route handlers for privileged and third-party integrations.
 ## Commands
 
 ```bash
-pnpm check:fast                 # validation contract + migration hygiene + format + lint + typecheck + privileged imports + trusted prompts
+pnpm check:fast                 # validation contract + migration hygiene + format + lint + typecheck + privileged imports + trusted prompts + module layering
+pnpm check:deps                 # module layering (dependency-cruiser) against the known-violations baseline
 pnpm check                      # check:fast + test + check:cloudflare — pre-PR gate; no DB tests or route budgets
 pnpm check:cloudflare           # native runtime types + workerd tests + Wrangler build
 pnpm build && pnpm check:route-budgets  # production build + route bundle ceilings
@@ -79,6 +80,15 @@ Wallie turns Linear issues into **sessions** that move through a user-configurab
 - **Concurrency uses separate guards.** Queue claims, session generation claims, artifact publication, and stage approvals each enforce their own expected state. Rejection uses `reject_session_stage`, which serializes with approval via the session row lock; preserve and test every boundary when changing transitions.
 - **Execution budgets are versioned per session.** `execution_policy_revisions` pin repair/elapsed/token/spend limits at session creation. Postgres reserves repairs and records exhaustion under the existing session → job → run locks; the processor applies elapsed deadlines and exact-attempt usage accounting. Unknown usage is `unavailable`, never zero. See `docs/architecture/execution-budgets.md`.
 - **Validation plans belong to runs.** Wallie supplies an attempt-specific plan path outside the checkout and freezes the plan in `session_validation_plans` before execution. Do not create or update `.wallie/validation-evidence.json`; it is obsolete. Evidence remains bound to the exact commit and validation tree. See `docs/architecture/validation-evidence.md`.
+- **Module layering is enforced** by `pnpm check:deps` (dependency-cruiser; part of `check:fast`). Rules:
+  - `lib-not-to-upper-layers`: `src/lib` must not import `src/features`, `src/components`, `src/app`, or `src/worker`.
+  - `features-components-not-to-app`: `src/features` and `src/components` must not import `src/app`.
+  - `no-circular`: no runtime import cycles (cycles through a type-only import are allowed).
+  - `sdk-adapters-only`: `e2b`, `@daytona/sdk`, `@vercel/sandbox`, and `@cursor/sdk` are imported only from their adapters (`src/lib/sandbox/{e2b,daytona,vercel}.ts`, `src/lib/vercel-sandbox/`, `src/lib/cursor/`).
+  - `worker-no-next`: nothing the worker daemon (`src/worker/index.ts`) loads at runtime may import `next/*`.
+  - `cloudflare-no-node-only`: nothing `cloudflare/index.ts` loads at runtime may import `fs` or `child_process`.
+
+  The first four rules live in `.dependency-cruiser.mjs`; the two runtime reachability rules live in `.dependency-cruiser-runtime.mjs` and must stay at zero violations. `.dependency-cruiser-known-violations.json` freezes pre-existing violations of the first four. That baseline must only shrink: fix a new violation instead of adding it. After fixing baselined violations, run `pnpm deps:baseline`, which removes fixed entries and never adds new ones.
 
 ## Coordination Rules
 

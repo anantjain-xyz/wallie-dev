@@ -73,3 +73,7 @@ jobs:
       - name: Check trusted prompt sources
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm check:trusted-prompts
+
+      - name: Check module layering
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm check:deps
