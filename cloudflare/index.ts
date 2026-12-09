@@ -533,8 +533,11 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
             await task();
           },
         );
-      } catch {
-        console.warn("[cloudflare-maintenance] task will retry next cycle", { task: name });
+      } catch (error) {
+        console.warn("[cloudflare-maintenance] task will retry next cycle", {
+          task: name,
+          error: redactedLogError(error),
+        });
       }
     }
     await step.do("wake dispatcher", () => dispatcher(this.env).kick());
@@ -544,9 +547,10 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
         { timeout: "2 minutes", retries: { limit: 0, delay: "1 second" } },
         () => drainFactoryJudges(admin, "workerd"),
       );
-    } catch {
+    } catch (error) {
       console.warn("[cloudflare-maintenance] task will retry next cycle", {
         task: "factory judges",
+        error: redactedLogError(error),
       });
     }
     try {
@@ -555,9 +559,10 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
         { timeout: "2 minutes", retries: { limit: 0, delay: "1 second" } },
         () => drainFactoryDiagnoses(admin, "workerd"),
       );
-    } catch {
+    } catch (error) {
       console.warn("[cloudflare-maintenance] task will retry next cycle", {
         task: "factory diagnosis",
+        error: redactedLogError(error),
       });
     }
   }

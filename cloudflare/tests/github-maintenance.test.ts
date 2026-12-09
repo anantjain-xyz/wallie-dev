@@ -157,6 +157,7 @@ it.each([
   { scenario: "routing canary alert evaluation fails", canaryAlertFailure: true },
   { scenario: "benchmark scheduling fails", benchmarkFailure: true },
   { scenario: "a judge dispatch fails", judgeFailure: true },
+  { scenario: "a diagnosis dispatch fails", diagnosisFailure: true },
   { scenario: "a workflow sandbox stop fails", sandboxStopFailure: true },
   { scenario: "automation occurrence admission fails", automationFailure: true },
   { scenario: "automation schedule reconciliation fails", automationScheduleFailure: true },
@@ -181,6 +182,7 @@ it.each([
     canaryAlertFailure,
     benchmarkFailure,
     judgeFailure,
+    diagnosisFailure,
     sandboxStopFailure,
     automationFailure,
     automationScheduleFailure,
@@ -393,6 +395,10 @@ it.each([
       );
     if (judgeFailure)
       vi.mocked(drainFactoryJudges).mockRejectedValue(new Error("Judge dispatch unavailable."));
+    if (diagnosisFailure)
+      vi.mocked(drainFactoryDiagnoses).mockRejectedValue(
+        new Error("Diagnosis dispatch unavailable."),
+      );
     if (githubFailure)
       vi.mocked(reconcileGitHubPrVerification).mockRejectedValue(
         new Error("temporarily unavailable"),
@@ -457,12 +463,14 @@ it.each([
       expect(slackClaims).toBe(Math.min(slackCleanupClaims + 1, 32));
       expect(rpc).toHaveBeenCalledWith("claim_slack_review_action", {});
       expect(slackReviewClaims).toBe(Math.min(slackReviewCleanupClaims + 1, 32));
-      expect(warn).not.toHaveBeenCalledWith("[cloudflare-maintenance] task will retry next cycle", {
-        task: "Slack review actions",
-      });
-      expect(warn).not.toHaveBeenCalledWith("[cloudflare-maintenance] task will retry next cycle", {
-        task: "runtime invariant monitor",
-      });
+      expect(warn).not.toHaveBeenCalledWith(
+        "[cloudflare-maintenance] task will retry next cycle",
+        expect.objectContaining({ task: "Slack review actions" }),
+      );
+      expect(warn).not.toHaveBeenCalledWith(
+        "[cloudflare-maintenance] task will retry next cycle",
+        expect.objectContaining({ task: "runtime invariant monitor" }),
+      );
       expect(drainAcceptedTriageRoute).toHaveBeenCalledExactlyOnceWith(admin);
       expect(drainAuthoredFactoryWorkflowBatch).toHaveBeenCalledExactlyOnceWith(admin);
       expect(reconcileGitHubPrVerification).toHaveBeenCalledExactlyOnceWith(admin);
@@ -568,21 +576,37 @@ it.each([
       if (linearOutcomesFailure) {
         expect(warn).toHaveBeenCalledWith("[cloudflare-maintenance] task will retry next cycle", {
           task: "Linear linked outcomes",
+          error: "Error: Linear outcome delivery unavailable.",
         });
       }
       if (linearDiscoveryFailure) {
         expect(warn).toHaveBeenCalledWith("[cloudflare-maintenance] task will retry next cycle", {
           task: "Linear issue discovery",
+          error: "Error: Could not claim Linear issue discovery.",
         });
       }
       if (monitoringFailure) {
         expect(warn).toHaveBeenCalledWith("[cloudflare-maintenance] task will retry next cycle", {
           task: "factory monitoring incidents",
+          error: "Error: Could not admit monitoring incidents.",
+        });
+      }
+      if (judgeFailure) {
+        expect(warn).toHaveBeenCalledWith("[cloudflare-maintenance] task will retry next cycle", {
+          task: "factory judges",
+          error: "Error: Judge dispatch unavailable.",
+        });
+      }
+      if (diagnosisFailure) {
+        expect(warn).toHaveBeenCalledWith("[cloudflare-maintenance] task will retry next cycle", {
+          task: "factory diagnosis",
+          error: "Error: Diagnosis dispatch unavailable.",
         });
       }
       if (expiryFailure) {
         expect(warn).toHaveBeenCalledWith("[cloudflare-maintenance] task will retry next cycle", {
           task: "factory delivery dispatch expiry",
+          error: "Error: Could not expire delivery dispatches.",
         });
       }
       expect(vi.mocked(sweepStalledRuns).mock.invocationCallOrder[0]).toBeLessThan(
@@ -920,15 +944,18 @@ it("emits recovery events from publication adoption, the stall sweep and sandbox
           ? [JSON.parse(line) as Record<string, unknown>]
           : [],
       );
-    expect(warn).not.toHaveBeenCalledWith("[cloudflare-maintenance] task will retry next cycle", {
-      task: "checkpoint publication",
-    });
-    expect(warn).not.toHaveBeenCalledWith("[cloudflare-maintenance] task will retry next cycle", {
-      task: "stall recovery",
-    });
-    expect(warn).not.toHaveBeenCalledWith("[cloudflare-maintenance] task will retry next cycle", {
-      task: "sandbox reaping",
-    });
+    expect(warn).not.toHaveBeenCalledWith(
+      "[cloudflare-maintenance] task will retry next cycle",
+      expect.objectContaining({ task: "checkpoint publication" }),
+    );
+    expect(warn).not.toHaveBeenCalledWith(
+      "[cloudflare-maintenance] task will retry next cycle",
+      expect.objectContaining({ task: "stall recovery" }),
+    );
+    expect(warn).not.toHaveBeenCalledWith(
+      "[cloudflare-maintenance] task will retry next cycle",
+      expect.objectContaining({ task: "sandbox reaping" }),
+    );
     expect(recoveryLines(warn)).toEqual([
       expect.objectContaining({
         event: "publication_adoption_recovered",
