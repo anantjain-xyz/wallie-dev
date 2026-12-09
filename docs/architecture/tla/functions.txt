@@ -1,0 +1,98 @@
+# SQL functions behind SessionLifecycle.tla.
+#
+# `pnpm check:tla-fence` hashes the normalized definition of each function
+# listed here and compares the hashes with functions.sha256. See "Drift fence"
+# in README.md.
+#
+# One `schema.name(argtypes)` identity signature per line, exactly as
+# `oid::regprocedure::text` renders it with search_path = pg_catalog. Blank
+# lines and lines starting with # are ignored.
+#
+# The list holds every function the model or README names, plus the callees
+# that implement those functions' guards: the renamed wrapper chains (public ->
+# internal, `_before_*`, `_with_*`/`_without_*`, and overloads) and the helpers
+# that read or write the modeled gate (session_pr_sync.pending_review_artifact_id).
+# Other callers of these functions (factory workflow joins, Slack actions,
+# feedback batches, command cancellation) are outside the model's scope and are
+# not listed. Add a function here when the model starts transcribing its guards.
+
+# Claim: claim_next_agent_job. The overloads delegate to the 3-argument body.
+public.claim_next_agent_job(integer)
+public.claim_next_agent_job(boolean,integer)
+public.claim_next_agent_job(boolean,integer,text)
+
+# Start: start_session_job_attempt, including the gate clear that
+# ClearGateOnStart models.
+public.start_session_job_attempt(uuid,integer,uuid,integer,text,text,text,text)
+internal.start_session_job_attempt(uuid,integer,uuid,integer,text,text,text,text)
+internal.start_session_job_attempt_before_release(uuid,integer,uuid,integer,text,text,text,text)
+internal.clear_session_pending_review(uuid)
+
+# Adopt: adopt_session_checkpoint_publication -> publish_session_job_attempt
+# and complete_session_job_attempt. should_defer_review_for_pr_sync decides
+# `defer`; the gate is recorded by ensure_session_pending_review and by the
+# enqueue_session_pr_sync trigger.
+public.adopt_session_checkpoint_publication(uuid,uuid,text,text)
+internal.adopt_session_checkpoint_publication(uuid,uuid,text,text)
+public.publish_session_job_with_source(uuid,integer,uuid,integer,text,timestamp with time zone)
+public.publish_session_job_attempt(uuid,integer,uuid,integer,text,timestamp with time zone)
+internal.publish_session_job_attempt_with_conversation(uuid,integer,uuid,integer,text,timestamp with time zone)
+internal.publish_session_job_attempt_without_conversation(uuid,integer,uuid,integer,text,timestamp with time zone)
+public.complete_session_job_attempt(uuid,integer,uuid)
+internal.should_defer_review_for_pr_sync(uuid,uuid,uuid)
+internal.ensure_session_pending_review(uuid,uuid,uuid)
+internal.enqueue_session_pr_sync()
+
+# Fail: fail_session_job_attempt, called by the worker and the stall detector.
+public.fail_session_job_attempt(uuid,integer,text,boolean,integer,uuid)
+internal.fail_session_job_attempt_before_workflow_join(uuid,integer,text,boolean,integer,uuid)
+
+# Promote: promote_session_pending_review_now, reached from
+# finish_session_pr_sync, fail_session_pr_sync, the review-hold release, and
+# the 5-minute sweep (release_expired_pending_pr_reviews).
+internal.promote_session_pending_review_now(uuid)
+internal.promote_session_pending_review(uuid)
+internal.hold_session_pending_review(uuid)
+public.finish_session_pr_sync(uuid,uuid,text,text,integer,text,text,boolean,text,timestamp with time zone,uuid)
+internal.finish_session_pr_sync(uuid,uuid,text,text,integer,text,text,boolean,text,timestamp with time zone,uuid)
+internal.finish_session_pr_sync_before_release(uuid,uuid,text,text,integer,text,text,boolean,text,timestamp with time zone,uuid)
+public.fail_session_pr_sync(uuid,uuid,text,boolean,boolean)
+internal.fail_session_pr_sync(uuid,uuid,text,boolean,boolean)
+public.release_session_review_hold(uuid,uuid,uuid,uuid)
+public.settle_session_review_hold(uuid,uuid,text,jsonb,uuid)
+internal.release_review_hold_without_repair(uuid,jsonb,text)
+public.release_expired_pending_pr_reviews()
+
+# AutoRepair: start_session_review_repair.
+public.start_session_review_repair(uuid,uuid,text,text,uuid,jsonb,jsonb,jsonb,text,text,text,text,jsonb)
+
+# ManualRetry: enqueue_session_job_with_run.
+public.enqueue_session_job_with_run(uuid,uuid,uuid,uuid,public.agent_trigger_type,text,text,text)
+
+# Approve: approve_session_stage.
+public.approve_session_stage(uuid,uuid,uuid,uuid,integer,uuid,text,text,text,bigint)
+internal.approve_session_stage(uuid,uuid,uuid,uuid,integer,uuid,text,text,text,bigint)
+internal.approve_session_stage_before_receipts(uuid,uuid,uuid,uuid,integer,uuid,text,text,text,bigint)
+internal.approve_session_stage_before_execution_budget(uuid,uuid,uuid,uuid,integer,uuid,text,text,text,bigint)
+
+# Reject: reject_session_stage, reached in production from
+# submit_session_follow_up_once.
+public.submit_session_follow_up_once(uuid,uuid,uuid,integer,uuid,uuid,text,bigint,uuid,uuid[],text,text,text,uuid)
+public.reject_session_stage(uuid,uuid,integer,text,text,text,uuid,uuid,text,uuid)
+internal.reject_session_stage_before_execution_budget(uuid,uuid,integer,text,text,text,uuid,uuid,text,uuid)
+internal.reject_session_stage(uuid,uuid,integer,text,text,text,text,uuid)
+
+# Cancel and Archive.
+public.cancel_session_job_attempts(uuid,uuid,text,uuid,boolean)
+public.archive_session_job_attempts(uuid,uuid,text,boolean)
+
+# Unarchive is a guarded UPDATE in src/lib/pipeline/archive.ts, not a SQL
+# function, so the fence does not cover it.
+
+# The Linear Rework route the model leaves out; the spec cites it to explain
+# why ApprovedIsTerminal is not a system-wide guarantee.
+public.apply_linear_session_transition(uuid,uuid,text,timestamp with time zone,timestamp with time zone,text,timestamp with time zone,text,timestamp with time zone,text,text,text,text)
+
+# Runtime invariants: the SQL transcription of the model's invariants.
+internal.runtime_invariant_violations()
+public.record_runtime_invariant_violations()
