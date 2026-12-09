@@ -23,8 +23,11 @@ jobs:
     timeout-minutes: 10
 
     steps:
+      # Full history lets check:migrations diff against the merge-base.
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
@@ -46,6 +49,10 @@ jobs:
       - name: Verify validation contract
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm verify:validation
+
+      - name: Check migration hygiene
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm check:migrations
 
       - name: Check formatting
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}

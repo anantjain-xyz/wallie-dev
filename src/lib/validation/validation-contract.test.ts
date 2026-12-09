@@ -132,6 +132,19 @@ describe("validation contract verifier", () => {
     }
   });
 
+  it("checks out full history so check:migrations can diff against the merge-base", () => {
+    const { jobs } = readFixtureWorkflow("lint-and-format.yml");
+    expect(jobs["lint-and-format"].steps[0]).toMatchObject({
+      uses: "actions/checkout@v4",
+      with: { "fetch-depth": 0 },
+    });
+    expect(
+      mutatedFixtureErrors("lint-and-format.yml", (mutated) => {
+        delete mutated["lint-and-format"].steps[0].with;
+      }).some((error) => error.includes("lint-and-format.yml drifted")),
+    ).toBe(true);
+  });
+
   it.each(["if", "continue-on-error"])("rejects a fast validation bypass using %s", (control) => {
     const errors = mutatedFixtureErrors("lint-and-format.yml", (jobs) => {
       const typecheck = jobs["lint-and-format"].steps.find(
