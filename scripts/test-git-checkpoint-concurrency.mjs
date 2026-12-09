@@ -141,7 +141,7 @@ try {
   assert.equal(sql(pin(stalePublication)), "1");
   assert.equal(
     sql(
-      `select public.prepare_session_source_delivery('${stalePublication.run_id}',(select id from public.github_repositories where workspace_id='${workspace}' order by id limit 1),'main','${sha}','${sha}','No code','Artifact','','','')`,
+      `select internal.prepare_session_source_delivery('${stalePublication.run_id}',(select id from public.github_repositories where workspace_id='${workspace}' order by id limit 1),'main','${sha}','${sha}','No code','Artifact','','','')`,
     ),
     "t",
   );

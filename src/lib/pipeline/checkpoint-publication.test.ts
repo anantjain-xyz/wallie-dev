@@ -72,7 +72,6 @@ function makeState(input: { noCode?: boolean; prepared?: boolean } = {}) {
       bundle_sha256: "c".repeat(64),
       bundle_base64: bytes.toString("base64"),
       checkpoint_path: "workspace/run.bundle",
-      status: "pending",
     } as SourceDelivery | null,
     artifacts: [] as { id: string; body: string }[],
     remoteRefs: new Map<string, string>(),

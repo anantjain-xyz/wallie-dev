@@ -692,14 +692,16 @@ select ok((select not exists (select 1 from public.session_pr_sync sync where sy
   from op647_private_checkpoint child), 'only the parent retains its canonical PR sync target');
 select is(public.claim_session_pr_sync(child_session_id), null::uuid, 'canonical PR sync cannot claim the delegated child')
 from op647_private_checkpoint;
-select is((select delivery.status
+select ok(exists (select 1
   from op647_private_checkpoint child
   join public.session_source_deliveries delivery on delivery.run_id = child.new_run_id),
-  'superseded', 'the adopted child source record is never queued for legacy delivery');
-select throws_ok($$select public.record_session_pull_request(child_session_id, workspace_id, pg_temp.op647_id(34),
-  'wallie/op647-child-pr', 647, 'https://github.test/fixture/workflow-proof/pull/647', 'open', false, clock_timestamp())
+  'the adopted child keeps its durable source record');
+select throws_ok($$insert into public.session_pull_requests(session_id, workspace_id, github_repository_id, branch_name,
+  pull_request_number, pull_request_url, pull_request_state, is_draft, github_updated_at)
+  select child_session_id, workspace_id, pg_temp.op647_id(34), 'wallie/op647-child-pr', 647,
+    'https://github.test/fixture/workflow-proof/pull/647', 'open', false, clock_timestamp()
   from op647_private_checkpoint$$, '42501', 'A delegated child cannot publish or link a pull request.',
-  'the legacy link RPC refuses a direct PR link for the child');
+  'a direct PR link for the child is refused');
 select throws_ok($$insert into public.session_pull_requests(session_id, workspace_id, branch_name, pull_request_url)
   select child_session_id, pg_temp.op647_id(12), 'wallie/op647-child-wrong-tenant',
     'https://github.test/fixture/workflow-proof/pull/648' from op647_private_checkpoint$$,

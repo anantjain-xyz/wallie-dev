@@ -134,11 +134,8 @@ select ok((select sync.status='pending' and sync.current_epoch_id is null
   from canonical fixture join public.session_pr_sync sync on sync.session_id=fixture.session_id
   join public.session_git_heads head on head.session_id=sync.session_id),
   'accepted code atomically creates one durable canonical synchronization target');
-select ok((select bool_and(d.status='superseded' and d.claim_id is null and d.delivery_attempt_count=0)
-  from public.session_source_deliveries d where d.session_id=(select session_id from canonical)),
-  'accepted code keeps its source record without queueing a per-attempt PR');
-select is(public.claim_session_source_delivery(),null::uuid,
-  'the retired attempt-PR claim stub never returns work');
+select ok(exists(select 1 from public.session_source_deliveries d where d.session_id=(select session_id from canonical)),
+  'accepted code keeps its source record');
 create temp table first_operation as select claimed.* from pg_temp.pr_claim((select session_id from canonical)) claimed;
 select ok((select epoch.epoch_number=1 and epoch.pr_number is null and not epoch.create_attempted
   and epoch.branch_name='wallie/sessions/'||epoch.session_id::text||'/'||epoch.id::text
@@ -398,23 +395,7 @@ select ok((select operation.id is not null and operation.status='claimed' and sy
   join public.session_pull_requests link on link.session_id=operation.session_id),
   'backoff retry enrolls after the legacy open PR is explicitly reconciled closed');
 
--- The legacy per-attempt delivery queue is retired: no source row can be
--- claimed again, and its attempt history no longer gates canonical enrollment.
-create temp table legacy_attempted as select pg_temp.pr_fixture('Retired legacy delivery history') as session_id;
-select throws_ok($$update public.session_source_deliveries set status='claimed',claim_id=gen_random_uuid(),
-  lease_expires_at=clock_timestamp()+interval '1 minute' where session_id=(select session_id from legacy_attempted)$$,
-  '23514',null,'a source record can no longer hold a legacy delivery lease');
-update public.session_source_deliveries set delivery_attempt_count=1,last_error_code='delivery_failed'
-where session_id=(select session_id from legacy_attempted);
-create temp table legacy_attempted_operation as select claimed.* from pg_temp.pr_claim((select session_id from legacy_attempted)) claimed;
-select ok((select operation.id is not null and sync.current_epoch_id=operation.epoch_id
-  and sync.last_error_code is distinct from 'legacy_pr_cutover_required'
-  from legacy_attempted_operation operation join public.session_pr_sync sync on sync.session_id=operation.session_id),
-  'retired legacy delivery attempt history does not block canonical enrollment');
-
 create temp table legacy_closed as select pg_temp.pr_fixture('Closed legacy history cutover') as session_id;
-update public.session_source_deliveries set status='delivered',delivery_attempt_count=1,delivered_at=clock_timestamp()
-where session_id=(select session_id from legacy_closed);
 insert into public.session_pull_requests(session_id,workspace_id,github_repository_id,branch_name,pull_request_number,
   pull_request_url,pull_request_state,is_draft)
 select fixture.session_id,'b1b2c3d4-0001-4000-8000-000000000001','12b2c3d4-0001-4000-8000-000000000001',
@@ -426,7 +407,7 @@ select ok((select operation.id is not null and epoch.pr_number is null and old.p
   and epoch.branch_name<>old.branch_name
   from legacy_closed_operation operation join public.session_pr_epochs epoch on epoch.id=operation.epoch_id
   join public.session_pull_requests old on old.session_id=operation.session_id),
-  'known closed delivered legacy history can enter canonical ownership without reopening the old PR');
+  'known closed legacy history can enter canonical ownership without reopening the old PR');
 
 create temp table stale_observation as select public.begin_session_pr_observation(epoch.workspace_id,epoch.repository_id,
   epoch.branch_name,epoch.pr_number) as id from public.session_pr_epochs epoch where epoch.id=(select epoch_id from first_operation);

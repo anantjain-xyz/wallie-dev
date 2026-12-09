@@ -22,8 +22,10 @@ insert into public.sessions(id,workspace_id,number,title,pipeline_id,current_sta
  ('af110000-0000-4000-8000-000000000032','af110000-0000-4000-8000-000000000001',2,'Session B','af110000-0000-4000-8000-000000000020','af110000-0000-4000-8000-000000000021','af110000-0000-4000-8000-000000000012');
 
 -- Commit only this test namespace so independent transactions can contend.
-select public.record_session_pull_request('af110000-0000-4000-8000-000000000031','af110000-0000-4000-8000-000000000001',
- 'af110000-0000-4000-8000-000000000011','wallie/build-race',42,'https://github.com/freshness/a/pull/42','open',false,'2026-10-10 00:00:01Z');
+insert into public.session_pull_requests(session_id,workspace_id,github_repository_id,branch_name,pull_request_number,
+ pull_request_url,pull_request_state,is_draft,github_updated_at) values
+ ('af110000-0000-4000-8000-000000000031','af110000-0000-4000-8000-000000000001','af110000-0000-4000-8000-000000000011',
+  'wallie/build-race',42,'https://github.com/freshness/a/pull/42','open',false,'2026-10-10 00:00:01Z');
 insert into public.repository_onboarding_status(workspace_id,github_repository_id,status,setup_branch_name,setup_pr_number,conflict_report) values
  ('af110000-0000-4000-8000-000000000001','af110000-0000-4000-8000-000000000011','pr_open','wallie/setup-race',81,'[]');
 commit;
@@ -59,18 +61,19 @@ select ok(not applied,'blocked old delivery rechecks the committed provider wate
 select * from extensions.dblink_get_result('github_older') as result(applied boolean);
 select is((select pull_request_state from public.session_pull_requests where branch_name='wallie/build-race'),'closed','concurrent arrival cannot regress accepted state');
 
--- Worker snapshot is also stale when a newer merge is still in flight.
+-- A stale reopen is also refused when a newer merge is still in flight.
 select extensions.dblink_exec('github_newer','begin');
 select ok(applied,'merge applies while retaining its lock') from extensions.dblink('github_newer',$$
  select public.apply_github_pull_request_event('af110000-0000-4000-8000-000000000001','af110000-0000-4000-8000-000000000011',
  'wallie/build-race',42,'https://github.com/freshness/a/pull/42','merged',false,'2026-10-10 00:00:05Z')$$) as result(applied boolean);
 select extensions.dblink_send_query('github_older',$$
- select (public.record_session_pull_request('af110000-0000-4000-8000-000000000031','af110000-0000-4000-8000-000000000001',
- 'af110000-0000-4000-8000-000000000011','wallie/build-race',42,'https://github.com/freshness/a/pull/42','open',false,'2026-10-10 00:00:04Z')).pull_request_state$$);
+ select public.apply_github_pull_request_event('af110000-0000-4000-8000-000000000001','af110000-0000-4000-8000-000000000011',
+ 'wallie/build-race',42,'https://github.com/freshness/a/pull/42','open',false,'2026-10-10 00:00:04Z')$$);
 select pg_temp.wait_github_lock('github_older');
 select extensions.dblink_exec('github_newer','commit');
-select is(state,'merged','blocked worker retry returns the canonical merged row') from extensions.dblink_get_result('github_older') as result(state text);
-select * from extensions.dblink_get_result('github_older') as result(state text);
+select ok(not applied,'blocked stale reopen rechecks the committed merge') from extensions.dblink_get_result('github_older') as result(applied boolean);
+select * from extensions.dblink_get_result('github_older') as result(applied boolean);
+select is((select pull_request_state from public.session_pull_requests where branch_name='wallie/build-race'),'merged','concurrent stale snapshot cannot regress a merge');
 
 -- Setup state derives conflicts from the locked row, not an earlier application read.
 select extensions.dblink_exec('github_newer','begin');

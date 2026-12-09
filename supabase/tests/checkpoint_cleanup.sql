@@ -127,11 +127,11 @@ select is((select c.remote_absent_at from public.session_checkpoint_cleanup c jo
 select is(public.claim_session_checkpoint_cleanup((select run_id from gc_cases where label='absence')),null::uuid,
   'deleted candidates cannot receive a second cleanup capability');
 select ok((select p.status='stale' and p.artifact_md='Private complete artifact '||repeat('retained source ',10000)
-  and d.bundle_base64=encode('private cleanup source'::bytea,'base64') and d.status<>'delivered' and d.delivered_ref is null
+  and d.bundle_base64=encode('private cleanup source'::bytea,'base64')
   and not exists(select 1 from public.session_git_checkpoints checkpoint where checkpoint.run_id=f.run_id)
   from gc_cases f join public.session_checkpoint_publications p using(run_id)
   join public.session_source_deliveries d using(run_id) where label='absence'),
-  'remote GC retains original private source and full artifact draft without faking delivery or accepted provenance');
+  'remote GC retains original private source and full artifact draft without faking accepted provenance');
 select is(pg_temp.gc_failure_state($$update public.session_checkpoint_cleanup set remote_absent_at=clock_timestamp()+interval '1 day'
   where run_id=(select run_id from gc_cases where label='absence')$$),'23514','accepted cleanup absence time is immutable');
 select is(pg_temp.gc_failure_state($$update public.session_checkpoint_cleanup set expected_sha=repeat('f',40)
@@ -209,13 +209,11 @@ select ok((select j.status='queued' and i.pinned_run_id is null and i.input_ref 
   and internal.checkpoint_cleanup_ref_is_protected(i.repository_id,i.input_sha,i.input_ref,gen_random_uuid())
   from gc_selected f join public.agent_jobs j on j.id=f.job_id join public.session_job_git_inputs i on i.job_id=j.id),
   'queued unbound successor input keeps its selected retained checkpoint alive');
-update public.session_source_deliveries set delivered_ref='refs/heads/legacy/actual-cleanup-ref',status='delivered',delivered_at=clock_timestamp()
-where run_id=(select run_id from gc_cases where label='accepted');
-select ok((select not internal.checkpoint_cleanup_ref_is_protected(i.repository_id,repeat('f',40),d.delivered_ref,gen_random_uuid())
+select ok((select not internal.checkpoint_cleanup_ref_is_protected(i.repository_id,repeat('f',40),'refs/heads/legacy/actual-cleanup-ref',gen_random_uuid())
   and internal.checkpoint_cleanup_ref_is_protected(i.repository_id,repeat('f',40),c.output_ref,gen_random_uuid())
-  and d.delivered_ref<>c.output_ref from gc_cases f join public.session_source_deliveries d using(run_id)
+  and c.output_ref<>'refs/heads/legacy/actual-cleanup-ref' from gc_cases f
   join public.session_git_checkpoints c using(run_id) join public.session_job_git_inputs i on i.job_id=c.job_id where label='accepted'),
-  'a retired legacy delivered ref no longer protects anything, while the checkpoint ref stays protected');
+  'an unrecorded legacy branch ref protects nothing, while the checkpoint ref stays protected');
 
 insert into gc_cases(label,run_id) values('root',pg_temp.gc_prepare('Cleanup raw root protection'));
 select pg_temp.gc_execution('Existing raw root consumer',(select head_sha from public.session_source_deliveries

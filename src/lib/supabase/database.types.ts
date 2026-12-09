@@ -9070,22 +9070,14 @@ export type Database = {
           bundle_base64: string | null
           bundle_sha256: string | null
           checkpoint_path: string | null
-          claim_id: string | null
           created_at: string
-          delivered_at: string | null
-          delivered_ref: string | null
-          delivery_attempt_count: number
           head_sha: string
           installation_id: number
           job_id: string
-          last_error_code: string | null
-          lease_expires_at: string | null
-          next_attempt_at: string
           repository_full_name: string
           repository_id: string | null
           run_id: string
           session_id: string
-          status: string
           title: string
           workspace_id: string
         }
@@ -9098,22 +9090,14 @@ export type Database = {
           bundle_base64?: string | null
           bundle_sha256?: string | null
           checkpoint_path?: string | null
-          claim_id?: string | null
           created_at?: string
-          delivered_at?: string | null
-          delivered_ref?: string | null
-          delivery_attempt_count?: number
           head_sha: string
           installation_id: number
           job_id: string
-          last_error_code?: string | null
-          lease_expires_at?: string | null
-          next_attempt_at?: string
           repository_full_name: string
           repository_id?: string | null
           run_id: string
           session_id: string
-          status?: string
           title: string
           workspace_id: string
         }
@@ -9126,22 +9110,14 @@ export type Database = {
           bundle_base64?: string | null
           bundle_sha256?: string | null
           checkpoint_path?: string | null
-          claim_id?: string | null
           created_at?: string
-          delivered_at?: string | null
-          delivered_ref?: string | null
-          delivery_attempt_count?: number
           head_sha?: string
           installation_id?: number
           job_id?: string
-          last_error_code?: string | null
-          lease_expires_at?: string | null
-          next_attempt_at?: string
           repository_full_name?: string
           repository_id?: string | null
           run_id?: string
           session_id?: string
-          status?: string
           title?: string
           workspace_id?: string
         }
@@ -11710,10 +11686,6 @@ export type Database = {
         Args: { p_claim_id: string; p_operation_id: string }
         Returns: boolean
       }
-      assert_session_source_delivery_claim: {
-        Args: { p_claim_id: string; p_run_id: string }
-        Returns: boolean
-      }
       authorize_session_browser_screenshot: {
         Args: {
           p_approval_scope_id: string
@@ -12525,7 +12497,6 @@ export type Database = {
         Args: { p_limit?: number }
         Returns: Json
       }
-      claim_session_source_delivery: { Args: never; Returns: string }
       claim_slack_connector_event: {
         Args: { p_workspace_id?: string }
         Returns: {
@@ -14401,14 +14372,6 @@ export type Database = {
         }
         Returns: boolean
       }
-      finish_session_source_delivery: {
-        Args: { p_claim_id: string; p_delivered: boolean; p_run_id: string }
-        Returns: boolean
-      }
-      finish_session_source_delivery_with_ref: {
-        Args: { p_claim_id: string; p_delivered_ref?: string; p_run_id: string }
-        Returns: boolean
-      }
       finish_workspace_deletion: {
         Args: { p_workspace_id: string }
         Returns: boolean
@@ -16201,21 +16164,6 @@ export type Database = {
         }
         Returns: boolean
       }
-      prepare_session_source_delivery: {
-        Args: {
-          p_base_branch: string
-          p_base_sha: string
-          p_body: string
-          p_bundle_base64: string
-          p_bundle_sha256: string
-          p_checkpoint_path: string
-          p_head_sha: string
-          p_repository_id: string
-          p_run_id: string
-          p_title: string
-        }
-        Returns: boolean
-      }
       prepare_slack_clarification_modal: {
         Args: {
           p_actor_id: string
@@ -17494,40 +17442,6 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "session_browser_verification_receipts"
-          isOneToOne: true
-          isSetofReturn: false
-        }
-      }
-      record_session_pull_request: {
-        Args: {
-          source_is_draft: boolean
-          source_pull_request_number: number
-          source_pull_request_state: string
-          source_pull_request_url: string
-          source_updated_at: string
-          target_branch_name: string
-          target_repository_id: string
-          target_session_id: string
-          target_workspace_id: string
-        }
-        Returns: {
-          branch_name: string
-          created_at: string
-          github_observation_token: string | null
-          github_repository_id: string | null
-          github_updated_at: string | null
-          id: string
-          is_draft: boolean | null
-          pull_request_number: number | null
-          pull_request_state: string | null
-          pull_request_url: string | null
-          session_id: string
-          updated_at: string
-          workspace_id: string
-        }
-        SetofOptions: {
-          from: "*"
-          to: "session_pull_requests"
           isOneToOne: true
           isSetofReturn: false
         }
