@@ -50,6 +50,8 @@ export function useApprovalReview(
   sessionId: string | undefined,
   artifactId: string | undefined,
   verificationKey?: string,
+  /** The summary the page server read with the HTML, for `${sessionId}:${artifactId}`. */
+  initial?: { scope: string; value: ApprovalReview } | null,
 ) {
   const config = useSupabasePublicConfig();
   const { recovery } = useRealtimeRecovery();
@@ -59,7 +61,19 @@ export function useApprovalReview(
     confirmedRevision: number | null;
     value: ApprovalReview | null;
     error: string | null;
-  } | null>(null);
+  } | null>(() =>
+    // Seed only the no-evidence key: the first refresh rechecks it in the background, and
+    // evidence arriving later is a new key that withholds it as before.
+    initial
+      ? {
+          key: `${initial.scope}:`,
+          scope: initial.scope,
+          confirmedRevision: initial.value.reviewRevision,
+          value: initial.value,
+          error: null,
+        }
+      : null,
+  );
   const sequence = useRef(0);
   const target = useRef<{ key: string; scope: string; sessionId: string } | null>(null);
   const scope = `${sessionId}:${artifactId}`;

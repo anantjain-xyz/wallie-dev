@@ -61,7 +61,7 @@ import { SessionActivityArchivedAtProvider } from "@/features/sessions/detail/se
 import { SessionDetailHeader, sessionMetaStatus } from "./session-detail-header";
 import { SESSION_CONTEXT_ID, SessionInspector } from "./session-inspector";
 import { ArchivedRetentionActions } from "./archived-retention-actions";
-import { useApprovalReview } from "./use-approval-review";
+import { useApprovalReview, type ApprovalReview } from "./use-approval-review";
 import { useReviewEvidence } from "./use-review-evidence";
 import { SessionStageWorkspace } from "./session-stage-workspace";
 import {
@@ -208,6 +208,8 @@ type SessionDetailPageClientProps = {
   failedStageSlug?: string | null;
   hasFailedRun?: boolean;
   latestRun?: StageExecution | null;
+  /** The approval summary read with the HTML, so the decision needs no fetch to enable. */
+  initialApprovalReview?: { artifactId: string; value: ApprovalReview } | null;
   initialData: SessionReviewData;
   initialExactReviewTarget?: ExactSessionReviewTarget | null;
   initialFormattedArtifact: ReactNode | null;
@@ -332,6 +334,7 @@ function SessionDetailContent({
   failedStageSlug: initialFailedStageSlug = null,
   hasFailedRun: initialHasFailedRun = false,
   latestRun: initialLatestRun = null,
+  initialApprovalReview = null,
   initialData,
   initialExactReviewTarget: exactTarget,
   initialFormattedArtifact,
@@ -603,6 +606,12 @@ function SessionDetailContent({
     verificationState === undefined
       ? undefined
       : JSON.stringify([verification?.sourceObservationId, verificationState]),
+    initialApprovalReview
+      ? {
+          scope: `${initialData.session.id}:${initialApprovalReview.artifactId}`,
+          value: initialApprovalReview.value,
+        }
+      : null,
   );
   const refreshReview = () => {
     void approvalReview.refresh();
