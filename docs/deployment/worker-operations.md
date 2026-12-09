@@ -510,7 +510,7 @@ running `WALLIE_REQUIRE_BROWSER_VIDEO_TESTS=1 pnpm test src/lib/validation-evide
   step (a crash, or a retired host) leaves a stale row. Readers ignore rows
   outside the 60-second freshness window, so a stale row only shows up when
   you list `worker_heartbeats`. Nothing prunes these rows automatically.
-  `20261220182100_prune_stale_worker_heartbeats.sql` removed the ones that had
+  `20261220182200_prune_stale_worker_heartbeats.sql` removed the ones that had
   built up before it.
 
 During an out-of-order heartbeat window, freshness alone does not prove that

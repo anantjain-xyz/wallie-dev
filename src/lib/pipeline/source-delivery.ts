@@ -169,7 +169,7 @@ export async function prepareSourceDelivery(input: {
   );
   if (error?.code === "PGRST202") {
     // PGRST202: PostgREST does not know the RPC yet, so nothing ran. Until
-    // migration 20261220182300 applies and the schema cache reloads, only the
+    // migration 20261220182400 applies and the schema cache reloads, only the
     // previous RPC exists, and it requires a title and body that nothing reads.
     // Remove this retry with that RPC once every environment has the migration.
     input.signal?.throwIfAborted();

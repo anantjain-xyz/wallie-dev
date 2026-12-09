@@ -205,7 +205,7 @@ $function$;
 
 comment on function public.prepare_session_source_and_checkpoint_publication(uuid, uuid, text, text, text, text, text, text,
   text, text, integer, text, timestamp with time zone, bigint, bigint) is
-  'Deprecated: kept only for workers deployed before 20261220182300_drop_source_delivery_title_body. Ignores p_title and p_body and calls public.prepare_run_source_and_checkpoint_publication. Drop in a follow-up.';
+  'Deprecated: kept only for workers deployed before 20261220182400_drop_source_delivery_title_body. Ignores p_title and p_body and calls public.prepare_run_source_and_checkpoint_publication. Drop in a follow-up.';
 
 -- 1 (continued). Nothing calls the ten-argument source preparation any more.
 drop function if exists internal.prepare_session_source_delivery(uuid, uuid, text, text, text, text, text, text, text, text);

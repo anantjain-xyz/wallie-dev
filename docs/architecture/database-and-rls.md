@@ -204,7 +204,7 @@ either its checkpoint object or its fallback bytes
 (`session_source_deliveries_check`). Source records are written only by
 `prepare_run_source_and_checkpoint_publication`, which calls
 `internal.prepare_session_source_delivery`; source preparation is not exposed
-through the Data API. `20261220182300_drop_source_delivery_title_body.sql`
+through the Data API. `20261220182400_drop_source_delivery_title_body.sql`
 dropped the unused `title` and `body` columns, which only the retired queue read.
 It kept `prepare_session_source_and_checkpoint_publication`, the previous RPC
 with `p_title` and `p_body`, as a wrapper that ignores both and calls the new
