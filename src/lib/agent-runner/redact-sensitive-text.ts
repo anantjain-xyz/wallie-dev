@@ -1,6 +1,13 @@
 const REDACTED = "[redacted]";
 const SECRET_KEY_SOURCE = String.raw`(?:access[_-]?key|access[_-]?token|api[_-]?key|client[_-]?secret|credential|password|private[_-]?key|secret|token)`;
 const SECRET_KEY_PATTERN = new RegExp(SECRET_KEY_SOURCE, "i");
+const AUTHORIZATION_FIELD_PATTERN = /^(?:proxy[_-]?)?authorization$/i;
+
+/** Decoded JSON field names whose whole value is a credential. */
+function isSecretFieldName(name: string): boolean {
+  return SECRET_KEY_PATTERN.test(name) || AUTHORIZATION_FIELD_PATTERN.test(name);
+}
+
 const QUOTED_SECRET_ASSIGNMENT_PATTERN = new RegExp(
   String.raw`\b([A-Z0-9_-]*(?:${SECRET_KEY_SOURCE})[A-Z0-9_-]*\s*[:=]\s*)(["'])(?:\\.|(?!\2)[\s\S])*?\2`,
   "gi",
@@ -10,6 +17,69 @@ const UNQUOTED_SECRET_ASSIGNMENT_PATTERN = new RegExp(
   String.raw`\b([A-Z0-9_-]*(?:${SECRET_KEY_SOURCE})[A-Z0-9_-]*\s*[:=]\s*)(?!["'])[^\r\n;,]+`,
   "gi",
 );
+
+/**
+ * Long CLI options whose name ends with a secret-key word (optionally followed
+ * by `-key`, as in `--secret-key`), followed by a separate value: `--token S`,
+ * `--with-token S`, `--client-secret "S"`.
+ * Requiring the name to end with the word keeps option families such as
+ * `--password-stdin` and `--token-file` intact, and `--no-*` negations take no
+ * value. A following word that starts with `-` is read as the next option, and
+ * shell operators (`<`, `>`, `|`, `&`, `;`) as redirection, not as a value.
+ * The `--flag=value` form is covered by the assignment patterns.
+ */
+const CLI_SECRET_OPTION_PATTERN = new RegExp(
+  String.raw`((?<![\w-])--(?!no-)[A-Z0-9_-]*${SECRET_KEY_SOURCE}(?:[_-]key)?[ \t]+)(?![-<>|&;])(?:\\*"[^"\r\n]*"|\\*'[^'\r\n]*'|[^\s"'\\]+)`,
+  "gi",
+);
+
+/**
+ * Short `-p` password options are redacted only for clients where `-p` takes
+ * the password: MySQL/MariaDB's attached `-pS` (their `-p S` prompts and reads
+ * `S` as a database name) and `sshpass -p S`. Elsewhere `-p` usually means
+ * port, parents or publish, so it is left alone. The option must follow the
+ * command name within 200 characters on the same command line.
+ */
+const SHORT_PASSWORD_OPTION_PATTERN =
+  /(\b(?:mysql|mysqladmin|mysqldump|mariadb|mariadb-admin|mariadb-dump)\b[^\r\n|;&]{0,200}?[ \t]-p|\bsshpass\b[^\r\n|;&]{0,200}?[ \t]-p[ \t]*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s"'\\]+)/gi;
+
+const AUTHORIZATION_SCHEME_SOURCE = String.raw`(?:aws4-hmac-sha256|api-?key|basic|bearer|bot|digest|dpop|genie-?key|hoba|key|mac|mutual|negotiate|ntlm|oauth|scram-sha-(?:1|256)|ssws|splunk|token|vapid)`;
+
+/**
+ * `Authorization` and `Proxy-Authorization` values are credentials whatever
+ * the scheme. A well-known scheme name is kept for readability; everything
+ * else up to the end of the header value (line end, a closing quote, or the
+ * backslash of an escaped quote) is redacted. Unknown schemes are redacted
+ * along with their credentials.
+ */
+const AUTHORIZATION_HEADER_PATTERN = new RegExp(
+  String.raw`(\bauthorization(?:\\*["'])?[ \t]*[:=][ \t]*(?:\\*["'])?[ \t]*)(?:(${AUTHORIZATION_SCHEME_SOURCE})[ \t]+)?[^\s"'\\][^\r\n"'\\]*`,
+  "gi",
+);
+
+/**
+ * Quoted secret keys and their values, matched pair by pair. This covers JSON
+ * whose quotes are backslash-escaped inside other text, such as a document
+ * logged as a string (`{\"password\": \"S\"}`, at any escaping depth): the
+ * value ends at a quote escaped with the same number of backslashes as the
+ * key's quotes. Without backslashes it backs up the JSON field scanner when
+ * stray quotes or apostrophes in surrounding prose throw off its quote
+ * pairing. Object and array values are left to their own secret fields.
+ * Every quoted key is matched and the secret-key check runs on the captured
+ * name, which keeps matching linear on long unquoted runs.
+ */
+const QUOTED_KEY_FIELD_PATTERN =
+  /((\\*)(["'])([^"'\\\s]+)\2\3[ \t]*:[ \t]*)(?:\2\3[^\r\n]*?(?<!\\)\2\3|(?![{[])[^\s,}\]\\]+)/g;
+
+function redactQuotedKeySecretFields(message: string): string {
+  return message.replace(
+    QUOTED_KEY_FIELD_PATTERN,
+    (field: string, prefix: string, slashes: string, quote: string, name: string) =>
+      SECRET_KEY_PATTERN.test(name)
+        ? `${prefix}${slashes}${quote}${REDACTED}${slashes}${quote}`
+        : field,
+  );
+}
 
 function redactJsonSecretFields(message: string): string {
   let redacted = "";
@@ -119,7 +189,12 @@ function findJsonValueEnd(message: string, start: number): number {
 }
 
 export function redactRunSensitiveText(message: string): string {
-  return redactJsonSecretFields(message)
+  return redactQuotedKeySecretFields(redactJsonSecretFields(message))
+    .replace(AUTHORIZATION_HEADER_PATTERN, (_header: string, prefix: string, scheme?: string) =>
+      scheme ? `${prefix}${scheme} ${REDACTED}` : `${prefix}${REDACTED}`,
+    )
+    .replace(CLI_SECRET_OPTION_PATTERN, `$1${REDACTED}`)
+    .replace(SHORT_PASSWORD_OPTION_PATTERN, `$1${REDACTED}`)
     .replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@:]+:[^\s/@]+@/gi, `$1${REDACTED}@`)
     .replace(
       /([?&](?:access[_-]?token|api[_-]?key|auth|code|credential|key|password|secret|token)=)[^&\s]+/gi,
@@ -145,7 +220,7 @@ function redactToolString(message: string, encodedDepth: number): string {
       try {
         const name: string = JSON.parse(key.trimEnd().slice(0, -1));
         const decoded: string = JSON.parse(value);
-        if (SECRET_KEY_PATTERN.test(name)) return `${key}${JSON.stringify(REDACTED)}`;
+        if (isSecretFieldName(name)) return `${key}${JSON.stringify(REDACTED)}`;
         const redacted = redactRunToolText(decoded, encodedDepth + 1);
         return redacted === decoded ? field : `${key}${JSON.stringify(redacted)}`;
       } catch {
@@ -170,7 +245,7 @@ export function redactRunToolText(message: string, encodedDepth = 0): string {
   }
   try {
     return JSON.stringify(decoded, (key: string, value: unknown) => {
-      if (SECRET_KEY_PATTERN.test(key)) return REDACTED;
+      if (isSecretFieldName(key)) return REDACTED;
       return typeof value === "string" ? redactRunToolText(value, encodedDepth + 1) : value;
     });
   } catch {

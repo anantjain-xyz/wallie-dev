@@ -164,7 +164,7 @@ vi.mock("@/lib/prompt-templates", async (importOriginal) => ({
   ciRepairInstructions: (await importOriginal<typeof import("@/lib/prompt-templates")>())
     .ciRepairInstructions,
   renderStagePrompt: mocked.renderStagePrompt,
-  STAGE_PROMPT_RENDERER_VERSION: 7,
+  STAGE_PROMPT_RENDERER_VERSION: 8,
 }));
 
 vi.mock("@/lib/factory-agents/runtime", () => ({
@@ -4091,7 +4091,7 @@ describe("processPipelineJob (generic stage runner)", () => {
       p_attempt_count: 1,
       p_prompt_sha256: createHash("sha256").update("rendered prompt", "utf8").digest("hex"),
       p_prompt_utf8_bytes: Buffer.byteLength("rendered prompt", "utf8"),
-      p_renderer_version: 7,
+      p_renderer_version: 8,
       p_checkout_sha: "a".repeat(40),
       p_predecessors: [predecessor],
       p_worker_runtime: "node",
