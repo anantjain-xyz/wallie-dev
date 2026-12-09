@@ -207,6 +207,25 @@ describe("durable workflow dispatch", () => {
     expect(f.changes).toEqual([]);
   });
 
+  it("logs a failed delivery's redacted error", async () => {
+    const f = fixture();
+    const secret = "ghs_0123456789abcdefghijklmnopqrstuvwxyzAB";
+    vi.mocked(f.attempts.create).mockRejectedValueOnce(new Error("ambiguous timeout"));
+    vi.mocked(f.attempts.get).mockRejectedValueOnce(
+      new Error(`Workflow lookup failed: Authorization: Bearer ${secret}`),
+    );
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      await dispatchWork(f.admin, f, { maxConcurrent: 1, timeoutMs: 1_800_000 });
+      expect(warn).toHaveBeenCalledExactlyOnceWith("[cloudflare-dispatch] delivery will retry", {
+        error: expect.stringContaining("Error: Workflow lookup failed"),
+      });
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(secret);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("claims at the configured deadline, up to the 24-hour ceiling", async () => {
     const f = fixture();
     f.dispatch.dispatched_at = new Date().toISOString();

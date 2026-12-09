@@ -784,6 +784,76 @@ it("runs due canonical PR drains without blocking activeDispatch and deduplicate
   expect(result.firstAlarm!).toBeLessThanOrEqual(result.before + 5_000);
 });
 
+it("logs redacted errors when a dispatch batch or a background canonical PR drain fails", async () => {
+  const bindings = env as unknown as Env;
+  const makeTable = (result: { data: unknown[] | null; error: { message: string } | null }) => {
+    const query = {
+      select: () => query,
+      eq: () => query,
+      is: () => query,
+      order: () => query,
+      limit: () => query,
+      lte: () => query,
+      in: () => query,
+      then(resolve: (value: typeof result & { count: number }) => unknown) {
+        return Promise.resolve({ ...result, count: result.data?.length ?? 0 }).then(resolve);
+      },
+    };
+    return query;
+  };
+  const rpc = vi.fn().mockResolvedValue({ data: null, error: null });
+  const admin = {
+    from: vi.fn((table: string) =>
+      makeTable(
+        table === "worker_dispatches"
+          ? { data: null, error: { message: "statement timeout" } }
+          : table === "session_pr_sync"
+            ? { data: [{ session_id: "sess-1" }], error: null }
+            : { data: [], error: null },
+      ),
+    ),
+    rpc,
+  };
+  vi.mocked(createSupabaseAdminClient).mockReturnValue(admin as never);
+  const secret = "ghs_0123456789abcdefghijklmnopqrstuvwxyzAB";
+  vi.mocked(drainCanonicalPullRequests).mockRejectedValue(
+    new Error(`GitHub request failed: Authorization: Bearer ${secret}`),
+  );
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+  try {
+    const stub = bindings.DISPATCHER.getByName(`drain-failure-${crypto.randomUUID()}`);
+    await runInDurableObject(stub, async (_instance, state) => {
+      const waitUntil = vi.spyOn(state, "waitUntil");
+      const maintenance = {
+        get: vi.fn(async () => ({ status: async () => ({ status: "running" }) })),
+        create: vi.fn(async () => ({ id: "maintenance-stub" })),
+      };
+      const dispatcher = new Dispatcher(state, {
+        ...bindings,
+        MAINTENANCE: maintenance as unknown as Env["MAINTENANCE"],
+        WALLIE_WORKER_DISPATCH_ENABLED: "true",
+        WALLIE_WORKER_AUTH_ENABLED: "false",
+      });
+      await dispatcher.alarm();
+      await Promise.all(waitUntil.mock.calls.map(([drain]) => drain));
+      await state.storage.deleteAlarm();
+    });
+
+    expect(error).toHaveBeenCalledWith("[cloudflare-dispatch] batch failed; recovery alarm armed", {
+      error: "Error: Could not load pending dispatches.",
+    });
+    expect(warn).toHaveBeenCalledWith("[cloudflare-dispatch] canonical PR drain deferred", {
+      error: expect.stringContaining("Error: GitHub request failed"),
+    });
+    expect(JSON.stringify([...warn.mock.calls, ...error.mock.calls])).not.toContain(secret);
+  } finally {
+    warn.mockRestore();
+    error.mockRestore();
+  }
+});
+
 it("emits recovery events from publication adoption, the stall sweep and sandbox reaper", async () => {
   const bindings = env as unknown as Env;
   const settled = { data: [], count: 0, error: null };

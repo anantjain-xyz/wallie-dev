@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { DEFAULT_WORKER_JOB_TIMEOUT_MS } from "@/env/worker";
 import { WorkerAttemptDeadlineError } from "@/lib/pipeline/worker-attempt-deadline";
 import type { Database, Tables } from "@/lib/supabase/database.types";
+import { redactedLogError } from "@/lib/worker/log-error";
 import { emitRecoveryEvents } from "@/lib/worker/recovery-events";
 
 type AdminClient = SupabaseClient<Database>;
@@ -152,9 +153,11 @@ export async function dispatchWork(
   const safely = async (work: () => Promise<void>) => {
     try {
       await work();
-    } catch {
+    } catch (error) {
       failed++;
-      console.warn("[cloudflare-dispatch] delivery will retry");
+      console.warn("[cloudflare-dispatch] delivery will retry", {
+        error: redactedLogError(error),
+      });
     }
   };
   if (config.dispatchJobs !== false) {
