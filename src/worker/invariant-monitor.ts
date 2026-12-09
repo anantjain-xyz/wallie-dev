@@ -30,15 +30,6 @@ interface RuntimeInvariantMonitorResult {
   newViolations: number;
 }
 
-// The generated database types do not yet declare this RPC (they are
-// regenerated from a local stack), so the call is typed here and its rows are
-// checked at runtime before they are logged.
-type RecordRuntimeInvariantViolations = (fn: "record_runtime_invariant_violations") => {
-  abortSignal(
-    signal: AbortSignal,
-  ): PromiseLike<{ data: unknown; error: { message: string } | null }>;
-};
-
 function isViolation(row: unknown): row is RuntimeInvariantViolation {
   if (typeof row !== "object" || row === null) return false;
   const candidate = row as Record<string, unknown>;
@@ -60,17 +51,18 @@ function isViolation(row: unknown): row is RuntimeInvariantViolation {
 export async function monitorRuntimeInvariants(
   admin: AdminClient,
 ): Promise<RuntimeInvariantMonitorResult> {
-  const client = admin as unknown as { rpc: RecordRuntimeInvariantViolations };
-  const { data, error } = await client
+  const { data, error } = await admin
     .rpc("record_runtime_invariant_violations")
     .abortSignal(AbortSignal.timeout(RUNTIME_INVARIANT_MONITOR_TIMEOUT_MS));
   if (error) {
     throw new Error(`Runtime invariant monitor failed: ${error.message}`, { cause: error });
   }
-  if (!Array.isArray(data) || !data.every(isViolation)) {
+  // Rows are checked at runtime before they are logged.
+  const rows: unknown = data;
+  if (!Array.isArray(rows) || !rows.every(isViolation)) {
     throw new Error("Runtime invariant monitor returned malformed rows.");
   }
-  for (const violation of data.slice(0, MAX_LOGGED_VIOLATIONS)) {
+  for (const violation of rows.slice(0, MAX_LOGGED_VIOLATIONS)) {
     console.error(
       JSON.stringify({
         event: "invariant_violation",
@@ -81,14 +73,14 @@ export async function monitorRuntimeInvariants(
       }),
     );
   }
-  if (data.length > MAX_LOGGED_VIOLATIONS) {
+  if (rows.length > MAX_LOGGED_VIOLATIONS) {
     console.error(
       JSON.stringify({
         event: "invariant_violation_overflow",
         logged: MAX_LOGGED_VIOLATIONS,
-        unlogged: data.length - MAX_LOGGED_VIOLATIONS,
+        unlogged: rows.length - MAX_LOGGED_VIOLATIONS,
       }),
     );
   }
-  return { newViolations: data.length };
+  return { newViolations: rows.length };
 }
