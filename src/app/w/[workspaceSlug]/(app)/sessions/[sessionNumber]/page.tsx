@@ -14,6 +14,7 @@ import {
   SessionActivityFallback,
 } from "@/features/sessions/detail/session-activity";
 import { loadSessionDetailPageData } from "@/features/sessions/detail/data";
+import { loadApprovalSummary } from "@/features/sessions/review/approval-summary";
 import { SessionDetailPageClient } from "@/features/sessions/detail/session-detail-page-client";
 import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { loadAuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
@@ -107,6 +108,40 @@ async function loadDisplayedArtifact(
   return { evidenceLinks, exactReview, latestArtifact };
 }
 
+/**
+ * Read the summary that gates Approve with the page, so the decision is ready at
+ * hydration instead of after a client round trip. The client still rechecks it in the
+ * background, and approval re-validates the review revision under the lock. Any failure
+ * falls back to that client fetch.
+ */
+async function loadInitialApprovalReview(
+  data: Awaited<ReturnType<typeof loadSessionDetailPageData>>,
+) {
+  const { session } = data.review;
+  if (
+    !data.canReview ||
+    data.hasFailedRun ||
+    session.archivedAt ||
+    session.phaseStatus !== "awaiting_review" ||
+    !session.currentArtifactId
+  )
+    return null;
+  try {
+    const supabase = await createSupabaseServerClient();
+    // Capture the token before the count: concurrent changes invalidate approval.
+    const { data: row, error } = await supabase
+      .from("sessions")
+      .select("id, workspace_id, artifact_review_revision")
+      .eq("id", session.id)
+      .maybeSingle();
+    if (error || !row) return null;
+    const value = await loadApprovalSummary(supabase, row, { includeBlockingTarget: true });
+    return { artifactId: session.currentArtifactId, value };
+  } catch {
+    return null;
+  }
+}
+
 export default async function SessionDetailPage({ params, searchParams }: SessionDetailPageProps) {
   const { sessionNumber, workspaceSlug } = await params;
   const query = (await searchParams) ?? {};
@@ -134,14 +169,16 @@ export default async function SessionDetailPage({ params, searchParams }: Sessio
           sessionNumber,
           browseReturn ? { returnTo: browseReturn.href } : undefined,
         );
-  const [{ exactReview, latestArtifact, evidenceLinks }, snapshot] = await Promise.all([
-    loadDisplayedArtifact(data, request.kind === "exact" ? request.target : null),
-    loadWorkspaceResourceScope({
-      factoryId: data.factoryId,
-      pathname: workspaceSessionDetailPath(workspaceSlug, sessionNumber),
-      workspaceSlug,
-    }),
-  ]);
+  const [{ exactReview, latestArtifact, evidenceLinks }, snapshot, initialApprovalReview] =
+    await Promise.all([
+      loadDisplayedArtifact(data, request.kind === "exact" ? request.target : null),
+      loadWorkspaceResourceScope({
+        factoryId: data.factoryId,
+        pathname: workspaceSessionDetailPath(workspaceSlug, sessionNumber),
+        workspaceSlug,
+      }),
+      loadInitialApprovalReview(data),
+    ]);
   const initialNow = new Date().toISOString();
   const initialFormattedArtifactKey = latestArtifact
     ? `${data.review.session.id}:${latestArtifact.stageSlug}:${latestArtifact.id ? `id:${latestArtifact.id}` : latestArtifact.version}`
@@ -171,6 +208,7 @@ export default async function SessionDetailPage({ params, searchParams }: Sessio
         canReview={data.canReview}
         failedStageSlug={data.failedStageSlug}
         hasFailedRun={data.hasFailedRun}
+        initialApprovalReview={initialApprovalReview}
         latestRun={data.latestRun}
         initialData={
           snapshot.scope.kind === "factory"

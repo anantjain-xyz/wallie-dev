@@ -271,3 +271,43 @@ it("retries a failed SDK load without withholding the authoritative HTTP review"
   unmount();
   expect(current.calls.removeChannel).toHaveBeenCalledExactlyOnceWith(current.channel);
 });
+
+it("starts from the server-read summary once the displayed artifact matches, and rechecks it in place", async () => {
+  let finishRecheck!: (response: Response) => void;
+  const fetcher = vi.fn().mockReturnValueOnce(
+    new Promise<Response>((resolve) => {
+      finishRecheck = resolve;
+    }),
+  );
+  vi.stubGlobal("fetch", fetcher);
+  const initial = {
+    scope: "session:artifact",
+    value: { reviewRevision: 3, blockingCount: 0, blockingTarget: null },
+  };
+  const { result, rerender } = renderHook(
+    ({ artifactId }: { artifactId?: string }) =>
+      useApprovalReview("session", artifactId, undefined, initial),
+    { initialProps: {} as { artifactId?: string } },
+  );
+  // The displayed artifact is confirmed after hydration; nothing is fetched before it.
+  expect(result.current.value).toBeNull();
+  expect(fetcher).not.toHaveBeenCalled();
+  rerender({ artifactId: "artifact" });
+  expect(result.current.value).toEqual(initial.value);
+  expect(result.current.confirmedRevision).toBe(3);
+  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+  expect(result.current.value).toEqual(initial.value);
+  await act(async () => finishRecheck(Response.json({ reviewRevision: 5, blockingCount: 1 })));
+  expect(result.current.value).toEqual({ reviewRevision: 5, blockingCount: 1 });
+});
+
+it("does not apply a server summary to another artifact or to new delivery evidence", () => {
+  vi.stubGlobal("fetch", vi.fn().mockReturnValue(new Promise<Response>(() => {})));
+  const initial = { scope: "session:artifact", value: { reviewRevision: 3, blockingCount: 0 } };
+  const other = renderHook(() => useApprovalReview("session", "other", undefined, initial));
+  expect(other.result.current.value).toBeNull();
+  const gated = renderHook(() =>
+    useApprovalReview("session", "artifact", '["obs","ready"]', initial),
+  );
+  expect(gated.result.current.value).toBeNull();
+});
