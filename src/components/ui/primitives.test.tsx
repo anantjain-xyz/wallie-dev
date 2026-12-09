@@ -680,6 +680,7 @@ describe("accessible overlay primitives", () => {
     expect(document.querySelector("[data-toast-success-mark]")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Dismiss notification" }));
     await waitFor(() => expect(onDismiss).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByText("Background result")).toBeNull());
   });
 
   it("announces the actual toast action when no alternate text is supplied", async () => {

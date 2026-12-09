@@ -1,7 +1,16 @@
 "use client";
 
 import * as ToastPrimitive from "@radix-ui/react-toast";
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefCallback,
+} from "react";
 import { createPortal } from "react-dom";
 
 import { XIcon } from "@/components/shared/icons/x-icon";
@@ -25,7 +34,8 @@ export type ToastInput = {
   tone?: ToastTone;
 };
 
-type ToastRecord = ToastInput & { id: number };
+/** `open` turns false on dismissal; the record stays until the toast finishes leaving. */
+type ToastRecord = ToastInput & { id: number; open: boolean };
 type ToastContextValue = {
   dismissToast: (id: number) => void;
   pushToast: (toast: ToastInput) => number;
@@ -56,13 +66,32 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const overlayContainer = useOverlayContainer();
   const [toasts, setToasts] = useState<ToastRecord[]>([]);
   const dismissToast = useCallback((id: number) => {
-    setToasts((current) => current.filter((toast) => toast.id !== id));
+    setToasts((current) =>
+      current.map((toast) => (toast.id === id && toast.open ? { ...toast, open: false } : toast)),
+    );
   }, []);
   const pushToast = useCallback((toast: ToastInput) => {
     const id = ++toastId;
-    setToasts((current) => [...current, { ...toast, id }]);
+    setToasts((current) => [...current, { ...toast, id, open: true }]);
     return id;
   }, []);
+  // Radix keeps a closed toast's element mounted through its exit animation; drop the record
+  // once that element unmounts. One stable ref per toast, so re-renders never detach it early.
+  const unmountRefs = useRef(new Map<number, RefCallback<HTMLLIElement>>());
+  const unmountRef = (id: number) => {
+    let ref = unmountRefs.current.get(id);
+    if (!ref) {
+      ref = (node) => {
+        if (!node) return;
+        return () => {
+          unmountRefs.current.delete(id);
+          setToasts((current) => current.filter((toast) => toast.id !== id || toast.open));
+        };
+      };
+      unmountRefs.current.set(id, ref);
+    }
+    return ref;
+  };
   const context = useMemo(() => ({ dismissToast, pushToast }), [dismissToast, pushToast]);
 
   return (
@@ -83,10 +112,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                     key={toast.id}
                     onOpenChange={(open) => {
                       if (!open) {
-                        setToasts((current) => current.filter((item) => item.id !== toast.id));
+                        dismissToast(toast.id);
                         toast.onDismiss?.();
                       }
                     }}
+                    open={toast.open}
+                    ref={unmountRef(toast.id)}
                     type={toast.priority === "assertive" ? "foreground" : "background"}
                   >
                     <div className="flex min-w-0 gap-2.5">
