@@ -9,6 +9,8 @@ const ModalOverlayContainerContext = createContext<HTMLElement | null>(null);
 
 export const OVERLAY_ROOT_ID = "wallie-overlay-root";
 export const ANNOUNCEMENT_ROOT_ID = "wallie-announcement-root";
+/** How long a pointer rests on a trigger before its tooltip opens. */
+export const TOOLTIP_DELAY_MS = 400;
 
 export function useOverlayContainer() {
   return useContext(OverlayContainerContext);
@@ -53,7 +55,7 @@ export function PortalRootProvider({ children }: { children: ReactNode }) {
     <AnnouncementContainerContext value={announcementContainer}>
       <OverlayContainerContext value={overlayContainer}>
         {/* Tooltip uses this portal, so the trigger must always receive its Radix scope. */}
-        <TooltipPrimitive.Provider delayDuration={400} skipDelayDuration={300}>
+        <TooltipPrimitive.Provider delayDuration={TOOLTIP_DELAY_MS} skipDelayDuration={300}>
           {children}
         </TooltipPrimitive.Provider>
         <div data-wallie-announcement-root="" id={ANNOUNCEMENT_ROOT_ID} ref={setAnnouncementRoot}>

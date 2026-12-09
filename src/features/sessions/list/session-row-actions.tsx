@@ -646,12 +646,13 @@ export function SessionRowIsland({
       <div
         className="sessions-ledger-cell sessions-ledger-cell-actions"
         role="cell"
-        // Capture runs before the dropdown trigger's own handlers; preventing default
-        // there keeps the dropdown closed while the phone sheet opens.
+        // Capture runs before the dropdown trigger's own handlers; preventing default on
+        // pointer down and on the opening keys keeps the dropdown closed while the phone
+        // sheet opens. The click is left alone: the dropdown ignores it, and the trigger's
+        // tooltip needs it to cancel the hover delay, or it opens over the sheet and takes
+        // the reader's Escape.
         onClickCapture={(event) => {
-          if (!isPhoneTriggerEvent(event)) return;
-          event.preventDefault();
-          openActionsSheet();
+          if (isPhoneTriggerEvent(event)) openActionsSheet();
         }}
         onKeyDownCapture={(event) => {
           if (!["Enter", " ", "ArrowDown"].includes(event.key)) return;

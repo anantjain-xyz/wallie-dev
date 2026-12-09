@@ -31,6 +31,7 @@ import { pruneFactoryEventOutbox } from "@/lib/factory-event-subscriptions/maint
 import { requestFactoryEventDispatch } from "@/lib/factory-event-subscriptions/relay";
 import { drainFactoryWorkflowSandboxStops } from "@/lib/factory-workflows/sandbox-stop-drain";
 import { reapOrphanSandboxes, type SandboxReapResult } from "@/worker/sandbox-reaper";
+import { RUNTIME_INVARIANT_MONITOR_TICKS } from "@/worker/invariant-monitor";
 import { Dispatcher, type Env } from "../index";
 
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: vi.fn() }));
@@ -113,6 +114,68 @@ function stallSweep(overrides: Partial<StallSweepResult> = {}): StallSweepResult
     ...overrides,
   };
 }
+/** A maintenance tick on which the runtime invariant monitor also runs. */
+const MONITORED_TICK = RUNTIME_INVARIANT_MONITOR_TICKS;
+const RETRY_WARNING = "[cloudflare-maintenance] task will retry next cycle";
+
+/** Names of the maintenance tasks that logged a retry warning. */
+function retriedTasks(warn: { mock: { calls: unknown[][] } }) {
+  return warn.mock.calls.flatMap(([message, detail]) =>
+    message === RETRY_WARNING ? [(detail as { task: string }).task] : [],
+  );
+}
+
+/**
+ * What a healthy database returns to each maintenance RPC, so a test that
+ * stubs only some tasks still runs every other task to completion.
+ */
+function healthyMaintenanceRpc(name: string) {
+  const result = (data: unknown) => Promise.resolve({ data, error: null });
+  switch (name) {
+    case "process_factory_scorer_sampling":
+      return {
+        abortSignal: () => ({
+          single: () =>
+            result({ candidate_count: 0, eligible_count: 0, sampled_count: 0, excluded_count: 0 }),
+        }),
+      };
+    case "maintain_factory_evaluation_queue":
+      return {
+        abortSignal: () => ({
+          single: () =>
+            result({
+              receipts_processed: 0,
+              jobs_admitted: 0,
+              attempts_recovered: 0,
+              jobs_requeued: 0,
+              jobs_failed: 0,
+            }),
+        }),
+      };
+    case "process_factory_flow_projection":
+      return { abortSignal: () => result({ processed: 0, hasMore: false }) };
+    case "process_factory_routing_canary_alerts":
+      return { abortSignal: () => result({ evaluated: 0, created: 0 }) };
+    case "reconcile_factory_benchmark_schedules":
+    case "reconcile_factory_benchmark_evaluations":
+    case "process_factory_failure_cohorts":
+    case "prune_factory_analytics_exports":
+    case "expire_factory_delivery_dispatches":
+    case "drain_github_connector_comment_retries":
+      return { abortSignal: () => result(0) };
+    case "list_due_factory_automation_schedules":
+    case "list_factory_actions_dispatches":
+    case "reserve_factory_actions_observations":
+    case "claim_slack_connector_event":
+    case "claim_slack_review_action":
+    case "claim_connector_outbound_delivery":
+    case "record_runtime_invariant_violations":
+      return { abortSignal: () => result([]) };
+    default:
+      return { abortSignal: () => result(null) };
+  }
+}
+
 function sandboxReap(overrides: Partial<SandboxReapResult> = {}): SandboxReapResult {
   return {
     reapedSandboxIds: [],
@@ -201,6 +264,9 @@ it.each([
       order: () => query,
       limit: () => query,
       lte: () => query,
+      is: () => query,
+      not: () => query,
+      range: () => query,
       in: vi.fn(() => query),
       then(resolve: (value: { data: never[]; count: number; error: null }) => unknown) {
         return Promise.resolve({ data: [], count: 0, error: null }).then(resolve);
@@ -457,9 +523,37 @@ it.each([
         expect(query.in).toHaveBeenCalledWith("status", ["queued", "started", "running"]);
         expect(query.in).toHaveBeenCalledWith("status", ["starting", "processing", "prompted"]);
       } else {
-        await bindings.MAINTENANCE.create({ id, params: { tick: Date.now() } });
+        await bindings.MAINTENANCE.create({ id, params: { tick: MONITORED_TICK } });
       }
       await inspection.waitForStatus("complete");
+      // Only the tasks this scenario breaks may fail; a gap in the admin stub
+      // must not quietly fail another task (and skip what it does).
+      const expectedRetries = [
+        [triageFailure, "accepted triage route"],
+        [exactReviewFailure, "exact workflow review"],
+        [githubFailure, "GitHub PR verification"],
+        [readinessFailure, "PR readiness"],
+        [benchmarkFailure, "benchmark schedules"],
+        [sandboxStopFailure, "workflow sandbox stops"],
+        [oauthCleanupFailure, "OAuth credential cleanup"],
+        [commandCleanupFailure, "factory command cleanup"],
+        [commandCleanupFailure, "factory event delivery"],
+        [projectionFailure, "factory flow projection"],
+        [samplingFailure, "factory scorer sampling"],
+        [evaluationFailure, "factory evaluation queue"],
+        [failureCohortProcessingFailure, "factory failure cohorts"],
+        [canaryAlertFailure, "routing canary alerts"],
+        [automationScheduleFailure, "factory automation schedules"],
+        [automationFailure, "factory automation occurrences"],
+        [expiryFailure, "factory delivery dispatch expiry"],
+        [monitoringFailure, "factory monitoring incidents"],
+        [linearDiscoveryFailure, "Linear issue discovery"],
+        [linearOutcomesFailure, "Linear linked outcomes"],
+        [judgeFailure, "factory judges"],
+        [diagnosisFailure, "factory diagnosis"],
+      ].flatMap(([failed, task]) => (failed ? [task] : []));
+      // A dispatcher-scheduled pass can start before the spy is installed.
+      if (!dispatchFailure) expect(retriedTasks(warn)).toEqual(expectedRetries);
       expect(slackClaims).toBe(Math.min(slackCleanupClaims + 1, 32));
       expect(rpc).toHaveBeenCalledWith("claim_slack_review_action", {});
       expect(slackReviewClaims).toBe(Math.min(slackReviewCleanupClaims + 1, 32));
@@ -884,12 +978,21 @@ it("emits recovery events from publication adoption, the stall sweep and sandbox
   const query: Record<string, unknown> = {
     then: (resolve: (value: typeof settled) => unknown) => Promise.resolve(settled).then(resolve),
   };
-  for (const method of ["select", "eq", "in", "is", "order", "limit", "lte", "gte"]) {
+  for (const method of [
+    "select",
+    "eq",
+    "in",
+    "is",
+    "not",
+    "order",
+    "limit",
+    "range",
+    "lte",
+    "gte",
+  ]) {
     query[method] = () => query;
   }
-  const rpc = vi.fn(() => ({
-    abortSignal: () => Promise.resolve({ data: null, error: null }),
-  }));
+  const rpc = vi.fn(healthyMaintenanceRpc);
   vi.mocked(createSupabaseAdminClient).mockReturnValue({ from: () => query, rpc } as never);
   const attempt = (jobId: string) => ({
     workspaceId: "ws-1",
@@ -936,8 +1039,9 @@ it("emits recovery events from publication adoption, the stall sweep and sandbox
   const id = `maintenance-${crypto.randomUUID()}`;
   const inspection = await introspectWorkflowInstance(bindings.MAINTENANCE, id);
   try {
-    await bindings.MAINTENANCE.create({ id, params: { tick: Date.now() } });
+    await bindings.MAINTENANCE.create({ id, params: { tick: MONITORED_TICK } });
     await inspection.waitForStatus("complete");
+    expect(retriedTasks(warn)).toEqual([]);
     const recoveryLines = (spy: typeof warn) =>
       spy.mock.calls.flatMap(([line]) =>
         typeof line === "string" && line.startsWith('{"kind":"wallie.recovery"')

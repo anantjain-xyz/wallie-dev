@@ -4,6 +4,8 @@ import { checkoutPinnedGitInput } from "@/lib/pipeline/git-input";
 import { readSourceBase } from "@/lib/pipeline/source-checkpoint";
 import { runBufferedSandboxCommand } from "@/lib/sandbox/command";
 import { createSessionSandbox, createUtilitySandbox } from "@/lib/sandbox";
+// Load the adapter during collection, not in the first test (see ./sandbox-adapters.ts).
+import "@/lib/sandbox/daytona";
 import type { CreateSessionSandboxInput, SandboxConnection } from "@/lib/sandbox/types";
 
 const connection = {

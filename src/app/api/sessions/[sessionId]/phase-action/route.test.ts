@@ -50,10 +50,25 @@ function routeContext() {
   return { params: Promise.resolve({ sessionId: "sess-1" }) };
 }
 
+type MemberRow = {
+  id: string;
+  is_active: boolean;
+  kind: string;
+  role: string;
+  user_id: string;
+  workspace_id: string;
+};
+
 function buildSupabase(
   opts: {
     memberPromise?: Promise<{ data: { id: string; role: string } | null; error: null }>;
     memberRow?: { id: string; role: string; kind?: string; is_active?: boolean } | null;
+    /**
+     * Full `workspace_members` table contents. When set, the lookup behaves like
+     * PostgREST: every `.eq()` filter narrows the rows and `maybeSingle()`
+     * returns the single match, `null` for none, or an error for several.
+     */
+    memberRows?: MemberRow[];
     sessionRow?: Record<string, unknown> | null;
     resultError?: { message: string };
   } = {},
@@ -123,6 +138,21 @@ function buildSupabase(
             },
             maybeSingle: async () => {
               const result = await memberLookup();
+              if (opts.memberRows) {
+                const matches = opts.memberRows.filter((row) =>
+                  memberFilters.every(
+                    ([column, value]) => row[column as keyof MemberRow] === value,
+                  ),
+                );
+                if (matches.length > 1) {
+                  return {
+                    data: null,
+                    error: { code: "PGRST116", message: "multiple rows returned" },
+                  };
+                }
+                const [match] = matches;
+                return { data: match ? { id: match.id, role: match.role } : null, error: null };
+              }
               const kind = opts.memberRow?.kind ?? "human";
               const active = opts.memberRow?.is_active ?? true;
               if (
@@ -546,6 +576,83 @@ describe("POST /api/sessions/[sessionId]/phase-action", () => {
       expect(mocked.handleRejection).not.toHaveBeenCalled();
     },
   );
+
+  describe("binds the membership lookup to the caller and the session's workspace", () => {
+    // The caller's own owner membership, but in a different workspace.
+    const callerInOtherWorkspace: MemberRow = {
+      id: "mem-caller-other-ws",
+      is_active: true,
+      kind: "human",
+      role: "owner",
+      user_id: "user-1",
+      workspace_id: "ws-2",
+    };
+    // Another user's owner membership in the session's workspace.
+    const otherUserInWorkspace: MemberRow = {
+      id: "mem-other-user",
+      is_active: true,
+      kind: "human",
+      role: "owner",
+      user_id: "user-2",
+      workspace_id: "ws-1",
+    };
+    const callerMembership: MemberRow = {
+      id: "mem-caller",
+      is_active: true,
+      kind: "human",
+      role: "owner",
+      user_id: "user-1",
+      workspace_id: "ws-1",
+    };
+    const bodies = {
+      approve: { action: "approve", version: 1 },
+      reject: { action: "reject", feedbackText: "Needs sharper scope.", version: 1 },
+    } as const;
+
+    it.each([
+      ["approve", "the caller in another workspace", callerInOtherWorkspace],
+      ["approve", "another user in this workspace", otherUserInWorkspace],
+      ["reject", "the caller in another workspace", callerInOtherWorkspace],
+      ["reject", "another user in this workspace", otherUserInWorkspace],
+    ] as const)("does not %s with a membership of %s", async (action, _label, memberRow) => {
+      mocked.createSupabaseServerClient.mockResolvedValue(
+        buildSupabase({ memberRows: [memberRow] }).client,
+      );
+      const response = await POST(makeRequest(bodies[action]), routeContext());
+      expect(response.status).toBe(403);
+      await expect(response.json()).resolves.toMatchObject({ code: "forbidden" });
+      expect(mocked.handleApproval).not.toHaveBeenCalled();
+      expect(mocked.handleRejection).not.toHaveBeenCalled();
+    });
+
+    it.each(["approve", "reject"] as const)(
+      "%s acts as the caller's own membership in the session's workspace",
+      async (action) => {
+        mocked.createSupabaseServerClient.mockResolvedValue(
+          buildSupabase({
+            memberRows: [callerInOtherWorkspace, otherUserInWorkspace, callerMembership],
+          }).client,
+        );
+        const response = await POST(makeRequest(bodies[action]), routeContext());
+        expect(response.status).toBe(200);
+        if (action === "approve") {
+          expect(mocked.handleApproval).toHaveBeenCalledWith(
+            expect.objectContaining({
+              approverMemberId: "mem-caller",
+              expectedWorkspaceId: "ws-1",
+            }),
+          );
+        } else {
+          expect(mocked.handleRejection).toHaveBeenCalledWith(
+            expect.objectContaining({
+              expectedWorkspaceId: "ws-1",
+              requestedByMemberId: "mem-caller",
+            }),
+          );
+        }
+      },
+    );
+  });
 
   it("returns an accepted receipt if the committed generation's reconciliation read is unavailable", async () => {
     mocked.createSupabaseServerClient.mockResolvedValue(

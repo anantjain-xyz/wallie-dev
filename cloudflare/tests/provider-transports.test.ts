@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadSandboxProviderDriver } from "@/lib/sandbox/provider-contract";
+import "./sandbox-adapters";
 
 afterEach(() => vi.unstubAllGlobals());
 
