@@ -155,6 +155,7 @@ export async function createGitHubResourceReader(
     ) {
       throw new GitHubAccessError();
     }
+    // eslint-disable-next-line preserve-caught-error -- token-mint errors can carry credentials, so the cause is dropped
     throw new Error("GitHub context credentials are unavailable.");
   }
 

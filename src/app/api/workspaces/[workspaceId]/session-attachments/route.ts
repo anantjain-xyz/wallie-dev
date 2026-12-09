@@ -90,6 +90,8 @@ export async function POST(request: Request, context: RouteContext) {
   });
 
   if (insertError) {
+    // best-effort: no attachment row references this object; the insert error
+    // is reported either way.
     await admin.storage.from(sessionAttachmentBucket).remove([identity.storagePath]);
     return NextResponse.json(
       { error: "Wallie could not prepare that image for the session." },

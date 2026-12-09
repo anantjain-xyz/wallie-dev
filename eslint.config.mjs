@@ -5,6 +5,8 @@ import eslintConfigPrettier from "eslint-config-prettier/flat";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
+import { frozenLintViolations } from "./eslint-rules/frozen-violations.mjs";
+import wallieDisciplinePlugin from "./eslint-rules/wallie-discipline.mjs";
 import wallieSupabasePlugin from "./eslint-rules/wallie-supabase.mjs";
 
 const testFileIgnores = ["**/*.{test,spec}.{ts,tsx}", "**/*.test-d.ts"];
@@ -20,6 +22,9 @@ const typedLintProject = JSON.parse(
 const typedLintFiles = typedLintProject.include.map((pattern) =>
   pattern.replace(/\*$/, "*.{ts,tsx}"),
 );
+
+/** Directories where a dropped error must be explained (`catch {`). */
+const bareCatchFiles = ["src/worker/**/*.ts", "src/lib/pipeline/**/*.ts", "cloudflare/**/*.ts"];
 
 const arbitrarySmallTextPattern = /text-\[(?:9|10|11|12)(?:\.\d+)?px\]/;
 
@@ -137,6 +142,31 @@ const eslintConfig = defineConfig([
     },
   },
   {
+    files: ["src/**/*.{ts,tsx}", "cloudflare/**/*.ts"],
+    ignores: testFileIgnores,
+    plugins: {
+      "wallie-discipline": wallieDisciplinePlugin,
+    },
+    rules: {
+      "preserve-caught-error": "error",
+      "wallie-supabase/no-ignored-query-error": "error",
+    },
+  },
+  {
+    files: ["src/**/*.{ts,tsx}", "cloudflare/**/*.ts"],
+    ignores: [...testFileIgnores, "src/env/**"],
+    rules: {
+      "wallie-discipline/no-direct-env-access": "error",
+    },
+  },
+  {
+    files: bareCatchFiles,
+    ignores: testFileIgnores,
+    rules: {
+      "wallie-discipline/intentional-bare-catch": "error",
+    },
+  },
+  {
     files: typedLintFiles,
     ignores: testFileIgnores,
     languageOptions: {
@@ -165,6 +195,9 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  ...Object.entries(frozenLintViolations)
+    .filter(([, files]) => files.length > 0)
+    .map(([rule, files]) => ({ files, rules: { [rule]: "off" } })),
   {
     files: ["src/**/*.{ts,tsx}"],
     plugins: {

@@ -184,6 +184,40 @@ The [signed-in runtime benchmark](../performance/authenticated-runtime.md) has a
 | Generated types            | `pnpm db:types` followed by a clean diff          | Applied local schema projects to the committed TypeScript types                                                 | RLS behavior for multiple identities                              |
 | TLA+ model check           | `pnpm check:tla`                                  | The session lifecycle model holds its invariants and still reaches the race its must-fail configuration replays | That the model matches the SQL; it transcribes RPC guards by hand |
 
+## Lint and compiler strictness
+
+`pnpm lint` also enforces repository discipline rules:
+
+- Production code in the directories listed by `tsconfig.typed-lint.json` (the
+  worker and the pipeline, session, sandbox, agent-runner and Wallie service
+  modules) is linted with type information. There, promises must be handled
+  (`no-floating-promises`, `no-misused-promises`, `await-thenable`), only errors
+  are thrown or rejected, switches over unions are exhaustive, and deprecated
+  APIs fail. The program is deliberately narrow: type-aware linting of all of
+  `src/lib` and `src/app/api` roughly doubles `pnpm lint` time.
+- `wallie-supabase/no-ignored-query-error` (all of `src` and `cloudflare`):
+  supabase-js resolves failures as `{ error }`, so an awaited query, RPC, or
+  Storage call must check `error` or chain `.throwOnError()`. Mark deliberate
+  fire-and-forget cleanup with a preceding `// best-effort: <reason>` comment.
+- `wallie-discipline/no-direct-env-access`: read environment variables through
+  the Zod schemas in `src/env/` and list them in `.env.example`;
+  `src/env/env-example.test.ts` checks the list.
+- `wallie-discipline/intentional-bare-catch` (`src/worker`, `src/lib/pipeline`,
+  `cloudflare`): a `catch {` that drops the error needs an
+  `// intentional: <reason>` comment.
+- `preserve-caught-error`: a new error thrown from a `catch` carries `cause`,
+  unless an inline disable explains why (for example, credential-bearing Git
+  errors).
+
+Files that predated a rule are listed per rule in
+`eslint-rules/frozen-violations.mjs`. Remove a file once it is fixed; never add
+one. `src/verifiers/frozen-lint-violations.test.ts` fails on missing or fixed
+entries. `src/verifiers/rpc-pgtap-coverage.test.ts` likewise requires every
+newly called RPC to be named in a `supabase/tests/*.sql` file.
+
+`tsconfig.json` adds `noImplicitReturns`, `noFallthroughCasesInSwitch`, and
+`noImplicitOverride` to `strict`.
+
 `pnpm db:types` rewrites a generated file. Run it only against the intended
 local Supabase schema and inspect the diff.
 

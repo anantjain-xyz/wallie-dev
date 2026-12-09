@@ -515,6 +515,7 @@ export async function processFactoryWorkflowJoinJob(input: {
   try {
     claim = await startFactoryWorkflowJoinClaim(input);
   } catch (error) {
+    // eslint-disable-next-line preserve-caught-error -- frozen: decide whether the join-claim cause may be exposed
     if (!isGitContinuityReleasePause(error)) throw new Error("Workflow join dispatch failed.");
     if (
       !(await deferSessionJobForGitContinuityRelease({
@@ -523,6 +524,7 @@ export async function processFactoryWorkflowJoinJob(input: {
         attemptCount: input.job.attempt_count,
       }))
     )
+      // eslint-disable-next-line preserve-caught-error -- frozen: decide whether the join-claim cause may be exposed
       throw new Error("Workflow join release deferral could not be verified.");
     return "handled";
   }

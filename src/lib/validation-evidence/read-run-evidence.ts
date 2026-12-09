@@ -159,6 +159,7 @@ async function readBrowserEvidence({
     expectedTreeSha === plan.validation_tree_sha &&
     requirements.length
   ) {
+    // eslint-disable-next-line wallie-supabase/no-ignored-query-error -- frozen: a read error is shown as no rows
     const { data: assets } = await admin
       .from("session_browser_verification_assets")
       .select(BROWSER_VIDEO_ASSET_FIELDS)

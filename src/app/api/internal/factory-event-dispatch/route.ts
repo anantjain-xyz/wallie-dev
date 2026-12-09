@@ -30,14 +30,16 @@ async function hasEmptyBody(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const secret =
-    factoryEventDispatchRelayEnvSchema.shape.WALLIE_FACTORY_EVENT_DISPATCH_RELAY_SECRET.safeParse(
-      process.env.WALLIE_FACTORY_EVENT_DISPATCH_RELAY_SECRET,
-    );
-  if (!secret.success || !secret.data) return relayResponse(404);
+  const secret = factoryEventDispatchRelayEnvSchema
+    .pick({ WALLIE_FACTORY_EVENT_DISPATCH_RELAY_SECRET: true })
+    .safeParse(process.env);
+  const relaySecret = secret.success
+    ? secret.data.WALLIE_FACTORY_EVENT_DISPATCH_RELAY_SECRET
+    : null;
+  if (!relaySecret) return relayResponse(404);
 
   const supplied = Buffer.from(request.headers.get("Authorization") ?? "");
-  const expected = Buffer.from(`Bearer ${secret.data}`);
+  const expected = Buffer.from(`Bearer ${relaySecret}`);
   if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
     return relayResponse(401);
   }

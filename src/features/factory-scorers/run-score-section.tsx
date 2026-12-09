@@ -323,6 +323,7 @@ export async function RunScoreSection({
     ),
   ];
   if (ids.length) {
+    // eslint-disable-next-line wallie-supabase/no-ignored-query-error -- frozen: a read error is shown as no rows
     const { data: references } = await supabase
       .from("session_artifacts")
       .select("id,stage_slug,version")

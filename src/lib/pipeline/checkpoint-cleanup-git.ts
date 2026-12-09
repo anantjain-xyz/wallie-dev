@@ -90,6 +90,7 @@ export async function deleteRetainedCheckpointRefWithWorkspace(
     throw new Error(FAILURE);
   } catch (error) {
     if (error instanceof RetainedCheckpointRefConflictError) throw error;
+    // eslint-disable-next-line preserve-caught-error -- git errors can carry tokens, so the cause is dropped
     throw new Error(FAILURE);
   } finally {
     if (workspace) {

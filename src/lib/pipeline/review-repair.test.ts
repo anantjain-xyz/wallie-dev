@@ -28,6 +28,7 @@ function fakeAdmin(
   tables: Tables,
   rpcResult: { data: unknown; error: unknown },
   lists: Record<string, unknown[]> = {},
+  readErrors: Record<string, unknown> = {},
 ) {
   const filters: Array<[string, string, unknown]> = [];
   const from = vi.fn((table: string) => {
@@ -44,7 +45,11 @@ function fakeAdmin(
       not: vi.fn(() => query),
       order: vi.fn(() => query),
       limit: vi.fn(async () => ({ data: lists[table] ?? [], error: null })),
-      maybeSingle: vi.fn(async () => ({ data: tables[table] ?? null, error: null })),
+      maybeSingle: vi.fn(async () =>
+        readErrors[table]
+          ? { data: null, error: readErrors[table] }
+          : { data: tables[table] ?? null, error: null },
+      ),
     };
     return query;
   });
@@ -213,6 +218,25 @@ describe("automatic repair driver", () => {
     expect(args.p_evidence.errors).toEqual(["github_rate_limited"]);
     expect(args.p_evidence.omittedChecks).toHaveLength(1);
   });
+
+  it.each(["session_pr_epochs", "github_repositories", "github_installations"])(
+    "reports evidence as unavailable, not the repository as gone, when reading %s fails",
+    async (table) => {
+      const deps = dependencies();
+      const { admin } = fakeAdmin(
+        baseTables(),
+        { data: { outcome: "started" }, error: null },
+        {},
+        { [table]: { code: "57014", message: "canceling statement due to statement timeout" } },
+      );
+      await createReviewRepairDriver(admin as never, deps as never).start(startInput);
+      expect(deps.mintToken).not.toHaveBeenCalled();
+      const args = (admin.rpc.mock.calls[0] as unknown[])[1] as {
+        p_evidence: { errors: string[] };
+      };
+      expect(args.p_evidence.errors).toEqual(["github_evidence_unavailable"]);
+    },
+  );
 
   it("does not collect for a suspended installation", async () => {
     const deps = dependencies();

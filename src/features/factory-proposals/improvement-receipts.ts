@@ -109,7 +109,7 @@ export async function loadImprovementReceipts(
   ];
   const suites = suiteRevisionIds.length
     ? (
-        await scope.supabase
+        await scope.supabase // eslint-disable-line wallie-supabase/no-ignored-query-error -- frozen: a read error is shown as no rows
           .from("factory_benchmark_suite_revisions")
           .select("id, suite_id, name")
           .eq("workspace_id", scope.workspaceId)

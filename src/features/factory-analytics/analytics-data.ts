@@ -504,6 +504,7 @@ async function evidencePage<
   const sessionNumbers: Record<string, number> = {};
   const sessionTitles: Record<string, string> = {};
   if (sessionIds.length > 0) {
+    // eslint-disable-next-line wallie-supabase/no-ignored-query-error -- frozen: a read error is shown as no rows
     const { data } = await context.supabase
       .from("sessions")
       .select("id, number, title")

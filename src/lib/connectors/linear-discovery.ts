@@ -299,6 +299,7 @@ export async function reconcileLinearIssueDiscovery(
           .abortSignal(AbortSignal.timeout(discoveryWriteTimeoutMs));
         if (cooldownError) {
           throw new Error("Could not persist Linear issue discovery cooldown.", {
+            // eslint-disable-next-line preserve-caught-error -- the cooldown write failure is the cause; the rate limit is handled
             cause: cooldownError,
           });
         }
