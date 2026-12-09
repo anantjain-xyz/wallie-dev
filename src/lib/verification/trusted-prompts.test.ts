@@ -152,6 +152,21 @@ describe("trusted prompt source verifier", () => {
     expect(verifyRuntime().map(({ code }) => code)).toEqual(["stale-config-entry"]);
   });
 
+  it("applies an allowlisted expression only in the module it was approved for", () => {
+    const policy = "cases/cross-module/policy.ts";
+    const diagnostics = verifyFixture("cross-module", {
+      "wallie.policy": {
+        modules: [policy],
+        trustedExpressions: [{ expression: "input.sha", module: policy, reason: "Validated SHA." }],
+      },
+    });
+
+    expect(diagnostics.map(({ code, line, module }) => [code, line, module])).toEqual([
+      ["untrusted-value", 5, policy],
+    ]);
+    expect(diagnostics[0]?.message).toContain("cases/cross-module/source.ts:4");
+  });
+
   it("rejects a computed source", () => {
     expect(verifyFixture("computed-source", {})).toEqual([
       expect.objectContaining({ code: "non-literal-source", line: 4 }),

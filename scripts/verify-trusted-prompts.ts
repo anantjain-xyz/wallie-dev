@@ -251,7 +251,11 @@ export function analyzeTrustedPrompts({
     const matched: string[] = [];
     const visiting = new Set<ts.Node>();
 
+    // Allowlist entries are approved for one module: following a const into
+    // another file must not let that file's expressions inherit them.
+    const callFile = root.getSourceFile();
     function allowedMatch(expression: ts.Expression) {
+      if (expression.getSourceFile() !== callFile) return false;
       const key = allowed.get(normalizeExpressionText(expression.getText()));
       if (key === undefined) return false;
       matched.push(key);
