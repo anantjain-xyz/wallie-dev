@@ -130,7 +130,7 @@ live provider parity.** Keep dispatch disabled on production until these pass:
 
 1. Run `pnpm check`, database regressions, generated-type verification, the production build, and route-budget checks.
 2. Deploy an isolated qualification Worker with separate binding names and test database credentials. Connect a test repository and all three sandbox providers.
-3. Run one source-changing stage for each of the twelve combinations. Record Worker deployment ID, agent/model, sandbox/revision, session/run URL, artifact version, source delivery result, PR URL, and cleanup result. Do not record credentials.
+3. Run one source-changing stage for each of the twelve combinations. Record Worker deployment ID, agent/model, sandbox/revision, session/run URL, artifact version, checkpoint publication result, canonical PR URL, and cleanup result. Do not record credentials.
 4. Exercise approval, rejection/retry, cancellation, an interrupted Workflow, expired delivery leases, Codex refresh, Cursor login/cancel/reconnect, and OpenCode custom credentials.
 5. Verify source checkpoints survive sandbox loss and that delivery retries reuse the existing PR or recovery branch. Confirm helper reservations clear after cleanup.
 6. Configure the production Worker secrets and Vercel wake URL, recover old Railway work through cancellation/stall recovery, then enable dispatch for a limited production canary.
@@ -147,9 +147,9 @@ pnpm worker:deploy --var WALLIE_WORKER_DISPATCH_ENABLED:true
 This is not an extra step for routine releases of the automatically deployed
 hosted worker. Changing a dispatch flag does not replace live qualification.
 
-Watch Cloudflare logs for dispatch failures, queue age, failed attempts, auth flow
-failures, and pending source delivery. Inspect `worker_dispatches`,
-`worker_auth_dispatches`, `worker_heartbeats`, and `session_source_deliveries`
+Watch Cloudflare logs for dispatch failures, queue age, failed attempts, and auth
+flow failures. Inspect `worker_dispatches`, `worker_auth_dispatches`,
+`worker_heartbeats`, `session_checkpoint_publications`, and `session_pr_sync`
 through privileged tooling. Never log source bundles, tokens, or login verifiers.
 
 ## Ordered run capture

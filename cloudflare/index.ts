@@ -24,7 +24,6 @@ import { reapOrphanSandboxes } from "@/worker/sandbox-reaper";
 import { reconcileLinearIssueDiscovery } from "@/lib/connectors/linear-discovery";
 import { reconcileLinearLinkedOutcomes } from "@/lib/connectors/linear-outcomes";
 import { reconcileLinearState } from "@/worker/reconciler";
-import { drainSourceDeliveries } from "@/lib/pipeline/source-delivery";
 import { drainCanonicalPullRequests } from "@/lib/pipeline/canonical-pr-publisher";
 import { drainAcceptedTriageRoute } from "@/lib/factory-workflows/triage-dispatch";
 import { drainAuthoredFactoryWorkflowBatch } from "@/lib/factory-workflows/authoring-dispatch";
@@ -354,25 +353,18 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
       [
         "queue health",
         async () => {
-          const [queue, source] = await Promise.all([
-            admin
-              .from("agent_jobs")
-              .select("created_at", { count: "exact" })
-              .eq("status", "queued")
-              .order("created_at")
-              .limit(1),
-            admin
-              .from("session_source_deliveries")
-              .select("run_id", { count: "exact", head: true })
-              .in("status", ["pending", "claimed"]),
-          ]);
-          if (queue.error || source.error) throw new Error("Could not inspect queue health.");
+          const queue = await admin
+            .from("agent_jobs")
+            .select("created_at", { count: "exact" })
+            .eq("status", "queued")
+            .order("created_at")
+            .limit(1);
+          if (queue.error) throw new Error("Could not inspect queue health.");
           console.log("[cloudflare-maintenance] queue health", {
             queuedJobs: queue.count ?? 0,
             oldestQueueAgeMs: queue.data?.[0]
               ? Math.max(0, Date.now() - Date.parse(queue.data[0].created_at))
               : 0,
-            pendingSourceDeliveries: source.count ?? 0,
           });
         },
       ],
@@ -420,7 +412,6 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
       ["stall recovery", () => sweepStalledRuns(admin, 900_000)],
       ["benchmark schedules", () => reconcileBenchmarkSchedules(admin)],
       ["benchmark evaluations", () => reconcileBenchmarkEvaluations(admin)],
-      ["source delivery", () => drainSourceDeliveries(admin)],
       ["checkpoint cleanup", () => drainCheckpointCleanup(admin)],
       ["workflow sandbox stops", () => drainFactoryWorkflowSandboxStops(admin)],
       ["Linear reconciliation", () => reconcileLinearState(admin)],

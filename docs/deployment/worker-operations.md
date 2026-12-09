@@ -696,6 +696,7 @@ Worker drain and process termination are separate steps:
 - Use the [local drain command](worker-container.md#drain-before-a-planned-stop) before planned termination on hosts with a short stop deadline.
 - A pending claim can return another owned job after drain begins; an empty active-job list alone does **not** prove drain completion.
 - Cursor sign-in flows are aborted and released for another worker; pipeline jobs finish normally.
+- Each Cursor sign-in poll is one `claim_next_cursor_auth_flow` call. It returns at once when no flow is active; otherwise it expires overdue flows, reclaims flows whose lease lapsed, and claims the oldest waiting flow under one advisory lock.
 - Direct `SIGINT`/`SIGTERM` still drains gracefully, including when local control is disabled.
 
 The worker does not impose a separate drain deadline. Sandbox provider timeouts

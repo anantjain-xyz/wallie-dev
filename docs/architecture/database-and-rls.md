@@ -87,8 +87,10 @@ boundaries.
   verifying the caller and scoping to that user id.
 - Worker-only fencing and claim tokens are not readable by browser roles.
   `session_pull_requests.github_observation_token`,
-  `repository_onboarding_status.setup_pr_observation_token`, and
-  `session_pr_refresh_queue.claim_token` are minted and checked only inside
+  `repository_onboarding_status.setup_pr_observation_token`,
+  `session_pr_refresh_queue.claim_token`, `session_pr_epochs.observation_id`,
+  and `session_validation_asset_withholdings.cleanup_claim_id` are minted and
+  checked only inside
   service-role RPCs. `authenticated` has column-level `SELECT` on every other
   column and keeps its existing write privileges, so Realtime payloads omit the
   token. On these tables an RLS-client read must name its columns (`select=*`
@@ -151,9 +153,13 @@ can execute, every definer function executable by `PUBLIC`, and every definer
 function whose `search_path` is not empty. Adding or exposing a definer function
 means updating that list in the same change, after the function validates the
 caller as described above. `internal.can_access_factory` and
-`internal.can_manage_factory` do not verify that the factory belongs to the
-workspace for workspace admins, so a function that relies on them must also
-filter its data by the full `(workspace_id, factory_id)` pair.
+`internal.can_manage_factory` require a `factories` row matching the full
+`(workspace_id, factory_id)` pair for every caller, including the service role
+and workspace owners and admins.
+
+`public.ensure_own_profile` stores the caller's Auth email (`auth.users.email`)
+as `profiles.primary_email` and ignores its `actor_email` argument, which stays
+only for signature compatibility.
 
 RLS predicates are evaluated per row, so their shape decides read cost:
 
@@ -166,6 +172,17 @@ RLS predicates are evaluated per row, so their shape decides read cost:
   re-plans the inner one on every call (about 0.5 ms on Postgres 17). Write
   per-row helpers in PL/pgSQL and make the nested call a bare `return <call>`
   expression so its plan is reused for the rest of the transaction.
+  `internal.can_access_session`, which backs most session-child policies, has
+  this shape (`20261220181700_member_read_latency.sql`).
+- An invoker page RPC pays every table's policy for each row it reads, not each
+  row it returns. Select the page from an index whose order matches the page,
+  attach a parent with a correlated `LIMIT 1` primary-key probe rather than a
+  plain join so the planner cannot hash-join and sort the whole set, and add
+  per-row decorations (repositories, pull requests, latest run) after `LIMIT`.
+- A "newest child of a parent" lookup needs an index covering every equality
+  predicate and the order, such as
+  `agent_runs (workspace_id, session_id, created_at desc, id desc)`, so it stops
+  at the first visible row instead of checking the policy for every child.
 
 RPCs that the worker polls should not pay for a wide candidate query when there
 is nothing to do. After authorization, locks, and any housekeeping the idle
@@ -178,14 +195,16 @@ frequently edited function such as `claim_next_agent_job` only to add a guard.
 
 `session_source_deliveries` is the durable source record of every attempt
 (bundle, fallback, source identity) and is referenced by checkpoint publication
-and Git lineage. Its `status` belongs to the legacy per-attempt PR queue:
-`pending → claimed → delivered`, with failures returning to `pending` with
-backoff. A session that has canonical PR state (`session_pr_sync`) or may not
-publish pull requests can never be delivered that way, so
-`claim_session_source_delivery` settles its unleased rows to the terminal
-`superseded` status. `pending` therefore means "may still be delivered".
-Settled rows keep their source data, and their pull requests are owned by
-`session_pr_sync`.
+and Git lineage. It no longer drives pull requests: the legacy per-attempt PR
+queue was retired in `20261220171700_retire_legacy_source_delivery.sql`, and
+pull requests are owned by `session_pr_sync`. The queue columns (`status`,
+`delivery_attempt_count`, `next_attempt_at`, `claim_id`, `lease_expires_at`,
+`last_error_code`, `delivered_at`, `delivered_ref`) are inert: nothing reads
+them, `status` defaults to `superseded`, and only `delivered` (historical) or
+`superseded` are allowed. For one release, `claim_session_source_delivery`,
+`assert_session_source_delivery_claim` and both finish RPCs remain as stubs for
+already-deployed workers (the claim returns NULL, the others return false). A
+follow-up drops them together with the inert columns.
 
 Service-role RPCs such as atomic session creation or job claim do not replace
 route authorization. They own atomicity after a trusted caller has established
@@ -281,9 +300,6 @@ substitute for applying the migration or exercising Postgres identities.
 
 - Some privileged paths use the admin client for reads that an already
   authenticated RLS client could perform.
-- Four older `internal` definer helpers still allow `PUBLIC` to execute them.
-  `anon` cannot reach them because it has no `USAGE` on the schema; the
-  exposure test pins the list so it cannot grow.
 - A temporary loose Supabase client remains in production call paths.
 - Manager-triggered maintenance scopes stall and Linear work to one workspace
   but runs sandbox reaping globally.

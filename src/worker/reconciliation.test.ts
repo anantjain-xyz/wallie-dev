@@ -39,9 +39,6 @@ vi.mock("@/lib/pipeline/review-thread-write-back", () => ({
 vi.mock("@/lib/pipeline/review-ready-hold", () => ({
   reconcileReviewReadyHolds: mocked.step("review-ready holds"),
 }));
-vi.mock("@/lib/pipeline/source-delivery", () => ({
-  drainSourceDeliveries: mocked.step("source delivery"),
-}));
 vi.mock("@/lib/pipeline/checkpoint-cleanup", () => ({
   drainCheckpointCleanup: mocked.step("checkpoint cleanup"),
 }));
@@ -76,7 +73,6 @@ const ALL_STEPS = [
   "automatic repair settle",
   "review thread write-back",
   "review-ready holds",
-  "source delivery",
   "checkpoint cleanup",
   "workflow sandbox stops",
   "Linear reconciliation",

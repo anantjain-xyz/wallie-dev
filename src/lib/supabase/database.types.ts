@@ -12417,6 +12417,13 @@ export type Database = {
               isSetofReturn: true
             }
           }
+      claim_next_cursor_auth_flow: {
+        Args: { p_claim_token: string; p_lease_ms: number; p_now: string }
+        Returns: {
+          expires_at: string
+          id: string
+        }[]
+      }
       claim_next_worker_auth_dispatch: {
         Args: never
         Returns: {

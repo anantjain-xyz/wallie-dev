@@ -63,45 +63,39 @@ export function startCursorAuthProcessor(
   };
 }
 
+/**
+ * One poll: a single service-role RPC expires overdue flows, reclaims flows
+ * whose lease lapsed, and claims the oldest `starting` flow for a fresh claim
+ * token. With no active flow it is one cheap EXISTS probe, so an idle worker
+ * sends one request per poll.
+ */
 export async function processNextCursorAuthFlow(
   admin: AdminClient,
   workerId: string,
   shutdownSignal?: AbortSignal,
 ): Promise<boolean> {
-  const nowMs = Date.now();
-  const now = new Date(nowMs).toISOString();
-  const claimToken = createCursorAuthClaimToken(workerId);
-  const { error: expirationError } = await admin
-    .from("cursor_auth_flows")
-    .update({ status: "expired" })
-    .in("status", ["starting", "processing", "prompted"])
-    .lt("expires_at", now);
-  if (expirationError) throw expirationError;
-
-  await reclaimStaleCursorAuthFlows(admin, nowMs);
-
-  const { data: pending, error: pendingError } = await admin
-    .from("cursor_auth_flows")
-    .select("id, expires_at")
-    .eq("status", "starting")
-    .gt("expires_at", now)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  if (pendingError) throw pendingError;
-  if (!pending) return false;
-
-  const { data: claimed, error: claimError } = await admin
-    .from("cursor_auth_flows")
-    .update({ claimed_at: now, claimed_by: claimToken, status: "processing" })
-    .eq("id", pending.id)
-    .eq("status", "starting")
-    .select("id, expires_at")
-    .maybeSingle();
-  if (claimError) throw claimError;
+  const claimed = await claimNextCursorAuthFlow(
+    admin,
+    createCursorAuthClaimToken(workerId),
+    Date.now(),
+  );
   if (!claimed) return false;
+  return processClaimedCursorAuthFlow(admin, claimed.flow, claimed.claimToken, shutdownSignal);
+}
 
-  return processClaimedCursorAuthFlow(admin, claimed, claimToken, shutdownSignal);
+export async function claimNextCursorAuthFlow(
+  admin: AdminClient,
+  claimToken: string,
+  nowMs = Date.now(),
+): Promise<{ claimToken: string; flow: { id: string; expires_at: string } } | null> {
+  const { data, error } = await admin.rpc("claim_next_cursor_auth_flow", {
+    p_claim_token: claimToken,
+    p_lease_ms: CURSOR_AUTH_FLOW_LEASE_MS,
+    p_now: new Date(nowMs).toISOString(),
+  });
+  if (error) throw error;
+  const flow = data?.[0];
+  return flow ? { claimToken, flow: { expires_at: flow.expires_at, id: flow.id } } : null;
 }
 
 export async function processClaimedCursorAuthFlow(
@@ -253,27 +247,6 @@ export async function completeCursorAuthFlow(
   });
   if (error) throw error;
   return data;
-}
-
-export async function reclaimStaleCursorAuthFlows(
-  admin: AdminClient,
-  nowMs = Date.now(),
-): Promise<void> {
-  const now = new Date(nowMs).toISOString();
-  const leaseExpiredAt = new Date(nowMs - CURSOR_AUTH_FLOW_LEASE_MS).toISOString();
-  const { error } = await admin
-    .from("cursor_auth_flows")
-    .update({
-      claimed_at: null,
-      claimed_by: null,
-      error_message: null,
-      login_url: null,
-      status: "starting",
-    })
-    .in("status", ["processing", "prompted"])
-    .lt("claimed_at", leaseExpiredAt)
-    .gt("expires_at", now);
-  if (error) throw error;
 }
 
 function errorMessage(error: unknown): string {

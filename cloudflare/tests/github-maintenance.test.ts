@@ -51,7 +51,6 @@ vi.mock("@/lib/factory-workflows/authoring-dispatch", () => ({
 }));
 vi.mock("@/lib/pipeline/canonical-pr-publisher", () => ({ drainCanonicalPullRequests: vi.fn() }));
 vi.mock("@/lib/pipeline/checkpoint-publication", () => ({ drainCheckpointPublications: vi.fn() }));
-vi.mock("@/lib/pipeline/source-delivery", () => ({ drainSourceDeliveries: vi.fn() }));
 vi.mock("@/lib/pipeline/checkpoint-cleanup", () => ({ drainCheckpointCleanup: vi.fn() }));
 vi.mock("@/worker/stall-detector", () => ({ sweepStalledRuns: vi.fn() }));
 vi.mock("@/worker/reconciler", () => ({ reconcileLinearState: vi.fn() }));

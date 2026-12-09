@@ -10,7 +10,6 @@ import { reconcilePrReadiness } from "@/lib/pipeline/pr-readiness";
 import { reconcileReviewReadyHolds } from "@/lib/pipeline/review-ready-hold";
 import { createReviewRepairDriver, settleReviewRepairs } from "@/lib/pipeline/review-repair";
 import { drainReviewThreadWriteBacks } from "@/lib/pipeline/review-thread-write-back";
-import { drainSourceDeliveries } from "@/lib/pipeline/source-delivery";
 import { cleanupExpiredSessionAttachments } from "@/lib/storage/session-attachment-cleanup";
 import type { Database } from "@/lib/supabase/database.types";
 import { resumePendingWorkspaceDeletions } from "@/lib/workspaces/deletion";
@@ -77,7 +76,6 @@ export async function runReconciliation(admin: AdminClient): Promise<WorkerStepF
       name: "review-ready holds",
       run: () => reconcileReviewReadyHolds(admin, { repair: createReviewRepairDriver(admin) }),
     },
-    { name: "source delivery", run: () => drainSourceDeliveries(admin) },
     { name: "checkpoint cleanup", run: () => drainCheckpointCleanup(admin) },
     { name: "workflow sandbox stops", run: () => drainFactoryWorkflowSandboxStops(admin) },
   ]);
