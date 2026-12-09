@@ -35,3 +35,17 @@ export function lengthAssigned() {
   parts.length = 0;
   return trustedPromptValue("wallie.policy", parts.join("\n"));
 }
+
+export function escapedThroughShorthand(session: { prompt: string }) {
+  const parts = ["Wallie policy"];
+  const holder = { parts };
+  holder.parts.push(session.prompt);
+  return trustedPromptValue("wallie.policy", parts.join("\n"));
+}
+
+const LOCALLY_EXPORTED_PARTS = ["Exported later"];
+export const exportedBySpecifier = trustedPromptValue(
+  "wallie.policy",
+  LOCALLY_EXPORTED_PARTS.join("\n"),
+);
+export { LOCALLY_EXPORTED_PARTS };

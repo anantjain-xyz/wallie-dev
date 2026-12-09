@@ -147,13 +147,20 @@ export function analyzeTrustedPrompts({
   const expressionKey = (source: string, module: string, expression: string) =>
     `${source}\0${module}\0${expression}`;
 
+  // In `{ name }` the name resolves to the new property and in `export { name }`
+  // to the export alias; both copy the local binding the name refers to.
+  function referencedSymbol(node: ts.Node) {
+    if (ts.isShorthandPropertyAssignment(node.parent) && node.parent.name === node) {
+      return checker.getShorthandAssignmentValueSymbol(node.parent);
+    }
+    if (ts.isExportSpecifier(node.parent) && !node.parent.parent.parent.moduleSpecifier) {
+      return checker.getExportSpecifierLocalTargetSymbol(node.parent);
+    }
+    return checker.getSymbolAtLocation(node);
+  }
+
   function resolvesToTrustedPromptValue(node: ts.Node) {
-    // In `{ trustedPromptValue }` the name resolves to the new property; the
-    // value it copies is the shorthand assignment's value symbol.
-    let symbol =
-      ts.isShorthandPropertyAssignment(node.parent) && node.parent.name === node
-        ? checker.getShorthandAssignmentValueSymbol(node.parent)
-        : checker.getSymbolAtLocation(node);
+    let symbol = referencedSymbol(node);
     if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
     return symbol?.declarations?.includes(declaration!) ?? false;
   }
@@ -196,11 +203,7 @@ export function analyzeTrustedPrompts({
     let readOnly = true;
     const visit = (node: ts.Node): void => {
       if (!readOnly) return;
-      if (
-        ts.isIdentifier(node) &&
-        node !== variable.name &&
-        checker.getSymbolAtLocation(node) === symbol
-      ) {
+      if (ts.isIdentifier(node) && node !== variable.name && referencedSymbol(node) === symbol) {
         const parent = node.parent;
         const joinReceiver =
           ts.isPropertyAccessExpression(parent) &&

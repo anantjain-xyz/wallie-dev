@@ -111,7 +111,7 @@ describe("trusted prompt source verifier", () => {
     ]);
   });
 
-  it("rejects a const array that is mutated, passed on, or exported before it is joined, but not one whose length is only read", () => {
+  it("rejects a const array that is mutated, passed on, escapes through a shorthand, or is exported, but not one whose length is only read", () => {
     const runner = "cases/mutated-array/runner.ts";
     const diagnostics = verifyFixture("mutated-array", {
       "wallie.policy": { modules: [runner] },
@@ -123,6 +123,8 @@ describe("trusted prompt source verifier", () => {
       ["untrusted-value", 22],
       ["untrusted-value", 26],
       ["untrusted-value", 36],
+      ["untrusted-value", 43],
+      ["untrusted-value", 47],
     ]);
   });
 
