@@ -23,30 +23,45 @@ The full profile runs `check:fast`, the complete Node Vitest suite, and
 `check:cloudflare` (native runtime types, workerd tests, and a Wrangler dry build).
 Before review, run `pnpm check`, the repository-owned full pre-PR gate.
 
-Pull-request CI runs `pnpm check:fast` in the `lint-and-format` job and
-`pnpm test` in the `test` job, and `pnpm check:cloudflare` in the `cloudflare-worker`
-job. Together these cover the full `pnpm check` profile without repeating fast validation. A separate CI job builds the production
+Pull-request CI runs the `pnpm check:fast` commands in the `lint-and-format` job,
+`pnpm test` split across three `test-shard` jobs gated by the `test` job, and
+`pnpm check:cloudflare` in the `cloudflare-worker` job. Together these cover the
+full `pnpm check` profile without repeating fast validation. A separate CI job builds the production
 app and enforces route budgets; production builds and route-budget checks are
 not part of either canonical profile.
 
 ## CI scope
 
-The `Lint and Format` and `Test` workflows run six jobs on pull requests and main
-pushes. The five required checks are:
+The `Lint and Format` and `Test` workflows run these jobs on pull requests and
+main pushes:
 
-| Job                 | Coverage                                                             |
-| ------------------- | -------------------------------------------------------------------- |
-| `lint-and-format`   | Validation contract, formatting, lint, types, and privileged imports |
-| `test`              | Complete Vitest suite                                                |
-| `cloudflare-worker` | Native runtime types, workerd tests, and Wrangler build              |
-| `route-budgets`     | Production Next.js build and route bundle ceilings                   |
-| `database-tests`    | Disposable local Supabase, migrations, and pgTAP                     |
+| Job                 | Coverage                                                                |
+| ------------------- | ----------------------------------------------------------------------- |
+| `lint-and-format`   | Validation contract, formatting, lint, types, and privileged imports    |
+| `test-shard (n/3)`  | One third of the Vitest suite each, via `pnpm test --shard=n/3`         |
+| `test`              | Passes only when every `test-shard` job succeeded; runs no tests itself |
+| `cloudflare-worker` | Native runtime types, workerd tests, and Wrangler build                 |
+| `route-budgets`     | Production Next.js build and route bundle ceilings                      |
+| `database-tests`    | Disposable local Supabase, migrations, and pgTAP                        |
+
+- `lint-and-format` runs each `check:fast` command as a separate step, in the
+  same order as the package script. Each step runs after a successful install
+  even when an earlier step failed, so one CI round reports every fast-check
+  failure. The validation contract keeps these steps identical to `check:fast`.
+- The unit suite runs as a three-shard matrix with `fail-fast: false`, so every
+  shard reports its failures. The `test` job uses `if: always()` and fails
+  unless `needs.test-shard.result` is `success`; failed, cancelled, or skipped
+  shards therefore never produce a passing `test` check. Reproduce one shard
+  locally with `pnpm test --shard=1/3`.
+- Both workflows use concurrency groups. A new push to a pull request cancels
+  that pull request's superseded run. Main pushes each get their own group, so
+  they are never cancelled or replaced while queued.
 
 - Deployment target: Vercel web, hosted Supabase, and native Cloudflare orchestration configured in `wrangler.jsonc`. Native qualification and live provider checks are described in [Cloudflare worker](../deployment/cloudflare-worker.md).
 - Local Supabase tests protect application database behavior used by hosted Supabase; keep them in CI.
 - Retired checks: six AWS infrastructure workflows, AWS web/worker container qualification, and upstream self-hosted Supabase qualification. Their infrastructure, scripts, and local verification commands remain available for an explicitly resumed AWS effort.
 - `Lint and Format` retains fast validation; `Test` runs Vitest directly instead of repeating `check:fast` through `pnpm check`.
-- The `main` ruleset requires all five jobs above. The sixth, `browser-screenshot-runtime`, verifies browser evidence capture with Chromium and FFmpeg and is not required.
+- The `main` ruleset requires `lint-and-format`, `test`, `route-budgets`, `database-tests`, and `cloudflare-worker`. Do not rename these jobs or give them a `name:`. The `test-shard` matrix jobs are not required checks themselves, and neither is `browser-screenshot-runtime`, which verifies browser evidence capture with Chromium and FFmpeg.
 
 The [signed-in runtime benchmark](../performance/authenticated-runtime.md) has a separate, path-scoped CI job. It uses a production build and disposable Supabase to gate response size and correctness, and records HTTP timing without enforcing latency thresholds.
 
@@ -86,8 +101,9 @@ local services with migrations and seed data, verifies `pnpm db:types:check`,
 and runs `pnpm check:db-tests`.
 The job uses no hosted database or production credentials. Studio, the Edge
 runtime, analytics, and the pooler are excluded because the SQL tests do not need
-them. Failure diagnostics print local container status and database logs, and
-cleanup runs even when tests fail. The validation contract rejects skipped or
+them. If `supabase start` fails, the step prints its captured output. Failure
+diagnostics print local container status and, when the database container
+exists, its logs; cleanup runs even when tests fail. The validation contract rejects skipped or
 non-blocking variants of this job.
 
 Locally, continue to run `pnpm check:db-tests` after `supabase start`. The SQL suite

@@ -58,6 +58,17 @@ const triggers = {
   pull_request: { branches: ["main"] },
 };
 
+// Pull-request runs share one group per ref and cancel superseded runs. Every
+// other run (main pushes) gets a unique group, so it is never cancelled or
+// replaced while queued.
+const concurrency = {
+  group:
+    "${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
+  "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
+};
+
+const unitTestShardCount = 3;
+
 const setupSteps = [
   {
     name: "Check out repository",
@@ -82,23 +93,40 @@ const setupSteps = [
   },
 ];
 
+// The lint-and-format job runs each `check:fast` command as its own step so
+// one CI round reports every failure. verifyFastValidationSteps() keeps these
+// steps identical to the package script, in order.
+const fastValidationSteps = [
+  { name: "Verify validation contract", script: "verify:validation" },
+  { name: "Check formatting", script: "format:check" },
+  { name: "Lint", script: "lint" },
+  { name: "Typecheck", script: "typecheck" },
+  { name: "Check privileged imports", script: "check:privileged-imports" },
+] as const;
+
+const afterSuccessfulInstall = "${{ !cancelled() && steps.install.outcome == 'success' }}";
+
 const expectedWorkflows: readonly ExpectedWorkflow[] = [
   {
-    delegation: "pnpm check:fast",
+    delegation: fastValidationSteps.map(({ script }) => `pnpm ${script}`).join(", "),
     expected: {
       name: "Lint and Format",
       on: triggers,
       permissions: { contents: "read" },
+      concurrency,
       jobs: {
         "lint-and-format": {
           "runs-on": "ubuntu-latest",
           "timeout-minutes": 10,
           steps: [
-            ...setupSteps,
-            {
-              name: "Run fast validation",
-              run: "pnpm check:fast",
-            },
+            ...setupSteps.map((step) =>
+              step.name === "Install dependencies" ? { ...step, id: "install" } : step,
+            ),
+            ...fastValidationSteps.map(({ name, script }) => ({
+              name,
+              if: afterSuccessfulInstall,
+              run: `pnpm ${script}`,
+            })),
           ],
         },
       },
@@ -111,15 +139,45 @@ const expectedWorkflows: readonly ExpectedWorkflow[] = [
       name: "Test",
       on: triggers,
       permissions: { contents: "read" },
+      concurrency,
       jobs: {
-        test: {
+        "test-shard": {
+          name: `test-shard (\${{ matrix.shard }}/${unitTestShardCount})`,
           "runs-on": "ubuntu-latest",
           "timeout-minutes": 10,
+          strategy: {
+            "fail-fast": false,
+            matrix: {
+              shard: Array.from({ length: unitTestShardCount }, (_, index) => index + 1),
+            },
+          },
           steps: [
             ...setupSteps,
             {
-              name: "Run unit tests",
-              run: "pnpm test",
+              name: "Run unit test shard",
+              run: `pnpm test --shard=\${{ matrix.shard }}/${unitTestShardCount}`,
+            },
+          ],
+        },
+        // Required `test` status check: always runs and fails unless every
+        // shard succeeded, so failed, cancelled, or skipped shards never pass.
+        test: {
+          needs: "test-shard",
+          if: "always()",
+          "runs-on": "ubuntu-latest",
+          "timeout-minutes": 5,
+          steps: [
+            {
+              name: "Require every unit test shard to pass",
+              env: { SHARD_RESULT: "${{ needs.test-shard.result }}" },
+              run: [
+                'if [ "$SHARD_RESULT" != "success" ]; then',
+                `  echo "::error::Unit test shards finished with result '$SHARD_RESULT'; every shard must succeed."`,
+                "  exit 1",
+                "fi",
+                'echo "All unit test shards passed."',
+                "",
+              ].join("\n"),
             },
           ],
         },
@@ -183,7 +241,14 @@ const expectedWorkflows: readonly ExpectedWorkflow[] = [
             },
             {
               name: "Start isolated local Supabase",
-              run: 'supabase start --exclude studio,edge-runtime,logflare,vector,supavisor > "$RUNNER_TEMP/supabase-start.log" 2>&1',
+              run: [
+                'supabase start --exclude studio,edge-runtime,logflare,vector,supavisor > "$RUNNER_TEMP/supabase-start.log" 2>&1 || {',
+                '  echo "::error::supabase start failed; its output follows."',
+                '  cat "$RUNNER_TEMP/supabase-start.log"',
+                "  exit 1",
+                "}",
+                "",
+              ].join("\n"),
             },
             { name: "Verify generated database types", run: "pnpm db:types:check" },
             { name: "Run database regression tests", run: "pnpm check:db-tests" },
@@ -198,7 +263,15 @@ const expectedWorkflows: readonly ExpectedWorkflow[] = [
             {
               name: "Print database diagnostics on failure",
               if: "failure()",
-              run: "docker ps -a\ndocker logs supabase_db_wallie-dev --tail 100\n",
+              run: [
+                "docker ps -a",
+                "if docker container inspect supabase_db_wallie-dev > /dev/null 2>&1; then",
+                "  docker logs supabase_db_wallie-dev --tail 100",
+                "else",
+                '  echo "Container supabase_db_wallie-dev does not exist; see the Supabase start output above."',
+                "fi",
+                "",
+              ].join("\n"),
             },
             { name: "Stop local Supabase", if: "always()", run: "supabase stop --no-backup" },
           ],
@@ -281,6 +354,15 @@ function verifyClassifiedScripts(scripts: Record<string, unknown>, errors: strin
   }
 }
 
+function verifyFastValidationSteps(errors: string[]) {
+  const stepCommands = fastValidationSteps.map(({ script }) => `pnpm ${script}`).join(" && ");
+  if (stepCommands !== expectedScripts["check:fast"]) {
+    errors.push(
+      `The lint-and-format workflow steps (${stepCommands}) drifted from package script "check:fast" (${expectedScripts["check:fast"]}). Update both together so CI runs exactly the fast validation profile.`,
+    );
+  }
+}
+
 function verifyExpectedWorkflows(projectDirectory: string, errors: string[]) {
   for (const workflow of expectedWorkflows) {
     let actual: unknown;
@@ -308,6 +390,7 @@ export function verifyValidationContract(projectDirectory = process.cwd()) {
 
   verifyExpectedScripts(scripts, errors);
   verifyClassifiedScripts(scripts, errors);
+  verifyFastValidationSteps(errors);
   verifyExpectedWorkflows(projectDirectory, errors);
 
   return errors;
