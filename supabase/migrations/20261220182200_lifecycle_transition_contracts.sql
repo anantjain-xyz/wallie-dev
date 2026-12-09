@@ -1,4 +1,4 @@
-set local lock_timeout = '5s';
+set lock_timeout = '5s';
 
 -- Lifecycle transition and repair budget contracts.
 --
