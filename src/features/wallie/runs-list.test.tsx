@@ -971,7 +971,7 @@ describe("Runs in flight", () => {
       screen.getByRole("group", { name: "Runs in flight over the last 60 minutes" }),
     );
     const link = timeline.getByRole("link", { name: title });
-    expect(link).toHaveAttribute("title", title);
+    expect(link).not.toHaveAttribute("title");
     expect(link).toHaveClass("block", "truncate");
     expect(link.nextElementSibling).toHaveTextContent(/#\d+ · .+ · attempt 2 · Codex/);
     expect(link.nextElementSibling).toHaveClass("block", "truncate");

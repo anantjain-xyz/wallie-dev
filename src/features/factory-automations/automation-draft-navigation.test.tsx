@@ -5,7 +5,7 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import Link from "next/link";
 import { useState } from "react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { WorkspaceScopeContext } from "@/components/app-shell/workspace-scope-context";
 import { PortalRootProvider } from "@/components/ui/portal-root";
@@ -120,6 +120,18 @@ function setupHistory() {
   window.addEventListener("popstate", observePopstate);
   return history;
 }
+
+beforeEach(() => {
+  // Focus returns to the header factory picker, which opens its tooltip.
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+});
 
 afterEach(() => {
   cleanup();
