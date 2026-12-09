@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
+import { useDiscardChangesDialog } from "@/components/ui/discard-changes-dialog";
 import { PageHeader, PageSection } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select";
 import {
@@ -31,8 +32,10 @@ export function BenchmarkCatalogEditor({
   const router = useRouter();
   const [status, setStatus] = useState<"clean" | "dirty" | "saving">("clean");
   const [switching, startSwitch] = useTransition();
+  const { confirmDiscard, dialog: discardDialog } = useDiscardChangesDialog();
   return (
     <>
+      {discardDialog}
       <PageHeader
         title="Benchmarks"
         actionsRightOnDesktop
@@ -44,15 +47,18 @@ export function BenchmarkCatalogEditor({
             labelClassName="type-label"
             onValueChange={(value) => {
               if (value === factoryId || status === "saving" || switching) return;
-              if (
-                status === "dirty" &&
-                !window.confirm("Switch factories and discard your unsaved suite changes?")
-              )
-                return;
               const current = new URL(catalogHref, window.location.origin);
-              startSwitch(() =>
-                router.push(factorySwitchHref(current.pathname, current.search, value)),
-              );
+              const switchFactory = () =>
+                startSwitch(() =>
+                  router.push(factorySwitchHref(current.pathname, current.search, value)),
+                );
+              if (status !== "dirty") return switchFactory();
+              confirmDiscard({
+                actionLabel: "Discard and switch",
+                description: "Switching factories will discard your unsaved suite changes.",
+                onDiscard: switchFactory,
+                title: "Switch factories without saving?",
+              });
             }}
             options={factories.map(({ id, name, status }) => ({
               value: id,

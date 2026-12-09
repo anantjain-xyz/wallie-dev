@@ -208,6 +208,29 @@ const eslintConfig = defineConfig([
     },
   },
   {
+    // Browser dialogs bypass the design system and block the page; use AlertDialog
+    // (useDiscardChangesDialog for unsaved-changes guards).
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: testFileIgnores,
+    rules: {
+      "no-restricted-globals": [
+        "error",
+        ...["alert", "confirm", "prompt"].map((name) => ({
+          name,
+          message: "Use AlertDialog or useDiscardChangesDialog instead of a browser dialog.",
+        })),
+      ],
+      "no-restricted-properties": [
+        "error",
+        ...["alert", "confirm", "prompt"].map((property) => ({
+          object: "window",
+          property,
+          message: "Use AlertDialog or useDiscardChangesDialog instead of a browser dialog.",
+        })),
+      ],
+    },
+  },
+  {
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/components/ui/**/*.{ts,tsx}"],
     rules: {

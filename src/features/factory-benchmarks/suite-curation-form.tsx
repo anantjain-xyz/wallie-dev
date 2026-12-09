@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { useDiscardChangesDialog } from "@/components/ui/discard-changes-dialog";
 import { SelectField } from "@/components/ui/select";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
@@ -60,6 +61,7 @@ export function SuiteCurationForm({
   onDraftStatusChange?: (status: "clean" | "dirty" | "saving") => void;
 }) {
   const router = useRouter();
+  const { confirmDiscard, dialog: discardDialog } = useDiscardChangesDialog();
   const fieldId = useId();
   const nameField = useRef<HTMLInputElement>(null);
   const tagsField = useRef<HTMLInputElement>(null);
@@ -260,12 +262,24 @@ export function SuiteCurationForm({
     void action.run(parsed.data);
   }
 
-  function canDiscard() {
-    return (
-      !action.isBusy &&
-      (!dirty || saved.current || window.confirm("Discard your unsaved suite changes?"))
-    );
+  /** Holds a navigation while the draft is unsaved; returns whether the caller may go now. */
+  function guardLeave(leave: () => void) {
+    if (action.isBusy) return false;
+    if (!dirty || saved.current) return true;
+    confirmDiscard({
+      actionLabel: "Discard changes",
+      description: "Your unsaved suite changes will be lost.",
+      onDiscard() {
+        saved.current = true;
+        leave();
+      },
+      title: "Discard your unsaved suite changes?",
+    });
+    return false;
   }
+  const guardLink = (href: string) => (event: { preventDefault: () => void }) => {
+    if (!guardLeave(() => router.push(href))) event.preventDefault();
+  };
 
   return (
     <form
@@ -274,6 +288,7 @@ export function SuiteCurationForm({
       onSubmit={submit}
       noValidate
     >
+      {discardDialog}
       <fieldset
         aria-busy={action.isBusy || preview.isBusy}
         className="min-w-0 space-y-5"
@@ -474,7 +489,7 @@ export function SuiteCurationForm({
                           {shown.acceptance_criteria}
                         </p>
                         <BenchmarkTaskSource
-                          canNavigate={canDiscard}
+                          guardNavigation={guardLink}
                           source={shown.source}
                           workspaceSlug={workspaceSlug}
                         />
@@ -503,9 +518,7 @@ export function SuiteCurationForm({
               <Link
                 className="ui-button"
                 href={workspaceRunsPath(workspaceSlug, factory)}
-                onNavigate={(event) => {
-                  if (!canDiscard()) event.preventDefault();
-                }}
+                onNavigate={guardLink(workspaceRunsPath(workspaceSlug, factory))}
               >
                 Browse runs
               </Link>
@@ -556,22 +569,17 @@ export function SuiteCurationForm({
               href={reloadHref}
               onNavigate={(event) => {
                 event.preventDefault();
-                if (canDiscard()) {
+                const reload = () => {
                   saved.current = true;
                   window.location.assign(reloadHref);
-                }
+                };
+                if (guardLeave(reload)) reload();
               }}
             >
               {draft ? "Reload latest revision" : "Reload benchmark suites"}
             </Link>
           ) : null}
-          <Link
-            className="ui-button"
-            href={returnHref}
-            onNavigate={(event) => {
-              if (!canDiscard()) event.preventDefault();
-            }}
-          >
+          <Link className="ui-button" href={returnHref} onNavigate={guardLink(returnHref)}>
             Cancel
           </Link>
         </div>

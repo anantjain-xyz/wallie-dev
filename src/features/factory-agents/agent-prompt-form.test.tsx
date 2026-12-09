@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import Link from "next/link";
 import { afterEach, expect, it, vi } from "vitest";
+
+import { PortalRootProvider } from "@/components/ui/portal-root";
 
 import { AgentPromptForm } from "./agent-prompt-form";
 
@@ -115,8 +117,7 @@ it("keeps a conflicted draft, shows the latest text, and retries only from the r
   });
 });
 
-it("warns about leaving with an unsaved draft without losing the text", () => {
-  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+it("warns about leaving with an unsaved draft without losing the text", async () => {
   render(
     <>
       <Link href="/w/release/agents">Back to agents</Link>
@@ -125,6 +126,7 @@ it("warns about leaving with an unsaved draft without losing the text", () => {
         form={{ kind: "revise", agentId, revision: 2, prompt: "Starting prompt" }}
       />
     </>,
+    { wrapper: PortalRootProvider },
   );
   const textarea = screen.getByRole("textbox", { name: "Implementation prompt" });
   const unload = () => window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
@@ -132,8 +134,20 @@ it("warns about leaving with an unsaved draft without losing the text", () => {
   fireEvent.change(textarea, { target: { value: "Keep my changes" } });
   expect(unload()).toBe(false);
   expect(fireEvent.click(screen.getByRole("link", { name: "Back to agents" }))).toBe(false);
-  expect(confirm).toHaveBeenCalledOnce();
+  const dialog = await screen.findByRole("alertdialog", {
+    name: "Leave without saving this prompt?",
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Keep editing" }));
+  expect(push).not.toHaveBeenCalled();
   expect(textarea).toHaveValue("Keep my changes");
+  fireEvent.click(screen.getByRole("link", { name: "Back to agents" }));
+  fireEvent.click(
+    within(
+      await screen.findByRole("alertdialog", { name: "Leave without saving this prompt?" }),
+    ).getByRole("button", { name: "Discard and leave" }),
+  );
+  expect(push).toHaveBeenCalledWith("/w/release/agents");
+  push.mockClear();
   fireEvent.change(textarea, { target: { value: "Starting prompt" } });
   expect(unload()).toBe(true);
 });

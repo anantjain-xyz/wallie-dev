@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { PortalRootProvider } from "@/components/ui/portal-root";
 import {
   FactoryManagementNavigation,
   useFactoryManagementGuard,
@@ -21,7 +22,8 @@ import {
 
 const replace = vi.fn();
 const navigate = vi.fn();
-const router = { replace };
+const push = vi.fn();
+const router = { push, replace };
 let searchParams = new URLSearchParams("category=advanced");
 
 vi.mock("next/navigation", () => ({
@@ -59,6 +61,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   replace.mockClear();
+  push.mockClear();
   navigate.mockClear();
   searchParams = new URLSearchParams("category=advanced");
   window.history.replaceState(null, "", "/w/acme/settings?category=advanced");
@@ -214,79 +217,96 @@ describe("SettingsCategoryNav hash routing", () => {
     expect(navigate).toHaveBeenCalledWith("/w/acme/settings?category=personal");
   });
 
-  it("guards category links that would remove the factory editor", () => {
+  it("guards category links that would remove the factory editor", async () => {
     const id = "00000000-0000-4000-8000-000000000001";
     searchParams = new URLSearchParams(`category=workspace&manageFactory=${id}`);
     window.history.replaceState(null, "", `/w/acme/settings?${searchParams}#factory-management`);
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     function example(busy: boolean) {
       return (
-        <FactoryManagementNavigation>
-          <FactoryEditorGuard busy={busy} dirty />
-          <SettingsCategoryNav activeCategory="workspace" canManage workspaceSlug="acme" />
-        </FactoryManagementNavigation>
+        <PortalRootProvider>
+          <FactoryManagementNavigation>
+            <FactoryEditorGuard busy={busy} dirty />
+            <SettingsCategoryNav activeCategory="workspace" canManage workspaceSlug="acme" />
+          </FactoryManagementNavigation>
+        </PortalRootProvider>
       );
     }
     const { getByRole, rerender } = render(example(false));
     const usage = getByRole("link", { name: "Usage & retention" });
-    fireEvent.click(usage);
-    fireEvent.click(getByRole("link", { name: /^Workspace$/ }));
-    fireEvent.click(getByRole("link", { name: "Personal" }));
+    const leaveDialog = () =>
+      screen.findByRole("alertdialog", {
+        name: "Discard unsaved edits to this factory and leave?",
+      });
+    for (const name of ["Usage & retention", /^Workspace$/, "Personal"]) {
+      fireEvent.click(getByRole("link", { name }));
+      fireEvent.click(within(await leaveDialog()).getByRole("button", { name: "Keep editing" }));
+    }
     expect(navigate).not.toHaveBeenCalled();
-    expect(confirm).toHaveBeenLastCalledWith("Discard unsaved edits to this factory and leave?");
-    expect(confirm).toHaveBeenCalledTimes(3);
+    expect(push).not.toHaveBeenCalled();
 
     rerender(example(true));
     expect(usage).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(usage);
     expect(navigate).not.toHaveBeenCalled();
-    expect(confirm).toHaveBeenCalledTimes(3);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
 
     rerender(example(false));
-    confirm.mockReturnValue(true);
     fireEvent.click(usage);
-    expect(navigate).toHaveBeenCalledWith("/w/acme/settings?category=advanced");
+    fireEvent.click(within(await leaveDialog()).getByRole("button", { name: "Discard and leave" }));
+    expect(push).toHaveBeenCalledWith("/w/acme/settings?category=advanced");
   });
 
-  it("lends its leave guards to navigation outside the page while mounted", () => {
+  it("lends its leave guards to navigation outside the page while mounted", async () => {
     const id = "00000000-0000-4000-8000-000000000001";
     searchParams = new URLSearchParams(`category=workspace&manageFactory=${id}`);
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const { unmount } = render(
-      <FactoryManagementNavigation>
-        <FactoryEditorGuard busy={false} dirty />
-        <SettingsCategoryNav activeCategory="workspace" canManage workspaceSlug="acme" />
-      </FactoryManagementNavigation>,
+      <PortalRootProvider>
+        <FactoryManagementNavigation>
+          <FactoryEditorGuard busy={false} dirty />
+          <SettingsCategoryNav activeCategory="workspace" canManage workspaceSlug="acme" />
+        </FactoryManagementNavigation>
+      </PortalRootProvider>,
     );
-    expect(allowSettingsCategoryLeave("advanced")).toBe(false);
-    expect(confirm).toHaveBeenLastCalledWith("Discard unsaved edits to this factory and leave?");
-    confirm.mockReturnValue(true);
-    expect(allowSettingsCategoryLeave("advanced")).toBe(true);
+    const leave = vi.fn();
+    act(() => {
+      expect(allowSettingsCategoryLeave("advanced", leave)).toBe(false);
+    });
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Discard unsaved edits to this factory and leave?",
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Discard and leave" }));
+    expect(leave).toHaveBeenCalledOnce();
     unmount();
-    confirm.mockClear();
-    expect(allowSettingsCategoryLeave("advanced")).toBe(true);
-    expect(confirm).not.toHaveBeenCalled();
+    expect(allowSettingsCategoryLeave("advanced", leave)).toBe(true);
   });
 
-  it("keeps the editor URL when a cross-category hash change is declined", () => {
+  it("keeps the editor URL when a cross-category hash change is declined", async () => {
     const id = "00000000-0000-4000-8000-000000000001";
     searchParams = new URLSearchParams(`category=workspace&manageFactory=${id}`);
     const editorPath = `/w/acme/settings?${searchParams}`;
     window.history.replaceState(null, "", `${editorPath}#factory-management`);
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     render(
-      <FactoryManagementNavigation>
-        <FactoryEditorGuard busy={false} dirty />
-        <SettingsCategoryNav activeCategory="workspace" canManage workspaceSlug="acme" />
-      </FactoryManagementNavigation>,
+      <PortalRootProvider>
+        <FactoryManagementNavigation>
+          <FactoryEditorGuard busy={false} dirty />
+          <SettingsCategoryNav activeCategory="workspace" canManage workspaceSlug="acme" />
+        </FactoryManagementNavigation>
+      </PortalRootProvider>,
     );
 
     window.history.replaceState(null, "", `${editorPath}#github`);
     act(() => window.dispatchEvent(new HashChangeEvent("hashchange")));
-    expect(confirm).toHaveBeenCalledTimes(1);
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Discard unsaved edits to this factory and leave?",
+    });
     expect(replace).not.toHaveBeenCalled();
     expect(location.pathname + location.search + location.hash).toBe(
       `${editorPath}#factory-management`,
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Discard and leave" }));
+    expect(replace).toHaveBeenCalledWith(
+      expect.stringMatching(/^\/w\/acme\/settings\?category=integrations.*#github$/),
+      { scroll: false },
     );
   });
 

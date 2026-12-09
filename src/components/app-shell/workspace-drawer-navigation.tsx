@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 
 import type {
@@ -49,13 +50,15 @@ function DrawerPageLink({
   page: NavigationLink;
 }) {
   const { settingsCategory } = page;
+  const router = useRouter();
   return (
     <Link
       {...getLinkProps({ ...item, active: page.active, href: page.href })}
       onNavigate={
         settingsCategory
           ? (event) => {
-              if (!allowSettingsCategoryLeave(settingsCategory)) event.preventDefault();
+              if (!allowSettingsCategoryLeave(settingsCategory, () => router.push(page.href)))
+                event.preventDefault();
             }
           : undefined
       }
@@ -164,6 +167,7 @@ export function WorkspaceDrawerNavigation({
   workspaceName: string;
 }) {
   const baseId = useId();
+  const router = useRouter();
   const activeId = items.find(({ active }) => active)?.id;
   const [openId, setOpenId] = useState<WorkspaceDestination | null>(() =>
     activeId && sections[activeId]?.length ? activeId : null,
@@ -204,7 +208,11 @@ export function WorkspaceDrawerNavigation({
                 onNavigate={
                   item.id === "settings"
                     ? (event) => {
-                        if (!allowSettingsCategoryLeave(DEFAULT_SETTINGS_CATEGORY))
+                        if (
+                          !allowSettingsCategoryLeave(DEFAULT_SETTINGS_CATEGORY, () =>
+                            router.push(item.href),
+                          )
+                        )
                           event.preventDefault();
                       }
                     : undefined
