@@ -85,6 +85,13 @@ export function sourcePreservationDiagnostic(
   return { stage, failure: "unexpected", errorName: errorClassName(error) };
 }
 
+function abortable<Q extends { abortSignal(signal: AbortSignal): Q }>(
+  request: Q,
+  signal: AbortSignal | undefined,
+): Q {
+  return signal ? request.abortSignal(signal) : request;
+}
+
 /** PostgREST reports SQLSTATE or PGRST codes; its message and details may echo inputs. */
 function databaseErrorCode(error: { code?: unknown }): string | undefined {
   return typeof error.code === "string" && /^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/.test(error.code)
@@ -95,7 +102,6 @@ function databaseErrorCode(error: { code?: unknown }): string | undefined {
 export async function prepareSourceDelivery(input: {
   admin: AdminClient;
   baseBranch: string;
-  body: string;
   checkpoint: SourceCheckpoint;
   onDurable: () => void;
   /** The artifact intent recorded with the source in the same transaction. */
@@ -108,7 +114,6 @@ export async function prepareSourceDelivery(input: {
   repositoryId: string;
   runId: string;
   signal?: AbortSignal;
-  title: string;
   workspaceId: string;
 }): Promise<boolean> {
   const { checkpoint } = input;
@@ -139,14 +144,12 @@ export async function prepareSourceDelivery(input: {
   input.signal?.throwIfAborted();
   // The source record and the full artifact intent are saved in one
   // transaction, so a later ambiguous response can recover from that receipt.
-  const request = input.admin.rpc("prepare_session_source_and_checkpoint_publication", {
+  const args = {
     p_run_id: input.runId,
     p_repository_id: input.repositoryId,
     p_base_branch: input.baseBranch,
     p_base_sha: checkpoint.baseSha,
     p_head_sha: checkpoint.headSha,
-    p_title: input.title.slice(0, 256),
-    p_body: input.body.slice(0, 60000),
     p_checkpoint_path: checkpointPath,
     p_bundle_sha256: checkpoint.kind === "bundle" ? checkpoint.sha256 : "",
     p_bundle_base64: fallback,
@@ -159,8 +162,26 @@ export async function prepareSourceDelivery(input: {
           p_output_tokens: input.publication.usage.outputTokens,
         }
       : {}),
-  });
-  const { data, error } = await (input.signal ? request.abortSignal(input.signal) : request);
+  };
+  let { data, error } = await abortable(
+    input.admin.rpc("prepare_run_source_and_checkpoint_publication", args),
+    input.signal,
+  );
+  if (error?.code === "PGRST202") {
+    // PGRST202: PostgREST does not know the RPC yet, so nothing ran. Until
+    // migration 20261220182300 applies and the schema cache reloads, only the
+    // previous RPC exists, and it requires a title and body that nothing reads.
+    // Remove this retry with that RPC once every environment has the migration.
+    input.signal?.throwIfAborted();
+    ({ data, error } = await abortable(
+      input.admin.rpc("prepare_session_source_and_checkpoint_publication", {
+        ...args,
+        p_title: "",
+        p_body: "",
+      }),
+      input.signal,
+    ));
+  }
   if (error)
     throw new SourcePreservationError(checkpoint.kind === "unchanged", undefined, {
       stage: "prepare",

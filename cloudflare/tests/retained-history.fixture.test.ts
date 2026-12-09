@@ -211,14 +211,12 @@ it.skipIf(!bindings.WALLIE_NATIVE_HISTORY_FIXTURE)(
           await capture.record(event);
         await capture.finish("complete");
         const prepared = await checked(
-          worker.rpc("prepare_session_source_and_checkpoint_publication", {
+          worker.rpc("prepare_run_source_and_checkpoint_publication", {
             p_run_id: runId,
             p_repository_id: fixture.repositoryId,
             p_base_branch: "main",
             p_base_sha: fixture.baseSha,
             p_head_sha: fixture.baseSha,
-            p_title: "Native retained-history fixture",
-            p_body: completedRunEvent.finalOutput,
             p_checkpoint_path: "",
             p_bundle_sha256: "",
             p_bundle_base64: "",

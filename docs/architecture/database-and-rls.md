@@ -202,9 +202,13 @@ and Git lineage. It no longer drives pull requests, which are owned by
 queue columns and delivered-ref guard. A changed source must keep its digest and
 either its checkpoint object or its fallback bytes
 (`session_source_deliveries_check`). Source records are written only by
-`prepare_session_source_and_checkpoint_publication`, which calls
+`prepare_run_source_and_checkpoint_publication`, which calls
 `internal.prepare_session_source_delivery`; source preparation is not exposed
-through the Data API.
+through the Data API. `20261220182300_drop_source_delivery_title_body.sql`
+dropped the unused `title` and `body` columns, which only the retired queue read.
+It kept `prepare_session_source_and_checkpoint_publication`, the previous RPC
+with `p_title` and `p_body`, as a wrapper that ignores both and calls the new
+RPC, so workers deployed before it keep working; a follow-up drops it.
 
 Service-role RPCs such as atomic session creation or job claim do not replace
 route authorization. They own atomicity after a trusted caller has established

@@ -552,14 +552,12 @@ export async function produce(
     assert.equal(checkpoint.kind, label === "verify" ? "unchanged" : "bundle");
     runtimeStep = "prepare-durable-publication";
     const prepared = await required(
-      admin.rpc("prepare_session_source_and_checkpoint_publication", {
+      admin.rpc("prepare_run_source_and_checkpoint_publication", {
         p_run_id: runId,
         p_repository_id: manifest.repositoryId,
         p_base_branch: manifest.baseBranch,
         p_base_sha: checkpoint.baseSha,
         p_head_sha: checkpoint.headSha,
-        p_title: `Continuity smoke ${label}`,
-        p_body: "Controlled release acceptance fixture.",
         p_checkpoint_path: "",
         p_bundle_sha256: checkpoint.kind === "bundle" ? checkpoint.sha256 : "",
         p_bundle_base64: checkpoint.kind === "bundle" ? checkpoint.bytes.toString("base64") : "",

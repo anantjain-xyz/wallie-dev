@@ -753,8 +753,6 @@ async function runStartedJoin(
     admin,
     baseBranch: frozen.baseBranch,
     checkpoint: integration.checkpoint,
-    title: "Workflow join",
-    body: artifact,
     workspaceId: claim.workspaceId,
     runId: claim.runId,
     repositoryId: frozen.repositoryId,
