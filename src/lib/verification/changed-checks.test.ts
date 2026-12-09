@@ -120,5 +120,6 @@ describe("planChangedChecks", () => {
     const notes = plan({ changed: ["supabase/migrations/20261209000000_x.sql"] }).notes.join("\n");
     expect(notes).toContain("pnpm check:db-tests");
     expect(notes).toContain("pnpm check:tla");
+    expect(notes).toContain("pnpm check:tla-fence");
   });
 });

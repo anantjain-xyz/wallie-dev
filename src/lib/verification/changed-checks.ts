@@ -244,7 +244,7 @@ export function planChangedChecks(input: ChangedCheckInput): ChangedCheckPlan {
   }
   if (migrationsChanged || all.some((file) => file.startsWith("docs/architecture/tla/"))) {
     notes.push(
-      "If you changed session, job or run RPCs, rerun the TLA+ model with `pnpm check:tla` (needs Java 17+).",
+      "If you changed session, job or run RPCs, rerun the TLA+ model with `pnpm check:tla` (needs Java 17+) and the drift fence with `pnpm check:tla-fence` (needs a local stack).",
     );
   }
 

@@ -183,6 +183,7 @@ The [signed-in runtime benchmark](../performance/authenticated-runtime.md) has a
 | Generated-types comparison | `pnpm db:types:check` / `pnpm check:types-drift`  | Actual local schema projection exactly matches committed types without rewriting the file                                                              | RLS behavior or unapplied migrations                              |
 | Generated types            | `pnpm db:types` followed by a clean diff          | Applied local schema projects to the committed TypeScript types                                                                                        | RLS behavior for multiple identities                              |
 | TLA+ model check           | `pnpm check:tla`                                  | The session lifecycle model holds its invariants and still reaches the race its must-fail configuration replays                                        | That the model matches the SQL; it transcribes RPC guards by hand |
+| TLA+ drift fence           | `pnpm check:tla-fence`                            | The SQL functions the model transcribes are unchanged since the manifest was last regenerated                                                          | That the model is still right after a reviewed change             |
 
 ## Lint and compiler strictness
 
@@ -230,8 +231,8 @@ job before SQL tests and is not part of `check:fast`.
 
 The Test workflow runs the SQL suite in a separate `database-tests` job on every
 pull request and main push. It installs a pinned Supabase CLI, starts disposable
-local services with migrations and seed data, verifies `pnpm db:types:check`,
-and runs `pnpm check:db-tests`.
+local services with migrations and seed data, verifies `pnpm db:types:check`
+and `pnpm check:tla-fence`, and runs `pnpm check:db-tests`.
 The job uses no hosted database or production credentials. Studio, the Edge
 runtime, analytics, and the pooler are excluded because the SQL tests do not need
 them. If `supabase start` fails, the step prints its captured output. Failure
@@ -280,6 +281,16 @@ The `TLA+ Model Check` workflow (`.github/workflows/tla.yml`, job
 workflow, and on manual dispatch. It is not a required check and is not part of
 `pnpm check:fast` or `pnpm check`. See
 [the model README](../architecture/tla/README.md).
+
+`pnpm check:tla-fence` keeps the model and the SQL from drifting apart. Against
+a migrated local database, it hashes each function listed in
+`docs/architecture/tla/functions.txt` (normalized body plus stable attributes)
+and compares the hashes with `docs/architecture/tla/functions.sha256`. The
+required `database-tests` job runs it. When it fails, re-read the model, then
+update it or write "no model impact" in the pull request, and regenerate the
+manifest with `pnpm check:tla-fence --write`. The failure log ends with the
+regenerated manifest. See
+[the drift fence section](../architecture/tla/README.md#drift-fence).
 
 ## Rendered prompt goldens
 

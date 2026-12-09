@@ -50,6 +50,51 @@ configurations on pull requests and main pushes that change
 `supabase/migrations/`, this directory, `scripts/tla/`, or the workflow. It can
 also be started manually. It is not a required check.
 
+## Drift fence
+
+The model is a hand transcription, so a guard can change in SQL while the model
+stays the same. `pnpm check:tla-fence` catches that. It needs a migrated
+database (`supabase start`) and runs in the `database-tests` CI job right after
+the generated-types check.
+
+- `functions.txt` lists every SQL function the model or this README names, plus
+  the callees that implement their guards: the renamed wrapper chains (public
+  to internal, `_before_*`, `_with_*` and `_without_*`, overloads) and the
+  helpers that read or write the pending-review gate. Signatures are written as
+  `oid::regprocedure::text` renders them with `search_path = pg_catalog`, for
+  example `public.claim_next_agent_job(integer)`.
+- `functions.sha256` holds a SHA-256 per listed function. The hash covers
+  `prosrc` with line endings and whitespace normalized, plus the identity
+  arguments, return type, language, `prosecdef`, `proconfig`, and volatility.
+  It does not use `pg_get_functiondef`, whose formatting can differ between
+  Postgres versions. Whitespace-only edits keep the hash; any token change,
+  including a comment, changes it.
+
+The check fails when a listed function's hash changed, when a listed function
+is missing from the database, or when the list and the manifest disagree. When
+it fails:
+
+1. Re-read the action in `SessionLifecycle.tla` that names each changed
+   function. Update the model and run `pnpm check:tla`, or write "no model
+   impact" in the pull request description with the reason.
+2. If a function was renamed or re-signed, update `functions.txt` to the
+   functions that now carry the guard.
+3. Regenerate the manifest and commit it:
+
+   ```bash
+   pnpm check:tla-fence --write
+   ```
+
+On failure the check also prints the regenerated manifest on stdout, so it can
+be copied from a CI log. `--db-url <url>` selects another local database; the
+default is the local Supabase database on port 54322. The rules live in
+`src/lib/verification/tla-function-fence.ts`.
+
+`unarchiveSession` (the `Unarchive` action) is a guarded `UPDATE` in
+`src/lib/pipeline/archive.ts`, not a SQL function, so the fence does not cover
+it. Callers outside the model's scope, such as factory workflow joins and Slack
+review actions, are not listed either.
+
 ## Runtime invariants
 
 TLC checks the invariants against the model. `internal.runtime_invariant_violations()`
