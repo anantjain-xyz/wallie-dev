@@ -45,6 +45,7 @@ const pendingLabels = {
 
 export function ProjectionControls({
   disabled: locked = false,
+  evaluatedAt,
   factoryId,
   onBusyChange,
   onHealthChange,
@@ -53,6 +54,12 @@ export function ProjectionControls({
   rebuilding: serverRebuilding,
 }: {
   disabled?: boolean;
+  /**
+   * When the server read the health shown in `paused` and `rebuilding`. Each
+   * read is newer, so a refresh that lands with the same state as before (a
+   * rebuild that already finished) still replaces the saved state.
+   */
+  evaluatedAt?: string;
   factoryId: string;
   onBusyChange?: (busy: boolean) => void;
   onHealthChange?: (health: ProjectionHealth) => void;
@@ -62,7 +69,11 @@ export function ProjectionControls({
 }) {
   // Without a health callback, show the health the command returned while the
   // page refreshes in the background.
-  const [state, save] = useSavedValue({ paused: serverPaused, rebuilding: serverRebuilding });
+  const [state, save] = useSavedValue({
+    paused: serverPaused,
+    rebuilding: serverRebuilding,
+    evaluatedAt,
+  });
   const { paused, rebuilding } = state;
   const [message, setMessage] = useState<FlashMessage | null>(null);
   const [actionInFlight, setActionInFlight] = useState<ProjectionAction | null>(null);
@@ -94,10 +105,12 @@ export function ProjectionControls({
                 rebuilding:
                   health.data.rebuild.state === "queued" ||
                   health.data.rebuild.state === "building",
+                evaluatedAt: health.data.evaluatedAt,
               }
             : {
                 paused: action === "rebuild" ? paused : action === "pause",
                 rebuilding: rebuilding || action === "rebuild",
+                evaluatedAt: state.evaluatedAt,
               },
         );
       }

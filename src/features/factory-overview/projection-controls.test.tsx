@@ -123,3 +123,27 @@ it("keeps queued rebuilds unavailable and reports a rejected action without refr
   );
   expect(rebuild).toHaveAttribute("aria-disabled", "true");
 });
+
+it("shows a finished rebuild from a newer health read, even when it matches the old state", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ ok: true })));
+  const props = { ...scope, paused: false, rebuilding: false };
+  const { rerender } = render(
+    <OverlayProvider>
+      <ProjectionControls {...props} evaluatedAt="2026-12-09T06:00:00Z" />
+    </OverlayProvider>,
+  );
+  const rebuild = screen.getByRole("button", { name: "Rebuild projection" });
+  fireEvent.click(rebuild);
+  const dialog = await screen.findByRole("alertdialog", { name: "Rebuild projection?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Rebuild projection" }));
+  await waitFor(() => expect(rebuild).toHaveAttribute("aria-disabled", "true"));
+  expect(refresh).toHaveBeenCalledOnce();
+
+  // The refresh read the health after the rebuild had already finished.
+  rerender(
+    <OverlayProvider>
+      <ProjectionControls {...props} evaluatedAt="2026-12-09T06:00:05Z" />
+    </OverlayProvider>,
+  );
+  expect(rebuild).toHaveAttribute("aria-disabled", "false");
+});
