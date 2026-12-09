@@ -51,6 +51,10 @@ import { parseWorkerConfig } from "./config";
 import { startWorkerControlServer } from "./control";
 import { deregisterWorker, registerWorker, sendHeartbeat } from "./heartbeat";
 import { createWorkerLifecycle } from "./lifecycle";
+import {
+  monitorRuntimeInvariants,
+  RUNTIME_INVARIANT_MONITOR_INTERVAL_MS,
+} from "./invariant-monitor";
 import { reconcileLinearIssueDiscovery } from "@/lib/connectors/linear-discovery";
 import { reconcileLinearLinkedOutcomes } from "@/lib/connectors/linear-outcomes";
 import { runReconciliation } from "./reconciliation";
@@ -460,6 +464,24 @@ async function main() {
           }
         });
       }, config.reconcileIntervalMs),
+    );
+
+    // --- Runtime invariant monitor ---
+    // Records internal.runtime_invariant_violations() into the ledger and logs
+    // each newly seen violation. Single-flight: the check scans live tables.
+    let monitoringInvariants = false;
+    maintenanceTimers.push(
+      setInterval(() => {
+        if (monitoringInvariants) return;
+        monitoringInvariants = true;
+        timerTasks.run("runtime invariant monitor", async () => {
+          try {
+            await monitorRuntimeInvariants(admin);
+          } finally {
+            monitoringInvariants = false;
+          }
+        });
+      }, RUNTIME_INVARIANT_MONITOR_INTERVAL_MS),
     );
 
     // --- Sandbox reaper interval ---
