@@ -87,7 +87,7 @@ from public.sessions s
 join status_test_sessions t on s.id = t.session_id and t.i = 1
 cross join generate_series(100, 152) n;
 
--- Session 151 is in review, so it names its artifact (sessions_review_requires_artifact).
+-- Session 151 is in review, so it names its artifact (zz_enforce_session_review_artifact_*).
 insert into public.session_artifacts (workspace_id, session_id, stage_id, stage_slug, version, artifact_json)
 select s.workspace_id, s.id, s.current_stage_id, stage.slug, 1, to_jsonb('# Review'::text)
 from public.sessions s

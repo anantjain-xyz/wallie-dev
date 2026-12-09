@@ -161,7 +161,7 @@ insert into public.sessions(id,workspace_id,number,title,pipeline_id,current_sta
  select archived.id,'b1b2c3d4-0001-4000-8000-000000000001',100000+archived.n,'Archived refresh fixture',
  live.pipeline_id,live.current_stage_id,'in_progress',clock_timestamp()
  from archived_refresh_sessions archived cross join public.sessions live where live.id=(select session_id from code_fixture);
--- A session in review names its artifact (sessions_review_requires_artifact), so
+-- A session in review names its artifact (zz_enforce_session_review_artifact_*), so
 -- the archived fixtures enter review together with one.
 insert into public.session_artifacts(workspace_id,session_id,stage_id,stage_slug,version,artifact_json)
  select session.workspace_id,session.id,session.current_stage_id,stage.slug,1,to_jsonb('Archived refresh review'::text)

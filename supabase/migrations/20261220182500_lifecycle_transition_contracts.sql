@@ -8,13 +8,13 @@ set lock_timeout = '5s';
 -- from moving a row along an edge that no writer intends. These contracts
 -- make such writes fail at statement time with SQLSTATE 23514, whoever
 -- performs them. Fixtures that write with session_replication_role = replica
--- skip the triggers (not the CHECK constraint), as before.
+-- skip these triggers, as they skip the others.
 --
 --   1. agent_jobs.status and agent_runs.status move only along the edges in
 --      internal.lifecycle_transition_allowed(). Terminal statuses (success,
 --      error, canceled) are absorbing, with one proven exception below.
 --   2. agent_jobs.attempt_count never decreases.
---   3. A session in awaiting_review names its artifact (CHECK, NOT VALID).
+--   3. No write puts a session in awaiting_review without its artifact.
 --   4. sessions.execution_repair_attempts never exceeds the maxRepairAttempts
 --      of the pinned execution_policy_revisions row.
 --
@@ -135,15 +135,44 @@ create trigger zz_enforce_agent_run_transition
 -- 3. Review names its artifact
 -- ---------------------------------------------------------------------------
 
--- NOT VALID on purpose: production may hold legacy sessions in awaiting_review
--- with no current_artifact_id (approve_session_stage still tolerates them, and
--- internal.runtime_invariant_violations() reports them as ReviewHasArtifact).
--- This change does not clean production data. Every new INSERT or UPDATE is
--- still checked, so such a legacy row accepts only writes that leave review or
--- set its artifact.
-alter table public.sessions
-  add constraint sessions_review_requires_artifact
-  check (phase_status <> 'awaiting_review' or current_artifact_id is not null) not valid;
+-- A trigger, not a CHECK, on purpose: production may hold legacy sessions in
+-- awaiting_review with no current_artifact_id (approve_session_stage refuses
+-- to guess their identity, and internal.runtime_invariant_violations() reports
+-- them as ReviewHasArtifact). Even a NOT VALID CHECK refuses every later write
+-- to such a row that keeps it in review: archiving it, or a repair or usage
+-- counter update from an RPC. This contract refuses only the writes that
+-- create the state: a session entering awaiting_review without an artifact,
+-- and a session in review losing its artifact (including the FK's ON DELETE
+-- SET NULL when its current artifact is deleted). This change does not clean
+-- production data.
+create function internal.enforce_session_review_artifact()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  raise exception 'A session in awaiting_review must name its current artifact.'
+    using errcode = '23514';
+end;
+$$;
+revoke all on function internal.enforce_session_review_artifact() from public, anon, authenticated, service_role;
+
+-- zz_ orders these after preserve_session_artifact_version_history and the
+-- other BEFORE triggers that rewrite the artifact pointer, so they check the
+-- row as it will be stored.
+create trigger zz_enforce_session_review_artifact_insert
+  before insert on public.sessions
+  for each row
+  when (new.phase_status = 'awaiting_review' and new.current_artifact_id is null)
+  execute function internal.enforce_session_review_artifact();
+
+create trigger zz_enforce_session_review_artifact_update
+  before update on public.sessions
+  for each row
+  when (new.phase_status = 'awaiting_review' and new.current_artifact_id is null
+    and (old.phase_status is distinct from new.phase_status or old.current_artifact_id is not null))
+  execute function internal.enforce_session_review_artifact();
 
 -- ---------------------------------------------------------------------------
 -- 4. Repair budget

@@ -48,7 +48,7 @@ from (values
 join public.sessions s on s.number = run.session_number
   and s.workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001';
 
--- A session in review names its artifact (sessions_review_requires_artifact):
+-- A session in review names its artifact (zz_enforce_session_review_artifact_*):
 -- the review fixtures get one, then enter review without touching updated_at.
 insert into public.session_artifacts (workspace_id, session_id, stage_id, stage_slug, version, artifact_json)
 select s.workspace_id, s.id, s.current_stage_id, 'plan', 1, to_jsonb('Browse review artifact'::text)

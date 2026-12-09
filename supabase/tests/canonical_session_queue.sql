@@ -35,7 +35,7 @@ select ok(not (select prosecdef from pg_proc where oid = 'public.enqueue_session
 
 -- Model real pre-existing producers: preserve their key, job, run, and phase.
 update public.agent_jobs set dedupe_key = 'pipeline:QUEUE-SHARED:active' where id = (select job_id from queue_test_session);
--- A session in review names its artifact (sessions_review_requires_artifact).
+-- A session in review names its artifact (zz_enforce_session_review_artifact_*).
 insert into public.session_artifacts(workspace_id, session_id, stage_id, stage_slug, version, artifact_json)
 select s.workspace_id, s.id, s.current_stage_id, stage.slug, 1, to_jsonb('Queue review artifact'::text)
 from public.sessions s join public.pipeline_stages stage on stage.id = s.current_stage_id

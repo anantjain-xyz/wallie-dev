@@ -27,7 +27,7 @@ begin
   select s.workspace_id,s.id,s.current_stage_id,stage.slug,s.current_artifact_version,to_jsonb('Reviewed fixture'::text)
   from public.sessions s join public.pipeline_stages stage on stage.id=s.current_stage_id where s.id=target
   on conflict(session_id,stage_slug,version) do nothing;
-  -- A session in review names its artifact (sessions_review_requires_artifact),
+  -- A session in review names its artifact (zz_enforce_session_review_artifact_*),
   -- so the fixture enters review here, together with the pointer.
   update public.sessions session set phase_status='awaiting_review',current_artifact_id=artifact.id
   from public.session_artifacts artifact

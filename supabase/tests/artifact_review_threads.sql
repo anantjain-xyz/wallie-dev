@@ -37,7 +37,7 @@ insert into public.session_artifacts(id,workspace_id,session_id,stage_id,stage_s
  ('50000000-0000-4000-8000-000000000050','50000000-0000-4000-8000-000000000010','50000000-0000-4000-8000-000000000040','50000000-0000-4000-8000-000000000030','review',1,to_jsonb(E'# Review 🚀\n\n```ts\nconst café = "é";\n```\nrepeat repeat é\r\n'::text)),
  ('50000000-0000-4000-8000-000000000051','50000000-0000-4000-8000-000000000010','50000000-0000-4000-8000-000000000040','50000000-0000-4000-8000-000000000030','review',2,'{"structured":true}'),
  ('50000000-0000-4000-8000-000000000052','50000000-0000-4000-8000-000000000010','50000000-0000-4000-8000-000000000040','50000000-0000-4000-8000-000000000030','historical-review',1,to_jsonb('Different duplicate version'::text));
--- A session in review names its artifact (sessions_review_requires_artifact), so
+-- A session in review names its artifact (zz_enforce_session_review_artifact_*), so
 -- each fixture gets one and enters review once it exists.
 insert into public.session_artifacts(id,workspace_id,session_id,stage_id,stage_slug,version,artifact_json) values
  ('50000000-0000-4000-8000-000000000053','50000000-0000-4000-8000-000000000010','50000000-0000-4000-8000-000000000041','50000000-0000-4000-8000-000000000031','later',1,to_jsonb('Other session review'::text)),

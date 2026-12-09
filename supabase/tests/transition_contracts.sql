@@ -1,5 +1,5 @@
 -- Lifecycle transition and repair budget contracts
--- (20261220182200_lifecycle_transition_contracts.sql).
+-- (20261220182500_lifecycle_transition_contracts.sql).
 --
 -- Each illegal edge is attempted with a direct UPDATE and must raise 23514.
 -- Each edge the lifecycle RPCs use must still succeed. Fixtures write through
@@ -24,12 +24,13 @@ select ok((select not prosecdef and proconfig @> array['search_path=""']
   'the contract triggers run as the invoker with an empty search_path');
 select is((select count(*)::integer from pg_catalog.pg_trigger
     where tgname in ('zz_enforce_agent_job_transition', 'zz_enforce_agent_run_transition',
-      'zz_enforce_session_repair_budget_insert', 'zz_enforce_session_repair_budget_update')
+      'zz_enforce_session_repair_budget_insert', 'zz_enforce_session_repair_budget_update',
+      'zz_enforce_session_review_artifact_insert', 'zz_enforce_session_review_artifact_update')
       and tgenabled = 'O'),
-  4, 'the transition and budget triggers are installed');
-select is((select convalidated from pg_catalog.pg_constraint
-    where conrelid = 'public.sessions'::regclass and conname = 'sessions_review_requires_artifact'),
-  false, 'the review artifact check is NOT VALID, so legacy rows are not rewritten');
+  6, 'the transition, budget and review artifact triggers are installed');
+select ok((select not prosecdef and proconfig @> array['search_path=""']
+    from pg_catalog.pg_proc where oid = 'internal.enforce_session_review_artifact()'::regprocedure),
+  'the review artifact trigger runs as the invoker with an empty search_path');
 
 -- The allow-list holds exactly the active-origin edges and one terminal exit.
 with statuses(status) as (values ('queued'), ('started'), ('running'), ('success'), ('error'), ('canceled')),
@@ -269,23 +270,44 @@ select throws_ok(
       pipeline_id, current_stage_id, 'awaiting_review' from public.sessions where id = %L$sql$,
     pg_temp.tc_id(99), pg_temp.tc_id(9)),
   '23514', null, 'a new session cannot start in review without an artifact');
--- Triggers are off under replica, CHECK constraints are not.
-do $replica$
+-- Production may still hold a legacy session in review without an artifact.
+-- Such a row stays writable: only the writes that create the state are refused.
+do $legacy$
 begin
   set local session_replication_role = replica;
-  begin
-    update public.sessions set phase_status = 'awaiting_review' where id = pg_temp.tc_id(10);
-    raise exception 'review without an artifact was accepted under replica' using errcode = 'Z0001';
-  exception when check_violation then null;
-  end;
-  update public.sessions set phase_status = 'awaiting_review', current_artifact_id = pg_temp.tc_id(1011)
-  where id = pg_temp.tc_id(10);
+  update public.sessions set phase_status = 'awaiting_review' where id = pg_temp.tc_id(10);
   set local session_replication_role = origin;
 end;
-$replica$;
+$legacy$;
+select lives_ok(
+  format('update public.sessions set title = %L where id = %L', 'Legacy review fixture', pg_temp.tc_id(10)),
+  'a legacy review row without an artifact still accepts writes that keep it in review');
+select lives_ok(
+  format('update public.sessions set phase_status = %L where id = %L', 'in_progress', pg_temp.tc_id(10)),
+  'a legacy review row without an artifact can leave review');
+select throws_ok(
+  format('update public.sessions set phase_status = %L where id = %L', 'awaiting_review', pg_temp.tc_id(10)),
+  '23514', null, 'once out of review it cannot re-enter review without an artifact');
+
+insert into public.session_artifacts(id, workspace_id, session_id, stage_id, stage_slug, version, artifact_json)
+select pg_temp.tc_id(1011), session.workspace_id, session.id, session.current_stage_id, stage.slug, 1,
+  to_jsonb('# Review fixture'::text)
+from public.sessions session
+join public.pipeline_stages stage on stage.id = session.current_stage_id
+where session.id = pg_temp.tc_id(10);
+select lives_ok(
+  format('update public.sessions set phase_status = %L, current_artifact_id = %L where id = %L',
+    'awaiting_review', pg_temp.tc_id(1011), pg_temp.tc_id(10)),
+  'a session enters review together with its artifact');
+select throws_ok(
+  format('update public.sessions set current_artifact_id = null where id = %L', pg_temp.tc_id(10)),
+  '23514', null, 'a session in review cannot lose its artifact');
+select throws_ok(
+  format('delete from public.session_artifacts where id = %L', pg_temp.tc_id(1011)),
+  '23514', null, 'deleting the current review artifact is refused through the pointer reset');
 select is((select array[phase_status::text, current_artifact_id::text] from public.sessions where id = pg_temp.tc_id(10)),
   array['awaiting_review', pg_temp.tc_id(1011)::text],
-  'review with an artifact is accepted, and the check holds even under replica');
+  'refused writes leave the review and its artifact in place');
 
 -- 8. Repair attempts never exceed the pinned budget ------------------------
 -- Session 11 has no execution policy, so its repairs are unlimited.
@@ -355,12 +377,7 @@ begin
   where session_id in (select pg_temp.tc_id(n) from generate_series(1, 16) n)
     and status in ('queued', 'started', 'running');
   update public.sessions set archived_at = now()
-  where id in (select pg_temp.tc_id(n) from generate_series(1, 16) n) and id <> pg_temp.tc_id(10);
-  -- Session 10 points at an artifact that does not exist (written under
-  -- replica), so it is archived the same way.
-  set local session_replication_role = replica;
-  update public.sessions set archived_at = now() where id = pg_temp.tc_id(10);
-  set local session_replication_role = origin;
+  where id in (select pg_temp.tc_id(n) from generate_series(1, 16) n);
 end;
 $cleanup$;
 

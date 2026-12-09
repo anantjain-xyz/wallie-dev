@@ -87,13 +87,12 @@ select is((select count(*) from public.session_artifact_feedback where session_i
 
 -- Migration leaves genuinely ambiguous legacy reviews null, with their phase
 -- and all publication history intact. No loader or decision may guess a winner.
--- sessions_review_requires_artifact is NOT VALID because production can still
--- hold such legacy rows. Recreate one the way it exists there: write it while
--- the check is absent, then restore the check for every later write.
-alter table public.sessions drop constraint sessions_review_requires_artifact;
+-- zz_enforce_session_review_artifact_update refuses new rows like this, but
+-- production can still hold them. Recreate one the way it exists there: write
+-- it with only that trigger disabled, then restore it for every later write.
+alter table public.sessions disable trigger zz_enforce_session_review_artifact_update;
 update public.sessions set current_artifact_id=null where id=(select session_id from identity_session);
-alter table public.sessions add constraint sessions_review_requires_artifact
-  check (phase_status <> 'awaiting_review' or current_artifact_id is not null) not valid;
+alter table public.sessions enable trigger zz_enforce_session_review_artifact_update;
 select is(jsonb_array_length(pg_temp.identity_detail() #> '{session,artifacts}'),0,
   'unresolved legacy identity does not expose arbitrary markdown as current review');
 select is(pg_temp.identity_detail() #>> '{session,currentArtifactId}',null::text,

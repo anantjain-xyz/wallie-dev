@@ -37,7 +37,7 @@ insert into public.session_artifacts(id,workspace_id,session_id,stage_id,stage_s
 select ('a9000000-0000-4000-8000-'||lpad((300+n)::text,12,'0'))::uuid,
   job.workspace_id,job.session_id,job.stage_id,job.stage_slug,1,to_jsonb('Retained review markdown'::text)
 from generate_series(1,4) n join public.agent_jobs job on job.id=('a9000000-0000-4000-8000-'||lpad((100+n)::text,12,'0'))::uuid;
--- A session in review names its artifact (sessions_review_requires_artifact), so
+-- A session in review names its artifact (zz_enforce_session_review_artifact_*), so
 -- the fixtures enter review once their retained artifacts exist.
 set local session_replication_role=replica;
 update public.sessions session set phase_status='awaiting_review',current_artifact_id=artifact.id

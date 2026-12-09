@@ -121,7 +121,7 @@ select is((select current_artifact_version from public.sessions where id=(select
 -- Reusing a stage and version must not make an old review token valid again.
 create temp table token_fixture as select * from pg_temp.review_fixture('Reused stage version');
 -- Deleting the reviewed artifact clears the session's pointer, which a session
--- in review cannot have (sessions_review_requires_artifact). Step out of review
+-- in review cannot have (zz_enforce_session_review_artifact_*). Step out of review
 -- directly while the artifact is replaced, then return to it.
 set local session_replication_role = replica;
 update public.sessions set phase_status='in_progress' where id=(select session_id from token_fixture);

@@ -259,7 +259,7 @@ where session_id = pg_temp.op651_id(1001);
 create temp table rework_active_job as
 select job_id from public.enqueue_session_job_with_run(pg_temp.op651_id(1001), pg_temp.op651_id(11),
   pg_temp.op651_id(930), null, 'assignment', 'codex', 'gpt-5.5', 'project');
--- A session in review names its artifact (sessions_review_requires_artifact).
+-- A session in review names its artifact (zz_enforce_session_review_artifact_*).
 insert into public.session_artifacts(id, workspace_id, session_id, stage_id, stage_slug, version, artifact_json)
 values (pg_temp.op651_id(931), pg_temp.op651_id(11), pg_temp.op651_id(1001), pg_temp.op651_id(930),
   'review-output', 1, to_jsonb('Review output'::text));

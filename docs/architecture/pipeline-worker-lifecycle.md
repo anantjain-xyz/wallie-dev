@@ -215,9 +215,10 @@ The database also enforces these boundaries for every writer, raising SQLSTATE
   are absorbing. The one exit is `agent_jobs` `canceled → queued`, which is how a
   paused factory workflow resumes its retired job.
 - `agent_jobs.attempt_count` never decreases.
-- A session in `awaiting_review` names its `current_artifact_id`. The constraint
-  is `NOT VALID`, so legacy rows are not rewritten, but any write to such a row
-  must leave review or set the artifact.
+- No write puts a session in `awaiting_review` without a `current_artifact_id`:
+  neither entering review without one nor clearing it while in review. A
+  legacy row already in that state stays writable, so it can still be archived
+  or leave review.
 
 Session phases are not constrained this way, because `approved` can re-run on
 Linear Rework.

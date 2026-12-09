@@ -22,7 +22,7 @@ insert into public.sessions(id,workspace_id,number,title,pipeline_id,current_sta
 insert into public.session_artifacts(id,workspace_id,session_id,stage_id,stage_slug,version,artifact_json) values
  ('50100000-0000-4000-8000-000000000050','50100000-0000-4000-8000-000000000010','50100000-0000-4000-8000-000000000040','50100000-0000-4000-8000-000000000030','review',1,to_jsonb('Review this exact source.'::text)),
  ('50100000-0000-4000-8000-000000000051','50100000-0000-4000-8000-000000000010','50100000-0000-4000-8000-000000000041','50100000-0000-4000-8000-000000000030','review',1,to_jsonb('Review this exact source.'::text));
--- A session in review names its artifact (sessions_review_requires_artifact), so
+-- A session in review names its artifact (zz_enforce_session_review_artifact_*), so
 -- the fixtures enter review once their artifacts exist.
 set local session_replication_role = replica;
 update public.sessions session set phase_status='awaiting_review',current_artifact_id=artifact.id

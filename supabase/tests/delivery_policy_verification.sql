@@ -278,7 +278,7 @@ insert into public.pipeline_stages(id,pipeline_id,workspace_id,position,slug,nam
 insert into public.sessions(id,workspace_id,number,title,pipeline_id,current_stage_id,phase_status)
  values('50500000-0000-4000-8000-000000000013','50500000-0000-4000-8000-000000000010',1,'Purge verification',
  '50500000-0000-4000-8000-000000000011','50500000-0000-4000-8000-000000000012','in_progress');
--- A session in review names its artifact (sessions_review_requires_artifact).
+-- A session in review names its artifact (zz_enforce_session_review_artifact_*).
 insert into public.session_artifacts(id,workspace_id,session_id,stage_id,stage_slug,version,artifact_json)
  values('50500000-0000-4000-8000-000000000020','50500000-0000-4000-8000-000000000010','50500000-0000-4000-8000-000000000013',
  '50500000-0000-4000-8000-000000000012','investigation',1,to_jsonb('Purge verification analysis'::text));

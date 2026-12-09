@@ -50,7 +50,7 @@ select pg_temp.inbox_id(200+session.number),session.workspace_id,session.id,stag
   to_jsonb('Private fixture text'::text),'2026-11-19 00:00:00.000123Z'::timestamptz
 from public.sessions session join public.pipeline_stages stage on stage.id=session.current_stage_id
 where session.workspace_id=pg_temp.inbox_id(10);
--- A session in review names its artifact (sessions_review_requires_artifact), so
+-- A session in review names its artifact (zz_enforce_session_review_artifact_*), so
 -- the fixtures enter review together with their pointers.
 update public.sessions session set phase_status='awaiting_review',current_artifact_id=pg_temp.inbox_id(200+number),
   current_artifact_version=1,artifact_review_revision=3 where session.workspace_id=pg_temp.inbox_id(10);

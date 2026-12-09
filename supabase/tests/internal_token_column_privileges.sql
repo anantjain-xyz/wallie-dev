@@ -47,7 +47,7 @@ insert into public.sessions(id, workspace_id, number, title, pipeline_id, curren
   github_repository_id) values
   (pg_temp.tok_id(701), pg_temp.tok_id(101), 1, 'Token session', pg_temp.tok_id(501), pg_temp.tok_id(601),
     'in_progress', pg_temp.tok_id(401));
--- A session in review names its artifact (sessions_review_requires_artifact).
+-- A session in review names its artifact (zz_enforce_session_review_artifact_*).
 insert into public.session_artifacts(id, workspace_id, session_id, stage_id, stage_slug, version, artifact_json) values
   (pg_temp.tok_id(702), pg_temp.tok_id(101), pg_temp.tok_id(701), pg_temp.tok_id(601), 'build', 1,
     to_jsonb('Token review'::text));

@@ -123,7 +123,7 @@ select throws_ok($$update public.session_git_checkpoints set output_sha=repeat('
   '23514','Git lineage is immutable.','accepted checkpoints cannot be edited');
 select throws_ok($$delete from public.session_git_checkpoints where run_id=(select run_id from git_retry)$$,
   '23514','Git lineage is immutable.','accepted checkpoints cannot be directly deleted');
--- With the session in review, sessions_review_requires_artifact would refuse the
+-- With the session in review, the review-artifact trigger would refuse the
 -- FK's pointer reset first. Leave review directly so the lineage guard is proven.
 set local session_replication_role = replica;
 update public.sessions set phase_status='in_progress'

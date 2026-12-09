@@ -94,7 +94,7 @@ select pg_temp.tid(6, session.slot), factory.workspace_id, factory.id, session.n
   case when session.purpose = 'production' then 'LAT-' || session.slot end
 from fixture_sessions session join fixture_factories factory on factory.slot = session.factory_slot;
 -- Artifacts (category 12): a session in review names its artifact
--- (sessions_review_requires_artifact). Replica mode keeps updated_at as fixed above.
+-- (zz_enforce_session_review_artifact_*). Replica mode keeps updated_at as fixed above.
 insert into public.session_artifacts(id, workspace_id, session_id, stage_id, stage_slug, version, artifact_json)
 select pg_temp.tid(12, session.slot), factory.workspace_id, pg_temp.tid(6, session.slot),
   pg_temp.tid(5, session.factory_slot * 10 + session.stage_position),

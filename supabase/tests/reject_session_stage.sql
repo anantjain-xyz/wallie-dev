@@ -100,7 +100,7 @@ select throws_ok(
   'in_progress session cannot be rejected'
 );
 
--- A session in review names its artifact (sessions_review_requires_artifact).
+-- A session in review names its artifact (zz_enforce_session_review_artifact_*).
 insert into public.session_artifacts (workspace_id, session_id, stage_id, stage_slug, version, artifact_json)
 select 'b1b2c3d4-0001-4000-8000-000000000001', result.session_id, session.current_stage_id, stage.slug, 1,
   to_jsonb('# Plan'::text)

@@ -45,7 +45,7 @@ insert into public.session_artifact_feedback(session_id,workspace_id,stage_id,st
 select session_id,'b1b2c3d4-0001-4000-8000-000000000001'::uuid,stage.id,stage.slug,1,'old feedback'
 from linear_session cross join public.pipeline_stages stage where stage.pipeline_id=(select id from linear_pipeline);
 -- A stage change clears current_artifact_id, and a session in review names its
--- artifact (sessions_review_requires_artifact), so review starts with the pointer.
+-- artifact (zz_enforce_session_review_artifact_*), so review starts with the pointer.
 update public.sessions set current_stage_id=(select id from public.pipeline_stages where pipeline_id=(select id from linear_pipeline) and slug='build'),current_artifact_version=1
 where id=(select session_id from linear_session);
 update public.sessions session set phase_status='awaiting_review',current_artifact_id=artifact.id from public.session_artifacts artifact

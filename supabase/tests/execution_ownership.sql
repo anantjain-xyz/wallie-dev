@@ -16,7 +16,7 @@ returns table (id uuid, pipeline_id uuid, current_stage_id uuid, current_stage_s
     version, reviewer, 'codex', 'gpt-5.5', 'project', session.artifact_review_revision) result
   where session.id = target;
 $$;
--- A session in review names its artifact (sessions_review_requires_artifact), so
+-- A session in review names its artifact (zz_enforce_session_review_artifact_*), so
 -- the review fixtures publish one above the current version as they enter review.
 create function pg_temp.enter_review(target uuid, archive boolean default false) returns void language plpgsql as $$
 declare published uuid;

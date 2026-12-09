@@ -157,8 +157,8 @@ DECLARE
   sess18_id uuid := 'a2b2c3d4-0018-4000-8000-000000000018';
 
   -- Current artifacts of the sessions seeded in awaiting_review. A session in
-  -- review must name its artifact (sessions_review_requires_artifact), and a
-  -- CHECK holds even under replica, so both inserts use these fixed ids.
+  -- review must name its artifact (zz_enforce_session_review_artifact_*), so
+  -- both inserts use these fixed ids.
   review_art1_id uuid := 'a7b2c3d4-0001-4000-8000-000000000001';
   review_art3_id uuid := 'a7b2c3d4-0003-4000-8000-000000000003';
   review_art5_id uuid := 'a7b2c3d4-0005-4000-8000-000000000005';

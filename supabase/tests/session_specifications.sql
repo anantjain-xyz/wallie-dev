@@ -170,7 +170,7 @@ insert into public.session_artifacts(id,workspace_id,session_id,stage_id,stage_s
 select pg_temp.spec_id(number+100),workspace_id,id,current_stage_id,'investigate',1,'"Newer review"'::jsonb,
   (select created_at + interval '1 minute' from first_question)
 from public.sessions where workspace_id=pg_temp.spec_id(2) and number between 1001 and 1026;
--- A session in review names its artifact (sessions_review_requires_artifact), so
+-- A session in review names its artifact (zz_enforce_session_review_artifact_*), so
 -- review starts with the pointer.
 update public.sessions set phase_status='awaiting_review',current_artifact_id=pg_temp.spec_id(number+100),
   current_artifact_version=1
