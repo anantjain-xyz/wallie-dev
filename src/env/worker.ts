@@ -17,6 +17,23 @@ export const workerJobTimeoutMsSchema = z.coerce
 
 /** Jobs one worker process runs at once; per-workspace limits still apply. */
 const DEFAULT_WORKER_MAX_CONCURRENT_JOBS = 10;
+/** One ceiling for the Node worker and the Cloudflare dispatcher. */
+const MAX_WORKER_MAX_CONCURRENT_JOBS = 100;
+
+/**
+ * Shared by the Node worker and the Cloudflare dispatcher. Blank means unset;
+ * any other invalid or out-of-range value fails startup instead of silently
+ * running at the default or a clamped value.
+ */
+export const workerMaxConcurrentJobsSchema = z.preprocess(
+  (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+  z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(MAX_WORKER_MAX_CONCURRENT_JOBS)
+    .default(DEFAULT_WORKER_MAX_CONCURRENT_JOBS),
+);
 
 export const workerRunCaptureEnvSchema = z.object({
   WALLIE_ORDERED_RUN_CAPTURE_ENABLED: z
@@ -30,11 +47,7 @@ export const workerControlEnvSchema = workerRunCaptureEnvSchema.extend({
     (value) => (value === "" ? undefined : value),
     workerJobTimeoutMsSchema,
   ),
-  // An invalid value fails startup instead of silently running at the default.
-  WORKER_MAX_CONCURRENT_JOBS: z.preprocess(
-    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
-    z.coerce.number().int().positive().default(DEFAULT_WORKER_MAX_CONCURRENT_JOBS),
-  ),
+  WORKER_MAX_CONCURRENT_JOBS: workerMaxConcurrentJobsSchema,
   WORKER_CONTROL_SOCKET: z.preprocess(
     (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
     z

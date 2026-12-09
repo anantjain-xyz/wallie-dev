@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { cloudflareEnvSchema } from "@/env/cloudflare";
+
 import { parseWorkerConfig } from "./config";
 
 describe("worker/config", () => {
@@ -47,9 +49,11 @@ describe("worker/config", () => {
     }
   });
 
-  it("honors WORKER_MAX_CONCURRENT_JOBS when it is a positive integer", () => {
+  it("honors WORKER_MAX_CONCURRENT_JOBS when it is a positive integer up to the ceiling", () => {
     process.env.WORKER_MAX_CONCURRENT_JOBS = "4";
     expect(parseWorkerConfig().maxConcurrentJobs).toBe(4);
+    process.env.WORKER_MAX_CONCURRENT_JOBS = "100";
+    expect(parseWorkerConfig().maxConcurrentJobs).toBe(100);
   });
 
   it("uses the default when WORKER_MAX_CONCURRENT_JOBS is unset or blank", () => {
@@ -60,9 +64,26 @@ describe("worker/config", () => {
   });
 
   it("rejects an invalid WORKER_MAX_CONCURRENT_JOBS instead of silently using the default", () => {
-    for (const value of ["0", "-3", "abc", "2.5", "Infinity"]) {
+    for (const value of ["0", "-3", "abc", "2.5", "Infinity", "101"]) {
       process.env.WORKER_MAX_CONCURRENT_JOBS = value;
       expect(() => parseWorkerConfig()).toThrow(/WORKER_MAX_CONCURRENT_JOBS/);
+    }
+  });
+
+  it("validates WORKER_MAX_CONCURRENT_JOBS the same way in the Cloudflare dispatcher", () => {
+    for (const value of ["", "  ", "4", "100", "0", "-3", "abc", "2.5", "Infinity", "101"]) {
+      process.env.WORKER_MAX_CONCURRENT_JOBS = value;
+      const node = (() => {
+        try {
+          return parseWorkerConfig().maxConcurrentJobs;
+        } catch {
+          return "invalid";
+        }
+      })();
+      const cloudflare = cloudflareEnvSchema.safeParse({ WORKER_MAX_CONCURRENT_JOBS: value });
+      expect(cloudflare.success ? cloudflare.data.WORKER_MAX_CONCURRENT_JOBS : "invalid").toBe(
+        node,
+      );
     }
   });
 });
