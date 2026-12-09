@@ -149,3 +149,38 @@ it("shows an archived factory as soon as the server confirms it", async () => {
   expect(refresh).toHaveBeenCalledOnce();
   expect(screen.queryByRole("textbox", { name: "Display name" })).not.toBeInTheDocument();
 });
+
+it("does not revive a saved name when the server later returns to the old value", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValue(
+        Response.json({ factory: { ...factory, is_default: false, name: "Billing" } }),
+      ),
+  );
+  const view = renderPanel();
+  const rerender = (name: string) =>
+    view.rerender(
+      <OverlayProvider>
+        <WorkspaceFactoryManagementPanel
+          factory={{ ...factory, name }}
+          members={[riley, sam]}
+          workspaceId="ws"
+        />
+      </OverlayProvider>,
+    );
+
+  const name = screen.getByRole("textbox", { name: "Display name" });
+  await user.clear(name);
+  await user.type(name, "Billing");
+  await user.click(screen.getByRole("button", { name: "Save name" }));
+  await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+
+  rerender("Billing");
+  expect(name).toHaveValue("Billing");
+  // Another manager renames it back.
+  rerender("Payments");
+  expect(name).toHaveValue("Payments");
+});

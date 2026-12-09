@@ -17,6 +17,9 @@ type Override<T> = { base: T; value: T };
  */
 export function useConfirmedValue<T>(server: T) {
   const [override, setOverride] = useState<Override<T> | null>(null);
+  // Discard the override for good once the server value moves past its base,
+  // so a later server value that happens to equal the old base can't revive it.
+  if (override && !Object.is(override.base, server)) setOverride(null);
   const value = override && Object.is(override.base, server) ? override.value : server;
 
   // `server` comes from the render that created these handlers. If a newer
