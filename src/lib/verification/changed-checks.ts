@@ -171,6 +171,13 @@ export function planChangedChecks(input: ChangedCheckInput): ChangedCheckPlan {
         "check:privileged-imports",
         "code changed (about 10 s)",
       ),
+      pnpmScript(
+        "trusted-prompts",
+        "Trusted prompt sources",
+        "check:trusted-prompts",
+        "code changed (about 20 s)",
+      ),
+      pnpmScript("deps", "Module layering", "check:deps", "code changed (a few seconds)"),
     );
   }
 
@@ -249,8 +256,10 @@ export function planChangedChecks(input: ChangedCheckInput): ChangedCheckPlan {
     "tests",
     "typecheck-cloudflare",
     "lint",
+    "trusted-prompts",
     "privileged-imports",
     "unused",
+    "deps",
     "db-tests",
     "format",
     "validation-contract",
