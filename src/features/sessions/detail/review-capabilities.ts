@@ -103,7 +103,11 @@ async function resolveViewerCapabilities({
       sessionRead,
     ]);
 
-  if (memberError || sessionError || !member || !session) {
+  // An unreadable membership or session must not look like "no access": throw so the
+  // caller fails closed visibly, as resolveLatestRunFailure and the stage loader do.
+  if (memberError) throw memberError;
+  if (sessionError) throw sessionError;
+  if (!member || !session) {
     return { canApprove: false, canManageRetainedContent: false };
   }
   const [stage, canManageRetainedContent] = await Promise.all([

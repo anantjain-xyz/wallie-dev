@@ -16,6 +16,7 @@ const PROCESSOR = "src/lib/pipeline/processor.ts";
 const PROMPT_TEMPLATES = "src/lib/prompt-templates/index.ts";
 const QUALIFIED_PROMPT = "src/lib/factory-benchmarks/qualified-prompt.ts";
 const CANDIDATE_SMOKE = "src/lib/factory-definitions/candidate-smoke-execution.ts";
+const EXACT_REVIEW = "src/lib/factory-workflows/exact-review-runtime.ts";
 
 const MANAGER_DEFINITION =
   "Factory-manager-authored definition field (manager-only RLS on pipeline/definition edits, pinned in an immutable definition revision); stage configuration is trusted control text by design.";
@@ -167,9 +168,7 @@ const sources: Partial<Record<TrustedPromptSource, TrustedPromptSourceRule>> = {
     ],
   },
   "wallie.evaluationJudgeInstructions": { modules: ["src/lib/factory-evaluations/judge.ts"] },
-  "wallie.exactReviewInstructions": {
-    modules: ["src/lib/factory-workflows/exact-review-runtime.ts"],
-  },
+  "wallie.exactReviewInstructions": { modules: [EXACT_REVIEW] },
   "wallie.externalContextInstructions": { modules: [PROMPT_TEMPLATES] },
   "wallie.factoryMemoryInstructions": { modules: [PROMPT_TEMPLATES] },
   "wallie.factoryMemoryProposalPolicy": {
@@ -223,6 +222,16 @@ const sources: Partial<Record<TrustedPromptSource, TrustedPromptSourceRule>> = {
   },
   "wallie.titleInstructions": { modules: ["src/lib/sessions/generate-title.ts"] },
   "workflow.repairInstructions": { modules: [PROCESSOR] },
+  "workflow.reviewRuleIds": {
+    modules: [EXACT_REVIEW],
+    trustedExpressions: [
+      {
+        expression: "JSON.stringify(permit.ruleIds)",
+        module: EXACT_REVIEW,
+        reason: `${MANAGER_DEFINITION} The review node's declared rule IDs reach the permit from the pinned workflow digest and are re-validated as 1-32 lowercase identifiers (/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/, max 96 chars) by the compiler, the dispatch RPC, and the permit schema.`,
+      },
+    ],
+  },
 };
 
 export const trustedPromptSourceConfig = {

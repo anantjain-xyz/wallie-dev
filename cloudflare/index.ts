@@ -22,6 +22,7 @@ import {
 import { sweepStalledRuns } from "@/worker/stall-detector";
 import { reapOrphanSandboxes } from "@/worker/sandbox-reaper";
 import { emitRecoveryEvents, reportStallSweep } from "@/lib/worker/recovery-events";
+import { redactedLogError } from "@/lib/worker/log-error";
 import {
   monitorRuntimeInvariants,
   RUNTIME_INVARIANT_MONITOR_TICKS,
@@ -131,8 +132,10 @@ export class Dispatcher extends DurableObject<Env> {
     const admin = createSupabaseAdminClient();
     const maintenance =
       config.WALLIE_WORKER_DISPATCH_ENABLED === "true"
-        ? this.maintain().catch(() => {
-            console.error("[cloudflare-dispatch] maintenance failed; recovery alarm armed");
+        ? this.maintain().catch((error: unknown) => {
+            console.error("[cloudflare-dispatch] maintenance failed; recovery alarm armed", {
+              error: redactedLogError(error),
+            });
           })
         : undefined;
     try {
@@ -146,8 +149,10 @@ export class Dispatcher extends DurableObject<Env> {
         },
       );
       if (result.delivered || result.failed) console.log("[cloudflare-dispatch] batch", result);
-    } catch {
-      console.error("[cloudflare-dispatch] batch failed; recovery alarm armed");
+    } catch (error) {
+      console.error("[cloudflare-dispatch] batch failed; recovery alarm armed", {
+        error: redactedLogError(error),
+      });
     }
     await maintenance;
     const active = await admin
@@ -201,8 +206,10 @@ export class Dispatcher extends DurableObject<Env> {
     const drain: Promise<void> = drainCanonicalPullRequests(admin, { limit: 3 })
       .then(
         () => undefined,
-        () => {
-          console.warn("[cloudflare-dispatch] canonical PR drain deferred");
+        (error: unknown) => {
+          console.warn("[cloudflare-dispatch] canonical PR drain deferred", {
+            error: redactedLogError(error),
+          });
         },
       )
       .finally(() => {
@@ -526,8 +533,11 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
             await task();
           },
         );
-      } catch {
-        console.warn("[cloudflare-maintenance] task will retry next cycle", { task: name });
+      } catch (error) {
+        console.warn("[cloudflare-maintenance] task will retry next cycle", {
+          task: name,
+          error: redactedLogError(error),
+        });
       }
     }
     await step.do("wake dispatcher", () => dispatcher(this.env).kick());
@@ -537,9 +547,10 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
         { timeout: "2 minutes", retries: { limit: 0, delay: "1 second" } },
         () => drainFactoryJudges(admin, "workerd"),
       );
-    } catch {
+    } catch (error) {
       console.warn("[cloudflare-maintenance] task will retry next cycle", {
         task: "factory judges",
+        error: redactedLogError(error),
       });
     }
     try {
@@ -548,9 +559,10 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
         { timeout: "2 minutes", retries: { limit: 0, delay: "1 second" } },
         () => drainFactoryDiagnoses(admin, "workerd"),
       );
-    } catch {
+    } catch (error) {
       console.warn("[cloudflare-maintenance] task will retry next cycle", {
         task: "factory diagnosis",
+        error: redactedLogError(error),
       });
     }
   }

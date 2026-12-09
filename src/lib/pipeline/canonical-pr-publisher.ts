@@ -10,6 +10,7 @@ import { loadCanonicalPrBodyInput } from "./canonical-pr-summary";
 import { resolveSourceDeliveryRepository } from "./source-delivery";
 import { withSourceGitSandbox } from "./source-delivery-sandbox";
 import { maybeAutoApprovePlanStage } from "./auto-approve-plan";
+import { redactedLogError } from "@/lib/worker/log-error";
 
 type Admin = SupabaseClient<Database>;
 type Operation = Tables<"session_pr_operations">;
@@ -302,8 +303,14 @@ export async function drainCanonicalPullRequests(
       result.processed++;
       const processedOperation = operation as Operation | null;
       if (processedOperation) {
+        // The periodic plan auto-approval drain retries; the failure is only reported.
         await maybeAutoApprovePlanStage(admin, processedOperation.session_id).catch(
-          () => undefined,
+          (error: unknown) =>
+            console.warn("[canonical-pr] plan auto-approval deferred", {
+              operationId: processedOperation.id,
+              sessionId: processedOperation.session_id,
+              error: redactedLogError(error),
+            }),
         );
       }
     } catch (error) {

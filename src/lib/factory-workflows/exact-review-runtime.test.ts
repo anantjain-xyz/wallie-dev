@@ -9,6 +9,7 @@ import { evaluateExactRunValidationEvidence } from "@/lib/validation-evidence/re
 
 import { drainExactFactoryWorkflowReview } from "./exact-review-runtime";
 import { createOpenAiReadOnlyInference } from "./foreman-openai";
+import { trustedPromptValue } from "@/lib/pipeline/prompt-safety";
 
 vi.mock("@/lib/factory-context/github-source", () => ({ createGitHubResourceReader: vi.fn() }));
 vi.mock("@/lib/factory-evaluations/exact-diff", () => ({ readFactoryJudgeCodeDiff: vi.fn() }));
@@ -16,6 +17,11 @@ vi.mock("@/lib/validation-evidence/read-run-evidence", () => ({
   evaluateExactRunValidationEvidence: vi.fn(),
 }));
 vi.mock("./foreman-openai", () => ({ createOpenAiReadOnlyInference: vi.fn() }));
+vi.mock("@/lib/pipeline/prompt-safety", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/pipeline/prompt-safety")>();
+  // Observes classification while keeping the real typed boundary.
+  return { ...actual, trustedPromptValue: vi.fn(actual.trustedPromptValue) };
+});
 
 const id = (last: number) => `00000000-0000-4000-8000-${String(last).padStart(12, "0")}`;
 const exact = {
@@ -194,6 +200,19 @@ it("records one bounded report for the retained checkpoint, with evidence and so
       p_report: expect.objectContaining({ verdict: "findings" }),
     }),
   });
+});
+
+it("classifies the declared rule IDs at the typed prompt boundary", async () => {
+  const { admin } = fixture();
+  await drainExactFactoryWorkflowReview(admin);
+
+  expect(trustedPromptValue).toHaveBeenCalledWith(
+    "workflow.reviewRuleIds",
+    'Declared rule IDs: ["scope"]',
+  );
+  expect(provider.mock.lastCall?.[0].messages[0]?.content).toContain(
+    'Declared rule IDs: ["scope"]',
+  );
 });
 
 it.each([

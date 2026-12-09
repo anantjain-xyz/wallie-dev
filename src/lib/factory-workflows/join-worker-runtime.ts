@@ -34,6 +34,7 @@ import { pinValidationPlan, validationPlanPath } from "@/lib/validation-evidence
 import { evaluateExactRunValidationEvidence } from "@/lib/validation-evidence/read-run-evidence";
 import { persistValidationEvidence } from "@/lib/validation-evidence/service";
 import { loadPinnedSessionJobGitInput } from "@/lib/wallie/service";
+import { redactedLogError } from "@/lib/worker/log-error";
 import { retainJoinConflict, type PrivateConflictObjects } from "./join-conflict";
 import {
   integrateJoin,
@@ -777,17 +778,34 @@ async function runStartedJoin(
     signal,
   });
   if (published === "adopted") {
-    try {
-      const prSignal = AbortSignal.any([signal, AbortSignal.timeout(60_000)]);
-      await drainCanonicalPullRequests(admin, {
-        sessionId: claim.parentSessionId,
-        limit: 1,
-        timeoutMs: 60_000,
-        signal: prSignal,
-      });
-    } catch {
-      // PR synchronization is durable and retried by maintenance.
-    }
+    await syncJoinedCanonicalPullRequest(admin, claim, signal);
+  }
+}
+
+/**
+ * Best-effort canonical PR synchronization after a joined publication is
+ * adopted. PR synchronization is durable and retried by maintenance, so a
+ * failure never fails the join; it is only reported.
+ */
+export async function syncJoinedCanonicalPullRequest(
+  admin: AdminClient,
+  claim: { parentSessionId: string; runId: string },
+  signal: AbortSignal,
+) {
+  try {
+    const prSignal = AbortSignal.any([signal, AbortSignal.timeout(60_000)]);
+    await drainCanonicalPullRequests(admin, {
+      sessionId: claim.parentSessionId,
+      limit: 1,
+      timeoutMs: 60_000,
+      signal: prSignal,
+    });
+  } catch (error) {
+    console.warn("[factory-workflow-join] canonical PR drain deferred", {
+      sessionId: claim.parentSessionId,
+      runId: claim.runId,
+      error: redactedLogError(error),
+    });
   }
 }
 

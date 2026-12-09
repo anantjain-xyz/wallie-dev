@@ -146,7 +146,10 @@ export async function sweepStalledRuns(
     incomplete("attempt_runs_unreadable");
     return result;
   }
-  if (!pinnedSettings || (options.workspaceId && (!stallTimeouts || !maxRetries))) {
+  // Every sweep, scoped or not, skips recovery when any settings read failed.
+  // Default thresholds could retire an attempt a workspace allows to run
+  // longer, or retry past its retry cap; the next sweep retries the read.
+  if (!pinnedSettings || !stallTimeouts || !maxRetries) {
     incomplete("recovery_settings_unreadable");
     return result;
   }
@@ -192,7 +195,7 @@ export async function sweepStalledRuns(
     if (ownedRun && !isActiveRun(ownedRun)) continue;
     const pinned = pinnedSettings.get(job.id);
     const timeoutMs =
-      pinned?.stallTimeoutMs ?? stallTimeouts?.get(job.workspace_id) ?? defaultStallTimeoutMs;
+      pinned?.stallTimeoutMs ?? stallTimeouts.get(job.workspace_id) ?? defaultStallTimeoutMs;
     const activity = ownedRun
       ? (ownedRun.last_activity_at ?? ownedRun.created_at)
       : (job.started_at ?? job.created_at);
@@ -231,7 +234,7 @@ export async function sweepStalledRuns(
       p_run_id: ownedRun?.id,
       p_error: reason,
       p_retry: true,
-      p_max_retries: pinned?.maxRetries ?? maxRetries?.get(job.workspace_id) ?? DEFAULT_MAX_RETRIES,
+      p_max_retries: pinned?.maxRetries ?? maxRetries.get(job.workspace_id) ?? DEFAULT_MAX_RETRIES,
     });
     if (error) {
       incomplete("stall_recovery_failed", job, ownedRun);

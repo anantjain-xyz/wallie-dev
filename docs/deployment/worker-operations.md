@@ -47,7 +47,7 @@ The code is authoritative for defaults:
 | Hard attempt deadline          | 30 minutes      | `WORKER_JOB_TIMEOUT_MS`      |
 | Attempt deadline ceiling       | 24 hours        | `src/env/worker.ts`          |
 | Default workspace concurrency  | 2               | Claim RPC/config fallback    |
-| Process concurrency            | 10              | `WORKER_MAX_CONCURRENT_JOBS` |
+| Process concurrency (1-100)    | 10              | `WORKER_MAX_CONCURRENT_JOBS` |
 
 Workspace `concurrency_limit`, `stall_timeout_ms`, and `max_retries` live in
 database configuration. Runtime workspace concurrency is enforced by the
@@ -532,7 +532,10 @@ The stall sweep (`sweepStalledRuns` in `src/worker/stall-detector.ts`):
    workspace maintenance runs it.
 2. Skips jobs advertised by a worker heartbeat from the last 60 seconds.
 3. Loads the remaining jobs' runs, their pinned recovery settings, and each
-   workspace's `stall_timeout_ms` and `max_retries`.
+   workspace's `stall_timeout_ms` and `max_retries`. If any of these reads
+   fails, the sweep stops and reports `sweep_incomplete`
+   (`recovery_settings_unreadable`) rather than recover at default thresholds,
+   whether or not it is scoped to one workspace.
 4. Acknowledges an attempt whose exact run already succeeded with
    `complete_session_job_attempt`, reported as `publication_ack_recovered`.
    It leaves an attempt whose run already ended any other way alone.

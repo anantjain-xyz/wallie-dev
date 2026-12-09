@@ -26,7 +26,13 @@ vi.mock("./canonical-pr-git", async (importOriginal) => ({
 }));
 vi.mock("./source-delivery", () => ({ resolveSourceDeliveryRepository: mocked.repository }));
 vi.mock("./source-delivery-sandbox", () => ({ withSourceGitSandbox: mocked.sandbox }));
+vi.mock("./auto-approve-plan", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./auto-approve-plan")>();
+  // Wraps the real approval so a test can force one rejection; a reset restores it.
+  return { ...actual, maybeAutoApprovePlanStage: vi.fn(actual.maybeAutoApprovePlanStage) };
+});
 
+import { maybeAutoApprovePlanStage } from "./auto-approve-plan";
 import { CanonicalPrApiError } from "./canonical-pr-api";
 import {
   CHECKPOINT_SUMMARY_END,
@@ -1165,6 +1171,25 @@ it("does not finish after the final claim assertion returns success beyond its l
   expect(state.receipts).toEqual([]);
   expect(rpc).not.toHaveBeenCalledWith("finish_session_pr_sync", expect.anything());
   expect(rpc).not.toHaveBeenCalledWith("fail_session_pr_sync", expect.anything());
+});
+
+it("reports a failed plan auto-approval after synchronizing without failing the drain", async () => {
+  const { state, admin } = makeState({ pinned: true });
+  vi.mocked(maybeAutoApprovePlanStage).mockRejectedValueOnce(
+    new Error(`Approval lookup failed: Authorization: Bearer ${token}`),
+  );
+
+  expect(await drainCanonicalPullRequests(admin, { sessionId, limit: 1 })).toEqual({
+    processed: 1,
+    failed: 0,
+  });
+  expect(state.receipts).toHaveLength(1);
+  expect(console.warn).toHaveBeenCalledWith("[canonical-pr] plan auto-approval deferred", {
+    operationId,
+    sessionId,
+    error: expect.stringContaining("Error: Approval lookup failed"),
+  });
+  expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain(token);
 });
 
 it("claims only the requested session and stops after accepting its receipt", async () => {

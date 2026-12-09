@@ -236,10 +236,19 @@ describe("review-ready hold reconcile", () => {
       sourceObservationId: "obs-1",
     });
     vi.mocked(maybeAutoApprovePlanStage).mockRejectedValue(new Error("approval failed"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const { admin } = adminWith([row], () => ({ data: "released", error: null }));
-    await expect(reconcileReviewReadyHolds(admin as never)).resolves.toMatchObject({
-      released: 1,
-    });
+    try {
+      await expect(reconcileReviewReadyHolds(admin as never)).resolves.toMatchObject({
+        released: 1,
+      });
+      expect(warn).toHaveBeenCalledExactlyOnceWith(
+        "[review-ready-hold] plan auto-approval deferred",
+        { sessionId: "session-1", error: "Error: approval failed" },
+      );
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("throws when holds cannot be listed, leaving release to the deadline sweep", async () => {
@@ -314,6 +323,26 @@ describe("review-ready hold automatic CI repair", () => {
     expect(rpc).not.toHaveBeenCalled();
     expect(result).toMatchObject({ released: 1 });
     expect(maybeAutoApprovePlanStage).toHaveBeenCalledWith(admin, "session-1");
+  });
+
+  it("reports a failed plan auto-approval after a repair driver releases the hold", async () => {
+    vi.mocked(evaluateSessionReviewReadiness).mockResolvedValue(failing);
+    vi.mocked(maybeAutoApprovePlanStage).mockRejectedValue(new Error("approval failed"));
+    // A skipped repair means the RPC released the hold.
+    const repair = driver(undefined, async () => ({ outcome: "skipped" }));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { admin } = adminWith([row]);
+    try {
+      await expect(
+        reconcileReviewReadyHolds(admin as never, { repair: repair as never }),
+      ).resolves.toMatchObject({ released: 1 });
+      expect(warn).toHaveBeenCalledExactlyOnceWith(
+        "[review-ready-hold] plan auto-approval deferred",
+        { sessionId: "session-1", error: "Error: approval failed" },
+      );
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it.each(["not_held", "stale", "busy"])(
