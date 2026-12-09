@@ -3,6 +3,8 @@
  * `wallie.tsx` drives it with requestAnimationFrame; the server renders `settledWallie()`.
  */
 
+import { MOTION_SPRING } from "@/components/ui/motion";
+
 export const WALLIE_MOODS = [
   "idle",
   "hello",
@@ -207,8 +209,10 @@ export function stepWallie(sim: WallieSim, dt: number) {
   const target = targets(sim);
   for (const channel of CHANNELS) {
     const fast = FAST_CHANNELS.has(channel);
-    const stiffness = channel === "sq" ? 300 : fast ? 260 : 120;
-    const damping = channel === "sq" ? 11 : fast ? 22 : 11;
+    // Squash keeps its own stiffer, bouncier spring; the rest share the app's motion springs.
+    const spring = fast ? MOTION_SPRING.snappy : MOTION_SPRING.soft;
+    const stiffness = channel === "sq" ? 300 : spring.stiffness;
+    const damping = channel === "sq" ? 11 : spring.damping;
     sim.v[channel] +=
       (stiffness * (target[channel] - sim.x[channel]) - damping * sim.v[channel]) * dt;
     sim.x[channel] += sim.v[channel] * dt;
