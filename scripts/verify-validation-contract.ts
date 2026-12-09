@@ -269,7 +269,12 @@ const expectedWorkflows: readonly ExpectedWorkflow[] = [
                 "",
               ].join("\n"),
             },
-            { name: "Verify generated database types", run: "pnpm db:types:check" },
+            {
+              name: "Verify generated database types",
+              id: "db-types",
+              "continue-on-error": true,
+              run: "pnpm db:types:check",
+            },
             { name: "Run database regression tests", run: "pnpm check:db-tests" },
             {
               name: "Verify checkpoint continuity and worker recovery",
@@ -278,6 +283,30 @@ const expectedWorkflows: readonly ExpectedWorkflow[] = [
             {
               name: "Verify concurrent checkpoint ownership",
               run: "node scripts/test-git-checkpoint-concurrency.mjs postgresql://postgres:postgres@127.0.0.1:54322/postgres",
+            },
+            {
+              name: "Regenerate database types after drift",
+              if: "always() && steps.db-types.outcome == 'failure'",
+              run: "pnpm db:types",
+            },
+            {
+              name: "Upload regenerated database types",
+              if: "always() && steps.db-types.outcome == 'failure'",
+              uses: "actions/upload-artifact@v4",
+              with: {
+                name: "database-types",
+                path: "src/lib/supabase/database.types.ts",
+                "retention-days": 7,
+              },
+            },
+            {
+              name: "Fail on database type drift",
+              if: "always() && steps.db-types.outcome == 'failure'",
+              run: [
+                'echo "::error::src/lib/supabase/database.types.ts differs from the migrated schema. Download the database-types artifact from this run (or run pnpm db:types locally) and commit it."',
+                "exit 1",
+                "",
+              ].join("\n"),
             },
             {
               name: "Print database diagnostics on failure",
