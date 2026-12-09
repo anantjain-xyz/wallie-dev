@@ -103,7 +103,7 @@ describe("planChangedChecks", () => {
       "run",
       "--silent",
       "check:db-tests",
-      "session_rls.sql",
+      "supabase/tests/session_rls.sql",
     ]);
   });
 

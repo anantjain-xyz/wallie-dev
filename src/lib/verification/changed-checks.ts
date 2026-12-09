@@ -228,12 +228,9 @@ export function planChangedChecks(input: ChangedCheckInput): ChangedCheckPlan {
       id: "db-tests",
       label: "pgTAP (changed files)",
       command: "pnpm",
-      args: [
-        "run",
-        "--silent",
-        "check:db-tests",
-        ...changedSqlTests.map((file) => file.slice("supabase/tests/".length)),
-      ],
+      // Repository-relative: check-db-tests forwards paths unchanged to
+      // `supabase test db`, which resolves them from the repository root.
+      args: ["run", "--silent", "check:db-tests", ...changedSqlTests],
       reason: `${plural(changedSqlTests.length, "changed pgTAP file")} (--db)`,
     });
   }
