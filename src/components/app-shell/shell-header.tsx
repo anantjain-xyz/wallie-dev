@@ -162,6 +162,27 @@ export function prefetchShellNavHrefOnIntent(
   return true;
 }
 
+/**
+ * Inbox and Insights render heavy queries, so they never load their full page
+ * ahead of a click. Every destination has a loading.tsx, so the default
+ * prefetch still fetches its skeleton and the click paints with no server wait.
+ */
+export function shellNavFullPrefetch(id: ShellNavItem["id"]): boolean {
+  return id !== "inbox" && id !== "insights";
+}
+
+/**
+ * The `prefetch` prop for a sidebar link. From the pipeline, load the real page
+ * ahead of the click. Otherwise use the default, which stops at loading.tsx:
+ * prefetching every full page from every page competes with opening a session.
+ */
+export function shellNavLinkPrefetch(
+  id: ShellNavItem["id"],
+  otherDestinationFromPipeline: boolean,
+): true | undefined {
+  return otherDestinationFromPipeline && shellNavFullPrefetch(id) ? true : undefined;
+}
+
 export function ShellHeader({
   canManageFactoryDefinition = false,
   factories = [],
@@ -545,19 +566,12 @@ export function ShellHeader({
 
   function navLinkProps(item: ShellNavItem, mobile = false) {
     const { href, id } = item;
-    const skipPrefetch = id === "inbox" || id === "insights";
+    const fullPrefetch = shellNavFullPrefetch(id);
     return {
       href,
-      // From the pipeline, load the real page ahead of the click. The default
-      // stops at loading.tsx, and prefetching every page from every page
-      // competes with opening a session.
-      prefetch: skipPrefetch
-        ? false
-        : item !== activeItem && pathname === pipelineHref
-          ? true
-          : undefined,
+      prefetch: shellNavLinkPrefetch(id, item !== activeItem && pathname === pipelineHref),
       onClick: (event: MouseEvent<HTMLAnchorElement>) => handleNavClick(event, mobile),
-      ...(skipPrefetch ? {} : navPrefetchHandlers(href, id === "factory")),
+      ...(fullPrefetch ? navPrefetchHandlers(href, id === "factory") : {}),
     };
   }
   const scopedPipelineHref = workspaceScopeHref(

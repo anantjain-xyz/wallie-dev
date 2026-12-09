@@ -86,7 +86,6 @@ export function WorkspaceSubNavigation({
                 className={cn("ui-factory-nav-link", group.label && "md:ms-2")}
                 href={href}
                 key={itemLabel}
-                prefetch={false}
               >
                 {itemLabel}
                 <LinkPendingHint />
@@ -149,7 +148,6 @@ export function WorkspaceViewTabs({
               className="ui-workspace-tab"
               href={href}
               key={itemLabel}
-              prefetch={false}
             >
               {itemLabel}
               <LinkPendingHint />
