@@ -31,7 +31,8 @@ not part of either canonical profile.
 
 ## CI scope
 
-The workflows run five jobs on pull requests and main pushes:
+The `Lint and Format` and `Test` workflows run six jobs on pull requests and main
+pushes. The five required checks are:
 
 | Job                 | Coverage                                                             |
 | ------------------- | -------------------------------------------------------------------- |
@@ -45,7 +46,7 @@ The workflows run five jobs on pull requests and main pushes:
 - Local Supabase tests protect application database behavior used by hosted Supabase; keep them in CI.
 - Retired checks: six AWS infrastructure workflows, AWS web/worker container qualification, and upstream self-hosted Supabase qualification. Their infrastructure, scripts, and local verification commands remain available for an explicitly resumed AWS effort.
 - `Lint and Format` retains fast validation; `Test` runs Vitest directly instead of repeating `check:fast` through `pnpm check`.
-- Required check names `lint-and-format`, `test`, and `route-budgets` are preserved to match the existing GitHub ruleset. `database-tests` also remains an automatic CI job.
+- The `main` ruleset requires all five jobs above. The sixth, `browser-screenshot-runtime`, verifies browser evidence capture with Chromium and FFmpeg and is not required.
 
 The [signed-in runtime benchmark](../performance/authenticated-runtime.md) has a separate, path-scoped CI job. It uses a production build and disposable Supabase to gate response size and correctness, and records HTTP timing without enforcing latency thresholds.
 
@@ -90,9 +91,8 @@ cleanup runs even when tests fail. The validation contract rejects skipped or
 non-blocking variants of this job.
 
 Locally, continue to run `pnpm check:db-tests` after `supabase start`. The SQL suite
-is an additional CI check; `pnpm check` remains usable without Docker. Repository
-owners can require the `database-tests` check in branch protection after its
-first successful run.
+is a required CI check outside `pnpm check`, so `pnpm check` remains usable without
+Docker.
 
 Database, browser, sandbox-provider, and hosted-integration checks depend on
 additional local services, credentials, or external environments. Run the

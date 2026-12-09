@@ -159,6 +159,17 @@ its cancellation pass.
 explicit cancellation, generation failure, stall recovery, and some Linear
 reroutes can all place a session there.
 
+`approved` ends review and generation, with one intended exception. Final
+approval archives the session unless it is Linear-linked and the workspace's
+Linear routing has no land stage (manual merge). Those sessions stay unarchived
+until Linear Done, and the reconciler keeps observing them. If the issue moves to
+a status mapped to Rework, `apply_linear_session_transition` moves the session
+to the configured rework stage as `rejected` and enqueues a new run. This is
+intended product behavior, not a lost race: Rework may reopen approved work.
+Archived sessions are never rerouted. The [TLA+ model](tla/SessionLifecycle.tla)
+leaves Linear rerouting out, so its `ApprovedIsTerminal` property holds only
+within that scope.
+
 ## Stage identity
 
 - A stage is identified durably by `pipeline_stages.id`.
@@ -408,6 +419,9 @@ Unarchive compares the expected archive marker when supplied and does not enqueu
   snapshots, then locks pipeline → config → session → jobs/runs. Its private
   receipt rejects older observations and deduplicates the source span plus its
   effective route/target. Unrelated mapping edits do not restart work.
+- A Rework route applies to unarchived `approved` sessions too and returns them
+  to `rejected` at the rework stage; see
+  [the three status domains](#the-three-status-domains).
 - Pause, ignore, and unmapped observations are also recorded. A changed effective
   route or a later source span can apply once; polls are latest-state observation,
   not replay of every intermediate Linear transition.
