@@ -23,6 +23,7 @@ pnpm check:fast                 # validation contract + migration hygiene + form
 pnpm check                      # check:fast + test + check:cloudflare — pre-PR gate; no DB tests or route budgets
 pnpm check:cloudflare           # native runtime types + workerd tests + Wrangler build
 pnpm build && pnpm check:route-budgets  # production build + route bundle ceilings
+pnpm check:tla                  # TLA+ session lifecycle model (needs Java 17+, ~3 min); not in check/check:fast
 pnpm test path/to/file.test.ts  # run a single test file
 pnpm test -t "name of test"     # run tests matching a name
 pnpm test:watch                 # Vitest watch mode
@@ -43,7 +44,7 @@ pnpm db:types:check             # fail on generated-type drift without rewriting
 
 Required PR checks on `main` are `lint-and-format` (`check:fast`), `test` (Vitest), `cloudflare-worker` (`check:cloudflare`), `route-budgets` (production build + route ceilings), and `database-tests` (disposable local Supabase: type drift, pgTAP, continuity). Other environment-dependent verification still requires its local service or credentials; see `docs/development/verification.md`.
 
-`docs/architecture/tla/SessionLifecycle.tla` models the session/job/run RPCs; re-run TLC after changing them (from that directory: `java -cp tla2tools.jar tlc2.TLC -workers 4 -config SessionLifecycle.cfg SessionLifecycle.tla`, about 8 minutes on 4 cores).
+`docs/architecture/tla/SessionLifecycle.tla` models the session/job/run RPCs; re-run TLC after changing them with `pnpm check:tla` (needs Java 17+; downloads a SHA-256-pinned `tla2tools.jar` into `.wallie/tla/`, about 3 minutes on 4 cores). It runs the must-fail `SessionLifecycleMustFail.cfg`, which must report a `NoReviewWhileGenerating` violation so the model cannot pass vacuously, then the shipped `SessionLifecycle.cfg`. The non-required `TLA+ Model Check` workflow (`.github/workflows/tla.yml`) runs both on PRs and main pushes that touch `supabase/migrations/**`, `docs/architecture/tla/**`, or `scripts/tla/**`. See `docs/architecture/tla/README.md`.
 
 Running the app end-to-end needs two terminals: `pnpm dev` and `pnpm worker`. Without the worker, sessions stay stuck in `in_progress`.
 
