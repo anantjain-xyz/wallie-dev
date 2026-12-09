@@ -12,7 +12,12 @@ import {
   CreateSessionDialogRequest,
   preloadCreateSessionDialogOnce,
 } from "@/components/app-shell/new-session-action";
-import { prefetchShellNavHrefOnIntent, ShellHeader } from "@/components/app-shell/shell-header";
+import {
+  prefetchShellNavHrefOnIntent,
+  ShellHeader,
+  shellNavFullPrefetch,
+  shellNavLinkPrefetch,
+} from "@/components/app-shell/shell-header";
 import { SESSIONS_VIEW_STORAGE_KEY } from "@/components/app-shell/sessions-view-preference";
 import {
   matchWorkspaceLocation,
@@ -1678,6 +1683,22 @@ describe("shell page title helpers", () => {
         "sessions",
       );
     }
+  });
+});
+
+describe("shellNavLinkPrefetch", () => {
+  it("prefetches every destination's loading state and only light pages in full", () => {
+    // `undefined` is the default prefetch, which loads the route down to its
+    // loading.tsx; `false` would make Inbox and Insights wait on the server.
+    for (const id of ["inbox", "sessions", "insights", "factory", "settings"] as const) {
+      expect(shellNavLinkPrefetch(id, false)).toBeUndefined();
+    }
+    expect(shellNavLinkPrefetch("sessions", true)).toBe(true);
+    expect(shellNavLinkPrefetch("inbox", true)).toBeUndefined();
+    expect(shellNavLinkPrefetch("insights", true)).toBeUndefined();
+    expect(shellNavFullPrefetch("inbox")).toBe(false);
+    expect(shellNavFullPrefetch("insights")).toBe(false);
+    expect(shellNavFullPrefetch("factory")).toBe(true);
   });
 });
 
