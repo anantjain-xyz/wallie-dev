@@ -85,7 +85,7 @@ export function Wallie({ mood = "idle", className }: { mood?: WallieMood; classN
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const g = frame ?? settledWallie(simRef.current?.mood ?? mood);
+  const g = frame ?? settledWallie(mood);
   const [left, right] = g.eyes;
   return (
     <svg
