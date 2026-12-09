@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { type MouseEvent, useLayoutEffect, useRef } from "react";
-import { WallieMark } from "@/components/shared/wallie-mark";
-import { allowsMotion } from "@/components/ui/motion";
+import { type MouseEvent, useEffect, useState } from "react";
+import { Wallie, type WallieMood } from "@/components/shared/wallie";
 
 export const SESSION_REVIEW_DECISION_ID = "session-review-decision";
+
+/** How long Wallie celebrates an approval before settling back to idle. */
+export const CELEBRATION_MS = 2400;
 
 export function SessionReviewHandoff({
   title,
@@ -28,22 +30,13 @@ export function SessionReviewHandoff({
   recoveryHref?: string;
   recoveryLabel?: string;
 }) {
-  const markRef = useRef<HTMLSpanElement>(null);
-  const playedConfirmation = useRef<string | undefined>(undefined);
-  useLayoutEffect(() => {
-    if (!confirmation || playedConfirmation.current === confirmation) return;
-    playedConfirmation.current = confirmation;
-    const mark = markRef.current;
-    if (!mark?.animate || !allowsMotion()) return;
-    const animation = mark.animate(
-      [
-        { opacity: 0.55, transform: "translateY(2px)" },
-        { opacity: 1, transform: "translateY(0)" },
-      ],
-      { duration: 120, easing: "ease-out" },
-    );
-    return () => animation.cancel();
-  }, [confirmation]);
+  // Celebrate each confirmation once; a re-render of the same receipt keeps Wallie settled.
+  const [celebrated, setCelebrated] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    if (!confirmation || celebrated === confirmation) return;
+    const timer = window.setTimeout(() => setCelebrated(confirmation), CELEBRATION_MS);
+    return () => window.clearTimeout(timer);
+  }, [confirmation, celebrated]);
 
   function jumpToDecision(event: MouseEvent<HTMLAnchorElement>) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -63,14 +56,24 @@ export function SessionReviewHandoff({
     !confirmation &&
     !onRetry &&
     !recoveryHref;
+  const pendingDecision = !confirmation && !onRetry && !recoveryHref && !!jumpLabel;
+  const mood: WallieMood | undefined = confirmation
+    ? celebrated === confirmation
+      ? "idle"
+      : "happy"
+    : pendingDecision && status
+      ? "thinking"
+      : pendingDecision && jumpLabel === "Jump to decision"
+        ? "review"
+        : undefined;
   return (
     <section
       aria-labelledby="session-review-handoff-heading"
       data-named-by-decision={namedByDecision ? "" : undefined}
       className="relative flex min-w-0 items-start gap-2"
     >
-      <span ref={markRef} className="mt-0.5 shrink-0 text-accent" hidden={!confirmation}>
-        <WallieMark className="size-5" />
+      <span className="-my-1 shrink-0 text-accent" hidden={!mood}>
+        <Wallie mood={mood ?? "idle"} className="h-9 w-10" />
       </span>
       <div className="min-w-0">
         <div aria-live="polite" aria-atomic="true">
