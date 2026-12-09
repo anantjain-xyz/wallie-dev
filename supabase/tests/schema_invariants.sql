@@ -326,9 +326,20 @@ select set_eq(
     where namespace.nspname in ('public', 'internal')
       and (policy.polroles @> array[0::oid]
         or policy.polroles @> array['authenticated'::regrole::oid])
-      and not (
-        coalesce(pg_catalog.pg_get_expr(policy.polqual, policy.polrelid), 'false') = 'false'
-        and coalesce(pg_catalog.pg_get_expr(policy.polwithcheck, policy.polrelid), 'false') = 'false'
+      -- A policy denies only when every expression that applies to its
+      -- command is present and literally false. An omitted expression is not
+      -- a denial: with no USING clause the policy admits every row, and an
+      -- UPDATE or ALL policy without WITH CHECK reuses its USING clause.
+      and not coalesce(
+        case policy.polcmd
+          when 'r' then pg_catalog.pg_get_expr(policy.polqual, policy.polrelid) = 'false'
+          when 'd' then pg_catalog.pg_get_expr(policy.polqual, policy.polrelid) = 'false'
+          when 'a' then pg_catalog.pg_get_expr(policy.polwithcheck, policy.polrelid) = 'false'
+          else pg_catalog.pg_get_expr(policy.polqual, policy.polrelid) = 'false'
+            and coalesce(pg_catalog.pg_get_expr(policy.polwithcheck, policy.polrelid),
+              pg_catalog.pg_get_expr(policy.polqual, policy.polrelid)) = 'false'
+        end,
+        false
       )
       and not exists (
         select 1 from pg_catalog.pg_depend dependency
