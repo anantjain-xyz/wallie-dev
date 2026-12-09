@@ -1,0 +1,784 @@
+[
+  {
+    "type": "dependency",
+    "from": "src/features/onboarding/steps/runtime-step.tsx",
+    "to": "src/app/api/agent-config/route.ts",
+    "unresolvedTo": "@/app/api/agent-config/route",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-tsconfig",
+      "aliased-tsconfig-paths",
+      "local",
+      "type-only",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "features-components-not-to-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/features/settings/agent-config-section.tsx",
+    "to": "src/app/api/agent-config/route.ts",
+    "unresolvedTo": "@/app/api/agent-config/route",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-tsconfig",
+      "aliased-tsconfig-paths",
+      "local",
+      "type-only",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "features-components-not-to-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/features/settings/settings-data-updates.ts",
+    "to": "src/app/api/agent-config/route.ts",
+    "unresolvedTo": "@/app/api/agent-config/route",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-tsconfig",
+      "aliased-tsconfig-paths",
+      "local",
+      "type-only",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "features-components-not-to-app"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/connectors/setup-providers.ts",
+    "to": "src/features/github/service.ts",
+    "unresolvedTo": "@/features/github/service",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/factory-benchmarks/replay-sandbox.ts",
+    "to": "src/features/github/sandbox-token.ts",
+    "unresolvedTo": "@/features/github/sandbox-token",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/factory-benchmarks/trial-evidence.ts",
+    "to": "src/features/wallie/run-transcript-contracts.ts",
+    "unresolvedTo": "@/features/wallie/run-transcript-contracts",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-tsconfig",
+      "aliased-tsconfig-paths",
+      "local",
+      "type-only",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/factory-benchmarks/trial-evidence.ts",
+    "to": "src/features/wallie/run-transcript.ts",
+    "unresolvedTo": "@/features/wallie/run-transcript",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/factory-context/github-source.ts",
+    "to": "src/features/github/sandbox-token.ts",
+    "unresolvedTo": "@/features/github/sandbox-token",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/factory-definitions/settings-baseline.ts",
+    "to": "src/features/sessions/repository-options.ts",
+    "unresolvedTo": "@/features/sessions/repository-options",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/factory-delivery-commands/actions-maintenance.ts",
+    "to": "src/features/github/actions-delivery.ts",
+    "unresolvedTo": "@/features/github/actions-delivery",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/factory-proposals/adoption-server.ts",
+    "to": "src/features/github/sandbox-token.ts",
+    "unresolvedTo": "@/features/github/sandbox-token",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/factory-proposals/publication-server.ts",
+    "to": "src/features/github/sandbox-token.ts",
+    "unresolvedTo": "@/features/github/sandbox-token",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/factory-read-api/output.ts",
+    "to": "src/components/shared/markdown-content.server.ts",
+    "unresolvedTo": "@/components/shared/markdown-content.server",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/factory-workflows/branch-repository-bases.ts",
+    "to": "src/features/github/sandbox-token.ts",
+    "unresolvedTo": "@/features/github/sandbox-token",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/factory-workflows/directory-notes.ts",
+    "to": "src/features/factory-workflows/product-delivery-draft.ts",
+    "unresolvedTo": "@/features/factory-workflows/product-delivery-draft",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/factory-workflows/join-worker-runtime.ts",
+    "to": "src/features/github/sandbox-token.ts",
+    "unresolvedTo": "@/features/github/sandbox-token",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/maintenance/service.ts",
+    "to": "src/features/github/pr-verification-service.ts",
+    "unresolvedTo": "@/features/github/pr-verification-service",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/maintenance/service.ts",
+    "to": "src/worker/reconciler.ts",
+    "unresolvedTo": "@/worker/reconciler",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/maintenance/service.ts",
+    "to": "src/worker/stall-detector.ts",
+    "unresolvedTo": "@/worker/stall-detector",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/pipeline/processor.ts",
+    "to": "src/features/github/sandbox-token.ts",
+    "unresolvedTo": "@/features/github/sandbox-token",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/pipeline/processor.ts",
+    "to": "src/features/sessions/effective-repository.ts",
+    "unresolvedTo": "@/features/sessions/effective-repository",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/pipeline/processor.ts",
+    "to": "src/features/sessions/types.ts",
+    "unresolvedTo": "@/features/sessions/types",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-tsconfig",
+      "aliased-tsconfig-paths",
+      "local",
+      "type-only",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/pipeline/processor.ts",
+    "to": "src/features/wallie/utils.ts",
+    "unresolvedTo": "@/features/wallie/utils",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/pipeline/repository-context.ts",
+    "to": "src/features/github/sandbox-token.ts",
+    "unresolvedTo": "@/features/github/sandbox-token",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/pipeline/review-dispositions.ts",
+    "to": "src/features/github/ci-failure-evidence.ts",
+    "unresolvedTo": "@/features/github/ci-failure-evidence",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/pipeline/review-repair.ts",
+    "to": "src/features/github/ci-failure-evidence.ts",
+    "unresolvedTo": "@/features/github/ci-failure-evidence",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/pipeline/review-repair.ts",
+    "to": "src/features/github/pr-verification-auth.ts",
+    "unresolvedTo": "@/features/github/pr-verification-auth",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/pipeline/review-repair.ts",
+    "to": "src/features/github/review-comment-evidence.ts",
+    "unresolvedTo": "@/features/github/review-comment-evidence",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/pipeline/review-thread-write-back.ts",
+    "to": "src/features/github/pr-verification-auth.ts",
+    "unresolvedTo": "@/features/github/pr-verification-auth",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/pipeline/review-thread-write-back.ts",
+    "to": "src/features/github/review-thread-write-back.ts",
+    "unresolvedTo": "@/features/github/review-thread-write-back",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/pipeline/source-delivery.ts",
+    "to": "src/features/github/sandbox-token.ts",
+    "unresolvedTo": "@/features/github/sandbox-token",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/pipeline/stages.ts",
+    "to": "src/features/sessions/types.ts",
+    "unresolvedTo": "@/features/sessions/types",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-tsconfig",
+      "aliased-tsconfig-paths",
+      "local",
+      "type-only",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/repo-inference/server.ts",
+    "to": "src/features/github/config.ts",
+    "unresolvedTo": "@/features/github/config",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/repo-onboarding/server.ts",
+    "to": "src/features/github/config.ts",
+    "unresolvedTo": "@/features/github/config",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/sandbox-capabilities/server.ts",
+    "to": "src/features/github/sandbox-token.ts",
+    "unresolvedTo": "@/features/github/sandbox-token",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/sessions/browser-factory.ts",
+    "to": "src/features/workspaces/authenticated-context.ts",
+    "unresolvedTo": "@/features/workspaces/authenticated-context",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/sessions/commands.ts",
+    "to": "src/features/sessions/mutation-contracts.ts",
+    "unresolvedTo": "@/features/sessions/mutation-contracts",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-tsconfig",
+      "aliased-tsconfig-paths",
+      "local",
+      "type-only",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/sessions/commands.ts",
+    "to": "src/features/sessions/phase-state.server.ts",
+    "unresolvedTo": "@/features/sessions/phase-state.server",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/sessions/conversation-contracts.ts",
+    "to": "src/components/shared/markdown-content.tsx",
+    "unresolvedTo": "@/components/shared/markdown-content",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-tsconfig",
+      "aliased-tsconfig-paths",
+      "local",
+      "type-only",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/sessions/creation-command.ts",
+    "to": "src/features/sessions/create.ts",
+    "unresolvedTo": "@/features/sessions/create",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/sessions/creation-command.ts",
+    "to": "src/features/wallie/types.ts",
+    "unresolvedTo": "@/features/wallie/types",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-tsconfig",
+      "aliased-tsconfig-paths",
+      "local",
+      "type-only",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/sessions/creation-request.ts",
+    "to": "src/features/sessions/create.ts",
+    "unresolvedTo": "@/features/sessions/create",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/validation-evidence/browser-evidence-view.ts",
+    "to": "src/features/wallie/browser-evidence-contracts.ts",
+    "unresolvedTo": "@/features/wallie/browser-evidence-contracts",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-tsconfig",
+      "aliased-tsconfig-paths",
+      "local",
+      "type-only",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/wallie/http.ts",
+    "to": "src/features/wallie/contracts.ts",
+    "unresolvedTo": "@/features/wallie/contracts",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-tsconfig",
+      "aliased-tsconfig-paths",
+      "local",
+      "type-only",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/wallie/http.ts",
+    "to": "src/features/wallie/data.ts",
+    "unresolvedTo": "@/features/wallie/data",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/wallie/http.ts",
+    "to": "src/features/workspace-members/types.ts",
+    "unresolvedTo": "@/features/workspace-members/types",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-tsconfig",
+      "aliased-tsconfig-paths",
+      "local",
+      "type-only",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/wallie/service.ts",
+    "to": "src/features/sessions/effective-repository.ts",
+    "unresolvedTo": "@/features/sessions/effective-repository",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/wallie/service.ts",
+    "to": "src/features/wallie/types.ts",
+    "unresolvedTo": "@/features/wallie/types",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-tsconfig",
+      "aliased-tsconfig-paths",
+      "local",
+      "type-only",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/wallie/service.ts",
+    "to": "src/features/wallie/utils.ts",
+    "unresolvedTo": "@/features/wallie/utils",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/workspace-list-return-path.ts",
+    "to": "src/features/sessions/list/sessions-list-query-state.ts",
+    "unresolvedTo": "@/features/sessions/list/sessions-list-query-state",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "lib-not-to-upper-layers"
+    }
+  },
+  {
+    "type": "cycle",
+    "from": "src/lib/sandbox/daytona.ts",
+    "to": "src/lib/sandbox/lifecycle.ts",
+    "unresolvedTo": "./lifecycle",
+    "dependencyTypes": ["local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-circular"
+    },
+    "cycle": [
+      {
+        "name": "src/lib/sandbox/lifecycle.ts",
+        "dependencyTypes": ["local", "import"]
+      },
+      {
+        "name": "src/lib/sandbox/provider-contract.ts",
+        "dependencyTypes": ["local", "import"]
+      },
+      {
+        "name": "src/lib/sandbox/daytona.ts",
+        "dependencyTypes": ["local", "dynamic-import"]
+      }
+    ]
+  },
+  {
+    "type": "cycle",
+    "from": "src/lib/sandbox/e2b.ts",
+    "to": "src/lib/sandbox/lifecycle.ts",
+    "unresolvedTo": "./lifecycle",
+    "dependencyTypes": ["local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-circular"
+    },
+    "cycle": [
+      {
+        "name": "src/lib/sandbox/lifecycle.ts",
+        "dependencyTypes": ["local", "import"]
+      },
+      {
+        "name": "src/lib/sandbox/provider-contract.ts",
+        "dependencyTypes": ["local", "import"]
+      },
+      {
+        "name": "src/lib/sandbox/e2b.ts",
+        "dependencyTypes": ["local", "dynamic-import"]
+      }
+    ]
+  },
+  {
+    "type": "cycle",
+    "from": "src/lib/sandbox/provider-contract.ts",
+    "to": "src/lib/sandbox/vercel.ts",
+    "unresolvedTo": "./vercel",
+    "dependencyTypes": ["local", "dynamic-import"],
+    "rule": {
+      "severity": "error",
+      "name": "no-circular"
+    },
+    "cycle": [
+      {
+        "name": "src/lib/sandbox/vercel.ts",
+        "dependencyTypes": ["local", "dynamic-import"]
+      },
+      {
+        "name": "src/lib/sandbox/lifecycle.ts",
+        "dependencyTypes": ["local", "import"]
+      },
+      {
+        "name": "src/lib/sandbox/provider-contract.ts",
+        "dependencyTypes": ["local", "import"]
+      }
+    ]
+  },
+  {
+    "type": "dependency",
+    "from": "src/app/api/cursor/models/route.ts",
+    "to": "node_modules/@cursor/sdk/dist/cjs/index.js",
+    "unresolvedTo": "@cursor/sdk",
+    "dependencyTypes": ["npm", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "sdk-adapters-only"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/codex/device-auth.ts",
+    "to": "node_modules/@daytona/sdk/esm/index.d.ts",
+    "unresolvedTo": "@daytona/sdk",
+    "dependencyTypes": ["npm", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "sdk-adapters-only"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/codex/device-auth.ts",
+    "to": "node_modules/@vercel/sandbox/dist/index.d.ts",
+    "unresolvedTo": "@vercel/sandbox",
+    "dependencyTypes": ["npm", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "sdk-adapters-only"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/codex/device-auth.ts",
+    "to": "node_modules/e2b/dist/index.mjs",
+    "unresolvedTo": "e2b",
+    "dependencyTypes": ["npm", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "sdk-adapters-only"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/factory-benchmarks/inference-relay-route.ts",
+    "to": "node_modules/@vercel/sandbox/dist/index.d.ts",
+    "unresolvedTo": "@vercel/sandbox",
+    "dependencyTypes": ["npm", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "sdk-adapters-only"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/lib/factory-benchmarks/inference-relay-scope.ts",
+    "to": "node_modules/@vercel/sandbox/dist/index.d.ts",
+    "unresolvedTo": "@vercel/sandbox",
+    "dependencyTypes": ["npm", "type-only", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "sdk-adapters-only"
+    }
+  }
+]
