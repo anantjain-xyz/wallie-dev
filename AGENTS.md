@@ -22,6 +22,7 @@ Use Vercel route handlers for privileged and third-party integrations.
 pnpm check:fast                 # validation contract + migration hygiene + format + lint + typecheck + privileged imports + trusted prompts + module layering
 pnpm check:deps                 # module layering (dependency-cruiser) against the known-violations baseline
 pnpm check                      # check:fast + test + check:cloudflare — pre-PR gate; no DB tests or route budgets
+pnpm check:changed              # fast gates + related tests on files changed vs origin/main; also the pre-push hook (LEFTHOOK=0 skips)
 pnpm check:cloudflare           # native runtime types + workerd tests + Wrangler build
 pnpm build && pnpm check:route-budgets  # production build + route bundle ceilings
 pnpm check:tla                  # TLA+ session lifecycle model (needs Java 17+, ~3 min); not in check/check:fast

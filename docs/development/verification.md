@@ -30,6 +30,53 @@ full `pnpm check` profile without repeating fast validation. A separate CI job b
 app and enforces route budgets; production builds and route-budget checks are
 not part of either canonical profile.
 
+## Change-scoped check
+
+`pnpm check:changed` runs the fast gates on what differs from the merge-base
+with `origin/main`: committed, staged, unstaged, and untracked files. It is the
+quickest first signal while iterating, not a substitute for either profile.
+
+```bash
+pnpm check:changed              # working tree vs origin/main
+pnpm check:changed --list       # print the plan and exit
+pnpm check:changed --committed  # commits only (what the pre-push hook checks)
+pnpm check:changed --no-tests   # skip related Vitest tests
+pnpm check:changed --db         # also run changed pgTAP files (needs supabase start)
+pnpm check:changed --base <ref> # compare against another ref
+```
+
+It runs, three at a time, and reports every failure in one pass:
+
+- `verify:validation` and `check:migrations` (repository-wide, about 1 s each);
+- Prettier and ESLint (`--cache`) on the changed files, or on everything when
+  the lint configuration changed or more than 300 files changed;
+- `tsc --noEmit`, reusing the incremental `tsconfig.tsbuildinfo` that
+  `pnpm typecheck` also writes, when TypeScript files or dependencies changed;
+- `typecheck:cloudflare` when `cloudflare/`, `src/worker/`, `src/env/`, or
+  `wrangler.jsonc` changed;
+- `check:privileged-imports` when code changed;
+- `vitest related --run` on the changed code files.
+
+It prints reminders for checks it cannot scope: the full suite after test
+configuration or dependency changes, the DB lane after `supabase/` changes, and
+`check:tla` after migration changes. Measured on 4 cores with a warm
+`tsconfig.tsbuildinfo`, a small diff of 4 files takes about 30 s. The first run
+in a fresh checkout pays a cold `tsc` pass (about 75 s alone).
+
+### Pre-push hook
+
+`pnpm install` installs a [lefthook](https://lefthook.dev) `pre-push` hook
+(`lefthook.yml`) through the `prepare` script, except when `CI` is set. The hook
+runs `pnpm check:changed --committed` and blocks the push when it fails. The file
+list comes from the pushed commits, but the checks read the working tree, so
+stash or commit unrelated edits first. To opt out:
+
+- one push: `LEFTHOOK=0 git push` (or `git push --no-verify`);
+- this clone: `pnpm exec lefthook uninstall`;
+- personal overrides: a git-ignored `lefthook-local.yml`.
+
+CI remains the gate; the hook only saves a CI round trip.
+
 ## CI scope
 
 The `Lint and Format` and `Test` workflows run these jobs on pull requests and
