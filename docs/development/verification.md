@@ -77,6 +77,26 @@ stash or commit unrelated edits first. To opt out:
 
 CI remains the gate; the hook only saves a CI round trip.
 
+### Claude Code project hooks
+
+`.claude/settings.json` registers hooks for Claude Code sessions in this
+repository. Their rules live in `.claude/hooks/guards.mjs` and are tested by
+`src/lib/verification/agent-hooks.test.ts`.
+
+| Event                     | What it does                                                                                                                                                                                                                                                             |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `PreToolUse` (file edits) | Denies edits to `src/lib/supabase/database.types.ts`, `pnpm-lock.yaml`, `.codex/environments/*`, and migrations that already exist on the base branch                                                                                                                    |
+| `PreToolUse` (Bash)       | Denies `git … --no-verify`, plain force pushes (`--force-with-lease` is allowed), pushes to `main`, `git reset --hard`, `git clean -f`, `pkill -f`, and `gh repo create/delete`                                                                                          |
+| `PostToolUse` (edits)     | Formats the edited file with Prettier and returns ESLint errors to the agent; reminds about the DB lane after SQL edits                                                                                                                                                  |
+| `Stop`                    | Runs `pnpm check:changed` and returns failures to the agent. Skips an unchanged tree that already passed, a second consecutive stop, and runs while another checkout of the repository holds the check lock (so parallel agents do not stack type checks on one machine) |
+
+Every hook fails open: missing `node`, `pnpm`, `node_modules`, git, or base
+branch means no decision. Opt out in your git-ignored
+`.claude/settings.local.json` with `"env": { "WALLIE_AGENT_HOOKS": "0" }` (all
+hooks) or `"WALLIE_AGENT_STOP_CHECK": "0"` (only the `Stop` check). Wallie's own
+Claude Code runner starts the CLI with `--bare`, which skips project hooks, so
+product runs are unaffected. Other agent tools rely on the pre-push hook and CI.
+
 ## CI scope
 
 The `Lint and Format` and `Test` workflows run these jobs on pull requests and

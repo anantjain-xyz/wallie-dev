@@ -65,3 +65,7 @@ crash.*.log
 
 # Personal lefthook overrides
 lefthook-local.yml
+
+# Personal Claude Code settings and local worktrees
+.claude/settings.local.json
+.claude/worktrees/
