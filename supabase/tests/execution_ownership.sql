@@ -1,3 +1,4 @@
+-- invariant-oracle: allow ReviewHasArtifact, NoStrandedInProgress -- sets review, archive and failure states by direct writes around refused attempt starts
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();

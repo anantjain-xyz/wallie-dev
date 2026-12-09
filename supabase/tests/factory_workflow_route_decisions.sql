@@ -1,3 +1,4 @@
+-- invariant-oracle: allow FrozenHasNoWork -- archives routed sessions by a direct write while their first job is still queued
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();

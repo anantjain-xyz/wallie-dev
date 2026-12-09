@@ -1,3 +1,4 @@
+-- invariant-oracle: allow FrozenHasNoWork -- archives and approves sessions by direct writes while their job is still active
 begin;
 set local request.jwt.claim.role='service_role';
 set local request.jwt.claim.sub='a1b2c3d4-0001-4000-8000-000000000001';

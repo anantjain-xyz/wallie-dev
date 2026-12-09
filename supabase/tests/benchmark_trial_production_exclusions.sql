@@ -1,3 +1,4 @@
+-- invariant-oracle: allow NoStrandedInProgress -- completes paired runs and jobs by direct writes and keeps the sessions in progress, so lifecycle capture sees no phase change
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();

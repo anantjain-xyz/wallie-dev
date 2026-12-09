@@ -45,10 +45,11 @@ insert into public.factory_definition_revisions(id, workspace_id, factory_id, sc
 select pg_temp.icp_id(43), workspace_id, factory_id, 1, body,
   encode(sha256(convert_to(body, 'UTF8')), 'hex'), owner_id from definition;
 
+-- The source session finished its run and was approved.
 insert into public.sessions(id, workspace_id, factory_id, number, title, pipeline_id, current_stage_id,
-  factory_definition_provenance, factory_definition_revision_id)
+  factory_definition_provenance, factory_definition_revision_id, phase_status)
 select pg_temp.icp_id(44), workspace_id, factory_id, 1, 'Synthetic replay source', pg_temp.icp_id(40),
-  pg_temp.icp_id(41), 'pinned', pg_temp.icp_id(43) from icp_scope;
+  pg_temp.icp_id(41), 'pinned', pg_temp.icp_id(43), 'approved' from icp_scope;
 insert into public.agent_jobs(id, workspace_id, session_id, stage_id, stage_slug, trigger_type, status, attempt_count, finished_at)
 values (pg_temp.icp_id(45), pg_temp.icp_id(11), pg_temp.icp_id(44), pg_temp.icp_id(41),
   'review', 'manual_run', 'success', 1, clock_timestamp());

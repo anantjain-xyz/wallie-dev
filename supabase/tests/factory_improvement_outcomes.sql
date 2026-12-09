@@ -1,3 +1,4 @@
+-- invariant-oracle: allow FrozenHasNoWork -- approves a candidate session by a direct write while its first job is still queued
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();

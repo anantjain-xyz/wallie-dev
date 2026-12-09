@@ -1,9 +1,10 @@
 -- Requires the shared frontier fixture loaded in the same transaction.
+-- Each source session finished its run and was approved.
 insert into public.sessions(id, workspace_id, factory_id, number, title, pipeline_id, current_stage_id,
-  factory_definition_provenance, factory_definition_revision_id)
+  factory_definition_provenance, factory_definition_revision_id, phase_status)
 select pg_temp.live_id(2000 + ordinal), scope.workspace_id, scope.factory_id, ordinal,
   'Synthetic improvement source ' || ordinal, pg_temp.live_id(40), pg_temp.live_id(41), 'pinned',
-  pg_temp.live_id(case when ordinal = 7 then 102 else 43 end)
+  pg_temp.live_id(case when ordinal = 7 then 102 else 43 end), 'approved'
 from live_scope scope cross join generate_series(2, 8) ordinal;
 insert into public.agent_jobs(id, workspace_id, session_id, stage_id, stage_slug, trigger_type, status, attempt_count, finished_at)
 select pg_temp.live_id(2100 + ordinal), pg_temp.live_id(11), pg_temp.live_id(2000 + ordinal), pg_temp.live_id(41),

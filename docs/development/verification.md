@@ -243,6 +243,12 @@ Locally, continue to run `pnpm check:db-tests` after `supabase start`. The SQL s
 is a required CI check outside `pnpm check`, so `pnpm check` remains usable without
 Docker.
 
+`pnpm check:db-tests` also runs the runtime invariant oracle: each pgTAP file
+must leave no new `internal.runtime_invariant_violations()` row on a session
+with a job. A file that builds a violating state on purpose opts out with an
+`-- invariant-oracle:` line and a reason. See
+[the runtime invariants section](../architecture/tla/README.md#runtime-invariants).
+
 Database, browser, sandbox-provider, and hosted-integration checks depend on
 additional local services, credentials, or external environments. Run the
 relevant lane explicitly when the change makes that claim; neither canonical
