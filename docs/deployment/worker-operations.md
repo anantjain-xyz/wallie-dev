@@ -532,7 +532,10 @@ The stall sweep (`sweepStalledRuns` in `src/worker/stall-detector.ts`):
    workspace maintenance runs it.
 2. Skips jobs advertised by a worker heartbeat from the last 60 seconds.
 3. Loads the remaining jobs' runs, their pinned recovery settings, and each
-   workspace's `stall_timeout_ms` and `max_retries`.
+   workspace's `stall_timeout_ms` and `max_retries`. If any of these reads
+   fails, the sweep stops and reports `sweep_incomplete`
+   (`recovery_settings_unreadable`) rather than recover at default thresholds,
+   whether or not it is scoped to one workspace.
 4. Acknowledges an attempt whose exact run already succeeded with
    `complete_session_job_attempt`, reported as `publication_ack_recovered`.
    It leaves an attempt whose run already ended any other way alone.

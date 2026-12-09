@@ -219,13 +219,29 @@ function buildAdmin(
 beforeEach(() => mocked.stopRunSandbox.mockReset().mockResolvedValue(true));
 
 describe("sweepStalledRuns ownership recovery", () => {
-  it("does not retry or stop workspace jobs when recovery settings could not be read", async () => {
-    const { admin } = buildAdmin({ failRead: "workspace_agent_config" });
-    const result = await sweepStalledRuns(admin as never, TIMEOUT, { workspaceId: "ws-1" });
-    expect(result).toMatchObject({ incomplete: true, retriedJobIds: [], stalledRunIds: [] });
-    expect(admin.rpc).not.toHaveBeenCalled();
-    expect(mocked.stopRunSandbox).not.toHaveBeenCalled();
-  });
+  it.each([
+    ["a workspace", { workspaceId: "ws-1" }],
+    ["an unscoped", {}],
+  ])(
+    "does not retry or stop jobs in %s sweep when recovery settings could not be read",
+    async (_scope, options) => {
+      const { admin } = buildAdmin({ failRead: "workspace_agent_config" });
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const result = await sweepStalledRuns(admin as never, TIMEOUT, options);
+      error.mockRestore();
+      expect(result).toMatchObject({ incomplete: true, retriedJobIds: [], stalledRunIds: [] });
+      expect(result.events).toEqual([
+        {
+          event: "sweep_incomplete",
+          sweep: "stall",
+          reason: "recovery_settings_unreadable",
+          ...options,
+        },
+      ]);
+      expect(admin.rpc).not.toHaveBeenCalled();
+      expect(mocked.stopRunSandbox).not.toHaveBeenCalled();
+    },
+  );
 
   it("retains the recorded retry when an exact sandbox stop cannot finish", async () => {
     const { admin } = buildAdmin();
@@ -1004,6 +1020,7 @@ describe("sweepStalledRuns recovery events", () => {
     ["worker_heartbeats", "worker_heartbeats_unreadable", ["job-1:1"]],
     ["agent_runs", "attempt_runs_unreadable", ["job-1:1"]],
     ["pinned_job_recovery_settings", "recovery_settings_unreadable", ["job-1:1"]],
+    ["workspace_agent_config", "recovery_settings_unreadable", ["job-1:1"]],
   ])("names unreadable %s in its incomplete event", async (failRead, reason, keys) => {
     const { admin } = buildAdmin({ failRead });
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
