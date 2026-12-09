@@ -17363,6 +17363,15 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      record_runtime_invariant_violations: {
+        Args: never
+        Returns: {
+          check_name: string
+          detail: Json
+          entity_id: string
+          first_seen_at: string
+        }[]
+      }
       record_session_attempt_timing: {
         Args: {
           p_attempt_count: number
