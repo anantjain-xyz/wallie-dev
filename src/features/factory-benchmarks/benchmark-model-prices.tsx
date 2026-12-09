@@ -36,7 +36,7 @@ function PriceFacts({ label, price }: { label: string; price: ModelPriceRow["cur
   if (!price) return null;
   return (
     <div className="min-w-0 space-y-1">
-      <h4 className="type-annotation font-medium text-muted">{label}</h4>
+      <h4 className="type-label text-muted">{label}</h4>
       <dl className="type-secondary grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5">
         <dt className="text-muted">Input</dt>
         <dd className="tabular-nums">{perMillion(price.inputUsdPerMillion)}</dd>
@@ -491,7 +491,7 @@ export function BenchmarkModelPrices({
                       />
                     </label>
                   ))}
-                  <p className="type-annotation text-muted sm:col-span-3" id={rulesId}>
+                  <p className="type-label text-muted sm:col-span-3" id={rulesId}>
                     {priceRules}
                   </p>
                 </fieldset>

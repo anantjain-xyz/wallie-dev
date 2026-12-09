@@ -21,6 +21,7 @@ import {
 } from "@/features/sessions/write-outcome";
 import { PencilIcon } from "@/components/shared/icons/pencil-icon";
 import { XIcon } from "@/components/shared/icons/x-icon";
+import { Status, type StatusValue } from "@/components/ui/status";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
 import { cn } from "@/lib/utils";
@@ -949,22 +950,13 @@ export function ArtifactReviewPanel({
           <div
             className={cn("flex flex-wrap items-center justify-between gap-2", inline && "gap-y-0")}
           >
-            <h5
-              className={cn(
-                "text-xs font-semibold text-foreground",
-                inline && "rounded-content bg-control-muted px-1.5 py-0.5",
-                inline &&
-                  selectedThread.kind === "blocking" &&
-                  selectedThread.status === "open" &&
-                  "bg-warning-soft text-warning",
-              )}
-            >
+            <h5 className="flex flex-wrap items-center gap-2 text-xs font-semibold text-foreground">
               {inline
                 ? selectedThread.kind === "blocking"
                   ? "Blocking request"
                   : "Discussion"
-                : "Thread"}{" "}
-              · {selectedThread.status}
+                : "Thread"}
+              <Status compact {...threadStatus(selectedThread, Boolean(inline))} />
             </h5>
             {onRevealThread ? (
               <button
@@ -1179,4 +1171,16 @@ export function ArtifactReviewPanel({
       ) : null}
     </aside>
   );
+}
+
+function threadStatus(
+  thread: Pick<ArtifactReviewThread, "kind" | "status">,
+  inline: boolean,
+): { label: string; value: StatusValue } {
+  if (thread.status === "resolved") return { label: "Resolved", value: "complete" };
+  if (thread.status === "superseded") return { label: "Superseded", value: "skipped" };
+  return {
+    label: "Open",
+    value: inline && thread.kind === "blocking" ? "needs_attention" : "not_started",
+  };
 }

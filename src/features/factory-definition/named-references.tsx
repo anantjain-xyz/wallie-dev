@@ -220,7 +220,7 @@ export function ReferencePicker({
     <div className="min-w-0 space-y-2">
       {options.length > 8 || canLoadMore || filter ? (
         <label className="block space-y-1">
-          <span className="type-annotation text-muted">Filter {label.toLocaleLowerCase()}</span>
+          <span className="type-label text-muted">Filter {label.toLocaleLowerCase()}</span>
           <input
             className="ui-input"
             disabled={disabled}

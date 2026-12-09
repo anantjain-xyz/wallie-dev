@@ -354,12 +354,12 @@ export function BenchmarkRoutingDraft({
                   </label>
                   {candidate?.measuredCost || candidate?.measuredP95 ? (
                     <>
-                      <span className="type-annotation text-muted" id={costHintId}>
+                      <span className="type-label text-muted" id={costHintId}>
                         {candidate.measuredCost
                           ? `${candidate.costProvenance === "priced" ? "Priced" : "Measured"} ${candidate.measuredCost}`
                           : null}
                       </span>
-                      <span className="type-annotation text-muted" id={p95HintId}>
+                      <span className="type-label text-muted" id={p95HintId}>
                         {candidate.measuredP95 ? `Measured ${candidate.measuredP95}` : null}
                       </span>
                     </>

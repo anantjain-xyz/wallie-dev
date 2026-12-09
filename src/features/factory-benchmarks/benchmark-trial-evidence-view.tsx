@@ -280,7 +280,7 @@ function ScoreItem({
       resultDigest &&
       score.evidenceLocations.length ? (
         <>
-          <h4 className="type-annotation font-semibold text-muted">Cited passages</h4>
+          <h4 className="type-label font-semibold text-muted">Cited passages</h4>
           <ul className="space-y-2">
             {score.evidenceLocations.map(({ kind, location }, index) => {
               const query = new URLSearchParams({

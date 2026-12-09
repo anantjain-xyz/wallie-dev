@@ -23,6 +23,7 @@ import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import { Spinner } from "@/components/shared/spinner";
 import { TimeDisplay } from "@/components/shared/time-display";
 import { useOptionalToast } from "@/components/ui/toast";
+import { Status } from "@/components/ui/status";
 import {
   createHeadingIdFactory,
   type MarkdownHeading,
@@ -1403,11 +1404,7 @@ function ArtifactPanelStage({
                           Version {artifact.version}
                           {isLatest ? " · Latest" : ""}
                         </span>
-                        {artifact.changesRequested ? (
-                          <span className="rounded-content bg-warning-soft px-1.5 py-0.5 text-xs font-medium text-warning">
-                            Changes requested
-                          </span>
-                        ) : null}
+                        {artifact.changesRequested ? <Status compact value="rejected" /> : null}
                       </div>
                       <dl className="mt-1.5 grid gap-1 text-xs text-muted sm:grid-cols-2">
                         <div className="flex gap-1.5">

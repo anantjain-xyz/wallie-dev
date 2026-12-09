@@ -199,7 +199,7 @@ export function CreateWorkflowDialog({
                 disabled={pending || unconfirmed}
               />
               {invalidName ? (
-                <p className="type-annotation text-danger" id={`${nameId}-error`} role="alert">
+                <p className="type-secondary text-danger" id={`${nameId}-error`} role="alert">
                   Enter a workflow name.
                 </p>
               ) : null}

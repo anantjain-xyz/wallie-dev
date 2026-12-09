@@ -2265,7 +2265,7 @@ function CreateSessionDialogBody({
                   </button>
                 </div>
                 {hasLinearIssue && !prompt.trim() ? (
-                  <p className="type-annotation text-muted">
+                  <p className="type-secondary text-muted">
                     Wallie will use the issue description.
                   </p>
                 ) : null}
@@ -2276,7 +2276,7 @@ function CreateSessionDialogBody({
                 ) : null}
               </div>
             ) : scopeOptionsReady && !linearIssueLinking && linearDraftUrl.trim() ? (
-              <p className="type-annotation text-muted" role="status">
+              <p className="type-secondary text-muted" role="status">
                 The Linear link stays in this draft but won’t be sent to this factory.
               </p>
             ) : null}

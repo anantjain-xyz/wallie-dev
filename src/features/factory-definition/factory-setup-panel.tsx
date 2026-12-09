@@ -73,7 +73,7 @@ export function FactorySetupPanel({
       </h2>
       <dl className="grid max-w-2xl divide-y divide-border border-y border-border text-sm sm:grid-cols-2 sm:divide-x sm:divide-y-0">
         <div className="min-w-0 py-2 sm:pe-3">
-          <dt className="type-annotation text-muted">Repository</dt>
+          <dt className="type-label text-muted">Repository</dt>
           <dd className="break-words font-medium">
             {displayedRepository?.fullName ??
               (published || draft
@@ -84,7 +84,7 @@ export function FactorySetupPanel({
           </dd>
         </div>
         <div className="min-w-0 py-2 sm:ps-3">
-          <dt className="type-annotation text-muted">Serial pipeline</dt>
+          <dt className="type-label text-muted">Serial pipeline</dt>
           <dd className="font-medium">
             {!pipelineAvailable
               ? published || draft

@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { WorkspaceScopeHandoff } from "@/components/app-shell/workspace-scope-context";
 import { loadWorkspaceRouteScope } from "@/components/app-shell/workspace-scope.server";
+import { EmptyState } from "@/components/ui/page-sections";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { BrowseScopeRevalidation } from "@/features/factories/browse-scope-revalidation";
 import { FACTORY_QUERY_PARAM } from "@/features/factories/factory-selection";
@@ -50,31 +51,36 @@ export default async function SessionsRoutePage({ params, searchParams }: Sessio
           }
           titleAsChild
         />
-        <section className="ui-sheet px-6 py-12 text-center">
-          <h2 className="text-sm font-semibold text-foreground">
-            {factories.length > 0 ? "Factory unavailable" : "No active factories available"}
-          </h2>
-          <p className="mt-2 text-sm text-muted">
-            {factories.length > 0
+        <EmptyState
+          action={
+            factories.length > 0 || snapshot.manageFactoriesHref ? (
+              <div className="flex flex-wrap justify-center gap-2">
+                {factories.length > 0 ? (
+                  <Link
+                    className="ui-button"
+                    href={workspaceSessionsPath(workspaceSlug, { factory: "all" })}
+                  >
+                    View sessions across active factories
+                  </Link>
+                ) : null}
+                {snapshot.manageFactoriesHref ? (
+                  <Link className="ui-button" href={snapshot.manageFactoriesHref}>
+                    Manage factories
+                  </Link>
+                ) : null}
+              </div>
+            ) : undefined
+          }
+          className="[&_a]:min-h-11 sm:[&_a]:min-h-9"
+          description={
+            factories.length > 0
               ? "Choose another factory or view sessions across factories."
-              : "Ask a workspace admin for access."}
-          </p>
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
-            {factories.length > 0 ? (
-              <Link
-                className="ui-button"
-                href={workspaceSessionsPath(workspaceSlug, { factory: "all" })}
-              >
-                View sessions across active factories
-              </Link>
-            ) : null}
-            {snapshot.manageFactoriesHref ? (
-              <Link className="ui-button" href={snapshot.manageFactoriesHref}>
-                Manage factories
-              </Link>
-            ) : null}
-          </div>
-        </section>
+              : "Ask a workspace admin for access."
+          }
+          headingAs="h2"
+          illustration="sessions-idle"
+          title={factories.length > 0 ? "Factory unavailable" : "No active factories available"}
+        />
       </PageContainer>
     );
 

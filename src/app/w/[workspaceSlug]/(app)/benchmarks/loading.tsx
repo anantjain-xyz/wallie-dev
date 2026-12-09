@@ -1,4 +1,4 @@
-import { PageContainer, PageHeader } from "@/components/ui/page-shell";
+import { RouteLoadingPage } from "@/components/ui/route-loading";
 import { SkeletonBlock } from "@/components/ui/skeleton";
 
 /*
@@ -8,10 +8,8 @@ import { SkeletonBlock } from "@/components/ui/skeleton";
  */
 export default function LoadingBenchmarks() {
   return (
-    <PageContainer className="pt-5 sm:pt-10">
-      <PageHeader className="mb-6 sm:mb-6" title="Benchmarks" />
-      <div aria-busy="true" className="space-y-8" role="status">
-        <span className="sr-only">Loading benchmarks…</span>
+    <RouteLoadingPage label="Loading benchmarks" title="Benchmarks">
+      <div className="space-y-8">
         <div className="flex flex-wrap gap-2 border-y border-border py-3">
           <SkeletonBlock className="h-9 w-60" />
           <SkeletonBlock className="h-9 w-16" />
@@ -33,6 +31,6 @@ export default function LoadingBenchmarks() {
           </div>
         </div>
       </div>
-    </PageContainer>
+    </RouteLoadingPage>
   );
 }

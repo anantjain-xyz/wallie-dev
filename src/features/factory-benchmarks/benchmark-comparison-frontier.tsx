@@ -392,16 +392,11 @@ function StandingBadge({ standing }: { standing: Standing }) {
     return <Status compact label={standing.label} value="needs_attention" />;
   }
   return (
-    <span
-      className={cn(
-        "type-annotation inline-flex rounded-full px-2 py-0.5 font-medium",
-        standing.kind === "recommended"
-          ? "bg-accent-soft text-accent"
-          : "bg-control-muted text-muted",
-      )}
-    >
-      {standing.label}
-    </span>
+    <Status
+      compact
+      label={standing.label}
+      value={standing.kind === "recommended" ? "healthy" : "not_started"}
+    />
   );
 }
 
@@ -504,7 +499,7 @@ function HowSure({ frontier, names }: { frontier: BenchmarkFrontier; names: Conf
           </li>
         ) : null}
       </ul>
-      <p className="type-annotation text-muted">
+      <p className="type-secondary text-muted">
         Ranges are the lowest and highest repeat, not confidence intervals.
       </p>
     </div>
@@ -741,7 +736,7 @@ export function QualityCostSection({
             </table>
           </div>
         ) : null}
-        <p className="type-annotation border-t border-border px-4 py-3 text-muted sm:px-5">
+        <p className="type-secondary border-t border-border px-4 py-3 text-muted sm:px-5">
           Dot: pass rate over all {plural(frontier.cohort.eligibleSlotCount, "trial")}. Band: lowest
           to highest repeat.{floorBps > 0 ? ` Dashed line: the ${floor} floor.` : ""} Cost is the
           run plus every scoring attempt by the selected scorer.{" "}
