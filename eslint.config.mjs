@@ -254,6 +254,8 @@ const eslintConfig = defineConfig([
     "packages/factory-client/dist/**",
     "coverage/**",
     ".codex/**",
+    // Claude Code agent worktrees (gitignored) hold other branches' checkouts.
+    ".claude/worktrees/**",
     "test/eslint-fixtures/**",
     // Auto-generated pure TypeScript types verified by `pnpm db:types:check`.
     "src/lib/supabase/database.types.ts",
