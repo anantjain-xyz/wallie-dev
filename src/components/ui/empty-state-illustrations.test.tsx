@@ -17,9 +17,23 @@ describe("EmptyStateIllustrationGraphic", () => {
     const svg = container.querySelector("svg");
     expect(svg).not.toBeNull();
     expect(svg).toHaveAttribute("aria-hidden", "true");
-    expect(svg).toHaveAttribute("focusable", "false");
-    expect(svg).toHaveAttribute("viewBox", "0 0 120 100");
     expect(svg?.childElementCount).toBeGreaterThan(0);
+    if (!svg?.hasAttribute("data-wallie")) {
+      expect(svg).toHaveAttribute("focusable", "false");
+      expect(svg).toHaveAttribute("viewBox", "0 0 120 100");
+    }
+  });
+
+  it.each([
+    ["sessions-idle", "sleeping"],
+    ["runs-idle", "sleeping"],
+    ["inbox-clear", "idle"],
+    ["all-clear", "idle"],
+  ] as const)("shows Wallie for %s, %s", (name, mood) => {
+    const { container } = render(<EmptyStateIllustrationGraphic name={name} size="compact" />);
+    const svg = container.querySelector<SVGSVGElement>("svg[data-wallie]");
+    expect(svg?.dataset.wallieMood).toBe(mood);
+    expect(svg).toHaveClass("empty-state-graphic", "h-[50px]");
   });
 
   it("shrinks the graphic for compact density", () => {

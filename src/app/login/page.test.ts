@@ -113,7 +113,7 @@ describe("/login page", () => {
       "After you sign in, Wallie opens your workspace or asks you to create one.",
     );
     expect(html).toContain('id="main-content" tabindex="-1"');
-    expect(html).toContain("data-wallie-mark");
+    expect(html).toContain('data-wallie-mood="hello"');
     expect(html).not.toContain("wallie-logo-minimal.png");
     expect(html).not.toContain('aria-label="Wallie home"');
     expect((metadata.title as { absolute: string }).absolute).toBe("Sign in · Wallie");

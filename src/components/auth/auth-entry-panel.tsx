@@ -1,7 +1,7 @@
 import { AuthForm } from "@/components/auth/auth-form";
 import { EmailCodeInputs } from "@/components/auth/email-code-inputs";
 import { HCaptchaNotice } from "@/components/auth/hcaptcha-notice";
-import { WallieMark } from "@/components/shared/wallie-mark";
+import { Wallie } from "@/components/shared/wallie";
 import { BackLink } from "@/components/ui/back-link";
 import { isWorkspaceInvitationPath } from "@/lib/auth";
 import { loginPath } from "@/lib/routes";
@@ -75,7 +75,7 @@ export function AuthEntryPanel({
       <div className="overflow-hidden rounded-[6px] border border-border bg-sheet">
         <div className="p-5 sm:p-7">
           <header className="mb-5 space-y-2 border-b border-border pb-4">
-            <WallieMark className="mb-3 size-8 text-foreground" />
+            <Wallie mood="hello" className="mb-3 h-14 w-[60px] text-accent" />
             <h1 id="sign-in-heading" className="type-page-title">
               {showEmailCodeForm ? "Check your email" : "Sign in to Wallie"}
             </h1>
