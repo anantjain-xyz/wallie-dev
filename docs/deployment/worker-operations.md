@@ -520,24 +520,40 @@ evidence.
 
 ### Stall detector
 
-The stall sweep:
+The stall sweep (`sweepStalledRuns` in `src/worker/stall-detector.ts`):
 
-1. Pages active runs.
-2. Ignores a queued run until its parent job is running.
-3. Calculates the workspace timeout from last activity or creation time.
-4. Skips jobs owned by a fresh worker heartbeat.
-5. Issues a status-filtered update that marks a stale active run as error, but
-   does not request or verify an affected row.
-6. Attempts to stop its sandbox.
-7. Reschedules the job with exponential backoff when retries remain, otherwise
-   marks it terminally errored.
-8. Parks a generating session in `rejected`.
+1. Pages claimed (`started` or `running`) jobs, scoped to one workspace when
+   workspace maintenance runs it.
+2. Skips jobs advertised by a worker heartbeat from the last 60 seconds.
+3. Loads the remaining jobs' runs, their pinned recovery settings, and each
+   workspace's `stall_timeout_ms` and `max_retries`.
+4. Acknowledges an attempt whose exact run already succeeded with
+   `complete_session_job_attempt`, reported as `publication_ack_recovered`.
+   It leaves an attempt whose run already ended any other way alone.
+5. Measures inactivity from the attempt's run `last_activity_at` (or
+   `created_at`), or from the job's `started_at` (or `created_at`) for a claim
+   with no run. The timeout is the pinned value, then the workspace value, then
+   15 minutes.
+6. Skips an attempt whose checkpoint publication is `pending` or `claimed` and
+   still within its deadline.
+7. Calls `fail_stalled_session_job_attempt` with the exact job, attempt and run.
+   Under the session, job and run locks, the RPC re-checks ownership and any
+   saved publication. It then marks the run `error` and records its failure
+   message. It re-queues the job with exponential backoff (capped at five
+   minutes) while retries and the execution budget remain, otherwise it marks
+   the job `error`. A session that still owns the stage moves to `rejected`.
+8. Acts only on a `queued` or `error` outcome. It adds a `worker_error` run
+   message, re-reads the run to confirm the retired attempt still owns its
+   sandbox, and stops the sandbox.
 
-A scheduled retry returns to `in_progress` only after a worker claims it.
-Because the detector does not verify that step 5 changed the run, a processor
-can complete between the sweep's read and update while the detector continues
-with diagnostics, sandbox stop, retry/error handling, and session parking. This
-transition is not currently a successful compare-and-swap boundary.
+The RPC is the compare-and-swap boundary. If the attempt published, finished
+or was replaced after the sweep's read, it returns `success` or `stale`, and
+the sweep leaves the run, its messages and its sandbox alone. A scheduled retry
+returns to `in_progress` only after a worker claims it.
+
+A read, write or stop that fails is reported as `sweep_incomplete`, and the
+sweep continues with the remaining attempts. A sandbox that could not be
+stopped is left to the reaper.
 
 ### Linear reconciler
 
@@ -599,9 +615,11 @@ tick. Worker drain stops new maintenance ticks and waits for callbacks already r
 
 ### Recovery events
 
-The stall sweep and the sandbox reaper report self-healing as recovery events.
-The Node worker, the Cloudflare maintenance workflow and the workspace
-maintenance endpoint emit them through `src/lib/worker/recovery-events.ts`. Each
+The stall sweep, the sandbox reaper, the maintenance checkpoint publication
+drain and Cloudflare interrupted-attempt recovery report self-healing as
+recovery events. The Node worker, the Cloudflare maintenance workflow, the
+Cloudflare dispatcher and its attempt Workflows, and the workspace maintenance
+endpoint emit them through `src/lib/worker/recovery-events.ts`. Each
 event is one JSON log line: `level: "error"` lines go to `console.error`, and
 `level: "warn"` lines go to `console.warn`. A run of quiet retries is then
 visible as a pattern. For example, if run activity stops being recorded, every
@@ -615,21 +633,22 @@ Fields can be added. Renaming or removing one requires a new `version`.
 | `kind`    | Always `wallie.recovery`. Match on this field.                                                   |
 | `version` | `1`                                                                                              |
 | `level`   | `warn` or `error`, fixed per event                                                               |
-| `origin`  | `node-worker`, `cloudflare-maintenance` or `workspace-maintenance`                               |
+| `origin`  | `node-worker`, `cloudflare-maintenance`, `cloudflare-dispatch` or `workspace-maintenance`        |
 | `at`      | ISO timestamp of emission                                                                        |
 | `event`   | One of the events below                                                                          |
 | Entity    | `workspaceId`, `sessionId`, `jobId`, `attemptCount`, `runId`, `sandboxId`, `provider` when known |
 
-| Event                       | Level | Fields beyond entity IDs                               | Meaning                                                                                    |
-| --------------------------- | ----- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| `stall_retry`               | warn  | `reason`                                               | A stalled attempt was failed and its job re-queued.                                        |
-| `stall_terminal`            | error | `reason`                                               | A stalled attempt was failed and its job has no retries left.                              |
-| `publication_ack_recovered` | error | —                                                      | An attempt published but its worker never acknowledged it. The worker died mid-protocol.   |
-| `stall_rate_high`           | error | `stalled`, `attempts`, `rate`, `threshold`, `windowMs` | Stalls exceed 5% of recent attempts. Emitted only on a sweep that stalled an attempt.      |
-| `sweep_incomplete`          | warn  | `sweep` (`stall` or `reaper`), `reason`                | A read, write or stop failed, so the sweep skipped that work. The next sweep retries it.   |
-| `orphan_reaped`             | warn  | `ageMs`                                                | The reaper stopped a known sandbox whose run had finished. A cleanup path missed it.       |
-| `orphan_stop_failed`        | error | `ageMs`, `error` (redacted)                            | The provider failed to stop an orphan. It keeps running until the next pass.               |
-| `sandbox_list_failed`       | error | `error` (redacted)                                     | The provider could not list a connection's sandboxes, for example after a key was revoked. |
+| Event                            | Level | Fields beyond entity IDs                               | Meaning                                                                                                                                    |
+| -------------------------------- | ----- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `stall_retry`                    | warn  | `reason`                                               | A stalled attempt was failed and its job re-queued.                                                                                        |
+| `stall_terminal`                 | error | `reason`                                               | A stalled attempt was failed and its job has no retries left.                                                                              |
+| `publication_ack_recovered`      | error | —                                                      | An attempt published but its worker never acknowledged it. The worker died mid-protocol.                                                   |
+| `publication_adoption_recovered` | warn  | `publicationAttemptCount`                              | Maintenance adopted a saved checkpoint publication its attempt did not finish. The worker died, or its in-attempt push or adoption failed. |
+| `stall_rate_high`                | error | `stalled`, `attempts`, `rate`, `threshold`, `windowMs` | Stalls exceed 5% of recent attempts. Emitted only on a sweep that stalled an attempt.                                                      |
+| `sweep_incomplete`               | warn  | `sweep` (`stall` or `reaper`), `reason`                | A read, write or stop failed, so the sweep skipped that work. The next sweep retries it.                                                   |
+| `orphan_reaped`                  | warn  | `ageMs`                                                | The reaper stopped a known sandbox whose run had finished. A cleanup path missed it.                                                       |
+| `orphan_stop_failed`             | error | `ageMs`, `error` (redacted)                            | The provider failed to stop an orphan. It keeps running until the next pass.                                                               |
+| `sandbox_list_failed`            | error | `error` (redacted)                                     | The provider could not list a connection's sandboxes, for example after a key was revoked.                                                 |
 
 `sweep_incomplete` reasons for the stall sweep are `claimed_jobs_unreadable`,
 `worker_heartbeats_unreadable`, `attempt_runs_unreadable`,
@@ -642,6 +661,14 @@ The reaper reports `sandbox_ownership_unreadable`.
 `heartbeatProtected`, `retried`, `terminal`, `publicationAcksRecovered`,
 `sandboxesStopped` and `incompleteSteps`. `reapOrphanSandboxes` returns
 `reapedSandboxIds`, `stopFailed`, `listFailed` and per-connection outcomes.
+`drainCheckpointPublications` returns `adopted`, `failed` and `events`. Only a
+maintenance drain (one without `runId`) reports adoptions; an attempt
+adopting its own publication is not a recovery.
+
+Cloudflare `recoverAttempt` runs when an attempt Workflow is interrupted or its
+dispatch expired. When the attempt's run had already succeeded, it acknowledges
+the attempt and emits `publication_ack_recovered` with origin
+`cloudflare-dispatch`.
 
 The stall rate's denominator is the set of distinct claimed (`started` or
 `running`) attempts that sweeps loaded. The sweep never loads attempts that
@@ -852,8 +879,6 @@ A healthy deployment should provide:
 - Periodic recovery sweeps can overlap.
 - Heartbeat writes are not serialized, so a stale snapshot can overwrite a
   newer in-flight job set.
-- The stall detector does not verify that its status-filtered run update won
-  before performing the remaining recovery actions.
 - Manager-triggered maintenance invokes the sandbox reaper without a workspace
   filter.
 - The reaper cannot discover a sandbox whose provider ID was never recorded on

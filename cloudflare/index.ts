@@ -370,7 +370,13 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
           });
         },
       ],
-      ["checkpoint publication", () => drainCheckpointPublications(admin)],
+      [
+        "checkpoint publication",
+        async () => {
+          const result = await drainCheckpointPublications(admin);
+          emitRecoveryEvents(result.events, { origin: "cloudflare-maintenance" });
+        },
+      ],
       ["accepted triage route", () => drainAcceptedTriageRoute(admin)],
       ["authored workflow entry", () => drainAuthoredFactoryWorkflowBatch(admin)],
       ["workflow branches", () => drainFactoryWorkflowBranches(admin)],

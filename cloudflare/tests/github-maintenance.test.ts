@@ -12,6 +12,7 @@ import { createReviewRepairDriver, settleReviewRepairs } from "@/lib/pipeline/re
 import { drainReviewThreadWriteBacks } from "@/lib/pipeline/review-thread-write-back";
 import { sweepStalledRuns, type StallSweepResult } from "@/worker/stall-detector";
 import { drainCanonicalPullRequests } from "@/lib/pipeline/canonical-pr-publisher";
+import { drainCheckpointPublications } from "@/lib/pipeline/checkpoint-publication";
 import { drainFactoryWorkflowRepositoryDeliveries } from "@/lib/factory-workflows/repository-delivery";
 import { drainFactoryWorkflowBranches } from "@/lib/factory-workflows/branch-dispatch";
 import {
@@ -128,6 +129,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(sweepStalledRuns).mockResolvedValue(stallSweep());
   vi.mocked(reapOrphanSandboxes).mockResolvedValue(sandboxReap());
+  vi.mocked(drainCheckpointPublications).mockResolvedValue({ adopted: 0, failed: 0, events: [] });
 });
 
 it.each([
@@ -712,7 +714,7 @@ it("runs due canonical PR drains without blocking activeDispatch and deduplicate
   expect(result.firstAlarm!).toBeLessThanOrEqual(result.before + 5_000);
 });
 
-it("emits recovery events from the scheduled stall sweep and sandbox reaper", async () => {
+it("emits recovery events from publication adoption, the stall sweep and sandbox reaper", async () => {
   const bindings = env as unknown as Env;
   const settled = { data: [], count: 0, error: null };
   const query: Record<string, unknown> = {
@@ -731,6 +733,13 @@ it("emits recovery events from the scheduled stall sweep and sandbox reaper", as
     jobId,
     attemptCount: 1,
     runId: `run-${jobId}`,
+  });
+  vi.mocked(drainCheckpointPublications).mockResolvedValue({
+    adopted: 1,
+    failed: 0,
+    events: [
+      { event: "publication_adoption_recovered", ...attempt("job-3"), publicationAttemptCount: 2 },
+    ],
   });
   vi.mocked(sweepStalledRuns).mockResolvedValue(
     stallSweep({
@@ -772,12 +781,22 @@ it("emits recovery events from the scheduled stall sweep and sandbox reaper", as
           : [],
       );
     expect(warn).not.toHaveBeenCalledWith("[cloudflare-maintenance] task will retry next cycle", {
+      task: "checkpoint publication",
+    });
+    expect(warn).not.toHaveBeenCalledWith("[cloudflare-maintenance] task will retry next cycle", {
       task: "stall recovery",
     });
     expect(warn).not.toHaveBeenCalledWith("[cloudflare-maintenance] task will retry next cycle", {
       task: "sandbox reaping",
     });
     expect(recoveryLines(warn)).toEqual([
+      expect.objectContaining({
+        event: "publication_adoption_recovered",
+        level: "warn",
+        origin: "cloudflare-maintenance",
+        jobId: "job-3",
+        publicationAttemptCount: 2,
+      }),
       expect.objectContaining({
         event: "stall_retry",
         level: "warn",

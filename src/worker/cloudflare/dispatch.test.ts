@@ -269,19 +269,82 @@ describe("durable workflow dispatch", () => {
     });
   });
 
-  it("acknowledges an already-published exact run during recovery", async () => {
+  it("acknowledges an already-published exact run during recovery and reports it", async () => {
     const rpc = vi.fn().mockResolvedValue({ data: true, error: null });
     const query = {
       select: () => query,
       eq: () => query,
-      maybeSingle: async () => ({ data: { id: "run", status: "success" }, error: null }),
+      maybeSingle: async () => ({
+        data: { id: "run", status: "success", workspace_id: "workspace", session_id: "session" },
+        error: null,
+      }),
     };
-    await recoverAttempt({ from: () => query, rpc } as never, "job", 2, "interrupted");
-    expect(rpc).toHaveBeenCalledExactlyOnceWith("complete_session_job_attempt", {
-      p_job_id: "job",
-      p_attempt_count: 2,
-      p_run_id: "run",
-    });
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      await recoverAttempt({ from: () => query, rpc } as never, "job", 2, "interrupted");
+      expect(rpc).toHaveBeenCalledExactlyOnceWith("complete_session_job_attempt", {
+        p_job_id: "job",
+        p_attempt_count: 2,
+        p_run_id: "run",
+      });
+      expect(consoleError).toHaveBeenCalledOnce();
+      expect(JSON.parse(String(consoleError.mock.calls[0]?.[0]))).toEqual({
+        kind: "wallie.recovery",
+        version: 1,
+        level: "error",
+        origin: "cloudflare-dispatch",
+        at: expect.any(String),
+        event: "publication_ack_recovered",
+        workspaceId: "workspace",
+        sessionId: "session",
+        jobId: "job",
+        attemptCount: 2,
+        runId: "run",
+      });
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  it("reports no recovered acknowledgement when the attempt no longer needed one", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: false, error: null });
+    const query = {
+      select: () => query,
+      eq: () => query,
+      maybeSingle: async () => ({
+        data: { id: "run", status: "success", workspace_id: "workspace", session_id: "session" },
+        error: null,
+      }),
+    };
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      await recoverAttempt({ from: () => query, rpc } as never, "job", 2, "interrupted");
+      expect(rpc).toHaveBeenCalledOnce();
+      expect(consoleError).not.toHaveBeenCalled();
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  it("does not report a recovered acknowledgement when acknowledging fails", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: null, error: { message: "unavailable" } });
+    const query = {
+      select: () => query,
+      eq: () => query,
+      maybeSingle: async () => ({
+        data: { id: "run", status: "success", workspace_id: "workspace", session_id: "session" },
+        error: null,
+      }),
+    };
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      await expect(
+        recoverAttempt({ from: () => query, rpc } as never, "job", 2, "interrupted"),
+      ).rejects.toThrow("Could not acknowledge published attempt.");
+      expect(consoleError).not.toHaveBeenCalled();
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 
   it.each(["pending", "claimed"] as const)(

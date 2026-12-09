@@ -98,6 +98,12 @@ describe("emitRecoveryEvents", () => {
   it("always reports a recovered publication acknowledgement at error level", () => {
     expect(RECOVERY_EVENT_LEVELS.publication_ack_recovered).toBe("error");
   });
+
+  it("reports a maintenance publication adoption at warn level", () => {
+    // Maintenance adopting a saved publication can follow a transient in-attempt
+    // push failure as well as a dead worker, so it is not an error by itself.
+    expect(RECOVERY_EVENT_LEVELS.publication_adoption_recovered).toBe("warn");
+  });
 });
 
 describe("reportStallSweep", () => {

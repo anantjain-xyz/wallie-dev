@@ -12,6 +12,7 @@ import { createReviewRepairDriver, settleReviewRepairs } from "@/lib/pipeline/re
 import { drainReviewThreadWriteBacks } from "@/lib/pipeline/review-thread-write-back";
 import { cleanupExpiredSessionAttachments } from "@/lib/storage/session-attachment-cleanup";
 import type { Database } from "@/lib/supabase/database.types";
+import { emitRecoveryEvents } from "@/lib/worker/recovery-events";
 import { resumePendingWorkspaceDeletions } from "@/lib/workspaces/deletion";
 
 import { reconcileLinearState } from "./reconciler";
@@ -58,7 +59,10 @@ export async function runReconciliation(admin: AdminClient): Promise<WorkerStepF
   const failures = await runIsolatedSteps("reconciliation", [
     {
       name: "checkpoint publication",
-      run: () => drainCheckpointPublications(admin, { prDrain: "skip" }),
+      run: async () => {
+        const published = await drainCheckpointPublications(admin, { prDrain: "skip" });
+        emitRecoveryEvents(published.events, { origin: "node-worker" });
+      },
     },
     { name: "canonical PR", run: () => drainCanonicalPullRequests(admin) },
     { name: "plan auto-approval", run: () => drainAutoApprovedPlanStages(admin) },
