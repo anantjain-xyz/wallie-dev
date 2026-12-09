@@ -50,7 +50,7 @@ export function ShortcutHint({
         <kbd
           aria-hidden="true"
           className={cn(
-            "ui-kbd inline-flex items-center rounded-[4px] px-1 font-sans type-annotation font-medium leading-4",
+            "ui-kbd inline-flex items-center rounded-content px-1 font-sans type-annotation font-medium leading-4",
             toneClasses[tone],
           )}
           key={`${key}-${index}`}

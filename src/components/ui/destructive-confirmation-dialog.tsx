@@ -90,7 +90,7 @@ export function DestructiveConfirmationDialog({
         {children}
         {errorMessage ? (
           <div
-            className="mt-4 rounded-[6px] border border-danger/20 bg-danger-soft px-3 py-2 text-sm text-danger"
+            className="mt-4 rounded-content border border-danger/20 bg-danger-soft px-3 py-2 text-sm text-danger"
             role="alert"
           >
             {errorMessage}

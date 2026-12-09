@@ -106,7 +106,7 @@ function AccessPanel({
     <div
       className={
         variant === "card"
-          ? "min-w-0 space-y-3 rounded-[6px] border border-border bg-sheet p-4"
+          ? "min-w-0 space-y-3 rounded-content border border-border bg-sheet p-4"
           : "min-w-0 space-y-3 border-t border-border pt-3"
       }
     >

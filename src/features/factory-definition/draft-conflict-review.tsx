@@ -67,7 +67,7 @@ export function DraftConflictReview({
   return (
     <section
       aria-labelledby={id}
-      className="space-y-4 rounded-[6px] border border-warning/20 bg-warning-soft p-4 sm:p-5"
+      className="space-y-4 rounded-content border border-warning/20 bg-warning-soft p-4 sm:p-5"
       id="draft-conflict"
     >
       <div className="space-y-1">
@@ -91,7 +91,7 @@ export function DraftConflictReview({
         </p>
       ) : plan?.ok ? (
         plan.changes.length ? (
-          <ul className="divide-y divide-border rounded-md border border-border bg-sheet">
+          <ul className="divide-y divide-border rounded-content border border-border bg-sheet">
             {plan.changes.map(({ fields, kind, label }, index) => {
               const comparison = (
                 <MetadataList className="mt-1 items-start">

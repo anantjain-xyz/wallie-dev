@@ -268,7 +268,7 @@ export function StageTimeline({
                 disabled={selectionDisabled}
                 onClick={() => onSelect(entry.stage.slug)}
                 className={cn(
-                  "flex min-h-11 min-w-11 max-w-52 items-center gap-1.5 rounded-[6px] px-2 py-1 text-left max-sm:px-1.5 text-xs font-medium leading-tight transition-colors focus-visible:outline-accent focus-visible:outline-offset-[-2px] motion-reduce:transition-none sm:gap-2 sm:px-3",
+                  "flex min-h-11 min-w-11 max-w-52 items-center gap-1.5 rounded-content px-2 py-1 text-left max-sm:px-1.5 text-xs font-medium leading-tight transition-colors focus-visible:outline-accent focus-visible:outline-offset-[-2px] motion-reduce:transition-none sm:gap-2 sm:px-3",
                   isSelected && !archived
                     ? "bg-accent-soft text-accent forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]"
                     : isSelected

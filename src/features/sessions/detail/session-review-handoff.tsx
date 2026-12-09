@@ -89,7 +89,7 @@ export function SessionReviewHandoff({
         {onRetry ? (
           <button
             type="button"
-            className="mr-4 inline-flex min-h-11 items-center rounded-[4px] text-sm text-accent underline underline-offset-2 focus-visible:outline-accent sm:min-h-8"
+            className="mr-4 inline-flex min-h-11 items-center rounded-content text-sm text-accent underline underline-offset-2 focus-visible:outline-accent sm:min-h-8"
             onClick={onRetry}
           >
             {retryLabel}
@@ -97,14 +97,14 @@ export function SessionReviewHandoff({
         ) : null}
         {recoveryHref ? (
           <Link
-            className="inline-flex min-h-11 items-center rounded-[4px] text-sm text-accent hover:underline focus-visible:outline-accent sm:min-h-8"
+            className="inline-flex min-h-11 items-center rounded-content text-sm text-accent hover:underline focus-visible:outline-accent sm:min-h-8"
             href={recoveryHref}
           >
             {recoveryLabel}
           </Link>
         ) : jumpLabel ? (
           <a
-            className="sr-only focus:not-sr-only focus:absolute focus:z-20 focus:rounded-md focus:bg-sheet focus:p-2 focus:text-accent focus:outline-accent"
+            className="sr-only focus:not-sr-only focus:absolute focus:z-20 focus:rounded-content focus:bg-sheet focus:p-2 focus:text-accent focus:outline-accent"
             href={`#${SESSION_REVIEW_DECISION_ID}`}
             onClick={jumpToDecision}
           >

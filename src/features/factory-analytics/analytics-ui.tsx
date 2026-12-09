@@ -19,7 +19,7 @@ import type { AnalyticsHref } from "./analytics-view-shared";
  */
 
 export const linkClass =
-  "rounded-sm text-foreground underline decoration-border-strong underline-offset-4 hover:text-accent hover:decoration-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+  "rounded-content text-foreground underline decoration-border-strong underline-offset-4 hover:text-accent hover:decoration-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 export function TextLink({
   children,
@@ -111,7 +111,7 @@ export function ValuePairs({ label, rows }: { label: string; rows: readonly Valu
 export function MeasureDetails({ children }: { children: ReactNode }) {
   return (
     <details className="group">
-      <summary className="w-fit cursor-pointer rounded-sm text-foreground underline decoration-border-strong underline-offset-4 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+      <summary className="w-fit cursor-pointer rounded-content text-foreground underline decoration-border-strong underline-offset-4 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
         How is this measured?
       </summary>
       <div className="mt-2 max-w-[75ch] space-y-1.5">{children}</div>
@@ -143,7 +143,7 @@ const disclosureClass = cn(
 );
 
 const disclosureSummaryClass =
-  "flex min-h-13 cursor-pointer list-none items-center gap-3 rounded-sm py-1 [&::-webkit-details-marker]:hidden sm:supports-[selector(::details-content)]:hidden";
+  "flex min-h-13 cursor-pointer list-none items-center gap-3 rounded-content py-1 [&::-webkit-details-marker]:hidden sm:supports-[selector(::details-content)]:hidden";
 
 /**
  * A section that collapses to its title and a one-line summary on phones.

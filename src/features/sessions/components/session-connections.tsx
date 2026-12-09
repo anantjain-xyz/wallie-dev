@@ -124,7 +124,9 @@ function ConnectionBadge({
       : compact
         ? "h-5 type-annotation"
         : "h-6 text-xs",
-    quiet ? "text-muted hover:text-foreground" : "rounded-[4px] text-foreground hover:text-accent",
+    quiet
+      ? "text-muted hover:text-foreground"
+      : "rounded-content text-foreground hover:text-accent",
     !quiet &&
       (tone === "linked"
         ? "underline decoration-border underline-offset-4"

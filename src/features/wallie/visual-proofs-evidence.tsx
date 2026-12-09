@@ -166,7 +166,7 @@ function VisualProofRecord({
         path={visualProofPath(scope, proof)}
       />
       <details className="group min-w-0">
-        <summary className="type-secondary flex min-h-11 w-fit cursor-pointer list-none items-center gap-1.5 rounded-sm text-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+        <summary className="type-secondary flex min-h-11 w-fit cursor-pointer list-none items-center gap-1.5 rounded-content text-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
           <ChevronDownIcon className="size-4 shrink-0 -rotate-90 group-open:rotate-0 rtl:rotate-90 rtl:group-open:rotate-0" />
           Capture details
         </summary>
@@ -353,7 +353,7 @@ function VisualProofFrame({
         ref={frame}
         style={{ aspectRatio: `${width} / ${height}`, width: `min(100%, ${width}px)` }}
         className={cn(
-          "scroll-mt-24 overflow-hidden rounded-md border border-border bg-control-muted",
+          "scroll-mt-24 overflow-hidden rounded-content border border-border bg-control-muted",
           !expanded && "max-h-[28rem]",
           !ready && "animate-pulse",
         )}

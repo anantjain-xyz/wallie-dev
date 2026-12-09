@@ -425,7 +425,7 @@ export function SandboxCapabilitySection({
                   ? "blocked"
                   : "not_started";
               return (
-                <div className="rounded-[6px] border border-border px-3 py-2" key={name}>
+                <div className="rounded-content border border-border px-3 py-2" key={name}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs font-semibold text-foreground">
                       {capabilityNames[name as keyof typeof capabilityNames] ?? name}

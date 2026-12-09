@@ -196,8 +196,8 @@ export function AuthForm({
           tabIndex={feedback.kind === "error" ? -1 : undefined}
           className={
             feedback.kind === "error"
-              ? "rounded-[6px] border border-danger/20 bg-danger-soft px-3 py-2.5 text-sm leading-5 text-danger outline-none focus-visible:ring-2 focus-visible:ring-danger/30"
-              : "rounded-[6px] border border-border bg-accent-soft px-3 py-2.5 text-sm leading-5 text-foreground"
+              ? "rounded-content border border-danger/20 bg-danger-soft px-3 py-2.5 text-sm leading-5 text-danger outline-none focus-visible:ring-2 focus-visible:ring-danger/30"
+              : "rounded-content border border-border bg-accent-soft px-3 py-2.5 text-sm leading-5 text-foreground"
           }
         >
           {feedback.message}
@@ -228,7 +228,7 @@ export function AuthForm({
             {captcha.status === "failed" ? (
               <div
                 role="alert"
-                className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 rounded-[6px] border border-danger/20 bg-danger-soft px-3 py-2.5 text-sm leading-5 text-danger"
+                className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 rounded-content border border-danger/20 bg-danger-soft px-3 py-2.5 text-sm leading-5 text-danger"
               >
                 <p>
                   {captcha.reason === "timeout" ? captchaTimedOutMessage : captchaFailedMessage}
@@ -236,7 +236,7 @@ export function AuthForm({
                 <button
                   type="button"
                   onClick={handleCaptchaRetry}
-                  className="font-medium underline decoration-danger/50 underline-offset-4 hover:decoration-danger focus-visible:rounded-[4px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  className="font-medium underline decoration-danger/50 underline-offset-4 hover:decoration-danger focus-visible:rounded-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
                   Try security check again
                 </button>

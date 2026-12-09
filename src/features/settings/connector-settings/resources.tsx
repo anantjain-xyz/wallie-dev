@@ -125,14 +125,14 @@ export function ConnectorResources({
 
   if (!canManage) {
     return (
-      <div className="rounded-md border border-border bg-sheet p-4 sm:p-5">
+      <div className="rounded-content border border-border bg-sheet p-4 sm:p-5">
         <SlackConnectorAccess endpoint={endpoint} result={slackResult} />
       </div>
     );
   }
 
   return (
-    <div className="grid min-w-0 items-start gap-x-3 gap-y-4 rounded-md border border-border bg-sheet p-4 sm:p-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.65fr)]">
+    <div className="grid min-w-0 items-start gap-x-3 gap-y-4 rounded-content border border-border bg-sheet p-4 sm:p-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.65fr)]">
       <SelectField
         disabled={!inventory}
         label="Provider"

@@ -324,7 +324,7 @@ function RunListRow({
         {/* Unlayered coarse-pointer CSS gives labelled links 44px; the stretched row is the target. */}
         <Link
           aria-label={`${run.sessionTitle} — ${run.stageName ?? "Session"}, ${attemptLabel?.toLowerCase() ?? `created ${formatUtcTimestamp(run.createdAt)}`}`}
-          className="type-body rounded-sm font-semibold text-foreground hover:text-accent max-md:col-span-2 max-md:row-start-1 max-md:block max-md:min-h-0! max-md:min-w-0! max-md:truncate max-md:after:absolute max-md:after:inset-0"
+          className="type-body rounded-content font-semibold text-foreground hover:text-accent max-md:col-span-2 max-md:row-start-1 max-md:block max-md:min-h-0! max-md:min-w-0! max-md:truncate max-md:after:absolute max-md:after:inset-0"
           href={href}
           prefetch={false}
         >
@@ -335,7 +335,7 @@ function RunListRow({
             {/* On a phone the whole row opens the run; its session is one tap further. */}
             <Link
               aria-label={`Session #${run.sessionNumber}`}
-              className="shrink-0 rounded-sm hover:text-foreground max-md:hidden"
+              className="shrink-0 rounded-content hover:text-foreground max-md:hidden"
               href={run.sessionRunHref}
             >
               #{run.sessionNumber}

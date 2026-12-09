@@ -294,7 +294,7 @@ export function CalibrationForm({
               {search.trim() ? ` · ${visibleCases.length} matching loaded or saved cases` : ""}
             </p>
             {visibleCases.length ? (
-              <ul className="max-h-72 divide-y divide-border overflow-auto rounded-md border border-border">
+              <ul className="max-h-72 divide-y divide-border overflow-auto rounded-content border border-border">
                 {visibleCases.map(({ id, name, verdict, reason, note, href }) => (
                   <li className="min-w-0 space-y-1 px-3 py-2.5" key={id}>
                     <label className="flex items-start gap-3">

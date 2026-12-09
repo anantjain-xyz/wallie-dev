@@ -351,7 +351,7 @@ export function SessionReviewEvidenceView({
   if (!value && error) {
     return (
       <section aria-label="Delivery readiness" className="min-w-0 border-t border-border pt-5">
-        <div className="rounded-[4px] border border-danger/20 bg-danger-soft p-3" role="alert">
+        <div className="rounded-content border border-danger/20 bg-danger-soft p-3" role="alert">
           <p className="text-xs text-danger">{error}</p>
           <button type="button" className="ui-button mt-2 min-h-11" onClick={() => void refresh()}>
             Reload evidence
@@ -432,7 +432,7 @@ export function SessionReviewEvidenceView({
 
       {historicalNote ? (
         <p
-          className="mt-3 rounded-[4px] border border-warning/20 bg-warning-soft px-3 py-2 text-xs text-warning"
+          className="mt-3 rounded-content border border-warning/20 bg-warning-soft px-3 py-2 text-xs text-warning"
           role="note"
         >
           {historicalNote}
@@ -440,7 +440,7 @@ export function SessionReviewEvidenceView({
       ) : null}
       {holdNote && hold ? (
         <div
-          className="mt-3 rounded-[4px] border border-warning/20 bg-warning-soft px-3 py-2 text-xs text-warning"
+          className="mt-3 rounded-content border border-warning/20 bg-warning-soft px-3 py-2 text-xs text-warning"
           role="note"
         >
           <p>{holdNote}</p>
@@ -465,7 +465,7 @@ export function SessionReviewEvidenceView({
       ) : null}
       {delivery.observationStale ? (
         <p
-          className="mt-3 rounded-[4px] border border-warning/20 bg-warning-soft px-3 py-2 text-xs text-warning"
+          className="mt-3 rounded-content border border-warning/20 bg-warning-soft px-3 py-2 text-xs text-warning"
           role="status"
         >
           Saved verification couldn’t be matched to the current pull request.
@@ -482,7 +482,7 @@ export function SessionReviewEvidenceView({
       ) : null}
 
       {terminal ? (
-        <p className="mt-3 rounded-[4px] border border-accent/20 bg-accent-soft px-3 py-2 text-xs text-accent">
+        <p className="mt-3 rounded-content border border-accent/20 bg-accent-soft px-3 py-2 text-xs text-accent">
           GitHub shows this pull request as {delivery.evaluation.state}. That doesn’t confirm
           deployment.
         </p>
@@ -503,7 +503,7 @@ export function SessionReviewEvidenceView({
               return (
                 <li
                   key={`${blocker.code}:${blocker.requirement ?? ""}`}
-                  className="flex min-w-0 flex-wrap items-start justify-between gap-2 rounded-[4px] border border-border px-3 py-2 text-xs"
+                  className="flex min-w-0 flex-wrap items-start justify-between gap-2 rounded-content border border-border px-3 py-2 text-xs"
                 >
                   <span className="min-w-0 [overflow-wrap:anywhere]">
                     {formatDeliveryBlocker(blocker)}
@@ -519,7 +519,7 @@ export function SessionReviewEvidenceView({
           </ul>
         </div>
       ) : (
-        <p className="mt-4 rounded-[4px] border border-success/30 bg-success-soft px-3 py-2 text-xs text-success">
+        <p className="mt-4 rounded-content border border-success/30 bg-success-soft px-3 py-2 text-xs text-success">
           Delivery requirements met for this revision.
         </p>
       )}

@@ -191,7 +191,7 @@ export function WorkspaceSecretsPanel({
           title={secrets.length ? "No other workspace secrets yet" : "No workspace secrets yet"}
         />
       ) : (
-        <ul className="divide-y divide-border rounded-[6px] border border-border bg-sheet">
+        <ul className="divide-y divide-border rounded-content border border-border bg-sheet">
           {otherSecrets.map((secret) => (
             <li
               className="flex flex-wrap items-center justify-between gap-3 px-5 py-3"

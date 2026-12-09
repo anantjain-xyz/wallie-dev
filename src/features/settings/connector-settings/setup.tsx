@@ -464,7 +464,7 @@ function MapResource({
                 : "Find teams"}
       </button>
       {catalog ? (
-        <div className="space-y-3 rounded-md border border-border p-3">
+        <div className="space-y-3 rounded-content border border-border p-3">
           <ConnectionEvidence
             label={`Access confirmed for ${catalog.tenant.label}`}
             state="checked"

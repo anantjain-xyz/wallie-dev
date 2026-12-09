@@ -38,9 +38,9 @@ export const headCellClass =
   "px-3 py-2.5 align-bottom first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5";
 export const cellClass = "px-3 py-3 align-top first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5";
 export const rowLinkClass =
-  "rounded-sm font-semibold text-foreground [overflow-wrap:anywhere] hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+  "rounded-content font-semibold text-foreground [overflow-wrap:anywhere] hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 export const textLinkClass =
-  "rounded-sm font-medium text-foreground underline underline-offset-4 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+  "rounded-content font-medium text-foreground underline underline-offset-4 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 export const trialLegend = (
   <Legend
@@ -508,7 +508,7 @@ export function RecentRunsForCapture({
           />
         )}
         <div className="border-t border-border px-4 py-4 sm:px-5">
-          <p className="type-secondary rounded-md bg-accent-soft px-3.5 py-2.5 text-accent">
+          <p className="type-secondary rounded-content bg-accent-soft px-3.5 py-2.5 text-accent">
             <strong className="font-semibold">Capture a mix.</strong> Include runs that were
             approved first time and runs that needed changes, from more than one stage. A suite of
             only easy runs cannot tell two configurations apart.

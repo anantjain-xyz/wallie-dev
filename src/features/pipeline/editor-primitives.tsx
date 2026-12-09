@@ -423,7 +423,7 @@ export function PipelineValidationSummary({
   return (
     <div
       aria-labelledby={headingId}
-      className="rounded-[6px] border border-danger/20 bg-danger-soft px-3 py-2 text-[13px] text-danger"
+      className="rounded-content border border-danger/20 bg-danger-soft px-3 py-2 text-[13px] text-danger"
       role="alert"
     >
       <p className="font-semibold" id={headingId}>
@@ -622,7 +622,7 @@ export function StageRowEditor({
   });
 
   return (
-    <li className={`rounded-[6px] border border-border bg-sheet ${compact ? "p-4" : "p-5"}`}>
+    <li className={`rounded-content border border-border bg-sheet ${compact ? "p-4" : "p-5"}`}>
       <fieldset className="min-w-0 space-y-4" id={fieldPrefix}>
         <legend className="sr-only">
           {displayName}, {positionLabel}

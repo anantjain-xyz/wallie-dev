@@ -62,7 +62,7 @@ export function DraftRoutingChangeButton({
       aria-label={`Draft routing change for ${candidate.label}`}
       className={
         variant === "link"
-          ? "min-h-11 rounded-sm font-medium text-accent underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-0"
+          ? "min-h-11 rounded-content font-medium text-accent underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-0"
           : `ui-button min-h-11 max-w-full px-3 text-left whitespace-normal sm:min-h-0 ${variant === "primary" ? "ui-button-primary" : ""}`
       }
       onClick={(event) => selectCandidate(candidate, event.currentTarget)}

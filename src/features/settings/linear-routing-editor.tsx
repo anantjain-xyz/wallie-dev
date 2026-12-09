@@ -276,7 +276,7 @@ export function LinearRoutingControls({
             <span>Wallie action</span>
           </div>
 
-          <div className="divide-y divide-border rounded-[6px] border border-border bg-sheet">
+          <div className="divide-y divide-border rounded-content border border-border bg-sheet">
             {LINEAR_ROUTE_KEYS.map((key) => (
               <div
                 className="grid gap-2 px-3 py-2 md:grid-cols-[minmax(0,1fr)_minmax(0,0.75fr)] md:items-center md:gap-x-12"

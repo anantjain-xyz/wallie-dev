@@ -327,7 +327,7 @@ export function AnalyticsView({
       </Suspense>
       <Suspense
         fallback={
-          <div className="mb-8 h-[74px] animate-pulse rounded-[6px] border border-border" />
+          <div className="mb-8 h-[74px] animate-pulse rounded-content border border-border" />
         }
       >
         <Await read={reads.periodsRead}>

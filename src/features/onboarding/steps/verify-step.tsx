@@ -396,7 +396,7 @@ export default function VerifyStep({
         className="group border-t border-border"
         open={verificationNeedsRefresh || undefined}
       >
-        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-sm text-[13px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-content text-[13px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 [&::-webkit-details-marker]:hidden">
           <span aria-hidden="true" className="text-muted group-open:rotate-90">
             ›
           </span>

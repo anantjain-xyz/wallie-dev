@@ -406,7 +406,7 @@ export function SandboxProviderSection({
                         value={provider.id}
                       />
                       <span
-                        className={`block h-full rounded-[6px] border p-3 transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent ${
+                        className={`block h-full rounded-content border p-3 transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent ${
                           selectedProvider === provider.id
                             ? "border-accent bg-accent-soft"
                             : "border-border bg-sheet hover:border-border-strong"
@@ -436,7 +436,7 @@ export function SandboxProviderSection({
           )}
 
           {selectedProvider && selectedStatus ? (
-            <div className="w-full min-w-0 space-y-3 rounded-[6px] border border-border bg-sheet p-3 sm:p-4">
+            <div className="w-full min-w-0 space-y-3 rounded-content border border-border bg-sheet p-3 sm:p-4">
               {selectedStatus.connection?.status === "error" ? (
                 <p className="text-xs text-danger">
                   {selectedStatus.connection.lastValidationError ===

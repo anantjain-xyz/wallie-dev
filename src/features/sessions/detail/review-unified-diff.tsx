@@ -9,7 +9,7 @@ export function ReviewUnifiedDiff({ patch, label }: { patch: string; label: stri
   return (
     <pre
       aria-label={label}
-      className="mt-2 max-h-[28rem] overflow-auto rounded-[4px] border border-border bg-canvas p-3 text-xs leading-5"
+      className="mt-2 max-h-[28rem] overflow-auto rounded-content border border-border bg-canvas p-3 text-xs leading-5"
       tabIndex={0}
     >
       <code>

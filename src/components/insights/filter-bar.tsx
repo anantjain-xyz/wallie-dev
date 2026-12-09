@@ -120,12 +120,12 @@ export function SegmentedControl({
   value: string;
 }) {
   const item =
-    "inline-flex items-center whitespace-nowrap rounded-[4px] px-2.5 font-medium text-muted transition-colors hover:text-foreground data-[selected=true]:bg-control-muted data-[selected=true]:font-semibold data-[selected=true]:text-foreground disabled:cursor-not-allowed disabled:opacity-60";
+    "inline-flex items-center whitespace-nowrap rounded-content px-2.5 font-medium text-muted transition-colors hover:text-foreground data-[selected=true]:bg-control-muted data-[selected=true]:font-semibold data-[selected=true]:text-foreground disabled:cursor-not-allowed disabled:opacity-60";
   return (
     <div
       aria-label={label}
       className={cn(
-        "inline-flex max-w-full items-stretch gap-0.5 overflow-x-auto rounded-[6px] border border-border-control bg-sheet p-0.5",
+        "inline-flex max-w-full items-stretch gap-0.5 overflow-x-auto rounded-content border border-border-control bg-sheet p-0.5",
         FILTER_CONTROL_CLASS,
         className,
       )}

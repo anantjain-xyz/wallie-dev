@@ -120,7 +120,7 @@ export function PendingSessionCreation({
               <li key={image.clientId}>
                 <Image
                   alt={image.fileName}
-                  className="h-20 w-20 rounded-[6px] border border-border object-cover"
+                  className="h-20 w-20 rounded-content border border-border object-cover"
                   height={80}
                   width={80}
                   src={image.previewUrl}

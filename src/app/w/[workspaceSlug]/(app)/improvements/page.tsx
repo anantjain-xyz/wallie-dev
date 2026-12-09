@@ -235,7 +235,7 @@ async function ImprovementsPage({
                       <tr className="align-top" key={proposal.proposalId}>
                         <td className="max-w-[28rem] px-4 py-3 sm:pl-5">
                           <Link
-                            className="line-clamp-2 rounded-sm text-sm font-semibold text-foreground [overflow-wrap:anywhere] hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                            className="line-clamp-2 rounded-content text-sm font-semibold text-foreground [overflow-wrap:anywhere] hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                             href={proposalHref(proposal)}
                             prefetch={false}
                           >

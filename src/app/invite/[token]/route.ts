@@ -108,13 +108,13 @@ function invitationErrorResponse({ errorCode, token }: { errorCode?: string; tok
       * { box-sizing: border-box; }
       :root {
         color-scheme: light dark;
-        --sheet: light-dark(#fff, #1d2027);
-        --canvas: light-dark(var(--sheet), #13161b);
-        --ink: light-dark(#1d2027, #f7f8fa);
-        --muted: light-dark(#5b616b, #b9bec7);
-        --line: light-dark(#e2e5ea, #343943);
+        --sheet: light-dark(#fff, #191919);
+        --canvas: light-dark(var(--sheet), #111110);
+        --ink: light-dark(#23231f, #eaeae5);
+        --muted: light-dark(#54534e, #b4b3ae);
+        --line: light-dark(#e3e2dc, #343432);
         --accent: light-dark(#4f46e5, #a5b4fc);
-        --accent-ink: light-dark(#fff, #13161b);
+        --accent-ink: light-dark(#fff, #111110);
       }
       body { margin: 0; background: var(--canvas); color: var(--ink); font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
       main { min-height: 100svh; display: flex; justify-content: center; align-items: flex-start; padding: clamp(32px, 10vh, 88px) max(20px, env(safe-area-inset-right)) 32px max(20px, env(safe-area-inset-left)); }
@@ -126,8 +126,8 @@ function invitationErrorResponse({ errorCode, token }: { errorCode?: string; tok
       a svg { width: 16px; height: 16px; flex-shrink: 0; }
       a:hover { color: var(--ink); }
       form { margin: 0; }
-      button { min-height: 44px; border: 1px solid var(--accent); border-radius: 6px; background: var(--accent); color: var(--accent-ink); cursor: pointer; font: inherit; font-size: 0.875rem; font-weight: 600; padding: 8px 12px; }
-      button:hover { background: color-mix(in srgb, var(--accent) 88%, var(--sheet)); }
+      button { min-height: 44px; border: 1px solid var(--ink); border-radius: 0; background: var(--ink); color: var(--sheet); cursor: pointer; font: inherit; font-size: 0.875rem; font-weight: 600; padding: 8px 12px; }
+      button:hover { background: color-mix(in srgb, var(--ink) 82%, var(--sheet)); }
       a, button { touch-action: manipulation; }
       a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
       @media (max-width: 639px) { main { padding-top: max(32px, env(safe-area-inset-top)); } }

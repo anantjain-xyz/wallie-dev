@@ -398,7 +398,7 @@ export function ImprovementRunQualification({
           </p>
           {error ? (
             <p
-              className="rounded-[6px] border border-danger/20 bg-danger-soft px-3 py-2 text-[13px] text-danger"
+              className="rounded-content border border-danger/20 bg-danger-soft px-3 py-2 text-[13px] text-danger"
               role="alert"
             >
               {error}

@@ -413,7 +413,7 @@ function ScopedArtifactEvidence({ source }: { source: ArtifactEvidenceSource }) 
                 aria-controls={catalogId}
                 aria-disabled={pending !== null}
                 aria-expanded={panel.catalogOpen}
-                className="type-secondary inline-flex min-h-11 items-center rounded-sm text-start font-medium text-muted underline decoration-border-control underline-offset-4 hover:text-accent aria-disabled:opacity-70"
+                className="type-secondary inline-flex min-h-11 items-center rounded-content text-start font-medium text-muted underline decoration-border-control underline-offset-4 hover:text-accent aria-disabled:opacity-70"
                 onClick={() => toggleCatalog(panel)}
                 type="button"
               >
@@ -466,7 +466,7 @@ function ArtifactDetails({
 }) {
   const availability = AVAILABILITY[artifact.availability];
   return (
-    <div className="min-w-0 space-y-2 rounded-md border border-border bg-sheet p-3">
+    <div className="min-w-0 space-y-2 rounded-content border border-border bg-sheet p-3">
       <div className="min-w-0 space-y-1" aria-live="polite">
         <p
           className="font-semibold text-foreground [overflow-wrap:anywhere]"
@@ -506,7 +506,7 @@ function ArtifactDetails({
         ) : null}
         {scope.workspaceSlug ? (
           <a
-            className="type-secondary inline-flex min-h-11 items-center rounded-sm font-medium text-accent underline underline-offset-4 sm:min-h-9"
+            className="type-secondary inline-flex min-h-11 items-center rounded-content font-medium text-accent underline underline-offset-4 sm:min-h-9"
             href={workspaceRunDetailPath(scope.workspaceSlug, artifact.producer.runId)}
           >
             Open producing run

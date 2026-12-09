@@ -126,7 +126,7 @@ export function FactoryCapabilityProbe({
         {runtimes.map((runtime, index) => (
           <li
             aria-labelledby={`${headingId}-${index}`}
-            className="min-w-0 rounded-[6px] border border-border p-3 sm:p-4"
+            className="min-w-0 rounded-content border border-border p-3 sm:p-4"
             key={runtime.key}
           >
             <div className="mb-3 min-w-0">

@@ -67,7 +67,7 @@ export function FailureGroupFilters({
                 ? "This revision isn’t available in this factory. Choose another revision."
                 : "The revision in this link is invalid. Showing all revisions."}{" "}
               <Link
-                className="rounded-sm font-medium underline underline-offset-4 hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+                className="rounded-content font-medium underline underline-offset-4 hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
                 href={href({ ...filters, revision: "" })}
                 prefetch={false}
                 scroll={false}

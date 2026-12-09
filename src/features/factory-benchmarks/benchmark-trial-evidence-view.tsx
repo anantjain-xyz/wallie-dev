@@ -436,7 +436,7 @@ export function BenchmarkTrialEvidenceView({
                             <span className="flex flex-wrap gap-1">
                               {task.tags.map((tag) => (
                                 <span
-                                  className="type-annotation rounded-[4px] border border-border px-1.5"
+                                  className="type-annotation rounded-content border border-border px-1.5"
                                   key={tag}
                                 >
                                   {tag}

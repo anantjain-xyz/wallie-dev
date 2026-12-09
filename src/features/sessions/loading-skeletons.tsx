@@ -5,7 +5,7 @@ import { SessionsWorkbench } from "@/features/sessions/components/sessions-workb
 const listRowTitleWidths = ["w-7/12", "w-5/12", "w-8/12", "w-6/12", "w-9/12", "w-4/12"];
 
 function FilterChipSkeleton({ className = "w-20" }: { className?: string }) {
-  return <SkeletonBlock className={`h-11 md:h-9 rounded-[6px] ${className}`} />;
+  return <SkeletonBlock className={`h-11 md:h-9 rounded-content ${className}`} />;
 }
 
 function SessionRowSkeleton({ index }: { index: number }) {

@@ -74,7 +74,7 @@ export function SessionInspector({
             type="button"
             aria-controls={inputId}
             aria-expanded={inputOpen}
-            className="inline-flex min-h-11 items-center gap-1 rounded-[4px] text-xs text-muted hover:text-foreground focus-visible:outline-accent sm:min-h-8"
+            className="inline-flex min-h-11 items-center gap-1 rounded-content text-xs text-muted hover:text-foreground focus-visible:outline-accent sm:min-h-8"
             onClick={() => setInputOpen((open) => !open)}
           >
             Original request
@@ -90,7 +90,7 @@ export function SessionInspector({
           type="button"
           aria-controls={conversationId}
           aria-expanded={conversation.open}
-          className="inline-flex min-h-11 items-center gap-1 rounded-[4px] text-xs text-muted hover:text-foreground focus-visible:outline-accent sm:min-h-8"
+          className="inline-flex min-h-11 items-center gap-1 rounded-content text-xs text-muted hover:text-foreground focus-visible:outline-accent sm:min-h-8"
           onClick={conversation.toggle}
         >
           Conversation
@@ -102,11 +102,11 @@ export function SessionInspector({
           />
         </button>
         <details className="group/metadata min-w-0 open:basis-full">
-          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-[4px] hover:text-foreground focus-visible:outline-accent sm:min-h-8 [&::-webkit-details-marker]:hidden">
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-content hover:text-foreground focus-visible:outline-accent sm:min-h-8 [&::-webkit-details-marker]:hidden">
             Details
             <ChevronDownIcon className="size-3.5 group-open/metadata:rotate-180" />
           </summary>
-          <MetadataList className="rounded-md bg-control-muted px-3 py-2" variant="compact">
+          <MetadataList className="rounded-content bg-control-muted px-3 py-2" variant="compact">
             {repository ? (
               <MetadataItem
                 label="Repository"
@@ -146,7 +146,7 @@ export function SessionInspector({
           {inputOpen ? (
             <div
               aria-label="Original request"
-              className="mt-3 max-w-[72ch] space-y-3 rounded-[6px] bg-sheet p-4"
+              className="mt-3 max-w-[72ch] space-y-3 rounded-content bg-sheet p-4"
               role="region"
             >
               {session.promptMd ? (
@@ -159,7 +159,7 @@ export function SessionInspector({
                   {session.attachments.map((attachment) => (
                     <li key={attachment.id} className="min-w-0">
                       <a
-                        className="block overflow-hidden rounded-[4px] border border-border bg-sheet"
+                        className="block overflow-hidden rounded-content border border-border bg-sheet"
                         href={`/api/sessions/${session.id}/attachments/${attachment.id}`}
                         rel="noreferrer"
                         target="_blank"
@@ -198,7 +198,7 @@ export function SessionInspector({
         <WorkflowInspectionDisclosure {...workflowInspection} initialNow={initialNow} />
       ) : null}
       {monitoring && workspaceSlug ? (
-        <details className="mt-2 max-w-[72ch] rounded-md border border-border bg-sheet px-3 py-2 text-sm">
+        <details className="mt-2 max-w-[72ch] rounded-content border border-border bg-sheet px-3 py-2 text-sm">
           <summary className="flex min-h-11 cursor-pointer items-center font-medium focus-visible:outline-accent">
             Sentry incident · {monitoring.environment}
           </summary>

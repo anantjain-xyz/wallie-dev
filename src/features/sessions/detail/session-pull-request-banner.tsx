@@ -144,7 +144,7 @@ export function SessionPullRequestBanner({
               {state.readiness && codeDelivery && !state.heldUntil && !state.repairing ? (
                 <span
                   className={cn(
-                    "rounded-[4px] border px-2 py-0.5 text-xs font-medium",
+                    "rounded-content border px-2 py-0.5 text-xs font-medium",
                     readinessTone(state.readiness),
                   )}
                   role="status"

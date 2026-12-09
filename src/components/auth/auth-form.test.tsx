@@ -443,7 +443,7 @@ describe("AuthForm", () => {
     act(() => widgets[0]!["error-callback"]());
 
     const alert = screen.getByRole("alert");
-    expect(alert.className).toContain("rounded-[6px]");
+    expect(alert.className).toContain("rounded-content");
     expect(alert.className).toContain("border-danger/20");
     expect(alert.className).toContain("bg-danger-soft");
   });

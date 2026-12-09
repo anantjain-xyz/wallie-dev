@@ -40,7 +40,7 @@ function RepositoryBindingList({
         <ul className="space-y-1.5" aria-label={label}>
           {selected.map(({ value, label: name }, index) => (
             <li
-              className="flex items-center justify-between gap-2 rounded-md border border-border px-2.5 py-1.5 text-sm"
+              className="flex items-center justify-between gap-2 rounded-content border border-border px-2.5 py-1.5 text-sm"
               key={`${value}-${index}`}
             >
               <span className="min-w-0 break-all">{name}</span>

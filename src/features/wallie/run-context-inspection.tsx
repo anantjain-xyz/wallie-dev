@@ -169,7 +169,7 @@ export function RunContextInspection({
           )}
         </div>
         <details className="px-4 py-2 sm:px-5">
-          <summary className="type-secondary w-fit cursor-pointer rounded-sm py-3 font-medium sm:py-2">
+          <summary className="type-secondary w-fit cursor-pointer rounded-content py-3 font-medium sm:py-2">
             Required inputs and conversation
           </summary>
           {manifest.required.length > 0 && (

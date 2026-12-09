@@ -167,7 +167,7 @@ export function VerifySetupSection({
       title="Verify setup"
     >
       <div className="space-y-8">
-        <div className="rounded-[6px] border border-border bg-sheet p-3 sm:p-4">
+        <div className="rounded-content border border-border bg-sheet p-3 sm:p-4">
           <div className="mb-4 min-w-0">
             <h3 className="text-[14px] font-semibold text-foreground">
               {definition
@@ -253,7 +253,7 @@ export function VerifySetupSection({
           )}
           {passing.length ? (
             <details className="type-secondary text-muted">
-              <summary className="w-fit cursor-pointer rounded-[4px] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+              <summary className="w-fit cursor-pointer rounded-content hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
                 Passing checks ({passing.length})
               </summary>
               <div className="mt-2">

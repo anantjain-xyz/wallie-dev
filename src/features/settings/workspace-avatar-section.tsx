@@ -29,7 +29,7 @@ type WorkspaceAvatarSectionProps = {
 };
 
 const avatarFrameClassName =
-  "relative size-11 shrink-0 overflow-hidden rounded-[6px] border border-border";
+  "relative size-11 shrink-0 overflow-hidden rounded-content border border-border";
 
 export function WorkspaceAvatarSection({
   canManage,
@@ -354,7 +354,7 @@ function EditableWorkspaceName({
       <button
         ref={editButtonRef}
         type="button"
-        className="shrink-0 rounded-[4px] text-[13px] font-medium text-muted transition-colors duration-150 hover:text-foreground"
+        className="shrink-0 rounded-content text-[13px] font-medium text-muted transition-colors duration-150 hover:text-foreground"
         aria-label="Edit workspace name"
         onClick={startEditing}
       >

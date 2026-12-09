@@ -96,7 +96,7 @@ type SessionWalliePanelProps = {
 };
 
 const interactiveLinkClass =
-  "font-semibold text-foreground transition-colors duration-150 hover:text-accent focus-visible:rounded-[4px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30";
+  "font-semibold text-foreground transition-colors duration-150 hover:text-accent focus-visible:rounded-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30";
 
 function flashToneClass(kind: FlashMessage["kind"]) {
   switch (kind) {
@@ -1064,7 +1064,7 @@ function SessionWalliePanelContent({
         <div
           aria-live="polite"
           className={cn(
-            "rounded-[6px] border px-4 py-3 text-sm leading-6",
+            "rounded-content border px-4 py-3 text-sm leading-6",
             flashToneClass(flashMessage.kind),
           )}
           role="status"
@@ -1089,7 +1089,7 @@ function SessionWalliePanelContent({
       {isArchived ? (
         <div
           aria-live="polite"
-          className="rounded-[6px] border border-border bg-control-muted p-3 text-sm leading-5 text-muted"
+          className="rounded-content border border-border bg-control-muted p-3 text-sm leading-5 text-muted"
           role="status"
         >
           Wallie is inactive in this archived session.
@@ -1098,7 +1098,7 @@ function SessionWalliePanelContent({
 
       {runs.length === 0 && !sessionRunBlock && blockingReasons.length > 0 ? (
         <details
-          className="rounded-[6px] border border-border bg-control-muted p-4 text-sm leading-6 text-muted"
+          className="rounded-content border border-border bg-control-muted p-4 text-sm leading-6 text-muted"
           open={runs.length === 0 || Boolean(summaryRun?.canRetry)}
         >
           <summary className="cursor-pointer font-medium text-foreground">
@@ -1231,7 +1231,7 @@ function SupersededAttempts({
       onToggle={(event) => setOpen(event.currentTarget.open)}
       open={open || expanded}
     >
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-[4px] py-1 text-sm text-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-content py-1 text-sm text-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent [&::-webkit-details-marker]:hidden">
         <ChevronDownIcon
           aria-hidden="true"
           className="size-3.5 shrink-0 -rotate-90 transition-transform group-open/attempts:rotate-0 motion-reduce:transition-none"

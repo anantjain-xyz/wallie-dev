@@ -72,7 +72,7 @@ export function AuthEntryPanel({
 
   return (
     <div className="w-full max-w-[28.5rem]">
-      <div className="overflow-hidden rounded-[6px] border border-border bg-sheet">
+      <div className="overflow-hidden rounded-content border border-border bg-sheet">
         <div className="p-5 sm:p-7">
           <header className="mb-5 space-y-2 border-b border-border pb-4">
             <Wallie mood="hello" className="mb-3 h-14 w-[60px] text-accent" />
@@ -145,7 +145,7 @@ export function AuthEntryPanel({
           {/* One way back per step: the code step returns to email entry, where Back to Wallie lives. */}
           <BackLink
             href={showEmailCodeForm ? loginPath(next) : "/"}
-            className="ui-touch-target inline-flex min-h-11 w-fit items-center rounded-[6px] text-[13px] font-medium text-muted transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-8"
+            className="ui-touch-target inline-flex min-h-11 w-fit items-center rounded-content text-[13px] font-medium text-muted transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-8"
           >
             {showEmailCodeForm ? "Use a different email" : "Back to Wallie"}
           </BackLink>

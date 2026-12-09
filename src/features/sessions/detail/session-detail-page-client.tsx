@@ -2102,7 +2102,7 @@ function SessionDetailsControl(
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="inline-flex min-h-11 shrink-0 items-center rounded-[4px] px-1 text-xs font-medium text-muted hover:text-foreground focus-visible:outline-accent sm:hidden"
+        className="inline-flex min-h-11 shrink-0 items-center rounded-content px-1 text-xs font-medium text-muted hover:text-foreground focus-visible:outline-accent sm:hidden"
         onClick={() => {
           setRequested(true);
           setOpen(true);
@@ -2126,7 +2126,7 @@ function SessionContextLink({ className }: { className?: string }) {
   return (
     <a
       className={cn(
-        "inline-flex min-h-11 shrink-0 items-center rounded-[4px] text-xs font-medium text-muted hover:text-foreground hover:underline focus-visible:outline-accent",
+        "inline-flex min-h-11 shrink-0 items-center rounded-content text-xs font-medium text-muted hover:text-foreground hover:underline focus-visible:outline-accent",
         className,
       )}
       href={`#${SESSION_CONTEXT_ID}`}
@@ -2280,7 +2280,7 @@ function EditableSessionTitle({
       <button
         type="button"
         aria-busy={isSaving}
-        className="max-w-full cursor-text max-sm:line-clamp-2 rounded-[4px] text-left text-inherit outline-none transition-colors hover:text-accent focus-visible:ring-2 focus-visible:ring-accent/40 disabled:cursor-wait disabled:opacity-70"
+        className="max-w-full cursor-text max-sm:line-clamp-2 rounded-content text-left text-inherit outline-none transition-colors hover:text-accent focus-visible:ring-2 focus-visible:ring-accent/40 disabled:cursor-wait disabled:opacity-70"
         disabled={isSaving}
         onClick={startEditing}
       >

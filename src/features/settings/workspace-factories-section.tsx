@@ -149,12 +149,12 @@ async function FactoryList({
                         {factory.name}
                       </p>
                       {factory.isDefault ? (
-                        <span className="rounded border border-border px-2 py-0.5 type-label text-muted">
+                        <span className="rounded-content border border-border px-2 py-0.5 type-label text-muted">
                           Default
                         </span>
                       ) : null}
                       {factory.status === "archived" ? (
-                        <span className="rounded border border-border px-2 py-0.5 type-label text-muted">
+                        <span className="rounded-content border border-border px-2 py-0.5 type-label text-muted">
                           Archived
                         </span>
                       ) : null}

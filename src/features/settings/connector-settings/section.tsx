@@ -84,7 +84,7 @@ export function ConnectorSettingsPanel({
     >
       {options === null ? (
         <p
-          className="rounded-md border border-border bg-sheet p-4 text-sm text-danger"
+          className="rounded-content border border-border bg-sheet p-4 text-sm text-danger"
           role="alert"
         >
           Couldn’t load factories. Refresh the page to try again.
@@ -99,7 +99,7 @@ export function ConnectorSettingsPanel({
           workspaceSlug={workspaceSlug}
         />
       ) : (
-        <div className="space-y-2 rounded-md border border-border bg-sheet p-4 text-sm text-muted">
+        <div className="space-y-2 rounded-content border border-border bg-sheet p-4 text-sm text-muted">
           <p role="status">
             {requestedFactory !== undefined
               ? "Factory unavailable. Choose an active factory to view its connectors."

@@ -121,7 +121,7 @@ function Field({
   const Wrapper = group ? "fieldset" : "div";
   return (
     <Wrapper
-      className={`grid min-w-0 content-start gap-1.5${group ? " rounded-[6px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--focus-ring)" : ""}`}
+      className={`grid min-w-0 content-start gap-1.5${group ? " rounded-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--focus-ring)" : ""}`}
       {...(group ? { ...attributes, tabIndex: -1 } : {})}
     >
       {group ? (
@@ -408,7 +408,7 @@ function MultipleOptions({
               {visible.length ? (
                 visible.map(({ id, label }) => (
                   <label
-                    className="flex min-h-11 cursor-pointer items-center gap-3 rounded-[4px] px-2 py-2 has-[:disabled]:cursor-not-allowed has-[:disabled]:text-muted has-[:enabled]:hover:bg-control-hover"
+                    className="flex min-h-11 cursor-pointer items-center gap-3 rounded-content px-2 py-2 has-[:disabled]:cursor-not-allowed has-[:disabled]:text-muted has-[:enabled]:hover:bg-control-hover"
                     key={id}
                   >
                     <input
@@ -899,7 +899,7 @@ function JoinRepositoryFields({
             !rows.some((entry) => entry.repositoryId === writer.repositoryId),
         );
         return (
-          <div key={index} className="grid gap-3 rounded-md border border-border p-3">
+          <div key={index} className="grid gap-3 rounded-content border border-border p-3">
             <WorkflowOptions
               label="Repository and exact writer grant"
               path={[...path, index, "writerGrant"]}

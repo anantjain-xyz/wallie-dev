@@ -245,7 +245,7 @@ export const WallieRunCard = memo(function WallieRunCard({
       aria-controls={runDetailsId}
       aria-expanded={isExpanded}
       className={cn(
-        "flex min-h-9 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-[4px] py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+        "flex min-h-9 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-content py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
         prominent ? "text-xs text-muted" : "flex-1 text-sm",
       )}
       onClick={() => onToggle(run.id)}
@@ -374,7 +374,7 @@ export const WallieRunCard = memo(function WallieRunCard({
           </div>
           {usage ? <p className="mt-2 text-xs leading-5 text-muted">{usage}</p> : null}
           {!isExpanded && run.isActive ? (
-            <div className="mt-4 min-w-0 space-y-2 rounded-[6px] bg-control-muted p-3 sm:p-4">
+            <div className="mt-4 min-w-0 space-y-2 rounded-content bg-control-muted p-3 sm:p-4">
               {latest?.kind === "tool_call" && working && !stalled ? (
                 <p className="text-xs text-muted">{currentOperationLabel({ run, stalled })}</p>
               ) : progress ? (
@@ -408,7 +408,7 @@ export const WallieRunCard = memo(function WallieRunCard({
       {run.status === "error" ? (
         <div
           className={cn(
-            "mt-3 break-words rounded-[6px] text-sm text-danger [overflow-wrap:anywhere]",
+            "mt-3 break-words rounded-content text-sm text-danger [overflow-wrap:anywhere]",
             prominent ? "bg-danger-soft p-3" : "pl-6",
           )}
           role="status"

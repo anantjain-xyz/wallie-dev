@@ -257,7 +257,7 @@ export function SuiteTaskSummary({
       </div>
       {uncovered.length ? (
         <div className="border-b border-border px-4 py-4 sm:px-5">
-          <p className="type-secondary rounded-md bg-warning-soft px-3.5 py-2.5 text-warning">
+          <p className="type-secondary rounded-content bg-warning-soft px-3.5 py-2.5 text-warning">
             <strong className="font-semibold">
               No replayable task covers {joinList(uncovered)}.
             </strong>{" "}

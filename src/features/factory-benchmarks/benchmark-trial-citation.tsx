@@ -35,7 +35,7 @@ export function BenchmarkTrialCitation({ label, href }: { label: string; href: s
 
   return (
     <details
-      className="rounded-md border border-border px-3 py-2"
+      className="rounded-content border border-border px-3 py-2"
       onToggle={(event) => {
         if (event.currentTarget.open && state === null) void load();
       }}
@@ -44,7 +44,7 @@ export function BenchmarkTrialCitation({ label, href }: { label: string; href: s
       {state?.status === "ready" ? (
         <pre
           aria-label={label}
-          className="mt-2 max-h-80 overflow-y-auto whitespace-pre-wrap rounded-md border border-border p-3 font-mono text-sm [overflow-wrap:anywhere]"
+          className="mt-2 max-h-80 overflow-y-auto whitespace-pre-wrap rounded-content border border-border p-3 font-mono text-sm [overflow-wrap:anywhere]"
           role="region"
           tabIndex={0}
         >

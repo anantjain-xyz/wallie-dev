@@ -277,7 +277,7 @@ export function FactorySettingsPanel({ defaultFactoryId, workspaceSlug }: Defaul
           Loading factory configuration…
         </p>
       ) : (
-        <div className="space-y-3 rounded-[6px] border border-border bg-sheet p-4">
+        <div className="space-y-3 rounded-content border border-border bg-sheet p-4">
           {snapshot ? (
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px]" role="status">
               <p>
@@ -420,7 +420,7 @@ export function FactorySettingsFormConflict({
   const label = sectionLabels[section];
   return (
     <div
-      className="my-3 flex flex-wrap items-center gap-3 rounded-[6px] border border-warning/20 bg-warning-soft px-3 py-2 text-[13px] text-warning"
+      className="my-3 flex flex-wrap items-center gap-3 rounded-content border border-warning/20 bg-warning-soft px-3 py-2 text-[13px] text-warning"
       role="status"
     >
       <p>The {label} has unsaved edits from an earlier version.</p>

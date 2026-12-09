@@ -402,7 +402,7 @@ export function ImprovementReviewForm({
       {drafts.length ? (
         <div
           aria-label="Unsubmitted review drafts"
-          className="space-y-3 rounded-md border border-border p-3"
+          className="space-y-3 rounded-content border border-border p-3"
           ref={recovery}
           role="region"
           tabIndex={-1}

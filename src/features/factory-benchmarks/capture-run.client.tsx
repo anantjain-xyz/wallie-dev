@@ -47,7 +47,7 @@ function SnapshotPreview({ source }: { source: BenchmarkCapturePreview["source"]
       {source.eligibility.status === "eligible" ? (
         <p className="type-secondary font-medium text-success">Replayable</p>
       ) : (
-        <div className="rounded-md border border-warning/20 bg-warning-soft p-3 text-warning">
+        <div className="rounded-content border border-warning/20 bg-warning-soft p-3 text-warning">
           <p className="type-secondary font-medium">Can’t be replayed</p>
           <ul className="type-secondary mt-1 list-disc space-y-1 pl-4">
             {source.eligibility.reasons.map((reason) => (
@@ -69,7 +69,7 @@ function SnapshotPreview({ source }: { source: BenchmarkCapturePreview["source"]
           />
         ))}
       </MetadataList>
-      <details className="rounded-md border border-border">
+      <details className="rounded-content border border-border">
         <summary className="type-label cursor-pointer px-3 py-2.5">Original prompt</summary>
         <p className="type-secondary whitespace-pre-wrap px-3 pb-3 [overflow-wrap:anywhere]">
           {source.originalPrompt ?? "Original prompt unavailable."}

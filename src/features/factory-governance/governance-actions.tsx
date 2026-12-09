@@ -90,7 +90,7 @@ function ScopeChoices({
   const [filter, setFilter] = useState("");
   const matched = choices.filter(({ label }) => matchesGovernanceSearch(label, filter));
   return (
-    <fieldset className="min-w-0 rounded-md border border-border px-3 py-2">
+    <fieldset className="min-w-0 rounded-content border border-border px-3 py-2">
       <legend className="type-label px-1 text-foreground">
         {label} · {selected.length ? `${selected.length} selected` : "None"}
       </legend>

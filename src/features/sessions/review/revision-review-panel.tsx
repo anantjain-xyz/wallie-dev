@@ -12,7 +12,7 @@ import type { ReviewCursor, ReviewThreadListPayload } from "./types";
 import { RunActivityLink } from "./run-activity-link";
 
 const buttonClass =
-  "min-h-11 rounded-[4px] border border-border px-3 py-2 text-xs font-medium hover:bg-control-muted disabled:opacity-60";
+  "min-h-11 rounded-content border border-border px-3 py-2 text-xs font-medium hover:bg-control-muted disabled:opacity-60";
 const textClass = "whitespace-pre-wrap break-words [overflow-wrap:anywhere]";
 
 async function read<T>(url: string, signal?: AbortSignal): Promise<T> {
@@ -27,7 +27,7 @@ function RunIdentity({ run, label }: { run: ReviewRun; label: string }) {
     <div
       id={`review-run-${label === "Producing run" ? "producing" : "revision"}-${run.id}`}
       tabIndex={-1}
-      className="mt-2 rounded-[4px] border border-border p-3 text-xs [overflow-wrap:anywhere]"
+      className="mt-2 rounded-content border border-border p-3 text-xs [overflow-wrap:anywhere]"
     >
       <p className="font-semibold">
         {label} · {run.status}
@@ -323,7 +323,7 @@ export function RevisionReviewPanel({
           <div
             aria-label="Source changes"
             tabIndex={0}
-            className="max-h-[36rem] min-w-0 overflow-auto rounded-[4px] border border-border"
+            className="max-h-[36rem] min-w-0 overflow-auto rounded-content border border-border"
           >
             <p className="border-b border-border p-3 text-xs text-muted">
               Exact Markdown source · Removed from selected version / Added in version {version}
@@ -373,7 +373,7 @@ export function RevisionReviewPanel({
                       ? String(thread.anchor.quote ?? "")
                       : "";
                   return (
-                    <li key={thread.id} className="rounded-[4px] border border-border p-3">
+                    <li key={thread.id} className="rounded-content border border-border p-3">
                       <p className="text-xs font-semibold">
                         {thread.kind === "blocking" ? "Blocking request" : "Discussion"} · Open ·{" "}
                         {thread.author_label}
@@ -502,7 +502,7 @@ export function RevisionReviewPanel({
         {detail ? (
           <section
             aria-label="Exact submitted feedback"
-            className="space-y-3 rounded-[4px] border border-border p-3"
+            className="space-y-3 rounded-content border border-border p-3"
           >
             <h5 className="text-sm font-semibold">
               Exact submitted feedback · Version {detail.batch.artifact_version}

@@ -973,7 +973,7 @@ export function BenchmarkComparisonForm({
               Enter between 1 and 100 repetitions to see how many trials are eligible.
             </p>
           )}
-          <p className="type-secondary rounded-md bg-control-muted px-3.5 py-2.5 text-muted">
+          <p className="type-secondary rounded-content bg-control-muted px-3.5 py-2.5 text-muted">
             Saving freezes this plan. Nothing runs, and nothing is spent, until its trials are
             started on the comparison page.
           </p>
@@ -985,7 +985,7 @@ export function BenchmarkComparisonForm({
           ) : null}
           {receipt ? (
             <div
-              className="space-y-1 rounded-md border border-success/20 bg-success-soft px-3 py-2 [overflow-wrap:anywhere]"
+              className="space-y-1 rounded-content border border-success/20 bg-success-soft px-3 py-2 [overflow-wrap:anywhere]"
               role="status"
             >
               <p className="type-label text-success">Plan saved. Nothing is running yet.</p>

@@ -41,7 +41,7 @@ export function WorkflowInspectionDisclosure({
         type="button"
         aria-controls={id}
         aria-expanded={open}
-        className="type-secondary inline-flex min-h-11 items-center gap-1.5 rounded-sm px-1 font-medium text-foreground hover:text-accent sm:min-h-9"
+        className="type-secondary inline-flex min-h-11 items-center gap-1.5 rounded-content px-1 font-medium text-foreground hover:text-accent sm:min-h-9"
         onClick={() => setState(open ? "closed" : "open")}
       >
         Workflow

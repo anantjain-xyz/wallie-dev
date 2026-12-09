@@ -19,10 +19,15 @@ Use the shared roles in `src/app/globals.css` before reaching for a text-size ut
 | Label         | `type-label`         | Form and compact control labels                          |
 | Code          | `type-code`          | Code, logs, branches, identifiers, or aligned timestamps |
 | Annotation    | `type-annotation`    | Non-essential counters or annotations only               |
+| Technical     | `type-technical`     | Eyebrows and plate-style captions, never a sole label    |
 
-`type-annotation` is the only 11px role. Essential copy, actions, errors, and status text must be at
-least 12px. Ordinary labels stay sans-serif. Mono is reserved for identifiers, branches, aligned
-timestamps and numbers, code, and logs.
+`type-annotation` and `type-technical` are the only 11px roles. Essential copy, actions, errors, and
+status text must be at least 12px. Ordinary labels stay sans-serif. Mono is reserved for identifiers,
+branches, aligned timestamps and numbers, code, logs, and the uppercase `type-technical` eyebrow that
+the app shares with the landing page.
+
+Headings carry the landing page's weight: `type-display` is 750, `type-page-title` and
+`type-section-title` are 700, each with tight optical tracking.
 
 Artifact markdown uses the `artifact-*` roles. Reading text is 15px/24px with a 72ch maximum
 measure; headings use distinct 26px, 21px, 18px, and 16px levels. Inline code may wrap at long
