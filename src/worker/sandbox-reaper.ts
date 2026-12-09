@@ -7,12 +7,21 @@ import { loadAllConnectedSandboxConnections } from "@/lib/sandbox-connections/se
 import { loadSandboxProtectedJobAttempts } from "@/lib/sandbox-connections/run-cleanup-ownership";
 import type { SandboxConnection } from "@/lib/sandbox/types";
 import { getSandboxProviderContract } from "@/lib/sandbox/provider-contract";
+import type { RecoveryEvent } from "@/lib/worker/recovery-events";
 
 type AdminClient = SupabaseClient<Database>;
 type AgentRunSandboxRow = Pick<
   Tables<"agent_runs">,
-  "agent_job_id" | "attempt_count" | "sandbox_id" | "status" | "source_recovery_required"
+  | "agent_job_id"
+  | "attempt_count"
+  | "id"
+  | "sandbox_id"
+  | "session_id"
+  | "status"
+  | "source_recovery_required"
 >;
+/** The run that recorded a sandbox, for recovery event context. */
+type SandboxOwner = { jobId?: string; runId: string; sessionId: string };
 type CapabilityCheckSandboxRow = Pick<
   Tables<"sandbox_capability_checks">,
   "checked_at" | "sandbox_id" | "status"
@@ -50,6 +59,10 @@ export interface SandboxReapResult {
   listFailed: number;
   /** One entry per connection the reaper attempted to list. */
   connections: SandboxReapConnectionOutcome[];
+  /** Set when a connection's ownership could not be read, so its orphans were not checked. */
+  incomplete?: true;
+  /** Recovery events in the order they happened; emit them with `emitRecoveryEvents`. */
+  events: RecoveryEvent[];
 }
 
 /**
@@ -79,6 +92,7 @@ export async function reapOrphanSandboxes(
   const result: SandboxReapResult = {
     activeProviderCount: 0,
     connections: [],
+    events: [],
     listFailed: 0,
     reapedSandboxIds: [],
     stopFailed: 0,
@@ -102,7 +116,6 @@ export async function reapOrphanSandboxes(
     try {
       providerSandboxes = await listRunningSandboxes({
         connection: connection.connection,
-        throwOnError: true,
         workspaceId,
       });
     } catch (error) {
@@ -110,11 +123,7 @@ export async function reapOrphanSandboxes(
       const message = redactSandboxProviderError(error, connection.connection);
       result.listFailed += 1;
       result.connections.push({ error: message, provider, status: "list_failed", workspaceId });
-      console.error("[sandbox-reaper] failed to list provider sandboxes", {
-        error: message,
-        provider,
-        workspaceId,
-      });
+      result.events.push({ event: "sandbox_list_failed", error: message, provider, workspaceId });
       continue;
     }
     result.activeProviderCount += providerSandboxes.length;
@@ -147,6 +156,14 @@ export async function reapOrphanSandboxes(
     });
 
     if (!connectionState) {
+      result.incomplete = true;
+      result.events.push({
+        event: "sweep_incomplete",
+        provider,
+        reason: "sandbox_ownership_unreadable",
+        sweep: "reaper",
+        workspaceId,
+      });
       continue;
     }
 
@@ -155,28 +172,30 @@ export async function reapOrphanSandboxes(
     );
 
     for (const orphan of orphans) {
+      const owner = connectionState.owners.get(orphan.id);
+      const entity = {
+        ageMs: Date.now() - orphan.createdAt,
+        provider,
+        sandboxId: orphan.id,
+        workspaceId,
+        ...(owner ? { runId: owner.runId, sessionId: owner.sessionId } : {}),
+        ...(owner?.jobId ? { jobId: owner.jobId } : {}),
+      };
       try {
         await stopSandboxById(orphan.id, { connection: connection.connection, throwOnError: true });
       } catch (error) {
         outcome.stopFailed += 1;
         result.stopFailed += 1;
-        console.error("[sandbox-reaper] failed to stop orphan sandbox", {
-          ageMs: Date.now() - orphan.createdAt,
+        result.events.push({
+          ...entity,
           error: redactSandboxProviderError(error, connection.connection),
-          provider,
-          sandboxId: orphan.id,
-          workspaceId,
+          event: "orphan_stop_failed",
         });
         continue;
       }
       outcome.stopped += 1;
       result.reapedSandboxIds.push(orphan.id);
-      console.log("[sandbox-reaper] stopped orphan sandbox", {
-        ageMs: Date.now() - orphan.createdAt,
-        sandboxId: orphan.id,
-        provider,
-        workspaceId,
-      });
+      result.events.push({ ...entity, event: "orphan_reaped" });
     }
   }
 
@@ -188,11 +207,17 @@ async function loadKnownConnectionSandboxState(input: {
   candidateIds: string[];
   connection: SandboxConnection;
   workspaceId: string;
-}): Promise<{ active: Set<string>; known: Set<string> } | null> {
+}): Promise<{
+  active: Set<string>;
+  known: Set<string>;
+  owners: Map<string, SandboxOwner>;
+} | null> {
   const [runResult, checkResult] = await Promise.all([
     input.admin
       .from("agent_runs")
-      .select("sandbox_id, status, agent_job_id, attempt_count, source_recovery_required")
+      .select(
+        "id, session_id, sandbox_id, status, agent_job_id, attempt_count, source_recovery_required",
+      )
       .eq("workspace_id", input.workspaceId)
       .eq("sandbox_provider", input.connection.provider)
       .eq("sandbox_connection_revision", input.connection.revision)
@@ -223,10 +248,18 @@ async function loadKnownConnectionSandboxState(input: {
   const checkRows = (checkResult.data ?? []) as CapabilityCheckSandboxRow[];
   const known = new Set<string>();
   const active = new Set<string>();
+  const owners = new Map<string, SandboxOwner>();
 
   for (const row of runRows) {
     if (!row.sandbox_id) continue;
     known.add(row.sandbox_id);
+    if (row.id && row.session_id) {
+      owners.set(row.sandbox_id, {
+        runId: row.id,
+        sessionId: row.session_id,
+        ...(row.agent_job_id ? { jobId: row.agent_job_id } : {}),
+      });
+    }
     if (isActiveRunStatus(row.status) || row.source_recovery_required) {
       active.add(row.sandbox_id);
     }
@@ -263,7 +296,7 @@ async function loadKnownConnectionSandboxState(input: {
     }
   }
 
-  return { active, known };
+  return { active, known, owners };
 }
 
 async function loadProtectedJobAttempts(

@@ -62,6 +62,10 @@ export type RunSandboxRef = {
  * requests `throwOnError` so references and credentials survive failed cleanup.
  * A no-op when the run never acquired a sandbox.
  *
+ * Resolves `true` only when the provider confirmed the stop (or an exact
+ * cleanup receipt already records it). A skipped or failed best-effort stop
+ * resolves `false`.
+ *
  * Pass a shared `cache` when stopping many runs so each workspace's provider
  * connection is only loaded once.
  */
@@ -76,9 +80,9 @@ export async function stopRunSandbox(
   }
 
   if (run.sandbox_provider === "fake") {
-    if (options.throwOnError) await stopSandboxById(run.sandbox_id, options);
-    else await stopSandboxById(run.sandbox_id);
-    return true;
+    return options.throwOnError
+      ? await stopSandboxById(run.sandbox_id, options)
+      : await stopSandboxById(run.sandbox_id);
   }
 
   if (
@@ -113,8 +117,7 @@ export async function stopRunSandbox(
     });
     return false;
   }
-  await stopSandboxById(run.sandbox_id, { connection, ...options });
-  return true;
+  return await stopSandboxById(run.sandbox_id, { connection, ...options });
 }
 
 async function resolveRunSandboxConnection(

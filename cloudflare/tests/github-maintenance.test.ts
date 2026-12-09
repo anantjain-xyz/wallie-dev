@@ -10,7 +10,7 @@ import { reconcilePrReadiness } from "@/lib/pipeline/pr-readiness";
 import { reconcileReviewReadyHolds } from "@/lib/pipeline/review-ready-hold";
 import { createReviewRepairDriver, settleReviewRepairs } from "@/lib/pipeline/review-repair";
 import { drainReviewThreadWriteBacks } from "@/lib/pipeline/review-thread-write-back";
-import { sweepStalledRuns } from "@/worker/stall-detector";
+import { sweepStalledRuns, type StallSweepResult } from "@/worker/stall-detector";
 import { drainCanonicalPullRequests } from "@/lib/pipeline/canonical-pr-publisher";
 import { drainFactoryWorkflowRepositoryDeliveries } from "@/lib/factory-workflows/repository-delivery";
 import { drainFactoryWorkflowBranches } from "@/lib/factory-workflows/branch-dispatch";
@@ -29,6 +29,7 @@ import { drainFactoryJudges } from "@/lib/factory-evaluations/judge-worker";
 import { pruneFactoryEventOutbox } from "@/lib/factory-event-subscriptions/maintenance";
 import { requestFactoryEventDispatch } from "@/lib/factory-event-subscriptions/relay";
 import { drainFactoryWorkflowSandboxStops } from "@/lib/factory-workflows/sandbox-stop-drain";
+import { reapOrphanSandboxes, type SandboxReapResult } from "@/worker/sandbox-reaper";
 import { Dispatcher, type Env } from "../index";
 
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: vi.fn() }));
@@ -91,7 +92,43 @@ vi.mock("@/lib/run-exports/worker", () => ({
   drainRunExports: vi.fn(),
 }));
 
-beforeEach(() => vi.resetAllMocks());
+function stallSweep(overrides: Partial<StallSweepResult> = {}): StallSweepResult {
+  return {
+    stalledRunIds: [],
+    stalledJobIds: [],
+    stoppedSandboxIds: [],
+    retriedJobIds: [],
+    counts: {
+      claimedAttempts: 0,
+      heartbeatProtected: 0,
+      retried: 0,
+      terminal: 0,
+      publicationAcksRecovered: 0,
+      sandboxesStopped: 0,
+      incompleteSteps: 0,
+    },
+    claimedAttemptKeys: [],
+    events: [],
+    ...overrides,
+  };
+}
+function sandboxReap(overrides: Partial<SandboxReapResult> = {}): SandboxReapResult {
+  return {
+    reapedSandboxIds: [],
+    activeProviderCount: 0,
+    stopFailed: 0,
+    listFailed: 0,
+    connections: [],
+    events: [],
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(sweepStalledRuns).mockResolvedValue(stallSweep());
+  vi.mocked(reapOrphanSandboxes).mockResolvedValue(sandboxReap());
+});
 
 it.each([
   { scenario: "all tasks succeed", automationScheduleDue: true },
@@ -673,4 +710,95 @@ it("runs due canonical PR drains without blocking activeDispatch and deduplicate
   expect(result.waitUntilCalls).toBe(1);
   expect(result.firstAlarm).not.toBeNull();
   expect(result.firstAlarm!).toBeLessThanOrEqual(result.before + 5_000);
+});
+
+it("emits recovery events from the scheduled stall sweep and sandbox reaper", async () => {
+  const bindings = env as unknown as Env;
+  const settled = { data: [], count: 0, error: null };
+  const query: Record<string, unknown> = {
+    then: (resolve: (value: typeof settled) => unknown) => Promise.resolve(settled).then(resolve),
+  };
+  for (const method of ["select", "eq", "in", "is", "order", "limit", "lte", "gte"]) {
+    query[method] = () => query;
+  }
+  const rpc = vi.fn(() => ({
+    abortSignal: () => Promise.resolve({ data: null, error: null }),
+  }));
+  vi.mocked(createSupabaseAdminClient).mockReturnValue({ from: () => query, rpc } as never);
+  const attempt = (jobId: string) => ({
+    workspaceId: "ws-1",
+    sessionId: `session-${jobId}`,
+    jobId,
+    attemptCount: 1,
+    runId: `run-${jobId}`,
+  });
+  vi.mocked(sweepStalledRuns).mockResolvedValue(
+    stallSweep({
+      claimedAttemptKeys: ["job-1:1", "job-2:1"],
+      events: [
+        { event: "stall_retry", ...attempt("job-1"), reason: "Stalled: no activity" },
+        { event: "publication_ack_recovered", ...attempt("job-2") },
+      ],
+    }),
+  );
+  vi.mocked(reapOrphanSandboxes).mockResolvedValue(
+    sandboxReap({
+      stopFailed: 1,
+      listFailed: 1,
+      events: [
+        {
+          event: "orphan_stop_failed",
+          workspaceId: "ws-1",
+          provider: "vercel",
+          sandboxId: "sbx-1",
+          ageMs: 600_000,
+          error: "stop rejected",
+        },
+        { event: "sandbox_list_failed", workspaceId: "ws-2", provider: "e2b", error: "401" },
+      ],
+    }),
+  );
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const id = `maintenance-${crypto.randomUUID()}`;
+  const inspection = await introspectWorkflowInstance(bindings.MAINTENANCE, id);
+  try {
+    await bindings.MAINTENANCE.create({ id, params: { tick: Date.now() } });
+    await inspection.waitForStatus("complete");
+    const recoveryLines = (spy: typeof warn) =>
+      spy.mock.calls.flatMap(([line]) =>
+        typeof line === "string" && line.startsWith('{"kind":"wallie.recovery"')
+          ? [JSON.parse(line) as Record<string, unknown>]
+          : [],
+      );
+    expect(warn).not.toHaveBeenCalledWith("[cloudflare-maintenance] task will retry next cycle", {
+      task: "stall recovery",
+    });
+    expect(warn).not.toHaveBeenCalledWith("[cloudflare-maintenance] task will retry next cycle", {
+      task: "sandbox reaping",
+    });
+    expect(recoveryLines(warn)).toEqual([
+      expect.objectContaining({
+        event: "stall_retry",
+        level: "warn",
+        origin: "cloudflare-maintenance",
+        jobId: "job-1",
+        sessionId: "session-job-1",
+      }),
+    ]);
+    expect(recoveryLines(error)).toEqual([
+      expect.objectContaining({
+        event: "publication_ack_recovered",
+        origin: "cloudflare-maintenance",
+        runId: "run-job-2",
+      }),
+      expect.objectContaining({ event: "stall_rate_high", stalled: 1, attempts: 2, rate: 0.5 }),
+      expect.objectContaining({ event: "orphan_stop_failed", sandboxId: "sbx-1" }),
+      expect.objectContaining({ event: "sandbox_list_failed", workspaceId: "ws-2" }),
+    ]);
+  } finally {
+    warn.mockRestore();
+    error.mockRestore();
+    await inspection.dispose();
+  }
 });

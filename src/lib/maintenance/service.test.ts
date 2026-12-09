@@ -32,6 +32,17 @@ function setupDefaults() {
     stalledJobIds: [],
     stalledRunIds: ["run-stalled"],
     stoppedSandboxIds: ["sandbox-stalled"],
+    claimedAttemptKeys: Array.from({ length: 40 }, (_, index) => `job-${index}:1`),
+    events: [
+      {
+        event: "stall_retry",
+        workspaceId: WORKSPACE_ID,
+        jobId: "job-retry",
+        attemptCount: 1,
+        runId: "run-stalled",
+        reason: "Stalled: no activity for 901s (timeout: 900s)",
+      },
+    ],
   });
   mocked.reconcileLinearState.mockResolvedValue({
     canceled: 1,
@@ -49,6 +60,7 @@ describe("runMaintenanceTick", () => {
   it("runs workspace-scoped cleanup and reconciliation", async () => {
     setupDefaults();
     const admin = {};
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
     const result = await runMaintenanceTick({
       admin: admin as never,
@@ -58,6 +70,16 @@ describe("runMaintenanceTick", () => {
     expect(mocked.sweepStalledRuns).toHaveBeenCalledWith(admin, 900_000, {
       workspaceId: WORKSPACE_ID,
     });
+    // One stall among 40 claimed attempts is below the stall-rate threshold.
+    expect(warn.mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual([
+      expect.objectContaining({
+        event: "stall_retry",
+        jobId: "job-retry",
+        level: "warn",
+        origin: "workspace-maintenance",
+      }),
+    ]);
+    warn.mockRestore();
     expect(mocked.reconcileLinearState).toHaveBeenCalledWith(admin, {
       workspaceId: WORKSPACE_ID,
     });

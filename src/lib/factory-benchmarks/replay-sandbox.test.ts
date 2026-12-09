@@ -348,6 +348,7 @@ async function acquiredReplay() {
       expect(sandboxId).toBe(sandbox.id);
       expect(stagedPaths.every((path) => !existsSync(path))).toBe(true);
       await sandbox.stop();
+      return true;
     });
 
   return {
@@ -611,6 +612,7 @@ it("does not return an inspection result if cancellation arrives during teardown
     stopping.resolve();
     await finishStop.promise;
     await fixture.sandbox.stop();
+    return true;
   });
   try {
     const result = withRestoredBenchmarkInputs(fixture.input, async () => "Inspection finished");

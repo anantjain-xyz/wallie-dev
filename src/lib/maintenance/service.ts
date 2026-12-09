@@ -7,6 +7,7 @@ import { reconcileGitHubPrVerification } from "@/features/github/pr-verification
 import type { MaintenanceTickResponse } from "@/lib/maintenance/contracts";
 import type { Database } from "@/lib/supabase/database.types";
 import { reconcileLinearState } from "@/worker/reconciler";
+import { reportStallSweep } from "@/lib/worker/recovery-events";
 import { sweepStalledRuns } from "@/worker/stall-detector";
 
 type AdminClient = SupabaseClient<Database>;
@@ -33,9 +34,11 @@ export async function runMaintenanceTick({
     throw new Error("Workspace maintenance requires a valid workspace id.");
   }
 
-  const stalled = await reportCheck("Stalled-job recovery", () =>
-    sweepStalledRuns(admin, DEFAULT_STALL_TIMEOUT_MS, { workspaceId }),
-  );
+  const stalled = await reportCheck("Stalled-job recovery", async () => {
+    const result = await sweepStalledRuns(admin, DEFAULT_STALL_TIMEOUT_MS, { workspaceId });
+    reportStallSweep(result, { origin: "workspace-maintenance" });
+    return result;
+  });
 
   const [reconciliation, githubVerification] = await Promise.all([
     reportCheck("Linear reconciliation", () => reconcileLinearState(admin, { workspaceId })),

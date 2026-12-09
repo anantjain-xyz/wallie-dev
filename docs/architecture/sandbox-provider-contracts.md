@@ -177,8 +177,12 @@ hours elapsed.
    before cascading away ownership rows and credentials.
 7. Provider TTLs bound resources missed by best-effort cleanup.
 
-Cleanup is best effort. A returned "stopped sandbox ID" may mean the stop was
-attempted; provider failure is logged and may require a later reaper pass.
+Cleanup is best effort. `stopSandboxById` resolves `true` only when the provider
+confirms the stop. A best-effort failure is logged and resolves `false`, and a
+`throwOnError` caller gets the error. A returned "stopped sandbox ID" therefore
+means a confirmed stop; a failed one may require a later reaper pass.
+`listRunningSandboxes` always throws a provider failure, so an empty list means
+nothing is running.
 Therefore database ownership rows and connection credentials must remain until
 cleanup has had a chance to run.
 

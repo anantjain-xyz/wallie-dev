@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const sandboxMocks = vi.hoisted(() => ({
-  stopSandboxById: vi.fn(async () => {}),
+  stopSandboxById: vi.fn(async () => true),
 }));
 vi.mock("@/lib/sandbox", () => ({ stopSandboxById: sandboxMocks.stopSandboxById }));
 const connectionMocks = vi.hoisted(() => ({
@@ -175,7 +175,7 @@ const input = { reason: "Run canceled by a workspace member.", sessionId: "s1", 
 afterEach(() => {
   vi.clearAllMocks();
   vi.restoreAllMocks();
-  sandboxMocks.stopSandboxById.mockResolvedValue(undefined);
+  sandboxMocks.stopSandboxById.mockResolvedValue(true);
   connectionMocks.loadWorkspaceSandboxConnection.mockResolvedValue(null as unknown);
 });
 
@@ -221,6 +221,7 @@ describe("cancelSessionWork", () => {
     sandboxMocks.stopSandboxById.mockImplementationOnce(async () => {
       stopStarted.resolve();
       await finishStop.promise;
+      return true;
     });
     const pending = cancelSessionWork(admin as never, input);
     await stopStarted.promise;
@@ -246,6 +247,17 @@ describe("cancelSessionWork", () => {
     expect(result.canceledRunIds).toEqual(["run-1"]);
     expect(sandboxMocks.stopSandboxById).toHaveBeenCalledExactlyOnceWith("sb-1");
     expect(calls.some((call) => call.table === "agent_run_messages")).toBe(false);
+  });
+
+  it("does not report a sandbox as stopped when the best-effort stop fails", async () => {
+    const { admin } = buildAdmin({
+      receipt,
+      runs: [vercelRun({ status: "success", sandbox_provider: "fake" })],
+    });
+    sandboxMocks.stopSandboxById.mockResolvedValueOnce(false);
+    const result = await cancelSessionWork(admin as never, input);
+    expect(sandboxMocks.stopSandboxById).toHaveBeenCalledExactlyOnceWith("sb-1");
+    expect(result.stoppedSandboxIds).toEqual([]);
   });
 
   it("forwards a queued run identity through the claim gap and accepts its cleanup receipt", async () => {
@@ -379,6 +391,7 @@ describe("cancelWorkspaceWork", () => {
       .mockResolvedValueOnce({ data: [{ job_ids: ["job-2"], run_ids: ["run-2"] }], error: null });
     sandboxMocks.stopSandboxById.mockImplementation(async () => {
       expect(rpc).toHaveBeenCalledTimes(2);
+      return true;
     });
     const result = await cancelWorkspaceWork(admin as never, {
       reason: "Workspace deleted.",

@@ -42,10 +42,7 @@ export async function stopVercelWorkspaceOwnedSandboxes(input: {
   if (await hasRetainedSandboxSource(input.admin, input)) {
     throw new SandboxConnectionActiveWorkError();
   }
-  const sandboxes = await listRunningSandboxes({
-    connection: input.connection,
-    throwOnError: true,
-  });
+  const sandboxes = await listRunningSandboxes({ connection: input.connection });
   const sandboxIds = sandboxes.map((sandbox) => sandbox.id);
   if (sandboxIds.length === 0) return;
 
