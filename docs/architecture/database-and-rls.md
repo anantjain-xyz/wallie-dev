@@ -87,8 +87,10 @@ boundaries.
   verifying the caller and scoping to that user id.
 - Worker-only fencing and claim tokens are not readable by browser roles.
   `session_pull_requests.github_observation_token`,
-  `repository_onboarding_status.setup_pr_observation_token`, and
-  `session_pr_refresh_queue.claim_token` are minted and checked only inside
+  `repository_onboarding_status.setup_pr_observation_token`,
+  `session_pr_refresh_queue.claim_token`, `session_pr_epochs.observation_id`,
+  and `session_validation_asset_withholdings.cleanup_claim_id` are minted and
+  checked only inside
   service-role RPCs. `authenticated` has column-level `SELECT` on every other
   column and keeps its existing write privileges, so Realtime payloads omit the
   token. On these tables an RLS-client read must name its columns (`select=*`
@@ -151,9 +153,13 @@ can execute, every definer function executable by `PUBLIC`, and every definer
 function whose `search_path` is not empty. Adding or exposing a definer function
 means updating that list in the same change, after the function validates the
 caller as described above. `internal.can_access_factory` and
-`internal.can_manage_factory` do not verify that the factory belongs to the
-workspace for workspace admins, so a function that relies on them must also
-filter its data by the full `(workspace_id, factory_id)` pair.
+`internal.can_manage_factory` require a `factories` row matching the full
+`(workspace_id, factory_id)` pair for every caller, including the service role
+and workspace owners and admins.
+
+`public.ensure_own_profile` stores the caller's Auth email (`auth.users.email`)
+as `profiles.primary_email` and ignores its `actor_email` argument, which stays
+only for signature compatibility.
 
 RLS predicates are evaluated per row, so their shape decides read cost:
 
@@ -298,9 +304,6 @@ substitute for applying the migration or exercising Postgres identities.
 - The admin client constructor itself does not carry a `server-only` marker.
 - Some privileged paths use the admin client for reads that an already
   authenticated RLS client could perform.
-- Four older `internal` definer helpers still allow `PUBLIC` to execute them.
-  `anon` cannot reach them because it has no `USAGE` on the schema; the
-  exposure test pins the list so it cannot grow.
 - A temporary loose Supabase client remains in production call paths.
 - Manager-triggered maintenance scopes stall and Linear work to one workspace
   but runs sandbox reaping globally.
