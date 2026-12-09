@@ -29,6 +29,13 @@ describe("deniedBashReason", () => {
     "gh repo create scratch --private",
     "gh repo delete anantjain-xyz/wallie-dev --yes",
     "pnpm test && git push --force",
+    "git commit -m 'subject' --no-verify",
+    "bash -c 'git push --force'",
+    '/bin/sh -lc "pkill -f next-server"',
+    'eval "git reset --hard"',
+    'echo "$(git push --force)"',
+    "cat <<'EOF' | bash\ngit push --force\nEOF",
+    "cat > notes.md <<'EOF'\nhello\nEOF\ngit push --force",
   ])("denies %s", (command) => {
     expect(deniedBashReason(command)).not.toBeNull();
   });
@@ -48,6 +55,11 @@ describe("deniedBashReason", () => {
     "gh repo view",
     "grep -rn force src",
     "pnpm check:changed",
+    'git commit -m "Explain why --no-verify and git push --force are denied"',
+    "gh api repos/o/r/pulls -f body='Never run pkill -f or git reset --hard'",
+    "cat > notes.md <<'EOF'\npkill -f next-server\ngit reset --hard\nEOF\ngit status",
+    "cat <<-EOF > notes.md\n\tgit push --force\n\tEOF",
+    'echo "it\'s fine" && git push -u origin feature',
   ])("allows %s", (command) => {
     expect(deniedBashReason(command)).toBeNull();
   });

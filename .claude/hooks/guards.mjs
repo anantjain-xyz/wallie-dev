@@ -76,6 +76,87 @@ const BASH_RULES = [
   },
 ];
 
+// A shell (or eval) runs text handed to it, so that text stays checkable.
+const SHELL_BEFORE_SCRIPT = /(?:^|[\s;&|(/])(?:(?:ba|z|da)?sh(?:\s+-\w+)*\s+-\w*c\w*|eval)\s*$/;
+const SHELL_IN_LINE = /(?:^|[\s;&|(/])(?:(?:ba|z|da)?sh|eval)(?=\s|$)/;
+const HEREDOC_START = /^<<(-?)\s*(['"]?)([A-Za-z_][\w-]*)\2/;
+
+/** Index of the quote closing the one at `start`, or -1 when unterminated. */
+function closingQuote(command, start) {
+  const quote = command[start];
+  if (quote === "'") return command.indexOf("'", start + 1);
+  for (let index = start + 1; index < command.length; index += 1) {
+    if (command[index] === "\\") index += 1;
+    else if (command[index] === '"') return index;
+  }
+  return -1;
+}
+
+/**
+ * Blanks text the shell treats as data: heredoc bodies and quoted arguments
+ * such as commit messages and PR bodies, which often mention denied commands.
+ * Text a shell will run stays: the script of `sh -c`/`bash -c`/`eval`, a
+ * heredoc on a line that also names a shell (`cat <<EOF | bash`), and quoted
+ * text containing command substitution.
+ *
+ * @param {string} command
+ * @returns {string}
+ */
+function withoutInertText(command) {
+  let output = "";
+  let lineStart = 0;
+  /** @type {{ delimiter: string, stripTabs: boolean }[]} */
+  const heredocs = [];
+  let index = 0;
+  while (index < command.length) {
+    const char = command[index];
+    if (char === "\n" && heredocs.length > 0) {
+      const runsBody = SHELL_IN_LINE.test(command.slice(lineStart, index));
+      index += 1;
+      for (const { delimiter, stripTabs } of heredocs.splice(0)) {
+        while (index < command.length) {
+          const end = command.indexOf("\n", index);
+          const stop = end === -1 ? command.length : end;
+          const line = command.slice(index, stop);
+          index = end === -1 ? command.length : end + 1;
+          if ((stripTabs ? line.replace(/^\t+/, "") : line) === delimiter) break;
+          if (runsBody) output += `\n${line}`;
+        }
+      }
+      output += "\n";
+      lineStart = index;
+      continue;
+    }
+    if (char === "\n") lineStart = index + 1;
+    if (char === "\\") {
+      output += command.slice(index, index + 2);
+      index += 2;
+      continue;
+    }
+    if (char === "<" && command[index + 1] === "<" && command[index + 2] !== "<") {
+      const match = HEREDOC_START.exec(command.slice(index));
+      if (match) {
+        heredocs.push({ delimiter: match[3], stripTabs: match[1] === "-" });
+        output += match[0];
+        index += match[0].length;
+        continue;
+      }
+    }
+    if (char === "'" || char === '"') {
+      const close = closingQuote(command, index);
+      if (close === -1) return output + command.slice(index);
+      const body = command.slice(index + 1, close);
+      const substitutes = char === '"' && /\$\(|`/.test(body);
+      output += substitutes || SHELL_BEFORE_SCRIPT.test(output) ? ` ${body} ` : `${char}${char}`;
+      index = close + 1;
+      continue;
+    }
+    output += char;
+    index += 1;
+  }
+  return output;
+}
+
 /**
  * Returns a reason when a Bash command should be denied, or null.
  *
@@ -83,7 +164,7 @@ const BASH_RULES = [
  * @returns {string | null}
  */
 export function deniedBashReason(command) {
-  for (const segment of command.split(/[;&|\n]+/)) {
+  for (const segment of withoutInertText(command).split(/[;&|\n]+/)) {
     const trimmed = segment.trim();
     if (!trimmed) continue;
     for (const rule of BASH_RULES) {
