@@ -6,13 +6,19 @@ const mocked = vi.hoisted(() => ({
   isPause: vi.fn(),
 }));
 vi.mock("./join-worker-claim", () => ({ startFactoryWorkflowJoinClaim: mocked.startClaim }));
+vi.mock("@/lib/pipeline/canonical-pr-publisher", () => ({ drainCanonicalPullRequests: vi.fn() }));
 vi.mock(import("@/lib/pipeline/git-continuity-release"), async (importOriginal) => ({
   ...(await importOriginal()),
   deferSessionJobForGitContinuityRelease: mocked.defer,
   isGitContinuityReleasePause: mocked.isPause,
 }));
 
-import { processFactoryWorkflowJoinJob, type ManagedResources } from "./join-worker-runtime";
+import { drainCanonicalPullRequests } from "@/lib/pipeline/canonical-pr-publisher";
+import {
+  processFactoryWorkflowJoinJob,
+  syncJoinedCanonicalPullRequest,
+  type ManagedResources,
+} from "./join-worker-runtime";
 
 const resources = {
   integrate: vi.fn(),
@@ -71,5 +77,44 @@ describe("processFactoryWorkflowJoinJob claim failures", () => {
     mocked.defer.mockResolvedValueOnce(true);
 
     await expect(process()).resolves.toBe("handled");
+  });
+});
+
+describe("syncJoinedCanonicalPullRequest", () => {
+  const claim = { parentSessionId: "session-1", runId: "run-1" };
+
+  it("drains only the parent session's canonical PR", async () => {
+    vi.mocked(drainCanonicalPullRequests).mockResolvedValue({ processed: 1, failed: 0 });
+    await syncJoinedCanonicalPullRequest(admin, claim, new AbortController().signal);
+    expect(drainCanonicalPullRequests).toHaveBeenCalledExactlyOnceWith(admin, {
+      sessionId: "session-1",
+      limit: 1,
+      timeoutMs: 60_000,
+      signal: expect.any(AbortSignal),
+    });
+  });
+
+  it("reports a failed drain with a redacted error instead of failing the join", async () => {
+    const secret = "ghs_0123456789abcdefghijklmnopqrstuvwxyzAB";
+    vi.mocked(drainCanonicalPullRequests).mockRejectedValue(
+      new Error(`GitHub request failed: Authorization: Bearer ${secret}`),
+    );
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      await expect(
+        syncJoinedCanonicalPullRequest(admin, claim, new AbortController().signal),
+      ).resolves.toBeUndefined();
+      expect(warn).toHaveBeenCalledExactlyOnceWith(
+        "[factory-workflow-join] canonical PR drain deferred",
+        {
+          sessionId: "session-1",
+          runId: "run-1",
+          error: expect.stringContaining("Error: GitHub request failed"),
+        },
+      );
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(secret);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
