@@ -1953,6 +1953,7 @@ export type Database = {
           cost_provenance: string | null
           reserve_usd: number
           trial_id: string
+          workspace_id: string
         }
         Insert: {
           accounted_at?: string | null
@@ -1961,6 +1962,7 @@ export type Database = {
           cost_provenance?: string | null
           reserve_usd: number
           trial_id: string
+          workspace_id: string
         }
         Update: {
           accounted_at?: string | null
@@ -1969,14 +1971,15 @@ export type Database = {
           cost_provenance?: string | null
           reserve_usd?: number
           trial_id?: string
+          workspace_id?: string
         }
         Relationships: [
           {
-            foreignKeyName: "factory_benchmark_schedule_evaluations_attempt_id_fkey"
-            columns: ["attempt_id"]
-            isOneToOne: true
+            foreignKeyName: "factory_benchmark_schedule_evaluations_attempt_workspace_fkey"
+            columns: ["attempt_id", "workspace_id"]
+            isOneToOne: false
             referencedRelation: "factory_evaluation_attempts"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "workspace_id"]
           },
           {
             foreignKeyName: "factory_benchmark_schedule_evaluations_trial_id_fkey"
@@ -6620,6 +6623,7 @@ export type Database = {
           purged_at: string | null
           recorded_at: string
           state: string
+          workspace_id: string
         }
         Insert: {
           asset_id: string
@@ -6628,6 +6632,7 @@ export type Database = {
           purged_at?: string | null
           recorded_at?: string
           state: string
+          workspace_id: string
         }
         Update: {
           asset_id?: string
@@ -6636,14 +6641,15 @@ export type Database = {
           purged_at?: string | null
           recorded_at?: string
           state?: string
+          workspace_id?: string
         }
         Relationships: [
           {
-            foreignKeyName: "session_browser_asset_withholdings_asset_id_fkey"
-            columns: ["asset_id"]
-            isOneToOne: true
+            foreignKeyName: "session_browser_asset_withholdings_asset_workspace_fkey"
+            columns: ["asset_id", "workspace_id"]
+            isOneToOne: false
             referencedRelation: "session_browser_verification_assets"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "workspace_id"]
           },
         ]
       }
@@ -9305,6 +9311,7 @@ export type Database = {
           purged_at: string | null
           recorded_at: string
           state: string
+          workspace_id: string
         }
         Insert: {
           asset_id: string
@@ -9313,6 +9320,7 @@ export type Database = {
           purged_at?: string | null
           recorded_at?: string
           state: string
+          workspace_id: string
         }
         Update: {
           asset_id?: string
@@ -9321,14 +9329,15 @@ export type Database = {
           purged_at?: string | null
           recorded_at?: string
           state?: string
+          workspace_id?: string
         }
         Relationships: [
           {
-            foreignKeyName: "session_validation_asset_withholdings_asset_id_fkey"
-            columns: ["asset_id"]
-            isOneToOne: true
+            foreignKeyName: "session_validation_asset_withholdings_asset_workspace_fkey"
+            columns: ["asset_id", "workspace_id"]
+            isOneToOne: false
             referencedRelation: "session_validation_assets"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "workspace_id"]
           },
         ]
       }
@@ -9633,6 +9642,7 @@ export type Database = {
           purged_at: string | null
           recorded_at: string
           state: string
+          workspace_id: string
         }
         Insert: {
           asset_id: string
@@ -9641,6 +9651,7 @@ export type Database = {
           purged_at?: string | null
           recorded_at?: string
           state: string
+          workspace_id: string
         }
         Update: {
           asset_id?: string
@@ -9649,14 +9660,15 @@ export type Database = {
           purged_at?: string | null
           recorded_at?: string
           state?: string
+          workspace_id?: string
         }
         Relationships: [
           {
-            foreignKeyName: "session_visual_proof_withholdings_asset_id_fkey"
-            columns: ["asset_id"]
-            isOneToOne: true
+            foreignKeyName: "session_visual_proof_withholdings_asset_workspace_fkey"
+            columns: ["asset_id", "workspace_id"]
+            isOneToOne: false
             referencedRelation: "session_visual_proof_assets"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "workspace_id"]
           },
         ]
       }
