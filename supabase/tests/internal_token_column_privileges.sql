@@ -46,7 +46,15 @@ insert into public.pipeline_stages(id, pipeline_id, workspace_id, position, slug
 insert into public.sessions(id, workspace_id, number, title, pipeline_id, current_stage_id, phase_status,
   github_repository_id) values
   (pg_temp.tok_id(701), pg_temp.tok_id(101), 1, 'Token session', pg_temp.tok_id(501), pg_temp.tok_id(601),
-    'awaiting_review', pg_temp.tok_id(401));
+    'in_progress', pg_temp.tok_id(401));
+-- A session in review names its artifact (sessions_review_requires_artifact).
+insert into public.session_artifacts(id, workspace_id, session_id, stage_id, stage_slug, version, artifact_json) values
+  (pg_temp.tok_id(702), pg_temp.tok_id(101), pg_temp.tok_id(701), pg_temp.tok_id(601), 'build', 1,
+    to_jsonb('Token review'::text));
+set local session_replication_role = replica;
+update public.sessions set phase_status = 'awaiting_review', current_artifact_id = pg_temp.tok_id(702)
+where id = pg_temp.tok_id(701);
+set local session_replication_role = origin;
 
 insert into public.session_pull_requests(id, session_id, workspace_id, github_repository_id, branch_name,
   pull_request_number, pull_request_url, pull_request_state, is_draft, github_updated_at,

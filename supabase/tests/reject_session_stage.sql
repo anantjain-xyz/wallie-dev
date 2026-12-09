@@ -100,6 +100,14 @@ select throws_ok(
   'in_progress session cannot be rejected'
 );
 
+-- A session in review names its artifact (sessions_review_requires_artifact).
+insert into public.session_artifacts (workspace_id, session_id, stage_id, stage_slug, version, artifact_json)
+select 'b1b2c3d4-0001-4000-8000-000000000001', result.session_id, session.current_stage_id, stage.slug, 1,
+  to_jsonb('# Plan'::text)
+from phase_session result
+join public.sessions session on session.id = result.session_id
+join public.pipeline_stages stage on stage.id = session.current_stage_id;
+
 update public.sessions session
 set phase_status = 'awaiting_review', current_artifact_version = 1,
   current_artifact_id = (select artifact.id from public.session_artifacts artifact

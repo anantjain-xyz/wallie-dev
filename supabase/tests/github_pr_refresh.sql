@@ -159,8 +159,19 @@ select is(pg_temp.pr_failure_state($$select public.enqueue_github_pr_refresh_eve
 create temp table archived_refresh_sessions as select gen_random_uuid() as id,n from generate_series(1,100) n;
 insert into public.sessions(id,workspace_id,number,title,pipeline_id,current_stage_id,phase_status,archived_at)
  select archived.id,'b1b2c3d4-0001-4000-8000-000000000001',100000+archived.n,'Archived refresh fixture',
- live.pipeline_id,live.current_stage_id,'awaiting_review',clock_timestamp()
+ live.pipeline_id,live.current_stage_id,'in_progress',clock_timestamp()
  from archived_refresh_sessions archived cross join public.sessions live where live.id=(select session_id from code_fixture);
+-- A session in review names its artifact (sessions_review_requires_artifact), so
+-- the archived fixtures enter review together with one.
+insert into public.session_artifacts(workspace_id,session_id,stage_id,stage_slug,version,artifact_json)
+ select session.workspace_id,session.id,session.current_stage_id,stage.slug,1,to_jsonb('Archived refresh review'::text)
+ from public.sessions session join public.pipeline_stages stage on stage.id=session.current_stage_id
+ where session.id in (select id from archived_refresh_sessions);
+set local session_replication_role=replica;
+update public.sessions session set phase_status='awaiting_review',current_artifact_id=artifact.id
+ from public.session_artifacts artifact
+ where artifact.session_id=session.id and session.id in (select id from archived_refresh_sessions);
+set local session_replication_role=origin;
 insert into public.session_pr_refresh_queue(session_id,workspace_id,next_attempt_at)
  select id,'b1b2c3d4-0001-4000-8000-000000000001',clock_timestamp()-interval '1 day' from archived_refresh_sessions;
 create temp table nonstarved_claim as select public.claim_github_pr_refresh() as value;

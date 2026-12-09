@@ -259,7 +259,12 @@ where session_id = pg_temp.op651_id(1001);
 create temp table rework_active_job as
 select job_id from public.enqueue_session_job_with_run(pg_temp.op651_id(1001), pg_temp.op651_id(11),
   pg_temp.op651_id(930), null, 'assignment', 'codex', 'gpt-5.5', 'project');
-update public.sessions set phase_status = 'awaiting_review' where id = pg_temp.op651_id(1001);
+-- A session in review names its artifact (sessions_review_requires_artifact).
+insert into public.session_artifacts(id, workspace_id, session_id, stage_id, stage_slug, version, artifact_json)
+values (pg_temp.op651_id(931), pg_temp.op651_id(11), pg_temp.op651_id(1001), pg_temp.op651_id(930),
+  'review-output', 1, to_jsonb('Review output'::text));
+update public.sessions set phase_status = 'awaiting_review', current_artifact_id = pg_temp.op651_id(931)
+where id = pg_temp.op651_id(1001);
 
 select is(pg_temp.route_observed_issue(pg_temp.op651_id(11), pg_temp.issue_span(
   1, 501, 'stale-rework', 'rework', '2026-11-22T17:30:00Z', '2026-11-22T17:30:00Z'), 'Rework', false),

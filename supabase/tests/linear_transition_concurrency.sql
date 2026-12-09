@@ -1,4 +1,3 @@
--- invariant-oracle: allow ReviewHasArtifact -- inserts sessions already in review without an artifact
 begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
@@ -12,7 +11,7 @@ insert into public.sessions(id,workspace_id,number,title,prompt_md,creator_membe
 select ('a9000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,
   stage.workspace_id,99006030+n,'Linear contention '||n,'Linear observation lock proof',
   'c1b2c3d4-0001-4000-8000-000000000001',stage.pipeline_id,stage.id,
-  'LINEAR-CONCURRENCY-'||n,'awaiting_review',1
+  'LINEAR-CONCURRENCY-'||n,'in_progress',1
 from public.pipeline_stages stage join public.pipelines pipeline on pipeline.id=stage.pipeline_id
 cross join generate_series(1,4) n
 where stage.workspace_id='b1b2c3d4-0001-4000-8000-000000000001' and pipeline.is_default and stage.slug='plan';
@@ -38,6 +37,14 @@ insert into public.session_artifacts(id,workspace_id,session_id,stage_id,stage_s
 select ('a9000000-0000-4000-8000-'||lpad((300+n)::text,12,'0'))::uuid,
   job.workspace_id,job.session_id,job.stage_id,job.stage_slug,1,to_jsonb('Retained review markdown'::text)
 from generate_series(1,4) n join public.agent_jobs job on job.id=('a9000000-0000-4000-8000-'||lpad((100+n)::text,12,'0'))::uuid;
+-- A session in review names its artifact (sessions_review_requires_artifact), so
+-- the fixtures enter review once their retained artifacts exist.
+set local session_replication_role=replica;
+update public.sessions session set phase_status='awaiting_review',current_artifact_id=artifact.id
+from public.session_artifacts artifact
+where artifact.session_id=session.id
+  and session.id in (select ('a9000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid from generate_series(1,4) n);
+set local session_replication_role=origin;
 
 create function public.test_linear_transition(fixture integer,span integer,status_name text)
 returns table(outcome text,job_ids uuid[],run_ids uuid[],job_id uuid,run_id uuid)

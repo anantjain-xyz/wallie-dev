@@ -120,11 +120,20 @@ select is((select current_artifact_version from public.sessions where id=(select
 
 -- Reusing a stage and version must not make an old review token valid again.
 create temp table token_fixture as select * from pg_temp.review_fixture('Reused stage version');
+-- Deleting the reviewed artifact clears the session's pointer, which a session
+-- in review cannot have (sessions_review_requires_artifact). Step out of review
+-- directly while the artifact is replaced, then return to it.
+set local session_replication_role = replica;
+update public.sessions set phase_status='in_progress' where id=(select session_id from token_fixture);
+set local session_replication_role = origin;
 delete from public.session_artifacts where id=(select artifact_id from token_fixture);
 insert into public.session_artifacts(workspace_id,session_id,stage_id,stage_slug,version,artifact_json)
 select 'b1b2c3d4-0001-4000-8000-000000000001'::uuid,f.session_id,f.stage_id,'review-plan',1,to_jsonb('Different markdown'::text) from token_fixture f;
 update public.sessions session set current_artifact_id=artifact.id from public.session_artifacts artifact
 where session.id=(select session_id from token_fixture) and artifact.session_id=session.id and artifact.version=1;
+set local session_replication_role = replica;
+update public.sessions set phase_status='awaiting_review' where id=(select session_id from token_fixture);
+set local session_replication_role = origin;
 select is((select count(*) from token_fixture f cross join lateral pg_temp.approve_review(f.session_id,f.stage_id,f.artifact_id) a),0::bigint,'old artifact identity cannot approve replacement markdown at the same stage and version');
 select throws_ok($$select * from token_fixture f cross join lateral public.reject_session_stage(f.session_id,'b1b2c3d4-0001-4000-8000-000000000001',1,'Old feedback','codex','gpt-5.5',f.stage_id,f.artifact_id,'project','c1b2c3d4-0001-4000-8000-000000000001') r$$,'55000','Review artifact changed. Refresh and try again.','old artifact identity cannot reject replacement markdown');
 select is((select rejection_count from public.sessions where id=(select session_id from token_fixture)),0,'stale rejection does not bump rejection count');
@@ -132,7 +141,10 @@ select is((select status::text from public.agent_jobs where id=(select job_id fr
 select is((select feedback_text from public.session_artifact_feedback where session_id=(select session_id from token_fixture)),null::text,'stale rejection does not attach feedback to unseen markdown');
 
 create temp table competing as select * from pg_temp.review_fixture('Unpublished active work');
+-- Terminal runs are absorbing, so the reopened run is written directly.
+set local session_replication_role = replica;
 update public.agent_runs set status='running' where id=(select run_id from competing);
+set local session_replication_role = origin;
 select throws_ok($$select * from competing f cross join lateral pg_temp.approve_review(f.session_id,f.stage_id,f.artifact_id) a$$,'55000','Session has active work that has not published the reviewed artifact.','approval never retires unproven active work');
 select is((select status::text from public.agent_runs where id=(select run_id from competing)),'running','competing execution is preserved');
 select is((select phase_status::text from public.sessions where id=(select session_id from competing)),'awaiting_review','competing work refusal leaves review decision untouched');
@@ -343,10 +355,11 @@ select is((select to_jsonb(completion) from public.session_phase_completions com
 
 -- A legacy session may return to an already completed stage without clearing
 -- that fact. Approval must reuse it even though the current label differs.
+-- A stage change clears current_artifact_id, so review resumes with the artifact.
 update public.sessions set archived_at=null,current_stage_id=(select id from completion_identity_stages where position=1),
-  current_artifact_version=1,phase_status='awaiting_review'
+  current_artifact_version=1
 where id=(select session_id from completion_identity_session);
-update public.sessions session set current_artifact_id=artifact.id from public.session_artifacts artifact
+update public.sessions session set phase_status='awaiting_review',current_artifact_id=artifact.id from public.session_artifacts artifact
 where session.id=(select session_id from completion_identity_session) and artifact.session_id=session.id
   and artifact.stage_id=session.current_stage_id and artifact.version=session.current_artifact_version;
 create temp table completion_reapproved as select a.* from public.session_artifacts artifact

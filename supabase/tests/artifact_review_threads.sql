@@ -30,13 +30,25 @@ insert into public.pipeline_stages(id,pipeline_id,workspace_id,position,slug,nam
  ('50000000-0000-4000-8000-000000000031','50000000-0000-4000-8000-000000000020','50000000-0000-4000-8000-000000000010',2,'later','Later',true),
  ('50000000-0000-4000-8000-000000000032','50000000-0000-4000-8000-000000000021','50000000-0000-4000-8000-000000000011',1,'other','Other',true);
 insert into public.sessions(id,workspace_id,number,title,pipeline_id,current_stage_id,phase_status) values
- ('50000000-0000-4000-8000-000000000040','50000000-0000-4000-8000-000000000010',1,'Review test','50000000-0000-4000-8000-000000000020','50000000-0000-4000-8000-000000000030','awaiting_review'),
- ('50000000-0000-4000-8000-000000000041','50000000-0000-4000-8000-000000000010',2,'Other session','50000000-0000-4000-8000-000000000020','50000000-0000-4000-8000-000000000031','awaiting_review'),
- ('50000000-0000-4000-8000-000000000042','50000000-0000-4000-8000-000000000011',1,'Foreign session','50000000-0000-4000-8000-000000000021','50000000-0000-4000-8000-000000000032','awaiting_review');
+ ('50000000-0000-4000-8000-000000000040','50000000-0000-4000-8000-000000000010',1,'Review test','50000000-0000-4000-8000-000000000020','50000000-0000-4000-8000-000000000030','in_progress'),
+ ('50000000-0000-4000-8000-000000000041','50000000-0000-4000-8000-000000000010',2,'Other session','50000000-0000-4000-8000-000000000020','50000000-0000-4000-8000-000000000031','in_progress'),
+ ('50000000-0000-4000-8000-000000000042','50000000-0000-4000-8000-000000000011',1,'Foreign session','50000000-0000-4000-8000-000000000021','50000000-0000-4000-8000-000000000032','in_progress');
 insert into public.session_artifacts(id,workspace_id,session_id,stage_id,stage_slug,version,artifact_json) values
  ('50000000-0000-4000-8000-000000000050','50000000-0000-4000-8000-000000000010','50000000-0000-4000-8000-000000000040','50000000-0000-4000-8000-000000000030','review',1,to_jsonb(E'# Review 🚀\n\n```ts\nconst café = "é";\n```\nrepeat repeat é\r\n'::text)),
  ('50000000-0000-4000-8000-000000000051','50000000-0000-4000-8000-000000000010','50000000-0000-4000-8000-000000000040','50000000-0000-4000-8000-000000000030','review',2,'{"structured":true}'),
  ('50000000-0000-4000-8000-000000000052','50000000-0000-4000-8000-000000000010','50000000-0000-4000-8000-000000000040','50000000-0000-4000-8000-000000000030','historical-review',1,to_jsonb('Different duplicate version'::text));
+-- A session in review names its artifact (sessions_review_requires_artifact), so
+-- each fixture gets one and enters review once it exists.
+insert into public.session_artifacts(id,workspace_id,session_id,stage_id,stage_slug,version,artifact_json) values
+ ('50000000-0000-4000-8000-000000000053','50000000-0000-4000-8000-000000000010','50000000-0000-4000-8000-000000000041','50000000-0000-4000-8000-000000000031','later',1,to_jsonb('Other session review'::text)),
+ ('50000000-0000-4000-8000-000000000054','50000000-0000-4000-8000-000000000011','50000000-0000-4000-8000-000000000042','50000000-0000-4000-8000-000000000032','other',1,to_jsonb('Foreign session review'::text));
+set local session_replication_role = replica;
+update public.sessions session set phase_status='awaiting_review',current_artifact_id=current_artifact.id
+from (values ('50000000-0000-4000-8000-000000000040'::uuid,'50000000-0000-4000-8000-000000000050'::uuid),
+ ('50000000-0000-4000-8000-000000000041','50000000-0000-4000-8000-000000000053'),
+ ('50000000-0000-4000-8000-000000000042','50000000-0000-4000-8000-000000000054')) current_artifact(session_id,id)
+where session.id=current_artifact.session_id;
+set local session_replication_role = origin;
 
 create function pg_temp.review_anchor(source text,start_pos integer,end_pos integer) returns jsonb language sql as $$
  select jsonb_build_object('coordinateSystem','unicode_code_points','start',start_pos,'end',end_pos,
@@ -276,7 +288,8 @@ select is((select count(*) from public.list_artifact_review_events('50000000-000
 reset role;
 
 -- A real stage deletion may null the artifact's live FK, while review snapshots survive.
-update public.sessions set current_stage_id='50000000-0000-4000-8000-000000000031'
+-- Moving the session off the stage clears its artifact, so it leaves review too.
+update public.sessions set current_stage_id='50000000-0000-4000-8000-000000000031',phase_status='rejected'
  where id='50000000-0000-4000-8000-000000000040';
 select lives_ok($$delete from public.pipeline_stages where id='50000000-0000-4000-8000-000000000030'$$,'real stage deletion preserves reviewed artifact history');
 select is((select stage_id from public.session_artifacts where id='50000000-0000-4000-8000-000000000050'),null::uuid,'stage deletion only clears the live artifact FK');

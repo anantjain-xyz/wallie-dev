@@ -277,7 +277,15 @@ insert into public.pipeline_stages(id,pipeline_id,workspace_id,position,slug,nam
  values('50500000-0000-4000-8000-000000000012','50500000-0000-4000-8000-000000000011','50500000-0000-4000-8000-000000000010',1,'investigation','Investigation');
 insert into public.sessions(id,workspace_id,number,title,pipeline_id,current_stage_id,phase_status)
  values('50500000-0000-4000-8000-000000000013','50500000-0000-4000-8000-000000000010',1,'Purge verification',
- '50500000-0000-4000-8000-000000000011','50500000-0000-4000-8000-000000000012','awaiting_review');
+ '50500000-0000-4000-8000-000000000011','50500000-0000-4000-8000-000000000012','in_progress');
+-- A session in review names its artifact (sessions_review_requires_artifact).
+insert into public.session_artifacts(id,workspace_id,session_id,stage_id,stage_slug,version,artifact_json)
+ values('50500000-0000-4000-8000-000000000020','50500000-0000-4000-8000-000000000010','50500000-0000-4000-8000-000000000013',
+ '50500000-0000-4000-8000-000000000012','investigation',1,to_jsonb('Purge verification analysis'::text));
+set local session_replication_role = replica;
+update public.sessions set phase_status='awaiting_review',current_artifact_id='50500000-0000-4000-8000-000000000020'
+ where id='50500000-0000-4000-8000-000000000013';
+set local session_replication_role = origin;
 create temp table purge_policy as select * from public.save_delivery_policy('50500000-0000-4000-8000-000000000010',
  '50500000-0000-4000-8000-000000000011','a1b2c3d4-0001-4000-8000-000000000001',0,pg_temp.delivery_requirements('analysis'));
 create temp table purge_observation as select * from public.record_pr_verification_observation(
@@ -293,7 +301,14 @@ select is((select count(*) from public.session_pr_verification_results where wor
 -- Repeat with live session history so workspace cascade ordering is exercised.
 insert into public.sessions(id,workspace_id,number,title,pipeline_id,current_stage_id,phase_status)
  values('50500000-0000-4000-8000-000000000014','50500000-0000-4000-8000-000000000010',2,'Workspace purge verification',
- '50500000-0000-4000-8000-000000000011','50500000-0000-4000-8000-000000000012','awaiting_review');
+ '50500000-0000-4000-8000-000000000011','50500000-0000-4000-8000-000000000012','in_progress');
+insert into public.session_artifacts(id,workspace_id,session_id,stage_id,stage_slug,version,artifact_json)
+ values('50500000-0000-4000-8000-000000000021','50500000-0000-4000-8000-000000000010','50500000-0000-4000-8000-000000000014',
+ '50500000-0000-4000-8000-000000000012','investigation',1,to_jsonb('Workspace purge analysis'::text));
+set local session_replication_role = replica;
+update public.sessions set phase_status='awaiting_review',current_artifact_id='50500000-0000-4000-8000-000000000021'
+ where id='50500000-0000-4000-8000-000000000014';
+set local session_replication_role = origin;
 create temp table workspace_purge_observation as select * from public.record_pr_verification_observation(
  '50500000-0000-4000-8000-000000000010','50500000-0000-4000-8000-000000000014',(select id from purge_policy),
  null,null,null,null,null,null,null,0,'readiness','{}',now());

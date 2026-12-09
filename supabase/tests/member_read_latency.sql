@@ -84,13 +84,28 @@ insert into public.sessions(id, workspace_id, factory_id, number, title, prompt_
   phase_status, execution_purpose, archived_at, created_at, updated_at, github_repository_id, linear_issue_id)
 select pg_temp.tid(6, session.slot), factory.workspace_id, factory.id, session.number, session.title, 'Prompt',
   pg_temp.tid(4, session.factory_slot), pg_temp.tid(5, session.factory_slot * 10 + session.stage_position),
-  session.phase::public.pipeline_phase_status, session.purpose,
+  -- Review sessions start in progress and enter review once their artifact exists.
+  (case when session.phase = 'awaiting_review' then 'in_progress' else session.phase end)::public.pipeline_phase_status,
+  session.purpose,
   case when session.archived then '2026-06-01T00:00:00Z'::timestamptz end,
   '2026-06-01T00:00:00Z'::timestamptz - make_interval(hours => 10 + session.age_hours),
   '2026-06-02T00:00:00Z'::timestamptz - make_interval(hours => session.age_hours),
   pg_temp.tid(9, session.repository_slot),
   case when session.purpose = 'production' then 'LAT-' || session.slot end
 from fixture_sessions session join fixture_factories factory on factory.slot = session.factory_slot;
+-- Artifacts (category 12): a session in review names its artifact
+-- (sessions_review_requires_artifact). Replica mode keeps updated_at as fixed above.
+insert into public.session_artifacts(id, workspace_id, session_id, stage_id, stage_slug, version, artifact_json)
+select pg_temp.tid(12, session.slot), factory.workspace_id, pg_temp.tid(6, session.slot),
+  pg_temp.tid(5, session.factory_slot * 10 + session.stage_position),
+  case session.stage_position when 1 then 'plan' else 'build' end, 1, to_jsonb(session.title)
+from fixture_sessions session join fixture_factories factory on factory.slot = session.factory_slot
+where session.phase = 'awaiting_review';
+set local session_replication_role = replica;
+update public.sessions target set phase_status = 'awaiting_review', current_artifact_id = pg_temp.tid(12, session.slot)
+from fixture_sessions session
+where session.phase = 'awaiting_review' and target.id = pg_temp.tid(6, session.slot);
+set local session_replication_role = origin;
 
 -- Runs (category 7). Runs 6 and 13 share a timestamp, so pages break the tie by id; run 10
 -- has two later runs in its stage, so its newer run must be the earliest of them.

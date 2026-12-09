@@ -123,8 +123,18 @@ select throws_ok($$update public.session_git_checkpoints set output_sha=repeat('
   '23514','Git lineage is immutable.','accepted checkpoints cannot be edited');
 select throws_ok($$delete from public.session_git_checkpoints where run_id=(select run_id from git_retry)$$,
   '23514','Git lineage is immutable.','accepted checkpoints cannot be directly deleted');
+-- With the session in review, sessions_review_requires_artifact would refuse the
+-- FK's pointer reset first. Leave review directly so the lineage guard is proven.
+set local session_replication_role = replica;
+update public.sessions set phase_status='in_progress'
+where id=(select session_id from public.session_git_checkpoints where run_id=(select run_id from git_retry));
+set local session_replication_role = origin;
 select throws_ok($$delete from public.session_artifacts where id=(select artifact_id from public.session_git_checkpoints where run_id=(select run_id from git_retry))$$,
   '23514','Git lineage is immutable.','deleting an artifact cannot erase accepted provenance');
+set local session_replication_role = replica;
+update public.sessions set phase_status='awaiting_review'
+where id=(select session_id from public.session_git_checkpoints where run_id=(select run_id from git_retry));
+set local session_replication_role = origin;
 select throws_ok($$delete from public.agent_runs where id=(select run_id from git_retry)$$,
   '23514','Git lineage is immutable.','deleting a run cannot erase accepted provenance');
 select throws_ok($$delete from public.session_source_deliveries where run_id=(select run_id from git_retry)$$,
@@ -147,7 +157,10 @@ select throws_ok($$update public.agent_runs set stage_id=null where id=(select r
   '23514','Pinned Git run producer identity is immutable.','a live stage cannot be detached from an accepted producer');
 select lives_ok($$update public.agent_jobs set status='success' where id=(select job_id from git_fixture)$$,
   'normal job completion remains writable after input pinning');
+-- Terminal jobs are absorbing, so the fixture reopens the job directly.
+set local session_replication_role = replica;
 update public.agent_jobs set status='running' where id=(select job_id from git_fixture);
+set local session_replication_role = origin;
 
 -- A failed guard after the publication primitive must roll the artifact back.
 create temp table git_other as select * from public.create_session_with_first_job(
@@ -240,7 +253,9 @@ update public.session_checkpoint_publications set remote_verified_sha=repeat('c'
 set local session_replication_role=origin;
 
 -- Real stage deletion retains historical labels while the FK nulls its ID.
-update public.sessions set current_stage_id=(select current_stage_id from public.sessions where id=(select session_id from git_fixture))
+-- Moving off the stage clears the session's artifact, so it also leaves review.
+update public.sessions set current_stage_id=(select current_stage_id from public.sessions where id=(select session_id from git_fixture)),
+  phase_status='rejected'
   where id=(select session_id from git_other);
 select lives_ok($$delete from public.pipeline_stages where id='49400000-0003-4000-8000-000000000001'$$,
   'actual stage deletion may null accepted artifact and run stage references');

@@ -83,8 +83,14 @@ begin
   set local session_replication_role = origin;
 
   set local session_replication_role = replica;
-  -- ReviewHasArtifact: review without an artifact pointer.
+  -- ReviewHasArtifact: review without an artifact pointer. The NOT VALID check
+  -- sessions_review_requires_artifact refuses new rows like this (replica mode keeps
+  -- CHECK constraints), so the legacy row is written with the constraint dropped and
+  -- the constraint is restored as it shipped.
+  alter table public.sessions drop constraint sessions_review_requires_artifact;
   update public.sessions set phase_status = 'awaiting_review' where id = pg_temp.riv_id(2);
+  alter table public.sessions add constraint sessions_review_requires_artifact
+    check (phase_status <> 'awaiting_review' or current_artifact_id is not null) not valid;
   -- NoStrandedInProgress: session 3 has no work; session 4 holds a pending-review gate.
   insert into public.session_pr_sync(session_id, workspace_id, desired_checkpoint_run_id, status,
     pending_review_artifact_id, pending_review_run_id, pending_review_since)
@@ -263,7 +269,10 @@ select ok(exists (select 1 from internal.invariant_violations
     where check_name = 'ReviewHasArtifact' and entity_id = pg_temp.riv_id(2) and resolved_at is not null),
   'the monitor resolves a violation that disappeared');
 set local session_replication_role = replica;
+alter table public.sessions drop constraint sessions_review_requires_artifact;
 update public.sessions set phase_status = 'awaiting_review' where id = pg_temp.riv_id(2);
+alter table public.sessions add constraint sessions_review_requires_artifact
+  check (phase_status <> 'awaiting_review' or current_artifact_id is not null) not valid;
 set local session_replication_role = origin;
 set local role service_role;
 select results_eq(

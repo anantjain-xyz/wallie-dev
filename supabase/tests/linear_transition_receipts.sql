@@ -44,9 +44,11 @@ from linear_session cross join public.pipeline_stages stage where stage.pipeline
 insert into public.session_artifact_feedback(session_id,workspace_id,stage_id,stage_slug,target_version,feedback_text)
 select session_id,'b1b2c3d4-0001-4000-8000-000000000001'::uuid,stage.id,stage.slug,1,'old feedback'
 from linear_session cross join public.pipeline_stages stage where stage.pipeline_id=(select id from linear_pipeline);
-update public.sessions set current_stage_id=(select id from public.pipeline_stages where pipeline_id=(select id from linear_pipeline) and slug='build'),phase_status='awaiting_review',current_artifact_version=1
+-- A stage change clears current_artifact_id, and a session in review names its
+-- artifact (sessions_review_requires_artifact), so review starts with the pointer.
+update public.sessions set current_stage_id=(select id from public.pipeline_stages where pipeline_id=(select id from linear_pipeline) and slug='build'),current_artifact_version=1
 where id=(select session_id from linear_session);
-update public.sessions session set current_artifact_id=artifact.id from public.session_artifacts artifact
+update public.sessions session set phase_status='awaiting_review',current_artifact_id=artifact.id from public.session_artifacts artifact
 where session.id=(select session_id from linear_session) and artifact.session_id=session.id
   and artifact.stage_id=session.current_stage_id and artifact.version=session.current_artifact_version;
 create temp table first_route as select * from pg_temp.route(1,'Rework');
@@ -60,7 +62,9 @@ select is((select array_agg(stage_slug) from public.session_phase_completions wh
 select is((select array_agg(stage_slug) from public.session_artifact_feedback where session_id=(select session_id from linear_session)),array['plan'],'only upstream feedback remains');
 select is((select current_artifact_version from public.sessions where id=(select session_id from linear_session)),1,'rerun starts after highest historical target version');
 select ok(exists(select 1 from public.agent_runs run join first_route route on run.id=route.run_id and run.agent_job_id=route.job_id where run.status='queued' and run.stage_slug='build'),'replacement pair is committed with correct stage');
-update public.sessions set phase_status='awaiting_review' where id=(select session_id from linear_session);
+update public.sessions session set phase_status='awaiting_review',current_artifact_id=artifact.id from public.session_artifacts artifact
+where session.id=(select session_id from linear_session) and artifact.session_id=session.id
+  and artifact.stage_id=session.current_stage_id and artifact.version=session.current_artifact_version;
 select is((select outcome from pg_temp.route(1,'Rework')),'duplicate','repeat Rework poll does not reset review');
 select is((select phase_status::text from public.sessions where id=(select session_id from linear_session)),'awaiting_review','review remains intact');
 select is((select outcome from pg_temp.route(2,'In Review')),'observed','pause transition is durably observed');
