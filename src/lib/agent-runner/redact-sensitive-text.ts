@@ -66,10 +66,13 @@ const AUTHORIZATION_HEADER_PATTERN = new RegExp(
  * stray quotes or apostrophes in surrounding prose throw off its quote
  * pairing. Object and array values are left to their own secret fields.
  * Every quoted key is matched and the secret-key check runs on the captured
- * name, which keeps matching linear on long unquoted runs.
+ * name, which keeps matching linear on long unquoted runs. A match may only
+ * start at the beginning of a backslash run (`(?<!\\)`): otherwise the leading
+ * `\\*` is retried from every position inside a long run of backslashes,
+ * which is quadratic.
  */
 const QUOTED_KEY_FIELD_PATTERN =
-  /((\\*)(["'])([^"'\\\s]+)\2\3[ \t]*:[ \t]*)(?:\2\3[^\r\n]*?(?<!\\)\2\3|(?![{[])[^\s,}\]\\]+)/g;
+  /(?<!\\)((\\*)(["'])([^"'\\\s]+)\2\3[ \t]*:[ \t]*)(?:\2\3[^\r\n]*?(?<!\\)\2\3|(?![{[])[^\s,}\]\\]+)/g;
 
 function redactQuotedKeySecretFields(message: string): string {
   return message.replace(

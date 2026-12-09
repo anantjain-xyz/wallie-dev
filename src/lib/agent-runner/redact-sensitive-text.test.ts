@@ -68,6 +68,14 @@ describe.each(redactors)("%s", (_name, redact) => {
       'body={\\"password\\": \\"[redacted]\\", \\"user\\": \\"ann\\"}',
     );
   });
+
+  it("scans long backslash runs in linear time", () => {
+    // Quadratic matching took several seconds on this input; linear takes milliseconds.
+    const input = "\\".repeat(200_000);
+    const started = performance.now();
+    expect(redact(input)).toBe(input);
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
 });
 
 describe("CLI option values", () => {
