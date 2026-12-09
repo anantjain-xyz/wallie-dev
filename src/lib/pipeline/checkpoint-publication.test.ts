@@ -8,14 +8,12 @@ const mocked = vi.hoisted(() => ({
   bundle: vi.fn(),
   repository: vi.fn(),
   push: vi.fn(),
-  pr: vi.fn(),
 }));
 vi.mock("./source-delivery", () => ({
   readSourceDeliveryBundle: mocked.bundle,
   resolveSourceDeliveryRepository: mocked.repository,
 }));
 vi.mock("./source-delivery-sandbox", () => ({ restoreAndPushSourceInSandbox: mocked.push }));
-vi.mock("./source-pull-request", () => ({ ensureSourcePullRequest: mocked.pr }));
 
 import {
   adoptCheckpointPublication,
@@ -309,7 +307,6 @@ it("prepares the immutable original output before publishing and adopts only its
     p_remote_sha: headSha,
   });
   expect(state.artifacts).toEqual([{ id: "artifact-1", body: markdown }]);
-  expect(mocked.pr).not.toHaveBeenCalled();
 });
 
 it("keeps the prepared intent and private bundle pending when the remote is unavailable", async () => {
@@ -522,7 +519,6 @@ it("adopts no-code output with its input checkpoint and no invented remote proof
   expect(mocked.bundle).not.toHaveBeenCalled();
   expect(mocked.repository).not.toHaveBeenCalled();
   expect(mocked.push).not.toHaveBeenCalled();
-  expect(mocked.pr).not.toHaveBeenCalled();
   expect(rpc).toHaveBeenCalledWith("adopt_session_checkpoint_publication", {
     p_run_id: runId,
     p_claim_id: "claim-1",

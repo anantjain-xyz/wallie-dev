@@ -189,14 +189,16 @@ frequently edited function such as `claim_next_agent_job` only to add a guard.
 
 `session_source_deliveries` is the durable source record of every attempt
 (bundle, fallback, source identity) and is referenced by checkpoint publication
-and Git lineage. Its `status` belongs to the legacy per-attempt PR queue:
-`pending → claimed → delivered`, with failures returning to `pending` with
-backoff. A session that has canonical PR state (`session_pr_sync`) or may not
-publish pull requests can never be delivered that way, so
-`claim_session_source_delivery` settles its unleased rows to the terminal
-`superseded` status. `pending` therefore means "may still be delivered".
-Settled rows keep their source data, and their pull requests are owned by
-`session_pr_sync`.
+and Git lineage. It no longer drives pull requests: the legacy per-attempt PR
+queue was retired in `20261220171700_retire_legacy_source_delivery.sql`, and
+pull requests are owned by `session_pr_sync`. The queue columns (`status`,
+`delivery_attempt_count`, `next_attempt_at`, `claim_id`, `lease_expires_at`,
+`last_error_code`, `delivered_at`, `delivered_ref`) are inert: nothing reads
+them, `status` defaults to `superseded`, and only `delivered` (historical) or
+`superseded` are allowed. For one release, `claim_session_source_delivery`,
+`assert_session_source_delivery_claim` and both finish RPCs remain as stubs for
+already-deployed workers (the claim returns NULL, the others return false). A
+follow-up drops them together with the inert columns.
 
 Service-role RPCs such as atomic session creation or job claim do not replace
 route authorization. They own atomicity after a trusted caller has established

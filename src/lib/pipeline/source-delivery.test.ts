@@ -4,16 +4,15 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/supabase/database.types";
 
-const mocked = vi.hoisted(() => ({ upload: vi.fn(), push: vi.fn(), pr: vi.fn(), token: vi.fn() }));
+const mocked = vi.hoisted(() => ({ upload: vi.fn(), token: vi.fn() }));
 vi.mock("@/lib/workspaces/resource-operations", () => ({ uploadWorkspaceObject: mocked.upload }));
 vi.mock("@/features/github/sandbox-token", () => ({ mintSandboxRepositoryToken: mocked.token }));
-vi.mock("./source-delivery-sandbox", () => ({ restoreAndPushSourceInSandbox: mocked.push }));
-vi.mock("./source-pull-request", () => ({ ensureSourcePullRequest: mocked.pr }));
 
 import { SourceCaptureError } from "./source-checkpoint";
 import {
-  drainSourceDeliveries,
   prepareSourceDelivery,
+  readSourceDeliveryBundle,
+  resolveSourceDeliveryRepository,
   SourcePreservationError,
   sourcePreservationDiagnostic,
   type SourceDelivery,
@@ -53,7 +52,7 @@ function makeAdmin(
     checkpoint_path: input.fallback ? null : "workspace/run.bundle",
     title: "Build",
     body: "Done",
-    status: "pending",
+    status: "superseded",
     delivery_attempt_count: 0,
     claim_id: null,
     lease_expires_at: null,
@@ -63,11 +62,8 @@ function makeAdmin(
     delivered_ref: null,
     last_error_code: null,
   } as SourceDelivery;
-  const rpc = vi.fn((name: string, args?: Record<string, unknown>) => {
-    if (
-      name === "prepare_session_source_delivery" ||
-      name === "prepare_session_source_and_checkpoint_publication"
-    )
+  const rpc = vi.fn((name: string) => {
+    if (name === "prepare_session_source_and_checkpoint_publication")
       return query({
         data: !input.prepareError,
         error: input.prepareError
@@ -78,31 +74,6 @@ function makeAdmin(
             }
           : null,
       });
-    if (name === "claim_session_source_delivery") {
-      if (row.status !== "pending") return query({ data: null, error: null });
-      row.status = "claimed";
-      row.claim_id = `lease-${++row.delivery_attempt_count}`;
-      return query({ data: row.claim_id, error: null });
-    }
-    if (name === "assert_session_source_delivery_claim")
-      return query({
-        data: row.status === "claimed" && row.claim_id === args?.p_claim_id,
-        error: null,
-      });
-    if (
-      name === "finish_session_source_delivery" ||
-      name === "finish_session_source_delivery_with_ref"
-    ) {
-      if (row.claim_id !== args?.p_claim_id) return query({ data: false, error: null });
-      const delivered = name === "finish_session_source_delivery_with_ref" || args?.p_delivered;
-      row.status = delivered ? "delivered" : "pending";
-      if (delivered) row.bundle_base64 = null;
-      if (name === "finish_session_source_delivery_with_ref")
-        row.delivered_ref = (args?.p_delivered_ref as string | null | undefined) ?? null;
-      row.claim_id = null;
-      return query({ data: true, error: null });
-    }
-    if (name === "record_session_pull_request") return query({ data: null, error: null });
     throw new Error(`Unexpected RPC ${name}`);
   });
   const download = vi.fn(
@@ -136,8 +107,6 @@ function makeAdmin(
 beforeEach(() => {
   vi.clearAllMocks();
   mocked.upload.mockResolvedValue({ error: null });
-  mocked.push.mockResolvedValue("wallie/attempt1");
-  mocked.pr.mockResolvedValue(undefined);
   mocked.token.mockResolvedValue("scoped-token");
   vi.stubGlobal(
     "fetch",
@@ -159,6 +128,7 @@ it("uses the deterministic tenant key but confirms the source row before releasi
       body: "done",
       checkpoint,
       onDurable: durable,
+      publication: { artifactMarkdown: "done", expectedArtifactVersion: 0 },
       repositoryId: "repository",
       runId: "run",
       title: "Build",
@@ -176,8 +146,8 @@ it("uses the deterministic tenant key but confirms the source row before releasi
   expect(mocked.upload.mock.invocationCallOrder[0]).toBeLessThan(rpc.mock.invocationCallOrder[0]);
   expect(durable).toHaveBeenCalledOnce();
   expect(durable.mock.invocationCallOrder[0]).toBeGreaterThan(rpc.mock.invocationCallOrder[0]);
-  expect(rpc).toHaveBeenCalledWith(
-    "prepare_session_source_delivery",
+  expect(rpc).toHaveBeenCalledExactlyOnceWith(
+    "prepare_session_source_and_checkpoint_publication",
     expect.objectContaining({ p_checkpoint_path: "workspace/run.bundle", p_bundle_base64: "" }),
   );
 });
@@ -215,10 +185,8 @@ it("atomically prepares source and the full original artifact intent with its ve
       p_body: artifactMarkdown.slice(0, 60_000),
     }),
   );
-  expect(mocked.push).not.toHaveBeenCalled();
-  expect(mocked.pr).not.toHaveBeenCalled();
-  expect(rpc.mock.calls[0][1]).not.toHaveProperty("p_input_tokens");
-  expect(rpc.mock.calls[0][1]).not.toHaveProperty("p_output_tokens");
+  expect((rpc.mock.calls[0] as unknown[])[1]).not.toHaveProperty("p_input_tokens");
+  expect((rpc.mock.calls[0] as unknown[])[1]).not.toHaveProperty("p_output_tokens");
 });
 
 it.each([
@@ -252,7 +220,6 @@ it.each([
       p_checkpoint_path: "workspace/run.bundle",
     }),
   );
-  expect(mocked.push).not.toHaveBeenCalled();
 });
 
 it("waits for the source, artifact and usage transaction receipt before resolving preparation", async () => {
@@ -290,7 +257,6 @@ it("waits for the source, artifact and usage transaction receipt before resolvin
   );
   expect(resolved).toBe(false);
   expect(durable).not.toHaveBeenCalled();
-  expect(mocked.push).not.toHaveBeenCalled();
   acknowledge({ data: true, error: null });
   await expect(preparing).resolves.toBe(true);
   expect(durable).toHaveBeenCalledOnce();
@@ -323,7 +289,7 @@ it("stores the private bundle fallback and publication intent in the same transa
       p_expected_artifact_version: 3,
     }),
   );
-  expect(rpc.mock.calls[0][1]).not.toHaveProperty("p_deadline_at");
+  expect((rpc.mock.calls[0] as unknown[])[1]).not.toHaveProperty("p_deadline_at");
   expect(durable).toHaveBeenCalledOnce();
   expect(rpc.mock.invocationCallOrder[0]).toBeLessThan(durable.mock.invocationCallOrder[0]);
 });
@@ -345,8 +311,6 @@ it("prepares no-code source and artifact intent together without uploading or in
     }),
   ).toBe(true);
   expect(mocked.upload).not.toHaveBeenCalled();
-  expect(mocked.push).not.toHaveBeenCalled();
-  expect(mocked.pr).not.toHaveBeenCalled();
   expect(rpc).toHaveBeenCalledExactlyOnceWith(
     "prepare_session_source_and_checkpoint_publication",
     expect.objectContaining({
@@ -385,12 +349,10 @@ it.each([false, true])(
     await expect(preparing).rejects.not.toThrow("private synthetic");
     await expect(preparing).rejects.not.toThrow("Private original artifact");
     expect(durable).not.toHaveBeenCalled();
-    expect(mocked.push).not.toHaveBeenCalled();
-    expect(mocked.pr).not.toHaveBeenCalled();
   },
 );
 
-it("uses the bounded private DB fallback during a Storage outage and restores it on retry", async () => {
+it("uses the bounded private DB fallback during a Storage outage and reads it back without Storage", async () => {
   mocked.upload.mockRejectedValue(new Error("Storage offline"));
   const { admin, rpc, row, download } = makeAdmin({ fallback: true });
   const durable = vi.fn();
@@ -400,79 +362,27 @@ it("uses the bounded private DB fallback during a Storage outage and restores it
     body: "done",
     checkpoint,
     onDurable: durable,
+    publication: { artifactMarkdown: "done", expectedArtifactVersion: 0 },
     repositoryId: "repository",
     runId: "run",
     title: "Build",
     workspaceId: "workspace",
   });
-  expect(rpc).toHaveBeenCalledWith(
-    "prepare_session_source_delivery",
+  expect(rpc).toHaveBeenCalledExactlyOnceWith(
+    "prepare_session_source_and_checkpoint_publication",
     expect.objectContaining({ p_checkpoint_path: "", p_bundle_base64: bytes.toString("base64") }),
   );
   expect(durable).toHaveBeenCalledOnce();
-  mocked.push.mockRejectedValueOnce(new Error("Git unavailable"));
-  expect(await drainSourceDeliveries(admin, { limit: 1 })).toEqual({ delivered: 0, failed: 1 });
-  expect(row.bundle_base64).toBe(bytes.toString("base64"));
-  expect(row.status).toBe("pending");
-  expect(await drainSourceDeliveries(admin, { limit: 1 })).toEqual({ delivered: 1, failed: 0 });
+  const signal = new AbortController().signal;
+  expect(await readSourceDeliveryBundle(admin, row, signal)).toEqual(bytes);
   expect(download).not.toHaveBeenCalled();
-  expect(mocked.push).toHaveBeenLastCalledWith(
-    expect.objectContaining({ bytes, remoteUrl: "https://github.com/acme/app.git" }),
-    expect.objectContaining({ runId: "run", workspaceId: "workspace" }),
-  );
-  expect(row.bundle_base64).toBeNull();
-  expect(row.status).toBe("delivered");
 });
 
-it("uses the recovered Git branch for both the pull request and its recorded identity", async () => {
-  const branch = `wallie/recovery/${"c".repeat(64)}`;
-  const { admin, rpc } = makeAdmin({ fallback: true });
-  const { ensureSourcePullRequest } =
-    await vi.importActual<typeof import("./source-pull-request")>("./source-pull-request");
-  mocked.push.mockResolvedValue(branch);
-  mocked.pr.mockImplementation(ensureSourcePullRequest);
-  const fetch = vi
-    .fn()
-    .mockResolvedValueOnce(Response.json({ id: 777, full_name: "acme/app" }))
-    .mockResolvedValueOnce(Response.json([]))
-    .mockResolvedValueOnce(
-      Response.json({
-        number: 42,
-        html_url: "https://github.com/acme/app/pull/42",
-        draft: false,
-        state: "open",
-        merged_at: null,
-        updated_at: "2026-10-01T00:00:00Z",
-        head: { ref: branch, sha: checkpoint.headSha, repo: { full_name: "acme/app" } },
-      }),
-    );
-  vi.stubGlobal("fetch", fetch);
-  expect(await drainSourceDeliveries(admin, { limit: 1 })).toEqual({ delivered: 1, failed: 0 });
-  expect(mocked.pr).toHaveBeenCalledWith(
-    expect.objectContaining({ delivery: expect.objectContaining({ branch_name: branch }) }),
-  );
-  expect(JSON.parse(fetch.mock.calls[2][1].body)).toMatchObject({ head: branch });
-  expect(rpc).toHaveBeenCalledWith(
-    "record_session_pull_request",
-    expect.objectContaining({ target_branch_name: branch, source_pull_request_number: 42 }),
-  );
-  expect(rpc).toHaveBeenCalledWith(
-    "finish_session_source_delivery_with_ref",
-    expect.objectContaining({ p_delivered_ref: `refs/heads/${branch}` }),
-  );
-});
-
-it("records no remote ref for no-code output instead of inventing a pushed branch", async () => {
-  const { admin, rpc, row } = makeAdmin();
-  row.head_sha = row.base_sha;
-  expect(await drainSourceDeliveries(admin, { limit: 1 })).toEqual({ delivered: 1, failed: 0 });
-  expect(mocked.push).not.toHaveBeenCalled();
-  expect(mocked.pr).not.toHaveBeenCalled();
-  expect(rpc).toHaveBeenCalledWith(
-    "finish_session_source_delivery_with_ref",
-    expect.not.objectContaining({ p_delivered_ref: expect.anything() }),
-  );
-  expect(row.delivered_ref).toBeNull();
+it("reads a durable checkpoint from private Storage when the record has no fallback", async () => {
+  const { admin, row, download } = makeAdmin();
+  const signal = new AbortController().signal;
+  expect(await readSourceDeliveryBundle(admin, row, signal)).toEqual(bytes);
+  expect(download).toHaveBeenCalledOnce();
 });
 
 it("does not report durability when both storage and database writes fail or expose source in its error", async () => {
@@ -486,6 +396,7 @@ it("does not report durability when both storage and database writes fail or exp
       body: "done",
       checkpoint,
       onDurable: durable,
+      publication: { artifactMarkdown: "done", expectedArtifactVersion: 0 },
       repositoryId: "repository",
       runId: "run",
       title: "Build",
@@ -505,6 +416,7 @@ it("keeps the sandbox recoverable when the upload succeeds but the source receip
       body: "done",
       checkpoint,
       onDurable: durable,
+      publication: { artifactMarkdown: "done", expectedArtifactVersion: 0 },
       repositoryId: "repository",
       runId: "run",
       title: "Build",
@@ -518,75 +430,40 @@ it("keeps the sandbox recoverable when the upload succeeds but the source receip
   );
 });
 
-it("retries PR or metadata failure without discarding the durable checkpoint", async () => {
-  const { admin, row } = makeAdmin();
-  mocked.pr.mockRejectedValueOnce(new Error("PR failed"));
-  expect(await drainSourceDeliveries(admin, { limit: 1 })).toEqual({ delivered: 0, failed: 1 });
-  expect(row.checkpoint_path).toBe("workspace/run.bundle");
-  expect(await drainSourceDeliveries(admin, { limit: 1 })).toEqual({ delivered: 1, failed: 0 });
-  expect(mocked.push).toHaveBeenCalledTimes(2);
-  expect(mocked.pr).toHaveBeenCalledTimes(2);
-});
-
-it("bounds a hung download and fences its late continuation before GitHub writes", async () => {
-  let resolve!: (value: unknown) => void;
-  const { admin, row } = makeAdmin({
-    download: new Promise((r) => {
-      resolve = r;
-    }),
-  });
-  expect(await drainSourceDeliveries(admin, { limit: 1, timeoutMs: 10 })).toEqual({
-    delivered: 0,
-    failed: 1,
-  });
-  expect(row.status).toBe("claimed");
-  resolve({ data: new Blob([bytes]), error: null });
-  await new Promise((r) => setTimeout(r, 0));
-  expect(mocked.token).not.toHaveBeenCalled();
-  expect(mocked.push).not.toHaveBeenCalled();
-});
-
-it("reloads renamed repository and replacement installation identity on every retry", async () => {
+it("reloads renamed repository and replacement installation identity on every resolution", async () => {
   const { admin, row, repository, installation } = makeAdmin();
-  mocked.push.mockRejectedValueOnce(new Error("temporary failure"));
-  expect(await drainSourceDeliveries(admin, { limit: 1 })).toEqual({ delivered: 0, failed: 1 });
+  const signal = new AbortController().signal;
+  expect(await resolveSourceDeliveryRepository(admin, row, signal)).toMatchObject({
+    token: "scoped-token",
+    repositoryNumericId: 777,
+    delivery: { repository_full_name: "acme/app", installation_id: 12 },
+  });
   repository.full_name = "new-owner/renamed";
   repository.github_installation_id = "new-installation";
   installation.installation_id = 99;
   vi.mocked(fetch).mockResolvedValueOnce(
     Response.json({ id: 777, full_name: "new-owner/renamed" }),
   );
-  expect(await drainSourceDeliveries(admin, { limit: 1 })).toEqual({ delivered: 1, failed: 0 });
+  expect(await resolveSourceDeliveryRepository(admin, row, signal)).toMatchObject({
+    delivery: { repository_full_name: "new-owner/renamed", installation_id: 99 },
+  });
   expect(mocked.token).toHaveBeenLastCalledWith({
     installationId: 99,
     repositoryFullName: "new-owner/renamed",
     repositoryId: 777,
     purpose: "execution",
-    signal: expect.any(AbortSignal),
+    signal,
   });
-  expect(mocked.push).toHaveBeenLastCalledWith(
-    expect.objectContaining({ remoteUrl: "https://github.com/new-owner/renamed.git" }),
-    expect.objectContaining({ runId: "run", workspaceId: "workspace" }),
-  );
-  expect(mocked.pr).toHaveBeenLastCalledWith(
-    expect.objectContaining({
-      delivery: expect.objectContaining({
-        repository_full_name: "new-owner/renamed",
-        installation_id: 99,
-      }),
-    }),
-  );
   expect(row.repository_full_name).toBe("acme/app");
 });
 
 it("refuses a reused repository name whose GitHub numeric identity has changed", async () => {
   const { admin, row } = makeAdmin({ fallback: true });
   vi.mocked(fetch).mockResolvedValueOnce(Response.json({ id: 888, full_name: "acme/app" }));
-  expect(await drainSourceDeliveries(admin, { limit: 1 })).toEqual({ delivered: 0, failed: 1 });
-  expect(mocked.push).not.toHaveBeenCalled();
-  expect(mocked.pr).not.toHaveBeenCalled();
+  await expect(
+    resolveSourceDeliveryRepository(admin, row, new AbortController().signal),
+  ).rejects.toThrow("Source repository identity changed.");
   expect(row.bundle_base64).toBe(bytes.toString("base64"));
-  expect(row.status).toBe("pending");
 });
 
 it.each([

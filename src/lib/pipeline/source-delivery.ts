@@ -15,8 +15,6 @@ import {
   type SourceCaptureStep,
   type SourceCheckpoint,
 } from "./source-checkpoint";
-import { restoreAndPushSourceInSandbox } from "./source-delivery-sandbox";
-import { ensureSourcePullRequest } from "./source-pull-request";
 
 type AdminClient = SupabaseClient<Database>;
 export type SourceDelivery = Tables<"session_source_deliveries">;
@@ -100,7 +98,8 @@ export async function prepareSourceDelivery(input: {
   body: string;
   checkpoint: SourceCheckpoint;
   onDurable: () => void;
-  publication?: {
+  /** The artifact intent recorded with the source in the same transaction. */
+  publication: {
     expectedArtifactVersion: number;
     artifactMarkdown: string;
     deadlineAt?: string;
@@ -118,7 +117,7 @@ export async function prepareSourceDelivery(input: {
   input.signal?.throwIfAborted();
   if (checkpoint.kind === "bundle") {
     // The deterministic key also identifies an uploaded object if the worker
-    // dies before creating its outbox row. Workspace deletion sweeps the prefix.
+    // dies before recording its source. Workspace deletion sweeps the prefix.
     const path = `${input.workspaceId}/${input.runId}.bundle`;
     try {
       const { error } = await uploadWorkspaceObject(input.admin, {
@@ -138,7 +137,9 @@ export async function prepareSourceDelivery(input: {
     }
   } else input.onDurable();
   input.signal?.throwIfAborted();
-  const sourceArgs = {
+  // The source record and the full artifact intent are saved in one
+  // transaction, so a later ambiguous response can recover from that receipt.
+  const request = input.admin.rpc("prepare_session_source_and_checkpoint_publication", {
     p_run_id: input.runId,
     p_repository_id: input.repositoryId,
     p_base_branch: input.baseBranch,
@@ -149,23 +150,16 @@ export async function prepareSourceDelivery(input: {
     p_checkpoint_path: checkpointPath,
     p_bundle_sha256: checkpoint.kind === "bundle" ? checkpoint.sha256 : "",
     p_bundle_base64: fallback,
-  };
-  // Production saves the full artifact intent with its source in one transaction.
-  // A later ambiguous prepare response can therefore recover from that receipt.
-  const request = input.publication
-    ? input.admin.rpc("prepare_session_source_and_checkpoint_publication", {
-        ...sourceArgs,
-        p_expected_artifact_version: input.publication.expectedArtifactVersion,
-        p_artifact_md: input.publication.artifactMarkdown,
-        ...(input.publication.deadlineAt ? { p_deadline_at: input.publication.deadlineAt } : {}),
-        ...(input.publication.usage
-          ? {
-              p_input_tokens: input.publication.usage.inputTokens,
-              p_output_tokens: input.publication.usage.outputTokens,
-            }
-          : {}),
-      })
-    : input.admin.rpc("prepare_session_source_delivery", sourceArgs);
+    p_expected_artifact_version: input.publication.expectedArtifactVersion,
+    p_artifact_md: input.publication.artifactMarkdown,
+    ...(input.publication.deadlineAt ? { p_deadline_at: input.publication.deadlineAt } : {}),
+    ...(input.publication.usage
+      ? {
+          p_input_tokens: input.publication.usage.inputTokens,
+          p_output_tokens: input.publication.usage.outputTokens,
+        }
+      : {}),
+  });
   const { data, error } = await (input.signal ? request.abortSignal(input.signal) : request);
   if (error)
     throw new SourcePreservationError(checkpoint.kind === "unchanged", undefined, {
@@ -176,19 +170,6 @@ export async function prepareSourceDelivery(input: {
   if (data === true && checkpoint.kind === "bundle") input.onDurable();
   input.signal?.throwIfAborted();
   return data === true;
-}
-
-async function assertClaim(admin: AdminClient, delivery: SourceDelivery, signal: AbortSignal) {
-  signal.throwIfAborted();
-  if (!delivery.claim_id) throw new Error("Delivery claim is absent.");
-  const { data, error } = await admin
-    .rpc("assert_session_source_delivery_claim", {
-      p_run_id: delivery.run_id,
-      p_claim_id: delivery.claim_id,
-    })
-    .abortSignal(signal);
-  signal.throwIfAborted();
-  if (error || data !== true) throw new Error("Delivery claim expired.");
 }
 
 export async function resolveSourceDeliveryRepository<
@@ -267,43 +248,6 @@ export async function resolveSourceDeliveryRepository<
   };
 }
 
-export async function deliverSourceCheckpoint(
-  admin: AdminClient,
-  delivery: SourceDelivery,
-  signal: AbortSignal,
-): Promise<string | null> {
-  await assertClaim(admin, delivery, signal);
-  if (delivery.base_sha === delivery.head_sha) return null;
-  if (!delivery.repository_id) throw new Error("Source repository connection is unavailable.");
-  const bytes = await readSourceDeliveryBundle(admin, delivery, signal);
-  const current = await resolveSourceDeliveryRepository(admin, delivery, signal);
-  const { token } = current;
-  await assertClaim(admin, delivery, signal);
-  const branch = await restoreAndPushSourceInSandbox(
-    {
-      baseSha: delivery.base_sha,
-      headSha: delivery.head_sha,
-      branch: delivery.branch_name,
-      bytes,
-      sha256: delivery.bundle_sha256 ?? "",
-      remoteUrl: `https://github.com/${current.delivery.repository_full_name}.git`,
-      token,
-      signal,
-      beforePush: () => assertClaim(admin, delivery, signal),
-    },
-    { admin, workspaceId: delivery.workspace_id, runId: delivery.run_id },
-  );
-  await assertClaim(admin, delivery, signal);
-  await ensureSourcePullRequest({
-    admin,
-    delivery: { ...current.delivery, branch_name: branch },
-    token,
-    signal,
-    verifyOwnership: () => assertClaim(admin, delivery, signal),
-  });
-  return `refs/heads/${branch}`;
-}
-
 export async function readSourceDeliveryBundle(
   admin: AdminClient,
   delivery: SourceDelivery,
@@ -321,82 +265,4 @@ export async function readSourceDeliveryBundle(
     bytes = Buffer.from(await data.arrayBuffer());
   }
   return bytes;
-}
-
-/** A lease survives worker crashes; bounded work releases the maintenance loop. */
-export async function drainSourceDeliveries(
-  admin: AdminClient,
-  options: { limit?: number; timeoutMs?: number } = {},
-) {
-  const result = { delivered: 0, failed: 0 };
-  for (let index = 0; index < (options.limit ?? 3); index++) {
-    const controller = new AbortController();
-    const timeout = setTimeout(
-      () => controller.abort(new Error("Source delivery timed out.")),
-      options.timeoutMs ?? 60_000,
-    );
-    const aborted = new Promise<never>((_, reject) =>
-      controller.signal.addEventListener("abort", () => reject(controller.signal.reason), {
-        once: true,
-      }),
-    );
-    let delivery: SourceDelivery | null = null;
-    try {
-      const work = (async () => {
-        const { data: claimId, error: claimError } = await admin
-          .rpc("claim_session_source_delivery")
-          .abortSignal(controller.signal);
-        controller.signal.throwIfAborted();
-        if (claimError) throw new Error("Could not claim source delivery.");
-        if (!claimId) return false;
-        const { data, error } = await admin
-          .from("session_source_deliveries")
-          .select("*")
-          .eq("claim_id", claimId)
-          .abortSignal(controller.signal)
-          .single();
-        controller.signal.throwIfAborted();
-        if (error || !data) throw new Error("Could not load source delivery.");
-        delivery = data;
-        const deliveredRef = await deliverSourceCheckpoint(admin, data, controller.signal);
-        controller.signal.throwIfAborted();
-        const { data: finished, error: finishError } = await admin
-          .rpc("finish_session_source_delivery_with_ref", {
-            p_run_id: data.run_id,
-            p_claim_id: data.claim_id!,
-            ...(deliveredRef ? { p_delivered_ref: deliveredRef } : {}),
-          })
-          .abortSignal(controller.signal);
-        if (finishError || !finished) throw new Error("Source delivery claim expired.");
-        return true;
-      })();
-      if (!(await Promise.race([work, aborted]))) break;
-      result.delivered++;
-    } catch {
-      result.failed++;
-      // A timeout leaves the claim to expire; a late worker cannot finish it.
-      const current = delivery as SourceDelivery | null;
-      if (current?.claim_id && !controller.signal.aborted) {
-        await Promise.race([
-          admin
-            .rpc("finish_session_source_delivery", {
-              p_run_id: current.run_id,
-              p_claim_id: current.claim_id,
-              p_delivered: false,
-            })
-            .abortSignal(controller.signal)
-            .then(
-              () => undefined,
-              () => undefined,
-            ),
-          aborted,
-        ]).catch(() => undefined);
-      }
-      console.warn("[source-delivery] retry scheduled", { runId: current?.run_id ?? null });
-    } finally {
-      clearTimeout(timeout);
-      controller.abort();
-    }
-  }
-  return result;
 }

@@ -134,8 +134,11 @@ select ok((select sync.status='pending' and sync.current_epoch_id is null
   from canonical fixture join public.session_pr_sync sync on sync.session_id=fixture.session_id
   join public.session_git_heads head on head.session_id=sync.session_id),
   'accepted code atomically creates one durable canonical synchronization target');
+select ok((select bool_and(d.status='superseded' and d.claim_id is null and d.delivery_attempt_count=0)
+  from public.session_source_deliveries d where d.session_id=(select session_id from canonical)),
+  'accepted code keeps its source record without queueing a per-attempt PR');
 select is(public.claim_session_source_delivery(),null::uuid,
-  'legacy attempt-PR outbox cannot publish sessions owned by canonical synchronization');
+  'the retired attempt-PR claim stub never returns work');
 create temp table first_operation as select claimed.* from pg_temp.pr_claim((select session_id from canonical)) claimed;
 select ok((select epoch.epoch_number=1 and epoch.pr_number is null and not epoch.create_attempted
   and epoch.branch_name='wallie/sessions/'||epoch.session_id::text||'/'||epoch.id::text
@@ -395,20 +398,19 @@ select ok((select operation.id is not null and operation.status='claimed' and sy
   join public.session_pull_requests link on link.session_id=operation.session_id),
   'backoff retry enrolls after the legacy open PR is explicitly reconciled closed');
 
-create temp table legacy_uncertain as select pg_temp.pr_fixture('Ambiguous legacy delivery cutover') as session_id;
-update public.session_source_deliveries set status='claimed',delivery_attempt_count=1,claim_id=gen_random_uuid(),
-  lease_expires_at=clock_timestamp()+interval '1 minute'
-where session_id=(select session_id from legacy_uncertain);
-select is(public.claim_session_pr_sync((select session_id from legacy_uncertain)),null::uuid,
-  'live legacy publication lease quiesces before canonical epoch creation');
-update public.session_source_deliveries set lease_expires_at=clock_timestamp()-interval '1 second'
-where session_id=(select session_id from legacy_uncertain);
-select is(public.claim_session_pr_sync((select session_id from legacy_uncertain)),null::uuid,
-  'expired but attempted legacy delivery is still ambiguous and cannot authorize a duplicate canonical PR');
-select ok((select status='error' and last_error_code='legacy_pr_cutover_required' and current_epoch_id is null
-  and next_attempt_at>clock_timestamp()
-  from public.session_pr_sync where session_id=(select session_id from legacy_uncertain)),
-  'uncertain legacy POST requires cutover reconciliation rather than a lease-only guess');
+-- The legacy per-attempt delivery queue is retired: no source row can be
+-- claimed again, and its attempt history no longer gates canonical enrollment.
+create temp table legacy_attempted as select pg_temp.pr_fixture('Retired legacy delivery history') as session_id;
+select throws_ok($$update public.session_source_deliveries set status='claimed',claim_id=gen_random_uuid(),
+  lease_expires_at=clock_timestamp()+interval '1 minute' where session_id=(select session_id from legacy_attempted)$$,
+  '23514',null,'a source record can no longer hold a legacy delivery lease');
+update public.session_source_deliveries set delivery_attempt_count=1,last_error_code='delivery_failed'
+where session_id=(select session_id from legacy_attempted);
+create temp table legacy_attempted_operation as select claimed.* from pg_temp.pr_claim((select session_id from legacy_attempted)) claimed;
+select ok((select operation.id is not null and sync.current_epoch_id=operation.epoch_id
+  and sync.last_error_code is distinct from 'legacy_pr_cutover_required'
+  from legacy_attempted_operation operation join public.session_pr_sync sync on sync.session_id=operation.session_id),
+  'retired legacy delivery attempt history does not block canonical enrollment');
 
 create temp table legacy_closed as select pg_temp.pr_fixture('Closed legacy history cutover') as session_id;
 update public.session_source_deliveries set status='delivered',delivery_attempt_count=1,delivered_at=clock_timestamp()

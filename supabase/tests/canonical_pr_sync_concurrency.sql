@@ -147,9 +147,8 @@ select ok(not exists(select 1 from public.agent_jobs where workspace_id='498c000
     and status in ('queued','started','running'))
   and not exists(select 1 from public.workspace_resource_operations where workspace_id='498c0000-0000-4000-8000-000000000001')
   and not exists(select 1 from public.workspace_sandbox_connection_mutations where workspace_id='498c0000-0000-4000-8000-000000000001')
-  and not exists(select 1 from public.session_source_deliveries where workspace_id='498c0000-0000-4000-8000-000000000001' and status='claimed')
   and not exists(select 1 from storage.objects where split_part(name,'/',1)='498c0000-0000-4000-8000-000000000001'),
-  'isolated workspace has no legacy execution, sandbox, source lease, or Storage cleanup blocker');
+  'isolated workspace has no legacy execution, sandbox, or Storage cleanup blocker');
 select extensions.dblink_exec('canonical_owner','begin');
 create temp table deletion_race_claim as select * from extensions.dblink('canonical_owner',$q$
   select public.claim_session_pr_sync(id) from public.sessions

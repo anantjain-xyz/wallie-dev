@@ -1,7 +1,6 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { startCursorAuthProcessor } from "@/lib/cursor/auth-processor";
 import { cleanupExpiredSessionAttachments } from "@/lib/storage/session-attachment-cleanup";
-import { drainSourceDeliveries } from "@/lib/pipeline/source-delivery";
 import { drainCanonicalPullRequests } from "@/lib/pipeline/canonical-pr-publisher";
 import { reconcilePrReadiness } from "@/lib/pipeline/pr-readiness";
 import { reconcileReviewReadyHolds } from "@/lib/pipeline/review-ready-hold";
@@ -294,7 +293,6 @@ async function main() {
           }).catch((error: unknown) => {
             console.error("[worker] review-ready hold reconcile failed", error);
           });
-          await drainSourceDeliveries(admin);
           await drainCheckpointCleanup(admin);
           await drainFactoryWorkflowSandboxStops(admin);
           const [result, attachmentCleanup, workspaceDeletion] = await Promise.all([

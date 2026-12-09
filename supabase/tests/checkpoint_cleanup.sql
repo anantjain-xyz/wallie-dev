@@ -211,10 +211,11 @@ select ok((select j.status='queued' and i.pinned_run_id is null and i.input_ref 
   'queued unbound successor input keeps its selected retained checkpoint alive');
 update public.session_source_deliveries set delivered_ref='refs/heads/legacy/actual-cleanup-ref',status='delivered',delivered_at=clock_timestamp()
 where run_id=(select run_id from gc_cases where label='accepted');
-select ok((select internal.checkpoint_cleanup_ref_is_protected(i.repository_id,d.head_sha,d.delivered_ref,gen_random_uuid())
+select ok((select not internal.checkpoint_cleanup_ref_is_protected(i.repository_id,repeat('f',40),d.delivered_ref,gen_random_uuid())
+  and internal.checkpoint_cleanup_ref_is_protected(i.repository_id,repeat('f',40),c.output_ref,gen_random_uuid())
   and d.delivered_ref<>c.output_ref from gc_cases f join public.session_source_deliveries d using(run_id)
   join public.session_git_checkpoints c using(run_id) join public.session_job_git_inputs i on i.job_id=c.job_id where label='accepted'),
-  'historical actual delivered refs are retained even when different from the intended checkpoint ref');
+  'a retired legacy delivered ref no longer protects anything, while the checkpoint ref stays protected');
 
 insert into gc_cases(label,run_id) values('root',pg_temp.gc_prepare('Cleanup raw root protection'));
 select pg_temp.gc_execution('Existing raw root consumer',(select head_sha from public.session_source_deliveries
