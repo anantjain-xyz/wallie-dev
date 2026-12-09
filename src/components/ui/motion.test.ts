@@ -57,6 +57,31 @@ describe("motion tokens", () => {
   });
 });
 
+describe("overlay exits", () => {
+  it.each([
+    [".ui-overlay-backdrop", "wallie-overlay-fade-out"],
+    [".ui-dialog-content", "wallie-dialog-exit"],
+    [".ui-nav-sheet-content", "wallie-nav-sheet-exit"],
+    [".ui-toast", "wallie-toast-exit"],
+  ])("animates a closing %s out with the exit tokens", (selector, keyframes) => {
+    const rule = new RegExp(
+      `${selector.replace(".", "\\.")}\\[data-state="closed"\\] \\{\\s*animation: ${keyframes} var\\(--overlay-exit-duration\\) var\\(--overlay-exit-easing\\)\\s+forwards;`,
+    );
+    expect(css).toMatch(rule);
+    expect(css).toContain(`@keyframes ${keyframes} {`);
+  });
+
+  it("gives menus, tooltips and phone sheets their own exits", () => {
+    expect(css).toMatch(
+      /:is\(\.ui-menu-content, \.ui-tooltip-content\)\[data-state="closed"\] \{\s*animation: wallie-popover-exit/,
+    );
+    expect(css).toMatch(
+      /\.ui-dialog-sheet\[data-state="closed"\],\s*\.ui-menu-sheet\[data-state="closed"\]/,
+    );
+    expect(css).toContain("@keyframes wallie-sheet-exit {");
+  });
+});
+
 describe("subscribeToMotionPreference", () => {
   afterEach(() => {
     delete document.documentElement.dataset.reducedMotion;

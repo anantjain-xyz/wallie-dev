@@ -94,6 +94,8 @@ export function SessionRowIsland({
   const visibility = useSessionsLedgerVisibility();
   const hideSession = visibility?.hideSession;
   const showSession = visibility?.showSession;
+  // Decided once: a session that joins an open list slides in, rows present on load do not.
+  const [arrived] = useState(() => visibility?.isArrival(session.id) ?? false);
   const archiveInFlightRef = useRef(false);
   const actionsTriggerRef = useRef<HTMLButtonElement | null>(null);
   const titleLinkRef = useRef<HTMLAnchorElement | null>(null);
@@ -482,6 +484,7 @@ export function SessionRowIsland({
       role="row"
       className={cn(
         "session-list-row sessions-ledger-row group",
+        arrived && "ui-list-arrival",
         (isEditing || archivePending !== null || error || archiveError) &&
           "content-visibility-interacting",
       )}

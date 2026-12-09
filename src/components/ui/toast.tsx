@@ -89,29 +89,32 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                     }}
                     type={toast.priority === "assertive" ? "foreground" : "background"}
                   >
-                    <div className="min-w-0">
-                      <ToastPrimitive.Title className="text-sm font-semibold text-foreground">
-                        {toast.title}
-                      </ToastPrimitive.Title>
-                      {toast.description ? (
-                        <ToastPrimitive.Description className="mt-1 text-sm leading-5 text-muted">
-                          {toast.description}
-                        </ToastPrimitive.Description>
-                      ) : null}
-                      {toast.action ? (
-                        <ToastPrimitive.Action
-                          altText={toast.action.altText ?? toast.action.label}
-                          asChild
-                        >
-                          <button
-                            className="ui-toast-action"
-                            onClick={toast.action.onClick}
-                            type="button"
+                    <div className="flex min-w-0 gap-2.5">
+                      {toast.tone === "success" ? <SuccessMark /> : null}
+                      <div className="min-w-0 flex-1">
+                        <ToastPrimitive.Title className="text-sm font-semibold text-foreground">
+                          {toast.title}
+                        </ToastPrimitive.Title>
+                        {toast.description ? (
+                          <ToastPrimitive.Description className="mt-1 text-sm leading-5 text-muted">
+                            {toast.description}
+                          </ToastPrimitive.Description>
+                        ) : null}
+                        {toast.action ? (
+                          <ToastPrimitive.Action
+                            altText={toast.action.altText ?? toast.action.label}
+                            asChild
                           >
-                            {toast.action.label}
-                          </button>
-                        </ToastPrimitive.Action>
-                      ) : null}
+                            <button
+                              className="ui-toast-action"
+                              onClick={toast.action.onClick}
+                              type="button"
+                            >
+                              {toast.action.label}
+                            </button>
+                          </ToastPrimitive.Action>
+                        ) : null}
+                      </div>
                     </div>
                     <ToastPrimitive.Close
                       aria-label="Dismiss notification"
@@ -128,5 +131,29 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           : null}
       </ToastPrimitive.Provider>
     </ToastContext>
+  );
+}
+
+/** A tick that pops in and draws itself, so a success toast lands as a small moment. */
+function SuccessMark() {
+  return (
+    <svg
+      aria-hidden="true"
+      className="ui-success-mark mt-0.5 size-5 shrink-0 text-success"
+      data-toast-success-mark=""
+      fill="none"
+      viewBox="0 0 20 20"
+    >
+      <circle cx="10" cy="10" fill="currentColor" opacity="0.14" r="10" />
+      <path
+        className="ui-completion-check"
+        d="M6 10.5l2.5 2.5L14 7.5"
+        pathLength={1}
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.75"
+      />
+    </svg>
   );
 }
