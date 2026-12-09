@@ -8,6 +8,7 @@ import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { OverlayProvider } from "@/components/ui/overlay-provider";
+import { TOOLTIP_DELAY_MS } from "@/components/ui/portal-root";
 import { SessionsPage } from "@/features/sessions/list/sessions-page";
 import type { SessionListPageData } from "@/features/sessions/list/data";
 
@@ -509,6 +510,11 @@ describe("SessionsPage accessibility", () => {
     expect(actions.map((action) => action.textContent)).toEqual(["Rename", "Archive session"]);
     for (const action of actions) expect(action).toHaveClass("min-h-12!", "w-full");
     expect(actions[1]).toHaveClass("text-danger");
+
+    // The pointer still rests on the trigger. Its tooltip must not open over the sheet
+    // once the hover delay passes, or Escape would close the tooltip instead of the sheet.
+    await act(() => new Promise((resolve) => setTimeout(resolve, TOOLTIP_DELAY_MS + 100)));
+    expect(screen.queryByRole("tooltip")).toBeNull();
 
     const openSheetAxe = await axe.run(document.body, {
       rules: { "color-contrast": { enabled: false } },
