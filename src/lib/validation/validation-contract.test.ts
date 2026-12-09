@@ -84,4 +84,79 @@ describe("validation contract verifier", () => {
       ).toBe(true);
     },
   );
+
+  // Branch protection on main requires these status-check contexts by exact
+  // job name. A renamed job or a `name:` override would block every merge.
+  it.each([
+    ["lint-and-format.yml", "lint-and-format"],
+    ["test.yml", "test"],
+    ["test.yml", "route-budgets"],
+    ["test.yml", "database-tests"],
+    ["test.yml", "cloudflare-worker"],
+  ])("keeps the required %s check named %s", (file, jobName) => {
+    const workflow = readFixtureWorkflow(file);
+    expect(workflow.jobs[jobName]).toBeDefined();
+    expect(workflow.jobs[jobName].name).toBeUndefined();
+  });
+
+  it("gates the required test check on every unit test shard", () => {
+    const { jobs } = readFixtureWorkflow("test.yml");
+    expect(jobs["test-shard"].strategy.matrix.shard).toEqual([1, 2, 3]);
+    expect(jobs["test-shard"].steps.at(-1).run).toBe("pnpm test --shard=${{ matrix.shard }}/3");
+    expect(jobs.test).toMatchObject({ needs: "test-shard", if: "always()" });
+    expect(jobs.test.steps[0].env.SHARD_RESULT).toBe("${{ needs.test-shard.result }}");
+  });
+
+  it.each<[string, (jobs: WorkflowJobs) => void]>([
+    ["skipping the aggregate on cancellation", (jobs) => (jobs.test.if = "${{ !cancelled() }}")],
+    ["dropping the shard dependency", (jobs) => delete jobs.test.needs],
+    ["tolerating shard failure", (jobs) => (jobs["test-shard"]["continue-on-error"] = true)],
+    ["dropping a shard", (jobs) => (jobs["test-shard"].strategy.matrix.shard = [1, 2])],
+  ])("rejects a unit test gate bypass by %s", (_description, mutate) => {
+    expect(mutatedFixtureErrors("test.yml", mutate)).toContain(
+      '.github/workflows/test.yml drifted from its approved exact shape. Restore the direct "pnpm test" delegation and approved trigger, permissions, job, and step controls; update the explicit contract only when that required check intentionally changes.',
+    );
+  });
+
+  it("runs each fast validation command as an independent step", () => {
+    const { jobs } = readFixtureWorkflow("lint-and-format.yml");
+    const fastSteps = jobs["lint-and-format"].steps.slice(4);
+    const packageJson = JSON.parse(
+      readFileSync(resolve(fixturesDirectory, "passing/package.json"), "utf8"),
+    );
+    expect(fastSteps.map((step: { run: string }) => step.run).join(" && ")).toBe(
+      packageJson.scripts["check:fast"],
+    );
+    for (const step of fastSteps) {
+      expect(step.if).toBe("${{ !cancelled() && steps.install.outcome == 'success' }}");
+    }
+  });
+
+  it.each(["if", "continue-on-error"])("rejects a fast validation bypass using %s", (control) => {
+    const errors = mutatedFixtureErrors("lint-and-format.yml", (jobs) => {
+      const typecheck = jobs["lint-and-format"].steps.find(
+        (step: { run?: string }) => step.run === "pnpm typecheck",
+      );
+      typecheck[control] = control === "if" ? "false" : true;
+    });
+    expect(errors.some((error) => error.includes("lint-and-format.yml drifted"))).toBe(true);
+  });
 });
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- parsed workflow YAML
+type WorkflowJobs = Record<string, any>;
+
+function readFixtureWorkflow(file: string): { jobs: WorkflowJobs } {
+  return parse(readFileSync(resolve(fixturesDirectory, "passing/.github/workflows", file), "utf8"));
+}
+
+function mutatedFixtureErrors(file: string, mutate: (jobs: WorkflowJobs) => void) {
+  const projectDirectory = mkdtempSync(join(tmpdir(), "wallie-validation-contract-"));
+  temporaryDirectories.push(projectDirectory);
+  cpSync(resolve(fixturesDirectory, "passing"), projectDirectory, { recursive: true });
+  const workflowPath = join(projectDirectory, ".github/workflows", file);
+  const workflow = parse(readFileSync(workflowPath, "utf8"));
+  mutate(workflow.jobs);
+  writeFileSync(workflowPath, stringify(workflow));
+  return verifyValidationContract(projectDirectory);
+}
