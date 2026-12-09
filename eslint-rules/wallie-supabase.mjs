@@ -718,12 +718,8 @@ const supabaseRequestMethodsAfterFrom = new Set([
   "upsert",
 ]);
 
-/** Chained calls that hand the result to explicit promise handling. */
-/**
- * `.catch()` and `.finally()` send the request but never see the resolved
- * `{ error }`, so they leave the settled result to be checked.
- */
-const rejectionOnlyConsumerMethods = new Set(["catch", "finally"]);
+/** Chained calls that send the lazy request by consuming its promise. */
+const promiseConsumerMethods = new Set(["catch", "finally", "then"]);
 
 const BEST_EFFORT_COMMENT_PATTERN = /^\s*best-effort:\s*\S/;
 
@@ -755,10 +751,14 @@ function classifySupabaseRequestChain(node) {
       (name === "from" && supabaseRequestMethodsAfterFrom.has(names[index + 1] ?? "")),
   );
   if (!startsRequest) return "none";
-  if (names.includes("throwOnError")) return "throws";
+  const consumed = names.some((name) => promiseConsumerMethods.has(name));
+  // `.throwOnError()` turns failures into rejections; the builder stays lazy
+  // until something awaits or consumes it.
+  if (names.includes("throwOnError")) return consumed ? "handled" : "throws";
+  // `.then()` sees the settled `{ error }`.
   if (names.includes("then")) return "handled";
-  if (names.some((name) => rejectionOnlyConsumerMethods.has(name))) return "sent";
-  return "request";
+  // `.catch()` and `.finally()` send the request but never see `{ error }`.
+  return consumed ? "sent" : "request";
 }
 
 function isChainEnd(node) {
@@ -875,8 +875,6 @@ function createNoIgnoredQueryError(context) {
         (parent?.type === "UnaryExpression" && parent.operator === "void");
 
       if (kind === "throws") {
-        // `.throwOnError()` answers the error question, but the builder stays
-        // lazy: nothing is sent unless the chain is awaited.
         if (discardedUnawaited) context.report({ messageId: "notAwaited", node });
         return;
       }

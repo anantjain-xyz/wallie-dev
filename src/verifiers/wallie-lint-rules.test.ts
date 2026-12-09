@@ -35,6 +35,8 @@ ruleTester.run(
       `${declarations}async function f() { await client.from("t").update({}).eq("id", 1).throwOnError(); }`,
       `${declarations}async function f() { const { data } = await client.rpc("x").throwOnError(); return data; }`,
       `${declarations}async function f() { await Promise.all([client.from("t").insert({}).throwOnError()]); }`,
+      `${declarations}function f(ok: () => void, fail: (e: unknown) => void) { client.rpc("x").throwOnError().then(ok, fail); }`,
+      `${declarations}function f(fail: (e: unknown) => void) { void client.from("t").insert({}).throwOnError().catch(fail); }`,
       `${declarations}async function f(log: (e: unknown) => void) { await client.from("t").insert({}).throwOnError().catch(log); }`,
       `${declarations}async function f(log: (e: unknown) => void) { const { error } = await client.rpc("x").catch(log); return error; }`,
       `${declarations}function f(log: (e: unknown) => void) {\n  // best-effort: telemetry write\n  void client.from("t").insert({}).catch(log);\n}`,
