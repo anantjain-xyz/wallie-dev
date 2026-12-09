@@ -9,6 +9,7 @@ import type {
   NavigationLink,
 } from "@/components/app-shell/grouped-workspace-navigation";
 import type { WorkspaceDestination } from "@/components/app-shell/workspace-location";
+import { LinkPendingHint } from "@/components/ui/link-pending-hint";
 import {
   NavigationIcon,
   navIconPaths,
@@ -65,6 +66,7 @@ function DrawerPageLink({
         page.active && "ui-shell-nav-link-active font-semibold",
       )}
     >
+      <LinkPendingHint />
       <span className="truncate">{label}</span>
     </Link>
   );
@@ -216,6 +218,7 @@ export function WorkspaceDrawerNavigation({
                       : "ui-shell-nav-link-active font-semibold"),
                 )}
               >
+                <LinkPendingHint />
                 <NavigationIcon>
                   <path d={navIconPaths[item.id]} />
                 </NavigationIcon>

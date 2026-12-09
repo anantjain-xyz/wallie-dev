@@ -1294,6 +1294,39 @@
     @apply border-border-strong bg-control-hover;
   }
 
+  /* Inline pending state for nav links (see LinkPendingHint). The link is the
+     containing block; the hint pulses behind its label. */
+  .ui-shell-nav-link,
+  .ui-factory-nav-link,
+  .ui-workspace-tab {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .ui-link-pending-hint {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    background: var(--control-hover);
+    opacity: 0;
+    transition: opacity 120ms ease-out;
+  }
+
+  .ui-link-pending-hint[data-pending] {
+    opacity: 1;
+    transition-delay: 80ms;
+    animation: wallie-link-pending 1s ease-in-out 80ms infinite alternate;
+  }
+
+  .ui-workspace-tab .ui-link-pending-hint {
+    inset: auto 0 -2px;
+    height: 2px;
+    border-radius: 0;
+    background: var(--accent);
+  }
+
   .ui-route-progress {
     position: fixed;
     inset: 0 0 auto;
@@ -2654,6 +2687,12 @@
   from {
     opacity: 0;
     transform: translateY(8px);
+  }
+}
+
+@keyframes wallie-link-pending {
+  to {
+    opacity: 0.45;
   }
 }
 

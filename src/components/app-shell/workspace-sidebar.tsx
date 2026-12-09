@@ -7,6 +7,7 @@ import { WorkspaceNavigation } from "@/components/app-shell/navigation-motion";
 import { useOptionalWorkspaceShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
 import type { WorkspaceDestination } from "@/components/app-shell/workspace-location";
 import { ArrowUpRightIcon } from "@/components/shared/icons/arrow-up-right-icon";
+import { LinkPendingHint } from "@/components/ui/link-pending-hint";
 import { ShortcutHint, shortcutSequenceDescription } from "@/components/ui/shortcut-hint";
 import { Tooltip } from "@/components/ui/tooltip";
 import { InboxNavBadge } from "@/features/factory-inbox/inbox-nav-badge";
@@ -92,6 +93,7 @@ export function WorkspaceNavLinks({
               mobile && "min-h-11",
             )}
           >
+            <LinkPendingHint />
             <NavigationIcon>
               <path d={navIconPaths[item.id]} />
             </NavigationIcon>
