@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
+import * as legacy from "../../../test/support/legacy-run-redaction";
 import { redactRunSensitiveText, redactRunToolText } from "./redact-sensitive-text";
 
 const SECRET = "s3cr3tVALUE_0123456789abcdef";
@@ -9,6 +10,11 @@ const redactors = [
   ["redactRunSensitiveText", redactRunSensitiveText],
   ["redactRunToolText", (message: string) => redactRunToolText(message)],
 ] as const;
+
+const legacyRedactors = {
+  redactRunSensitiveText: legacy.redactRunSensitiveText,
+  redactRunToolText: (message: string) => legacy.redactRunToolText(message),
+};
 
 describe.each(redactors)("%s", (_name, redact) => {
   it.each([
@@ -75,6 +81,30 @@ describe.each(redactors)("%s", (_name, redact) => {
     const started = performance.now();
     expect(redact(input)).toBe(input);
     expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
+  // Each input took the previous implementation seconds (quadratic, cubic or
+  // exponential matching); every pass now runs in linear time.
+  it.each([
+    ["escaped quotes", '\\"'.repeat(40_000)],
+    ["unclosed escaped keys", '\\"password\\": \\"'.repeat(5_000)],
+    ["a quote before dotted text", `"${"a.".repeat(40_000)}`],
+    ["hyphenated words", "a-".repeat(20_000)],
+    ["repeated secret words", "token-".repeat(800)],
+    ["an unclosed value ending in backslashes", `token="${"\\".repeat(40)}`],
+    ["unterminated PEM headers", "-----BEGIN X-----".repeat(20_000)],
+    ["hyphenated JWT prefixes", "eyJ-".repeat(20_000)],
+    [
+      "keys escaped to many depths",
+      Array.from({ length: 1_000 }, (_, depth) => {
+        const slashes = "\\".repeat(depth);
+        return `${slashes}"k${slashes}": ${slashes}"`;
+      }).join(" "),
+    ],
+  ])("redacts %s in well under a second", (_label, input) => {
+    const started = performance.now();
+    redact(input);
+    expect(performance.now() - started).toBeLessThan(500);
   });
 });
 
@@ -303,6 +333,40 @@ describe.each(redactors)("%s properties", (_name, redact) => {
         expect(() => redact(input)).not.toThrow();
       }),
       { numRuns: 500 },
+    );
+  });
+});
+
+// Fragments that steer the quote, escape, key, separator and token matching
+// of every pass, mixed with arbitrary short strings.
+const redactionFragments = [
+  ...['"', "'", "\\", "\\\\", '\\"', "\\'", '\\\\\\"', ":", "=", " ", "\t", "\n", "\r\n", " "],
+  ...["-", ".", "_", "+", "/", "@", ",", ";", "{", "}", "[", "]", "?", "&", "|"],
+  ...["a", "x", "Z", "1", "eyJ", "abcdefghij", "ABCDEFGHIJKLMNOP", "0123456789"],
+  ...["password", "token", "api_key", "Api-Key", "secret", "PRIVATE_KEY", "DB_PASSWORD", "token-"],
+  ...["--token ", "--no-token ", "--api-key=", "sk-", "sb_", "ghp_", "github_pat_", "xoxb-"],
+  ...["-----BEGIN RSA KEY-----", "-----END RSA KEY-----", "-----END", "://", "user:pass@", "a.b"],
+  ...["?token=", "&key=", "Authorization: ", "Proxy-Authorization", "Bearer ", "Basic ", "token "],
+  ...["mysql ", " -p", "sshpass ", '"password": ', '"k": ', "'k': ", '\\"token\\": \\"', '{"a":'],
+];
+
+const redactionInput = fc
+  .array(
+    fc.oneof(
+      { weight: 4, arbitrary: fc.constantFrom(...redactionFragments) },
+      { weight: 1, arbitrary: fc.string({ maxLength: 3 }) },
+    ),
+    { maxLength: 400 },
+  )
+  .map((parts) => parts.join("").slice(0, 2_048));
+
+describe.each(redactors)("%s compared with the previous implementation", (name, redact) => {
+  it("produces the same output", () => {
+    fc.assert(
+      fc.property(redactionInput, (input) => {
+        expect(redact(input)).toBe(legacyRedactors[name](input));
+      }),
+      { numRuns: 1_000 },
     );
   });
 });
