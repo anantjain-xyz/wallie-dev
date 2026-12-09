@@ -29,8 +29,12 @@ const event = {
 const attempt = "688ce382-0e41-43f2-9dcc-2850833e043f";
 const signingSecret = "synthetic-receiver-signing-secret";
 
-function eventWorker(permission: "authorized" | "revoked" | "unconfirmed" = "authorized") {
-  let claimed = false;
+function eventWorker(
+  permission: "authorized" | "revoked" | "unconfirmed" = "authorized",
+  queued = 1,
+) {
+  let remaining = queued;
+  const claims = vi.fn();
   const begin = vi.fn();
   const settle = vi.fn();
   const fetch: typeof globalThis.fetch = async (input, init) => {
@@ -38,8 +42,9 @@ function eventWorker(permission: "authorized" | "revoked" | "unconfirmed" = "aut
     const args = typeof init?.body === "string" ? JSON.parse(init.body) : null;
     switch (endpoint.pathname.split("/").at(-1)) {
       case "claim_factory_event_delivery": {
-        const response = claimed ? [] : [claim];
-        claimed = true;
+        claims();
+        const response = remaining > 0 ? [claim] : [];
+        remaining -= 1;
         return Response.json(response);
       }
       case "begin_factory_event_send":
@@ -68,7 +73,7 @@ function eventWorker(permission: "authorized" | "revoked" | "unconfirmed" = "aut
     global: { fetch },
     auth: { autoRefreshToken: false, persistSession: false },
   });
-  return { admin, begin, settle };
+  return { admin, begin, claims, settle };
 }
 
 beforeEach(() => {
@@ -168,5 +173,36 @@ it("leaves a lost permit acknowledgement for durable expiry recovery", async () 
     "A factory event delivery will resume on maintenance.",
   );
   expect(begin).toHaveBeenCalledOnce();
+  expect(settle).not.toHaveBeenCalled();
+});
+
+it("probes an idle outbox with a single claim", async () => {
+  const { admin, begin, claims, settle } = eventWorker("authorized", 0);
+  await drainFactoryEventDeliveries(admin);
+  expect(claims).toHaveBeenCalledOnce();
+  expect(begin).not.toHaveBeenCalled();
+  expect(settle).not.toHaveBeenCalled();
+  expect(postToFactoryEventDestination).not.toHaveBeenCalled();
+});
+
+it("fans out to concurrent claims once the probe finds a delivery", async () => {
+  const { admin, claims, settle } = eventWorker("authorized", 3);
+  vi.mocked(postToFactoryEventDestination).mockResolvedValue({ kind: "response", status: 204 });
+  await drainFactoryEventDeliveries(admin);
+  // One probe, a round of four that finds the other two, then an empty round.
+  expect(claims).toHaveBeenCalledTimes(9);
+  expect(settle).toHaveBeenCalledTimes(3);
+});
+
+it("reports a failed probe for maintenance to resume", async () => {
+  const { admin, claims, settle } = eventWorker("unconfirmed");
+  vi.mocked(postToFactoryEventDestination).mockImplementation(async ({ prepare }) => {
+    await prepare(new AbortController().signal);
+    return { kind: "unknown" };
+  });
+  await expect(drainFactoryEventDeliveries(admin)).rejects.toThrow(
+    "A factory event delivery will resume on maintenance.",
+  );
+  expect(claims).toHaveBeenCalledOnce();
   expect(settle).not.toHaveBeenCalled();
 });

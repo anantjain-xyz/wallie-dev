@@ -144,6 +144,16 @@ async function dispatchOne(admin: AdminClient) {
 
 export async function drainFactoryEventDeliveries(admin: AdminClient) {
   const deadline = performance.now() + lastClaimStartMs;
+  // Probe with a single claim first. Maintenance drains on every tick and the
+  // outbox is usually empty, so an idle drain costs one claim instead of a
+  // full concurrent round.
+  let probed: boolean;
+  try {
+    probed = await dispatchOne(admin);
+  } catch {
+    throw new Error("A factory event delivery will resume on maintenance.");
+  }
+  if (!probed) return;
   for (let round = 0; round < batchRounds && performance.now() < deadline; round += 1) {
     const results = await Promise.allSettled(
       Array.from({ length: dispatchConcurrency }, () => dispatchOne(admin)),
