@@ -20,7 +20,7 @@ begin
     0,'codex','gpt-5.5','project','wallie/publication-'||f.run_id::text);
   perform public.pin_session_job_git_input(f.job_id,1,f.run_id,'12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40));
   if prepare_source then
-  perform public.prepare_session_source_delivery(f.run_id,'12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),head_sha,
+  perform internal.prepare_session_source_delivery(f.run_id,'12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),head_sha,
     label,'Truncated PR body','',case when head_sha<>repeat('a',40) then encode(extensions.digest('private checkpoint'::bytea,'sha256'),'hex') else '' end,
     case when head_sha<>repeat('a',40) then encode('private checkpoint'::bytea,'base64') else '' end);
   end if;

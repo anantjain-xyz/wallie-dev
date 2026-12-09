@@ -52,15 +52,7 @@ function makeAdmin(
     checkpoint_path: input.fallback ? null : "workspace/run.bundle",
     title: "Build",
     body: "Done",
-    status: "superseded",
-    delivery_attempt_count: 0,
-    claim_id: null,
-    lease_expires_at: null,
-    next_attempt_at: "2026-10-01T00:00:00Z",
     created_at: "2026-10-01T00:00:00Z",
-    delivered_at: null,
-    delivered_ref: null,
-    last_error_code: null,
   } as SourceDelivery;
   const rpc = vi.fn((name: string) => {
     if (name === "prepare_session_source_and_checkpoint_publication")

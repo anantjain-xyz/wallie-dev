@@ -206,14 +206,16 @@ select is((select (input.repository_id, input.input_sha)::text from alternate_se
     pg_temp.fixture_repository(2), 'main', repeat('a', 40)) input),
   '(' || pg_temp.fixture_repository(2)::text || ',' || repeat('a', 40) || ')',
   'the execution pins exactly the selected writer and its source SHA');
-select throws_ok($$select public.prepare_session_source_delivery(run_id, pg_temp.fixture_repository(3), 'main',
+select throws_ok($$select internal.prepare_session_source_delivery(run_id, pg_temp.fixture_repository(3), 'main',
   repeat('a', 40), repeat('a', 40), 'Fixture', 'Artifact', '', '', '') from alternate_session$$,
   '23514', 'Source does not match the pinned Git input.',
   'read context cannot be used for checkpoint publication');
-select throws_ok($$select public.record_session_pull_request(session_id, '55400000-1000-4000-8000-000000000001',
-  pg_temp.fixture_repository(3), 'context-only', 1, 'https://github.com/fixture/read-context/pull/1',
-  'open', false, now()) from alternate_session$$,
-  '23514', 'Pull request repository must match its session', 'the PR repository remains the admitted writer');
+-- The canonical PR publisher takes its repository from the pinned Git input
+-- (internal.checkpoint_execution_input), so the guards above also keep the
+-- read context out of the session's pull request. No service RPC accepts a
+-- caller-chosen PR repository.
+select ok(to_regprocedure('public.record_session_pull_request(uuid,uuid,uuid,text,integer,text,text,boolean,timestamptz)') is null,
+  'no legacy PR writer accepts a caller-chosen repository');
 
 select pg_temp.activate_fixture(2, body - 'writableRepositoryIds') from factory_definition;
 select throws_ok($$select * from pg_temp.restart_fixture(gen_random_uuid())$$,
@@ -252,11 +254,6 @@ select throws_ok($$insert into public.session_git_roots(
     'fixture/read-context', 'main', repeat('a', 40) from restarted_alternate$$,
   '23514', 'Git lineage repository does not match the session.',
   'a disconnected writer cannot be replaced by a directly inserted context Git root');
-select throws_ok($$select public.record_session_pull_request(session_id, '55400000-1000-4000-8000-000000000001',
-  pg_temp.fixture_repository(3), 'context-only', 1, 'https://github.com/fixture/read-context/pull/1',
-  'open', false, now()) from alternate_session$$,
-  '23514', 'Pull request repository must match its session',
-  'a cleared session FK does not authorize context PRs');
 
 select * from finish();
 rollback;

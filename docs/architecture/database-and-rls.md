@@ -195,16 +195,16 @@ frequently edited function such as `claim_next_agent_job` only to add a guard.
 
 `session_source_deliveries` is the durable source record of every attempt
 (bundle, fallback, source identity) and is referenced by checkpoint publication
-and Git lineage. It no longer drives pull requests: the legacy per-attempt PR
-queue was retired in `20261220171700_retire_legacy_source_delivery.sql`, and
-pull requests are owned by `session_pr_sync`. The queue columns (`status`,
-`delivery_attempt_count`, `next_attempt_at`, `claim_id`, `lease_expires_at`,
-`last_error_code`, `delivered_at`, `delivered_ref`) are inert: nothing reads
-them, `status` defaults to `superseded`, and only `delivered` (historical) or
-`superseded` are allowed. For one release, `claim_session_source_delivery`,
-`assert_session_source_delivery_claim` and both finish RPCs remain as stubs for
-already-deployed workers (the claim returns NULL, the others return false). A
-follow-up drops them together with the inert columns.
+and Git lineage. It no longer drives pull requests, which are owned by
+`session_pr_sync`. The legacy per-attempt PR queue was retired in
+`20261220171700_retire_legacy_source_delivery.sql`, and
+`20261220182000_drop_retired_source_delivery_queue.sql` dropped its stub RPCs,
+queue columns and delivered-ref guard. A changed source must keep its digest and
+either its checkpoint object or its fallback bytes
+(`session_source_deliveries_check`). Source records are written only by
+`prepare_session_source_and_checkpoint_publication`, which calls
+`internal.prepare_session_source_delivery`; source preparation is not exposed
+through the Data API.
 
 Service-role RPCs such as atomic session creation or job claim do not replace
 route authorization. They own atomicity after a trusted caller has established

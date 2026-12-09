@@ -20,7 +20,7 @@ select public.pin_session_job_git_input(f.job_id,1,f.run_id,
 update public.agent_runs set source_recovery_required=true where id=(select run_id from source_fixture);
 create function pg_temp.prepare_source(path text default '',bundle text default encode('private source'::bytea,'base64'))
 returns boolean language sql as $$
-  select public.prepare_session_source_delivery(f.run_id,
+  select internal.prepare_session_source_delivery(f.run_id,
     (select id from public.github_repositories where workspace_id='b1b2c3d4-0001-4000-8000-000000000001' limit 1),
     'trunk',repeat('a',40),repeat('b',40),'Build','Artifact',path,
     encode(extensions.digest('private source'::bytea,'sha256'),'hex'),bundle)
@@ -43,11 +43,9 @@ select is((select source_recovery_required from public.agent_runs where id=(sele
 select is(pg_temp.prepare_source(),true,'retrying preparation is idempotent');
 select is((select count(*) from public.session_source_deliveries where run_id=(select run_id from source_fixture)),1::bigint,
   'one source record represents one exact run');
-select ok((select d.status='superseded' and d.claim_id is null and d.lease_expires_at is null and d.delivery_attempt_count=0
-    and d.delivered_at is null and d.delivered_ref is null and d.last_error_code is null
-    and d.bundle_base64=encode('private source'::bytea,'base64') and d.base_sha=repeat('a',40) and d.head_sha=repeat('b',40)
+select ok((select d.bundle_base64=encode('private source'::bytea,'base64') and d.base_sha=repeat('a',40) and d.head_sha=repeat('b',40)
     and d.branch_name='wallie/source-fixture' and d.base_branch='trunk'
-  from pg_temp.source() d),'a new source record is never queued for per-attempt delivery');
+  from pg_temp.source() d),'a new source record keeps the exact source of its attempt');
 
 create function pg_temp.expired_source_publication() returns boolean language plpgsql as $$
 begin
@@ -68,45 +66,15 @@ select is(public.adopt_session_checkpoint_publication((select run_id from source
   'refs/wallie/checkpoints/'||(select run_id::text from source_fixture)||'/'||repeat('b',40),repeat('b',40)),true,
   'verified remote checkpoint makes the artifact and source adoption atomic');
 alter table public.session_git_heads enable trigger enqueue_session_pr_sync;
-select ok((select d.status='superseded' and d.delivery_attempt_count=0 and d.bundle_base64 is not null
+select ok((select d.bundle_base64=encode('private source'::bytea,'base64') and d.head_sha=repeat('b',40)
   from pg_temp.source() d),'adoption keeps the source record and its private fallback');
 
--- The retired queue RPCs keep their signatures for released workers but do nothing.
-select is(public.claim_session_source_delivery(),null::uuid,'the retired claim never returns work, even for published source');
-select is(public.assert_session_source_delivery_claim((select run_id from source_fixture),gen_random_uuid()),false,
-  'no per-attempt delivery claim is ever valid');
-select is(public.finish_session_source_delivery((select run_id from source_fixture),gen_random_uuid(),true),false,
-  'the retired finish reports nothing finished');
-select is(public.finish_session_source_delivery((select run_id from source_fixture),gen_random_uuid(),false),false,
-  'the retired finish schedules no retry');
-select is(public.finish_session_source_delivery_with_ref((select run_id from source_fixture),gen_random_uuid(),
-  'refs/heads/wallie/source-fixture'),false,'the retired receipt records no delivered ref');
-select ok((select d.status='superseded' and d.delivery_attempt_count=0 and d.next_attempt_at<=now()
-    and d.delivered_at is null and d.delivered_ref is null and d.bundle_base64=encode('private source'::bytea,'base64')
-  from pg_temp.source() d),'the retired RPCs leave the source record untouched');
-select ok(has_function_privilege('service_role',signature,'EXECUTE')
-    and not has_function_privilege('authenticated',signature,'EXECUTE')
-    and not has_function_privilege('anon',signature,'EXECUTE'),
-  'released workers may still call '||signature)
-from (values ('public.claim_session_source_delivery()'),('public.assert_session_source_delivery_claim(uuid,uuid)'),
-  ('public.finish_session_source_delivery(uuid,uuid,boolean)'),
-  ('public.finish_session_source_delivery_with_ref(uuid,uuid,text)')) api(signature);
+-- The retired per-attempt delivery queue is gone; source_delivery_queue_dropped.sql covers its removal.
 select hasnt_function('internal','source_delivery_is_eligible',array['public.session_source_deliveries'],
   'per-attempt delivery eligibility is gone');
 select hasnt_function('internal','settle_superseded_source_deliveries',array['integer'],'queue settlement is gone');
 select hasnt_function('internal','finish_session_source_delivery_with_ref',array['uuid','uuid','text'],
   'the privileged delivery receipt is gone');
-
--- No row can re-enter the queue, so dependents need not wait for it.
-select throws_ok($$update public.session_source_deliveries set status=state
-  from (values ('pending'),('claimed')) states(state) where run_id=(select run_id from source_fixture)$$,
-  '23514',null,'a source record cannot become pending or claimed');
-select throws_ok($$update public.session_source_deliveries set status='abandoned' where run_id=(select run_id from source_fixture)$$,
-  '23514',null,'unknown statuses are still rejected');
-select is((select count(*) from public.session_source_deliveries where status in ('pending','claimed')),0::bigint,
-  'no source record is pending or claimed');
-select is((select column_default from information_schema.columns where table_schema='public'
-  and table_name='session_source_deliveries' and column_name='status'),'''superseded''::text','new source records default to superseded');
 select hasnt_trigger('public','session_source_deliveries','source_delivery_workspace_admission',
   'the queue admission trigger is gone; preparation asserts admission itself');
 select hasnt_index('public','session_source_deliveries','session_source_deliveries_ready_idx','the queue ready index is gone');
@@ -126,16 +94,13 @@ select ok(pg_get_functiondef('internal.guard_accepted_git_delivery()'::regproced
 -- An accepted source keeps its private fallback: only matching bytes may be re-supplied.
 select throws_ok($$update public.session_source_deliveries set bundle_base64=null where run_id=(select run_id from source_fixture)$$,
   '23514','Accepted Git source identity is immutable.','accepted fallback bytes cannot be cleared');
-select throws_ok($$update public.session_source_deliveries set status='delivered',bundle_base64=null
-  where run_id=(select run_id from source_fixture)$$,
-  '23514','Accepted Git source identity is immutable.','a delivered status no longer clears accepted fallback bytes');
 select lives_ok($$update public.session_source_deliveries set bundle_base64=encode('private source'::bytea,'base64')
   where run_id=(select run_id from source_fixture)$$,'matching fallback bytes may be re-supplied');
 
 select ok((select not public from storage.buckets where id='session-source-checkpoints'),'checkpoint bucket is private');
 select ok(not has_table_privilege('authenticated','public.session_source_deliveries','SELECT'),
   'browser sessions cannot read source bundles or source metadata');
-select ok(not has_function_privilege('authenticated','public.prepare_session_source_delivery(uuid,uuid,text,text,text,text,text,text,text,text)','EXECUTE'),
+select ok(not has_function_privilege('authenticated','internal.prepare_session_source_delivery(uuid,uuid,text,text,text,text,text,text,text,text)','EXECUTE'),
   'browser sessions cannot record privileged source');
 
 delete from public.github_repositories where id=(select repository_id from pg_temp.source());

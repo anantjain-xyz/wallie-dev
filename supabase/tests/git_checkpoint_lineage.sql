@@ -79,14 +79,14 @@ select is((select count(*) from public.session_job_git_inputs where job_id=(sele
   'retry does not create a second input record');
 select throws_ok($$delete from public.agent_runs where id=(select run_id from git_fixture)$$,
   '23514','Git lineage is immutable.','deleting the original pinning run cannot orphan the retry input');
-select is(public.prepare_session_source_delivery((select run_id from git_fixture),
+select is(internal.prepare_session_source_delivery((select run_id from git_fixture),
   '12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),repeat('a',40),
   'No code','Artifact','','',''),false,'stale run cannot prepare source after retry claim');
-select throws_ok($$select public.prepare_session_source_delivery((select run_id from git_retry),
+select throws_ok($$select internal.prepare_session_source_delivery((select run_id from git_retry),
   '12b2c3d4-0001-4000-8000-000000000001','main',repeat('c',40),repeat('c',40),
   'Wrong base','Artifact','','','')$$,'23514','Source does not match the pinned Git input.',
   'preparation refuses output from a different input SHA');
-select is(public.prepare_session_source_delivery((select run_id from git_retry),
+select is(internal.prepare_session_source_delivery((select run_id from git_retry),
   '12b2c3d4-0001-4000-8000-000000000001','main',repeat('a',40),repeat('a',40),
   'No code','Artifact','','',''),true,'no-code source retains the exact input commit');
 
@@ -119,9 +119,6 @@ select ok((select c.artifact_id=s.current_artifact_id and c.input_sha=repeat('a'
   and c.output_kind='no-code' and c.attempt_count=2 and c.output_ref is null
   from public.session_git_checkpoints c join public.sessions s on s.id=c.session_id where c.run_id=(select run_id from git_retry)),
   'accepted artifact has exact no-code lineage and producing claim');
-select ok((select status='superseded' and delivered_ref is null and delivered_at is null
-  from public.session_source_deliveries where run_id=(select run_id from git_retry)),
-  'an intended remote ref is not reported as already delivered');
 select throws_ok($$update public.session_git_checkpoints set output_sha=repeat('d',40) where run_id=(select run_id from git_retry)$$,
   '23514','Git lineage is immutable.','accepted checkpoints cannot be edited');
 select throws_ok($$delete from public.session_git_checkpoints where run_id=(select run_id from git_retry)$$,
@@ -152,17 +149,6 @@ select lives_ok($$update public.agent_jobs set status='success' where id=(select
   'normal job completion remains writable after input pinning');
 update public.agent_jobs set status='running' where id=(select job_id from git_fixture);
 
--- The legacy per-attempt delivery RPCs are retired stubs: they claim nothing
--- and cannot record a receipt on a durable source.
-select is(public.claim_session_source_delivery(),null::uuid,'the retired delivery claim never returns a lease');
-select is(public.finish_session_source_delivery_with_ref((select run_id from git_retry),gen_random_uuid(),'refs/heads/stale'),false,
-  'the retired receipt RPC cannot set an actual delivered ref');
-select is(public.finish_session_source_delivery((select run_id from git_retry),gen_random_uuid(),true),false,
-  'the retired finish RPC cannot mark source delivered');
-select ok((select status='superseded' and delivered_ref is null and delivered_at is null
-  from public.session_source_deliveries where run_id=(select run_id from git_retry)),
-  'retired receipts leave the source record unchanged');
-
 -- A failed guard after the publication primitive must roll the artifact back.
 create temp table git_other as select * from public.create_session_with_first_job(
   'b1b2c3d4-0001-4000-8000-000000000001','c1b2c3d4-0001-4000-8000-000000000001',
@@ -192,7 +178,7 @@ select is((select count(*) from public.pin_session_job_git_input(
   (select job_id from git_other),1,(select run_id from git_other),
   '12b2c3d4-0001-4000-8000-000000000001','main',repeat('b',40))),1::bigint,
   'an unbound session can pin a repository from its factory');
-select public.prepare_session_source_delivery((select run_id from git_other),
+select internal.prepare_session_source_delivery((select run_id from git_other),
   '12b2c3d4-0001-4000-8000-000000000001','main',repeat('b',40),repeat('c',40),
   'Code','Artifact','',encode(extensions.digest('source'::bytea,'sha256'),'hex'),encode('source'::bytea,'base64'));
 update public.session_source_deliveries set session_id=(select session_id from git_fixture) where run_id=(select run_id from git_other);
@@ -234,37 +220,24 @@ select throws_ok($$insert into public.session_git_checkpoints(run_id,workspace_i
   '23514','Git checkpoint does not match the accepted execution and artifact.',
   'a stale run cannot adopt a checkpoint directly, even with a valid artifact ID');
 
-select is(public.claim_session_source_delivery(),null::uuid,'published code is not claimed for per-attempt delivery');
-select is(public.assert_session_source_delivery_claim((select run_id from git_other),gen_random_uuid()),false,
-  'no per-attempt delivery claim is ever valid');
-select ok((select status='superseded' and bundle_base64=encode('source'::bytea,'base64') and delivered_ref is null
+select ok((select bundle_base64=encode('source'::bytea,'base64')
   from public.session_source_deliveries where run_id=(select run_id from git_other)),
-  'published code keeps its private fallback and records no delivery');
+  'published code keeps its private fallback');
 select is((select input_ref from internal.checkpoint_execution_input((select run_id from git_other),
   (select session_id from git_other),'b1b2c3d4-0001-4000-8000-000000000001')),
   'refs/heads/wallie/checkpoints/'||(select run_id::text from git_other)||'/'||repeat('c',40),
   'an adopted code checkpoint is fetched from its verified retained ref');
--- A historical legacy receipt stays immutable but is no longer a fetch ref.
-update public.session_source_deliveries set delivered_ref='refs/heads/wallie/git-other-recovery'
-  where run_id=(select run_id from git_other);
-select throws_ok($$update public.session_source_deliveries set delivered_ref='refs/heads/rewrite' where run_id=(select run_id from git_other)$$,
-  '23514','Delivered Git ref is immutable.','a known durable ref cannot be overwritten');
-select ok(not has_column_privilege('service_role','public.session_source_deliveries','delivered_ref','UPDATE'),
-  'service callers cannot write a delivered ref directly');
-select ok(not has_column_privilege('service_role','public.session_source_deliveries','delivered_ref','INSERT'),
-  'service callers cannot insert a fabricated known receipt');
+-- Only the verified publication is a fetch ref.
 set local session_replication_role=replica;
 update public.session_checkpoint_publications set remote_verified_sha=repeat('e',40) where run_id=(select run_id from git_other);
 set local session_replication_role=origin;
 select throws_ok($$select * from internal.checkpoint_execution_input((select run_id from git_other),
   (select session_id from git_other),'b1b2c3d4-0001-4000-8000-000000000001')$$,
   '55000','Accepted Git checkpoint has no verified remote ref.',
-  'a historical delivered ref does not stand in for a verified checkpoint publication');
+  'nothing but a verified checkpoint publication is a fetch ref');
 set local session_replication_role=replica;
 update public.session_checkpoint_publications set remote_verified_sha=repeat('c',40) where run_id=(select run_id from git_other);
 set local session_replication_role=origin;
-select ok(not has_function_privilege('authenticated','public.finish_session_source_delivery_with_ref(uuid,uuid,text)','EXECUTE'),
-  'browser sessions cannot call the retired delivered-ref receipt');
 
 -- Real stage deletion retains historical labels while the FK nulls its ID.
 update public.sessions set current_stage_id=(select current_stage_id from public.sessions where id=(select session_id from git_fixture))

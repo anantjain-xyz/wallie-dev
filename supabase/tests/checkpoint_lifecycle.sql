@@ -145,7 +145,7 @@ select is(pg_temp.lifecycle_failure_state($$update public.session_job_git_inputs
   where job_id=(select job_id from carry_next)$$),'23514','queued preselection cannot discard reviewed checkpoint provenance');
 
 create temp table carry_started as select pg_temp.lifecycle_start((select job_id from carry_next),1,null,false) as run_id;
-select is(pg_temp.lifecycle_failure_state($$select public.prepare_session_source_delivery((select run_id from carry_started),
+select is(pg_temp.lifecycle_failure_state($$select internal.prepare_session_source_delivery((select run_id from carry_started),
   '12b2c3d4-0001-4000-8000-000000000001','main',repeat('b',40),repeat('b',40),'Unbound output','Not accepted','','','')$$),
   '23514','a started worker cannot preserve output until its preselected input is bound to an owned execution');
 select is((select count(*) from public.pin_session_job_git_input((select job_id from carry_next),1,
@@ -185,7 +185,7 @@ select is((select feedback_text from public.session_artifact_feedback where sess
   'feedback and checkpoint-based revision are committed together');
 
 create temp table revision_started as select pg_temp.lifecycle_start((select job_id from revised)) as run_id;
-select is(public.prepare_session_source_delivery((select run_id from revision_started),
+select is(internal.prepare_session_source_delivery((select run_id from revision_started),
   '12b2c3d4-0001-4000-8000-000000000001','main',repeat('b',40),repeat('c',40),'Partial failed code','Never reviewed','',
   encode(extensions.digest('partial failed source'::bytea,'sha256'),'hex'),encode('partial failed source'::bytea,'base64')),
   true,'failed attempt can retain a private candidate without accepting it');
@@ -208,7 +208,7 @@ select is((select count(*) from public.pin_session_job_git_input((select job_id 
   'stale first attempt cannot bind or republish the retry input');
 select is((select count(*) from public.session_job_git_inputs where job_id=(select job_id from revised)),1::bigint,
   'claim retry creates no second input selection');
-select is(public.prepare_session_source_delivery((select run_id from revision_started),
+select is(internal.prepare_session_source_delivery((select run_id from revision_started),
   '12b2c3d4-0001-4000-8000-000000000001','main',repeat('b',40),repeat('c',40),'Late partial','Ignored','','',''),false,
   'late failed attempt cannot preserve or adopt code after replacement ownership');
 
