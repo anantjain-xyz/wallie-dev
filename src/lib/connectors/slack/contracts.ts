@@ -1,7 +1,7 @@
 import { z } from "zod/v4";
 
 const uuid = z.uuid().toLowerCase();
-const revision = z.number().int().nonnegative().safe();
+const revision = z.number().int().nonnegative();
 const generation = revision.positive();
 const scope = z
   .string()

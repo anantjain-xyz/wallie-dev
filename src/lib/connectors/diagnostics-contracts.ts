@@ -2,7 +2,7 @@ import { z } from "zod/v4";
 
 const uuid = z.uuid().toLowerCase();
 const provider = z.enum(["github", "linear", "slack"]);
-const revision = z.number().int().positive().safe();
+const revision = z.number().int().positive();
 const timestamp = z.iso.datetime({ offset: true });
 const connectionStatus = z.enum(["connected", "disconnected", "credential_unavailable"]);
 

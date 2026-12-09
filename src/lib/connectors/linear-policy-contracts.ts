@@ -1,7 +1,7 @@
 import { z } from "zod/v4";
 
 const uuid = z.uuid().toLowerCase();
-const revision = z.number().int().safe().nonnegative();
+const revision = z.number().int().nonnegative();
 
 export const linearDiscoveryConfigSchema = z.strictObject({
   revision,

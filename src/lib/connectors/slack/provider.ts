@@ -144,7 +144,7 @@ const rsaWebKey = z.object({
 });
 const identityKeys = z.object({ keys: z.array(z.unknown()).min(1).max(32) });
 const identityHeader = z.object({ kid: opaqueValue, alg: z.literal("RS256") });
-const epochSeconds = z.number().int().positive().safe();
+const epochSeconds = z.number().int().positive();
 const identityClaims = z.object({
   iss: z.literal(slackOrigin),
   aud: opaqueValue,

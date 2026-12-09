@@ -15,7 +15,7 @@ export class ConnectorProviderUnavailable extends Error {
   }
 }
 
-const numericId = z.number().int().positive().safe();
+const numericId = z.number().int().positive();
 const name = z.string().min(1).max(256);
 const githubInstallation = z.object({
   id: numericId,

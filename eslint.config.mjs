@@ -1,9 +1,25 @@
+import { readFileSync } from "node:fs";
+
 import { defineConfig, globalIgnores } from "eslint/config";
 import eslintConfigPrettier from "eslint-config-prettier/flat";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
 import wallieSupabasePlugin from "./eslint-rules/wallie-supabase.mjs";
+
+const testFileIgnores = ["**/*.{test,spec}.{ts,tsx}", "**/*.test-d.ts"];
+
+/**
+ * Production code linted with type information: the orchestration core listed
+ * in tsconfig.typed-lint.json. A type-aware pass over all of `src/lib` and
+ * `src/app/api` roughly doubles lint time, so widen this list deliberately.
+ */
+const typedLintProject = JSON.parse(
+  readFileSync(new URL("./tsconfig.typed-lint.json", import.meta.url), "utf8"),
+);
+const typedLintFiles = typedLintProject.include.map((pattern) =>
+  pattern.replace(/\*$/, "*.{ts,tsx}"),
+);
 
 const arbitrarySmallTextPattern = /text-\[(?:9|10|11|12)(?:\.\d+)?px\]/;
 
@@ -118,6 +134,35 @@ const eslintConfig = defineConfig([
     },
     rules: {
       "wallie-supabase/no-unbound-client-methods": "error",
+    },
+  },
+  {
+    files: typedLintFiles,
+    ignores: testFileIgnores,
+    languageOptions: {
+      parserOptions: {
+        project: "./tsconfig.typed-lint.json",
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      "@typescript-eslint/await-thenable": "error",
+      "@typescript-eslint/no-deprecated": "error",
+      "@typescript-eslint/no-floating-promises": "error",
+      "@typescript-eslint/no-misused-promises": [
+        "error",
+        { checksVoidReturn: { attributes: false } },
+      ],
+      "@typescript-eslint/only-throw-error": "error",
+      // Matches only-throw-error's defaults so `reject(signal.reason)` stays valid.
+      "@typescript-eslint/prefer-promise-reject-errors": [
+        "error",
+        { allowThrowingAny: true, allowThrowingUnknown: true },
+      ],
+      "@typescript-eslint/switch-exhaustiveness-check": [
+        "error",
+        { considerDefaultExhaustiveForUnions: true },
+      ],
     },
   },
   {

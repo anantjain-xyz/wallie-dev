@@ -4,7 +4,7 @@ import { slackChannelIdSchema } from "@/lib/connectors/slack/contracts";
 
 const uuid = z.uuid().toLowerCase();
 const provider = z.enum(["github", "linear", "slack"]);
-const revision = z.number().int().nonnegative().safe();
+const revision = z.number().int().nonnegative();
 const generation = revision.positive();
 const externalId = z
   .string()

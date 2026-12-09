@@ -44,7 +44,8 @@ const CODE = /\.(?:[cm]?[jt]sx?)$/;
 
 const TYPECHECK_INPUTS = new Set(["tsconfig.json", "package.json", "pnpm-lock.yaml"]);
 const UNUSED_INPUTS = new Set(["package.json", "knip.jsonc"]);
-const LINT_CONFIG = /^(?:eslint\.config\.mjs|eslint-rules\/)/;
+// Type-aware rules read tsconfig.typed-lint.json, which extends tsconfig.json.
+const LINT_CONFIG = /^(?:eslint\.config\.mjs|eslint-rules\/|tsconfig(?:\.typed-lint)?\.json$)/;
 const CLOUDFLARE_INPUTS = /^(?:cloudflare\/|wrangler\.jsonc$|src\/worker\/|src\/env\/)/;
 const VITEST_CONFIG = /^(?:vitest\.config\.ts|package\.json|pnpm-lock\.yaml|test\/)/;
 

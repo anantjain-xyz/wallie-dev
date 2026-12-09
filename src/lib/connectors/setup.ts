@@ -172,7 +172,7 @@ async function readGitHubRepository(
   const lookup =
     "localId" in choice
       ? query.eq("id", choice.localId)
-      : query.eq("repo_id", z.coerce.number().int().positive().safe().parse(choice.externalId));
+      : query.eq("repo_id", z.coerce.number().int().positive().parse(choice.externalId));
   const { data, error } = await lookup.maybeSingle();
   if (error) throw error;
   if (!data)
