@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { Wallie, type WallieMood } from "@/components/shared/wallie";
 import { cn } from "@/lib/utils";
 
 /**
@@ -385,6 +386,14 @@ const ILLUSTRATIONS: Record<EmptyStateIllustration, () => ReactNode> = {
  * token-styled inline SVG; the graphic is hidden from assistive tech because
  * the accompanying title and description carry the meaning.
  */
+/** Empty states that mean "Wallie has nothing to do" show Wallie instead of a spot graphic. */
+const WALLIE_ILLUSTRATIONS: Partial<Record<EmptyStateIllustration, WallieMood>> = {
+  "sessions-idle": "sleeping",
+  "runs-idle": "sleeping",
+  "inbox-clear": "idle",
+  "all-clear": "idle",
+};
+
 export function EmptyStateIllustrationGraphic({
   className,
   name,
@@ -394,6 +403,19 @@ export function EmptyStateIllustrationGraphic({
   name: EmptyStateIllustration;
   size?: "default" | "compact";
 }) {
+  const mood = WALLIE_ILLUSTRATIONS[name];
+  if (mood) {
+    return (
+      <Wallie
+        mood={mood}
+        className={cn(
+          "empty-state-graphic shrink-0 overflow-visible text-accent",
+          size === "compact" ? "h-[50px] w-[54px]" : "h-[74px] w-20",
+          className,
+        )}
+      />
+    );
+  }
   const Body = ILLUSTRATIONS[name];
   const dimensions = size === "compact" ? { height: 42, width: 48 } : { height: 56, width: 64 };
   return (

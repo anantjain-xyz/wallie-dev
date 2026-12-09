@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 
 import { AccountMenu } from "@/components/app-shell/account-menu";
 import { WorkspaceOnboardingForm } from "@/components/onboarding/workspace-onboarding-form";
-import { WallieMark } from "@/components/shared/wallie-mark";
+import { Wallie } from "@/components/shared/wallie";
 import { PageHeader } from "@/components/ui/page-shell";
 import {
   ensureProfileForUser,
@@ -42,7 +42,7 @@ export default async function WorkspaceOnboardingPage() {
             aria-label="Wallie home"
             className="flex min-h-11 items-center gap-2 rounded-[6px] px-1 text-[22px] font-bold tracking-tight text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
           >
-            <WallieMark className="size-7 shrink-0" />
+            <Wallie mood="hello" className="h-9 w-[38px] shrink-0 text-accent" />
             Wallie
           </Link>
           <AccountMenu avatarUrl={viewerAvatarUrl} email={user.email ?? null} />
