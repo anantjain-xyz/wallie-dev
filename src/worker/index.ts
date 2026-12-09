@@ -54,6 +54,11 @@ import { createWorkerLifecycle } from "./lifecycle";
 import { reconcileLinearIssueDiscovery } from "@/lib/connectors/linear-discovery";
 import { reconcileLinearLinkedOutcomes } from "@/lib/connectors/linear-outcomes";
 import { runReconciliation } from "./reconciliation";
+import {
+  createStallRateWindow,
+  emitRecoveryEvents,
+  reportStallSweep,
+} from "@/lib/worker/recovery-events";
 import { reapOrphanSandboxes } from "./sandbox-reaper";
 import { createScheduler } from "./scheduler";
 import { createSlackInboxMaintenance } from "./slack-inbox";
@@ -187,18 +192,16 @@ async function main() {
     };
 
     // --- Stall detection interval ---
+    // Recovery events go out as JSON lines; the window measures the stall rate
+    // across sweeps so a systemic stall (every run timing out) stands out.
+    const stallRateWindow = createStallRateWindow();
     maintenanceTimers.push(
       setInterval(() => {
         timerTasks.run("stall sweep", async () => {
           const published = await drainCheckpointPublications(admin, { prDrain: "skip" });
           if (published.adopted > 0) triggerCanonicalPrDrain();
           const result = await sweepStalledRuns(admin, config.defaultStallTimeoutMs);
-          if (result.stalledRunIds.length > 0) {
-            console.log("[worker] stall sweep results", {
-              stalledJobIds: result.stalledJobIds,
-              stalledRunIds: result.stalledRunIds,
-            });
-          }
+          reportStallSweep(result, { origin: "node-worker", rateWindow: stallRateWindow });
         });
       }, config.stallSweepIntervalMs),
     );
@@ -468,19 +471,7 @@ async function main() {
       setInterval(() => {
         timerTasks.run("sandbox reap", async () => {
           const result = await reapOrphanSandboxes(admin);
-          if (
-            result.reapedSandboxIds.length > 0 ||
-            result.stopFailed > 0 ||
-            result.listFailed > 0
-          ) {
-            console.log("[worker] sandbox reap results", {
-              activeProviderCount: result.activeProviderCount,
-              connections: result.connections,
-              listFailed: result.listFailed,
-              reapedSandboxIds: result.reapedSandboxIds,
-              stopFailed: result.stopFailed,
-            });
-          }
+          emitRecoveryEvents(result.events, { origin: "node-worker" });
         });
       }, config.sandboxReapIntervalMs),
     );

@@ -21,6 +21,7 @@ import {
 } from "@/worker/cloudflare/dispatch";
 import { sweepStalledRuns } from "@/worker/stall-detector";
 import { reapOrphanSandboxes } from "@/worker/sandbox-reaper";
+import { emitRecoveryEvents, reportStallSweep } from "@/lib/worker/recovery-events";
 import { reconcileLinearIssueDiscovery } from "@/lib/connectors/linear-discovery";
 import { reconcileLinearLinkedOutcomes } from "@/lib/connectors/linear-outcomes";
 import { reconcileLinearState } from "@/worker/reconciler";
@@ -410,13 +411,26 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
           console.log("[cloudflare-maintenance] review-ready holds", result);
         },
       ],
-      ["stall recovery", () => sweepStalledRuns(admin, 900_000)],
+      [
+        "stall recovery",
+        async () => {
+          // Each maintenance instance is fresh, so the stall rate covers this sweep only.
+          const result = await sweepStalledRuns(admin, 900_000);
+          reportStallSweep(result, { origin: "cloudflare-maintenance" });
+        },
+      ],
       ["benchmark schedules", () => reconcileBenchmarkSchedules(admin)],
       ["benchmark evaluations", () => reconcileBenchmarkEvaluations(admin)],
       ["checkpoint cleanup", () => drainCheckpointCleanup(admin)],
       ["workflow sandbox stops", () => drainFactoryWorkflowSandboxStops(admin)],
       ["Linear reconciliation", () => reconcileLinearState(admin)],
-      ["sandbox reaping", () => reapOrphanSandboxes(admin)],
+      [
+        "sandbox reaping",
+        async () => {
+          const result = await reapOrphanSandboxes(admin);
+          emitRecoveryEvents(result.events, { origin: "cloudflare-maintenance" });
+        },
+      ],
       ["attachment cleanup", () => cleanupExpiredSessionAttachments(admin)],
       ["run retention", () => drainRunRetention(admin)],
       ["OAuth credential cleanup", () => pruneFactoryOAuthCredentials(admin)],

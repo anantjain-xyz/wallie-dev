@@ -6,7 +6,7 @@ vi.mock("@/lib/pipeline/cancel", () => ({
   stopRunSandbox: mocked.stopRunSandbox,
 }));
 
-import { sweepStalledRuns } from "./stall-detector";
+import { sweepStalledRuns, type StallSweepCounts, type StallSweepResult } from "./stall-detector";
 
 const TIMEOUT = 5 * 60_000;
 const oldTime = () => new Date(Date.now() - 2 * TIMEOUT).toISOString();
@@ -44,6 +44,7 @@ function job(overrides: Record<string, unknown> = {}) {
   return {
     id: "job-1",
     attempt_count: 1,
+    session_id: "session-1",
     workspace_id: "ws-1",
     status: "running",
     created_at: oldTime(),
@@ -51,6 +52,35 @@ function job(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
 }
+/** The full result of a one-job sweep, with `overrides` applied. */
+function expectedSweep(
+  overrides: Partial<Omit<StallSweepResult, "counts">> & {
+    counts?: Partial<StallSweepCounts>;
+  } = {},
+) {
+  const { counts, ...rest } = overrides;
+  return {
+    stalledRunIds: [],
+    stalledJobIds: [],
+    stoppedSandboxIds: [],
+    retriedJobIds: [],
+    claimedAttemptKeys: ["job-1:1"],
+    events: [],
+    ...rest,
+    counts: {
+      claimedAttempts: 1,
+      heartbeatProtected: 0,
+      retried: 0,
+      terminal: 0,
+      publicationAcksRecovered: 0,
+      sandboxesStopped: 0,
+      incompleteSteps: 0,
+      ...counts,
+    },
+  };
+}
+const attempt1 = { workspaceId: "ws-1", sessionId: "session-1", jobId: "job-1", attemptCount: 1 };
+
 function deferred() {
   let resolve!: () => void;
   const promise = new Promise<void>((done) => {
@@ -70,6 +100,7 @@ function buildAdmin(
     beforeRead?: (table: string) => Promise<void>;
     rpcError?: string;
     failOutcome?: string;
+    outcomes?: Record<string, string>;
     beforeRpc?: (name: string, args: RpcArgs) => void;
     publications?: Array<Record<string, unknown>>;
     pinnedSettings?: Array<{ job_id: string; stall_timeout_ms: number; max_retries: number }>;
@@ -167,7 +198,9 @@ function buildAdmin(
             currentRun?.agent_job_id === args.p_job_id));
       if (name === "complete_session_job_attempt") return { data: owned, error: null };
       if (name !== "fail_stalled_session_job_attempt") throw new Error(`Unexpected RPC ${name}`);
-      const outcome = owned ? (input.failOutcome ?? "queued") : "stale";
+      const outcome = owned
+        ? (input.outcomes?.[args.p_job_id] ?? input.failOutcome ?? "queued")
+        : "stale";
       if (outcome === "queued" || outcome === "error") {
         for (const row of rows.agent_runs) {
           if (
@@ -237,12 +270,7 @@ describe("sweepStalledRuns ownership recovery", () => {
           },
         ],
       });
-      expect(await sweepStalledRuns(admin as never, TIMEOUT)).toEqual({
-        stalledRunIds: [],
-        stalledJobIds: [],
-        stoppedSandboxIds: [],
-        retriedJobIds: [],
-      });
+      expect(await sweepStalledRuns(admin as never, TIMEOUT)).toEqual(expectedSweep());
       expect(admin.rpc).not.toHaveBeenCalled();
       expect(mocked.stopRunSandbox).not.toHaveBeenCalled();
       expect(inserts).toEqual([]);
@@ -279,13 +307,23 @@ describe("sweepStalledRuns ownership recovery", () => {
 
   it("fails closed when publication metadata cannot be read", async () => {
     const { admin, inserts } = buildAdmin({ failRead: "session_checkpoint_publications" });
-    expect(await sweepStalledRuns(admin as never, TIMEOUT)).toEqual({
-      incomplete: true,
-      stalledRunIds: [],
-      stalledJobIds: [],
-      stoppedSandboxIds: [],
-      retriedJobIds: [],
-    });
+    expect(await sweepStalledRuns(admin as never, TIMEOUT)).toEqual(
+      expectedSweep({
+        incomplete: true,
+        counts: { incompleteSteps: 1 },
+        events: [
+          {
+            event: "sweep_incomplete",
+            sweep: "stall",
+            reason: "publication_unreadable",
+            ...attempt1,
+            runId: "run-1",
+            sandboxId: "sandbox-1",
+            provider: "fake",
+          },
+        ],
+      }),
+    );
     expect(admin.rpc).not.toHaveBeenCalled();
     expect(mocked.stopRunSandbox).not.toHaveBeenCalled();
     expect(inserts).toEqual([]);
@@ -307,12 +345,7 @@ describe("sweepStalledRuns ownership recovery", () => {
           });
       },
     });
-    expect(await sweepStalledRuns(admin as never, TIMEOUT)).toEqual({
-      stalledRunIds: [],
-      stalledJobIds: [],
-      stoppedSandboxIds: [],
-      retriedJobIds: [],
-    });
+    expect(await sweepStalledRuns(admin as never, TIMEOUT)).toEqual(expectedSweep());
     expect(admin.rpc).toHaveBeenCalledExactlyOnceWith(
       "fail_stalled_session_job_attempt",
       expect.objectContaining({ p_job_id: "job-1", p_attempt_count: 1, p_run_id: "run-1" }),
@@ -360,12 +393,22 @@ describe("sweepStalledRuns ownership recovery", () => {
       return true;
     });
     const result = await sweepStalledRuns(admin as never, TIMEOUT);
-    expect(result).toEqual({
-      stalledRunIds: ["run-1"],
-      stalledJobIds: [],
-      stoppedSandboxIds: ["sandbox-1"],
-      retriedJobIds: ["job-1"],
-    });
+    expect(result).toEqual(
+      expectedSweep({
+        stalledRunIds: ["run-1"],
+        stoppedSandboxIds: ["sandbox-1"],
+        retriedJobIds: ["job-1"],
+        counts: { retried: 1, sandboxesStopped: 1 },
+        events: [
+          {
+            event: "stall_retry",
+            ...attempt1,
+            runId: "run-1",
+            reason: expect.stringContaining("Stalled: no activity") as string,
+          },
+        ],
+      }),
+    );
     expect(inserts).toEqual([
       {
         agent_run_id: "run-1",
@@ -390,6 +433,10 @@ describe("sweepStalledRuns ownership recovery", () => {
     expect(result.stalledRunIds).toEqual(["run-1"]);
     expect(result.retriedJobIds).toEqual(["job-1"]);
     expect(result.stoppedSandboxIds).toEqual([]);
+    expect(result.counts).toMatchObject({ sandboxesStopped: 0, incompleteSteps: 1 });
+    expect(result.events).toContainEqual(
+      expect.objectContaining({ event: "sweep_incomplete", reason: "sandbox_not_stopped" }),
+    );
     expect(mocked.stopRunSandbox).toHaveBeenCalledOnce();
   });
 
@@ -515,13 +562,23 @@ describe("sweepStalledRuns ownership recovery", () => {
   it("does not fall back to direct writes or stop a sandbox when the RPC fails", async () => {
     const { admin, inserts } = buildAdmin({ rpcError: "RPC unavailable" });
     const result = await sweepStalledRuns(admin as never, TIMEOUT);
-    expect(result).toEqual({
-      incomplete: true,
-      stalledRunIds: [],
-      stalledJobIds: [],
-      stoppedSandboxIds: [],
-      retriedJobIds: [],
-    });
+    expect(result).toEqual(
+      expectedSweep({
+        incomplete: true,
+        counts: { incompleteSteps: 1 },
+        events: [
+          {
+            event: "sweep_incomplete",
+            sweep: "stall",
+            reason: "stall_recovery_failed",
+            ...attempt1,
+            runId: "run-1",
+            sandboxId: "sandbox-1",
+            provider: "fake",
+          },
+        ],
+      }),
+    );
     expect(mocked.stopRunSandbox).not.toHaveBeenCalled();
     expect(inserts).toEqual([]);
     expect(admin.from).not.toHaveBeenCalledWith("sessions");
@@ -553,12 +610,8 @@ describe("sweepStalledRuns ownership recovery", () => {
       }),
     );
     expect(publishingRun.status).toBe("success");
-    expect(result).toEqual({
-      stalledRunIds: [],
-      stalledJobIds: [],
-      retriedJobIds: [],
-      stoppedSandboxIds: [],
-    });
+    // The publishing worker acknowledges its own attempt; that is not a recovery.
+    expect(result).toEqual(expectedSweep());
     expect(mocked.stopRunSandbox).not.toHaveBeenCalled();
     expect(inserts).toEqual([]);
   });
@@ -789,5 +842,124 @@ describe("sweepStalledRuns ownership recovery", () => {
     );
     expect(result.stalledRunIds).toEqual([]);
     expect(mocked.stopRunSandbox).not.toHaveBeenCalled();
+  });
+});
+
+describe("sweepStalledRuns recovery events", () => {
+  it("reports a retry, a terminal stall and a recovered acknowledgement with exact counts", async () => {
+    const { admin } = buildAdmin({
+      jobs: [
+        job(),
+        job({ id: "job-2", session_id: "session-2" }),
+        job({ id: "job-3", session_id: "session-3" }),
+        job({ id: "job-4", session_id: "session-4" }),
+      ],
+      runs: [
+        run(),
+        run({ id: "run-2", agent_job_id: "job-2", sandbox_id: "sandbox-2" }),
+        run({ id: "run-3", agent_job_id: "job-3", status: "success" }),
+        run({ id: "run-4", agent_job_id: "job-4" }),
+      ],
+      heartbeatJobIds: ["job-4"],
+      outcomes: { "job-2": "error" },
+    });
+
+    const result = await sweepStalledRuns(admin as never, TIMEOUT);
+
+    const stalled = expect.stringContaining("Stalled: no activity") as string;
+    expect(result.events).toEqual([
+      { event: "stall_retry", ...attempt1, runId: "run-1", reason: stalled },
+      {
+        event: "stall_terminal",
+        workspaceId: "ws-1",
+        sessionId: "session-2",
+        jobId: "job-2",
+        attemptCount: 1,
+        runId: "run-2",
+        reason: stalled,
+      },
+      {
+        event: "publication_ack_recovered",
+        workspaceId: "ws-1",
+        sessionId: "session-3",
+        jobId: "job-3",
+        attemptCount: 1,
+        runId: "run-3",
+      },
+    ]);
+    expect(result.counts).toEqual({
+      claimedAttempts: 4,
+      heartbeatProtected: 1,
+      retried: 1,
+      terminal: 1,
+      publicationAcksRecovered: 1,
+      sandboxesStopped: 2,
+      incompleteSteps: 0,
+    });
+    expect(result.claimedAttemptKeys).toEqual(["job-1:1", "job-2:1", "job-3:1", "job-4:1"]);
+    expect(result.incomplete).toBeUndefined();
+    expect(admin.rpc).toHaveBeenCalledWith("complete_session_job_attempt", {
+      p_job_id: "job-3",
+      p_attempt_count: 1,
+      p_run_id: "run-3",
+    });
+  });
+
+  it("does not report an acknowledgement the attempt no longer needed", async () => {
+    const { admin } = buildAdmin({ runs: [run({ status: "success" })] });
+    // The RPC refuses when the attempt was already settled elsewhere.
+    admin.rpc.mockResolvedValueOnce({ data: false, error: null });
+
+    const result = await sweepStalledRuns(admin as never, TIMEOUT);
+
+    expect(admin.rpc).toHaveBeenCalledExactlyOnceWith(
+      "complete_session_job_attempt",
+      expect.anything(),
+    );
+    expect(result).toEqual(expectedSweep());
+  });
+
+  it("reports a failed acknowledgement as an incomplete sweep", async () => {
+    const { admin } = buildAdmin({ runs: [run({ status: "success" })], rpcError: "unavailable" });
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const result = await sweepStalledRuns(admin as never, TIMEOUT);
+    error.mockRestore();
+
+    expect(result).toEqual(
+      expectedSweep({
+        incomplete: true,
+        counts: { incompleteSteps: 1 },
+        events: [
+          {
+            event: "sweep_incomplete",
+            sweep: "stall",
+            reason: "publication_ack_failed",
+            ...attempt1,
+            runId: "run-1",
+            sandboxId: "sandbox-1",
+            provider: "fake",
+          },
+        ],
+      }),
+    );
+  });
+
+  it.each([
+    ["agent_jobs", "claimed_jobs_unreadable", []],
+    ["worker_heartbeats", "worker_heartbeats_unreadable", ["job-1:1"]],
+    ["agent_runs", "attempt_runs_unreadable", ["job-1:1"]],
+    ["pinned_job_recovery_settings", "recovery_settings_unreadable", ["job-1:1"]],
+  ])("names unreadable %s in its incomplete event", async (failRead, reason, keys) => {
+    const { admin } = buildAdmin({ failRead });
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const result = await sweepStalledRuns(admin as never, TIMEOUT);
+    error.mockRestore();
+
+    expect(result.incomplete).toBe(true);
+    expect(result.claimedAttemptKeys).toEqual(keys);
+    expect(result.counts.incompleteSteps).toBe(1);
+    expect(result.events).toEqual([{ event: "sweep_incomplete", sweep: "stall", reason }]);
   });
 });

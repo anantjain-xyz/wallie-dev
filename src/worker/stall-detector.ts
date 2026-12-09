@@ -3,6 +3,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Tables } from "@/lib/supabase/database.types";
 import { ACTIVE_AGENT_RUN_STATUSES, stopRunSandbox } from "@/lib/pipeline/cancel";
 import type { SandboxConnection } from "@/lib/sandbox/types";
+import {
+  attemptKey,
+  type RecoveryEvent,
+  type SweepIncompleteReason,
+} from "@/lib/worker/recovery-events";
 
 type AdminClient = SupabaseClient<Database>;
 const PAGE_SIZE = 100;
@@ -29,8 +34,26 @@ type RecoveryRun = Pick<
 >;
 type ClaimedJob = Pick<
   Tables<"agent_jobs">,
-  "attempt_count" | "created_at" | "id" | "started_at" | "workspace_id"
+  "attempt_count" | "created_at" | "id" | "session_id" | "started_at" | "workspace_id"
 >;
+
+/** Per-sweep tallies, so callers can compute rates across sweeps. */
+export interface StallSweepCounts {
+  /** Claimed (started or running) attempts the sweep loaded: the stall-rate denominator. */
+  claimedAttempts: number;
+  /** Claimed attempts skipped because a fresh worker heartbeat advertises them. */
+  heartbeatProtected: number;
+  /** Stalled attempts failed and re-queued. */
+  retried: number;
+  /** Stalled attempts failed with no retries left. */
+  terminal: number;
+  /** Published attempts the sweep acknowledged for a worker that never did. */
+  publicationAcksRecovered: number;
+  /** Sandboxes of stalled attempts the provider confirmed stopped. */
+  sandboxesStopped: number;
+  /** Steps skipped because a read, write or stop failed; each has a `sweep_incomplete` event. */
+  incompleteSteps: number;
+}
 
 export interface StallSweepResult {
   stalledRunIds: string[];
@@ -38,6 +61,11 @@ export interface StallSweepResult {
   stoppedSandboxIds: string[];
   retriedJobIds: string[];
   incomplete?: true;
+  counts: StallSweepCounts;
+  /** Every claimed attempt loaded, as `attemptKey(jobId, attemptCount)`. */
+  claimedAttemptKeys: string[];
+  /** Recovery events in the order they happened; see `reportStallSweep`. */
+  events: RecoveryEvent[];
 }
 export interface StallSweepOptions {
   workspaceId?: string;
@@ -59,14 +87,48 @@ export async function sweepStalledRuns(
     stalledJobIds: [],
     stoppedSandboxIds: [],
     retriedJobIds: [],
+    counts: {
+      claimedAttempts: 0,
+      heartbeatProtected: 0,
+      retried: 0,
+      terminal: 0,
+      publicationAcksRecovered: 0,
+      sandboxesStopped: 0,
+      incompleteSteps: 0,
+    },
+    claimedAttemptKeys: [],
+    events: [],
+  };
+  const incomplete = (reason: SweepIncompleteReason, job?: ClaimedJob, run?: RecoveryRun) => {
+    result.incomplete = true;
+    result.counts.incompleteSteps += 1;
+    result.events.push({
+      event: "sweep_incomplete",
+      sweep: "stall",
+      reason,
+      ...(job ? attemptEntity(job) : {}),
+      ...(!job && options.workspaceId ? { workspaceId: options.workspaceId } : {}),
+      ...(run ? { runId: run.id } : {}),
+      ...(run?.sandbox_id ? { sandboxId: run.sandbox_id } : {}),
+      ...(run?.sandbox_provider ? { provider: run.sandbox_provider } : {}),
+    });
   };
   const jobs = await loadClaimedJobs(admin, options);
-  if (!jobs) return { ...result, incomplete: true };
+  if (!jobs) {
+    incomplete("claimed_jobs_unreadable");
+    return result;
+  }
+  result.counts.claimedAttempts = jobs.length;
+  result.claimedAttemptKeys = jobs.map((job) => attemptKey(job.id, job.attempt_count));
   if (!jobs.length) return result;
   const now = Date.now();
   const freshWorkerJobIds = await loadFreshWorkerJobIds(admin, now);
-  if (!freshWorkerJobIds) return { ...result, incomplete: true };
+  if (!freshWorkerJobIds) {
+    incomplete("worker_heartbeats_unreadable");
+    return result;
+  }
   const candidates = jobs.filter((job) => !freshWorkerJobIds.has(job.id));
+  result.counts.heartbeatProtected = jobs.length - candidates.length;
   if (!candidates.length) return result;
 
   const workspaceIds = [...new Set(candidates.map((job) => job.workspace_id))];
@@ -80,8 +142,13 @@ export async function sweepStalledRuns(
     loadStallTimeouts(admin, workspaceIds),
     loadMaxRetries(admin, workspaceIds),
   ]);
-  if (!runs || !pinnedSettings || (options.workspaceId && (!stallTimeouts || !maxRetries))) {
-    return { ...result, incomplete: true };
+  if (!runs) {
+    incomplete("attempt_runs_unreadable");
+    return result;
+  }
+  if (!pinnedSettings || (options.workspaceId && (!stallTimeouts || !maxRetries))) {
+    incomplete("recovery_settings_unreadable");
+    return result;
   }
   const runsByJob = new Map<string, RecoveryRun[]>();
   for (const run of runs) {
@@ -96,16 +163,25 @@ export async function sweepStalledRuns(
     const jobRuns = runsByJob.get(job.id) ?? [];
     const ownedRun = jobRuns.find((run) => run.attempt_count === job.attempt_count);
     if (ownedRun?.status === "success") {
-      const { error } = await admin.rpc("complete_session_job_attempt", {
+      // No live worker advertises this job, yet its attempt published: the
+      // worker stopped between publication and acknowledgement.
+      const { data: acknowledged, error } = await admin.rpc("complete_session_job_attempt", {
         p_job_id: job.id,
         p_attempt_count: job.attempt_count,
         p_run_id: ownedRun.id,
       });
       if (error) {
-        result.incomplete = true;
+        incomplete("publication_ack_failed", job, ownedRun);
         console.error("[stall-detector] failed to acknowledge published attempt", {
           error: error.message,
           jobId: job.id,
+          runId: ownedRun.id,
+        });
+      } else if (acknowledged === true) {
+        result.counts.publicationAcksRecovered += 1;
+        result.events.push({
+          event: "publication_ack_recovered",
+          ...attemptEntity(job),
           runId: ownedRun.id,
         });
       }
@@ -122,7 +198,7 @@ export async function sweepStalledRuns(
       : (job.started_at ?? job.created_at);
     const elapsed = now - Date.parse(activity);
     if (!Number.isFinite(elapsed)) {
-      result.incomplete = true;
+      incomplete("invalid_activity_timestamp", job, ownedRun);
       continue;
     }
     if (elapsed < timeoutMs) continue;
@@ -136,7 +212,7 @@ export async function sweepStalledRuns(
         .eq("workspace_id", job.workspace_id)
         .maybeSingle();
       if (publicationError) {
-        result.incomplete = true;
+        incomplete("publication_unreadable", job, ownedRun);
         continue;
       }
       if (
@@ -158,7 +234,7 @@ export async function sweepStalledRuns(
       p_max_retries: pinned?.maxRetries ?? maxRetries?.get(job.workspace_id) ?? DEFAULT_MAX_RETRIES,
     });
     if (error) {
-      result.incomplete = true;
+      incomplete("stall_recovery_failed", job, ownedRun);
       console.error("[stall-detector] failed to recover captured attempt", {
         error: error.message,
         jobId: job.id,
@@ -169,8 +245,19 @@ export async function sweepStalledRuns(
     // Publication may have won since our active-run snapshot. Its worker can
     // still be using the sandbox for PR delivery; success is not a cleanup receipt.
     if (outcome !== "queued" && outcome !== "error") continue;
-    if (outcome === "queued") result.retriedJobIds.push(job.id);
-    if (outcome === "error") result.stalledJobIds.push(job.id);
+    if (outcome === "queued") {
+      result.retriedJobIds.push(job.id);
+      result.counts.retried += 1;
+    } else {
+      result.stalledJobIds.push(job.id);
+      result.counts.terminal += 1;
+    }
+    result.events.push({
+      event: outcome === "queued" ? "stall_retry" : "stall_terminal",
+      ...attemptEntity(job),
+      ...(ownedRun ? { runId: ownedRun.id } : {}),
+      reason,
+    });
 
     // The RPC resolves ownership before any sandbox network operation. A retry
     // can start during stop(), but its distinct run/sandbox is never selected.
@@ -179,10 +266,11 @@ export async function sweepStalledRuns(
       : jobRuns.filter((run) => run.attempt_count === null && isActiveRun(run));
     for (const run of resolvedRuns) {
       result.stalledRunIds.push(run.id);
-      if (!(await insertRunErrorMessage(admin, run, reason))) result.incomplete = true;
+      if (!(await insertRunErrorMessage(admin, run, reason)))
+        incomplete("run_message_failed", job, run);
       if (!run.sandbox_id) continue;
       const mayStop = await mayStopRetiredRun(admin, run);
-      if (mayStop === null) result.incomplete = true;
+      if (mayStop === null) incomplete("cleanup_ownership_unreadable", job, run);
       if (!mayStop) continue;
       try {
         const stopped = options.workspaceId
@@ -190,12 +278,15 @@ export async function sweepStalledRuns(
           : await stopRunSandbox(admin, run, sandboxConnectionCache);
         if (stopped) {
           result.stoppedSandboxIds.push(run.sandbox_id);
+          result.counts.sandboxesStopped += 1;
         } else {
-          result.incomplete = true;
+          // Skipped (no connection) or a best-effort stop the provider failed.
+          // The reaper retries it once the run is past its grace window.
+          incomplete("sandbox_not_stopped", job, run);
         }
       } catch (error) {
         if (!options.workspaceId) throw error;
-        result.incomplete = true;
+        incomplete("sandbox_not_stopped", job, run);
       }
     }
   }
@@ -229,6 +320,15 @@ async function mayStopRetiredRun(admin: AdminClient, run: RecoveryRun): Promise<
   );
 }
 
+function attemptEntity(job: ClaimedJob) {
+  return {
+    workspaceId: job.workspace_id,
+    ...(job.session_id ? { sessionId: job.session_id } : {}),
+    jobId: job.id,
+    attemptCount: job.attempt_count,
+  };
+}
+
 function isActiveRun(run: RecoveryRun) {
   return (ACTIVE_AGENT_RUN_STATUSES as readonly string[]).includes(run.status);
 }
@@ -241,7 +341,7 @@ async function loadClaimedJobs(
   for (let offset = 0; ; offset += PAGE_SIZE) {
     const query = admin
       .from("agent_jobs")
-      .select("id, attempt_count, workspace_id, started_at, created_at")
+      .select("id, attempt_count, session_id, workspace_id, started_at, created_at")
       .in("status", CLAIMED_AGENT_JOB_STATUSES);
     const scoped = options.workspaceId ? query.eq("workspace_id", options.workspaceId) : query;
     const { data, error } = await scoped

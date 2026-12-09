@@ -588,9 +588,71 @@ A process death after provider allocation but before `onSandboxCreated` records
 the ID leaves no Wallie-known row for the reaper to match. Such an unrecorded
 resource relies on provider TTL or operator cleanup.
 
+The reaper counts a sandbox as reaped only when the provider confirms the stop.
+Each connection reports `listed` (with `stopped` and `stopFailed`) or
+`list_failed`. A failed listing, such as a revoked key, is never treated as an
+empty provider.
+
 Timer tasks are fire-and-forget. There is currently no mutex preventing a slow
 sweep from overlapping its next interval or a manager-triggered maintenance
 tick. Worker drain stops new maintenance ticks and waits for callbacks already running.
+
+### Recovery events
+
+The stall sweep and the sandbox reaper report self-healing as recovery events.
+The Node worker, the Cloudflare maintenance workflow and the workspace
+maintenance endpoint emit them through `src/lib/worker/recovery-events.ts`. Each
+event is one JSON log line: `level: "error"` lines go to `console.error`, and
+`level: "warn"` lines go to `console.warn`. A run of quiet retries is then
+visible as a pattern. For example, if run activity stops being recorded, every
+run is killed at the stall timeout and retried.
+
+Every line has these fields. Treat version 1 as a stable contract for alerting.
+Fields can be added. Renaming or removing one requires a new `version`.
+
+| Field     | Value                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------ |
+| `kind`    | Always `wallie.recovery`. Match on this field.                                                   |
+| `version` | `1`                                                                                              |
+| `level`   | `warn` or `error`, fixed per event                                                               |
+| `origin`  | `node-worker`, `cloudflare-maintenance` or `workspace-maintenance`                               |
+| `at`      | ISO timestamp of emission                                                                        |
+| `event`   | One of the events below                                                                          |
+| Entity    | `workspaceId`, `sessionId`, `jobId`, `attemptCount`, `runId`, `sandboxId`, `provider` when known |
+
+| Event                       | Level | Fields beyond entity IDs                               | Meaning                                                                                    |
+| --------------------------- | ----- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| `stall_retry`               | warn  | `reason`                                               | A stalled attempt was failed and its job re-queued.                                        |
+| `stall_terminal`            | error | `reason`                                               | A stalled attempt was failed and its job has no retries left.                              |
+| `publication_ack_recovered` | error | —                                                      | An attempt published but its worker never acknowledged it. The worker died mid-protocol.   |
+| `stall_rate_high`           | error | `stalled`, `attempts`, `rate`, `threshold`, `windowMs` | Stalls exceed 5% of recent attempts. Emitted only on a sweep that stalled an attempt.      |
+| `sweep_incomplete`          | warn  | `sweep` (`stall` or `reaper`), `reason`                | A read, write or stop failed, so the sweep skipped that work. The next sweep retries it.   |
+| `orphan_reaped`             | warn  | `ageMs`                                                | The reaper stopped a known sandbox whose run had finished. A cleanup path missed it.       |
+| `orphan_stop_failed`        | error | `ageMs`, `error` (redacted)                            | The provider failed to stop an orphan. It keeps running until the next pass.               |
+| `sandbox_list_failed`       | error | `error` (redacted)                                     | The provider could not list a connection's sandboxes, for example after a key was revoked. |
+
+`sweep_incomplete` reasons for the stall sweep are `claimed_jobs_unreadable`,
+`worker_heartbeats_unreadable`, `attempt_runs_unreadable`,
+`recovery_settings_unreadable`, `publication_ack_failed`,
+`invalid_activity_timestamp`, `publication_unreadable`, `stall_recovery_failed`,
+`run_message_failed`, `cleanup_ownership_unreadable` and `sandbox_not_stopped`.
+The reaper reports `sandbox_ownership_unreadable`.
+
+`sweepStalledRuns` also returns per-sweep `counts`: `claimedAttempts`,
+`heartbeatProtected`, `retried`, `terminal`, `publicationAcksRecovered`,
+`sandboxesStopped` and `incompleteSteps`. `reapOrphanSandboxes` returns
+`reapedSandboxIds`, `stopFailed`, `listFailed` and per-connection outcomes.
+
+The stall rate's denominator is the set of distinct claimed (`started` or
+`running`) attempts that sweeps loaded. The sweep never loads attempts that
+finished, so a true share of all recent attempts would need another query.
+
+- The Node worker keeps a rolling one-hour window of distinct attempts across
+  sweeps. An attempt that starts and finishes between two sweeps is never seen,
+  so the rate can read high.
+- A Cloudflare maintenance instance is fresh each tick, so it measures only the
+  attempts that its sweep loaded (`windowMs: null`). With fewer than 20 claimed
+  attempts, any stall in that sweep exceeds 5%.
 
 ### Workspace deletion
 
