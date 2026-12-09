@@ -171,7 +171,7 @@ export function CreateFactoryDialogContent({
           ) : null}
         </div>
         {error?.field === "form" || needsCheck ? (
-          <p className="ui-inline-message ui-inline-message-danger" role="alert">
+          <p className="type-secondary text-danger" role="alert">
             {error.message}
           </p>
         ) : null}

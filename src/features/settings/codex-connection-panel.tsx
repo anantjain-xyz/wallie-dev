@@ -177,7 +177,7 @@ export function ChatGptSubscriptionControls({
           ) : null}
           {active && deviceFlow.verificationUri ? (
             <a
-              className="text-xs text-link underline underline-offset-2"
+              className="type-label text-accent underline underline-offset-2 hover:text-foreground"
               href={deviceFlow.verificationUri}
               rel="noreferrer"
               target="_blank"

@@ -14,14 +14,20 @@ import {
 } from "react";
 
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
+import { useDiscardChangesDialog } from "@/components/ui/discard-changes-dialog";
 import { FACTORY_ROW_ANCHOR_PREFIX } from "@/features/settings/settings-categories";
 
 type LeaveGuard = { busy: boolean; dirty: boolean };
-const allowLeave = () => true;
+/**
+ * Returns whether the caller may navigate now. With unsaved edits it returns false and asks in
+ * a dialog; `leave` runs only if the person chooses to discard them.
+ */
+type ConfirmLeave = (leave: () => void) => boolean;
+const allowLeave: ConfirmLeave = () => true;
 
 const ManagementNavigation = createContext<{
   blocked: boolean;
-  confirmLeave: () => boolean;
+  confirmLeave: ConfirmLeave;
   moving: boolean;
   register: (id: string, guard: LeaveGuard) => () => void;
   toggle: (factoryId: string, open: boolean, trigger: HTMLButtonElement) => void;
@@ -44,14 +50,35 @@ export function FactoryManagementNavigation({ children }: { children: ReactNode 
   const blocked = moving || [...guards.values()].some(({ busy }) => busy);
   const dirty = [...guards.values()].some((guard) => guard.dirty);
 
-  function confirmLeave() {
-    return (
-      !blocked && (!dirty || window.confirm("Discard unsaved edits to this factory and leave?"))
-    );
+  const { confirmDiscard, dialog } = useDiscardChangesDialog();
+
+  function confirmLeave(leave: () => void) {
+    if (blocked) return false;
+    if (!dirty) return true;
+    confirmDiscard({
+      actionLabel: "Discard and leave",
+      description: "Leaving will discard your unsaved edits to this factory.",
+      onDiscard: leave,
+      title: "Discard unsaved edits to this factory and leave?",
+    });
+    return false;
   }
 
   function toggle(factoryId: string, open: boolean, trigger: HTMLButtonElement) {
-    if (blocked || (dirty && !window.confirm("Discard unsaved edits to this factory?"))) return;
+    if (blocked) return;
+    if (dirty) {
+      confirmDiscard({
+        actionLabel: "Discard edits",
+        description: "Your unsaved edits to this factory will be lost.",
+        onDiscard: () => moveTo(factoryId, open, trigger),
+        title: "Discard unsaved edits to this factory?",
+      });
+      return;
+    }
+    moveTo(factoryId, open, trigger);
+  }
+
+  function moveTo(factoryId: string, open: boolean, trigger: HTMLButtonElement) {
     trigger.focus({ preventScroll: true });
     const url = new URL(window.location.href);
     if (open) url.searchParams.delete("manageFactory");
@@ -63,6 +90,7 @@ export function FactoryManagementNavigation({ children }: { children: ReactNode 
   return (
     <ManagementNavigation.Provider value={{ blocked, confirmLeave, moving, register, toggle }}>
       {children}
+      {dialog}
     </ManagementNavigation.Provider>
   );
 }

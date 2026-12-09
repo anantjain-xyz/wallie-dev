@@ -177,8 +177,8 @@ export function SettingsCategoryNav({
   useEffect(
     () =>
       registerSettingsLeaveGuard(
-        (category) =>
-          !(category === "personal" && stopPersonalNavigation()) && confirmFactoryLeave(),
+        (category, leave) =>
+          !(category === "personal" && stopPersonalNavigation()) && confirmFactoryLeave(leave),
       ),
     [confirmFactoryLeave, stopPersonalNavigation],
   );
@@ -231,10 +231,12 @@ export function SettingsCategoryNav({
       label,
       onTrigger: target
         ? () => {
-            if ((target.id === "personal" && stopPersonalNavigation()) || !confirmFactoryLeave())
-              return;
-            setOpenCategory(null);
-            router.push(`/w/${workspaceSlug}/settings?category=${target.id}`);
+            if (target.id === "personal" && stopPersonalNavigation()) return;
+            const leave = () => {
+              setOpenCategory(null);
+              router.push(`/w/${workspaceSlug}/settings?category=${target.id}`);
+            };
+            if (confirmFactoryLeave(leave)) leave();
           }
         : undefined,
       section: "page",
@@ -277,9 +279,13 @@ export function SettingsCategoryNav({
         setActiveAnchor(null);
         return;
       }
+      const next = new URLSearchParams(search);
+      next.set("category", route.category);
+      const routeHref = `${pathname}?${next}#${route.anchor}`;
       if (
         route.category !== activeCategory &&
-        ((route.category === "personal" && stopPersonalNavigation()) || !confirmFactoryHashLeave())
+        ((route.category === "personal" && stopPersonalNavigation()) ||
+          !confirmFactoryHashLeave(() => router.replace(routeHref, { scroll: false })))
       ) {
         const editorHash =
           activeCategory === "workspace" && new URLSearchParams(search).has("manageFactory")
@@ -289,9 +295,7 @@ export function SettingsCategoryNav({
         return;
       }
       if (route.category !== activeCategory || hash !== `#${route.anchor}`) {
-        const next = new URLSearchParams(search);
-        next.set("category", route.category);
-        router.replace(`${pathname}?${next}#${route.anchor}`, { scroll: false });
+        router.replace(routeHref, { scroll: false });
       }
       if (route.category !== activeCategory) return;
       setActiveAnchor(route.anchor);
@@ -413,14 +417,21 @@ export function SettingsCategoryNav({
                 href={`/w/${workspaceSlug}/settings?category=${category.id}`}
                 onFocus={() => preloadSettingsCategory(category.id)}
                 onNavigate={(event) => {
+                  const close = () => {
+                    setOpenCategory(null);
+                    hidePicker(picker.current);
+                  };
+                  const href = `/w/${workspaceSlug}/settings?category=${category.id}`;
                   if (
                     (category.id === "personal" && stopPersonalNavigation()) ||
-                    !confirmFactoryLeave()
+                    !confirmFactoryLeave(() => {
+                      close();
+                      router.push(href);
+                    })
                   ) {
                     event.preventDefault();
                   } else {
-                    setOpenCategory(null);
-                    hidePicker(picker.current);
+                    close();
                   }
                 }}
                 onPointerEnter={() => preloadSettingsCategory(category.id)}

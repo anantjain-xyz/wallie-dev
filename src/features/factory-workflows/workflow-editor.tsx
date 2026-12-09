@@ -25,6 +25,7 @@ import {
 import { OnThisPage, PinnedBar, type OnThisPageItem } from "@/components/ui/page-sections-client";
 import { PAGE_HEADER_TITLE_CLASS, PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
+import { Tooltip } from "@/components/ui/tooltip";
 import {
   isFactoryWriteRejection,
   type EditorDiagnostic,
@@ -185,12 +186,11 @@ function WorkflowMap({
               onClick={() => pick(index)}
               style={{ left: position.x, top: position.y, width: boxWidth, height: boxHeight }}
             >
-              <span
-                className="line-clamp-2 text-xs font-medium leading-4 text-foreground wrap-anywhere"
-                title={names[index]?.label}
-              >
-                {names[index]?.label}
-              </span>
+              <Tooltip content={names[index]?.label} disabled={!names[index]?.label}>
+                <span className="line-clamp-2 text-xs font-medium leading-4 text-foreground wrap-anywhere">
+                  {names[index]?.label}
+                </span>
+              </Tooltip>
               <span className="type-annotation truncate text-muted">
                 {nodeLabels[node.kind]}
                 {graph.entryNodeId === id ? " · Entry" : ""}

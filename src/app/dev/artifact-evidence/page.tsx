@@ -66,7 +66,7 @@ export default async function ArtifactEvidencePreview({
         Synthetic review fixture. Retained, legacy, and missing evidence use the session artifact
         renderer. Downloads require an authorized workspace session.
       </p>
-      <section className="rounded-content border border-border bg-surface p-4 sm:p-6">
+      <section className="rounded-content border border-border bg-sheet p-4 sm:p-6">
         <ArtifactPanel
           readOnlyReason="approved"
           currentArtifactId={artifactId}

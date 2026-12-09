@@ -21,6 +21,7 @@ import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortc
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Dialog, DialogContent, useDialogDrawerDocked } from "@/components/ui/dialog";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
+import { ControlTooltip } from "@/components/ui/tooltip";
 import { useApprovalReview, type ApprovalReviewDelivery } from "./use-approval-review";
 import type { BlockingReviewTarget } from "./blocking-review-target";
 import { formatDeliveryBlocker, readinessStateLabel } from "./review-evidence-presentation";
@@ -808,28 +809,31 @@ export function SessionReviewBar({
               ) : null}
             </button>
             {mode.kind === "reviewable" && mode.canApprove ? (
-              <button
-                ref={approveButtonRef}
-                type="button"
-                aria-keyshortcuts={showApproveShortcut ? "a" : undefined}
-                aria-label={phaseActionPending === "approve" ? undefined : approveLabel}
-                aria-describedby={approveDescription ? approveDescriptionId : undefined}
-                className="ui-button-primary min-h-11 min-w-0 whitespace-normal focus-visible:outline-accent sm:min-h-9"
-                disabled={phaseActionBusy || approvalBlocked}
-                title={checkingStatus ?? undefined}
-                onClick={triggerApprove}
-              >
-                <ActionButtonLabel
-                  idle={
-                    <>
-                      <span>Approve</span>
-                      {showApproveShortcut ? <ShortcutHint keys={["A"]} tone="on-primary" /> : null}
-                    </>
-                  }
-                  pending={phaseActionPending === "approve"}
-                  pendingLabel="Approving…"
-                />
-              </button>
+              <ControlTooltip content={checkingStatus} disabled={!checkingStatus}>
+                <button
+                  ref={approveButtonRef}
+                  type="button"
+                  aria-keyshortcuts={showApproveShortcut ? "a" : undefined}
+                  aria-label={phaseActionPending === "approve" ? undefined : approveLabel}
+                  aria-describedby={approveDescription ? approveDescriptionId : undefined}
+                  className="ui-button-primary min-h-11 min-w-0 whitespace-normal focus-visible:outline-accent sm:min-h-9"
+                  disabled={phaseActionBusy || approvalBlocked}
+                  onClick={triggerApprove}
+                >
+                  <ActionButtonLabel
+                    idle={
+                      <>
+                        <span>Approve</span>
+                        {showApproveShortcut ? (
+                          <ShortcutHint keys={["A"]} tone="on-primary" />
+                        ) : null}
+                      </>
+                    }
+                    pending={phaseActionPending === "approve"}
+                    pendingLabel="Approving…"
+                  />
+                </button>
+              </ControlTooltip>
             ) : null}
           </div>
         </div>

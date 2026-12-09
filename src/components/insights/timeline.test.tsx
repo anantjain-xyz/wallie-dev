@@ -202,7 +202,7 @@ describe("Timeline", () => {
     expect(link.className).not.toMatch(/\bunderline\b/);
     expect(link).toHaveClass("hover:text-accent");
     expect(link).toHaveClass("block", "truncate");
-    expect(link).toHaveAttribute("title", "Run");
+    expect(link).not.toHaveAttribute("title");
     expect(link.nextElementSibling).toHaveClass("block", "truncate", "text-xs", "text-muted");
   });
 
@@ -289,7 +289,7 @@ describe("Timeline", () => {
       />,
     );
     const spans = container.querySelectorAll("i");
-    expect([...spans].map((span) => span.getAttribute("title")?.split(":")[0])).toEqual([
+    expect([...spans].map((span) => span.textContent?.split(":")[0])).toEqual([
       "Crossing",
       "Instant",
     ]);

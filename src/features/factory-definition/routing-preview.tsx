@@ -212,7 +212,7 @@ export function FactoryRoutingPreview({
         {!draft ? (
           <p className="type-secondary text-muted">Save a draft to preview routing.</p>
         ) : (
-          <div className="min-w-0 space-y-4 rounded-content border border-border bg-surface p-4">
+          <div className="min-w-0 space-y-4 rounded-content border border-border bg-sheet p-4">
             <form
               className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]"
               onSubmit={(event) => void submit(event)}

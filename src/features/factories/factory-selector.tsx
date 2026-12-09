@@ -13,6 +13,7 @@ import { FilterSelectTrigger } from "@/components/ui/filter-controls";
 import { useOptionalRouteProgress } from "@/components/ui/route-progress";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { SELECT_FIT_CONTENT_CLASS } from "@/components/ui/select-popup";
+import { ControlTooltip } from "@/components/ui/tooltip";
 import {
   activeFactoryOptions,
   factorySwitchHref,
@@ -141,29 +142,30 @@ export function FactorySelector({
   ) : (
     <Select disabled={disabled} onValueChange={selectValue} value={effectiveValue}>
       {routePicker ? (
-        <SelectTrigger
-          accessibleLabel="Factory"
-          aria-busy={pending}
-          aria-describedby={labelId}
-          className={
-            inHeader ? WORKSPACE_FACTORY_TRIGGER_CLASS : "min-h-11 w-auto max-w-full gap-2"
-          }
-          id={inHeader ? "workspace-factory-trigger" : undefined}
-          indicator={
-            inHeader ? <ChevronsUpDownIcon className="size-3.5 shrink-0 text-muted" /> : undefined
-          }
-          ref={triggerRef}
-          title={inHeader ? `Factory: ${label}` : undefined}
-        >
-          {inHeader ? (
-            effectiveValue === "all" ? (
-              <LayersIcon className="hidden size-3.5 shrink-0 text-accent sm:inline-block" />
-            ) : (
-              <FactoryIcon className="hidden size-3.5 shrink-0 text-muted sm:inline-block" />
-            )
-          ) : null}
-          {triggerLabel}
-        </SelectTrigger>
+        <ControlTooltip className="max-w-full" content={`Factory: ${label}`} disabled={!inHeader}>
+          <SelectTrigger
+            accessibleLabel="Factory"
+            aria-busy={pending}
+            aria-describedby={labelId}
+            className={
+              inHeader ? WORKSPACE_FACTORY_TRIGGER_CLASS : "min-h-11 w-auto max-w-full gap-2"
+            }
+            id={inHeader ? "workspace-factory-trigger" : undefined}
+            indicator={
+              inHeader ? <ChevronsUpDownIcon className="size-3.5 shrink-0 text-muted" /> : undefined
+            }
+            ref={triggerRef}
+          >
+            {inHeader ? (
+              effectiveValue === "all" ? (
+                <LayersIcon className="hidden size-3.5 shrink-0 text-accent sm:inline-block" />
+              ) : (
+                <FactoryIcon className="hidden size-3.5 shrink-0 text-muted sm:inline-block" />
+              )
+            ) : null}
+            {triggerLabel}
+          </SelectTrigger>
+        </ControlTooltip>
       ) : (
         <FilterSelectTrigger
           accessibleLabel="Factory"

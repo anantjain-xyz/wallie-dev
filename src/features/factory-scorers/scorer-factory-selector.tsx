@@ -10,6 +10,7 @@ import { ChevronsUpDownIcon } from "@/components/shared/icons/chevrons-up-down-i
 import { FactoryIcon } from "@/components/shared/icons/factory-icon";
 import { FilterSelectTrigger } from "@/components/ui/filter-controls";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+import { ControlTooltip } from "@/components/ui/tooltip";
 import {
   activeFactoryOptions,
   factorySwitchHref,
@@ -75,18 +76,19 @@ export function ScorerFactorySelector({
   ) : (
     <Select value={selectedValue} onValueChange={selectValue}>
       {guarded ? (
-        <SelectTrigger
-          accessibleLabel="Factory"
-          aria-busy={pending}
-          className={WORKSPACE_FACTORY_TRIGGER_CLASS}
-          id="workspace-factory-trigger"
-          indicator={<ChevronsUpDownIcon className="size-3.5 shrink-0 text-muted" />}
-          ref={trigger}
-          title={`Factory: ${currentLabel}`}
-        >
-          <FactoryIcon className="hidden size-3.5 shrink-0 text-muted sm:inline-block" />
-          <span className="min-w-0 truncate">{currentLabel}</span>
-        </SelectTrigger>
+        <ControlTooltip className="max-w-full" content={`Factory: ${currentLabel}`}>
+          <SelectTrigger
+            accessibleLabel="Factory"
+            aria-busy={pending}
+            className={WORKSPACE_FACTORY_TRIGGER_CLASS}
+            id="workspace-factory-trigger"
+            indicator={<ChevronsUpDownIcon className="size-3.5 shrink-0 text-muted" />}
+            ref={trigger}
+          >
+            <FactoryIcon className="hidden size-3.5 shrink-0 text-muted sm:inline-block" />
+            <span className="min-w-0 truncate">{currentLabel}</span>
+          </SelectTrigger>
+        </ControlTooltip>
       ) : (
         <FilterSelectTrigger
           accessibleLabel="Factory"

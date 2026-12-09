@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { formatUtcDateTime } from "@/components/insights/format";
 import { ContentSection } from "@/components/ui/page-sections";
 import { Status, type StatusValue } from "@/components/ui/status";
+import { CopyableValue } from "@/components/ui/copyable-value";
 import type {
   FactoryImprovementAdoption,
   FactoryImprovementAdoptionCommand,
@@ -189,9 +190,12 @@ export function ImprovementAdoption(props: AdoptionSectionProps) {
           <>
             Approved by {adoption.review.reviewerLogin} on{" "}
             {formatUtcDateTime(adoption.review.reviewedAt)}, merged as{" "}
-            <span className="font-mono text-xs" title={adoption.review.mergeCommitSha}>
-              {adoption.review.mergeCommitSha.slice(0, 7)}
-            </span>
+            <CopyableValue
+              className="align-middle"
+              displayValue={adoption.review.mergeCommitSha.slice(0, 7)}
+              label="merge commit SHA"
+              value={adoption.review.mergeCommitSha}
+            />
             .
           </>
         ),

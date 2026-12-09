@@ -237,8 +237,6 @@
   --focus-ring-contrast: var(--surface-sheet);
   --focus-ring-soft: var(--primary-soft);
   --subtle-hover: rgba(47, 45, 40, 0.04);
-  --sidebar-hover: rgba(0, 0, 0, 0.035);
-  --dropdown-item-foreground: var(--text-secondary);
   --overlay-backdrop: rgba(17, 17, 16, 0.46);
   --overlay-gutter: 16px;
   --overlay-gutter-block-start: max(var(--overlay-gutter), env(safe-area-inset-top));
@@ -334,8 +332,6 @@
   --focus-ring-contrast: var(--surface-sheet);
   --focus-ring-soft: var(--primary-soft);
   --subtle-hover: rgba(255, 255, 255, 0.06);
-  --sidebar-hover: rgba(255, 255, 255, 0.055);
-  --dropdown-item-foreground: var(--text-secondary);
   --overlay-backdrop: rgba(8, 8, 7, 0.72);
 }
 
@@ -494,10 +490,6 @@
     @apply ms-auto flex shrink-0 items-center gap-1 py-0.5 sm:gap-2;
   }
 
-  .ui-shell-scope-value {
-    @apply block text-sm leading-[1.125rem] font-semibold text-foreground wrap-anywhere;
-  }
-
   .ui-link-action {
     @apply inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-content px-2 py-1 text-start text-sm font-medium text-muted underline decoration-border-strong underline-offset-4 hover:text-foreground hover:decoration-foreground;
   }
@@ -578,14 +570,6 @@
     color: var(--foreground);
     box-shadow: var(--shadow-elevated);
     animation: wallie-nav-sheet-enter var(--overlay-motion-duration) var(--overlay-motion-easing);
-  }
-
-  .ui-nav-sheet-content-end {
-    inset-inline-start: auto;
-    inset-inline-end: 0;
-    border-right: 0;
-    border-left: 1px solid var(--border);
-    animation-name: wallie-nav-sheet-enter-end;
   }
 
   .ui-nav-sheet-content:focus {
@@ -917,7 +901,6 @@
   }
 
   .ui-input,
-  .ui-select,
   .ui-textarea {
     @apply border-border-control w-full rounded-content border bg-sheet px-3 py-2.5 text-sm text-foreground outline-none transition-[border-color,box-shadow,background-color] duration-150;
   }
@@ -932,7 +915,6 @@
   }
 
   .ui-input:focus-visible,
-  .ui-select:focus-visible,
   .ui-textarea:focus-visible {
     border-color: var(--accent);
   }
@@ -1020,25 +1002,6 @@
   /* Decorative keycap badges used by keyboard shortcut hints. */
   .ui-kbd {
     border: 1px solid transparent;
-  }
-
-  .ui-dropdown {
-    @apply absolute top-full z-50 mt-1 min-w-[180px] rounded-overlay border border-border bg-overlay py-1;
-    box-shadow: var(--shadow-elevated);
-  }
-
-  .ui-dropdown-item {
-    @apply flex w-full cursor-pointer items-center gap-2.5 px-3 py-[6px] text-[13px] font-medium transition-[color,background-color] duration-150;
-    color: var(--dropdown-item-foreground);
-  }
-
-  .ui-dropdown-item:hover {
-    background: var(--subtle-hover);
-    color: var(--foreground);
-  }
-
-  .ui-dropdown-item:active {
-    background: var(--control-muted);
   }
 
   .ui-overlay-backdrop {
@@ -1614,38 +1577,6 @@
     }
   }
 
-  .ui-tab {
-    @apply inline-flex cursor-pointer items-center rounded-content border border-transparent px-2.5 py-1 text-xs font-medium text-muted transition-[color,background-color,border-color,box-shadow,transform] duration-150;
-  }
-
-  .ui-tab:hover {
-    @apply bg-control-muted text-foreground;
-  }
-
-  .ui-tab-active {
-    @apply bg-control-muted text-foreground;
-  }
-
-  .ui-tab:active {
-    @apply bg-control-muted;
-  }
-
-  .ui-top-nav-tab {
-    @apply inline-flex h-8 items-center whitespace-nowrap rounded-content px-3 text-[13px] font-medium text-muted transition-[color,background-color,transform] duration-150;
-  }
-
-  .ui-top-nav-tab:hover {
-    @apply bg-control-hover text-foreground;
-  }
-
-  .ui-top-nav-tab-active {
-    @apply bg-control-muted text-foreground;
-  }
-
-  .ui-top-nav-tab:active {
-    @apply bg-control-muted;
-  }
-
   .ui-icon-button {
     @apply inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-content border border-border bg-sheet text-muted transition-[color,background-color,border-color,box-shadow,opacity,transform] duration-150;
   }
@@ -1766,113 +1697,7 @@
 
   /* ── Issue detail: Linear-style sidebar controls ── */
 
-  .sidebar-property-row {
-    @apply flex min-h-[30px] items-center rounded-content px-2 transition-colors duration-75;
-  }
-
-  .sidebar-property-row:hover {
-    background: var(--sidebar-hover);
-  }
-
-  .sidebar-property-trigger {
-    @apply flex w-full cursor-pointer items-center gap-1.5 rounded-content py-0.5 text-[13px] text-foreground outline-none transition-colors duration-75;
-  }
-
-  .sidebar-property-trigger:hover {
-    color: var(--accent);
-  }
-
-  .sidebar-icon-btn {
-    @apply inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-content text-muted transition-[color,background-color,transform] duration-75;
-  }
-
-  .sidebar-icon-btn:hover {
-    @apply bg-control-muted text-foreground;
-  }
-
-  .sidebar-icon-btn:active:not(:disabled) {
-    @apply bg-control-hover;
-  }
-
-  .sidebar-icon-btn:disabled {
-    @apply cursor-not-allowed opacity-40;
-  }
-
-  .sidebar-dropdown {
-    @apply absolute right-0 top-full z-50 mt-0.5 min-w-[160px] rounded-overlay border border-border bg-overlay py-1;
-    max-width: calc(272px - 24px);
-    box-shadow: var(--shadow-elevated);
-  }
-
-  .sidebar-dropdown-item {
-    @apply flex w-full cursor-pointer items-center gap-2.5 px-3 py-[5px] text-[13px] text-foreground/75 transition-colors duration-75;
-  }
-
-  .sidebar-dropdown-item:hover {
-    background: var(--accent-soft);
-    color: var(--foreground);
-  }
-
-  .sidebar-dropdown-item-active {
-    @apply text-foreground font-medium;
-  }
-
-  .sidebar-section {
-    @apply mt-4 border-t border-border pt-1;
-  }
-
-  .sidebar-select {
-    @apply w-full cursor-pointer appearance-none bg-transparent py-0.5 text-[13px] text-foreground outline-none;
-    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 16 16' fill='none'%3e%3cpath d='m4.5 6.5 3.5 3.5 3.5-3.5' stroke='%238c8f94' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3e%3c/svg%3e");
-    background-repeat: no-repeat;
-    background-position: right 0 center;
-    padding-right: 16px;
-  }
-
-  .sidebar-select:focus-visible {
-    color: var(--accent);
-  }
-
-  .sidebar-input {
-    @apply rounded-content border border-border-control bg-sheet px-2 py-1 text-[13px] text-foreground outline-none transition-[border-color,box-shadow] duration-150;
-  }
-
-  .sidebar-input::placeholder {
-    color: var(--muted);
-  }
-
-  .sidebar-input:focus-visible {
-    border-color: var(--accent);
-  }
-
-  .sidebar-action-btn {
-    @apply inline-flex h-8 shrink-0 cursor-pointer items-center rounded-content border border-border bg-sheet px-2 text-xs font-medium text-muted transition-[color,background-color,border-color,transform] duration-100;
-  }
-
-  .sidebar-action-btn:hover {
-    @apply border-border-strong bg-control-hover text-foreground;
-  }
-
-  .sidebar-action-btn:active:not(:disabled) {
-    @apply bg-control-muted;
-  }
-
-  .sidebar-action-btn:disabled {
-    @apply cursor-not-allowed opacity-50;
-  }
-
   /* ── Issue detail: borderless textarea ── */
-  .issue-textarea {
-    @apply w-full resize-y rounded-content border border-transparent bg-transparent px-0 py-1 text-[14px] leading-[1.7] text-foreground outline-none transition-[border-color,background-color,box-shadow] duration-150;
-  }
-
-  .issue-textarea::placeholder {
-    color: var(--muted);
-  }
-
-  .issue-textarea:focus {
-    @apply border-border-control bg-sheet px-3 py-2;
-  }
 }
 
 @media (max-width: 1023px) {
@@ -1962,14 +1787,6 @@
 .settings-contained-section {
   content-visibility: auto;
   contain-intrinsic-size: auto 0 auto 680px;
-}
-
-.settings-contained-section-large {
-  contain-intrinsic-size: auto 0 auto 920px;
-}
-
-.settings-contained-section-compact {
-  contain-intrinsic-size: auto 0 auto 360px;
 }
 
 .session-list-row {
@@ -2324,7 +2141,6 @@
   [role="button"],
   [role="combobox"],
   [role="region"][tabindex],
-  .ui-dropdown-item,
   .ui-menu-item,
   .ui-select-item,
   [role="menuitem"],
@@ -2408,13 +2224,7 @@
   }
 }
 
-:where(
-  .ui-dropdown-item,
-  .ui-menu-item,
-  .ui-select-item,
-  [role="menuitem"],
-  [role="option"]
-):focus-visible {
+:where(.ui-menu-item, .ui-select-item, [role="menuitem"], [role="option"]):focus-visible {
   outline-offset: -4px;
   box-shadow: inset 0 0 0 2px var(--focus-ring-contrast);
 }
@@ -2438,7 +2248,7 @@
   transform: translateY(1px);
 }
 
-:where(.ui-icon-button, .sidebar-icon-btn) {
+:where(.ui-icon-button) {
   min-width: 32px;
   min-height: 32px;
 }
@@ -2474,25 +2284,19 @@
     .ui-button,
     .ui-button-primary,
     .ui-button-danger,
-    .ui-tab,
-    .ui-top-nav-tab,
     .ui-filter-chip,
     .ui-shell-nav-link,
     .ui-workspace-tab,
     .ui-factory-nav-link,
     .ui-touch-target,
-    .ui-dropdown-item,
     .ui-menu-item,
     .ui-select-item,
-    .settings-anchor,
-    .sidebar-property-trigger,
-    .sidebar-dropdown-item,
-    .sidebar-action-btn
+    .settings-anchor
   ) {
     min-height: 44px;
   }
 
-  :where(.ui-icon-button, .sidebar-icon-btn) {
+  :where(.ui-icon-button) {
     width: 44px;
     min-width: 44px;
     height: 44px;
@@ -2740,10 +2544,6 @@
 
 .ui-nav-sheet-content[data-state="closed"] {
   animation: wallie-nav-sheet-exit var(--overlay-exit-duration) var(--overlay-exit-easing) forwards;
-}
-
-.ui-nav-sheet-content-end[data-state="closed"] {
-  animation-name: wallie-nav-sheet-exit-end;
 }
 
 :is(.ui-menu-content, .ui-tooltip-content)[data-state="closed"] {

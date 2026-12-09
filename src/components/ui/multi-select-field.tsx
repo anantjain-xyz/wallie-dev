@@ -123,7 +123,7 @@ export function MultiSelectField({
         onClick={() => collapse({ restoreFocus: true })}
       />
       <div
-        className="ui-multi-select-options max-h-48 overflow-y-auto rounded-content border border-border bg-background p-2"
+        className="ui-multi-select-options max-h-48 overflow-y-auto rounded-content border border-border bg-sheet p-2"
         hidden={!isExpanded}
         id={optionsId}
         onBlur={(event) => {

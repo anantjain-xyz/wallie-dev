@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+
+import { PortalRootProvider } from "@/components/ui/portal-root";
 
 import { BenchmarkCatalogEditor } from "./benchmark-catalog-editor";
 import { SuiteCurationForm } from "./suite-curation-form";
@@ -371,8 +373,6 @@ it("keeps the draft and blocks saving when the preview read detects a newer suit
 });
 
 it("guards switching a dirty draft and preserves the named filters after a confirmed switch", async () => {
-  const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
-  vi.stubGlobal("confirm", confirm);
   const catalogHref = `/w/acme/benchmarks?factory=${scope.factoryId}&q=invoice&purpose=holdout&after=${id(8)}`;
   render(
     <BenchmarkCatalogEditor
@@ -384,6 +384,7 @@ it("guards switching a dirty draft and preserves the named filters after a confi
         { id: id(9), isDefault: false, name: "Secondary", status: "active" },
       ]}
     />,
+    { wrapper: PortalRootProvider },
   );
   expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute("href", catalogHref);
   const name = screen.getByRole("textbox", { name: "Suite name" });
@@ -394,10 +395,15 @@ it("guards switching a dirty draft and preserves the named filters after a confi
     fireEvent.click(screen.getByRole("option", { name: "Secondary" }));
   };
   change();
-  expect(confirm).toHaveBeenCalledOnce();
+  const keep = await screen.findByRole("alertdialog", { name: "Switch factories without saving?" });
+  fireEvent.click(within(keep).getByRole("button", { name: "Keep editing" }));
   expect(push).not.toHaveBeenCalled();
   expect(name).toHaveValue("Draft invoice suite");
   change();
+  const discard = await screen.findByRole("alertdialog", {
+    name: "Switch factories without saving?",
+  });
+  fireEvent.click(within(discard).getByRole("button", { name: "Discard and switch" }));
   expect(push).toHaveBeenCalledWith(
     `/w/acme/benchmarks?factory=${id(9)}&q=invoice&purpose=holdout`,
   );

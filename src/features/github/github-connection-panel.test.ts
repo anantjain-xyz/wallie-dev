@@ -214,9 +214,6 @@ describe("GitHubConnectionPanel", () => {
     // Disabled affordances are explained rather than left dead.
     expect(markup).toContain("the install button turns on");
     expect(markup).toContain("cannot finish this step or continue");
-    expect(markup).toContain(
-      'title="Set the missing GitHub App variables, then restart the app to enable install."',
-    );
     expect(markup).toContain("Install GitHub App");
     expect(markup).toContain("disabled");
     // The precise missing-env-var detail is still surfaced.

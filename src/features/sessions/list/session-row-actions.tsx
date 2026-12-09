@@ -634,12 +634,11 @@ export function SessionRowIsland({
         role="cell"
       >
         <span className="sessions-ledger-cell-label">Repository</span>
-        <span
-          className="block min-w-0 truncate type-secondary text-muted"
-          title={repositoryLabel ?? undefined}
-        >
-          {repositoryLabel ?? "—"}
-        </span>
+        <Tooltip content={repositoryLabel} disabled={!repositoryLabel}>
+          <span className="block min-w-0 truncate type-secondary text-muted">
+            {repositoryLabel ?? "—"}
+          </span>
+        </Tooltip>
       </div>
 
       <div className="sessions-ledger-cell sessions-ledger-cell-updated" role="cell">

@@ -316,7 +316,7 @@ export function ImprovementOutcomes({
               Outcome numbers by release
             </caption>
             <thead>
-              <tr className="border-y border-border bg-surface">
+              <tr className="border-y border-border bg-canvas">
                 <th className="type-annotation w-[38%] px-3 py-2 text-muted sm:px-5" scope="col">
                   Outcomes
                 </th>

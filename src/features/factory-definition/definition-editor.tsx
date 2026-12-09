@@ -7,6 +7,7 @@ import { z } from "zod";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { PageContainer, PageHeader, PageSection } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
+import { Tooltip } from "@/components/ui/tooltip";
 import { FactoryCapabilityProbe } from "@/features/factory-definition/capability-probe";
 import {
   DefinitionGroupHeading,
@@ -1981,19 +1982,20 @@ export function FactoryDefinitionEditor({
                     <dt className="text-muted">Release</dt>
                     <dd className="font-medium">
                       {snapshot.published ? (
-                        <Link
-                          className="font-mono text-accent underline underline-offset-2"
-                          href={workspaceFactoryDefinitionPath(workspaceSlug, {
-                            factory: factoryId,
-                            revision: snapshot.published.id,
-                            activation: snapshot.activationNumber,
-                          })}
-                          target="_blank"
-                          rel="noreferrer"
-                          title={snapshot.published.digest}
-                        >
-                          #{snapshot.activationNumber} · {snapshot.published.digest.slice(0, 12)}
-                        </Link>
+                        <Tooltip content={snapshot.published.digest}>
+                          <Link
+                            className="font-mono text-accent underline underline-offset-2"
+                            href={workspaceFactoryDefinitionPath(workspaceSlug, {
+                              factory: factoryId,
+                              revision: snapshot.published.id,
+                              activation: snapshot.activationNumber,
+                            })}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            #{snapshot.activationNumber} · {snapshot.published.digest.slice(0, 12)}
+                          </Link>
+                        </Tooltip>
                       ) : (
                         "No release"
                       )}
@@ -2003,18 +2005,19 @@ export function FactoryDefinitionEditor({
                     <dt className="text-muted">Saved draft</dt>
                     <dd className="font-medium">
                       {snapshot.draft ? (
-                        <Link
-                          className="font-mono text-accent underline underline-offset-2"
-                          href={workspaceFactoryDefinitionPath(workspaceSlug, {
-                            factory: factoryId,
-                            draft: snapshot.draft.id,
-                          })}
-                          target="_blank"
-                          rel="noreferrer"
-                          title={snapshot.draft.digest}
-                        >
-                          {snapshot.draft.digest.slice(0, 12)}
-                        </Link>
+                        <Tooltip content={snapshot.draft.digest}>
+                          <Link
+                            className="font-mono text-accent underline underline-offset-2"
+                            href={workspaceFactoryDefinitionPath(workspaceSlug, {
+                              factory: factoryId,
+                              draft: snapshot.draft.id,
+                            })}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {snapshot.draft.digest.slice(0, 12)}
+                          </Link>
+                        </Tooltip>
                       ) : (
                         "No saved draft"
                       )}

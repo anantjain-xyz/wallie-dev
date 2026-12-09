@@ -300,7 +300,7 @@ describe("HeatStrip", () => {
     expect(cells[0]).toHaveStyle({ background: "var(--control-muted)" });
     expect(cells[1]).toHaveStyle({ background: "var(--viz-seq-5)" });
     expect(cells[2]).toHaveClass("border-dashed");
-    expect(cells[2]).toHaveAttribute("title", "3 Jan: unavailable");
+    expect(cells[2]).not.toHaveAttribute("title");
   });
 });
 

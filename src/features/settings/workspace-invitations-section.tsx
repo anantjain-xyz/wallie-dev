@@ -255,7 +255,7 @@ export function WorkspaceInvitationsSection({
                 value={role}
               />
               {inviteError ? (
-                <div className="ui-inline-message ui-inline-message-danger" role="alert">
+                <div className="type-secondary text-danger" role="alert">
                   {inviteError}
                 </div>
               ) : null}

@@ -10,6 +10,9 @@ import { WorkspaceDrawerNavigation } from "@/components/app-shell/workspace-draw
 import { registerSettingsLeaveGuard } from "@/features/settings/settings-leave-guard";
 
 const navigate = vi.fn();
+const push = vi.fn();
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 vi.mock("next/link", () => ({
   useLinkStatus: () => ({ pending: false }),
@@ -81,9 +84,14 @@ describe("WorkspaceDrawerNavigation", () => {
     try {
       renderDrawer();
       fireEvent.click(screen.getByRole("link", { name: "Personal" }));
-      expect(guard).toHaveBeenLastCalledWith("personal");
+      expect(guard).toHaveBeenLastCalledWith("personal", expect.any(Function));
       fireEvent.click(screen.getByRole("link", { name: "Settings" }));
-      expect(guard).toHaveBeenLastCalledWith("integrations");
+      expect(guard).toHaveBeenLastCalledWith("integrations", expect.any(Function));
+      // A guard that asks first resumes the held navigation once the person confirms.
+      const leave = (guard.mock.lastCall as unknown as [string, () => void])[1];
+      leave();
+      expect(push).toHaveBeenCalledWith("/w/acme/settings");
+      push.mockClear();
       fireEvent.click(screen.getByRole("link", { name: "Sessions" }));
       expect(guard).toHaveBeenCalledTimes(2);
       expect(navigate.mock.calls).toEqual([["/w/acme/sessions"]]);

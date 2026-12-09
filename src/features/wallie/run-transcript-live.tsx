@@ -41,7 +41,7 @@ const FRAME: Record<Placement, string> = {
   card: "",
 };
 const HEADING: Record<Placement, string> = {
-  sheet: "type-heading text-foreground",
+  sheet: "type-section-title",
   record: "type-section-title",
   card: "text-sm font-semibold text-foreground",
 };

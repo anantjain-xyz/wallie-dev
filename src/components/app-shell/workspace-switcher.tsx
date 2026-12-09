@@ -6,6 +6,7 @@ import type { ComponentProps } from "react";
 
 import { CheckIcon } from "@/components/shared/icons/check-icon";
 import { ChevronsUpDownIcon } from "@/components/shared/icons/chevrons-up-down-icon";
+import { ControlTooltip } from "@/components/ui/tooltip";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -78,22 +79,23 @@ export function WorkspaceSwitcher({
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          aria-label={`Switch workspace: ${active.name}`}
-          className="ui-shell-scope-trigger max-w-full font-semibold sm:max-w-52 sm:gap-2"
-          title={`Workspace: ${active.name}`}
-          type="button"
-        >
-          <WorkspaceBadge
-            avatarUrl={avatarUrl}
-            className={avatarUrl ? "hidden sm:block" : "hidden sm:flex"}
-            name={active.name}
-          />
-          <span className="min-w-0 truncate">{active.name}</span>
-          <ChevronsUpDownIcon className="size-3.5 shrink-0 text-muted" />
-        </button>
-      </DropdownMenuTrigger>
+      <ControlTooltip className="max-w-full" content={`Workspace: ${active.name}`}>
+        <DropdownMenuTrigger asChild>
+          <button
+            aria-label={`Switch workspace: ${active.name}`}
+            className="ui-shell-scope-trigger max-w-full font-semibold sm:max-w-52 sm:gap-2"
+            type="button"
+          >
+            <WorkspaceBadge
+              avatarUrl={avatarUrl}
+              className={avatarUrl ? "hidden sm:block" : "hidden sm:flex"}
+              name={active.name}
+            />
+            <span className="min-w-0 truncate">{active.name}</span>
+            <ChevronsUpDownIcon className="size-3.5 shrink-0 text-muted" />
+          </button>
+        </DropdownMenuTrigger>
+      </ControlTooltip>
       <DropdownMenuContent
         className="ui-scope-menu min-w-56 max-w-[min(20rem,calc(100vw-1rem))] overflow-y-auto"
         label="Switch workspace"
