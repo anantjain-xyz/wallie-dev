@@ -302,32 +302,45 @@ export async function drainCheckpointPublications(
       }
       if (adopted && options.prDrain !== "skip") {
         // Crash-recovered adoptions publish the canonical PR immediately unless
-        // the caller owns canonical PR drainage separately.
+        // the caller owns canonical PR drainage separately. Both follow-ups are
+        // retried by maintenance, so a failure never undoes the adoption; it is
+        // only reported.
         await drainCanonicalPullRequests(admin, {
           sessionId: adopted.session_id,
           limit: 1,
           timeoutMs: 60_000,
           signal: options.signal,
-        }).catch(() => undefined);
-        await maybeAutoApprovePlanStage(admin, adopted.session_id).catch(() => undefined);
+        }).catch((error: unknown) =>
+          logAdoptionFollowUpFailure("canonical_pr_drain", adopted, error),
+        );
+        await maybeAutoApprovePlanStage(admin, adopted.session_id).catch((error: unknown) =>
+          logAdoptionFollowUpFailure("plan_auto_approval", adopted, error),
+        );
       }
     } catch (error) {
       result.failed++;
       const current = publication as CheckpointPublication | null;
       if (current?.claim_id && !signal.aborted) {
-        await Promise.race([
+        // The claim lease still expires on its own, so a failed release only
+        // delays the retry; report it rather than failing the drain.
+        const releaseFailure = await Promise.race([
           admin
             .rpc("release_session_checkpoint_publication", {
               p_run_id: current.run_id,
               p_claim_id: current.claim_id,
             })
             .abortSignal(signal)
-            .then(
-              () => undefined,
-              () => undefined,
-            ),
+            .then(({ error: releaseError }) => releaseError ?? undefined),
           aborted,
-        ]).catch(() => undefined);
+        ]).catch(
+          (releaseError: unknown) => releaseError ?? new Error("Checkpoint claim release failed."),
+        );
+        if (releaseFailure) {
+          console.warn("[checkpoint-publication] claim release failed", {
+            ...publicationLogIdentity(current),
+            ...publicationFailureDiagnostic(releaseFailure),
+          });
+        }
       }
       console.warn("[checkpoint-publication] retry scheduled", {
         runId: current?.run_id ?? options.runId ?? null,
@@ -342,4 +355,27 @@ export async function drainCheckpointPublications(
     }
   }
   return result;
+}
+
+function publicationLogIdentity(publication: CheckpointPublication) {
+  return {
+    runId: publication.run_id,
+    jobId: publication.job_id,
+    attemptCount: publication.attempt_count,
+    publicationAttemptCount: publication.publication_attempt_count,
+  };
+}
+
+/** Only identities and the bounded diagnostic are logged: causes may carry credentials. */
+function logAdoptionFollowUpFailure(
+  followUp: "canonical_pr_drain" | "plan_auto_approval",
+  publication: CheckpointPublication,
+  error: unknown,
+) {
+  console.warn("[checkpoint-publication] adoption follow-up failed", {
+    followUp,
+    sessionId: publication.session_id,
+    ...publicationLogIdentity(publication),
+    ...publicationFailureDiagnostic(error),
+  });
 }
