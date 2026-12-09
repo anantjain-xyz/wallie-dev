@@ -24,6 +24,7 @@ import {
 } from "@/lib/pipeline/review-ready";
 import type { ReviewRepairDriver } from "@/lib/pipeline/review-repair";
 import type { Database, Json } from "@/lib/supabase/database.types";
+import { redactedLogError } from "@/lib/worker/log-error";
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -267,7 +268,9 @@ export async function reconcileReviewReadyHolds(
       }
       if (attempt === "released") {
         result.released++;
-        await maybeAutoApprovePlanStage(admin, row.session_id).catch(() => undefined);
+        await maybeAutoApprovePlanStage(admin, row.session_id).catch((error: unknown) =>
+          logPlanAutoApprovalFailure(row.session_id, error),
+        );
         continue;
       }
     }
@@ -289,8 +292,18 @@ export async function reconcileReviewReadyHolds(
       result.released++;
       // The released gate may be an auto-approved plan stage; the periodic
       // drain retries if this best-effort attempt fails.
-      await maybeAutoApprovePlanStage(admin, row.session_id).catch(() => undefined);
+      await maybeAutoApprovePlanStage(admin, row.session_id).catch((error: unknown) =>
+        logPlanAutoApprovalFailure(row.session_id, error),
+      );
     } else result.skipped++;
   }
   return result;
+}
+
+/** The periodic plan auto-approval drain retries; the failure is only reported. */
+function logPlanAutoApprovalFailure(sessionId: string, error: unknown) {
+  console.warn("[review-ready-hold] plan auto-approval deferred", {
+    sessionId,
+    error: redactedLogError(error),
+  });
 }
