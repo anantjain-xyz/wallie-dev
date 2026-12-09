@@ -121,6 +121,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.2.1",
     "eslint-config-prettier": "^10.1.8",
+    "fast-check": "^4.11.0",
     "jsdom": "^29.1.1",
     "openapi-typescript": "7.13.0",
     "prettier": "^3.8.1",
