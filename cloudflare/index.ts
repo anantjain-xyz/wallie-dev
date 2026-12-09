@@ -170,6 +170,19 @@ export class Dispatcher extends DurableObject<Env> {
             .lte("next_attempt_at", new Date().toISOString())
             .limit(1)
         : undefined;
+    // A failed read must not pass for idle work. The recovery alarm armed above
+    // still fires; only the faster re-arm and the immediate PR drain are lost.
+    for (const [read, result] of [
+      ["active jobs", active],
+      ["Cursor sign-ins", auth],
+      ["due canonical PRs", duePrSync],
+    ] as const) {
+      if (result?.error)
+        console.warn("[cloudflare-dispatch] wake-up check failed; recovery alarm armed", {
+          read,
+          error: result.error.message,
+        });
+    }
     if (duePrSync?.data?.length) this.drainPendingPullRequests(admin);
     if (
       (config.WALLIE_WORKER_DISPATCH_ENABLED === "true" && active.data?.length) ||

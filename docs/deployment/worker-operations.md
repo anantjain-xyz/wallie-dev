@@ -883,8 +883,6 @@ A healthy deployment should provide:
   filter.
 - The reaper cannot discover a sandbox whose provider ID was never recorded on
   a run or capability-check row.
-- `WORKER_MAX_CONCURRENT_JOBS` is consumed directly by worker config but is not
-  represented in the shared environment schema.
 - Native Cloudflare SDK transports and all twelve combinations still require
   live qualification before production dispatch is enabled.
 

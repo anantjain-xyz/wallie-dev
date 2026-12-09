@@ -444,29 +444,29 @@ cp .env.example .env.local
 
 Fill in the required values. Integration variables can be left blank until you complete the GitHub app setup below.
 
-| Variable                               | Required | Description                                                                                                                                                |
-| -------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_APP_URL`                  | Yes      | Public app origin (e.g. `https://wallie-dev.ngrok.app`, or `http://localhost:3000`)                                                                        |
-| `NEXT_PUBLIC_SUPABASE_URL`             | Yes      | From `supabase start` output                                                                                                                               |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Yes      | Supabase anon / publishable key                                                                                                                            |
-| `SUPABASE_SECRET_KEY`                  | Yes      | Supabase service role key                                                                                                                                  |
-| `WALLIE_ENCRYPTION_KEY`                | Yes      | Hex (64+ chars) or base64 (43+ chars) secret used for AES-256-GCM at-rest encryption                                                                       |
-| `WALLIE_HCAPTCHA_SITE_KEY`             | No       | hCaptcha site key for the sign-in CAPTCHA. Leave unset locally; see the self-hosting guide before enabling it.                                             |
-| `GITHUB_APP_ID`                        | GitHub   | GitHub App "General" -> "App ID"                                                                                                                           |
-| `GITHUB_APP_CLIENT_ID`                 | GitHub   | GitHub App Client ID for installation ownership authorization                                                                                              |
-| `GITHUB_APP_CLIENT_SECRET`             | GitHub   | GitHub App client secret (server only)                                                                                                                     |
-| `GITHUB_APP_PRIVATE_KEY`               | GitHub   | PEM contents from "Generate a private key" (PKCS#1 or PKCS#8; escape newlines as `\n` if quoted)                                                           |
-| `GITHUB_WEBHOOK_SECRET`                | GitHub   | The webhook secret you set when creating the GitHub App                                                                                                    |
-| `VERCEL_TOKEN`                         | Dev/Ops  | Optional operator token for non-session helper sandboxes or local testing. Wallie session sandboxes use the workspace Vercel connection saved in Settings. |
-| `VERCEL_TEAM_ID`                       | Dev/Ops  | Optional Vercel team for the operator token. Workspace session sandboxes do not read this env var.                                                         |
-| `VERCEL_PROJECT_ID`                    | Dev/Ops  | Optional Vercel project for the operator token. Workspace session sandboxes do not read this env var.                                                      |
-| `WALLIE_SANDBOX_IMPL`                  | No       | Set to `fake` for tests/local development; production provider selection is workspace-scoped.                                                              |
-| `WALLIE_ENABLED_SANDBOX_PROVIDERS`     | No       | Comma-separated rollout allowlist; defaults to `vercel,e2b,daytona`.                                                                                       |
-| `WALLIE_DAYTONA_API_URL_ALLOWLIST`     | No       | Exact HTTPS Daytona self-hosted API base URLs; Daytona Cloud is always allowed.                                                                            |
-| `WALLIE_TIMING_LOGS`                   | No       | Set to `1` in a canary to emit server-loader timing logs.                                                                                                  |
-| `WALLIE_TIMING_LOG_PATH`               | No       | Optional JSONL file for those records. A write failure does not fail the request.                                                                          |
-| `WORKER_MAX_CONCURRENT_JOBS`           | No       | Maximum jobs one worker process runs concurrently (default `10`); per-workspace limits still apply.                                                        |
-| `WORKER_JOB_TIMEOUT_MS`                | No       | Hard deadline per claimed attempt, including setup and cleanup (default `1800000`; positive integer up to 24 hours, within every connected sandbox plan).  |
+| Variable                               | Required | Description                                                                                                                                                 |
+| -------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_APP_URL`                  | Yes      | Public app origin (e.g. `https://wallie-dev.ngrok.app`, or `http://localhost:3000`)                                                                         |
+| `NEXT_PUBLIC_SUPABASE_URL`             | Yes      | From `supabase start` output                                                                                                                                |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Yes      | Supabase anon / publishable key                                                                                                                             |
+| `SUPABASE_SECRET_KEY`                  | Yes      | Supabase service role key                                                                                                                                   |
+| `WALLIE_ENCRYPTION_KEY`                | Yes      | Hex (64+ chars) or base64 (43+ chars) secret used for AES-256-GCM at-rest encryption                                                                        |
+| `WALLIE_HCAPTCHA_SITE_KEY`             | No       | hCaptcha site key for the sign-in CAPTCHA. Leave unset locally; see the self-hosting guide before enabling it.                                              |
+| `GITHUB_APP_ID`                        | GitHub   | GitHub App "General" -> "App ID"                                                                                                                            |
+| `GITHUB_APP_CLIENT_ID`                 | GitHub   | GitHub App Client ID for installation ownership authorization                                                                                               |
+| `GITHUB_APP_CLIENT_SECRET`             | GitHub   | GitHub App client secret (server only)                                                                                                                      |
+| `GITHUB_APP_PRIVATE_KEY`               | GitHub   | PEM contents from "Generate a private key" (PKCS#1 or PKCS#8; escape newlines as `\n` if quoted)                                                            |
+| `GITHUB_WEBHOOK_SECRET`                | GitHub   | The webhook secret you set when creating the GitHub App                                                                                                     |
+| `VERCEL_TOKEN`                         | Dev/Ops  | Optional operator token for non-session helper sandboxes or local testing. Wallie session sandboxes use the workspace Vercel connection saved in Settings.  |
+| `VERCEL_TEAM_ID`                       | Dev/Ops  | Optional Vercel team for the operator token. Workspace session sandboxes do not read this env var.                                                          |
+| `VERCEL_PROJECT_ID`                    | Dev/Ops  | Optional Vercel project for the operator token. Workspace session sandboxes do not read this env var.                                                       |
+| `WALLIE_SANDBOX_IMPL`                  | No       | Set to `fake` for tests/local development; production provider selection is workspace-scoped.                                                               |
+| `WALLIE_ENABLED_SANDBOX_PROVIDERS`     | No       | Comma-separated rollout allowlist; defaults to `vercel,e2b,daytona`.                                                                                        |
+| `WALLIE_DAYTONA_API_URL_ALLOWLIST`     | No       | Exact HTTPS Daytona self-hosted API base URLs; Daytona Cloud is always allowed.                                                                             |
+| `WALLIE_TIMING_LOGS`                   | No       | Set to `1` in a canary to emit server-loader timing logs.                                                                                                   |
+| `WALLIE_TIMING_LOG_PATH`               | No       | Optional JSONL file for those records. A write failure does not fail the request.                                                                           |
+| `WORKER_MAX_CONCURRENT_JOBS`           | No       | Maximum jobs one worker process runs concurrently (default `10`; a positive integer, and an invalid value fails startup); per-workspace limits still apply. |
+| `WORKER_JOB_TIMEOUT_MS`                | No       | Hard deadline per claimed attempt, including setup and cleanup (default `1800000`; positive integer up to 24 hours, within every connected sandbox plan).   |
 
 Generate `WALLIE_ENCRYPTION_KEY` with e.g. `openssl rand -hex 32`.
 

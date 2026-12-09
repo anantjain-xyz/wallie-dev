@@ -16,7 +16,6 @@ export const frozenLintViolations = {
     "src/lib/sandbox/index.ts",
     "src/lib/server-timing.ts",
     "src/lib/supabase/middleware.ts",
-    "src/worker/config.ts",
   ],
   /** `catch {` blocks without an `// intentional: <reason>` comment. */
   "wallie-discipline/intentional-bare-catch": [

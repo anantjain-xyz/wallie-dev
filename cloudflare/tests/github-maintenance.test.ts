@@ -599,6 +599,70 @@ it.each([
   },
 );
 
+it("logs a failed wake-up check instead of treating it as idle work", async () => {
+  const bindings = env as unknown as Env;
+  const makeTable = (result: { data: unknown[] | null; error: { message: string } | null }) => {
+    const query = {
+      select: () => query,
+      eq: () => query,
+      is: () => query,
+      order: () => query,
+      limit: () => query,
+      lte: () => query,
+      in: () => query,
+      then(resolve: (value: typeof result & { count: number }) => unknown) {
+        return Promise.resolve({ ...result, count: result.data?.length ?? 0 }).then(resolve);
+      },
+    };
+    return query;
+  };
+  const rpc = vi.fn().mockResolvedValue({ data: null, error: null });
+  const admin = {
+    from: vi.fn((table: string) =>
+      makeTable(
+        table === "session_pr_sync"
+          ? { data: null, error: { message: "statement timeout" } }
+          : { data: [], error: null },
+      ),
+    ),
+    rpc,
+  };
+  vi.mocked(createSupabaseAdminClient).mockReturnValue(admin as never);
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+  try {
+    const stub = bindings.DISPATCHER.getByName(`wake-check-${crypto.randomUUID()}`);
+    const before = Date.now();
+    const nextAlarm = await runInDurableObject(stub, async (_instance, state) => {
+      const maintenance = {
+        get: vi.fn(async () => ({ status: async () => ({ status: "running" }) })),
+        create: vi.fn(async () => ({ id: "maintenance-stub" })),
+      };
+      const dispatcher = new Dispatcher(state, {
+        ...bindings,
+        MAINTENANCE: maintenance as unknown as Env["MAINTENANCE"],
+        WALLIE_WORKER_DISPATCH_ENABLED: "true",
+        WALLIE_WORKER_AUTH_ENABLED: "false",
+      });
+      await dispatcher.alarm();
+      const alarm = await state.storage.getAlarm();
+      await state.storage.deleteAlarm();
+      return alarm;
+    });
+
+    expect(warn).toHaveBeenCalledWith(
+      "[cloudflare-dispatch] wake-up check failed; recovery alarm armed",
+      { read: "due canonical PRs", error: "statement timeout" },
+    );
+    expect(drainCanonicalPullRequests).not.toHaveBeenCalled();
+    // The recovery alarm still retries the check; only the 2-second re-arm is skipped.
+    expect(nextAlarm).not.toBeNull();
+    expect(nextAlarm!).toBeGreaterThanOrEqual(before + 30_000);
+  } finally {
+    warn.mockRestore();
+  }
+});
+
 it("skips canonical PR queries, draining, and 2-second re-arms in auth-only mode", async () => {
   const bindings = env as unknown as Env;
   const queriedTables: string[] = [];

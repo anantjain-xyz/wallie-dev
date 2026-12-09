@@ -29,8 +29,6 @@ export type WorkerConfig = {
   workerId: string;
 };
 
-const DEFAULT_MAX_CONCURRENT_JOBS = 10;
-
 /** Build worker config with baked-in defaults and a generated worker id. */
 export function parseWorkerConfig(): WorkerConfig {
   const controlEnv = workerControlEnvSchema.parse(process.env);
@@ -44,18 +42,7 @@ export function parseWorkerConfig(): WorkerConfig {
     sandboxReapIntervalMs: 60_000,
     defaultStallTimeoutMs: 900_000, // 15 minutes
     defaultConcurrencyLimit: 2,
-    maxConcurrentJobs: parsePositiveInt(
-      process.env.WORKER_MAX_CONCURRENT_JOBS,
-      DEFAULT_MAX_CONCURRENT_JOBS,
-    ),
+    maxConcurrentJobs: controlEnv.WORKER_MAX_CONCURRENT_JOBS,
     workerId: `worker-${process.pid}-${Date.now()}`,
   };
-}
-
-/** Parse a positive integer env value, falling back on missing/invalid input. */
-function parsePositiveInt(raw: string | undefined, fallback: number): number {
-  if (raw === undefined) return fallback;
-  const parsed = Number(raw);
-  if (!Number.isInteger(parsed) || parsed < 1) return fallback;
-  return parsed;
 }

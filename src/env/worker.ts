@@ -15,6 +15,9 @@ export const workerJobTimeoutMsSchema = z.coerce
   .max(MAX_WORKER_JOB_TIMEOUT_MS)
   .default(DEFAULT_WORKER_JOB_TIMEOUT_MS);
 
+/** Jobs one worker process runs at once; per-workspace limits still apply. */
+const DEFAULT_WORKER_MAX_CONCURRENT_JOBS = 10;
+
 export const workerRunCaptureEnvSchema = z.object({
   WALLIE_ORDERED_RUN_CAPTURE_ENABLED: z
     .enum(["true", "false"])
@@ -26,6 +29,11 @@ export const workerControlEnvSchema = workerRunCaptureEnvSchema.extend({
   WORKER_JOB_TIMEOUT_MS: z.preprocess(
     (value) => (value === "" ? undefined : value),
     workerJobTimeoutMsSchema,
+  ),
+  // An invalid value fails startup instead of silently running at the default.
+  WORKER_MAX_CONCURRENT_JOBS: z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    z.coerce.number().int().positive().default(DEFAULT_WORKER_MAX_CONCURRENT_JOBS),
   ),
   WORKER_CONTROL_SOCKET: z.preprocess(
     (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
