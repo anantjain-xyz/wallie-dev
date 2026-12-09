@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { SESSION_REVIEW_DECISION_ID, SessionReviewHandoff } from "./session-review-handoff";
+import {
+  CELEBRATION_MS,
+  SESSION_REVIEW_DECISION_ID,
+  SessionReviewHandoff,
+} from "./session-review-handoff";
 
 afterEach(() => {
   cleanup();
@@ -33,34 +37,61 @@ it("jumps to the one decision without changing an exact link or its evidence has
   expect(window.location.href.endsWith(url)).toBe(true);
 });
 
-it.each([false, true])("plays the mark only once per confirmation (reduced: %s)", (reduced) => {
-  vi.stubGlobal("matchMedia", () => ({ matches: reduced }));
-  const { container, rerender } = render(
-    <SessionReviewHandoff title="Review Design v2" status="Approving…" />,
-  );
-  const animate = vi.fn(() => ({ cancel: vi.fn() }));
-  Object.assign(container.querySelector("[data-wallie-mark]")!.parentElement!, { animate });
-  expect(animate).not.toHaveBeenCalled();
+function wallie(container: HTMLElement) {
+  const svg = container.querySelector<SVGSVGElement>("[data-wallie]");
+  return { mood: svg?.dataset.wallieMood, visible: !svg?.parentElement?.hidden };
+}
 
-  const approved = (
-    <SessionReviewHandoff title="Design approved" status="Build queued." confirmation="receipt" />
+it("shows Wallie waiting for a decision, thinking while it is sent, and hides it otherwise", () => {
+  const { container, rerender } = render(
+    <SessionReviewHandoff title="Review Design v2" jumpLabel="Jump to decision" />,
   );
-  rerender(approved);
-  expect(screen.getByRole("heading", { name: "Design approved" })).toBeVisible();
-  expect(screen.getByText("Build queued.")).toBeVisible();
-  expect(animate).toHaveBeenCalledTimes(reduced ? 0 : 1);
-  if (!reduced) {
-    expect(animate).toHaveBeenCalledWith(
-      [
-        { opacity: 0.55, transform: "translateY(2px)" },
-        { opacity: 1, transform: "translateY(0)" },
-      ],
-      expect.objectContaining({ duration: 120 }),
+  expect(wallie(container)).toEqual({ mood: "review", visible: true });
+
+  rerender(
+    <SessionReviewHandoff
+      title="Review Design v2"
+      status="Approving…"
+      jumpLabel="Jump to decision"
+    />,
+  );
+  expect(wallie(container)).toEqual({ mood: "thinking", visible: true });
+
+  rerender(
+    <SessionReviewHandoff title="Read-only design" status="This review is no longer open." />,
+  );
+  expect(wallie(container).visible).toBe(false);
+});
+
+it("celebrates each confirmation once, then settles", () => {
+  vi.useFakeTimers();
+  try {
+    const approved = (
+      <SessionReviewHandoff title="Design approved" status="Build queued." confirmation="receipt" />
     );
+    const { container, rerender } = render(approved);
+    expect(screen.getByRole("heading", { name: "Design approved" })).toBeVisible();
+    expect(screen.getByText("Build queued.")).toBeVisible();
+    expect(wallie(container)).toEqual({ mood: "happy", visible: true });
+
+    act(() => vi.advanceTimersByTime(CELEBRATION_MS));
+    expect(wallie(container).mood).toBe("idle");
+
+    rerender(<SessionReviewHandoff title="Read-only design" />);
+    rerender(approved);
+    expect(wallie(container).mood).toBe("idle");
+
+    rerender(
+      <SessionReviewHandoff
+        title="Build approved"
+        status="Session complete."
+        confirmation="next"
+      />,
+    );
+    expect(wallie(container).mood).toBe("happy");
+  } finally {
+    vi.useRealTimers();
   }
-  rerender(<SessionReviewHandoff title="Read-only design" />);
-  rerender(approved);
-  expect(animate).toHaveBeenCalledTimes(reduced ? 0 : 1);
 });
 
 it.each([
