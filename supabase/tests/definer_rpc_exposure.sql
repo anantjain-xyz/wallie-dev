@@ -146,10 +146,11 @@ select ok(
 );
 
 -- 4. Definers executable by PUBLIC or anon (a NULL ACL means the default
--- PUBLIC grant). The public anon list above is empty, so only these legacy
--- internal helpers remain. anon cannot reach them because it has no USAGE on
--- schema internal (asserted below); new definers must revoke from PUBLIC.
-select set_eq(
+-- PUBLIC grant). The reviewed list is empty: the last legacy internal helpers
+-- lost their PUBLIC grant in 20261220151700_security_followups_three.sql. New
+-- definers must revoke from PUBLIC; if one ever needs PUBLIC, replace this with
+-- set_eq and a list.
+select is_empty(
   $$select signature from api_functions
     where security_definer and (
       proacl is null
@@ -157,12 +158,7 @@ select set_eq(
         where grant_entry.grantee = 0 and grant_entry.privilege_type = 'EXECUTE')
       or has_function_privilege('anon', oid, 'EXECUTE')
     )$$,
-  $$values
-  ('internal.can_manage_workspace(target_workspace_id uuid)'),
-  ('internal.current_user_workspace_ids()'),
-  ('internal.current_workspace_member_id(target_workspace_id uuid)'),
-  ('internal.seed_workspace_sandbox_settings()')$$,
-  'only the reviewed internal SECURITY DEFINER functions are executable by PUBLIC'
+  'no public or internal SECURITY DEFINER function is executable by PUBLIC or anon'
 );
 select ok(not has_schema_privilege('anon', 'internal', 'USAGE'), 'anon has no USAGE on schema internal');
 
