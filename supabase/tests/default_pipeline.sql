@@ -56,13 +56,13 @@ select is(
 
 select is(
   (select md5(prompt_template_md) from internal.default_pipeline_stages() where slug = 'build'),
-  'cb3167834701297d4f4d1f74db84738c',
+  '665e3d0e8c38edd6d5e9bfa9c46c9984',
   'default build prompt matches the rendered-prompt goldens'
 );
 
 select is(
   md5(internal.default_pipeline_operating_rules()),
-  '6ba14d9dc32e3941eff05ae1248e1801',
+  '9bfa7f59110f46ae77d3bd59a97bf7e4',
   'default operating rules match the rendered-prompt goldens'
 );
 

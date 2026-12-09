@@ -172,6 +172,14 @@ Review the `.txt` diffs before committing. When a default prompt changes, also
 update the MD5 digests in `supabase/tests/default_pipeline.sql`; the golden test
 names the ones that are stale, and pgTAP checks them against the database.
 
+`src/lib/prompt-templates/golden/directive-conflicts.test.ts` scans the same
+rendered prompts, the default onboarding skills, and the onboarding AGENTS.md
+block for sentences that ask the agent to push, create or edit pull requests,
+merge, reply on review threads, create screenshot commits, or add
+`Co-authored-by` trailers, all of which Wallie's publication policy forbids.
+Contradictions that still need a product decision are listed in its
+`KNOWN_CONFLICTS`, which must match exactly.
+
 ## Runtime development
 
 An end-to-end local session needs three services:

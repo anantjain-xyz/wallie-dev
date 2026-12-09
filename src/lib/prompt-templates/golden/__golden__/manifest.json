@@ -1,14 +1,14 @@
 {
-  "rendererVersion": 8,
+  "rendererVersion": 9,
   "prompts": {
-    "plan.first-attempt": "cab17b981b32066c04666c66c636e59b0f1b035f2b1f722acc1a04199397fe5e",
-    "plan.rejected": "e5acf2385914d091828efc355ef29b6860a65f96bd7df90f8c259831e25a5807",
-    "build.after-plan": "0f1fdfe3e2c010feed93988ca37516656910601397cdcd6ac47ea0f876b5f406",
-    "build.full-context": "2cf02021266d8da40cf1c4a02560d1898d7170a5726b8657817eef8502bfc517",
-    "build.ci-repair": "7c4eb3c172cae18d3cad0354af36bf29da006e9db5e614cdac4c4088ff0a1325",
-    "build.review-comment-repair": "4ce5a6ea636e248fb35296e8df46be515dbad7c33c692522fa1e5561871d27c0",
-    "build.review-comment-repair-retried": "590ab6dfe2e1dad5c2643ee714f85cf2e7f79e40fb93630093de7dc0d06b84d8",
-    "spec.first-draft": "26147c3a240b94af30588de39a1422780074aa4007e54a92f713470ee0e1553c",
-    "spec.revision-at-limit": "f47acbcbca975f1d1cf051cec6a9a2d0ebff71f2ad641d4b297be42c8fba76ff"
+    "plan.first-attempt": "b9d2fbbe9a626be0350bf8e3127bd746a1b0e39e9dd906704d152f199521661e",
+    "plan.rejected": "8de167757df9e74dc5f2e1705bdf8af03f165dbed025d5ee0568498ddf9096cb",
+    "build.after-plan": "7b97bc705031fd64389d06f0b6e9fbb3fe266cb8ee50abfcdc5b34bbc6b9c67c",
+    "build.full-context": "839265597efe5687c02f33aefe073a46c7c515990cba2920471cfc6e4e9fee00",
+    "build.ci-repair": "bae49ba6ed10fd29a2fa54f8108798b183e41dfb16d12be4de3b6678d56a80f3",
+    "build.review-comment-repair": "64610b6849b35e732d7c8849bf2b43797f7a0e0526ce943acf44a25ae0e0be05",
+    "build.review-comment-repair-retried": "7b4dab0abb6a6f3d08eca78347aa9d31192abf62325ec60109eedab49b823642",
+    "spec.first-draft": "5add044147bf72ecb07f41c18cdd771a8af9199a230a64794f75482e68627ab2",
+    "spec.revision-at-limit": "5f34a70eb59f8ada7693b16a1d9a138422ab4a1938fdfd9b83538cea2af737a9"
   }
 }
