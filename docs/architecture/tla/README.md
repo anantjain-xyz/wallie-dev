@@ -53,7 +53,7 @@ also be started manually. It is not a required check.
 ## Runtime invariants
 
 TLC checks the invariants against the model. `internal.runtime_invariant_violations()`
-(`supabase/migrations/20261220181900_runtime_invariant_monitor.sql`) checks
+(`supabase/migrations/20261220182100_runtime_invariant_monitor.sql`) checks
 the same invariants against real rows. It returns one
 `(check_name, entity_id, detail)` row per violation, and every `detail` names
 the `sessionId`. It is read-only, `SECURITY DEFINER` with an empty
