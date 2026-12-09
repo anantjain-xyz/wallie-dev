@@ -64,11 +64,12 @@ the generated-types check.
   `oid::regprocedure::text` renders them with `search_path = pg_catalog`, for
   example `public.claim_next_agent_job(integer)`.
 - `functions.sha256` holds a SHA-256 per listed function. The hash covers
-  `prosrc` with line endings and whitespace normalized, plus the identity
-  arguments, return type, language, `prosecdef`, `proconfig`, and volatility.
-  It does not use `pg_get_functiondef`, whose formatting can differ between
-  Postgres versions. Whitespace-only edits keep the hash; any token change,
-  including a comment, changes it.
+  `prosrc` with line endings normalized and its ends trimmed, plus the
+  identity arguments, return type, language, `prosecdef`, `proconfig`, and
+  volatility. It does not use `pg_get_functiondef`, whose formatting can differ
+  between Postgres versions; `prosrc` is stored verbatim. Whitespace is not
+  folded, because it can be significant inside string literals, so any edit to
+  a body, including re-indenting or a comment, changes the hash.
 
 The check fails when a listed function's hash changed, when a listed function
 is missing from the database, or when the list and the manifest disagree. When

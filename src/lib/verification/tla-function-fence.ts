@@ -69,19 +69,13 @@ export function parseFunctionList(text: string): string[] {
 }
 
 /**
- * Normalize a function body so that formatting does not change its hash:
- * line endings become LF, each whitespace run becomes one space, spaces next
- * to punctuation are removed, and the ends are trimmed. A space between two
- * word characters is kept, so `not null` and `notnull` still differ. Whitespace
- * inside string literals and comments is normalized the same way; comment text
- * itself still counts.
+ * Normalize a function body for hashing: line endings become LF and the ends
+ * are trimmed. Nothing else is folded. Postgres stores `prosrc` verbatim on
+ * every version, and whitespace inside string literals and quoted identifiers
+ * is significant, so any other edit, including re-indenting, changes the hash.
  */
 export function normalizeFunctionSource(source: string): string {
-  return source
-    .replace(/\r\n?/g, "\n")
-    .replace(/\s+/g, " ")
-    .replace(/ ?([^\w ]) ?/g, "$1")
-    .trim();
+  return source.replace(/\r\n?/g, "\n").trim();
 }
 
 /** SHA-256 (hex) of a function's normalized body and stable attributes. */

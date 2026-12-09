@@ -39,23 +39,19 @@ const hashB = "b".repeat(64);
 const hashC = "c".repeat(64);
 
 describe("normalizeFunctionSource", () => {
-  it("ignores indentation, line endings, and spacing around punctuation", () => {
-    const reformatted = [
-      "update public.session_pr_sync",
-      "\tset pending_review_artifact_id = null ,",
-      "\t    updated_at = clock_timestamp ( )",
-      "  where session_id = p_session_id\r",
-      "    and status  <>  'synced' ;   ",
-    ].join("\r\n");
-    expect(normalizeFunctionSource(reformatted)).toBe(normalizeFunctionSource(definition.source));
-    expect(normalizeFunctionSource(definition.source)).toBe(
-      "update public.session_pr_sync set pending_review_artifact_id=null,updated_at=clock_timestamp()where session_id=p_session_id and status<>'synced';",
+  it("only normalizes line endings and trims the ends", () => {
+    expect(normalizeFunctionSource(definition.source.replace(/\n/g, "\r\n"))).toBe(
+      normalizeFunctionSource(definition.source),
     );
+    expect(normalizeFunctionSource("\n  select 1;\r\n")).toBe("select 1;");
   });
 
-  it("keeps the space between two words", () => {
-    expect(normalizeFunctionSource("is not null")).not.toBe(normalizeFunctionSource("is notnull"));
-    expect(normalizeFunctionSource("select a from b")).toBe("select a from b");
+  it("keeps whitespace inside string literals and quoted identifiers", () => {
+    const padded = definition.source.replace("'synced'", "' synced'");
+    expect(normalizeFunctionSource(padded)).not.toBe(normalizeFunctionSource(definition.source));
+    expect(normalizeFunctionSource('select "a b"')).not.toBe(
+      normalizeFunctionSource('select "a  b"'),
+    );
   });
 
   it("keeps every token change", () => {
@@ -68,14 +64,20 @@ describe("normalizeFunctionSource", () => {
 describe("hashFunctionDefinition", () => {
   const baseline = hashFunctionDefinition(definition);
 
-  it("is a SHA-256 hex digest that ignores whitespace-only changes", () => {
+  it("is a SHA-256 hex digest that ignores line endings only", () => {
     expect(baseline).toMatch(/^[0-9a-f]{64}$/);
+    expect(
+      hashFunctionDefinition({ ...definition, source: definition.source.replace(/\n/g, "\r\n") }),
+    ).toBe(baseline);
+  });
+
+  it("changes when whitespace inside a string literal changes", () => {
     expect(
       hashFunctionDefinition({
         ...definition,
-        source: definition.source.replace(/\n/g, "\r\n").replace(/ {4}/g, "\t"),
+        source: definition.source.replace("'synced'", "' synced'"),
       }),
-    ).toBe(baseline);
+    ).not.toBe(baseline);
   });
 
   it("changes when a guard in the body changes", () => {
