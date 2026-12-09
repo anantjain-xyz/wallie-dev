@@ -52,6 +52,8 @@ export function Wallie({ mood = "idle", className }: { mood?: WallieMood; classN
     let last = 0;
     let onScreen = true;
     const tick = (now: number) => {
+      // The app's reduced-motion setting has no change event, so check it every frame.
+      if (!canAnimate()) return sync();
       stepWallie(sim, last ? (now - last) / 1000 : 0);
       last = now;
       setFrame(wallieGeometry(sim));
@@ -74,11 +76,14 @@ export function Wallie({ mood = "idle", className }: { mood?: WallieMood; classN
           })
         : null;
     observer?.observe(svg);
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    motionQuery.addEventListener("change", sync);
     document.addEventListener("visibilitychange", sync);
     sync();
     return () => {
       cancelAnimationFrame(raf);
       observer?.disconnect();
+      motionQuery.removeEventListener("change", sync);
       document.removeEventListener("visibilitychange", sync);
     };
     // The mood effect above retargets a running rig; restarting the loop would reset it.
