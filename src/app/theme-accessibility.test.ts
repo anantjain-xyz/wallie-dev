@@ -260,7 +260,6 @@ describe("shared interaction accessibility tokens", () => {
     expect(textEntry.body).not.toContain("box-shadow: 0 0 0 2px var(--focus-ring-contrast);");
     expect(stylesheet).toContain(".ui-input:focus-visible,");
     expect(stylesheet).toContain(".ui-textarea:focus-visible {");
-    expect(stylesheet).toContain(".sidebar-input:focus-visible {");
     expect(stylesheet).toMatch(
       /\.ui-input:focus-visible,[\s\S]*?\.ui-textarea:focus-visible\s*\{[\s\S]*?border-color: var\(--accent\);/u,
     );

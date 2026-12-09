@@ -77,7 +77,7 @@ type LoadedReviewSnapshot = ReviewThreadListPayload & { knownCoverageIds: Set<st
 const buttonClass =
   "min-h-11 rounded-content border border-border px-3 py-2 text-xs font-medium text-foreground hover:bg-control-muted disabled:cursor-wait disabled:opacity-60";
 const fieldClass =
-  "w-full rounded-content border border-border bg-surface px-3 py-2 text-sm text-foreground";
+  "w-full rounded-content border border-border bg-sheet px-3 py-2 text-sm text-foreground";
 const inlineLinkClass =
   "inline-flex min-h-11 items-center text-xs font-medium text-accent hover:underline";
 
@@ -652,7 +652,7 @@ export function ArtifactReviewPanel({
       aria-labelledby={headingId}
       id={panelId}
       className={cn(
-        "min-w-0 bg-surface p-3 sm:p-4",
+        "min-w-0 bg-sheet p-3 sm:p-4",
         !inline && "rounded-content border border-border",
       )}
     >
@@ -660,7 +660,7 @@ export function ArtifactReviewPanel({
         className={cn(
           "flex items-center justify-between gap-2",
           inline &&
-            "sticky top-0 z-10 -mx-3 -mt-3 mb-3 border-b border-border bg-surface px-3 py-2 sm:-mx-4 sm:-mt-4 sm:px-4",
+            "sticky top-0 z-10 -mx-3 -mt-3 mb-3 border-b border-border bg-sheet px-3 py-2 sm:-mx-4 sm:-mt-4 sm:px-4",
         )}
       >
         <div>

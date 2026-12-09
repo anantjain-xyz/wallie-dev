@@ -439,7 +439,7 @@ export function InlineArtifactReview({
                     }
                     aria-current={active ? "true" : undefined}
                     className={cn(
-                      "absolute end-0 flex size-11 items-center justify-center gap-0.5 rounded-content border border-border bg-surface text-xs text-muted hover:bg-control-muted disabled:opacity-50",
+                      "absolute end-0 flex size-11 items-center justify-center gap-0.5 rounded-content border border-border bg-sheet text-xs text-muted hover:bg-control-muted disabled:opacity-50",
                       blocking && "bg-warning-soft text-warning",
                       active && "border-accent bg-accent-soft text-accent",
                     )}

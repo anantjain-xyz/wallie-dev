@@ -286,7 +286,7 @@ export function WorkspaceMembersSection({
             value={memberRoleDraft}
           />
           {dialogError ? (
-            <div className="ui-inline-message ui-inline-message-danger mt-4" role="alert">
+            <div className="type-secondary text-danger mt-4" role="alert">
               {dialogError}
             </div>
           ) : null}

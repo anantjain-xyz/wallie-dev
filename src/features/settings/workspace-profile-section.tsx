@@ -223,7 +223,7 @@ export function WorkspaceProfileSection({
             />
           </label>
           {profileError ? (
-            <div className="ui-inline-message ui-inline-message-danger" role="alert">
+            <div className="type-secondary text-danger" role="alert">
               {profileError}
             </div>
           ) : null}
