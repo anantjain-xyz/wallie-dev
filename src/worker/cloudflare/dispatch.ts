@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { DEFAULT_WORKER_JOB_TIMEOUT_MS } from "@/env/worker";
 import { WorkerAttemptDeadlineError } from "@/lib/pipeline/worker-attempt-deadline";
 import type { Database, Tables } from "@/lib/supabase/database.types";
+import { emitRecoveryEvents } from "@/lib/worker/recovery-events";
 
 type AdminClient = SupabaseClient<Database>;
 export type JobDispatch = Tables<"worker_dispatches">;
@@ -38,7 +39,7 @@ export async function recoverAttempt(
   for (let lookup = 0; lookup < 2; lookup++) {
     const { data: run, error } = await admin
       .from("agent_runs")
-      .select("id, status, source_recovery_required, workspace_id")
+      .select("id, status, source_recovery_required, workspace_id, session_id")
       .eq("agent_job_id", jobId)
       .eq("attempt_count", attemptCount)
       .maybeSingle();
@@ -50,6 +51,22 @@ export async function recoverAttempt(
         p_run_id: run.id,
       });
       if (result.error) throw new Error("Could not acknowledge published attempt.");
+      // The attempt published but its execution never acknowledged it: the
+      // Workflow was interrupted mid-protocol, as in the stall sweep.
+      if (result.data === true)
+        emitRecoveryEvents(
+          [
+            {
+              event: "publication_ack_recovered",
+              workspaceId: run.workspace_id,
+              sessionId: run.session_id,
+              jobId,
+              attemptCount,
+              runId: run.id,
+            },
+          ],
+          { origin: "cloudflare-dispatch" },
+        );
       return;
     }
     const deadlineElapsed = failure instanceof WorkerAttemptDeadlineError;

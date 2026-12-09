@@ -915,6 +915,18 @@ function queryableTable(row: unknown) {
   };
 }
 
+function failingTable() {
+  const failure = { data: null, error: { message: "read unavailable" } };
+  const builder: Record<string, unknown> = {
+    limit: async () => failure,
+    maybeSingle: async () => failure,
+    then: (resolve: (value: typeof failure) => unknown) => resolve(failure),
+  };
+  for (const method of ["eq", "in", "is", "not", "order", "abortSignal"])
+    builder[method] = () => builder;
+  return { select: () => builder };
+}
+
 function countableTable(count: number, rows: unknown[] = []) {
   const builder = {
     eq: vi.fn(),
@@ -1748,6 +1760,28 @@ describe("review readiness details", () => {
     expect(blocked?.evaluation.blockers).toEqual([
       { code: "evidence_unavailable", requirement: visualKey },
     ]);
+    // A failed read is not evidence that the receipts or captures are missing.
+    for (const table of [
+      "session_browser_verification_receipts",
+      "session_browser_verification_assets",
+    ] as const) {
+      const unreadable = privateStorage(bytes);
+      await expect(
+        loadSessionPrReadinessDetails(
+          buildServiceAdminClient(
+            { ...tables, [table]: failingTable() },
+            vi.fn(),
+            unreadable.storage,
+          ) as never,
+          browserSessionId,
+        ),
+      ).rejects.toThrow(
+        table === "session_browser_verification_assets"
+          ? "Browser verification assets are unavailable."
+          : "Browser verification receipts are unavailable.",
+      );
+      expect(unreadable.download).not.toHaveBeenCalled();
+    }
     if (kind === "video") {
       const mismatchedTables = {
         ...tables,

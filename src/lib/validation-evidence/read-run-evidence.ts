@@ -142,7 +142,8 @@ async function readBrowserEvidence({
     .eq("session_id", sessionId)
     .eq("run_id", checkpoint.run_id)
     .maybeSingle();
-  if (error || !data) return null;
+  if (error) throw new Error("Browser verification receipts are unavailable.");
+  if (!data) return null;
   const receipts = z.array(browserCaptureReceiptSchema).max(10).safeParse(data.records);
   if (!receipts.success) return null;
 
@@ -159,8 +160,7 @@ async function readBrowserEvidence({
     expectedTreeSha === plan.validation_tree_sha &&
     requirements.length
   ) {
-    // eslint-disable-next-line wallie-supabase/no-ignored-query-error -- frozen: a read error is shown as no rows
-    const { data: assets } = await admin
+    const { data: assets, error: assetError } = await admin
       .from("session_browser_verification_assets")
       .select(BROWSER_VIDEO_ASSET_FIELDS)
       .eq("workspace_id", workspaceId)
@@ -170,6 +170,8 @@ async function readBrowserEvidence({
         "id",
         requirements.map(({ manifest }) => manifest.assetId),
       );
+    // A failed read is not proof that the captures are missing.
+    if (assetError) throw new Error("Browser verification assets are unavailable.");
     const byId = new Map((assets ?? []).map((asset) => [asset.id, asset]));
     for (let offset = 0; offset < requirements.length; offset += ASSET_READ_CONCURRENCY) {
       await Promise.all(

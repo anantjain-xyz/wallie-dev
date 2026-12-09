@@ -281,10 +281,12 @@ it.skipIf(!bindings.WALLIE_NATIVE_HISTORY_FIXTURE)(
       expect(await drainCheckpointPublications(admin, { runId: scope.runId, limit: 1 })).toEqual({
         adopted: 1,
         failed: 0,
+        events: [],
       });
       expect(await drainCheckpointPublications(admin, { runId: scope.runId, limit: 1 })).toEqual({
         adopted: 0,
         failed: 0,
+        events: [],
       });
       const acceptance = await checked(
         admin

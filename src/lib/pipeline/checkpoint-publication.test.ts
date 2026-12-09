@@ -375,6 +375,7 @@ it("reuses the pushed candidate after a failed adoption transaction and creates 
   expect(await drainCheckpointPublications(admin, { runId, limit: 1 })).toEqual({
     adopted: 1,
     failed: 0,
+    events: [],
   });
   expect(state.remoteRefs.size).toBe(1);
   expect(
@@ -487,7 +488,7 @@ it("fences artifact adoption when cancellation arrives after the remote push", a
       limit: 1,
       signal: cancellation.signal,
     }),
-  ).toEqual({ adopted: 0, failed: 1 });
+  ).toEqual({ adopted: 0, failed: 1, events: [] });
   expect(state.remoteRefs.get(retainedRef)).toBe(headSha);
   expect(state.artifacts).toEqual([]);
   expect(state.events).not.toContain("adopt");
@@ -581,7 +582,7 @@ it("bounds a leased push even when its transport ignores abort and prevents late
   const draining = drainCheckpointPublications(admin, { limit: 1, timeoutMs: 100 });
   await entered.promise;
   await vi.advanceTimersByTimeAsync(100);
-  expect(await draining).toEqual({ adopted: 0, failed: 1 });
+  expect(await draining).toEqual({ adopted: 0, failed: 1, events: [] });
   state.remoteRefs.set(retainedRef, headSha);
   pushed.resolve(retainedRef);
   await vi.advanceTimersByTimeAsync(0);
@@ -605,7 +606,7 @@ it("bounds a failed claim release without waiting indefinitely for its transport
   await vi.advanceTimersByTimeAsync(100);
   const completedWithinLease = completed;
   release.resolve(response(null, "release response lost"));
-  expect(await draining).toEqual({ adopted: 0, failed: 1 });
+  expect(await draining).toEqual({ adopted: 0, failed: 1, events: [] });
   expect(completedWithinLease).toBe(true);
   expect(state.artifacts).toEqual([]);
 });
@@ -659,11 +660,50 @@ it("propagates caller abort from publishSessionCheckpoint when adoption did not 
   expect(state.artifacts).toEqual([]);
 });
 
+it("reports a maintenance adoption as a recovery event but not an attempt's own adoption", async () => {
+  const { state, admin, publish } = makeState();
+  state.adoptionFailures = 1;
+  expect(await publish()).toBe("pending");
+  expect(await drainCheckpointPublications(admin, { limit: 1, prDrain: "skip" })).toEqual({
+    adopted: 1,
+    failed: 0,
+    events: [
+      {
+        event: "publication_adoption_recovered",
+        workspaceId: "workspace",
+        sessionId: "session",
+        jobId: "job",
+        attemptCount: 2,
+        runId,
+        publicationAttemptCount: 2,
+      },
+    ],
+  });
+  expect(state.artifacts).toEqual([{ id: "artifact-1", body: markdown }]);
+
+  const own = makeState({ prepared: true });
+  expect(
+    await drainCheckpointPublications(own.admin, { runId, limit: 1, prDrain: "skip" }),
+  ).toEqual({ adopted: 1, failed: 0, events: [] });
+});
+
+it("reports no recovery event when a maintenance drain fails to adopt", async () => {
+  const { state, admin } = makeState({ prepared: true });
+  mocked.push.mockRejectedValueOnce(new Error("Git unavailable"));
+  expect(await drainCheckpointPublications(admin, { limit: 1, prDrain: "skip" })).toEqual({
+    adopted: 0,
+    failed: 1,
+    events: [],
+  });
+  expect(state.artifacts).toEqual([]);
+});
+
 it("drains canonical PRs after crash-recovered adoption by default and skips when prDrain is skip", async () => {
   const first = makeState({ prepared: true });
   expect(await drainCheckpointPublications(first.admin, { runId, limit: 1 })).toEqual({
     adopted: 1,
     failed: 0,
+    events: [],
   });
   expect(first.rpc).toHaveBeenCalledWith("claim_session_pr_sync", { p_session_id: "session" });
 
@@ -673,6 +713,7 @@ it("drains canonical PRs after crash-recovered adoption by default and skips whe
   ).toEqual({
     adopted: 1,
     failed: 0,
+    events: [],
   });
   expect(second.rpc).not.toHaveBeenCalledWith("claim_session_pr_sync", expect.anything());
 });

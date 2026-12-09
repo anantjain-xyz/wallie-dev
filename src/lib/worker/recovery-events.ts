@@ -17,8 +17,16 @@ export const STALL_RATE_THRESHOLD = 0.05;
 /** The Node worker measures the stall rate over this rolling window. */
 export const DEFAULT_STALL_RATE_WINDOW_MS = 60 * 60_000;
 
-/** Which scheduler ran the sweep that produced an event. */
-export type RecoveryOrigin = "node-worker" | "cloudflare-maintenance" | "workspace-maintenance";
+/**
+ * Which scheduler ran the sweep that produced an event. `cloudflare-dispatch`
+ * is the Cloudflare dispatcher and its attempt Workflows recovering an
+ * interrupted attempt.
+ */
+export type RecoveryOrigin =
+  | "node-worker"
+  | "cloudflare-maintenance"
+  | "cloudflare-dispatch"
+  | "workspace-maintenance";
 export type RecoveryEventLevel = "warn" | "error";
 
 /** Why a stall sweep or reaper pass could not finish all of its work. */
@@ -62,6 +70,17 @@ export type RecoveryEvent =
   | (AttemptEntity & { event: "stall_terminal"; reason: string })
   /** A published attempt was never acknowledged; the sweep acknowledged it. */
   | (AttemptEntity & { event: "publication_ack_recovered"; runId: string })
+  /**
+   * Maintenance adopted a saved checkpoint publication that its own attempt
+   * did not finish: the worker died, or its in-attempt publication failed.
+   */
+  | (AttemptEntity & {
+      event: "publication_adoption_recovered";
+      sessionId: string;
+      runId: string;
+      /** Publication tries so far, including the one that adopted it. */
+      publicationAttemptCount: number;
+    })
   /** Stalled attempts exceeded `STALL_RATE_THRESHOLD` of recent attempts. */
   | {
       event: "stall_rate_high";
@@ -98,6 +117,7 @@ export const RECOVERY_EVENT_LEVELS = {
   stall_retry: "warn",
   stall_terminal: "error",
   publication_ack_recovered: "error",
+  publication_adoption_recovered: "warn",
   stall_rate_high: "error",
   sweep_incomplete: "warn",
   orphan_reaped: "warn",

@@ -285,8 +285,18 @@ export async function sweepStalledRuns(
           incomplete("sandbox_not_stopped", job, run);
         }
       } catch (error) {
-        if (!options.workspaceId) throw error;
+        // The attempt is already retired. Leave the sandbox to the reaper and
+        // keep recovering the remaining attempts instead of aborting the sweep.
         incomplete("sandbox_not_stopped", job, run);
+        // Best-effort stops redact provider failures themselves, so what throws
+        // here is connection resolution. Strict workspace stops rethrow raw
+        // provider errors, which may echo credentials; those are not logged.
+        if (!options.workspaceId)
+          console.error("[stall-detector] failed to stop stalled attempt sandbox", {
+            error: error instanceof Error ? error.message : String(error),
+            jobId: job.id,
+            runId: run.id,
+          });
       }
     }
   }

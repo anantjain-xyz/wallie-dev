@@ -52,10 +52,17 @@ describe("worker/config", () => {
     expect(parseWorkerConfig().maxConcurrentJobs).toBe(4);
   });
 
-  it("falls back to the default when WORKER_MAX_CONCURRENT_JOBS is invalid", () => {
-    for (const value of ["0", "-3", "abc", "2.5", ""]) {
+  it("uses the default when WORKER_MAX_CONCURRENT_JOBS is unset or blank", () => {
+    for (const value of ["", "  "]) {
       process.env.WORKER_MAX_CONCURRENT_JOBS = value;
       expect(parseWorkerConfig().maxConcurrentJobs).toBe(10);
+    }
+  });
+
+  it("rejects an invalid WORKER_MAX_CONCURRENT_JOBS instead of silently using the default", () => {
+    for (const value of ["0", "-3", "abc", "2.5", "Infinity"]) {
+      process.env.WORKER_MAX_CONCURRENT_JOBS = value;
+      expect(() => parseWorkerConfig()).toThrow(/WORKER_MAX_CONCURRENT_JOBS/);
     }
   });
 });

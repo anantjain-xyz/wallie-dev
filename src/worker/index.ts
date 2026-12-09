@@ -199,6 +199,7 @@ async function main() {
       setInterval(() => {
         timerTasks.run("stall sweep", async () => {
           const published = await drainCheckpointPublications(admin, { prDrain: "skip" });
+          emitRecoveryEvents(published.events, { origin: "node-worker" });
           if (published.adopted > 0) triggerCanonicalPrDrain();
           const result = await sweepStalledRuns(admin, config.defaultStallTimeoutMs);
           reportStallSweep(result, { origin: "node-worker", rateWindow: stallRateWindow });

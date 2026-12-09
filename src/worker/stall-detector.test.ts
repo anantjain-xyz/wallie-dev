@@ -424,6 +424,60 @@ describe("sweepStalledRuns ownership recovery", () => {
     );
   });
 
+  it("keeps sweeping the remaining attempts when an unscoped sandbox stop throws", async () => {
+    const { admin } = buildAdmin({
+      jobs: [job(), job({ id: "job-2" })],
+      runs: [run(), run({ id: "run-2", agent_job_id: "job-2", sandbox_id: "sandbox-2" })],
+    });
+    mocked.stopRunSandbox.mockRejectedValueOnce(new Error("Connection unreadable"));
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    try {
+      const result = await sweepStalledRuns(admin as never, TIMEOUT);
+
+      expect(result).toMatchObject({
+        incomplete: true,
+        retriedJobIds: ["job-1", "job-2"],
+        stalledRunIds: ["run-1", "run-2"],
+        stoppedSandboxIds: ["sandbox-2"],
+      });
+      expect(result.counts).toMatchObject({ retried: 2, sandboxesStopped: 1, incompleteSteps: 1 });
+      expect(result.events).toContainEqual({
+        event: "sweep_incomplete",
+        sweep: "stall",
+        reason: "sandbox_not_stopped",
+        ...attempt1,
+        runId: "run-1",
+        sandboxId: "sandbox-1",
+        provider: "fake",
+      });
+      expect(mocked.stopRunSandbox).toHaveBeenCalledTimes(2);
+      expect(consoleError).toHaveBeenCalledWith(
+        "[stall-detector] failed to stop stalled attempt sandbox",
+        { error: "Connection unreadable", jobId: "job-1", runId: "run-1" },
+      );
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  it("does not log a strict workspace stop failure, which may carry provider details", async () => {
+    const { admin } = buildAdmin();
+    mocked.stopRunSandbox.mockRejectedValueOnce(new Error("provider said: token=secret"));
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    try {
+      const result = await sweepStalledRuns(admin as never, TIMEOUT, { workspaceId: "ws-1" });
+
+      expect(result.events).toContainEqual(
+        expect.objectContaining({ event: "sweep_incomplete", reason: "sandbox_not_stopped" }),
+      );
+      expect(consoleError).not.toHaveBeenCalled();
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
   it("does not report a stopped sandbox when cleanup is skipped", async () => {
     const { admin } = buildAdmin();
     mocked.stopRunSandbox.mockResolvedValueOnce(false);

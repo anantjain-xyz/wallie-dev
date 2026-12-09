@@ -11,6 +11,7 @@ import { readSourceDeliveryBundle, resolveSourceDeliveryRepository } from "./sou
 import { restoreAndPushSourceInSandbox } from "./source-delivery-sandbox";
 import { drainCanonicalPullRequests } from "./canonical-pr-publisher";
 import { maybeAutoApprovePlanStage } from "./auto-approve-plan";
+import type { RecoveryEvent } from "@/lib/worker/recovery-events";
 
 type AdminClient = SupabaseClient<Database>;
 export type CheckpointPublication = Tables<"session_checkpoint_publications">;
@@ -202,6 +203,22 @@ export async function adoptCheckpointPublication(
   });
 }
 
+export interface CheckpointPublicationDrainResult {
+  adopted: number;
+  failed: number;
+  /**
+   * A `publication_adoption_recovered` event per publication that a
+   * maintenance drain (one without `runId`) adopted for its attempt. Emit
+   * them with `emitRecoveryEvents`.
+   */
+  events: RecoveryEvent[];
+}
+
+/**
+ * Claim and adopt saved checkpoint publications. With `runId` the attempt
+ * drives its own publication; without it, maintenance recovers publications
+ * whose attempt did not finish them and reports each adoption as an event.
+ */
 export async function drainCheckpointPublications(
   admin: AdminClient,
   options: {
@@ -211,8 +228,8 @@ export async function drainCheckpointPublications(
     signal?: AbortSignal;
     prDrain?: "await" | "skip";
   } = {},
-) {
-  const result = { adopted: 0, failed: 0 };
+): Promise<CheckpointPublicationDrainResult> {
+  const result: CheckpointPublicationDrainResult = { adopted: 0, failed: 0, events: [] };
   for (let index = 0; index < (options.limit ?? 3); index++) {
     const controller = new AbortController();
     const signal = options.signal
@@ -272,6 +289,17 @@ export async function drainCheckpointPublications(
       if (!(await Promise.race([work, aborted]))) break;
       result.adopted++;
       const adopted = publication as CheckpointPublication | null;
+      if (adopted && !options.runId) {
+        result.events.push({
+          event: "publication_adoption_recovered",
+          workspaceId: adopted.workspace_id,
+          sessionId: adopted.session_id,
+          jobId: adopted.job_id,
+          attemptCount: adopted.attempt_count,
+          runId: adopted.run_id,
+          publicationAttemptCount: adopted.publication_attempt_count,
+        });
+      }
       if (adopted && options.prDrain !== "skip") {
         // Crash-recovered adoptions publish the canonical PR immediately unless
         // the caller owns canonical PR drainage separately.

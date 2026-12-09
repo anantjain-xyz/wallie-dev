@@ -15,7 +15,11 @@ const { calls, mocked } = vi.hoisted(() => {
 });
 
 vi.mock("@/lib/pipeline/checkpoint-publication", () => ({
-  drainCheckpointPublications: mocked.step("checkpoint publication"),
+  drainCheckpointPublications: mocked.step("checkpoint publication", {
+    adopted: 0,
+    failed: 0,
+    events: [],
+  }),
 }));
 vi.mock("@/lib/pipeline/canonical-pr-publisher", () => ({
   drainCanonicalPullRequests: mocked.step("canonical PR"),
@@ -60,6 +64,7 @@ vi.mock("@/lib/workspaces/deletion", () => ({
 }));
 
 import { reconcileGitHubPrVerification } from "@/features/github/pr-verification-service";
+import { drainCheckpointPublications } from "@/lib/pipeline/checkpoint-publication";
 import { cleanupExpiredSessionAttachments } from "@/lib/storage/session-attachment-cleanup";
 
 import { runIsolatedSteps, runReconciliation } from "./reconciliation";
@@ -130,6 +135,40 @@ describe("runReconciliation", () => {
       rateLimited: false,
       workspaceDeletion: { deleted: 0 },
     });
+  });
+
+  it("reports each publication that maintenance adopted as a recovery event", async () => {
+    const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      vi.mocked(drainCheckpointPublications).mockResolvedValueOnce({
+        adopted: 1,
+        failed: 0,
+        events: [
+          {
+            event: "publication_adoption_recovered",
+            workspaceId: "ws-1",
+            sessionId: "session-1",
+            jobId: "job-1",
+            attemptCount: 1,
+            runId: "run-1",
+            publicationAttemptCount: 2,
+          },
+        ],
+      });
+
+      expect(await runReconciliation({} as never)).toEqual([]);
+      expect(drainCheckpointPublications).toHaveBeenCalledWith({}, { prDrain: "skip" });
+      expect(consoleWarn).toHaveBeenCalledOnce();
+      expect(JSON.parse(String(consoleWarn.mock.calls[0]?.[0]))).toMatchObject({
+        kind: "wallie.recovery",
+        level: "warn",
+        origin: "node-worker",
+        event: "publication_adoption_recovered",
+        runId: "run-1",
+      });
+    } finally {
+      consoleWarn.mockRestore();
+    }
   });
 
   it("still runs the later steps when GitHub PR verification throws", async () => {

@@ -12,6 +12,7 @@ import { createReviewRepairDriver, settleReviewRepairs } from "@/lib/pipeline/re
 import { drainReviewThreadWriteBacks } from "@/lib/pipeline/review-thread-write-back";
 import { sweepStalledRuns, type StallSweepResult } from "@/worker/stall-detector";
 import { drainCanonicalPullRequests } from "@/lib/pipeline/canonical-pr-publisher";
+import { drainCheckpointPublications } from "@/lib/pipeline/checkpoint-publication";
 import { drainFactoryWorkflowRepositoryDeliveries } from "@/lib/factory-workflows/repository-delivery";
 import { drainFactoryWorkflowBranches } from "@/lib/factory-workflows/branch-dispatch";
 import {
@@ -128,6 +129,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(sweepStalledRuns).mockResolvedValue(stallSweep());
   vi.mocked(reapOrphanSandboxes).mockResolvedValue(sandboxReap());
+  vi.mocked(drainCheckpointPublications).mockResolvedValue({ adopted: 0, failed: 0, events: [] });
 });
 
 it.each([
@@ -597,6 +599,70 @@ it.each([
   },
 );
 
+it("logs a failed wake-up check instead of treating it as idle work", async () => {
+  const bindings = env as unknown as Env;
+  const makeTable = (result: { data: unknown[] | null; error: { message: string } | null }) => {
+    const query = {
+      select: () => query,
+      eq: () => query,
+      is: () => query,
+      order: () => query,
+      limit: () => query,
+      lte: () => query,
+      in: () => query,
+      then(resolve: (value: typeof result & { count: number }) => unknown) {
+        return Promise.resolve({ ...result, count: result.data?.length ?? 0 }).then(resolve);
+      },
+    };
+    return query;
+  };
+  const rpc = vi.fn().mockResolvedValue({ data: null, error: null });
+  const admin = {
+    from: vi.fn((table: string) =>
+      makeTable(
+        table === "session_pr_sync"
+          ? { data: null, error: { message: "statement timeout" } }
+          : { data: [], error: null },
+      ),
+    ),
+    rpc,
+  };
+  vi.mocked(createSupabaseAdminClient).mockReturnValue(admin as never);
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+  try {
+    const stub = bindings.DISPATCHER.getByName(`wake-check-${crypto.randomUUID()}`);
+    const before = Date.now();
+    const nextAlarm = await runInDurableObject(stub, async (_instance, state) => {
+      const maintenance = {
+        get: vi.fn(async () => ({ status: async () => ({ status: "running" }) })),
+        create: vi.fn(async () => ({ id: "maintenance-stub" })),
+      };
+      const dispatcher = new Dispatcher(state, {
+        ...bindings,
+        MAINTENANCE: maintenance as unknown as Env["MAINTENANCE"],
+        WALLIE_WORKER_DISPATCH_ENABLED: "true",
+        WALLIE_WORKER_AUTH_ENABLED: "false",
+      });
+      await dispatcher.alarm();
+      const alarm = await state.storage.getAlarm();
+      await state.storage.deleteAlarm();
+      return alarm;
+    });
+
+    expect(warn).toHaveBeenCalledWith(
+      "[cloudflare-dispatch] wake-up check failed; recovery alarm armed",
+      { read: "due canonical PRs", error: "statement timeout" },
+    );
+    expect(drainCanonicalPullRequests).not.toHaveBeenCalled();
+    // The recovery alarm still retries the check; only the 2-second re-arm is skipped.
+    expect(nextAlarm).not.toBeNull();
+    expect(nextAlarm!).toBeGreaterThanOrEqual(before + 30_000);
+  } finally {
+    warn.mockRestore();
+  }
+});
+
 it("skips canonical PR queries, draining, and 2-second re-arms in auth-only mode", async () => {
   const bindings = env as unknown as Env;
   const queriedTables: string[] = [];
@@ -712,7 +778,7 @@ it("runs due canonical PR drains without blocking activeDispatch and deduplicate
   expect(result.firstAlarm!).toBeLessThanOrEqual(result.before + 5_000);
 });
 
-it("emits recovery events from the scheduled stall sweep and sandbox reaper", async () => {
+it("emits recovery events from publication adoption, the stall sweep and sandbox reaper", async () => {
   const bindings = env as unknown as Env;
   const settled = { data: [], count: 0, error: null };
   const query: Record<string, unknown> = {
@@ -731,6 +797,13 @@ it("emits recovery events from the scheduled stall sweep and sandbox reaper", as
     jobId,
     attemptCount: 1,
     runId: `run-${jobId}`,
+  });
+  vi.mocked(drainCheckpointPublications).mockResolvedValue({
+    adopted: 1,
+    failed: 0,
+    events: [
+      { event: "publication_adoption_recovered", ...attempt("job-3"), publicationAttemptCount: 2 },
+    ],
   });
   vi.mocked(sweepStalledRuns).mockResolvedValue(
     stallSweep({
@@ -772,12 +845,22 @@ it("emits recovery events from the scheduled stall sweep and sandbox reaper", as
           : [],
       );
     expect(warn).not.toHaveBeenCalledWith("[cloudflare-maintenance] task will retry next cycle", {
+      task: "checkpoint publication",
+    });
+    expect(warn).not.toHaveBeenCalledWith("[cloudflare-maintenance] task will retry next cycle", {
       task: "stall recovery",
     });
     expect(warn).not.toHaveBeenCalledWith("[cloudflare-maintenance] task will retry next cycle", {
       task: "sandbox reaping",
     });
     expect(recoveryLines(warn)).toEqual([
+      expect.objectContaining({
+        event: "publication_adoption_recovered",
+        level: "warn",
+        origin: "cloudflare-maintenance",
+        jobId: "job-3",
+        publicationAttemptCount: 2,
+      }),
       expect.objectContaining({
         event: "stall_retry",
         level: "warn",
