@@ -78,7 +78,7 @@ insert into token_cases values
     'session_id', 'workspace_id'],
     array[]::text[], array[]::text[], array[]::text[]),
   ('session_validation_asset_withholdings', 'cleanup_claim_id', array[
-    'asset_id', 'cleanup_available_at', 'purged_at', 'recorded_at', 'state'],
+    'asset_id', 'cleanup_available_at', 'purged_at', 'recorded_at', 'state', 'workspace_id'],
     array[]::text[], array['INSERT'], array['cleanup_available_at', 'cleanup_claim_id', 'purged_at']);
 grant select on token_cases to service_role, authenticated, anon;
 

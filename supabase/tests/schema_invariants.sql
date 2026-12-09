@@ -87,11 +87,7 @@ insert into tenant_scope_exemptions values
   ('worker_heartbeats', 'deployment-wide worker liveness, not tenant data; browser roles are denied'),
   ('worker_auth_dispatches', 'service-only child of cursor_auth_flows (flow_id); no browser grant. '
     'Cannot carry a NOT NULL workspace_id: cursor_auth_flows.workspace_id is nullable because a '
-    'personal auth flow can precede workspace creation'),
-  ('session_browser_asset_withholdings', 'service-only 1:1 child of session_browser_verification_assets (asset_id)'),
-  ('session_validation_asset_withholdings', '1:1 child of session_validation_assets (asset_id); its read policy joins the asset'),
-  ('session_visual_proof_withholdings', 'service-only 1:1 child of session_visual_proof_assets (asset_id)'),
-  ('factory_benchmark_schedule_evaluations', 'service-only child of factory_evaluation_attempts (attempt_id)');
+    'personal auth flow can precede workspace creation');
 
 select set_eq(
   $$select table_name::text from app_tables
