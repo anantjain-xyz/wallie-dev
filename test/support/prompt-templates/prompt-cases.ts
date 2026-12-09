@@ -10,7 +10,9 @@ import {
   SESSION_ATTACHMENT_PROMPT_INSTRUCTIONS,
 } from "@/lib/pipeline/session-attachments";
 import {
-  carriedValidationPlanInstructions,
+  CARRIED_SCREENSHOT_PROOF_INSTRUCTIONS,
+  CARRIED_VALIDATION_PLAN_INSTRUCTIONS,
+  carriedScreenshotProofList,
   validationPlanInstructions,
 } from "@/lib/validation-evidence/plan";
 
@@ -130,17 +132,20 @@ export function buildPromptCases(data: SessionData): PromptCase[] {
     "review.automatedRepairEvidence",
     data.reviewEvidence,
   );
-  const carriedPlan = carriedValidationPlanInstructions({
-    version: 1,
-    commands: [
-      {
-        key: "visual",
-        command: "pnpm test:visual",
-        timeoutSeconds: 120,
-        reports: [{ key: "desktop", path: "desktop.png", kind: "screenshot", required: true }],
-      },
-    ],
-  });
+  const carriedProofs = untrustedPromptValue(
+    "validation.carriedScreenshotProofs",
+    carriedScreenshotProofList({
+      version: 1,
+      commands: [
+        {
+          key: "visual",
+          command: "pnpm test:visual",
+          timeoutSeconds: 120,
+          reports: [{ key: "desktop", path: "desktop.png", kind: "screenshot", required: true }],
+        },
+      ],
+    }),
+  );
 
   return [
     {
@@ -233,7 +238,11 @@ export function buildPromptCases(data: SessionData): PromptCase[] {
           }),
           evidence: ciEvidence,
         },
-        validationPlanInstructions: validation([carriedPlan]),
+        validationPlanInstructions: validation([
+          CARRIED_VALIDATION_PLAN_INSTRUCTIONS,
+          CARRIED_SCREENSHOT_PROOF_INSTRUCTIONS,
+        ]),
+        carriedScreenshotProofs: carriedProofs,
       }),
     },
     {

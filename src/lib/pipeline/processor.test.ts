@@ -4008,7 +4008,22 @@ describe("processPipelineJob (generic stage runner)", () => {
       expect.anything(),
       expect.objectContaining({
         validationPlanInstructions: expect.objectContaining({
-          value: expect.stringContaining("visual/desktop (required)"),
+          trust: "trusted",
+          value: expect.stringContaining("Keep the screenshot proofs listed"),
+        }),
+        // Proof keys come from the earlier run's agent-written plan.
+        carriedScreenshotProofs: expect.objectContaining({
+          source: "validation.carriedScreenshotProofs",
+          trust: "untrusted",
+          value: "visual/desktop (required)",
+        }),
+      }),
+    );
+    expect(mocked.renderStagePrompt).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        validationPlanInstructions: expect.objectContaining({
+          value: expect.stringContaining("visual/desktop"),
         }),
       }),
     );

@@ -57,7 +57,8 @@ export type UntrustedPromptSource =
   | "session.title"
   | "specification.evidenceReferences"
   | "specification.clarificationHistory"
-  | "specification.priorDraft";
+  | "specification.priorDraft"
+  | "validation.carriedScreenshotProofs";
 
 type PromptTrust = "trusted" | "untrusted";
 

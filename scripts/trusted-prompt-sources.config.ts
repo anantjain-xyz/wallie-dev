@@ -99,16 +99,6 @@ const sources: Partial<Record<TrustedPromptSource, TrustedPromptSourceRule>> = {
         reason:
           "Required evidence keys copied from the delivery policy into the workflow join manifest; zod-validated identifiers (max 200 chars, no whitespace).",
       },
-      {
-        expression: "carriedValidationPlanInstructions(carriedPlan)",
-        module: PROCESSOR,
-        // TODO(security): this interpolates command/report keys from the
-        // validation plan an earlier agent run wrote in its sandbox. The keys
-        // are agent-produced, limited only to [A-Za-z0-9._/-]{1,200}, yet land
-        // in trusted text. Consider rendering them via untrustedPromptValue().
-        reason:
-          "Wallie-authored guidance, but the screenshot proof keys it lists come from an agent-written plan (identifier-pattern only); see TODO(security).",
-      },
     ],
   },
   "session.attachmentInstructions": { modules: [PROCESSOR] },

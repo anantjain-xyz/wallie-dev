@@ -9,7 +9,7 @@ import {
 import { MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS } from "./contracts";
 import {
   carriedScreenshotProofs,
-  carriedValidationPlanInstructions,
+  carriedScreenshotProofList,
   loadCarriedValidationPlan,
   prepareValidationPlan,
   validationPlanInstructions,
@@ -88,12 +88,10 @@ describe("carried validation plans", () => {
       { key: "visual/desktop", required: true },
       { key: "visual/mobile", required: false },
     ]);
-    const instructions = carriedValidationPlanInstructions(plan);
-    expect(instructions).toContain("visual/desktop (required), visual/mobile (optional)");
-    expect(instructions).not.toContain("visual/report");
-    expect(carriedValidationPlanInstructions({ version: 1, commands: [] })).not.toContain(
-      "screenshot proofs",
+    expect(carriedScreenshotProofList(plan)).toBe(
+      "visual/desktop (required)\nvisual/mobile (optional)",
     );
+    expect(carriedScreenshotProofList({ version: 1, commands: [] })).toBe("");
   });
 
   it("seeds the plan file with a validated plan, or an empty one", async () => {

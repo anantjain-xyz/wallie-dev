@@ -21,7 +21,9 @@ import type {
   BrowserVideoRuntime,
 } from "@/lib/validation-evidence/browser-contract";
 import {
-  carriedValidationPlanInstructions,
+  CARRIED_SCREENSHOT_PROOF_INSTRUCTIONS,
+  CARRIED_VALIDATION_PLAN_INSTRUCTIONS,
+  carriedScreenshotProofList,
   loadCarriedValidationPlan,
   prepareValidationPlan,
   validationPlanInstructions,
@@ -968,6 +970,7 @@ async function runStage(input: {
             runId: feedbackInput.ciRepair.sourceRunId,
           })
         : null;
+    const carriedProofs = carriedPlan ? carriedScreenshotProofList(carriedPlan) : "";
     if (validationProfile) await prepareValidationPlan(sandbox, runId, carriedPlan ?? undefined);
     throwIfAborted(signal);
     const retryDeadlineMs = handoff?.agentDeadlineMs;
@@ -1101,9 +1104,18 @@ async function runStage(input: {
                           `- Retain these required evidence keys for this repair: ${reviewRepair.requiredEvidence.join(", ")}.`,
                         ]
                       : []),
-                    ...(carriedPlan ? [carriedValidationPlanInstructions(carriedPlan)] : []),
+                    ...(carriedPlan ? [CARRIED_VALIDATION_PLAN_INSTRUCTIONS] : []),
+                    ...(carriedProofs ? [CARRIED_SCREENSHOT_PROOF_INSTRUCTIONS] : []),
                   ].join("\n"),
                 ),
+                ...(carriedProofs
+                  ? {
+                      carriedScreenshotProofs: untrustedPromptValue(
+                        "validation.carriedScreenshotProofs",
+                        carriedProofs,
+                      ),
+                    }
+                  : {}),
               }
             : {}),
         previousStages: Object.fromEntries(

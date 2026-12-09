@@ -1,11 +1,11 @@
 {
-  "rendererVersion": 9,
+  "rendererVersion": 10,
   "prompts": {
     "plan.first-attempt": "b9d2fbbe9a626be0350bf8e3127bd746a1b0e39e9dd906704d152f199521661e",
     "plan.rejected": "8de167757df9e74dc5f2e1705bdf8af03f165dbed025d5ee0568498ddf9096cb",
     "build.after-plan": "7b97bc705031fd64389d06f0b6e9fbb3fe266cb8ee50abfcdc5b34bbc6b9c67c",
     "build.full-context": "839265597efe5687c02f33aefe073a46c7c515990cba2920471cfc6e4e9fee00",
-    "build.ci-repair": "bae49ba6ed10fd29a2fa54f8108798b183e41dfb16d12be4de3b6678d56a80f3",
+    "build.ci-repair": "d0e1c8e247e4de5275c95418dfbdc31af732a6f632ef3f43a441c9dc7a1eebe1",
     "build.review-comment-repair": "64610b6849b35e732d7c8849bf2b43797f7a0e0526ce943acf44a25ae0e0be05",
     "build.review-comment-repair-retried": "7b4dab0abb6a6f3d08eca78347aa9d31192abf62325ec60109eedab49b823642",
     "spec.first-draft": "5add044147bf72ecb07f41c18cdd771a8af9199a230a64794f75482e68627ab2",

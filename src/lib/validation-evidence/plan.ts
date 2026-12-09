@@ -154,22 +154,22 @@ export function carriedScreenshotProofs(
   );
 }
 
+/** Trusted guidance for a run whose plan file starts from an earlier run's frozen plan. */
+export const CARRIED_VALIDATION_PLAN_INSTRUCTIONS =
+  "- The plan file starts from the validation plan of the version CI failed on. Keep its commands unless the repair requires changing them, and fix commands that are themselves broken rather than removing checks.";
+
+/** Trusted guidance that introduces the carried screenshot proofs that follow it. */
+export const CARRIED_SCREENSHOT_PROOF_INSTRUCTIONS =
+  "- Keep the screenshot proofs listed in the carried validation plan data below with the same keys and requiredness so reviewers can compare versions.";
+
 /**
- * Trusted plan guidance for a run whose plan file starts from an earlier
- * run's frozen plan. Keys are schema-validated identifiers, never free text.
+ * The carried plan's screenshot proofs, one per line. The keys come from a plan
+ * an earlier agent run wrote, so callers must classify this text as untrusted.
  */
-export function carriedValidationPlanInstructions(plan: ValidationPlan): string {
-  const proofs = carriedScreenshotProofs(plan);
-  return [
-    "- The plan file starts from the validation plan of the version CI failed on. Keep its commands unless the repair requires changing them, and fix commands that are themselves broken rather than removing checks.",
-    ...(proofs.length
-      ? [
-          `- Keep these screenshot proofs with the same keys and requiredness so reviewers can compare versions: ${proofs
-            .map((proof) => `${proof.key} (${proof.required ? "required" : "optional"})`)
-            .join(", ")}.`,
-        ]
-      : []),
-  ].join("\n");
+export function carriedScreenshotProofList(plan: ValidationPlan): string {
+  return carriedScreenshotProofs(plan)
+    .map((proof) => `${proof.key} (${proof.required ? "required" : "optional"})`)
+    .join("\n");
 }
 
 export async function readValidationPlan(input: {
