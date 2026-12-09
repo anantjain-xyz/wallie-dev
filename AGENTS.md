@@ -19,21 +19,32 @@ Use Vercel route handlers for privileged and third-party integrations.
 ## Commands
 
 ```bash
-pnpm check:fast                 # validation contract + format + lint + typecheck + privileged imports
-pnpm check                      # check:fast + test + check:cloudflare — the full pre-PR gate
+pnpm check:fast                 # validation contract + migration hygiene + format + lint + typecheck + privileged imports
+pnpm check                      # check:fast + test + check:cloudflare — pre-PR gate; no DB tests or route budgets
 pnpm check:cloudflare           # native runtime types + workerd tests + Wrangler build
+pnpm build && pnpm check:route-budgets  # production build + route bundle ceilings
+pnpm check:tla                  # TLA+ session lifecycle model (needs Java 17+, ~3 min); not in check/check:fast
 pnpm test path/to/file.test.ts  # run a single test file
 pnpm test -t "name of test"     # run tests matching a name
 pnpm test:watch                 # Vitest watch mode
 pnpm lint                       # ESLint, zero warnings allowed
 pnpm typecheck                  # tsc --noEmit
+pnpm check:migrations           # offline migration naming/uniqueness/immutability/ordering vs origin/main
+pnpm db:migration:new <name>    # create supabase/migrations/<next version>_<name>.sql
 pnpm dev                        # Next.js dev server (localhost:3000)
 pnpm worker                     # background worker daemon (required for jobs to progress)
 supabase start                  # local Postgres/Auth/Realtime/Storage via Docker
 supabase db reset               # re-apply migrations + seed
+# These need a running local stack (`supabase start`, Docker):
+pnpm check:db-tests             # pgTAP suite; pass supabase/tests/<name>.sql files to narrow it
+pnpm check:continuity           # checkpoint continuity + worker recovery proof
+pnpm db:types                   # regenerate src/lib/supabase/database.types.ts
+pnpm db:types:check             # fail on generated-type drift without rewriting
 ```
 
-PR CI runs `check:fast` (including `typecheck`), `test`, and `check:cloudflare` in separate jobs, together covering the canonical `check` profile without duplicate validation. Web production builds and route-budget checks run separately; environment-dependent verification still requires its relevant local service or credentials.
+Required PR checks on `main` are `lint-and-format` (`check:fast`), `test` (Vitest), `cloudflare-worker` (`check:cloudflare`), `route-budgets` (production build + route ceilings), and `database-tests` (disposable local Supabase: type drift, pgTAP, continuity). Other environment-dependent verification still requires its local service or credentials; see `docs/development/verification.md`.
+
+`docs/architecture/tla/SessionLifecycle.tla` models the session/job/run RPCs; re-run TLC after changing them with `pnpm check:tla` (needs Java 17+; downloads a SHA-256-pinned `tla2tools.jar` into `.wallie/tla/`, about 3 minutes on 4 cores). It runs the must-fail `SessionLifecycleMustFail.cfg`, which must report a `NoReviewWhileGenerating` violation so the model cannot pass vacuously, then the shipped `SessionLifecycle.cfg`. The non-required `TLA+ Model Check` workflow (`.github/workflows/tla.yml`) runs both on PRs and main pushes that touch `supabase/migrations/**`, `docs/architecture/tla/**`, or `scripts/tla/**`. See `docs/architecture/tla/README.md`.
 
 Running the app end-to-end needs two terminals: `pnpm dev` and `pnpm worker`. Without the worker, sessions stay stuck in `in_progress`.
 
@@ -41,15 +52,17 @@ Running the app end-to-end needs two terminals: `pnpm dev` and `pnpm worker`. Wi
 
 Wallie turns Linear issues into **sessions** that move through a user-configurable **pipeline** of **stages**, each producing a versioned markdown **artifact** that a human approves or rejects from the dashboard. See the README for the full walkthrough; the essentials:
 
-**Stages are data, not code.** Each stage is a row in `pipeline_stages` (slug, position, prompt template, approver list). Nothing in code distinguishes one stage from another — a single generic runner drives all of them. New workspaces are seeded with `plan → build`, but workspaces can edit, add, remove, or reorder stages. Sessions are pinned to a pipeline ID at create time, but stage rows are shared rather than snapshotted: edits to existing stages can change the prompts or ordering observed by pinned sessions.
+**Stages are data, not code.** Each stage is a row in `pipeline_stages` (slug, position, prompt template, approver list). Nothing in code distinguishes one stage from another — a single generic runner drives all of them. New workspaces are seeded with `plan → build`, but workspaces can edit, add, remove, or reorder stages. Sessions are pinned to a pipeline ID at create time. Sessions with `execute_pinned_definition` run the stages of their immutable `factory_definition_revisions` row, so later edits do not affect them. Other (legacy or provenance-only) sessions read the shared live `pipeline_stages` rows, so edits can change their prompts or ordering.
 
-**The core loop:** a job is enqueued (one active job per session) → the worker claims a ready job through `claim_next_agent_job` → `processPipelineJob()` captures that job/attempt and calls `start_session_job_attempt` to claim the eligible session and run atomically, renders the stage's prompt template against session context, spins up the configured sandbox with the workspace's GitHub repo, runs the configured agent CLI, saves a private incremental source checkpoint and immutable publication intent, and verifies an exact retained remote ref before `adopt_session_checkpoint_publication` atomically accepts the checkpoint/artifact, completes the exact run/job, and flips the session to `awaiting_review`; leased maintenance recovers interrupted publication within the original deadline and separately synchronizes its PR → approval calls the `approve_session_stage` RPC with the displayed stage/artifact/version to record the decision, advance by position, and enqueue the next job/run in one transaction; rejection saves feedback on the artifact and re-runs the same stage with `{{attempt.feedback}}` injected.
+**The core loop:** a job is enqueued (one active job per session) → the worker claims a ready job through `claim_next_agent_job` → `processPipelineJob()` captures that job/attempt and calls `start_session_job_attempt` to claim the eligible session and run atomically, renders the stage's prompt template against session context, spins up the configured sandbox with the workspace's GitHub repo, runs the configured agent CLI, saves a private incremental source checkpoint and immutable publication intent, and verifies an exact retained remote ref before `adopt_session_checkpoint_publication` atomically accepts the checkpoint/artifact, completes the exact run/job, and flips the session to `awaiting_review`; leased maintenance recovers interrupted publication within the original deadline and separately synchronizes its PR → approval calls the `approve_session_stage` RPC with the displayed stage/artifact/version to record the decision, advance by position, and enqueue the next job/run in one transaction; rejection goes through `followUpSessionCommand()` → `submit_session_follow_up_once`, whose `reject_session_stage` transition saves feedback and re-runs the same stage with `{{attempt.feedback}}` injected.
 
 **Four layers:** the Supabase schema defines the nouns; `src/lib/pipeline/` is the verb engine; `src/app/api/` is the edge (ingest + ack); `src/worker/` drains the queue. Everything else is UI glue or integration plumbing.
 
 **Hub files** (read these first):
 
-- `src/lib/pipeline/processor.ts` — generic stage runner + approve/reject handlers
+- `src/lib/pipeline/processor.ts` — generic stage runner (`processPipelineJob()`); re-exports `handleApproval`
+- `src/lib/pipeline/approval.ts` — approval handler (`approve_session_stage` RPC)
+- `src/lib/sessions/follow-up-command.ts` — rejection/follow-up command (`submit_session_follow_up_once` → `reject_session_stage`)
 - `src/lib/pipeline/stages.ts` — pipeline/stage loaders, prior-artifact map for prompts
 - `src/app/api/sessions/[sessionId]/phase-action/route.ts` — in-app approve/reject endpoint
 - `src/lib/wallie/service.ts` — job enqueue, dedupe keys, run lifecycle
@@ -58,7 +71,7 @@ Wallie turns Linear issues into **sessions** that move through a user-configurab
 ## Key Conventions
 
 - **Multi-tenancy via RLS.** Every row is scoped to `workspace_id`; Supabase RLS enforces isolation. Three client flavors in `src/lib/supabase/`: `admin.ts` (service role, bypasses RLS — worker/privileged routes only), `server.ts` (RLS, user session), `browser.ts` (anon). `database.types.ts` is auto-generated — don't hand-edit.
-- **Migrations are forward-only.** `20260422000000_init.sql` is the consolidated baseline (tables, RLS, triggers, RPCs); add new migrations rather than editing it. Migration timestamps must be unique.
+- **Migrations are forward-only.** `20260422000000_init.sql` is the consolidated baseline (tables, RLS, triggers, RPCs); add new migrations rather than editing it. Later migrations redefine many baseline RPCs, so the latest definition wins. Create migrations with `pnpm db:migration:new <name>`; `check:migrations` enforces valid unique timestamps, byte-identical base-branch migrations (no edits, deletes, or renames), and new versions after the base's latest.
 - **Env vars are Zod-validated** in `src/env/` (`client.ts`, `server.ts`, `deploy.ts`). Add new env vars to the schema there and to `.env.example`.
 - **Workspace secrets live in the DB, not env.** Linear keys, agent credentials, and sandbox provider connections are entered in Settings and stored AES-256-GCM encrypted (`src/lib/secrets/crypto.ts`).
 - **Tests are colocated** as `src/**/*.test.ts` (Vitest, node environment, globals enabled). `@/` aliases `src/`; the `server-only` package is stubbed via `test/server-only-stub.ts`. Set `WALLIE_SANDBOX_IMPL=fake` to use the in-process sandbox fake (`src/lib/sandbox/`).
@@ -84,11 +97,13 @@ Wallie turns Linear issues into **sessions** that move through a user-configurab
 
 ## Glossary
 
-- **Session** — top-level entity representing one end-to-end Wallie workflow. Replaces the legacy "issue" framing.
+- **Session** — top-level entity representing one end-to-end Wallie workflow. Replaces the legacy "issue" framing. `approved` is not always final: a Linear Rework status intentionally re-runs an unarchived approved session (see `docs/architecture/pipeline-worker-lifecycle.md`).
 - **Pipeline** — an ordered, workspace-owned list of stages. Sessions are pinned to a pipeline at create time.
 - **Stage** — a row in `pipeline_stages` (slug, position, name, prompt template, approver list). User-configurable; new workspaces are seeded with `plan → build`. The legacy term "phase" survives in column names like `phase_status`.
 - **Artifact** — versioned markdown output per stage. Stored in `session_artifacts`, keyed on `(session_id, stage_slug, version)`.
 - **Run** — one agent execution within a stage. A rejected artifact triggers a new run of the same stage.
+- **Factory** — a workspace-owned scope (`src/lib/factory-*`, `src/features/factory-*`) with a versioned **definition**: drafts compile and publish to immutable `factory_definition_revisions`; the highest activation selects the active revision.
+- **Pinned execution** — admission pins a session to the active revision; with `execute_pinned_definition` it runs that revision's compiled stages. See `docs/architecture/factory-definition-records.md`, the other `docs/architecture/factory-*.md` contracts, and the task map in `docs/README.md`.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

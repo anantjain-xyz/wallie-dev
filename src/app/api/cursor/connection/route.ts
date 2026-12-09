@@ -56,22 +56,25 @@ export async function POST(request: Request) {
   }
 
   if (parsed.data.workspaceId) {
-    const { data: member } = await auth.supabase
+    const { data: member, error: memberError } = await auth.supabase
       .from("workspace_members")
       .select("id")
       .eq("workspace_id", parsed.data.workspaceId)
       .eq("user_id", auth.userId)
       .eq("is_active", true)
       .maybeSingle();
+    if (memberError) return NextResponse.json({ error: memberError.message }, { status: 500 });
     if (!member) return NextResponse.json({ error: "Workspace not found." }, { status: 404 });
   }
 
   const admin = createSupabaseAdminClient();
-  await admin
+  // Start a new flow only once the earlier ones are canceled.
+  const { error: cancelError } = await admin
     .from("cursor_auth_flows")
     .update({ canceled_at: new Date().toISOString(), status: "canceled" })
     .eq("user_id", auth.userId)
     .in("status", ["starting", "processing", "prompted"]);
+  if (cancelError) return NextResponse.json({ error: cancelError.message }, { status: 500 });
 
   const { data, error } = await admin
     .from("cursor_auth_flows")

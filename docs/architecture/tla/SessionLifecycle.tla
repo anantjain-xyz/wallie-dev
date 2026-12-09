@@ -347,7 +347,10 @@ FrozenHasNoWork == (archived \/ phase = "approved") => ActiveJobs = {}
 RunningRunHasRunningJob ==
   \A r \in RunIds : runs[r].status = "running" => jobs[runs[r].job].status = "running"
 
-\* approved is terminal.
+\* approved is terminal -- only within this model's scope.  The Linear
+\* Rework route, left out above, intentionally moves an unarchived approved
+\* session back to rejected (apply_linear_session_transition), so do not
+\* read this property as a system-wide guarantee.
 ApprovedIsTerminal == [][phase = "approved" => phase' = "approved"]_vars
 
 =============================================================================

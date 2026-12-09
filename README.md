@@ -166,7 +166,7 @@ If you read only five files to understand Wallie, read these:
 
 | #   | File                                                                                                             | Role                                                                                                                |
 | --- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| 1   | [src/lib/pipeline/processor.ts](src/lib/pipeline/processor.ts)                                                   | Generic stage runner. Guard session state, render prompt, run agent in sandbox, write artifact/PR. Review handlers. |
+| 1   | [src/lib/pipeline/processor.ts](src/lib/pipeline/processor.ts)                                                   | Generic stage runner. Guard session state, render prompt, run agent in sandbox, write artifact/PR. Approval export. |
 | 2   | [src/lib/pipeline/stages.ts](src/lib/pipeline/stages.ts)                                                         | Pipeline + stage loaders. Maps `pipeline_stages` rows into the runtime stage shape and gathers prior artifacts.     |
 | 3   | [src/app/api/sessions/[sessionId]/phase-action/route.ts](src/app/api/sessions/[sessionId]/phase-action/route.ts) | In-app approve/reject handler. Workspace membership + RLS, calls approval and the shared follow-up command.         |
 | 4   | [src/lib/wallie/service.ts](src/lib/wallie/service.ts)                                                           | Transactional session creation plus job enqueue/run tracking, readiness checks, and deduplication.                  |
@@ -176,7 +176,7 @@ If you read only five files to understand Wallie, read these:
 
 #### Database -- migrations
 
-- [supabase/migrations/20260422000000_init.sql](supabase/migrations/20260422000000_init.sql) -- the consolidated baseline schema. Every baseline table, RLS policy, trigger, and RPC (`approve_session_stage` is the star) lives here.
+- [supabase/migrations/20260422000000_init.sql](supabase/migrations/20260422000000_init.sql) -- the consolidated baseline schema. Every baseline table, RLS policy, trigger, and RPC starts here, but later migrations redefine many of them, including `approve_session_stage`. To find an RPC's effective definition, take the latest migration that defines `public.<name>` and follow the `internal.<name>*` functions it calls (for approval: `internal.approve_session_stage` → `_before_receipts` → `_before_execution_budget`) to their own latest definitions.
 - Forward migrations cover schema changes added after the baseline was already applied in production. Recent examples add the pipeline dashboard and narrow session-detail RPCs, transactional session creation, server-rendered session-list sorting/repository data, and workspace usage aggregation.
 - [src/lib/supabase/database.types.ts](src/lib/supabase/database.types.ts) -- auto-generated types.
 
@@ -184,10 +184,10 @@ If you read only five files to understand Wallie, read these:
 
 The whole module is stage-agnostic. There are no per-phase files; one generic runner drives every user-defined stage by reading rows from `pipeline_stages`.
 
-- [processor.ts](src/lib/pipeline/processor.ts) -- generic stage runner. The public entry is `processPipelineJob()`; its internal `runStage()` helper renders operating rules plus the stage prompt, spins a sandbox, runs the agent, writes the markdown artifact, and invokes best-effort PR synchronization. Also handles approval. Session command entry points live in [src/lib/sessions/](src/lib/sessions/).
+- [processor.ts](src/lib/pipeline/processor.ts) -- generic stage runner. The public entry is `processPipelineJob()`; its internal `runStage()` helper renders operating rules plus the stage prompt, spins a sandbox, runs the agent, writes the markdown artifact, and invokes best-effort PR synchronization. Re-exports `handleApproval` from [approval.ts](src/lib/pipeline/approval.ts). Session command entry points live in [src/lib/sessions/](src/lib/sessions/).
 - [stages.ts](src/lib/pipeline/stages.ts) -- loaders for `pipelines` / `pipeline_stages`, pipeline operating rules, and the prior-stage artifact map used by the prompt template.
 - [source-pull-request.ts](src/lib/pipeline/source-pull-request.ts), [archive.ts](src/lib/pipeline/archive.ts), and [cancel.ts](src/lib/pipeline/cancel.ts) -- canonical PR synchronization and terminal session controls.
-- [prompt-safety.ts](src/lib/pipeline/prompt-safety.ts) -- sanitizes untrusted Linear text (prompt injection defense).
+- [prompt-safety.ts](src/lib/pipeline/prompt-safety.ts) -- classifies prompt values as trusted control text or untrusted data (Linear text, feedback, prior artifacts). `verifyPromptBoundary()` wraps untrusted values in collision-free delimited envelopes with their source; it does not rewrite their content.
 - [types.ts](src/lib/pipeline/types.ts) -- shared pipeline phase and agent job/run status types. Active-job dedupe keys (`session:<session_id>:active`) are built in the enqueue SQL RPCs.
 
 The default `plan → build` seed lives in the `internal.default_pipeline_stages()` SQL function in the migration -- workspaces can edit, add, remove, or reorder stages from settings, and `renderStagePrompt` (in `src/lib/prompt-templates/`) handles the `{{session.title}}` / `{{session.prompt}}` / `{{artifact.previousStages.<slug>}}` / `{{attempt.feedback}}` placeholders.

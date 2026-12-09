@@ -11,10 +11,22 @@ on:
 permissions:
   contents: read
 
+# Superseded pull-request runs are cancelled. Every other run gets its own
+# group, so main pushes are never cancelled or replaced while queued.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  test:
+  test-shard:
+    name: test-shard (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      # Let every shard finish so one CI round reports all failing tests.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
 
     steps:
       - name: Check out repository
@@ -34,8 +46,27 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Run unit tests
-        run: pnpm test
+      - name: Run unit test shard
+        run: pnpm test --shard=${{ matrix.shard }}/3
+
+  # Required status check. It always runs and succeeds only when every shard
+  # succeeded, so failed, cancelled, or skipped shards cannot report success.
+  test:
+    needs: test-shard
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Require every unit test shard to pass
+        env:
+          SHARD_RESULT: ${{ needs.test-shard.result }}
+        run: |
+          if [ "$SHARD_RESULT" != "success" ]; then
+            echo "::error::Unit test shards finished with result '$SHARD_RESULT'; every shard must succeed."
+            exit 1
+          fi
+          echo "All unit test shards passed."
 
   browser-screenshot-runtime:
     # Downloaded Chromium needs sandbox support without changes to host policy.
@@ -141,7 +172,12 @@ jobs:
           version: 2.113.0
 
       - name: Start isolated local Supabase
-        run: supabase start --exclude studio,edge-runtime,logflare,vector,supavisor > "$RUNNER_TEMP/supabase-start.log" 2>&1
+        run: |
+          supabase start --exclude studio,edge-runtime,logflare,vector,supavisor > "$RUNNER_TEMP/supabase-start.log" 2>&1 || {
+            echo "::error::supabase start failed; its output follows."
+            cat "$RUNNER_TEMP/supabase-start.log"
+            exit 1
+          }
 
       - name: Verify generated database types
         run: pnpm db:types:check
@@ -159,7 +195,11 @@ jobs:
         if: failure()
         run: |
           docker ps -a
-          docker logs supabase_db_wallie-dev --tail 100
+          if docker container inspect supabase_db_wallie-dev > /dev/null 2>&1; then
+            docker logs supabase_db_wallie-dev --tail 100
+          else
+            echo "Container supabase_db_wallie-dev does not exist; see the Supabase start output above."
+          fi
 
       - name: Stop local Supabase
         if: always()

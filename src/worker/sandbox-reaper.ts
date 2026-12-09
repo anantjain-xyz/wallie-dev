@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database, Tables } from "@/lib/supabase/database.types";
-import { listRunningSandboxes, stopSandboxById } from "@/lib/sandbox";
+import { listRunningSandboxes, redactSandboxProviderError, stopSandboxById } from "@/lib/sandbox";
 import { STALE_SANDBOX_CAPABILITY_CHECK_MS } from "@/lib/sandbox-capabilities/constants";
 import { loadAllConnectedSandboxConnections } from "@/lib/sandbox-connections/server";
 import { loadSandboxProtectedJobAttempts } from "@/lib/sandbox-connections/run-cleanup-ownership";
@@ -18,11 +18,38 @@ type CapabilityCheckSandboxRow = Pick<
   "checked_at" | "sandbox_id" | "status"
 >;
 
+/** What the reaper observed for one workspace sandbox connection. */
+export type SandboxReapConnectionOutcome =
+  | {
+      status: "listed";
+      provider: SandboxConnection["provider"];
+      workspaceId: string;
+      /** Sandboxes the provider returned as active for this connection. */
+      activeProviderCount: number;
+      /** Orphans the provider confirmed stopped. */
+      stopped: number;
+      /** Orphans whose stop call failed; they stay running until the next sweep. */
+      stopFailed: number;
+    }
+  | {
+      status: "list_failed";
+      provider: SandboxConnection["provider"];
+      workspaceId: string;
+      /** Provider error with the connection's credentials redacted. */
+      error: string;
+    };
+
 export interface SandboxReapResult {
-  /** Sandbox IDs visible in the provider that we stopped because no active run owns them. */
+  /** Sandbox IDs the provider confirmed stopped because no active run owns them. */
   reapedSandboxIds: string[];
   /** Total sandbox IDs the provider returned as active. */
   activeProviderCount: number;
+  /** Orphan stop calls that failed across all connections. */
+  stopFailed: number;
+  /** Connections whose provider listing failed (for example a revoked key). */
+  listFailed: number;
+  /** One entry per connection the reaper attempted to list. */
+  connections: SandboxReapConnectionOutcome[];
 }
 
 /**
@@ -51,7 +78,10 @@ export async function reapOrphanSandboxes(
   const graceMs = opts.graceMs ?? DEFAULT_REAP_GRACE_MS;
   const result: SandboxReapResult = {
     activeProviderCount: 0,
+    connections: [],
+    listFailed: 0,
     reapedSandboxIds: [],
+    stopFailed: 0,
   };
 
   const connections = await loadAllConnectedSandboxConnections(admin);
@@ -66,11 +96,37 @@ export async function reapOrphanSandboxes(
     if (getSandboxProviderContract(connection.connection.provider).reaper.state === "unsupported") {
       continue;
     }
-    const providerSandboxes = await listRunningSandboxes({
-      connection: connection.connection,
-      workspaceId: connection.workspaceId,
-    });
+    const provider = connection.connection.provider;
+    const workspaceId = connection.workspaceId;
+    let providerSandboxes: Awaited<ReturnType<typeof listRunningSandboxes>>;
+    try {
+      providerSandboxes = await listRunningSandboxes({
+        connection: connection.connection,
+        throwOnError: true,
+        workspaceId,
+      });
+    } catch (error) {
+      // A failed listing (revoked key, provider outage) is not "nothing running".
+      const message = redactSandboxProviderError(error, connection.connection);
+      result.listFailed += 1;
+      result.connections.push({ error: message, provider, status: "list_failed", workspaceId });
+      console.error("[sandbox-reaper] failed to list provider sandboxes", {
+        error: message,
+        provider,
+        workspaceId,
+      });
+      continue;
+    }
     result.activeProviderCount += providerSandboxes.length;
+    const outcome: Extract<SandboxReapConnectionOutcome, { status: "listed" }> = {
+      activeProviderCount: providerSandboxes.length,
+      provider,
+      status: "listed",
+      stopFailed: 0,
+      stopped: 0,
+      workspaceId,
+    };
+    result.connections.push(outcome);
 
     // Drop sandboxes inside the grace window — the processor may still be
     // mid-INSERT for the corresponding agent_runs row.
@@ -99,13 +155,27 @@ export async function reapOrphanSandboxes(
     );
 
     for (const orphan of orphans) {
-      await stopSandboxById(orphan.id, { connection: connection.connection });
+      try {
+        await stopSandboxById(orphan.id, { connection: connection.connection, throwOnError: true });
+      } catch (error) {
+        outcome.stopFailed += 1;
+        result.stopFailed += 1;
+        console.error("[sandbox-reaper] failed to stop orphan sandbox", {
+          ageMs: Date.now() - orphan.createdAt,
+          error: redactSandboxProviderError(error, connection.connection),
+          provider,
+          sandboxId: orphan.id,
+          workspaceId,
+        });
+        continue;
+      }
+      outcome.stopped += 1;
       result.reapedSandboxIds.push(orphan.id);
       console.log("[sandbox-reaper] stopped orphan sandbox", {
         ageMs: Date.now() - orphan.createdAt,
         sandboxId: orphan.id,
-        provider: connection.connection.provider,
-        workspaceId: connection.workspaceId,
+        provider,
+        workspaceId,
       });
     }
   }

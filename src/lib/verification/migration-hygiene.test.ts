@@ -1,0 +1,179 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  checkMigrationNames,
+  checkMigrationsAgainstBase,
+  gitBlobId,
+  type MigrationFile,
+  migrationNamePattern,
+  nextMigrationVersion,
+  parseMigrationVersion,
+  resolveMigrationsBaseRef,
+} from "./migration-hygiene";
+
+const codes = (diagnostics: readonly { code: string; file: string }[]) =>
+  diagnostics.map(({ code, file }) => `${code}:${file}`);
+
+describe("resolveMigrationsBaseRef", () => {
+  it("prefers the explicit override, then the pull request base, then origin/main", () => {
+    expect(
+      resolveMigrationsBaseRef({ MIGRATIONS_BASE_REF: "upstream/next", GITHUB_BASE_REF: "main" }),
+    ).toBe("upstream/next");
+    expect(resolveMigrationsBaseRef({ GITHUB_BASE_REF: "release" })).toBe("origin/release");
+    // Push events set GITHUB_BASE_REF to an empty string.
+    expect(resolveMigrationsBaseRef({ GITHUB_BASE_REF: "" })).toBe("origin/main");
+  });
+});
+
+describe("parseMigrationVersion", () => {
+  it("parses a valid UTC date-time", () => {
+    expect(parseMigrationVersion("20260422000000")?.toISOString()).toBe("2026-04-22T00:00:00.000Z");
+    expect(parseMigrationVersion("20240229235959")?.toISOString()).toBe("2024-02-29T23:59:59.000Z");
+  });
+
+  it.each(["20261301000000", "20260230000000", "20260101240000", "20260101006000", "2026010100"])(
+    "rejects %s",
+    (version) => {
+      expect(parseMigrationVersion(version)).toBeNull();
+    },
+  );
+});
+
+describe("nextMigrationVersion", () => {
+  const now = new Date("2026-12-09T10:15:42.123Z");
+
+  it("uses the current minute when it is after every existing version", () => {
+    expect(nextMigrationVersion(now, ["20260422000000", "20261209101400"])).toBe("20261209101500");
+  });
+
+  it("uses one minute after the latest existing version when that is later", () => {
+    expect(nextMigrationVersion(now, ["20260422000000", "20261220131700"])).toBe("20261220131800");
+  });
+
+  it("stays strictly after an existing version in the current minute", () => {
+    expect(nextMigrationVersion(now, ["20261209101500"])).toBe("20261209101600");
+    expect(nextMigrationVersion(now, ["20261209101530"])).toBe("20261209101600");
+  });
+
+  it("rolls over date boundaries and ignores invalid versions", () => {
+    expect(nextMigrationVersion(now, ["20261231235900", "99999999999999"])).toBe("20270101000000");
+    expect(nextMigrationVersion(now, [])).toBe("20261209101500");
+  });
+});
+
+describe("migrationNamePattern", () => {
+  it.each(["add_labels", "v2_index", "a"])("accepts %s", (name) => {
+    expect(migrationNamePattern.test(name)).toBe(true);
+  });
+
+  it.each(["Add_labels", "add-labels", "_x", "x_", "a__b", "1_add", "add.sql", ""])(
+    "rejects %s",
+    (name) => {
+      expect(migrationNamePattern.test(name)).toBe(false);
+    },
+  );
+});
+
+describe("gitBlobId", () => {
+  it("matches git's object ids", () => {
+    expect(gitBlobId(new Uint8Array())).toBe("e69de29bb2d1d6434b8b29ae775ad8c2e48c5391");
+    expect(gitBlobId(new TextEncoder().encode("hello\n"))).toBe(
+      "ce013625030ba8dba906f756967f9e9ca394464a",
+    );
+  });
+});
+
+describe("checkMigrationNames", () => {
+  it("accepts well-formed unique migrations", () => {
+    expect(checkMigrationNames(["20260422000000_init.sql", "20260423101500_add_x2.sql"])).toEqual(
+      [],
+    );
+  });
+
+  it("rejects malformed names, invalid dates, and stray entries", () => {
+    expect(
+      codes(
+        checkMigrationNames([
+          "20260422000000_Init.sql",
+          "2026042200000_short.sql",
+          "20260422000000-dash.sql",
+          "20261332000000_bad_date.sql",
+          "README.md",
+          "nested/",
+        ]),
+      ),
+    ).toEqual([
+      "invalid-name:20260422000000-dash.sql",
+      "invalid-name:20260422000000_Init.sql",
+      "invalid-name:2026042200000_short.sql",
+      "invalid-version:20261332000000_bad_date.sql",
+      "unexpected-entry:README.md",
+      "unexpected-entry:nested/",
+    ]);
+  });
+
+  it("reports every file that shares a version", () => {
+    expect(
+      codes(
+        checkMigrationNames([
+          "20260422000000_init.sql",
+          "20260501000000_a.sql",
+          "20260501000000_b.sql",
+        ]),
+      ),
+    ).toEqual(["duplicate-version:20260501000000_a.sql", "duplicate-version:20260501000000_b.sql"]);
+  });
+});
+
+describe("checkMigrationsAgainstBase", () => {
+  const base: MigrationFile[] = [
+    { name: "20260422000000_init.sql", blobId: "a" },
+    { name: "20261220131700_latest.sql", blobId: "b" },
+  ];
+
+  it("accepts an unchanged base plus later additions", () => {
+    expect(
+      checkMigrationsAgainstBase(base, [...base, { name: "20261220131800_next.sql", blobId: "c" }]),
+    ).toEqual([]);
+  });
+
+  it("accepts HEAD at the base", () => {
+    expect(checkMigrationsAgainstBase(base, base)).toEqual([]);
+  });
+
+  it("rejects edited, deleted, and renamed base migrations", () => {
+    expect(
+      codes(
+        checkMigrationsAgainstBase(base, [
+          { name: "20260422000000_init.sql", blobId: "edited" },
+          { name: "20261220131700_renamed.sql", blobId: "b" },
+        ]),
+      ),
+    ).toEqual([
+      "modified:20260422000000_init.sql",
+      "deleted:20261220131700_latest.sql",
+      "out-of-order:20261220131700_renamed.sql",
+    ]);
+  });
+
+  it("rejects additions at or before the latest base version", () => {
+    expect(
+      codes(
+        checkMigrationsAgainstBase(base, [
+          ...base,
+          { name: "20261209000000_backdated.sql", blobId: "c" },
+          { name: "20261220131700_same_version.sql", blobId: "d" },
+        ]),
+      ),
+    ).toEqual([
+      "out-of-order:20261209000000_backdated.sql",
+      "out-of-order:20261220131700_same_version.sql",
+    ]);
+  });
+
+  it("accepts any well-formed addition when the base has no migrations", () => {
+    expect(
+      checkMigrationsAgainstBase([], [{ name: "20200101000000_first.sql", blobId: "a" }]),
+    ).toEqual([]);
+  });
+});

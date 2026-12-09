@@ -1,11 +1,6 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { startCursorAuthProcessor } from "@/lib/cursor/auth-processor";
-import { cleanupExpiredSessionAttachments } from "@/lib/storage/session-attachment-cleanup";
 import { drainCanonicalPullRequests } from "@/lib/pipeline/canonical-pr-publisher";
-import { reconcilePrReadiness } from "@/lib/pipeline/pr-readiness";
-import { reconcileReviewReadyHolds } from "@/lib/pipeline/review-ready-hold";
-import { createReviewRepairDriver, settleReviewRepairs } from "@/lib/pipeline/review-repair";
-import { drainReviewThreadWriteBacks } from "@/lib/pipeline/review-thread-write-back";
 import { drainAcceptedTriageRoute } from "@/lib/factory-workflows/triage-dispatch";
 import { drainAuthoredFactoryWorkflowEntry } from "@/lib/factory-workflows/authoring-dispatch";
 import { drainFactoryWorkflowRepositoryDeliveries } from "@/lib/factory-workflows/repository-delivery";
@@ -16,9 +11,6 @@ import {
   expireExactFactoryWorkflowReview,
 } from "@/lib/factory-workflows/exact-review-runtime";
 import { drainCheckpointPublications } from "@/lib/pipeline/checkpoint-publication";
-import { drainAutoApprovedPlanStages } from "@/lib/pipeline/auto-approve-plan";
-import { drainFactoryWorkflowSandboxStops } from "@/lib/factory-workflows/sandbox-stop-drain";
-import { drainCheckpointCleanup } from "@/lib/pipeline/checkpoint-cleanup";
 import { cleanupRunExports, drainRunExports } from "@/lib/run-exports/worker";
 import { drainRunRetention } from "@/lib/run-retention/maintenance";
 import { pruneFactoryOAuthCredentials } from "@/lib/factory-oauth/maintenance";
@@ -48,14 +40,12 @@ import {
   createBrowserScreenshotRuntime,
   createBrowserVideoRuntime,
 } from "@/lib/validation-evidence/browser-runtime";
-import { resumePendingWorkspaceDeletions } from "@/lib/workspaces/deletion";
 import { drainGitHubConnectorCommentRetries } from "@/features/github/connector-conversation";
 import { createGitHubConnectorOutboundAdapter } from "@/features/github/connector-outbound";
 import { drainConnectorOutboundDeliveries } from "@/lib/connectors/outbound";
 import { drainSlackConnectorEvents } from "@/lib/connectors/slack/intake";
 import { drainSlackReviewActionBatch } from "@/lib/connectors/slack/review-actions";
 import { createSlackConnectorOutboundAdapter } from "@/lib/connectors/slack/outbound";
-import { reconcileGitHubPrVerification } from "@/features/github/pr-verification-service";
 
 import { parseWorkerConfig } from "./config";
 import { startWorkerControlServer } from "./control";
@@ -63,7 +53,7 @@ import { deregisterWorker, registerWorker, sendHeartbeat } from "./heartbeat";
 import { createWorkerLifecycle } from "./lifecycle";
 import { reconcileLinearIssueDiscovery } from "@/lib/connectors/linear-discovery";
 import { reconcileLinearLinkedOutcomes } from "@/lib/connectors/linear-outcomes";
-import { reconcileLinearState } from "./reconciler";
+import { runReconciliation } from "./reconciliation";
 import { reapOrphanSandboxes } from "./sandbox-reaper";
 import { createScheduler } from "./scheduler";
 import { createSlackInboxMaintenance } from "./slack-inbox";
@@ -268,53 +258,9 @@ async function main() {
           await reconcileLinearLinkedOutcomes(admin);
         });
         timerTasks.run("reconciliation", async () => {
-          await drainCheckpointPublications(admin, { prDrain: "skip" });
-          await drainCanonicalPullRequests(admin);
-          await drainAutoApprovedPlanStages(admin);
-          await reconcileGitHubPrVerification(admin);
-          // Best-effort readiness drain: a failed evaluation leaves the prior
-          // decision, and the approval gate still fails closed without one.
-          await reconcilePrReadiness(admin);
-          // Review-ready holds settle from the same stored observations. A
-          // failure here never blocks the drains below; the SQL deadline sweep
-          // still releases every hold.
-          // Finished automatic repairs close first, so a failed repair run is
-          // back in human review before the holds are read.
-          await settleReviewRepairs(admin).catch((error: unknown) => {
-            console.error("[worker] automatic repair settle failed", error);
-          });
-          // Replies on automated-review threads once a repair published and
-          // the PR head is the repaired commit; best-effort and leased.
-          await drainReviewThreadWriteBacks(admin).catch((error: unknown) => {
-            console.error("[worker] review thread write-back failed", error);
-          });
-          await reconcileReviewReadyHolds(admin, {
-            repair: createReviewRepairDriver(admin),
-          }).catch((error: unknown) => {
-            console.error("[worker] review-ready hold reconcile failed", error);
-          });
-          await drainCheckpointCleanup(admin);
-          await drainFactoryWorkflowSandboxStops(admin);
-          const [result, attachmentCleanup, workspaceDeletion] = await Promise.all([
-            reconcileLinearState(admin),
-            cleanupExpiredSessionAttachments(admin),
-            resumePendingWorkspaceDeletions(admin),
-          ]);
-          if (
-            result.canceled > 0 ||
-            result.rateLimited ||
-            attachmentCleanup.deleted > 0 ||
-            attachmentCleanup.failed > 0 ||
-            workspaceDeletion.deleted > 0
-          ) {
-            console.log("[worker] reconciliation results", {
-              attachmentCleanup,
-              workspaceDeletion,
-              canceled: result.canceled,
-              checked: result.checked,
-              rateLimited: result.rateLimited,
-            });
-          }
+          // Each step is isolated: a failure is logged with its step name and
+          // the later steps still run.
+          await runReconciliation(admin);
         });
       }, config.reconcileIntervalMs),
     );
@@ -522,10 +468,17 @@ async function main() {
       setInterval(() => {
         timerTasks.run("sandbox reap", async () => {
           const result = await reapOrphanSandboxes(admin);
-          if (result.reapedSandboxIds.length > 0) {
+          if (
+            result.reapedSandboxIds.length > 0 ||
+            result.stopFailed > 0 ||
+            result.listFailed > 0
+          ) {
             console.log("[worker] sandbox reap results", {
               activeProviderCount: result.activeProviderCount,
+              connections: result.connections,
+              listFailed: result.listFailed,
               reapedSandboxIds: result.reapedSandboxIds,
+              stopFailed: result.stopFailed,
             });
           }
         });

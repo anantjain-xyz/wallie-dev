@@ -52,6 +52,90 @@ describe("secret encryption", () => {
     );
   });
 
+  describe("known-answer vectors", () => {
+    // Computed once with a fixed key, IV (00..0b) and plaintext. These pin the
+    // v1 SHA-256 derivation and the v2 HKDF salt/info: if either changes,
+    // previously stored rows would become undecryptable and these fail.
+    const knownPlaintext = "wallie known-answer plaintext";
+    const knownV1 =
+      "v1.AAECAwQFBgcICQoL._xrCw4QWPP8lcK6JE_FTwBlzTAPi6tX4sZ7K1uY.gpVeVzFLdW9dnouXDE5ECQ";
+    const knownV2 =
+      "v2.AAECAwQFBgcICQoL.YDMqCr_YIWdB7Fx9-fFMRTRaMhayiQvI19kXOI4.MyIg97spj1lGmy0dOLBhbA";
+
+    it("decrypts the fixed v1 vector", () => {
+      expect(decryptSecretValue(knownV1, testEnv)).toBe(knownPlaintext);
+    });
+
+    it("decrypts the fixed v2 vector", () => {
+      expect(decryptSecretValue(knownV2, testEnv)).toBe(knownPlaintext);
+    });
+  });
+
+  describe("payload shape and authentication", () => {
+    function splitPayload(encrypted: string) {
+      const [version, iv, ciphertext, authTag] = encrypted.split(".") as [
+        string,
+        string,
+        string,
+        string,
+      ];
+
+      return { version, iv, ciphertext, authTag };
+    }
+
+    it("writes full 16-byte auth tags and 12-byte IVs", () => {
+      const { iv, authTag } = splitPayload(encryptSecretValue("value", testEnv));
+
+      expect(Buffer.from(iv, "base64url")).toHaveLength(12);
+      expect(Buffer.from(authTag, "base64url")).toHaveLength(16);
+    });
+
+    it.each([12, 8, 4])("rejects auth tags truncated to %i bytes", (tagLength) => {
+      const { version, iv, ciphertext, authTag } = splitPayload(
+        encryptSecretValue("value", testEnv),
+      );
+      const truncatedTag = Buffer.from(authTag, "base64url")
+        .subarray(0, tagLength)
+        .toString("base64url");
+
+      expect(() =>
+        decryptSecretValue([version, iv, ciphertext, truncatedTag].join("."), testEnv),
+      ).toThrow("Encrypted secret payload is invalid.");
+    });
+
+    it("rejects payloads with an extra segment", () => {
+      const encrypted = encryptSecretValue("value", testEnv);
+
+      expect(() => decryptSecretValue(`${encrypted}.extra`, testEnv)).toThrow(
+        "Encrypted secret payload is invalid.",
+      );
+    });
+
+    it.each([8, 16])("rejects %i-byte IVs", (ivLength) => {
+      const { version, ciphertext, authTag } = splitPayload(encryptSecretValue("value", testEnv));
+      const wrongIv = randomBytes(ivLength).toString("base64url");
+
+      expect(() =>
+        decryptSecretValue([version, wrongIv, ciphertext, authTag].join("."), testEnv),
+      ).toThrow("Encrypted secret payload is invalid.");
+    });
+
+    it("rejects a ciphertext with a flipped bit", () => {
+      const { version, iv, ciphertext, authTag } = splitPayload(
+        encryptSecretValue("value", testEnv),
+      );
+      const tampered = Buffer.from(ciphertext, "base64url");
+      tampered[0] = tampered[0]! ^ 0x01;
+
+      expect(() =>
+        decryptSecretValue(
+          [version, iv, tampered.toString("base64url"), authTag].join("."),
+          testEnv,
+        ),
+      ).toThrow();
+    });
+  });
+
   it("rejects unknown version prefixes", () => {
     const encrypted = encryptSecretValue("value", testEnv);
     const tampered = `v9.${encrypted.slice("v2.".length)}`;

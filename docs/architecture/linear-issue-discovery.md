@@ -34,7 +34,10 @@ recorded deadline. Newly verified credential material can poll immediately.
 
 Discovery uses its own cursor. The linked-session reconciler still records the
 first coherent state span as a baseline and applies later transitions through
-its existing receipts. [Linear filtering](https://linear.app/developers/filtering),
+its existing receipts. Those transitions include Rework, which intentionally
+re-runs an approved session that is still unarchived; see the
+[lifecycle contract](pipeline-worker-lifecycle.md#the-three-status-domains).
+[Linear filtering](https://linear.app/developers/filtering),
 [Linear pagination](https://linear.app/developers/pagination).
 
 ## Configuration

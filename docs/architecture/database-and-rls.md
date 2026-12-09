@@ -256,12 +256,9 @@ Generate against local Supabase:
 pnpm db:types
 ```
 
-Then inspect the complete diff. A safe freshness check is:
-
-```bash
-pnpm db:types
-git diff --exit-code -- src/lib/supabase/database.types.ts
-```
+Then inspect the complete diff. To check freshness without rewriting the file,
+run `pnpm db:types:check` (`scripts/check-db-types-drift.ts`). The CI
+`database-tests` job runs it against the freshly migrated local schema.
 
 Application code must not cast away generated types merely to hide a stale
 projection. When a deliberate forward RPC is temporarily ahead of bindings,
@@ -290,7 +287,7 @@ mock.
 | -------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | Migration chain is self-consistent     | `supabase db reset`                                                                            |
 | SQL privileges and RLS behavior        | `pnpm check:db-tests` plus the relevant identity matrix                                        |
-| Generated schema projection is current | `pnpm db:types` and clean generated diff                                                       |
+| Generated schema projection is current | `pnpm db:types:check` (or `pnpm db:types` and a clean generated diff)                          |
 | Migration versions are unique          | Existing migration-version Vitest                                                              |
 | Realtime projection is current         | pgTAP catalog assertion in `supabase/tests/realtime_publication.sql` via `pnpm check:db-tests` |
 | Rolling compatibility                  | Isolated upgrade using the prior schema and old/new caller versions                            |
@@ -301,7 +298,6 @@ substitute for applying the migration or exercising Postgres identities.
 
 ## Known implementation gaps
 
-- The admin client constructor itself does not carry a `server-only` marker.
 - Some privileged paths use the admin client for reads that an already
   authenticated RLS client could perform.
 - A temporary loose Supabase client remains in production call paths.
