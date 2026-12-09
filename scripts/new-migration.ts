@@ -26,7 +26,12 @@ const relativePath = `${migrationsDirectory}/${version}_${name}.sql`;
 
 try {
   // "wx" refuses to overwrite an existing file.
-  writeFileSync(resolve(process.cwd(), relativePath), `-- Migration: ${name}\n`, { flag: "wx" });
+  // squawk's require-lock-timeout (see .squawk.toml) expects lock_timeout first.
+  writeFileSync(
+    resolve(process.cwd(), relativePath),
+    `-- Migration: ${name}\n\nset lock_timeout = '5s';\n`,
+    { flag: "wx" },
+  );
 } catch (error) {
   console.error(`Could not create ${relativePath}: ${String(error)}`);
   process.exit(1);

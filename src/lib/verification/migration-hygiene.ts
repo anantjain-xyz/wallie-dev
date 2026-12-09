@@ -30,7 +30,9 @@ export type MigrationDiagnosticCode =
   | "duplicate-version"
   | "modified"
   | "deleted"
-  | "out-of-order";
+  | "out-of-order"
+  | "lint"
+  | "unexplained-lint-ignore";
 
 export type MigrationDiagnostic = Readonly<{
   code: MigrationDiagnosticCode;
@@ -198,4 +200,70 @@ export function checkMigrationsAgainstBase(
   }
 
   return diagnostics.sort((left, right) => (left.file < right.file ? -1 : 1));
+}
+
+/** One finding from `squawk --reporter json`. */
+type SquawkFinding = Readonly<{
+  file: string;
+  line: number;
+  message: string;
+  rule_name: string;
+  help?: string | null;
+}>;
+
+function isSquawkFinding(value: unknown): value is SquawkFinding {
+  if (typeof value !== "object" || value === null) return false;
+  const finding = value as Record<string, unknown>;
+  return (
+    typeof finding.file === "string" &&
+    typeof finding.line === "number" &&
+    typeof finding.message === "string" &&
+    typeof finding.rule_name === "string"
+  );
+}
+
+/**
+ * Rule 5: squawk findings on migrations added on this branch. Throws when the
+ * report is not squawk's JSON, so a broken linter never reads as a pass.
+ */
+export function squawkDiagnostics(report: string): MigrationDiagnostic[] {
+  const parsed: unknown = JSON.parse(report.trim() === "" ? "[]" : report);
+  if (!Array.isArray(parsed) || !parsed.every(isSquawkFinding)) {
+    throw new Error("squawk did not return its JSON report.");
+  }
+  return parsed.map((finding) => {
+    const file = finding.file.split("/").pop() ?? finding.file;
+    const line = finding.line + 1;
+    const help = finding.help ? ` ${finding.help}.` : "";
+    return {
+      code: "lint",
+      file,
+      message: `${file}:${line} [${finding.rule_name}] ${finding.message}.${help} See https://squawkhq.com/docs/${finding.rule_name}. If the statement is safe here, put \`-- squawk-ignore ${finding.rule_name}\` on the line before it, directly under a comment that says why.`,
+    };
+  });
+}
+
+const squawkIgnorePattern = /^\s*(?:--|\/\*)\s*squawk-ignore(?:-file)?\b/;
+const sqlCommentPattern = /^\s*--\s*(.*)$/;
+
+/**
+ * Rule 6: every `squawk-ignore` directive sits under a comment that explains
+ * it (other directives in between share that comment).
+ */
+export function checkLintIgnoreReasons(file: string, sql: string): MigrationDiagnostic[] {
+  const lines = sql.split(/\r?\n/);
+  const diagnostics: MigrationDiagnostic[] = [];
+  lines.forEach((line, index) => {
+    if (!squawkIgnorePattern.test(line)) return;
+    let previous = index - 1;
+    while (previous >= 0 && squawkIgnorePattern.test(lines[previous])) previous -= 1;
+    const reason = previous >= 0 ? sqlCommentPattern.exec(lines[previous])?.[1].trim() : undefined;
+    if (reason && /[a-z]{3}/i.test(reason)) return;
+    diagnostics.push({
+      code: "unexplained-lint-ignore",
+      file,
+      message: `${file}:${index + 1} has a squawk-ignore directive with no reason. Put a \`--\` comment on the line above it that says why the statement is safe.`,
+    });
+  });
+  return diagnostics;
 }

@@ -37,6 +37,8 @@
   "ignoreDependencies": [
     // Provided by the Bombadil runner in scripts/bombadil-review/run.sh, not installed here.
     "@antithesishq/bombadil",
+    // scripts/check-migrations.ts runs its binary by path (node_modules/.bin/squawk).
+    "squawk-cli",
   ],
   // Exports used only inside their own module are not decoys for importers;
   // knip reports the rest.
