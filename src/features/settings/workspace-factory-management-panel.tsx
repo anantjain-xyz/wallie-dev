@@ -19,6 +19,7 @@ import { useFactoryManagementGuard } from "@/features/settings/islands/factory-m
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
+import { useConfirmedValue } from "@/features/settings/use-confirmed-value";
 import type { FactoryManagementMember } from "@/features/settings/workspace-factory-management";
 import {
   FACTORY_NAME_MAX_LENGTH,
@@ -71,9 +72,12 @@ export function WorkspaceFactoryManagementPanel({
   const router = useRouter();
   const [lifecycleOpen, setLifecycleOpen] = useState(false);
   const [message, setMessage] = useState<FlashMessage | null>(null);
-  const [refreshing, startRefresh] = useTransition();
+  const [, startRefresh] = useTransition();
   const [reportingBusy, setReportingBusy] = useState(false);
-  const archived = factory.status === "archived";
+  // The saved status shows as soon as the server confirms it. The page refresh
+  // that updates pickers and lists runs in the background without locking this panel.
+  const [status, setStatus] = useConfirmedValue(factory.status);
+  const archived = status === "archived";
   const statusAction = archived ? "restore" : "archive";
   const statusLabel = archived ? "Restore factory" : "Archive factory";
   const endpoint = `/api/workspaces/${encodeURIComponent(workspaceId)}/factories/${encodeURIComponent(factory.id)}`;
@@ -88,6 +92,7 @@ export function WorkspaceFactoryManagementPanel({
       ) {
         throw new Error(unconfirmed);
       }
+      setStatus(saved.status);
       setLifecycleOpen(false);
       startRefresh(() => router.refresh());
     },
@@ -95,11 +100,8 @@ export function WorkspaceFactoryManagementPanel({
     successText: (_payload, [command]) =>
       command.action === "archive" ? "Factory archived." : "Factory restored.",
   });
-  const navigating = useFactoryManagementGuard(
-    false,
-    mutation.isBusy || refreshing || reportingBusy,
-  );
-  const lifecycleBusy = mutation.isBusy || refreshing || navigating;
+  const navigating = useFactoryManagementGuard(false, mutation.isBusy || reportingBusy);
+  const lifecycleBusy = mutation.isBusy || navigating;
   const busy = lifecycleBusy || reportingBusy;
 
   return (
@@ -239,12 +241,14 @@ function FactoryIdentityField({
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const slugField = field === "slug";
-  const current = factory[field] ?? "";
+  const [current, setCurrent] = useConfirmedValue(factory[field] ?? "");
   const [draft, setDraft] = useState<{ expected: string; value: string } | null>(null);
   const [recovery, setRecovery] = useState<"stale" | "unconfirmed" | null>(null);
   const [invalid, setInvalid] = useState(false);
   const [message, setMessage] = useState<FlashMessage | null>(null);
-  const [refreshing, startRefresh] = useTransition();
+  const [, startRefresh] = useTransition();
+  // Only an explicit "Discard edit and reload" waits for the server render.
+  const [reloading, startReload] = useTransition();
   const value = draft?.value ?? current;
   const conflict = recovery !== null || (draft !== null && draft.expected !== current);
   const feedback =
@@ -292,6 +296,7 @@ function FactoryIdentityField({
       ) {
         throw new Error(unconfirmed);
       }
+      setCurrent((command.action === "rename" ? saved.name : saved.slug) ?? "");
       setDraft(null);
       startRefresh(() => router.refresh());
     },
@@ -300,9 +305,9 @@ function FactoryIdentityField({
   });
   const navigating = useFactoryManagementGuard(
     conflict || (draft !== null && value !== current),
-    mutation.isBusy || refreshing,
+    mutation.isBusy || reloading,
   );
-  const busy = mutation.isBusy || refreshing || navigating;
+  const busy = mutation.isBusy || reloading || navigating;
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -383,7 +388,7 @@ function FactoryIdentityField({
             setMessage(null);
             setRecovery(null);
             setInvalid(false);
-            startRefresh(() => router.refresh());
+            startReload(() => router.refresh());
           }}
           type="button"
         >
@@ -394,11 +399,19 @@ function FactoryIdentityField({
   );
 }
 
+function withFactoryRole(
+  members: FactoryManagementMember[],
+  memberId: string,
+  factoryRole: FactoryManagementMember["factoryRole"],
+) {
+  return members.map((member) => (member.id === memberId ? { ...member, factoryRole } : member));
+}
+
 function FactoryMembers({
   archived,
   endpoint,
   factoryId,
-  members,
+  members: serverMembers,
 }: {
   archived: boolean;
   endpoint: string;
@@ -415,7 +428,11 @@ function FactoryMembers({
   const [role, setRole] = useState<"manager" | "member">("member");
   const [message, setMessage] = useState<FlashMessage | null>(null);
   const [removing, setRemoving] = useState<FactoryManagementMember | null>(null);
-  const [refreshing, startRefresh] = useTransition();
+  const [, startRefresh] = useTransition();
+  // Granted roles show before the server answers and roll back if it refuses.
+  // Removals show once confirmed. Neither waits for the page refresh.
+  const [members, setMembers, restoreMembers] = useConfirmedValue(serverMembers);
+  const rollback = useRef<FactoryManagementMember[] | null>(null);
   const assigned = members.filter(
     (member): member is FactoryManagementMember & { factoryRole: "manager" | "member" } =>
       member.factoryRole !== null,
@@ -459,6 +476,10 @@ function FactoryMembers({
       return response;
     },
     errorText: "Couldn’t confirm the access change. Reload Settings before trying again.",
+    onError: () => {
+      if (rollback.current) restoreMembers(rollback.current);
+      rollback.current = null;
+    },
     onSuccess: ({ membership }, [memberId, nextRole]) => {
       if (
         membership?.factory_id !== factoryId ||
@@ -467,6 +488,8 @@ function FactoryMembers({
       ) {
         throw new Error("Couldn’t confirm the access change. Reload Settings before trying again.");
       }
+      rollback.current = null;
+      setMembers((current) => withFactoryRole(current, memberId, nextRole));
       restoreFocus.current = null;
       focusMember.current = true;
       setRemoving(null);
@@ -479,8 +502,8 @@ function FactoryMembers({
     successText: (_payload, [, role]) =>
       role ? "Factory access saved." : "Factory access removed.",
   });
-  const navigating = useFactoryManagementGuard(updatingAccess, mutation.isBusy || refreshing);
-  const busy = mutation.isBusy || refreshing || navigating;
+  const navigating = useFactoryManagementGuard(updatingAccess, mutation.isBusy);
+  const busy = mutation.isBusy || navigating;
   useEffect(() => {
     const input = document.getElementById(memberInputId);
     if (input instanceof HTMLInputElement) {
@@ -509,6 +532,8 @@ function FactoryMembers({
       (!lastManager || role === "manager")
     ) {
       setMessage(null);
+      rollback.current = members;
+      setMembers((current) => withFactoryRole(current, memberId, role));
       void mutation.run(memberId, role);
     }
   }
