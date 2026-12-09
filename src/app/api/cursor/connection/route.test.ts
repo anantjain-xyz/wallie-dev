@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocked = vi.hoisted(() => ({
   from: vi.fn(),
   getSupabaseUserOrNull: vi.fn(),
+  serverFrom: vi.fn(),
+  wakeWorker: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
@@ -12,11 +14,11 @@ vi.mock("@/lib/supabase/auth", () => ({
   getSupabaseUserOrNull: mocked.getSupabaseUserOrNull,
 }));
 vi.mock("@/lib/supabase/server", () => ({
-  createSupabaseServerClient: async () => ({}),
+  createSupabaseServerClient: async () => ({ from: mocked.serverFrom }),
 }));
-vi.mock("@/lib/worker/wake", () => ({ wakeWorker: vi.fn() }));
+vi.mock("@/lib/worker/wake", () => ({ wakeWorker: mocked.wakeWorker }));
 
-import { DELETE } from "./route";
+import { DELETE, POST } from "./route";
 
 const owner = "11111111-1111-4111-8111-111111111111";
 const generation = "22222222-2222-4222-8222-222222222222";
@@ -81,5 +83,77 @@ describe("DELETE /api/cursor/connection", () => {
       "processing",
       "prompted",
     ]);
+  });
+});
+
+describe("POST /api/cursor/connection", () => {
+  const workspaceId = "44444444-4444-4444-8444-444444444444";
+
+  function post(body: unknown = {}) {
+    return POST(
+      new Request("http://localhost/api/cursor/connection", {
+        body: JSON.stringify(body),
+        method: "POST",
+      }),
+    );
+  }
+
+  function flowsTable(cancelError: { message: string } | null) {
+    const cancel = { eq: vi.fn().mockReturnThis(), in: vi.fn() };
+    cancel.in.mockResolvedValue({ error: cancelError });
+    const insert = vi.fn(() => ({
+      select: () => ({
+        single: async () => ({
+          data: { expires_at: "2026-12-09T00:10:00.000Z", id: "flow-1", status: "starting" },
+          error: null,
+        }),
+      }),
+    }));
+    return { insert, update: vi.fn(() => cancel) };
+  }
+
+  it("cancels earlier flows before starting a new one", async () => {
+    const flows = flowsTable(null);
+    mocked.from.mockReturnValue(flows);
+
+    const response = await post();
+
+    expect(response.status).toBe(202);
+    expect(await response.json()).toEqual({
+      expiresAt: "2026-12-09T00:10:00.000Z",
+      flowId: "flow-1",
+      status: "starting",
+    });
+    expect(flows.update).toHaveBeenCalledOnce();
+    expect(flows.insert).toHaveBeenCalledOnce();
+    expect(mocked.wakeWorker).toHaveBeenCalledOnce();
+  });
+
+  it("does not start a new flow when canceling the earlier flows fails", async () => {
+    const flows = flowsTable({ message: "cancel failed" });
+    mocked.from.mockReturnValue(flows);
+
+    const response = await post();
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: "cancel failed" });
+    expect(flows.insert).not.toHaveBeenCalled();
+    expect(mocked.wakeWorker).not.toHaveBeenCalled();
+  });
+
+  it("reports a failed membership lookup instead of a missing workspace", async () => {
+    const membership = {
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: null, error: { message: "db down" } }),
+      select: vi.fn().mockReturnThis(),
+    };
+    mocked.serverFrom.mockReturnValue(membership);
+
+    const response = await post({ workspaceId });
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: "db down" });
+    expect(mocked.serverFrom).toHaveBeenCalledExactlyOnceWith("workspace_members");
+    expect(mocked.from).not.toHaveBeenCalled();
   });
 });
