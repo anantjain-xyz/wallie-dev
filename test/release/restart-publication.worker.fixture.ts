@@ -28,10 +28,12 @@ it("recovers one interrupted publication in a fresh OS process", async () => {
     expect(await drainCheckpointPublications(admin, { runId: manifest.runId, limit: 1 })).toEqual({
       adopted: 1,
       failed: 0,
+      events: [],
     });
     expect(await drainCheckpointPublications(admin, { runId: manifest.runId, limit: 1 })).toEqual({
       adopted: 0,
       failed: 0,
+      events: [],
     });
     expect(transport.runnerStarts).toBe(0);
     await writeFile(manifest.outputPath, JSON.stringify({ pid: process.pid }), { mode: 0o600 });
