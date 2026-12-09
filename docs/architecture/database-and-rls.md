@@ -166,6 +166,17 @@ RLS predicates are evaluated per row, so their shape decides read cost:
   re-plans the inner one on every call (about 0.5 ms on Postgres 17). Write
   per-row helpers in PL/pgSQL and make the nested call a bare `return <call>`
   expression so its plan is reused for the rest of the transaction.
+  `internal.can_access_session`, which backs most session-child policies, has
+  this shape (`20261220181700_member_read_latency.sql`).
+- An invoker page RPC pays every table's policy for each row it reads, not each
+  row it returns. Select the page from an index whose order matches the page,
+  attach a parent with a correlated `LIMIT 1` primary-key probe rather than a
+  plain join so the planner cannot hash-join and sort the whole set, and add
+  per-row decorations (repositories, pull requests, latest run) after `LIMIT`.
+- A "newest child of a parent" lookup needs an index covering every equality
+  predicate and the order, such as
+  `agent_runs (workspace_id, session_id, created_at desc, id desc)`, so it stops
+  at the first visible row instead of checking the policy for every child.
 
 RPCs that the worker polls should not pay for a wide candidate query when there
 is nothing to do. After authorization, locks, and any housekeeping the idle
