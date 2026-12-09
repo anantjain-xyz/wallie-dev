@@ -1827,6 +1827,7 @@ export const PipelineCard = memo(function PipelineCard({
       compact
       label={displayStatus === "canceled" ? stoppedRunLabel : undefined}
       value={displayStatus}
+      wallie
     />
   );
   const updated = (

@@ -228,6 +228,8 @@ export type StatusProps = Omit<HTMLAttributes<HTMLSpanElement>, "children"> & {
   progress?: number;
   /** Compile-time status grammar. Invalid runtime values still fail safely. */
   value: StatusValue;
+  /** Draw running and needs-review states as a tiny still Wallie, for session rows. */
+  wallie?: boolean;
 };
 
 export function Status({
@@ -237,6 +239,7 @@ export function Status({
   label,
   progress,
   value,
+  wallie = false,
   ...props
 }: StatusProps) {
   const definition = resolveStatusDefinition(value);
@@ -265,7 +268,11 @@ export function Status({
       data-tone={definition.tone}
       {...props}
     >
-      <StatusGlyph icon={definition.icon} />
+      {wallie && (definition.icon === "progress" || definition.icon === "attention") ? (
+        <WallieGlyph working={definition.icon === "progress"} />
+      ) : (
+        <StatusGlyph icon={definition.icon} />
+      )}
       <span className="min-w-0 whitespace-nowrap">{visibleLabel}</span>
       {normalizedProgress === null ? null : (
         <span
@@ -283,6 +290,25 @@ export function Status({
         </span>
       )}
     </span>
+  );
+}
+
+/**
+ * Wallie's head at status-icon size: eyes that scan while working, or an orange antenna light
+ * when a session needs you. A few hundred bytes, because it repeats on every row.
+ */
+function WallieGlyph({ working }: { working: boolean }) {
+  return (
+    <svg aria-hidden="true" className="ui-status-icon h-3.5 w-3.5 shrink-0" viewBox="0 0 16 16">
+      <path d="M8 4.2V2.4" stroke="currentColor" strokeLinecap="round" />
+      <circle cx="8" cy="2" r="1.3" fill={working ? "currentColor" : "#f97316"} />
+      <rect x="1.4" y="4.6" width="13.2" height="9.4" rx="3.4" fill="currentColor" />
+      <rect x="3" y="6.2" width="10" height="6.2" rx="2.4" fill="#12141d" />
+      <g className={working ? "ui-wallie-glyph-scan" : undefined} fill="#e9ecff">
+        <rect x="5" y="7.6" width="1.9" height="2.6" rx=".9" />
+        <rect x="9.1" y="7.6" width="1.9" height="2.6" rx=".9" />
+      </g>
+    </svg>
   );
 }
 

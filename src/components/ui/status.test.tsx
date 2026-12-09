@@ -187,3 +187,22 @@ describe("status story fixtures", () => {
     expect(screen.getByTestId("status-fixtures")).toHaveAttribute("data-status-zoom", "200");
   });
 });
+
+describe("Status wallie glyph", () => {
+  it.each([
+    ["running", true],
+    ["awaiting_review", false],
+  ] as const)("draws %s as Wallie's head in session rows", (value, scanning) => {
+    const { container } = render(<Status compact value={value} wallie />);
+    const glyph = container.querySelector("svg.ui-status-icon");
+    expect(glyph?.querySelector(".ui-wallie-glyph-scan") !== null).toBe(scanning);
+    expect(glyph).not.toHaveClass("animate-spin");
+  });
+
+  it("keeps the regular glyph for other states and without the flag", () => {
+    const approved = render(<Status compact value="approved" wallie />).container;
+    expect(approved.querySelector("rect")).toBeNull();
+    const running = render(<Status compact value="running" />).container;
+    expect(running.querySelector(".animate-spin")).not.toBeNull();
+  });
+});
