@@ -96,6 +96,21 @@ describe("trusted prompt source verifier", () => {
     ]);
   });
 
+  it("rejects dynamic imports of the prompt-safety module and checks calls through element access", () => {
+    const runner = "cases/dynamic-access/runner.ts";
+    const diagnostics = verifyFixture("dynamic-access", {
+      "wallie.policy": { modules: [runner] },
+    });
+
+    expect(diagnostics.map(({ code, line }) => [code, line])).toEqual([
+      ["indirect-reference", 4],
+      ["untrusted-value", 5],
+      ["indirect-reference", 9],
+      ["untrusted-value", 13],
+      ["indirect-reference", 13],
+    ]);
+  });
+
   it("rejects a const array that is mutated, passed on, or exported before it is joined, but not one whose length is only read", () => {
     const runner = "cases/mutated-array/runner.ts";
     const diagnostics = verifyFixture("mutated-array", {

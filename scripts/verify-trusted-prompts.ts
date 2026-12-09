@@ -148,7 +148,12 @@ export function analyzeTrustedPrompts({
     `${source}\0${module}\0${expression}`;
 
   function resolvesToTrustedPromptValue(node: ts.Node) {
-    let symbol = checker.getSymbolAtLocation(node);
+    // In `{ trustedPromptValue }` the name resolves to the new property; the
+    // value it copies is the shorthand assignment's value symbol.
+    let symbol =
+      ts.isShorthandPropertyAssignment(node.parent) && node.parent.name === node
+        ? checker.getShorthandAssignmentValueSymbol(node.parent)
+        : checker.getSymbolAtLocation(node);
     if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
     return symbol?.declarations?.includes(declaration!) ?? false;
   }
@@ -415,9 +420,63 @@ export function analyzeTrustedPrompts({
       continue;
     }
     const text = sourceFile.text;
-    if (!text.includes(FUNCTION_NAME) && !text.includes("prompt-safety")) continue;
+    if (
+      !text.includes(FUNCTION_NAME) &&
+      !text.includes("prompt-safety") &&
+      !/\bimport\s*\(/.test(text)
+    ) {
+      continue;
+    }
+
+    // Syntax alone cannot find every call (`ns["trustedPromptValue"](...)`
+    // reaches it through element access). In any module that imports the
+    // prompt-safety module, every call whose resolved signature is the
+    // trusted constructor is checked, however its callee is spelled.
+    const importsPromptSafety = sourceFile.statements.some((statement) => {
+      if (
+        !(ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) ||
+        !statement.moduleSpecifier
+      ) {
+        return false;
+      }
+      return (
+        checker.getSymbolAtLocation(statement.moduleSpecifier)?.valueDeclaration === promptSafety
+      );
+    });
+    const checkedCalls = new Set<ts.CallExpression>();
+    const checkOnce = (call: ts.CallExpression) => {
+      if (checkedCalls.has(call)) return;
+      checkedCalls.add(call);
+      checkCall(call, filePath);
+    };
 
     const visit = (node: ts.Node): void => {
+      if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+        const [specifier] = node.arguments;
+        const line = lineOf(node);
+        if (!specifier || !ts.isStringLiteralLike(specifier)) {
+          diagnostics.push({
+            code: "indirect-reference",
+            line,
+            message: `${filePath}:${line} uses a dynamic import() with a computed specifier. Use a string literal so every route to ${FUNCTION_NAME} can be checked.`,
+            module: filePath,
+          });
+        } else if (checker.getSymbolAtLocation(specifier)?.valueDeclaration === promptSafety) {
+          diagnostics.push({
+            code: "indirect-reference",
+            line,
+            message: `${filePath}:${line} imports ${config.promptSafetyModule} dynamically. Import ${FUNCTION_NAME} by name with a static import so every trusted prompt call can be checked.`,
+            module: filePath,
+          });
+        }
+      }
+      if (
+        importsPromptSafety &&
+        ts.isCallExpression(node) &&
+        checker.getResolvedSignature(node)?.declaration === declaration
+      ) {
+        checkOnce(node);
+      }
       if (
         (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
         node.moduleSpecifier &&
@@ -453,9 +512,9 @@ export function analyzeTrustedPrompts({
           ts.isCallExpression(parent.parent) &&
           parent.parent.expression === parent;
         if (isDirectCallee) {
-          checkCall(parent, filePath);
+          checkOnce(parent);
         } else if (isNamespaceCallee) {
-          checkCall(parent.parent as ts.CallExpression, filePath);
+          checkOnce(parent.parent as ts.CallExpression);
         } else if (!isDeclarationName && !isImportBinding) {
           const line = lineOf(node);
           diagnostics.push({
