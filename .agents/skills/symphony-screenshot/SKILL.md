@@ -22,9 +22,9 @@ The PR description is the home for proof-of-testing screenshots. They are hosted
 2. **Stage and commit** all the screenshots together:
    ```sh
    git add .symphony/screenshots/
-   git commit -m "chore: temporary screenshots for PR description (will be removed)" --no-verify
+   git commit -m "chore: temporary screenshots for PR description (will be removed)"
    ```
-   `--no-verify` is allowed here because this commit is throwaway and lint/format hooks would reject the binary paths. This is the *only* skill that bypasses hooks.
+   The repository has no pre-commit hook. Its lefthook `pre-push` hook runs `pnpm check:changed --committed`, which ignores the PNG files, so pushes in steps 3 and 7 need no bypass.
 
 3. **Push.** If the remote is ahead, rebase the screenshot commit onto it first (`git fetch && git rebase origin/<branch>`); a merge commit pollutes the throwaway history.
    ```sh
@@ -59,13 +59,12 @@ The PR description is the home for proof-of-testing screenshots. They are hosted
 
 7. **Reset and force-push** to drop the screenshot commit from branch history:
    ```sh
-   git reset --hard HEAD~1
+   git reset --keep HEAD~1
    git push --force-with-lease origin "$(git branch --show-current)"
    ```
-   Always `--force-with-lease`, never `--force`. If the lease check fails, someone pushed in the meantime — fetch, re-rebase, and retry from step 3 (the new SHA invalidates the URLs captured in step 4, so re-do the PR-body update too).
+   `--keep` drops the commit but refuses to discard uncommitted local changes. Always `--force-with-lease`, never `--force`. If the lease check fails, someone pushed in the meantime — fetch, re-rebase, and retry from step 3 (the new SHA invalidates the URLs captured in step 4, so re-do the PR-body update too).
 
 8. **Cleanup workspace artifacts**: `rm -rf .symphony/screenshots .playwright-mcp` (those dirs should not appear in `git status` afterward).
-9. Run the repository's required validation before pushing; if it fails, resolve the root cause and record any reusable prerequisite in the workpad.
 
 ## Caveats
 
@@ -80,4 +79,4 @@ The PR description is the home for proof-of-testing screenshots. They are hosted
 - Don't ship a single happy-path screenshot when the change has multiple states. If the diff touches loading / error / empty / mobile, capture each — reviewers will ask for them anyway.
 - Don't crop or element-scope when `fullPage` works. Tight crops hide regressions in the surrounding chrome that a full-page shot would reveal.
 - Don't reuse this skill for screenshots that need to live longer than the PR — see "Caveats".
-- Don't carry the `--no-verify` exception into other skills; it's specific to this throwaway commit.
+- Don't bypass hooks with `--no-verify`; if the pre-push hook fails, fix the cause.

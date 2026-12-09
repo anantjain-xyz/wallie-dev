@@ -1,12 +1,6 @@
 import { Status } from "@/components/ui/status";
 
-import {
-  improvementReviewStates,
-  listedProposalStatus,
-  type ListedProposal,
-} from "./improvement-lifecycle";
-
-export { improvementReviewStates };
+import { listedProposalStatus, type ListedProposal } from "./improvement-lifecycle";
 
 const reviewActions = {
   comment: "Commented",

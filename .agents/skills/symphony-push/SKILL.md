@@ -26,7 +26,7 @@ description: Push the current branch to origin and ensure a PR exists for it (cr
    - Empty → `gh pr create --title "<title>" --body "<body>"`.
    - `OPEN` → `gh pr edit --title "<title>" --body "<body>"` if scope shifted.
    - `CLOSED`/`MERGED` → branch is non-reusable; cut a fresh branch from `origin/main`.
-5. Title: short (< 70 chars), describes the *outcome* of the change, not the most recent fix. For Symphony issues, prefer `SYM-NN: <summary>`.
+5. Title: short (< 70 chars), describes the *outcome* of the change, not the most recent fix. Prefix it with the Linear identifier when there is one (`OP-NN: <summary>`).
 6. Body: refresh to reflect total branch scope (not only the latest commits). Use the project's PR template if one exists.
 7. Apply the `symphony` label via REST (the `gh pr edit --add-label` path 500s on this org due to a Projects-classic GraphQL deprecation):
    ```sh
@@ -36,7 +36,6 @@ description: Push the current branch to origin and ensure a PR exists for it (cr
    ```
 8. Capture the PR URL: `gh pr view --json url -q .url`.
 9. Attach the PR URL to the active Linear issue. The auto-link from `git push` usually creates a Linear attachment automatically; if not, fall back to GraphQL `attachmentLinkURL` (or `attachmentLinkGitHubPR` for GitHub-specific link metadata).
-10. Run the repository's required validation before pushing; if it fails, resolve the root cause and record any reusable prerequisite in the workpad.
 
 ## Don't
 

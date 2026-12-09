@@ -405,6 +405,9 @@ function safeTruncate(text: string, budget: number): string {
 /**
  * Build a canonical pull request body from the accepted checkpoint's stage output.
  *
+ * Test-only: production renders PR bodies with `renderCanonicalPrBody` (see
+ * canonical-pr-publisher.ts). Do not call this from new code (audit A8).
+ *
  * The artifact is bound to `checkpoint_run_id` by the caller, so this stays
  * stage-agnostic. Output is sanitized of Wallie-internal evidence links and kept
  * within GitHub's body limit while the session/checkpoint footer stays verbatim.

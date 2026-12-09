@@ -62,8 +62,6 @@ export const benchmarkModelPriceResponseSchema = z.strictObject({
   canManage: z.boolean(),
 });
 
-export type BenchmarkModelPriceResponse = z.infer<typeof benchmarkModelPriceResponseSchema>;
-
 /** Columns selected with exact text casts so numerics never pass through a float. */
 export const BENCHMARK_MODEL_PRICE_COLUMNS =
   "id,model_key,revision,input_usd_per_million::text,cached_input_usd_per_million::text,output_usd_per_million::text,source_note,created_by,created_at";

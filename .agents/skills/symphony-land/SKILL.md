@@ -20,7 +20,7 @@ If the PR is already `MERGED` when entering this skill, skip the merge: record t
    gh pr view --json number,state,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup
    ```
    Required: `state=OPEN`, `reviewDecision=APPROVED` (or no required reviewers).
-2. Sync first — run the `symphony-pull` skill to merge `origin/main`. Conflicts must be resolved in code; never leave a `DIRTY`/`CONFLICTING` PR. Re-run validation after the merge.
+2. Sync first — run the `symphony-pull` skill to merge `origin/main`. Conflicts must be resolved in code; never leave a `DIRTY`/`CONFLICTING` PR. Re-run the repository's required validation (`pnpm check`) after the merge and before pushing; if it fails, resolve the root cause and record any reusable prerequisite in the workpad.
 3. Push the merge result with the `symphony-push` skill.
 4. **Wait for CI to be green.** Don't rely on `gh pr merge --auto` — it only blocks on checks that branch protection marks as required, and many repos either configure no required checks or only a subset. Poll `gh pr checks` explicitly so the gate works the same whether the repo enforces checks at the GitHub level or not — every 30s, up to 30 minutes, before merging:
    ```sh
@@ -60,7 +60,6 @@ If the PR is already `MERGED` when entering this skill, skip the merge: record t
    ```
 8. The remote head branch usually auto-deletes. If not, leave it — don't delete in scripts.
 9. Record the merge SHA in the workpad's `### Notes` and move the issue to `Done`.
-10. Run the repository's required validation before pushing; if it fails, resolve the root cause and record any reusable prerequisite in the workpad.
 
 ## Failure modes → Rework
 

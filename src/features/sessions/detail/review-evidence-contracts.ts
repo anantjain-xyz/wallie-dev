@@ -209,6 +209,5 @@ export const prDiffSchema = z.object({
 export const prDiffResponseSchema = z.object({ diff: prDiffSchema }).strict();
 
 export type ReviewEvidenceDelivery = z.infer<typeof reviewEvidenceDeliverySchema>;
-export type ReviewEvidenceHold = NonNullable<ReviewEvidenceDelivery["reviewHold"]>;
 export type PrDiff = z.infer<typeof prDiffSchema>;
 export type PrDiffFile = z.infer<typeof prDiffFileSchema>;

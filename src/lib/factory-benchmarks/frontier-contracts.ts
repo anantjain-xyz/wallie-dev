@@ -69,7 +69,6 @@ const candidateCounts = z
 
 /** Cost derived from measured tokens and a pinned workspace price. Never measured. */
 export const benchmarkCostProvenanceSchema = z.enum(["measured", "priced"]);
-export type BenchmarkCostProvenance = z.infer<typeof benchmarkCostProvenanceSchema>;
 
 const priceRevision = z.strictObject({
   id,

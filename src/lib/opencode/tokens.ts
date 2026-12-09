@@ -21,6 +21,10 @@ export class OpenCodeNotConnectedError extends Error {
   }
 }
 
+/**
+ * Test-only: production loads OpenCode auth with `getOpenCodeAuthForSession`.
+ * Do not call this from new code (audit A8).
+ */
 export async function getOpenCodeCredentialForSession(
   admin: AdminClient,
   session: SessionCredentialOwner,

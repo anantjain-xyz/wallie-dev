@@ -171,16 +171,16 @@ describe("validation contract verifier", () => {
     ).toBe(true);
   });
 
-  it("runs the module layering check last in the fast validation profile", () => {
+  it("runs module layering then knip at the end of the fast validation profile", () => {
     const { jobs } = readFixtureWorkflow("lint-and-format.yml");
-    expect(jobs["lint-and-format"].steps.at(-1)).toEqual({
-      name: "Check module layering",
-      if: "${{ !cancelled() && steps.install.outcome == 'success' }}",
-      run: "pnpm check:deps",
-    });
+    const guard = "${{ !cancelled() && steps.install.outcome == 'success' }}";
+    expect(jobs["lint-and-format"].steps.slice(-2)).toEqual([
+      { name: "Check module layering", if: guard, run: "pnpm check:deps" },
+      { name: "Check unused files, dependencies and exports", if: guard, run: "pnpm check:unused" },
+    ]);
     expect(
       mutatedFixtureErrors("lint-and-format.yml", (mutated) => {
-        mutated["lint-and-format"].steps.pop();
+        mutated["lint-and-format"].steps.splice(-2, 1);
       }).some((error) => error.includes("lint-and-format.yml drifted")),
     ).toBe(true);
   });

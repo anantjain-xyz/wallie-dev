@@ -79,4 +79,3 @@ export type FactoryInbox = z.infer<typeof factoryInboxSchema>;
 export type FactoryInboxItem = z.infer<typeof factoryInboxItemSchema>;
 export type FactoryInboxKind = z.infer<typeof factoryInboxKindSchema>;
 export type FactoryInboxCounts = z.infer<typeof factoryInboxCountsSchema>;
-export type FactoryInboxCount = z.infer<typeof factoryInboxCountsRpcSchema>;

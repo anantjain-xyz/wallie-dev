@@ -3,7 +3,7 @@ import {
   type FactoryClientOptions,
 } from "../../packages/factory-client/src/index.js";
 
-export { FactoryApiError, FactoryClient } from "../../packages/factory-client/src/index.js";
+export { FactoryClient } from "../../packages/factory-client/src/index.js";
 export type { FactoryBody, FactoryResponse } from "../../packages/factory-client/src/index.js";
 
 const protocolVersion = "2026-07-28";

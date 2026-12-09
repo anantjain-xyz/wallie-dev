@@ -177,5 +177,3 @@ export async function loadRunScores(
     throw new Error("Score did not match the active run scope.");
   return { factoryId, scores };
 }
-
-export type RunScoreData = Awaited<ReturnType<typeof loadRunScores>>;
