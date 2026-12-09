@@ -442,8 +442,11 @@ interface MockOptions {
   runSandboxUpdateMissed?: boolean;
   sandboxReservationRefused?: boolean;
   lateSandboxRetained?: boolean;
+  lateSandboxRecordError?: { message: string };
   runRows?: Array<Record<string, unknown>>;
   githubInstallation?: { id: string; installation_id: number } | null;
+  githubInstallationError?: { message: string };
+  maxRetriesError?: { message: string };
   githubRepositories?: Array<{
     default_branch: string | null;
     default_programming_language?: string | null;
@@ -579,7 +582,9 @@ function buildAdminMock(opts: MockOptions) {
     select: () => ({
       eq: () => ({
         in: async () => ({ data: opts.agentConfig ?? [], error: opts.agentConfigError ?? null }),
-        eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }),
+        eq: () => ({
+          maybeSingle: async () => ({ data: null, error: opts.maxRetriesError ?? null }),
+        }),
       }),
     }),
   } as const;
@@ -685,7 +690,10 @@ function buildAdminMock(opts: MockOptions) {
     select: () => {
       const chain = {
         eq: () => chain,
-        maybeSingle: async () => ({ data: githubInstallation, error: null }),
+        maybeSingle: async () =>
+          opts.githubInstallationError
+            ? { data: null, error: opts.githubInstallationError }
+            : { data: githubInstallation, error: null },
       };
       return chain;
     },
@@ -906,6 +914,9 @@ function buildAdminMock(opts: MockOptions) {
       return { data: !opts.sandboxReservationRefused, error: null };
     }
     if (fn === "settle_workspace_resource_operation") return { data: null, error: null };
+    if (fn === "record_late_factory_workflow_sandbox" && opts.lateSandboxRecordError) {
+      return { data: null, error: opts.lateSandboxRecordError };
+    }
     if (fn === "record_late_factory_workflow_sandbox" && opts.lateSandboxRetained) {
       return { data: true, error: null };
     }
@@ -4880,6 +4891,35 @@ describe("processPipelineJob (generic stage runner)", () => {
     },
   );
 
+  it("logs a failed late sandbox record and stops the sandbox itself", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { admin } = buildAdminMock({
+        session: baseSession(),
+        agentConfig: [],
+        runSandboxUpdateMissed: true,
+        lateSandboxRecordError: { message: "record unavailable" },
+      });
+      mocked.createSessionSandbox.mockImplementationOnce(async (input) => {
+        await input.onSandboxReserved?.("operation-1");
+        await input.onSandboxCreated?.({ provider: "vercel", sandboxId: "sandbox-1" });
+        throw new Error("Expected ownership callback to reject");
+      });
+
+      expect((await processPipelineJob({ admin, job: baseJob() })).result).toBe("idle");
+      expect(consoleError).toHaveBeenCalledWith("Failed to record late stage sandbox", {
+        error: "record unavailable",
+        runId: "run-1",
+        sandboxId: "sandbox-1",
+      });
+      expect(mocked.stopSandboxById).toHaveBeenCalledWith("sandbox-1", {
+        connection: expect.objectContaining({ provider: "vercel", revision: "revision-1" }),
+      });
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
   it("releases the empty reservation when registration reports that cancellation won", async () => {
     const { admin, rpc, insertedMessages } = buildAdminMock({
       session: baseSession(),
@@ -5785,6 +5825,20 @@ describe("processPipelineJob (generic stage runner)", () => {
     ]);
     expect(insertedRuns).toEqual([]);
     expect(mocked.createSessionSandbox).not.toHaveBeenCalled();
+  });
+
+  it("propagates a failed retry budget read instead of failing against a guessed budget", async () => {
+    const { admin, rpc } = buildAdminMock({
+      session: baseSession(),
+      maxRetriesError: { message: "agent config unavailable" },
+    });
+    mocked.createAgentRunner.mockReturnValue(
+      makeRunner([{ type: "error", message: "agent failed" }]),
+    );
+    await expect(processPipelineJob({ admin, job: baseJob() })).rejects.toEqual({
+      message: "agent config unavailable",
+    });
+    expect(rpc).not.toHaveBeenCalledWith("fail_session_job_attempt", expect.anything());
   });
 
   it("propagates failure RPC errors without ownerless job or session fallback", async () => {
@@ -6937,6 +6991,28 @@ describe("processPipelineJob (generic stage runner)", () => {
       { phase_status: "in_progress" },
       { phase_status: "rejected" },
     ]);
+  });
+
+  it("reports a failed GitHub installation read instead of a missing installation", async () => {
+    const { admin, insertedMessages, rpc } = buildAdminMock({
+      session: baseSession(),
+      githubInstallationError: { message: "installations unavailable" },
+    });
+    const result = await processPipelineJob({ admin, job: baseJob() });
+    expect(result.result).toBe("error");
+    expect(insertedMessages.filter((message) => message.kind !== "worker_progress")).toEqual([
+      expect.objectContaining({
+        kind: "worker_error",
+        message_md: "**Error:** Could not load the GitHub installation: installations unavailable",
+      }),
+    ]);
+    expect(rpc).toHaveBeenCalledWith(
+      "fail_session_job_attempt",
+      expect.objectContaining({
+        p_error: "Could not load the GitHub installation: installations unavailable",
+      }),
+    );
+    expect(mocked.createSessionSandbox).not.toHaveBeenCalled();
   });
 
   it("aborts before sandbox creation when the sandbox connection is not connected", async () => {

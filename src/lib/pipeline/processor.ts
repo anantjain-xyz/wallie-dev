@@ -786,7 +786,7 @@ async function runStage(input: {
           const connection = sandboxSelection.connection;
           let retained = false;
           try {
-            const { data } = await admin.rpc("record_late_factory_workflow_sandbox", {
+            const { data, error } = await admin.rpc("record_late_factory_workflow_sandbox", {
               p_run_id: runId,
               p_attempt_count: job.attempt_count,
               p_sandbox_id: sandboxId,
@@ -799,7 +799,15 @@ async function runStage(input: {
                   }
                 : {}),
             });
-            retained = data === true;
+            // Not recorded: fall through and stop the sandbox here instead.
+            if (error) {
+              console.error("Failed to record late stage sandbox", {
+                error: error.message,
+                runId,
+                sandboxId,
+              });
+            }
+            retained = !error && data === true;
           } catch {
             // The workspace operation still retains this handle for recovery.
           }
@@ -2149,7 +2157,7 @@ async function loadGitHubContext(
     return null;
   }
 
-  const { data: installation } = await admin
+  const { data: installation, error } = await admin
     .from("github_installations")
     .select("id, installation_id")
     .eq("id", repository.githubInstallationId)
@@ -2157,6 +2165,8 @@ async function loadGitHubContext(
     .eq("suspended", false)
     .maybeSingle();
 
+  // A failed read is not a missing installation; surface it instead.
+  if (error) throw new Error(`Could not load the GitHub installation: ${error.message}`);
   if (!installation) return null;
 
   return {
@@ -2296,13 +2306,16 @@ async function touchRunActivity(
 }
 
 async function loadMaxRetries(admin: AdminClient, workspaceId: string): Promise<number> {
-  const { data } = await admin
+  const { data, error } = await admin
     .from("workspace_agent_config")
     .select("value_json")
     .eq("workspace_id", workspaceId)
     .eq("key", "max_retries")
     .maybeSingle();
 
+  // Never record a failure against a guessed retry budget; like the failure
+  // RPC below, a read error leaves the attempt for stall recovery.
+  if (error) throw error;
   if (data && typeof data.value_json === "number") {
     return data.value_json;
   }
