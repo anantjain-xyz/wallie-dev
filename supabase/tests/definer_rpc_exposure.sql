@@ -127,17 +127,14 @@ select is_empty(
   'every public and internal SECURITY DEFINER function pins search_path'
 );
 
--- 3b. Definers whose pinned search_path is not empty. Browser roles cannot
--- create objects in public, so this one is safe; new definers should use
--- search_path = '' and schema-qualify references instead.
-select set_eq(
+-- 3b. Every definer's pinned search_path is empty. There are no exceptions
+-- today; definers schema-qualify every reference instead.
+select is_empty(
   $$select signature from api_functions
     where security_definer
       and exists (select 1 from unnest(proconfig) setting
         where setting like 'search_path=%' and setting <> 'search_path=""')$$,
-  $$values
-  ('internal.get_session_detail_page(target_workspace_slug text, target_session_number integer)')$$,
-  'only the reviewed SECURITY DEFINER functions use a non-empty search_path'
+  'no SECURITY DEFINER function uses a non-empty search_path'
 );
 select ok(
   not has_schema_privilege('anon', 'public', 'CREATE')
