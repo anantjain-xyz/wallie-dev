@@ -10,7 +10,7 @@ import { renderTemplate, type TemplateVariables } from "./render";
 
 export { type TemplateVariables } from "./render";
 
-export const STAGE_PROMPT_RENDERER_VERSION = 9;
+export const STAGE_PROMPT_RENDERER_VERSION = 10;
 
 const ARTIFACT_EVIDENCE_POLICY = trustedPromptValue(
   "wallie.artifactEvidencePolicy",
@@ -300,6 +300,9 @@ export function renderStagePrompt(
     // only when the stage template does not already render it.
     ciRepair?: { instructions: TrustedPromptValue; evidence: UntrustedPromptValue };
     validationPlanInstructions?: TrustedPromptValue;
+    // Screenshot proofs carried from an earlier run's agent-written plan,
+    // rendered as untrusted data after the trusted validation instructions.
+    carriedScreenshotProofs?: UntrustedPromptValue;
     specification?: SpecificationPromptContext;
     // Workspace-editable operating rules (pipelines.operating_rules_md),
     // prepended to every stage prompt. Empty/whitespace-only → no preamble.
@@ -421,6 +424,7 @@ export function renderStagePrompt(
     ...(input.validationPlanInstructions
       ? [verifyPromptBoundary(input.validationPlanInstructions)]
       : []),
+    ...(input.carriedScreenshotProofs ? [verifyPromptBoundary(input.carriedScreenshotProofs)] : []),
   ].join("\n\n");
 }
 
