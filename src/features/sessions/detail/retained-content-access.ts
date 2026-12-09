@@ -18,5 +18,8 @@ export async function canManageSessionRetainedContent(
     .eq("member_id", member.id)
     .is("revoked_at", null)
     .maybeSingle();
-  return !error && data?.role === "manager";
+  // An unreadable factory membership is not "not a manager": throw so callers
+  // fail closed visibly instead of hiding the read failure.
+  if (error) throw error;
+  return data?.role === "manager";
 }
