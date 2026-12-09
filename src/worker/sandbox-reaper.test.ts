@@ -9,6 +9,11 @@ const mocked = vi.hoisted(() => ({
 vi.mock("@/lib/sandbox", () => ({
   stopSandboxById: mocked.stopSandboxById,
   listRunningSandboxes: mocked.listRunningSandboxes,
+  redactSandboxProviderError: (error: unknown, connection: { credentials: { token: string } }) =>
+    (error instanceof Error ? error.message : String(error)).replaceAll(
+      connection.credentials.token,
+      "[redacted]",
+    ),
 }));
 
 vi.mock("@/lib/sandbox-connections/server", () => ({
@@ -200,8 +205,19 @@ describe("reapOrphanSandboxes", () => {
         provider: "vercel",
         revision: "revision-1",
       },
+      throwOnError: true,
       workspaceId: "workspace-1",
     });
+    expect(result.connections).toEqual([
+      {
+        activeProviderCount: 0,
+        provider: "vercel",
+        status: "listed",
+        stopFailed: 0,
+        stopped: 0,
+        workspaceId: "workspace-1",
+      },
+    ]);
   });
 
   it("ignores sandboxes inside the grace window", async () => {
@@ -232,9 +248,11 @@ describe("reapOrphanSandboxes", () => {
     expect(result.reapedSandboxIds.sort()).toEqual(["orphan-1", "orphan-2"]);
     expect(mocked.stopSandboxById).toHaveBeenCalledWith("orphan-1", {
       connection: expect.objectContaining({ provider: "vercel", revision: "revision-1" }),
+      throwOnError: true,
     });
     expect(mocked.stopSandboxById).toHaveBeenCalledWith("orphan-2", {
       connection: expect.objectContaining({ provider: "vercel", revision: "revision-1" }),
+      throwOnError: true,
     });
     expect(mocked.stopSandboxById).not.toHaveBeenCalledWith(
       "claimed",
@@ -293,6 +311,7 @@ describe("reapOrphanSandboxes", () => {
     expect(result.reapedSandboxIds).toEqual(["capability-orphan"]);
     expect(mocked.stopSandboxById).toHaveBeenCalledWith("capability-orphan", {
       connection: expect.objectContaining({ provider: "vercel", revision: "revision-1" }),
+      throwOnError: true,
     });
   });
 
@@ -315,6 +334,7 @@ describe("reapOrphanSandboxes", () => {
     expect(result.reapedSandboxIds).toEqual(["stale-capability-check"]);
     expect(mocked.stopSandboxById).toHaveBeenCalledWith("stale-capability-check", {
       connection: expect.objectContaining({ provider: "vercel", revision: "revision-1" }),
+      throwOnError: true,
     });
   });
 
@@ -523,5 +543,87 @@ describe("reapOrphanSandboxes", () => {
     const { admin } = buildAdminMock([{ sandbox_id: "orphan", status: "error" }]);
     const result = await reapOrphanSandboxes(admin as never, { graceMs: 30_000 });
     expect(result.reapedSandboxIds).toEqual(["orphan"]);
+  });
+
+  it("does not report an orphan as reaped when the provider stop fails", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      mocked.listRunningSandboxes.mockResolvedValueOnce([
+        { id: "stuck-orphan", status: "running", createdAt: Date.now() - TEN_MIN_MS },
+        { id: "orphan", status: "running", createdAt: Date.now() - TEN_MIN_MS },
+      ]);
+      // Like the real provider wrapper: failures only surface with throwOnError.
+      mocked.stopSandboxById.mockImplementation(
+        async (sandboxId: string, options: { throwOnError?: boolean }) => {
+          if (sandboxId === "stuck-orphan" && options.throwOnError) {
+            throw new Error("stop rejected for vca_secret");
+          }
+        },
+      );
+      const { admin } = buildAdminMock([
+        { sandbox_id: "stuck-orphan", status: "error" },
+        { sandbox_id: "orphan", status: "error" },
+      ]);
+
+      const result = await reapOrphanSandboxes(admin as never);
+
+      expect(result.reapedSandboxIds).toEqual(["orphan"]);
+      expect(result.stopFailed).toBe(1);
+      expect(result.connections).toEqual([
+        expect.objectContaining({ status: "listed", stopFailed: 1, stopped: 1 }),
+      ]);
+      expect(error).toHaveBeenCalledWith("[sandbox-reaper] failed to stop orphan sandbox", {
+        ageMs: expect.any(Number),
+        error: "stop rejected for [redacted]",
+        provider: "vercel",
+        sandboxId: "stuck-orphan",
+        workspaceId: "workspace-1",
+      });
+      expect(log).not.toHaveBeenCalledWith(
+        "[sandbox-reaper] stopped orphan sandbox",
+        expect.objectContaining({ sandboxId: "stuck-orphan" }),
+      );
+    } finally {
+      mocked.stopSandboxById.mockReset().mockResolvedValue(undefined);
+      error.mockRestore();
+      log.mockRestore();
+    }
+  });
+
+  it("reports a provider listing failure instead of an empty provider", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      // Like the real provider wrapper: without throwOnError a failure lists as [].
+      mocked.listRunningSandboxes.mockImplementationOnce(
+        async (options: { throwOnError?: boolean }) => {
+          if (options.throwOnError) throw new Error("401 invalid token vca_secret");
+          return [];
+        },
+      );
+      const { admin, queries } = buildAdminMock([]);
+
+      const result = await reapOrphanSandboxes(admin as never);
+
+      expect(result.listFailed).toBe(1);
+      expect(result.connections).toEqual([
+        {
+          error: "401 invalid token [redacted]",
+          provider: "vercel",
+          status: "list_failed",
+          workspaceId: "workspace-1",
+        },
+      ]);
+      expect(result.reapedSandboxIds).toEqual([]);
+      expect(queries).toHaveLength(0);
+      expect(mocked.stopSandboxById).not.toHaveBeenCalled();
+      expect(error).toHaveBeenCalledWith("[sandbox-reaper] failed to list provider sandboxes", {
+        error: "401 invalid token [redacted]",
+        provider: "vercel",
+        workspaceId: "workspace-1",
+      });
+    } finally {
+      error.mockRestore();
+    }
   });
 });

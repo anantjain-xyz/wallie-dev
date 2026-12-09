@@ -267,10 +267,7 @@ export async function stopSandboxById(
   } catch (error) {
     if (options.throwOnError) throw error;
     console.error("[sandbox] failed to stop sandbox", {
-      error: redactSecrets(
-        error instanceof Error ? error.message : String(error),
-        connectionSecrets(connection),
-      ),
+      error: redactSandboxProviderError(error, connection),
       provider: connection.provider,
       sandboxId,
     });
@@ -306,14 +303,23 @@ export async function listRunningSandboxes(
   } catch (error) {
     if (options.throwOnError) throw error;
     console.error("[sandbox] failed to list sandboxes", {
-      error: redactSecrets(
-        error instanceof Error ? error.message : String(error),
-        connectionSecrets(connection),
-      ),
+      error: redactSandboxProviderError(error, connection),
       provider: connection.provider,
     });
     return [];
   }
+}
+
+/**
+ * Error text from a provider operation with the connection's credentials
+ * removed, safe to log or return. `throwOnError` callers receive the raw error
+ * and must pass it through here before surfacing it.
+ */
+export function redactSandboxProviderError(error: unknown, connection: SandboxConnection): string {
+  return redactSecrets(
+    error instanceof Error ? error.message : String(error),
+    connectionSecrets(connection),
+  );
 }
 
 function connectionSecrets(connection: SandboxConnection): string[] {
