@@ -719,7 +719,11 @@ const supabaseRequestMethodsAfterFrom = new Set([
 ]);
 
 /** Chained calls that hand the result to explicit promise handling. */
-const promiseConsumerMethods = new Set(["catch", "finally", "then"]);
+/**
+ * `.catch()` and `.finally()` send the request but never see the resolved
+ * `{ error }`, so they leave the settled result to be checked.
+ */
+const rejectionOnlyConsumerMethods = new Set(["catch", "finally"]);
 
 const BEST_EFFORT_COMMENT_PATTERN = /^\s*best-effort:\s*\S/;
 
@@ -752,7 +756,8 @@ function classifySupabaseRequestChain(node) {
   );
   if (!startsRequest) return "none";
   if (names.includes("throwOnError")) return "throws";
-  if (names.some((name) => promiseConsumerMethods.has(name))) return "handled";
+  if (names.includes("then")) return "handled";
+  if (names.some((name) => rejectionOnlyConsumerMethods.has(name))) return "sent";
   return "request";
 }
 
@@ -861,7 +866,7 @@ function createNoIgnoredQueryError(context) {
     CallExpression(node) {
       if (!isChainEnd(node)) return;
       const kind = classifySupabaseRequestChain(node);
-      if (kind !== "request" && kind !== "throws") return;
+      if (kind !== "request" && kind !== "sent" && kind !== "throws") return;
 
       const expression = outermostTransparentExpression(node);
       const parent = expression.parent;
@@ -879,7 +884,9 @@ function createNoIgnoredQueryError(context) {
       if (parent?.type === "AwaitExpression") {
         checkSettledResult(outermostTransparentExpression(parent), node);
       } else if (discardedUnawaited) {
-        context.report({ messageId: "notAwaited", node });
+        // A `.catch()`/`.finally()` chain is sent, but its `{ error }` is dropped.
+        if (kind === "sent") checkDiscarded(expression, node);
+        else context.report({ messageId: "notAwaited", node });
       } else if (parent?.type === "ArrayExpression") {
         checkPromiseAllElement(parent, expression, node);
       }

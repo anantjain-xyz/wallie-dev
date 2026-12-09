@@ -35,6 +35,9 @@ ruleTester.run(
       `${declarations}async function f() { await client.from("t").update({}).eq("id", 1).throwOnError(); }`,
       `${declarations}async function f() { const { data } = await client.rpc("x").throwOnError(); return data; }`,
       `${declarations}async function f() { await Promise.all([client.from("t").insert({}).throwOnError()]); }`,
+      `${declarations}async function f(log: (e: unknown) => void) { await client.from("t").insert({}).throwOnError().catch(log); }`,
+      `${declarations}async function f(log: (e: unknown) => void) { const { error } = await client.rpc("x").catch(log); return error; }`,
+      `${declarations}function f(log: (e: unknown) => void) {\n  // best-effort: telemetry write\n  void client.from("t").insert({}).catch(log);\n}`,
       `${declarations}async function f() {\n  // best-effort: cleanup after an error that is reported anyway\n  await client.storage.from("b").remove(["p"]);\n}`,
       `${declarations}async function f() { const [{ data: a, error }] = await Promise.all([client.from("t").select("id")]); return { a, error }; }`,
       `${declarations}async function f() { return (await client.rpc("x")).error; }`,
@@ -78,6 +81,18 @@ ruleTester.run(
       {
         code: `${declarations}function f() { client.from("t").insert({}); }`,
         errors: [{ messageId: "notAwaited" }],
+      },
+      {
+        code: `${declarations}async function f(log: (e: unknown) => void) { await client.from("t").update({}).eq("id", 1).catch(log); }`,
+        errors: [{ messageId: "discarded" }],
+      },
+      {
+        code: `${declarations}async function f() { const { data } = await client.rpc("x").finally(() => {}); return data; }`,
+        errors: [{ messageId: "unchecked" }],
+      },
+      {
+        code: `${declarations}function f(log: (e: unknown) => void) { void client.from("t").insert({}).catch(log); }`,
+        errors: [{ messageId: "discarded" }],
       },
       {
         code: `${declarations}function f() { client.from("t").insert({}).throwOnError(); }`,
