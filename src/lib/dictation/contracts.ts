@@ -23,7 +23,6 @@ export type AllowedDictationAudioMimeType = (typeof ALLOWED_DICTATION_AUDIO_MIME
 export const dictationTranscriptionResponseSchema = z.object({
   text: z.string(),
 });
-export type DictationTranscriptionResponse = z.infer<typeof dictationTranscriptionResponseSchema>;
 
 const extensionByMimeType: Record<AllowedDictationAudioMimeType, string> = {
   "audio/aac": "aac",

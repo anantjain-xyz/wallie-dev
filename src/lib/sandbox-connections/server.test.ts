@@ -10,7 +10,7 @@ vi.mock("@/lib/vercel-sandbox/server", async () => {
   );
   return {
     ...actual,
-    validateVercelSandboxCredentials: mocked.validateVercelSandboxCredentialsUnbounded,
+    validateVercelSandboxCredentialsUnbounded: mocked.validateVercelSandboxCredentialsUnbounded,
   };
 });
 

@@ -105,7 +105,12 @@ async function fetchVercelProject(input: VercelSandboxCredentials): Promise<
   };
 }
 
-export async function validateVercelSandboxCredentials(
+/**
+ * Checks the credentials against Vercel with no deadline. Callers use the
+ * deadline-bounded `validateVercelSandboxCredentials` in
+ * `@/lib/sandbox-connections/server`, which wraps this.
+ */
+export async function validateVercelSandboxCredentialsUnbounded(
   credentials: VercelSandboxCredentials,
 ): Promise<
   | {

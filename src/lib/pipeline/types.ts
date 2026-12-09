@@ -3,9 +3,6 @@ import type { Enums, Tables } from "@/lib/supabase/database.types";
 /** Fixed at enqueue when lineage is known; its first execution binds once, and retries reuse it. */
 export type PinnedGitInput = Tables<"session_job_git_inputs">;
 
-/** Accepted artifact provenance; an absent row means historical/unknown code. */
-export type GitCheckpoint = Tables<"session_git_checkpoints">;
-
 export type PrReadinessStatus = Enums<"pr_readiness_state">;
 
 export type PipelinePhaseStatus = Enums<"pipeline_phase_status">;

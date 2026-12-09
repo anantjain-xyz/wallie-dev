@@ -32,10 +32,6 @@ export type StatusTone =
   | "danger"
   | "neutral"
   | "subdued";
-export type ConfigurationStatus = Extract<
-  StatusValue,
-  "healthy" | "needs_attention" | "blocked" | "not_started"
->;
 
 type StatusIcon =
   | "attention"

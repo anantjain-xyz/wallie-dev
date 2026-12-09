@@ -16,7 +16,7 @@ pnpm check
 The fast profile runs:
 
 ```text
-verify:validation → check:migrations → format:check → lint → typecheck → check:privileged-imports → check:trusted-prompts → check:deps
+verify:validation → check:migrations → format:check → lint → typecheck → check:privileged-imports → check:trusted-prompts → check:deps → check:unused
 ```
 
 The full profile runs `check:fast`, the complete Node Vitest suite, and
@@ -54,14 +54,19 @@ It runs, three at a time, and reports every failure in one pass:
   `pnpm typecheck` also writes, when TypeScript files or dependencies changed;
 - `typecheck:cloudflare` when `cloudflare/`, `src/worker/`, `src/env/`, or
   `wrangler.jsonc` changed;
-- `check:privileged-imports` when code changed;
+- `check:privileged-imports`, `check:trusted-prompts`, `check:deps`, and
+  `check:unused` (knip) when code changed;
 - `vitest related --run` on the changed code files.
 
 It prints reminders for checks it cannot scope: the full suite after test
 configuration or dependency changes, the DB lane after `supabase/` changes, and
 `check:tla` after migration changes. Measured on 4 cores with a warm
-`tsconfig.tsbuildinfo`, a small diff of 4 files takes about 30 s. The first run
-in a fresh checkout pays a cold `tsc` pass (about 75 s alone).
+`tsconfig.tsbuildinfo`, a one-file diff takes about 15 s with `--no-tests`, and
+20–50 s with related tests, depending on how many test files import the change
+(19 files for a shared contracts module). A change to a widely imported module
+can select hundreds of test files and take minutes; use `--no-tests` while
+iterating and let CI run the suite. The first run in a fresh checkout pays a
+cold `tsc` pass (about 75 s alone).
 
 ### Pre-push hook
 
@@ -96,6 +101,27 @@ branch means no decision. Opt out in your git-ignored
 hooks) or `"WALLIE_AGENT_STOP_CHECK": "0"` (only the `Stop` check). Wallie's own
 Claude Code runner starts the CLI with `--bare`, which skips project hooks, so
 product runs are unaffected. Other agent tools rely on the pre-push hook and CI.
+
+## Unused code
+
+`pnpm check:unused` runs [knip](https://knip.dev) with `knip.jsonc`. It fails
+on unused files, dependencies, binaries, and exports, and on duplicate exports.
+It runs in `check:fast` because it takes about 5–10 s on 4 cores, against
+minutes for lint and types.
+
+- Entry points come from knip's Next.js, Vitest, Playwright, ESLint, and
+  Wrangler plugins, plus the `entry` list in `knip.jsonc` (scripts, release
+  harnesses, Cloudflare tests, the factory client package, and the Claude Code
+  hooks).
+- Exports used only inside their own module are not reported
+  (`ignoreExportsUsedInFile`); exporting them is harmless to importers.
+- `ignoreIssues` freezes the known exceptions: generated files and intentional
+  aliases. Fix new findings rather than adding to it. Remove an unused export,
+  or delete the code; if something is used only by tests, say so in its JSDoc
+  and point to the production twin.
+- The default mode counts test imports as uses, so it does not catch
+  test-only exports. `pnpm exec knip --production` reports those, but it needs
+  production entry tagging before it can gate.
 
 ## CI scope
 
@@ -147,7 +173,7 @@ The [signed-in runtime benchmark](../performance/authenticated-runtime.md) has a
 | Types                      | `pnpm typecheck`                                  | TypeScript compiles with no emit                                                                                | Database runtime compatibility                                    |
 | Module layering            | `pnpm check:deps`                                 | No new layering, cycle, SDK-adapter, or worker-runtime import violations beyond baseline                        | That the baselined violations are fixed                           |
 | Unit suite                 | `pnpm test`                                       | All colocated Vitest tests pass                                                                                 | A real browser, worker, provider, or hosted database              |
-| Canonical fast profile     | `pnpm check:fast`                                 | Contract, migrations, format, lint, types, privileged imports, trusted prompts, and layering pass               | Unit tests, production build, route budgets, E2E                  |
+| Canonical fast profile     | `pnpm check:fast`                                 | Contract, migrations, format, lint, types, privileged imports, trusted prompts, layering, and knip pass         | Unit tests, production build, route budgets, E2E                  |
 | Native worker profile      | `pnpm check:cloudflare`                           | Native types, simulated workerd execution, and Wrangler build pass                                              | Live sandbox/agent parity or deployed configuration               |
 | Canonical full profile     | `pnpm check`                                      | Fast validation, unit tests, and the native worker profile pass together                                        | Web production build, route budgets, E2E, live integrations       |
 | Production route budget    | `pnpm build && pnpm check:route-budgets`          | Next production build succeeds and committed route ceilings hold                                                | Interaction latency or user-perceived behavior                    |

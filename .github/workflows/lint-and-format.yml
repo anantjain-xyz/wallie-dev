@@ -77,3 +77,7 @@ jobs:
       - name: Check module layering
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm check:deps
+
+      - name: Check unused files, dependencies and exports
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm check:unused

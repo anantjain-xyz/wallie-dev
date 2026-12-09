@@ -19,7 +19,7 @@ Use Vercel route handlers for privileged and third-party integrations.
 ## Commands
 
 ```bash
-pnpm check:fast                 # validation contract + migration hygiene + format + lint + typecheck + privileged imports + trusted prompts + module layering
+pnpm check:fast                 # validation contract + migration hygiene + format + lint + typecheck + privileged imports + trusted prompts + module layering + knip
 pnpm check:deps                 # module layering (dependency-cruiser) against the known-violations baseline
 pnpm check                      # check:fast + test + check:cloudflare — pre-PR gate; no DB tests or route budgets
 pnpm check:changed              # fast gates + related tests on files changed vs origin/main; also the pre-push hook (LEFTHOOK=0 skips)

@@ -186,10 +186,6 @@ function authorityPhase<Schema extends ResponseSchema>(
   );
 }
 
-export function revokeWriterTransport(database: URL, fixture: SharedWorkFixture) {
-  return authorityPhase(database, fixture, "revoke", z.object({ revoked: z.literal(true) }));
-}
-
 export function expireWitnessGrant(database: URL, fixture: SharedWorkFixture) {
   return authorityPhase(database, fixture, "expire", z.object({ expired: z.literal(true) }));
 }

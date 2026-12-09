@@ -34,7 +34,7 @@ import {
   loadConnectedVercelSandboxConnections,
   loadVercelSandboxConnection,
   loadVercelSandboxConnectionPreview,
-  validateVercelSandboxCredentials as validateVercelSandboxCredentialsUnbounded,
+  validateVercelSandboxCredentialsUnbounded,
 } from "@/lib/vercel-sandbox/server";
 
 import { hasRetainedSandboxSource, loadSandboxProtectedJobAttempts } from "./run-cleanup-ownership";

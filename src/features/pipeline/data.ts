@@ -284,7 +284,6 @@ export async function loadPipelineDashboardData(
 }
 
 export type {
-  PipelineDashboardCard,
   PipelineDashboardData,
   PipelineDashboardLane,
   PipelineDashboardLanePage,

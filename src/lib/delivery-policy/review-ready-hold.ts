@@ -72,8 +72,6 @@ export const reviewReadyHoldUpdateSchema = z
     },
   );
 
-export type ReviewReadyHoldUpdate = z.infer<typeof reviewReadyHoldUpdateSchema>;
-
 export function defaultReviewReadyHoldSetting(pipelineId: string): ReviewReadyHoldSetting {
   return {
     pipelineId,

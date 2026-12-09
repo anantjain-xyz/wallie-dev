@@ -8,7 +8,7 @@ import {
 
 import { renderTemplate, type TemplateVariables } from "./render";
 
-export { renderTemplate, type TemplateVariables } from "./render";
+export { type TemplateVariables } from "./render";
 
 export const STAGE_PROMPT_RENDERER_VERSION = 9;
 

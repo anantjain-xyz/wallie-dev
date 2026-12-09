@@ -45,7 +45,6 @@ export const REVIEW_REPAIR_START_OUTCOMES = [
   "stale",
   "busy",
 ] as const;
-export type ReviewRepairStartOutcome = (typeof REVIEW_REPAIR_START_OUTCOMES)[number];
 
 const startResultSchema = z.object({
   outcome: z.enum(REVIEW_REPAIR_START_OUTCOMES),
@@ -149,10 +148,6 @@ export function renderReviewRepairEvidenceWithCoverage(evidence: ReviewRepairEvi
     text: [renderCiFailureEvidence(evidence, 24_000), threads.text].join("\n\n"),
     received: threads.received,
   };
-}
-
-export function renderReviewRepairEvidence(evidence: ReviewRepairEvidence): string {
-  return renderReviewRepairEvidenceWithCoverage(evidence).text;
 }
 
 /** Joins the parts, fitting the CI part into what the thread part leaves. */

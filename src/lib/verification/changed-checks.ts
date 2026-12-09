@@ -43,6 +43,7 @@ const TYPESCRIPT = /\.(?:[cm]?tsx?)$/;
 const CODE = /\.(?:[cm]?[jt]sx?)$/;
 
 const TYPECHECK_INPUTS = new Set(["tsconfig.json", "package.json", "pnpm-lock.yaml"]);
+const UNUSED_INPUTS = new Set(["package.json", "knip.jsonc"]);
 const LINT_CONFIG = /^(?:eslint\.config\.mjs|eslint-rules\/)/;
 const CLOUDFLARE_INPUTS = /^(?:cloudflare\/|wrangler\.jsonc$|src\/worker\/|src\/env\/)/;
 const VITEST_CONFIG = /^(?:vitest\.config\.ts|package\.json|pnpm-lock\.yaml|test\/)/;
@@ -173,6 +174,17 @@ export function planChangedChecks(input: ChangedCheckInput): ChangedCheckPlan {
     );
   }
 
+  if (all.some((file) => CODE.test(file) || UNUSED_INPUTS.has(file))) {
+    steps.push(
+      pnpmScript(
+        "unused",
+        "Unused files, dependencies and exports (knip)",
+        "check:unused",
+        "code or dependencies changed (about 10 s)",
+      ),
+    );
+  }
+
   const testInputs = changed.filter(
     (file) => CODE.test(file) && !file.startsWith("cloudflare/") && !file.startsWith("e2e/"),
   );
@@ -238,6 +250,7 @@ export function planChangedChecks(input: ChangedCheckInput): ChangedCheckPlan {
     "typecheck-cloudflare",
     "lint",
     "privileged-imports",
+    "unused",
     "db-tests",
     "format",
     "validation-contract",

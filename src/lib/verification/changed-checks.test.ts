@@ -45,6 +45,7 @@ describe("planChangedChecks", () => {
       "tests",
       "lint",
       "privileged-imports",
+      "unused",
       "format",
       "validation-contract",
       "migrations",

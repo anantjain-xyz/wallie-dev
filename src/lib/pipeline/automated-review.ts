@@ -48,7 +48,6 @@ const commentMetaSchema = z.object({
   self: z.boolean(),
   createdAt: z.string().max(40),
 });
-export type ReviewThreadCommentMeta = z.infer<typeof commentMetaSchema>;
 
 const detailedThreadSchema = z.object({
   id: z.string().regex(/^[A-Za-z0-9_=-]{1,200}$/),
