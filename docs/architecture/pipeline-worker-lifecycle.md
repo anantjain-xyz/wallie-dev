@@ -207,6 +207,22 @@ original deadline without rerunning the agent. Canonical PR synchronization is
 separate and uses the durable checkpoint, not the coding-agent sandbox. A late
 failure cannot change an adopted artifact or its successful run.
 
+The database also enforces these boundaries for every writer, raising SQLSTATE
+23514:
+
+- `agent_jobs` and `agent_runs` statuses move only along the edges in
+  `internal.lifecycle_transition_allowed()`. `success`, `error`, and `canceled`
+  are absorbing. The one exit is `agent_jobs` `canceled → queued`, which is how a
+  paused factory workflow resumes its retired job.
+- `agent_jobs.attempt_count` never decreases.
+- No write puts a session in `awaiting_review` without a `current_artifact_id`:
+  neither entering review without one nor clearing it while in review. A
+  legacy row already in that state stays writable, so it can still be archived
+  or leave review.
+
+Session phases are not constrained this way, because `approved` can re-run on
+Linear Rework.
+
 ## Review concurrency
 
 Approval is one transactional database operation:

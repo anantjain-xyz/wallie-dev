@@ -17,11 +17,18 @@ insert into public.pipelines(id,workspace_id,name) values
 insert into public.pipeline_stages(id,pipeline_id,workspace_id,position,slug,name,anyone_can_approve) values
  ('50100000-0000-4000-8000-000000000030','50100000-0000-4000-8000-000000000020','50100000-0000-4000-8000-000000000010',1,'review','Review',false);
 insert into public.sessions(id,workspace_id,number,title,pipeline_id,current_stage_id,phase_status) values
- ('50100000-0000-4000-8000-000000000040','50100000-0000-4000-8000-000000000010',1,'Review retry','50100000-0000-4000-8000-000000000020','50100000-0000-4000-8000-000000000030','awaiting_review'),
- ('50100000-0000-4000-8000-000000000041','50100000-0000-4000-8000-000000000010',2,'Other review retry','50100000-0000-4000-8000-000000000020','50100000-0000-4000-8000-000000000030','awaiting_review');
+ ('50100000-0000-4000-8000-000000000040','50100000-0000-4000-8000-000000000010',1,'Review retry','50100000-0000-4000-8000-000000000020','50100000-0000-4000-8000-000000000030','in_progress'),
+ ('50100000-0000-4000-8000-000000000041','50100000-0000-4000-8000-000000000010',2,'Other review retry','50100000-0000-4000-8000-000000000020','50100000-0000-4000-8000-000000000030','in_progress');
 insert into public.session_artifacts(id,workspace_id,session_id,stage_id,stage_slug,version,artifact_json) values
  ('50100000-0000-4000-8000-000000000050','50100000-0000-4000-8000-000000000010','50100000-0000-4000-8000-000000000040','50100000-0000-4000-8000-000000000030','review',1,to_jsonb('Review this exact source.'::text)),
  ('50100000-0000-4000-8000-000000000051','50100000-0000-4000-8000-000000000010','50100000-0000-4000-8000-000000000041','50100000-0000-4000-8000-000000000030','review',1,to_jsonb('Review this exact source.'::text));
+-- A session in review names its artifact (zz_enforce_session_review_artifact_*), so
+-- the fixtures enter review once their artifacts exist.
+set local session_replication_role = replica;
+update public.sessions session set phase_status='awaiting_review',current_artifact_id=artifact.id
+from public.session_artifacts artifact where artifact.session_id=session.id
+ and session.id in ('50100000-0000-4000-8000-000000000040','50100000-0000-4000-8000-000000000041');
+set local session_replication_role = origin;
 create function pg_temp.retry_create(request_id uuid,body text default 'Request a change',other_session boolean default false)
 returns public.artifact_review_threads language sql as $$
  select public.create_artifact_review_thread_once(request_id,'50100000-0000-4000-8000-000000000010',

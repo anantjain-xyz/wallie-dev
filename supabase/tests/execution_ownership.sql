@@ -1,4 +1,4 @@
--- invariant-oracle: allow ReviewHasArtifact, NoStrandedInProgress -- sets review, archive and failure states by direct writes around refused attempt starts
+-- invariant-oracle: allow NoStrandedInProgress -- sets review, archive and failure states by direct writes around refused attempt starts
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
@@ -15,6 +15,22 @@ returns table (id uuid, pipeline_id uuid, current_stage_id uuid, current_stage_s
       and artifact.stage_id = session.current_stage_id and artifact.version = version),
     version, reviewer, 'codex', 'gpt-5.5', 'project', session.artifact_review_revision) result
   where session.id = target;
+$$;
+-- A session in review names its artifact (zz_enforce_session_review_artifact_*), so
+-- the review fixtures publish one above the current version as they enter review.
+create function pg_temp.enter_review(target uuid, archive boolean default false) returns void language plpgsql as $$
+declare published uuid;
+begin
+  insert into public.session_artifacts(workspace_id, session_id, stage_id, stage_slug, version, artifact_json)
+  select s.workspace_id, s.id, s.current_stage_id, stage.slug, s.current_artifact_version + 1, to_jsonb('Fixture review'::text)
+  from public.sessions s join public.pipeline_stages stage on stage.id = s.current_stage_id
+  where s.id = target
+  returning id into published;
+  update public.sessions set phase_status = 'awaiting_review', current_artifact_id = published,
+    current_artifact_version = current_artifact_version + 1,
+    archived_at = case when archive then now() else archived_at end
+  where id = target;
+end;
 $$;
 
 
@@ -202,7 +218,7 @@ select is((select phase_status::text from public.sessions where id = (select ses
 create temp table atomic_start as select * from pg_temp.ownership_fixture('Atomic start rollback');
 delete from public.agent_runs where id = (select run_id from atomic_start);
 update public.agent_jobs set git_continuity_release_revision=(select revision from public.get_git_continuity_release_state()), status = 'running', attempt_count = 1, stage_id = null, stage_slug = null, stage_name = null where id = (select job_id from atomic_start);
-update public.sessions set phase_status = 'awaiting_review' where id = (select session_id from atomic_start);
+select pg_temp.enter_review((select session_id from atomic_start));
 create function pg_temp.reject_owned_run() returns trigger language plpgsql as $$
 begin
   if new.session_id = (select session_id from atomic_start) then
@@ -324,7 +340,7 @@ select is((select status::text from public.agent_runs where id = (select run_id 
 
 create temp table refused_archive as select * from pg_temp.ownership_fixture('Archived pre-start cleanup');
 delete from public.agent_runs where id = (select run_id from refused_archive);
-update public.sessions set archived_at = now(), phase_status = 'awaiting_review' where id = (select session_id from refused_archive);
+select pg_temp.enter_review((select session_id from refused_archive), true);
 update public.agent_jobs set git_continuity_release_revision=(select revision from public.get_git_continuity_release_state()), status = 'running', attempt_count = 1 where id = (select job_id from refused_archive);
 select is(pg_temp.start_owned((select job_id from refused_archive), 1), null::uuid, 'archived runless work cannot acquire execution authority');
 select is(public.fail_session_job_attempt((select job_id from refused_archive), 1, 'archived before start', true, 3), 'error', 'exact claimed runless job can be retired after refused archived start');
@@ -332,7 +348,7 @@ select is((select phase_status::text from public.sessions where id = (select ses
 select is((select status::text from public.agent_jobs where id = (select job_id from refused_archive)), 'error', 'refused-start cleanup releases the active-job identity');
 
 create temp table prestart_retry as select * from pg_temp.ownership_fixture('Review pre-start retry');
-update public.sessions set phase_status = 'awaiting_review' where id = (select session_id from prestart_retry);
+select pg_temp.enter_review((select session_id from prestart_retry));
 update public.agent_jobs set git_continuity_release_revision=(select revision from public.get_git_continuity_release_state()), status = 'running', attempt_count = 1 where id = (select job_id from prestart_retry);
 select is(public.fail_session_job_attempt((select job_id from prestart_retry), 1, 'setup unavailable', true, 3), 'queued', 'fresh pre-start request is retryable while awaiting review');
 select is((select phase_status::text from public.sessions where id = (select session_id from prestart_retry)), 'awaiting_review', 'pre-start retry preserves the existing review');

@@ -161,7 +161,7 @@ set local request.jwt.claim.role='service_role';
 
 insert into public.sessions(id,workspace_id,factory_id,number,title,pipeline_id,current_stage_id,phase_status)
 select pg_temp.spec_id(n),pg_temp.spec_id(2),pg_temp.spec_factory(),n,'Newer review ' || n,
-  pg_temp.spec_id(10),pg_temp.spec_id(11),'awaiting_review'
+  pg_temp.spec_id(10),pg_temp.spec_id(11),'in_progress'
 from generate_series(1001,1026) n;
 insert into public.session_selected_stages(session_id,workspace_id,stage_id)
 select id,workspace_id,current_stage_id from public.sessions where workspace_id=pg_temp.spec_id(2)
@@ -170,7 +170,10 @@ insert into public.session_artifacts(id,workspace_id,session_id,stage_id,stage_s
 select pg_temp.spec_id(number+100),workspace_id,id,current_stage_id,'investigate',1,'"Newer review"'::jsonb,
   (select created_at + interval '1 minute' from first_question)
 from public.sessions where workspace_id=pg_temp.spec_id(2) and number between 1001 and 1026;
-update public.sessions set current_artifact_id=pg_temp.spec_id(number+100),current_artifact_version=1
+-- A session in review names its artifact (zz_enforce_session_review_artifact_*), so
+-- review starts with the pointer.
+update public.sessions set phase_status='awaiting_review',current_artifact_id=pg_temp.spec_id(number+100),
+  current_artifact_version=1
 where workspace_id=pg_temp.spec_id(2) and number between 1001 and 1026;
 set local request.jwt.claim.role='authenticated';
 select ok((public.get_factory_inbox(pg_temp.spec_id(2),pg_temp.spec_factory())->'next') <> 'null'::jsonb,

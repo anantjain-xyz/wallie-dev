@@ -87,7 +87,12 @@ select is((select count(*) from public.session_artifact_feedback where session_i
 
 -- Migration leaves genuinely ambiguous legacy reviews null, with their phase
 -- and all publication history intact. No loader or decision may guess a winner.
+-- zz_enforce_session_review_artifact_update refuses new rows like this, but
+-- production can still hold them. Recreate one the way it exists there: write
+-- it with only that trigger disabled, then restore it for every later write.
+alter table public.sessions disable trigger zz_enforce_session_review_artifact_update;
 update public.sessions set current_artifact_id=null where id=(select session_id from identity_session);
+alter table public.sessions enable trigger zz_enforce_session_review_artifact_update;
 select is(jsonb_array_length(pg_temp.identity_detail() #> '{session,artifacts}'),0,
   'unresolved legacy identity does not expose arbitrary markdown as current review');
 select is(pg_temp.identity_detail() #>> '{session,currentArtifactId}',null::text,
@@ -175,9 +180,10 @@ select is((select artifact_id from public.load_attempt_predecessor_approvals((se
 -- different artifact for exactly the same stage after a reroute.
 update public.agent_jobs set status='success' where id=(select job_id from identity_repaired_approval);
 update public.agent_runs set status='success' where id=(select run_id from identity_repaired_approval);
+-- A stage change clears current_artifact_id, so review resumes with the artifact.
 update public.sessions set current_stage_id=(select stage_id from identity_receipt_first),
-  phase_status='awaiting_review',current_artifact_version=3 where id=(select session_id from identity_session);
-update public.sessions set current_artifact_id=(select id from identity_next_artifact)
+  current_artifact_version=3 where id=(select session_id from identity_session);
+update public.sessions set phase_status='awaiting_review',current_artifact_id=(select id from identity_next_artifact)
 where id=(select session_id from identity_session);
 select is((select count(*) from pg_temp.approve_identity((select id from identity_next_artifact),3)),
   1::bigint, 'a rerouted stage can approve a new artifact');

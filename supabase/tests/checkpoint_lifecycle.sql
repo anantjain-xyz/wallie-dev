@@ -314,7 +314,10 @@ select is((select count(*) from public.session_phase_completions where session_i
 create temp table conflicting_review as select * from pg_temp.lifecycle_fixture('Conflicting legacy queued input');
 -- A legacy queued execution can already carry the old generation's root input.
 -- Request changes must reject that incompatible work rather than rewriting it.
+-- Terminal jobs are absorbing, so the legacy queued state is written directly.
+set local session_replication_role = replica;
 update public.agent_jobs set status='queued',finished_at=null where id=(select job_id from conflicting_review);
+set local session_replication_role = origin;
 insert into public.agent_runs(workspace_id,session_id,agent_job_id,stage_id,stage_slug,stage_name,model_provider,model_name,run_type,status)
 select 'b1b2c3d4-0001-4000-8000-000000000001',f.session_id,f.job_id,stage.id,stage.slug,stage.name,'codex','gpt-5.5','project','queued'
 from conflicting_review f join public.pipeline_stages stage on stage.id=f.stage_id;

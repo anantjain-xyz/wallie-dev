@@ -83,7 +83,9 @@ begin
   set local session_replication_role = origin;
 
   set local session_replication_role = replica;
-  -- ReviewHasArtifact: review without an artifact pointer.
+  -- ReviewHasArtifact: review without an artifact pointer. The triggers that
+  -- refuse new rows like this are off under replica, so this writes the legacy
+  -- shape production can still hold.
   update public.sessions set phase_status = 'awaiting_review' where id = pg_temp.riv_id(2);
   -- NoStrandedInProgress: session 3 has no work; session 4 holds a pending-review gate.
   insert into public.session_pr_sync(session_id, workspace_id, desired_checkpoint_run_id, status,

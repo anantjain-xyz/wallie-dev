@@ -21,6 +21,7 @@ A repair is a manual retry, reviewer-requested revision, Linear rework/continuat
 - Automatic requeue reserves one attempt in `fail_session_job_attempt`, including a runless setup failure. Proven release-only deferrals retain their existing credit and are not repairs.
 - A repair job that is admitted with the final slot may finish. A later repair request marks `repair_attempts` and creates no job.
 - Reservation, enqueue adoption, automatic retry, and final start validation serialize on the existing session → job → run locks. Claim identities are never decremented or reused.
+- A trigger on `sessions` refuses any write that raises `execution_repair_attempts` above the pinned `maxRepairAttempts` (SQLSTATE 23514), whichever RPC performs it. New or redefined RPCs read the budget through `internal.session_repair_budget_state(session_id)` rather than repeating the `>= maxRepairAttempts` comparison.
 - Elapsed execution is the sum of `finished_at - started_at` for completed runs plus database-clock elapsed for the active run. Queue time and human-review idle time do not count.
 - The processor uses the earlier of the worker deadline and remaining session elapsed budget. Expiration cancels the exact attempt and records the reason without another repair.
 

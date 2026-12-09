@@ -9,7 +9,8 @@ insert into public.sessions (id, workspace_id, factory_id, pipeline_id, current_
   number, title, phase_status, updated_at, archived_at)
 select ('46100000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid,
   p.workspace_id, p.factory_id, p.id, ps.id, n, 'Browse status candidate proof ' || n,
-  phase::public.pipeline_phase_status, '2026-11-01 10:00:00+00',
+  case when phase = 'awaiting_review' then 'in_progress' else phase end::public.pipeline_phase_status,
+  '2026-11-01 10:00:00+00',
   case when archived then '2026-11-01 11:00:00+00'::timestamptz end
 from public.pipelines p
 join public.pipeline_stages ps on ps.pipeline_id = p.id and ps.slug = 'plan'
@@ -46,6 +47,21 @@ from (values
 ) run(session_number, n, status, minute)
 join public.sessions s on s.number = run.session_number
   and s.workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001';
+
+-- A session in review names its artifact (zz_enforce_session_review_artifact_*):
+-- the review fixtures get one, then enter review without touching updated_at.
+insert into public.session_artifacts (workspace_id, session_id, stage_id, stage_slug, version, artifact_json)
+select s.workspace_id, s.id, s.current_stage_id, 'plan', 1, to_jsonb('Browse review artifact'::text)
+from public.sessions s
+where s.id in (select ('46100000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid from unnest(array[101, 102, 103, 105]) n);
+reset role;
+set local session_replication_role = replica;
+update public.sessions s set phase_status = 'awaiting_review', current_artifact_id = artifact.id
+from public.session_artifacts artifact
+where artifact.session_id = s.id
+  and s.id in (select ('46100000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid from unnest(array[101, 102, 103, 105]) n);
+set local session_replication_role = origin;
+set local role service_role;
 
 set local role authenticated;
 set local request.jwt.claim.role = 'authenticated';

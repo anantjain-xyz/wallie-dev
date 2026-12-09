@@ -35,7 +35,14 @@ select ok(not (select prosecdef from pg_proc where oid = 'public.enqueue_session
 
 -- Model real pre-existing producers: preserve their key, job, run, and phase.
 update public.agent_jobs set dedupe_key = 'pipeline:QUEUE-SHARED:active' where id = (select job_id from queue_test_session);
-update public.sessions set phase_status = 'awaiting_review' where id = (select session_id from queue_test_session);
+-- A session in review names its artifact (zz_enforce_session_review_artifact_*).
+insert into public.session_artifacts(workspace_id, session_id, stage_id, stage_slug, version, artifact_json)
+select s.workspace_id, s.id, s.current_stage_id, stage.slug, 1, to_jsonb('Queue review artifact'::text)
+from public.sessions s join public.pipeline_stages stage on stage.id = s.current_stage_id
+where s.id = (select session_id from queue_test_session);
+update public.sessions s set phase_status = 'awaiting_review', current_artifact_id = artifact.id
+from public.session_artifacts artifact
+where s.id = (select session_id from queue_test_session) and artifact.session_id = s.id;
 create temp table adopted_legacy as select * from pg_temp.enqueue_fixture((select session_id from queue_test_session));
 select is((select job_id from adopted_legacy), (select job_id from queue_test_session), 'legacy namespace adopts the existing session job');
 select is((select run_id from adopted_legacy), (select run_id from queue_test_session), 'existing run is returned unchanged');
@@ -68,10 +75,15 @@ update public.agent_jobs set dedupe_key = 'pipeline:legacy-rescheduled:active' w
 update public.agent_runs set status = 'error' where id = (select run_id from new_queue_pair);
 create temp table errored_prior_attempt as select * from pg_temp.enqueue_fixture((select session_id from queue_test_session));
 select ok((select run_id is null and not created and job_id = (select job_id from new_queue_pair) from errored_prior_attempt), 'queued legacy job with errored prior attempt returns accepted runless work');
+-- Terminal runs are absorbing, so the fixture swaps the terminal status directly.
+set local session_replication_role = replica;
 update public.agent_runs set status = 'success' where id = (select run_id from new_queue_pair);
+set local session_replication_role = origin;
 create temp table successful_prior_attempt as select * from pg_temp.enqueue_fixture((select session_id from queue_test_session));
 select ok((select run_id is null and not created from successful_prior_attempt), 'successful prior attempt is not represented as active work');
+set local session_replication_role = replica;
 update public.agent_runs set status = 'canceled' where id = (select run_id from new_queue_pair);
+set local session_replication_role = origin;
 create temp table canceled_prior_attempt as select * from pg_temp.enqueue_fixture((select session_id from queue_test_session));
 select ok((select run_id is null and not created from canceled_prior_attempt), 'canceled prior attempt is not represented as active work');
 select is((select status::text from public.agent_runs where id = (select run_id from new_queue_pair)), 'canceled', 'adoption leaves terminal history unchanged');
@@ -93,12 +105,16 @@ insert into public.agent_runs(workspace_id, session_id, agent_job_id, stage_id, 
 select 'b1b2c3d4-0001-4000-8000-000000000001', session_id, (select job_id from new_queue_pair),
   (select id from public.pipeline_stages where pipeline_id = (select id from queue_test_pipeline) and slug = 'plan'), 'plan', 'Plan', 'codex', 'gpt-5.5', 'project', 'running'
 from queue_test_session;
-update public.sessions set current_stage_id = (select id from public.pipeline_stages where pipeline_id = (select id from queue_test_pipeline) and slug = 'build')
+-- A stage change clears current_artifact_id, so the session also leaves review.
+update public.sessions set current_stage_id = (select id from public.pipeline_stages where pipeline_id = (select id from queue_test_pipeline) and slug = 'build'),
+  phase_status = 'rejected'
 where id = (select session_id from queue_test_session);
 select throws_ok($q$select * from pg_temp.enqueue_fixture((select session_id from queue_test_session))$q$, '55000', 'Session has an active job for a different stage.', 'a NULL job stage cannot hide its old-stage run snapshot');
 update public.agent_runs set status = 'error' where agent_job_id = (select job_id from new_queue_pair);
 select throws_ok($q$select * from pg_temp.enqueue_fixture((select session_id from queue_test_session))$q$, '55000', 'Session has an active job for a different stage.', 'terminal historical stage evidence still prevents adopting a prior-stage job');
+set local session_replication_role = replica;
 update public.agent_runs set status = 'running' where agent_job_id = (select job_id from new_queue_pair);
+set local session_replication_role = origin;
 insert into public.agent_runs(workspace_id, session_id, agent_job_id, stage_id, stage_slug, stage_name, model_provider, model_name, run_type, status, created_at)
 select 'b1b2c3d4-0001-4000-8000-000000000001', session_id, (select job_id from new_queue_pair),
   (select id from public.pipeline_stages where pipeline_id = (select id from queue_test_pipeline) and slug = 'build'), 'build', 'Build', 'codex', 'gpt-5.5', 'project', 'success', now() + interval '1 second'

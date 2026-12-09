@@ -156,6 +156,18 @@ DECLARE
   sess17_id uuid := 'a2b2c3d4-0017-4000-8000-000000000017';
   sess18_id uuid := 'a2b2c3d4-0018-4000-8000-000000000018';
 
+  -- Current artifacts of the sessions seeded in awaiting_review. A session in
+  -- review must name its artifact (zz_enforce_session_review_artifact_*), so
+  -- both inserts use these fixed ids.
+  review_art1_id uuid := 'a7b2c3d4-0001-4000-8000-000000000001';
+  review_art3_id uuid := 'a7b2c3d4-0003-4000-8000-000000000003';
+  review_art5_id uuid := 'a7b2c3d4-0005-4000-8000-000000000005';
+  review_art7_id uuid := 'a7b2c3d4-0007-4000-8000-000000000007';
+  review_art9_id uuid := 'a7b2c3d4-0009-4000-8000-000000000009';
+  review_art12_id uuid := 'a7b2c3d4-0012-4000-8000-000000000012';
+  review_art16_id uuid := 'a7b2c3d4-0016-4000-8000-000000000016';
+  review_art18_id uuid := 'a7b2c3d4-0018-4000-8000-000000000018';
+
   -- GitHub integration
   gh_inst_id  uuid := '11b2c3d4-0001-4000-8000-000000000001';
   gh_repo1_id uuid := '12b2c3d4-0001-4000-8000-000000000001';
@@ -447,20 +459,20 @@ BEGIN
   -- Session 1: plan / awaiting_review — agent just finished the plan
   INSERT INTO public.sessions
     (id, workspace_id, factory_id, number, title, prompt_md, creator_member_id,
-     pipeline_id, current_stage_id, phase_status, current_artifact_version,
+     pipeline_id, current_stage_id, phase_status, current_artifact_id, current_artifact_version,
      created_at, updated_at)
   VALUES
     (sess1_id, ws_id, default_factory_id, 1,
      'Add SSO login via Google Workspace',
      E'We need SSO for the Business plan — Google Workspace first, Okta later. IT asked for this on the call Monday.',
      mem1_id,
-     default_pipeline_id, stage_plan_id, 'awaiting_review', 1,
+     default_pipeline_id, stage_plan_id, 'awaiting_review', review_art1_id, 1,
      now() - interval '2 hours', now() - interval '90 minutes');
 
   INSERT INTO public.session_artifacts
-    (session_id, workspace_id, stage_id, stage_slug, version, artifact_json, created_at)
+    (id, session_id, workspace_id, stage_id, stage_slug, version, artifact_json, created_at)
   VALUES
-    (sess1_id, ws_id, stage_plan_id, 'plan', 1,
+    (review_art1_id, sess1_id, ws_id, stage_plan_id, 'plan', 1,
      to_jsonb(E'# Add SSO login via Google Workspace\n\n## Problem Statement\n\nBusiness customers cannot enforce login policies or reclaim seats when employees leave because Wallie only supports email/password.\n\n## User Story\n\nAs an IT admin on the Business plan, I want to require Google Workspace SSO for my workspace so that only employees with active corporate accounts can log in.\n\n## Acceptance Criteria\n\n- Owners can enable Google SSO from the workspace settings page.\n- Members with matching email domains sign in via Google and are auto-added to the workspace.\n- Non-matching domains are rejected with a clear error.\n- Email/password login is disabled for the workspace once SSO is required.\n\n## Technical Approach\n\n- Use the Supabase Auth Google provider; never break existing email/password sessions mid-request.\n\n## Non-Goals\n\n- Okta, Microsoft Entra, or other IdPs (follow-up).\n\n## Open Questions\n\n- Should we require MFA enforcement client-side or trust Google?\n'::text),
      now() - interval '90 minutes');
 
@@ -492,23 +504,23 @@ BEGIN
   -- Session 3: build / awaiting_review — plan approved, build ready for review
   INSERT INTO public.sessions
     (id, workspace_id, factory_id, number, title, prompt_md, creator_member_id,
-     pipeline_id, current_stage_id, phase_status, current_artifact_version,
+     pipeline_id, current_stage_id, phase_status, current_artifact_id, current_artifact_version,
      created_at, updated_at)
   VALUES
     (sess3_id, ws_id, default_factory_id, 3,
      'Real-time session updates via Supabase Realtime',
      E'The board feels stale when two people are triaging at once. Can we wire up realtime?',
      mem2_id,
-     default_pipeline_id, stage_build_id, 'awaiting_review', 1,
+     default_pipeline_id, stage_build_id, 'awaiting_review', review_art3_id, 1,
      now() - interval '3 days', now() - interval '5 hours');
 
   INSERT INTO public.session_artifacts
-    (session_id, workspace_id, stage_id, stage_slug, version, artifact_json, created_at)
+    (id, session_id, workspace_id, stage_id, stage_slug, version, artifact_json, created_at)
   VALUES
-    (sess3_id, ws_id, stage_plan_id, 'plan', 1,
+    (gen_random_uuid(), sess3_id, ws_id, stage_plan_id, 'plan', 1,
      to_jsonb(E'# Real-time session updates via Supabase Realtime\n\n## Problem Statement\n\nBoard state goes stale during collaborative triage, causing duplicate edits and conflicting updates.\n\n## User Story\n\nAs a triager, I want session changes from my teammates to appear without refreshing so we do not step on each other.\n\n## Acceptance Criteria\n\n- Changes broadcast via Supabase Realtime within one second.\n- Local cache merges remote INSERT/UPDATE/DELETE events.\n- Connection status is visible in the UI.\n\n## Technical Approach\n\n- Use supabase.channel() with a workspace_id filter; last-write-wins conflict resolution for v1.\n'::text),
      now() - interval '2 days 18 hours'),
-    (sess3_id, ws_id, stage_build_id, 'build', 1,
+    (review_art3_id, sess3_id, ws_id, stage_build_id, 'build', 1,
      to_jsonb(E'# Build\n\nImplemented useRealtimeSessions hook; connection indicator added to shell header.\n'::text),
      now() - interval '5 hours');
 
@@ -549,29 +561,29 @@ BEGIN
   -- Session 5: land / awaiting_review — approved, ready to merge
   INSERT INTO public.sessions
     (id, workspace_id, factory_id, number, title, prompt_md, creator_member_id,
-     pipeline_id, current_stage_id, phase_status, current_artifact_version,
+     pipeline_id, current_stage_id, phase_status, current_artifact_id, current_artifact_version,
      created_at, updated_at)
   VALUES
     (sess5_id, ws_id, default_factory_id, 5,
      'Keyboard shortcuts for session triage',
      E'Power users are asking for j/k navigation and hotkeys for status/priority.',
      mem2_id,
-     default_pipeline_id, stage_land_id, 'awaiting_review', 1,
+     default_pipeline_id, stage_land_id, 'awaiting_review', review_art5_id, 1,
      now() - interval '8 days', now() - interval '3 hours');
 
   INSERT INTO public.session_artifacts
-    (session_id, workspace_id, stage_id, stage_slug, version, artifact_json, created_at)
+    (id, session_id, workspace_id, stage_id, stage_slug, version, artifact_json, created_at)
   VALUES
-    (sess5_id, ws_id, stage_plan_id, 'plan', 1,
+    (gen_random_uuid(), sess5_id, ws_id, stage_plan_id, 'plan', 1,
      to_jsonb(E'# Keyboard shortcuts for session triage\n\n## Problem Statement\n\nTriaging large backlogs is mouse-heavy and slow for power users.\n\n## User Story\n\nAs a power user, I want j/k navigation and hotkeys for common actions so that I can triage sessions without leaving the keyboard.\n\n## Acceptance Criteria\n\n- j/k moves the focused session up/down.\n- s/p/a open status/priority/assignee menus.\n- Shortcuts are documented in a ? overlay.\n\n## Technical Approach\n\n- Use tinykeys for the global shortcut provider; show a ? overlay with all bindings.\n'::text),
      now() - interval '7 days'),
-    (sess5_id, ws_id, stage_build_id, 'build', 1,
+    (gen_random_uuid(), sess5_id, ws_id, stage_build_id, 'build', 1,
      to_jsonb(E'# Build\n\nAll shortcuts wired; overlay uses same Dialog primitive as command palette.\n'::text),
      now() - interval '3 days'),
-    (sess5_id, ws_id, stage_review_id, 'review', 1,
+    (gen_random_uuid(), sess5_id, ws_id, stage_review_id, 'review', 1,
      to_jsonb(E'# Review\n\nPR #12 reviewed; two small nits fixed (focus-ring contrast, Escape closes menus).\n'::text),
      now() - interval '3 hours'),
-    (sess5_id, ws_id, stage_land_id, 'land', 1,
+    (review_art5_id, sess5_id, ws_id, stage_land_id, 'land', 1,
      to_jsonb(E'# Land\n\nAwaiting land approval — PR is green and ready to merge.\n'::text),
      now() - interval '2 hours');
 
@@ -627,20 +639,20 @@ BEGIN
   -- Session 7: plan / awaiting_review
   INSERT INTO public.sessions
     (id, workspace_id, factory_id, number, title, prompt_md, creator_member_id,
-     pipeline_id, current_stage_id, phase_status, current_artifact_version,
+     pipeline_id, current_stage_id, phase_status, current_artifact_id, current_artifact_version,
      created_at, updated_at)
   VALUES
     (sess7_id, ws_id, default_factory_id, 7,
      'Dark mode and theme customization',
      E'Users keep asking for dark mode. Let''s add a theme toggle in settings with system preference detection.',
      mem2_id,
-     default_pipeline_id, stage_plan_id, 'awaiting_review', 1,
+     default_pipeline_id, stage_plan_id, 'awaiting_review', review_art7_id, 1,
      now() - interval '1 hour', now() - interval '45 minutes');
 
   INSERT INTO public.session_artifacts
-    (session_id, workspace_id, stage_id, stage_slug, version, artifact_json, created_at)
+    (id, session_id, workspace_id, stage_id, stage_slug, version, artifact_json, created_at)
   VALUES
-    (sess7_id, ws_id, stage_plan_id, 'plan', 1,
+    (review_art7_id, sess7_id, ws_id, stage_plan_id, 'plan', 1,
      to_jsonb(E'# Dark mode and theme customization\n\nAdd a theme toggle to settings. Detect system preference, allow manual override, persist per user.'::text),
      now() - interval '45 minutes');
 
@@ -660,20 +672,20 @@ BEGIN
   -- Session 9: plan / awaiting_review
   INSERT INTO public.sessions
     (id, workspace_id, factory_id, number, title, prompt_md, creator_member_id,
-     pipeline_id, current_stage_id, phase_status, current_artifact_version,
+     pipeline_id, current_stage_id, phase_status, current_artifact_id, current_artifact_version,
      created_at, updated_at)
   VALUES
     (sess9_id, ws_id, default_factory_id, 9,
      'Role-based access control for workspaces',
      E'We need granular permissions — viewer, editor, admin roles with controls over phase approvals and integrations.',
      mem1_id,
-     default_pipeline_id, stage_plan_id, 'awaiting_review', 1,
+     default_pipeline_id, stage_plan_id, 'awaiting_review', review_art9_id, 1,
      now() - interval '2 days', now() - interval '4 hours');
 
   INSERT INTO public.session_artifacts
-    (session_id, workspace_id, stage_id, stage_slug, version, artifact_json, created_at)
+    (id, session_id, workspace_id, stage_id, stage_slug, version, artifact_json, created_at)
   VALUES
-    (sess9_id, ws_id, stage_plan_id, 'plan', 1,
+    (review_art9_id, sess9_id, ws_id, stage_plan_id, 'plan', 1,
      to_jsonb(E'# RBAC for workspaces\n\nViewer, editor, admin roles. Control phase approvals, integration management, and member invites.\n\n## Technical Approach\n\nPermission matrix stored in workspace_members.role; RLS policies enforce at query time.'::text),
      now() - interval '1 day 18 hours');
 
@@ -733,26 +745,26 @@ BEGIN
   -- Session 12: review / awaiting_review
   INSERT INTO public.sessions
     (id, workspace_id, factory_id, number, title, prompt_md, creator_member_id,
-     pipeline_id, current_stage_id, phase_status, current_artifact_version,
+     pipeline_id, current_stage_id, phase_status, current_artifact_id, current_artifact_version,
      created_at, updated_at)
   VALUES
     (sess12_id, ws_id, default_factory_id, 12,
      'Two-factor authentication via TOTP',
      E'Security teams want TOTP 2FA. QR code setup, backup codes, and admin enforcement toggle.',
      mem2_id,
-     default_pipeline_id, stage_review_id, 'awaiting_review', 1,
+     default_pipeline_id, stage_review_id, 'awaiting_review', review_art12_id, 1,
      now() - interval '5 days', now() - interval '2 hours');
 
   INSERT INTO public.session_artifacts
-    (session_id, workspace_id, stage_id, stage_slug, version, artifact_json, created_at)
+    (id, session_id, workspace_id, stage_id, stage_slug, version, artifact_json, created_at)
   VALUES
-    (sess12_id, ws_id, stage_plan_id, 'plan', 1,
+    (gen_random_uuid(), sess12_id, ws_id, stage_plan_id, 'plan', 1,
      to_jsonb(E'# Two-factor authentication via TOTP\n\nTOTP setup flow with QR code, backup codes, workspace-level enforcement.\n\n## Technical Approach\n\nUse otpauth URI for QR; store encrypted TOTP secret; enforce at login middleware.'::text),
      now() - interval '4 days 18 hours'),
-    (sess12_id, ws_id, stage_build_id, 'build', 1,
+    (gen_random_uuid(), sess12_id, ws_id, stage_build_id, 'build', 1,
      to_jsonb(E'# Build\n\nTOTP verification middleware, setup page, backup code generation implemented.'::text),
      now() - interval '2 days'),
-    (sess12_id, ws_id, stage_review_id, 'review', 1,
+    (review_art12_id, sess12_id, ws_id, stage_review_id, 'review', 1,
      to_jsonb(E'# Review\n\nPR reviewed — tests pass, backup code flow verified manually.'::text),
      now() - interval '2 hours');
 
@@ -866,29 +878,29 @@ BEGIN
   -- Session 16: land / awaiting_review
   INSERT INTO public.sessions
     (id, workspace_id, factory_id, number, title, prompt_md, creator_member_id,
-     pipeline_id, current_stage_id, phase_status, current_artifact_version,
+     pipeline_id, current_stage_id, phase_status, current_artifact_id, current_artifact_version,
      created_at, updated_at)
   VALUES
     (sess16_id, ws_id, default_factory_id, 16,
      'Search and filter across all sessions',
      E'With dozens of sessions it is hard to find things. Add full-text search and phase/status filters.',
      mem2_id,
-     default_pipeline_id, stage_land_id, 'awaiting_review', 1,
+     default_pipeline_id, stage_land_id, 'awaiting_review', review_art16_id, 1,
      now() - interval '11 days', now() - interval '7 days');
 
   INSERT INTO public.session_artifacts
-    (session_id, workspace_id, stage_id, stage_slug, version, artifact_json, created_at)
+    (id, session_id, workspace_id, stage_id, stage_slug, version, artifact_json, created_at)
   VALUES
-    (sess16_id, ws_id, stage_plan_id, 'plan', 1,
+    (gen_random_uuid(), sess16_id, ws_id, stage_plan_id, 'plan', 1,
      to_jsonb(E'# Search and filter\n\nFull-text search on titles and prompts, plus filters by phase, status, and creator.\n\n## Technical Approach\n\nPostgres tsvector index on sessions; faceted filter UI with URL-synced state.'::text),
      now() - interval '10 days 18 hours'),
-    (sess16_id, ws_id, stage_build_id, 'build', 1,
+    (gen_random_uuid(), sess16_id, ws_id, stage_build_id, 'build', 1,
      to_jsonb(E'# Build\n\nSearch index migration, API endpoint, and filter sidebar implemented.'::text),
      now() - interval '9 days'),
-    (sess16_id, ws_id, stage_review_id, 'review', 1,
+    (gen_random_uuid(), sess16_id, ws_id, stage_review_id, 'review', 1,
      to_jsonb(E'# Review\n\nPR approved — search relevance and filter combinations tested.'::text),
      now() - interval '8 days 12 hours'),
-    (sess16_id, ws_id, stage_land_id, 'land', 1,
+    (review_art16_id, sess16_id, ws_id, stage_land_id, 'land', 1,
      to_jsonb(E'# Land\n\nMerged and deployed to staging; search index backfill complete.'::text),
      now() - interval '8 days');
 
@@ -935,29 +947,29 @@ BEGIN
   -- Session 18: land / awaiting_review (1 rejection)
   INSERT INTO public.sessions
     (id, workspace_id, factory_id, number, title, prompt_md, creator_member_id,
-     pipeline_id, current_stage_id, phase_status, current_artifact_version, rejection_count,
+     pipeline_id, current_stage_id, phase_status, current_artifact_id, current_artifact_version, rejection_count,
      created_at, updated_at)
   VALUES
     (sess18_id, ws_id, default_factory_id, 18,
      'Custom workspace branding and logo upload',
      E'Enterprise customers want their logo in the sidebar and on shared links. Upload to Storage, display in shell.',
      mem1_id,
-     default_pipeline_id, stage_land_id, 'awaiting_review', 1, 1,
+     default_pipeline_id, stage_land_id, 'awaiting_review', review_art18_id, 1, 1,
      now() - interval '12 days', now() - interval '6 days');
 
   INSERT INTO public.session_artifacts
-    (session_id, workspace_id, stage_id, stage_slug, version, artifact_json, created_at)
+    (id, session_id, workspace_id, stage_id, stage_slug, version, artifact_json, created_at)
   VALUES
-    (sess18_id, ws_id, stage_plan_id, 'plan', 1,
+    (gen_random_uuid(), sess18_id, ws_id, stage_plan_id, 'plan', 1,
      to_jsonb(E'# Custom workspace branding\n\nLogo upload to Supabase Storage; display in sidebar header and OG image meta tags.\n\n## Technical Approach\n\nImage upload with crop/resize; store in workspace-branding bucket; serve via CDN URL.'::text),
      now() - interval '11 days 18 hours'),
-    (sess18_id, ws_id, stage_build_id, 'build', 1,
+    (gen_random_uuid(), sess18_id, ws_id, stage_build_id, 'build', 1,
      to_jsonb(E'# Build\n\nUpload endpoint, image processing, and sidebar logo component implemented.'::text),
      now() - interval '9 days'),
-    (sess18_id, ws_id, stage_review_id, 'review', 1,
+    (gen_random_uuid(), sess18_id, ws_id, stage_review_id, 'review', 1,
      to_jsonb(E'# Review\n\nPR approved — image validation and fallback tested.'::text),
      now() - interval '8 days'),
-    (sess18_id, ws_id, stage_land_id, 'land', 1,
+    (review_art18_id, sess18_id, ws_id, stage_land_id, 'land', 1,
      to_jsonb(E'# Land\n\nMerged and deployed; storage bucket policies configured.'::text),
      now() - interval '7 days');
 

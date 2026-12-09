@@ -81,11 +81,23 @@ insert into public.sessions (
 )
 select s.workspace_id, s.factory_id, s.pipeline_id, s.current_stage_id, n,
   'Ledger pagination fixture ' || n, 'status-page-fixture',
-  (case n when 151 then 'awaiting_review' when 152 then 'approved' else 'in_progress' end)::public.pipeline_phase_status,
+  (case n when 152 then 'approved' else 'in_progress' end)::public.pipeline_phase_status,
   case when n = 100 then now() end
 from public.sessions s
 join status_test_sessions t on s.id = t.session_id and t.i = 1
 cross join generate_series(100, 152) n;
+
+-- Session 151 is in review, so it names its artifact (zz_enforce_session_review_artifact_*).
+insert into public.session_artifacts (workspace_id, session_id, stage_id, stage_slug, version, artifact_json)
+select s.workspace_id, s.id, s.current_stage_id, stage.slug, 1, to_jsonb('# Review'::text)
+from public.sessions s
+join public.pipeline_stages stage on stage.id = s.current_stage_id
+where s.workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001' and s.number = 151;
+set local session_replication_role = replica;
+update public.sessions s set phase_status = 'awaiting_review', current_artifact_version = 1, current_artifact_id = artifact.id
+from public.session_artifacts artifact
+where s.workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001' and s.number = 151 and artifact.session_id = s.id;
+set local session_replication_role = origin;
 
 insert into public.agent_runs (
   workspace_id, session_id, run_type, model_provider, model_name, status

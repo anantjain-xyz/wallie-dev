@@ -38,7 +38,7 @@ values
 insert into public.sessions(id,workspace_id,factory_id,number,title,pipeline_id,current_stage_id,phase_status)
 select pg_temp.inbox_id(100+n),factory.workspace_id,factory.id,n,'Inbox session ' || n,
   pg_temp.inbox_id(case when n=3 then 32 else 31 end),
-  pg_temp.inbox_id(case n when 2 then 41 when 3 then 42 else 40 end),'awaiting_review'
+  pg_temp.inbox_id(case n when 2 then 41 when 3 then 42 else 40 end),'in_progress'
 from generate_series(1,28) n join inbox_factories factory
   on factory.fixture=case when n=3 then 'restricted' else 'shared' end;
 insert into public.session_selected_stages(session_id,workspace_id,stage_id)
@@ -50,8 +50,10 @@ select pg_temp.inbox_id(200+session.number),session.workspace_id,session.id,stag
   to_jsonb('Private fixture text'::text),'2026-11-19 00:00:00.000123Z'::timestamptz
 from public.sessions session join public.pipeline_stages stage on stage.id=session.current_stage_id
 where session.workspace_id=pg_temp.inbox_id(10);
-update public.sessions session set current_artifact_id=pg_temp.inbox_id(200+number),current_artifact_version=1,
-  artifact_review_revision=3 where session.workspace_id=pg_temp.inbox_id(10);
+-- A session in review names its artifact (zz_enforce_session_review_artifact_*), so
+-- the fixtures enter review together with their pointers.
+update public.sessions session set phase_status='awaiting_review',current_artifact_id=pg_temp.inbox_id(200+number),
+  current_artifact_version=1,artifact_review_revision=3 where session.workspace_id=pg_temp.inbox_id(10);
 
 create function pg_temp.inbox_snapshot(p_factory_id uuid default null, p_before jsonb default null, p_kind text default null)
 returns jsonb language sql as $$
