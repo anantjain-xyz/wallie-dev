@@ -34,6 +34,7 @@ const expectedScripts = {
   "check:continuity": "node --import tsx scripts/check-continuity.ts",
   "check:factory-runtime": "node --import tsx scripts/check-factory-runtime.ts",
   "db:types:check": "tsx scripts/check-db-types-drift.ts",
+  "check:tla-fence": "tsx scripts/tla/check-fence.ts",
   "check:fast":
     "pnpm verify:validation && pnpm check:migrations && pnpm format:check && pnpm lint && pnpm typecheck && pnpm check:privileged-imports && pnpm check:trusted-prompts && pnpm check:deps && pnpm check:unused",
   "typecheck:cloudflare": "tsc --noEmit -p cloudflare/tsconfig.json",
@@ -274,6 +275,10 @@ const expectedWorkflows: readonly ExpectedWorkflow[] = [
               id: "db-types",
               "continue-on-error": true,
               run: "pnpm db:types:check",
+            },
+            {
+              name: "Verify TLA+ model functions are unchanged",
+              run: "pnpm check:tla-fence",
             },
             { name: "Run database regression tests", run: "pnpm check:db-tests" },
             {

@@ -48,6 +48,7 @@
     "check:route-budgets": "tsx scripts/check-route-budgets.ts",
     "check:migrations": "tsx scripts/check-migrations.ts",
     "check:tla": "bash scripts/tla/run-tlc.sh",
+    "check:tla-fence": "tsx scripts/tla/check-fence.ts",
     "check:types-drift": "pnpm db:types:check",
     "prepare": "[ -n \"$CI\" ] || lefthook install || true",
     "start": "next start",

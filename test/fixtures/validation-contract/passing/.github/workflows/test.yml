@@ -186,6 +186,11 @@ jobs:
         continue-on-error: true
         run: pnpm db:types:check
 
+      # Fails when a SQL function behind docs/architecture/tla/SessionLifecycle.tla
+      # changed; the log ends with the regenerated manifest to commit.
+      - name: Verify TLA+ model functions are unchanged
+        run: pnpm check:tla-fence
+
       - name: Run database regression tests
         run: pnpm check:db-tests
 
