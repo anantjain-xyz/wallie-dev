@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({
   createSupabaseServerClient: vi.fn(),
-  getSupabaseUserOrNull: vi.fn(),
+  verifySupabaseAuthIdentity: vi.fn(),
   notFound: vi.fn(() => {
     throw new Error("not-found");
   }),
@@ -17,7 +17,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/lib/supabase/auth", () => ({
-  getSupabaseUserOrNull: mocked.getSupabaseUserOrNull,
+  verifySupabaseAuthIdentity: mocked.verifySupabaseAuthIdentity,
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -34,6 +34,16 @@ import type { WallieSessionRepository } from "@/features/wallie/types";
 import { approximatePayloadSizeBytes } from "@/lib/server-timing";
 
 const SEEDED_SESSION_18_BASELINE_RPC_BYTES = 10_603;
+
+function verifiedIdentity(identity: { id: string } | null) {
+  return {
+    authUserRequests: 0,
+    claimsVerifications: identity ? 1 : 0,
+    durationMs: 0,
+    identity,
+    method: identity ? "claims-jwks" : "unknown",
+  };
+}
 
 function makeRpcPayload() {
   return {
@@ -198,20 +208,20 @@ describe("session detail loader", () => {
   });
 
   it("redirects signed-out deep links while starting auth and the detail RPC together", async () => {
-    let resolveUser!: (user: null) => void;
-    const userPromise = new Promise<null>((resolve) => {
+    let resolveUser!: (verification: ReturnType<typeof verifiedIdentity>) => void;
+    const userPromise = new Promise<ReturnType<typeof verifiedIdentity>>((resolve) => {
       resolveUser = resolve;
     });
     const rpc = vi.fn().mockResolvedValue({ data: null, error: null });
     const from = vi.fn();
 
     mocked.createSupabaseServerClient.mockResolvedValue({ from, rpc });
-    mocked.getSupabaseUserOrNull.mockReturnValue(userPromise);
+    mocked.verifySupabaseAuthIdentity.mockReturnValue(userPromise);
 
     const loadPromise = loadSessionDetailPageData("acme-corp", "18");
 
     await vi.waitFor(() => expect(rpc).toHaveBeenCalledTimes(2));
-    resolveUser(null);
+    resolveUser(verifiedIdentity(null));
 
     await expect(loadPromise).rejects.toThrow(
       "redirect:/login?next=%2Fw%2Facme-corp%2Fsessions%2F18",
@@ -227,7 +237,9 @@ describe("session detail loader", () => {
     });
 
     mocked.createSupabaseServerClient.mockResolvedValue({ from, rpc });
-    mocked.getSupabaseUserOrNull.mockResolvedValue({ id: "user-without-workspaces" });
+    mocked.verifySupabaseAuthIdentity.mockResolvedValue(
+      verifiedIdentity({ id: "user-without-workspaces" }),
+    );
 
     await expect(loadSessionDetailPageData("acme-corp", "18")).rejects.toThrow(
       "redirect:/onboarding/workspace",
@@ -246,7 +258,9 @@ describe("session detail loader", () => {
     });
 
     mocked.createSupabaseServerClient.mockResolvedValue({ from, rpc });
-    mocked.getSupabaseUserOrNull.mockResolvedValue({ id: "user-with-another-workspace" });
+    mocked.verifySupabaseAuthIdentity.mockResolvedValue(
+      verifiedIdentity({ id: "user-with-another-workspace" }),
+    );
 
     await expect(loadSessionDetailPageData("private-workspace", "18")).rejects.toThrow("not-found");
 
@@ -347,7 +361,7 @@ describe("session detail loader", () => {
     );
 
     mocked.createSupabaseServerClient.mockResolvedValue({ from, rpc });
-    mocked.getSupabaseUserOrNull.mockResolvedValue({ id: "user-1" });
+    mocked.verifySupabaseAuthIdentity.mockResolvedValue(verifiedIdentity({ id: "user-1" }));
 
     const result = await loadSessionDetailPageData("acme-corp", "18", {
       factory: "another-factory",

@@ -20,7 +20,7 @@ import { loadWorkflowInspectionHeader } from "@/lib/factory-workflows/inspection
 import type { WorkflowInspectionHeader } from "@/lib/factory-workflows/inspection-contracts";
 import type { MonitoringIncidentEvidence } from "@/lib/factory-monitoring/contracts";
 import { loginPath, onboardingWorkspacePath, workspaceSessionDetailPath } from "@/lib/routes";
-import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
+import { verifySupabaseAuthIdentity } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
   approximatePayloadSizeBytes,
@@ -155,15 +155,23 @@ async function loadSessionDetailPageDataWithTiming(
   reviewReturnQuery?: SessionReviewReturnQuery,
 ): Promise<SessionDetailPageData> {
   const supabase = await createSupabaseServerClient();
+  // Verify the session JWT locally (JWKS) like the workspace layout does,
+  // instead of a getUser() round trip to Supabase Auth. Trade-off: a revoked
+  // session stays usable here until its access token expires (jwt_expiry).
   const [
-    user,
+    { identity: user },
     { data: rpcData, error: rpcError },
     { data: attachmentData, error: attachmentError },
   ] = await Promise.all([
     timing.segment(
-      "auth.get-user",
-      () => getSupabaseUserOrNull(supabase),
-      (resolvedUser) => ({ rows: resolvedUser ? 1 : 0 }),
+      "auth.verify-claims",
+      () => verifySupabaseAuthIdentity(supabase),
+      (result) => ({
+        authUserRequests: result.authUserRequests,
+        claimsVerifications: result.claimsVerifications,
+        method: result.method,
+        rows: result.identity ? 1 : 0,
+      }),
     ),
     timing.segment(
       "session-detail-rpc",
