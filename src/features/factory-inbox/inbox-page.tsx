@@ -750,7 +750,8 @@ function InboxRow({
   return (
     <li
       data-list-nav-row=""
-      className="relative grid min-w-0 items-start gap-x-5 gap-y-1 px-3 py-3.5 focus-within:bg-control-hover hover:bg-control-hover max-sm:flex max-sm:items-center max-sm:gap-3 max-sm:px-4 max-sm:py-3 sm:px-5 md:grid-cols-[10rem_minmax(0,1fr)_minmax(6rem,8rem)]">
+      className="relative grid min-w-0 items-start gap-x-5 gap-y-1 px-3 py-3.5 focus-within:bg-control-hover hover:bg-control-hover max-sm:flex max-sm:items-center max-sm:gap-3 max-sm:px-4 max-sm:py-3 sm:px-5 md:grid-cols-[10rem_minmax(0,1fr)_minmax(6rem,8rem)]"
+    >
       {/* Phones show the shared status in the group header; screen readers keep it per row. */}
       <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-0.5 max-sm:sr-only md:flex-col">
         <Status
