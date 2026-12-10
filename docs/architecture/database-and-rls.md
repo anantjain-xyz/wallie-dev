@@ -313,14 +313,19 @@ Supabase GitHub integration applies migrations when `main` changes, so:
 
 1. Pause the integration's production deploy.
 2. Check the database for drift: run `scripts/sql/schema-snapshot.sql` against
-   it and compare with a local snapshot of the old chain. Fold any difference
-   into the baseline first.
+   it and compare with a local snapshot of the old chain. Fold a difference
+   into the baseline when the database is right; add a migration after the
+   squashed range when the migrations are right. The 2026-12 squash added
+   `20261220183300_revoke_production_only_grants` for four grants production
+   had beyond what the migrations asked for.
 3. Back up `supabase_migrations.schema_migrations`, then mark every squashed
    version except the baseline's as reverted
    (`supabase migration repair --status reverted <versions>`). That changes
    only the history table.
-4. Merge, confirm the database's history lists only the baseline and later
-   migrations, and resume the production deploy.
+4. Merge and confirm the database's history lists only the baseline. Apply
+   the migrations the squash PR added after the squashed range
+   (`supabase db push`), confirm the history lists them, and resume the
+   production deploy.
 
 ## Generated bindings
 
