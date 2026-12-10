@@ -255,17 +255,33 @@ describe("FactoryInboxPage", () => {
     },
   );
 
-  it("refreshes from the phone icon button in the page header", () => {
-    renderInbox({ items: [review], counts: { review: 1, clarification: 0 }, nextCursor: null });
-    const icon = screen.getByRole("button", { name: "Refresh Inbox" });
-    expect(icon).toHaveClass("sm:hidden");
-    expect(icon.closest("header")).toContainElement(screen.getByRole("heading", { name: "Inbox" }));
-    expect(screen.getByRole("button", { name: "Refresh" })).toHaveClass("max-sm:hidden");
-    fireEvent.click(icon);
-    expect(recovery.retry).toHaveBeenCalledOnce();
-    expect(icon).toBeDisabled();
-    expect(icon).toHaveAttribute("aria-busy", "true");
-    expect(screen.getByRole("status")).toHaveTextContent("Refreshing Inbox…");
+  it("keeps the page header to the title and factory selector, with no refresh control", () => {
+    const view = renderInbox({
+      items: [review],
+      counts: { review: 1, clarification: 0 },
+      nextCursor: null,
+    });
+    const header = screen.getByRole("heading", { name: "Inbox" }).closest("header")!;
+    expect(header.children).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /refresh/i })).toBeNull();
+    expect(screen.queryByText(/Refreshing Inbox|Inbox is up to date/)).toBeNull();
+
+    view.rerender(
+      <FactoryInboxPage
+        cursor={null}
+        factoryId={null}
+        factoryScopeKey="current-factories"
+        factorySelector={<button type="button">Factory: All</button>}
+        initialInbox={empty}
+        initialNow={happenedAt}
+        memberId="88888888-8888-4888-8888-888888888888"
+        workspaceId={workspaceId}
+        workspaceSlug="acme"
+      />,
+    );
+    expect(within(header).getAllByRole("button")).toEqual([
+      screen.getByRole("button", { name: "Factory: All" }),
+    ]);
   });
 
   it.each([false, true])(
@@ -376,79 +392,6 @@ describe("FactoryInboxPage", () => {
     expect(widen()).toHaveAttribute("href", "/w/acme/inbox?factory=all&kind=clarification");
   });
 
-  it("acknowledges only the manual read, keeps rows visible, and prevents duplicate refreshes", async () => {
-    const snapshot = { items: [review], counts: { review: 1, clarification: 0 }, nextCursor: null };
-    const automatic = Promise.withResolvers<Response>();
-    const manual = Promise.withResolvers<Response>();
-    vi.spyOn(globalThis, "fetch")
-      .mockReturnValueOnce(automatic.promise)
-      .mockReturnValueOnce(manual.promise);
-    renderInbox(snapshot);
-    const source = recoverySource();
-    const signal = new AbortController().signal;
-
-    let background!: Promise<void>;
-    await act(async () => {
-      background = source.refresh(signal);
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-    const button = screen.getByRole("button", { name: "Refreshing…" });
-    expect(button).toBeDisabled();
-    expect(button).toHaveAttribute("aria-busy", "true");
-    expect(screen.getByRole("status")).toHaveTextContent("Refreshing Inbox…");
-    fireEvent.click(button);
-    expect(recovery.retry).toHaveBeenCalledOnce();
-    automatic.resolve(Response.json(snapshot));
-    await act(() => background);
-    expect(button).toBeDisabled();
-    expect(screen.getByRole("heading", { name: review.title })).toBeVisible();
-
-    let requested!: Promise<void>;
-    await act(async () => {
-      requested = source.refresh(signal);
-    });
-    manual.resolve(Response.json(snapshot));
-    await act(() => requested);
-    expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled();
-    expect(screen.getByRole("status")).toHaveTextContent("Inbox is up to date.");
-  });
-
-  it("keeps manual refresh pending through a superseding access recheck", async () => {
-    const snapshot = { items: [review], counts: { review: 1, clarification: 0 }, nextCursor: null };
-    const superseded = Promise.withResolvers<Response>();
-    const replacement = Promise.withResolvers<Response>();
-    vi.spyOn(globalThis, "fetch")
-      .mockReturnValueOnce(superseded.promise)
-      .mockReturnValueOnce(replacement.promise);
-    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
-    renderInbox(snapshot, "2020-01-01T00:00:00.000Z");
-    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-    const source = recoverySource();
-    const signal = new AbortController().signal;
-    let first!: Promise<void>;
-    await act(async () => {
-      first = source.refresh(signal);
-    });
-
-    act(() => window.dispatchEvent(new Event("focus")));
-    expect(screen.getByText("Checking Inbox access…")).toBeVisible();
-    expect(screen.queryByRole("heading", { name: review.title })).not.toBeInTheDocument();
-    superseded.resolve(Response.json(snapshot));
-    await act(() => first);
-    expect(screen.getByRole("button", { name: "Refreshing…" })).toBeDisabled();
-    expect(screen.queryByText("Inbox is up to date.")).not.toBeInTheDocument();
-
-    let second!: Promise<void>;
-    await act(async () => {
-      second = source.refresh(signal);
-    });
-    replacement.resolve(Response.json(snapshot));
-    await act(() => second);
-    expect(screen.getByRole("heading", { name: review.title })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled();
-    expect(screen.getByRole("status")).toHaveTextContent("Inbox is up to date.");
-  });
-
   it("replaces rows and counts with fresh scoped reads and clears them if access is denied", async () => {
     const fetchInbox = vi
       .spyOn(globalThis, "fetch")
@@ -479,9 +422,8 @@ describe("FactoryInboxPage", () => {
     });
     expect(screen.queryByRole("heading", { name: review.title })).toBeNull();
     expect(screen.queryByRole("navigation", { name: "Inbox item type" })).toBeNull();
-    expect(screen.getByText("Can’t show Inbox right now. Refresh to try again.")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-    expect(recovery.retry).toHaveBeenCalledOnce();
+    expect(screen.getByText("Can’t show Inbox right now. Wallie will keep trying.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /refresh/i })).toBeNull();
   });
 
   it("keeps the reconnect snapshot when a superseded refresh fails late", async () => {
@@ -533,8 +475,8 @@ describe("FactoryInboxPage", () => {
       window.dispatchEvent(new Event("offline"));
     });
 
-    expect(screen.getByText("You’re offline. Reconnect to refresh your Inbox.")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Refresh" })).toBeDisabled();
+    expect(screen.getByText("You’re offline. Inbox will update when you reconnect.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /refresh/i })).toBeNull();
     expect(screen.queryByRole("heading", { name: review.title })).toBeNull();
     expect(screen.queryByRole("navigation", { name: "Inbox item type" })).toBeNull();
   });
@@ -545,14 +487,14 @@ describe("FactoryInboxPage", () => {
 
     expect(screen.queryByRole("heading", { name: review.title })).toBeNull();
     expect(screen.queryByRole("navigation", { name: "Inbox item type" })).toBeNull();
-    expect(screen.getByText("You’re offline. Reconnect to refresh your Inbox.")).toBeVisible();
+    expect(screen.getByText("You’re offline. Inbox will update when you reconnect.")).toBeVisible();
   });
 
   it("reports offline on mount and keeps it through rechecks while the browser stays offline", () => {
     vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(false);
     renderInbox(null, "2020-01-01T00:00:00.000Z");
 
-    expect(screen.getByText("You’re offline. Reconnect to refresh your Inbox.")).toBeVisible();
+    expect(screen.getByText("You’re offline. Inbox will update when you reconnect.")).toBeVisible();
     expect(screen.queryByText("Checking Inbox access…")).toBeNull();
     expect(screen.queryByText("This factory’s Inbox isn’t available.")).toBeNull();
     expect(recovery.invalidate).toHaveBeenCalledTimes(1);
@@ -561,7 +503,7 @@ describe("FactoryInboxPage", () => {
       window.dispatchEvent(new Event("focus"));
     });
 
-    expect(screen.getByText("You’re offline. Reconnect to refresh your Inbox.")).toBeVisible();
+    expect(screen.getByText("You’re offline. Inbox will update when you reconnect.")).toBeVisible();
     expect(screen.queryByText("Checking Inbox access…")).toBeNull();
     expect(recovery.invalidate).toHaveBeenCalledTimes(1);
   });
@@ -577,13 +519,13 @@ describe("FactoryInboxPage", () => {
     );
     renderInbox(null);
     const source = recoverySource();
-    expect(screen.getByText("You’re offline. Reconnect to refresh your Inbox.")).toBeVisible();
+    expect(screen.getByText("You’re offline. Inbox will update when you reconnect.")).toBeVisible();
 
     onLine.mockReturnValue(true);
     await act(() => source.refresh(new AbortController().signal));
 
     expect(screen.getByRole("heading", { name: review.title })).toBeVisible();
-    expect(screen.queryByText("You’re offline. Reconnect to refresh your Inbox.")).toBeNull();
+    expect(screen.queryByText("You’re offline. Inbox will update when you reconnect.")).toBeNull();
   });
 
   it.each([401, 403, 404])(
@@ -598,7 +540,9 @@ describe("FactoryInboxPage", () => {
           "Inbox unavailable.",
         );
       });
-      expect(screen.getByText("Can’t show Inbox right now. Refresh to try again.")).toBeVisible();
+      expect(
+        screen.getByText("Can’t show Inbox right now. Wallie will keep trying."),
+      ).toBeVisible();
       expect(screen.queryByRole("heading", { name: review.title })).toBeNull();
     },
   );
@@ -621,7 +565,9 @@ describe("FactoryInboxPage", () => {
         "Inbox unavailable.",
       );
     });
-    expect(screen.getByText("Couldn’t load Inbox. Refresh to try again.")).toBeVisible();
+    expect(
+      screen.getByText("Couldn’t load Inbox. Wallie will keep trying, or reload the page."),
+    ).toBeVisible();
     expect(screen.queryByText("This factory’s Inbox isn’t available.")).toBeNull();
 
     await act(() => source.refresh(new AbortController().signal));
@@ -655,7 +601,7 @@ describe("FactoryInboxPage", () => {
     renderInbox(null);
     const source = recoverySource();
 
-    expect(screen.getByText("Can’t show Inbox right now. Refresh to try again.")).toBeVisible();
+    expect(screen.getByText("Can’t show Inbox right now. Wallie will keep trying.")).toBeVisible();
 
     let refresh!: Promise<void>;
     await act(async () => {

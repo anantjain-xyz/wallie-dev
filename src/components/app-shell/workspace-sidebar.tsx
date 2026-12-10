@@ -134,23 +134,24 @@ export function WorkspaceUtilityLinks({ mobile = false }: { mobile?: boolean }) 
 
   return (
     <div className="mt-1 flex flex-col gap-1 border-t border-border pt-2">
-      <button
-        aria-keyshortcuts="?"
-        className={cn(
-          "ui-shell-nav-link w-full min-w-0 justify-between gap-2 text-muted",
-          mobile && "min-h-11",
-        )}
-        onClick={() => shortcuts?.openDialog()}
-        type="button"
-      >
-        <span className="flex min-w-0 items-center gap-2.5">
-          <NavigationIcon>
-            <path d="M2 4.5h12v7H2zM4.5 7h.1m2 0h.1m2 0h.1m2 0h.1M4.5 9.5h7" />
-          </NavigationIcon>
-          <span className="truncate">Shortcuts</span>
-        </span>
-        <ShortcutHint keys={["?"]} tone="on-control" />
-      </button>
+      {/* Keyboard shortcuts need a hardware keyboard, so the compact drawer omits the entry;
+          the `?` key still opens the dialog at any width. */}
+      {mobile ? null : (
+        <button
+          aria-keyshortcuts="?"
+          className="ui-shell-nav-link w-full min-w-0 justify-between gap-2 text-muted"
+          onClick={() => shortcuts?.openDialog()}
+          type="button"
+        >
+          <span className="flex min-w-0 items-center gap-2.5">
+            <NavigationIcon>
+              <path d="M2 4.5h12v7H2zM4.5 7h.1m2 0h.1m2 0h.1m2 0h.1M4.5 9.5h7" />
+            </NavigationIcon>
+            <span className="truncate">Shortcuts</span>
+          </span>
+          <ShortcutHint keys={["?"]} tone="on-control" />
+        </button>
+      )}
       <Link
         aria-label="API docs (opens in a new tab)"
         className={cn(

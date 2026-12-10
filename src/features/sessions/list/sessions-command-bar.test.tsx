@@ -151,6 +151,15 @@ describe("SessionsCommandBar sticky filters", () => {
     });
   });
 
+  it("sizes the status filter to fit its longest option", async () => {
+    const user = userEvent.setup();
+    renderCommandBar();
+    const status = screen.getByRole("combobox", { name: "Filter by status" });
+    expect(status.className).toContain("max-w-[16rem]");
+    await user.click(status);
+    expect(screen.getByRole("listbox").className).toContain("w-max");
+  });
+
   it("moves and selects scope radios with arrow keys", async () => {
     const user = userEvent.setup();
     renderCommandBar();

@@ -413,7 +413,7 @@ export function SettingsCategoryNav({
               <Link
                 aria-current={isActive ? "page" : undefined}
                 aria-disabled={factoryNavigationBlocked || undefined}
-                className="settings-anchor min-h-11 justify-start rounded-s-none border-s-2 border-transparent touch-manipulation aria-[current=page]:border-accent aria-[current=page]:bg-accent-soft aria-[current=page]:font-semibold aria-[current=page]:text-foreground lg:min-h-9"
+                className="ui-factory-nav-link flex min-h-11 w-full justify-start whitespace-normal [overflow-wrap:anywhere] lg:min-h-8"
                 href={`/w/${workspaceSlug}/settings?category=${category.id}`}
                 onFocus={() => preloadSettingsCategory(category.id)}
                 onNavigate={(event) => {
@@ -441,7 +441,7 @@ export function SettingsCategoryNav({
               {category.id === "personal" ? personalWarning : null}
               {isActive && outline.length ? (
                 <div
-                  className="ms-3 mt-1 mb-1 border-s border-border-strong ps-2"
+                  className="ms-2 mt-0.5 mb-1"
                   onKeyDown={(event) => {
                     const button = jumpButton.current;
                     if (event.key !== "Escape" || !jumpOpen || !button?.getClientRects().length)
@@ -466,14 +466,17 @@ export function SettingsCategoryNav({
                       className={jumpOpen ? "rotate-180" : undefined}
                     />
                   </button>
-                  <ul className={jumpOpen ? "mt-1 lg:mt-0" : "hidden lg:block"} id={jumpId}>
+                  <ul
+                    className={cn("space-y-0.5", jumpOpen ? "mt-1 lg:mt-0" : "hidden lg:block")}
+                    id={jumpId}
+                  >
                     {outline.map((item) => (
                       <li key={item.id}>
                         <a
                           aria-current={item.id === activeSection ? "location" : undefined}
                           className={cn(
-                            "settings-anchor min-h-11 touch-manipulation [overflow-wrap:anywhere] lg:min-h-8 lg:px-2",
-                            item.id === activeSection && "settings-anchor-active font-semibold",
+                            "ui-factory-nav-link flex min-h-11 w-full whitespace-normal [overflow-wrap:anywhere] lg:min-h-8",
+                            item.id === activeSection && "font-semibold text-foreground",
                           )}
                           href={`#${item.id}`}
                           onClick={(event) => {

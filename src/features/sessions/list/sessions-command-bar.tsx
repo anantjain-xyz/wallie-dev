@@ -24,6 +24,7 @@ import {
 import { CommandBar } from "@/components/ui/page-shell";
 import { useOptionalRouteProgress } from "@/components/ui/route-progress";
 import { Select, SelectContent, SelectItem } from "@/components/ui/select";
+import { SELECT_FIT_CONTENT_CLASS } from "@/components/ui/select-popup";
 import { resolveStatusDefinition } from "@/components/ui/status";
 import {
   SessionsSearchForm,
@@ -433,13 +434,13 @@ export function SessionsCommandBar({
           >
             <FilterSelectTrigger
               accessibleLabel="Filter by status"
-              className="min-w-0 max-w-[10rem] px-2 text-sm md:max-w-[12rem] md:text-[13px]"
+              className="min-w-0 max-w-[16rem] px-2 text-sm md:text-[13px]"
             >
               <span className="truncate">
                 {optimisticQuery.status ? STATUS_LABELS[optimisticQuery.status] : "All statuses"}
               </span>
             </FilterSelectTrigger>
-            <SelectContent>
+            <SelectContent className={SELECT_FIT_CONTENT_CLASS}>
               <SelectItem value="__all__">All statuses</SelectItem>
               {SESSION_LIST_STATUS_OPTIONS.map((status) => (
                 <SelectItem key={status} value={status}>

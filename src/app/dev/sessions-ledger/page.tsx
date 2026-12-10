@@ -6,6 +6,7 @@ import { SessionLedgerRow } from "@/features/sessions/list/session-ledger-row";
 import { SessionsCommandBar } from "@/features/sessions/list/sessions-command-bar";
 import { SessionsLedger } from "@/features/sessions/list/session-row-actions";
 import { SessionsZeroState } from "@/features/sessions/components/sessions-zero-state";
+import { SESSION_LIST_STATUS_OPTIONS } from "@/features/sessions/list/sessions-list-query-state";
 import type { SessionListItem } from "@/features/sessions/types";
 
 const ROW_COUNT = 50;
@@ -81,11 +82,11 @@ function makeSession(index: number): SessionListItem {
 export default async function SessionsLedgerFixturePage({
   searchParams,
 }: {
-  searchParams: Promise<{ state?: string }>;
+  searchParams: Promise<{ state?: string; status?: string }>;
 }) {
   if (isProductionDeploy()) notFound();
 
-  const { state } = await searchParams;
+  const { state, status } = await searchParams;
   if (state === "empty") {
     return (
       <main
@@ -126,6 +127,7 @@ export default async function SessionsLedgerFixturePage({
             scope: "all",
             sort: "updated",
             stageSlug: null,
+            status: SESSION_LIST_STATUS_OPTIONS.find((option) => option === status),
           }}
           scopeFacets={{ active: 46, all: 50, archived: 4 }}
           stageFacets={[

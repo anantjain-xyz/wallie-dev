@@ -274,6 +274,14 @@ describe("shared interaction accessibility tokens", () => {
   it("marks selected navigation by fill, with a forced-colors ring instead of a side stripe", () => {
     expect(stylesheet).not.toContain("border-inline-start: 2px solid var(--accent);");
     expect(stylesheet).not.toMatch(/\.ui-factory-nav-link\s*\{[^}]*border-s-2/u);
+    // The Settings rail sets its classes in TSX, so check its source too.
+    const settingsNav = readFileSync(
+      join(process.cwd(), "src/features/settings/settings-category-nav.tsx"),
+      "utf8",
+    );
+    expect(settingsNav).toContain("ui-factory-nav-link");
+    expect(settingsNav).not.toMatch(/border-s-2|aria-\[current=page\]:(?:border|bg)-accent/u);
+    expect(settingsNav).not.toContain("settings-anchor-active");
     expect(stylesheet).toMatch(
       /@media \(forced-colors: active\)\s*\{[^@]*\.ui-shell-nav-link\[aria-current="page"\],\s*\.ui-factory-nav-link\[aria-current="page"\],\s*\.ui-filter-chip-active\s*\{\s*outline: 2px solid Highlight;\s*outline-offset: -2px;/u,
     );

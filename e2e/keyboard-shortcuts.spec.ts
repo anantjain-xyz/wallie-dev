@@ -210,7 +210,7 @@ test.describe("keyboard shortcuts scroll containers", () => {
 test.describe("keyboard shortcuts on mobile", () => {
   test.use({ viewport: { height: 844, width: 390 } });
 
-  test("hides keycap badges and keeps the shortcut directory reachable", async ({ page }) => {
+  test("hides keycap badges and the Shortcuts entry in the mobile drawer", async ({ page }) => {
     await signIn(page, sessionsPath);
     await expect(page.locator("#main-content")).toBeVisible();
     await expectNoHorizontalOverflow(page);
@@ -221,14 +221,26 @@ test.describe("keyboard shortcuts on mobile", () => {
       await expect(keycap).toBeHidden();
     }
 
+    // The dialog is still reachable with a hardware keyboard at this width.
+    await page.keyboard.press("Shift+Slash");
+    const shortcutsDialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+    await expect(shortcutsDialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(shortcutsDialog).toBeHidden();
+
     await page.getByRole("button", { name: /Workspace navigation/u }).click();
-    const shortcutsButton = page.getByRole("button", { name: "Shortcuts" });
-    await expect(shortcutsButton).toBeVisible();
-    const box = await shortcutsButton.boundingBox();
+    await expect(page.getByRole("dialog", { name: "Workspace pages" })).toBeVisible();
+
+    // Shortcuts need a hardware keyboard, so the compact drawer no longer offers the entry.
+    await expect(page.getByRole("button", { name: "Shortcuts" })).toHaveCount(0);
+
+    const apiDocs = page.getByRole("link", { name: "API docs (opens in a new tab)" });
+    await expect(apiDocs).toBeVisible();
+    await expect(apiDocs).toHaveAttribute("href", "/docs");
+    await expect(apiDocs).toHaveAttribute("target", "_blank");
+    const box = await apiDocs.boundingBox();
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(43.5);
 
-    await shortcutsButton.click();
-    await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
     await expectNoHorizontalOverflow(page);
   });
 });

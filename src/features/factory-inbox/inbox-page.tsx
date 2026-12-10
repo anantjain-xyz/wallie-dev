@@ -4,12 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 
-import { iconClassName } from "@/components/shared/icons/icon";
 import { TimeDisplay } from "@/components/shared/time-display";
 import { useListKeyboardNavigation } from "@/components/app-shell/list-keyboard-navigation";
 import { useRegisterShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
 import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortcuts";
-import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { EmptyState } from "@/components/ui/page-sections";
 import { PageHeader } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
@@ -39,23 +37,6 @@ import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
 
 const ACCESS_RECHECK_MS = 30_000;
 
-function RefreshIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      aria-hidden="true"
-      className={iconClassName(className)}
-      fill="none"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth="1.4"
-      viewBox="0 0 16 16"
-    >
-      <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9" />
-      <path d="M13.5 2.5v3.25h-3.25" />
-    </svg>
-  );
-}
 const INBOX_VIEWS = [
   { label: "All items", kind: undefined },
   { label: "Reviews", kind: "review" },
@@ -70,10 +51,10 @@ type HiddenInboxKind = Exclude<InboxView["kind"], "ready">;
 
 const HIDDEN_INBOX_MESSAGES: Record<HiddenInboxKind, string> = {
   checking: "Checking Inbox access…",
-  offline: "You’re offline. Reconnect to refresh your Inbox.",
-  unavailable: "Can’t show Inbox right now. Refresh to try again.",
+  offline: "You’re offline. Inbox will update when you reconnect.",
+  unavailable: "Can’t show Inbox right now. Wallie will keep trying.",
   factory_unavailable: "This factory’s Inbox isn’t available.",
-  error: "Couldn’t load Inbox. Refresh to try again.",
+  error: "Couldn’t load Inbox. Wallie will keep trying, or reload the page.",
 };
 
 class InboxRefreshError extends Error {
@@ -128,8 +109,6 @@ export function FactoryInboxPage({
   const [view, setView] = useState<InboxView>(() =>
     initialInbox ? { inbox: initialInbox, kind: "ready" } : { kind: "unavailable" },
   );
-  const [manualRefresh, setManualRefresh] = useState<"idle" | "pending" | "success">("idle");
-  const manualRequest = useRef<symbol | null>(null);
   const inbox = view.kind === "ready" ? view.inbox : null;
   const scope = { factory: factoryId ?? "all", kind };
   const returnTo = workspaceInboxPath(workspaceSlug, { ...scope, cursor: cursor ?? undefined });
@@ -186,19 +165,10 @@ export function FactoryInboxPage({
       async refresh(signal) {
         const request = ++requestSequence;
         const isCurrent = () => active && request === requestSequence;
-        const manual = manualRequest.current;
-        const settleManual = (success: boolean) => {
-          if (!isCurrent() || !manual || manualRequest.current !== manual) return;
-          manualRequest.current = null;
-          setManualRefresh(success ? "success" : "idle");
-        };
         const hideIfCurrent = (kind: HiddenInboxKind) => {
           if (isCurrent()) setView({ kind });
         };
-        const clearIfCurrent = () => {
-          hideIfCurrent(isOnline() ? "checking" : "offline");
-          settleManual(false);
-        };
+        const clearIfCurrent = () => hideIfCurrent(isOnline() ? "checking" : "offline");
         signal.addEventListener("abort", clearIfCurrent, { once: true });
         // Hidden views move to checking while a read runs; fresh rows stay
         // visible so a revalidation never flashes the list empty.
@@ -229,7 +199,6 @@ export function FactoryInboxPage({
             if (factoryId === null) reportVerifiedCounts?.(verified.counts);
             const confirmedScopeKey = response.headers.get("X-Wallie-Inbox-Factories");
             if (confirmedScopeKey && confirmedScopeKey !== factoryScopeKey) router.refresh();
-            settleManual(true);
           }
         } catch (error) {
           if (isCurrent()) {
@@ -247,7 +216,6 @@ export function FactoryInboxPage({
           }
           throw error;
         } finally {
-          settleManual(false);
           signal.removeEventListener("abort", clearIfCurrent);
         }
       },
@@ -304,8 +272,6 @@ export function FactoryInboxPage({
       setView((current) => (current.kind === kind ? current : { kind }));
     }
     function hideOffline() {
-      manualRequest.current = null;
-      setManualRefresh("idle");
       hideSnapshot("offline");
     }
     const interval = window.setInterval(recheck, ACCESS_RECHECK_MS);
@@ -336,53 +302,14 @@ export function FactoryInboxPage({
     workspaceId,
   ]);
 
-  const pending = manualRefresh === "pending";
-  const refreshDisabled = pending || view.kind === "offline";
-  function refresh() {
-    if (manualRequest.current || !isOnline()) return;
-    manualRequest.current = Symbol();
-    setManualRefresh("pending");
-    recovery.retry();
-    recovery.invalidate();
-  }
   return (
     <SessionsWorkbench className="pt-2 sm:pt-10">
       <PageHeader
-        actions={
-          <>
-            {factoryId === null || inbox ? factorySelector : null}
-            <button
-              aria-busy={pending}
-              className="ui-button max-sm:hidden"
-              disabled={refreshDisabled}
-              onClick={refresh}
-              type="button"
-            >
-              <ActionButtonLabel idle="Refresh" pending={pending} pendingLabel="Refreshing…" />
-            </button>
-            <button
-              aria-busy={pending}
-              aria-label="Refresh Inbox"
-              className="ui-icon-button text-muted sm:hidden"
-              disabled={refreshDisabled}
-              onClick={refresh}
-              type="button"
-            >
-              <RefreshIcon className={pending ? "motion-safe:animate-spin" : undefined} />
-            </button>
-          </>
-        }
+        actions={factoryId === null || inbox ? factorySelector : null}
         actionsRightOnDesktop
         className="mb-2 items-center sm:mb-6"
         title="Inbox"
       />
-      <p role="status" className="sr-only">
-        {pending
-          ? "Refreshing Inbox…"
-          : manualRefresh === "success" && inbox
-            ? "Inbox is up to date."
-            : ""}
-      </p>
       <section aria-labelledby="inbox-pending" className="ui-sheet">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b border-border py-0.5 sm:px-5 sm:py-3.5">
           <h2 className="type-section-title max-sm:sr-only" id="inbox-pending">
