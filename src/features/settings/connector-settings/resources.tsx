@@ -56,6 +56,14 @@ const kindLabel = {
   channel: "Channel",
 };
 
+const mappingPurpose: Record<ConnectorProvider, (factory: string) => string> = {
+  github: (factory) =>
+    `Map a GitHub repository to start sessions in ${factory} from labelled issues and pull requests.`,
+  linear: (factory) =>
+    `Map a Linear team or project to start sessions in ${factory} from its issues and post updates back.`,
+  slack: (factory) => `Map a Slack channel to start sessions in ${factory} from its threads.`,
+};
+
 export const connectionStatusLabel: Record<ConnectorResource["connectionStatus"], string> = {
   connected: "Connected",
   disconnected: "Disconnected",
@@ -305,7 +313,7 @@ function ProviderResources({
           />
         ) : (
           <p className="text-sm text-muted">
-            No {providerLabel[provider]} resources mapped to this factory.
+            {mappingPurpose[provider](factoryName ?? "this factory")}
           </p>
         )}
         {resource ? (
@@ -354,7 +362,7 @@ function ProviderResources({
           </p>
         ) : null}
       </div>
-      <div className="col-span-full min-w-0 space-y-5 border-t border-border pt-4">
+      <div className="col-span-full min-w-0 space-y-5 border-t border-border pt-4 [&>*+*]:border-t [&>*+*]:border-border [&>*+*]:pt-4">
         {resource ? (
           <ConnectorDeliveryHistory
             endpoint={`${endpoint}/${resource.id}`}

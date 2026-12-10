@@ -38,6 +38,23 @@ const setupMessage: Record<ConnectorSetupCommand["action"], string> = {
   disable_github_request: "New sessions are off for this request type.",
 };
 
+const providerName: Record<ConnectorProvider, string> = {
+  github: "GitHub",
+  linear: "Linear",
+  slack: "Slack",
+};
+
+const connectScope: Record<ConnectorProvider, string> = {
+  github: "repositories",
+  linear: "teams and projects",
+  slack: "channels",
+};
+
+const connectedSetupCopy: Record<Exclude<ConnectorProvider, "slack">, string> = {
+  github: "Choose a repository to map to",
+  linear: "Choose a team or project to map to",
+};
+
 const setupAction: Record<ConnectorSetupCommand["action"], string> = {
   connect: "connect the provider",
   map: "map the resource",
@@ -185,6 +202,11 @@ export function ConnectorSetup({
 }) {
   const [linearKind, setLinearKind] = useState<"team" | "project">("team");
   const kind = provider === "github" ? "repository" : provider === "slack" ? "channel" : linearKind;
+  const connected =
+    provider === "slack"
+      ? installation?.status === "connected"
+      : installations.some(({ status }) => status === "connected");
+  const needsLinearKey = !installation || installation.status === "credential_unavailable";
   const [confirm, setConfirm] = useState<{
     command: MappingConfirmation;
     detail?: string;
@@ -234,12 +256,14 @@ export function ConnectorSetup({
   }
 
   return (
-    <div className="space-y-3 border-t border-border pt-4">
+    <div className="space-y-3">
       <h3 className={settingsSubheadingClass} ref={setupHeadingRef} tabIndex={-1}>
         Connector setup
       </h3>
       <p className="type-secondary max-w-[64ch] text-muted">
-        {provider === "github" ? (
+        {provider !== "slack" && connected ? (
+          `${connectedSetupCopy[provider]} ${factoryName ?? "this factory"}.`
+        ) : provider === "github" ? (
           <>
             Set up the{" "}
             <a className="font-medium text-accent hover:underline" href="#github">
@@ -247,6 +271,8 @@ export function ConnectorSetup({
             </a>{" "}
             to find repositories assigned to this factory.
           </>
+        ) : provider === "linear" && !needsLinearKey ? (
+          "Check Linear access, then reconnect it to map teams and projects."
         ) : provider === "linear" ? (
           <>
             Save a key in{" "}
@@ -259,7 +285,13 @@ export function ConnectorSetup({
           "Invite the Wallie app to a Slack channel before mapping it to this factory."
         )}
       </p>
-      {provider === "linear" ? (
+      {provider === "linear" && !resource ? (
+        <p className="type-secondary max-w-[64ch] text-muted">
+          After mapping, choose which issue statuses start sessions and whether Wallie updates
+          Linear.
+        </p>
+      ) : null}
+      {provider === "linear" && connected ? (
         <SelectField
           className="max-w-xs"
           disabled={inactive}
@@ -281,6 +313,7 @@ export function ConnectorSetup({
           key={
             provider === "slack" ? `${kind}:${installation?.id}:${installation?.generation}` : kind
           }
+          connected={connected}
           kind={kind}
           onSelectMapped={onSelectMapped}
           provider={provider}
@@ -367,6 +400,7 @@ export function ConnectorSetup({
 }
 
 function MapResource({
+  connected,
   disabled,
   endpoint,
   installation,
@@ -378,6 +412,7 @@ function MapResource({
   run,
   setMessage,
 }: {
+  connected: boolean;
   disabled: boolean;
   endpoint: string;
   installation?: ConnectorInstallation;
@@ -457,31 +492,42 @@ function MapResource({
           ? "Checking access…"
           : provider === "slack"
             ? "Find Slack channels"
-            : provider === "github"
-              ? "Find repositories"
-              : kind === "project"
-                ? "Find projects"
-                : "Find teams"}
+            : !connected
+              ? `Check ${providerName[provider]} access`
+              : provider === "github"
+                ? "Find repositories"
+                : kind === "project"
+                  ? "Find projects"
+                  : "Find teams"}
       </button>
       {catalog ? (
         <div className="space-y-3 rounded-content border border-border p-3">
-          <ConnectionEvidence
-            label={`Access confirmed for ${catalog.tenant.label}`}
-            state="checked"
-          />
+          <div>
+            <ConnectionEvidence
+              label={`Access confirmed for ${catalog.tenant.label}`}
+              state="checked"
+            />
+          </div>
           {authority?.status !== "connected" && provider === "slack" ? (
             <p className="text-sm text-muted">
               Slack workspace access changed. Reload its channels.
             </p>
           ) : authority?.status !== "connected" ? (
-            <button
-              className="ui-button-primary"
-              disabled={disabled || busy}
-              onClick={connect}
-              type="button"
-            >
-              {authority ? "Reconnect" : "Connect"} {provider === "github" ? "GitHub" : "Linear"}
-            </button>
+            <div className="flex flex-col items-start gap-2">
+              <p className="type-secondary max-w-[64ch] text-muted">
+                {authority
+                  ? `Reconnecting restores ${catalog.tenant.label} for every factory in this workspace.`
+                  : `Connecting adds ${catalog.tenant.label} to this workspace. Every factory can then map its ${connectScope[provider]}.`}
+              </p>
+              <button
+                className="ui-button-primary"
+                disabled={disabled || busy}
+                onClick={connect}
+                type="button"
+              >
+                {authority ? "Reconnect" : "Connect"} {providerName[provider]}
+              </button>
+            </div>
           ) : (
             <>
               <CatalogChoices
@@ -578,7 +624,7 @@ export function GitHubRequestRule({
   }
 
   return (
-    <div className="space-y-3 border-t border-border pt-4">
+    <div className="space-y-3">
       <h3 className={settingsSubheadingClass} ref={ruleHeadingRef} tabIndex={-1}>
         GitHub requests
       </h3>
