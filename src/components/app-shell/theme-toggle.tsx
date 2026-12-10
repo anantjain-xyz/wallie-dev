@@ -22,11 +22,11 @@ const NEXT_PREFERENCE: Record<ThemePreference, ThemePreference> = {
   light: "system",
 };
 
-/** The control names and shows where the click goes, not the current state. */
-const PREFERENCE_ACTIONS = {
-  dark: { Icon: MoonIcon, label: "Switch to dark mode" },
-  light: { Icon: SunIcon, label: "Switch to light mode" },
-  system: { Icon: MonitorIcon, label: "Switch to system theme" },
+/** The control names and shows the saved setting in effect; a click moves to `NEXT_PREFERENCE`. */
+const PREFERENCE_DISPLAY = {
+  system: { Icon: MonitorIcon, label: "Theme: System" },
+  dark: { Icon: MoonIcon, label: "Theme: Dark" },
+  light: { Icon: SunIcon, label: "Theme: Light" },
 } satisfies Record<ThemePreference, { Icon: typeof MoonIcon; label: string }>;
 
 function normalizePreference(value: string | null | undefined): ThemePreference | null {
@@ -101,7 +101,7 @@ function applyPreference(preference: ThemePreference) {
 
 /**
  * Saved theme preference (null until the client snapshot is ready) plus a toggle that cycles
- * System → Dark → Light, and the label and icon for the next step.
+ * System → Dark → Light, and the label and icon for the current setting.
  */
 export function useThemeToggle() {
   const theme = useSyncExternalStore(
@@ -109,14 +109,14 @@ export function useThemeToggle() {
     getPreferenceSnapshot,
     getServerPreferenceSnapshot,
   );
-  const next = PREFERENCE_ACTIONS[NEXT_PREFERENCE[theme ?? "system"]];
-  const label = theme === null ? "Toggle color theme" : next.label;
+  const current = PREFERENCE_DISPLAY[theme ?? "system"];
+  const label = theme === null ? "Toggle color theme" : current.label;
 
   function toggle() {
     applyPreference(NEXT_PREFERENCE[readCurrentPreference()]);
   }
 
-  return { Icon: next.Icon, label, theme, toggle };
+  return { Icon: current.Icon, label, theme, toggle };
 }
 
 export function ThemeToggle({ className }: { className?: string }) {

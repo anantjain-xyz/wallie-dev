@@ -57,22 +57,22 @@ function expectStep(
 }
 
 describe("ThemeToggle", () => {
-  it("cycles System → Dark → Light → System and names the next step", () => {
+  it("cycles System → Dark → Light → System and names the current setting", () => {
     document.documentElement.dataset.theme = "light";
     render(<ThemeToggle />);
     const button = screen.getByRole("button");
 
     expectStep(button, {
-      icon: "dark",
-      label: "Switch to dark mode",
+      icon: "system",
+      label: "Theme: System",
       stored: null,
       theme: "light",
     });
 
     fireEvent.click(button);
     expectStep(button, {
-      icon: "light",
-      label: "Switch to light mode",
+      icon: "dark",
+      label: "Theme: Dark",
       stored: "dark",
       theme: "dark",
     });
@@ -80,8 +80,8 @@ describe("ThemeToggle", () => {
 
     fireEvent.click(button);
     expectStep(button, {
-      icon: "system",
-      label: "Switch to system theme",
+      icon: "light",
+      label: "Theme: Light",
       stored: "light",
       theme: "light",
     });
@@ -90,8 +90,8 @@ describe("ThemeToggle", () => {
     prefersDark = true;
     fireEvent.click(button);
     expectStep(button, {
-      icon: "dark",
-      label: "Switch to dark mode",
+      icon: "system",
+      label: "Theme: System",
       stored: "system",
       theme: "dark",
     });
@@ -102,13 +102,13 @@ describe("ThemeToggle", () => {
     window.localStorage.setItem("wallie-theme", "light");
     document.documentElement.dataset.theme = "light";
     render(<ThemeToggle />);
-    const button = screen.getByRole("button", { name: "Switch to system theme" });
+    const button = screen.getByRole("button", { name: "Theme: Light" });
 
     prefersDark = true;
     fireEvent.click(button);
     expectStep(button, {
-      icon: "dark",
-      label: "Switch to dark mode",
+      icon: "system",
+      label: "Theme: System",
       stored: "system",
       theme: "dark",
     });
@@ -119,14 +119,14 @@ describe("ThemeToggle", () => {
     document.documentElement.dataset.themePreference = "dark";
     render(<ThemeToggle />);
 
-    expect(screen.getByRole("button")).toHaveAccessibleName("Switch to light mode");
+    expect(screen.getByRole("button")).toHaveAccessibleName("Theme: Dark");
   });
 
   it("falls back to System for an unknown stored value", () => {
     window.localStorage.setItem("wallie-theme", "sepia");
     render(<ThemeToggle />);
 
-    expect(screen.getByRole("button")).toHaveAccessibleName("Switch to dark mode");
+    expect(screen.getByRole("button")).toHaveAccessibleName("Theme: System");
   });
 
   it("keeps cycling for this page view when storage is blocked", () => {
@@ -146,10 +146,10 @@ describe("ThemeToggle", () => {
     }
 
     expect(labels).toEqual([
-      "Switch to dark mode",
-      "Switch to light mode",
-      "Switch to system theme",
-      "Switch to dark mode",
+      "Theme: System",
+      "Theme: Dark",
+      "Theme: Light",
+      "Theme: System",
     ]);
     expect(document.documentElement.dataset.themePreference).toBe("system");
   });
@@ -159,7 +159,7 @@ describe("ThemeToggle", () => {
     window.localStorage.setItem("wallie-theme", "light");
     render(<ThemeToggle />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Switch to system theme" }));
+    fireEvent.click(screen.getByRole("button", { name: "Theme: Light" }));
     expect(document.documentElement.dataset.theme).toBe("light");
   });
 

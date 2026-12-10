@@ -150,7 +150,7 @@ describe("AccountMenu", () => {
 
     await user.click(trigger);
     await screen.findByRole("menu", { name: "Account" });
-    expect(screen.queryByRole("menuitem", { name: /Switch to/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /^Theme: / })).toBeNull();
     await user.keyboard("{Escape}");
 
     rerender(
@@ -162,7 +162,7 @@ describe("AccountMenu", () => {
     const items = await screen.findAllByRole("menuitem");
     // Sign-out stays last in the phone sheet; at `sm` and up the theme item is not displayed.
     expect(items.map((item) => item.textContent)).toEqual([
-      "Switch to dark mode",
+      "Theme: System",
       "Sign out everywhere",
     ]);
     expect(items[0]).toHaveClass("sm:hidden");
@@ -171,12 +171,12 @@ describe("AccountMenu", () => {
     await user.click(items[0]!);
     expect(document.documentElement.dataset.theme).toBe("dark");
 
-    // The item cycles System → Dark → Light → System, naming the next step each time.
+    // The item cycles System → Dark → Light → System, naming the current setting each time.
     await user.click(trigger);
-    await user.click(await screen.findByRole("menuitem", { name: "Switch to light mode" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Theme: Dark" }));
     expect(document.documentElement.dataset.theme).toBe("light");
     await user.click(trigger);
-    expect(await screen.findByRole("menuitem", { name: "Switch to system theme" })).toBeVisible();
+    expect(await screen.findByRole("menuitem", { name: "Theme: Light" })).toBeVisible();
   });
 
   it("starts sign-out before the menu can unmount its form", async () => {
