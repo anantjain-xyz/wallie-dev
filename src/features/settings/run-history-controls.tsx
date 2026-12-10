@@ -473,7 +473,8 @@ function ExportControls({ url, policyVersion }: { url: string; policyVersion: nu
   return (
     <div className="ui-sheet min-w-0 space-y-4 p-3 sm:p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
+        {/* A fixed flex basis keeps the wrap decision independent of the open disclosure. */}
+        <div className="min-w-0 flex-[1_1_18rem] space-y-1">
           <h3 className="text-base font-semibold text-foreground">Exports</h3>
           <p className="max-w-[60ch] text-[13px] leading-5 text-muted">
             Request a private export of retained run history. The manifest lists what’s included and
@@ -481,14 +482,14 @@ function ExportControls({ url, policyVersion }: { url: string; policyVersion: nu
           </p>
           <details className="type-secondary text-muted">
             <summary className="w-fit cursor-pointer">Download access and expiry</summary>
-            <p className="mt-1">
+            <p className="mt-1 max-w-[60ch]">
               Links expire within 7 days, or sooner if the source expires. Only workspace owners and
               admins can download.
             </p>
           </details>
         </div>
         <button
-          className="ui-button-primary min-h-11 sm:min-h-9"
+          className="ui-button-primary min-h-11 shrink-0 sm:min-h-9"
           disabled={!jobs || request.isBusy || jobs.some(isPending)}
           onClick={() => {
             setActionMessage(null);

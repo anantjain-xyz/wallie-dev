@@ -281,4 +281,17 @@ describe("run history settings", () => {
     expect(submissions).toHaveLength(2);
     expect(submissions[0]?.[1]?.body).toBe(submissions[1]?.[1]?.body);
   });
+
+  // jsdom can't measure layout; e2e/run-export-header-layout.spec.ts proves the button stays put.
+  it("sizes the export header from a fixed basis so opening the expiry note can't move the button", async () => {
+    setup((url) =>
+      url === retentionUrl ? Response.json({ retention }) : Response.json({ exports: [] }),
+    );
+    const button = await screen.findByRole("button", { name: "Request export" });
+    const text = screen.getByRole("heading", { name: "Exports", level: 3 }).parentElement!;
+    expect(button.parentElement).toBe(text.parentElement);
+    expect(text).toHaveClass("min-w-0", "flex-[1_1_18rem]");
+    expect(button).toHaveClass("shrink-0");
+    expect(screen.getByText(/Links expire within 7 days/)).toHaveClass("max-w-[60ch]");
+  });
 });
