@@ -12,13 +12,23 @@ export async function AutomationPreviewLink({ workspaceSlug }: { workspaceSlug: 
   );
   if (selection.kind !== "factory") return null;
 
+  return <AutomationPreviewLinkView factory={selection.factory} workspaceSlug={workspaceSlug} />;
+}
+
+export function AutomationPreviewLinkView({
+  factory,
+  workspaceSlug,
+}: {
+  factory: { id: string; name: string };
+  workspaceSlug: string;
+}) {
   return (
     <p className="type-secondary break-words text-muted">
       <Link
-        href={workspaceAutomationPreviewPath(workspaceSlug, { factory: selection.factory.id })}
+        href={workspaceAutomationPreviewPath(workspaceSlug, { factory: factory.id })}
         className="font-medium text-accent underline"
       >
-        Manage automations for {selection.factory.name}
+        Manage automations for {factory.name}
       </Link>
     </p>
   );

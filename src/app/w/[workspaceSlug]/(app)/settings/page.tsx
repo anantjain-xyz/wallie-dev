@@ -44,18 +44,16 @@ export default async function SettingsPage({ params, searchParams }: SettingsPag
 
   return (
     <SettingsServerShell
-      automationPreview={
-        category === "integrations" ? (
-          <Suspense fallback={null}>
-            <AutomationPreviewLink workspaceSlug={workspaceSlug} />
-          </Suspense>
-        ) : undefined
-      }
       category={category}
       connectorSettings={
         category === "integrations" ? (
           <Suspense fallback={<SettingsSectionFallback label="connector resources" />}>
             <ConnectorSettingsSection
+              footer={
+                <Suspense fallback={null}>
+                  <AutomationPreviewLink workspaceSlug={workspaceSlug} />
+                </Suspense>
+              }
               requestedFactory={resolvedSearchParams.factory}
               workspaceId={initialData.workspace.id}
               workspaceSlug={workspaceSlug}
