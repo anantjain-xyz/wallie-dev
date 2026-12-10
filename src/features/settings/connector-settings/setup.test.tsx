@@ -224,3 +224,122 @@ it("resets verified GitHub catalog choices and opens existing mappings by their 
     [lookup],
   ]);
 });
+
+it("checks Linear access before connecting and shows fetched choices after connecting", async () => {
+  const request = vi
+    .fn<(url: string, init?: RequestInit) => Promise<Response>>()
+    .mockResolvedValueOnce(catalog("team", teamId, "Fixture team"))
+    .mockResolvedValueOnce(
+      Response.json({ installationId: installation.id, generation: installation.generation }),
+    );
+  vi.stubGlobal("fetch", request);
+  const onChanged = vi.fn();
+  const user = userEvent.setup();
+  const props = {
+    disabled: false,
+    endpoint,
+    factoryName: "Product Development",
+    onChanged,
+    provider: "linear" as const,
+    resources: [],
+  };
+  const { rerender } = render(<ConnectorSetup {...props} installations={[]} />, {
+    wrapper: OverlayProvider,
+  });
+
+  expect(screen.getByText(/to find teams and projects\./)).toBeVisible();
+  expect(screen.getByText(/which issue statuses start sessions/)).toBeVisible();
+  expect(screen.queryByRole("combobox", { name: "Resource type" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Find / })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Check Linear access" }));
+  expect(request).toHaveBeenNthCalledWith(1, `${endpoint}/catalog?provider=linear&kind=team`);
+  expect(await screen.findByText("Access confirmed for Fixture Linear")).toBeVisible();
+  expect(
+    screen.getByText(
+      "Connecting adds Fixture Linear to this workspace. Every factory can then map its teams and projects.",
+    ),
+  ).toBeVisible();
+  expect(screen.queryByRole("combobox", { name: "Resource to map" })).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Connect Linear" }));
+  expect(await screen.findByText("Connector connected.")).toBeVisible();
+  const [url, init] = request.mock.calls[1];
+  expect(url).toBe(`${endpoint}/setup`);
+  expect(JSON.parse(String(init?.body))).toEqual({
+    action: "connect",
+    provider: "linear",
+    expectedGeneration: 0,
+    expectedTenantId: installation.externalTenantId,
+  });
+  expect(onChanged).toHaveBeenCalledOnce();
+
+  rerender(
+    <ConnectorSetup {...props} installation={installation} installations={[installation]} />,
+  );
+  expect(screen.getByRole("combobox", { name: "Resource type" })).toHaveTextContent("Team");
+  expect(screen.getByText("Choose a team or project to map to Product Development.")).toBeVisible();
+  expect(screen.queryByText(/Save a key/)).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Find teams" })).toBeEnabled();
+  const picker = screen.getByRole("combobox", { name: "Resource to map" });
+  await user.click(picker);
+  await user.click(screen.getByRole("option", { name: "Fixture team" }));
+  expect(screen.getByRole("button", { name: "Map to factory" })).toBeEnabled();
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
+it("keeps the key instruction while Linear access is unavailable", () => {
+  render(
+    <ConnectorSetup
+      disabled={false}
+      endpoint={endpoint}
+      installation={{ ...installation, status: "credential_unavailable" }}
+      installations={[{ ...installation, status: "credential_unavailable" }]}
+      onChanged={vi.fn()}
+      provider="linear"
+      resources={[]}
+    />,
+    { wrapper: OverlayProvider },
+  );
+
+  expect(screen.getByText(/to find teams and projects\./)).toHaveTextContent(
+    "Save a key in Linear settings to find teams and projects.",
+  );
+  expect(screen.getByRole("button", { name: "Check Linear access" })).toBeEnabled();
+  expect(screen.queryByRole("combobox", { name: "Resource type" })).not.toBeInTheDocument();
+});
+
+it("explains the workspace scope of connecting GitHub", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<(url: string) => Promise<Response>>().mockResolvedValueOnce(
+      Response.json({
+        provider: "github",
+        kind: "repository",
+        tenant: { id: "8421", label: "Fixture GitHub" },
+        resources: [],
+        nextCursor: null,
+      }),
+    ),
+  );
+  const user = userEvent.setup();
+  render(
+    <ConnectorSetup
+      disabled={false}
+      endpoint={endpoint}
+      installations={[]}
+      onChanged={vi.fn()}
+      provider="github"
+      resources={[]}
+    />,
+    { wrapper: OverlayProvider },
+  );
+
+  expect(screen.queryByText(/which issue statuses/)).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Check GitHub access" }));
+  expect(
+    await screen.findByText(
+      "Connecting adds Fixture GitHub to this workspace. Every factory can then map its repositories.",
+    ),
+  ).toBeVisible();
+  expect(screen.getByRole("button", { name: "Connect GitHub" })).toBeEnabled();
+});
