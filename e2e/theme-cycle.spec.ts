@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 const path = "/dev/empty-states";
-const toggleName = /^Switch to (dark mode|light mode|system theme)$/;
+const toggleName = /^Theme: (System|Dark|Light)$/;
 
 test.use({ colorScheme: "light" });
 
@@ -32,19 +32,19 @@ test("theme toggle cycles System, Dark and Light and System follows the OS", asy
   const toggle = page.getByRole("button", { name: toggleName });
 
   await expectTheme(page, "system", "light");
-  await expect(toggle).toHaveAccessibleName("Switch to dark mode");
+  await expect(toggle).toHaveAccessibleName("Theme: System");
   expect(await storedTheme(page)).toBeNull();
   await capture(page, "theme-system.png");
 
   await toggle.click();
   await expectTheme(page, "dark", "dark");
-  await expect(toggle).toHaveAccessibleName("Switch to light mode");
+  await expect(toggle).toHaveAccessibleName("Theme: Dark");
   expect(await storedTheme(page)).toBe("dark");
   await capture(page, "theme-dark.png");
 
   await toggle.click();
   await expectTheme(page, "light", "light");
-  await expect(toggle).toHaveAccessibleName("Switch to system theme");
+  await expect(toggle).toHaveAccessibleName("Theme: Light");
   expect(await storedTheme(page)).toBe("light");
   await capture(page, "theme-light.png");
 
@@ -55,7 +55,7 @@ test("theme toggle cycles System, Dark and Light and System follows the OS", asy
 
   await toggle.click();
   await expectTheme(page, "system", "light");
-  await expect(toggle).toHaveAccessibleName("Switch to dark mode");
+  await expect(toggle).toHaveAccessibleName("Theme: System");
   expect(await storedTheme(page)).toBe("system");
 
   // System follows the OS live, without a reload.
@@ -65,5 +65,5 @@ test("theme toggle cycles System, Dark and Light and System follows the OS", asy
 
   await page.reload();
   await expectTheme(page, "system", "dark");
-  await expect(toggle).toHaveAccessibleName("Switch to dark mode");
+  await expect(toggle).toHaveAccessibleName("Theme: System");
 });

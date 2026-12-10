@@ -298,7 +298,7 @@ describe("ShellHeader", () => {
 
     expect(
       within(header).getByRole("button", {
-        name: /^Switch to ((dark|light) mode|system theme)$/,
+        name: /^Theme: (System|Dark|Light)$/,
       }),
     ).toHaveClass("max-sm:hidden");
   });
@@ -1136,26 +1136,26 @@ describe("ShellHeader", () => {
     const html = renderShell();
 
     expect(html).toContain('aria-label="Toggle color theme"');
-    expect(html).not.toContain('title="Switch to dark mode"');
+    expect(html).not.toContain('title="Theme: System"');
   });
 
-  it("names the next theme action without a contradictory pressed state", () => {
+  it("names the current theme setting without a contradictory pressed state", () => {
     document.documentElement.dataset.theme = "light";
     mountShell();
-    const button = screen.getByRole("button", { name: "Switch to dark mode" });
+    const button = screen.getByRole("button", { name: "Theme: System" });
     expect(button).not.toHaveAttribute("aria-pressed");
     fireEvent.click(button);
-    expect(button).toHaveAccessibleName("Switch to light mode");
+    expect(button).toHaveAccessibleName("Theme: Dark");
     expect(button).not.toHaveAttribute("aria-pressed");
     expect(window.localStorage.getItem("wallie-theme")).toBe("dark");
 
     fireEvent.click(button);
-    expect(button).toHaveAccessibleName("Switch to system theme");
+    expect(button).toHaveAccessibleName("Theme: Light");
     expect(button).not.toHaveAttribute("aria-pressed");
     expect(window.localStorage.getItem("wallie-theme")).toBe("light");
 
     fireEvent.click(button);
-    expect(button).toHaveAccessibleName("Switch to dark mode");
+    expect(button).toHaveAccessibleName("Theme: System");
     expect(window.localStorage.getItem("wallie-theme")).toBe("system");
   });
 

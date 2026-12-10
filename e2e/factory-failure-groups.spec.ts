@@ -205,7 +205,7 @@ test("reviews recurring failures and preserves source evidence across filters, s
     await capture(page, info, "04a-cleared-filter-inputs");
 
     await page.setViewportSize({ width: 1440, height: 960 });
-    await page.getByRole("button", { name: "Switch to light mode" }).click();
+    await page.getByRole("button", { name: "Theme: Dark", exact: true }).click();
     const scorerGroup = page.getByRole("link", { name: /^Reconciliation quality · / });
     const scorerGroupPath = z.string().parse(await scorerGroup.getAttribute("href"));
     const scorerGroupId = z

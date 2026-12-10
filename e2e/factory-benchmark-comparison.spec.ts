@@ -443,7 +443,7 @@ test("a manager holds the model fixed across harnesses and freezes exact factory
     );
 
     await page.setViewportSize({ width: 1440, height: 1024 });
-    await page.getByRole("button", { name: "Switch to light mode" }).click();
+    await page.getByRole("button", { name: "Theme: Dark", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await selectDropdownOption(
       candidate.getByRole("combobox", { name: "Harness", exact: true }),

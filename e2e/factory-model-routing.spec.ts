@@ -223,7 +223,7 @@ test("previews a saved routing policy and displays its historical decision after
       expect((await readActivations()).at(-1)?.revision_id).toBe(historical.renamedRevisionId);
       const runPath = workspaceRunDetailPath(fixture.slug, historical.runId);
       await page.setViewportSize({ width: 1440, height: 960 });
-      await page.getByRole("button", { name: "Switch to light mode", exact: true }).click();
+      await page.getByRole("button", { name: "Theme: Dark", exact: true }).click();
       await page.goto(runPath);
       const inspected = page.locator("#routing-decision");
       await expect(inspected.getByText(historical.taskClassName, { exact: true })).toBeVisible({
