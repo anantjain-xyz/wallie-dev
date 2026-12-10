@@ -25,28 +25,141 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllEnvs());
 
+async function renderThemeScript() {
+  const html = renderToStaticMarkup(await RootLayout({ children: null }));
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+  if (!script) throw new Error("Expected the first-paint theme script.");
+  return script;
+}
+
+type ThemeDataset = { theme?: string; themePreference?: string };
+
+/** Runs the first-paint script against a fake OS setting whose `change` listener the test can fire. */
+async function runThemeScript({
+  storedTheme,
+  prefersDark,
+  withChangeListener = true,
+  storageBlocked = false,
+}: {
+  storedTheme: string | null;
+  prefersDark: boolean;
+  withChangeListener?: boolean;
+  storageBlocked?: boolean;
+}) {
+  const os = { prefersDark };
+  const changeListeners: Array<() => void> = [];
+  const media = {
+    get matches() {
+      return os.prefersDark;
+    },
+    ...(withChangeListener
+      ? {
+          addEventListener: (type: string, listener: () => void) => {
+            if (type === "change") changeListeners.push(listener);
+          },
+        }
+      : {}),
+  };
+  const dataset: ThemeDataset = {};
+  runInNewContext(await renderThemeScript(), {
+    document: { documentElement: { dataset } },
+    window: {
+      localStorage: {
+        getItem: (key: string) => {
+          if (storageBlocked) throw new Error("blocked");
+          return key === "wallie-theme" ? storedTheme : null;
+        },
+      },
+      matchMedia: (query: string) => {
+        if (query !== "(prefers-color-scheme: dark)") throw new Error(`Unexpected ${query}`);
+        return media;
+      },
+    },
+  });
+
+  return {
+    dataset,
+    changeListeners,
+    setOsDark(next: boolean) {
+      os.prefersDark = next;
+      for (const listener of changeListeners) listener();
+    },
+  };
+}
+
 describe("first-paint theme", () => {
   it.each([
-    ["dark", false, "dark"],
-    ["light", true, "light"],
-    [null, true, "dark"],
-    [null, false, "light"],
-    ["system", true, "dark"],
-  ])("resolves %s with dark preference %s as %s", async (storedTheme, prefersDark, expected) => {
-    const html = renderToStaticMarkup(await RootLayout({ children: null }));
-    const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
-    if (!script) throw new Error("Expected the first-paint theme script.");
-    const document = { documentElement: { dataset: {} } };
-    runInNewContext(script, {
-      document,
-      window: {
-        localStorage: { getItem: (key: string) => (key === "wallie-theme" ? storedTheme : null) },
-        matchMedia: (query: string) => ({
-          matches: query === "(prefers-color-scheme: dark)" && prefersDark,
-        }),
-      },
+    ["dark", false, "dark", "dark"],
+    ["light", true, "light", "light"],
+    [null, true, "system", "dark"],
+    [null, false, "system", "light"],
+    ["system", true, "system", "dark"],
+    ["system", false, "system", "light"],
+    ["sepia", true, "system", "dark"],
+  ])(
+    "resolves %s with dark preference %s as %s → %s",
+    async (storedTheme, prefersDark, preference, theme) => {
+      const { dataset } = await runThemeScript({ storedTheme, prefersDark });
+      expect(dataset).toEqual({ theme, themePreference: preference });
+    },
+  );
+
+  it("treats blocked storage as System", async () => {
+    const { dataset } = await runThemeScript({
+      storedTheme: "dark",
+      prefersDark: false,
+      storageBlocked: true,
     });
-    expect(document.documentElement.dataset).toEqual({ theme: expected });
+    expect(dataset).toEqual({ theme: "light", themePreference: "system" });
+  });
+
+  it("follows OS changes without a reload while the preference is System", async () => {
+    const { dataset, changeListeners, setOsDark } = await runThemeScript({
+      storedTheme: "system",
+      prefersDark: false,
+    });
+    expect(changeListeners).toHaveLength(1);
+
+    setOsDark(true);
+    expect(dataset.theme).toBe("dark");
+    setOsDark(false);
+    expect(dataset.theme).toBe("light");
+  });
+
+  it.each(["light", "dark"])("ignores OS changes while the preference is %s", async (stored) => {
+    const { dataset, setOsDark } = await runThemeScript({
+      storedTheme: stored,
+      prefersDark: stored === "light",
+    });
+
+    setOsDark(stored !== "light");
+    expect(dataset).toEqual({ theme: stored, themePreference: stored });
+  });
+
+  it("reads the live preference attribute, so an in-page switch to System starts following", async () => {
+    const { dataset, setOsDark } = await runThemeScript({
+      storedTheme: "light",
+      prefersDark: false,
+    });
+
+    dataset.themePreference = "system";
+    setOsDark(true);
+    expect(dataset.theme).toBe("dark");
+
+    dataset.themePreference = "light";
+    dataset.theme = "light";
+    setOsDark(false);
+    setOsDark(true);
+    expect(dataset.theme).toBe("light");
+  });
+
+  it("still paints when the browser cannot report OS changes", async () => {
+    const { dataset } = await runThemeScript({
+      storedTheme: null,
+      prefersDark: true,
+      withChangeListener: false,
+    });
+    expect(dataset).toEqual({ theme: "dark", themePreference: "system" });
   });
 });
 

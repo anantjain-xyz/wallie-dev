@@ -13,6 +13,7 @@ import { GitHubIcon } from "@/components/shared/icons/github-icon";
 import { ImageIcon } from "@/components/shared/icons/image-icon";
 import { LinearIcon } from "@/components/shared/icons/linear-icon";
 import { MicIcon } from "@/components/shared/icons/mic-icon";
+import { MonitorIcon } from "@/components/shared/icons/monitor-icon";
 import { SlidersIcon } from "@/components/shared/icons/sliders-icon";
 import { XIcon } from "@/components/shared/icons/x-icon";
 
@@ -30,6 +31,7 @@ const decorativeIcons = {
   "image icon": <ImageIcon />,
   "Linear icon": <LinearIcon />,
   "microphone icon": <MicIcon />,
+  "monitor icon": <MonitorIcon />,
   "sliders icon": <SlidersIcon />,
 };
 
