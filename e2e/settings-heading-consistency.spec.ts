@@ -190,14 +190,20 @@ test.describe("Settings heading consistency", () => {
     await page.setViewportSize({ width: 390, height: 840 });
     await page.goto("/dev/settings?category=integrations");
     const summary = page.locator("#delivery-policy summary");
-    await expect(summary).toBeVisible();
     const details = page.locator("#delivery-policy details");
+    const requirements = page
+      .locator("#delivery-policy")
+      .getByRole("heading", { name: "Delivery requirements" });
+    // Wait for the factory settings to load so the section has finished hydrating.
+    await expect(requirements).toBeAttached();
+    await page.waitForLoadState("networkidle");
+    await expect(summary).toBeVisible();
     await expect(details).not.toHaveAttribute("open");
-    await summary.click();
-    await expect(details).toHaveAttribute("open");
-    await expect(
-      page.locator("#delivery-policy").getByRole("heading", { name: "Delivery requirements" }),
-    ).toBeVisible();
+    await expect(async () => {
+      if ((await details.getAttribute("open")) === null) await summary.click();
+      await expect(details).toHaveAttribute("open", "", { timeout: 1_000 });
+    }).toPass();
+    await expect(requirements).toBeVisible();
     await summary.click();
     await expect(details).not.toHaveAttribute("open");
   });
