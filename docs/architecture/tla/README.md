@@ -39,7 +39,7 @@ extra JVM options.
 
 A model can pass because it no longer reaches the states an invariant guards.
 `SessionLifecycleMustFail.cfg` sets `ClearGateOnStart = FALSE`, which replays
-the race that `20261219140000_clear_review_gate_on_attempt_start.sql` closed. TLC
+the race that migration `20261219140000_clear_review_gate_on_attempt_start` closed. TLC
 must find a `NoReviewWhileGenerating` counterexample. The check fails if TLC
 passes, reports a different violation, or exits with any other error.
 
@@ -99,7 +99,7 @@ review actions, are not listed either.
 ## Runtime invariants
 
 TLC checks the invariants against the model. `internal.runtime_invariant_violations()`
-(`supabase/migrations/20261220182100_runtime_invariant_monitor.sql`) checks
+(in the schema baseline, `supabase/migrations/20260422000000_init.sql`) checks
 the same invariants against real rows. It returns one
 `(check_name, entity_id, detail)` row per violation, and every `detail` names
 the `sessionId`. It is read-only, `SECURITY DEFINER` with an empty

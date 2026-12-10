@@ -176,8 +176,8 @@ If you read only five files to understand Wallie, read these:
 
 #### Database -- migrations
 
-- [supabase/migrations/20260422000000_init.sql](supabase/migrations/20260422000000_init.sql) -- the consolidated baseline schema. Every baseline table, RLS policy, trigger, and RPC starts here, but later migrations redefine many of them, including `approve_session_stage`. To find an RPC's effective definition, take the latest migration that defines `public.<name>` and follow the `internal.<name>*` functions it calls (for approval: `internal.approve_session_stage` → `_before_receipts` → `_before_execution_budget`) to their own latest definitions.
-- Forward migrations cover schema changes added after the baseline was already applied in production. Recent examples add the pipeline dashboard and narrow session-detail RPCs, transactional session creation, server-rendered session-list sorting/repository data, and workspace usage aggregation.
+- [supabase/migrations/20260422000000_init.sql](supabase/migrations/20260422000000_init.sql) -- the baseline schema, generated with `pg_dump` from the migration chain it replaced (see [Database and RLS](docs/architecture/database-and-rls.md#squashing-the-migration-chain)). Every table, RLS policy, trigger, and RPC is defined here once. To follow an RPC, start at `public.<name>` and follow the `internal.<name>*` functions it calls (for approval: `internal.approve_session_stage` → `_before_receipts` → `_before_execution_budget`). A later migration that redefines one of them wins.
+- Forward migrations cover schema changes after the baseline.
 - [src/lib/supabase/database.types.ts](src/lib/supabase/database.types.ts) -- auto-generated types.
 
 #### Pipeline (`src/lib/pipeline/`) -- the brain

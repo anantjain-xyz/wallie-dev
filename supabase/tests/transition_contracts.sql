@@ -1,5 +1,5 @@
 -- Lifecycle transition and repair budget contracts
--- (20261220182500_lifecycle_transition_contracts.sql).
+-- (migration 20261220182500_lifecycle_transition_contracts).
 --
 -- Each illegal edge is attempted with a direct UPDATE and must raise 23514.
 -- Each edge the lifecycle RPCs use must still succeed. Fixtures write through

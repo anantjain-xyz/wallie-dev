@@ -302,7 +302,7 @@ BEGIN
   -- 5a. Default pipeline + seeded stages.
   --
   -- The shipped default is plan → build (see
-  -- 20260811040456_merge_default_build_workflow.sql). This demo workspace
+  -- internal.default_pipeline_stages()). This demo workspace
   -- customizes it with explicit Review and Land stages so the seeded board
   -- below can show every supported stage shape.
   -- -------------------------------------------------------------------------
