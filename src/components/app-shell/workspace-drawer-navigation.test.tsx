@@ -78,6 +78,13 @@ describe("WorkspaceDrawerNavigation", () => {
     expect(link.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(2);
   });
 
+  it("omits the Shortcuts button from the drawer footer", () => {
+    renderDrawer();
+
+    expect(screen.queryByRole("button", { name: "Shortcuts" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "API docs (opens in a new tab)" })).toBeInTheDocument();
+  });
+
   it("asks the Settings leave guard before switching Settings category", () => {
     const guard = vi.fn(() => false);
     const unregister = registerSettingsLeaveGuard(guard);
