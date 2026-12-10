@@ -102,6 +102,10 @@ test.describe("Settings heading consistency", () => {
   test.beforeEach(async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.route("**/api/**", (route) => route.abort());
+    // A workspace without a published factory definition shows every policy form.
+    await page.route("**/factory-definition/settings", (route) =>
+      route.fulfill({ json: { snapshot: null } }),
+    );
     await page.setViewportSize({ width: 1280, height: 900 });
   });
 
@@ -197,4 +201,52 @@ test.describe("Settings heading consistency", () => {
     await summary.click();
     await expect(details).not.toHaveAttribute("open");
   });
+});
+
+// Review screenshots for the PR. Runs only when Wallie provides an evidence directory.
+test.describe("Settings visual proof", () => {
+  const evidenceDir = process.env.WALLIE_EVIDENCE_DIR;
+  test.skip(!evidenceDir, "WALLIE_EVIDENCE_DIR is not set");
+
+  for (const shot of [
+    { file: "integrations-desktop.png", path: "/dev/settings?category=integrations", width: 1280 },
+    {
+      file: "integrations-empty.png",
+      path: "/dev/settings?category=integrations&state=empty",
+      width: 1280,
+    },
+    {
+      file: "workspace-empty.png",
+      path: "/dev/settings?category=workspace&state=empty",
+      width: 1280,
+    },
+    {
+      file: "advanced-empty.png",
+      path: "/dev/settings?category=advanced&state=empty",
+      width: 1280,
+    },
+    { file: "integrations-mobile.png", path: "/dev/settings?category=integrations", width: 390 },
+  ]) {
+    test(`captures ${shot.file}`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.route("**/api/**", (route) => route.abort());
+      await page.route("**/factory-definition/settings", (route) =>
+        route.fulfill({ json: { snapshot: null } }),
+      );
+      await page.setViewportSize({ width: shot.width, height: 900 });
+      await page.goto(shot.path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeAttached();
+      await expect(page.locator("#settings-sections [aria-busy='true']")).toHaveCount(0);
+      // Hide the Next.js dev tools badge so it doesn't cover the content.
+      await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
+      await page.waitForTimeout(500);
+      const height = await page.evaluate(() => document.documentElement.scrollHeight);
+      await page.screenshot({
+        animations: "disabled",
+        clip: { x: 0, y: 0, width: shot.width, height: Math.min(height, 8000) },
+        fullPage: true,
+        path: `${evidenceDir}/${shot.file}`,
+      });
+    });
+  }
 });
