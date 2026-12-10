@@ -743,7 +743,7 @@ status, and next attempt time with the receiving system.
 - To stop future delivery, revoke the subscription or its backing credential.
   An already permitted send may finish settling. Configure a new subscription
   and verify its destination if the bound authorization needs replacing.
-- If a browser loses connectivity, reopen or refresh Inbox after reconnect.
+- If a browser loses connectivity, reopen or reload Inbox after reconnect.
   Inspect the exact review artifact before acting. After a machine client
   reconnects, resume with its last conversation cursor and repeat an unconfirmed
   command using its original key and intent.

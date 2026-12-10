@@ -393,7 +393,7 @@ test("one exact factory session survives browser, API and MCP handoffs", async (
         try {
           await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
           await expect(
-            page.getByText("You’re offline. Reconnect to refresh your Inbox."),
+            page.getByText("You’re offline. Inbox will update when you reconnect."),
           ).toBeVisible();
           await proveSharedWorkOutboxRevocation(database, fixture, {
             sessionId,
