@@ -145,12 +145,7 @@ describe("ThemeToggle", () => {
       labels.push(button.getAttribute("aria-label"));
     }
 
-    expect(labels).toEqual([
-      "Theme: System",
-      "Theme: Dark",
-      "Theme: Light",
-      "Theme: System",
-    ]);
+    expect(labels).toEqual(["Theme: System", "Theme: Dark", "Theme: Light", "Theme: System"]);
     expect(document.documentElement.dataset.themePreference).toBe("system");
   });
 

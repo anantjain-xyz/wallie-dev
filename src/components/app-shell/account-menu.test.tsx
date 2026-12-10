@@ -161,10 +161,7 @@ describe("AccountMenu", () => {
     await user.click(trigger);
     const items = await screen.findAllByRole("menuitem");
     // Sign-out stays last in the phone sheet; at `sm` and up the theme item is not displayed.
-    expect(items.map((item) => item.textContent)).toEqual([
-      "Theme: System",
-      "Sign out everywhere",
-    ]);
+    expect(items.map((item) => item.textContent)).toEqual(["Theme: System", "Sign out everywhere"]);
     expect(items[0]).toHaveClass("sm:hidden");
     expect(items[1]).not.toHaveClass("sm:hidden");
 
