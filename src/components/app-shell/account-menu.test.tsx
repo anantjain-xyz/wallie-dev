@@ -33,6 +33,9 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  window.localStorage.clear();
+  delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.themePreference;
 });
 
 describe("AccountMenu", () => {
@@ -167,7 +170,13 @@ describe("AccountMenu", () => {
 
     await user.click(items[0]!);
     expect(document.documentElement.dataset.theme).toBe("dark");
-    delete document.documentElement.dataset.theme;
+
+    // The item cycles System → Dark → Light → System, naming the next step each time.
+    await user.click(trigger);
+    await user.click(await screen.findByRole("menuitem", { name: "Switch to light mode" }));
+    expect(document.documentElement.dataset.theme).toBe("light");
+    await user.click(trigger);
+    expect(await screen.findByRole("menuitem", { name: "Switch to system theme" })).toBeVisible();
   });
 
   it("starts sign-out before the menu can unmount its form", async () => {

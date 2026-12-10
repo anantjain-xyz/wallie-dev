@@ -218,6 +218,8 @@ describe("ShellHeader", () => {
     mocked.replace.mockClear();
     mocked.searchParams = new URLSearchParams();
     window.localStorage.clear();
+    delete document.documentElement.dataset.theme;
+    delete document.documentElement.dataset.themePreference;
     vi.restoreAllMocks();
   });
 
@@ -295,7 +297,9 @@ describe("ShellHeader", () => {
     expect(within(launch).getByText("New session")).toHaveClass("max-sm:hidden");
 
     expect(
-      within(header).getByRole("button", { name: /^Switch to (dark|light) mode$/ }),
+      within(header).getByRole("button", {
+        name: /^Switch to ((dark|light) mode|system theme)$/,
+      }),
     ).toHaveClass("max-sm:hidden");
   });
 
@@ -1144,7 +1148,15 @@ describe("ShellHeader", () => {
     expect(button).toHaveAccessibleName("Switch to light mode");
     expect(button).not.toHaveAttribute("aria-pressed");
     expect(window.localStorage.getItem("wallie-theme")).toBe("dark");
-    delete document.documentElement.dataset.theme;
+
+    fireEvent.click(button);
+    expect(button).toHaveAccessibleName("Switch to system theme");
+    expect(button).not.toHaveAttribute("aria-pressed");
+    expect(window.localStorage.getItem("wallie-theme")).toBe("light");
+
+    fireEvent.click(button);
+    expect(button).toHaveAccessibleName("Switch to dark mode");
+    expect(window.localStorage.getItem("wallie-theme")).toBe("system");
   });
 
   it("keeps workspace identity in the top bar", () => {
@@ -1896,6 +1908,8 @@ describe("ShellHeader keyboard shortcuts", () => {
     mocked.replace.mockClear();
     mocked.searchParams = new URLSearchParams();
     window.localStorage.clear();
+    delete document.documentElement.dataset.theme;
+    delete document.documentElement.dataset.themePreference;
     vi.restoreAllMocks();
   });
 

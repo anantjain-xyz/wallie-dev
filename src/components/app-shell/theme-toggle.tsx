@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
+import { MonitorIcon } from "@/components/shared/icons/monitor-icon";
 import { MoonIcon } from "@/components/shared/icons/moon-icon";
 import { SunIcon } from "@/components/shared/icons/sun-icon";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -9,46 +10,68 @@ import { cn } from "@/lib/utils";
 
 const THEME_STORAGE_KEY = "wallie-theme";
 
-type Theme = "light" | "dark";
+/** The saved choice. `system` follows the OS; the first-paint script in the root layout keeps it live. */
+type ThemePreference = "system" | "dark" | "light";
+/** What the page actually paints (`data-theme`). */
+type ResolvedTheme = "light" | "dark";
 
-function normalizeTheme(value: string | null | undefined): Theme | null {
-  return value === "light" || value === "dark" ? value : null;
+/** Fixed cycle: the first click from the default (System) still goes to Dark. */
+const NEXT_PREFERENCE: Record<ThemePreference, ThemePreference> = {
+  system: "dark",
+  dark: "light",
+  light: "system",
+};
+
+/** The control names and shows where the click goes, not the current state. */
+const PREFERENCE_ACTIONS = {
+  dark: { Icon: MoonIcon, label: "Switch to dark mode" },
+  light: { Icon: SunIcon, label: "Switch to light mode" },
+  system: { Icon: MonitorIcon, label: "Switch to system theme" },
+} satisfies Record<ThemePreference, { Icon: typeof MoonIcon; label: string }>;
+
+function normalizePreference(value: string | null | undefined): ThemePreference | null {
+  return value === "system" || value === "dark" || value === "light" ? value : null;
 }
 
 const themeListeners = new Set<() => void>();
 
-function getSystemTheme(): Theme {
-  if (typeof window === "undefined") {
+function getSystemTheme(): ResolvedTheme {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
     return "light";
   }
 
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  try {
+    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  } catch {
+    return "light";
+  }
 }
 
-function readStoredTheme(): Theme | null {
+function readStoredPreference(): ThemePreference | null {
   try {
-    return normalizeTheme(window.localStorage.getItem(THEME_STORAGE_KEY));
+    return normalizePreference(window.localStorage.getItem(THEME_STORAGE_KEY));
   } catch {
     return null;
   }
 }
 
-function readCurrentTheme(): Theme {
-  const documentTheme = normalizeTheme(document.documentElement.dataset.theme);
+/** The page attribute wins so the choice survives for this page view when storage is blocked. */
+function readCurrentPreference(): ThemePreference {
+  const documentPreference = normalizePreference(document.documentElement.dataset.themePreference);
 
-  return documentTheme ?? readStoredTheme() ?? getSystemTheme();
+  return documentPreference ?? readStoredPreference() ?? "system";
 }
 
-function getThemeSnapshot(): Theme {
+function getPreferenceSnapshot(): ThemePreference {
   if (typeof document === "undefined") {
-    return "light";
+    return "system";
   }
 
-  return readCurrentTheme();
+  return readCurrentPreference();
 }
 
 /** Server + first client paint share a neutral snapshot so the icon never mismatches. */
-function getServerThemeSnapshot(): Theme | null {
+function getServerPreferenceSnapshot(): ThemePreference | null {
   return null;
 }
 
@@ -60,32 +83,40 @@ function subscribeTheme(listener: () => void) {
   };
 }
 
-function applyTheme(theme: Theme) {
-  document.documentElement.dataset.theme = theme;
-
+function applyPreference(preference: ThemePreference) {
   try {
-    window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    window.localStorage.setItem(THEME_STORAGE_KEY, preference);
   } catch {
     // The visible theme should still update when storage is blocked.
   }
+
+  const root = document.documentElement;
+  root.dataset.themePreference = preference;
+  root.dataset.theme = preference === "system" ? getSystemTheme() : preference;
 
   for (const listener of themeListeners) {
     listener();
   }
 }
 
-/** Current theme (null until the client snapshot is ready) plus a toggle and its label. */
+/**
+ * Saved theme preference (null until the client snapshot is ready) plus a toggle that cycles
+ * System → Dark → Light, and the label and icon for the next step.
+ */
 export function useThemeToggle() {
-  const theme = useSyncExternalStore(subscribeTheme, getThemeSnapshot, getServerThemeSnapshot);
-  const isDark = theme === "dark";
-  const label =
-    theme === null ? "Toggle color theme" : isDark ? "Switch to light mode" : "Switch to dark mode";
+  const theme = useSyncExternalStore(
+    subscribeTheme,
+    getPreferenceSnapshot,
+    getServerPreferenceSnapshot,
+  );
+  const next = PREFERENCE_ACTIONS[NEXT_PREFERENCE[theme ?? "system"]];
+  const label = theme === null ? "Toggle color theme" : next.label;
 
   function toggle() {
-    applyTheme(readCurrentTheme() === "dark" ? "light" : "dark");
+    applyPreference(NEXT_PREFERENCE[readCurrentPreference()]);
   }
 
-  return { Icon: isDark ? SunIcon : MoonIcon, label, theme, toggle };
+  return { Icon: next.Icon, label, theme, toggle };
 }
 
 export function ThemeToggle({ className }: { className?: string }) {
