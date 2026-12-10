@@ -191,9 +191,7 @@ test.describe("Settings heading consistency", () => {
     await page.goto("/dev/settings?category=integrations");
     const summary = page.locator("#delivery-policy summary");
     const details = page.locator("#delivery-policy details");
-    const requirements = page
-      .locator("#delivery-policy")
-      .getByRole("heading", { name: "Delivery requirements" });
+    const requirements = page.locator("#delivery-policy h3", { hasText: "Delivery requirements" });
     // Wait for the factory settings to load so the section has finished hydrating.
     await expect(requirements).toBeAttached();
     await page.waitForLoadState("networkidle");
