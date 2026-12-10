@@ -100,6 +100,8 @@ export function WorkspaceSecretsPanel({
     successText: (payload) => `Deleted ${payload.deletedKey}.`,
   });
 
+  const isBusy = saveSecret.isBusy || deleteSecret.isBusy;
+
   function handleSaveSecret() {
     if (isLinearKey) return;
     if (!normalizedKey || !secretValue.trim()) {
@@ -119,18 +121,25 @@ export function WorkspaceSecretsPanel({
   }
 
   return canManage ? (
-    <div className="space-y-8">
-      <div className="space-y-4">
-        <div className="space-y-1.5">
-          <label className="block space-y-1.5">
-            <span className="text-[13px] font-medium text-foreground">Secret name</span>
+    <div className="space-y-4">
+      <form
+        className="space-y-1.5"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          handleSaveSecret();
+        }}
+      >
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+          <label className="block sm:w-1/3 sm:shrink-0">
+            <span className="sr-only">Secret name</span>
             <input
               aria-describedby={isLinearKey ? secretNameErrorId : undefined}
               aria-invalid={isLinearKey || undefined}
               autoCapitalize="characters"
               autoComplete="off"
-              className="ui-input"
-              disabled={saveSecret.isBusy || deleteSecret.isBusy}
+              className="ui-input h-10 py-2 font-mono text-[13px]"
+              disabled={isBusy}
               name="secretKey"
               onChange={(event) => setSecretKey(event.target.value)}
               placeholder="SERVICE_API_KEY…"
@@ -138,34 +147,24 @@ export function WorkspaceSecretsPanel({
               value={secretKey}
             />
           </label>
-          {isLinearKey ? (
-            <p className="text-[13px] text-danger" id={secretNameErrorId} role="alert">
-              Save the Linear API key in{" "}
-              <a className="underline underline-offset-2" href="#linear">
-                Integrations → Linear
-              </a>
-              .
-            </p>
-          ) : null}
-        </div>
-        <label className="block space-y-1.5">
-          <span className="text-[13px] font-medium text-foreground">Secret value</span>
-          <textarea
-            autoComplete="off"
-            className="ui-textarea min-h-28"
-            disabled={saveSecret.isBusy || deleteSecret.isBusy}
-            name="secretValue"
-            onChange={(event) => setSecretValue(event.target.value)}
-            placeholder="Paste the secret value…"
-            value={secretValue}
-          />
-        </label>
-        <div className="flex justify-end">
+          <label className="block min-w-0 flex-1">
+            <span className="sr-only">Secret value</span>
+            <textarea
+              autoComplete="off"
+              className="ui-textarea block max-h-40 min-h-10 resize-y py-2 font-mono text-[13px] [field-sizing:content]"
+              disabled={isBusy}
+              name="secretValue"
+              onChange={(event) => setSecretValue(event.target.value)}
+              placeholder="Paste the secret value…"
+              rows={1}
+              spellCheck={false}
+              value={secretValue}
+            />
+          </label>
           <button
-            className="ui-button-primary"
-            disabled={saveSecret.isBusy || deleteSecret.isBusy || isLinearKey}
-            onClick={handleSaveSecret}
-            type="button"
+            className="ui-button-primary h-10 shrink-0"
+            disabled={isBusy || isLinearKey}
+            type="submit"
           >
             <ActionButtonLabel
               idle="Save secret"
@@ -174,7 +173,16 @@ export function WorkspaceSecretsPanel({
             />
           </button>
         </div>
-      </div>
+        {isLinearKey ? (
+          <p className="text-[13px] text-danger" id={secretNameErrorId} role="alert">
+            Save the Linear API key in{" "}
+            <a className="underline underline-offset-2" href="#linear">
+              Integrations → Linear
+            </a>
+            .
+          </p>
+        ) : null}
+      </form>
 
       {isLoadingSecrets ? (
         <p className="text-[13px] text-muted">Loading secret previews…</p>
