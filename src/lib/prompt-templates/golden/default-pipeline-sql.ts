@@ -41,9 +41,12 @@ export function loadDefaultPipelinePrompts(): DefaultPipelinePrompts {
   };
 }
 
+// Matches the pg_dump baseline (`CREATE FUNCTION name() ... AS $$`, or `$_$`
+// when the body contains `$$`) and hand-written later migrations
+// (`create or replace function name() ... as $$`).
 function latestFunctionBody(name: string): { file: string; body: string } {
   const header = new RegExp(
-    `create\\s+or\\s+replace\\s+function\\s+${name.replace(".", "\\.")}\\s*\\(\\s*\\)`,
+    `create\\s+(?:or\\s+replace\\s+)?function\\s+${name.replace(".", "\\.")}\\s*\\(\\s*\\)`,
     "gi",
   );
   let latest: { file: string; body: string } | undefined;
@@ -52,10 +55,11 @@ function latestFunctionBody(name: string): { file: string; body: string } {
     .sort()) {
     const sql = readFileSync(join(migrationsDir, file), "utf8");
     for (const match of sql.matchAll(header)) {
-      const start = sql.indexOf("$$", match.index);
-      const end = start < 0 ? -1 : sql.indexOf("$$", start + 2);
-      if (start < 0 || end < 0) throw new Error(`${file}: ${name} has no $$-quoted body.`);
-      latest = { file, body: sql.slice(start + 2, end) };
+      const quote = /\bas\s+(\$[A-Za-z_]*\$)/i.exec(sql.slice(match.index));
+      const start = quote ? match.index + quote.index + quote[0].length : -1;
+      const end = quote ? sql.indexOf(quote[1], start) : -1;
+      if (start < 0 || end < 0) throw new Error(`${file}: ${name} has no dollar-quoted body.`);
+      latest = { file, body: sql.slice(start, end) };
     }
   }
   if (!latest) throw new Error(`No migration defines ${name}().`);

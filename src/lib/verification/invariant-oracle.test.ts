@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
+import { latestRoutine } from "../../../test/support/migration-sql";
+
 import {
   instrumentPgTapFile,
   oracleAssertion,
@@ -13,7 +15,6 @@ import {
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const testsRoot = join(root, "supabase/tests");
-const migrationsRoot = join(root, "supabase/migrations");
 
 /**
  * Every pgTAP file that opts out of part of the runtime invariant oracle. Keep
@@ -147,17 +148,8 @@ describe("pgTAP suite", () => {
   });
 
   it("names exactly the checks the latest migration defines", () => {
-    const definition = readdirSync(migrationsRoot)
-      .filter((name) => name.endsWith(".sql"))
-      .sort()
-      .map((name) => readFileSync(join(migrationsRoot, name), "utf8"))
-      .filter((sql) => sql.includes("function internal.runtime_invariant_violations()"))
-      .at(-1);
-    expect(definition).toBeDefined();
-    const body = (definition ?? "").split("function internal.runtime_invariant_violations()")[1];
-    const names = [...(body ?? "").matchAll(/^\s*select '([A-Za-z]+)', /gm)].map(
-      (match) => match[1],
-    );
+    const { body } = latestRoutine("internal.runtime_invariant_violations");
+    const names = [...body.matchAll(/^\s*select '([A-Za-z]+)', /gm)].map((match) => match[1]);
     expect(names).toEqual([...runtimeInvariantChecks]);
   });
 });
