@@ -6,6 +6,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { iconClassName } from "@/components/shared/icons/icon";
 import { TimeDisplay } from "@/components/shared/time-display";
+import { useListKeyboardNavigation } from "@/components/app-shell/list-keyboard-navigation";
 import { useRegisterShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
 import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortcuts";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
@@ -492,24 +493,13 @@ export function FactoryInboxPage({
             />
           )
         ) : (
-          <ul className="divide-y divide-border">
-            {groupInboxItems(view.inbox.items, initialNow).map((group) => (
-              <Fragment key={`${group.age}-${group.items[0]?.sessionId}`}>
-                <InboxGroupHeader group={group} />
-                {group.items.map((item) => (
-                  <InboxRow
-                    allFactories={factoryId === null}
-                    group={group}
-                    initialNow={initialNow}
-                    item={item}
-                    key={item.sessionId}
-                    returnTo={returnTo}
-                    workspaceSlug={workspaceSlug}
-                  />
-                ))}
-              </Fragment>
-            ))}
-          </ul>
+          <InboxItemList
+            allFactories={factoryId === null}
+            initialNow={initialNow}
+            items={view.inbox.items}
+            returnTo={returnTo}
+            workspaceSlug={workspaceSlug}
+          />
         )}
         {inbox && (cursor || inbox.nextCursor) ? (
           <nav
@@ -697,6 +687,50 @@ function InboxGroupHeader({ group }: { group: InboxItemGroup }) {
   );
 }
 
+const INBOX_LIST_NAVIGATION_LABELS = { next: "Next item", previous: "Previous item" };
+
+/** Mounted only while items are shown, so J/K are registered only for a non-empty list. */
+function InboxItemList({
+  allFactories,
+  initialNow,
+  items,
+  returnTo,
+  workspaceSlug,
+}: {
+  allFactories: boolean;
+  initialNow: string;
+  items: readonly FactoryInboxItem[];
+  returnTo: string;
+  workspaceSlug: string;
+}) {
+  const listRef = useRef<HTMLUListElement>(null);
+  useListKeyboardNavigation({
+    containerRef: listRef,
+    labels: INBOX_LIST_NAVIGATION_LABELS,
+    sourceId: "inbox-items",
+  });
+  return (
+    <ul className="divide-y divide-border" ref={listRef}>
+      {groupInboxItems(items, initialNow).map((group) => (
+        <Fragment key={`${group.age}-${group.items[0]?.sessionId}`}>
+          <InboxGroupHeader group={group} />
+          {group.items.map((item) => (
+            <InboxRow
+              allFactories={allFactories}
+              group={group}
+              initialNow={initialNow}
+              item={item}
+              key={item.sessionId}
+              returnTo={returnTo}
+              workspaceSlug={workspaceSlug}
+            />
+          ))}
+        </Fragment>
+      ))}
+    </ul>
+  );
+}
+
 function InboxRow({
   allFactories,
   group,
@@ -714,7 +748,9 @@ function InboxRow({
 }) {
   const clarification = item.kind === "clarification";
   return (
-    <li className="relative grid min-w-0 items-start gap-x-5 gap-y-1 px-3 py-3.5 focus-within:bg-control-hover hover:bg-control-hover max-sm:flex max-sm:items-center max-sm:gap-3 max-sm:px-4 max-sm:py-3 sm:px-5 md:grid-cols-[10rem_minmax(0,1fr)_minmax(6rem,8rem)]">
+    <li
+      data-list-nav-row=""
+      className="relative grid min-w-0 items-start gap-x-5 gap-y-1 px-3 py-3.5 focus-within:bg-control-hover hover:bg-control-hover max-sm:flex max-sm:items-center max-sm:gap-3 max-sm:px-4 max-sm:py-3 sm:px-5 md:grid-cols-[10rem_minmax(0,1fr)_minmax(6rem,8rem)]">
       {/* Phones show the shared status in the group header; screen readers keep it per row. */}
       <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-0.5 max-sm:sr-only md:flex-col">
         <Status
@@ -736,6 +772,7 @@ function InboxRow({
       <div className="min-w-0 max-sm:flex-1">
         <h3 className="max-w-[68ch] text-[15px] leading-5 font-semibold text-foreground [overflow-wrap:anywhere] max-sm:truncate">
           <Link
+            data-list-nav-target=""
             className="rounded-content after:absolute after:inset-0 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-accent max-sm:focus-visible:outline-0 max-sm:focus-visible:after:outline-2 max-sm:focus-visible:after:-outline-offset-2 max-sm:focus-visible:after:outline-accent"
             href={workspaceSessionDetailPath(workspaceSlug, item.sessionNumber, {
               ...sessionReviewQuery(item),
