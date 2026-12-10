@@ -400,8 +400,10 @@ test("Inbox opens exact reviews and reconciles supersession, approval and access
     await expect(page.getByRole("button", { name: "Workspace navigation: Inbox" })).toBeFocused();
 
     await context.setOffline(true);
-    await expect(main.getByText("You’re offline. Reconnect to refresh your Inbox.")).toBeVisible();
-    await expect(main.getByRole("button", { name: "Refresh" })).toBeDisabled();
+    await expect(
+      main.getByText("You’re offline. Inbox will update when you reconnect."),
+    ).toBeVisible();
+    await expect(main.getByRole("button", { name: /refresh/i })).toHaveCount(0);
     await expect(main.getByText(delegatedTitle, { exact: true })).toHaveCount(0);
     await write(admin.rpc("revoke_factory_membership", membership));
     await Promise.all([
