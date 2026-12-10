@@ -181,6 +181,13 @@ test.describe("keyboard shortcuts on mobile", () => {
       await expect(keycap).toBeHidden();
     }
 
+    // The dialog is still reachable with a hardware keyboard at this width.
+    await page.keyboard.press("Shift+Slash");
+    const shortcutsDialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+    await expect(shortcutsDialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(shortcutsDialog).toBeHidden();
+
     await page.getByRole("button", { name: /Workspace navigation/u }).click();
     await expect(page.getByRole("dialog", { name: "Workspace pages" })).toBeVisible();
 
