@@ -69,6 +69,8 @@
     "test:watch": "vitest",
     "db:types": "SUPABASE_TELEMETRY_DISABLED=1 supabase gen types typescript --local > src/lib/supabase/database.types.ts && prettier --write src/lib/supabase/database.types.ts",
     "db:types:check": "tsx scripts/check-db-types-drift.ts",
+    "db:snapshot": "tsx scripts/db-schema-snapshot.ts",
+    "db:squash": "tsx scripts/squash-migrations.ts",
     "db:migration:new": "tsx scripts/new-migration.ts",
     "verify:validation": "tsx scripts/verify-validation-contract.ts",
     "check:fast": "pnpm verify:validation && pnpm check:migrations && pnpm format:check && pnpm lint && pnpm typecheck && pnpm check:privileged-imports && pnpm check:trusted-prompts && pnpm check:deps && pnpm check:unused",
