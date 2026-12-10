@@ -142,7 +142,7 @@ describe("Settings server shell", () => {
 
   it.each([
     ["invitations", "workspaceInvitations", ["Workspace members island", "Danger zone island"]],
-    ["active members", "setupData", ["No pending invitations.", "Danger zone island"]],
+    ["active members", "setupData", ["No pending invitations", "Danger zone island"]],
   ] as const)(
     "isolates failure of %s from the other workspace reads",
     async (label, key, healthy) => {
@@ -153,7 +153,7 @@ describe("Settings server shell", () => {
       expect(html).toContain(">Members<");
       expect(html.replaceAll(/<!--.*?-->/g, "")).toContain(`Could not load ${label}.`);
       for (const text of healthy) expect(html).toContain(text);
-      if (key === "workspaceInvitations") expect(html).not.toContain("No pending invitations.");
+      if (key === "workspaceInvitations") expect(html).not.toContain("No pending invitations");
     },
   );
 

@@ -7,11 +7,12 @@ import { XIcon } from "@/components/shared/icons/x-icon";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { Dialog, DialogContent, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
+import { EmptyState } from "@/components/ui/page-sections";
 import { SelectField } from "@/components/ui/select";
 import { Status } from "@/components/ui/status";
 import type { WorkspaceInvitationsSnapshot } from "@/features/settings/data";
 import { useIslandFeedback } from "@/features/settings/islands/island-feedback";
-import { dateFormatter } from "@/features/settings/settings-ui";
+import { dateFormatter, settingsSubheadingClass } from "@/features/settings/settings-ui";
 import { readResponseJson } from "@/features/settings/use-api-action";
 import { ROLE_OPTIONS, roleLabel } from "@/features/settings/workspace-member-roles";
 import { WorkspaceRosterActions } from "@/features/settings/workspace-roster-actions";
@@ -194,7 +195,7 @@ export function WorkspaceInvitationsSection({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-[14px] font-semibold text-foreground">Invitations</h3>
+        <h3 className={settingsSubheadingClass}>Invitations</h3>
         <Dialog
           open={inviteOpen}
           onOpenChange={(open) => {
@@ -286,9 +287,12 @@ export function WorkspaceInvitationsSection({
       </div>
       {feedback}
       {invitations.length === 0 ? (
-        <div className="rounded-content border border-border bg-sheet px-4 py-3 text-sm text-muted">
-          No pending invitations.
-        </div>
+        <EmptyState
+          density="compact"
+          description="People you invite appear here until they accept or the invitation expires."
+          illustration="shield-idle"
+          title="No pending invitations"
+        />
       ) : (
         <ul className="ui-sheet divide-y divide-border">
           {invitations.map((invitation) => {

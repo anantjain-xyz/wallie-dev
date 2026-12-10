@@ -14,7 +14,7 @@ import { PersonalSettingsLink } from "@/features/settings/personal-settings-navi
 import { SandboxCapabilitySection } from "@/features/settings/sandbox-capability-section";
 import type { SettingsPageData } from "@/features/settings/data";
 import type { FlashMessage } from "@/features/settings/settings-types";
-import { Section } from "@/features/settings/settings-ui";
+import { Section, settingsSubheadingClass } from "@/features/settings/settings-ui";
 import { normalizeAgentProviderName } from "@/lib/agent-config/contracts";
 import type { WorkspaceOnboardingStep } from "@/lib/onboarding/contracts";
 import { workspaceFactoryDefinitionPath, workspaceSettingsPath } from "@/lib/routes";
@@ -169,7 +169,7 @@ export function VerifySetupSection({
       <div className="space-y-8">
         <div className="rounded-content border border-border bg-sheet p-3 sm:p-4">
           <div className="mb-4 min-w-0">
-            <h3 className="text-[14px] font-semibold text-foreground">
+            <h3 className={settingsSubheadingClass}>
               {definition
                 ? snapshot?.draft
                   ? "Factory draft sandbox check"
@@ -237,7 +237,7 @@ export function VerifySetupSection({
         </div>
         <div className="space-y-3">
           <div>
-            <h3 className="text-base font-semibold text-foreground">Workspace readiness</h3>
+            <h3 className={settingsSubheadingClass}>Workspace readiness</h3>
             <p className="type-secondary mt-1 max-w-[64ch] text-muted">
               These checks use workspace defaults. Provider access is checked for your account.
             </p>

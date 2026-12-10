@@ -6,7 +6,7 @@ import type { z } from "zod/v4";
 import { MultiSelectField } from "@/components/ui/multi-select-field";
 import { SelectField, type SelectOption } from "@/components/ui/select";
 import type { FlashMessage } from "@/features/settings/settings-types";
-import { InlineActionMessage } from "@/features/settings/settings-ui";
+import { InlineActionMessage, settingsMinorHeadingClass } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
 import {
   configureLinearDiscoverySchema,
@@ -257,7 +257,7 @@ function DiscoveryForm({
 
   return (
     <form className="min-w-0 space-y-3 border-t border-border-strong pt-3" onSubmit={submit}>
-      <h4 className="text-base font-semibold text-foreground">Incoming issues</h4>
+      <h4 className={settingsMinorHeadingClass}>Incoming issues</h4>
       <label className="flex items-center gap-2 text-sm text-foreground">
         <input
           checked={enabled}
@@ -434,7 +434,7 @@ function OutboundForm({
 
   return (
     <form className="min-w-0 space-y-3 border-t border-border-strong pt-3" onSubmit={submit}>
-      <h4 className="text-base font-semibold text-foreground">Updates to Linear</h4>
+      <h4 className={settingsMinorHeadingClass}>Updates to Linear</h4>
       <label className="flex items-center gap-2 text-sm text-foreground">
         <input
           checked={commentsEnabled}

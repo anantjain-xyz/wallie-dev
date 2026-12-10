@@ -7,7 +7,7 @@ import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confi
 import { SelectField } from "@/components/ui/select";
 import { ConnectionEvidence, quietConnectionAction } from "@/features/settings/connection-evidence";
 import type { FlashMessage } from "@/features/settings/settings-types";
-import { InlineActionMessage } from "@/features/settings/settings-ui";
+import { InlineActionMessage, settingsSubheadingClass } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
 import {
   slackConnectorSetupCommandSchema,
@@ -190,7 +190,7 @@ export function SlackConnectorAccess({
 
   return (
     <div className="space-y-3">
-      <h3 className="text-sm font-semibold text-foreground" ref={accessHeading} tabIndex={-1}>
+      <h3 className={settingsSubheadingClass} ref={accessHeading} tabIndex={-1}>
         Slack access
       </h3>
       {loadFailed ? (

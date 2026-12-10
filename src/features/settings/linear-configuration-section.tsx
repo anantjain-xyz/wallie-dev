@@ -7,7 +7,7 @@ import { LinearKeyControls } from "@/features/settings/linear-key-controls";
 import { LinearRoutingEditor } from "@/features/settings/linear-routing-editor";
 import { upsertSecretPreview } from "@/features/settings/secret-previews";
 import type { SettingsPageData } from "@/features/settings/data";
-import { Section } from "@/features/settings/settings-ui";
+import { Section, settingsSubheadingClass } from "@/features/settings/settings-ui";
 import type { WorkspaceSecretPreview } from "@/lib/secrets/contracts";
 
 type LinearConfigurationSectionProps = {
@@ -55,7 +55,7 @@ export function LinearConfigurationSection({
       <div className="space-y-8">
         <div className="space-y-4">
           <div className="min-w-0">
-            <h4 className="text-[14px] font-semibold text-foreground">Linear API key</h4>
+            <h3 className={settingsSubheadingClass}>Linear API key</h3>
             <p className="mt-1 text-xs leading-5 text-muted">
               Used for reading issues referenced in sessions and syncing status updates.
             </p>
@@ -77,7 +77,7 @@ export function LinearConfigurationSection({
 
         <div className="space-y-4 border-t border-border pt-6">
           <div className="min-w-0">
-            <h4 className="text-[14px] font-semibold text-foreground">Linear routing</h4>
+            <h3 className={settingsSubheadingClass}>Linear routing</h3>
           </div>
           <LinearRoutingEditor
             canManage={canManage && !loadingStages}

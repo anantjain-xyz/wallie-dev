@@ -350,11 +350,11 @@ describe("destructive settings dialogs", () => {
     await user.click(rowActions("invitee@example.com"));
     await user.click(screen.getByRole("button", { name: "Send new link for invitee@example.com" }));
     rerender(invitationsView({ asOf: asOf + 1, invitations: [] }));
-    expect(screen.getByText("No pending invitations.")).toBeVisible();
+    expect(screen.getByText("No pending invitations")).toBeVisible();
     request.resolve(Response.json({ invitation: resentInvitation }));
 
     expect(await screen.findByText("Invitation resent to invitee@example.com.")).toBeVisible();
-    expect(screen.getByText("No pending invitations.")).toBeVisible();
+    expect(screen.getByText("No pending invitations")).toBeVisible();
   });
 
   it("does not restore a revoked invitation from a refresh already in flight", async () => {
@@ -377,10 +377,10 @@ describe("destructive settings dialogs", () => {
       "This invitation link will no longer grant access to the workspace.",
     );
     await user.click(within(dialog).getByRole("button", { name: "Revoke invitation" }));
-    await screen.findByText("No pending invitations.");
+    await screen.findByText("No pending invitations");
 
     rerender(invitationsView({ asOf: asOf + 1, invitations: [pendingInvitation] }));
-    expect(screen.getByText("No pending invitations.")).toBeVisible();
+    expect(screen.getByText("No pending invitations")).toBeVisible();
   });
 
   it("uses elapsed server-relative time for expiry even if the browser clock changes", () => {

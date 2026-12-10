@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
-import { Section } from "@/features/settings/settings-ui";
+import { Section, settingsSubheadingClass } from "@/features/settings/settings-ui";
 
 type DeleteWorkspaceResponse = {
   deleted: boolean;
@@ -130,7 +130,7 @@ export function DangerZoneSection({
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               {deletionStarted ? (
-                <h3 className="type-body font-semibold text-foreground">Deletion in progress</h3>
+                <h3 className={settingsSubheadingClass}>Deletion in progress</h3>
               ) : null}
               <p className="type-secondary text-muted">
                 {deletionStarted ? (

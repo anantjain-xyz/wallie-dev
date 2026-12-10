@@ -11,7 +11,7 @@ import {
   WorkspaceMembersIsland,
   WorkspaceProfileIsland,
 } from "@/features/settings/islands/workspace-islands";
-import { Section } from "@/features/settings/settings-ui";
+import { Section, settingsSubheadingClass } from "@/features/settings/settings-ui";
 import { WorkspaceSettingsLoadError } from "@/features/settings/workspace-settings-load-error";
 
 async function WorkspaceSettingsRead<T>({
@@ -54,7 +54,7 @@ export function WorkspaceMemberSettings({
     <Section anchorId="members" title="Members">
       <div className="space-y-6">
         <div className="space-y-3">
-          <h3 className="text-[14px] font-semibold text-foreground">Active members</h3>
+          <h3 className={settingsSubheadingClass}>Active members</h3>
           <Suspense fallback={<WorkspaceSettingsLoading label="active members" />}>
             <WorkspaceSettingsRead
               data={setup}
@@ -117,7 +117,7 @@ export function WorkspacePersonalProfile({
 function InvitationPlaceholder({ children }: { children: ReactNode }) {
   return (
     <div className="space-y-3">
-      <h3 className="text-[14px] font-semibold text-foreground">Invitations</h3>
+      <h3 className={settingsSubheadingClass}>Invitations</h3>
       {children}
     </div>
   );

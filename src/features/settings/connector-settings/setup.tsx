@@ -10,7 +10,7 @@ import {
   quietConnectionAction,
 } from "@/features/settings/connection-evidence";
 import type { FlashMessage } from "@/features/settings/settings-types";
-import { InlineActionMessage } from "@/features/settings/settings-ui";
+import { InlineActionMessage, settingsSubheadingClass } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
 import {
   connectorCatalogResponseSchema,
@@ -235,7 +235,7 @@ export function ConnectorSetup({
 
   return (
     <div className="space-y-3 border-t border-border pt-4">
-      <h3 className="text-sm font-semibold text-foreground" ref={setupHeadingRef} tabIndex={-1}>
+      <h3 className={settingsSubheadingClass} ref={setupHeadingRef} tabIndex={-1}>
         Connector setup
       </h3>
       <p className="type-secondary max-w-[64ch] text-muted">
@@ -579,7 +579,7 @@ export function GitHubRequestRule({
 
   return (
     <div className="space-y-3 border-t border-border pt-4">
-      <h3 className="text-sm font-semibold text-foreground" ref={ruleHeadingRef} tabIndex={-1}>
+      <h3 className={settingsSubheadingClass} ref={ruleHeadingRef} tabIndex={-1}>
         GitHub requests
       </h3>
       <SelectField

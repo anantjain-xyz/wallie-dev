@@ -901,7 +901,7 @@ test("factory management changes only the selected factory and leaves workspace 
         (file) =>
           file.endsWith(".js") &&
           readFileSync(`.next/static/chunks/${file}`, "utf8").includes(
-            "No members assigned to this factory.",
+            "Add a workspace member below to give them access to this factory.",
           ),
       )
       .map((file) => `**/_next/static/chunks/${file}`);

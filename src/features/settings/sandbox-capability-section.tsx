@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { TimeDisplay } from "@/components/shared/time-display";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { EmptyState } from "@/components/ui/page-sections";
 import { SelectField } from "@/components/ui/select";
 import { Status, type StatusValue } from "@/components/ui/status";
 import {
@@ -441,7 +442,13 @@ export function SandboxCapabilitySection({
           </div>
         </div>
       ) : (
-        <p className="text-[13px] leading-6 text-muted">No sandbox capability check has run yet.</p>
+        <EmptyState
+          density="compact"
+          description="Run a check to confirm the sandbox can clone, build and push for this setup."
+          illustration="runs-idle"
+          surface="embedded"
+          title="No sandbox capability check has run yet"
+        />
       )}
     </div>
   );

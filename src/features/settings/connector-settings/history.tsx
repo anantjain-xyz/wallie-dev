@@ -8,7 +8,7 @@ import { EmptyState } from "@/components/ui/page-sections";
 import { SelectField } from "@/components/ui/select";
 import { ConnectionEvidence } from "@/features/settings/connection-evidence";
 import type { FlashMessage } from "@/features/settings/settings-types";
-import { InlineActionMessage } from "@/features/settings/settings-ui";
+import { InlineActionMessage, settingsSubheadingClass } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
 import {
   connectorDeliveryPageSchema,
@@ -80,7 +80,7 @@ export function ConnectorDeliveryHistory({
   return (
     <section className="space-y-3" aria-label="Delivery history">
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <h3 className="type-section-title">Delivery history</h3>
+        <h3 className={settingsSubheadingClass}>Delivery history</h3>
         <SelectField
           align="end"
           className="w-36 max-w-full space-y-1"
