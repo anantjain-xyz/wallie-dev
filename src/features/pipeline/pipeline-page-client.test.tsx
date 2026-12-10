@@ -1225,6 +1225,14 @@ describe("PipelinePageClient", () => {
     expect(bar.className).not.toContain("max-sm:[&>form]:basis-56");
   });
 
+  it("sizes the status filter to fit “Changes requested or stopped”", async () => {
+    installSupabaseMock();
+    render(<PipelinePageClient enableRealtime={false} initialData={initialData()} />);
+    await userEvent.click(screen.getByRole("combobox", { name: "Filter by status" }));
+    expect(screen.getByRole("option", { name: "Changes requested or stopped" })).toBeTruthy();
+    expect(screen.getByRole("listbox").className).toContain("w-max");
+  });
+
   it("describes an authoritative filter miss without suggesting more unfiltered pages", async () => {
     installSupabaseMock();
     const data = initialData([

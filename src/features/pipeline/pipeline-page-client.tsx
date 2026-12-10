@@ -27,6 +27,7 @@ import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import { SlidersIcon } from "@/components/shared/icons/sliders-icon";
 import { FilterSelectTrigger, ClearFilters } from "@/components/ui/filter-controls";
 import { Select, SelectContent, SelectItem } from "@/components/ui/select";
+import { SELECT_FIT_CONTENT_CLASS } from "@/components/ui/select-popup";
 import {
   sessionRejectedBrowseFilterLabel,
   sessionDisplayStatus,
@@ -1431,7 +1432,7 @@ const PipelineFilters = memo(function PipelineFilters({
               {STATUS_FILTER_OPTIONS.find((option) => option.key === statusFilter)?.label}
             </span>
           </FilterSelectTrigger>
-          <SelectContent>
+          <SelectContent className={SELECT_FIT_CONTENT_CLASS}>
             {STATUS_FILTER_OPTIONS.map((option) => (
               <SelectItem key={option.key} value={option.key}>
                 {option.label}
