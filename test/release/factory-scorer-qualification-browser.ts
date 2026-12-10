@@ -194,7 +194,7 @@ export async function runFactoryScorerQualificationBrowser(
     assert.equal(artifactUrl.searchParams.get("artifactId"), fixture.scoredArtifactId);
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
+    await page.getByRole("button", { name: "Theme: System", exact: true }).click();
     await page.locator('html[data-theme="dark"]').waitFor({ state: "attached" });
     await capture(
       page,
@@ -207,7 +207,7 @@ export async function runFactoryScorerQualificationBrowser(
     await page.getByText(artifactBody, { exact: true }).first().waitFor();
 
     await page.setViewportSize({ width: 1440, height: 960 });
-    await page.getByRole("button", { name: "Switch to light mode", exact: true }).click();
+    await page.getByRole("button", { name: "Theme: Dark", exact: true }).click();
     assert.equal((await page.goto(revisedCohort))?.status(), 200);
     await revisionHeading(2).waitFor();
     assert.equal(await cohortPicker.inputValue(), fixture.newPolicyId);

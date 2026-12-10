@@ -1768,7 +1768,7 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
       fullPage: true,
     });
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.getByRole("button", { name: "Switch to light mode", exact: true }).click();
+    await page.getByRole("button", { name: "Theme: Dark", exact: true }).click();
     const publish = page.getByRole("button", { name: "Review publication" });
     const draftTests = page.getByRole("region", { name: "Draft configuration tests" });
     const firstStage = await editAndSave(page, firstModel, false);
@@ -2122,8 +2122,10 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
         },
       });
       expect(denied.status()).toBe(403);
-      if (await readerPage.getByRole("button", { name: "Switch to dark mode" }).isVisible()) {
-        await readerPage.getByRole("button", { name: "Switch to dark mode" }).click();
+      if (
+        await readerPage.getByRole("button", { name: "Theme: System", exact: true }).isVisible()
+      ) {
+        await readerPage.getByRole("button", { name: "Theme: System", exact: true }).click();
       }
       await expect(readerPage.locator("html")).toHaveAttribute("data-theme", "dark");
       expect(

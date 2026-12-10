@@ -116,7 +116,7 @@ test("a factory operator disputes a verdict, creates a calibration set, and requ
     expect(newerCases.every((response) => response.ok())).toBe(true);
 
     await page.setViewportSize({ width: 1440, height: 960 });
-    await page.getByRole("button", { name: "Switch to light mode" }).click();
+    await page.getByRole("button", { name: "Theme: Dark", exact: true }).click();
     await page.goto(`${scorer}&revision=${revision}`);
     const name = page.getByRole("textbox", { name: "Calibration set name" });
     const firstCase = page

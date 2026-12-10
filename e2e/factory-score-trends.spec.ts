@@ -130,7 +130,7 @@ test("a factory reader inspects frozen score coverage and exact run evidence", a
     ).toBeVisible();
 
     await page.setViewportSize({ width: 1440, height: 960 });
-    await page.getByRole("button", { name: "Switch to light mode" }).click();
+    await page.getByRole("button", { name: "Theme: Dark", exact: true }).click();
     await page.goto(`${base}/analytics?${scope}&scorerRevision=${data.revisions[1]}`);
     // Analytics keeps the verdict chart and coverage; the run list lives on the scorer page.
     const quality = page.locator("#scorer-trends");

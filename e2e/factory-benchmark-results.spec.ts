@@ -242,7 +242,7 @@ test("comparison pages and immutable exports reconcile every frozen trial", asyn
       details.getByRole("link", { name: "Invoice benchmark snapshot · Revision 1", exact: true }),
     ).toBeVisible();
 
-    await page.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
+    await page.getByRole("button", { name: "Theme: System", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await page.setViewportSize({ width: 390, height: 844 });
     await capture(page, info, "benchmark-comparison-results-mobile-dark");

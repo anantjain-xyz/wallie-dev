@@ -375,7 +375,7 @@ test("the frozen frontier explains comparable measured cost, repeats and exclusi
       const suiteUrl = new URL((await suiteLink.getAttribute("href")) ?? "", fixture.app);
       expect(suiteUrl.pathname).toBe(`${benchmarks}/${seeded.suiteId}`);
       expect(suiteUrl.searchParams.get("revision")).toBe(seeded.suiteRevisionId);
-      await page.getByRole("button", { name: "Switch to light mode", exact: true }).click();
+      await page.getByRole("button", { name: "Theme: Dark", exact: true }).click();
       await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
       await captureRoutingFlow(page, info, "routing-draft-exact-evidence");
       await evidenceLink.click();

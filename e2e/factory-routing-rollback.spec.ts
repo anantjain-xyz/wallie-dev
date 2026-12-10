@@ -446,7 +446,7 @@ test("qualifies an exact benchmark candidate and rolls back its canary while an 
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
       await capture(page, evidence, info, "routing-retained-alert-mobile-dark");
       await page.setViewportSize({ width: 1440, height: 960 });
-      await page.getByRole("button", { name: "Switch to light mode", exact: true }).click();
+      await page.getByRole("button", { name: "Theme: Dark", exact: true }).click();
       await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
       await evidence.getByRole("link", { name: "Review rollback" }).click();
     });
