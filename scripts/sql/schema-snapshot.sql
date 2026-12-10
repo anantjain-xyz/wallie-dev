@@ -11,7 +11,8 @@
 -- (auth, storage, realtime, ...) only what Wallie adds there: policies (all
 -- of them, so Supabase's own count too), triggers calling Wallie functions,
 -- and the rows of storage.buckets. Table rows are
--- compared by count and md5, not by value. A missing ACL is compared as the
+-- compared by count and md5, not by value, leaving out columns whose default
+-- is random bytes (per-database secrets). A missing ACL is compared as the
 -- default it stands for (acldefault), so "no grants recorded" and an explicit
 -- owner-only grant list compare equal, and grant entries are sorted, since
 -- their stored order depends on the order the grants were made.
@@ -254,12 +255,23 @@ with
 
     -- Table rows: every user-schema table plus storage.buckets, by count and hash
     union all
+    -- Columns whose default draws random bytes (per-database secrets such as
+    -- signing keys) differ between any two databases, so they are left out.
     select 'rows', a.ident,
       (xpath('/row/h/text()', query_to_xml(format(
-        'select count(*) || '' '' || md5(coalesce(string_agg(t::text, chr(10) order by t::text), '''')) as h from %s t',
+        'select count(*) || '' '' || md5(coalesce(string_agg(%1$s, chr(10) order by %1$s), '''')) as h from %2$s t',
+        case when r.cols is null then 't::text'
+          else format('(to_jsonb(t) - %L::text[])::text', r.cols) end,
         a.ident), false, true, '')))[1]::text
     from any_tables a
     join pg_class c on c.oid = a.oid
+    left join lateral (
+      select array_agg(att.attname::text order by att.attnum) as cols
+      from pg_attribute att
+      join pg_attrdef d on d.adrelid = att.attrelid and d.adnum = att.attnum
+      where att.attrelid = a.oid and not att.attisdropped
+        and pg_get_expr(d.adbin, d.adrelid) ~ 'gen_random_bytes\('
+    ) r on true
     where c.relkind in ('r', 'p')
       and (a.nspname in (select nspname from user_ns) or a.ident = 'storage.buckets')
       and not exists (

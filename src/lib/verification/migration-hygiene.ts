@@ -204,9 +204,16 @@ export function parseMigrationSquash(text: string): MigrationSquash {
 export function checkMigrationsAgainstBase(
   base: readonly MigrationFile[],
   current: readonly MigrationFile[],
-  squash: MigrationSquash | null = null,
+  manifest: MigrationSquash | null = null,
 ): MigrationDiagnostic[] {
   const diagnostics: MigrationDiagnostic[] = [];
+  // The manifest describes one squash. Once its baseline is on the base
+  // branch, that squash has landed, and later deletions are checked as usual.
+  const squash =
+    manifest !== null &&
+    base.find((file) => file.name === manifest.baseline)?.blobId !== manifest.baselineBlobId
+      ? manifest
+      : null;
   const currentByName = new Map(current.map((file) => [file.name, file]));
   const baseNames = new Set<string>();
   let baseMaxVersion: string | null = null;

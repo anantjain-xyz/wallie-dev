@@ -277,12 +277,16 @@ because it lives in Supabase-managed schemas (Wallie's policies and triggers on
 `storage.objects`), realtime publication members, and reference rows (including
 `storage.buckets`). It clears the grants that Supabase's default privileges add
 to new objects before the dump's own `GRANT` and `REVOKE` statements, so the
-result has exactly the dumped privileges.
+result has exactly the dumped privileges. Reference rows leave out columns
+whose default is `gen_random_bytes(...)`, so per-database secrets (the factory
+scorer's backfill signing key) are generated fresh by each new database instead
+of being copied from the one that was dumped.
 
 `pnpm db:snapshot` proves a squash. It writes a deterministic catalog snapshot
 (schemas, relations, columns in order, constraints, indexes, routine
 definitions and settings, types, triggers, policies, grants, publication
-members, default privileges, and table rows by count and hash):
+members, default privileges, and table rows by count and hash, without the
+random-default columns):
 
 ```bash
 supabase db reset --no-seed && pnpm db:snapshot --out before.txt
@@ -299,7 +303,9 @@ squash had 44 such objects and no others.
 
 `supabase/migration-squash.json` lets `pnpm check:migrations` accept the squash
 PR: it permits deleting base migrations through `squashedThrough` and replacing
-the baseline with exactly `baselineBlobId`. Update it for a new squash.
+the baseline with exactly `baselineBlobId`. Neither applies once that baseline
+is on the base branch, so later migrations stay forward-only whatever their
+version. Update it for a new squash.
 
 A deployed database already has the squashed migrations applied, so it needs
 only its history rewritten, and in the right order relative to the merge. The

@@ -110394,58 +110394,53 @@ INSERT INTO internal.factory_failure_cohort_backfill (source_kind, last_source_i
 -- Data for Name: factory_outcome_capture_coverage; Type: TABLE DATA; Schema: internal; Owner: -
 --
 
-INSERT INTO internal.factory_outcome_capture_coverage (source, live_from) VALUES ('lifecycle', '2026-12-10 03:29:44.665033+00');
-INSERT INTO internal.factory_outcome_capture_coverage (source, live_from) VALUES ('pull_requests', '2026-12-10 03:29:44.741313+00');
-INSERT INTO internal.factory_outcome_capture_coverage (source, live_from) VALUES ('deployments', '2026-12-10 03:29:44.799319+00');
-INSERT INTO internal.factory_outcome_capture_coverage (source, live_from) VALUES ('reverts', '2026-12-10 03:29:45.010098+00');
+INSERT INTO internal.factory_outcome_capture_coverage (source, live_from) VALUES ('lifecycle', '2026-12-10 03:40:58.859151+00');
+INSERT INTO internal.factory_outcome_capture_coverage (source, live_from) VALUES ('pull_requests', '2026-12-10 03:40:58.948327+00');
+INSERT INTO internal.factory_outcome_capture_coverage (source, live_from) VALUES ('deployments', '2026-12-10 03:40:59.020176+00');
+INSERT INTO internal.factory_outcome_capture_coverage (source, live_from) VALUES ('reverts', '2026-12-10 03:40:59.273368+00');
 
 
 --
 -- Data for Name: factory_outcome_metric_revisions; Type: TABLE DATA; Schema: internal; Owner: -
 --
 
-INSERT INTO internal.factory_outcome_metric_revisions (metric_key, revision, definition, created_at) VALUES ('workflow_flow', 1, '{"unit": "seconds", "segments": ["queued", "active", "blocked", "review", "delivery"], "population": "admitted_sessions", "missingBounds": "unknown", "observationSources": ["lifecycle"]}', '2026-12-10 03:29:44.628474+00');
-INSERT INTO internal.factory_outcome_metric_revisions (metric_key, revision, definition, created_at) VALUES ('request_to_merge', 1, '{"end": "pull_request.merged", "unit": "seconds", "start": "session.created", "population": "admitted_sessions", "missingBounds": "censored", "observationSources": ["lifecycle", "pull_requests"]}', '2026-12-10 03:29:44.628739+00');
-INSERT INTO internal.factory_outcome_metric_revisions (metric_key, revision, definition, created_at) VALUES ('request_to_deployment', 1, '{"end": "deployment.succeeded", "unit": "seconds", "start": "session.created", "population": "admitted_sessions", "missingBounds": "censored", "observationSources": ["lifecycle", "deployments"]}', '2026-12-10 03:29:44.628753+00');
-INSERT INTO internal.factory_outcome_metric_revisions (metric_key, revision, definition, created_at) VALUES ('delivery_cohort_cost_per_merge', 1, '{"currency": "USD", "numerator": "attributable_lifetime_product_attempts", "population": "unique_verified_merges", "attribution": ["exact_publication_receipt", "settled_session_window"], "denominator": "provider_merged_at", "missingCost": "partial_or_unavailable", "observationSources": ["pull_requests", "run_usage"]}', '2026-12-10 03:29:44.835998+00');
-INSERT INTO internal.factory_outcome_metric_revisions (metric_key, revision, definition, created_at) VALUES ('period_operating_cost_per_merge', 1, '{"currency": "USD", "numerator": "all_product_attempts_started_in_period", "population": "factory_operating_period", "denominator": "provider_merged_at", "missingCost": "partial_or_unavailable", "observationSources": ["pull_requests", "run_usage"]}', '2026-12-10 03:29:44.83608+00');
-INSERT INTO internal.factory_outcome_metric_revisions (metric_key, revision, definition, created_at) VALUES ('canonical_merge_throughput', 1, '{"unit": "canonical_prs", "dimensions": ["source", "person", "agent", "model", "harness", "definition"], "population": "unique_verified_merges", "unattributed": "unknown_or_unlinked", "membershipTime": "merged_at", "bucketMembership": "distinct_canonical_merge_with_proven_contributors", "observationSources": ["pull_requests", "lifecycle"]}', '2026-12-10 03:29:44.947968+00');
-INSERT INTO internal.factory_outcome_metric_revisions (metric_key, revision, definition, created_at) VALUES ('canonical_revert_rate', 1, '{"unit": "fraction", "numerator": "originals_with_verified_revert_in_window", "population": "unique_verified_merges", "denominator": "mature_unambiguous_originals_with_continuous_exact_branch_coverage", "observationSources": ["pull_requests", "reverts"], "observationWindowSeconds": 2592000}', '2026-12-10 03:29:45.027271+00');
-
-
---
--- Data for Name: factory_scorer_sampling_cursor; Type: TABLE DATA; Schema: internal; Owner: -
---
-
-INSERT INTO internal.factory_scorer_sampling_cursor (singleton, last_xact_id, last_observation_id, backfill_signing_key) VALUES (true, '0', '00000000-0000-0000-0000-000000000000', '\xb10ffcf7f073f673b3ac82d72e3b02513797ab108a0ee1ce207ff36b55b05fb3');
+INSERT INTO internal.factory_outcome_metric_revisions (metric_key, revision, definition, created_at) VALUES ('workflow_flow', 1, '{"unit": "seconds", "segments": ["queued", "active", "blocked", "review", "delivery"], "population": "admitted_sessions", "missingBounds": "unknown", "observationSources": ["lifecycle"]}', '2026-12-10 03:40:58.82246+00');
+INSERT INTO internal.factory_outcome_metric_revisions (metric_key, revision, definition, created_at) VALUES ('request_to_merge', 1, '{"end": "pull_request.merged", "unit": "seconds", "start": "session.created", "population": "admitted_sessions", "missingBounds": "censored", "observationSources": ["lifecycle", "pull_requests"]}', '2026-12-10 03:40:58.822678+00');
+INSERT INTO internal.factory_outcome_metric_revisions (metric_key, revision, definition, created_at) VALUES ('request_to_deployment', 1, '{"end": "deployment.succeeded", "unit": "seconds", "start": "session.created", "population": "admitted_sessions", "missingBounds": "censored", "observationSources": ["lifecycle", "deployments"]}', '2026-12-10 03:40:58.822693+00');
+INSERT INTO internal.factory_outcome_metric_revisions (metric_key, revision, definition, created_at) VALUES ('delivery_cohort_cost_per_merge', 1, '{"currency": "USD", "numerator": "attributable_lifetime_product_attempts", "population": "unique_verified_merges", "attribution": ["exact_publication_receipt", "settled_session_window"], "denominator": "provider_merged_at", "missingCost": "partial_or_unavailable", "observationSources": ["pull_requests", "run_usage"]}', '2026-12-10 03:40:59.070319+00');
+INSERT INTO internal.factory_outcome_metric_revisions (metric_key, revision, definition, created_at) VALUES ('period_operating_cost_per_merge', 1, '{"currency": "USD", "numerator": "all_product_attempts_started_in_period", "population": "factory_operating_period", "denominator": "provider_merged_at", "missingCost": "partial_or_unavailable", "observationSources": ["pull_requests", "run_usage"]}', '2026-12-10 03:40:59.070396+00');
+INSERT INTO internal.factory_outcome_metric_revisions (metric_key, revision, definition, created_at) VALUES ('canonical_merge_throughput', 1, '{"unit": "canonical_prs", "dimensions": ["source", "person", "agent", "model", "harness", "definition"], "population": "unique_verified_merges", "unattributed": "unknown_or_unlinked", "membershipTime": "merged_at", "bucketMembership": "distinct_canonical_merge_with_proven_contributors", "observationSources": ["pull_requests", "lifecycle"]}', '2026-12-10 03:40:59.208614+00');
+INSERT INTO internal.factory_outcome_metric_revisions (metric_key, revision, definition, created_at) VALUES ('canonical_revert_rate', 1, '{"unit": "fraction", "numerator": "originals_with_verified_revert_in_window", "population": "unique_verified_merges", "denominator": "mature_unambiguous_originals_with_continuous_exact_branch_coverage", "observationSources": ["pull_requests", "reverts"], "observationWindowSeconds": 2592000}', '2026-12-10 03:40:59.291331+00');
 
 
 --
 -- Data for Name: git_continuity_release_audit; Type: TABLE DATA; Schema: internal; Owner: -
 --
 
-INSERT INTO internal.git_continuity_release_audit (revision, enabled, reason, changed_at) VALUES (1, false, 'Initial release pause', '2026-12-10 03:29:40.416212+00');
+INSERT INTO internal.git_continuity_release_audit (revision, enabled, reason, changed_at) VALUES (1, false, 'Initial release pause', '2026-12-10 03:40:54.539501+00');
 
 
 --
 -- Data for Name: git_continuity_release_control; Type: TABLE DATA; Schema: internal; Owner: -
 --
 
-INSERT INTO internal.git_continuity_release_control (singleton, enabled, revision, reason, updated_at) VALUES (true, false, 1, 'Initial release pause', '2026-12-10 03:29:40.416212+00');
+INSERT INTO internal.git_continuity_release_control (singleton, enabled, revision, reason, updated_at) VALUES (true, false, 1, 'Initial release pause', '2026-12-10 03:40:54.539501+00');
 
 
 --
 -- Data for Name: buckets; Type: TABLE DATA; Schema: storage; Owner: -
 --
 
-INSERT INTO storage.buckets (id, name, owner, created_at, updated_at, public, avif_autodetection, file_size_limit, allowed_mime_types, owner_id, type) VALUES ('workspace-avatars', 'workspace-avatars', NULL, '2026-12-10 03:29:37.670913+00', '2026-12-10 03:29:37.670913+00', true, false, 2097152, '{image/jpeg,image/png,image/webp}', NULL, 'STANDARD');
-INSERT INTO storage.buckets (id, name, owner, created_at, updated_at, public, avif_autodetection, file_size_limit, allowed_mime_types, owner_id, type) VALUES ('session-attachments', 'session-attachments', NULL, '2026-12-10 03:29:38.855908+00', '2026-12-10 03:29:38.855908+00', false, false, 4194304, '{image/jpeg,image/png,image/webp}', NULL, 'STANDARD');
-INSERT INTO storage.buckets (id, name, owner, created_at, updated_at, public, avif_autodetection, file_size_limit, allowed_mime_types, owner_id, type) VALUES ('profile-avatars', 'profile-avatars', NULL, '2026-12-10 03:29:39.12248+00', '2026-12-10 03:29:39.12248+00', true, false, 2097152, '{image/jpeg,image/png,image/webp}', NULL, 'STANDARD');
-INSERT INTO storage.buckets (id, name, owner, created_at, updated_at, public, avif_autodetection, file_size_limit, allowed_mime_types, owner_id, type) VALUES ('session-source-checkpoints', 'session-source-checkpoints', NULL, '2026-12-10 03:29:39.838253+00', '2026-12-10 03:29:39.838253+00', false, false, 4194304, '{application/octet-stream}', NULL, 'STANDARD');
-INSERT INTO storage.buckets (id, name, owner, created_at, updated_at, public, avif_autodetection, file_size_limit, allowed_mime_types, owner_id, type) VALUES ('workspace-run-exports', 'workspace-run-exports', NULL, '2026-12-10 03:29:41.513049+00', '2026-12-10 03:29:41.513049+00', false, false, 4194304, '{application/json,text/plain}', NULL, 'STANDARD');
-INSERT INTO storage.buckets (id, name, owner, created_at, updated_at, public, avif_autodetection, file_size_limit, allowed_mime_types, owner_id, type) VALUES ('factory-workflow-usage-recovery', 'factory-workflow-usage-recovery', NULL, '2026-12-10 03:29:48.530441+00', '2026-12-10 03:29:48.530441+00', false, false, 8192, '{text/plain}', NULL, 'STANDARD');
-INSERT INTO storage.buckets (id, name, owner, created_at, updated_at, public, avif_autodetection, file_size_limit, allowed_mime_types, owner_id, type) VALUES ('factory-workflow-join-conflicts', 'factory-workflow-join-conflicts', NULL, '2026-12-10 03:29:48.994773+00', '2026-12-10 03:29:48.994773+00', false, false, 16384, '{application/json}', NULL, 'STANDARD');
-INSERT INTO storage.buckets (id, name, owner, created_at, updated_at, public, avif_autodetection, file_size_limit, allowed_mime_types, owner_id, type) VALUES ('session-validation-evidence', 'session-validation-evidence', NULL, '2026-12-10 03:29:40.879894+00', '2026-12-10 03:29:40.879894+00', false, false, 8388608, '{text/plain,application/json,image/png,video/webm}', NULL, 'STANDARD');
+INSERT INTO storage.buckets (id, name, owner, created_at, updated_at, public, avif_autodetection, file_size_limit, allowed_mime_types, owner_id, type) VALUES ('workspace-avatars', 'workspace-avatars', NULL, '2026-12-10 03:40:51.601627+00', '2026-12-10 03:40:51.601627+00', true, false, 2097152, '{image/jpeg,image/png,image/webp}', NULL, 'STANDARD');
+INSERT INTO storage.buckets (id, name, owner, created_at, updated_at, public, avif_autodetection, file_size_limit, allowed_mime_types, owner_id, type) VALUES ('session-attachments', 'session-attachments', NULL, '2026-12-10 03:40:52.915024+00', '2026-12-10 03:40:52.915024+00', false, false, 4194304, '{image/jpeg,image/png,image/webp}', NULL, 'STANDARD');
+INSERT INTO storage.buckets (id, name, owner, created_at, updated_at, public, avif_autodetection, file_size_limit, allowed_mime_types, owner_id, type) VALUES ('profile-avatars', 'profile-avatars', NULL, '2026-12-10 03:40:53.198551+00', '2026-12-10 03:40:53.198551+00', true, false, 2097152, '{image/jpeg,image/png,image/webp}', NULL, 'STANDARD');
+INSERT INTO storage.buckets (id, name, owner, created_at, updated_at, public, avif_autodetection, file_size_limit, allowed_mime_types, owner_id, type) VALUES ('session-source-checkpoints', 'session-source-checkpoints', NULL, '2026-12-10 03:40:53.953425+00', '2026-12-10 03:40:53.953425+00', false, false, 4194304, '{application/octet-stream}', NULL, 'STANDARD');
+INSERT INTO storage.buckets (id, name, owner, created_at, updated_at, public, avif_autodetection, file_size_limit, allowed_mime_types, owner_id, type) VALUES ('workspace-run-exports', 'workspace-run-exports', NULL, '2026-12-10 03:40:55.668226+00', '2026-12-10 03:40:55.668226+00', false, false, 4194304, '{application/json,text/plain}', NULL, 'STANDARD');
+INSERT INTO storage.buckets (id, name, owner, created_at, updated_at, public, avif_autodetection, file_size_limit, allowed_mime_types, owner_id, type) VALUES ('factory-workflow-usage-recovery', 'factory-workflow-usage-recovery', NULL, '2026-12-10 03:41:03.100426+00', '2026-12-10 03:41:03.100426+00', false, false, 8192, '{text/plain}', NULL, 'STANDARD');
+INSERT INTO storage.buckets (id, name, owner, created_at, updated_at, public, avif_autodetection, file_size_limit, allowed_mime_types, owner_id, type) VALUES ('factory-workflow-join-conflicts', 'factory-workflow-join-conflicts', NULL, '2026-12-10 03:41:03.63832+00', '2026-12-10 03:41:03.63832+00', false, false, 16384, '{application/json}', NULL, 'STANDARD');
+INSERT INTO storage.buckets (id, name, owner, created_at, updated_at, public, avif_autodetection, file_size_limit, allowed_mime_types, owner_id, type) VALUES ('session-validation-evidence', 'session-validation-evidence', NULL, '2026-12-10 03:40:55.022071+00', '2026-12-10 03:40:55.022071+00', false, false, 8388608, '{text/plain,application/json,image/png,video/webm}', NULL, 'STANDARD');
+
+INSERT INTO internal.factory_scorer_sampling_cursor (singleton, last_xact_id, last_observation_id) VALUES ('true', '0', '00000000-0000-0000-0000-000000000000');
 
 -- ---------------------------------------------------------------------------
 -- Session settings

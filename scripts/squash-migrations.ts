@@ -184,27 +184,63 @@ function publicationSection() {
     order by 1`).join("\n");
 }
 
+// Columns whose default draws random bytes hold per-database secrets (the
+// factory scorer's backfill signing key). Copying the value from the local
+// database would give every new database the same, published key, so rows of
+// these tables are written without those columns and their defaults run.
+const randomDefault = `pg_get_expr(d.adbin, d.adrelid) ~ 'gen_random_bytes\\('`;
+
 function dataSection() {
   const tables = query(`
-    select format('%I.%I', n.nspname, c.relname)
+    select format('%I.%I', n.nspname, c.relname) || chr(9) || coalesce((
+        select string_agg(quote_ident(a.attname), ',' order by a.attnum)
+        from pg_attribute a join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+        where a.attrelid = c.oid and not a.attisdropped and ${randomDefault}
+      ), '')
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where c.relkind in ('r', 'p')
       and (n.nspname in ('public', 'internal') or (n.nspname = 'storage' and c.relname = 'buckets'))
       and (xpath('/row/n/text()', query_to_xml(format('select exists (select from %I.%I) as n',
         n.nspname, c.relname), false, true, '')))[1]::text = 'true'
-    order by 1`);
+    order by 1`).map((line) => {
+    const [table = "", secret = ""] = line.split("\t");
+    return { table, secret };
+  });
   if (tables.length === 0) return "";
-  const dump = inDatabase("pg_dump", [
-    "--data-only",
-    "--column-inserts",
-    "--no-owner",
-    ...tables.map((table) => `--table=${table}`),
-  ]);
-  return cleanDump(dump)
-    .split("\n")
-    .filter((line) => !/^(SET |SELECT pg_catalog\.set_config\('search_path')/.test(line))
-    .join("\n")
-    .trim();
+  const plain = tables.filter(({ secret }) => !secret).map(({ table }) => table);
+  const dump =
+    plain.length === 0
+      ? ""
+      : cleanDump(
+          inDatabase("pg_dump", [
+            "--data-only",
+            "--column-inserts",
+            "--no-owner",
+            ...plain.map((table) => `--table=${table}`),
+          ]),
+        )
+          .split("\n")
+          .filter((line) => !/^(SET |SELECT pg_catalog\.set_config\('search_path')/.test(line))
+          .join("\n")
+          .trim();
+  const withoutSecrets = tables
+    .filter(({ secret }) => secret)
+    .flatMap(({ table }) => {
+      const columns = query(`
+        select quote_ident(a.attname)
+        from pg_attribute a
+        left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+        where a.attrelid = '${table}'::regclass and a.attnum > 0 and not a.attisdropped
+          and a.attgenerated = '' and not coalesce(${randomDefault}, false)
+        order by a.attnum`);
+      const values = columns.map((column) => `quote_nullable(t.${column})`).join(", ");
+      return query(`
+        select format('INSERT INTO %s (%s) VALUES (%s);', '${table}', '${columns.join(", ")}',
+          concat_ws(', ', ${values}))
+        from ${table} t
+        order by 1`);
+    });
+  return [dump, ...withoutSecrets].filter(Boolean).join("\n\n");
 }
 
 // pg_dump sets these for the whole session. Restore them so the seed and any

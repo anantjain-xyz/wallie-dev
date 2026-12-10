@@ -240,6 +240,16 @@ describe("checkMigrationsAgainstBase", () => {
         ),
       ).toEqual([]);
     });
+
+    it("rejects deleting a migration added after the squash, even one versioned before squashedThrough", () => {
+      const squashedBase = [
+        { name: "20260422000000_init.sql", blobId: "squashed" },
+        { name: "20261211000000_new_feature.sql", blobId: "e" },
+      ];
+      expect(codes(checkMigrationsAgainstBase(squashedBase, [squashedBase[0]!], squash))).toEqual([
+        "deleted:20261211000000_new_feature.sql",
+      ]);
+    });
   });
 
   it("accepts any well-formed addition when the base has no migrations", () => {
