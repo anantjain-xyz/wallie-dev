@@ -386,7 +386,9 @@ describe("SettingsCategoryNav hash routing", () => {
     const submenu = getByRole("link", { name: "GitHub" }).closest("ul");
     const jump = getByRole("button", { name: "Jump to a section" });
     expect(submenu).toHaveClass("hidden", "lg:block");
-    expect(submenu?.parentElement).toHaveClass("border-s");
+    // Indented under its category like the Factory sidebar, with no guide line.
+    expect(submenu?.parentElement).toHaveClass("ms-2");
+    expect(submenu?.parentElement).not.toHaveClass("border-s");
     expect(jump).toHaveAttribute("aria-controls", submenu?.id);
     expect(jump).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(jump);
@@ -403,11 +405,28 @@ describe("SettingsCategoryNav hash routing", () => {
     const subsection = container.querySelector('a[href="#workspace"]');
 
     expect(category).toHaveAttribute("aria-current", "page");
-    expect(category).not.toHaveClass("settings-anchor-active");
+    expect(category).toHaveClass("ui-factory-nav-link");
     await waitFor(() => {
       expect(subsection).toHaveAttribute("aria-current", "location");
-      expect(subsection).toHaveClass("settings-anchor-active");
+      // Only the current category is filled; the current section is emphasized by weight.
+      expect(subsection).toHaveClass("ui-factory-nav-link", "font-semibold", "text-foreground");
+      expect(subsection).not.toHaveClass("settings-anchor-active", "bg-accent-soft");
     });
+  });
+
+  it("uses the Factory sidebar link style with no accent stripe or accent fill", () => {
+    searchParams = new URLSearchParams("category=integrations");
+    const { getByRole } = render(
+      <NavWithSections category="integrations" sections={["github", "linear"]} />,
+    );
+    const nav = getByRole("navigation", { name: "Settings categories" });
+    const links = Array.from(nav.querySelectorAll("a"));
+
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) {
+      expect(link).toHaveClass("ui-factory-nav-link");
+      expect(link.className).not.toMatch(/border-s|accent|settings-anchor/u);
+    }
   });
 
   it.each([
