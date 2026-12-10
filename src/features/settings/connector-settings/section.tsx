@@ -123,9 +123,7 @@ export function ConnectorSettingsPanel({
           }
           illustration="all-clear"
           status
-          title={
-            requestedFactory !== undefined ? "Factory unavailable" : "No factories available"
-          }
+          title={requestedFactory !== undefined ? "Factory unavailable" : "No factories available"}
         />
       )}
       {footer ? <div className="mt-4">{footer}</div> : null}

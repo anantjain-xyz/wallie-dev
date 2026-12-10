@@ -224,10 +224,7 @@ function ExecutionPolicyControls({
   }
 
   return (
-    <section
-      aria-labelledby={`${descriptionId}-title`}
-      className={settingsSubsectionClass}
-    >
+    <section aria-labelledby={`${descriptionId}-title`} className={settingsSubsectionClass}>
       <div className="max-w-2xl space-y-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h3 className={settingsSubheadingClass} id={`${descriptionId}-title`}>
