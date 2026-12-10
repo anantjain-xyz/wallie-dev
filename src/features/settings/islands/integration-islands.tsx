@@ -215,7 +215,6 @@ export function WorkspaceSecretsIntegrationIsland({
           ? `${secrets.length} ${secrets.length === 1 ? "secret" : "secrets"}`
           : "No workspace secrets yet",
       }}
-      heading="h3"
       tagline="Saved values are encrypted. This list shows previews only."
       title="Workspace secrets"
     >
@@ -255,7 +254,7 @@ export function RuntimeIntegrationIsland({
         extraContent={
           <>
             {initialData.canManage && factory?.phase === "ready" ? (
-              <div className="space-y-2 border-t border-border pt-4">
+              <div className="space-y-2">
                 <p className="type-secondary text-muted">
                   Choose the Default factory’s sandbox provider in Runtime &amp; Releases. Manage
                   workspace connections in{" "}
@@ -280,7 +279,7 @@ export function RuntimeIntegrationIsland({
               workspaceId={initialData.workspace.id}
             />
             {initialData.canManage && factory?.snapshot?.draft ? (
-              <div className="mt-4">
+              <div>
                 <FactoryDraftReviewHandoff
                   defaultFactoryId={defaultFactoryId}
                   workspaceSlug={workspaceSlug}

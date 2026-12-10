@@ -9,7 +9,11 @@ import {
 } from "@/features/settings/factory-settings";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { useBlockPersonalSettings } from "@/features/settings/personal-settings-navigation";
-import { InlineActionMessage } from "@/features/settings/settings-ui";
+import {
+  InlineActionMessage,
+  settingsSubheadingClass,
+  settingsSubsectionClass,
+} from "@/features/settings/settings-ui";
 import { readResponseJson, useApiAction } from "@/features/settings/use-api-action";
 import {
   executionPolicyResponseSchema,
@@ -220,22 +224,12 @@ function ExecutionPolicyControls({
   }
 
   return (
-    <section
-      aria-labelledby={`${descriptionId}-title`}
-      className={
-        factory
-          ? "mt-8 space-y-5 border-t border-border pt-6"
-          : "ui-sheet mt-6 min-w-0 space-y-4 p-3 sm:p-4"
-      }
-    >
-      <div className="max-w-2xl space-y-2">
+    <section aria-labelledby={`${descriptionId}-title`} className={settingsSubsectionClass}>
+      <div className="max-w-2xl space-y-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h4
-            className={`${factory ? "text-[15px]" : "text-base"} font-semibold text-foreground`}
-            id={`${descriptionId}-title`}
-          >
+          <h3 className={settingsSubheadingClass} id={`${descriptionId}-title`}>
             Execution policy
-          </h4>
+          </h3>
           <span className="text-xs text-muted">
             {!factory &&
               (policy
@@ -245,7 +239,7 @@ function ExecutionPolicyControls({
                   : "")}
           </span>
         </div>
-        <p className="text-[13px] leading-5 text-muted" id={descriptionId}>
+        <p className="type-secondary text-muted" id={descriptionId}>
           {factory
             ? "Publish the factory draft to apply these limits to new sessions. "
             : "New sessions use the saved limits. Existing sessions keep their current limits. "}

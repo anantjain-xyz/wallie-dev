@@ -6,7 +6,7 @@ import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confi
 import { MetadataItem, MetadataList, PageSection } from "@/components/ui/page-shell";
 import { ConnectionEvidence, quietConnectionAction } from "@/features/settings/connection-evidence";
 import type { FlashMessage } from "@/features/settings/settings-types";
-import { Section } from "@/features/settings/settings-ui";
+import { Section, settingsSubheadingClass } from "@/features/settings/settings-ui";
 import { VercelTargetPicker } from "@/features/settings/vercel-target-picker";
 import { workspaceActionError } from "@/features/settings/workspace-action-error";
 import type {
@@ -80,7 +80,7 @@ export function SandboxProviderSection({
   workspaceId,
 }: Props) {
   const SectionLayout = variant === "settings" ? Section : PageSection;
-  const ProviderHeading = variant === "settings" ? "h4" : "h3";
+  const ProviderHeading = "h3";
   const [apiKeys, setApiKeys] = useState<Record<"daytona" | "e2b", string>>({
     daytona: "",
     e2b: "",
@@ -373,7 +373,6 @@ export function SandboxProviderSection({
             }
           : undefined
       }
-      heading="h3"
       tagline={
         variant === "settings"
           ? "Manage the workspace’s sandbox connections and default provider."
@@ -472,7 +471,7 @@ export function SandboxProviderSection({
                 <>
                   <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
                     <div className="min-w-0">
-                      <ProviderHeading className="text-[13px] font-semibold text-foreground">
+                      <ProviderHeading className={settingsSubheadingClass}>
                         Configure {providerLabel(selectedProvider)}
                       </ProviderHeading>
                     </div>
@@ -524,7 +523,7 @@ function SavedConnectionSummary({
   showCapabilityLink,
   status,
 }: {
-  heading: "h3" | "h4";
+  heading: "h3";
   activeProvider: SandboxProvider;
   canManage: boolean;
   disabled: boolean;
@@ -551,7 +550,7 @@ function SavedConnectionSummary({
     <div className="space-y-3">
       <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
         <div className="min-w-0 space-y-1">
-          <Heading className="text-base font-semibold text-foreground">
+          <Heading className={settingsSubheadingClass}>
             {providerLabel(provider)} {status.connected ? "connected" : "saved"}
           </Heading>
           {vercel ? (
@@ -741,12 +740,12 @@ function ProviderForm({
   title,
 }: {
   children: ReactNode;
-  heading: "h3" | "h4";
+  heading: "h3";
   title: string;
 }) {
   return (
     <div className="space-y-3">
-      <Heading className="text-[13px] font-semibold text-foreground">Connect {title}</Heading>
+      <Heading className={settingsSubheadingClass}>Connect {title}</Heading>
       {children}
     </div>
   );

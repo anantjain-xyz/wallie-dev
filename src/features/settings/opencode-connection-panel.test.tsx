@@ -160,7 +160,7 @@ describe("OpenCodeConnectionPanel", () => {
     expect(screen.getByLabelText("Key saved")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Replace API key" })).toBeInTheDocument();
     expect(screen.getByLabelText("OpenCode Zen API key")).toHaveValue("");
-    expect(screen.getByText("No provider API keys saved yet.")).toBeInTheDocument();
+    expect(screen.getByText("No provider API keys saved yet")).toBeInTheDocument();
   });
 
   it("saves a Zen key and reports the updated status", async () => {

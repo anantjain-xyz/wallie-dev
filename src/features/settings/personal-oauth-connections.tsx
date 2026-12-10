@@ -10,7 +10,7 @@ import {
   type PersonalOAuthGrant,
 } from "@/features/settings/personal-oauth-data";
 import { WorkspaceSettingsLoadError } from "@/features/settings/workspace-settings-load-error";
-import { Section } from "@/features/settings/settings-ui";
+import { Section, settingsSubheadingClass } from "@/features/settings/settings-ui";
 import { loadAuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
 import { factoryCommandLabels } from "@/lib/factory-machine-tokens/contracts";
 import { workspaceSettingsPath } from "@/lib/routes";
@@ -126,7 +126,7 @@ export async function PersonalOAuthConnections({
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="min-w-0 text-base font-semibold text-foreground [overflow-wrap:anywhere]">
+                    <h3 className={`min-w-0 [overflow-wrap:anywhere] ${settingsSubheadingClass}`}>
                       {grant.clientName}
                     </h3>
                     <ConnectionEvidence

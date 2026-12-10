@@ -54,7 +54,6 @@ const categorySectionsClass =
   "space-y-7 sm:space-y-8 [&>section>.settings-section-header]:items-center [&>section>.settings-section-header]:border-b-0 [&>section>.settings-section-header]:pb-0 [&>section>.settings-section-header]:mb-3 [&>section>header_p]:max-w-[72ch] [&>section>details>.settings-section-header]:items-center [&>section>details>.settings-section-header]:border-b-0 [&>section>details>.settings-section-header]:pb-0 [&>section>details>.settings-section-header]:mb-3 [&>section>details>header_p]:max-w-[72ch]";
 
 type SettingsServerShellProps = {
-  automationPreview?: ReactNode;
   category: SettingsCategory;
   connectorSettings?: ReactNode;
   defaultFactory?: Promise<{ id: string; name: string } | undefined>;
@@ -134,7 +133,7 @@ export function SettingsSectionError({
       className={`${minHeight} rounded-content border border-danger/20 bg-danger-soft p-5 text-danger`}
       role="alert"
     >
-      <h2 className="text-[15px] font-semibold">Couldn’t load {label.toLowerCase()}.</h2>
+      <h2 className="type-section-title text-danger">Couldn’t load {label.toLowerCase()}.</h2>
       <p className="mt-2 text-sm">Refresh the page to try again.</p>
     </section>
   );
@@ -216,27 +215,19 @@ function IntegrationsCategory(props: SettingsServerShellProps) {
   return (
     <FactorySettingsProvider canManage={canManage} key={workspace.id} workspaceId={workspace.id}>
       <div className={categorySectionsClass}>
-        <Section title="Workspace connections">
-          <div className="space-y-6 sm:space-y-8">
-            <GithubIntegrationIsland
-              canManage={canManage}
-              github={github}
-              githubStatus={props.searchState.githubStatus}
-              workspaceId={workspace.id}
-            />
-            <Suspense
-              fallback={
-                <SettingsSectionFallback label="integration details" minHeight="min-h-96" />
-              }
-            >
-              <WorkspaceConnectionDetails {...props} />
-            </Suspense>
-          </div>
-        </Section>
-        <div className="space-y-4">
-          {props.connectorSettings}
-          {props.automationPreview}
-        </div>
+        {/* Every outline entry is a direct child here so it gets the same h2 header styling. */}
+        <GithubIntegrationIsland
+          canManage={canManage}
+          github={github}
+          githubStatus={props.searchState.githubStatus}
+          workspaceId={workspace.id}
+        />
+        <Suspense
+          fallback={<SettingsSectionFallback label="integration details" minHeight="min-h-96" />}
+        >
+          <WorkspaceConnectionDetails {...props} />
+        </Suspense>
+        {props.connectorSettings}
         <Suspense
           fallback={
             <SettingsSectionFallback label="default factory configuration and setup checks" />

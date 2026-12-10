@@ -130,6 +130,21 @@ describe("Settings server shell", () => {
     expect(html).not.toContain("Workspace identity island");
   });
 
+  it("puts every integrations outline section directly in the category list", async () => {
+    const html = await renderStream(
+      settingsCategory("integrations", true, {
+        connectorSettings: <section id="connector-resources">Factory connectors</section>,
+      }),
+    );
+    const markup = html.replaceAll(/<!--.*?-->/gu, "");
+
+    expect(markup).not.toContain("Workspace connections");
+    expect(markup).not.toMatch(/<div class="space-y-4"><section id="connector-resources">/u);
+    expect(markup.indexOf("GitHub integration island")).toBeLessThan(
+      markup.indexOf('id="connector-resources"'),
+    );
+  });
+
   it("renders only workspace, members, and danger-zone islands for workspace", async () => {
     const html = await renderSettingsCategory("workspace");
 
@@ -142,7 +157,7 @@ describe("Settings server shell", () => {
 
   it.each([
     ["invitations", "workspaceInvitations", ["Workspace members island", "Danger zone island"]],
-    ["active members", "setupData", ["No pending invitations.", "Danger zone island"]],
+    ["active members", "setupData", ["No pending invitations", "Danger zone island"]],
   ] as const)(
     "isolates failure of %s from the other workspace reads",
     async (label, key, healthy) => {
@@ -153,7 +168,7 @@ describe("Settings server shell", () => {
       expect(html).toContain(">Members<");
       expect(html.replaceAll(/<!--.*?-->/g, "")).toContain(`Could not load ${label}.`);
       for (const text of healthy) expect(html).toContain(text);
-      if (key === "workspaceInvitations") expect(html).not.toContain("No pending invitations.");
+      if (key === "workspaceInvitations") expect(html).not.toContain("No pending invitations");
     },
   );
 
@@ -237,7 +252,7 @@ describe("Settings server shell", () => {
         }),
       }),
     );
-    expect(empty).toContain("No runs have started yet.");
+    expect(empty).toContain("No runs have started yet");
     expect(empty).not.toContain("Runs started");
     const partial = await renderStream(
       settingsCategory("advanced", false, {
@@ -250,7 +265,7 @@ describe("Settings server shell", () => {
         }),
       }),
     );
-    expect(partial).not.toContain("No runs have started yet.");
+    expect(partial).not.toContain("No runs have started yet");
     expect(partial).toContain("No reliable usage data");
     expect(partial).toContain("Partial total with estimates.");
   });

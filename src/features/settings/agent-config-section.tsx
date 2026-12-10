@@ -454,7 +454,6 @@ export function AgentConfigSection({
         open: dirtyFields.length > 0 || hasErrors,
         summary: savedRuntimeSummary(agentConfig),
       }}
-      heading="h3"
       tagline={
         <>
           {revision
@@ -472,72 +471,74 @@ export function AgentConfigSection({
       }
       title={title}
     >
-      <div
-        className={
-          canManage && !blocked
-            ? "space-y-5 rounded-content border border-border bg-sheet p-3 sm:p-4"
-            : "space-y-4"
-        }
-      >
-        {canManage && !blocked ? (
-          <>
-            {stale && revision ? (
-              <FactorySettingsFormConflict discard={discardDraft} section="agent" />
-            ) : null}
-            <div className="grid min-w-0 gap-x-5 gap-y-4 md:grid-cols-2">
-              {fieldStatuses.map((status) => (
-                <AgentConfigField
-                  key={status.field.configKey}
-                  description={status.field.description}
-                  disabled={editorBusy}
-                  draft={status.draft}
-                  emptyOption={status.field.emptyOption}
-                  error={status.validationError}
-                  label={status.field.label}
-                  onChange={(next) => handleFieldChange(status.field.configKey, next)}
-                  options={status.field.options}
-                  placeholder={status.field.placeholder}
-                  type={status.field.type}
-                />
-              ))}
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-              {dirtyFields.length ? (
-                <p className="text-xs text-muted">
-                  {`${dirtyFields.length} unsaved change${dirtyFields.length === 1 ? "" : "s"}.`}
-                </p>
+      <div className="space-y-4">
+        <div
+          className={
+            canManage && !blocked
+              ? "space-y-5 rounded-content border border-border bg-sheet p-3 sm:p-4"
+              : "space-y-4"
+          }
+        >
+          {canManage && !blocked ? (
+            <>
+              {stale && revision ? (
+                <FactorySettingsFormConflict discard={discardDraft} section="agent" />
               ) : null}
-              <div className="ml-auto flex flex-wrap gap-2">
-                {dirtyFields.length && !stale ? (
-                  <button
-                    className="ui-button"
+              <div className="grid min-w-0 gap-x-5 gap-y-4 md:grid-cols-2">
+                {fieldStatuses.map((status) => (
+                  <AgentConfigField
+                    key={status.field.configKey}
+                    description={status.field.description}
                     disabled={editorBusy}
-                    onClick={discardDraft}
+                    draft={status.draft}
+                    emptyOption={status.field.emptyOption}
+                    error={status.validationError}
+                    label={status.field.label}
+                    onChange={(next) => handleFieldChange(status.field.configKey, next)}
+                    options={status.field.options}
+                    placeholder={status.field.placeholder}
+                    type={status.field.type}
+                  />
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                {dirtyFields.length ? (
+                  <p className="text-xs text-muted">
+                    {`${dirtyFields.length} unsaved change${dirtyFields.length === 1 ? "" : "s"}.`}
+                  </p>
+                ) : null}
+                <div className="ml-auto flex flex-wrap gap-2">
+                  {dirtyFields.length && !stale ? (
+                    <button
+                      className="ui-button"
+                      disabled={editorBusy}
+                      onClick={discardDraft}
+                      type="button"
+                    >
+                      Discard changes
+                    </button>
+                  ) : null}
+                  <button
+                    className="ui-button-primary"
+                    disabled={!canSave}
+                    onClick={() => void handleSaveAll()}
                     type="button"
                   >
-                    Discard changes
+                    <ActionButtonLabel
+                      idle={revision ? "Save to draft" : "Save runtime settings"}
+                      pending={isSaving}
+                      pendingLabel="Saving…"
+                    />
                   </button>
-                ) : null}
-                <button
-                  className="ui-button-primary"
-                  disabled={!canSave}
-                  onClick={() => void handleSaveAll()}
-                  type="button"
-                >
-                  <ActionButtonLabel
-                    idle={revision ? "Save to draft" : "Save runtime settings"}
-                    pending={isSaving}
-                    pendingLabel="Saving…"
-                  />
-                </button>
+                </div>
               </div>
-            </div>
-          </>
-        ) : !canManage ? (
-          <p className="type-secondary text-muted">
-            Workspace owners and admins can change the agent runtime.
-          </p>
-        ) : null}
+            </>
+          ) : !canManage ? (
+            <p className="type-secondary text-muted">
+              Workspace owners and admins can change the agent runtime.
+            </p>
+          ) : null}
+        </div>
         {extraContent}
       </div>
     </Section>

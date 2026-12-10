@@ -48,6 +48,18 @@ function mount(canManage = true) {
 }
 
 describe("delivery policy settings", () => {
+  it("renders Delivery requirements as a contained h3 box under its section heading", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ policy })));
+    mount();
+    const heading = screen.getByRole("heading", { level: 3, name: "Delivery requirements" });
+    expect(heading).toHaveClass("type-body", "font-semibold");
+    const box = heading.closest("section");
+    expect(box).toHaveClass("ui-sheet");
+    expect(box).not.toHaveClass("border-t");
+    expect(box?.className).not.toMatch(/\bmt-\d/u);
+    await screen.findByText("Revision 3");
+  });
+
   it("loads an explicit saved policy without writing and exposes accessible controls", async () => {
     const fetch = vi.fn().mockResolvedValue(Response.json({ policy }));
     vi.stubGlobal("fetch", fetch);

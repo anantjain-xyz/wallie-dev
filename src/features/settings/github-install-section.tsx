@@ -34,7 +34,6 @@ export function GitHubInstallSection({
           ? `${github.installation.targetName} · ${github.installation.suspended ? "Suspended" : "Connected"}`
           : "Not connected",
       }}
-      heading="h3"
       title="GitHub"
     >
       {feedback}

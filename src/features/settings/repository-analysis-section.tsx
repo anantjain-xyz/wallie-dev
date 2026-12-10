@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
+import { EmptyState } from "@/components/ui/page-sections";
 import { buildOnboardingRepositorySelectionPatch } from "@/features/onboarding/flow";
 import { reduceOnboardingMutationData } from "@/features/onboarding/mutation-reducer";
 import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
@@ -396,7 +397,6 @@ export function RepositoryAnalysisSection({
           ? `${selectableRepositories.length} ${selectableRepositories.length === 1 ? "repository" : "repositories"}`
           : "No repositories yet",
       }}
-      heading="h3"
       title="Repositories"
     >
       <div className="space-y-5">
@@ -409,15 +409,32 @@ export function RepositoryAnalysisSection({
           </p>
         ) : null}
         {selectableRepositories.length === 0 ? (
-          <p className="rounded-content border border-border bg-sheet p-4 text-[13px] leading-6 text-muted">
-            {!data.github.installation
+          <EmptyState
+            density="compact"
+            {...(!data.github.installation
               ? data.github.missingAppKeys.length
-                ? "Repositories appear here after the GitHub App is configured and installed."
-                : "Install the GitHub App to see repositories here."
+                ? {
+                    description:
+                      "Repositories appear here after the GitHub App is configured and installed.",
+                    title: "GitHub App not configured",
+                  }
+                : {
+                    description: "Install the GitHub App to see repositories here.",
+                    title: "GitHub App not installed",
+                  }
               : data.github.installation.suspended
-                ? "The GitHub App installation is suspended. Use Manage on GitHub to check it."
-                : "No repositories are available. Check the app’s repository access on GitHub, then refresh repositories here."}
-          </p>
+                ? {
+                    description:
+                      "The GitHub App installation is suspended. Use Manage on GitHub to check it.",
+                    title: "GitHub App suspended",
+                  }
+                : {
+                    description:
+                      "Check the app’s repository access on GitHub, then refresh repositories here.",
+                    title: "No repositories available",
+                  })}
+            illustration="blueprint"
+          />
         ) : (
           <ul className="divide-y divide-border rounded-content border border-border bg-sheet">
             {selectableRepositories.map((repository) => {

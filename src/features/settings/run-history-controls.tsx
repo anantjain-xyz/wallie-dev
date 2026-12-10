@@ -6,7 +6,7 @@ import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { EmptyState } from "@/components/ui/page-sections";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import type { FlashMessage } from "@/features/settings/settings-types";
-import { InlineActionMessage } from "@/features/settings/settings-ui";
+import { InlineActionMessage, settingsSubheadingClass } from "@/features/settings/settings-ui";
 import { readResponseJson, useApiAction } from "@/features/settings/use-api-action";
 import {
   MAX_RUN_RETENTION_DAYS,
@@ -209,7 +209,7 @@ function RetentionControls({ url, onSaved }: { url: string; onSaved: () => void 
   return (
     <div className="ui-sheet min-w-0 space-y-4 p-3 sm:p-4">
       <div className="space-y-1">
-        <h3 className="text-base font-semibold text-foreground">Retention</h3>
+        <h3 className={settingsSubheadingClass}>Retention</h3>
         <p className="max-w-[72ch] text-[13px] leading-5 text-muted">
           Wallie keeps required validation evidence for unarchived sessions. Historical context
           limits can permanently delete older document revisions and unimported proposals from
@@ -475,7 +475,7 @@ function ExportControls({ url, policyVersion }: { url: string; policyVersion: nu
       <div className="flex flex-wrap items-start justify-between gap-3">
         {/* A fixed flex basis keeps the wrap decision independent of the open disclosure. */}
         <div className="min-w-0 flex-[1_1_18rem] space-y-1">
-          <h3 className="text-base font-semibold text-foreground">Exports</h3>
+          <h3 className={settingsSubheadingClass}>Exports</h3>
           <p className="max-w-[60ch] text-[13px] leading-5 text-muted">
             Request a private export of retained run history. The manifest lists what’s included and
             what’s unavailable.

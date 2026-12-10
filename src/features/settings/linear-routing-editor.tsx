@@ -6,7 +6,7 @@ import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { SelectField } from "@/components/ui/select";
 import type { PipelineStage } from "@/features/sessions/types";
 import type { FlashMessage } from "@/features/settings/settings-types";
-import { InlineActionMessage } from "@/features/settings/settings-ui";
+import { InlineActionMessage, settingsMinorHeadingClass } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
 import {
   LINEAR_ROUTE_KEYS,
@@ -263,7 +263,7 @@ export function LinearRoutingControls({
     <div className="space-y-8">
       <section className="space-y-4">
         <div className="max-w-2xl space-y-1">
-          <h3 className="text-[14px] font-semibold text-foreground">Status mappings</h3>
+          <h4 className={settingsMinorHeadingClass}>Status mappings</h4>
           <p className="text-[13px] leading-5 text-muted">
             Enter the Linear status names that trigger each Wallie action. Separate names with
             commas.
@@ -320,7 +320,7 @@ export function LinearRoutingControls({
 
       <section className="space-y-4 border-t border-border pt-6">
         <div className="max-w-2xl space-y-1">
-          <h3 className="text-[14px] font-semibold text-foreground">Stage routing</h3>
+          <h4 className={settingsMinorHeadingClass}>Stage routing</h4>
           <p className="text-[13px] leading-5 text-muted">
             Choose where rework goes. With manual merge, Wallie pauses at Merging and archives the
             session at Done.

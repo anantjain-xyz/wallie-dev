@@ -4,6 +4,7 @@ import Link from "next/link";
 import { EmptyState } from "@/components/ui/page-sections";
 import { isProductionDeploy } from "@/env/deploy";
 import { verificationData } from "@/features/onboarding/fixtures";
+import { AutomationPreviewLinkView } from "@/features/settings/automation-preview-link";
 import { ConnectorSettingsPanel } from "@/features/settings/connector-settings/section";
 import type { SettingsPageData } from "@/features/settings/data";
 import { SettingsLoadingSkeleton } from "@/features/settings/loading-skeleton";
@@ -142,6 +143,14 @@ export default async function SettingsPreviewPage({
   if (state === "empty") {
     data.github.repositories = [];
     data.github.primaryProfile = null;
+    data.workspaceInvitations = [];
+    data.usage = {
+      ...data.usage,
+      totalCostUsd: 0,
+      totalInputTokens: 0,
+      totalOutputTokens: 0,
+      totalRuns: 0,
+    };
   }
   if (state === "provider-blocked") {
     data.setupHealth.codexConnection = {
@@ -178,6 +187,12 @@ export default async function SettingsPreviewPage({
         connectorSettings={
           selectedCategory === "integrations" ? (
             <ConnectorSettingsPanel
+              footer={
+                <AutomationPreviewLinkView
+                  factory={defaultFactory}
+                  workspaceSlug={data.workspace.slug}
+                />
+              }
               options={[defaultFactory, supportFactory].map((option) => ({ ...option, canManage }))}
               requestedFactory={factory}
               workspaceId={workspaceId}

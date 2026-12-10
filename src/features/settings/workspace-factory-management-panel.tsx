@@ -13,11 +13,12 @@ import {
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { EditableCombobox } from "@/components/ui/editable-combobox";
+import { EmptyState } from "@/components/ui/page-sections";
 import { SelectField } from "@/components/ui/select";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 import { useFactoryManagementGuard } from "@/features/settings/islands/factory-management-navigation";
 import type { FlashMessage } from "@/features/settings/settings-types";
-import { InlineActionMessage } from "@/features/settings/settings-ui";
+import { InlineActionMessage, settingsSubheadingClass } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
 import { useConfirmedValue } from "@/features/settings/use-confirmed-value";
 import type { FactoryManagementMember } from "@/features/settings/workspace-factory-management";
@@ -540,7 +541,7 @@ function FactoryMembers({
 
   return (
     <div className="space-y-3 border-t border-border pt-4">
-      <h3 className="type-body font-semibold">Factory members</h3>
+      <h3 className={settingsSubheadingClass}>Factory members</h3>
       <p className="type-secondary text-muted">
         Workspace owners and admins can manage this factory without an assigned role.
       </p>
@@ -579,7 +580,17 @@ function FactoryMembers({
           ))}
         </ul>
       ) : (
-        <p className="type-secondary text-muted">No members assigned to this factory.</p>
+        <EmptyState
+          density="compact"
+          description={
+            archived
+              ? "Restore the factory to assign members."
+              : "Add a workspace member below to give them access to this factory."
+          }
+          illustration="shield-idle"
+          surface="embedded"
+          title="No members assigned"
+        />
       )}
       {archived ? (
         <p className="type-secondary text-muted">Restore the factory to change access.</p>

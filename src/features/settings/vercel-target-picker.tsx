@@ -159,7 +159,7 @@ export function VercelTargetPicker({
         onSave({ ...target, token: token.trim() });
       }}
     >
-      <h3 className="text-[13px] font-semibold text-foreground">Connect Vercel Sandbox</h3>
+      <h3 className="type-body font-semibold text-foreground">Connect Vercel Sandbox</h3>
       <label className="block space-y-1.5">
         <span className="text-xs font-medium text-foreground">Vercel token</span>
         <input

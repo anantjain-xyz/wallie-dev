@@ -1,5 +1,7 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 
+import { EmptyState } from "@/components/ui/page-sections";
 import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import {
   activeFactoryOptions,
@@ -14,10 +16,12 @@ import { workspaceFactoriesPath } from "@/lib/routes";
 import { ConnectorResources } from "./resources-lazy";
 
 export async function ConnectorSettingsSection({
+  footer,
   requestedFactory,
   workspaceId,
   workspaceSlug,
 }: {
+  footer?: ReactNode;
   requestedFactory?: string | string[];
   workspaceId: string;
   workspaceSlug: string;
@@ -25,6 +29,7 @@ export async function ConnectorSettingsSection({
   const options = await loadWorkspaceFactoryOptions(workspaceSlug).catch(() => null);
   return (
     <ConnectorSettingsPanel
+      footer={footer}
       options={options}
       requestedFactory={requestedFactory}
       workspaceId={workspaceId}
@@ -34,11 +39,14 @@ export async function ConnectorSettingsSection({
 }
 
 export function ConnectorSettingsPanel({
+  footer,
   options,
   requestedFactory,
   workspaceId,
   workspaceSlug,
 }: {
+  /** Rendered at the end of the section, e.g. the automations link. */
+  footer?: ReactNode;
   options: FactorySelectionOption[] | null;
   requestedFactory?: string | string[];
   workspaceId: string;
@@ -99,19 +107,26 @@ export function ConnectorSettingsPanel({
           workspaceSlug={workspaceSlug}
         />
       ) : (
-        <div className="space-y-2 rounded-content border border-border bg-sheet p-4 text-sm text-muted">
-          <p role="status">
-            {requestedFactory !== undefined
-              ? "Factory unavailable. Choose an active factory to view its connectors."
-              : "No factories are available to you. Ask a workspace owner or admin for access."}
-          </p>
-          {canManageArchived ? (
-            <Link className="ui-button" href={workspaceFactoriesPath(workspaceSlug)}>
-              Manage factories
-            </Link>
-          ) : null}
-        </div>
+        <EmptyState
+          action={
+            canManageArchived ? (
+              <Link className="ui-button" href={workspaceFactoriesPath(workspaceSlug)}>
+                Manage factories
+              </Link>
+            ) : undefined
+          }
+          density="compact"
+          description={
+            requestedFactory !== undefined
+              ? "Choose an active factory to view its connectors."
+              : "Ask a workspace owner or admin for access."
+          }
+          illustration="all-clear"
+          status
+          title={requestedFactory !== undefined ? "Factory unavailable" : "No factories available"}
+        />
       )}
+      {footer ? <div className="mt-4">{footer}</div> : null}
     </Section>
   );
 }

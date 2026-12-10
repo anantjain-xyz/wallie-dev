@@ -4,6 +4,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { EditableCombobox } from "@/components/ui/editable-combobox";
+import { EmptyState } from "@/components/ui/page-sections";
 import { ConnectionEvidence, CredentialSummary } from "@/features/settings/connection-evidence";
 import {
   ProviderAccessStatusFeedback,
@@ -329,7 +330,13 @@ export function OpenCodeConnectionPanel({
         </div>
 
         {providers.length === 0 ? (
-          <p className="text-[13px] text-muted">No provider API keys saved yet.</p>
+          <EmptyState
+            density="compact"
+            description="Save a provider key below to use models from that provider."
+            illustration="shield-idle"
+            surface="embedded"
+            title="No provider API keys saved yet"
+          />
         ) : (
           <ul className="divide-y divide-border border-y border-border">
             {providers.map(({ providerId: id, updatedAt }) => {
