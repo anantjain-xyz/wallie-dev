@@ -130,6 +130,21 @@ describe("Settings server shell", () => {
     expect(html).not.toContain("Workspace identity island");
   });
 
+  it("puts every integrations outline section directly in the category list", async () => {
+    const html = await renderStream(
+      settingsCategory("integrations", true, {
+        connectorSettings: <section id="connector-resources">Factory connectors</section>,
+      }),
+    );
+    const markup = html.replaceAll(/<!--.*?-->/gu, "");
+
+    expect(markup).not.toContain("Workspace connections");
+    expect(markup).not.toMatch(/<div class="space-y-4"><section id="connector-resources">/u);
+    expect(markup.indexOf("GitHub integration island")).toBeLessThan(
+      markup.indexOf('id="connector-resources"'),
+    );
+  });
+
   it("renders only workspace, members, and danger-zone islands for workspace", async () => {
     const html = await renderSettingsCategory("workspace");
 
