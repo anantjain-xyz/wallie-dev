@@ -33,15 +33,20 @@ const ibmPlexMono = IBM_Plex_Mono({
   weight: ["400", "500", "600", "700"],
 });
 
+// Runs on every page, so System mode follows OS changes even where no theme toggle is mounted.
+// `data-theme-preference` is the saved choice (system | dark | light); `data-theme` is what paints.
 const themeBootstrapScript = `
 (() => {
-  const systemTheme = () => {
-    try {
-      return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-    } catch {
-      return "light";
-    }
-  };
+  const root = document.documentElement;
+  let media = null;
+
+  try {
+    media = window.matchMedia("(prefers-color-scheme: dark)");
+  } catch {
+    media = null;
+  }
+
+  const systemTheme = () => (media && media.matches ? "dark" : "light");
 
   let storedTheme;
 
@@ -51,8 +56,17 @@ const themeBootstrapScript = `
     storedTheme = null;
   }
 
-  document.documentElement.dataset.theme =
-    storedTheme === "light" || storedTheme === "dark" ? storedTheme : systemTheme();
+  const preference = storedTheme === "light" || storedTheme === "dark" ? storedTheme : "system";
+  root.dataset.themePreference = preference;
+  root.dataset.theme = preference === "system" ? systemTheme() : preference;
+
+  if (media && typeof media.addEventListener === "function") {
+    media.addEventListener("change", () => {
+      if (root.dataset.themePreference === "system") {
+        root.dataset.theme = systemTheme();
+      }
+    });
+  }
 })();
 `;
 
