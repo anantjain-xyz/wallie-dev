@@ -6,7 +6,11 @@ import {
   VALIDATION_COMMAND_TAIL_MS,
   validationCommandRunwayMs,
 } from "@/lib/pipeline/attempt-handoff";
-import { MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS } from "./contracts";
+import {
+  MAX_VALIDATION_COMMAND_LENGTH,
+  MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS,
+  validationPlanSchema,
+} from "./contracts";
 import {
   carriedScreenshotProofs,
   carriedScreenshotProofList,
@@ -56,6 +60,22 @@ describe("validation plan instructions", () => {
     );
     // One third (240 s) is reserved, one sixth (120 s) of it for finalization.
     expect(instructions).toContain("About 88 seconds are guaranteed");
+  });
+
+  it("states the per-command length limit the plan schema enforces", () => {
+    const plan = (command: string) => ({
+      version: 1,
+      commands: [{ key: "tests", command, timeoutSeconds: 30, reports: [] }],
+    });
+    expect(
+      validationPlanSchema.safeParse(plan("x".repeat(MAX_VALIDATION_COMMAND_LENGTH))).success,
+    ).toBe(true);
+    expect(
+      validationPlanSchema.safeParse(plan("x".repeat(MAX_VALIDATION_COMMAND_LENGTH + 1))).success,
+    ).toBe(false);
+    expect(validationPlanInstructions("run-1")).toContain(
+      `Each command string must be at most ${MAX_VALIDATION_COMMAND_LENGTH} characters`,
+    );
   });
 
   it("omits the budget without a deadline and never promises time that is not reserved", () => {

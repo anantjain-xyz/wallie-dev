@@ -5,6 +5,8 @@ import { browserVerificationPlanSchema } from "./browser-contract";
 export const VALIDATION_EVIDENCE_BUCKET = "session-validation-evidence";
 /** Matches the 24-hour attempt and phase-timing ceiling; execution still clips to the live runway. */
 export const MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS = 86_400;
+/** Longest accepted `command` string; a longer one fails the whole plan at handoff. */
+export const MAX_VALIDATION_COMMAND_LENGTH = 4096;
 
 const evidenceKey = z
   .string()
@@ -34,7 +36,7 @@ const commands = z
     z
       .object({
         key: evidenceKey,
-        command: z.string().min(1).max(4096),
+        command: z.string().min(1).max(MAX_VALIDATION_COMMAND_LENGTH),
         timeoutSeconds: z.number().int().min(1).max(MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS),
         reports: z.array(reportSchema).max(10).default([]),
       })

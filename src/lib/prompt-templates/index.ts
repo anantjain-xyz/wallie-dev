@@ -10,7 +10,7 @@ import { renderTemplate, type TemplateVariables } from "./render";
 
 export { type TemplateVariables } from "./render";
 
-export const STAGE_PROMPT_RENDERER_VERSION = 10;
+export const STAGE_PROMPT_RENDERER_VERSION = 11;
 
 const ARTIFACT_EVIDENCE_POLICY = trustedPromptValue(
   "wallie.artifactEvidencePolicy",
@@ -154,6 +154,13 @@ ${report}
   );
 }
 
+const RETRY_FAILURE_INSTRUCTIONS = trustedPromptValue(
+  "wallie.retryFailureInstructions",
+  `## Previous attempt failure
+
+A workspace member retried this stage after its previous attempt failed. Wallie recorded the error below. Find its cause and change your approach so this attempt does not fail the same way; for a validation plan failure, fix the plan before you finish.`,
+);
+
 const READ_CONTEXT_INSTRUCTIONS = trustedPromptValue(
   "wallie.readContextInstructions",
   `## Factory read-context repositories
@@ -294,6 +301,8 @@ export function renderStagePrompt(
     sessionAttachments?: UntrustedPromptValue;
     sessionAttachmentInstructions?: TrustedPromptValue;
     retryCheckpointInstructions?: TrustedPromptValue;
+    // Manual Retry: the recorded error of this stage's failed previous attempt.
+    retryPreviousFailure?: UntrustedPromptValue;
     workflowRepair?: { instructions: TrustedPromptValue; findings: UntrustedPromptValue };
     // Automatic CI repair: trusted framing plus the untrusted evidence. The
     // evidence is also the run's {{attempt.feedback}}; it is appended here
@@ -413,6 +422,12 @@ export function renderStagePrompt(
       : []),
     ...(input.retryCheckpointInstructions
       ? [verifyPromptBoundary(input.retryCheckpointInstructions)]
+      : []),
+    ...(input.retryPreviousFailure
+      ? [
+          verifyPromptBoundary(RETRY_FAILURE_INSTRUCTIONS),
+          verifyPromptBoundary(input.retryPreviousFailure),
+        ]
       : []),
     ...(input.workflowRepair
       ? [
