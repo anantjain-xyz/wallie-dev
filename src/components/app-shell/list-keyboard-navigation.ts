@@ -22,7 +22,7 @@ export function adjacentListIndex(current: number, count: number, direction: 1 |
 }
 
 /** Moves focus to the next or previous row target inside `container`. */
-export function moveListFocus(container: HTMLElement | null, direction: 1 | -1) {
+function moveListFocus(container: HTMLElement | null, direction: 1 | -1) {
   if (!container) return false;
   // Rows without a focus target (for example a title being edited) are skipped.
   const rows = Array.from(container.querySelectorAll<HTMLElement>(ROW_SELECTOR)).filter(
