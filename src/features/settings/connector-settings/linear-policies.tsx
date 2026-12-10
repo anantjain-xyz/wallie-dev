@@ -57,10 +57,7 @@ export function LinearConnectorPolicies({
   const [open, setOpen] = useState(false);
 
   return (
-    <details
-      className="border-t border-border pt-4"
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-    >
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="cursor-pointer text-sm font-semibold text-foreground">
         Linear routing and outcomes
       </summary>

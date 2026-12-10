@@ -17,6 +17,10 @@ const emptyInventory = { canConfigure: false, installations: [], resources: [] }
 const emptyDeliveries = { deliveries: [], nextCursor: null, linearDiscovery: null };
 const request = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
 let query = "";
+const githubPurpose =
+  "Map a GitHub repository to start sessions in this factory from labelled issues and pull requests.";
+const linearPurpose =
+  "Map a Linear team or project to start sessions in this factory from its issues and post updates back.";
 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(query),
@@ -68,7 +72,7 @@ it("keeps Provider disabled until connector inventory loads successfully", async
   expect(provider).toBeDisabled();
 
   await user.click(screen.getByRole("button", { name: "Reload resources" }));
-  expect(await screen.findByText("No GitHub resources mapped to this factory.")).toBeVisible();
+  expect(await screen.findByText(githubPurpose)).toBeVisible();
   expect(provider).toBeEnabled();
 });
 
@@ -104,14 +108,14 @@ it("starts on Slack after OAuth and switches provider panels without mutating co
   await user.keyboard("{Enter}{ArrowUp}{Enter}");
   expect(provider).toHaveTextContent("Linear");
   expect(provider).toHaveFocus();
-  expect(screen.getByText("No Linear resources mapped to this factory.")).toBeVisible();
+  expect(screen.getByText(linearPurpose)).toBeVisible();
   expect(slackSetup).not.toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Connector setup" })).toBeVisible();
 
   await user.click(provider);
   await user.click(within(screen.getByRole("listbox")).getByRole("option", { name: "GitHub" }));
   expect(provider).toHaveTextContent("GitHub");
-  expect(screen.getByText("No GitHub resources mapped to this factory.")).toBeVisible();
+  expect(screen.getByText(githubPurpose)).toBeVisible();
   expect(request.mock.calls.map(([url, init]) => [url, init?.method ?? "GET"])).toEqual([
     [endpoint, "GET"],
     [`${endpoint}/slack`, "GET"],
@@ -159,7 +163,7 @@ it("keeps disabled mappings inspectable, caches verified names and resets resour
   });
   const user = userEvent.setup();
   const provider = renderResources();
-  await screen.findByText("No GitHub resources mapped to this factory.");
+  await screen.findByText(githubPurpose);
   await user.click(provider);
   await user.click(within(screen.getByRole("listbox")).getByRole("option", { name: "Linear" }));
 
@@ -397,4 +401,36 @@ it("only lists Slack mappings in the selected installation", async () => {
   ).toBeVisible();
   expect(picker).toHaveTextContent("North triage");
   expect(screen.queryByText(linkError)).not.toBeInTheDocument();
+});
+
+it("explains what a Linear mapping does and keeps one divider above connector setup", async () => {
+  request.mockResolvedValueOnce(Response.json({ ...emptyInventory, canConfigure: true }));
+  const user = userEvent.setup();
+  render(
+    <ConnectorResources
+      canManage
+      factoryId={factoryId}
+      factoryName="Product Development"
+      workspaceId={workspaceId}
+      workspaceSlug="fixture"
+    />,
+    { wrapper: OverlayProvider },
+  );
+  const provider = screen.getByRole("combobox", { name: /^Provider$/ });
+  await screen.findByRole("heading", { name: "Connector setup" });
+  await user.click(provider);
+  await user.click(within(screen.getByRole("listbox")).getByRole("option", { name: "Linear" }));
+
+  expect(
+    screen.getByText(
+      "Map a Linear team or project to start sessions in Product Development from its issues and post updates back.",
+    ),
+  ).toBeVisible();
+  const setup = screen.getByRole("heading", { name: "Connector setup" }).parentElement;
+  const sections = setup?.parentElement;
+  expect(sections).toHaveClass("border-t");
+  expect(sections?.firstElementChild).toBe(setup);
+  expect(setup).not.toHaveClass("border-t");
+  expect(screen.getByRole("button", { name: "Check Linear access" })).toBeEnabled();
+  expect(screen.queryByRole("combobox", { name: "Resource type" })).not.toBeInTheDocument();
 });
