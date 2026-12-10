@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
+import { EmptyState } from "@/components/ui/page-sections";
 import { Status } from "@/components/ui/status";
 import type { WorkspaceUsageData } from "@/features/settings/data";
 import { SettingsDisclosure } from "@/features/settings/settings-disclosure";
@@ -12,6 +13,17 @@ export const dateFormatter = new Intl.DateTimeFormat(undefined, {
   month: "short",
   year: "numeric",
 });
+
+/**
+ * Shared heading styles inside a settings `Section`. Every outline section is an
+ * h2 (`type-section-title`); headings inside it are h3s, and headings inside
+ * those are h4s. Use these instead of one-off sizes.
+ */
+export const settingsSubheadingClass = "type-body font-semibold text-foreground";
+export const settingsMinorHeadingClass = "type-secondary font-semibold text-foreground";
+
+/** A bordered group inside a settings `Section`, matching the Default factory and Verify setup boxes. */
+export const settingsSubsectionClass = "ui-sheet min-w-0 space-y-4 p-4 sm:p-5";
 
 export const interactiveLinkClass =
   "font-semibold text-foreground transition-colors duration-150 hover:text-accent focus-visible:rounded-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30";
@@ -59,7 +71,7 @@ export function Section({
         <Heading
           className={cn(
             "text-pretty break-words focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-            Heading === "h2" ? "type-section-title" : "type-body font-semibold text-foreground",
+            Heading === "h2" ? "type-section-title" : settingsSubheadingClass,
             disclosure && "settings-disclosure-heading",
           )}
           data-settings-heading={anchorId ? "" : undefined}
@@ -216,7 +228,16 @@ function metricNote(
 
 export function UsageSummary({ usage }: { usage: WorkspaceUsageData }) {
   const empty = usage.totalRuns === 0 && !usage.tokensUnavailable && !usage.costUnavailable;
-  if (empty) return <p className="type-body text-muted">No runs have started yet.</p>;
+  if (empty) {
+    return (
+      <EmptyState
+        density="compact"
+        description="Usage appears here once a session starts its first run."
+        illustration="runs-idle"
+        title="No runs have started yet"
+      />
+    );
+  }
   const input =
     usage.totalInputTokens === null
       ? "Unavailable"

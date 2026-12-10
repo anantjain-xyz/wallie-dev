@@ -8,7 +8,11 @@ import {
   type FactorySettingsFormRevision,
 } from "@/features/settings/factory-settings";
 import type { FlashMessage } from "@/features/settings/settings-types";
-import { InlineActionMessage } from "@/features/settings/settings-ui";
+import {
+  InlineActionMessage,
+  settingsSubheadingClass,
+  settingsSubsectionClass,
+} from "@/features/settings/settings-ui";
 import { readResponseJson, useApiAction } from "@/features/settings/use-api-action";
 import {
   deliveryPolicyResponseSchema,
@@ -245,13 +249,13 @@ function DeliveryPolicyControls({
   return (
     <section
       aria-labelledby={`${descriptionId}-title`}
-      className="mt-8 space-y-5 border-t border-border pt-6"
+      className={settingsSubsectionClass}
     >
-      <div className="max-w-2xl space-y-2">
+      <div className="max-w-2xl space-y-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h4 className="text-[15px] font-semibold text-foreground" id={`${descriptionId}-title`}>
+          <h3 className={settingsSubheadingClass} id={`${descriptionId}-title`}>
             Delivery requirements
-          </h4>
+          </h3>
           <span className="text-xs text-muted">
             {!factory &&
               (policy
@@ -261,7 +265,7 @@ function DeliveryPolicyControls({
                   : "")}
           </span>
         </div>
-        <p className="text-[13px] leading-5 text-muted" id={descriptionId}>
+        <p className="type-secondary text-muted" id={descriptionId}>
           Set what Wallie checks before marking a pull request Ready. Saving doesn’t update existing
           readiness checks or merge a pull request.
         </p>

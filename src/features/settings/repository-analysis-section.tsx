@@ -396,7 +396,6 @@ export function RepositoryAnalysisSection({
           ? `${selectableRepositories.length} ${selectableRepositories.length === 1 ? "repository" : "repositories"}`
           : "No repositories yet",
       }}
-      heading="h3"
       title="Repositories"
     >
       <div className="space-y-5">

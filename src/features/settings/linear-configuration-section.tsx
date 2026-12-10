@@ -41,7 +41,6 @@ export function LinearConfigurationSection({
     <Section
       anchorId="linear"
       disclosure={{ summary: linearSecret ? "API key saved" : "No API key saved" }}
-      heading="h3"
       tagline={
         <>
           Workspace key and session routing. For factory-specific rules, use{" "}

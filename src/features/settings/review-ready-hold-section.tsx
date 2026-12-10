@@ -4,7 +4,11 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import type { FlashMessage } from "@/features/settings/settings-types";
-import { InlineActionMessage } from "@/features/settings/settings-ui";
+import {
+  InlineActionMessage,
+  settingsSubheadingClass,
+  settingsSubsectionClass,
+} from "@/features/settings/settings-ui";
 import { readResponseJson, useApiAction } from "@/features/settings/use-api-action";
 import {
   REVIEW_READY_SETTLE_MAX_SECONDS,
@@ -172,13 +176,13 @@ function ReviewReadyHoldControls({
   return (
     <section
       aria-labelledby={`${descriptionId}-title`}
-      className="mt-8 space-y-4 border-t border-border pt-6"
+      className={settingsSubsectionClass}
     >
-      <div className="max-w-2xl space-y-2">
-        <h4 className="text-[15px] font-semibold text-foreground" id={`${descriptionId}-title`}>
+      <div className="max-w-2xl space-y-1">
+        <h3 className={settingsSubheadingClass} id={`${descriptionId}-title`}>
           Wait for checks before review
-        </h4>
-        <p className="text-[13px] leading-5 text-muted" id={descriptionId}>
+        </h3>
+        <p className="type-secondary text-muted" id={descriptionId}>
           Keep a code session in progress until its pull request’s checks finish, so reviewers
           aren’t asked to look at work that is still building. Sessions are released for review when
           every check passes, when only failures remain, or when the wait runs out. Requires a code

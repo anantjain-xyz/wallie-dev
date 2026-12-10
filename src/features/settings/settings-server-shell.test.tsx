@@ -237,7 +237,7 @@ describe("Settings server shell", () => {
         }),
       }),
     );
-    expect(empty).toContain("No runs have started yet.");
+    expect(empty).toContain("No runs have started yet");
     expect(empty).not.toContain("Runs started");
     const partial = await renderStream(
       settingsCategory("advanced", false, {
@@ -250,7 +250,7 @@ describe("Settings server shell", () => {
         }),
       }),
     );
-    expect(partial).not.toContain("No runs have started yet.");
+    expect(partial).not.toContain("No runs have started yet");
     expect(partial).toContain("No reliable usage data");
     expect(partial).toContain("Partial total with estimates.");
   });

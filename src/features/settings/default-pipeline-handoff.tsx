@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import { EmptyState } from "@/components/ui/page-sections";
 import { PipelineReadView } from "@/features/pipeline/pipeline-read-view";
 import { DeliveryPolicySection } from "@/features/settings/delivery-policy-section";
 import { ReviewReadyHoldSection } from "@/features/settings/review-ready-hold-section";
@@ -34,25 +35,23 @@ export function DefaultPipelineHandoff({
     <Section
       anchorId="pipeline"
       disclosure={{ summary: summaryStages?.map(({ name }) => name).join(", ") || undefined }}
-      heading="h3"
+      tagline={
+        canManage
+          ? `Edit, test and publish the pipeline for ${factoryName ?? "the default factory"} in Factory.`
+          : undefined
+      }
       title="Pipeline"
     >
       {canManage ? (
-        <div className="space-y-3">
+        editorHref ? (
+          <Link className="ui-button" href={`${editorHref}#definition-field-stages`}>
+            Open Default pipeline
+          </Link>
+        ) : (
           <p className="type-secondary text-muted">
-            Edit, test and publish the pipeline for {factoryName ?? "the default factory"} in
-            Factory.
+            The default factory is unavailable. Contact Wallie support to restore it.
           </p>
-          {editorHref ? (
-            <Link className="ui-button" href={`${editorHref}#definition-field-stages`}>
-              Open Default pipeline
-            </Link>
-          ) : (
-            <p className="type-secondary text-muted">
-              The default factory is unavailable. Contact Wallie support to restore it.
-            </p>
-          )}
-        </div>
+        )
       ) : factory?.phase === "loading" ? (
         <p className="type-secondary text-muted" role="status">
           Loading pipeline…
@@ -61,6 +60,20 @@ export function DefaultPipelineHandoff({
         <p className="type-secondary text-muted">
           Couldn’t load the published pipeline. Refresh to try again.
         </p>
+      ) : !readPipeline ? (
+        <EmptyState
+          density="compact"
+          description="Ask a workspace owner or admin to publish a pipeline for the default factory."
+          illustration="blueprint"
+          title="No default pipeline"
+        />
+      ) : readPipeline.stages.length === 0 && !readPipeline.archivedStages?.length ? (
+        <EmptyState
+          density="compact"
+          description={`${readPipeline.name} has no active stages yet.`}
+          illustration="blueprint"
+          title="No active stages"
+        />
       ) : (
         <div className="space-y-3">
           {readPipeline ? (
@@ -92,7 +105,7 @@ export function DefaultDeliveryPolicy({
   const pipelineId = factory?.snapshot?.pipeline.id ?? livePipelineId;
   if (!pipelineId) return null;
   return (
-    <Section anchorId="delivery-policy" disclosure={{}} heading="h3" title="Delivery policy">
+    <Section anchorId="delivery-policy" disclosure={{}} title="Delivery policy">
       <div className="space-y-4">
         <DeliveryPolicySection
           canManage={canManage}
