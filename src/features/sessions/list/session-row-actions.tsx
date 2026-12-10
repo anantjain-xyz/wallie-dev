@@ -5,6 +5,7 @@ import { useChangeMotion } from "@/components/ui/use-change-motion";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 
+import { useListKeyboardNavigation } from "@/components/app-shell/list-keyboard-navigation";
 import { ArchiveIcon } from "@/components/shared/icons/archive-icon";
 import { CheckIcon } from "@/components/shared/icons/check-icon";
 import { PencilIcon } from "@/components/shared/icons/pencil-icon";
@@ -481,6 +482,7 @@ export function SessionRowIsland({
   return (
     <div
       ref={motionRef}
+      data-list-nav-row=""
       role="row"
       className={cn(
         "session-list-row sessions-ledger-row group",
@@ -548,6 +550,7 @@ export function SessionRowIsland({
             <Tooltip content={displayTitle}>
               <span className="sessions-ledger-session-title-clip">
                 <SessionDetailLink
+                  data-list-nav-target=""
                   href={detailHref}
                   trackSessionsToDetail
                   version={`${session.updatedAt}:${session.phaseStatus}:${session.latestRunStatus ?? ""}`}
@@ -722,7 +725,15 @@ export function SessionRowIsland({
   );
 }
 
+const SESSIONS_LIST_NAVIGATION_LABELS = { next: "Next session", previous: "Previous session" };
+
 export function SessionsLedger({ children }: { children: ReactNode }) {
+  const rowGroupRef = useRef<HTMLDivElement>(null);
+  useListKeyboardNavigation({
+    containerRef: rowGroupRef,
+    labels: SESSIONS_LIST_NAVIGATION_LABELS,
+    sourceId: "sessions-ledger",
+  });
   return (
     <SessionDetailLinkPrefetchBoundary>
       <div className="ui-sheet sessions-ledger overflow-hidden" role="table" aria-label="Sessions">
@@ -736,7 +747,7 @@ export function SessionsLedger({ children }: { children: ReactNode }) {
             Actions
           </div>
         </div>
-        <div role="rowgroup" className="divide-y divide-border">
+        <div ref={rowGroupRef} role="rowgroup" className="divide-y divide-border">
           {children}
         </div>
       </div>

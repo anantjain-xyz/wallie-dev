@@ -87,6 +87,46 @@ test.describe("keyboard shortcuts", () => {
     await expect(search).toHaveValue("");
   });
 
+  for (const [label, path, nextLabel] of [
+    ["Sessions list", sessionsPath, "Next session"],
+    ["Inbox", `${workspacePath}/inbox?factory=all`, "Next item"],
+  ] as const) {
+    test(`moves between ${label} rows with J and K`, async ({ page }) => {
+      await page.goto(path);
+      const targets = page.locator("[data-list-nav-row] [data-list-nav-target]");
+      await expect(targets.nth(1)).toBeVisible();
+
+      await page.getByRole("heading", { level: 1 }).first().click();
+      await page.keyboard.press("j");
+      await expect(targets.nth(0)).toBeFocused();
+      await page.keyboard.press("j");
+      await expect(targets.nth(1)).toBeFocused();
+      await page.keyboard.press("k");
+      await expect(targets.nth(0)).toBeFocused();
+
+      await page.keyboard.press("Shift+Slash");
+      const shortcutsDialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+      await expect(shortcutsDialog.getByText(nextLabel, { exact: true })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(shortcutsDialog).toBeHidden();
+      await expect(targets.nth(0)).toBeFocused();
+
+      const href = await targets.nth(0).getAttribute("href");
+      expect(href).toBeTruthy();
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL(new URL(href!, page.url()).toString());
+    });
+  }
+
+  test("keeps J and K as text while the sessions search is focused", async ({ page }) => {
+    await page.keyboard.press("Slash");
+    const search = page.getByRole("searchbox");
+    await expect(search).toBeFocused();
+    await page.keyboard.type("jk");
+    await expect(search).toHaveValue("jk");
+    await expect(search).toBeFocused();
+  });
+
   test("opens shortcuts from the sidebar utility button", async ({ page }) => {
     await page.getByRole("button", { name: "Shortcuts" }).click();
     const shortcutsDialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });

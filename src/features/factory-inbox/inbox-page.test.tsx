@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { WorkspaceShortcutsProvider } from "@/components/app-shell/workspace-shortcuts-context";
+import { OverlayProvider } from "@/components/ui/overlay-provider";
+import { OVERLAY_ROOT_ID } from "@/components/ui/portal-root";
 import type { RecoverySource } from "@/features/wallie/realtime-recovery";
 import type {
   FactoryInbox,
@@ -637,4 +640,115 @@ describe("FactoryInboxPage", () => {
       }
     },
   );
+
+  describe("J/K row navigation", () => {
+    const olderAt = "2026-11-17T08:00:00.000Z";
+    const items: FactoryInboxItem[] = [
+      review,
+      {
+        ...review,
+        title: "Confirm the rollout",
+        sessionId: "77777777-7777-4777-8777-777777777777",
+        sessionNumber: 23,
+        kind: "clarification",
+        clarificationId,
+        hasBlockingFeedback: false,
+      },
+      // An older item starts a second phone group header between rows.
+      {
+        ...review,
+        title: "Old migration",
+        sessionId: "99999999-9999-4999-8999-999999999999",
+        sessionNumber: 9,
+        hasBlockingFeedback: false,
+        occurredAt: olderAt,
+      },
+    ];
+
+    function renderWithShortcuts(inbox: FactoryInbox) {
+      const root = document.createElement("div");
+      root.id = OVERLAY_ROOT_ID;
+      document.body.append(root);
+      return render(
+        <OverlayProvider>
+          <WorkspaceShortcutsProvider>
+            <FactoryInboxPage
+              cursor={null}
+              factoryId={null}
+              factoryScopeKey="current-factories"
+              initialInbox={inbox}
+              initialNow={happenedAt}
+              memberId="88888888-8888-4888-8888-888888888888"
+              workspaceId={workspaceId}
+              workspaceSlug="acme"
+            />
+          </WorkspaceShortcutsProvider>
+        </OverlayProvider>,
+      );
+    }
+
+    afterEach(() => {
+      window.localStorage.clear();
+      document.getElementById(OVERLAY_ROOT_ID)?.remove();
+    });
+
+    async function waitForRuntime() {
+      await waitFor(() =>
+        expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull(),
+      );
+    }
+
+    const press = (key: string) =>
+      fireEvent.keyDown(document.activeElement ?? document.body, { key });
+
+    it("moves focus through item title links and skips group headers", async () => {
+      renderWithShortcuts({
+        items,
+        counts: { review: 2, clarification: 1 },
+        nextCursor: null,
+      });
+      await waitForRuntime();
+      expect(screen.getAllByRole("listitem")).toHaveLength(5);
+
+      press("j");
+      expect(screen.getByRole("link", { name: "Payment integration" })).toHaveFocus();
+      press("j");
+      expect(screen.getByRole("link", { name: "Confirm the rollout" })).toHaveFocus();
+      press("j");
+      expect(screen.getByRole("link", { name: "Old migration" })).toHaveFocus();
+      press("j");
+      expect(screen.getByRole("link", { name: "Old migration" })).toHaveFocus();
+      press("k");
+      expect(screen.getByRole("link", { name: "Confirm the rollout" })).toHaveFocus();
+      expect(screen.getByRole("link", { name: "Confirm the rollout" })).toHaveAttribute(
+        "href",
+        expect.stringContaining("returnTo="),
+      );
+    });
+
+    it("lists Next item and Previous item only while items are shown", async () => {
+      const view = renderWithShortcuts({
+        items,
+        counts: { review: 2, clarification: 1 },
+        nextCursor: null,
+      });
+      await waitForRuntime();
+
+      press("?");
+      let dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+      expect(within(dialog).getByText("Next item")).toBeInTheDocument();
+      expect(within(dialog).getByText("Previous item")).toBeInTheDocument();
+      view.unmount();
+      document.getElementById(OVERLAY_ROOT_ID)?.remove();
+
+      renderWithShortcuts(empty);
+      await waitForRuntime();
+      press("j");
+      expect(document.body).toHaveFocus();
+      press("?");
+      dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+      expect(within(dialog).queryByText("Next item")).not.toBeInTheDocument();
+      expect(within(dialog).queryByText("Previous item")).not.toBeInTheDocument();
+    });
+  });
 });
