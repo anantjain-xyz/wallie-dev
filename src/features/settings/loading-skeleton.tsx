@@ -35,7 +35,7 @@ function SettingsSectionSkeleton({
 }) {
   return (
     <section className="scroll-mt-8" aria-hidden="true">
-      <header className="settings-section-header mb-6">
+      <header className="settings-section-header mb-3 items-center border-b-0 pb-0">
         <div className="min-w-0 flex-1 space-y-2">
           <SkeletonBlock className="h-5 w-40 max-w-full" />
           <SkeletonBlock className="h-4 w-full max-w-lg" />
