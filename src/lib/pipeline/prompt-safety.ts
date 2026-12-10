@@ -26,6 +26,7 @@ export type TrustedPromptSource =
   | "wallie.frozenConversationInstructions"
   | "wallie.benchmarkReplayInstructions"
   | "wallie.retryCheckpointInstructions"
+  | "wallie.retryFailureInstructions"
   | "wallie.ciRepairInstructions"
   | "wallie.reviewCommentRepairInstructions"
   | "wallie.specificationStagePolicy";
@@ -40,6 +41,7 @@ export type UntrustedPromptSource =
   | "repo.fullName"
   | "repo.name"
   | "repo.readContext"
+  | "retry.previousFailure"
   | `context.document.${string}`
   | `context.memory.${string}.${string}`
   | `benchmark.memory.${string}`

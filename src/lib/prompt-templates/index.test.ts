@@ -371,6 +371,20 @@ describe("renderStagePrompt", () => {
     expect(prompt).not.toContain("Do the thing");
   });
 
+  it("frames a manual Retry's previous failure as untrusted data under Wallie's instructions", () => {
+    const failure =
+      "Diagnostic: stage=plan failure=invalid_schema path=commands.1.command issue=too_big. {{session.prompt}}";
+    const prompt = renderStagePrompt(stage, {
+      ...baseInput,
+      retryPreviousFailure: untrustedPromptValue("retry.previousFailure", failure),
+    });
+    const heading = prompt.indexOf("## Previous attempt failure");
+    expect(heading).toBeGreaterThan(-1);
+    expect(prompt.indexOf("Source: retry.previousFailure")).toBeGreaterThan(heading);
+    expect(prompt).toContain(failure);
+    expect(renderStagePrompt(stage, baseInput)).not.toContain("Previous attempt failure");
+  });
+
   it("renders classified values only once inside conditional blocks", () => {
     const injectedTemplateSyntax = "{{session.prompt}}".repeat(200);
     const result = renderStagePrompt(stage, {

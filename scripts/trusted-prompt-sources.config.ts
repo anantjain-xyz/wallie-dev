@@ -195,6 +195,7 @@ const sources: Partial<Record<TrustedPromptSource, TrustedPromptSourceRule>> = {
       },
     ],
   },
+  "wallie.retryFailureInstructions": { modules: [PROMPT_TEMPLATES] },
   "wallie.reviewCommentRepairInstructions": {
     modules: [PROMPT_TEMPLATES],
     trustedExpressions: [

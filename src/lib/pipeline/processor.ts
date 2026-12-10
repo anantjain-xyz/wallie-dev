@@ -165,6 +165,7 @@ import {
 import { checkoutPinnedGitInput } from "./git-input";
 import { materializeFactoryRepositoryContext } from "./repository-context";
 import { persistRetryCheckpoint, restoreRetryInput, saveRetryCheckpoint } from "./retry-checkpoint";
+import { loadPreviousStageFailure } from "./retry-failure";
 import {
   deferSessionJobForGitContinuityRelease,
   isGitContinuityReleasePause,
@@ -869,6 +870,10 @@ async function runStage(input: {
         "Restored committed source from a retained Retry checkpoint.",
       );
     }
+    const previousFailure =
+      !specificationStage && job.trigger_type === "manual_retry"
+        ? await loadPreviousStageFailure(admin, job, signal)
+        : null;
     if (!(await touchRunActivity(admin, runId, job.attempt_count)))
       throw new ExecutionOwnershipLostError();
     let usage: AgentRunUsage | undefined;
@@ -1045,6 +1050,9 @@ async function runStage(input: {
               "wallie.retryCheckpointInstructions",
               `## Retry checkpoint\n\n${checkpointInstructions.join("\n\n")}`,
             )
+          : undefined,
+        retryPreviousFailure: previousFailure
+          ? untrustedPromptValue("retry.previousFailure", previousFailure)
           : undefined,
         ciRepair:
           feedbackInput?.ciRepair && attemptFeedback !== null

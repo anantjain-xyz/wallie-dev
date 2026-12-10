@@ -92,6 +92,7 @@ const mocked = vi.hoisted(() => ({
   restoreRetryInput: vi.fn().mockResolvedValue(false),
   saveRetryCheckpoint: vi.fn().mockResolvedValue(true),
   persistRetryCheckpoint: vi.fn().mockResolvedValue(true),
+  loadPreviousStageFailure: vi.fn().mockResolvedValue(null),
 }));
 
 vi.mock("@/lib/run-context/server", async (importOriginal) => ({
@@ -134,6 +135,9 @@ vi.mock("./retry-checkpoint", () => ({
   persistRetryCheckpoint: mocked.persistRetryCheckpoint,
   restoreRetryInput: mocked.restoreRetryInput,
   saveRetryCheckpoint: mocked.saveRetryCheckpoint,
+}));
+vi.mock("./retry-failure", () => ({
+  loadPreviousStageFailure: mocked.loadPreviousStageFailure,
 }));
 vi.mock("./checkpoint-publication", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./checkpoint-publication")>()),
@@ -4603,6 +4607,52 @@ describe("processPipelineJob (generic stage runner)", () => {
     );
     expect(mocked.captureSourceCheckpoint).toHaveBeenCalledWith(
       expect.objectContaining({ baseSha: pinnedSha }),
+    );
+  });
+
+  it("gives a manual Retry the previous attempt's recorded failure as untrusted prompt data", async () => {
+    const failure =
+      "Diagnostic: stage=plan failure=invalid_schema path=commands.1.command issue=too_big.";
+    const { admin } = buildAdminMock({ session: baseSession() });
+    mocked.loadPreviousStageFailure.mockResolvedValueOnce(failure);
+    mocked.createAgentRunner.mockReturnValue(
+      makeRunner([
+        { type: "completion", taskComplete: true, summary: "Done", finalOutput: "Done" },
+      ]),
+    );
+    const job = baseJob({ trigger_type: "manual_retry" });
+
+    expect((await processPipelineJob({ admin, job })).result).toBe("success");
+    expect(mocked.loadPreviousStageFailure).toHaveBeenCalledWith(
+      admin,
+      expect.objectContaining({ id: job.id }),
+      undefined,
+    );
+    expect(mocked.renderStagePrompt).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        retryPreviousFailure: expect.objectContaining({
+          source: "retry.previousFailure",
+          trust: "untrusted",
+          value: failure,
+        }),
+      }),
+    );
+  });
+
+  it("does not look up a previous failure for a run that is not a manual Retry", async () => {
+    const { admin } = buildAdminMock({ session: baseSession() });
+    mocked.createAgentRunner.mockReturnValue(
+      makeRunner([
+        { type: "completion", taskComplete: true, summary: "Done", finalOutput: "Done" },
+      ]),
+    );
+
+    expect((await processPipelineJob({ admin, job: baseJob() })).result).toBe("success");
+    expect(mocked.loadPreviousStageFailure).not.toHaveBeenCalled();
+    expect(mocked.renderStagePrompt).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ retryPreviousFailure: undefined }),
     );
   });
 

@@ -14,6 +14,7 @@ import type { SandboxHandle } from "@/lib/sandbox/types";
 import { readValidationIdentity, redactValidationCommand, redactValidationText } from "./capture";
 import { browserRunIdentitySchema } from "./browser-contract";
 import {
+  MAX_VALIDATION_COMMAND_LENGTH,
   MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS,
   validationPlanSchema,
   type ValidationPlan,
@@ -95,7 +96,8 @@ export function validationPlanInstructions(runId: string, guaranteedRunwayMs?: n
 Write this run's validation commands to \`${validationPlanPath(runId)}\` before finishing. Wallie has initialized it with an empty plan. This file is outside the source checkout; Wallie saves an immutable copy with this run and independently executes it against the captured commit.
 
 - Use this version-1 JSON shape: {"version":1,"commands":[{"key":"tests","command":"<repository test command>","timeoutSeconds":120,"reports":[]}]}
-- Choose commands appropriate to this task and preserve any required evidence keys from the delivery policy. Each key must be unique. Include at most 20 commands; each timeout is 1–${MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS} seconds.`,
+- Choose commands appropriate to this task and preserve any required evidence keys from the delivery policy. Each key must be unique. Include at most 20 commands; each timeout is 1–${MAX_VALIDATION_COMMAND_TIMEOUT_SECONDS} seconds.
+- Each command string must be at most ${MAX_VALIDATION_COMMAND_LENGTH} characters; Wallie rejects the whole plan, and fails this attempt, when any command is longer. Prefer short repository commands; when a check truly needs a longer script, commit it in the checkout as part of the change and make the command a short call to it. Check every command's length before you finish.`,
     ...budget,
     `- Commands must be noninteractive and leave the source unchanged. For a report, add {"key":"report","path":"tests.json","required":true,"kind":"report"} and write it to \`$WALLIE_EVIDENCE_DIR/tests.json\` during execution. Report paths are relative to that fresh output directory. Command stdout/stderr logs are retained only up to 64 KiB and discarded when larger; write structured output to a report in \`$WALLIE_EVIDENCE_DIR\` (up to 1 MiB) if reviewers need to inspect it.
 - For user-facing visual proof, add {"key":"desktop","path":"desktop.png","required":false,"kind":"screenshot"} and write a full-page PNG (up to 2 MiB, 2560×8000) into \`$WALLIE_EVIDENCE_DIR/desktop.png\`. Wallie sanitizes it, retains it privately, and links it from the pull request and Review Workbench. Command screenshots never satisfy a \`browser:screenshot:*\` or \`browser:video:*\` delivery requirement.
