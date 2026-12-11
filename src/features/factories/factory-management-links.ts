@@ -11,14 +11,10 @@ import { workspaceGovernancePath, workspaceSettingsPath } from "@/lib/routes";
  */
 export const FACTORY_MEMBERS_ANCHOR = "factory-members";
 export const FACTORY_DETAILS_ANCHOR = "factory-details";
-export const FACTORY_MANAGEMENT_ANCHOR = "factory-management";
+const FACTORY_MANAGEMENT_ANCHOR = "factory-management";
 
 export function factoryMembersHref(workspaceSlug: string, factoryId: string) {
   return `${workspaceGovernancePath(workspaceSlug, { factory: factoryId })}#${FACTORY_MEMBERS_ANCHOR}`;
-}
-
-export function factoryDetailsHref(workspaceSlug: string, factoryId: string) {
-  return `${workspaceGovernancePath(workspaceSlug, { factory: factoryId })}#${FACTORY_DETAILS_ANCHOR}`;
 }
 
 /** The archived factory's panel in the workspace list, where it can be restored. */

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   archivedFactoryManagementHref,
-  factoryDetailsHref,
   factoryListRowHref,
   factoryMembersHref,
   forwardedFactoryManagementHref,
@@ -22,7 +21,6 @@ const factory: FactorySelectionOption = {
 describe("factory management links", () => {
   it("puts an active factory's people and details on its Access page", () => {
     expect(factoryMembersHref("acme", id)).toBe(`/w/acme/governance?factory=${id}#factory-members`);
-    expect(factoryDetailsHref("acme", id)).toBe(`/w/acme/governance?factory=${id}#factory-details`);
   });
 
   it("keeps the archived panel and list rows in Settings → Workspace → Factories", () => {
