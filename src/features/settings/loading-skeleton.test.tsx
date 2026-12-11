@@ -29,18 +29,16 @@ describe("SettingsLoadingSkeleton", () => {
 
   it("draws one placeholder per section the rail lists, at its loaded height", () => {
     const html = renderToStaticMarkup(
-      createElement(
-        SettingsOutlineProvider,
-        {
-          category: "advanced",
-          items: [
-            { id: "usage", label: "Usage" },
-            { id: "run-history", label: "Retention and exports" },
-            { id: "maintenance", label: "Maintenance" },
-          ],
-        },
-        createElement(SettingsLoadingSkeleton),
-      ),
+      <SettingsOutlineProvider
+        category="advanced"
+        items={[
+          { id: "usage", label: "Usage" },
+          { id: "run-history", label: "Retention and exports" },
+          { id: "maintenance", label: "Maintenance" },
+        ]}
+      >
+        <SettingsLoadingSkeleton />
+      </SettingsOutlineProvider>,
     );
 
     expect(placeholders(html)).toEqual(["usage", "run-history", "maintenance"]);

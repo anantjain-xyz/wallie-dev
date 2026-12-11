@@ -54,7 +54,7 @@ afterEach(() => {
 function outlineOf(name: string) {
   const parent = within(screen.getByRole("navigation", { name: "Settings categories" })).getByRole(
     "link",
-    { name, exact: true },
+    { name: (accessibleName) => accessibleName === name },
   );
   return within(parent.closest("li")!)
     .getAllByRole("link")
