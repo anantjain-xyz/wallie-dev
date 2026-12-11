@@ -75,6 +75,15 @@ create function pg_temp.observe_flow(
   ) from public.sessions session where session.id = pg_temp.flow_id(p_session_slot)
 $$;
 
+create function pg_temp.drain_flow() returns void language plpgsql as $$
+begin
+  for attempt in 1..20 loop
+    if not (public.process_factory_flow_projection(50)->>'hasMore')::boolean then return; end if;
+  end loop;
+  raise exception 'Could not drain the flow projection fixture.';
+end;
+$$;
+
 select pg_temp.observe_flow('job.queued', 'job', 201, 10, p_job_slot => 201, p_attempt => 1, p_status => 'queued');
 select pg_temp.observe_flow('run.started', 'run', 301, 20, p_job_slot => 201, p_run_slot => 301, p_attempt => 1, p_status => 'running');
 select pg_temp.observe_flow('review.ready', 'artifact', 401, 40,
@@ -109,8 +118,8 @@ select ok((select projected.request_observation_id = fact.id
 select results_eq(
   $$select phase, sum(extract(epoch from ended_at - started_at))::integer as seconds
     from internal.factory_flow_projection_segments where session_id = pg_temp.flow_id(100) group by phase order by phase$$,
-  $$values ('active'::text, 30), ('blocked'::text, 20), ('queued'::text, 40), ('review'::text, 20), ('unknown'::text, 20)$$,
-  'active and blocked intervals take precedence during overlapping review, and the canceled queue closes');
+  $$values ('active'::text, 30), ('blocked'::text, 20), ('queued'::text, 50), ('review'::text, 20), ('unknown'::text, 10)$$,
+  'creation queues until the first job, active and blocked take precedence over review, and the canceled queue closes');
 select ok(not exists (
   select 1 from (
     select started_at, ended_at, lag(ended_at) over (order by started_at, ended_at, phase) as prior_end
@@ -145,7 +154,7 @@ select public.process_factory_flow_projection(25);
 select results_eq(
   $$select phase, sum(extract(epoch from ended_at - started_at))::integer as seconds
     from internal.factory_flow_projection_segments where session_id = pg_temp.flow_id(100) group by phase order by phase$$,
-  $$values ('active'::text, 40), ('blocked'::text, 20), ('queued'::text, 25), ('review'::text, 20), ('unknown'::text, 25)$$,
+  $$values ('active'::text, 40), ('blocked'::text, 20), ('queued'::text, 35), ('review'::text, 20), ('unknown'::text, 15)$$,
   'incremental refresh reconciles reversed arrival with nonduplicated source durations');
 select is((select max(ended_at) from internal.factory_flow_projection_segments where session_id = pg_temp.flow_id(100)),
   pg_temp.flow_time(130), 'late arrival preserves the source-time observation horizon');
@@ -218,8 +227,9 @@ select throws_ok($$select public.list_factory_flow_evidence(pg_temp.flow_id(4), 
   pg_temp.flow_time(0), pg_temp.flow_time(200), 'workflow_flow', p_facet => 'measured') from flow_scopes$$,
   '22023', null, 'flow evidence refuses a duration status as a phase filter');
 
-select ok((select (result #>> '{flow,unknown,seconds}')::numeric = 5
-  and (result #>> '{flow,queued,seconds}')::numeric = 5
+select ok((select (result #>> '{flow,unknown,seconds}')::numeric = 0
+  and (result #>> '{flow,queued,seconds}')::numeric = 10
+  and (result #>> '{flow,queued,segments}')::integer = 2
   from (select public.get_factory_flow_summary(pg_temp.flow_id(4), included,
     pg_temp.flow_time(5), pg_temp.flow_time(15)) result from flow_scopes) clip),
   'a report window clips segment contributions at both boundaries');
@@ -352,8 +362,9 @@ select public.process_factory_flow_projection(25);
 select results_eq(
   $$select started_at, ended_at from internal.factory_flow_projection_segments
     where session_id = pg_temp.flow_id(103) and phase = 'queued' order by started_at$$,
-  $$values (pg_temp.flow_time(220), pg_temp.flow_time(230)), (pg_temp.flow_time(230), pg_temp.flow_time(245))$$,
-  'the next runless queue generation closes the previous wait and cancellation closes the unclaimed retry');
+  $$values (pg_temp.flow_time(210), pg_temp.flow_time(220)), (pg_temp.flow_time(220), pg_temp.flow_time(230)),
+    (pg_temp.flow_time(230), pg_temp.flow_time(245))$$,
+  'creation queues until the first job, the next runless queue generation closes the previous wait, and cancellation closes the unclaimed retry');
 select ok((select not ('queued' = any(open_phases))
   from internal.factory_flow_projection_sessions where session_id = pg_temp.flow_id(103))
   and not exists (select 1 from internal.factory_flow_projection_segments
@@ -534,6 +545,81 @@ select ok(public.prune_factory_analytics_exports(100) >= 1, 'worker retention cl
 select ok(not exists (select 1 from internal.factory_analytics_exports where id = pg_temp.flow_id(764))
   and exists (select 1 from internal.factory_analytics_exports where request_id = pg_temp.flow_id(760)),
   'worker retention purges expired payloads and preserves unexpired frozen snapshots');
+
+-- Failure waits, still-failed sessions and the publication seam.
+reset role;
+set local request.jwt.claim.role = 'service_role';
+insert into public.sessions(id, workspace_id, factory_id, number, title, creator_member_id, pipeline_id, current_stage_id, created_at)
+select pg_temp.flow_id(slot), pg_temp.flow_id(4), pg_temp.flow_factory(), slot, title, pg_temp.flow_id(11),
+  pg_temp.flow_id(20), pg_temp.flow_id(21), pg_temp.flow_time(start)
+from (values (104, 'Retried failure', 2000), (105, 'Unretried failure', 3000), (106, 'Published artifact', 4000))
+  fixture(slot, title, start);
+select pg_temp.observe_flow('job.queued', 'job', 205, 2010, p_session_slot => 104, p_job_slot => 205, p_attempt => 1, p_status => 'queued');
+select pg_temp.observe_flow('run.started', 'run', 305, 2020, p_session_slot => 104,
+  p_job_slot => 205, p_run_slot => 305, p_attempt => 1, p_status => 'running');
+select pg_temp.observe_flow('run.finished', 'run', 305, 2030, p_session_slot => 104,
+  p_job_slot => 205, p_run_slot => 305, p_attempt => 1, p_status => 'error');
+select pg_temp.observe_flow('job.finished', 'job', 205, 2032, p_session_slot => 104, p_job_slot => 205, p_attempt => 1, p_status => 'error');
+select pg_temp.observe_flow('job.queued', 'job', 206, 2100, p_session_slot => 104, p_job_slot => 206, p_attempt => 1, p_status => 'queued');
+select pg_temp.observe_flow('run.started', 'run', 306, 2110, p_session_slot => 104,
+  p_job_slot => 206, p_run_slot => 306, p_attempt => 1, p_status => 'running');
+select pg_temp.observe_flow('job.queued', 'job', 207, 3010, p_session_slot => 105, p_job_slot => 207, p_attempt => 1, p_status => 'queued');
+select pg_temp.observe_flow('run.started', 'run', 307, 3020, p_session_slot => 105,
+  p_job_slot => 207, p_run_slot => 307, p_attempt => 1, p_status => 'running');
+select pg_temp.observe_flow('run.finished', 'run', 307, 3030, p_session_slot => 105,
+  p_job_slot => 207, p_run_slot => 307, p_attempt => 1, p_status => 'error');
+select pg_temp.observe_flow('job.finished', 'job', 207, 3035, p_session_slot => 105, p_job_slot => 207, p_attempt => 1, p_status => 'error');
+select pg_temp.observe_flow('job.queued', 'job', 208, 4010, p_session_slot => 106, p_job_slot => 208, p_attempt => 1, p_status => 'queued');
+select pg_temp.observe_flow('run.started', 'run', 308, 4020, p_session_slot => 106,
+  p_job_slot => 208, p_run_slot => 308, p_attempt => 1, p_status => 'running');
+select pg_temp.observe_flow('run.finished', 'run', 308, 4050, p_session_slot => 106,
+  p_job_slot => 208, p_run_slot => 308, p_attempt => 1, p_status => 'success');
+select pg_temp.observe_flow('review.ready', 'artifact', 408, 4070, p_session_slot => 106,
+  p_job_slot => 208, p_run_slot => 308, p_attempt => 1, p_artifact_slot => 408, p_status => 'awaiting_review');
+select pg_temp.drain_flow();
+
+select results_eq(
+  $$select phase, sum(extract(epoch from ended_at - started_at))::integer as seconds
+    from internal.factory_flow_projection_segments where session_id = pg_temp.flow_id(104) group by phase order by phase$$,
+  $$values ('active'::text, 10), ('failed'::text, 68), ('queued'::text, 30), ('unknown'::text, 2)$$,
+  'a failed job waits as failed until a person queues the retry');
+select ok((select segment.observation_ids @> array[
+    (select id from internal.factory_outcome_observations where session_id = pg_temp.flow_id(104)
+      and event_type = 'job.finished' and job_id = pg_temp.flow_id(205)),
+    (select id from internal.factory_outcome_observations where session_id = pg_temp.flow_id(104)
+      and event_type = 'job.queued' and job_id = pg_temp.flow_id(206))]
+  from internal.factory_flow_projection_segments segment
+  where segment.session_id = pg_temp.flow_id(104) and segment.phase = 'failed'),
+  'the failure wait keeps the failed job and the retry as its source observations');
+select ok((select 'failed' = any(open_phases) from internal.factory_flow_projection_sessions
+    where session_id = pg_temp.flow_id(105))
+  and not exists (select 1 from internal.factory_flow_projection_segments
+    where session_id = pg_temp.flow_id(105) and phase = 'failed'),
+  'a failure nobody has retried stays open without a fabricated duration');
+select results_eq(
+  $$select phase, sum(extract(epoch from ended_at - started_at))::integer as seconds
+    from internal.factory_flow_projection_segments where session_id = pg_temp.flow_id(106) group by phase order by phase$$,
+  $$values ('active'::text, 50), ('queued'::text, 20)$$,
+  'a successful run stays active until its artifact is ready for review');
+select ok((select open_phases = array['review'] from internal.factory_flow_projection_sessions
+  where session_id = pg_temp.flow_id(106)), 'the published artifact opens review');
+
+set local role authenticated;
+set local request.jwt.claim.role = 'authenticated';
+set local request.jwt.claim.sub = '59300000-0000-4000-8000-000000000001';
+select ok((select jsonb_array_length(result->'items') = 1
+  and result #>> '{items,0,sessionId}' = pg_temp.flow_id(104)::text
+  and result #>> '{items,0,phase}' = 'failed' and result #>> '{items,0,status}' = 'measured'
+  and (result->>'metricRevision')::integer = 2
+  from (select public.list_factory_flow_evidence(pg_temp.flow_id(4), included,
+    pg_temp.flow_time(0), pg_temp.flow_time(86400), 'workflow_flow', p_facet => 'failed') result
+    from flow_scopes) page),
+  'flow evidence filters to the failure wait');
+select ok((select (result #>> '{flow,failed,seconds}')::numeric = 68
+  and (result #>> '{metricRevisions,workflow_flow}')::integer = 2
+  from (select public.get_factory_flow_summary(pg_temp.flow_id(4), included,
+    pg_temp.flow_time(2000), pg_temp.flow_time(5000)) result from flow_scopes) summary),
+  'the summary reports failure-wait time under the new flow revision');
 
 select * from finish();
 rollback;
