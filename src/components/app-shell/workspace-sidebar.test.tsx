@@ -15,14 +15,14 @@ vi.mock("next/link", () => ({
   default: ({
     children,
     href,
-    prefetch: _prefetch,
+    prefetch,
     ...props
   }: {
     children: ReactNode;
     href: string;
     prefetch?: boolean;
   } & AnchorHTMLAttributes<HTMLAnchorElement>) => (
-    <a href={href} {...props}>
+    <a data-prefetch={String(prefetch)} href={href} {...props}>
       {children}
     </a>
   ),
