@@ -1,0 +1,71 @@
+.sessionTrigger > button {
+  width: auto;
+  height: auto;
+  min-height: 2.75rem;
+  padding-inline: 0.625rem;
+  border-color: var(--border-control);
+  background: var(--surface-sheet);
+  color: var(--foreground);
+}
+
+.sessionTrigger > button > span {
+  display: inline;
+}
+
+.sessionTrigger > button:disabled {
+  border-color: var(--border-strong);
+  color: var(--muted);
+  opacity: 1;
+}
+
+.sessionTrigger > button:not(:disabled):hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.pipelineReview ol {
+  border-inline: 0;
+  border-radius: 0;
+}
+
+.pipelineReview ol summary {
+  min-height: 2.75rem;
+  align-content: center;
+  border-radius: var(--content-radius);
+}
+
+.pipelineReview ol summary:hover {
+  background: var(--control-hover);
+}
+
+.repositorySecondary > button:global(.ui-button-primary),
+.sandbox:has(:global(#sandbox) button:global(.ui-button-primary):enabled) .continue:enabled,
+.hasDraft .continue:enabled {
+  border-color: var(--border-control);
+  background: var(--surface-sheet);
+  color: var(--foreground);
+}
+
+.repositorySecondary > button:global(.ui-button-primary):enabled:hover,
+.sandbox:has(:global(#sandbox) button:global(.ui-button-primary):enabled) .continue:enabled:hover,
+.hasDraft .continue:enabled:hover {
+  background: var(--control-hover);
+}
+
+.repositoryOpenPullRequest > a {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.repositoryOpenPullRequest > a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.continue:disabled {
+  border-color: var(--border-strong);
+  background: var(--control-muted);
+  color: var(--muted);
+  opacity: 1;
+}

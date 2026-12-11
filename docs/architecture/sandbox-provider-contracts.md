@@ -1,0 +1,235 @@
+# Sandbox Provider Contracts
+
+Wallie uses an ephemeral sandbox for every agent job. Production providers are
+Vercel Sandbox, E2B, and Daytona. The fake implementation is for tests and local
+orchestration proof; it is not a production provider.
+
+This document describes the provider-neutral lifecycle. Provider-specific SDK
+behavior belongs behind [`src/lib/sandbox/`](../../src/lib/sandbox/).
+
+## Required driver surface
+
+Every production provider implements:
+
+- `create`: allocate, report ownership, prepare the repository, and return a
+  command-capable handle.
+- `createUtility`: allocate a short-lived command-capable helper without installing
+  an agent; source delivery records its resource reservation and connection revision.
+- `listRunning`: discover live Wallie-owned resources within the provider's
+  supported scope.
+- `stopById`: idempotently request cleanup of a known resource.
+- `validate`: check connection credentials without starting a session job.
+
+The public façade chooses a driver from `SandboxProvider`, validates that the
+connection discriminator matches, and redacts secrets from surfaced creation
+errors.
+
+## Provider matrix
+
+| Concern          | Vercel                                       | E2B                                 | Daytona                              |
+| ---------------- | -------------------------------------------- | ----------------------------------- | ------------------------------------ |
+| Connection       | Project ID, team ID, token                   | API key, optional template          | API key, optional API URL and target |
+| Repository root  | `/vercel/sandbox`                            | `/home/user/wallie/repo`            | `/home/daytona/wallie/repo`          |
+| Base runtime     | Node 22 sandbox                              | Base or named template, plus Node   | `node:22-bookworm` image             |
+| Default lifetime | 30 minutes                                   | 30 minutes with kill-on-timeout     | Requested lifetime plus TTL margin   |
+| Discovery        | Project-scoped, reconciled with DB ownership | Wallie metadata and workspace scope | Wallie labels and workspace scope    |
+| Stop             | Provider stop                                | Kill sandbox                        | Forced delete and client disposal    |
+
+Daytona custom endpoints must be HTTPS, contain no embedded credentials, query,
+or fragment, and exactly match the cloud endpoint or operator allowlist.
+
+### E2B sandbox size
+
+E2B fixes CPU and memory when a template is built; `Sandbox.create` accepts no
+per-sandbox resources. Without a template, Wallie runs on E2B's base template
+(2 vCPU, 512 MB, plus a 1 GB swap file Wallie adds). That is too small for a
+repository whose lint or typecheck needs gigabytes of heap: Node aborts with
+"JavaScript heap out of memory" and the stage ends on its handoff deadline.
+
+To give runs more memory, build a template in the E2B account that owns the
+workspace's API key and save its name on the connection (**Settings -> Sandbox
+provider -> E2B -> Template**):
+
+```bash
+E2B_API_KEY=e2b_... pnpm exec tsx scripts/build-e2b-template.ts wallie-8gb 8192 2
+```
+
+The script extends E2B's base image—which already provides `apt`, `sudo`,
+`npm`, and the `user` home directory—and pre-installs Node 22 with Corepack's
+`pnpm` shim enabled so runs start with `pnpm` already on `PATH` (sandbox setup
+also enables `pnpm` via Corepack for existing templates that do not bake it in).
+A template built another way must provide the same base tools. Session sandboxes
+and the repository capability check both start from the saved template, so the
+check exercises the size real runs get. Wallie does not verify the name when the
+connection is saved; a missing or inaccessible template fails sandbox creation
+with E2B's error.
+
+## Common creation sequence
+
+After the provider allocates a resource:
+
+1. Invoke `onSandboxCreated` immediately with the provider sandbox ID.
+2. Persist the sandbox ID, provider, connection revision, and provider ownership
+   fields on the still-active run.
+3. If persistence loses a cancellation race, stop the new sandbox immediately.
+4. Clone or verify the repository and check out the stage branch.
+5. Write GitHub credentials with owner-only permissions and configure the
+   Wallie commit identity.
+6. Install the selected agent CLI.
+7. Install Playwright and Chromium support.
+8. Return the handle only after setup succeeds.
+
+On an ordinary ownership-callback or later setup failure, the provider must stop
+the sandbox before propagating the error. A process death after provider
+allocation but before the callback records the ID is different: Wallie has no
+durable identifier for discovery, so the reaper cannot recover that resource.
+It relies on provider TTL or operator cleanup.
+
+## Connections and revisions
+
+- A workspace may retain multiple provider connections but selects one active
+  provider.
+- Each provider connection has a generated revision that changes on update and
+  identifies the credential generation that owns runs, checks, and sandboxes.
+  Connection update routes do not submit or compare an expected revision, so it
+  is not an optimistic stale-writer guard.
+- Active-provider settings have their own optimistic revision.
+- Secrets are encrypted in provider-specific database rows and decrypted only
+  in server code.
+- Execution fails closed when the selected provider is disabled, missing,
+  disconnected, or does not match the requested implementation.
+- Connection mutation uses the provider-keyed
+  `workspace_sandbox_connection_mutations` lock exclusively. Concurrent
+  mutations for the same workspace/provider are mutually exclusive; active
+  jobs, runs, capability checks, and Codex device-auth flows also block unsafe
+  connection changes. The legacy Vercel-only lock table and
+  `begin_vercel_sandbox_connection_mutation` RPC were removed after the
+  provider-neutral API became the sole caller (deploy app instances that no
+  longer call the legacy RPC before applying that schema drop).
+- Saving rotated credentials normally cleans up owned sandboxes from the
+  previous revision first. If a stored Daytona custom endpoint no longer passes
+  the current allowlist or URL policy, the cleanup loader returns no usable
+  previous connection; rotation then skips that cleanup and overwrites the
+  credentials and revision. Resources reachable only through the old endpoint
+  can remain without credentials for later Wallie cleanup.
+- The active connection cannot be disconnected before another provider is
+  selected.
+
+**Vercel target discovery.** In onboarding or Settings → Sandbox, paste the
+Vercel token and choose **Find teams**, then select a named team and project.
+Lookup only lists targets accessible to that token; it does not save or replace
+the connection. If a restricted token can access the target but cannot list
+teams or projects, use **Enter IDs manually**. Copy the
+[Team ID](https://vercel.com/docs/accounts#find-your-team-id) from Team Settings →
+General and the
+[Project ID](https://vercel.com/docs/project-configuration/general-settings#project-id)
+from Project Settings → General. The save path still validates access to that
+exact project and its Sandbox API before replacing an existing connection.
+
+Run and capability-check ownership must record both provider and connection
+revision. Cleanup must use that pair so credential rotation cannot make an old
+resource appear to belong to a new connection.
+
+## Capability and readiness
+
+A repository capability check records:
+
+- Git availability.
+- Node and package-manager availability.
+- The configured agent CLI.
+- Required Codex external-sandbox flags where applicable.
+- Playwright and Chromium.
+- Screenshot smoke behavior.
+
+A session is ready only when the latest check row for the workspace and
+repository is itself successful, matches agent provider/model, sandbox
+provider, and connection revision, and reports every required capability as
+passed. An older successful row is not authoritative when a newer check is
+running, failed, or mismatched.
+
+The current readiness function does not apply a wall-clock expiration. "Stale"
+currently includes a latest check that is not successful or whose configuration
+identity or revision no longer matches; it does not mean that a fixed number of
+hours elapsed.
+
+## Command and deadline behavior
+
+- Provider adapters translate `AbortSignal` into their SDK's command
+  cancellation mechanism.
+- Setup, auth, and capability operations must have a bounded provider timeout or
+  an explicit job-lifetime signal.
+- Long-running agent execution is bounded by the job/sandbox lifetime and
+  remains cancellable.
+- Provider SDK calls stay in adapters so generic pipeline code can reason about
+  command, timeout, abort, and stop semantics uniformly.
+
+## Cleanup layers
+
+1. Normal processor `finally` stops the sandbox.
+2. Setup failure stops the resource before returning an error.
+3. User or reconciler cancellation marks jobs/runs terminal, then stops recorded
+   sandboxes.
+4. The stall detector stops the sandbox for stale activity before retrying or
+   terminating the job.
+5. The reaper discovers older Wallie-known resources with no active run, job, or
+   recent capability check.
+6. Workspace deletion stops run, capability-check, and device-auth resources
+   before cascading away ownership rows and credentials.
+7. Provider TTLs bound resources missed by best-effort cleanup.
+
+Cleanup is best effort. `stopSandboxById` resolves `true` only when the provider
+confirms the stop. A best-effort failure is logged and resolves `false`, and a
+`throwOnError` caller gets the error. A returned "stopped sandbox ID" therefore
+means a confirmed stop; a failed one may require a later reaper pass.
+`listRunningSandboxes` always throws a provider failure, so an empty list means
+nothing is running.
+Therefore database ownership rows and connection credentials must remain until
+cleanup has had a chance to run.
+
+## Adding a provider
+
+A provider change is incomplete until it covers:
+
+- Provider union and exhaustive driver loading.
+- Connection schema, encryption, preview/status model, and mutation lock.
+- Active-provider settings and UI.
+- Credential validation and optional device-auth lifecycle.
+- Sandbox create callback ordering and setup-failure cleanup.
+- Repository setup, runtime resources, and default lifetime.
+- Abort, timeout, idempotent stop, and paginated discovery behavior.
+- Run/check ownership fields including connection revision.
+- Capability probe and readiness matching.
+- Cancellation, stall, reaper, rotation, disconnect, and workspace deletion.
+- Worker deployment inputs and watch paths.
+- Secret-redacted errors and realistic positive/failing contract tests.
+
+## Known implementation gaps
+
+- Only the driver loader is centrally exhaustive. Provider switches are
+  duplicated across storage, readiness, UI, auth, and cleanup.
+- Provider discovery and cleanup result types do not distinguish confirmed stop
+  from best-effort attempted stop.
+- Sandboxes allocated before their provider ID is recorded cannot be discovered
+  by the reaper and depend on provider TTL or operator cleanup.
+- Policy-rejected stored Daytona endpoints cause rotation to skip cleanup of the
+  previous revision and can strand resources reachable only through the old
+  endpoint.
+- Successful capability checks have no wall-clock freshness policy.
+- Native Cloudflare deployment bundles and tests the complete provider graph;
+  live qualification of all twelve combinations remains a release gate.
+
+These gaps motivate a future canonical provider registry. Until it exists, use
+the checklist above as the review contract and do not infer completeness from a
+new driver compiling.
+
+## Proof
+
+- Driver contract tests with deliberately failing implementations.
+- Setup-failure and ownership-callback cleanup tests.
+- Abort and idempotent-stop tests.
+- Capability/readiness tests across provider, model, repository, and revision.
+- Cancellation and attach-after-cancel race tests.
+- Reaper tests for young, known-active, unknown, terminal, and rotated
+  resources.
+- A real capability check for every production provider whose support is
+  claimed.

@@ -1,0 +1,71 @@
+# dependencies
+/node_modules
+/.pnpm-store/
+/.wrangler/
+.dev.vars*
+cloudflare/.dev.vars*
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+/test-results
+/bench-results
+
+# next.js
+/.next/
+/out/
+next-env.d.ts
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files
+.env*
+!.env.example
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+.omo/
+.playwright-mcp/
+
+# local verification / screenshot proof artifacts
+.wallie/
+
+# Terraform local state, provider downloads, plans, and account-specific inputs
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+crash.log
+crash.*.log
+
+# Amp orb portal manifests
+.amp/portals/*
+
+# Personal lefthook overrides
+lefthook-local.yml
+
+# Personal Claude Code settings and local worktrees
+.claude/settings.local.json
+.claude/worktrees/

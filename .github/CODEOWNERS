@@ -1,0 +1,11 @@
+# Route ceiling changes require explicit repository-owner review.
+/config/route-budgets.json @anantjain-xyz
+/scripts/check-route-budgets.ts @anantjain-xyz
+
+# Service-role (RLS-bypassing) Supabase access is an explicit allowlist; any
+# change to it or to the boundary config that enforces it needs owner review.
+/scripts/privileged-admin-allowlist.ts @anantjain-xyz
+/scripts/privileged-import-boundaries.config.ts @anantjain-xyz
+
+# Which modules may mint trusted prompt text, and from which expressions.
+/scripts/trusted-prompt-sources.config.ts @anantjain-xyz

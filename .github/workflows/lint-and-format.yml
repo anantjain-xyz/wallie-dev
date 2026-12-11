@@ -1,0 +1,83 @@
+name: Lint and Format
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+# Superseded pull-request runs are cancelled. Every other run gets its own
+# group, so main pushes are never cancelled or replaced while queued.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint-and-format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      # Full history lets check:migrations diff against the merge-base.
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.0
+          cache: pnpm
+
+      - name: Install dependencies
+        id: install
+        run: pnpm install --frozen-lockfile
+
+      # These steps run the commands of `pnpm check:fast` in order. Each runs
+      # even after an earlier one fails, so one CI round reports every failure.
+      - name: Verify validation contract
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm verify:validation
+
+      - name: Check migration hygiene
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm check:migrations
+
+      - name: Check formatting
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm format:check
+
+      - name: Lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm lint
+
+      - name: Typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm typecheck
+
+      - name: Check privileged imports
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm check:privileged-imports
+
+      - name: Check trusted prompt sources
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm check:trusted-prompts
+
+      - name: Check module layering
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm check:deps
+
+      - name: Check unused files, dependencies and exports
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm check:unused

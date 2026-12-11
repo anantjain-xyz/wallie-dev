@@ -1,0 +1,119 @@
+import { NextResponse } from "next/server";
+
+import {
+  REPOSITORY_SETUP_PR_RESULT_HEADER,
+  repositoryOnboardingManualReadyPayloadSchema,
+  repositoryOnboardingParamsSchema,
+} from "@/lib/repo-onboarding/contracts";
+import {
+  markRepositoryOnboardingReady,
+  startRepositoryOnboarding,
+} from "@/lib/repo-onboarding/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
+import { WorkspaceDeletingError } from "@/lib/workspaces/resource-operations";
+
+type RouteContext = {
+  params: Promise<{ repositoryId: string; workspaceId: string }>;
+};
+
+async function authorize(context: RouteContext) {
+  const params = await context.params;
+  const parsed = repositoryOnboardingParamsSchema.safeParse(params);
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Invalid onboarding request.",
+      status: 400 as const,
+    };
+  }
+
+  const access = await requireWorkspaceAccessById(parsed.data.workspaceId, {
+    requireManager: true,
+  });
+  if (!access.ok) {
+    return { error: access.error, status: access.status };
+  }
+
+  return { parsed: parsed.data, status: 200 as const };
+}
+
+function repositorySetupErrorResponse(error: unknown) {
+  if (error instanceof WorkspaceDeletingError) {
+    return NextResponse.json({ error: error.message }, { status: 409 });
+  }
+  const message = error instanceof Error ? error.message : null;
+  if (message === "Repository not found.") {
+    return NextResponse.json({ error: message }, { status: 404 });
+  }
+  if (message === "Wallie setup is unavailable for archived repositories.") {
+    return NextResponse.json({ error: message }, { status: 400 });
+  }
+  if (message === "GitHub installation not found for repository.") {
+    return NextResponse.json({ error: message }, { status: 409 });
+  }
+
+  throw error;
+}
+
+export async function POST(_request: Request, context: RouteContext) {
+  const authorized = await authorize(context);
+  if ("error" in authorized) {
+    return NextResponse.json({ error: authorized.error }, { status: authorized.status });
+  }
+
+  const admin = createSupabaseAdminClient();
+  try {
+    const { onboarding, pullRequestResult } = await startRepositoryOnboarding({
+      admin,
+      repositoryId: authorized.parsed.repositoryId,
+      workspaceId: authorized.parsed.workspaceId,
+    });
+    return NextResponse.json(
+      { onboarding },
+      {
+        status: 200,
+        headers: pullRequestResult
+          ? { [REPOSITORY_SETUP_PR_RESULT_HEADER]: pullRequestResult }
+          : undefined,
+      },
+    );
+  } catch (error) {
+    return repositorySetupErrorResponse(error);
+  }
+}
+
+export async function PATCH(request: Request, context: RouteContext) {
+  const authorized = await authorize(context);
+  if ("error" in authorized) {
+    return NextResponse.json({ error: authorized.error }, { status: authorized.status });
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+  }
+
+  const parsed = repositoryOnboardingManualReadyPayloadSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? "Invalid onboarding action." },
+      { status: 400 },
+    );
+  }
+
+  const admin = createSupabaseAdminClient();
+  let result;
+  try {
+    result = await markRepositoryOnboardingReady({
+      admin,
+      repositoryId: authorized.parsed.repositoryId,
+      workspaceId: authorized.parsed.workspaceId,
+    });
+  } catch (caught) {
+    return repositorySetupErrorResponse(caught);
+  }
+
+  return NextResponse.json(result, { status: 200 });
+}

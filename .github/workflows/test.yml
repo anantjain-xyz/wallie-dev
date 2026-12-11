@@ -1,0 +1,257 @@
+name: Test
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+# Superseded pull-request runs are cancelled. Every other run gets its own
+# group, so main pushes are never cancelled or replaced while queued.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test-shard:
+    name: test-shard (${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      # Let every shard finish so one CI round reports all failing tests.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.0
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run unit test shard
+        run: pnpm test --shard=${{ matrix.shard }}/3
+
+  # Required status check. It always runs and succeeds only when every shard
+  # succeeded, so failed, cancelled, or skipped shards cannot report success.
+  test:
+    needs: test-shard
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Require every unit test shard to pass
+        env:
+          SHARD_RESULT: ${{ needs.test-shard.result }}
+        run: |
+          if [ "$SHARD_RESULT" != "success" ]; then
+            echo "::error::Unit test shards finished with result '$SHARD_RESULT'; every shard must succeed."
+            exit 1
+          fi
+          echo "All unit test shards passed."
+
+  browser-screenshot-runtime:
+    # Downloaded Chromium needs sandbox support without changes to host policy.
+    runs-on: ubuntu-22.04
+    # Leaves room for bounded retries of a slow apt mirror or browser download.
+    timeout-minutes: 15
+    env:
+      WALLIE_REQUIRE_BROWSER_CAPTURE_TESTS: "1"
+      WALLIE_REQUIRE_BROWSER_VIDEO_TESTS: "1"
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.0
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # The runner retries a stalled Ubuntu mirror for longer than this job may
+      # run. Short timeouts and few retries let apt move on to the next mirror.
+      - name: Bound apt mirror stalls
+        run: |
+          sudo tee /etc/apt/apt.conf.d/99-bound-mirror-stalls > /dev/null <<'APT'
+          Acquire::Retries "2";
+          APT::Acquire::Retries "2";
+          Acquire::http::Timeout "15";
+          Acquire::https::Timeout "15";
+          APT
+
+      - name: Install Chromium
+        run: bash scripts/ci/bounded-retry.sh 120 pnpm exec playwright-core install chromium
+
+      - name: Install Chromium system dependencies and FFmpeg
+        run: bash scripts/ci/install-browser-runtime-packages.sh
+
+      - name: Verify browser evidence with Chromium and FFmpeg
+        run: pnpm test src/lib/validation-evidence/browser-runtime.test.ts
+
+  route-budgets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.0
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build production route diagnostics
+        run: pnpm build
+
+      - name: Enforce route bundle ceilings
+        run: pnpm check:route-budgets
+
+  database-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_TELEMETRY_DISABLED: "1"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.0
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@aa3515eac405eac768fa4a72147c22d88a283c7b
+        with:
+          version: 2.113.0
+
+      - name: Start isolated local Supabase
+        run: |
+          supabase start --exclude studio,edge-runtime,logflare,vector,supavisor > "$RUNNER_TEMP/supabase-start.log" 2>&1 || {
+            echo "::error::supabase start failed; its output follows."
+            cat "$RUNNER_TEMP/supabase-start.log"
+            exit 1
+          }
+
+      # Type drift fails the job at the end, so the database suites still run
+      # and the regenerated file is uploaded for contributors without Docker.
+      - name: Verify generated database types
+        id: db-types
+        continue-on-error: true
+        run: pnpm db:types:check
+
+      # Fails when a SQL function behind docs/architecture/tla/SessionLifecycle.tla
+      # changed; the log ends with the regenerated manifest to commit.
+      - name: Verify TLA+ model functions are unchanged
+        run: pnpm check:tla-fence
+
+      - name: Run database regression tests
+        run: pnpm check:db-tests
+
+      - name: Verify checkpoint continuity and worker recovery
+        run: pnpm check:continuity
+
+      - name: Verify concurrent checkpoint ownership
+        run: node scripts/test-git-checkpoint-concurrency.mjs postgresql://postgres:postgres@127.0.0.1:54322/postgres
+
+      - name: Regenerate database types after drift
+        if: always() && steps.db-types.outcome == 'failure'
+        run: pnpm db:types
+
+      - name: Print database type drift
+        if: always() && steps.db-types.outcome == 'failure'
+        run: git diff --no-color -- src/lib/supabase/database.types.ts
+
+      - name: Upload regenerated database types
+        if: always() && steps.db-types.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: database-types
+          path: src/lib/supabase/database.types.ts
+          retention-days: 7
+
+      - name: Fail on database type drift
+        if: always() && steps.db-types.outcome == 'failure'
+        run: |
+          echo "::error::src/lib/supabase/database.types.ts differs from the migrated schema. Download the database-types artifact from this run (or run pnpm db:types locally) and commit it."
+          exit 1
+
+      - name: Print database diagnostics on failure
+        if: failure()
+        run: |
+          docker ps -a
+          if docker container inspect supabase_db_wallie-dev > /dev/null 2>&1; then
+            docker logs supabase_db_wallie-dev --tail 100
+          else
+            echo "Container supabase_db_wallie-dev does not exist; see the Supabase start output above."
+          fi
+
+      - name: Stop local Supabase
+        if: always()
+        run: supabase stop --no-backup
+
+  cloudflare-worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.1
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Verify native Cloudflare worker
+        run: pnpm check:cloudflare

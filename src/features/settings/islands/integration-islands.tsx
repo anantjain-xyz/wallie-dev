@@ -1,0 +1,323 @@
+"use client";
+
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+
+import { githubReturnFeedback } from "@/features/github/connection-presentation";
+import type { SettingsPageData } from "@/features/settings/data";
+import { AgentConfigSection } from "@/features/settings/agent-config-section";
+import {
+  FactoryDraftReviewHandoff,
+  FactorySettingsHandoff,
+  useFactorySettings,
+} from "@/features/settings/factory-settings";
+import { ExecutionPolicySection } from "@/features/settings/execution-policy-section";
+import { GitHubInstallSection } from "@/features/settings/github-install-section";
+import { LinearConfigurationSection } from "@/features/settings/linear-configuration-section";
+import { RepositoryAnalysisSection } from "@/features/settings/repository-analysis-section";
+import { WorkspaceSecretsPanel } from "@/features/settings/secrets-section";
+import { SandboxProviderSection } from "@/features/settings/sandbox-provider-section";
+import { useIslandFeedback } from "@/features/settings/islands/island-feedback";
+import { Section } from "@/features/settings/settings-ui";
+import {
+  applySandboxSettingsToData,
+  updateAgentConfigInSettingsData,
+  updateCursorConnectionInSettingsData,
+  updateGithubInSettingsData,
+  updateLinearRoutingInSettingsData,
+  updateSecretsInSettingsData,
+} from "@/features/settings/settings-data-updates";
+import {
+  dispatchSettingsDataChanged,
+  dispatchSettingsEvent,
+  registerSettingsDataReplayConsumer,
+  replaySettingsDataChanges,
+  SETTINGS_GITHUB_CHANGED,
+  SETTINGS_SECRETS_CHANGED,
+  type GithubChangedDetail,
+  type SecretsChangedDetail,
+} from "@/features/settings/settings-island-events";
+import { workspaceFactoryDefinitionPath } from "@/lib/routes";
+
+export function GithubIntegrationIsland({
+  canManage,
+  github: initialGithub,
+  githubStatus,
+  workspaceId,
+}: {
+  canManage: boolean;
+  github: SettingsPageData["github"];
+  githubStatus: string | null;
+  workspaceId: string;
+}) {
+  const [github, setGithub] = useState(initialGithub);
+  const initialMessage = githubReturnFeedback(githubStatus, initialGithub.installation);
+  const { feedback, setMessage } = useIslandFeedback(initialMessage);
+
+  return (
+    <GitHubInstallSection
+      canManage={canManage}
+      feedback={feedback}
+      github={github}
+      onGithubChange={(nextGithub) => {
+        setGithub(nextGithub);
+        dispatchSettingsEvent(SETTINGS_GITHUB_CHANGED, nextGithub);
+        dispatchSettingsDataChanged(workspaceId, (current: SettingsPageData) =>
+          updateGithubInSettingsData(current, nextGithub),
+        );
+      }}
+      setFlashMessage={setMessage}
+      workspaceId={workspaceId}
+    />
+  );
+}
+
+export function RepositoryIntegrationIsland({ initialData }: { initialData: SettingsPageData }) {
+  const [data, setData] = useState(() => replaySettingsDataChanges(initialData, "repository"));
+  const { feedback, setMessage } = useIslandFeedback();
+  const updateData: Dispatch<SetStateAction<SettingsPageData>> = (update) => {
+    setData(update);
+    dispatchSettingsDataChanged(initialData.workspace.id, update);
+  };
+  useEffect(() => {
+    return registerSettingsDataReplayConsumer(initialData.workspace.id, "repository");
+  }, [initialData.workspace.id]);
+  useEffect(() => {
+    const handleGithubChange = (event: Event) => {
+      const github = (event as CustomEvent<GithubChangedDetail>).detail;
+      setData((current) => updateGithubInSettingsData(current, github));
+    };
+    window.addEventListener(SETTINGS_GITHUB_CHANGED, handleGithubChange);
+    return () => window.removeEventListener(SETTINGS_GITHUB_CHANGED, handleGithubChange);
+  }, []);
+  return (
+    <>
+      {feedback}
+      <RepositoryAnalysisSection data={data} setData={updateData} setFlashMessage={setMessage} />
+    </>
+  );
+}
+
+export function VercelIntegrationIsland({ initialData }: { initialData: SettingsPageData }) {
+  const [data, setData] = useState(initialData);
+  const workspaceId = data.workspace.id;
+  const { feedback, setMessage } = useIslandFeedback();
+  return (
+    <>
+      {feedback}
+      <SandboxProviderSection
+        canManage={data.canManage}
+        onSettingsChange={(settings) => {
+          setData((current) => applySandboxSettingsToData(current, settings));
+          dispatchSettingsDataChanged(workspaceId, (current: SettingsPageData) =>
+            applySandboxSettingsToData(current, settings),
+          );
+        }}
+        setFlashMessage={setMessage}
+        settings={data.sandboxSettings}
+        workspaceId={workspaceId}
+      />
+    </>
+  );
+}
+
+export function LinearIntegrationIsland({ initialData }: { initialData: SettingsPageData }) {
+  const factory = useFactorySettings();
+  const published = factory?.snapshot?.published;
+  const [routing, setRouting] = useState(initialData.linearRouting);
+  const [secrets, setSecrets] = useState(initialData.workspaceSecrets);
+  const broadcastSecrets = useRef(false);
+  const updateSecrets: Dispatch<SetStateAction<SecretsChangedDetail>> = (update) => {
+    broadcastSecrets.current = true;
+    setSecrets(update);
+  };
+  useEffect(() => {
+    const handleSecretsChange = (event: Event) =>
+      setSecrets((event as CustomEvent<SecretsChangedDetail>).detail);
+    window.addEventListener(SETTINGS_SECRETS_CHANGED, handleSecretsChange);
+    return () => window.removeEventListener(SETTINGS_SECRETS_CHANGED, handleSecretsChange);
+  }, []);
+  useEffect(() => {
+    if (!broadcastSecrets.current) return;
+    broadcastSecrets.current = false;
+    dispatchSettingsEvent(SETTINGS_SECRETS_CHANGED, secrets);
+    dispatchSettingsDataChanged(initialData.workspace.id, (current: SettingsPageData) =>
+      updateSecretsInSettingsData(current, secrets),
+    );
+  }, [initialData.workspace.id, secrets]);
+  const linearSecret = secrets.find((secret) => secret.key === "LINEAR_API_KEY") ?? null;
+  const liveStages = initialData.pipeline?.stages ?? [];
+  const stages = factory?.snapshot?.published ? factory.snapshot.publishedStages : liveStages;
+
+  function publishedSlug(id: string | undefined, slug: string | null) {
+    if (!published || !slug) return slug;
+    const stableId = id ?? liveStages.find((stage) => stage.slug === slug)?.id;
+    if (!stableId) return slug;
+    return stages.find((stage) => stage.id === stableId)?.slug ?? "(unavailable)";
+  }
+  return (
+    <LinearConfigurationSection
+      canManage={initialData.canManage}
+      factoryRevisionId={factory?.snapshot ? (published?.id ?? null) : undefined}
+      loadingStages={factory?.phase === "loading" || factory?.phase === "error"}
+      isLoadingSecrets={false}
+      linearSecret={linearSecret}
+      onReloadOptions={factory?.reload}
+      onRoutingSaved={(nextRouting) => {
+        setRouting(nextRouting);
+        dispatchSettingsDataChanged(initialData.workspace.id, (current: SettingsPageData) =>
+          updateLinearRoutingInSettingsData(current, nextRouting),
+        );
+      }}
+      routing={{
+        ...routing,
+        landStageSlug: publishedSlug(routing.landStageId, routing.landStageSlug),
+        reworkStageSlug: publishedSlug(routing.reworkStageId, routing.reworkStageSlug) ?? "",
+      }}
+      setSecrets={updateSecrets}
+      stages={stages}
+      workspaceId={initialData.workspace.id}
+    />
+  );
+}
+
+export function WorkspaceSecretsIntegrationIsland({
+  initialData,
+}: {
+  initialData: SettingsPageData;
+}) {
+  const [secrets, setSecrets] = useState(initialData.workspaceSecrets);
+  const broadcastSecrets = useRef(false);
+  const updateSecrets: Dispatch<SetStateAction<SecretsChangedDetail>> = (update) => {
+    broadcastSecrets.current = true;
+    setSecrets(update);
+  };
+  const { feedback, setMessage } = useIslandFeedback();
+  useEffect(() => {
+    const handleSecretsChange = (event: Event) =>
+      setSecrets((event as CustomEvent<SecretsChangedDetail>).detail);
+    window.addEventListener(SETTINGS_SECRETS_CHANGED, handleSecretsChange);
+    return () => window.removeEventListener(SETTINGS_SECRETS_CHANGED, handleSecretsChange);
+  }, []);
+  useEffect(() => {
+    if (!broadcastSecrets.current) return;
+    broadcastSecrets.current = false;
+    dispatchSettingsEvent(SETTINGS_SECRETS_CHANGED, secrets);
+    dispatchSettingsDataChanged(initialData.workspace.id, (current: SettingsPageData) =>
+      updateSecretsInSettingsData(current, secrets),
+    );
+  }, [initialData.workspace.id, secrets]);
+
+  return (
+    <Section
+      anchorId="workspace-secrets"
+      disclosure={{
+        summary: secrets.length
+          ? `${secrets.length} ${secrets.length === 1 ? "secret" : "secrets"}`
+          : "No workspace secrets yet",
+      }}
+      tagline="Saved values are encrypted. This list shows previews only."
+      title="Workspace secrets"
+    >
+      {feedback}
+      <WorkspaceSecretsPanel
+        canManage={initialData.canManage}
+        isLoadingSecrets={false}
+        secrets={secrets}
+        setFlashMessage={setMessage}
+        setSecrets={updateSecrets}
+        workspaceId={initialData.workspace.id}
+      />
+    </Section>
+  );
+}
+
+export function RuntimeIntegrationIsland({
+  defaultFactoryId,
+  defaultFactoryName,
+  initialData,
+}: {
+  defaultFactoryId?: string;
+  defaultFactoryName?: string;
+  initialData: SettingsPageData;
+}) {
+  const factory = useFactorySettings();
+  const workspaceSlug = initialData.workspace.slug;
+  const { feedback, setMessage } = useIslandFeedback();
+
+  return (
+    <>
+      {feedback}
+      <AgentConfigSection
+        anchorId="runtime"
+        canManage={initialData.canManage}
+        defaultFactoryName={defaultFactoryName}
+        extraContent={
+          <>
+            {initialData.canManage && factory?.phase === "ready" ? (
+              <div className="space-y-2">
+                <p className="type-secondary text-muted">
+                  Choose the Default factory’s sandbox provider in Runtime &amp; Releases. Manage
+                  workspace connections in{" "}
+                  <a className="underline" href="#sandbox">
+                    Sandbox connections
+                  </a>
+                  .
+                </p>
+                <FactorySettingsHandoff
+                  href={
+                    defaultFactoryId
+                      ? `${workspaceFactoryDefinitionPath(workspaceSlug, { factory: defaultFactoryId })}#definition-runtime`
+                      : undefined
+                  }
+                >
+                  Open Default runtime
+                </FactorySettingsHandoff>
+              </div>
+            ) : null}
+            <ExecutionPolicySection
+              canManage={initialData.canManage}
+              workspaceId={initialData.workspace.id}
+            />
+            {initialData.canManage && factory?.snapshot?.draft ? (
+              <div>
+                <FactoryDraftReviewHandoff
+                  defaultFactoryId={defaultFactoryId}
+                  workspaceSlug={workspaceSlug}
+                />
+              </div>
+            ) : null}
+          </>
+        }
+        initialAgentConfig={initialData.agentConfig}
+        initialCursorStatus={
+          initialData.setupHealth.cursorConnection
+            ? {
+                accountEmail: initialData.setupHealth.cursorConnection.accountEmail,
+                checkedAt: initialData.setupHealth.cursorConnection.checkedAt,
+                connected: initialData.setupHealth.cursorConnection.connected,
+                expired: initialData.setupHealth.cursorConnection.status === "expired",
+                expiresAt: initialData.setupHealth.cursorConnection.expiresAt,
+                reconnectReason: initialData.setupHealth.cursorConnection.reconnectReason,
+                reconnectRequired: initialData.setupHealth.cursorConnection.reconnectRequired,
+                updatedAt: initialData.setupHealth.cursorConnection.updatedAt,
+              }
+            : undefined
+        }
+        onAgentConfigSaved={(entries) =>
+          dispatchSettingsDataChanged(initialData.workspace.id, (current: SettingsPageData) =>
+            updateAgentConfigInSettingsData(current, entries),
+          )
+        }
+        onCursorStatusChange={(status) =>
+          dispatchSettingsDataChanged(initialData.workspace.id, (current: SettingsPageData) =>
+            updateCursorConnectionInSettingsData(current, status),
+          )
+        }
+        setFlashMessage={setMessage}
+        title="Agent runtime"
+        workspaceId={initialData.workspace.id}
+        workspaceSlug={initialData.workspace.slug}
+      />
+    </>
+  );
+}

@@ -1,0 +1,52 @@
+import type { Metadata } from "next";
+import { headers } from "next/headers";
+import Link from "next/link";
+
+import { PageFailure } from "@/components/ui/page-failure";
+import { switchAccountLabel } from "@/lib/auth-copy";
+import { loginPath } from "@/lib/routes";
+import { readRecoverySessionState } from "@/lib/supabase/recovery-session";
+import { WORKSPACE_RETURN_HEADER, workspaceReturnPath } from "@/lib/workspace-return-path";
+
+export const metadata: Metadata = {
+  title: { absolute: "Page not found | Wallie" },
+};
+
+export default async function NotFoundPage() {
+  const next = workspaceReturnPath((await headers()).get(WORKSPACE_RETURN_HEADER));
+  const session = next ? await readRecoverySessionState() : null;
+  return (
+    <main id="main-content" tabIndex={-1}>
+      {next ? (
+        <PageFailure
+          notFound
+          returnHref="/recovery"
+          returnIsBack={false}
+          returnLabel="Get help with this link"
+          actions={
+            session !== "signed_out" ? (
+              <form action="/auth/signout" method="post">
+                <input type="hidden" name="next" value={next} />
+                <input type="hidden" name="switchAccount" value="1" />
+                <button type="submit" className="ui-link-action">
+                  {switchAccountLabel}
+                </button>
+              </form>
+            ) : (
+              <Link className="ui-link-action" href={loginPath(next)} prefetch={false}>
+                Sign in to Wallie
+              </Link>
+            )
+          }
+        />
+      ) : (
+        <PageFailure
+          notFound
+          title="Page not found"
+          description="Check the address, or go to Wallie home."
+          returnLabel="Wallie home"
+        />
+      )}
+    </main>
+  );
+}
