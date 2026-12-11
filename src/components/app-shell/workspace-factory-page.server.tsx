@@ -1,7 +1,7 @@
 import "server-only";
 
 import { notFound } from "next/navigation";
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 
 import {
   workspaceLocationForRoute,
@@ -10,12 +10,17 @@ import {
   type WorkspaceLocationQuery,
   type WorkspaceRoute,
 } from "@/components/app-shell/workspace-location";
-import { WorkspaceScopeHandoff } from "@/components/app-shell/workspace-scope-context";
+import {
+  WorkspaceScopeForward,
+  WorkspaceScopeHandoff,
+} from "@/components/app-shell/workspace-scope-context";
 import { WorkspaceScopeRequired } from "@/components/app-shell/workspace-scope-required";
 import {
   loadWorkspaceResourceScope,
+  loadWorkspaceRouteForward,
   loadWorkspaceRouteScope,
 } from "@/components/app-shell/workspace-scope.server";
+import { ListSheetSkeleton, RouteLoadingPage } from "@/components/ui/route-loading";
 import {
   isWorkspaceOperator,
   loadAuthenticatedWorkspaceContext,
@@ -38,6 +43,7 @@ export function scopeFactoryIndex<Search extends WorkspaceLocationQuery>(
   Page: (props: PageProps<Search>) => ReactNode | Promise<ReactNode>,
   {
     archivedEvidence,
+    loading: Loading,
     picker,
     resetParams,
     route,
@@ -48,6 +54,8 @@ export function scopeFactoryIndex<Search extends WorkspaceLocationQuery>(
       search: Search;
       workspaceSlug: string;
     }) => Promise<ReactNode | null>;
+    /** The route's `loading.tsx` UI, shown while a `lastFactory` hint is forwarded. */
+    loading?: ComponentType;
     picker?: "header" | "guarded" | "leaf";
     resetParams?: readonly string[];
     route: WorkspaceRoute;
@@ -59,6 +67,20 @@ export function scopeFactoryIndex<Search extends WorkspaceLocationQuery>(
     if (route === "definition" || route === "policies") {
       const { currentMember } = await loadAuthenticatedWorkspaceContext(workspaceSlug);
       if (!isWorkspaceOperator(currentMember)) notFound();
+    }
+    const forward = await loadWorkspaceRouteForward({ route, search, workspaceSlug });
+    if (forward) {
+      return (
+        <WorkspaceScopeForward href={forward}>
+          {Loading ? (
+            <Loading />
+          ) : (
+            <RouteLoadingPage label={`Loading ${title.toLowerCase()}`} title={title}>
+              <ListSheetSkeleton />
+            </RouteLoadingPage>
+          )}
+        </WorkspaceScopeForward>
+      );
     }
     const snapshot = await loadWorkspaceRouteScope({
       picker,

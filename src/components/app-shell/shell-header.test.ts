@@ -1381,7 +1381,7 @@ describe("ShellHeader", () => {
     view.rerender(shellElement());
     expect(screen.getByRole("link", { name: "Sessions" })).toHaveAttribute(
       "href",
-      "/w/acme-corp?lastFactory=all",
+      "/w/acme-corp?factory=all",
     );
   });
 

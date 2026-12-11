@@ -495,11 +495,33 @@ describe("scoped application shell", () => {
     expect(header().queryByRole("combobox", { name: "Factory" })).toBeNull();
     expect(navigation().getByRole("link", { name: "Inbox" })).toHaveAttribute(
       "href",
-      "/w/tandem/inbox?lastFactory=mobile",
+      "/w/tandem/inbox?factory=mobile",
     );
     expect(navigation().getByRole("link", { name: "Settings" })).toHaveAttribute(
       "href",
       "/w/tandem/settings",
+    );
+  });
+
+  it("enters Factory from Settings on the remembered factory's canonical URL", () => {
+    router.path = "/w/tandem/settings";
+    router.query = new URLSearchParams();
+    window.localStorage.setItem(workspaceScopePreferenceKey(account, workspace.id), mobile.id);
+    const view = render(shell());
+    expect(navigation().getByRole("link", { name: "Factory" })).toHaveAttribute(
+      "href",
+      "/w/tandem/factory?factory=mobile",
+    );
+
+    // A remembered id missing from the shell's active list (archived, revoked,
+    // or created since the page loaded) stays a hint for the server to resolve.
+    const unknown = "5f0c8a52-0d0e-4a4f-9d7c-2b8f3c6e1a90";
+    window.localStorage.setItem(workspaceScopePreferenceKey(account, workspace.id), unknown);
+    view.unmount();
+    render(shell());
+    expect(navigation().getByRole("link", { name: "Factory" })).toHaveAttribute(
+      "href",
+      `/w/tandem/factory?lastFactory=${unknown}`,
     );
   });
 });

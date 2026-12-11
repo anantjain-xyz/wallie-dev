@@ -1,10 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({
+  checkProviderKey: vi.fn(),
   createSupabaseAdminClient: vi.fn(),
   createSupabaseServerClient: vi.fn(),
   encryptSecretValue: vi.fn((value: string) => `encrypted:${value}`),
   getSupabaseUserOrNull: vi.fn(),
+}));
+
+vi.mock("@/lib/agent-credentials/provider-key-check", () => ({
+  checkProviderKey: mocked.checkProviderKey,
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
@@ -38,6 +43,11 @@ function request(body: unknown) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocked.checkProviderKey.mockResolvedValue({
+    message: "OpenAI accepted this key.",
+    service: "openai",
+    status: "verified",
+  });
   mocked.createSupabaseServerClient.mockResolvedValue({});
   mocked.getSupabaseUserOrNull.mockResolvedValue({ id: USER_ID });
 });
@@ -160,9 +170,36 @@ describe("/api/codex/connection", () => {
       }),
       { onConflict: "user_id" },
     );
+    expect(mocked.checkProviderKey).toHaveBeenCalledWith(
+      { kind: "openai_api_key" },
+      "sk-proj-abcdefghijklmnopqrstuvwxyz",
+    );
     const payload = await response.json();
     expect(payload.credentialTag).toBe(`${GENERATION}.4`);
+    expect(payload.verification).toEqual(expect.objectContaining({ status: "verified" }));
     expect(JSON.stringify(payload)).not.toContain("sk-proj");
+  });
+
+  it("does not save an API key OpenAI rejects", async () => {
+    mocked.checkProviderKey.mockResolvedValue({
+      message: "OpenAI rejected this key. Check it.",
+      service: "openai",
+      status: "rejected",
+    });
+
+    const response = await POST(
+      request({
+        credential: "sk-proj-abcdefghijklmnopqrstuvwxyz",
+        credentialType: "platform_api_key",
+      }),
+    );
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({
+      error: "OpenAI rejected this key. Check it.",
+      verification: expect.objectContaining({ status: "rejected" }),
+    });
+    expect(mocked.createSupabaseAdminClient).not.toHaveBeenCalled();
   });
 
   it("saves a Codex access token with an optional expiration", async () => {
@@ -183,6 +220,14 @@ describe("/api/codex/connection", () => {
     const upsert = vi.fn(() => ({ select: () => ({ single }) }));
     mocked.createSupabaseAdminClient.mockReturnValue({ from: () => ({ upsert }) });
 
+    mocked.checkProviderKey.mockResolvedValue({
+      message: "Codex access tokens can’t be checked automatically.",
+      reason: "not_supported",
+      retryable: false,
+      service: null,
+      status: "unverifiable",
+    });
+
     const response = await POST(
       request({
         credential: "codex-access-token-value",
@@ -192,6 +237,13 @@ describe("/api/codex/connection", () => {
     );
 
     expect(response.status).toBe(200);
+    expect(mocked.checkProviderKey).toHaveBeenCalledWith(
+      { kind: "codex_access_token" },
+      "codex-access-token-value",
+    );
+    expect((await response.clone().json()).verification).toEqual(
+      expect.objectContaining({ retryable: false, status: "unverifiable" }),
+    );
     expect(upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         access_token_expires_at: "2099-06-01T00:00:00.000Z",

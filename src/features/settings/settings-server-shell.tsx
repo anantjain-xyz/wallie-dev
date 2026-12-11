@@ -13,11 +13,7 @@ import {
   FactorySettingsPanel,
   FactorySettingsProvider,
 } from "@/features/settings/factory-settings";
-import {
-  MaintenanceIsland,
-  RunHistoryIsland,
-  VerifySetupIsland,
-} from "@/features/settings/islands/advanced-islands";
+import { MaintenanceIsland, VerifySetupIsland } from "@/features/settings/islands/advanced-islands";
 import { FactoryManagementNavigation } from "@/features/settings/islands/factory-management-navigation";
 import {
   GithubIntegrationIsland,
@@ -60,6 +56,8 @@ type SettingsServerShellProps = {
   initialData: SettingsInitialData;
   personalConnections?: ReactNode;
   personalProviderAccess?: ReactNode;
+  /** Retention and exports, rendered for workspace managers in Usage & retention. */
+  runHistory?: ReactNode;
   searchState: { githubStatus: string | null };
   setupData: Promise<SettingsSetupData>;
   usage: Promise<WorkspaceUsageData>;
@@ -287,10 +285,10 @@ function AdvancedCategory(props: SettingsServerShellProps) {
           <Section
             anchorId="run-history"
             disclosure={{}}
-            tagline="Manage how long this workspace keeps run content and request private exports."
+            tagline="Manage how long each factory keeps run content and request private exports of this workspace."
             title="Retention and exports"
           >
-            <RunHistoryIsland workspaceId={props.initialData.workspace.id} />
+            {props.runHistory}
           </Section>
           <Section anchorId="maintenance" disclosure={{}} title="Maintenance">
             <MaintenanceIsland

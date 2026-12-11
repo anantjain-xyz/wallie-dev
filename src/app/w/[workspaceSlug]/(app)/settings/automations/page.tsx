@@ -7,9 +7,15 @@ import {
   workspaceLocationForRoute,
   workspaceScopeOptions,
 } from "@/components/app-shell/workspace-location";
-import { WorkspaceScopeHandoff } from "@/components/app-shell/workspace-scope-context";
+import {
+  WorkspaceScopeForward,
+  WorkspaceScopeHandoff,
+} from "@/components/app-shell/workspace-scope-context";
 import { WorkspaceScopeRequired } from "@/components/app-shell/workspace-scope-required";
-import { loadWorkspaceRouteScope } from "@/components/app-shell/workspace-scope.server";
+import {
+  loadWorkspaceRouteForward,
+  loadWorkspaceRouteScope,
+} from "@/components/app-shell/workspace-scope.server";
 import { BackLink } from "@/components/ui/back-link";
 import {
   ContentSection,
@@ -80,6 +86,8 @@ import {
   workspaceSessionsPath,
   workspaceSettingsPath,
 } from "@/lib/routes";
+
+import AutomationsLoading from "./loading";
 
 const FACTORY_SWITCH_RESET_PARAMS = [
   "automation",
@@ -229,6 +237,14 @@ export default async function AutomationSettingsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const [{ workspaceSlug }, search] = await Promise.all([params, searchParams]);
+  const forward = await loadWorkspaceRouteForward({ route: "automations", search, workspaceSlug });
+  if (forward) {
+    return (
+      <WorkspaceScopeForward href={forward}>
+        <AutomationsLoading />
+      </WorkspaceScopeForward>
+    );
+  }
   const snapshot = await loadWorkspaceRouteScope({
     picker: "guarded",
     resetParams: FACTORY_SWITCH_RESET_PARAMS,

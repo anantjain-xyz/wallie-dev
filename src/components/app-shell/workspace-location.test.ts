@@ -201,10 +201,38 @@ describe("workspace location contract", () => {
     expect(browse("sessions", archived.id)).toEqual({ kind: "unavailable" });
   });
 
+  it("links a remembered factory the client validated straight to its canonical URL", () => {
+    // Entering Factory from Settings must not need the server's hint redirect,
+    // which leaves the pane blank for a second round trip.
+    const remembered = restoreWorkspaceScope(platform.id, factories);
+    expect(remembered).toEqual(chosen(platform));
+    expect(workspaceScopeHref("factory", slug, remembered, true)).toBe(
+      `/w/tandem/factory?factory=${platform.id}`,
+    );
+    expect(workspaceScopeHref("inbox", slug, chosen(mobile), true)).toBe(
+      `/w/tandem/inbox?factory=${mobile.id}`,
+    );
+    expect(workspaceScopeHref("governance", slug, remembered, true)).toBe(
+      `/w/tandem/governance?factory=${platform.id}`,
+    );
+    expect(workspaceScopeHref("factory", slug, { kind: "all" }, true)).toBe(
+      "/w/tandem/factory?factory=all",
+    );
+    expect(workspaceScopeHref("sessions", slug, { kind: "all" }, true)).toBe(
+      "/w/tandem/sessions?factory=all",
+    );
+    expect(workspaceScopeHref("factory", slug, { kind: "global" }, true)).toBe("/w/tandem/factory");
+  });
+
   it("revalidates a remembered link on the server before giving it an explicit factory", () => {
     const route = workspaceLocationForRoute("inbox", slug);
-    expect(workspaceScopeHref("inbox", slug, chosen(mobile), true)).toBe(
-      `/w/tandem/inbox?lastFactory=${mobile.id}`,
+    // Ids the client cannot vouch for still travel as a hint: unknown or
+    // archived factories, and factories the viewer cannot manage on a managed page.
+    expect(
+      workspaceScopeHref("factory", slug, restoreWorkspaceScope(forbidden, factories), true),
+    ).toBe(`/w/tandem/factory?lastFactory=${forbidden}`);
+    expect(workspaceScopeHref("governance", slug, chosen(mobile), true)).toBe(
+      `/w/tandem/governance?lastFactory=${mobile.id}`,
     );
     expect(
       resolveWorkspaceScopeHint(route, { lastFactory: mobile.id, kind: "review" }, factories),

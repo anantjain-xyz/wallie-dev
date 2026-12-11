@@ -268,9 +268,17 @@ export function workspaceScopeHref(
   scope: WorkspaceNavigationScope,
   asPreference = false,
 ) {
-  const { indexPath, mode } = workspaceLocationForRoute(route, workspaceSlug);
+  const { access, indexPath, mode } = workspaceLocationForRoute(route, workspaceSlug);
   if (mode === "global") return indexPath;
-  if (asPreference) {
+  // A remembered scope the client already validated links straight to the
+  // canonical URL. Only ids it cannot vouch for travel as a `lastFactory` hint
+  // for the server to resolve, because that redirect costs a second round trip.
+  const validated =
+    scope.kind === "all" ||
+    (scope.kind === "factory" &&
+      scope.factory.status === "active" &&
+      ((access !== "managed" && access !== "active-managed") || scope.factory.canManage));
+  if (asPreference && !validated) {
     const value = workspaceScopePreference(scope);
     return value
       ? `${indexPath}?${new URLSearchParams({ [WORKSPACE_SCOPE_HINT]: value })}`
