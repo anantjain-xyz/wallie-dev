@@ -569,8 +569,8 @@ stopped is left to the reaper.
 The reconciler reads nonarchived, Linear-linked sessions in unique ID order,
 50 at a time. It batches existing links by workspace, reads the current open
 provider state span before routing a session. Legacy stage routing applies
-the workspace's status-name mappings and its exact per-session transition
-receipt.
+the workspace's status-name mappings, the rework and landing stages of the
+session's factory, and its exact per-session transition receipt.
 
 - Automation polling uses the canonical issue ID and provider span ID.
   Identifier and UUID links to one issue in the same factory identify the same

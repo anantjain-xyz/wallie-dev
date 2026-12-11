@@ -72,6 +72,47 @@ export const linearRoutingUpdateSchema = z.object({
   statusMappings: linearStatusMappingsSchema,
 });
 
+/** Workspace-level save: Linear status names → Wallie actions. */
+export const linearStatusMappingsUpdateSchema = z.object({
+  statusMappings: linearStatusMappingsSchema,
+});
+
+/** Per-factory save: where Rework goes and which stage lands merged work. */
+export const factoryLinearStageRoutingUpdateSchema = z.object({
+  expectedFactoryRevisionId: z.string().uuid().nullable().optional(),
+  landStageSlug: stageSlugSchema.nullable(),
+  reworkStageSlug: stageSlugSchema,
+});
+
+export const factoryLinearStageRoutingSchema = z.object({
+  landStageId: z.string().uuid().nullable(),
+  landStageSlug: z.string().nullable(),
+  reworkStageId: z.string().uuid().nullable(),
+  reworkStageSlug: z.string(),
+});
+
+/** The read model behind the per-factory "Stage routing" controls. */
+export const factoryLinearStageRoutingViewSchema = z.object({
+  canManage: z.boolean(),
+  revisionId: z.string().uuid().nullable(),
+  routing: factoryLinearStageRoutingSchema,
+  stages: z.array(z.object({ id: z.string(), name: z.string(), slug: z.string() })),
+});
+
+export type FactoryLinearStageRouting = z.infer<typeof factoryLinearStageRoutingSchema>;
+export type FactoryLinearStageRoutingView = z.infer<typeof factoryLinearStageRoutingViewSchema>;
+export type FactoryLinearStageRoutingUpdateInput = z.infer<
+  typeof factoryLinearStageRoutingUpdateSchema
+>;
+
+/** A factory with no routing row reworks at `build` and merges manually. */
+export const DEFAULT_FACTORY_LINEAR_STAGE_ROUTING: FactoryLinearStageRouting = {
+  landStageId: null,
+  landStageSlug: null,
+  reworkStageId: null,
+  reworkStageSlug: "build",
+};
+
 export type LinearStatusMappings = z.infer<typeof linearStatusMappingsSchema>;
 export type LinearRoutingUpdateInput = z.infer<typeof linearRoutingUpdateSchema>;
 

@@ -50,15 +50,14 @@ vi.mock("@/features/settings/github-install-section", () => ({
 vi.mock("@/features/settings/linear-configuration-section", () => ({
   LinearConfigurationSection: ({
     routing,
-    stages,
+    stageRouting,
   }: {
     routing: LinearRoutingConfig;
-    stages: Array<{ slug: string }>;
+    stageRouting?: ReactNode;
   }) => (
     <>
-      <output>Linear stages {stages.map((stage) => stage.slug).join(", ")}</output>
-      <output>Land route {routing.landStageSlug}</output>
-      <output>Rework route {routing.reworkStageSlug}</output>
+      <output>Status mapping rework {routing.statusMappings?.rework?.join(", ")}</output>
+      <div data-testid="stage-routing">{stageRouting}</div>
     </>
   ),
 }));
@@ -185,76 +184,20 @@ describe("Settings client-island isolation", () => {
     expect(screen.getByText("Repository GitHub updated")).not.toBeNull();
   });
 
-  it("uses the saved live stage list for Linear routing before the first publication", () => {
-    const initialData = {
-      ...data(),
-      linearRouting: {},
-      pipeline: {
-        id: "pipeline-1",
-        isDefault: true,
-        name: "Default",
-        operatingRulesMd: "",
-        stages: [{ slug: "plan" }],
-      },
-    } as unknown as SettingsPageData;
-
-    const { rerender } = render(<LinearIntegrationIsland initialData={initialData} />);
-    expect(screen.getByText("Linear stages plan")).not.toBeNull();
-
-    rerender(
+  it("renders the per-factory stage routing slot inside the workspace Linear section", () => {
+    const initial = data();
+    render(
       <LinearIntegrationIsland
-        initialData={
-          {
-            ...initialData,
-            pipeline: {
-              ...initialData.pipeline,
-              stages: [{ slug: "design" }, { slug: "build" }],
-            },
-          } as SettingsPageData
-        }
+        initialData={initial}
+        stageRouting={<output>Factory stage routing</output>}
       />,
     );
-
-    expect(screen.getByText("Linear stages design, build")).not.toBeNull();
-  });
-
-  it("resolves published Linear routing by durable stage IDs and live slug fallback", () => {
-    const initial = data();
-    const pipeline = initial.pipeline!;
-    const [plan] = pipeline.stages;
-    const build = { ...plan, id: "build-stage", slug: "build", position: 2 };
-    try {
-      useFactorySettings.mockReturnValue({
-        phase: "ready",
-        snapshot: {
-          published: { id: "published-revision" },
-          publishedStages: [
-            { id: plan.id, slug: "design" },
-            { id: build.id, slug: "implement" },
-          ],
-        },
-      });
-      render(
-        <LinearIntegrationIsland
-          initialData={{
-            ...initial,
-            pipeline: { ...pipeline, stages: [plan, build] },
-            linearRouting: {
-              ...initial.linearRouting,
-              landStageId: plan.id,
-              landStageSlug: plan.slug,
-              reworkStageId: undefined,
-              reworkStageSlug: build.slug,
-            },
-          }}
-        />,
-      );
-      expect(screen.getByText("Linear stages design, implement")).not.toBeNull();
-      expect(screen.getByText("Land route design")).not.toBeNull();
-      expect(screen.getByText("Rework route implement")).not.toBeNull();
-    } finally {
-      useFactorySettings.mockReset();
-    }
+    expect(screen.getByTestId("stage-routing").textContent).toBe("Factory stage routing");
+    expect(
+      screen.getByText(
+        `Status mapping rework ${initial.linearRouting.statusMappings.rework.join(", ")}`,
+      ),
+    ).not.toBeNull();
   });
 
   it("replays a sandbox update when the workspace Verify island loads later", () => {

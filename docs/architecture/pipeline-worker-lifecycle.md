@@ -161,11 +161,11 @@ explicit cancellation, generation failure, stall recovery, and some Linear
 reroutes can all place a session there.
 
 `approved` ends review and generation, with one intended exception. Final
-approval archives the session unless it is Linear-linked and the workspace's
-Linear routing has no land stage (manual merge). Those sessions stay unarchived
+approval archives the session unless it is Linear-linked and its factory's
+Linear stage routing has no land stage (manual merge). Those sessions stay unarchived
 until Linear Done, and the reconciler keeps observing them. If the issue moves to
 a status mapped to Rework, `apply_linear_session_transition` moves the session
-to the configured rework stage as `rejected` and enqueues a new run. This is
+to its factory's configured rework stage as `rejected` and enqueues a new run. This is
 intended product behavior, not a lost race: Rework may reopen approved work.
 Archived sessions are never rerouted. The [TLA+ model](tla/SessionLifecycle.tla)
 leaves Linear rerouting out, so its `ApprovedIsTerminal` property holds only
@@ -425,6 +425,37 @@ Unarchive compares the expected archive marker when supplied and does not enqueu
   makes recorded active jobs and runs eligible for stall recovery after their
   heartbeat becomes stale; unrecorded provider resources remain outside that
   recovery path.
+
+## Linear stage routing
+
+Linear routing has two scopes. The status mappings (which Linear status names
+mean Rework, Merging, Done, …) are workspace-level, in
+`workspace_linear_routing`. The stage targets are per factory, in
+`factory_linear_stage_routing`: the rework stage (default `build`) and the
+optional stage for automated landing (null means manual merge), plus their
+stable stage IDs once the factory has a published definition.
+
+- Every factory has a row: the migration copied each workspace's former targets
+  to its default factory and started other factories from the defaults; new
+  factories are seeded by trigger. A factory without a row is read as the
+  defaults, never as an error.
+- `save_factory_linear_stage_routing` requires a factory manager (workspace
+  owner/admin or a factory `manager` grant) and an active factory. It validates
+  targets against that factory's active revision stages, or, with no published
+  definition, its baseline pipeline (the default pipeline for the default
+  factory). A stale displayed revision returns `PT409`; an unknown stage `PT422`.
+- Readers resolve by the session's factory: final approval's manual-merge rule,
+  `apply_linear_session_transition`'s rework/landing target, and the reconciler
+  that picks the run's model for that target. Transition semantics, locks and
+  guards are unchanged.
+- `workspace_linear_routing.updated_at` stays the single routing version that
+  transitions compare and share-lock. Any factory stage-routing change advances
+  it, so a reconciler snapshot read before the change is refused as `stale`.
+  The reconciler reads that version before the factory rows. Routing writers
+  lock the workspace routing row before a factory row.
+- Settings → Integrations → Linear shows the workspace key and mappings and a
+  factory picker (`?factory=`) for stage routing. Onboarding saves the mappings
+  with the default factory's stage routing.
 
 ## Linear transition receipts
 

@@ -6,7 +6,11 @@ import {
   LinearRateLimitedError,
   type LinearStateObservation,
 } from "@/lib/linear-routing/observations";
-import { loadLinearRoutingSnapshot } from "@/lib/linear-routing/server";
+import {
+  linearRoutingForFactory,
+  loadLinearRoutingSnapshot,
+  type LinearRoutingSnapshot,
+} from "@/lib/linear-routing/server";
 import { cleanupSessionWorkReceipt } from "@/lib/pipeline/cancel";
 import { decryptSecretValue } from "@/lib/secrets/crypto";
 import type { Database, Tables } from "@/lib/supabase/database.types";
@@ -17,6 +21,7 @@ type LinkedSession = Pick<
   Tables<"sessions">,
   | "id"
   | "workspace_id"
+  | "factory_id"
   | "linear_issue_id"
   | "updated_at"
   | "phase_status"
@@ -24,7 +29,6 @@ type LinkedSession = Pick<
 >;
 type Cursor = { after_session_id: string | null; generation: number };
 type IssueObservations = Map<string, LinearStateObservation | null>;
-type LinearRoutingSnapshot = Awaited<ReturnType<typeof loadLinearRoutingSnapshot>>;
 
 const PAGE_SIZE = 50;
 const CONCURRENT_LIFECYCLE_WORKSPACES = 5;
@@ -131,7 +135,10 @@ async function routeLinkedSessions(
     }
     result.checked++;
     try {
-      const classification = classifyLinearStatus(observation.statusName, routing.config);
+      // Status mappings are workspace-level; rework/landing targets belong to
+      // the session's factory.
+      const factoryRouting = linearRoutingForFactory(routing, session.factory_id);
+      const classification = classifyLinearStatus(observation.statusName, factoryRouting.config);
       const repairRequired =
         classification.action === "rework" ||
         (classification.action === "start_or_continue" &&
@@ -143,9 +150,9 @@ async function routeLinkedSessions(
       // continue the current stage. Stamp the runtime of the stage that runs.
       const routeStageId =
         classification.action === "rework"
-          ? routing.stageIds?.rework
+          ? factoryRouting.stageIds?.rework
           : classification.action === "land"
-            ? routing.stageIds?.land
+            ? factoryRouting.stageIds?.land
             : null;
       const run = needsRun
         ? await resolveQueuedRunConfig(admin, session, {
@@ -195,7 +202,9 @@ async function loadLinkedSessionPage(
 ) {
   let query = admin
     .from("sessions")
-    .select("id, workspace_id, linear_issue_id, updated_at, phase_status, execution_exhausted_at")
+    .select(
+      "id, workspace_id, factory_id, linear_issue_id, updated_at, phase_status, execution_exhausted_at",
+    )
     .neq("linear_issue_id", "")
     .is("archived_at", null)
     .in("phase_status", ["in_progress", "awaiting_review", "approved", "rejected"])

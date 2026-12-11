@@ -232,7 +232,8 @@ workspaces/[workspaceId]/repository-profile/                    <- workspace_rep
 workspaces/[workspaceId]/sandbox-capability-check/              <- probe active sandbox-provider readiness
 workspaces/[workspaceId]/sandbox-settings/                      <- active provider switch (PATCH; RSC reads)
 workspaces/[workspaceId]/sandbox-connections/[provider]/        <- encrypted Vercel/E2B/Daytona connections (PUT/DELETE; RSC reads)
-workspaces/[workspaceId]/linear-routing/                        <- workspace_linear_routing mutations (PUT; RSC reads)
+workspaces/[workspaceId]/linear-routing/                        <- Linear status mappings (PUT; onboarding also sets default-factory stages)
+workspaces/[workspaceId]/factories/[factoryId]/linear-stage-routing/ <- per-factory rework/landing stages (GET/PUT)
 workspaces/[workspaceId]/onboarding/ + onboarding/complete/     <- per-workspace setup state
 workspaces/[workspaceId]/maintenance/tick/                      <- privileged maintenance trigger
 ```
@@ -254,7 +255,7 @@ workspaces/[workspaceId]/maintenance/tick/                      <- privileged ma
 - **supabase/** -- `admin.ts` (service role), `server.ts` (RLS), `browser.ts` (anon), `middleware.ts`, generated `database.types.ts`.
 - **secrets/** -- [crypto.ts](src/lib/secrets/crypto.ts) AES-256-GCM encrypt/decrypt for stored credentials.
 - **linear/** -- [client.ts](src/lib/linear/client.ts) GraphQL client.
-- **linear-routing/** -- per-workspace rules mapping a Linear issue to a tracked repository.
+- **linear-routing/** -- workspace Linear status mappings plus per-factory rework/landing stage routing.
 - **agent-runner/** -- provider dispatch ([index.ts](src/lib/agent-runner/index.ts)) plus per-provider Codex, Claude Code, Cursor, OpenCode, and Pi runners that execute the agent CLI through the provider-neutral sandbox handle.
 - **agent-config/** -- contracts + parsing for `workspace_agent_config` (provider, model, recommended defaults).
 - **agent-credentials/** -- resolves which user credential a session run should use.

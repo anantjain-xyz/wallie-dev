@@ -58,6 +58,8 @@ type SettingsServerShellProps = {
   connectorSettings?: ReactNode;
   defaultFactory?: Promise<{ id: string; name: string } | undefined>;
   initialData: SettingsInitialData;
+  /** Per-factory Linear stage routing, rendered inside the Linear section. */
+  linearStageRouting?: ReactNode;
   personalConnections?: ReactNode;
   personalProviderAccess?: ReactNode;
   searchState: { githubStatus: string | null };
@@ -139,7 +141,11 @@ export function SettingsSectionError({
   );
 }
 
-async function WorkspaceConnectionDetails({ initialData, setupData }: SettingsServerShellProps) {
+async function WorkspaceConnectionDetails({
+  initialData,
+  linearStageRouting,
+  setupData,
+}: SettingsServerShellProps) {
   const setup = await settle(setupData);
   if (!setup.ok) {
     return <SettingsSectionError label="Integration details" minHeight="min-h-96" />;
@@ -148,7 +154,7 @@ async function WorkspaceConnectionDetails({ initialData, setupData }: SettingsSe
   return (
     <>
       <RepositoryIntegrationIsland initialData={data} />
-      <LinearIntegrationIsland initialData={data} />
+      <LinearIntegrationIsland initialData={data} stageRouting={linearStageRouting} />
       <VercelIntegrationIsland initialData={data} />
       <WorkspaceSecretsIntegrationIsland initialData={data} />
     </>
