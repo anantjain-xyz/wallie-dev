@@ -16,7 +16,7 @@ with every active session pin.
    the latest published workflow activation for the current base activation.
    Select that workflow for the canary. Use **Default pipeline** for ordinary
    serial intake. Existing specification triage follows its own admission
-   settings. [Authored activation and session pin](../../supabase/migrations/20261123065456_author_factory_workflow_drafts_and_intake.sql)
+   settings. [Authored activation and session pin](../../supabase/migrations/20260422000000_init.sql)
 3. Confirm the new session's pin through the scoped workflow inspection
    endpoint. For Product delivery, verify
    the specification approval accepts the exact artifact and checkpoint, then

@@ -8,6 +8,7 @@ import {
   type MigrationFile,
   migrationNamePattern,
   nextMigrationVersion,
+  parseMigrationSquash,
   parseMigrationVersion,
   resolveMigrationsBaseRef,
   squawkDiagnostics,
@@ -173,10 +174,113 @@ describe("checkMigrationsAgainstBase", () => {
     ]);
   });
 
+  describe("with a squash manifest", () => {
+    const squash = {
+      baseline: "20260422000000_init.sql",
+      baselineBlobId: "squashed",
+      squashedThrough: "20261220131700",
+      sourceCommit: "abc123",
+    };
+
+    it("accepts the squash: the pinned baseline and the squashed migrations deleted", () => {
+      expect(
+        checkMigrationsAgainstBase(
+          base,
+          [{ name: "20260422000000_init.sql", blobId: "squashed" }],
+          squash,
+        ),
+      ).toEqual([]);
+    });
+
+    it("still rejects a baseline other than the pinned one", () => {
+      expect(
+        codes(
+          checkMigrationsAgainstBase(
+            base,
+            [{ name: "20260422000000_init.sql", blobId: "something-else" }],
+            squash,
+          ),
+        ),
+      ).toEqual(["modified:20260422000000_init.sql"]);
+    });
+
+    it("still rejects deleting the baseline, editing a squashed migration, or deleting a later one", () => {
+      const later = { name: "20261220131800_after_squash.sql", blobId: "c" };
+      expect(
+        codes(
+          checkMigrationsAgainstBase(
+            [...base, later],
+            [{ name: "20261220131700_latest.sql", blobId: "edited" }],
+            squash,
+          ),
+        ),
+      ).toEqual([
+        "deleted:20260422000000_init.sql",
+        "modified:20261220131700_latest.sql",
+        "deleted:20261220131800_after_squash.sql",
+      ]);
+    });
+
+    it("has no effect once the squash is on the base branch", () => {
+      const squashedBase = [{ name: "20260422000000_init.sql", blobId: "squashed" }];
+      expect(
+        codes(
+          checkMigrationsAgainstBase(
+            squashedBase,
+            [{ name: "20260422000000_init.sql", blobId: "edited-later" }],
+            squash,
+          ),
+        ),
+      ).toEqual(["modified:20260422000000_init.sql"]);
+      expect(
+        checkMigrationsAgainstBase(
+          squashedBase,
+          [...squashedBase, { name: "20261210000000_next.sql", blobId: "d" }],
+          squash,
+        ),
+      ).toEqual([]);
+    });
+
+    it("rejects deleting a migration added after the squash, even one versioned before squashedThrough", () => {
+      const squashedBase = [
+        { name: "20260422000000_init.sql", blobId: "squashed" },
+        { name: "20261211000000_new_feature.sql", blobId: "e" },
+      ];
+      expect(codes(checkMigrationsAgainstBase(squashedBase, [squashedBase[0]!], squash))).toEqual([
+        "deleted:20261211000000_new_feature.sql",
+      ]);
+    });
+  });
+
   it("accepts any well-formed addition when the base has no migrations", () => {
     expect(
       checkMigrationsAgainstBase([], [{ name: "20200101000000_first.sql", blobId: "a" }]),
     ).toEqual([]);
+  });
+});
+
+describe("parseMigrationSquash", () => {
+  const valid = {
+    baseline: "20260422000000_init.sql",
+    baselineBlobId: "0123abcd",
+    squashedThrough: "20261220183200",
+    sourceCommit: "01bd65a4be1f",
+  };
+
+  it("reads a valid manifest", () => {
+    expect(parseMigrationSquash(JSON.stringify(valid))).toEqual(valid);
+  });
+
+  it("rejects missing fields and malformed versions", () => {
+    expect(() => parseMigrationSquash(JSON.stringify({ ...valid, baselineBlobId: "" }))).toThrow(
+      /baselineBlobId/,
+    );
+    expect(() => parseMigrationSquash(JSON.stringify({ ...valid, baseline: "init.sql" }))).toThrow(
+      /baseline must be/,
+    );
+    expect(() =>
+      parseMigrationSquash(JSON.stringify({ ...valid, squashedThrough: "20261340000000" })),
+    ).toThrow(/squashedThrough/);
   });
 });
 

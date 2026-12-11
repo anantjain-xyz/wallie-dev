@@ -7,6 +7,8 @@ select ok((select relrowsecurity from pg_class where oid = 'public.worker_dispat
 select ok((select relrowsecurity from pg_class where oid = 'public.worker_auth_dispatches'::regclass), 'auth dispatches enforce RLS');
 select ok(not has_table_privilege('authenticated', 'public.worker_dispatches', 'SELECT'), 'users cannot read dispatch metadata');
 select ok(not has_table_privilege('anon', 'public.worker_auth_dispatches', 'SELECT'), 'anonymous clients cannot read auth claims');
+select ok(not has_table_privilege('service_role', 'public.worker_dispatches', 'INSERT'), 'job dispatches are created only by the claim function');
+select ok(not has_table_privilege('service_role', 'public.worker_auth_dispatches', 'INSERT'), 'auth dispatches are created only by the claim function');
 select ok(not has_function_privilege('authenticated', 'public.claim_next_worker_dispatch(integer,integer,integer)', 'EXECUTE'), 'dispatch claims are service-only');
 select ok(not has_function_privilege('anon', 'public.begin_worker_dispatch(uuid,integer,text)', 'EXECUTE'), 'execution fences are service-only');
 

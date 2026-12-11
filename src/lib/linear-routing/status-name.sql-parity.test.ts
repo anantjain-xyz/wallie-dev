@@ -1,64 +1,24 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
+import { latestRoutine } from "../../../test/support/migration-sql";
+
 import { normalizeLinearStatusName } from "./contracts";
 
 // The reconciler classifies a Linear status with normalizeLinearStatusName();
 // public.apply_linear_session_transition() decides the route again in SQL
-// with internal.normalize_linear_status_name(). Migration 20261220182800
-// introduced the helper so both normalize whitespace the same way. This test
-// proves the helper's whitespace class is exactly the set JavaScript's trim()
-// and \s strip, that TypeScript returns what the pgTAP cases say SQL returns,
-// and that the transition RPC is its previous body with only the two
-// normalization expressions replaced.
+// with internal.normalize_linear_status_name(), so both normalize whitespace
+// the same way. This test proves the helper's whitespace class is exactly the
+// set JavaScript's trim() and \s strip, that TypeScript returns what the pgTAP
+// cases say SQL returns, and that the transition RPC normalizes only through
+// the helper.
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
-const migrations = join(root, "supabase/migrations");
-const replacement = "20261220182800_normalize_linear_status_whitespace.sql";
-const previous = "20261116021941_persist_linear_route_stage_identity.sql";
-const transition = "public.apply_linear_session_transition";
-const substitutions = [
-  [
-    "lower(regexp_replace(btrim(p_status_name), '\\s+', ' ', 'g'))",
-    "internal.normalize_linear_status_name(p_status_name)",
-  ],
-  [
-    "lower(regexp_replace(btrim(name), '\\s+', ' ', 'g'))",
-    "internal.normalize_linear_status_name(name)",
-  ],
-] as const;
-
-function functionBody(file: string, name: string) {
-  const source = readFileSync(join(migrations, file), "utf8");
-  const header = `CREATE OR REPLACE FUNCTION ${name}(`;
-  const bodies: string[] = [];
-  for (let start = source.indexOf(header); start >= 0; start = source.indexOf(header, start + 1)) {
-    const end = source.indexOf("\n$function$;\n", start);
-    if (end < 0) throw new Error(`Unterminated ${name} in ${file}.`);
-    bodies.push(source.slice(start, end + "\n$function$;\n".length));
-  }
-  if (bodies.length !== 1)
-    throw new Error(`Expected one ${name} in ${file}, found ${bodies.length}.`);
-  return bodies[0]!;
-}
-
-function latestDefinition(name: string) {
-  const pattern = new RegExp(`create (or replace )?function ${name.replace(".", "\\.")}\\(`, "i");
-  return readdirSync(migrations)
-    .filter((entry) => entry.endsWith(".sql"))
-    .sort()
-    .filter((entry) => pattern.test(readFileSync(join(migrations, entry), "utf8")))
-    .at(-1);
-}
 
 function helperWhitespaceClasses() {
-  const source = readFileSync(join(migrations, replacement), "utf8");
-  const helper = source.match(
-    /create function internal\.normalize_linear_status_name\(p_status_name text\)[\s\S]*?\n\$\$;/,
-  )?.[0];
-  if (!helper) throw new Error("The normalization helper is missing.");
+  const helper = latestRoutine("internal.normalize_linear_status_name").statement;
   return [...helper.matchAll(/\[((?:\\u[0-9a-f]{4}(?:-\\u[0-9a-f]{4})?)+)\]/g)].map(([, body]) => {
     const codePoints = new Set<number>();
     for (const [, from, to] of body!.matchAll(/\\u([0-9a-f]{4})(?:-\\u([0-9a-f]{4}))?/g)) {
@@ -121,13 +81,9 @@ describe("Linear status name SQL parity", () => {
     expect(cases.some((entry) => entry.expected === "")).toBe(true);
   });
 
-  it("redefines the transition RPC with only the normalization substituted", () => {
-    expect(latestDefinition(transition)).toBe(replacement);
-    let expected = functionBody(previous, transition);
-    for (const [before, after] of substitutions) {
-      expect(expected.split(before)).toHaveLength(2);
-      expected = expected.replace(before, after);
-    }
-    expect(functionBody(replacement, transition)).toBe(expected);
+  it("normalizes status names in the transition RPC only through the helper", () => {
+    const { body } = latestRoutine("public.apply_linear_session_transition");
+    expect(body.split("internal.normalize_linear_status_name(")).toHaveLength(3);
+    expect(body).not.toMatch(/regexp_replace\(\s*btrim\(/);
   });
 });

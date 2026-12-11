@@ -154,14 +154,66 @@ export function checkMigrationNames(entries: readonly string[]): MigrationDiagno
 }
 
 /**
+ * A reviewed squash of the migration chain into its baseline, recorded in
+ * supabase/migration-squash.json. It permits exactly two departures from the
+ * immutability rule: deleting base migrations up to `squashedThrough`, and
+ * replacing the baseline with the file whose git blob id is `baselineBlobId`.
+ * Once the squash is on the base branch, neither applies.
+ */
+export type MigrationSquash = Readonly<{
+  baseline: string;
+  baselineBlobId: string;
+  squashedThrough: string;
+  sourceCommit: string;
+}>;
+
+export const migrationSquashManifestPath = "supabase/migration-squash.json";
+
+/** Parse supabase/migration-squash.json, or throw with what is wrong. */
+export function parseMigrationSquash(text: string): MigrationSquash {
+  const value: unknown = JSON.parse(text);
+  const record =
+    typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+  const field = (key: keyof MigrationSquash) => {
+    const entry = record[key];
+    if (typeof entry !== "string" || entry === "") {
+      throw new Error(`${migrationSquashManifestPath}: ${key} must be a non-empty string.`);
+    }
+    return entry;
+  };
+  const squash = {
+    baseline: field("baseline"),
+    baselineBlobId: field("baselineBlobId"),
+    squashedThrough: field("squashedThrough"),
+    sourceCommit: field("sourceCommit"),
+  };
+  if (migrationVersion(squash.baseline) === null) {
+    throw new Error(`${migrationSquashManifestPath}: baseline must be a migration file name.`);
+  }
+  if (parseMigrationVersion(squash.squashedThrough) === null) {
+    throw new Error(`${migrationSquashManifestPath}: squashedThrough must be a migration version.`);
+  }
+  return squash;
+}
+
+/**
  * Rules 3-4 against the merge-base: base migrations are immutable (not edited,
  * deleted, or renamed), and added migrations sort after every base migration.
+ * A squash manifest (see MigrationSquash) allows the squash itself.
  */
 export function checkMigrationsAgainstBase(
   base: readonly MigrationFile[],
   current: readonly MigrationFile[],
+  manifest: MigrationSquash | null = null,
 ): MigrationDiagnostic[] {
   const diagnostics: MigrationDiagnostic[] = [];
+  // The manifest describes one squash. Once its baseline is on the base
+  // branch, that squash has landed, and later deletions are checked as usual.
+  const squash =
+    manifest !== null &&
+    base.find((file) => file.name === manifest.baseline)?.blobId !== manifest.baselineBlobId
+      ? manifest
+      : null;
   const currentByName = new Map(current.map((file) => [file.name, file]));
   const baseNames = new Set<string>();
   let baseMaxVersion: string | null = null;
@@ -173,6 +225,17 @@ export function checkMigrationsAgainstBase(
       baseMaxVersion = version;
     }
     const currentFile = currentByName.get(file.name);
+    const squashed =
+      squash !== null &&
+      file.name !== squash.baseline &&
+      version !== null &&
+      version <= squash.squashedThrough;
+    if (!currentFile && squashed) {
+      continue;
+    }
+    if (squash && file.name === squash.baseline && currentFile?.blobId === squash.baselineBlobId) {
+      continue;
+    }
     if (!currentFile) {
       diagnostics.push({
         code: "deleted",

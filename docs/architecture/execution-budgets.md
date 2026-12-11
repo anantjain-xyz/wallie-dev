@@ -60,7 +60,7 @@ When a token or spend cap is configured, finalized unavailable telemetry is not 
 
 - `src/lib/execution-policy/contracts.ts` and the execution-policy API: strict versioned configuration.
 - `src/features/settings/execution-policy-section.tsx`: manager editor and read-only policy view.
-- `supabase/migrations/20261106220000_execution_budgets_usage_accounting.sql`: immutable revisions, session pins, reservations, exhaustion, usage provenance, and run-derived aggregates.
+- `supabase/migrations/20260422000000_init.sql` (`execution_policy_revisions` and the budget RPCs): immutable revisions, session pins, reservations, exhaustion, usage provenance, and run-derived aggregates.
 - `src/lib/pipeline/execution-budget.ts` and `processor.ts`: remaining deadlines, adapter limits, fenced telemetry, and reactive exhaustion.
 - `src/lib/agent-runner/usage.ts`: finite/nonnegative provider normalization.
 - `src/features/wallie/run-activity.tsx` and Settings Usage: measured, estimated, partial, pending, and unavailable presentation.

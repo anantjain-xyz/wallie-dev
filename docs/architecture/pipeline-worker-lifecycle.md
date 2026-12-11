@@ -118,7 +118,8 @@ at the same time.
    it was ever reviewed. Restore the correct pointer for reviewed output;
    export genuinely unpublished rows to a durable backup and remove only those
    verified IDs in a transaction. Never bulk-delete or overwrite markdown.
-4. Apply `20261003003927_worker_ownership_cutover.sql`, deploy matching web and
+4. Apply the migrations (the worker ownership cutover, migration
+   `20261003003927_worker_ownership_cutover`, is in the schema baseline), deploy matching web and
    worker code, then restart workers and producers.
 
 The migration freezes writes while checking readiness and removing the two old

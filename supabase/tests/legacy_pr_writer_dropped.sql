@@ -1,4 +1,4 @@
--- 20261220181900_drop_legacy_session_pull_request_writer.sql
+-- Migration 20261220181900_drop_legacy_session_pull_request_writer
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();

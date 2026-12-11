@@ -1,53 +1,25 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
+import { latestRoutine } from "../../../test/support/migration-sql";
+
 import { benchmarkInferenceUpstreamModel } from "./inference-providers";
 
-// Migration 20261214130000 replaces split_part(candidate.canonical_model_key,
-// '/', 2) with internal.benchmark_inference_upstream_model, which keeps every
-// slash after the first. This test proves each replaced body is its previous
-// definition with only that substitution applied, and that TypeScript reads a
+// Benchmark SQL reads the upstream model of a canonical model key with
+// internal.benchmark_inference_upstream_model, which keeps every slash after
+// the first (split_part(key, '/', 2) dropped them). This test proves the SQL
+// that reads candidate keys uses only the helper, and that TypeScript reads a
 // key exactly as the pgTAP cases say SQL does.
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
-const migrations = join(root, "supabase/migrations");
-const replacement = "20261214130000_benchmark_inference_upstream_model.sql";
-const substitution = [
-  "split_part(candidate.canonical_model_key,'/',2)",
-  "internal.benchmark_inference_upstream_model(candidate.canonical_model_key)",
-] as const;
-const replaced = [
+const helperCall = "internal.benchmark_inference_upstream_model(candidate.canonical_model_key)";
+const readers = [
   { name: "public.begin_factory_benchmark_inference_request", occurrences: 1 },
   { name: "public.start_factory_benchmark_live_trial", occurrences: 1 },
   { name: "internal.factory_benchmark_frontier_trial_facts", occurrences: 6 },
 ];
-
-function functionBody(file: string, name: string) {
-  const source = readFileSync(join(migrations, file), "utf8");
-  const header = `CREATE OR REPLACE FUNCTION ${name}(`;
-  const bodies: string[] = [];
-  for (let start = source.indexOf(header); start >= 0; start = source.indexOf(header, start + 1)) {
-    const end = source.indexOf("\n$function$;\n", start);
-    if (end < 0) throw new Error(`Unterminated ${name} in ${file}.`);
-    bodies.push(source.slice(start, end + "\n$function$;\n".length));
-  }
-  if (bodies.length !== 1)
-    throw new Error(`Expected one ${name} in ${file}, found ${bodies.length}.`);
-  return bodies[0]!;
-}
-
-function latestPreviousDefinition(name: string) {
-  const pattern = new RegExp(`create (or replace )?function ${name.replace(".", "\\.")}\\(`, "i");
-  const file = readdirSync(migrations)
-    .filter((entry) => entry.endsWith(".sql") && entry < replacement)
-    .sort()
-    .filter((entry) => pattern.test(readFileSync(join(migrations, entry), "utf8")))
-    .at(-1);
-  if (!file) throw new Error(`No previous definition of ${name}.`);
-  return file;
-}
 
 function pgTapCases() {
   const source = readFileSync(
@@ -70,13 +42,12 @@ function pgTapCases() {
 }
 
 describe("upstream model key parity", () => {
-  it.each(replaced.map((entry) => [entry.name, entry] as const))(
-    "%s is its previous body with only the upstream model substitution",
+  it.each(readers.map((entry) => [entry.name, entry] as const))(
+    "%s reads the upstream model only through the helper",
     (name, { occurrences }) => {
-      const previous = functionBody(latestPreviousDefinition(name), name);
-      const [before, after] = substitution;
-      expect(previous.split(before)).toHaveLength(occurrences + 1);
-      expect(functionBody(replacement, name)).toBe(previous.split(before).join(after));
+      const { body } = latestRoutine(name);
+      expect(body.split(helperCall)).toHaveLength(occurrences + 1);
+      expect(body).not.toContain("split_part(candidate.canonical_model_key");
     },
   );
 

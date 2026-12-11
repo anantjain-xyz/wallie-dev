@@ -187,7 +187,7 @@ Before deploying the callback changes:
 
    The migration fails if this returns rows. Investigate and explicitly resolve the connections with their workspace owners before retrying; it does not delete or transfer existing installations automatically.
 
-2. Apply migration `20260908004716_secure_github_installation_ownership.sql`. It adds a service-only OAuth flow table, enforces one installation per workspace, and forbids changing an existing connection's workspace or installation ID, including through the service role.
+2. Apply the migrations. The GitHub installation ownership change (migration `20260908004716_secure_github_installation_ownership`, now in the schema baseline) adds a service-only OAuth flow table, enforces one installation per workspace, and forbids changing an existing connection's workspace or installation ID, including through the service role.
 3. Configure `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET`, the exact callback and setup URLs above, and Organization Members read permission. Keep OAuth-during-install **off**. Redeploy. Missing OAuth configuration disables new connections; existing worker access and repository refresh still use the App ID/private key.
 4. Start a fresh connection from Wallie's workspace GitHub settings, using the same signed-in browser. Old signed callback links are invalidated by this upgrade. New flows expire after ten minutes and are consumed before code exchange; after an error or expiry, start again.
 5. Verify a personal-account owner or active organization owner can connect, and an ordinary repository collaborator cannot. Only Wallie workspace owners/admins may initiate or complete this flow. Confirm the same installation reconnects to its existing workspace and is rejected for a different workspace.
@@ -268,6 +268,10 @@ Apply required compatible migrations and release compatible web and worker code:
 git pull
 supabase db push   # applies any new migrations in supabase/migrations/
 ```
+
+If the Supabase project is connected to GitHub, the Supabase integration applies new migrations when `main` changes instead.
+
+A database created before the December 2026 migration squash already has the squashed migrations applied, but its history lists all of them, so `supabase db push` refuses to run. Rewrite the history once, as [Squashing the migration chain](../architecture/database-and-rls.md#squashing-the-migration-chain) describes.
 
 For Git-connected deployments, the configured hosts deploy the updated production
 branch automatically. Otherwise, use your chosen manual deployment process.

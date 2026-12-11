@@ -1,4 +1,4 @@
--- Version 1 parity for 20261213120000_stage_routing_lifecycle.sql.
+-- Version 1 parity for migration 20261213120000_stage_routing_lifecycle.
 --
 -- The function bodies before that change, verbatim from the database, and a
 -- probe that runs one call with these bodies in a rolled-back subtransaction,

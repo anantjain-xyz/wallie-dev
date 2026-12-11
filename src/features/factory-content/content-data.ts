@@ -305,7 +305,7 @@ const readBatch = 24;
 
 /**
  * The notes a new session reads now, in order. Mirrors `read_factory_memory_context`
- * (supabase/migrations/20261119160223_factory_memory_revisions.sql), which runs use:
+ * (in supabase/migrations/20260422000000_init.sql), which runs use:
  * an active factory in a workspace not scheduled for deletion; notes not forgotten
  * whose current revision is unexpired, has its note text and carries an `approved`
  * current approval; newest note first (created_at desc, id asc); at most

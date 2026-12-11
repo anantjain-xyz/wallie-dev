@@ -144,7 +144,7 @@ select ok(
 
 -- 4. Definers executable by PUBLIC or anon (a NULL ACL means the default
 -- PUBLIC grant). The reviewed list is empty: the last legacy internal helpers
--- lost their PUBLIC grant in 20261220151700_security_followups_three.sql. New
+-- lost their PUBLIC grant in migration 20261220151700_security_followups_three. New
 -- definers must revoke from PUBLIC; if one ever needs PUBLIC, replace this with
 -- set_eq and a list.
 select is_empty(

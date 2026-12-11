@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
--- 20261220181700_member_read_latency.sql changed how three member reads are computed,
+-- Migration 20261220181700_member_read_latency changed how three member reads are computed,
 -- not what they return. Each identity below reads through the new definitions and
 -- through verbatim copies of the previous ones, and the results must be identical, in
 -- order, for every case. Explicit expectations pin what each identity can see.
@@ -160,7 +160,7 @@ join fixture_factories factory on factory.slot = session.factory_slot;
 update public.workspace_members set is_active = false where id = pg_temp.tid(3, 5);
 
 -- Previous definitions, kept verbatim as oracles ---------------------------------------
--- internal.can_access_session as defined before 20261220181700_member_read_latency.sql.
+-- internal.can_access_session as defined before migration 20261220181700_member_read_latency.
 create function pg_temp.previous_can_access_session(target_session_id uuid)
 returns boolean language sql stable security definer set search_path = '' as $$
   select exists (
@@ -170,7 +170,7 @@ returns boolean language sql stable security definer set search_path = '' as $$
   )
 $$;
 
--- public.list_workspace_run_catalog from 20261126010045_run_catalog_stage_ordinals_and_prompt_pins.sql.
+-- public.list_workspace_run_catalog from migration 20261126010045_run_catalog_stage_ordinals_and_prompt_pins.
 create function pg_temp.previous_list_workspace_run_catalog(
   p_workspace_id uuid,
   p_before_created_at timestamptz default null,
@@ -330,7 +330,7 @@ begin
 end;
 $$;
 
--- public.get_session_list_page from 20261215000000_align_retrying_session_browse_status.sql.
+-- public.get_session_list_page from migration 20261215000000_align_retrying_session_browse_status.
 create function pg_temp.previous_get_session_list_page(
   target_workspace_slug text,
   session_scope text default 'all',

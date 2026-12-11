@@ -12,6 +12,8 @@ import {
 } from "@/lib/pipeline/attempt-handoff";
 import type { SandboxHandle } from "@/lib/sandbox/types";
 import { shellQuote } from "@/lib/sandbox/command";
+
+import { latestRoutine, migrationSources } from "../../../test/support/migration-sql";
 import {
   captureValidationEvidence,
   MAX_VISUAL_PROOF_TOTAL_BYTES,
@@ -933,13 +935,10 @@ describe("evidence contracts and redaction", () => {
 
 describe("harness-captured visual proof reports", { timeout: 20_000 }, () => {
   it("never captures more visual proof bytes than the recording RPC accepts", async () => {
-    const migration = await readFile(
-      join(process.cwd(), "supabase/migrations/20261215131000_harness_visual_proofs.sql"),
-      "utf8",
-    );
-    const recorder = migration.slice(
-      migration.indexOf("create function internal.record_session_visual_proofs"),
-    );
+    const migrations = migrationSources()
+      .map(({ sql }) => sql)
+      .join("\n");
+    const recorder = latestRoutine("internal.record_session_visual_proofs").statement;
     expect(recorder).toContain(`jsonb_array_length(p_visual_proofs) > ${MAX_VISUAL_PROOFS}`);
     expect(recorder).toContain(`total_bytes > ${MAX_VISUAL_PROOF_TOTAL_BYTES}`);
     expect(MAX_VISUAL_PROOF_TOTAL_BYTES).toBeLessThanOrEqual(
@@ -948,15 +947,15 @@ describe("harness-captured visual proof reports", { timeout: 20_000 }, () => {
     // Per-proof bounds: the sanitizer, the immutable table, the recorder, and
     // the Storage guard must all accept exactly what the capture admits.
     for (const fragment of [
-      `size_bytes integer not null check (size_bytes between 1 and ${MAX_VISUAL_PROOF_BYTES})`,
-      `width_px integer not null check (width_px between 1 and ${MAX_VISUAL_PROOF_WIDTH})`,
-      `height_px integer not null check (height_px between 1 and ${MAX_VISUAL_PROOF_HEIGHT})`,
+      `session_visual_proof_assets_size_bytes_check CHECK (((size_bytes >= 1) AND (size_bytes <= ${MAX_VISUAL_PROOF_BYTES})))`,
+      `session_visual_proof_assets_width_px_check CHECK (((width_px >= 1) AND (width_px <= ${MAX_VISUAL_PROOF_WIDTH})))`,
+      `session_visual_proof_assets_height_px_check CHECK (((height_px >= 1) AND (height_px <= ${MAX_VISUAL_PROOF_HEIGHT})))`,
       `size_bytes::integer > ${MAX_VISUAL_PROOF_BYTES} then`,
       `(proof->>'sizeBytes')::numeric not between 1 and ${MAX_VISUAL_PROOF_BYTES}`,
       `(proof->>'widthPx')::numeric not between 1 and ${MAX_VISUAL_PROOF_WIDTH}`,
       `(proof->>'heightPx')::numeric not between 1 and ${MAX_VISUAL_PROOF_HEIGHT}`,
     ]) {
-      expect(migration).toContain(fragment);
+      expect(migrations).toContain(fragment);
     }
   });
 

@@ -15,7 +15,10 @@ import {
   gitBlobId,
   type MigrationDiagnostic,
   type MigrationFile,
+  type MigrationSquash,
   migrationsDirectory,
+  migrationSquashManifestPath,
+  parseMigrationSquash,
   resolveMigrationsBaseRef,
   squawkDiagnostics,
 } from "../src/lib/verification/migration-hygiene";
@@ -57,6 +60,11 @@ function readBaseMigrations(projectDirectory: string, commit: string): Migration
     files.push({ blobId, name: entry.slice(tab + 1).slice(migrationsDirectory.length + 1) });
   }
   return files;
+}
+
+function readSquashManifest(projectDirectory: string): MigrationSquash | null {
+  const path = resolve(projectDirectory, migrationSquashManifestPath);
+  return existsSync(path) ? parseMigrationSquash(readFileSync(path, "utf8")) : null;
 }
 
 /** Lint the given migrations with squawk; it exits 1 when it reports findings. */
@@ -132,7 +140,8 @@ export function checkMigrations(
       name: entry.name,
     }));
   const base = readBaseMigrations(projectDirectory, mergeBase);
-  diagnostics.push(...checkMigrationsAgainstBase(base, current));
+  const squash = readSquashManifest(projectDirectory);
+  diagnostics.push(...checkMigrationsAgainstBase(base, current, squash));
   const baseNames = new Set(base.map((file) => file.name));
   const added = current
     .map((file) => file.name)
