@@ -66,7 +66,7 @@ import {
   getWallieSessionRunBlock,
   isWallieRunActiveStatus,
 } from "@/features/wallie/utils";
-import { workspaceSettingsPath } from "@/lib/routes";
+import { workspaceIntegrationsPath } from "@/lib/routes";
 import { buildLegacyStageBranchName } from "@/lib/pipeline/branch-name";
 import { cn } from "@/lib/utils";
 
@@ -1110,7 +1110,10 @@ function SessionWalliePanelContent({
             ))}
           </ul>
           <div className="mt-4">
-            <Link className={interactiveLinkClass} href={workspaceSettingsPath(workspaceSlug)}>
+            <Link
+              className={interactiveLinkClass}
+              href={workspaceIntegrationsPath(workspaceSlug, undefined, { viaHashRouter: true })}
+            >
               Open Workspace Settings
             </Link>
           </div>

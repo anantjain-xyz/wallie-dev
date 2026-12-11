@@ -1,6 +1,9 @@
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
-import { FACTORY_ROW_ANCHOR_PREFIX } from "@/features/settings/settings-categories";
-import { workspaceGovernancePath, workspaceSettingsPath } from "@/lib/routes";
+import {
+  workspaceArchivedFactoryPath,
+  workspaceFactoryMembersPath,
+  workspaceFactoryRowPath,
+} from "@/lib/routes";
 
 /**
  * Where each factory's people and identity are edited.
@@ -11,23 +14,13 @@ import { workspaceGovernancePath, workspaceSettingsPath } from "@/lib/routes";
  */
 export const FACTORY_MEMBERS_ANCHOR = "factory-members";
 export const FACTORY_DETAILS_ANCHOR = "factory-details";
-const FACTORY_MANAGEMENT_ANCHOR = "factory-management";
 
-export function factoryMembersHref(workspaceSlug: string, factoryId: string) {
-  return `${workspaceGovernancePath(workspaceSlug, { factory: factoryId })}#${FACTORY_MEMBERS_ANCHOR}`;
-}
+export const factoryMembersHref = workspaceFactoryMembersPath;
 
 /** The archived factory's panel in the workspace list, where it can be restored. */
-export function archivedFactoryManagementHref(workspaceSlug: string, factoryId: string) {
-  return `${workspaceSettingsPath(workspaceSlug, {
-    category: "workspace",
-    manageFactory: factoryId,
-  })}#${FACTORY_MANAGEMENT_ANCHOR}`;
-}
+export const archivedFactoryManagementHref = workspaceArchivedFactoryPath;
 
-export function factoryListRowHref(workspaceSlug: string, factoryId: string) {
-  return `${workspaceSettingsPath(workspaceSlug, { category: "workspace" })}#${FACTORY_ROW_ANCHOR_PREFIX}${factoryId}`;
-}
+export const factoryListRowHref = workspaceFactoryRowPath;
 
 /**
  * The Factory area page an old `?manageFactory=<id>` Settings link now belongs to, or null when the
@@ -42,5 +35,5 @@ export function forwardedFactoryManagementHref(
   if (!requested) return null;
   const factory = factories.find(({ id }) => id === requested.toLowerCase());
   if (!factory?.canManage || factory.status !== "active") return null;
-  return factoryMembersHref(workspaceSlug, factory.id);
+  return workspaceFactoryMembersPath(workspaceSlug, factory.id);
 }

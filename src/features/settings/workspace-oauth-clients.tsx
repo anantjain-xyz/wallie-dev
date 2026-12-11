@@ -12,7 +12,7 @@ import {
   isWorkspaceOperator,
   loadAuthenticatedWorkspaceContext,
 } from "@/features/workspaces/authenticated-context";
-import { workspaceSettingsPath } from "@/lib/routes";
+import { workspaceAppConnectionsPath, workspaceOAuthClientsPath } from "@/lib/routes";
 
 export async function WorkspaceOAuthClients({
   afterOAuthClient,
@@ -56,7 +56,10 @@ export async function WorkspaceOAuthClients({
     label: full_name?.trim() || email || "Workspace member (name unavailable)",
   }));
   const href = (key: "afterOAuthClient" | "afterOAuthGrant", value?: string) =>
-    `${workspaceSettingsPath(workspaceSlug, { category: "workspace", afterOAuthClient, afterOAuthGrant, [key]: value })}#${key === "afterOAuthClient" ? "oauth-clients" : "workspace-oauth-connections"}`;
+    (key === "afterOAuthClient" ? workspaceOAuthClientsPath : workspaceAppConnectionsPath)(
+      workspaceSlug,
+      { afterOAuthClient, afterOAuthGrant, [key]: value },
+    );
   return (
     <>
       <RegisteredOAuthClients
