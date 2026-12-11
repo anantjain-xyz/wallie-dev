@@ -220,3 +220,110 @@ describe("sandbox", () => {
     expect(row.queryByText(/Check|connected/iu)).toBeNull();
   });
 });
+
+describe("switching factory or release", () => {
+  const otherFactoryId = "a0000000-0000-4000-8000-000000000009";
+  const otherRevisionId = "a0000000-0000-4000-8000-00000000000a";
+  const otherRepositoryId = "a0000000-0000-4000-8000-00000000000b";
+
+  function deferred() {
+    let resolve!: (response: Response) => void;
+    const promise = new Promise<Response>((done) => {
+      resolve = done;
+    });
+    return { promise, resolve };
+  }
+
+  function rows(id: string, activationNumber = 4) {
+    return (
+      <dl>
+        <FactoryEffectiveCredentials
+          activationNumber={activationNumber}
+          factoryId={id}
+          fallback={{ mode: "member", agentProvider: "codex", sandboxProvider: "e2b" }}
+          workspaceId={workspaceId}
+          workspaceSlug="tandem"
+        />
+      </dl>
+    );
+  }
+
+  const first = release({
+    mode: "service",
+    runtimes: [
+      { provider: "codex", model: "gpt-5.5", credential: "ready", sandbox: "check_failed" },
+    ],
+    manager,
+  });
+  const second = release({
+    sandboxProvider: "daytona",
+    runtimes: [
+      { provider: "codex", model: "gpt-5.5", credential: "ready", sandbox: "check_missing" },
+    ],
+    manager: { revisionId: otherRevisionId, repositoryId: otherRepositoryId },
+  });
+
+  it("shows the fallback, never the old factory's status, until the new one loads", async () => {
+    const pending = deferred();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.includes(otherFactoryId) ? pending.promise : Response.json({ release: first }),
+      ),
+    );
+    const view = render(rows(factoryId));
+    expect(await (await valueOf("Runs as")).findByText("Service credential")).toBeVisible();
+
+    view.rerender(rows(otherFactoryId));
+    const runsAs = await valueOf("Runs as", false);
+    expect(runsAs.getByText("Checking…")).toBeVisible();
+    expect(runsAs.getByText("Each person’s own Codex access")).toBeVisible();
+    expect(screen.queryByText("Service credential")).toBeNull();
+    expect(screen.queryByText("Check failed")).toBeNull();
+    expect(screen.queryAllByRole("link")).toEqual([]);
+
+    pending.resolve(Response.json({ release: second }));
+    const sandbox = await valueOf("Sandbox");
+    expect(sandbox.getByText("Daytona")).toBeVisible();
+    const link = sandbox.getByRole("link", { name: "Run sandbox check" });
+    expect(link).toHaveAttribute(
+      "href",
+      `/w/tandem/settings/factory-definition?factory=${otherFactoryId}&revision=${otherRevisionId}&capabilityRepository=${otherRepositoryId}#capability-check`,
+    );
+    expect(link.getAttribute("href")).not.toContain(revisionId);
+  });
+
+  it("shows the fallback when the live release changes", async () => {
+    const pending = deferred();
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(Response.json({ release: first }))
+        .mockReturnValueOnce(pending.promise),
+    );
+    const view = render(rows(factoryId));
+    expect(await (await valueOf("Runs as")).findByText("Service credential")).toBeVisible();
+    view.rerender(rows(factoryId, 5));
+    expect((await valueOf("Runs as", false)).getByText("Checking…")).toBeVisible();
+    expect(screen.queryByText("Service credential")).toBeNull();
+  });
+
+  it("lets the latest request win when an earlier response arrives last", async () => {
+    const slow = deferred();
+    const fast = deferred();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => (url.includes(otherFactoryId) ? fast.promise : slow.promise)),
+    );
+    const view = render(rows(factoryId));
+    view.rerender(rows(otherFactoryId));
+    fast.resolve(Response.json({ release: second }));
+    expect(await (await valueOf("Sandbox")).findByText("Daytona")).toBeVisible();
+    slow.resolve(Response.json({ release: first }));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(screen.getByText("Daytona")).toBeVisible();
+    expect(screen.queryByText("Service credential")).toBeNull();
+    expect(screen.queryByText("Check failed")).toBeNull();
+  });
+});

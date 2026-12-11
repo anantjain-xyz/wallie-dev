@@ -72,8 +72,12 @@ export function FactoryEffectiveCredentials({
   workspaceId: string;
   workspaceSlug: string;
 }) {
-  const [result, setResult] = useState<Result>({ kind: "loading" });
   const url = factoryEffectiveCredentialsApiPath(workspaceId, factoryId);
+  // A result belongs to one factory and release. After a switch, the old
+  // result is never shown or combined with the new factory's links.
+  const requestKey = `${url}#${activationNumber}`;
+  const [stored, setStored] = useState<{ key: string; result: Result } | null>(null);
+  const result: Result = stored?.key === requestKey ? stored.result : { kind: "loading" };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -83,14 +87,18 @@ export function FactoryEffectiveCredentials({
     ])
       .then(([release, { EffectiveCredentialsRows }]) => {
         if (!controller.signal.aborted) {
-          setResult({ kind: "ready", Rows: EffectiveCredentialsRows, release });
+          setStored({
+            key: requestKey,
+            result: { kind: "ready", Rows: EffectiveCredentialsRows, release },
+          });
         }
       })
       .catch(() => {
-        if (!controller.signal.aborted) setResult({ kind: "failed" });
+        if (!controller.signal.aborted) setStored({ key: requestKey, result: { kind: "failed" } });
       });
+    // Aborting on change means a slow earlier response never overwrites a newer one.
     return () => controller.abort();
-  }, [activationNumber, url]);
+  }, [activationNumber, requestKey, url]);
 
   if (result.kind === "ready") {
     const { Rows, release } = result;
