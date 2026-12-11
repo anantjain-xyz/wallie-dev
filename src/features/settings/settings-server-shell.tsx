@@ -55,11 +55,11 @@ const categorySectionsClass =
 
 type SettingsServerShellProps = {
   category: SettingsCategory;
-  connectorSettings?: ReactNode;
   defaultFactory?: Promise<{ id: string; name: string } | undefined>;
   initialData: SettingsInitialData;
   personalConnections?: ReactNode;
   personalProviderAccess?: ReactNode;
+  personalSlack?: ReactNode;
   searchState: { githubStatus: string | null };
   setupData: Promise<SettingsSetupData>;
   usage: Promise<WorkspaceUsageData>;
@@ -227,7 +227,6 @@ function IntegrationsCategory(props: SettingsServerShellProps) {
         >
           <WorkspaceConnectionDetails {...props} />
         </Suspense>
-        {props.connectorSettings}
         <Suspense
           fallback={
             <SettingsSectionFallback label="default factory configuration and setup checks" />
@@ -333,6 +332,11 @@ function PersonalCategory(props: SettingsServerShellProps) {
       {props.personalProviderAccess ? (
         <Suspense fallback={<SettingsSectionFallback label="provider access" />}>
           {props.personalProviderAccess}
+        </Suspense>
+      ) : null}
+      {props.personalSlack ? (
+        <Suspense fallback={<SettingsSectionFallback label="Slack account" />}>
+          {props.personalSlack}
         </Suspense>
       ) : null}
       {props.personalConnections ? (

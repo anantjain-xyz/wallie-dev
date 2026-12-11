@@ -45,17 +45,17 @@ type Provider = "GitHub" | "Linear";
 
 function requireLoopback(value: string | undefined) {
   if (!value)
-    throw new Error("Connector Settings proof requires explicit isolated app and Supabase URLs.");
+    throw new Error("Connector page proof requires explicit isolated app and Supabase URLs.");
   const url = new URL(value);
   if (url.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) {
-    throw new Error("Connector Settings proof must use an isolated loopback server.");
+    throw new Error("Connector page proof must use an isolated loopback server.");
   }
   return url.origin;
 }
 
-async function openSettings(
+async function openConnectors(
   browser: Browser,
-  destinations: { app: string; supabase: string; settings: string; linearStateId: string },
+  destinations: { app: string; supabase: string; connectors: string; linearStateId: string },
   email: string,
   variant: Variant,
 ) {
@@ -102,9 +102,9 @@ async function openSettings(
     (theme) => window.localStorage.setItem("wallie-theme", theme),
     variant.theme,
   );
-  await signInViaMagicLink(page, destinations.settings, { baseURL: destinations.app, email });
+  await signInViaMagicLink(page, destinations.connectors, { baseURL: destinations.app, email });
   await expect(page.locator("html")).toHaveAttribute("data-theme", variant.theme);
-  return { context, page, panel: page.locator("#connector-resources") };
+  return { context, page, panel: page.getByRole("main") };
 }
 
 async function selectProviderResource(panel: Locator, provider: Provider, resourceId: string) {
@@ -132,7 +132,7 @@ async function screenshot(page: Page, name: string) {
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
   ).toBeLessThanOrEqual(1);
-  await page.locator("#connector-resources").screenshot({
+  await page.getByRole("main").screenshot({
     path: resolve(proofDirectory, `op680-${name}.png`),
     animations: "disabled",
     caret: "hide",
@@ -259,7 +259,7 @@ function findDelivery(history: ConnectorDeliveryPage, id: string) {
 
 test.use({ actionTimeout: 10_000 });
 
-test("qualified operators can inspect and retry exact connector receipts from Settings", async ({
+test("qualified operators can inspect and retry exact connector receipts from Factory → Connectors", async ({
   browser,
   baseURL,
 }) => {
@@ -277,15 +277,14 @@ test("qualified operators can inspect and retry exact connector receipts from Se
     process.env.OPENROUTER_API_KEY
   ) {
     throw new Error(
-      "Connector Settings browser proof requires external provider transport to remain disabled.",
+      "Connector page browser proof requires external provider transport to remain disabled.",
     );
   }
   const fixture = fixtureSchema.parse(JSON.parse(await readFile(fixturePath, "utf8")));
-  const path = `/w/${fixture.workspaceSlug}/settings?category=integrations&factory=${fixture.factoryId}`;
   const destinations = {
     app,
     supabase,
-    settings: `${path}#connector-resources`,
+    connectors: `/w/${fixture.workspaceSlug}/connectors?factory=${fixture.factoryId}`,
     linearStateId: fixture.linearStateId,
   };
   const factoryApi = `/api/workspaces/${fixture.workspaceId}/factories`;
@@ -305,7 +304,7 @@ test("qualified operators can inspect and retry exact connector receipts from Se
   await mkdir(proofDirectory, { recursive: true });
 
   for (const variant of variants) {
-    const { context, page, panel } = await openSettings(
+    const { context, page, panel } = await openConnectors(
       browser,
       destinations,
       fixture.ownerEmail,
@@ -313,17 +312,15 @@ test("qualified operators can inspect and retry exact connector receipts from Se
     );
     try {
       await expect(
-        panel.getByRole("heading", { name: "Factory connectors", exact: true }),
+        page.getByRole("heading", { level: 1, name: "Connectors", exact: true }),
       ).toBeVisible();
-      await expect(panel.getByRole("combobox", { name: "Factory", exact: true })).toHaveAttribute(
+      await expect(page.getByRole("combobox", { name: "Factory", exact: true })).toHaveAttribute(
         "data-value",
         fixture.factoryId,
       );
       await expect(
         panel.getByRole("heading", { name: "Connector setup", exact: true }),
       ).toBeVisible();
-      await expect(page.locator("#github")).toBeVisible();
-      await expect(page.locator("#linear")).toBeVisible();
       await selectProviderResource(panel, "GitHub", fixture.githubResourceId);
       await expect(
         panel.getByRole("heading", { name: "Delivery history", exact: true }),
@@ -399,7 +396,7 @@ test("qualified operators can inspect and retry exact connector receipts from Se
     }
   }
 
-  const owner = await openSettings(browser, destinations, fixture.ownerEmail, variants[0]);
+  const owner = await openConnectors(browser, destinations, fixture.ownerEmail, variants[0]);
   try {
     await selectProviderResource(owner.panel, "GitHub", fixture.githubResourceId);
     await expectFocusRestored(
@@ -417,7 +414,7 @@ test("qualified operators can inspect and retry exact connector receipts from Se
       { data: githubRetry },
     );
     expect(wrongScope.status()).toBe(404);
-    const factory = owner.panel.getByRole("combobox", { name: "Factory", exact: true });
+    const factory = owner.page.getByRole("combobox", { name: "Factory", exact: true });
     await factory.click();
     await owner.page.getByRole("option", { name: "Audit-only factory", exact: true }).click();
     await expect(factory).toHaveAttribute("data-value", fixture.siblingFactoryId);
@@ -430,20 +427,22 @@ test("qualified operators can inspect and retry exact connector receipts from Se
     await owner.context.close();
   }
 
-  const viewer = await openSettings(browser, destinations, fixture.viewerEmail, variants[0]);
+  const viewer = await openConnectors(browser, destinations, fixture.viewerEmail, variants[0]);
   try {
     await expect(
-      viewer.panel.getByRole("heading", { name: "Factory connectors", exact: true }),
+      viewer.page.getByRole("heading", { level: 1, name: "Connectors", exact: true }),
     ).toBeVisible();
     const unauthorized = await viewer.page.request.post(`${githubHistory}/retry`, {
       data: githubRetry,
     });
     expect([403, 404]).toContain(unauthorized.status());
+    await expect(viewer.panel.getByText("Factory managers manage connectors")).toBeVisible();
     await expect(
-      viewer.panel.getByText(
-        "You can link your Slack account here. A factory manager manages mappings.",
-      ),
-    ).toBeVisible();
+      viewer.panel.getByRole("link", { name: "Link your Slack account", exact: true }),
+    ).toHaveAttribute(
+      "href",
+      `/w/${fixture.workspaceSlug}/settings?category=personal#slack-account`,
+    );
     await expect(
       viewer.panel.getByRole("button", { name: "Schedule retry", exact: true }),
     ).toHaveCount(0);
@@ -452,7 +451,7 @@ test("qualified operators can inspect and retry exact connector receipts from Se
     await viewer.context.close();
   }
 
-  const manager = await openSettings(browser, destinations, fixture.managerEmail, variants[3]);
+  const manager = await openConnectors(browser, destinations, fixture.managerEmail, variants[3]);
   try {
     await expect(
       manager.panel.getByText("Workspace admins can change connector setup."),
@@ -559,7 +558,7 @@ test("qualified operators can inspect and retry exact connector receipts from Se
       p_factory_id: fixture.factoryId,
       p_actor_user_id: fixture.ownerUserId,
       p_member_id: fixture.managerMemberId,
-      p_reason: "Connector Settings browser proof",
+      p_reason: "Connector page browser proof",
     });
     expect(revoked.error).toBeNull();
     const [revokedRead, revokedRetry] = await Promise.all([
@@ -569,13 +568,9 @@ test("qualified operators can inspect and retry exact connector receipts from Se
     expect([403, 404]).toContain(revokedRead.status());
     expect([403, 404]).toContain(revokedRetry.status());
     await manager.page.reload();
+    await expect(manager.panel.getByText("Factory managers manage connectors")).toBeVisible();
     await expect(
-      manager.panel.getByText(
-        "You can link your Slack account here. A factory manager manages mappings.",
-      ),
-    ).toBeVisible();
-    await expect(
-      manager.panel.getByRole("heading", { name: "Factory connectors", exact: true }),
+      manager.page.getByRole("heading", { level: 1, name: "Connectors", exact: true }),
     ).toBeVisible();
     await expect(
       manager.panel.getByRole("button", { name: "Schedule retry", exact: true }),
@@ -602,7 +597,7 @@ test("GitHub intake keeps independent rules for each request source", async ({
     process.env.OPENROUTER_API_KEY
   ) {
     throw new Error(
-      "Connector Settings browser proof requires external provider transport to remain disabled.",
+      "Connector page browser proof requires external provider transport to remain disabled.",
     );
   }
   const fixture = fixtureSchema.parse(JSON.parse(await readFile(fixturePath, "utf8")));
@@ -610,11 +605,11 @@ test("GitHub intake keeps independent rules for each request source", async ({
   const destinations = {
     app,
     supabase,
-    settings: `/w/${fixture.workspaceSlug}/settings?category=integrations&factory=${fixture.factoryId}#connector-resources`,
+    connectors: `/w/${fixture.workspaceSlug}/connectors?factory=${fixture.factoryId}`,
     linearStateId: fixture.linearStateId,
   };
 
-  const ruleOwner = await openSettings(browser, destinations, fixture.ownerEmail, variants[0]);
+  const ruleOwner = await openConnectors(browser, destinations, fixture.ownerEmail, variants[0]);
   try {
     const setupUrl = `${app}${connectors}/setup`;
     const writes: unknown[] = [];

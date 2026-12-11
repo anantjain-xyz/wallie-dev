@@ -168,6 +168,14 @@ export function workspaceGovernancePath(workspaceSlug: string, query?: Record<st
   return withSearchParams(`${workspaceBasePath(workspaceSlug)}/governance`, query);
 }
 
+/** Factory → Connectors: the resources that start sessions in the `factory` query param. */
+export function workspaceConnectorsPath(
+  workspaceSlug: string,
+  query?: { factory?: string; connector?: string; slackResult?: string },
+) {
+  return withSearchParams(`${workspaceBasePath(workspaceSlug)}/connectors`, query);
+}
+
 export function workspaceAgentsPath(workspaceSlug: string, query?: Record<string, QueryValue>) {
   return withSearchParams(`${workspaceBasePath(workspaceSlug)}/agents`, query);
 }
@@ -200,6 +208,11 @@ export function workspaceScorerDetailPath(
 
 export function workspaceSettingsPath(workspaceSlug: string, query?: Record<string, QueryValue>) {
   return withSearchParams(`${workspaceBasePath(workspaceSlug)}/settings`, query);
+}
+
+/** Settings → Personal → Slack account, where a member links their own Slack identity. */
+export function workspacePersonalSlackPath(workspaceSlug: string, slackResult?: string) {
+  return `${workspaceSettingsPath(workspaceSlug, { category: "personal", slackResult })}#slack-account`;
 }
 
 export function workspaceFactoriesPath(workspaceSlug: string, factory?: string) {

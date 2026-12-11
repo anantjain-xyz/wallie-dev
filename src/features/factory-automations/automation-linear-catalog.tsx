@@ -4,8 +4,8 @@ import Link from "next/link";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 import { SelectField } from "@/components/ui/select";
-import { CatalogStatus, useConnectorCatalog } from "@/features/settings/connector-settings/catalog";
-import { readConnectorResponse } from "@/features/settings/connector-settings/request";
+import { CatalogStatus, useConnectorCatalog } from "@/features/factory-connectors/catalog";
+import { readConnectorResponse } from "@/features/factory-connectors/request";
 import {
   connectorInventorySchema,
   type ConnectorInventory,
@@ -134,14 +134,14 @@ export function AutomationLinearCatalog({
   children,
   canDiscover,
   endpoint,
-  integrationsHref,
+  connectorsHref,
   revisionUsesLinear,
   savedIds,
 }: {
   children: ReactNode;
   canDiscover: boolean;
   endpoint: string;
-  integrationsHref: string;
+  connectorsHref: string;
   revisionUsesLinear: boolean;
   savedIds: Record<LinearKind, string[]>;
 }) {
@@ -263,7 +263,7 @@ export function AutomationLinearCatalog({
         <p className="text-muted">No active Linear mapping for this factory.</p>
       )}
       {canDiscover ? (
-        <Link className="text-accent underline underline-offset-4" href={integrationsHref}>
+        <Link className="text-accent underline underline-offset-4" href={connectorsHref}>
           Review Linear mappings
         </Link>
       ) : null}

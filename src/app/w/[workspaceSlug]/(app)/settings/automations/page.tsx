@@ -76,9 +76,9 @@ import {
   automationDryRunApiPath,
   factoryAutomationApiPath,
   workspaceAutomationPreviewPath,
+  workspaceConnectorsPath,
   workspaceFactoryDefinitionPath,
   workspaceSessionsPath,
-  workspaceSettingsPath,
 } from "@/lib/routes";
 
 const FACTORY_SWITCH_RESET_PARAMS = [
@@ -828,10 +828,7 @@ export default async function AutomationSettingsPage({
           key={`${workspaceId}:${factoryId}:${canDiscover}`}
           canDiscover={canDiscover}
           endpoint={`/api/workspaces/${workspaceId}/factories/${factoryId}/connectors`}
-          integrationsHref={workspaceSettingsPath(workspaceSlug, {
-            category: "integrations",
-            factory: factoryId,
-          })}
+          connectorsHref={workspaceConnectorsPath(workspaceSlug, { factory: factoryId })}
           revisionUsesLinear={linearFilters !== null}
           savedIds={{
             state: linearFilters?.stateIds ?? [],

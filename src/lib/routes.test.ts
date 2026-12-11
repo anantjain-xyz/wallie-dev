@@ -4,6 +4,7 @@ import {
   loginPath,
   onboardingWorkspacePath,
   workspaceBasePath,
+  workspaceConnectorsPath,
   workspaceOnboardingPath,
   workspaceSessionDetailPath,
   workspaceSessionsPath,
@@ -35,6 +36,17 @@ describe("workspace route helpers", () => {
         github: "connected",
       }),
     ).toBe("/w/northwind-labs/settings?github=connected");
+  });
+
+  it("builds the factory connectors path with its scope and Slack return", () => {
+    expect(workspaceConnectorsPath("northwind-labs")).toBe("/w/northwind-labs/connectors");
+    expect(
+      workspaceConnectorsPath("northwind-labs", {
+        factory: "factory-1",
+        connector: "slack",
+        slackResult: "installed",
+      }),
+    ).toBe("/w/northwind-labs/connectors?factory=factory-1&connector=slack&slackResult=installed");
   });
 
   it("builds auth and onboarding paths", () => {

@@ -61,35 +61,30 @@ function postedCommands() {
   );
 }
 
-it("lets a visible factory member start self-linking without loading management inventory", async () => {
-  request
-    .mockResolvedValueOnce(
-      Response.json({ configured: true, canConfigure: false, installations: [installation] }),
-    )
-    .mockResolvedValueOnce(
-      Response.json({ error: "Slack authorization expired." }, { status: 409 }),
-    );
-  const user = userEvent.setup();
+it("points a factory manager to Settings → Personal to link their own Slack account", async () => {
+  request.mockResolvedValueOnce(
+    Response.json({
+      configured: true,
+      canConfigure: false,
+      installations: [{ ...installation, linkedActor: { id: linkId, userId: "U12345" } }],
+    }),
+  );
   render(
-    <ConnectorResources
-      canManage={false}
-      factoryId={factoryId}
-      workspaceId={workspaceId}
-      workspaceSlug="fixture"
+    <SlackConnectorAccess
+      endpoint={connectorEndpoint}
+      personalHref="/w/fixture/settings?category=personal#slack-account"
+      result={null}
     />,
   );
 
-  await user.click(await screen.findByRole("button", { name: "Link my Slack account" }));
-
-  expect(request.mock.calls.map(([url]) => url)).toEqual([slackEndpoint, slackEndpoint]);
-  expect(postedCommands()).toEqual([
-    { url: slackEndpoint, body: { action: "link", installationId, expectedGeneration: 7 } },
-  ]);
-  expect(screen.queryByRole("button", { name: "Connect Slack" })).toBeNull();
-  expect(screen.queryByText(/Granted Slack permissions/)).toBeNull();
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Couldn’t start Slack authorization. Try again.",
+  expect(await screen.findByText("Slack account linked")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Link your own Slack account" })).toHaveAttribute(
+    "href",
+    "/w/fixture/settings?category=personal#slack-account",
   );
+  expect(screen.queryByRole("button", { name: /Link my Slack account/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Unlink my Slack account/ })).toBeNull();
+  expect(request.mock.calls.map(([url]) => url)).toEqual([slackEndpoint]);
 });
 
 it("shows granted and missing Slack permissions to a factory manager", async () => {
@@ -100,7 +95,7 @@ it("shows granted and missing Slack permissions to a factory manager", async () 
       installations: [{ ...installation, missingScopes: ["chat:write"] }],
     }),
   );
-  render(<SlackConnectorAccess canManage endpoint={connectorEndpoint} result={null} />);
+  render(<SlackConnectorAccess endpoint={connectorEndpoint} result={null} />);
 
   expect(await screen.findByText("Granted Slack permissions channels:read")).toBeVisible();
   expect(screen.getByText("Missing Slack permissions chat:write")).toBeVisible();
@@ -140,21 +135,15 @@ it("drops stale Slack access after disconnect and reconnects with the current ge
   });
   const user = userEvent.setup();
   render(
-    <ConnectorResources
-      canManage
-      factoryId={factoryId}
-      workspaceId={workspaceId}
-      workspaceSlug="fixture"
-    />,
+    <ConnectorResources factoryId={factoryId} workspaceId={workspaceId} workspaceSlug="fixture" />,
     { wrapper: OverlayProvider },
   );
-  expect(await screen.findByRole("button", { name: "Link my Slack account" })).toBeEnabled();
+  expect(await screen.findByText("Granted Slack permissions channels:read")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Disconnect connector" }));
   const dialog = await screen.findByRole("alertdialog");
   await user.click(within(dialog).getByRole("button", { name: "Disconnect connector" }));
 
   expect(await screen.findByText("Slack workspace disconnected.")).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Link my Slack account" })).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Reconnect in Slack" }));
   expect(postedCommands()).toEqual([
     {
@@ -250,24 +239,20 @@ it("defaults to the connected Slack workspace and shows names and statuses in th
   expect(postedCommands()).toEqual([]);
 });
 
-it("clears the draft and notice only on a workspace change, then links the selected workspace on request", async () => {
-  request
-    .mockResolvedValueOnce(
-      Response.json({
-        configured: true,
-        canConfigure: true,
-        installations: [installation, otherInstallation],
-      }),
-    )
-    .mockResolvedValueOnce(
-      Response.json({ error: "Slack authorization expired." }, { status: 409 }),
-    );
+it("clears the draft and notice only on a workspace change", async () => {
+  request.mockResolvedValueOnce(
+    Response.json({
+      configured: true,
+      canConfigure: true,
+      installations: [installation, otherInstallation],
+    }),
+  );
   const user = userEvent.setup();
-  render(<SlackConnectorAccess endpoint={connectorEndpoint} result="linked" />);
+  render(<SlackConnectorAccess endpoint={connectorEndpoint} result="installed" />);
 
   const workspace = await screen.findByRole("combobox", { name: "Slack workspace" });
   const draft = screen.getByRole("textbox", { name: "Slack workspace URL or ID" });
-  const notice = screen.getByText("Your Slack identity is linked.");
+  const notice = screen.getByText("Slack workspace connected.");
   await user.type(draft, "T98765");
   await user.click(workspace);
   await user.click(screen.getByRole("option", { name: "Fixture Slack · Connected" }));
@@ -281,59 +266,6 @@ it("clears the draft and notice only on a workspace change, then links the selec
   expect(notice).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Connect Slack" })).toBeDisabled();
   expect(postedCommands()).toEqual([]);
-
-  await user.click(screen.getByRole("button", { name: "Link my Slack account" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Couldn’t start Slack authorization. Try again.",
-  );
-  expect(postedCommands()).toEqual([
-    {
-      url: slackEndpoint,
-      body: { action: "link", installationId: otherInstallation.id, expectedGeneration: 9 },
-    },
-  ]);
-});
-
-it("confirms removal of the selected workspace's identity link and refreshes just the Slack summary", async () => {
-  request
-    .mockResolvedValueOnce(
-      Response.json({
-        configured: true,
-        canConfigure: false,
-        installations: [
-          installation,
-          { ...otherInstallation, linkedActor: { id: linkId, userId: "U12345" } },
-        ],
-      }),
-    )
-    .mockResolvedValueOnce(Response.json({ revoked: true }))
-    .mockResolvedValueOnce(
-      Response.json({ configured: true, canConfigure: false, installations: [installation] }),
-    );
-  const user = userEvent.setup();
-  render(<SlackConnectorAccess endpoint={connectorEndpoint} result={null} />, {
-    wrapper: OverlayProvider,
-  });
-  await user.click(await screen.findByRole("combobox", { name: "Slack workspace" }));
-  await user.click(screen.getByRole("option", { name: "Other Slack · Connected" }));
-  expect(postedCommands()).toEqual([]);
-  await user.click(screen.getByRole("button", { name: "Unlink my Slack account" }));
-  const dialog = await screen.findByRole("alertdialog");
-  expect(postedCommands()).toEqual([]);
-  await user.click(within(dialog).getByRole("button", { name: "Unlink account" }));
-
-  expect(await screen.findByRole("button", { name: "Link my Slack account" })).toBeEnabled();
-  expect(postedCommands()).toEqual([
-    {
-      url: slackEndpoint,
-      body: { action: "revoke", installationId: otherInstallation.id, linkId },
-    },
-  ]);
-  expect(request.mock.calls.map(([url]) => url)).toEqual([
-    slackEndpoint,
-    slackEndpoint,
-    slackEndpoint,
-  ]);
 });
 
 it("maps the selected Slack channel under the exact installed tenant", async () => {

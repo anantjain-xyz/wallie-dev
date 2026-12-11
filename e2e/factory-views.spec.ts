@@ -7,6 +7,7 @@ const views = [
   ["Overview", "factory"],
   ["Workflows", "workflows"],
   ["Automations", "settings/automations"],
+  ["Connectors", "connectors"],
   ["Agents", "agents"],
   ["Context", "context"],
   ["Memory", "memory"],

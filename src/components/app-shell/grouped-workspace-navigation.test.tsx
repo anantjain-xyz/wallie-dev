@@ -159,7 +159,7 @@ describe("grouped workspace navigation", () => {
       factory.groups.map(({ label, items }) => [label ?? null, items.map((i) => i.label)]),
     ).toEqual([
       [null, ["Overview"]],
-      ["Execution", ["Workflows", "Automations"]],
+      ["Execution", ["Workflows", "Automations", "Connectors"]],
       ["Building blocks", ["Agents", "Context", "Memory", "Scorers"]],
       ["Environment", ["Runtime & Releases", "Access"]],
     ]);
@@ -168,6 +168,7 @@ describe("grouped workspace navigation", () => {
         ["Overview", "factory"],
         ["Workflows", "workflows"],
         ["Automations", "settings/automations"],
+        ["Connectors", "connectors"],
         ["Agents", "agents"],
         ["Context", "context"],
         ["Memory", "memory"],
@@ -196,6 +197,7 @@ describe("grouped workspace navigation", () => {
     ["factory", "Overview"],
     ["workflows/workflow-1", "Workflows"],
     ["settings/automations", "Automations"],
+    ["connectors", "Connectors"],
     ["agents/agent-1", "Agents"],
     ["context", "Context"],
     ["memory", "Memory"],
@@ -241,6 +243,7 @@ describe("grouped workspace navigation", () => {
         "Overview",
         "Workflows",
         "Automations",
+        "Connectors",
         "Agents",
         "Context",
         "Memory",
@@ -353,7 +356,7 @@ describe("grouped workspace navigation", () => {
         insights: [[null, ["Overview", "Failure groups", "Improvements", "Benchmarks", "Runs"]]],
         factory: [
           [null, ["Overview"]],
-          ["Execution", ["Workflows", "Automations"]],
+          ["Execution", ["Workflows", "Automations", "Connectors"]],
           ["Building blocks", ["Agents", "Context", "Memory", "Scorers"]],
           ["Environment", ["Runtime & Releases", "Access"]],
         ],

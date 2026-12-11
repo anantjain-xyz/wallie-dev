@@ -21,6 +21,7 @@ import {
   SETTINGS_CATEGORY_LINKS,
   type SettingsCategory,
 } from "@/features/settings/settings-categories";
+import { movedSettingsHashHref } from "@/features/settings/moved-settings-sections";
 import { usePersonalSettingsGuard } from "@/features/settings/personal-settings-navigation";
 import { openSettingsDisclosure } from "@/features/settings/settings-disclosure";
 import { registerSettingsLeaveGuard } from "@/features/settings/settings-leave-guard";
@@ -40,7 +41,6 @@ type SettingsHashRoute = {
 const HASH_ROUTES: Record<string, SettingsHashRoute> = {
   "cloud-execution": { anchor: "verify", category: "integrations" },
   "connected-clients": { anchor: "connected-clients", category: "personal" },
-  "connector-resources": { anchor: "connector-resources", category: "integrations" },
   "delivery-policy": { anchor: "delivery-policy", category: "integrations" },
   "coding-agent": { anchor: "runtime", category: "integrations" },
   "danger-zone": { anchor: "danger-zone", category: "workspace" },
@@ -57,6 +57,7 @@ const HASH_ROUTES: Record<string, SettingsHashRoute> = {
   pipeline: { anchor: "pipeline", category: "integrations" },
   profile: { anchor: "profile", category: "personal" },
   "provider-access": { anchor: "provider-access", category: "personal" },
+  "slack-account": { anchor: "slack-account", category: "personal" },
   repository: { anchor: "repository", category: "integrations" },
   "run-history": { anchor: "run-history", category: "advanced" },
   runtime: { anchor: "runtime", category: "integrations" },
@@ -80,7 +81,6 @@ const SETTINGS_CATEGORY_SUBMENUS: Record<
     { id: "linear", label: "Linear" },
     { id: "sandbox", label: "Sandbox connections" },
     { id: "workspace-secrets", label: "Workspace secrets" },
-    { id: "connector-resources", label: "Factory connectors" },
     { id: "factory-configuration", label: "Default factory" },
     { id: "pipeline", label: "Pipeline" },
     { id: "delivery-policy", label: "Delivery policy" },
@@ -103,6 +103,7 @@ const SETTINGS_CATEGORY_SUBMENUS: Record<
   personal: [
     { id: "profile", label: "Profile" },
     { id: "provider-access", label: "Provider access" },
+    { id: "slack-account", label: "Slack account" },
     { id: "connected-clients", label: "App connections" },
   ],
 };
@@ -273,8 +274,15 @@ export function SettingsCategoryNav({
 
     function syncActiveHash() {
       const hash = window.location.hash;
-      const route = resolveSettingsHashRoute(hash);
       pending = null;
+      const moved = movedSettingsHashHref(hash, workspaceSlug, new URLSearchParams(search));
+      if (moved) {
+        const leave = () => router.replace(moved);
+        if (confirmFactoryHashLeave(leave)) leave();
+        else window.history.replaceState(null, "", pathname + window.location.search);
+        return;
+      }
+      const route = resolveSettingsHashRoute(hash);
       if (!route || (!canManage && managerAnchors.has(route.anchor))) {
         setActiveAnchor(null);
         return;
@@ -353,7 +361,16 @@ export function SettingsCategoryNav({
       observer?.disconnect();
       window.removeEventListener("hashchange", syncActiveHash);
     };
-  }, [activeCategory, canManage, pathname, reachTarget, router, search, stopPersonalNavigation]);
+  }, [
+    activeCategory,
+    canManage,
+    pathname,
+    reachTarget,
+    router,
+    search,
+    stopPersonalNavigation,
+    workspaceSlug,
+  ]);
 
   return (
     <nav

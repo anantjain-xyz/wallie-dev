@@ -5,7 +5,12 @@ const mocked = vi.hoisted(() => ({
   SettingsServerShell: vi.fn(() => null),
   loadWorkspaceFactoryOptions: vi.fn(),
   loadSettingsPageData: vi.fn(),
+  redirect: vi.fn((href: string) => {
+    throw new Error(`NEXT_REDIRECT ${href}`);
+  }),
 }));
+
+vi.mock("next/navigation", () => ({ redirect: mocked.redirect }));
 
 vi.mock("@/features/factories/factory-options-data", () => ({
   loadWorkspaceFactoryOptions: mocked.loadWorkspaceFactoryOptions,
@@ -101,6 +106,7 @@ describe("SettingsPage", () => {
         afterOAuthGrant: "56800000-0000-4000-8000-000000000001",
         oauthView: "history",
         provider: "cursor",
+        slackResult: "linked",
       }),
     })) as ReactElement;
 
@@ -112,6 +118,13 @@ describe("SettingsPage", () => {
         props: {
           afterOAuthGrant: "56800000-0000-4000-8000-000000000001",
           history: true,
+          workspaceSlug: "northwind",
+        },
+      },
+      personalSlack: {
+        props: {
+          slackResult: "linked",
+          workspaceId: initialData.workspace.id,
           workspaceSlug: "northwind",
         },
       },
@@ -128,5 +141,27 @@ describe("SettingsPage", () => {
       workspaceOAuthClients: undefined,
       workspaceProfile,
     });
+  });
+
+  it("sends an old Factory connectors return to Factory → Connectors before loading Settings", async () => {
+    mocked.loadSettingsPageData.mockClear();
+    const factory = "56800000-0000-4000-8000-000000000002";
+
+    await expect(
+      SettingsPage({
+        params: Promise.resolve({ workspaceSlug: "northwind" }),
+        searchParams: Promise.resolve({
+          category: "integrations",
+          factory,
+          connector: "slack",
+          slackResult: "installed",
+        }),
+      }),
+    ).rejects.toThrow("NEXT_REDIRECT");
+
+    expect(mocked.redirect).toHaveBeenCalledWith(
+      `/w/northwind/connectors?factory=${factory}&connector=slack&slackResult=installed`,
+    );
+    expect(mocked.loadSettingsPageData).not.toHaveBeenCalled();
   });
 });

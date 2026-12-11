@@ -50,7 +50,7 @@ function fields(canDiscover: boolean) {
     <AutomationLinearCatalog
       canDiscover={canDiscover}
       endpoint={endpoint}
-      integrationsHref="/settings?category=integrations"
+      connectorsHref="/connectors?factory=factory-1"
       revisionUsesLinear
       savedIds={{ state: [legacyState], team: [teamId], project: [] }}
     >

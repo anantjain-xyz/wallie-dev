@@ -1336,11 +1336,8 @@ test("Default controls hand off the exact scope, writer and saved candidate", as
       await page.goto(`${connectorsScope}#coding-agent`);
       const runtime = page.locator("#runtime");
       const link = runtime.getByRole("link", { name: "Open Default runtime" });
-      await expect(
-        page
-          .locator("#connector-resources")
-          .getByRole("combobox", { name: "Factory", exact: true }),
-      ).toHaveText("Support factory");
+      // Factory connectors moved to Factory → Connectors; the factory query no longer selects a section here.
+      await expect(page.locator("#connector-resources")).toHaveCount(0);
       await expect(runtime.getByRole("textbox", { name: "Model" })).toBeVisible();
       await expect(runtime.getByRole("combobox", { name: "Sandbox provider" })).toHaveCount(0);
       await expect(link).toHaveAttribute("href", `${definitionPath}#definition-runtime`);

@@ -1,17 +1,14 @@
-import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
-import { AutomationPreviewLink } from "@/features/settings/automation-preview-link";
-import { ConnectorSettingsSection } from "@/features/settings/connector-settings/section";
+import { movedSettingsSectionRedirect } from "@/features/settings/moved-settings-sections";
 import { PersonalOAuthConnections } from "@/features/settings/personal-oauth-connections";
 import { PersonalProviderAccess } from "@/features/settings/personal-provider-access";
+import { PersonalSlackAccount } from "@/features/settings/personal-slack-account";
 import { loadSettingsPageData } from "@/features/settings/data";
 import { parseSettingsCategory } from "@/features/settings/settings-categories";
-import {
-  SettingsSectionFallback,
-  SettingsServerShell,
-} from "@/features/settings/settings-server-shell";
+import { SettingsServerShell } from "@/features/settings/settings-server-shell";
 import { WorkspaceFactoriesSection } from "@/features/settings/workspace-factories-section";
 import { WorkspaceOAuthClients } from "@/features/settings/workspace-oauth-clients";
 
@@ -24,6 +21,8 @@ type SettingsPageProps = {
     codex_connect?: string;
     category?: string | string[];
     factory?: string | string[];
+    connector?: string | string[];
+    slackResult?: string | string[];
     manageFactory?: string | string[];
     afterOAuthClient?: string | string[];
     afterOAuthGrant?: string | string[];
@@ -38,6 +37,8 @@ export default async function SettingsPage({ params, searchParams }: SettingsPag
   const category = parseSettingsCategory(
     resolvedSearchParams.category ?? (resolvedSearchParams.codex_connect ? "personal" : undefined),
   );
+  const moved = movedSettingsSectionRedirect(workspaceSlug, category, resolvedSearchParams);
+  if (moved) redirect(moved);
   const data = await loadSettingsPageData(workspaceSlug, category);
   const afterOAuthGrant = z.string().uuid().safeParse(resolvedSearchParams.afterOAuthGrant).data;
   const initialData = await data.initialData;
@@ -45,22 +46,6 @@ export default async function SettingsPage({ params, searchParams }: SettingsPag
   return (
     <SettingsServerShell
       category={category}
-      connectorSettings={
-        category === "integrations" ? (
-          <Suspense fallback={<SettingsSectionFallback label="connector resources" />}>
-            <ConnectorSettingsSection
-              footer={
-                <Suspense fallback={null}>
-                  <AutomationPreviewLink workspaceSlug={workspaceSlug} />
-                </Suspense>
-              }
-              requestedFactory={resolvedSearchParams.factory}
-              workspaceId={initialData.workspace.id}
-              workspaceSlug={workspaceSlug}
-            />
-          </Suspense>
-        ) : undefined
-      }
       defaultFactory={
         category === "integrations"
           ? loadWorkspaceFactoryOptions(workspaceSlug)
@@ -76,6 +61,19 @@ export default async function SettingsPage({ params, searchParams }: SettingsPag
           <PersonalOAuthConnections
             afterOAuthGrant={afterOAuthGrant}
             history={resolvedSearchParams.oauthView === "history"}
+            workspaceSlug={workspaceSlug}
+          />
+        ) : undefined
+      }
+      personalSlack={
+        category === "personal" ? (
+          <PersonalSlackAccount
+            slackResult={
+              typeof resolvedSearchParams.slackResult === "string"
+                ? resolvedSearchParams.slackResult
+                : undefined
+            }
+            workspaceId={initialData.workspace.id}
             workspaceSlug={workspaceSlug}
           />
         ) : undefined

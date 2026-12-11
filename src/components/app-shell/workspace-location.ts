@@ -11,6 +11,7 @@ import {
   workspaceAutomationPreviewPath,
   workspaceBasePath,
   workspaceBenchmarksPath,
+  workspaceConnectorsPath,
   workspaceContextPath,
   workspaceFactoryDefinitionPath,
   workspaceFactoryPath,
@@ -113,6 +114,12 @@ const routes = {
     path: workspaceAutomationPreviewPath,
     mode: "single",
     access: "active-managed",
+  },
+  connectors: {
+    destination: "factory",
+    path: workspaceConnectorsPath,
+    mode: "single",
+    access: "active",
   },
   workflows: {
     destination: "factory",

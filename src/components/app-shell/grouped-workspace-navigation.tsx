@@ -126,6 +126,7 @@ export function getGroupedWorkspaceNavigation({
         items: [
           ...(managed ? [routeTab("workflows", "Workflows")] : []),
           ...(managed ? [routeTab("automations", "Automations")] : []),
+          ...(managed ? [routeTab("connectors", "Connectors")] : []),
         ],
       },
       {

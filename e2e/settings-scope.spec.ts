@@ -69,7 +69,7 @@ test("legacy URLs keep their scope and mobile jump links focus the destination",
   const parent = rail.getByRole("link", { name: "Integrations", exact: true });
   const category = parent.locator("..");
   const jump = category.getByRole("button", { name: "Jump to a section" });
-  const link = category.getByRole("link", { name: "Factory connectors" });
+  const link = category.getByRole("link", { name: "Verify setup" });
   await expect(parent).toHaveAttribute("aria-current", "page");
   await expect(link).toBeHidden();
   await rail.getByRole("button", { name: "Settings category: Integrations" }).click();
@@ -79,14 +79,13 @@ test("legacy URLs keep their scope and mobile jump links focus the destination",
   await page.keyboard.press("Enter");
   await expect(jump).toHaveAttribute("aria-expanded", "true");
   await link.press("Enter");
-  await expect(page.getByRole("heading", { name: "Factory connectors" })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Verify setup" })).toBeFocused();
   await expect(page).toHaveURL(
-    (url) =>
-      url.hash === "#connector-resources" && url.searchParams.get("factory") === selectedFactoryId,
+    (url) => url.hash === "#verify" && url.searchParams.get("factory") === selectedFactoryId,
   );
   await expect(jump).toHaveAttribute("aria-expanded", "false");
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("combobox", { name: "Factory", exact: true })).toBeFocused();
+  // Factory connectors moved to Factory → Connectors, so Integrations no longer lists it.
+  await expect(category.getByRole("link", { name: "Factory connectors" })).toHaveCount(0);
 });
 
 test("an unavailable section is not linked from the outline", async ({ page }) => {
@@ -157,14 +156,10 @@ test("both the canonical secrets destination and legacy alias focus Workspace se
   }
 });
 
-test("changing connector selection never retargets or drops the default factory edit", async ({
-  page,
-}) => {
-  await page.goto(`/dev/settings?factory=${selectedFactoryId}#connector-resources`);
-  const connectors = page.locator("#connector-resources");
+test("a factory query never retargets or drops the default factory edit", async ({ page }) => {
+  await page.goto(`/dev/settings?factory=${selectedFactoryId}`);
   const factory = page.locator("#factory-configuration");
-  const picker = connectors.getByRole("combobox", { name: "Factory", exact: true });
-  await expect(picker).toHaveText("Support factory");
+  await expect(page.locator("#connector-resources")).toHaveCount(0);
   await expect(factory).toContainText("Product factory is the workspace default.");
   await expect(factory.getByRole("button", { name: "Publish draft" })).toHaveCount(0);
   const review = factory.getByRole("link", { name: "Review and test saved draft" });
@@ -188,11 +183,6 @@ test("changing connector selection never retargets or drops the default factory 
   await expect(
     page.getByText("Save or discard your unsaved changes before opening Personal."),
   ).toBeVisible();
-
-  await picker.click();
-  await page.getByRole("option", { name: "Product factory", exact: true }).click();
-  await expect(page).toHaveURL((url) => url.searchParams.get("factory") === defaultFactoryId);
-  await expect(picker).toHaveText("Product factory");
   await expect(model).toHaveValue("gpt-unsaved");
   await expect(review).toHaveCount(0);
   await model.fill(snapshot.agent.model);
@@ -294,7 +284,7 @@ test("delivery blockers stay visible when technical details are closed", async (
       }),
   );
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`/dev/settings?factory=${selectedFactoryId}#connector-resources`);
+  await page.goto(`/dev/connectors?factory=${selectedFactoryId}`);
 
   const delivery = page.getByRole("region", { name: "Delivery history" });
   await expect(delivery.getByText("Provider access is unavailable.")).toBeVisible();
