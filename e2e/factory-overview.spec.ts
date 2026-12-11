@@ -14,10 +14,17 @@ async function confirmProjection(page: Page, label: string) {
     .getByRole("region", { name: "Data health", exact: true })
     .getByRole("button", { name: label })
     .click();
+  // Wait for the server to record the action: a drain that runs while a resume
+  // is still in flight sees the factory paused and leaves its rebuild queued.
+  const saved = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" && response.url().endsWith("/projection-control"),
+  );
   await page
     .getByRole("alertdialog", { name: label + "?" })
     .getByRole("button", { name: label })
     .click();
+  expect((await saved).ok()).toBe(true);
 }
 
 test("Analytics keeps scoped reporting filters through navigation and recovery", async ({
