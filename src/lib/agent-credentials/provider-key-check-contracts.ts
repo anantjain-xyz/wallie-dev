@@ -67,6 +67,11 @@ export type ProviderKeyUnverifiableReason =
   | "timeout"
   /** The request never reached the provider (DNS, TLS, connection, redirect). */
   | "unreachable"
+  /**
+   * The provider refused the check without saying the key is invalid (403, or a
+   * 401 that also covers restricted keys). The key may still work for runs.
+   */
+  | "access_denied"
   /** The provider throttled the check. */
   | "rate_limited"
   /** The provider answered with a server error. */
@@ -75,7 +80,8 @@ export type ProviderKeyUnverifiableReason =
   | "unexpected_response";
 
 /**
- * Outcome of one check. `rejected` means the provider refused the key (401/403);
+ * Outcome of one check. `rejected` means the provider said the key itself is
+ * invalid (see the per-service 401 policy in `provider-key-check.ts`);
  * `unverifiable` means Wallie could not get a verdict and must not block the save.
  * Messages are Wallie's own wording; provider responses are never passed through.
  */
