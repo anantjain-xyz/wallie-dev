@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { checkProviderKey } from "@/lib/agent-credentials/provider-key-check";
+import { toProviderKeyVerification } from "@/lib/agent-credentials/provider-key-check-contracts";
 import {
   codexCredentialTag,
   removePersonalCredential,
@@ -113,6 +115,19 @@ export async function POST(request: Request) {
   const { credential, credentialType } = parsed.data;
   const expiresAt =
     credentialType === "codex_access_token" ? (parsed.data.expiresAt ?? null) : null;
+  // Live check before saving: a key OpenAI refuses is never stored, while an
+  // outage or timeout still saves it and reports it as not verified.
+  const verification = toProviderKeyVerification(
+    await checkProviderKey(
+      credentialType === "platform_api_key"
+        ? { kind: "openai_api_key" }
+        : { kind: "codex_access_token" },
+      credential,
+    ),
+  );
+  if (verification.status === "rejected") {
+    return NextResponse.json({ error: verification.message, verification }, { status: 422 });
+  }
   const now = new Date().toISOString();
   const admin = createSupabaseAdminClient();
 
@@ -147,6 +162,7 @@ export async function POST(request: Request) {
     ...mapCodexCredentialConnectionStatus(data),
     checkedAt: new Date().toISOString(),
     credentialTag: codexCredentialTag(data),
+    verification,
   });
 }
 

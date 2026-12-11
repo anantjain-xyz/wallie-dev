@@ -15,12 +15,21 @@ type ConnectionStatus = {
 type CheckState = "checking" | "ready" | "unavailable" | "signed-out";
 
 export class ProviderRequestError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    /** Wallie's own message for a key the provider rejected (422); never provider text. */
+    readonly rejection?: string,
+  ) {
     super();
   }
 }
 
 export async function readProviderJson<T>(response: Response): Promise<T> {
+  if (response.status === 422) {
+    const body: unknown = await response.json().catch(() => null);
+    const error = body && typeof body === "object" ? (body as { error?: unknown }).error : null;
+    throw new ProviderRequestError(422, typeof error === "string" ? error : undefined);
+  }
   if (!response.ok) throw new ProviderRequestError(response.status);
   const data: unknown = await response.json();
   if (!data || typeof data !== "object") throw new Error();
@@ -36,6 +45,7 @@ export function providerActionError(
   if (error instanceof ProviderRequestError) {
     if (error.status === 401) return `Sign in to Wallie to manage ${provider} access.`;
     if (error.status === 400) return invalidInput;
+    if (error.status === 422 && error.rejection) return error.rejection;
   }
   return fallback;
 }

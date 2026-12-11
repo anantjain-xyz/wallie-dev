@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { checkProviderKey } from "@/lib/agent-credentials/provider-key-check";
+import { toProviderKeyVerification } from "@/lib/agent-credentials/provider-key-check-contracts";
 import { removePersonalCredential } from "@/lib/agent-credentials/remove-personal";
 import { encryptSecretValue } from "@/lib/secrets/crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -71,6 +73,15 @@ export async function POST(request: Request) {
     );
   }
 
+  // Live check before saving: a key Anthropic refuses is never stored, while an
+  // outage or timeout still saves the key and reports it as not verified.
+  const verification = toProviderKeyVerification(
+    await checkProviderKey({ kind: "anthropic_api_key" }, parsed.data.credential),
+  );
+  if (verification.status === "rejected") {
+    return NextResponse.json({ error: verification.message, verification }, { status: 422 });
+  }
+
   const now = new Date().toISOString();
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin
@@ -95,6 +106,7 @@ export async function POST(request: Request) {
     connected: true,
     credentialTag: data.credential_generation,
     updatedAt: data.updated_at,
+    verification,
   });
 }
 
