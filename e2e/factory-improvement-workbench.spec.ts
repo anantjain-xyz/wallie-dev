@@ -148,7 +148,7 @@ test("reviews exact proposal revisions and preserves discussion after dismissal"
     expect(invalid.status(), JSON.stringify(invalidBody)).toBe(201);
     expect(proposalResponse.parse(invalidBody).proposal.status).toBe("invalid");
 
-    await page.getByRole("link", { name: "View proposals for this group", exact: true }).click();
+    await page.getByRole("link", { name: "Improvements for this group", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`cohort=${source.cohortId}`));
     await expect(page.getByRole("heading", { name: "Improvements", exact: true })).toBeVisible();
     await expect(
