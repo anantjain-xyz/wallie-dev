@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import {
   createContext,
   useCallback,
@@ -8,6 +9,7 @@ import {
   useLayoutEffect,
   useState,
   useSyncExternalStore,
+  type ReactNode,
 } from "react";
 
 import {
@@ -58,6 +60,17 @@ export function WorkspaceScopeHandoff({ snapshot }: { snapshot: WorkspaceScopeSn
   const publish = useContext(WorkspaceScopeContext)?.publish;
   useLayoutEffect(() => publish?.(snapshot), [publish, snapshot]);
   return null;
+}
+
+/**
+ * Replaces a `lastFactory` URL with its canonical `?factory=` URL while the
+ * route's loading skeleton stays on screen. A server `redirect()` thrown from a
+ * streamed page leaves the pane empty until the second request commits.
+ */
+export function WorkspaceScopeForward({ children, href }: { children: ReactNode; href: string }) {
+  const router = useRouter();
+  useEffect(() => router.replace(href), [href, router]);
+  return children;
 }
 
 export function useRememberedWorkspaceScope({

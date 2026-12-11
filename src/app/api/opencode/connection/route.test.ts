@@ -1,11 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({
+  checkProviderKey: vi.fn(),
   createSupabaseAdminClient: vi.fn(),
   createSupabaseServerClient: vi.fn(),
   encryptSecretValue: vi.fn((value: string) => `encrypted:${value}`),
   getSupabaseUserOrNull: vi.fn(),
   listOpenCodeProviderCredentialMeta: vi.fn(),
+}));
+
+vi.mock("@/lib/agent-credentials/provider-key-check", () => ({
+  checkProviderKey: mocked.checkProviderKey,
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
@@ -42,6 +47,13 @@ function request(body: unknown) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocked.checkProviderKey.mockResolvedValue({
+    message: "OpenCode Zen keys can’t be checked automatically.",
+    reason: "not_supported",
+    retryable: false,
+    service: null,
+    status: "unverifiable",
+  });
   mocked.createSupabaseServerClient.mockResolvedValue({});
   mocked.getSupabaseUserOrNull.mockResolvedValue({ id: USER_ID });
   mocked.listOpenCodeProviderCredentialMeta.mockResolvedValue([]);
@@ -112,7 +124,15 @@ describe("/api/opencode/connection", () => {
       }),
       { onConflict: "user_id" },
     );
-    expect(JSON.stringify(await response.json())).not.toContain(arbitraryKey);
+    expect(mocked.checkProviderKey).toHaveBeenCalledWith(
+      { kind: "opencode_zen_api_key" },
+      arbitraryKey,
+    );
+    const payload = await response.json();
+    expect(payload.verification).toEqual(
+      expect.objectContaining({ retryable: false, status: "unverifiable" }),
+    );
+    expect(JSON.stringify(payload)).not.toContain(arbitraryKey);
   });
 
   it("rejects only keys outside the allowed length", async () => {

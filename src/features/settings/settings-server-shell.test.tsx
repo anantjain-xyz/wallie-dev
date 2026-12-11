@@ -23,7 +23,6 @@ vi.mock("@/features/settings/default-pipeline-handoff", () => ({
 }));
 vi.mock("@/features/settings/islands/advanced-islands", () => ({
   MaintenanceIsland: () => <p>Maintenance island</p>,
-  RunHistoryIsland: () => <p>Run history island</p>,
   VerifySetupIsland: () => <p>Verify setup island</p>,
 }));
 vi.mock("@/features/settings/islands/workspace-islands", async (importOriginal) => ({
@@ -319,14 +318,17 @@ describe("Settings server shell", () => {
   });
 
   it("explains the scope of Usage and Retention", async () => {
-    const html = await renderSettingsCategory("advanced");
+    const html = await renderStream(
+      settingsCategory("advanced", true, { runHistory: <p>Factory retention and exports</p> }),
+    );
 
     expect(html).toContain(
       "All-time usage for this workspace, including failed runs. Cost is based on reported or estimated usage, not your provider bill.",
     );
     expect(html).toContain(
-      "Manage how long this workspace keeps run content and request private exports.",
+      "Manage how long each factory keeps run content and request private exports of this workspace.",
     );
+    expect(html).toContain("<p>Factory retention and exports</p>");
     expect(html).toContain("?category=integrations#runtime");
     expect(html).not.toContain("Recover stalled work and refresh linked Linear and GitHub state.");
   });

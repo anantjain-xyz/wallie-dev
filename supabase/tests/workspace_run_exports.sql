@@ -377,8 +377,10 @@ select is((select count(*) from public.run_exports where id = (select id from fo
 
 -- A finite source deadline bounds an already-completed export even if the
 -- evidence clean-up daemon has not yet swept the source object.
-select public.save_workspace_run_retention(
-  'b1b2c3d4-0001-4000-8000-000000000001', 'a1b2c3d4-0001-4000-8000-000000000001',
+select public.save_factory_run_retention(
+  'b1b2c3d4-0001-4000-8000-000000000001',
+  (select factory_id from public.sessions where id = (select session_id from export_run)),
+  'a1b2c3d4-0001-4000-8000-000000000001',
   '{"transcriptDays":null,"evidenceDays":null,"contextDays":null}', true, null, 1);
 create temp table finite_request as select * from public.request_run_export(
   'b1b2c3d4-0001-4000-8000-000000000001', 'a1b2c3d4-0001-4000-8000-000000000001',

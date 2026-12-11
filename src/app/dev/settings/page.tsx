@@ -8,6 +8,7 @@ import { AutomationPreviewLinkView } from "@/features/settings/automation-previe
 import { ConnectorSettingsPanel } from "@/features/settings/connector-settings/section";
 import type { SettingsPageData } from "@/features/settings/data";
 import { SettingsLoadingSkeleton } from "@/features/settings/loading-skeleton";
+import { RunHistoryPanel } from "@/features/settings/run-history-section";
 import { parseSettingsCategory } from "@/features/settings/settings-categories";
 import { SettingsFrame } from "@/features/settings/settings-frame";
 import { SettingsServerShell } from "@/features/settings/settings-server-shell";
@@ -236,6 +237,15 @@ export default async function SettingsPreviewPage({
               requestedProvider={provider}
               workspaceId={workspaceId}
               workspaceSlug={data.workspace.slug}
+            />
+          ) : undefined
+        }
+        runHistory={
+          selectedCategory === "advanced" && canManage ? (
+            <RunHistoryPanel
+              options={[defaultFactory, supportFactory].map((option) => ({ ...option, canManage }))}
+              requestedFactory={factory}
+              workspaceId={workspaceId}
             />
           ) : undefined
         }

@@ -4,9 +4,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { isWorkspaceOperator } from "@/features/workspaces/authenticated-context";
 import {
+  factoryCredentialSetupPath,
   workspaceFactoryDefinitionPath,
+  workspaceIntegrationsPath,
   workspaceOnboardingPath,
-  workspaceSettingsPath,
 } from "@/lib/routes";
 import type { Database } from "@/lib/supabase/database.types";
 import type { WorkspaceAccessContext } from "@/lib/workspaces/access";
@@ -53,7 +54,7 @@ export function browserSessionSetupHref(
 ) {
   const { factoryId, member, workspaceSlug } = input;
   if (code === "factory_credential_unavailable") {
-    return `${workspaceSettingsPath(workspaceSlug, { category: "integrations" })}#provider-access`;
+    return factoryCredentialSetupPath(workspaceSlug);
   }
   if (!isWorkspaceOperator(member)) return undefined;
 
@@ -67,7 +68,7 @@ export function browserSessionSetupHref(
     case "sandbox_capability_check_stale":
     case "sandbox_connection_missing":
     case "sandbox_connection_invalid":
-      return workspaceSettingsPath(workspaceSlug, { category: "integrations" });
+      return workspaceIntegrationsPath(workspaceSlug);
     case "workspace_setup_required":
       return workspaceOnboardingPath(workspaceSlug);
     default:

@@ -11,6 +11,12 @@ import {
   readProviderJson,
   useProviderAccessStatus,
 } from "@/features/settings/provider-access-status";
+import {
+  ProviderKeyTestButton,
+  ProviderKeyVerificationNotice,
+  savedKeyNotice,
+  useProviderKeyTest,
+} from "@/features/settings/provider-key-verification";
 import { ProviderRemovalMenu, useProviderRemoval } from "@/features/settings/provider-removal";
 
 const endpoint = "/api/claude-code/connection";
@@ -45,7 +51,8 @@ export function ClaudeCodeConnectionPanel({
   const keyInputRef = useRef<HTMLInputElement>(null);
   const { pushToast } = useOptionalToast();
   const removal = useProviderRemoval("Claude Code", status, refresh, actionInFlightRef);
-  const isBusy = saving || removal.pending;
+  const keyTest = useProviderKeyTest();
+  const isBusy = saving || removal.pending || keyTest.testing;
 
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -53,6 +60,7 @@ export function ClaudeCodeConnectionPanel({
     actionInFlightRef.current = true;
     setSaving(true);
     setError(null);
+    keyTest.setNotice(null);
     try {
       const response = await fetch(endpoint, {
         method: "POST",
@@ -63,7 +71,16 @@ export function ClaudeCodeConnectionPanel({
       if (data.connected !== true || typeof data.checkedAt !== "string") throw new Error();
       applyStatus(data);
       setCredential("");
-      pushToast({ priority: "polite", title: "Anthropic API key saved.", tone: "success" });
+      const notice = savedKeyNotice(data);
+      keyTest.setNotice(notice);
+      pushToast({
+        priority: "polite",
+        title:
+          notice?.status === "verified"
+            ? "Anthropic API key saved and verified."
+            : "Anthropic API key saved.",
+        tone: "success",
+      });
     } catch (err) {
       setError(
         providerActionError(
@@ -109,45 +126,54 @@ export function ClaudeCodeConnectionPanel({
           state="saved"
           title="Anthropic API key"
           actions={
-            <ProviderRemovalMenu
-              action="key"
-              disabled={isBusy}
-              label="Claude Code credential actions"
-              onRequest={removal.request}
-              removal={(current) =>
-                current.connected
-                  ? {
-                      action: "key",
-                      description:
-                        "This removes the key from your Wallie account. Claude Code sessions you start with personal access will need another key.",
-                      endpoint,
-                      fallbackFocusRef: keyInputRef,
-                      tag: current.credentialTag,
-                      onRemoved: () => {
-                        updateStatus((latest) =>
-                          latest.credentialTag === current.credentialTag
-                            ? { checkedAt: new Date().toISOString(), connected: false }
-                            : latest,
-                        );
-                        setCredential("");
-                        setError(null);
-                      },
-                      successMessage: "Anthropic API key removed.",
-                      subject: current.updatedAt ? (
-                        <time dateTime={current.updatedAt}>
-                          Updated {formatDate(current.updatedAt)}
-                        </time>
-                      ) : undefined,
-                      title: "Remove your Anthropic API key?",
-                    }
-                  : null
-              }
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <ProviderKeyTestButton
+                disabled={isBusy || removal.checking}
+                onClick={() => void keyTest.test({ provider: "claude-code" })}
+                pending={keyTest.testing}
+              />
+              <ProviderRemovalMenu
+                action="key"
+                disabled={isBusy}
+                label="Claude Code credential actions"
+                onRequest={removal.request}
+                removal={(current) =>
+                  current.connected
+                    ? {
+                        action: "key",
+                        description:
+                          "This removes the key from your Wallie account. Claude Code sessions you start with personal access will need another key.",
+                        endpoint,
+                        fallbackFocusRef: keyInputRef,
+                        tag: current.credentialTag,
+                        onRemoved: () => {
+                          updateStatus((latest) =>
+                            latest.credentialTag === current.credentialTag
+                              ? { checkedAt: new Date().toISOString(), connected: false }
+                              : latest,
+                          );
+                          setCredential("");
+                          setError(null);
+                          keyTest.setNotice(null);
+                        },
+                        successMessage: "Anthropic API key removed.",
+                        subject: current.updatedAt ? (
+                          <time dateTime={current.updatedAt}>
+                            Updated {formatDate(current.updatedAt)}
+                          </time>
+                        ) : undefined,
+                        title: "Remove your Anthropic API key?",
+                      }
+                    : null
+                }
+              />
+            </div>
           }
         />
       ) : (
         <ConnectionEvidence label="No key saved" state="neutral" />
       )}
+      {status.connected ? <ProviderKeyVerificationNotice notice={keyTest.notice} /> : null}
 
       <form
         className={status.connected ? "space-y-3 border-t border-border pt-3" : "space-y-3"}
@@ -178,7 +204,7 @@ export function ClaudeCodeConnectionPanel({
             <ActionButtonLabel
               idle={status.connected ? "Replace API key" : "Save API key"}
               pending={saving}
-              pendingLabel="Saving…"
+              pendingLabel="Saving and checking…"
             />
           </button>
         </div>

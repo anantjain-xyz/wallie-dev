@@ -14,8 +14,8 @@ import { WorkspaceSettingsLoadError } from "@/features/settings/workspace-settin
 import { WorkspaceFactoryManagement } from "@/features/settings/workspace-factory-management";
 import {
   workspaceFactoryDefinitionPath,
+  workspaceFactoryListPath,
   workspaceSessionsPath,
-  workspaceSettingsPath,
 } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
@@ -109,7 +109,7 @@ async function FactoryList({
             options.some((factory) => factory.canManage) ? (
               <Link
                 className="ui-button min-h-11 sm:min-h-9"
-                href={`${workspaceSettingsPath(workspaceSlug, { category: "workspace", factory: setup?.id })}#factories`}
+                href={workspaceFactoryListPath(workspaceSlug, setup?.id)}
                 prefetch={false}
               >
                 Back to factories

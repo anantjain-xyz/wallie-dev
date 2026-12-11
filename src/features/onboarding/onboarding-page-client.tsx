@@ -67,8 +67,8 @@ import {
   workspaceBasePath,
   loginPath,
   workspaceOnboardingPath,
+  workspaceIntegrationsPath,
   workspaceSessionsPath,
-  workspaceSettingsPath,
 } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
@@ -826,9 +826,7 @@ export function OnboardingPageClient({
         {sessionsLink}
       </div>
     ) : null;
-  const linearSettingsDestination = `${workspaceSettingsPath(data.workspace.slug, {
-    category: "integrations",
-  })}#linear`;
+  const linearSettingsDestination = workspaceIntegrationsPath(data.workspace.slug, "linear");
 
   return (
     <div className="min-h-[100svh] bg-sheet text-foreground dark:bg-canvas">
