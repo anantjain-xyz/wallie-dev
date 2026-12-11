@@ -136,12 +136,13 @@ it("shows where the time goes in lifecycle order and never shows uncovered time 
   expect(rows.map((row) => within(row).getByRole("rowheader").textContent)).toEqual([
     expect.stringMatching(/^Queued/),
     expect.stringMatching(/^Agent working/),
+    expect.stringMatching(/^Failed, waiting for retry/),
     expect.stringMatching(/^Waiting on clarification/),
     expect.stringMatching(/^Waiting on review/),
     expect.stringMatching(/^Approved, waiting to merge/),
-    expect.stringMatching(/^Not classified/),
   ]);
-  expect(within(rows[2]!).getByText("unavailable")).toBeVisible();
+  expect(within(rows[3]!).getByText("unavailable")).toBeVisible();
+  expect(screen.queryByText(/Unaccounted gaps/)).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Waiting on review" })).toHaveAttribute(
     "href",
     expect.stringContaining("facet=review"),

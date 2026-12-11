@@ -9,6 +9,9 @@ import {
   coverageLanes,
   deliveryTile,
   deploymentGapWarning,
+  dominantPhase,
+  flowDataQuality,
+  flowTotal,
   formatCostRatio,
   mergedTile,
   phaseSeconds,
@@ -259,13 +262,84 @@ describe("verdict", () => {
     expect(verdict.detail).toMatch(/not current \(paused\)/);
   });
 
-  it("offers the review queue only when sessions are waiting on review", () => {
+  it("offers the review queue only when the viewer has reviews waiting", () => {
     const verdict = analyticsVerdict(
-      { primary: readyPeriod(query), comparison: null },
+      {
+        primary: readyPeriod(query),
+        comparison: null,
+        reviewQueue: { review: 2, clarification: 0 },
+      },
       query,
       links,
     );
     expect(verdict.action).toEqual({ label: "Open the review queue", href: links.reviews });
+    expect(verdict.detail).toMatch(/4 sessions started in this period are waiting on review now\./);
+  });
+
+  it("names other approvers and offers no button when the viewer can’t review", () => {
+    const verdict = analyticsVerdict(
+      {
+        primary: readyPeriod(query),
+        comparison: null,
+        reviewQueue: { review: 0, clarification: 1 },
+      },
+      query,
+      links,
+    );
+    expect(verdict.action).toBeUndefined();
+    expect(verdict.detail).toMatch(
+      /4 sessions started in this period are waiting on other approvers\./,
+    );
+  });
+
+  it("offers no review button when the viewer’s Inbox couldn’t load", () => {
+    const verdict = analyticsVerdict(
+      { primary: readyPeriod(query), comparison: null, reviewQueue: null },
+      query,
+      links,
+    );
+    expect(verdict.action).toBeUndefined();
+  });
+});
+
+describe("unaccounted gaps", () => {
+  it("leaves unaccounted time out of the phase total and the dominant phase", () => {
+    const flow = flowSummary(query);
+    const gaps = {
+      ...flow,
+      flow: { ...flow.flow, unknown: { seconds: 1_000 * 3_600, segments: 9, sessions: 5 } },
+    };
+    expect(dominantPhase(gaps)).toBe("review");
+    expect(flowTotal(gaps, "seconds")).toBe(flowTotal(flow, "seconds"));
+  });
+
+  it("reports unaccounted hours and pre-recording sessions as data quality", () => {
+    const flow = flowSummary(query);
+    const data = {
+      ...flow,
+      coverage: { ...flow.coverage, unplacedSessions: 2 },
+      flow: { ...flow.flow, unknown: { seconds: 3 * 3_600, segments: 4, sessions: 3 } },
+    };
+    const notes = flowDataQuality({ ...readyPeriod(query), flow: { status: "ready", data } });
+    expect(notes).toEqual([
+      {
+        key: "unaccounted",
+        label: "Unaccounted gaps",
+        value: expect.stringMatching(/ across 3 sessions, left out of phase shares$/),
+      },
+      {
+        key: "unplaced",
+        label: "Before recording",
+        value: expect.stringMatching(/^2 sessions were created before recording started \(.+\)$/),
+      },
+    ]);
+    const clean = {
+      ...flow,
+      flow: { ...flow.flow, unknown: { seconds: 0, segments: 0, sessions: 0 } },
+    };
+    expect(
+      flowDataQuality({ ...readyPeriod(query), flow: { status: "ready", data: clean } }),
+    ).toEqual([]);
   });
 });
 
@@ -284,7 +358,11 @@ describe("breakdown rows", () => {
 describe("next steps", () => {
   it("ranks a routing alert first and keeps at most four steps", () => {
     const steps = analyticsNextSteps({
-      periods: { primary: readyPeriod(query), comparison: null },
+      periods: {
+        primary: readyPeriod(query),
+        comparison: null,
+        reviewQueue: { review: 1, clarification: 0 },
+      },
       links: { reviews: "/r", clarifications: "/c", reverts: "/v" },
       scorer: { scorerName: "Checks", failed: 2, decided: 9, failedRunsHref: "/s" },
       routingAlertHref: "/alert",
@@ -295,6 +373,19 @@ describe("next steps", () => {
       "reviews",
       "clarifications",
     ]);
+  });
+
+  it("drops the review step when only other approvers can clear it", () => {
+    const steps = analyticsNextSteps({
+      periods: {
+        primary: readyPeriod(query),
+        comparison: null,
+        reviewQueue: { review: 0, clarification: 0 },
+      },
+      links: { reviews: "/r", clarifications: "/c", reverts: "/v" },
+      scorer: null,
+    });
+    expect(steps.map(({ key }) => key)).not.toContain("reviews");
   });
 });
 

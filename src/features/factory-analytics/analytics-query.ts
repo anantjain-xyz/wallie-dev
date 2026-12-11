@@ -8,6 +8,7 @@ const MAX_DAYS = 366;
 export const analyticsFlowPhaseSchema = z.enum([
   "queued",
   "active",
+  "failed",
   "blocked",
   "review",
   "delivery",

@@ -38,10 +38,28 @@ Replaying a batch is safe. A null cursor means that the bounded scan is complete
 
 ## Flow and delivery time
 
-- Queue, active, clarification, and review time pair exact job, run, or review
-  evidence. Final approval starts a delivery wait whose end requires a verified
-  merge. Each chronological span contributes to one phase and retains its
-  supporting observation IDs. Unpaired intervals and gaps stay visible.
+- Queue, active, failed, clarification, and review time pair exact job, run,
+  or review evidence. Final approval starts a delivery wait whose end requires
+  a verified merge. Each chronological span contributes to one phase and
+  retains its supporting observation IDs.
+- Session creation to the first queued job counts as queued. A successful run
+  to its review stays active while the artifact is published. A job that ends
+  in error starts a failed wait that lasts until the next job is queued or the
+  session is canceled.
+- Time between events that no phase covers is reported as unaccounted gaps in
+  Data health, with its hours and session count. It is not a phase row and is
+  left out of phase shares and the phase that holds the most time. Sessions in
+  the period that were created before recording started are counted there too.
+- The counts of sessions in each phase right now come from live session state,
+  not from open intervals. Review counts the factory Inbox’s review targets,
+  blocked counts pending clarifications, and queued and active come from live
+  jobs. Failed counts sessions whose latest job errored with nothing re-queued.
+  Delivery counts approved, unarchived sessions whose PR is not merged or
+  closed. The review call to action appears only when the viewer has reviews in
+  their own Inbox.
+- These rules are revision 2 of `workflow_flow`. The migration that introduced
+  them marked every projected session for a rebuild. The TLA+ session lifecycle
+  model is unaffected: it models session, job, and run RPCs, not analytics.
 - Request-to-merge uses the first proven merge for each request in the cohort.
   Request-to-deployment uses the first eligible deployment in the selected
   environment. Their distributions count measured samples separately from
@@ -270,7 +288,8 @@ common evidence fields and a JSON column for the complete record.
 ## Qualification and coverage limits
 
 - Complete lifecycle coverage begins at the recorded capture boundary.
-  Backfilled facts preserve their exact times. Intervening gaps remain unknown.
+  Backfilled facts preserve their exact times. Intervening gaps are reported as
+  unaccounted gaps in Data health rather than as a phase.
 - Deployment reliability depends on approved sources reporting authoritative
   outcomes and linking their commits to canonical merges. Inspect the receipt
   and environment behind each measured deployment.

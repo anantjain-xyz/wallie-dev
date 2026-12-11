@@ -177,10 +177,10 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
     for (const [key, label] of [
       ["queued", "Queued"],
       ["active", "Agent working"],
+      ["failed", "Failed, waiting for retry"],
       ["blocked", "Waiting on clarification"],
       ["review", "Waiting on review"],
       ["delivery", "Approved, waiting to merge"],
-      ["unknown", "Not classified"],
     ] as const) {
       await expect(phases.getByRole("row", { name: new RegExp(`^${label}`) })).toContainText(
         formatDuration(fixture.expected.phaseSeconds[key]),
@@ -365,7 +365,7 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
     expect(() => assertFactoryOutcomeExportReconciles(inconsistent)).toThrow(/canonical merges/);
     expect(primary.summaries).toMatchObject({
       flow: {
-        metricRevisions: { workflow_flow: 1, request_to_merge: 1, request_to_deployment: 1 },
+        metricRevisions: { workflow_flow: 2, request_to_merge: 1, request_to_deployment: 1 },
         merge: {
           total: requestCount,
           measured: fixture.expected.mergeMeasured,

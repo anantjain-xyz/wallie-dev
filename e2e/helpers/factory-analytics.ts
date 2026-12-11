@@ -191,7 +191,7 @@ export async function seedFactoryAnalytics(baseURL: string | undefined, windowDa
           "--command",
           `update internal.factory_outcome_projection_watermarks set status = 'failed'
            where (workspace_id, factory_id, metric_key, metric_revision) =
-             ('${data.workspaceId}', '${data.factoryId}', 'workflow_flow', 1)`,
+             ('${data.workspaceId}', '${data.factoryId}', 'workflow_flow', 2)`,
         ]);
       },
       async drainProjections() {
