@@ -548,7 +548,7 @@ test("registers a client, consents with PKCE, rotates credentials and disconnect
       .getByRole("navigation", { name: "Settings categories" })
       .locator(`a[href="/w/${workspace.slug}/settings?category=personal"]`)
       .click();
-    await memberPage.getByRole("link", { name: "App connections", exact: true }).click();
+    await memberPage.getByRole("link", { name: "My connected apps", exact: true }).click();
     const connections = memberPage.locator("#connected-clients");
     await expect(connections.getByText(clientName, { exact: true }).first()).toBeVisible();
     await memberPage.screenshot({
@@ -572,7 +572,7 @@ test("registers a client, consents with PKCE, rotates credentials and disconnect
     expect((await disconnected).status()).toBe(200);
     await expect(dialog).toHaveCount(0);
     await expect(disconnectApp).toHaveCount(0);
-    await expect(connections.getByRole("heading", { name: "App connections" })).toBeFocused();
+    await expect(connections.getByRole("heading", { name: "My connected apps" })).toBeFocused();
     expect((await readSessions(active.access_token)).status()).toBe(401);
     await memberPage.screenshot({
       path: testInfo.outputPath("05-oauth-disconnected.png"),

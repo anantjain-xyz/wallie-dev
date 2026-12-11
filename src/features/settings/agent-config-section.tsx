@@ -463,10 +463,9 @@ export function AgentConfigSection({
             : blocked
               ? "Factory runtime settings aren’t available yet."
               : "Live workspace defaults for new sessions."}{" "}
-          <a className="font-medium text-accent underline" href="#workspace-secrets">
-            Workspace secrets
-          </a>{" "}
-          are configured separately.
+          Member-run factories use the provider access of the person who starts each session; add
+          yours with Manage my provider access. Service-run factories, which automations need, use
+          the service credentials set in Runtime &amp; Releases.
         </>
       }
       title={title}

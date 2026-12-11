@@ -398,10 +398,10 @@ function AccessOverview({
 
       <ContentSection
         className="scroll-mt-24"
-        description="OAuth apps that members authorize to act for them. Clients are registered once for the whole workspace."
+        description="OAuth apps that members can authorize to act for them in this factory. Clients are registered once for the whole workspace."
         headingId="access-app-connections-heading"
         id="access-app-connections"
-        title="App connections"
+        title="OAuth apps"
       >
         <div className="ui-sheet flex min-w-0 flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
           {issuableGrants.length || knownClients.length ? (
@@ -430,9 +430,7 @@ function AccessOverview({
               href={oauthConnectionsHref}
               id="connected-clients"
             >
-              {scope.isOperator
-                ? "Manage workspace app connections"
-                : "Manage your app connections"}
+              {scope.isOperator ? "Manage member app connections" : "Manage my connected apps"}
             </Link>
           </nav>
         </div>
@@ -502,7 +500,7 @@ function onThisPageGroups(data: GovernanceData, subscriptions: Subscriptions): O
       label: "Calls in",
       items: [
         { id: "machine-tokens", label: "Machine tokens" },
-        { id: "access-app-connections", label: "App connections" },
+        { id: "access-app-connections", label: "OAuth apps" },
       ],
     },
     {
@@ -827,7 +825,7 @@ async function GovernancePage({
             className="ui-button"
             href={`${workspaceSettingsPath(workspaceSlug, { category: "personal" })}#connected-clients`}
           >
-            Manage your app connections
+            Manage my connected apps
           </Link>
         </div>
       </PageContainer>

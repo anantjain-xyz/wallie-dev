@@ -37,7 +37,11 @@ export async function PersonalProviderAccess({
   const providerHref = (selected: AgentProvider) =>
     `${workspaceSettingsPath(workspaceSlug, { category: "personal", provider: selected })}#provider-access`;
   return (
-    <Section anchorId="provider-access" title="Provider access">
+    <Section
+      anchorId="provider-access"
+      tagline="Your own agent credentials, shared across your workspaces. Sessions you start in a member-run factory use them."
+      title="Provider access"
+    >
       <nav
         aria-label="Agent providers"
         className="mb-4 flex flex-wrap gap-x-3 border-b border-border"

@@ -686,7 +686,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     await expect(
       page.getByRole("heading", { name: "Factory manager access required" }),
     ).toBeVisible();
-    await expect(page.getByRole("link", { name: "Manage your app connections" })).toHaveAttribute(
+    await expect(page.getByRole("link", { name: "Manage my connected apps" })).toHaveAttribute(
       "href",
       /\/settings\?category=personal#connected-clients$/,
     );
