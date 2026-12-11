@@ -93,13 +93,14 @@ import type {
 
 const preloadSubNavigation = () => import("@/components/app-shell/workspace-subnavigation");
 
+// Below the rail's breakpoint only: on desktop the rail lists these pages in its group.
 const LazyWorkspaceSubNavigation = dynamic(
   () => preloadSubNavigation().then((mod) => mod.WorkspaceSubNavigation),
   {
     loading: () => (
       <div
         aria-hidden="true"
-        className="border-b border-border bg-sheet md:w-46 md:shrink-0 md:border-r md:border-b-0 md:dark:bg-canvas"
+        className="h-[calc(3.5rem+1px)] border-b border-border bg-sheet lg:hidden"
       />
     ),
   },
@@ -271,7 +272,7 @@ export function ShellHeader({
     workspaceId: workspace.id,
   });
   const preferredSessionsView = useRememberedSessionsView(activeSessionsView);
-  const { activeItem, drawer, groups, sidebar, tabs } = getGroupedWorkspaceNavigation({
+  const { activeItem, drawer, groups, rail, sidebar, tabs } = getGroupedWorkspaceNavigation({
     canManageDefinition: canManageFactoryDefinition,
     factories: currentFactories,
     pathname,
@@ -792,7 +793,9 @@ export function ShellHeader({
             getLinkProps={navLinkProps}
             items={sidebar}
             pathname={pathname}
+            rail={rail}
             sidebarRef={sidebarRef}
+            viewerId={viewerId}
             wideContent={wideContent}
           />
           <main
@@ -803,10 +806,14 @@ export function ShellHeader({
           >
             <RouteEntrance pathname={pathname} />
             {activeItem && groups.length > 0 ? (
-              <div className="flex min-w-0 flex-1 flex-col md:min-h-[calc(100svh-var(--shell-scroll-padding))] md:flex-row">
-                <LazyWorkspaceSubNavigation groups={groups} label={activeItem.label} />
-                <div className="min-w-0 flex-1">{mainBody}</div>
-              </div>
+              <>
+                <LazyWorkspaceSubNavigation
+                  groups={groups}
+                  label={activeItem.label}
+                  wideContent={wideContent}
+                />
+                {mainBody}
+              </>
             ) : activeItem && tabs.length > 0 ? (
               <>
                 <LazyWorkspaceViewTabs

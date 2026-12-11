@@ -7,6 +7,8 @@ import axe from "axe-core";
 import { signIn } from "./helpers/auth";
 
 const workspacePath = "/w/acme-corp";
+// The seeded default factory (supabase/seed.sql).
+const seededFactoryId = "e1b2c3d4-0001-4000-8000-000000000001";
 const viewports = [320, 390, 768, 1024, 1440] as const;
 const themes = ["light", "dark"] as const;
 const publicRoutes = [
@@ -19,6 +21,8 @@ const authenticatedRoutes = [
   { name: "session-detail", path: `${workspacePath}/sessions/1` },
   { name: "active-session", path: `${workspacePath}/sessions/8` },
   { name: "onboarding", path: `${workspacePath}/onboarding` },
+  // The rail's open Factory group from lg, and the Factory page picker below it.
+  { name: "factory-agents", path: `${workspacePath}/agents?factory=${seededFactoryId}` },
   { name: "settings-integrations", path: `${workspacePath}/settings?category=integrations` },
   { name: "settings-pipeline", path: `${workspacePath}/settings?category=pipeline` },
   { name: "settings-advanced", path: `${workspacePath}/settings?category=advanced` },

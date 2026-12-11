@@ -20,17 +20,20 @@ function revealCurrentLink(row: HTMLElement, tab: Element) {
 }
 
 /**
- * The second-level sidebar for a destination with many grouped views (Factory):
- * a sticky column beside the page from md up. Below md, where its grouped list
- * cannot fit in a row, it is a picker naming the current view that opens every
- * view, grouped, in a bottom sheet.
+ * The page picker for a destination with many grouped views (Factory), shown
+ * where the rail is hidden (below lg, or xl for wide content). On desktop the
+ * rail lists the same pages in the destination's collapsible group. The picker
+ * names the current view and opens every view, grouped, in a bottom sheet.
  */
 export function WorkspaceSubNavigation({
   groups,
   label,
+  wideContent = false,
 }: {
   groups: readonly NavigationGroup[];
   label: string;
+  /** The rail appears from xl, not lg, on this page. */
+  wideContent?: boolean;
 }) {
   const items = groups.flatMap((group) => group.items);
   const activeIndex = items.findIndex(({ active }) => active);
@@ -40,60 +43,28 @@ export function WorkspaceSubNavigation({
 
   return (
     <div
-      className="min-w-0 border-b border-border bg-sheet md:sticky md:top-[var(--shell-scroll-padding)] md:h-[calc(100svh-var(--shell-scroll-padding))] md:w-46 md:shrink-0 md:self-start md:overflow-y-auto md:overscroll-contain md:border-r md:border-b-0 md:dark:bg-canvas"
+      className={cn(
+        "min-w-0 border-b border-border bg-sheet px-3 py-1.5",
+        wideContent ? "xl:hidden" : "lg:hidden",
+      )}
       data-workspace-subnav=""
     >
-      <div className="px-3 py-1.5 md:hidden">
-        <SectionPicker
-          groups={groups.map((group) => ({
-            id: group.id,
-            label: group.label,
-            items: group.items.map(({ active, href, label: itemLabel }) => ({
-              current: active,
-              href,
-              id: itemLabel,
-              label: itemLabel,
-            })),
-          }))}
-          hiddenPrefix={`${label} view:`}
-          meta={activeLabel ? `${activeIndex + 1} of ${items.length}` : `${items.length} pages`}
-          title={`${label} views`}
-          value={activeLabel ?? label}
-        />
-      </div>
-      <nav
-        aria-label={`${label} views`}
-        className="hidden md:flex md:flex-col md:items-stretch md:gap-6 md:p-3"
-      >
-        {groups.map((group) => (
-          <div
-            className="flex shrink-0 items-center gap-1 md:flex-col md:items-stretch md:gap-0.5"
-            key={group.id}
-            role={group.label ? "group" : undefined}
-            aria-labelledby={group.label ? `workspace-nav-group-${group.id}` : undefined}
-          >
-            {group.label ? (
-              <span
-                className="type-annotation hidden px-3 pb-1 font-semibold tracking-wide text-muted uppercase md:block"
-                id={`workspace-nav-group-${group.id}`}
-              >
-                {group.label}
-              </span>
-            ) : null}
-            {group.items.map(({ active, href, label: itemLabel }) => (
-              <Link
-                aria-current={active ? "page" : undefined}
-                className={cn("ui-factory-nav-link", group.label && "md:ms-2")}
-                href={href}
-                key={itemLabel}
-              >
-                {itemLabel}
-                <LinkPendingHint />
-              </Link>
-            ))}
-          </div>
-        ))}
-      </nav>
+      <SectionPicker
+        groups={groups.map((group) => ({
+          id: group.id,
+          label: group.label,
+          items: group.items.map(({ active, href, label: itemLabel }) => ({
+            current: active,
+            href,
+            id: itemLabel,
+            label: itemLabel,
+          })),
+        }))}
+        hiddenPrefix={`${label} view:`}
+        meta={activeLabel ? `${activeIndex + 1} of ${items.length}` : `${items.length} pages`}
+        title={`${label} views`}
+        value={activeLabel ?? label}
+      />
     </div>
   );
 }
