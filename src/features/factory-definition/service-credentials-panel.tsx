@@ -20,7 +20,7 @@ import {
   type FactorySecretBindingResponse,
   type FactorySecretBindingScope,
 } from "@/lib/factory-secret-bindings/contracts";
-import { workspaceSettingsPath } from "@/lib/routes";
+import { workspaceIntegrationsPath } from "@/lib/routes";
 
 const statusLabels = {
   ready: "Ready",
@@ -201,7 +201,9 @@ export function ServiceCredentialsPanel({
   const validSecret = eligibleSecrets?.some((secret) => secret.id === secretId) ? secretId : "";
   const busy = loading || pending !== null;
   const locked = busy || !!unconfirmed || needsRefresh;
-  const settingsHref = `${workspaceSettingsPath(workspaceSlug)}#workspace-secrets`;
+  const settingsHref = workspaceIntegrationsPath(workspaceSlug, "workspace-secrets", {
+    viaHashRouter: true,
+  });
   const revokeLabel = availableBinding ? "Revoke available binding" : "Revoke binding";
 
   return (

@@ -5,7 +5,7 @@ import type { PersonalProviderContext } from "@/features/settings/data";
 import { ProviderAccessPanel } from "@/features/settings/provider-access-panel";
 import { Section } from "@/features/settings/settings-ui";
 import { normalizeAgentProviderName, type AgentProvider } from "@/lib/agent-config/contracts";
-import { workspaceSettingsPath } from "@/lib/routes";
+import { personalSettingsPath, workspaceIntegrationsPath } from "@/lib/routes";
 
 const labels = {
   codex: "Codex",
@@ -35,7 +35,7 @@ export async function PersonalProviderAccess({
     ? "codex"
     : (normalizeAgentProviderName(requestedProvider) ?? providerContext?.provider ?? "codex");
   const providerHref = (selected: AgentProvider) =>
-    `${workspaceSettingsPath(workspaceSlug, { category: "personal", provider: selected })}#provider-access`;
+    personalSettingsPath(workspaceSlug, "provider-access", { provider: selected });
   return (
     <Section anchorId="provider-access" title="Provider access">
       <nav
@@ -59,9 +59,7 @@ export async function PersonalProviderAccess({
         provider={provider}
         returnTo={providerHref(provider)}
         sandboxConnectionHref={
-          canManageWorkspace
-            ? `${workspaceSettingsPath(workspaceSlug, { category: "integrations" })}#sandbox`
-            : undefined
+          canManageWorkspace ? workspaceIntegrationsPath(workspaceSlug, "sandbox") : undefined
         }
         sandboxConnectionLabel={providerContext?.sandboxLabel}
         sandboxConnectionReady={providerContext?.sandboxReady}

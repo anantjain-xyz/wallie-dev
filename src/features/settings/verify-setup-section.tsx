@@ -17,7 +17,7 @@ import type { FlashMessage } from "@/features/settings/settings-types";
 import { Section, settingsSubheadingClass } from "@/features/settings/settings-ui";
 import { normalizeAgentProviderName } from "@/lib/agent-config/contracts";
 import type { WorkspaceOnboardingStep } from "@/lib/onboarding/contracts";
-import { workspaceFactoryDefinitionPath, workspaceSettingsPath } from "@/lib/routes";
+import { personalSettingsPath, workspaceFactoryDefinitionPath } from "@/lib/routes";
 
 type VerifySetupSectionProps = {
   data: SettingsPageData;
@@ -146,7 +146,9 @@ export function VerifySetupSection({
   const provider = normalizeAgentProviderName(
     typeof configuredProvider === "string" ? configuredProvider : undefined,
   );
-  const providerAccessHref = `${workspaceSettingsPath(data.workspace.slug, { category: "personal", provider: provider ?? undefined })}#provider-access`;
+  const providerAccessHref = personalSettingsPath(data.workspace.slug, "provider-access", {
+    provider: provider ?? undefined,
+  });
   const preferredRepositoryId =
     data.setupHealth.primaryRepositoryProfile.repositoryId ??
     data.setupHealth.selectedRepository.repositoryId;
