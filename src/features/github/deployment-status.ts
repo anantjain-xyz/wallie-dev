@@ -25,18 +25,22 @@ export async function captureGitHubDeploymentStatus(payload: unknown): Promise<b
   const environment = normalizeGitHubEnvironment(deployment.environment);
   if (!installation || !outcome || environment !== githubTrackedDeploymentEnvironment) return true;
 
-  // The token is minted only when a successful deployment has a previous one
-  // to compare against, and only for this repository. The budget stays inside
-  // GitHub's 10-second delivery timeout; a slow compare falls back to
-  // exact-commit linking.
-  const compareCommits: CompareCommits = async (range) => {
-    const signal = AbortSignal.timeout(7_000);
-    const { token } = await mintDeploymentReadToken({
+  // The token is minted at most once per delivery, only when a successful
+  // deployment has a previous one to compare against, and only for this
+  // repository. Every comparison shares one deadline inside the delivery's
+  // budget; a slow compare falls back to exact-commit linking.
+  let token: Promise<string> | undefined;
+  const compareCommits: CompareCommits = async (range, signal) => {
+    token ??= mintDeploymentReadToken({
       installationId: installation.id,
       repositoryNumericId: repository.id,
       signal,
-    });
-    return githubCompareCommits({ token, repositoryFullName: repository.full_name, signal })(range);
+    }).then((credential) => credential.token);
+    return githubCompareCommits({
+      token: await token,
+      repositoryFullName: repository.full_name,
+      signal,
+    })(range);
   };
   await ingestGitHubDeploymentStatus(
     {

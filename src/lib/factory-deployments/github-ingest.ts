@@ -76,7 +76,18 @@ export type GitHubDeploymentStatus = {
  * The commits `head` has that `base` lacks, or null when they cannot be listed
  * (a rollback, diverged history, or GitHub being unavailable).
  */
-export type CompareCommits = (range: { base: string; head: string }) => Promise<string[] | null>;
+export type CompareCommits = (
+  range: { base: string; head: string },
+  signal: AbortSignal,
+) => Promise<string[] | null>;
+
+/** Whole-delivery budget, inside GitHub's 10-second webhook timeout. */
+export const githubDeploymentDeliveryBudgetMs = 8_000;
+/**
+ * Every commit comparison in one delivery shares this budget, which ends
+ * before the delivery's own so the writes that follow can still finish.
+ */
+export const githubDeploymentCompareBudgetMs = 6_500;
 
 const id = z.string().uuid();
 const ingestResultSchema = z.array(
@@ -127,7 +138,11 @@ export async function ingestGitHubDeploymentStatus(
     return [];
   }
   const admin = options.admin ?? createSupabaseAdminClient();
-  const signal = options.signal ?? AbortSignal.timeout(8_000);
+  const signal = options.signal ?? AbortSignal.timeout(githubDeploymentDeliveryBudgetMs);
+  const compareSignal = AbortSignal.any([
+    signal,
+    AbortSignal.timeout(githubDeploymentCompareBudgetMs),
+  ]);
   const { data, error } = await admin
     .rpc("ingest_factory_github_deployment_status", {
       p_installation_id: status.installationId,
@@ -153,15 +168,21 @@ export async function ingestGitHubDeploymentStatus(
       result.outcome !== "succeeded" ||
       !base ||
       base === status.sha ||
-      !options.compareCommits
+      !options.compareCommits ||
+      compareSignal.aborted
     ) {
       results.push({ ...result, includedCommits: null });
       continue;
     }
     if (!ranges.has(base))
-      ranges.set(base, listIncludedCommits(options.compareCommits, base, status.sha));
+      ranges.set(
+        base,
+        listIncludedCommits(options.compareCommits, base, status.sha, compareSignal),
+      );
     const commits = await ranges.get(base)!;
-    if (!commits || commits.length === 0) {
+    // Out of delivery time: stop enriching. The statuses are already recorded
+    // and still link their exact commits; a write now could only fail.
+    if (!commits || commits.length === 0 || signal.aborted) {
       results.push({ ...result, includedCommits: null });
       continue;
     }
@@ -171,6 +192,10 @@ export async function ingestGitHubDeploymentStatus(
         p_shas: commits,
       })
       .abortSignal(signal);
+    if (recorded.error && signal.aborted) {
+      results.push({ ...result, includedCommits: null });
+      continue;
+    }
     if (recorded.error) {
       throw new Error("Could not record the commits a GitHub deployment shipped.", {
         cause: recorded.error,
@@ -181,9 +206,14 @@ export async function ingestGitHubDeploymentStatus(
   return results;
 }
 
-async function listIncludedCommits(compare: CompareCommits, base: string, head: string) {
+async function listIncludedCommits(
+  compare: CompareCommits,
+  base: string,
+  head: string,
+  signal: AbortSignal,
+) {
   try {
-    const commits = await compare({ base, head });
+    const commits = await compare({ base, head }, signal);
     if (!commits) return null;
     const unique = [...new Set(commits)].filter((sha) => shaPattern.test(sha));
     return unique.slice(0, maxIncludedCommits);
@@ -213,7 +243,7 @@ export function githubCompareCommits(input: {
   signal?: AbortSignal;
   fetch?: typeof fetch;
   apiBaseUrl?: string;
-}): CompareCommits {
+}): (range: { base: string; head: string }) => Promise<string[] | null> {
   const request = input.fetch ?? fetch;
   const apiBaseUrl = input.apiBaseUrl ?? "https://api.github.com";
   return async ({ base, head }) => {

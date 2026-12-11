@@ -100,7 +100,10 @@ describe("ingestGitHubDeploymentStatus", () => {
         p_occurred_at: "2026-12-01T10:00:00Z",
       },
     });
-    expect(compareCommits).toHaveBeenCalledExactlyOnceWith({ base: previous, head });
+    expect(compareCommits).toHaveBeenCalledExactlyOnceWith(
+      { base: previous, head },
+      expect.any(AbortSignal),
+    );
     expect(calls[1]).toEqual({
       name: "record_factory_deployment_included_commits",
       args: { p_observation_id: ids.observationId, p_shas: ["c".repeat(40), head] },
@@ -143,6 +146,62 @@ describe("ingestGitHubDeploymentStatus", () => {
       calls.filter((call) => call.name === "record_factory_deployment_included_commits"),
     ).toHaveLength(2);
     expect(results.map((result) => result.includedCommits)).toEqual([1, 1]);
+  });
+
+  it("shares one deadline across comparisons for factories with different previous deployments", async () => {
+    const other = {
+      ...receipt(),
+      observationId: "6a6f0f2e-1e7b-4d4e-9d8e-000000000007",
+      previousSourceSha: "d".repeat(40),
+    };
+    const { admin } = fakeAdmin([receipt(), other]);
+    const compareCommits = vi.fn().mockResolvedValue(["c".repeat(40)]);
+    await ingestGitHubDeploymentStatus(status, { admin, compareCommits });
+    expect(compareCommits).toHaveBeenCalledTimes(2);
+    const [[, first], [, second]] = compareCommits.mock.calls;
+    expect(first).toBeInstanceOf(AbortSignal);
+    expect(first).toBe(second);
+  });
+
+  it("stops enriching without failing once the delivery runs out of time", async () => {
+    const other = {
+      ...receipt(),
+      observationId: "6a6f0f2e-1e7b-4d4e-9d8e-000000000007",
+      previousSourceSha: "d".repeat(40),
+    };
+    const { admin, calls } = fakeAdmin([receipt(), other]);
+    const delivery = new AbortController();
+    // The first comparison uses up the delivery's time.
+    const compareCommits = vi.fn().mockImplementation(async () => {
+      delivery.abort();
+      return ["c".repeat(40)];
+    });
+    const results = await ingestGitHubDeploymentStatus(status, {
+      admin,
+      compareCommits,
+      signal: delivery.signal,
+    });
+    expect(compareCommits).toHaveBeenCalledTimes(1);
+    expect(calls.map((call) => call.name)).toEqual(["ingest_factory_github_deployment_status"]);
+    expect(results.map((result) => result.includedCommits)).toEqual([null, null]);
+  });
+
+  it("treats a write cut off by the delivery deadline as unenriched, not a failure", async () => {
+    const delivery = new AbortController();
+    const rpc = vi.fn((name: string) => ({
+      abortSignal: async () => {
+        if (name === "ingest_factory_github_deployment_status")
+          return { data: [receipt()], error: null };
+        delivery.abort();
+        return { data: null, error: { message: "AbortError: The operation was aborted." } };
+      },
+    }));
+    const [result] = await ingestGitHubDeploymentStatus(status, {
+      admin: { rpc } as never,
+      compareCommits: vi.fn().mockResolvedValue(["c".repeat(40)]),
+      signal: delivery.signal,
+    });
+    expect(result).toMatchObject({ disposition: "recorded", includedCommits: null });
   });
 
   it("ignores untracked environments without a database call", async () => {
