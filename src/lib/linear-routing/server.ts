@@ -74,9 +74,7 @@ export async function loadLinearRoutingSnapshot(admin: AdminClient, workspaceId:
     .eq("workspace_id", workspaceId);
   if (factoryError) throw factoryError;
   return {
-    factories: new Map(
-      (rows ?? []).map((row) => [row.factory_id, mapStageRouting(row)] as const),
-    ),
+    factories: new Map((rows ?? []).map((row) => [row.factory_id, mapStageRouting(row)] as const)),
     statusMappings,
     updatedAt: data.updated_at,
   };
@@ -86,8 +84,7 @@ export type LinearRoutingSnapshot = Awaited<ReturnType<typeof loadLinearRoutingS
 
 /** The routing a session in `factoryId` follows; a factory without a row uses the defaults. */
 export function linearRoutingForFactory(snapshot: LinearRoutingSnapshot, factoryId: string) {
-  const stageRouting =
-    snapshot.factories.get(factoryId) ?? DEFAULT_FACTORY_LINEAR_STAGE_ROUTING;
+  const stageRouting = snapshot.factories.get(factoryId) ?? DEFAULT_FACTORY_LINEAR_STAGE_ROUTING;
   return {
     config: linearRoutingUpdateSchema.parse({
       landStageSlug: stageRouting.landStageSlug,

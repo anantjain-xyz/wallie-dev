@@ -44,14 +44,22 @@ describe("/factories/[factoryId]/linear-stage-routing", () => {
     const response = await GET(new Request("http://localhost/x"), { params });
     expect(response.status).toBe(200);
     expect(mocked.read).toHaveBeenCalledWith(
-      expect.objectContaining({ actorUserId: "user-1", factoryId: FACTORY_ID, workspaceId: WORKSPACE_ID }),
+      expect.objectContaining({
+        actorUserId: "user-1",
+        factoryId: FACTORY_ID,
+        workspaceId: WORKSPACE_ID,
+      }),
     );
   });
 
   it("saves stage targets for that factory only", async () => {
     allow();
     mocked.save.mockResolvedValue({ reworkStageSlug: "fix" });
-    const routing = { expectedFactoryRevisionId: null, landStageSlug: null, reworkStageSlug: "fix" };
+    const routing = {
+      expectedFactoryRevisionId: null,
+      landStageSlug: null,
+      reworkStageSlug: "fix",
+    };
     const response = await PUT(put(routing), { params });
     expect(response.status).toBe(200);
     expect(mocked.save).toHaveBeenCalledWith(
@@ -61,7 +69,9 @@ describe("/factories/[factoryId]/linear-stage-routing", () => {
 
   it("rejects an invalid stage slug before calling the database", async () => {
     allow();
-    const response = await PUT(put({ landStageSlug: null, reworkStageSlug: "Not A Slug" }), { params });
+    const response = await PUT(put({ landStageSlug: null, reworkStageSlug: "Not A Slug" }), {
+      params,
+    });
     expect(response.status).toBe(400);
     expect(mocked.save).not.toHaveBeenCalled();
   });

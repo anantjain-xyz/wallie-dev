@@ -556,7 +556,12 @@ function createOnboardingSnapshot(
         ]);
         const error = mappings.error ?? stages.error;
         if (error || !mappings.data) return { data: null, error };
-        const { factories: _factory, ...stageRouting } = stages.data ?? { factories: null };
+        const stageRouting = stages.data && {
+          land_stage_id: stages.data.land_stage_id,
+          land_stage_slug: stages.data.land_stage_slug,
+          rework_stage_id: stages.data.rework_stage_id,
+          rework_stage_slug: stages.data.rework_stage_slug,
+        };
         return { data: { ...mappings.data, ...stageRouting }, error: null };
       }),
       timing.segment("snapshot.agent-config", () =>
