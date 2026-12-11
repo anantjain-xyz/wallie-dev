@@ -57,9 +57,9 @@ pending work and its age, and the status of any rebuild.
 
 | Factory manager action | Effect                                                                                         |
 | ---------------------- | ---------------------------------------------------------------------------------------------- |
-| Pause projection       | Stops processing for the selected factory. Outcome capture and session execution continue.     |
-| Rebuild projection     | Queues a bounded pass over the retained sessions. The rebuild resumes from its saved position. |
-| Resume projection      | Restores processing of pending observations and rebuild work.                                  |
+| Pause data updates     | Stops processing for the selected factory. Outcome capture and session execution continue.     |
+| Rebuild data           | Queues a bounded pass over the retained sessions. The rebuild resumes from its saved position. |
+| Resume data updates    | Restores processing of pending observations and rebuild work.                                  |
 
 If a batch fails, its partial projection changes roll back. The worker records
 the failure and retries with backoff while healthy factories continue. A rebuild

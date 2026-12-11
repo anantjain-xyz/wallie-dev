@@ -33,26 +33,26 @@ afterEach(() => {
 it.each([
   {
     action: "pause",
-    label: "Pause projection",
+    label: "Pause data updates",
     pending: "Pausing…",
     paused: false,
-    after: "Resume projection",
+    after: "Resume data updates",
     disabledAfter: "false",
   },
   {
     action: "resume",
-    label: "Resume projection",
+    label: "Resume data updates",
     pending: "Resuming…",
     paused: true,
-    after: "Pause projection",
+    after: "Pause data updates",
     disabledAfter: "false",
   },
   {
     action: "rebuild",
-    label: "Rebuild projection",
+    label: "Rebuild data",
     pending: "Requesting rebuild…",
     paused: true,
-    after: "Rebuild projection",
+    after: "Rebuild data",
     // The requested rebuild is queued, so another can't be requested.
     disabledAfter: "true",
   },
@@ -84,7 +84,7 @@ it.each([
   response.resolve(Response.json({ ok: true }));
   await waitFor(() => {
     expect(status).toHaveTextContent(
-      item.action === "rebuild" ? "Rebuild requested." : `Analytics projection ${item.action}d.`,
+      item.action === "rebuild" ? "Rebuild requested." : `Data updates ${item.action}d.`,
     );
     expect(action).toHaveAccessibleName(item.after);
     expect(action).toHaveAttribute("aria-disabled", item.disabledAfter);
@@ -99,25 +99,25 @@ it("keeps queued rebuilds unavailable and reports a rejected action without refr
     .mockResolvedValue(Response.json({ error: "Action no longer available." }, { status: 409 }));
   vi.stubGlobal("fetch", fetch);
   const controls = show(true, true);
-  const rebuild = screen.getByRole("button", { name: "Rebuild projection" });
+  const rebuild = screen.getByRole("button", { name: "Rebuild data" });
   expect(rebuild).toHaveAttribute("aria-disabled", "true");
   fireEvent.click(rebuild);
   expect(fetch).not.toHaveBeenCalled();
 
-  const resume = screen.getByRole("button", { name: "Resume projection" });
+  const resume = screen.getByRole("button", { name: "Resume data updates" });
   fireEvent.click(resume);
-  const prompt = await screen.findByRole("alertdialog", { name: "Resume projection?" });
+  const prompt = await screen.findByRole("alertdialog", { name: "Resume data updates?" });
   fireEvent.click(within(prompt).getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(resume).toHaveFocus());
   expect(fetch).not.toHaveBeenCalled();
   fireEvent.click(resume);
-  const confirmed = await screen.findByRole("alertdialog", { name: "Resume projection?" });
-  fireEvent.click(within(confirmed).getByRole("button", { name: "Resume projection" }));
+  const confirmed = await screen.findByRole("alertdialog", { name: "Resume data updates?" });
+  fireEvent.click(within(confirmed).getByRole("button", { name: "Resume data updates" }));
   await waitFor(() =>
     expect(controls.getByRole("status")).toHaveTextContent("Action no longer available."),
   );
   expect(refresh).not.toHaveBeenCalled();
-  expect(screen.getByRole("button", { name: "Resume projection" })).toHaveAttribute(
+  expect(screen.getByRole("button", { name: "Resume data updates" })).toHaveAttribute(
     "aria-disabled",
     "false",
   );
@@ -132,10 +132,10 @@ it("shows a finished rebuild from a newer health read, even when it matches the 
       <ProjectionControls {...props} evaluatedAt="2026-12-09T06:00:00Z" />
     </OverlayProvider>,
   );
-  const rebuild = screen.getByRole("button", { name: "Rebuild projection" });
+  const rebuild = screen.getByRole("button", { name: "Rebuild data" });
   fireEvent.click(rebuild);
-  const dialog = await screen.findByRole("alertdialog", { name: "Rebuild projection?" });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Rebuild projection" }));
+  const dialog = await screen.findByRole("alertdialog", { name: "Rebuild data?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Rebuild data" }));
   await waitFor(() => expect(rebuild).toHaveAttribute("aria-disabled", "true"));
   expect(refresh).toHaveBeenCalledOnce();
 

@@ -754,23 +754,26 @@ exercises these recovery boundaries on a disposable stack.
 ## Factory outcome projection recovery
 
 Factory managers can pause and rebuild one factory’s flow and delivery
-projection from **Overview**. Sessions and outcome capture continue while
-projection work is paused. Cost, throughput, and revert summaries continue
-to read their authoritative sources.
+projection, labelled analytics data in the app, from **Data health** on its
+**Analytics** page. For an archived factory, the same controls are under
+**Reporting** when you manage it from workspace **Settings**. Sessions and
+outcome capture continue while projection work is paused. Cost, throughput,
+and revert summaries continue to read their authoritative sources.
 
-1. Select the affected factory in **Overview**. Record **Projection snapshot**,
-   **Oldest pending observation**, and **Last projection failure** when present.
-2. Select **Pause projection** to stop processing that factory’s queued
-   observations. Select **Rebuild projection** to queue a bounded replay of its
+1. Select the affected factory in **Analytics** and open **Data health**.
+   Record **Last update**, **Waiting to be processed**, and **Last failure** when
+   present.
+2. Select **Pause data updates** to stop processing that factory’s queued
+   observations. Select **Rebuild data** to queue a bounded replay of its
    retained facts.
-3. Select **Resume projection**. Leave the existing worker running so its
+3. Select **Resume data updates**. Leave the existing worker running so its
    maintenance cycle can drain the backlog and finish the rebuild.
-4. Refresh **Overview**. A successful rebuild shows **Completed** and the
-   projection returns to **Current** when pending work is clear. Open
-   **Analytics** with the same filters and inspect the affected source evidence.
+4. Reload **Analytics**. A successful rebuild shows **Last rebuild** with its
+   completion time, and the status returns to **Current** when pending work is
+   clear. Open the affected metric’s evidence with the same filters.
 
-If the projection remains **Failed**, use **Next retry eligible** and the
-worker’s `factory flow projection` maintenance logs to diagnose the failure.
+If the status remains **Failed**, use **Next retry** and the worker’s
+`factory flow projection` maintenance logs to diagnose the failure.
 Failed batches roll back their changes and retry with backoff. Pending facts
 and the last coherent snapshot are retained.
 

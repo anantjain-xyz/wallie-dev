@@ -10,7 +10,7 @@ import { Status } from "@/components/ui/status";
 import { ProjectionControls } from "@/features/factory-overview/projection-controls";
 import { projectionHealthSchema } from "@/features/factory-overview/projection-health-contracts";
 import {
-  projectionRebuildLabels,
+  projectionRebuildFact,
   projectionStatuses,
 } from "@/features/factory-overview/projection-health-labels";
 import type { AuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
@@ -69,6 +69,7 @@ export async function ReportingHealth({
     ? projectionStatuses[health.status]
     : { label: "Health unavailable", value: "needs_attention" as const };
   const rebuild = health?.rebuild;
+  const rebuildFact = rebuild ? projectionRebuildFact(rebuild) : null;
   const facts: Fact[] = health
     ? [
         {
@@ -82,20 +83,7 @@ export async function ReportingHealth({
           value:
             health.lagSeconds === null ? "nothing" : `${formatDuration(health.lagSeconds)} behind`,
         },
-        ...(rebuild && rebuild.state !== "idle"
-          ? [
-              {
-                label: "Rebuild",
-                value: `${projectionRebuildLabels[rebuild.state]}${
-                  rebuild.state === "completed" && rebuild.completedAt
-                    ? ` ${formatUtcDateTime(rebuild.completedAt)}`
-                    : rebuild.requestedAt
-                      ? `, requested ${formatUtcDateTime(rebuild.requestedAt)}`
-                      : ""
-                }`,
-              },
-            ]
-          : []),
+        ...(rebuildFact ? [{ label: rebuildFact.label, value: rebuildFact.value }] : []),
         ...(health.pausedAt
           ? [{ label: "Paused since", value: formatUtcDateTime(health.pausedAt) }]
           : []),
