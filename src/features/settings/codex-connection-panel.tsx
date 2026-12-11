@@ -15,6 +15,12 @@ import {
   readProviderJson,
   useProviderAccessStatus,
 } from "@/features/settings/provider-access-status";
+import {
+  ProviderKeyTestButton,
+  ProviderKeyVerificationNotice,
+  savedKeyNotice,
+  useProviderKeyTest,
+} from "@/features/settings/provider-key-verification";
 import { ProviderRemovalMenu, useProviderRemoval } from "@/features/settings/provider-removal";
 import {
   CHATGPT_CODEX_PAYMENT_REQUIRED_MESSAGE,
@@ -262,7 +268,8 @@ export function CodexConnectionPanel({
   const methodRef = useRef<HTMLButtonElement>(null);
   const { pushToast } = useOptionalToast();
   const removal = useProviderRemoval("Codex", status, refresh, actionInFlightRef);
-  const isBusy = pendingAction !== null || removal.pending;
+  const keyTest = useProviderKeyTest();
+  const isBusy = pendingAction !== null || removal.pending || keyTest.testing;
 
   const deviceFlowCallbackUrl = useCallback(
     (flowId: string) => {
@@ -455,6 +462,7 @@ export function CodexConnectionPanel({
     actionInFlightRef.current = true;
     setPendingAction("save");
     setError(null);
+    keyTest.setNotice(null);
     try {
       const response = await fetch(endpoint, {
         method: "POST",
@@ -474,11 +482,15 @@ export function CodexConnectionPanel({
       }
       applyStatus(data);
       setCredential("");
+      const notice = savedKeyNotice(data);
+      keyTest.setNotice(notice);
       pushToast({
         priority: "polite",
         title:
           credentialType === "platform_api_key"
-            ? "OpenAI API key saved."
+            ? notice?.status === "verified"
+              ? "OpenAI API key saved and verified."
+              : "OpenAI API key saved."
             : "Codex access token saved.",
         tone: "success",
       });
@@ -568,63 +580,76 @@ export function CodexConnectionPanel({
           meta={statusSecondary(status)}
           actions={
             activeType ? (
-              <ProviderRemovalMenu
-                action={codexRemovalAction(activeType)}
-                disabled={isBusy || !!activeFlowId}
-                label="Codex credential actions"
-                onRequest={removal.request}
-                removal={(current) => {
-                  if (!current.credentialType) return null;
-                  const type = current.credentialType;
-                  const activeAction = codexRemovalAction(type);
-                  return {
-                    action: activeAction,
-                    description:
-                      activeAction === "chatgpt"
-                        ? "This removes your ChatGPT sign-in from your Wallie account. Sign in again or save another Codex credential to use personal access in new sessions."
-                        : `This removes the ${activeAction === "key" ? "key" : "token"} from your Wallie account. Codex sessions you start with personal access will need another credential.`,
-                    endpoint,
-                    fallbackFocusRef: methodRef,
-                    tag: current.credentialTag,
-                    onRemoved: () => {
-                      setMethodOverride(type);
-                      updateStatus((latest) =>
-                        latest.credentialTag === current.credentialTag
-                          ? { checkedAt: new Date().toISOString(), connected: false }
-                          : latest,
-                      );
-                      setCredential("");
-                      setExpiresOn("");
-                      setDeviceFlow(null);
-                      setError(null);
-                    },
-                    successMessage:
-                      activeAction === "chatgpt"
-                        ? "Saved ChatGPT sign-in removed."
-                        : activeAction === "key"
-                          ? "OpenAI API key removed."
-                          : "Codex access token removed.",
-                    subject:
-                      activeAction === "chatgpt" && current.accountEmail ? (
-                        <>
-                          <span className="type-secondary block text-muted">ChatGPT sign-in</span>
-                          <strong className="block font-semibold text-foreground">
-                            {current.accountEmail}
-                          </strong>
-                        </>
-                      ) : undefined,
-                    title:
-                      activeAction === "chatgpt"
-                        ? "Disconnect ChatGPT?"
-                        : activeAction === "key"
-                          ? "Remove your OpenAI API key?"
-                          : "Remove your Codex access token?",
-                  };
-                }}
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                {activeType === "platform_api_key" && status.connected ? (
+                  <ProviderKeyTestButton
+                    disabled={isBusy || removal.checking || !!activeFlowId}
+                    onClick={() => void keyTest.test({ provider: "codex" })}
+                    pending={keyTest.testing}
+                  />
+                ) : null}
+                <ProviderRemovalMenu
+                  action={codexRemovalAction(activeType)}
+                  disabled={isBusy || !!activeFlowId}
+                  label="Codex credential actions"
+                  onRequest={removal.request}
+                  removal={(current) => {
+                    if (!current.credentialType) return null;
+                    const type = current.credentialType;
+                    const activeAction = codexRemovalAction(type);
+                    return {
+                      action: activeAction,
+                      description:
+                        activeAction === "chatgpt"
+                          ? "This removes your ChatGPT sign-in from your Wallie account. Sign in again or save another Codex credential to use personal access in new sessions."
+                          : `This removes the ${activeAction === "key" ? "key" : "token"} from your Wallie account. Codex sessions you start with personal access will need another credential.`,
+                      endpoint,
+                      fallbackFocusRef: methodRef,
+                      tag: current.credentialTag,
+                      onRemoved: () => {
+                        setMethodOverride(type);
+                        updateStatus((latest) =>
+                          latest.credentialTag === current.credentialTag
+                            ? { checkedAt: new Date().toISOString(), connected: false }
+                            : latest,
+                        );
+                        setCredential("");
+                        setExpiresOn("");
+                        setDeviceFlow(null);
+                        setError(null);
+                        keyTest.setNotice(null);
+                      },
+                      successMessage:
+                        activeAction === "chatgpt"
+                          ? "Saved ChatGPT sign-in removed."
+                          : activeAction === "key"
+                            ? "OpenAI API key removed."
+                            : "Codex access token removed.",
+                      subject:
+                        activeAction === "chatgpt" && current.accountEmail ? (
+                          <>
+                            <span className="type-secondary block text-muted">ChatGPT sign-in</span>
+                            <strong className="block font-semibold text-foreground">
+                              {current.accountEmail}
+                            </strong>
+                          </>
+                        ) : undefined,
+                      title:
+                        activeAction === "chatgpt"
+                          ? "Disconnect ChatGPT?"
+                          : activeAction === "key"
+                            ? "Remove your OpenAI API key?"
+                            : "Remove your Codex access token?",
+                    };
+                  }}
+                />
+              </div>
             ) : null
           }
         />
+      ) : null}
+      {hasCredential && activeType !== "chatgpt_auth_json" ? (
+        <ProviderKeyVerificationNotice notice={keyTest.notice} />
       ) : null}
 
       {status && !status.connected ? (
@@ -729,7 +754,9 @@ export function CodexConnectionPanel({
                   <ActionButtonLabel
                     idle={`${activeType ? "Replace" : "Save"} ${credentialType === "platform_api_key" ? "API key" : "access token"}`}
                     pending={pendingAction === "save"}
-                    pendingLabel="Saving…"
+                    pendingLabel={
+                      credentialType === "platform_api_key" ? "Saving and checking…" : "Saving…"
+                    }
                   />
                 </button>
               </div>

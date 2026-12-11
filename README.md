@@ -213,10 +213,11 @@ sessions/[sessionId]/                                           <- title/state, 
 sessions/[sessionId]/phase-action/                              <- in-app approve / reject
 sessions/[sessionId]/review-capabilities/                       <- current reviewer authorization/failure state
 agent-config/                                                   <- workspace_agent_config mutations (POST/PATCH; RSC reads)
-codex/connection/                                               <- Codex device-auth flow + token verify
-claude-code/connection/                                         <- Anthropic API key verify
+codex/connection/                                               <- Codex device-auth flow + token/key save (OpenAI key checked live)
+claude-code/connection/                                         <- Anthropic API key save, checked live with Anthropic
 cursor/connection/ + cursor/models/                             <- Cursor sign-in + model discovery
-opencode/connection/ + opencode/providers/                      <- OpenCode Zen key + per-provider keys
+opencode/connection/ + opencode/providers/                      <- OpenCode Zen key + per-provider keys (known providers checked live)
+provider-access/verify/                                         <- "Test key": re-check the caller's saved provider key
 github/install/ + github/callback/                              <- GitHub App install redirect + signed state
 github/webhooks/                                                <- PR + install events
 github/refresh-repositories/                                    <- re-sync the installation's repo list
@@ -475,6 +476,8 @@ Workspace-scoped secrets (`LINEAR_API_KEY`, repository env keys, etc.) and Verce
 ### Configure agent provider
 
 Workspaces choose the agent provider and model in **Settings -> Integrations**. Supported providers are Codex, Claude Code, Cursor, and OpenCode. Codex defaults to `gpt-5.6-sol`; Claude Code defaults to `claude-opus-4-8[1m]`; Cursor defaults to `auto` and discovers the models available to the connected account; OpenCode defaults to `opencode/gpt-5.6-sol`. Codex users can connect a ChatGPT subscription with the Codex device-code flow, paste a Business/Enterprise Codex access token, or paste an OpenAI Platform API key; Claude Code users connect by pasting an Anthropic API key; Cursor users complete **Sign in with Cursor**, which mints an encrypted, expiring user API key through the Cursor SDK; OpenCode users save an OpenCode Zen API key and, for custom provider ids such as `opencode-go/glm-5.3`, a matching per-provider API key. The Wallie worker must be running for Cursor sign-in to progress.
+
+Saving a pasted personal key (Settings -> Personal -> Provider access) runs a live check: Wallie makes one read-only, authenticated request to the provider's fixed official API host (Anthropic, OpenAI, and the OpenCode/Pi provider ids `anthropic`, `openai`, `openrouter`, `groq`, `mistral` and `deepseek`) with a 5-second timeout. A key the provider rejects (401/403) is not saved. If the provider cannot be reached, times out, rate-limits or returns a server error, the key is saved and shown as "not verified"; **Test key** re-checks the saved key on the server later. Codex access tokens, OpenCode Zen keys and other provider ids have no safe check, so they are saved and shown as not verified. Provider responses are never logged or shown; the key is never returned to the browser. The Wallie app therefore needs outbound HTTPS to those hosts.
 
 ### 5. Create a GitHub App
 
