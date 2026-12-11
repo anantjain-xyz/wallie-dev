@@ -95,11 +95,10 @@ describe("WorkspaceSubNavigation picker", () => {
     const trigger = screen.getByRole("button", { name: `Factory view: Agents 5 of ${total}` });
     expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
     expect(trigger).toHaveAttribute("aria-expanded", "false");
-    expect(trigger.parentElement).toHaveClass("md:hidden");
-    expect(screen.getByRole("navigation", { name: "Factory views" })).toHaveClass(
-      "hidden",
-      "md:flex",
-    );
+    // The desktop rail lists these pages in its Factory group, so the picker is the only
+    // Factory page list here, and it stops where the rail starts.
+    expect(trigger.parentElement).toHaveClass("lg:hidden");
+    expect(screen.queryByRole("navigation", { name: "Factory views" })).toBeNull();
 
     fireEvent.click(trigger);
     const sheet = await screen.findByRole("dialog", { name: "Factory views" });
