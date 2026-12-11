@@ -60,7 +60,7 @@ const SETTINGS_CATEGORY_SUBMENUS: Record<
     { id: "factories", label: "Factories" },
     { id: "members", label: "Members" },
     { id: "oauth-clients", label: "OAuth clients" },
-    { id: "workspace-oauth-connections", label: "App connections" },
+    { id: "workspace-oauth-connections", label: "Member app connections" },
     { id: "danger-zone", label: "Danger zone" },
   ],
   advanced: [
@@ -72,7 +72,7 @@ const SETTINGS_CATEGORY_SUBMENUS: Record<
     { id: "profile", label: "Profile" },
     { id: "provider-access", label: "Provider access" },
     { id: "slack-account", label: "Slack account" },
-    { id: "connected-clients", label: "App connections" },
+    { id: "connected-clients", label: "My connected apps" },
   ],
 };
 

@@ -453,7 +453,7 @@ describe("SettingsCategoryNav hash routing", () => {
         ["Factories", "factories"],
         ["Members", "members"],
         ["OAuth clients", "oauth-clients"],
-        ["App connections", "workspace-oauth-connections"],
+        ["Member app connections", "workspace-oauth-connections"],
         ["Danger zone", "danger-zone"],
       ],
     },
@@ -473,7 +473,7 @@ describe("SettingsCategoryNav hash routing", () => {
         ["Profile", "profile"],
         ["Provider access", "provider-access"],
         ["Slack account", "slack-account"],
-        ["App connections", "connected-clients"],
+        ["My connected apps", "connected-clients"],
       ],
     },
   ])("nests only the $category outline inside its active parent", ({ category, parent, links }) => {
@@ -522,7 +522,7 @@ describe("SettingsCategoryNav hash routing", () => {
     await waitFor(() => expect(jump()).not.toBeInTheDocument());
 
     rerender(<NavWithSections category="personal" sections={["connected-clients"]} />);
-    await expect(nav.findByRole("link", { name: "App connections" })).resolves.toHaveAttribute(
+    await expect(nav.findByRole("link", { name: "My connected apps" })).resolves.toHaveAttribute(
       "href",
       "#connected-clients",
     );
@@ -543,7 +543,7 @@ describe("SettingsCategoryNav hash routing", () => {
     );
     expect(getByRole("link", { name: "Factories" })).toHaveAttribute("href", "#factories");
     expect(queryByRole("link", { name: "OAuth clients" })).toBeNull();
-    expect(queryByRole("link", { name: "App connections" })).toBeNull();
+    expect(queryByRole("link", { name: "Member app connections" })).toBeNull();
     expect(resolveSettingsHashRoute("#connected-clients")).toEqual({
       anchor: "connected-clients",
       category: "personal",

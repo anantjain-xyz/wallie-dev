@@ -95,7 +95,7 @@ describe("personal app connections", () => {
     );
     expect(mocks.refresh).toHaveBeenCalledOnce();
     await waitFor(() =>
-      expect(screen.getByRole("heading", { name: "App connections" })).toHaveFocus(),
+      expect(screen.getByRole("heading", { name: "My connected apps" })).toHaveFocus(),
     );
   });
 
@@ -131,7 +131,7 @@ describe("personal app connections", () => {
     expect(mocks.refresh).not.toHaveBeenCalled();
     await user.keyboard("{Escape}");
     await waitFor(() =>
-      expect(screen.getByRole("heading", { name: "App connections" })).toHaveFocus(),
+      expect(screen.getByRole("heading", { name: "My connected apps" })).toHaveFocus(),
     );
     expect(trigger).toBeVisible();
     expect(mocks.refresh).toHaveBeenCalledOnce();

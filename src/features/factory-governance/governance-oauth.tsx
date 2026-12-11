@@ -107,7 +107,7 @@ export function ConnectedOAuthClients({
     <Section
       anchorId="workspace-oauth-connections"
       tagline="Apps that workspace members have authorized to act on their behalf."
-      title="App connections"
+      title="Member app connections"
     >
       {data.connected.length ? (
         <div className="ui-sheet divide-y divide-border">
@@ -175,12 +175,16 @@ export function ConnectedOAuthClients({
           density="compact"
           description={
             paged
-              ? "You’ve reached the end of the app connections."
+              ? "You’ve reached the end of the member app connections."
               : "When an OAuth client connects, its access appears here."
           }
           illustration={paged ? "page-end" : "shield-idle"}
           surface="embedded"
-          title={paged ? "No app connections on this page." : "No app connections recorded yet."}
+          title={
+            paged
+              ? "No member app connections on this page."
+              : "No member app connections recorded yet."
+          }
         />
       )}
       {navigation}
