@@ -136,6 +136,7 @@ select set_eq(
   ('public.erase_session_retained_content(uuid,uuid,uuid,timestamp with time zone)'),
   ('public.forget_factory_memory(uuid,uuid,uuid,uuid,uuid)'),
   ('public.get_factory_cost_summary(uuid,uuid,timestamp with time zone,timestamp with time zone)'),
+  ('public.get_factory_deployment_tracking_status(uuid,uuid,timestamp with time zone,timestamp with time zone)'),
   ('public.get_factory_diagnosis(uuid,uuid,uuid)'),
   ('public.get_factory_failure_cohort(uuid,uuid,uuid,integer,uuid,uuid,text,date,uuid)'),
   ('public.get_factory_flow_projection_health(uuid,uuid)'),
