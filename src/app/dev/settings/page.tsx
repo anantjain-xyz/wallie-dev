@@ -215,7 +215,7 @@ export default async function SettingsPreviewPage({
         initialData={data}
         personalConnections={
           selectedCategory === "personal" ? (
-            <Section anchorId="connected-clients" title="App connections">
+            <Section anchorId="connected-clients" title="My connected apps">
               <EmptyState
                 density="compact"
                 description="When you approve an app’s sign-in request, it appears here."
