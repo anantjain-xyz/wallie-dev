@@ -1,8 +1,12 @@
 import Link from "next/link";
 
-import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
 import { Status, type StatusValue } from "@/components/ui/status";
 import type { AgentProvider } from "@/lib/agent-config/contracts";
+import {
+  agentProviderLabel,
+  sandboxProviderLabel,
+  type CredentialMode,
+} from "@/features/factories/effective-credentials-copy";
 import type {
   EffectiveCredentialStatus,
   EffectiveSandboxStatus,
@@ -14,39 +18,8 @@ import type {
  * status is always the viewer's own; nothing here names another member.
  */
 
-export type CredentialMode = "member" | "service";
-
 type Chip = { label: string; value: StatusValue; description: string };
-export type ChipLink = { href: string; label: string };
-
-const SANDBOX_LABELS: Record<string, string> = {
-  vercel: "Vercel Sandbox",
-  e2b: "E2B",
-  daytona: "Daytona",
-};
-
-export function sandboxProviderLabel(provider: string) {
-  return SANDBOX_LABELS[provider] ?? provider;
-}
-
-export function agentProviderLabel(provider: AgentProvider) {
-  return AGENT_PROVIDER_LABELS[provider];
-}
-
-/** "Codex", "Codex and Claude Code", "Codex, Cursor and Claude Code". */
-function providerList(providers: readonly AgentProvider[]) {
-  const names = providers.map(agentProviderLabel);
-  return names.length > 1
-    ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
-    : (names[0] ?? "provider");
-}
-
-/** The plain statement of who a factory's sessions run as. */
-export function runsAsText(mode: CredentialMode, providers: readonly AgentProvider[]) {
-  return mode === "service"
-    ? "Service credential"
-    : `Each person’s own ${providerList(providers)} access`;
-}
+type ChipLink = { href: string; label: string };
 
 export function credentialChip(
   mode: CredentialMode,

@@ -9,13 +9,15 @@ import { DefinitionPanel } from "@/features/factory-definition/definition-sectio
 import { effectiveCredentialsLinks } from "@/features/factories/effective-credentials-links";
 import {
   agentProviderLabel,
+  runsAsText,
+  type CredentialMode,
+} from "@/features/factories/effective-credentials-copy";
+import {
   credentialChip,
   credentialLink,
-  runsAsText,
   sandboxChip,
   sandboxLink,
   StatusWithLink,
-  type CredentialMode,
 } from "@/features/factories/effective-credentials-status";
 import { fetchFactoryEditor } from "@/features/factory-definition/editor-requests";
 import type { AgentProvider } from "@/lib/agent-config/contracts";

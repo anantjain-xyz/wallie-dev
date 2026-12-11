@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { FactoryEffectiveCredentialsRelease } from "@/lib/factory-definitions/effective-credentials-contracts";
@@ -53,7 +53,9 @@ function renderRelease(value: FactoryEffectiveCredentialsRelease) {
   return renderRows(Response.json({ release: value }));
 }
 
-async function valueOf(label: string) {
+/** The `<dd>` for a metadata label, once the status has settled (unless `settled` is false). */
+async function valueOf(label: string, settled = true) {
+  if (settled) await waitFor(() => expect(screen.queryByText("Checking…")).toBeNull());
   const term = await screen.findByText(label, { selector: "dt" });
   return within(term.nextElementSibling as HTMLElement);
 }
@@ -70,23 +72,23 @@ describe("loading and failure", () => {
       `/api/workspaces/${workspaceId}/factories/${factoryId}/effective-credentials`,
       expect.objectContaining({ cache: "no-store" }),
     );
-    const runsAs = await valueOf("Runs as");
+    const runsAs = await valueOf("Runs as", false);
     expect(runsAs.getByText("Each person’s own Codex access")).toBeVisible();
     expect(runsAs.getByText("Checking…")).toBeVisible();
-    expect((await valueOf("Sandbox")).getByText("E2B")).toBeVisible();
+    expect((await valueOf("Sandbox", false)).getByText("E2B")).toBeVisible();
   });
 
   it("keeps the plain statement when the status cannot load", async () => {
     renderRows(Response.json({ error: "nope" }, { status: 500 }), "service");
     const runsAs = await valueOf("Runs as");
     expect(runsAs.getByText("Service credential")).toBeVisible();
-    expect(await runsAs.findByText("Status unavailable")).toBeVisible();
+    expect(await runsAs.findByText(/Status unavailable/u)).toBeVisible();
     expect(runsAs.queryByRole("link")).toBeNull();
   });
 
   it("does not mix in a release newer than the one on the page", async () => {
     renderRelease(release({ activationNumber: 5 }));
-    expect(await (await valueOf("Runs as")).findByText("Status unavailable")).toBeVisible();
+    expect(await (await valueOf("Runs as")).findByText(/Status unavailable/u)).toBeVisible();
   });
 });
 
