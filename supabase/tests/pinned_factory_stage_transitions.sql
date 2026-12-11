@@ -36,7 +36,7 @@ insert into public.github_repositories(id,workspace_id,github_installation_id,re
   ('54450000-0006-4000-8000-000000000001','54450000-0001-4000-8000-000000000001',
    '54450000-0005-4000-8000-000000000001',54450011,'pinned-transitions','fixture/pinned-transitions',true,
    'https://github.com/fixture/pinned-transitions','main');
-update public.workspace_linear_routing set rework_stage_slug='sealed-build', land_stage_slug='sealed-land'
+update public.factory_linear_stage_routing set rework_stage_slug='sealed-build', land_stage_slug='sealed-land'
 where workspace_id='54450000-0001-4000-8000-000000000001';
 
 create function pg_temp.new_delivery_policy(mode text, expected_revision bigint) returns uuid language sql as $$
@@ -195,7 +195,7 @@ select is((select array_agg(completion.stage_slug) from public.session_phase_com
 select is((select count(*) from public.session_stage_approval_receipts receipt join admitted a using(session_id)),
   2::bigint,'reroute preserves exact historical approval evidence');
 
-update public.workspace_linear_routing
+update public.factory_linear_stage_routing
 set rework_stage_slug='edited-sealed-build',land_stage_slug='edited-sealed-land'
 where workspace_id='54450000-0001-4000-8000-000000000001';
 create temp table done_route as select * from pg_temp.apply_route_fixture(2,'Done');
@@ -208,7 +208,7 @@ select is((select run.stage_slug from public.agent_runs run join renamed_rework 
 
 insert into public.pipeline_stages(pipeline_id,workspace_id,position,slug,name) values
   ('54450000-0003-4000-8000-000000000001','54450000-0001-4000-8000-000000000001',4,'sealed-build','Different live stage');
-update public.workspace_linear_routing set rework_stage_slug='sealed-build'
+update public.factory_linear_stage_routing set rework_stage_slug='sealed-build'
 where workspace_id='54450000-0001-4000-8000-000000000001';
 select is((select outcome from pg_temp.apply_route_fixture(4,'Rework')),'missing_stage',
   'a configured live anchor outside the definition cannot fall through to an unrelated admitted label');
@@ -248,11 +248,15 @@ cross join lateral public.publish_settings_factory_definition_draft(d.workspace_
   '54450000-0000-4000-8000-000000000001',1,d.id,array['e2b'],array['git']) activation;
 
 create function pg_temp.save_published_routes(rework_slug text, land_slug text)
-returns public.workspace_linear_routing language sql as $$
+returns public.factory_linear_stage_routing language sql as $$
   select public.save_linear_routing_config(a.workspace_id,'54450000-0000-4000-8000-000000000001',
     rework_slug,r.status_mappings,p_land_slug => land_slug,p_check_revision => true,
     p_expected_revision_id => a.revision_id)
   from routing_settings_activation a join public.workspace_linear_routing r using(workspace_id);
+  select routing.* from routing_settings_activation a
+  join public.factories factory on factory.workspace_id = a.workspace_id and factory.is_default
+  join public.factory_linear_stage_routing routing
+    on (routing.workspace_id, routing.factory_id) = (factory.workspace_id, factory.id);
 $$;
 select throws_ok($$select pg_temp.save_published_routes('sealed-plan','ship-land')$$,
   'PT422',null,'routing settings reject a stage removed from the published definition');
