@@ -60,6 +60,16 @@ export async function mintReviewThreadWriteToken(input: MintInput) {
   return mintRepositoryToken(input, "review_thread_write");
 }
 
+/**
+ * Mint the credential for reading deployments and comparing the commits they
+ * shipped: Contents and Deployments read (and Metadata), each only when the
+ * installation grants it, for exactly the pinned repository. Fails with
+ * `github_permission_missing` when the installation grants neither.
+ */
+export async function mintDeploymentReadToken(input: MintInput) {
+  return mintRepositoryToken(input, "deployment_read");
+}
+
 export type RepositoryCredential = {
   token: string;
   installationPermissions: Record<string, string>;
@@ -69,7 +79,7 @@ export type RepositoryCredential = {
 
 async function mintRepositoryToken(
   input: MintInput,
-  purpose: "read" | "review_thread_write",
+  purpose: "read" | "review_thread_write" | "deployment_read",
 ): Promise<RepositoryCredential> {
   if (
     !Number.isSafeInteger(input.installationId) ||
@@ -121,8 +131,18 @@ async function mintRepositoryToken(
   const installation = installationSchema.parse(data);
   if (installation.id !== input.installationId || installation.suspended_at !== null)
     throw new PrVerificationAuthError("github_installation_unavailable");
-  const permissions: Partial<Record<(typeof READ_PERMISSIONS)[number], "read" | "write">> = {};
-  if (purpose === "review_thread_write") {
+  const permissions: Partial<
+    Record<(typeof READ_PERMISSIONS)[number] | "deployments", "read" | "write">
+  > = {};
+  const readable = (name: string) =>
+    ["read", "write", "admin"].includes(installation.permissions[name] ?? "");
+  if (purpose === "deployment_read") {
+    for (const name of ["contents", "deployments", "metadata"] as const) {
+      if (readable(name)) permissions[name] = "read";
+    }
+    if (!permissions.contents && !permissions.deployments)
+      throw new PrVerificationAuthError("github_permission_missing");
+  } else if (purpose === "review_thread_write") {
     if (!["write", "admin"].includes(installation.permissions.pull_requests ?? ""))
       throw new PrVerificationAuthError("github_permission_missing");
     permissions.pull_requests = "write";

@@ -30,6 +30,33 @@ export const pullRequestEventSchema = z.object({
   repository: z.object({ id: githubId }),
 });
 
+/**
+ * `deployment_status`: a hosting provider (for example Vercel's Git
+ * integration) reported a deployment of `deployment.sha` to GitHub. The
+ * deployment's environment is the stable identity; each status is one revision.
+ */
+export const deploymentStatusEventSchema = z.object({
+  action: z.string().min(1),
+  installation: z.object({ id: githubId }).optional(),
+  repository: z.object({
+    id: githubId,
+    full_name: z
+      .string()
+      .regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/)
+      .max(255),
+  }),
+  deployment: z.object({
+    id: githubId,
+    sha: z.string().regex(/^[a-f0-9]{40}$/),
+    environment: z.string().min(1).max(255),
+  }),
+  deployment_status: z.object({
+    id: githubId,
+    state: z.string().min(1).max(64),
+    created_at: z.string().datetime({ offset: true }),
+  }),
+});
+
 export type InstallationEventPayload = z.infer<typeof installationEventSchema>;
 export type PullRequestEventPayload = z.infer<typeof pullRequestEventSchema>;
 

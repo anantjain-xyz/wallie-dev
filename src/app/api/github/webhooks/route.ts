@@ -10,6 +10,7 @@ import {
 
 import { getGitHubConfigStatus } from "@/features/github/config";
 import { captureGitHubConnectorComment } from "@/features/github/connector-conversation";
+import { captureGitHubDeploymentStatus } from "@/features/github/deployment-status";
 import {
   captureGitHubConnectorWork,
   isGitHubConnectorWorkAction,
@@ -107,6 +108,10 @@ export async function POST(request: Request) {
       ) {
         return invalidPayload();
       }
+      break;
+    }
+    case "deployment_status": {
+      if (!(await captureGitHubDeploymentStatus(payload))) return invalidPayload();
       break;
     }
     case "installation": {
