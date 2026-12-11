@@ -168,6 +168,19 @@ export function workspaceGovernancePath(workspaceSlug: string, query?: Record<st
   return withSearchParams(`${workspaceBasePath(workspaceSlug)}/governance`, query);
 }
 
+/** Factory → Policies: execution and delivery policy drafts and the review-ready hold. */
+export function workspacePoliciesPath(workspaceSlug: string, query?: { factory?: string }) {
+  return withSearchParams(`${workspaceBasePath(workspaceSlug)}/policies`, query);
+}
+
+/** One factory's settings draft, or the workspace default factory's without `factoryId`. */
+export function factorySettingsApiPath(workspaceId: string, factoryId?: string) {
+  const workspace = `/api/workspaces/${encodeURIComponent(workspaceId)}`;
+  return factoryId
+    ? `${workspace}/factories/${encodeURIComponent(factoryId)}/definition/settings`
+    : `${workspace}/factory-definition/settings`;
+}
+
 export function workspaceAgentsPath(workspaceSlug: string, query?: Record<string, QueryValue>) {
   return withSearchParams(`${workspaceBasePath(workspaceSlug)}/agents`, query);
 }

@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  factorySettingsApiPath,
   loginPath,
   onboardingWorkspacePath,
   workspaceBasePath,
   workspaceOnboardingPath,
+  workspacePoliciesPath,
   workspaceSessionDetailPath,
   workspaceSessionsPath,
   workspaceSettingsPath,
@@ -35,6 +37,17 @@ describe("workspace route helpers", () => {
         github: "connected",
       }),
     ).toBe("/w/northwind-labs/settings?github=connected");
+  });
+
+  it("builds the factory Policies page and its settings endpoint", () => {
+    const factory = "54200000-0006-4000-8000-000000000004";
+    expect(workspacePoliciesPath("northwind-labs", { factory })).toBe(
+      `/w/northwind-labs/policies?factory=${factory}`,
+    );
+    expect(factorySettingsApiPath("ws-1")).toBe("/api/workspaces/ws-1/factory-definition/settings");
+    expect(factorySettingsApiPath("ws-1", factory)).toBe(
+      `/api/workspaces/ws-1/factories/${factory}/definition/settings`,
+    );
   });
 
   it("builds auth and onboarding paths", () => {

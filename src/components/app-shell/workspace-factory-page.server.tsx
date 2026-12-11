@@ -56,7 +56,7 @@ export function scopeFactoryIndex<Search extends WorkspaceLocationQuery>(
 ) {
   return async function ScopedFactoryIndex({ params, searchParams }: PageProps<Search>) {
     const [{ workspaceSlug }, search] = await Promise.all([params, searchParams]);
-    if (route === "definition") {
+    if (route === "definition" || route === "policies") {
       const { currentMember } = await loadAuthenticatedWorkspaceContext(workspaceSlug);
       if (!isWorkspaceOperator(currentMember)) notFound();
     }

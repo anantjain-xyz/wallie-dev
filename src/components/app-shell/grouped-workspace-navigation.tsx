@@ -142,6 +142,7 @@ export function getGroupedWorkspaceNavigation({
         label: "Environment",
         items: [
           ...(definition ? [routeTab("definition", "Runtime & Releases")] : []),
+          ...(definition ? [routeTab("policies", "Policies")] : []),
           ...(managed ? [routeTab("governance", "Access")] : []),
         ],
       },

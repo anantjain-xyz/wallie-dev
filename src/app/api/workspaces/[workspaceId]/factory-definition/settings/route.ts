@@ -5,30 +5,42 @@ import {
 import { loadFactorySettings, mutateFactorySettings } from "@/lib/factory-definitions/settings";
 import { factorySettingsCommandSchema } from "@/lib/factory-definitions/settings-contracts";
 import { parseFactoryDefinitionJson } from "@/lib/factory-definitions/serialization";
+import { selectFactory } from "@/lib/factory-definitions/storage";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { workspaceIdParamsSchema } from "@/lib/workspaces";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
-type RouteContext = { params: Promise<{ workspaceId: string }> };
 const headers = { "Cache-Control": "private, no-store" };
 
 function respond(body: unknown, status = 200) {
   return Response.json(body, { status, headers });
 }
 
-export async function GET(_request: Request, { params }: RouteContext) {
-  const parsed = workspaceIdParamsSchema.safeParse(await params);
+/**
+ * Without a factory id this reads the workspace default factory (Settings →
+ * Integrations). The per-factory route re-exports it with `factoryId`, for the
+ * Factory → Policies page. Both read through the viewer's RLS session, so a
+ * factory the viewer cannot access, an archived factory, or a factory in another
+ * workspace reads as unavailable. Only workspace owners and admins — the people
+ * who may save a draft — see the unpublished draft.
+ */
+export async function GET(_request: Request, { params }: FactoryDefinitionRouteContext) {
+  const parsed = factoryDefinitionRouteParamsSchema.safeParse(await params);
   if (!parsed.success) return respond({ error: "Invalid workspace id." }, 400);
 
   try {
     const access = await requireWorkspaceAccessById(parsed.data.workspaceId);
     if (!access.ok) return respond({ error: access.error }, access.status);
     const { currentMember, supabase, workspace } = access.context;
-    const snapshot = await loadFactorySettings(
-      supabase,
-      workspace.id,
-      currentMember.role === "owner" || currentMember.role === "admin",
-    );
+    const includeDraft = currentMember.role === "owner" || currentMember.role === "admin";
+    const { factoryId } = parsed.data;
+    if (factoryId) {
+      const { data: factory, error } = await selectFactory(supabase, workspace.id, factoryId);
+      if (error) throw error;
+      if (!factory) return respond({ error: "Selected factory unavailable." }, 404);
+    }
+    const snapshot = factoryId
+      ? await loadFactorySettings(supabase, workspace.id, includeDraft, factoryId)
+      : await loadFactorySettings(supabase, workspace.id, includeDraft);
     return respond({ snapshot });
   } catch {
     return respond({ error: "Could not load the factory configuration." }, 500);
