@@ -1,12 +1,10 @@
 import "server-only";
 
 import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
-import {
-  PERSONAL_SLACK_ANCHOR,
-  PersonalSlackAccountPanel,
-} from "@/features/settings/personal-slack-account-panel";
+import { PersonalSlackAccountPanel } from "@/features/settings/personal-slack-account-lazy";
 import { Section } from "@/features/settings/settings-ui";
 import { WorkspaceSettingsLoadError } from "@/features/settings/workspace-settings-load-error";
+import { PERSONAL_SLACK_ANCHOR } from "@/lib/routes";
 
 const title = "Slack account";
 

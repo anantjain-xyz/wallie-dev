@@ -16,9 +16,7 @@ import {
   slackConnectorSetupResultSchema,
   slackConnectorSetupSchema,
 } from "@/lib/connectors/slack/contracts";
-
-/** The Settings → Personal section anchor; `workspacePersonalSlackPath` links to it. */
-export const PERSONAL_SLACK_ANCHOR = "slack-account";
+import { PERSONAL_SLACK_ANCHOR } from "@/lib/routes";
 
 type SlackSetup = z.output<typeof slackConnectorSetupSchema>;
 type SlackInstallation = SlackSetup["installations"][number];

@@ -210,9 +210,11 @@ export function workspaceSettingsPath(workspaceSlug: string, query?: Record<stri
   return withSearchParams(`${workspaceBasePath(workspaceSlug)}/settings`, query);
 }
 
+export const PERSONAL_SLACK_ANCHOR = "slack-account";
+
 /** Settings → Personal → Slack account, where a member links their own Slack identity. */
 export function workspacePersonalSlackPath(workspaceSlug: string, slackResult?: string) {
-  return `${workspaceSettingsPath(workspaceSlug, { category: "personal", slackResult })}#slack-account`;
+  return `${workspaceSettingsPath(workspaceSlug, { category: "personal", slackResult })}#${PERSONAL_SLACK_ANCHOR}`;
 }
 
 export function workspaceFactoriesPath(workspaceSlug: string, factory?: string) {

@@ -15,6 +15,7 @@ export const establishedMaximumBytes = {
   inbox: 480 * 1024,
   insights: 496 * 1024,
   factory: 432 * 1024,
+  connectors: 448 * 1024,
 } as const;
 
 export type BudgetName = keyof typeof establishedMaximumBytes;
@@ -38,6 +39,7 @@ const routeByBudget: Record<Exclude<BudgetName, "shared/root">, string> = {
   inbox: "/w/[workspaceSlug]/inbox",
   insights: "/w/[workspaceSlug]/analytics",
   factory: "/w/[workspaceSlug]/factory",
+  connectors: "/w/[workspaceSlug]/connectors",
 };
 
 export function parseRouteBundleStats(json: string): RouteBundleStat[] {
