@@ -39,6 +39,12 @@ Subscribe the App to these events at `/api/github/webhooks`:
 - `pull_request`, `pull_request_review`, `pull_request_review_comment`, and
   `pull_request_review_thread` for PR state and review changes.
 - `push` for head and base branch changes.
+- `deployment_status` for deployment tracking. This one also needs the
+  **Deployments: read** repository permission. Wallie records production
+  deployments as factory outcomes and, after a success, reads GitHub's compare
+  API with a separate token limited to the repository and to **Contents** and
+  **Deployments** read. See
+  [factory outcomes](factory-outcomes.md#github-deployments).
 
 GitHub delivers installation lifecycle events automatically.
 Each delivery is signature-verified before it can enqueue a refresh. The

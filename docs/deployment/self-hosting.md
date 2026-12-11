@@ -164,6 +164,7 @@ This mirrors the [README → Create a GitHub App](../../README.md#5-create-a-git
   - **Pull requests** → **Read and write** — onboarding opens a setup PR and session completion opens PRs (`src/lib/pipeline/pull-request.ts`); webhook ingestion also reads PR state.
   - **Issues** → **Read-only** for labeled requests and comment webhooks. Use **Read and write** to publish replies on GitHub issues.
   - **Metadata** → **Read-only** (mandatory, set automatically).
+  - **Deployments** → **Read-only**, with the `Deployment status` event, to record production deployments for Analytics' time to deploy ([GitHub deployments](../architecture/factory-outcomes.md#github-deployments)).
 - **Organization permissions:** **Members** → **Read-only**, so Wallie can verify active organization ownership. Existing installations must approve the added permission.
 - **Subscribe to events:** `Issues`, `Issue comment`, `Pull request`
 - **Where can this app be installed?** "Any account" if you want others to install it; "Only this account" for a private deployment.
