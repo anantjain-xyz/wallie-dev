@@ -18,7 +18,6 @@ import {
   RunHistoryIsland,
   VerifySetupIsland,
 } from "@/features/settings/islands/advanced-islands";
-import { FactoryManagementNavigation } from "@/features/settings/islands/factory-management-navigation";
 import {
   GithubIntegrationIsland,
   LinearIntegrationIsland,
@@ -31,16 +30,17 @@ import {
   DefaultDeliveryPolicy,
   DefaultPipelineHandoff,
 } from "@/features/settings/default-pipeline-handoff";
-import { PersonalSettingsNavigation } from "@/features/settings/personal-settings-navigation";
 import {
   DangerActionsIsland,
   WorkspaceIdentityIsland,
 } from "@/features/settings/islands/workspace-islands";
-import { SettingsCategoryNav } from "@/features/settings/settings-category-nav";
+import type { SettingsCategory } from "@/features/settings/settings-categories";
+import { SettingsFrame } from "@/features/settings/settings-frame";
+import { OmitSettingsOutline } from "@/features/settings/settings-outline";
 import {
-  SETTINGS_CATEGORY_LINKS,
-  type SettingsCategory,
-} from "@/features/settings/settings-categories";
+  SETTINGS_SECTION_LIST_SPACING,
+  SettingsSectionPlaceholders,
+} from "@/features/settings/settings-section-skeleton";
 import { Section, UsageSummary } from "@/features/settings/settings-ui";
 import {
   WorkspaceMemberSettings,
@@ -50,8 +50,7 @@ import { workspaceFactoryDefinitionPath, workspaceSettingsPath } from "@/lib/rou
 
 // Top-level section headers, whether the section is plain or collapsible (`Section` with
 // `disclosure` puts its header inside a `<details>`).
-const categorySectionsClass =
-  "space-y-7 sm:space-y-8 [&>section>.settings-section-header]:items-center [&>section>.settings-section-header]:border-b-0 [&>section>.settings-section-header]:pb-0 [&>section>.settings-section-header]:mb-3 [&>section>header_p]:max-w-[72ch] [&>section>details>.settings-section-header]:items-center [&>section>details>.settings-section-header]:border-b-0 [&>section>details>.settings-section-header]:pb-0 [&>section>details>.settings-section-header]:mb-3 [&>section>details>header_p]:max-w-[72ch]";
+const categorySectionsClass = `${SETTINGS_SECTION_LIST_SPACING} [&>section>.settings-section-header]:items-center [&>section>.settings-section-header]:border-b-0 [&>section>.settings-section-header]:pb-0 [&>section>.settings-section-header]:mb-3 [&>section>header_p]:max-w-[72ch] [&>section>details>.settings-section-header]:items-center [&>section>details>.settings-section-header]:border-b-0 [&>section>details>.settings-section-header]:pb-0 [&>section>details>.settings-section-header]:mb-3 [&>section>details>header_p]:max-w-[72ch]`;
 
 type SettingsServerShellProps = {
   category: SettingsCategory;
@@ -100,39 +99,54 @@ async function settle<T>(promise: Promise<T>): Promise<{ ok: true; value: T } | 
   }
 }
 
+const CONNECTION_DETAIL_ANCHORS = ["repository", "linear", "sandbox", "workspace-secrets"];
+const INTEGRATION_DETAIL_ANCHORS = [
+  "factory-configuration",
+  "pipeline",
+  "delivery-policy",
+  "runtime",
+  "verify",
+];
+
+/**
+ * Holds the place of the sections behind one Suspense boundary: one placeholder per
+ * section, each about its loaded height, so the page does not jump when they stream in.
+ */
 export function SettingsSectionFallback({
+  anchors,
   label,
-  minHeight = "min-h-52",
 }: {
+  anchors: readonly string[];
   label: string;
-  minHeight?: string;
 }) {
   return (
-    <section
+    <div
       aria-busy="true"
       aria-label={`Loading ${label}`}
-      className={`${minHeight} rounded-content border border-border bg-sheet p-5`}
+      className={SETTINGS_SECTION_LIST_SPACING}
       role="status"
     >
-      <div className="h-5 w-40 animate-pulse rounded-content bg-control-hover motion-reduce:animate-none" />
-      <div className="mt-4 h-4 w-full max-w-xl animate-pulse rounded-content bg-control-hover motion-reduce:animate-none" />
-      <div className="mt-8 h-20 animate-pulse rounded-content bg-control-hover motion-reduce:animate-none" />
-    </section>
+      <SettingsSectionPlaceholders anchors={anchors} />
+    </div>
   );
 }
 
+/** Replaces sections whose data failed to load, and drops them from the outline. */
 export function SettingsSectionError({
   label,
   minHeight = "min-h-52",
+  omitAnchors = [],
 }: {
   label: string;
   minHeight?: string;
+  omitAnchors?: readonly string[];
 }) {
   return (
     <section
       className={`${minHeight} rounded-content border border-danger/20 bg-danger-soft p-5 text-danger`}
       role="alert"
     >
+      <OmitSettingsOutline ids={omitAnchors} />
       <h2 className="type-section-title text-danger">Couldn’t load {label.toLowerCase()}.</h2>
       <p className="mt-2 text-sm">Refresh the page to try again.</p>
     </section>
@@ -142,7 +156,13 @@ export function SettingsSectionError({
 async function WorkspaceConnectionDetails({ initialData, setupData }: SettingsServerShellProps) {
   const setup = await settle(setupData);
   if (!setup.ok) {
-    return <SettingsSectionError label="Integration details" minHeight="min-h-96" />;
+    return (
+      <SettingsSectionError
+        label="Integration details"
+        minHeight="min-h-96"
+        omitAnchors={CONNECTION_DETAIL_ANCHORS}
+      />
+    );
   }
   const data = completeSettingsData(initialData, setup.value);
   return (
@@ -162,7 +182,12 @@ async function IntegrationDetails({
 }: SettingsServerShellProps) {
   const setup = await settle(setupData);
   if (!setup.ok) {
-    return <SettingsSectionError label="Factory configuration and setup checks" />;
+    return (
+      <SettingsSectionError
+        label="Factory configuration and setup checks"
+        omitAnchors={INTEGRATION_DETAIL_ANCHORS}
+      />
+    );
   }
   const data = completeSettingsData(initialData, setup.value);
   const factory = await defaultFactory;
@@ -214,6 +239,7 @@ function IntegrationsCategory(props: SettingsServerShellProps) {
   const { canManage, github, workspace } = props.initialData;
   return (
     <FactorySettingsProvider canManage={canManage} key={workspace.id} workspaceId={workspace.id}>
+      <OmitSettingsOutline ids={props.connectorSettings ? [] : ["connector-resources"]} />
       <div className={categorySectionsClass}>
         {/* Every outline entry is a direct child here so it gets the same h2 header styling. */}
         <GithubIntegrationIsland
@@ -223,14 +249,22 @@ function IntegrationsCategory(props: SettingsServerShellProps) {
           workspaceId={workspace.id}
         />
         <Suspense
-          fallback={<SettingsSectionFallback label="integration details" minHeight="min-h-96" />}
+          fallback={
+            <SettingsSectionFallback
+              anchors={CONNECTION_DETAIL_ANCHORS}
+              label="integration details"
+            />
+          }
         >
           <WorkspaceConnectionDetails {...props} />
         </Suspense>
         {props.connectorSettings}
         <Suspense
           fallback={
-            <SettingsSectionFallback label="default factory configuration and setup checks" />
+            <SettingsSectionFallback
+              anchors={INTEGRATION_DETAIL_ANCHORS}
+              label="default factory configuration and setup checks"
+            />
           }
         >
           <IntegrationDetails {...props} />
@@ -249,7 +283,7 @@ async function UsageSection({
 }) {
   const result = await settle(usage);
   if (!result.ok) {
-    return <SettingsSectionError label="Usage" />;
+    return <SettingsSectionError label="Usage" omitAnchors={["usage"]} />;
   }
   return (
     <Section
@@ -278,7 +312,7 @@ async function UsageSection({
 function AdvancedCategory(props: SettingsServerShellProps) {
   return (
     <div className={categorySectionsClass}>
-      <Suspense fallback={<SettingsSectionFallback label="usage" />}>
+      <Suspense fallback={<SettingsSectionFallback anchors={["usage"]} label="usage" />}>
         <UsageSection usage={props.usage} workspaceSlug={props.initialData.workspace.slug} />
       </Suspense>
       {props.initialData.canManage ? (
@@ -305,8 +339,13 @@ function AdvancedCategory(props: SettingsServerShellProps) {
 }
 
 function WorkspaceCategory(props: SettingsServerShellProps) {
+  const omitted = [
+    ...(props.workspaceFactories ? [] : ["factories"]),
+    ...(props.workspaceOAuthClients ? [] : ["oauth-clients", "workspace-oauth-connections"]),
+  ];
   return (
     <div className={categorySectionsClass}>
+      <OmitSettingsOutline ids={omitted} />
       <WorkspaceIdentityIsland initialData={props.initialData} />
       {props.workspaceFactories}
       <WorkspaceMemberSettings
@@ -315,7 +354,14 @@ function WorkspaceCategory(props: SettingsServerShellProps) {
         setup={props.setupData}
       />
       {props.initialData.canManage && props.workspaceOAuthClients ? (
-        <Suspense fallback={<SettingsSectionFallback label="workspace OAuth clients" />}>
+        <Suspense
+          fallback={
+            <SettingsSectionFallback
+              anchors={["oauth-clients", "workspace-oauth-connections"]}
+              label="workspace OAuth clients"
+            />
+          }
+        >
           {props.workspaceOAuthClients}
         </Suspense>
       ) : null}
@@ -325,18 +371,32 @@ function WorkspaceCategory(props: SettingsServerShellProps) {
 }
 
 function PersonalCategory(props: SettingsServerShellProps) {
+  const omitted = [
+    ...(props.workspaceProfile ? [] : ["profile"]),
+    ...(props.personalProviderAccess ? [] : ["provider-access"]),
+    ...(props.personalConnections ? [] : ["connected-clients"]),
+  ];
   return (
     <div className={categorySectionsClass}>
+      <OmitSettingsOutline ids={omitted} />
       {props.workspaceProfile ? (
         <WorkspacePersonalProfile profile={props.workspaceProfile} />
       ) : null}
       {props.personalProviderAccess ? (
-        <Suspense fallback={<SettingsSectionFallback label="provider access" />}>
+        <Suspense
+          fallback={
+            <SettingsSectionFallback anchors={["provider-access"]} label="provider access" />
+          }
+        >
           {props.personalProviderAccess}
         </Suspense>
       ) : null}
       {props.personalConnections ? (
-        <Suspense fallback={<SettingsSectionFallback label="connected clients" />}>
+        <Suspense
+          fallback={
+            <SettingsSectionFallback anchors={["connected-clients"]} label="connected clients" />
+          }
+        >
           {props.personalConnections}
         </Suspense>
       ) : null}
@@ -344,7 +404,11 @@ function PersonalCategory(props: SettingsServerShellProps) {
   );
 }
 
-function ActiveCategory(props: SettingsServerShellProps) {
+/**
+ * The active category's sections: the content column of the Settings page. The route
+ * renders the frame around it from its layout, outside the loading boundary.
+ */
+export function SettingsCategorySections(props: SettingsServerShellProps) {
   switch (props.category) {
     case "advanced":
       return <AdvancedCategory {...props} />;
@@ -357,42 +421,17 @@ function ActiveCategory(props: SettingsServerShellProps) {
   }
 }
 
+/** The whole Settings page, frame included, for renders outside the route (fixtures). */
 export function SettingsServerShell(props: SettingsServerShellProps) {
-  const title = SETTINGS_CATEGORY_LINKS.find(({ id }) => id === props.category)?.label;
   return (
-    <div className="min-h-full bg-sheet dark:bg-canvas">
-      <div className="mx-auto max-w-[1080px] px-4 pt-4 pb-20 sm:px-8 sm:pt-7">
-        {/* Below `lg` the category picker shares the title row (grid column 2);
-            from `lg` the header spans both columns above the side rail. */}
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start lg:grid-cols-[176px_minmax(0,1fr)] lg:gap-x-8">
-          <header className="col-start-1 row-start-1 mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 self-stretch border-b border-border pb-2 max-lg:content-center max-lg:items-center sm:mb-6 sm:pb-3 lg:col-span-2">
-            <p aria-hidden="true" className="type-page-title lg:hidden">
-              Settings
-            </p>
-            <h1 className="type-page-title max-lg:sr-only">{title}</h1>
-            {props.category !== "personal" ? (
-              <p className="type-secondary text-muted max-sm:hidden">
-                Workspace {props.initialData.currentMember.role}
-              </p>
-            ) : null}
-          </header>
-          <PersonalSettingsNavigation key={props.initialData.workspace.id}>
-            <FactoryManagementNavigation>
-              <SettingsCategoryNav
-                activeCategory={props.category}
-                canManage={props.initialData.canManage}
-                workspaceSlug={props.initialData.workspace.slug}
-              />
-              <div
-                className="col-span-2 row-start-2 min-w-0 lg:col-span-1 lg:col-start-2"
-                id="settings-sections"
-              >
-                <ActiveCategory {...props} />
-              </div>
-            </FactoryManagementNavigation>
-          </PersonalSettingsNavigation>
-        </div>
-      </div>
-    </div>
+    <SettingsFrame
+      canManage={props.initialData.canManage}
+      category={props.category}
+      role={props.initialData.currentMember.role}
+      workspaceId={props.initialData.workspace.id}
+      workspaceSlug={props.initialData.workspace.slug}
+    >
+      <SettingsCategorySections {...props} />
+    </SettingsFrame>
   );
 }

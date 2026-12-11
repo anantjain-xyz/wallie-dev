@@ -9,6 +9,7 @@ import { ConnectorSettingsPanel } from "@/features/settings/connector-settings/s
 import type { SettingsPageData } from "@/features/settings/data";
 import { SettingsLoadingSkeleton } from "@/features/settings/loading-skeleton";
 import { parseSettingsCategory } from "@/features/settings/settings-categories";
+import { SettingsFrame } from "@/features/settings/settings-frame";
 import { SettingsServerShell } from "@/features/settings/settings-server-shell";
 import { Section } from "@/features/settings/settings-ui";
 import { WorkspaceFactoriesSection } from "@/features/settings/workspace-factories-section";
@@ -48,16 +49,25 @@ export default async function SettingsPreviewPage({
 
   const { category, factory, github, provider, role, state } = await searchParams;
   const selectedCategory = parseSettingsCategory(category);
+  const memberRole = role === "admin" || role === "member" ? role : "owner";
+  const canManage = memberRole !== "member";
   if (state === "loading") {
+    // What the route shows while a category loads: the real frame around the skeleton.
     return (
       <main id="main-content" data-settings-fixture="loading">
-        <SettingsLoadingSkeleton />
+        <SettingsFrame
+          canManage={canManage}
+          category={selectedCategory}
+          role={memberRole}
+          workspaceId={workspaceId}
+          workspaceSlug={verificationData().workspace.slug}
+        >
+          <SettingsLoadingSkeleton />
+        </SettingsFrame>
       </main>
     );
   }
   const onboarding = verificationData();
-  const memberRole = role === "admin" || role === "member" ? role : "owner";
-  const canManage = memberRole !== "member";
   const workspaceMembers = [
     {
       id: "member-1",
