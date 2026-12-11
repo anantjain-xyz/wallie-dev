@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { checkProviderKey } from "@/lib/agent-credentials/provider-key-check";
+import { toProviderKeyVerification } from "@/lib/agent-credentials/provider-key-check-contracts";
 import { removePersonalCredential } from "@/lib/agent-credentials/remove-personal";
 import { listOpenCodeProviderCredentialMeta } from "@/lib/opencode/tokens";
 import { encryptSecretValue } from "@/lib/secrets/crypto";
@@ -55,6 +57,13 @@ export async function POST(request: Request) {
     );
   }
 
+  const verification = toProviderKeyVerification(
+    await checkProviderKey({ kind: "opencode_zen_api_key" }, parsed.data.credential),
+  );
+  if (verification.status === "rejected") {
+    return NextResponse.json({ error: verification.message, verification }, { status: 422 });
+  }
+
   const now = new Date().toISOString();
   const admin = createSupabaseAdminClient();
   const { error } = await admin.from("user_opencode_credentials").upsert(
@@ -71,7 +80,10 @@ export async function POST(request: Request) {
   }
 
   try {
-    return NextResponse.json(await loadOpenCodeConnectionStatus(user.id, admin));
+    return NextResponse.json({
+      ...(await loadOpenCodeConnectionStatus(user.id, admin)),
+      verification,
+    });
   } catch (loadError) {
     const message =
       loadError instanceof Error ? loadError.message : "Failed to load OpenCode connection.";

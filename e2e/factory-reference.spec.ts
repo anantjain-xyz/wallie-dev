@@ -198,7 +198,7 @@ for (const viewport of viewports) {
         for (const [path, body] of [
           ["factory-definition/settings", { snapshot: null }],
           [
-            "run-retention",
+            "factories/22222222-2222-4222-8222-222222222222/run-retention",
             { retention: { transcriptDays: null, evidenceDays: null, contextDays: null } },
           ],
           ["run-exports", { exports: [] }],

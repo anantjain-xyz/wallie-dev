@@ -101,38 +101,46 @@ select ok(not has_table_privilege(current_user, 'public.agent_run_transcript_exp
   'workers cannot bypass the policy-aware expiry and purge operations');
 select is((select transcripts_expired from public.mark_expired_workspace_run_content()), 0,
   'workspaces must enable retention before historical transcripts expire');
-select throws_ok($$select public.save_workspace_run_retention(
-  '53800000-0001-4000-8000-000000000001', 'a1b2c3d4-0002-4000-8000-000000000002',
+select throws_ok($$select public.save_factory_run_retention(
+  '53800000-0001-4000-8000-000000000001', (select id from public.factories where workspace_id = '53800000-0001-4000-8000-000000000001' and is_default),
+  'a1b2c3d4-0002-4000-8000-000000000002',
   '{"transcriptDays":null,"evidenceDays":null,"contextDays":null}', true, 1, 1)$$,
   '42501', 'Workspace administrator access is required.', 'members cannot change retention');
-select throws_ok($$select public.save_workspace_run_retention(
-  '53800000-0001-4000-8000-000000000002', 'a1b2c3d4-0001-4000-8000-000000000001',
+select throws_ok($$select public.save_factory_run_retention(
+  '53800000-0001-4000-8000-000000000002', (select id from public.factories where workspace_id = '53800000-0001-4000-8000-000000000002' and is_default),
+  'a1b2c3d4-0001-4000-8000-000000000001',
   '{"transcriptDays":null,"evidenceDays":null,"contextDays":null}', true, 1, 1)$$,
   '42501', 'Workspace administrator access is required.', 'another workspace owner cannot change retention');
-select throws_ok($$select public.save_workspace_run_retention(
-  '53800000-0001-4000-8000-000000000001', 'a1b2c3d4-0001-4000-8000-000000000001',
+select throws_ok($$select public.save_factory_run_retention(
+  '53800000-0001-4000-8000-000000000001', (select id from public.factories where workspace_id = '53800000-0001-4000-8000-000000000001' and is_default),
+  'a1b2c3d4-0001-4000-8000-000000000001',
   '{"transcriptDays":null,"evidenceDays":null,"contextDays":null}', false, 1, 1)$$,
   'PT422', 'Shorter retention limits require confirmation.', 'the first finite limit requires confirmation at the write');
-select is((public.save_workspace_run_retention(
-  '53800000-0001-4000-8000-000000000001', 'a1b2c3d4-0001-4000-8000-000000000001',
+select is((public.save_factory_run_retention(
+  '53800000-0001-4000-8000-000000000001', (select id from public.factories where workspace_id = '53800000-0001-4000-8000-000000000001' and is_default),
+  'a1b2c3d4-0001-4000-8000-000000000001',
   '{"transcriptDays":null,"evidenceDays":null,"contextDays":null}', true, 1, 1)).transcript_days, 1,
   'workspace owners can opt in to finite retention');
-select is((public.save_workspace_run_retention(
-  '53800000-0001-4000-8000-000000000001', 'a1b2c3d4-0001-4000-8000-000000000001',
+select is((public.save_factory_run_retention(
+  '53800000-0001-4000-8000-000000000001', (select id from public.factories where workspace_id = '53800000-0001-4000-8000-000000000001' and is_default),
+  'a1b2c3d4-0001-4000-8000-000000000001',
   '{"transcriptDays":1,"evidenceDays":1,"contextDays":null}', false, 2, 1)).transcript_days, 2,
   'an extension does not require confirmation');
-select throws_ok($$select public.save_workspace_run_retention(
-  '53800000-0001-4000-8000-000000000001', 'a1b2c3d4-0001-4000-8000-000000000001',
+select throws_ok($$select public.save_factory_run_retention(
+  '53800000-0001-4000-8000-000000000001', (select id from public.factories where workspace_id = '53800000-0001-4000-8000-000000000001' and is_default),
+  'a1b2c3d4-0001-4000-8000-000000000001',
   '{"transcriptDays":1,"evidenceDays":1,"contextDays":null}', false, 1, 1)$$,
   'PT409', 'Retention limits changed.', 'a stale unchanged save cannot shorten a newer limit');
-select throws_ok($$select public.save_workspace_run_retention(
-  '53800000-0001-4000-8000-000000000001', 'a1b2c3d4-0001-4000-8000-000000000001',
+select throws_ok($$select public.save_factory_run_retention(
+  '53800000-0001-4000-8000-000000000001', (select id from public.factories where workspace_id = '53800000-0001-4000-8000-000000000001' and is_default),
+  'a1b2c3d4-0001-4000-8000-000000000001',
   '{"transcriptDays":4,"evidenceDays":1,"contextDays":null}', true, 1, 1)$$,
   'PT409', 'Retention limits changed.', 'confirmation against old limits is also stale');
-select is((select transcript_days from public.workspace_run_retention where workspace_id =
+select is((select transcript_days from public.factory_run_retention where workspace_id =
   '53800000-0001-4000-8000-000000000001'), 2, 'stale saves leave the latest limits unchanged');
-select is((public.save_workspace_run_retention(
-  '53800000-0001-4000-8000-000000000001', 'a1b2c3d4-0001-4000-8000-000000000001',
+select is((public.save_factory_run_retention(
+  '53800000-0001-4000-8000-000000000001', (select id from public.factories where workspace_id = '53800000-0001-4000-8000-000000000001' and is_default),
+  'a1b2c3d4-0001-4000-8000-000000000001',
   '{"transcriptDays":2,"evidenceDays":1,"contextDays":null}', true, 1, 1)).transcript_days, 1,
   'a confirmed shortening against the saved limits succeeds');
 select is((select count(*) from public.agent_run_transcript_expirations where workspace_id =
@@ -163,7 +171,7 @@ set local request.jwt.claim.role = 'authenticated';
 set local request.jwt.claim.sub = 'a1b2c3d4-0001-4000-8000-000000000001';
 select ok(not has_function_privilege(current_user, 'public.mark_expired_workspace_run_content(integer,integer)', 'EXECUTE'),
   'clients cannot run retention work');
-select ok(not has_function_privilege(current_user, 'public.save_workspace_run_retention(uuid,uuid,jsonb,boolean,integer,integer,integer)', 'EXECUTE'),
+select ok(not has_function_privilege(current_user, 'public.save_factory_run_retention(uuid,uuid,uuid,jsonb,boolean,integer,integer,integer)', 'EXECUTE'),
   'manager writes pass through the privileged authorization boundary');
 select is((select count(*) from public.agent_run_events where agent_run_id =
   '53800000-0005-4000-8000-000000000001'), 0::bigint,
@@ -250,8 +258,9 @@ select is(public.mark_expired_visual_proofs(), 1,
   'archival makes a required visual proof eligible after its retention interval');
 select is((select state from public.session_visual_proof_withholdings where asset_id =
   '53800000-0007-4000-8000-000000000001'), 'expired', 'the required visual proof is withheld as expired');
-select is((public.save_workspace_run_retention(
-  '53800000-0001-4000-8000-000000000001', 'a1b2c3d4-0001-4000-8000-000000000001',
+select is((public.save_factory_run_retention(
+  '53800000-0001-4000-8000-000000000001', (select id from public.factories where workspace_id = '53800000-0001-4000-8000-000000000001' and is_default),
+  'a1b2c3d4-0001-4000-8000-000000000001',
   '{"transcriptDays":1,"evidenceDays":1,"contextDays":null}', false)).evidence_days, null,
   'clearing a policy keeps future eligible bytes indefinitely');
 select is((select count(*) from public.session_validation_asset_withholdings where asset_id in (

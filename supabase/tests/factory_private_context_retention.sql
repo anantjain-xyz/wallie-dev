@@ -38,7 +38,8 @@ set status = 'synced', current_revision_id = revision.id, upstream_revision = re
 from public.factory_context_source_revisions revision
 where revision.source_id = source.id and revision.id in (pg_temp.retention_id(22),pg_temp.retention_id(32));
 
-select is((public.save_workspace_run_retention(pg_temp.retention_id(2),pg_temp.retention_id(1),
+select is((public.save_factory_run_retention(pg_temp.retention_id(2),
+  (select id from retention_factories where workspace_id = pg_temp.retention_id(2)),pg_temp.retention_id(1),
   '{"transcriptDays":null,"evidenceDays":null,"contextDays":null}', true,
   p_context_days => 7)).context_days,7,'owner opts into historical context retention independently');
 select lives_ok($$select * from public.mark_expired_workspace_run_content()$$,

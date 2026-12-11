@@ -144,12 +144,7 @@ test("mobile keyboard navigation reaches every destination and header action", a
   for (const [current, destination, href, path = href] of [
     ["Sessions", "Analytics", `/w/acme-corp/analytics?factory=${factoryId}`],
     ["Analytics", "Settings", "/w/acme-corp/settings"],
-    [
-      "Settings",
-      "Sessions",
-      `/w/acme-corp/sessions?lastFactory=${factoryId}`,
-      `/w/acme-corp/sessions?factory=${factoryId}`,
-    ],
+    ["Settings", "Sessions", `/w/acme-corp/sessions?factory=${factoryId}`],
   ]) {
     const trigger = header.getByRole("button", { name: `Workspace navigation: ${current}` });
     await trigger.focus();

@@ -7,6 +7,7 @@ import { PersonalOAuthConnections } from "@/features/settings/personal-oauth-con
 import { PersonalProviderAccess } from "@/features/settings/personal-provider-access";
 import { PersonalSlackAccount } from "@/features/settings/personal-slack-account";
 import { loadSettingsPageData } from "@/features/settings/data";
+import { RunHistorySection } from "@/features/settings/run-history-section";
 import { parseSettingsCategory } from "@/features/settings/settings-categories";
 import { SettingsServerShell } from "@/features/settings/settings-server-shell";
 import { WorkspaceFactoriesSection } from "@/features/settings/workspace-factories-section";
@@ -88,6 +89,17 @@ export default async function SettingsPage({ params, searchParams }: SettingsPag
             workspaceId={initialData.workspace.id}
             workspaceSlug={workspaceSlug}
           />
+        ) : undefined
+      }
+      runHistory={
+        category === "advanced" && initialData.canManage ? (
+          <Suspense fallback={<SettingsSectionFallback label="retention and exports" />}>
+            <RunHistorySection
+              requestedFactory={resolvedSearchParams.factory}
+              workspaceId={initialData.workspace.id}
+              workspaceSlug={workspaceSlug}
+            />
+          </Suspense>
         ) : undefined
       }
       searchState={{
