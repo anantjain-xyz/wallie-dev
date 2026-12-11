@@ -56,7 +56,14 @@ const agentSchema = z
     provider: agentConfigValueSchemas.agent_provider,
     model: agentConfigValueSchemas.agent_model,
     effort: agentConfigValueSchemas.agent_effort.nullish().transform((effort) => effort ?? null),
-    concurrencyLimit: agentConfigValueSchemas.concurrency_limit,
+    /**
+     * Legacy. The agent concurrency limit is a workspace setting
+     * (`workspace_agent_config.concurrency_limit`), enforced for every job in
+     * the workspace. This value is no longer read. It stays accepted and
+     * validated, and is preserved when present, so stored revisions written
+     * with it still recompile to the same digest.
+     */
+    concurrencyLimit: agentConfigValueSchemas.concurrency_limit.optional(),
     stallTimeoutMs: agentConfigValueSchemas.stall_timeout_ms,
     maxRetries: agentConfigValueSchemas.max_retries.transform((retries) =>
       retries === 0 ? 0 : retries,

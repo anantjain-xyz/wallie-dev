@@ -151,7 +151,6 @@ function draftAgentConfig(agent: FactorySettingsSnapshot["agent"]): AgentConfigM
     agent_provider: agent.provider,
     agent_model: agent.model,
     agent_effort: agent.effort,
-    concurrency_limit: agent.concurrencyLimit,
     stall_timeout_ms: agent.stallTimeoutMs,
     max_retries: agent.maxRetries,
   };
@@ -257,13 +256,6 @@ export function AgentConfigSection({
         type: "select",
       },
       {
-        configKey: "concurrency_limit",
-        description: `Max number of agent jobs that can run simultaneously (${AGENT_CONFIG_LIMITS.concurrency_limit.min}–${AGENT_CONFIG_LIMITS.concurrency_limit.max}).`,
-        label: "Concurrency limit",
-        placeholder: "1",
-        type: "number",
-      },
-      {
         configKey: "stall_timeout_ms",
         description: `Time in minutes before a run with no activity is considered stalled (${STALL_TIMEOUT_MINUTE_LIMITS.min}–${STALL_TIMEOUT_MINUTE_LIMITS.max} minutes).`,
         label: "Stall timeout (minutes)",
@@ -363,7 +355,6 @@ export function AgentConfigSection({
           provider: merged.agent_provider,
           model: merged.agent_model,
           effort: agentProviderSupportsEffort(selectedAgentProvider) ? merged.agent_effort : null,
-          concurrencyLimit: merged.concurrency_limit,
           stallTimeoutMs: merged.stall_timeout_ms,
           maxRetries: merged.max_retries,
         });
