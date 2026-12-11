@@ -214,3 +214,24 @@ export function readyPeriod(window: AnalyticsWindow): Period {
     revert: { status: "ready", data: revertSummary(window) },
   };
 }
+
+export function deploymentTracking(
+  overrides: Partial<Ready<"deploymentTracking">> = {},
+): Ready<"deploymentTracking"> {
+  return {
+    connected: true,
+    coverageFrom: "2026-01-05T08:00:00Z",
+    sources: [
+      {
+        kind: "github",
+        provider: "github",
+        environment: "production",
+        approvedAt: "2026-01-05T08:00:00Z",
+      },
+    ],
+    lastReceivedAt: "2026-12-03T09:00:00Z",
+    deploymentsInWindow: 12,
+    linkedDeploymentsInWindow: 9,
+    ...overrides,
+  };
+}

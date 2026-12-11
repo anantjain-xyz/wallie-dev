@@ -4,7 +4,7 @@ import "@testing-library/jest-dom/vitest";
 import { act, cleanup, render as renderUi, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { flowSummary, readyPeriod } from "./analytics-test-fixtures";
+import { deploymentTracking, flowSummary, readyPeriod } from "./analytics-test-fixtures";
 import { ReportingHealth } from "./reporting-health";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -108,7 +108,8 @@ it("shows freshness facts, report coverage and the first recorded day", async ()
   expect(screen.getByText("nothing")).toBeVisible();
   const coverage = within(await screen.findByRole("group", { name: /Recording coverage/ }));
   expect(coverage.getByText("since 6 Nov")).toBeInTheDocument();
-  expect(coverage.getByText("not recorded")).toBeInTheDocument();
+  // Without a tracking read, no deployment coverage means no source.
+  expect(coverage.getByText("not connected")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Show since 7 Nov 2026" })).toHaveAttribute(
     "href",
     "?from=2026-11-07",
@@ -163,4 +164,63 @@ it("shows status and controls before the report read lands, then fills in covera
   expect(await screen.findByRole("group", { name: /Recording coverage/ })).toBeVisible();
   expect(screen.getByText("Recording since")).toBeVisible();
   expect(screen.queryByText("Loading recording coverage…")).not.toBeInTheDocument();
+});
+
+const readyHealth = {
+  status: "ready",
+  canManage: false,
+  paused: false,
+  pausedAt: null,
+  oldestPendingAt: null,
+  lagSeconds: null,
+  lastAttemptAt: "2026-11-20T10:00:00Z",
+  lastSuccessAt: "2026-11-20T10:00:00Z",
+  sourceSnapshotAt: "2026-11-20T10:00:00Z",
+  failedAt: null,
+  retryAfter: null,
+  failedAttempts: 0,
+  rebuild: { state: "idle", requestedAt: null, completedAt: null },
+  evaluatedAt: "2026-11-20T10:05:00Z",
+};
+
+async function renderCoverage(tracking: ReturnType<typeof deploymentTracking>) {
+  const abortSignal = vi.fn().mockResolvedValue({ data: readyHealth, error: null });
+  const primary = {
+    ...readyPeriod(window),
+    deploymentTracking: { status: "ready" as const, data: tracking },
+  };
+  const body = await ReportingHealth({
+    supabase: { rpc: () => ({ abortSignal }) } as unknown as Supabase,
+    workspaceId: "workspace",
+    factoryId: "factory",
+    periods: Promise.resolve({ primary, comparison: null }),
+    showSinceHref: (day) => `?from=${day}`,
+  });
+  await act(async () => {
+    render(body);
+  });
+  sectionDisclosures(document.body).forEach((details) => {
+    details.open = true;
+  });
+  return within(await screen.findByRole("group", { name: /Recording coverage/ }));
+}
+
+it("shows deployments as not connected, never as covered, without a source", async () => {
+  const coverage = await renderCoverage(
+    deploymentTracking({ connected: false, coverageFrom: null, sources: [] }),
+  );
+  expect(coverage.getByText("not connected")).toBeInTheDocument();
+  expect(coverage.queryByText("Deployments recorded")).not.toBeInTheDocument();
+  expect(screen.getByText(/No deployment source is connected/)).toBeVisible();
+  expect(screen.queryByText(/check the deployment source/)).not.toBeInTheDocument();
+});
+
+it("warns when merges landed but no deployment was received", async () => {
+  const coverage = await renderCoverage(
+    deploymentTracking({ deploymentsInWindow: 0, linkedDeploymentsInWindow: 0 }),
+  );
+  expect(coverage.queryByText("not connected")).not.toBeInTheDocument();
+  expect(
+    screen.getByText("29 merges, 0 deployments received — check the deployment source."),
+  ).toBeVisible();
 });

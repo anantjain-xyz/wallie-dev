@@ -119,6 +119,50 @@ Managers submit relationship and coverage decisions at
 
 ## Deployment observers
 
+A factory records deployments from two kinds of source: the built-in GitHub
+source below, and reporters a manager approves.
+
+### GitHub deployments
+
+Hosting providers with a GitHub integration (Vercel's Git integration, for
+example) report every deployment to GitHub. Wallie records them from the
+signed `deployment_status` webhook, so no reporter is needed.
+
+- The GitHub App needs **Deployments: read** and a subscription to the
+  `deployment_status` event; see
+  [GitHub PR verification](github-pr-verification.md). Without both, GitHub
+  sends nothing and the factory stays "not connected".
+- Activation is automatic and narrow. The first verified status for the
+  `production` environment of a repository linked to an active factory creates
+  that factory's `github` source for the repository and environment.
+  Environment names are lowercased and slugged first, so `Production` is
+  `production`. Other environments (previews, staging) are ignored. Every
+  active factory linked to the repository gets its own source and copy.
+- A `github` source has no reporter grant. GitHub's status time is
+  authoritative because the delivery is signed by the factory's own App
+  installation. Revoking it with the management endpoint stops tracking for
+  that repository and environment; later webhooks do not recreate it.
+- Each deployment is one logical deployment keyed by GitHub's deployment ID.
+  Each status is one revision: `success` is `succeeded`, `failure` and `error`
+  are `failed`, `pending`, `queued`, and `in_progress` are `pending`, and
+  `inactive` (superseded by a newer deployment) is ignored. A redelivered
+  status returns the original observation. A status older than the current
+  one is not recorded, so out-of-order delivery cannot regress a deployment.
+- A successful deployment credits every merge it shipped. Wallie asks
+  GitHub's compare API for the commits between the previous successful
+  deployment of the same source and this one, with a repository-scoped
+  Contents read token, and stores them in
+  `internal.factory_deployment_included_commits` (at most 1,000). A rollback,
+  diverged history, or an unavailable compare stores nothing, and the
+  deployment links its exact commit only.
+- To backfill recent history, run `scripts/backfill-github-deployments.ts`
+  (usage in its header). It reads
+  `GET /repos/{owner}/{repo}/deployments?environment=…` and each deployment's
+  statuses oldest first through the same ingest path. It is a dry run unless
+  given `--apply`.
+
+### Approved reporters
+
 - A factory manager approves a source through
   `POST /api/workspaces/{workspaceId}/factories/{factoryId}/deployment-sources`.
   The `approve` command takes `executionGrantId`, `executionGrantVersion`,
@@ -139,16 +183,24 @@ Managers submit relationship and coverage decisions at
   Identical retries return the same observation. Changed facts require a
   greater provider revision. The highest revision determines the current
   report even when earlier revisions arrive late.
-- Delivery timing uses the current successful revision when its exact commit
-  matches one verified canonical merge in the same workspace, factory, and
-  repository. The provider's authoritative deployment time must be at or
-  after the merge. The link carries both observation IDs. Missing or
+- Delivery timing uses the current successful revision when its exact commit,
+  or a commit the deployment included, matches one verified canonical merge in
+  the same workspace, factory, and repository. The provider's authoritative
+  deployment time must be at or after the merge. The link carries both observation IDs. Missing or
   ambiguous links leave the raw report available for inspection. A competing
   PR with conflicting current evidence can keep a commit ambiguous until
   a newer observation settles its identity.
-- The deployments coverage row records when the ingestion schema was
-  installed. Each approved source records the start and end of its authority.
-  The completeness of provider reporting remains unknown.
+- Deployment coverage is per factory: it starts at the factory's earliest
+  active source (its approval or, for GitHub, creation). A session started
+  after that which has not deployed is `censored` ("not deployed yet").
+  Without an active source it is `unknown`, and Analytics shows deployments as
+  "not connected" instead of a zero. The global deployments coverage row only
+  records when the ingestion schema was installed. The completeness of
+  provider reporting remains unknown.
+- `get_factory_deployment_tracking_status` gives Analytics whether a source is
+  connected, its coverage start, the last receipt, and the successful and
+  merge-linked deployments in a period. Data health warns when merges landed
+  but no deployment linked to them.
 - Revoke the source through the management endpoint with `action: "revoke"`
   and its `sourceId`. The previous evidence stays attributable to the old
   source. Replacing its authorization preserves the logical deployment

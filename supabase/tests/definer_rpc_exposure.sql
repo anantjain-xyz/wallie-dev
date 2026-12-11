@@ -52,6 +52,7 @@ select set_eq(
   ('erase_session_retained_content(target_workspace_id uuid, target_factory_id uuid, target_session_id uuid, expected_archived_at timestamp with time zone)'),
   ('forget_factory_memory(p_workspace_id uuid, p_factory_id uuid, p_memory_id uuid, p_expected_current_revision_id uuid, p_expected_pending_revision_id uuid)'),
   ('get_factory_cost_summary(p_workspace_id uuid, p_factory_id uuid, p_from timestamp with time zone, p_to timestamp with time zone)'),
+  ('get_factory_deployment_tracking_status(p_workspace_id uuid, p_factory_id uuid, p_from timestamp with time zone, p_to timestamp with time zone)'),
   ('get_factory_flow_projection_health(p_workspace_id uuid, p_factory_id uuid)'),
   ('get_factory_flow_summary(p_workspace_id uuid, p_factory_id uuid, p_from timestamp with time zone, p_to timestamp with time zone, p_environment text)'),
   ('get_factory_inbox(p_workspace_id uuid, p_factory_id uuid, p_before_at timestamp with time zone, p_before_artifact_id uuid, p_kind text)'),

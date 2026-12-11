@@ -18,6 +18,8 @@ import type { AuthenticatedWorkspaceContext } from "@/features/workspaces/authen
 import {
   coverageLanes,
   coverageText,
+  deploymentGapWarning,
+  deploymentSetupHint,
   flowOf,
   recordingStartDay,
   type Periods,
@@ -175,6 +177,8 @@ async function RecordingCoverage({
   const primary = periods?.primary ?? null;
   const flow = primary ? flowOf(primary) : null;
   const lanes = primary ? coverageLanes(primary) : null;
+  const deploymentWarning = primary ? deploymentGapWarning(primary) : null;
+  const deploymentsNotConnected = lanes?.some((lane) => lane.notConnected) ?? false;
   const sinceDay =
     primary && flow ? recordingStartDay(primary.window, flow.coverage.lifecycleFrom) : null;
   const axisStart = periods?.comparison?.window.from ?? primary?.window.from;
@@ -207,9 +211,11 @@ async function RecordingCoverage({
                 lanes={lanes.map((lane) => ({
                   key: lane.key,
                   label: lane.label,
-                  value: coverageText({ from: axisStart, to: axisEnd }, lane.from),
+                  value: lane.notConnected
+                    ? "not connected"
+                    : coverageText({ from: axisStart, to: axisEnd }, lane.from),
                   spans:
-                    lane.from && Date.parse(lane.from) < Date.parse(axisEnd)
+                    !lane.notConnected && lane.from && Date.parse(lane.from) < Date.parse(axisEnd)
                       ? [
                           {
                             start:
@@ -228,6 +234,16 @@ async function RecordingCoverage({
                 }
                 start={axisStart}
               />
+              {deploymentsNotConnected ? (
+                <p className="text-xs text-muted">
+                  {`No deployment source is connected, so deploy times aren’t recorded. ${deploymentSetupHint}`}
+                </p>
+              ) : null}
+              {deploymentWarning ? (
+                <p className="text-xs font-medium text-warning" role="status">
+                  {deploymentWarning}
+                </p>
+              ) : null}
             </>
           ) : null}
         </div>

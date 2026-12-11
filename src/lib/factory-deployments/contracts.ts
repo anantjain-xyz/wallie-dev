@@ -60,12 +60,14 @@ export const factoryDeploymentSourceCommandSchema = z.discriminatedUnion("action
 export const factoryDeploymentSourceSchema = z.object({
   sourceId: uuid,
   repositoryId: uuid,
+  /** `github` sources are built in and have no reporter grant. */
+  kind: z.enum(["reported", "github"]),
   provider,
   providerProjectId: projectId,
   environment,
-  servicePrincipalId: uuid,
-  executionGrantId: uuid,
-  executionGrantVersion: grantVersion,
+  servicePrincipalId: uuid.nullable(),
+  executionGrantId: uuid.nullable(),
+  executionGrantVersion: grantVersion.nullable(),
   providerTimeAuthoritative: z.boolean(),
   approvedAt: timestamp,
   revokedAt: timestamp.nullable(),
