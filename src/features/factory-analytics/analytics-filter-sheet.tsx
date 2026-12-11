@@ -12,6 +12,7 @@ import {
   type AnalyticsFilterChanges,
   type AnalyticsPreset,
   checkCustomRange,
+  DEFAULT_ANALYTICS_PRESET,
   shiftDay,
 } from "./analytics-filter-model";
 
@@ -26,15 +27,16 @@ type SheetProps = {
   preset: string;
   rangeLabel: string;
   days: number;
-  comparing: boolean;
+  /** Includes "All"; empty when the environment control is hidden. */
   environmentOptions: readonly { label: string; value: string }[];
   environmentsUnavailable: boolean;
 };
 
 /**
- * The phone filter sheet: the same period, comparison and environment controls
- * as the desktop row, batched behind Apply. Lazy-loaded by the filter bar on
- * first open; the URL parameters it writes are the desktop row's.
+ * The phone filter sheet: the same period, comparison and (when shown)
+ * environment controls as the desktop row, batched behind Apply. Lazy-loaded
+ * by the filter bar on first open; the URL parameters it writes are the
+ * desktop row's.
  */
 export function AnalyticsFilterSheet({ open, onOpenChange, returnFocus, ...props }: SheetProps) {
   return (
@@ -64,7 +66,6 @@ function SheetBody({
   preset,
   rangeLabel,
   days,
-  comparing,
   environmentOptions,
   environmentsUnavailable,
 }: Omit<SheetProps, "open" | "onOpenChange" | "returnFocus">) {
@@ -81,13 +82,8 @@ function SheetBody({
   const chosen = presets.find((option) => option.value === period);
   const custom = checkCustomRange(first, last);
   const periodDays = chosen ? chosen.days : custom.ok ? custom.days : days;
-  const samePeriod =
-    period === preset && (period !== "custom" || (first === appliedFirst && last === appliedLast));
-  // An omitted comparison compares whenever the earlier period fits. The applied
-  // report only says whether it fits when its own comparison was omitted too: an
-  // explicit "off" that Reset has just cleared must preview the default.
-  const earlierPeriodMissing = samePeriod && core.compare === undefined && !comparing;
-  const shownCompare = compare ?? (earlierPeriodMissing ? "off" : "previous");
+  // An omitted comparison is off.
+  const shownCompare = compare ?? "off";
   const periodRange = chosen ? chosen.rangeLabel : period === preset ? rangeLabel : null;
 
   function apply() {
@@ -191,31 +187,33 @@ function SheetBody({
           value={shownCompare}
         />
       </div>
-      <div className="space-y-2">
-        <p aria-hidden="true" className={label}>
-          Deploy environment
-        </p>
-        <div aria-label="Deploy environment" className="flex flex-wrap gap-2" role="group">
-          {environmentOptions.map((option) => (
-            <FilterChip
-              className="min-w-11 justify-center"
-              key={option.value}
-              onClick={() => setEnvironment(option.value)}
-              pressed={environment === option.value}
-            >
-              {option.label}
-            </FilterChip>
-          ))}
+      {environmentOptions.length ? (
+        <div className="space-y-2">
+          <p aria-hidden="true" className={label}>
+            Deploy environment
+          </p>
+          <div aria-label="Deploy environment" className="flex flex-wrap gap-2" role="group">
+            {environmentOptions.map((option) => (
+              <FilterChip
+                className="min-w-11 justify-center"
+                key={option.value}
+                onClick={() => setEnvironment(option.value)}
+                pressed={environment === option.value}
+              >
+                {option.label}
+              </FilterChip>
+            ))}
+          </div>
+          {environmentsUnavailable ? (
+            <p className="text-xs leading-4 text-muted">Couldn’t load deploy environments.</p>
+          ) : null}
         </div>
-        {environmentsUnavailable ? (
-          <p className="text-xs leading-4 text-muted">Couldn’t load deploy environments.</p>
-        ) : null}
-      </div>
+      ) : null}
       <DialogFooter>
         <button
           className="ui-button min-h-11"
           onClick={() => {
-            setPeriod("30d");
+            setPeriod(DEFAULT_ANALYTICS_PRESET);
             setCompare(undefined);
             setEnvironment(ALL_ENVIRONMENTS);
             setRangeError(null);

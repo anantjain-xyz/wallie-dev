@@ -1,7 +1,8 @@
 import { z } from "zod";
 
+import { DEFAULT_ANALYTICS_DAYS } from "./analytics-filter-model";
+
 const DAY_MS = 86_400_000;
-const DEFAULT_DAYS = 30;
 const MAX_DAYS = 366;
 
 export const analyticsFlowPhaseSchema = z.enum([
@@ -115,7 +116,7 @@ export type AnalyticsQuery = AnalyticsWindow & {
   dimension: z.infer<typeof analyticsDimensionSchema>;
   environment: string | null;
   comparison: AnalyticsWindow | null;
-  /** The comparison the URL asked for; undefined follows the page default for each range. */
+  /** The comparison the URL asked for; undefined means no comparison. */
   compare?: "previous" | "off";
   evidence: AnalyticsEvidenceSelection | null;
   routingCanaryId?: string;
@@ -126,25 +127,13 @@ export type AnalyticsFilterErrors = Partial<
   Record<"range" | "compare" | "dimension" | "environment" | "other", string | undefined>
 >;
 
-export type AnalyticsQueryOptions = {
-  /**
-   * The Analytics page compares with the previous period unless `compare=off`.
-   * Exports and other callers keep the original contract: no `compare` means
-   * no comparison.
-   */
-  compareByDefault?: boolean;
-};
-
-export function recoverAnalyticsFilters(
-  search: Record<string, string | string[] | undefined>,
-  options: AnalyticsQueryOptions = {},
-): {
+export function recoverAnalyticsFilters(search: Record<string, string | string[] | undefined>): {
   query: AnalyticsQuery;
   errors: AnalyticsFilterErrors;
   dates?: { from: string; to: string };
 } {
   const parse = (input: Record<string, string | string[] | undefined>) =>
-    parseAnalyticsQuery(input, new Date(), options);
+    parseAnalyticsQuery(input, new Date());
   const parsed = parse(search);
   if (parsed.success) return { query: parsed.data, errors: {} };
 
@@ -164,7 +153,7 @@ export function recoverAnalyticsFilters(
     factory: safe.factory.success ? safe.factory.data : undefined,
     from: datesOnly.success ? from : undefined,
     to: datesOnly.success ? to : undefined,
-    // An omitted comparison stays omitted, so repairing only the dates keeps the default.
+    // An omitted comparison stays omitted (off), so repairing only the dates keeps it off.
     compare:
       compare === undefined ||
       datesWithCompare.success ||
@@ -216,7 +205,6 @@ function analyticsWindow(from: number, to: number): AnalyticsWindow {
 export function parseAnalyticsQuery(
   searchParams: Record<string, string | string[] | undefined>,
   now = new Date(),
-  { compareByDefault = false }: AnalyticsQueryOptions = {},
 ): { success: true; data: AnalyticsQuery } | { success: false } {
   const parsed = querySchema.safeParse(searchParams);
   if (!parsed.success) return { success: false };
@@ -239,16 +227,15 @@ export function parseAnalyticsQuery(
   if (routingAlert && !routingCanary) return { success: false };
   if ((from === undefined) !== (to === undefined)) return { success: false };
   const end = to ? Date.parse(to) : Math.floor(now.getTime() / DAY_MS) * DAY_MS;
-  const start = from ? Date.parse(from) : end - DEFAULT_DAYS * DAY_MS;
+  const start = from ? Date.parse(from) : end - DEFAULT_ANALYTICS_DAYS * DAY_MS;
   const duration = end - start;
   if (!(duration > 0 && duration <= MAX_DAYS * DAY_MS)) return { success: false };
 
   const earliest = Date.parse("0001-01-01");
   const previousFits = start - duration >= earliest;
   if (start < earliest || (compare === "previous" && !previousFits)) return { success: false };
-  // A default comparison that cannot exist is dropped; an explicit one is an error.
-  const compared = compare === "previous" || (compare === undefined && compareByDefault);
-  const comparison = compared && previousFits ? analyticsWindow(start - duration, start) : null;
+  // Comparison is opt-in: only `compare=previous` asks for the earlier period.
+  const comparison = compare === "previous" ? analyticsWindow(start - duration, start) : null;
 
   let evidence: AnalyticsEvidenceSelection | null = null;
   if (metric) {

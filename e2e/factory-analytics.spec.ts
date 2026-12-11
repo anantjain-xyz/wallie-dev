@@ -68,7 +68,8 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
       .locator(`[role="option"][data-value="${fixture.factoryId}"]`)
       .click();
     await expect(page).toHaveURL(new RegExp(`[?&]factory=${fixture.factoryId}(?:&|$)`));
-    // One filter row: presets, a custom range, comparison and deploy environment.
+    // One filter row: presets, a custom range, a comparison toggle, and the deploy
+    // environment only once it can narrow the report.
     const filters = page.getByRole("group", { name: "Reporting filters", exact: true });
     await filters.getByRole("button", { name: "Custom", exact: true }).click();
     const lastDay = new Date(Date.parse(fixture.to) - 86_400_000).toISOString().slice(0, 10);
@@ -76,10 +77,15 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
     await filters.getByLabel("Last day", { exact: true }).fill(lastDay);
     await filters.getByRole("button", { name: "Apply dates", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`[?&]to=${fixture.to}(?:&|#|$)`));
+    // Comparison is off until asked for.
+    expect(new URL(page.url()).searchParams.has("compare")).toBe(false);
+    const compareToggle = filters.getByRole("button", { name: /^Compare to previous \d+ days?$/ });
+    await expect(compareToggle).toHaveAttribute("aria-pressed", "false");
+    await compareToggle.click();
     await expect(page).toHaveURL(/[?&]compare=previous(?:&|#|$)/);
-    await filters.getByRole("combobox", { name: /^Deploy environment/ }).click();
-    await page.getByRole("option", { name: "production", exact: true }).click();
-    await expect(page).toHaveURL(/[?&]environment=production(?:&|#|$)/);
+    await expect(compareToggle).toHaveAttribute("aria-pressed", "true");
+    // The fixture records one environment, which can't narrow anything.
+    await expect(filters.getByRole("combobox", { name: /^Deploy environment/ })).toHaveCount(0);
     expect(new URL(page.url()).searchParams.get("from")).toBe(fixture.from);
 
     const invalidEnvironment = new URLSearchParams(analyticsFilter);
@@ -105,9 +111,12 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
     expect(new URL(page.url()).searchParams.get("to")).toBe(fixture.to);
 
     await page.goto(comparison);
-    await expect(filters.getByRole("combobox", { name: /^Compare/ })).toHaveAttribute(
+    await expect(
+      filters.getByRole("button", { name: /^Compare to previous \d+ days?$/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(filters.getByRole("combobox", { name: /^Deploy environment/ })).toHaveAttribute(
       "data-value",
-      "previous",
+      "production",
     );
     for (const section of [
       "Outcomes",
@@ -191,7 +200,9 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
     await capture(page, info, "05-analytics-updating");
     await fixture.drainProjections();
     await page.reload();
-    await expect(page.getByText(/^Flow and delivery current as of /u)).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /^Updated .+ UTC\. See Data health$/u }),
+    ).toBeVisible();
     await expect(page.getByText(/^Flow and delivery updating; showing data as of /u)).toHaveCount(
       0,
     );

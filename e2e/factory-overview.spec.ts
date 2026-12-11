@@ -61,15 +61,16 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
     expect(retired.status()).toBe(404);
 
     await page.goto(analytics);
-    await expect(filters.getByRole("combobox", { name: /^Compare/ })).toHaveAttribute(
-      "data-value",
-      "previous",
-    );
+    await expect(
+      filters.getByRole("button", { name: /^Compare to previous \d+ days?$/ }),
+    ).toHaveAttribute("aria-pressed", "true");
     await expect(filters.getByRole("combobox", { name: /^Deploy environment/ })).toHaveAttribute(
       "data-value",
       scope.environment,
     );
-    await expect(page.getByText(/^Flow and delivery current as of /u)).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /^Updated .+ UTC\. See Data health$/u }),
+    ).toBeVisible();
 
     await page.goto(analytics + "#overview-analytics");
     await expect(page).toHaveURL(analytics + "#overview-analytics");
@@ -104,7 +105,9 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
       "data-value",
       scope.environment,
     );
-    await expect(page.getByText(/^Flow and delivery current as of /u)).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /^Updated .+ UTC\. See Data health$/u }),
+    ).toBeVisible();
 
     for (const [request, selection] of [
       [new URLSearchParams({ ...scope, factory: fixture.siblingFactoryId }), "unavailable"],
@@ -220,7 +223,9 @@ test("Data health keeps projection actions scoped through stale, paused, and arc
     await fixture.drainProjections();
     await page.reload();
     await expect(health).toContainText(/Rebuild\s*Completed/);
-    await expect(page.getByText(/^Flow and delivery current as of /u)).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /^Updated .+ UTC\. See Data health$/u }),
+    ).toBeVisible();
     await expect(page.getByRole("region", { name: "Time from session start" })).toContainText("4h");
 
     await fixture.markProjectionFailed();

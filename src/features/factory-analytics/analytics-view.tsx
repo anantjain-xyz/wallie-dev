@@ -1,6 +1,5 @@
 import { Suspense, type ReactNode } from "react";
 
-import { Freshness } from "@/components/insights/filter-bar";
 import { formatUtcDateTime, formatUtcRange } from "@/components/insights/format";
 import { BackLink } from "@/components/ui/back-link";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
@@ -14,6 +13,7 @@ import { AnalyticsCost } from "./analytics-cost";
 import type { AnalyticsExportFilters } from "./analytics-export-contracts";
 import { AnalyticsExportMenu } from "./analytics-export-controls";
 import { AnalyticsFilterBar, type AnalyticsPreset } from "./analytics-filter-bar";
+import { DEFAULT_ANALYTICS_DAYS, DEFAULT_ANALYTICS_PRESET } from "./analytics-filter-model";
 import { type AnalyticsLabels, throughputLabel } from "./analytics-labels";
 import { analyticsNextSteps, flowOf, periodDays, type Periods } from "./analytics-model";
 import {
@@ -64,7 +64,7 @@ export function analyticsLinks({
   return { action, core, href, fieldsHref, retry };
 }
 
-/** 7d / 30d / 90d end on the default end (today, UTC); 30d is the default and needs no dates. */
+/** 7d / 30d / 90d end on the default end (today, UTC); 7d is the default and needs no dates. */
 export function analyticsPresets(
   query: AnalyticsQuery,
   fieldsHref: AnalyticsSectionProps["fieldsHref"],
@@ -76,7 +76,8 @@ export function analyticsPresets(
   const presets = PRESET_DAYS.map((days) => {
     const from = day(end - days * DAY_MS);
     const to = day(end);
-    const changes = days === 30 ? { from: undefined, to: undefined } : { from, to };
+    const changes =
+      days === DEFAULT_ANALYTICS_DAYS ? { from: undefined, to: undefined } : { from, to };
     return {
       value: `${days}d`,
       label: `${days}d`,
@@ -89,36 +90,42 @@ export function analyticsPresets(
   const explicit = search.from !== undefined || search.to !== undefined;
   const days = periodDays(query);
   const preset = !explicit
-    ? "30d"
+    ? DEFAULT_ANALYTICS_PRESET
     : Date.parse(query.to) === end && PRESET_DAYS.some((value) => value === days)
       ? `${days}d`
       : "custom";
   return { presets, preset };
 }
 
-/** The caption under the filter row: how current the numbers are, linking to Data health. */
-async function FreshnessCaption({ periodsRead }: { periodsRead: PeriodsRead }) {
+const freshnessDots = {
+  bad: "bg-viz-bad",
+  good: "bg-viz-good",
+  idle: "bg-viz-idle",
+  warn: "bg-viz-warn",
+} as const;
+
+const FRESHNESS_LINK =
+  "inline-flex min-h-11 items-center gap-1.5 text-xs leading-4 text-muted underline-offset-2 hover:text-foreground hover:underline md:min-h-9";
+
+/**
+ * How current the numbers are, beside Export: a short muted link to Data
+ * health. Ready data says only when it was updated; any other state keeps the
+ * fuller sentence and a warning colour, because the numbers may be behind.
+ */
+async function FreshnessStatus({ periodsRead }: { periodsRead: PeriodsRead }) {
   const { primary } = await periodsRead;
   const flow = flowOf(primary);
-  const link = (
-    <a className="underline underline-offset-2 hover:text-foreground" href="#data-health">
-      Data health
+  const link = (tone: keyof typeof freshnessDots, text: string) => (
+    <a className={FRESHNESS_LINK} href="#data-health">
+      <i aria-hidden="true" className={cn("h-2 w-2 shrink-0 rounded-full", freshnessDots[tone])} />
+      <span>{text}</span>
+      <span className="sr-only">. See Data health</span>
     </a>
   );
-  if (!flow)
-    return (
-      <Freshness action={link} tone="warn">
-        Flow and delivery timing couldn’t load
-      </Freshness>
-    );
+  if (!flow) return link("warn", "Flow and delivery timing couldn’t load");
   const { status, sourceSnapshotAt } = flow.freshness;
   const asOf = sourceSnapshotAt ? formatUtcDateTime(sourceSnapshotAt) : null;
-  if (status === "ready" && asOf)
-    return (
-      <Freshness action={link} tone="good">
-        {`Flow and delivery current as of ${asOf}`}
-      </Freshness>
-    );
+  if (status === "ready" && asOf) return link("good", `Updated ${asOf}`);
   const state = {
     building: "updating",
     paused: "processing paused",
@@ -126,38 +133,20 @@ async function FreshnessCaption({ periodsRead }: { periodsRead: PeriodsRead }) {
     unavailable: "not processed yet",
     ready: "not processed yet",
   }[status];
-  return (
-    <Freshness
-      action={link}
-      tone={status === "failed" ? "bad" : status === "building" ? "idle" : "warn"}
-    >
-      {asOf
-        ? `Flow and delivery ${state}; showing data as of ${asOf}`
-        : `Flow and delivery ${state}`}
-    </Freshness>
+  return link(
+    status === "failed" ? "bad" : status === "building" ? "idle" : "warn",
+    asOf ? `Flow and delivery ${state}; showing data as of ${asOf}` : `Flow and delivery ${state}`,
   );
 }
 
 async function FilterRow({
   environmentsRead,
-  periodsRead,
   ...props
-}: Omit<Parameters<typeof AnalyticsFilterBar>[0], "environments" | "freshness"> & {
+}: Omit<Parameters<typeof AnalyticsFilterBar>[0], "environments"> & {
   environmentsRead: Promise<string[] | null>;
-  periodsRead: PeriodsRead;
 }) {
   const environments = await environmentsRead;
-  return (
-    <AnalyticsFilterBar
-      {...props}
-      environments={environments}
-      freshness={
-        <Suspense fallback={<p className="text-xs leading-4 text-muted">Checking data…</p>}>
-          <FreshnessCaption periodsRead={periodsRead} />
-        </Suspense>
-      }
-    />
-  );
+  return <AnalyticsFilterBar {...props} environments={environments} />;
 }
 
 function SectionFallback({ title, collapsed = false }: { title: string; collapsed?: boolean }) {
@@ -208,6 +197,7 @@ function ExportMenu({
 function AnalyticsHeader({
   back,
   selector,
+  status = null,
   exportMenu,
   title,
   description,
@@ -215,11 +205,13 @@ function AnalyticsHeader({
 }: {
   back: ReactNode;
   selector: ReactNode;
+  /** How current the data is, shown just before Export. */
+  status?: ReactNode;
   exportMenu: ReactNode;
   title: string;
   description: string;
   /**
-   * Below sm the active Insights tab already names the page: keep the title
+   * Below sm the active Analytics tab already names the page: keep the title
    * for assistive tech only, drop the description, and put the actions on
    * the title row.
    */
@@ -232,6 +224,7 @@ function AnalyticsHeader({
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {selector}
+            {status}
             {/* On phones the report's filter summary row carries Export instead. */}
             <div className={cn(compactOnPhone && "max-sm:hidden")}>{exportMenu}</div>
           </div>
@@ -242,7 +235,7 @@ function AnalyticsHeader({
           compactOnPhone &&
             "max-sm:mb-4 max-sm:justify-end max-sm:[&_h1]:sr-only max-sm:[&>div:first-child>p]:hidden",
           // Nothing is left to show on the phone header row.
-          compactOnPhone && !selector && "max-sm:mb-0",
+          compactOnPhone && !selector && !status && "max-sm:mb-0",
         )}
         description={description}
         title={title}
@@ -315,15 +308,23 @@ export function AnalyticsView({
         }
         exportMenu={exportMenu}
         selector={factorySelector}
+        status={
+          // Its own boundary, so the header never waits on the report.
+          <Suspense
+            fallback={
+              <span className="inline-flex min-h-11 items-center text-xs leading-4 text-muted md:min-h-9">
+                Checking data…
+              </span>
+            }
+          >
+            <FreshnessStatus periodsRead={reads.periodsRead} />
+          </Suspense>
+        }
         title="Analytics"
       />
-      <Suspense fallback={<div className="mb-6 h-[74px] border-y border-border max-sm:h-[94px]" />}>
-        <FilterRow
-          {...filterProps}
-          exportMenu={exportMenu}
-          environmentsRead={environmentsRead}
-          periodsRead={reads.periodsRead}
-        />
+      {/* One control row: 44px on touch, 36px from md. */}
+      <Suspense fallback={<div className="mb-6 h-11 md:h-9" />}>
+        <FilterRow {...filterProps} exportMenu={exportMenu} environmentsRead={environmentsRead} />
       </Suspense>
       <Suspense
         fallback={

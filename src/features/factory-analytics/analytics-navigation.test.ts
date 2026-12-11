@@ -102,28 +102,27 @@ describe("Analytics navigation", () => {
   });
 
   it("keeps the requested comparison mode instead of the computed window", () => {
-    const omitted = recoverAnalyticsFilters(
-      { from: "0001-01-01", to: "0001-01-02" },
-      { compareByDefault: true },
-    ).query;
+    const omitted = recoverAnalyticsFilters(dates).query;
     expect(omitted.comparison).toBeNull();
     expect(analyticsCoreFields(factoryId, omitted).compare).toBeUndefined();
-    const off = recoverAnalyticsFilters({ ...dates, compare: "off" }, { compareByDefault: true });
+    const off = recoverAnalyticsFilters({ ...dates, compare: "off" });
+    expect(off.query.comparison).toBeNull();
     expect(analyticsCoreFields(factoryId, off.query).compare).toBe("off");
-    const chosen = recoverAnalyticsFilters(
-      { ...dates, compare: "previous" },
-      { compareByDefault: true },
-    );
+    const chosen = recoverAnalyticsFilters({ ...dates, compare: "previous" });
+    expect(chosen.query.comparison).not.toBeNull();
     expect(analyticsCoreFields(factoryId, chosen.query).compare).toBe("previous");
   });
 
-  it("keeps the default comparison when the user repairs only the dates", () => {
-    const { query, errors } = recoverAnalyticsFilters(
-      { from: "2026-11-08", to: "2026-11-01" },
-      { compareByDefault: true },
-    );
+  it("compares only when asked, for every range", () => {
+    for (const search of [{}, dates, { from: "2026-01-01", to: "2026-04-01" }]) {
+      expect(recoverAnalyticsFilters(search).query.comparison).toBeNull();
+    }
+  });
+
+  it("keeps comparison off when the user repairs only the dates", () => {
+    const { query, errors } = recoverAnalyticsFilters({ from: "2026-11-08", to: "2026-11-01" });
     expect(errors.range).toBeDefined();
-    expect(query.comparison).not.toBeNull();
+    expect(query.comparison).toBeNull();
     expect(analyticsCoreFields(factoryId, query).compare).toBeUndefined();
   });
 });

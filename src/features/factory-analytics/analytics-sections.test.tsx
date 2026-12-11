@@ -34,10 +34,12 @@ function render(ui: Parameters<typeof renderUi>[0]) {
   return result;
 }
 
-const { query } = recoverAnalyticsFilters(
-  { from: "2026-11-01", to: "2026-11-08", dimension: "model" },
-  { compareByDefault: true },
-);
+const { query } = recoverAnalyticsFilters({
+  from: "2026-11-01",
+  to: "2026-11-08",
+  compare: "previous",
+  dimension: "model",
+});
 const href = (selection?: Record<string, unknown>) =>
   `/analytics?${new URLSearchParams(
     Object.entries(selection ?? {}).filter(([, value]) => value !== undefined) as [

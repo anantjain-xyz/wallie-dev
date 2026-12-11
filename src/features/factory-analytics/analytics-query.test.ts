@@ -6,7 +6,7 @@ import { parseAnalyticsQuery } from "./analytics-query";
 import { analyticsCohortHref } from "./analytics-view-shared";
 
 describe("analytics query", () => {
-  it("defaults to 30 complete UTC days and compares equal elapsed periods", () => {
+  it("defaults to 7 complete UTC days and compares equal elapsed periods", () => {
     const result = parseAnalyticsQuery(
       { compare: "previous" },
       new Date("2026-11-19T20:01:30-08:00"),
@@ -15,9 +15,9 @@ describe("analytics query", () => {
     expect(result).toEqual({
       success: true,
       data: {
-        from: "2026-10-21T00:00:00.000Z",
+        from: "2026-11-13T00:00:00.000Z",
         to: "2026-11-20T00:00:00.000Z",
-        comparison: { from: "2026-09-21T00:00:00.000Z", to: "2026-10-21T00:00:00.000Z" },
+        comparison: { from: "2026-11-06T00:00:00.000Z", to: "2026-11-13T00:00:00.000Z" },
         compare: "previous",
         factoryId: null,
         dimension: "source",
@@ -30,6 +30,18 @@ describe("analytics query", () => {
     ).toMatchObject({
       success: true,
       data: { comparison: { from: "2026-10-29T00:00:00.000Z", to: "2026-10-31T00:00:00.000Z" } },
+    });
+  });
+
+  it("leaves comparison off unless the URL asks for it", () => {
+    const now = new Date("2026-11-19T20:01:30-08:00");
+    expect(parseAnalyticsQuery({}, now)).toMatchObject({
+      success: true,
+      data: { from: "2026-11-13T00:00:00.000Z", comparison: null },
+    });
+    expect(parseAnalyticsQuery({ from: "2026-08-01", to: "2026-11-01" }, now)).toMatchObject({
+      success: true,
+      data: { comparison: null },
     });
   });
 

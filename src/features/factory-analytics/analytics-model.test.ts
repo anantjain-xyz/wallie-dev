@@ -25,10 +25,11 @@ import {
   throughputSummary,
 } from "./analytics-test-fixtures";
 
-const { query } = recoverAnalyticsFilters(
-  { from: "2026-11-01", to: "2026-11-08" },
-  { compareByDefault: true },
-);
+const { query } = recoverAnalyticsFilters({
+  from: "2026-11-01",
+  to: "2026-11-08",
+  compare: "previous",
+});
 const previous = query.comparison!;
 const links = { reviews: "/inbox?kind=review", retry: "/analytics" };
 

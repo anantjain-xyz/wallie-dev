@@ -20,10 +20,13 @@ afterEach(() => {
 });
 
 it("keeps the applied factory and every reporting field in the recovery form", () => {
-  const { query } = recoverAnalyticsFilters(
-    { from: "2026-11-01", to: "2026-11-08", dimension: "model", environment: "production" },
-    { compareByDefault: true },
-  );
+  const { query } = recoverAnalyticsFilters({
+    from: "2026-11-01",
+    to: "2026-11-08",
+    compare: "previous",
+    dimension: "model",
+    environment: "production",
+  });
   render(
     <AnalyticsReportingFilters
       action={action}
@@ -63,6 +66,27 @@ it("reports a failed environment read in the recovery form without calling it st
   );
   expect(screen.getByText(/Could not load deployment environments/)).toBeVisible();
   expect(screen.queryByText("Saved environment (not listed)")).not.toBeInTheDocument();
+});
+
+it.each([
+  ["no recorded environment", []],
+  ["one recorded environment", ["production"]],
+  ["a failed environment read", null],
+])("leaves out a deploy environment control with %s and none saved", (_, environments) => {
+  const { query } = recoverAnalyticsFilters({ from: "2026-11-01", to: "2026-11-08" });
+  render(
+    <AnalyticsReportingFilters
+      action={action}
+      environments={environments}
+      factoryId={factoryId}
+      query={query}
+      scorerFields={{}}
+    />,
+  );
+  expect(screen.queryByRole("combobox", { name: "Deploy environment" })).toBeNull();
+  expect(screen.queryByText(/Could not load deployment environments/)).toBeNull();
+  const form = screen.getByLabelText("First day (UTC)", { exact: true }).closest("form")!;
+  expect(new FormData(form).has("environment")).toBe(false);
 });
 
 it("marks rejected comparison, dimension and environment controls with their errors", () => {
@@ -125,10 +149,13 @@ it.each([
 });
 
 it("shows why a saved evidence link was rejected and keeps the reporting values", () => {
-  const recovery = recoverAnalyticsFilters(
-    { from: "2026-11-01", to: "2026-11-08", dimension: "model", metric: "unknown-metric" },
-    { compareByDefault: true },
-  );
+  const recovery = recoverAnalyticsFilters({
+    from: "2026-11-01",
+    to: "2026-11-08",
+    compare: "previous",
+    dimension: "model",
+    metric: "unknown-metric",
+  });
   expect(recovery.errors.other).toBeDefined();
   render(
     <AnalyticsReportingFilters
@@ -159,10 +186,7 @@ function submitted() {
 }
 
 it("submits no comparison when the URL had none and only the dates are repaired", () => {
-  const recovery = recoverAnalyticsFilters(
-    { from: "2026-11-08", to: "2026-11-01" },
-    { compareByDefault: true },
-  );
+  const recovery = recoverAnalyticsFilters({ from: "2026-11-08", to: "2026-11-01" });
   render(
     <AnalyticsReportingFilters
       action={action}
@@ -186,10 +210,7 @@ it("submits no comparison when the URL had none and only the dates are repaired"
 });
 
 it("submits the comparison the user chose in the recovery form", () => {
-  const recovery = recoverAnalyticsFilters(
-    { from: "2026-11-08", to: "2026-11-01" },
-    { compareByDefault: true },
-  );
+  const recovery = recoverAnalyticsFilters({ from: "2026-11-08", to: "2026-11-01" });
   render(
     <AnalyticsReportingFilters
       action={action}
@@ -202,7 +223,7 @@ it("submits the comparison the user chose in the recovery form", () => {
     />,
   );
   fireEvent.click(screen.getByRole("combobox", { name: /^Compare/ }));
-  fireEvent.click(screen.getByRole("option", { name: "Off" }));
+  fireEvent.click(screen.getByRole("option", { name: "Previous period" }));
   fireEvent.change(screen.getByLabelText("First day (UTC)", { exact: true }), {
     target: { value: "2026-11-01" },
   });
@@ -210,5 +231,5 @@ it("submits the comparison the user chose in the recovery form", () => {
     target: { value: "2026-11-08" },
   });
   fireEvent.submit(screen.getByLabelText("First day (UTC)", { exact: true }).closest("form")!);
-  expect(submitted()).toMatchObject({ from: "2026-11-01", compare: "off" });
+  expect(submitted()).toMatchObject({ from: "2026-11-01", compare: "previous" });
 });
