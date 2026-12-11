@@ -10,7 +10,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import {
   CreateSessionDialogLoading,
   CreateSessionDialogRequest,
-  preloadCreateSessionDialogOnce,
+  type CreateSessionDialogPreloadState,
+  preloadCreateSessionDialog,
 } from "@/components/app-shell/new-session-action";
 import {
   prefetchShellNavHrefOnIntent,
@@ -252,6 +253,43 @@ describe("ShellHeader", () => {
     expect(html).toContain("Resume setup");
     expect(html).toContain('aria-label="New session"');
     expect(html).not.toContain("data-dialog-state");
+  });
+
+  it("warms the only factory's session options after mount on All factories", async () => {
+    clientMocks.loadSessionRepositoryOptionsFromClient.mockClear();
+    mockScopedSessionOptions();
+    mocked.searchParams = new URLSearchParams("factory=all");
+    const factory = {
+      ...creationFactory,
+      id: "Factory-Only",
+      isDefault: true,
+      status: "active",
+    } satisfies FactorySelectionOption;
+
+    mountShell({ factories: [factory], viewerId: "preload-viewer-all" });
+
+    expect(screen.getByRole("button", { name: "New session" })).toBeEnabled();
+    await waitFor(() =>
+      expect(clientMocks.loadSessionRepositoryOptionsFromClient).toHaveBeenCalledWith({
+        factoryId: "factory-only",
+        workspaceId: workspace.id,
+      }),
+    );
+  });
+
+  it("does not warm session options when creation is unavailable or the factory is unchosen", async () => {
+    clientMocks.loadSessionRepositoryOptionsFromClient.mockClear();
+    mockScopedSessionOptions();
+    mountShell({
+      onboarding: { currentStep: "repository", status: "in_progress" },
+      viewerId: "preload-viewer-setup",
+    });
+    cleanup();
+    mocked.searchParams = new URLSearchParams("factory=all");
+    mountShell({ viewerId: "preload-viewer-many" });
+
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(clientMocks.loadSessionRepositoryOptionsFromClient).not.toHaveBeenCalled();
   });
 
   it("names the setup action from progress and gives read-only viewers the admin handoff", () => {
@@ -1812,8 +1850,8 @@ describe("create-session dialog loading", () => {
     expect(html).toBe("");
   });
 
-  it("deduplicates preloads for one shell mount", () => {
-    const startedKey = new Set<string>();
+  it("loads the chunk once but asks for session options on every intent", async () => {
+    const state: CreateSessionDialogPreloadState = { module: null };
     const preloadSessionRepositories = vi.fn(async ({ factoryId }: { factoryId: string }) => ({
       defaultGithubRepositoryId: null,
       factoryId,
@@ -1825,31 +1863,38 @@ describe("create-session dialog loading", () => {
     const load = vi.fn(async () => ({ preloadSessionRepositories }));
     const input = { userId: "user-1", workspaceId: "workspace-1", factoryId: "factory-1" };
 
-    preloadCreateSessionDialogOnce(startedKey, input, load);
-    preloadCreateSessionDialogOnce(startedKey, input, load);
+    preloadCreateSessionDialog(input, { load, state });
+    preloadCreateSessionDialog(input, { load, state });
 
     expect(load).toHaveBeenCalledTimes(1);
-    return vi.waitFor(() => expect(preloadSessionRepositories).toHaveBeenCalledWith(input));
+    // The repository cache dedupes in-flight reads and skips fresh data, so each
+    // intent may ask again; that is what revalidates options after the TTL.
+    await vi.waitFor(() => expect(preloadSessionRepositories).toHaveBeenCalledTimes(2));
+    expect(preloadSessionRepositories).toHaveBeenCalledWith(input);
   });
 
-  it("resets the guard so a failed preload can retry", async () => {
-    const startedKey = new Set<string>();
+  it("retries the chunk after a failed import and ignores failed option reads", async () => {
+    const state: CreateSessionDialogPreloadState = { module: null };
     const preloadSessionRepositories = vi.fn(async () => {
       throw new Error("repositories failed");
     });
-    const load = vi.fn(async () => ({ preloadSessionRepositories }));
+    const load = vi
+      .fn<() => Promise<{ preloadSessionRepositories: typeof preloadSessionRepositories }>>()
+      .mockRejectedValueOnce(new Error("chunk failed"))
+      .mockResolvedValue({ preloadSessionRepositories });
     const input = { userId: "user-1", workspaceId: "workspace-1", factoryId: "factory-1" };
 
-    preloadCreateSessionDialogOnce(startedKey, input, load);
-    await vi.waitFor(() => expect(startedKey.size).toBe(0));
+    preloadCreateSessionDialog(input, { load, state });
+    await vi.waitFor(() => expect(state.module).toBeNull());
 
-    preloadCreateSessionDialogOnce(startedKey, input, load);
+    preloadCreateSessionDialog(input, { load, state });
 
     expect(load).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(preloadSessionRepositories).toHaveBeenCalledOnce());
   });
 
-  it("keys repository preloads by account, workspace and factory and only loads the chunk from All", async () => {
-    const startedKey = new Set<string>();
+  it("passes account, workspace and factory through and only loads the chunk without a factory", async () => {
+    const state: CreateSessionDialogPreloadState = { module: null };
     const preloadSessionRepositories = vi.fn(async ({ factoryId }: { factoryId: string }) => ({
       defaultGithubRepositoryId: null,
       factoryId,
@@ -1861,19 +1906,18 @@ describe("create-session dialog loading", () => {
     const load = vi.fn(async () => ({ preloadSessionRepositories }));
 
     const input = { userId: "user-1", workspaceId: "workspace-1", factoryId: "factory-1" };
-    preloadCreateSessionDialogOnce(startedKey, input, load);
-    preloadCreateSessionDialogOnce(startedKey, { ...input, workspaceId: "workspace-2" }, load);
-    preloadCreateSessionDialogOnce(startedKey, { ...input, userId: "user-2" }, load);
-    preloadCreateSessionDialogOnce(startedKey, { ...input, factoryId: "factory-2" }, load);
-    preloadCreateSessionDialogOnce(startedKey, { ...input, factoryId: undefined }, load);
-    preloadCreateSessionDialogOnce(startedKey, input, load);
+    preloadCreateSessionDialog({ ...input, factoryId: undefined }, { load, state });
+    preloadCreateSessionDialog(input, { load, state });
+    preloadCreateSessionDialog({ ...input, workspaceId: "workspace-2" }, { load, state });
+    preloadCreateSessionDialog({ ...input, userId: "user-2" }, { load, state });
 
-    expect(load).toHaveBeenCalledTimes(5);
-    await vi.waitFor(() => expect(preloadSessionRepositories).toHaveBeenCalledTimes(4));
-    expect(preloadSessionRepositories).not.toHaveBeenCalledWith({
-      ...input,
-      factoryId: undefined,
-    });
+    expect(load).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(preloadSessionRepositories).toHaveBeenCalledTimes(3));
+    expect(preloadSessionRepositories.mock.calls.map(([call]) => call)).toEqual([
+      input,
+      { ...input, workspaceId: "workspace-2" },
+      { ...input, userId: "user-2" },
+    ]);
   });
 });
 

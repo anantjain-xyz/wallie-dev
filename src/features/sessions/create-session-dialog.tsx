@@ -907,13 +907,15 @@ function CreateSessionDialogBody({
       ? { userId, workspaceId, factoryId: targetFactoryId }
       : null;
   const repositorySnapshot = useSessionRepositories(repositoryCacheKey);
-  const scopeOptionsReady = Boolean(
-    targetFactoryId &&
-    repositorySnapshot.data?.factoryId === targetFactoryId &&
-    !repositorySnapshot.isStale,
+  // Layout follows whether this factory's options are known at all, so a
+  // background revalidation never collapses the form. Freshness is a separate
+  // gate for submitting and attaching.
+  const scopeOptionsLoaded = Boolean(
+    targetFactoryId && repositorySnapshot.data?.factoryId === targetFactoryId,
   );
+  const scopeOptionsReady = scopeOptionsLoaded && !repositorySnapshot.isStale;
   const linearIssueLinking =
-    scopeOptionsReady && repositorySnapshot.data?.linearIssueLinking === true;
+    scopeOptionsLoaded && repositorySnapshot.data?.linearIssueLinking === true;
   const linearUrl = linearIssueLinking ? linearDraftUrl : "";
   const linearFieldVisible = linearIssueLinking && (linearFieldOpen || Boolean(linearDraftUrl));
   const submitShortcutHint = useSyncExternalStore(
@@ -1853,7 +1855,7 @@ function CreateSessionDialogBody({
       ? fixedRepositoryOption(repositorySelectOptions, selectedGithubRepositoryId)
       : undefined;
   const showStageStepper = Boolean(
-    scopeOptionsReady && repositorySnapshot.data && factoryDefinitionDigest,
+    scopeOptionsLoaded && repositorySnapshot.data && factoryDefinitionDigest,
   );
   const repositoryField = repositoryCacheKey ? (
     <RepositoryField
@@ -1883,6 +1885,13 @@ function CreateSessionDialogBody({
       ? "Session options unavailable"
       : "Loading session options…"
     : [
+        // The refresh notice sits inside the collapsed options; name it so a
+        // blocked Start session explains itself on phones.
+        repositorySnapshot.isStale
+          ? repositorySnapshot.isRefreshing
+            ? "Refreshing session options…"
+            : "Session options may be out of date"
+          : null,
         fixedRepository
           ? null
           : (repositorySelectOptions.find(({ value }) => value === selectedGithubRepositoryId)
@@ -2127,7 +2136,7 @@ function CreateSessionDialogBody({
                 ) : null}
               </div>
             ) : null}
-            {!scopeOptionsReady ? repositoryField : null}
+            {!scopeOptionsLoaded ? repositoryField : null}
             <div className="space-y-2">
               <label className="text-[15px] font-semibold text-foreground" htmlFor="session-prompt">
                 Prompt
@@ -2170,7 +2179,7 @@ function CreateSessionDialogBody({
                   placeholder="Describe the work…"
                   ref={promptRef}
                 />
-                {scopeOptionsReady || showDictation ? (
+                {scopeOptionsLoaded || showDictation ? (
                   <SessionImageAttachments
                     actions={
                       <>
@@ -2210,7 +2219,7 @@ function CreateSessionDialogBody({
                   />
                 ) : null}
               </div>
-              {scopeOptionsReady && attachmentMessage ? (
+              {scopeOptionsLoaded && attachmentMessage ? (
                 <p className="text-xs text-warning" role="status">
                   {attachmentMessage}
                 </p>
@@ -2275,20 +2284,20 @@ function CreateSessionDialogBody({
                   </p>
                 ) : null}
               </div>
-            ) : scopeOptionsReady && !linearIssueLinking && linearDraftUrl.trim() ? (
+            ) : scopeOptionsLoaded && !linearIssueLinking && linearDraftUrl.trim() ? (
               <p className="type-secondary text-muted" role="status">
                 The Linear link stays in this draft but won’t be sent to this factory.
               </p>
             ) : null}
 
             <SessionOptionsDisclosure
-              collapsible={scopeOptionsReady}
+              collapsible={scopeOptionsLoaded}
               id="session-options"
               onOpenChange={setSessionOptionsOpen}
               open={sessionOptionsOpen}
               summary={sessionOptionsSummary}
             >
-              {scopeOptionsReady ? repositoryField : null}
+              {scopeOptionsLoaded ? repositoryField : null}
 
               {showWorkflowChoice ? (
                 <div className="min-w-0 space-y-2">
@@ -2367,11 +2376,11 @@ function CreateSessionDialogBody({
                     ))}
                   </ol>
                 </div>
-              ) : scopeOptionsReady && repositorySnapshot.data && stageOptions.length === 0 ? (
+              ) : scopeOptionsLoaded && repositorySnapshot.data && stageOptions.length === 0 ? (
                 <p role="status">
                   This pipeline has no stages. Ask a workspace admin to configure it.
                 </p>
-              ) : scopeOptionsReady && repositorySnapshot.data ? (
+              ) : scopeOptionsLoaded && repositorySnapshot.data ? (
                 <MultiSelectField
                   description="Uncheck stages to skip them."
                   disabled={dialogDisabled || repositorySnapshot.isStale}
