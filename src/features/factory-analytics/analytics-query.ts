@@ -25,12 +25,12 @@ export const analyticsCostFacetSchema = z.enum([
 export const analyticsRevertStatusSchema = z.enum(["covered", "immature", "partial", "ambiguous"]);
 const revertFacetSchema = analyticsRevertStatusSchema.or(z.enum(["verified", "covered-verified"]));
 export const analyticsDimensionSchema = z.enum([
-  "source",
-  "person",
-  "agent",
   "model",
   "harness",
+  "agent",
+  "person",
   "definition",
+  "source",
 ]);
 
 const evidenceMetricSchema = z.enum([
@@ -99,7 +99,7 @@ const querySchema = z.object({
   from: z.string().date().optional(),
   to: z.string().date().optional(),
   compare: z.enum(["previous", "off"]).optional(),
-  dimension: analyticsDimensionSchema.default("source"),
+  dimension: analyticsDimensionSchema.default("model"),
   environment: analyticsEnvironmentSchema.or(z.literal("")).optional(),
   metric: evidenceMetricSchema.optional(),
   period: periodSchema.optional(),

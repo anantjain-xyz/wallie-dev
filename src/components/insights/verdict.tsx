@@ -19,6 +19,25 @@ function DefaultGlyph({ tone }: { tone: VerdictTone }) {
   return <span>{tone === "warn" ? "!" : "i"}</span>;
 }
 
+/**
+ * The neutral verdict's "i" in its circle, on its own: marks a note that
+ * explains something. Decorative; size it with `className`.
+ */
+export function InfoGlyph({ className }: { className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "grid size-7 shrink-0 place-items-center rounded-full text-sm font-bold",
+        glyphs.neutral,
+        className,
+      )}
+    >
+      i
+    </span>
+  );
+}
+
 export type VerdictProps = {
   /** good: the answer is reassuring; warn: needs attention; bad: something failed; neutral: information. */
   tone?: VerdictTone;

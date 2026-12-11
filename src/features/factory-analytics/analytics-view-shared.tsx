@@ -5,13 +5,17 @@ import type {
 import { workspaceAnalyticsPath } from "@/lib/routes";
 import { analyticsCoreFields } from "./analytics-navigation";
 
+/**
+ * The breakdown attributes in menu order, for client components that can't
+ * load the analytics model. Kept equal to `dimensionOptions` by a test.
+ */
 export const dimensionLabels = {
-  source: "Source",
-  person: "Person",
-  agent: "Agent",
   model: "Model",
   harness: "Harness",
+  agent: "Agent",
+  person: "Person",
   definition: "Release",
+  source: "Source",
 } satisfies Record<AnalyticsQuery["dimension"], string>;
 
 export const metricPanelIds = {

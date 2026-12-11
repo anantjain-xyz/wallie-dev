@@ -90,7 +90,7 @@ it("preserves workspace access and database manager denials", async () => {
   mocks.abortSignal.mockResolvedValueOnce({ data: null, error: { code: "PT404" } });
   const response = await request({ action: "rebuild" });
   expect(response.status).toBe(404);
-  expect(await response.json()).toEqual({ error: "Projection controls are unavailable." });
+  expect(await response.json()).toEqual({ error: "Data update controls are unavailable." });
 });
 
 it("reports malformed receipts and projection errors without exposing raw details", async () => {

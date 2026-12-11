@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { resolveAnalyticsFactory } from "@/features/factories/factory-selection";
 
-import { parseAnalyticsQuery } from "./analytics-query";
-import { analyticsCohortHref } from "./analytics-view-shared";
+import { dimensionNouns, dimensionOptions } from "./analytics-model";
+import { analyticsDimensionSchema, parseAnalyticsQuery } from "./analytics-query";
+import { analyticsCohortHref, dimensionLabels } from "./analytics-view-shared";
 
 describe("analytics query", () => {
   it("defaults to 30 complete UTC days and compares equal elapsed periods", () => {
@@ -20,7 +21,7 @@ describe("analytics query", () => {
         comparison: { from: "2026-09-21T00:00:00.000Z", to: "2026-10-21T00:00:00.000Z" },
         compare: "previous",
         factoryId: null,
-        dimension: "source",
+        dimension: "model",
         environment: null,
         evidence: null,
       },
@@ -52,6 +53,15 @@ describe("analytics query", () => {
     { facet: "covered" },
   ])("rejects an invalid date, scope, or evidence combination %j", (filters) => {
     expect(parseAnalyticsQuery(filters)).toEqual({ success: false });
+  });
+
+  it("orders the merge breakdown model first, with every label list in that order", () => {
+    const order = ["model", "harness", "agent", "person", "definition", "source"];
+    expect(analyticsDimensionSchema.options).toEqual(order);
+    expect(Object.keys(dimensionOptions)).toEqual(order);
+    expect(Object.keys(dimensionNouns)).toEqual(order);
+    expect(dimensionLabels).toStrictEqual(dimensionOptions);
+    expect(Object.keys(dimensionLabels)).toEqual(order);
   });
 
   it("keeps exact named comparison evidence, and accepts the SQL date bound", () => {

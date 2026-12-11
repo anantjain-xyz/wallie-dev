@@ -642,21 +642,21 @@ export function analyticsVerdict(
 /* ------------------------------------------------------- throughput rows */
 
 export const dimensionNouns = {
-  source: "source",
-  person: "person",
-  agent: "agent",
   model: "model",
   harness: "harness",
+  agent: "agent",
+  person: "person",
   definition: "release",
+  source: "source",
 } satisfies Record<AnalyticsQuery["dimension"], string>;
 
 export const dimensionOptions = {
-  source: "Source",
-  person: "Person",
-  agent: "Agent",
   model: "Model",
   harness: "Harness",
+  agent: "Agent",
+  person: "Person",
   definition: "Release",
+  source: "Source",
 } satisfies Record<AnalyticsQuery["dimension"], string>;
 
 const attributionKeys = new Set(["mixed", "partial", "unknown", "unlinked"]);

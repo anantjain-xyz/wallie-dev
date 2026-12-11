@@ -18,12 +18,14 @@ import {
   type CostSummary,
 } from "./analytics-model";
 import {
-  MeasureDetails,
+  ButtonLink,
+  MeasureNote,
   SectionDisclosure,
   SheetFoot,
   SheetNote,
   summaryNote,
   TextLink,
+  TitleLink,
   type AnalyticsSectionProps,
 } from "./analytics-ui";
 
@@ -79,13 +81,6 @@ export function AnalyticsCost({ periods, query, href, fieldsHref }: AnalyticsSec
   return (
     <SectionDisclosure summary={costSummary(periods, query)} title="What it costs">
       <ContentSection
-        actions={
-          current ? (
-            <TextLink href={href({ metric: "delivery-cost", period: "primary" })}>
-              View attempts and their cost
-            </TextLink>
-          ) : undefined
-        }
         description={
           merged > 0
             ? `Known agent spend divided by the ${plural(merged, "merged PR")}, counted two ways.`
@@ -97,7 +92,7 @@ export function AnalyticsCost({ periods, query, href, fieldsHref }: AnalyticsSec
       >
         <div className="ui-sheet min-w-0 scroll-mt-4" id="cost-per-merge">
           {!current ? (
-            <SheetNote action={<TextLink href={fieldsHref({})}>Try again</TextLink>}>
+            <SheetNote action={<ButtonLink href={fieldsHref({})}>Try again</ButtonLink>}>
               Cost couldn’t load. Session work and recording continue.
             </SheetNote>
           ) : (
@@ -125,20 +120,20 @@ export function AnalyticsCost({ periods, query, href, fieldsHref }: AnalyticsSec
                     ? " Cost recording doesn’t cover the whole period, so some merges have no cost yet."
                     : null}
                 </p>
-                <MeasureDetails>
-                  <p>
-                    Delivery cost adds every attempt in the sessions behind the merged PRs,
-                    including failed tries before the one that merged. Operating cost adds every
-                    attempt started in the period, whether or not it merged. Both divide by the PRs
-                    merged in the period.
-                  </p>
-                  <p>
-                    Measured costs come from the provider; estimated costs come from token counts
-                    and list prices. Attempts with no cost yet are left out of the total, never
-                    counted as zero, so the figure is marked partial.
-                  </p>
-                </MeasureDetails>
               </SheetFoot>
+              <MeasureNote>
+                <p>
+                  Delivery cost adds every attempt in the sessions behind the merged PRs, including
+                  failed tries before the one that merged. Operating cost adds every attempt started
+                  in the period, whether or not it merged. Both divide by the PRs merged in the
+                  period.
+                </p>
+                <p>
+                  Measured costs come from the provider; estimated costs come from token counts and
+                  list prices. Attempts with no cost yet are left out of the total, never counted as
+                  zero, so the figure is marked partial.
+                </p>
+              </MeasureNote>
             </>
           )}
         </div>
@@ -183,7 +178,7 @@ function CostPanel({
   return (
     <section aria-label={basisText[basis].title} className="min-w-0 space-y-3 p-4 sm:p-5">
       <h3 className="type-label flex items-center gap-1.5 text-muted">
-        {basisText[basis].title}
+        <TitleLink href={href({ metric, period: "primary" })}>{basisText[basis].title}</TitleLink>
         {badge ? (
           <span className="type-annotation rounded-full bg-control-muted px-1.5 font-medium">
             {badge}

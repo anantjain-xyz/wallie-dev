@@ -92,7 +92,11 @@ it("breaks merged PRs down by the chosen attribute, with evidence links per grou
     expect.stringContaining("bucket=mixed"),
   );
   expect(section.getByRole("link", { name: "Model not recorded" })).toBeVisible();
-  expect(section.getByRole("link", { name: /^View the \d+ merged PRs$/ })).toBeVisible();
+  expect(section.getByRole("link", { name: "Merged PRs by model" })).toHaveAttribute(
+    "href",
+    "/analytics?metric=throughput&period=primary",
+  );
+  expect(section.queryByRole("link", { name: /^View the / })).not.toBeInTheDocument();
 });
 
 it("says why the breakdown is empty and where to look", () => {
@@ -102,6 +106,7 @@ it("says why the breakdown is empty and where to look", () => {
   primary.throughput.data.coverage.partial = true;
   render(<AnalyticsThroughput {...base} periods={{ primary, comparison: null }} />);
   expect(screen.getByText(/PR recording doesn’t cover these dates/)).toBeVisible();
+  expect(screen.getByRole("link", { name: "Open the PR evidence" })).toHaveClass("ui-button");
   expect(screen.queryByRole("table")).not.toBeInTheDocument();
 });
 
@@ -134,6 +139,16 @@ it("shows where the time goes in lifecycle order and never shows uncovered time 
     "href",
     expect.stringContaining("facet=review"),
   );
+  expect(screen.getByRole("link", { name: "Sessions started in this period" })).toHaveAttribute(
+    "href",
+    "/analytics?metric=merge&period=primary",
+  );
+  expect(
+    screen.queryByRole("link", { name: "View sessions behind these times" }),
+  ).not.toBeInTheDocument();
+  const measured = screen.getByText("How these numbers are measured").closest("details");
+  expect(measured).not.toHaveAttribute("open");
+  expect(measured?.querySelector("summary")).toHaveTextContent("How these numbers are measured");
 });
 
 it("flags stale timing above the numbers", () => {
@@ -160,6 +175,16 @@ it("splits cost attempts by record and links unlinked attempts to their evidence
     section.getByRole("link", { name: /attempts are not tied to any merged PR/ }),
   ).toHaveAttribute("href", expect.stringContaining("facet=unlinked"));
   expect(section.getByText(/Evaluation cost is not recorded yet/)).toBeVisible();
+  expect(section.getByRole("link", { name: "Delivery cost per merged PR" })).toHaveAttribute(
+    "href",
+    "/analytics?metric=delivery-cost&period=primary",
+  );
+  expect(section.getByRole("link", { name: "Operating cost per merged PR" })).toHaveAttribute(
+    "href",
+    "/analytics?metric=operating-cost&period=primary",
+  );
+  expect(section.queryByRole("link", { name: "View attempts and their cost" })).toBeNull();
+  expect(section.getByText("How these numbers are measured")).toBeVisible();
 });
 
 it("asks for a scorer when none checks the factory, and still shows reverts", () => {
@@ -187,6 +212,7 @@ it("asks for a scorer when none checks the factory, and still shows reverts", ()
     "href",
     "/w/demo/scorers?factory=factory",
   );
+  expect(screen.getByRole("link", { name: "Add a scorer" })).toHaveClass("ui-button");
   expect(
     screen.getByRole("img", { name: /This period: merged PRs by revert outcome/ }),
   ).toBeVisible();

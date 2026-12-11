@@ -2,6 +2,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { Delta, type DeltaProps } from "@/components/insights/stat-tiles";
+import { InfoGlyph } from "@/components/insights/verdict";
+import { ArrowRightIcon } from "@/components/shared/icons/arrow-right-icon";
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import { cn } from "@/lib/utils";
 
@@ -15,7 +17,7 @@ import type { AnalyticsHref } from "./analytics-view-shared";
 /*
  * Small layout pieces the Insights kit doesn't have, shared by the Analytics
  * sections: a sheet footer, a titled block inside a sheet, label | mark |
- * value | change rows, and the "How is this measured?" disclosure.
+ * value | change rows, and the "How these numbers are measured" note.
  */
 
 export const linkClass =
@@ -37,6 +39,47 @@ export function TextLink({
   );
 }
 
+/** A link styled as a secondary button, for the one action a sheet note offers. */
+export function ButtonLink({
+  children,
+  className,
+  href,
+}: {
+  children: ReactNode;
+  className?: string;
+  href: string;
+}) {
+  return (
+    <Link
+      className={cn(
+        "ui-button inline-flex h-8 items-center bg-transparent px-3 text-[13px] whitespace-nowrap hover:bg-control-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+        className,
+      )}
+      href={href}
+      prefetch={false}
+    >
+      {children}
+    </Link>
+  );
+}
+
+/**
+ * A heading's text as a link to the evidence behind it, with a trailing
+ * arrow. The arrow is decorative, so the link's name is the heading text.
+ */
+export function TitleLink({ children, href }: { children: ReactNode; href: string }) {
+  return (
+    <Link
+      className="group/title inline-flex items-center gap-1 rounded-content hover:text-accent focus-visible:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      href={href}
+      prefetch={false}
+    >
+      {children}
+      <ArrowRightIcon className="size-3.5 shrink-0 text-muted transition-colors group-hover/title:text-accent group-focus-visible/title:text-accent motion-reduce:transition-none" />
+    </Link>
+  );
+}
+
 /** The last row of a sheet: one sentence of context, then links. */
 export function SheetFoot({ children, links }: { children?: ReactNode; links?: ReactNode }) {
   return (
@@ -53,6 +96,7 @@ export function Panel({
   caption,
   children,
   className,
+  href,
   id,
   title,
 }: {
@@ -60,6 +104,8 @@ export function Panel({
   caption?: ReactNode;
   children: ReactNode;
   className?: string;
+  /** Makes the title a link to the evidence behind the block. */
+  href?: string;
   id?: string;
   title: string;
 }) {
@@ -67,7 +113,9 @@ export function Panel({
     <section aria-label={title} className={cn("min-w-0 space-y-3 p-4 sm:p-5", className)} id={id}>
       <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+          <h3 className="text-sm font-semibold text-foreground">
+            {href ? <TitleLink href={href}>{title}</TitleLink> : title}
+          </h3>
           {caption ? <p className="text-xs leading-5 text-muted">{caption}</p> : null}
         </div>
         {aside}
@@ -108,13 +156,16 @@ export function ValuePairs({ label, rows }: { label: string; rows: readonly Valu
   );
 }
 
-export function MeasureDetails({ children }: { children: ReactNode }) {
+/** The last row of a sheet: a closed note on how its numbers are measured. */
+export function MeasureNote({ children }: { children: ReactNode }) {
   return (
-    <details className="group">
-      <summary className="w-fit cursor-pointer rounded-content text-foreground underline decoration-border-strong underline-offset-4 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-        How is this measured?
+    <details className="group/measure border-t border-border text-[13px] leading-5 text-muted">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-foreground hover:text-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:px-5 [&::-webkit-details-marker]:hidden">
+        <InfoGlyph className="size-5 text-xs" />
+        <span className="min-w-0 flex-1">How these numbers are measured</span>
+        <ChevronDownIcon className="size-4 shrink-0 text-muted transition-transform group-open/measure:rotate-180 motion-reduce:transition-none" />
       </summary>
-      <div className="mt-2 max-w-[75ch] space-y-1.5">{children}</div>
+      <div className="space-y-1.5 px-4 pb-3 sm:px-5">{children}</div>
     </details>
   );
 }

@@ -154,7 +154,7 @@ it("shows status and controls before the report read lands, then fills in covera
     details.open = true;
   });
   expect(screen.getByText("Paused", { exact: true })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Resume projection" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Resume data updates" })).toBeVisible();
   expect(screen.getByText("Loading recording coverage…")).toBeVisible();
   expect(screen.queryByText("Recording since")).not.toBeInTheDocument();
   await act(async () => {

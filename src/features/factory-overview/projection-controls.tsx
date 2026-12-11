@@ -22,14 +22,14 @@ import { useApiAction } from "@/features/settings/use-api-action";
 import { useSavedValue } from "@/features/settings/use-saved-value";
 
 const confirmations = {
-  pause: "Analytics projection paused.",
-  resume: "Analytics projection resumed.",
+  pause: "Data updates paused.",
+  resume: "Data updates resumed.",
   rebuild: "Rebuild requested.",
 } satisfies Record<ProjectionAction, string>;
 const actionLabels = {
-  pause: "Pause projection",
-  resume: "Resume projection",
-  rebuild: "Rebuild projection",
+  pause: "Pause data updates",
+  resume: "Resume data updates",
+  rebuild: "Rebuild data",
 } satisfies Record<ProjectionAction, string>;
 const actionDescriptions = {
   pause: "Flow and delivery reports stop updating. Sessions and outcome capture continue.",
@@ -87,7 +87,7 @@ export function ProjectionControls({
         body: JSON.stringify({ action }),
       });
     },
-    errorText: "Could not update the analytics projection.",
+    errorText: "Couldn’t update analytics data.",
     successText: (_, [action]) => confirmations[action],
     setFlashMessage: setMessage,
     onSuccess: (receipt, [action]) => {

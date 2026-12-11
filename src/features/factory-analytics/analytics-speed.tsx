@@ -23,13 +23,13 @@ import {
   type FlowSummary,
 } from "./analytics-model";
 import {
-  MeasureDetails,
+  ButtonLink,
+  MeasureNote,
   Panel,
   SectionDisclosure,
   SheetFoot,
   SheetNote,
   summaryNote,
-  TextLink,
   ValuePairs,
   type AnalyticsSectionProps,
   type ValuePair,
@@ -63,13 +63,6 @@ export function AnalyticsSpeed({ periods, query, href, fieldsHref }: AnalyticsSe
   return (
     <SectionDisclosure summary={speedSummary(periods, query)} title="Where the time goes">
       <ContentSection
-        actions={
-          current ? (
-            <TextLink href={href({ metric: "merge", period: "primary" })}>
-              View sessions behind these times
-            </TextLink>
-          ) : undefined
-        }
         description="How many sessions got to merge and deploy, how long it took, and which phase held the clock."
         headingId="speed-heading"
         id="speed"
@@ -77,7 +70,7 @@ export function AnalyticsSpeed({ periods, query, href, fieldsHref }: AnalyticsSe
       >
         <div className="ui-sheet min-w-0 divide-y divide-border">
           {!current ? (
-            <SheetNote action={<TextLink href={fieldsHref({})}>Try again</TextLink>}>
+            <SheetNote action={<ButtonLink href={fieldsHref({})}>Try again</ButtonLink>}>
               Timing couldn’t load. Session work and recording continue.
             </SheetNote>
           ) : (
@@ -125,6 +118,7 @@ function SessionsReached({
   return (
     <Panel
       caption="How far each has got. Counted by start date, not merge date."
+      href={href({ metric: "merge", period: "primary" })}
       id="time-to-delivery"
       title="Sessions started in this period"
     >
@@ -373,19 +367,19 @@ function PhaseTime({
             ? ` ${plural(current.coverage.unplacedSessions, "session")} couldn’t be placed in a phase.`
             : null}
         </p>
-        <MeasureDetails>
-          <p>
-            Each session’s lifecycle events are split into phases. A phase’s time is the sum of
-            every interval a session spent in it inside the period, so ten sessions waiting an hour
-            each add ten hours.
-          </p>
-          <p>
-            “Sessions there now” counts sessions started in this period that are in the phase at the
-            last update. Time to merge and deploy runs from session start; sessions that haven’t
-            merged or deployed yet aren’t in the medians.
-          </p>
-        </MeasureDetails>
       </SheetFoot>
+      <MeasureNote>
+        <p>
+          Each session’s lifecycle events are split into phases. A phase’s time is the sum of every
+          interval a session spent in it inside the period, so ten sessions waiting an hour each add
+          ten hours.
+        </p>
+        <p>
+          “Sessions there now” counts sessions started in this period that are in the phase at the
+          last update. Time to merge and deploy runs from session start; sessions that haven’t
+          merged or deployed yet aren’t in the medians.
+        </p>
+      </MeasureNote>
     </>
   );
 }
