@@ -2,8 +2,10 @@
 
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { PortalRootProvider } from "@/components/ui/portal-root";
 import type { FactorySettingsSnapshot } from "@/lib/factory-definitions/settings-contracts";
 
@@ -68,8 +70,16 @@ const holdSetting = {
 };
 
 function stubApi(settings: FactorySettingsSnapshot | null) {
-  const fetch = vi.fn(async (url: RequestInfo | URL) => {
+  const fetch = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
     const path = String(url);
+    if (path === `/api/workspaces/${workspaceId}/review-ready-hold` && init?.method === "PUT") {
+      const { expectedRevision, ...body } = JSON.parse(String(init.body)) as typeof holdSetting & {
+        expectedRevision: number;
+      };
+      return Response.json({
+        setting: { ...holdSetting, ...body, revision: expectedRevision + 1 },
+      });
+    }
     if (path === scopedSettings) return Response.json({ snapshot: settings });
     if (path.startsWith(`/api/workspaces/${workspaceId}/review-ready-hold?`))
       return Response.json({ setting: holdSetting });
@@ -207,5 +217,61 @@ describe("Factory → Policies", () => {
     expect(router.push).toHaveBeenCalledWith(
       `/w/demo/settings/factory-definition?factory=${factoryId}&draft=${draft.id}&reviewActivation=3#candidate-tests`,
     );
+  });
+
+  it("counts review-ready hold edits as unsaved until they are saved or reloaded", async () => {
+    stubApi(snapshot);
+    const user = userEvent.setup();
+    const other = { id: id(12), name: "Web", isDefault: false, status: "active" as const };
+    render(
+      <OverlayProvider>
+        <FactoryPoliciesView
+          factoryId={factoryId}
+          factoryName="Mobile"
+          factorySelection={{
+            factories: [
+              { id: factoryId, name: "Mobile", isDefault: false, status: "active" },
+              other,
+            ],
+            selectedValue: factoryId,
+          }}
+          isDefaultFactory={false}
+          workspaceId={workspaceId}
+          workspaceSlug="demo"
+        />
+      </OverlayProvider>,
+    );
+    const status = () => document.getElementById("policies-release");
+    const hold = await screen.findByRole("checkbox", {
+      name: "Hold review until the pull request is review-ready",
+    });
+    await waitFor(() => expect(status()).toHaveTextContent("UnsavedNo unsaved edits"));
+
+    await user.click(hold);
+    await waitFor(() => expect(status()).toHaveTextContent("UnsavedUnsaved edits"));
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+
+    await user.click(screen.getByRole("combobox", { name: "Factory" }));
+    await user.click(await screen.findByRole("option", { name: "Web" }));
+    const switchDialog = await screen.findByRole("alertdialog", {
+      name: "Switch factories without saving?",
+    });
+    await user.click(within(switchDialog).getByRole("button", { name: "Keep editing" }));
+    expect(router.push).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("link", { name: "Review & publish draft" }));
+    const leaveDialog = await screen.findByRole("alertdialog", { name: "Leave without saving?" });
+    await user.click(within(leaveDialog).getByRole("button", { name: "Keep editing" }));
+    expect(router.push).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Save review-ready setting" }));
+    await waitFor(() => expect(status()).toHaveTextContent("UnsavedNo unsaved edits"));
+
+    await user.click(hold);
+    await waitFor(() => expect(status()).toHaveTextContent("UnsavedUnsaved edits"));
+    await user.click(screen.getByRole("button", { name: "Reload saved setting" }));
+    await waitFor(() => expect(status()).toHaveTextContent("UnsavedNo unsaved edits"));
   });
 });

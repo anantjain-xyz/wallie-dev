@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useId, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 
 import { registerWorkspaceNavigationGuard } from "@/components/app-shell/workspace-navigation-guard";
 import { useDiscardChangesDialog } from "@/components/ui/discard-changes-dialog";
@@ -59,7 +59,9 @@ function FactoryPoliciesContent({
 }: FactoryPoliciesViewProps) {
   const settings = useFactorySettings();
   const headingPrefix = useId();
-  const dirty = Boolean(settings && Object.keys(settings.dirtySections).length > 0);
+  // The hold saves on its own, outside the draft, so it reports its edits here.
+  const [holdDirty, setHoldDirty] = useState(false);
+  const dirty = holdDirty || Boolean(settings && Object.keys(settings.dirtySections).length > 0);
   const busy = Boolean(settings?.busy);
   const leaveDialog = usePoliciesLeaveGuard(dirty, factoryId);
   if (!settings) return null;
@@ -202,6 +204,7 @@ function FactoryPoliciesContent({
             >
               <ReviewReadyHoldSection
                 canManage
+                onDirtyChange={setHoldDirty}
                 pipelineId={snapshot.pipeline.id}
                 workspaceId={workspaceId}
               />

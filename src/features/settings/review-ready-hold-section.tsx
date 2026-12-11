@@ -35,10 +35,13 @@ function readSetting(payload: unknown, pipelineId: string): ReviewReadyHoldSetti
  */
 export function ReviewReadyHoldSection({
   canManage,
+  onDirtyChange,
   pipelineId,
   workspaceId,
 }: {
   canManage: boolean;
+  /** Reports whether the form holds unsaved edits, so a page can guard leaving. */
+  onDirtyChange?: (dirty: boolean) => void;
   pipelineId: string;
   workspaceId: string;
 }) {
@@ -46,6 +49,7 @@ export function ReviewReadyHoldSection({
     <ReviewReadyHoldControls
       canManage={canManage}
       key={`${workspaceId}:${pipelineId}`}
+      onDirtyChange={onDirtyChange}
       pipelineId={pipelineId}
       workspaceId={workspaceId}
     />
@@ -54,10 +58,12 @@ export function ReviewReadyHoldSection({
 
 function ReviewReadyHoldControls({
   canManage,
+  onDirtyChange,
   pipelineId,
   workspaceId,
 }: {
   canManage: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
   pipelineId: string;
   workspaceId: string;
 }) {
@@ -102,6 +108,19 @@ function ReviewReadyHoldControls({
     void load();
     return () => controller.abort();
   }, [loadRevision, pipelineId, workspaceId]);
+
+  const dirty =
+    canManage &&
+    loadState === "ready" &&
+    setting !== null &&
+    (enabled !== setting.holdUntilReviewReady ||
+      (enabled && autoRepairCi) !== setting.autoRepairCi ||
+      (enabled && autoRepairComments) !== setting.autoRepairReviewComments ||
+      minutes !== String(Math.round(setting.settleTimeoutSeconds / 60)));
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   const save = useApiAction<
     { setting: ReviewReadyHoldSetting },
