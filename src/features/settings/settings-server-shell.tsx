@@ -46,7 +46,7 @@ import {
   WorkspaceMemberSettings,
   WorkspacePersonalProfile,
 } from "@/features/settings/workspace-member-settings";
-import { workspaceFactoryDefinitionPath, workspaceSettingsPath } from "@/lib/routes";
+import { factorySettingsPath, workspaceFactoryDefinitionPath } from "@/lib/routes";
 
 // Top-level section headers, whether the section is plain or collapsible (`Section` with
 // `disclosure` puts its header inside a `<details>`).
@@ -264,7 +264,7 @@ async function UsageSection({
       <p className="mt-3 type-secondary text-muted">
         <Link
           className="text-accent underline underline-offset-4"
-          href={`${workspaceSettingsPath(workspaceSlug, { category: "integrations" })}#runtime`}
+          href={factorySettingsPath(workspaceSlug, "agent-runtime")}
           prefetch={false}
         >
           Execution policy
