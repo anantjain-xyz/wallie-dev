@@ -8,7 +8,10 @@ import { useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { OverlayProvider } from "@/components/ui/overlay-provider";
-import { SandboxProviderSection } from "@/features/settings/sandbox-provider-section";
+import {
+  SandboxProviderSection,
+  type SandboxConnectionChecksRenderer,
+} from "@/features/settings/sandbox-provider-section";
 import type {
   SandboxConnectionPreviews,
   SandboxSettingsResponse,
@@ -71,11 +74,13 @@ const updatedLabel = "Updated Jul 17, 2026";
 
 function renderSection({
   canManage = true,
+  connectionChecks,
   settings = sandboxSettings(),
   stateful = false,
   variant,
 }: {
   canManage?: boolean;
+  connectionChecks?: SandboxConnectionChecksRenderer;
   settings?: SandboxSettingsResponse;
   stateful?: boolean;
   variant?: "onboarding" | "settings";
@@ -89,6 +94,7 @@ function renderSection({
     return (
       <SandboxProviderSection
         canManage={canManage}
+        connectionChecks={connectionChecks}
         onDraftStateChange={onDraftStateChange}
         onSettingsChange={(next) => {
           onSettingsChange(next);
@@ -743,7 +749,6 @@ describe("SandboxProviderSection saved connections", () => {
 
     expect(screen.getByRole("heading", { level: 2, name: "Sandbox connections" })).toBeVisible();
     const heading = screen.getByRole("heading", { name: "Vercel Sandbox connected" });
-    const testCapabilities = screen.getByRole("link", { name: "Go to sandbox check" });
     const replaceConnection = screen.getByRole("button", { name: "Replace connection" });
     const disconnectGuidance = screen.getByText(
       "Set another connected provider as the workspace default before disconnecting this one.",
@@ -751,7 +756,7 @@ describe("SandboxProviderSection saved connections", () => {
     const header = heading.parentElement?.parentElement;
 
     expect(heading).toBeVisible();
-    expect(header).toContainElement(testCapabilities);
+    expect(screen.queryByRole("link", { name: "Go to sandbox check" })).not.toBeInTheDocument();
     expect(header).toContainElement(replaceConnection);
     expect(header).not.toContainElement(disconnectGuidance);
     expect(screen.getByText("vca_…1234")).toBeVisible();
@@ -764,7 +769,6 @@ describe("SandboxProviderSection saved connections", () => {
     expect(screen.getByText("prj_123")).toBeVisible();
     expect(screen.queryByLabelText("Vercel token")).not.toBeInTheDocument();
     expect(disconnectGuidance).toBeVisible();
-    expect(testCapabilities).toHaveAttribute("href", "#verify");
     expect(
       screen.queryByRole("button", { name: "Disconnect Vercel Sandbox" }),
     ).not.toBeInTheDocument();
@@ -885,6 +889,69 @@ describe("SandboxProviderSection saved connections", () => {
     expect(screen.queryByText("vca_new")).not.toBeInTheDocument();
   });
 
+  it("shows the factory checks for the connected provider and its new revision after a replacement", async () => {
+    const user = userEvent.setup();
+    const connectionChecks = vi.fn<SandboxConnectionChecksRenderer>(
+      ({ active, connectionRevision, provider }) => (
+        <p data-testid="factory-checks">
+          {provider}:{connectionRevision}:{active ? "default" : "other"}
+        </p>
+      ),
+    );
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ connection: { ...e2bConnection, connectionRevision: "revision-e2b-2" } }),
+    );
+    renderSection({
+      connectionChecks,
+      settings: sandboxSettings({ e2b: e2bConnection, vercel: vercelConnection }),
+      stateful: true,
+    });
+
+    expect(screen.getByTestId("factory-checks")).toHaveTextContent(
+      "vercel:revision-vercel:default",
+    );
+    await user.click(screen.getByRole("radio", { name: /E2B/ }));
+    expect(screen.getByTestId("factory-checks")).toHaveTextContent("e2b:revision-e2b:other");
+
+    await user.click(screen.getByRole("button", { name: "Replace connection" }));
+    expect(screen.queryByTestId("factory-checks")).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("API key"), "e2b_new");
+    await user.click(screen.getByRole("button", { name: "Save connection" }));
+
+    expect(await screen.findByTestId("factory-checks")).toHaveTextContent(
+      "e2b:revision-e2b-2:other",
+    );
+    expect(connectionChecks).toHaveBeenLastCalledWith({
+      active: false,
+      connectionRevision: "revision-e2b-2",
+      provider: "e2b",
+      providerLabel: "E2B",
+    });
+  });
+
+  it("never shows factory checks during onboarding or for a connection in error", async () => {
+    const user = userEvent.setup();
+    const connectionChecks = vi.fn(() => <p data-testid="factory-checks" />);
+    renderSection({
+      connectionChecks,
+      settings: sandboxSettings({ vercel: vercelConnection }),
+      variant: "onboarding",
+    });
+    expect(screen.queryByTestId("factory-checks")).not.toBeInTheDocument();
+    cleanup();
+
+    renderSection({
+      connectionChecks,
+      settings: sandboxSettings({
+        e2b: { ...e2bConnection, status: "error" as const },
+        vercel: vercelConnection,
+      }),
+    });
+    await user.click(screen.getByRole("radio", { name: /E2B/ }));
+    expect(screen.queryByTestId("factory-checks")).not.toBeInTheDocument();
+    expect(connectionChecks).toHaveBeenCalledTimes(1);
+  });
+
   it("activates a connected non-active provider without a reload", async () => {
     const user = userEvent.setup();
     const settings = sandboxSettings({ e2b: e2bConnection, vercel: vercelConnection });
@@ -910,10 +977,6 @@ describe("SandboxProviderSection saved connections", () => {
       kind: "success",
       text: "E2B is now the workspace default.",
     });
-    expect(screen.getByRole("link", { name: "Go to sandbox check" })).toHaveAttribute(
-      "href",
-      "#verify",
-    );
     expect(
       screen.getByText(
         "Set another connected provider as the workspace default before disconnecting this one.",
