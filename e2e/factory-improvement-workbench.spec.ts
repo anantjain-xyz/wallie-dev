@@ -119,7 +119,7 @@ test("reviews exact proposal revisions and preserves discussion after dismissal"
 
     await page.goto(`${workspacePath}/improvements?factory=${fixture.factoryId}`);
     await expect(
-      main.getByText("Proposals appear after a failure diagnosis finishes."),
+      main.getByRole("heading", { name: "No improvement proposals yet", exact: true }),
     ).toBeVisible();
     await expect(
       main.getByRole("link", { name: "View failure groups", exact: true }),
@@ -148,7 +148,7 @@ test("reviews exact proposal revisions and preserves discussion after dismissal"
     expect(invalid.status(), JSON.stringify(invalidBody)).toBe(201);
     expect(proposalResponse.parse(invalidBody).proposal.status).toBe("invalid");
 
-    await page.getByRole("link", { name: "View proposals for this group", exact: true }).click();
+    await page.getByRole("link", { name: "Improvements for this group", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`cohort=${source.cohortId}`));
     await expect(page.getByRole("heading", { name: "Improvements", exact: true })).toBeVisible();
     await expect(
@@ -242,8 +242,8 @@ test("reviews exact proposal revisions and preserves discussion after dismissal"
           main.getByRole("heading", { name: "Proposal revision unavailable", exact: true }),
         ).toBeVisible();
         await expect(
-          banner.getByTitle("Product delivery", { exact: true }).filter({ visible: true }),
-        ).toHaveText("Factory: Product delivery");
+          banner.getByText("Factory: Product delivery", { exact: true }).filter({ visible: true }),
+        ).toBeVisible();
         await expect(workspaceFactoryPicker(page)).toHaveCount(0);
         await expect(failureGroups).toHaveAttribute(
           "href",

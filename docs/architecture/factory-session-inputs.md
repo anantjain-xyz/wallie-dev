@@ -53,7 +53,7 @@ Factory managers can read paginated memory and decision history or submit lifecy
 
 ### Context and memory retention
 
-- Set **Historical context retention** in workspace settings to remove old, superseded document bodies and unimported private proposals from finished runs. Current source revisions stay available. An exact replay stops when its recorded revision is unavailable.
+- Set **Historical context retention** for the factory (Settings → Usage & retention) to remove old, superseded document bodies and unimported private proposals from finished runs. Current source revisions stay available. An exact replay stops when its recorded revision is unavailable.
 - Removing a Context source clears its sync lease and erases its stored bodies. Revision IDs, digests, and byte counts remain available for historical inspection. A new sync cannot restore an erased revision.
 - A memory revision's configured expiry withdraws it from retrieval. The worker purges the elapsed body and retains its revision and review records. Forgetting clears the family title and all of its revision bodies immediately.
 

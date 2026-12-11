@@ -1,11 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({
+  checkProviderKey: vi.fn(),
   createSupabaseAdminClient: vi.fn(),
   createSupabaseServerClient: vi.fn(),
   encryptSecretValue: vi.fn((value: string) => `encrypted:${value}`),
   getSupabaseUserOrNull: vi.fn(),
   listOpenCodeProviderCredentialMeta: vi.fn(),
+}));
+
+vi.mock("@/lib/agent-credentials/provider-key-check", () => ({
+  checkProviderKey: mocked.checkProviderKey,
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
@@ -46,6 +51,13 @@ function context(providerId: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocked.checkProviderKey.mockResolvedValue({
+    message: "Keys for the “opencode-go” provider can’t be checked automatically.",
+    reason: "not_supported",
+    retryable: false,
+    service: null,
+    status: "unverifiable",
+  });
   mocked.createSupabaseServerClient.mockResolvedValue({});
   mocked.getSupabaseUserOrNull.mockResolvedValue({ id: USER_ID });
   mocked.listOpenCodeProviderCredentialMeta.mockResolvedValue([
@@ -76,8 +88,38 @@ describe("/api/opencode/providers/[providerId]", () => {
       providerId: "opencode-go",
       providers: [{ providerId: "opencode-go", updatedAt: "2026-09-01T00:00:00.000Z" }],
       updatedAt: "2026-09-01T00:00:00.000Z",
+      verification: {
+        checkedAt: expect.any(String),
+        message: "Keys for the “opencode-go” provider can’t be checked automatically.",
+        retryable: false,
+        status: "unverifiable",
+      },
     });
+    expect(mocked.checkProviderKey).toHaveBeenCalledWith(
+      { kind: "opencode_provider_api_key", providerId: "opencode-go" },
+      key,
+    );
     expect(JSON.stringify(body)).not.toContain(key);
+  });
+
+  it("does not save a provider key the provider rejects", async () => {
+    mocked.checkProviderKey.mockResolvedValue({
+      message: "OpenRouter rejected this key. Check it.",
+      service: "openrouter",
+      status: "rejected",
+    });
+
+    const response = await PUT(
+      putRequest({ credential: "sk-or-v1-abcdefghijklmnop" }),
+      context("openrouter"),
+    );
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({
+      error: "OpenRouter rejected this key. Check it.",
+      verification: expect.objectContaining({ status: "rejected" }),
+    });
+    expect(mocked.createSupabaseAdminClient).not.toHaveBeenCalled();
   });
 
   it("rejects the reserved Zen provider id", async () => {

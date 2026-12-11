@@ -1,7 +1,11 @@
 # Run retention and exports
 
 Workspace owners and admins manage run retention and request exports under
-**Settings → Usage & retention → Retention and exports**.
+**Settings → Usage & retention → Retention and exports**. Retention limits are
+set **per factory**: the factory picker there (`?factory=<id>`; the default
+factory when absent) chooses whose limits are shown and saved, so a factory
+handling sensitive customer data can keep content for less time than a product
+development factory. Exports stay workspace-wide.
 
 | Data                                                                                                 | Retention rule                                                                                                                                               |
 | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -14,14 +18,54 @@ Limits accept whole days from 1 to 3650 and apply to existing content. Workers
 mark expired transcripts and evidence before purging their data. Catalog entries
 continue to explain why content is unavailable.
 
-Saves compare all three reviewed limits against the current policy under the
-workspace lock. Shortening any limit requires confirmation against those same
-values. When another editor saves first, Wallie reloads the current limits and
-keeps the editor’s changed fields for review. Saving does not run a sweep.
-
 The ordered-events migration removes the superseded transcript copies and
 expires exports that included them. It keeps explicit worker diagnostics and
 any recorded ordered events.
+
+## Per-factory limits
+
+`factory_run_retention` holds one row per `(workspace_id, factory_id)`. A
+factory without a row keeps all three kinds of content indefinitely, which is
+how every new factory starts. Each run is evaluated only against the limits of
+its own session's factory: the sweep, the visual-proof sweep, the export
+snapshot's source deadlines and the benchmark transcript-expiry readout all
+join `sessions.factory_id` to the policy row. A run whose session or factory
+does not resolve to a policy row matches no limit and is kept. Historical
+context limits purge only that factory's context revisions and run memory
+proposals. The safety rules above are unchanged: only terminal runs expire,
+required evidence stays until its session is archived, current context
+revisions stay, and existing withholdings are never reactivated.
+
+Saves compare all three reviewed limits for that factory against its current
+policy under the workspace lock. Shortening any limit requires confirmation
+against those same values. Shortening a transcript or evidence limit in any
+factory still expires the workspace's running and completed exports, because an
+export can contain every factory's runs. When another editor saves first,
+Wallie reloads the current limits and keeps the editor’s changed fields for
+review. Saving does not run a sweep. Only active factories can be edited; an
+archived factory keeps its saved limits, and they keep applying to its runs,
+until it is restored and changed.
+
+| Operation   | Endpoint                                                                | Authority                                  |
+| ----------- | ----------------------------------------------------------------------- | ------------------------------------------ |
+| Read limits | `GET /api/workspaces/[workspaceId]/factories/[factoryId]/run-retention` | Workspace owner or admin                   |
+| Save limits | `PUT` on the same path, through `save_factory_run_retention`            | Workspace owner or admin, rechecked in SQL |
+
+Factory managers who are not workspace owners or admins cannot change
+retention. Members with access to a factory can read its row through RLS.
+
+The worker's `p_workspace_limit` argument to `mark_expired_workspace_run_content`
+and `mark_expired_visual_proofs` bounds the number of factory policies swept per
+call (least recently swept first).
+
+### Migration from workspace limits
+
+`20261220200200_factory_run_retention` copied each workspace's
+`workspace_run_retention` limits to every factory in that workspace, active or
+archived, so no content expires sooner or stays longer on deploy. That table
+stays in place but is no longer read or written, and
+`save_workspace_run_retention` now refuses with `PT409` so an old Settings page
+asks the editor to reload. A later migration can drop both.
 
 ## Export contract
 

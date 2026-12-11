@@ -7,7 +7,7 @@ import type { Database } from "@/lib/supabase/database.types";
 
 import { signInViaMagicLink } from "./helpers/auth";
 
-test("retention serializes workspace editors and rechecks shortening against the saved limits", async ({
+test("factory retention serializes workspace editors and rechecks shortening against the saved limits", async ({
   baseURL,
   browser,
   page,
@@ -76,8 +76,28 @@ test("retention serializes workspace editors and rechecks shortening against the
       .eq("workspace_id", workspaceId)
       .throwOnError();
 
+    const { data: factories } = await admin
+      .from("factories")
+      .select("id, is_default")
+      .eq("workspace_id", workspaceId)
+      .throwOnError();
+    const factory = factories?.find(({ is_default }) => is_default);
+    if (!factory) throw new Error("The workspace has no default factory.");
+    const { data: feedback } = await admin
+      .from("factories")
+      .insert({
+        workspace_id: workspaceId,
+        name: "Customer feedback",
+        slug: `feedback-${randomUUID().slice(0, 8)}`,
+        is_default: false,
+      })
+      .select("id")
+      .single()
+      .throwOnError();
+    // No `?factory=` selects the default factory.
     const path = `/w/${slug}/settings?category=advanced#run-history`;
-    const endpoint = `/api/workspaces/${workspaceId}/run-retention`;
+    const endpoint = `/api/workspaces/${workspaceId}/factories/${factory.id}/run-retention`;
+    const feedbackEndpoint = `/api/workspaces/${workspaceId}/factories/${feedback.id}/run-retention`;
     const indefinite = { transcriptDays: null, evidenceDays: null, contextDays: null };
     const initial = { ...indefinite, transcriptDays: 30 };
     const editorPage = await editorContext.newPage();
@@ -113,7 +133,9 @@ test("retention serializes workspace editors and rechecks shortening against the
     await transcript(editorPage).fill("60");
     await save(editorPage).click();
     await expect(
-      editorPage.getByRole("form", { name: "Run retention" }).getByRole("alert"),
+      editorPage
+        .getByRole("form", { name: "Run retention for Default factory" })
+        .getByRole("alert"),
     ).toContainText("Retention limits changed.");
     await expect(transcript(editorPage)).toHaveValue("60");
     await expect(transcript(editorPage)).toHaveAccessibleDescription(/Previously loaded: 30 days/);
@@ -125,7 +147,9 @@ test("retention serializes workspace editors and rechecks shortening against the
     await expect(transcript(editorPage)).toHaveAccessibleDescription(/Saved: 90 days/);
     await expect(transcript(editorPage)).toHaveValue("60");
     await save(editorPage).click();
-    const confirm = editorPage.getByRole("alertdialog", { name: "Shorten retention limits?" });
+    const confirm = editorPage.getByRole("alertdialog", {
+      name: "Shorten retention limits for Default factory?",
+    });
     await expect(
       confirm.getByRole("table", { name: "Limits that will shorten" }).getByRole("row", {
         name: "Transcripts 90 days 60 days",
@@ -162,6 +186,16 @@ test("retention serializes workspace editors and rechecks shortening against the
     expect(concurrent.map((response) => response.status()).sort()).toEqual([200, 409]);
     const winner = concurrent.find((response) => response.status() === 200);
     expect(await (await page.request.get(endpoint)).json()).toEqual(await winner?.json());
+
+    // Another factory in the same workspace keeps its own (indefinite) limits.
+    expect(await (await page.request.get(feedbackEndpoint)).json()).toEqual({
+      retention: indefinite,
+    });
+    await page.goto(`/w/${slug}/settings?category=advanced&factory=${feedback.id}#run-history`);
+    await expect(
+      page.getByRole("form", { name: "Run retention for Customer feedback" }),
+    ).toBeVisible();
+    await expect(transcript(page)).toHaveValue("");
   } finally {
     await Promise.all([editorContext.close(), viewerContext.close()]);
     if (workspaceId) await admin.from("workspaces").delete().eq("id", workspaceId);

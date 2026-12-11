@@ -1,32 +1,30 @@
-import { z } from "zod";
-
 import { retentionChangedCode, runRetentionSaveSchema } from "@/lib/run-exports/contracts";
+import {
+  factoryResponseHeaders as headers,
+  resolveFactoryRouteContext,
+} from "@/lib/factories/route-context";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
-type RouteContext = { params: Promise<{ workspaceId: string }> };
+type RouteContext = { params: Promise<{ workspaceId: string; factoryId: string }> };
 
-const headers = { "Cache-Control": "private, no-store" };
+// Retention deletes run content, so reading and saving it stays limited to
+// workspace owners and admins, as it was when limits were workspace-wide.
+const managerOnly = { requireManager: true } as const;
 
 export async function GET(_request: Request, { params }: RouteContext) {
-  const { workspaceId } = await params;
-  if (!z.string().uuid().safeParse(workspaceId).success) {
-    return Response.json({ error: "Invalid workspace id." }, { status: 400, headers });
-  }
+  const context = await resolveFactoryRouteContext(params, managerOnly);
+  if (!context.ok) return context.response;
 
-  const access = await requireWorkspaceAccessById(workspaceId, { requireManager: true });
-  if (!access.ok) {
-    return Response.json({ error: access.error }, { status: access.status, headers });
-  }
-
-  const { data, error } = await access.context.supabase
-    .from("workspace_run_retention")
+  const { data, error } = await context.access.supabase
+    .from("factory_run_retention")
     .select("transcript_days, evidence_days, context_days")
-    .eq("workspace_id", access.context.workspace.id)
+    .eq("workspace_id", context.workspaceId)
+    .eq("factory_id", context.factoryId)
     .maybeSingle();
   if (error) {
     return Response.json({ error: "Could not load run retention." }, { status: 500, headers });
   }
+  // A factory without a saved row keeps everything indefinitely.
   return Response.json(
     {
       retention: {
@@ -40,28 +38,22 @@ export async function GET(_request: Request, { params }: RouteContext) {
 }
 
 export async function PUT(request: Request, { params }: RouteContext) {
-  const { workspaceId } = await params;
-  if (!z.string().uuid().safeParse(workspaceId).success) {
-    return Response.json({ error: "Invalid workspace id." }, { status: 400, headers });
-  }
-
-  const access = await requireWorkspaceAccessById(workspaceId, { requireManager: true });
-  if (!access.ok) {
-    return Response.json({ error: access.error }, { status: access.status, headers });
-  }
+  const context = await resolveFactoryRouteContext(params, managerOnly);
+  if (!context.ok) return context.response;
 
   const update = runRetentionSaveSchema.safeParse(await request.json().catch(() => null));
   if (!update.success) {
     return Response.json(
-      { error: "Reload Settings and review the retention limits before saving." },
+      { error: "Reload and review the retention limits before saving." },
       { status: 400, headers },
     );
   }
 
   const { expected, retention, confirmShortening } = update.data;
-  const { data, error } = await createSupabaseAdminClient().rpc("save_workspace_run_retention", {
-    p_workspace_id: access.context.workspace.id,
-    p_actor_user_id: access.context.user.id,
+  const { data, error } = await createSupabaseAdminClient().rpc("save_factory_run_retention", {
+    p_workspace_id: context.workspaceId,
+    p_factory_id: context.factoryId,
+    p_actor_user_id: context.access.user.id,
     p_expected_limits: expected,
     p_confirm_shortening: confirmShortening,
     p_transcript_days: retention.transcriptDays ?? undefined,
@@ -90,7 +82,10 @@ export async function PUT(request: Request, { params }: RouteContext) {
     );
   }
   if (error?.code === "P0002") {
-    return Response.json({ error: "Workspace not found." }, { status: 404, headers });
+    return Response.json(
+      { error: "Choose an active factory to change its retention limits." },
+      { status: 404, headers },
+    );
   }
   if (error || !data) {
     return Response.json({ error: "Could not save run retention." }, { status: 500, headers });
