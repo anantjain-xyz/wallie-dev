@@ -65,13 +65,19 @@ async function expectInsightsTabs(page: Page, view: string) {
   );
   expect(viewsBox.y + viewsBox.height).toBeLessThanOrEqual(headingBox.y);
   // Tabs carry a few pixels of padding for their focus ring, so compare the first
-  // tab's text, not its box, with the title.
+  // tab's text, not its box, with the title. Measure the text node itself: the
+  // link also holds a pending hint that fills its whole box, padding included.
   const firstTabTextX = await views
     .getByRole("link")
     .first()
     .evaluate((link) => {
+      const walker = document.createTreeWalker(link, NodeFilter.SHOW_TEXT, (node) =>
+        node.textContent?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+      );
+      const text = walker.nextNode();
+      if (!text) throw new Error("The first Analytics tab has no text.");
       const range = document.createRange();
-      range.selectNodeContents(link);
+      range.selectNodeContents(text);
       return range.getBoundingClientRect().x;
     });
   expect(Math.abs(firstTabTextX - headingBox.x)).toBeLessThanOrEqual(1);
