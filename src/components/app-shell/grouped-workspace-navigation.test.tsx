@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
+import type { WorkspaceNavigationScope } from "@/components/app-shell/workspace-location";
 import {
   WorkspaceSubNavigation,
   WorkspaceViewTabs,
@@ -45,7 +46,7 @@ describe("grouped workspace navigation", () => {
   });
 
   it("links Settings' Factory entries to a validated remembered factory without a hint", () => {
-    const fromSettings = (scope: Parameters<typeof nav>[0]["scope"]) =>
+    const fromSettings = (scope: WorkspaceNavigationScope) =>
       nav({ pathname: "/w/tandem/settings", preferRememberedScope: true, scope });
     const remembered = fromSettings({ kind: "factory", factory: mobile });
     expect(remembered.sidebar.find(({ id }) => id === "factory")?.href).toBe(
