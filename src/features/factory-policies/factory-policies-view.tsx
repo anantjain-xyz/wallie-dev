@@ -18,7 +18,7 @@ import { ExecutionPolicySection } from "@/features/settings/execution-policy-sec
 import { FactorySettingsProvider, useFactorySettings } from "@/features/settings/factory-settings";
 import { ReviewReadyHoldSection } from "@/features/settings/review-ready-hold-section";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
-import { workspaceFactoryDefinitionPath, workspaceSettingsPath } from "@/lib/routes";
+import { factorySettingsPath, workspaceFactoryDefinitionPath } from "@/lib/routes";
 
 type FactoryPoliciesViewProps = {
   factoryId: string;
@@ -116,7 +116,7 @@ function FactoryPoliciesContent({
           <NoFactoryDefinition
             isDefaultFactory={isDefaultFactory}
             releasesHref={`${releasesHref}#factory-setup`}
-            settingsHref={`${workspaceSettingsPath(workspaceSlug, { category: "integrations" })}#delivery-policy`}
+            settingsHref={factorySettingsPath(workspaceSlug, "delivery-policy")}
           />
         ) : null}
         {snapshot ? (

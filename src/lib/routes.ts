@@ -215,9 +215,228 @@ export function workspaceSettingsPath(workspaceSlug: string, query?: Record<stri
   return withSearchParams(`${workspaceBasePath(workspaceSlug)}/settings`, query);
 }
 
+/*
+ * Semantic Settings destinations.
+ *
+ * Call sites name what they want to reach (a workspace integration, a personal
+ * section, a per-factory setting) instead of passing a raw `category` and hash
+ * to `workspaceSettingsPath()`. Today every destination still lives on the
+ * Settings page, so these helpers produce the existing `?category=…#anchor`
+ * URLs byte for byte (pinned in `routes.test.ts`). When a destination moves,
+ * only its helper changes.
+ */
+
+/** The `category` keys the Settings page understands (`advanced` is "Usage & retention"). */
+export type SettingsCategoryKey = "integrations" | "workspace" | "advanced" | "personal";
+
+type SettingsLinkOptions = {
+  /**
+   * Legacy form: omit `category` and rely on the Settings client hash router
+   * to pick the category from the anchor. Kept only so existing links stay
+   * byte-identical; new links should leave this unset.
+   */
+  viaHashRouter?: boolean;
+};
+
+function settingsDestinationPath(
+  workspaceSlug: string,
+  category: SettingsCategoryKey | undefined,
+  anchor: string | undefined,
+  query?: Record<string, QueryValue>,
+) {
+  const path = workspaceSettingsPath(workspaceSlug, { category, ...query });
+  return anchor ? `${path}#${anchor}` : path;
+}
+
+/** A Settings category landing page, as the category nav and drawer link to it. */
+export function settingsCategoryPath(workspaceSlug: string, category: SettingsCategoryKey) {
+  return settingsDestinationPath(workspaceSlug, category, undefined);
+}
+
+// Workspace ------------------------------------------------------------------
+
+export function workspaceGeneralPath(workspaceSlug: string) {
+  return settingsDestinationPath(workspaceSlug, "workspace", "workspace");
+}
+
+export function workspaceMembersPath(workspaceSlug: string) {
+  return settingsDestinationPath(workspaceSlug, "workspace", "members");
+}
+
+export function workspaceDangerZonePath(workspaceSlug: string) {
+  return settingsDestinationPath(workspaceSlug, "workspace", "danger-zone");
+}
+
 export function workspaceFactoriesPath(workspaceSlug: string, factory?: string) {
   const path = workspaceSettingsPath(workspaceSlug, { category: "workspace", factory });
   return `${path}#${factory ? "factory-setup" : "factories"}`;
+}
+
+/** The factory list, keeping the selected factory (if any) in the query. */
+export function workspaceFactoryListPath(workspaceSlug: string, factory?: string) {
+  return settingsDestinationPath(workspaceSlug, "workspace", "factories", { factory });
+}
+
+/** Human membership management for one factory. */
+export function workspaceFactoryMembersPath(workspaceSlug: string, factoryId: string) {
+  return settingsDestinationPath(workspaceSlug, "workspace", "factory-management", {
+    manageFactory: factoryId,
+  });
+}
+
+type WorkspaceOAuthQuery = { afterOAuthClient?: string; afterOAuthGrant?: string };
+
+/** Registered OAuth clients (workspace managers). */
+export function workspaceOAuthClientsPath(workspaceSlug: string, query: WorkspaceOAuthQuery = {}) {
+  return settingsDestinationPath(workspaceSlug, "workspace", "oauth-clients", {
+    afterOAuthClient: query.afterOAuthClient,
+    afterOAuthGrant: query.afterOAuthGrant,
+  });
+}
+
+/** Workspace-wide app connections (OAuth grants). */
+export function workspaceAppConnectionsPath(
+  workspaceSlug: string,
+  query: WorkspaceOAuthQuery = {},
+) {
+  return settingsDestinationPath(workspaceSlug, "workspace", "workspace-oauth-connections", {
+    afterOAuthClient: query.afterOAuthClient,
+    afterOAuthGrant: query.afterOAuthGrant,
+  });
+}
+
+export type WorkspaceIntegrationsSection =
+  | "github"
+  | "repositories"
+  | "linear"
+  | "sandbox"
+  | "workspace-secrets"
+  | "verify-setup";
+
+const WORKSPACE_INTEGRATIONS_ANCHORS = {
+  github: "github",
+  repositories: "repository",
+  linear: "linear",
+  sandbox: "sandbox",
+  "workspace-secrets": "workspace-secrets",
+  "verify-setup": "verify",
+} as const satisfies Record<WorkspaceIntegrationsSection, string>;
+
+/** Workspace integrations, optionally scrolled to one section. */
+export function workspaceIntegrationsPath(
+  workspaceSlug: string,
+  section?: WorkspaceIntegrationsSection,
+  options: SettingsLinkOptions & { factory?: string } = {},
+) {
+  return settingsDestinationPath(
+    workspaceSlug,
+    options.viaHashRouter ? undefined : "integrations",
+    section ? WORKSPACE_INTEGRATIONS_ANCHORS[section] : undefined,
+    { factory: options.factory },
+  );
+}
+
+/**
+ * Where the Codex connect flow returns. The Settings page opens Personal →
+ * Provider access when it sees the `codex_connect` flash the flow appends.
+ */
+export function personalCodexConnectReturnPath(workspaceSlug: string) {
+  return workspaceSettingsPath(workspaceSlug);
+}
+
+/** Where the GitHub App install callback returns outside onboarding. */
+export function workspaceGitHubCallbackReturnPath(workspaceSlug: string, status: string) {
+  return workspaceSettingsPath(workspaceSlug, { github: status });
+}
+
+export type WorkspaceUsageSection = "usage" | "retention-and-exports" | "maintenance";
+
+const WORKSPACE_USAGE_ANCHORS = {
+  usage: "usage",
+  "retention-and-exports": "run-history",
+  maintenance: "maintenance",
+} as const satisfies Record<WorkspaceUsageSection, string>;
+
+/** Workspace usage, data retention and exports, and maintenance. */
+export function workspaceUsageAndRetentionPath(
+  workspaceSlug: string,
+  section: WorkspaceUsageSection = "usage",
+) {
+  return settingsDestinationPath(workspaceSlug, "advanced", WORKSPACE_USAGE_ANCHORS[section]);
+}
+
+// Personal -------------------------------------------------------------------
+
+export type PersonalSettingsSection = "profile" | "provider-access" | "connected-apps";
+
+const PERSONAL_SETTINGS_ANCHORS = {
+  profile: "profile",
+  "provider-access": "provider-access",
+  "connected-apps": "connected-clients",
+} as const satisfies Record<PersonalSettingsSection, string>;
+
+/** The signed-in member's own settings. */
+export function personalSettingsPath(
+  workspaceSlug: string,
+  section?: PersonalSettingsSection,
+  query: { provider?: string; oauthView?: "history"; afterOAuthGrant?: string } = {},
+) {
+  return settingsDestinationPath(
+    workspaceSlug,
+    "personal",
+    section ? PERSONAL_SETTINGS_ANCHORS[section] : undefined,
+    {
+      provider: query.provider,
+      oauthView: query.oauthView,
+      afterOAuthGrant: query.afterOAuthGrant,
+    },
+  );
+}
+
+/**
+ * Where to fix a missing factory credential for a member-run session: personal
+ * provider access, reached through the hash router from the Integrations URL.
+ */
+export function factoryCredentialSetupPath(workspaceSlug: string) {
+  return settingsDestinationPath(workspaceSlug, "integrations", "provider-access");
+}
+
+// Per-factory destinations that currently live in Settings -------------------
+
+export type FactorySettingsSection =
+  | "connectors"
+  | "delivery-policy"
+  | "agent-runtime"
+  | "execution-budgets"
+  | "pipeline"
+  | "default-factory";
+
+const FACTORY_SETTINGS_ANCHORS = {
+  connectors: "connector-resources",
+  "delivery-policy": "delivery-policy",
+  "agent-runtime": "runtime",
+  // Execution budgets live in the Agent runtime section; `coding-agent` is its alias anchor.
+  "execution-budgets": "coding-agent",
+  pipeline: "pipeline",
+  "default-factory": "factory-configuration",
+} as const satisfies Record<FactorySettingsSection, string>;
+
+/** A per-factory setting that is still configured from Settings. */
+export function factorySettingsPath(
+  workspaceSlug: string,
+  section: FactorySettingsSection,
+  options: SettingsLinkOptions & {
+    factory?: string;
+    connector?: string;
+    slackResult?: string;
+  } = {},
+) {
+  return settingsDestinationPath(
+    workspaceSlug,
+    options.viaHashRouter ? undefined : "integrations",
+    FACTORY_SETTINGS_ANCHORS[section],
+    { factory: options.factory, connector: options.connector, slackResult: options.slackResult },
+  );
 }
 
 export function workspaceAutomationPreviewPath(

@@ -12,6 +12,7 @@ import {
   SETTINGS_CATEGORY_LINKS,
   type SettingsCategory,
 } from "@/features/settings/settings-categories";
+import { settingsCategoryPath } from "@/lib/routes";
 import { parseSessionBrowseReturn } from "@/lib/sessions/browse-return";
 
 const destinations = [
@@ -152,7 +153,6 @@ export function getGroupedWorkspaceNavigation({
     location?.route === "settings" && !location.detail
       ? parseSettingsCategory(settingsCategory ?? undefined)
       : null;
-  const settingsHref = link("settings");
   const drawer: DrawerSections = {
     insights: [{ id: "insights", items: insightsTabs }],
     factory: factoryGroups,
@@ -161,7 +161,7 @@ export function getGroupedWorkspaceNavigation({
         id: "settings",
         items: SETTINGS_CATEGORY_LINKS.map(({ id, label }) => ({
           active: id === currentSettingsCategory,
-          href: `${settingsHref}?${new URLSearchParams({ category: id })}`,
+          href: settingsCategoryPath(workspaceSlug, id),
           label,
           settingsCategory: id,
         })),

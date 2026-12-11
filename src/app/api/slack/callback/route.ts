@@ -8,7 +8,7 @@ import {
   slackCallbackPath,
 } from "@/lib/connectors/slack/setup";
 import { readBoundedRequestBytes } from "@/lib/http/bounded-json-body";
-import { workspaceSettingsPath } from "@/lib/routes";
+import { factorySettingsPath } from "@/lib/routes";
 import { decryptSecretValue, encryptSecretValue } from "@/lib/secrets/crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseAuthIdentityOrNull } from "@/lib/supabase/auth";
@@ -33,12 +33,11 @@ function redirectResult(
   status: "installed" | "linked" | "error",
 ) {
   const path = destination
-    ? `${workspaceSettingsPath(destination.workspaceSlug, {
-        category: "integrations",
+    ? factorySettingsPath(destination.workspaceSlug, "connectors", {
         factory: destination.factoryId,
         connector: "slack",
         slackResult: status,
-      })}#connector-resources`
+      })
     : `/?slackResult=${status}`;
   const response = NextResponse.redirect(new URL(path, appUrl), { status: 303, headers });
   response.cookies.set(postedCookie, "", { ...cookieOptions, maxAge: 0 });

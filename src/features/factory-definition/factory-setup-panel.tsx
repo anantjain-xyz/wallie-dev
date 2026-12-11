@@ -12,7 +12,7 @@ import {
   type FactorySetupSnapshot,
 } from "@/lib/factory-definitions/setup-contracts";
 import { serialFactorySetupBlockers } from "@/lib/factory-definitions/setup-readiness";
-import { workspaceSettingsPath } from "@/lib/routes";
+import { workspaceIntegrationsPath } from "@/lib/routes";
 import type { SandboxProvider } from "@/lib/sandbox/types";
 
 const providerLabels = {
@@ -63,7 +63,7 @@ export function FactorySetupPanel({
   const needsRepository = repositories.length === 0;
   const needsPipeline = !hasPipeline && !needsRepository;
   const [assignmentOpen, setAssignmentOpen] = useState(false);
-  const settings = workspaceSettingsPath(workspaceSlug, { category: "integrations" });
+  const githubHref = workspaceIntegrationsPath(workspaceSlug, "github");
   const sandboxUnready = runtimeProvider && !readySandboxProviders.includes(runtimeProvider);
 
   return (
@@ -117,7 +117,10 @@ export function FactorySetupPanel({
         <p className="type-secondary text-warning">
           {enabledSandboxProviders.includes(runtimeProvider) ? (
             <>
-              <Link className="underline underline-offset-2" href={`${settings}#sandbox`}>
+              <Link
+                className="underline underline-offset-2"
+                href={workspaceIntegrationsPath(workspaceSlug, "sandbox")}
+              >
                 Connect {providerLabels[runtimeProvider]}
               </Link>{" "}
               or choose a connected sandbox in Runtime.
@@ -141,7 +144,7 @@ export function FactorySetupPanel({
           key={refresh}
           onAssign={(repositoryId) => onProvision({ action: "assign-repository", repositoryId })}
           pending={pending}
-          settings={settings}
+          githubHref={githubHref}
         />
       ) : needsPipeline ? (
         <div className="space-y-2">
@@ -174,7 +177,7 @@ export function FactorySetupPanel({
                   onProvision({ action: "assign-repository", repositoryId })
                 }
                 pending={pending}
-                settings={settings}
+                githubHref={githubHref}
               />
             ) : null}
           </details>
@@ -194,13 +197,13 @@ function RepositoryAssignment({
   busy,
   onAssign,
   pending,
-  settings,
+  githubHref,
 }: {
   api: string;
   busy: boolean;
   onAssign: (repositoryId: string) => Promise<void>;
   pending: boolean;
-  settings: string;
+  githubHref: string;
 }) {
   const selectId = useId();
   const [selected, setSelected] = useState("");
@@ -253,7 +256,7 @@ function RepositoryAssignment({
         <p className="type-secondary text-muted">
           No connected repositories are available to assign.
         </p>
-        <Link className="text-accent underline underline-offset-2" href={`${settings}#github`}>
+        <Link className="text-accent underline underline-offset-2" href={githubHref}>
           Connect a repository
         </Link>
       </div>
