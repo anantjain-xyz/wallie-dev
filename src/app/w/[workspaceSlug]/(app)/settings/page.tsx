@@ -9,6 +9,7 @@ import { ConnectorSettingsSection } from "@/features/settings/connector-settings
 import { PersonalOAuthConnections } from "@/features/settings/personal-oauth-connections";
 import { PersonalProviderAccess } from "@/features/settings/personal-provider-access";
 import { loadSettingsPageData } from "@/features/settings/data";
+import { RunHistorySection } from "@/features/settings/run-history-section";
 import { parseSettingsCategory } from "@/features/settings/settings-categories";
 import {
   SettingsSectionFallback,
@@ -109,6 +110,17 @@ export default async function SettingsPage({ params, searchParams }: SettingsPag
             workspaceId={initialData.workspace.id}
             workspaceSlug={workspaceSlug}
           />
+        ) : undefined
+      }
+      runHistory={
+        category === "advanced" && initialData.canManage ? (
+          <Suspense fallback={<SettingsSectionFallback label="retention and exports" />}>
+            <RunHistorySection
+              requestedFactory={resolvedSearchParams.factory}
+              workspaceId={initialData.workspace.id}
+              workspaceSlug={workspaceSlug}
+            />
+          </Suspense>
         ) : undefined
       }
       searchState={{

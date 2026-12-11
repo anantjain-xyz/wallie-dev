@@ -1,10 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({
+  checkProviderKey: vi.fn(),
   createSupabaseAdminClient: vi.fn(),
   createSupabaseServerClient: vi.fn(),
   encryptSecretValue: vi.fn((value: string) => `encrypted:${value}`),
   getSupabaseUserOrNull: vi.fn(),
+}));
+
+vi.mock("@/lib/agent-credentials/provider-key-check", () => ({
+  checkProviderKey: mocked.checkProviderKey,
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
@@ -37,6 +42,11 @@ function request(body: unknown) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocked.checkProviderKey.mockResolvedValue({
+    message: "Anthropic accepted this key.",
+    service: "anthropic",
+    status: "verified",
+  });
   mocked.createSupabaseServerClient.mockResolvedValue({});
   mocked.getSupabaseUserOrNull.mockResolvedValue({ id: USER_ID });
 });
@@ -91,8 +101,64 @@ describe("/api/claude-code/connection", () => {
       }),
       { onConflict: "user_id" },
     );
+    expect(mocked.checkProviderKey).toHaveBeenCalledWith(
+      { kind: "anthropic_api_key" },
+      "sk-ant-api03-abcdefghijklmnopqrstuvwxyz",
+    );
     const payload = await response.json();
+    expect(payload.verification).toEqual({
+      checkedAt: expect.any(String),
+      message: "Anthropic accepted this key.",
+      retryable: false,
+      status: "verified",
+    });
     expect(JSON.stringify(payload)).not.toContain("sk-ant-api03");
+  });
+
+  it("does not save a key Anthropic rejects", async () => {
+    mocked.checkProviderKey.mockResolvedValue({
+      message: "Anthropic rejected this key. Check it.",
+      service: "anthropic",
+      status: "rejected",
+    });
+
+    const response = await POST(request({ credential: "sk-ant-api03-abcdefghijklmnopqrstuvwxyz" }));
+
+    expect(response.status).toBe(422);
+    const payload = await response.json();
+    expect(payload).toEqual({
+      error: "Anthropic rejected this key. Check it.",
+      verification: expect.objectContaining({ status: "rejected" }),
+    });
+    expect(JSON.stringify(payload)).not.toContain("sk-ant-api03");
+    expect(mocked.createSupabaseAdminClient).not.toHaveBeenCalled();
+  });
+
+  it("saves the key but reports it unverified when Anthropic cannot be reached", async () => {
+    mocked.checkProviderKey.mockResolvedValue({
+      message: "Anthropic didn’t respond in time.",
+      reason: "timeout",
+      retryable: true,
+      service: "anthropic",
+      status: "unverifiable",
+    });
+    const single = vi.fn().mockResolvedValue({
+      data: { updated_at: "2026-05-18T00:00:00.000Z" },
+      error: null,
+    });
+    const upsert = vi.fn(() => ({ select: () => ({ single }) }));
+    mocked.createSupabaseAdminClient.mockReturnValue({ from: () => ({ upsert }) });
+
+    const response = await POST(request({ credential: "sk-ant-api03-abcdefghijklmnopqrstuvwxyz" }));
+
+    expect(response.status).toBe(200);
+    expect(upsert).toHaveBeenCalledTimes(1);
+    expect((await response.json()).verification).toEqual({
+      checkedAt: expect.any(String),
+      message: "Anthropic didn’t respond in time.",
+      retryable: true,
+      status: "unverifiable",
+    });
   });
 
   it("rejects malformed Anthropic API keys", async () => {
@@ -102,6 +168,7 @@ describe("/api/claude-code/connection", () => {
     expect(await response.json()).toEqual({
       error: "Anthropic API keys should start with sk-ant-.",
     });
+    expect(mocked.checkProviderKey).not.toHaveBeenCalled();
     expect(mocked.createSupabaseAdminClient).not.toHaveBeenCalled();
   });
 

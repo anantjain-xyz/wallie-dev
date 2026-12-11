@@ -286,7 +286,9 @@ join (values (pg_temp.browser_id(8,1),pg_temp.browser_id(9,11),1),
 cross join screenshot_runs run where run.label='aged';
 select public.fail_session_job_attempt(job_id,1,'Fixture finished',false,2,run_id) from screenshot_runs where label='aged';
 update public.agent_runs set finished_at=clock_timestamp()-interval '3 days' where id=pg_temp.run_id('aged');
-select public.save_workspace_run_retention(pg_temp.browser_id(1),pg_temp.browser_id(0),
+select public.save_factory_run_retention(pg_temp.browser_id(1),
+  (select factory_id from public.sessions where id = (select session_id from screenshot_runs where label='aged')),
+  pg_temp.browser_id(0),
   '{"transcriptDays":null,"evidenceDays":null,"contextDays":null}', true, p_evidence_days=>1);
 select is((select evidence_expired from public.mark_expired_workspace_run_content()),1,
   'routine evidence retention expires old optional PNGs without expiring a required video in an active session');

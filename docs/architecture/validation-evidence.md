@@ -22,7 +22,7 @@ or disagrees with its requiredness. Receipts never list screenshots in
 command gate, and failure-cohort evidence read the frozen plan instead: a
 policy-required command passes only while every required screenshot it declares
 has a retained proof row, an unwithheld object, and (in the worker) verified
-bytes. Optional proofs follow the workspace evidence retention window; required
+bytes. Optional proofs follow their factory's evidence retention window; required
 proofs are protected until their session is archived, like required text
 reports. Artifact Markdown can link a proof with
 `wallie-evidence:<command-key>/<report-key>`.
@@ -44,7 +44,7 @@ never creates temporary screenshot commits or pushes agent-owned PR edits.
 
 ## Retention and erasure
 
-- Validation evidence retention covers privately stored command evidence, PNGs, and WebM. The worker protects required evidence in unarchived sessions and records an unavailable state before removing eligible bytes.
+- Validation evidence retention is set per factory and covers privately stored command evidence, PNGs, and WebM. The worker protects required evidence in unarchived sessions and records an unavailable state before removing eligible bytes.
 - Browser downloads go through Wallie's authenticated evidence routes. The routes check the exact viewer, run, asset, and live retention state after verifying the private bytes. A withheld clip or image keeps its immutable capture receipt and digest.
 - A factory manager can erase retained content for the displayed archived session. Erasure withdraws exact evidence, removes retained transcripts and source-owned memory bodies, and revokes affected exports. The archive is permanent and retains provenance.
 - Cleanup claims have bounded leases. A failed Storage removal or acknowledgement can retry the same path. Successful cleanup records the completion against that claim even when an earlier worker already removed the object.
