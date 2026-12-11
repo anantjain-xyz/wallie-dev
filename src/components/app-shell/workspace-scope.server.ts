@@ -8,6 +8,7 @@ import {
   resolveWorkspaceScopeHint,
   workspaceLocationForRoute,
   workspaceScopeLocationKey,
+  WORKSPACE_SCOPE_HINT,
   type WorkspaceLocationQuery,
   type WorkspaceRoute,
 } from "@/components/app-shell/workspace-location";
@@ -19,6 +20,28 @@ import {
   loadAuthenticatedWorkspaceContext,
 } from "@/features/workspaces/authenticated-context";
 import { workspaceFactoriesPath } from "@/lib/routes";
+
+/**
+ * The canonical URL for a `lastFactory` hint the shell could not validate, or
+ * null when the request carries no hint to resolve.
+ */
+export async function loadWorkspaceRouteForward({
+  route,
+  search,
+  workspaceSlug,
+}: {
+  route: WorkspaceRoute;
+  search: WorkspaceLocationQuery;
+  workspaceSlug: string;
+}) {
+  const location = workspaceLocationForRoute(route, workspaceSlug);
+  if (search[WORKSPACE_SCOPE_HINT] === undefined) return null;
+  return resolveWorkspaceScopeHint(
+    location,
+    search,
+    await loadWorkspaceFactoryOptions(workspaceSlug),
+  );
+}
 
 export async function loadWorkspaceRouteScope({
   picker = "header",

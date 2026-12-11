@@ -9,7 +9,10 @@ import {
   loadAuthenticatedWorkspaceContext,
 } from "@/features/workspaces/authenticated-context";
 
+import FactoryOverviewLoading from "./loading";
+
 export default scopeFactoryIndex(FactoryOverviewPage, {
+  loading: FactoryOverviewLoading,
   route: "factory",
   title: "Overview",
 });

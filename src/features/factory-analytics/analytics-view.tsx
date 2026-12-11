@@ -116,10 +116,11 @@ async function FreshnessStatus({ periodsRead }: { periodsRead: PeriodsRead }) {
   const { primary } = await periodsRead;
   const flow = flowOf(primary);
   const link = (tone: keyof typeof freshnessDots, text: string) => (
-    <a className={FRESHNESS_LINK} href="#data-health">
+    // An explicit name: a visually hidden suffix span is laid out apart from
+    // the text, so browsers would read "UTC . See Data health".
+    <a aria-label={`${text}. See Data health`} className={FRESHNESS_LINK} href="#data-health">
       <i aria-hidden="true" className={cn("h-2 w-2 shrink-0 rounded-full", freshnessDots[tone])} />
       <span>{text}</span>
-      <span className="sr-only">. See Data health</span>
     </a>
   );
   if (!flow) return link("warn", "Flow and delivery timing couldn’t load");

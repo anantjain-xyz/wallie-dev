@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
+import type { WorkspaceNavigationScope } from "@/components/app-shell/workspace-location";
 import {
   WorkspaceSubNavigation,
   WorkspaceViewTabs,
@@ -42,6 +43,38 @@ describe("grouped workspace navigation", () => {
       "/w/tandem/factory?factory=mobile",
       "/w/tandem/settings",
     ]);
+  });
+
+  it("links Settings' Factory entries to a validated remembered factory without a hint", () => {
+    const fromSettings = (scope: WorkspaceNavigationScope) =>
+      nav({ pathname: "/w/tandem/settings", preferRememberedScope: true, scope });
+    const remembered = fromSettings({ kind: "factory", factory: mobile });
+    expect(remembered.sidebar.find(({ id }) => id === "factory")?.href).toBe(
+      "/w/tandem/factory?factory=mobile",
+    );
+    expect(
+      remembered.drawer.factory?.flatMap(({ items }) => items).map(({ href }) => href),
+    ).toEqual([
+      "/w/tandem/factory?factory=mobile",
+      "/w/tandem/workflows?factory=mobile",
+      "/w/tandem/settings/automations?factory=mobile",
+      "/w/tandem/agents?factory=mobile",
+      "/w/tandem/context?factory=mobile",
+      "/w/tandem/memory?factory=mobile",
+      "/w/tandem/scorers?factory=mobile",
+      "/w/tandem/settings/factory-definition?factory=mobile",
+      "/w/tandem/governance?factory=mobile",
+    ]);
+
+    const unknown = "5f0c8a52-0d0e-4a4f-9d7c-2b8f3c6e1a90";
+    expect(
+      fromSettings({ kind: "remembered", value: unknown }).sidebar.find(
+        ({ id }) => id === "factory",
+      )?.href,
+    ).toBe(`/w/tandem/factory?lastFactory=${unknown}`);
+    expect(fromSettings({ kind: "global" }).sidebar.find(({ id }) => id === "factory")?.href).toBe(
+      "/w/tandem/factory",
+    );
   });
 
   it.each([
