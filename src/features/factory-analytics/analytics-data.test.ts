@@ -63,14 +63,20 @@ describe("factory analytics reads", () => {
             coverage: { captureStartedAt: null, unresolvedMergeCount: 0, partial: true },
             evaluatedAt: "2026-11-19T20:01:30Z",
           }
-        : undefined,
+        : path.endsWith("/get_factory_inbox_counts")
+          ? { review: 2, clarification: 1 }
+          : undefined,
     );
 
     const result = await loadAnalyticsPeriods({
       ...client,
       query: query({ compare: "previous", dimension: "model", environment: "production" }),
     });
-    expect(client.fetch).toHaveBeenCalledTimes(8);
+    expect(client.fetch).toHaveBeenCalledTimes(9);
+    expect(rpcBodies(client.fetch, "get_factory_inbox_counts")).toEqual([
+      { p_workspace_id: workspaceId, p_factory_id: factoryId },
+    ]);
+    expect(result.reviewQueue).toEqual({ review: 2, clarification: 1 });
     expect(rpcBodies(client.fetch, "get_factory_flow_summary")).toEqual([
       {
         p_workspace_id: workspaceId,

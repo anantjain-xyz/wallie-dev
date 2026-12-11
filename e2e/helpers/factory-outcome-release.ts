@@ -30,10 +30,12 @@ const expected = {
   phaseSeconds: {
     queued: 25 * 60,
     active: 92 * 60,
+    // The retry wait between the failed first attempt and the next queue.
+    failed: 3 * 60,
     blocked: 10 * 60,
     review: 20 * 60,
     delivery: 30 * 60,
-    unknown: 3 * 60,
+    unknown: 0,
   },
   correctedDeliveryPhaseSeconds: 60 * 60,
 };

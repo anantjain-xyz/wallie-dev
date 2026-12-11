@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 
 import type { AuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
+import { factoryInboxCountsRpcSchema } from "@/lib/factories/inbox-schema";
 import type { Database } from "@/lib/supabase/database.types";
 
 import {
@@ -31,6 +32,7 @@ function phaseMap<T extends z.ZodTypeAny>(schema: T) {
   return z.object({
     queued: schema,
     active: schema,
+    failed: schema,
     blocked: schema,
     review: schema,
     delivery: schema,
@@ -230,11 +232,21 @@ async function loadAnalyticsPeriod(
 
 export async function loadAnalyticsPeriods(context: AnalyticsContext) {
   const { from, to, comparison: compareWindow } = context.query;
-  const [primary, comparison] = await Promise.all([
+  const [primary, comparison, inbox] = await Promise.all([
     loadAnalyticsPeriod(context, { from, to }),
     compareWindow ? loadAnalyticsPeriod(context, compareWindow) : null,
+    // The viewer's own review queue gates the review call to action.
+    read(
+      () =>
+        context.supabase.rpc("get_factory_inbox_counts", {
+          p_workspace_id: context.workspaceId,
+          p_factory_id: context.factoryId,
+        }),
+      factoryInboxCountsRpcSchema,
+    ),
   ]);
-  return { primary, comparison };
+  const reviewQueue = inbox.status === "ready" ? inbox.data : null;
+  return { primary, comparison, reviewQueue };
 }
 
 const flowObservation = z.object({

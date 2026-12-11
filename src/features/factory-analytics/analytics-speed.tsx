@@ -6,6 +6,7 @@ import { ContentSection } from "@/components/ui/page-sections";
 
 import {
   capitalize,
+  classifiedPhases,
   compareFlow,
   deliveryTile,
   flowOf,
@@ -14,9 +15,7 @@ import {
   flowZeroCovered,
   phaseDescriptions,
   phaseLabels,
-  phases,
   phaseSeconds,
-  plural,
   previousLabel,
   share,
   type DeliveryKind,
@@ -334,7 +333,7 @@ function PhaseTime({
               format="dur"
               label={`Recorded time by phase, this period${before ? ` with the ${previousText}` : ""}`}
               nameHeader="Phase"
-              rows={phases.map((phase) => {
+              rows={classifiedPhases.map((phase) => {
                 const seconds = phaseSeconds(current, phase);
                 const previous = before ? phaseSeconds(before, phase) : null;
                 const change =
@@ -349,7 +348,7 @@ function PhaseTime({
                   href: href({ metric: "flow", period: "primary", facet: phase }),
                   value: seconds,
                   previous: previous ?? undefined,
-                  tone: phase === "unknown" ? "muted" : "accent",
+                  tone: "accent",
                   cells: [
                     phaseShare === null ? "—" : `${Math.round(phaseShare * 100)}%`,
                     change ? <Delta key="change" {...change} /> : <span key="change">—</span>,
@@ -369,9 +368,6 @@ function PhaseTime({
             ? `${formatDuration(total)} recorded in total${beforeTotal !== null ? `, ${formatDuration(beforeTotal)} before` : ""}. Parallel sessions add up, so totals grow with volume; read the shares.`
             : "Nothing recorded in this period."}
           {comparison && !comparison.comparable ? ` Not compared: ${comparison.reason}.` : null}
-          {current.coverage.unplacedSessions > 0
-            ? ` ${plural(current.coverage.unplacedSessions, "session")} couldn’t be placed in a phase.`
-            : null}
         </p>
         <MeasureDetails>
           <p>

@@ -37,14 +37,22 @@ export function flowSummary(
   });
   return {
     window: { ...window, deploymentEnvironment: null },
-    metricRevisions: { workflow_flow: 1, request_to_merge: 1, request_to_deployment: 1 },
+    metricRevisions: { workflow_flow: 2, request_to_merge: 1, request_to_deployment: 1 },
     coverage: {
       lifecycleFrom: "2026-01-05T08:00:00Z",
       pullRequestsFrom: "2026-01-05T08:00:00Z",
       deploymentsFrom: "2026-01-05T08:00:00Z",
       lifecycleWindowCovered: true,
       deploymentProviderCompleteness: "complete",
-      openRequests: { queued: 2, active: 1, blocked: 3, review: 4, delivery: 1, unknown: 0 },
+      openRequests: {
+        queued: 2,
+        active: 1,
+        failed: 0,
+        blocked: 3,
+        review: 4,
+        delivery: 1,
+        unknown: 0,
+      },
       unplacedSessions: 0,
     },
     freshness: {
@@ -56,6 +64,7 @@ export function flowSummary(
     flow: {
       queued: cell(11, 21),
       active: cell(61, 33),
+      failed: cell(0, 0),
       blocked: cell(17, 6),
       review: cell(97, 29),
       delivery: cell(38, 19),

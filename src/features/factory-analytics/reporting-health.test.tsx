@@ -86,6 +86,7 @@ it("shows freshness facts, report coverage and the first recorded day", async ()
           lifecycleFrom: "2026-11-06T09:30:00Z",
           deploymentsFrom: null,
           lifecycleWindowCovered: false,
+          unplacedSessions: 2,
         },
       },
     },
@@ -113,6 +114,12 @@ it("shows freshness facts, report coverage and the first recorded day", async ()
     "href",
     "?from=2026-11-07",
   );
+  expect(screen.getByRole("heading", { name: "Data quality" })).toBeVisible();
+  expect(screen.getByText("Unaccounted gaps")).toBeVisible();
+  expect(screen.getByText(/across 4 sessions, left out of phase shares$/)).toBeVisible();
+  expect(
+    screen.getByText("2 sessions were created before recording started (6 Nov 2026)"),
+  ).toBeVisible();
   expect(screen.queryByRole("button", { name: /projection/ })).not.toBeInTheDocument();
 });
 

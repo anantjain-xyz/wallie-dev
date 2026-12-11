@@ -5,7 +5,7 @@ import { z } from "zod";
 const count = z.number().int().nonnegative();
 const amount = z.number().nonnegative();
 const id = z.string().uuid();
-const phase = z.enum(["queued", "active", "blocked", "review", "delivery", "unknown"]);
+const phase = z.enum(["queued", "active", "failed", "blocked", "review", "delivery", "unknown"]);
 const deliveryStatus = z.enum(["measured", "censored", "unknown"]);
 const revertStatus = z.enum(["covered", "immature", "partial", "ambiguous"]);
 

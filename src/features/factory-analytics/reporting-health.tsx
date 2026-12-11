@@ -18,6 +18,7 @@ import type { AuthenticatedWorkspaceContext } from "@/features/workspaces/authen
 import {
   coverageLanes,
   coverageText,
+  flowDataQuality,
   flowOf,
   recordingStartDay,
   type Periods,
@@ -192,7 +193,8 @@ async function RecordingCoverage({
   const axisStart = periods?.comparison?.window.from ?? primary?.window.from;
   const axisEnd = primary?.window.to;
   const timeline = lanes && axisStart && axisEnd && primary;
-  if (!showRecordingSince && !timeline && !sinceDay) return null;
+  const quality = primary ? flowDataQuality(primary) : [];
+  if (!showRecordingSince && !timeline && !sinceDay && !quality.length) return null;
   return (
     <>
       {showRecordingSince || timeline ? (
@@ -242,6 +244,12 @@ async function RecordingCoverage({
               />
             </>
           ) : null}
+        </div>
+      ) : null}
+      {quality.length ? (
+        <div className="space-y-2 p-4 sm:p-5">
+          <h3 className="text-sm font-semibold">Data quality</h3>
+          <FactList items={quality.map(({ label, value }) => ({ label, value }))} layout="inline" />
         </div>
       ) : null}
       {sinceDay ? (
