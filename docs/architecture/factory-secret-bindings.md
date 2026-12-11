@@ -17,6 +17,8 @@ A workspace administrator can approve an encrypted workspace secret for a specif
 
 **Ready** means the current binding can resolve its saved source. Provider authentication takes place when a run starts.
 
+Factory Overview and the execution profile in Runtime & Releases show this readiness as **Ready** or **Missing** next to "Runs as: Service credential". See [Effective credentials](factory-definition-activation.md#effective-credentials).
+
 ## Runtime
 
 ```mermaid

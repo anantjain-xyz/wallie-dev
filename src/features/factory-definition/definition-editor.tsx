@@ -1628,8 +1628,10 @@ export function FactoryDefinitionEditor({
       <FactoryExecutionProfilePanel
         anchorId={options.profileAnchorId}
         api={api}
+        capabilityAnchorId={options.capabilityAnchorId}
         refresh={profileRefresh}
         target={target}
+        workspaceSlug={workspaceSlug}
       />
       <div className="scroll-mt-8" id={options.capabilityAnchorId} tabIndex={-1}>
         <DefinitionPanel

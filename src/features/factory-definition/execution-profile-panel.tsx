@@ -6,11 +6,28 @@ import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-option
 import { ExecutionProfileFields } from "@/components/shared/execution-profile-fields";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { DefinitionPanel } from "@/features/factory-definition/definition-sections";
+import { effectiveCredentialsLinks } from "@/features/factories/effective-credentials-links";
+import {
+  agentProviderLabel,
+  credentialChip,
+  credentialLink,
+  runsAsText,
+  sandboxChip,
+  sandboxLink,
+  StatusWithLink,
+  type CredentialMode,
+} from "@/features/factories/effective-credentials-status";
 import { fetchFactoryEditor } from "@/features/factory-definition/editor-requests";
+import type { AgentProvider } from "@/lib/agent-config/contracts";
 import type { FactoryEditorDocument } from "@/lib/factory-definitions/editor-contracts";
+import {
+  credentialReadinessStatus,
+  sandboxReadinessStatus,
+} from "@/lib/factory-definitions/effective-credentials-contracts";
 import {
   factoryEditorExecutionProfileResponseSchema,
   type FactoryEditorExecutionProfileResponse,
+  type ProfileReadiness,
 } from "@/lib/factory-definitions/execution-profile-contracts";
 
 import { stageRuntimeNames } from "./stage-runtime";
@@ -20,12 +37,17 @@ type Result = { kind: "ready"; value: FactoryEditorExecutionProfileResponse } | 
 export function FactoryExecutionProfilePanel({
   anchorId = "execution-profile",
   api,
+  capabilityAnchorId = "capability-check",
   target,
   refresh,
+  workspaceSlug,
 }: {
   /** Links to `#execution-profile` land on the panel that keeps the default. */
   anchorId?: string;
   api: string;
+  /** The sandbox check panel for the same target, which sandbox status links to. */
+  capabilityAnchorId?: string;
+  workspaceSlug: string;
   target: Pick<FactoryEditorDocument, "id" | "kind" | "digest"> & {
     bundle?: { stages: readonly { id: string; name: string }[] };
   };
@@ -51,6 +73,7 @@ export function FactoryExecutionProfilePanel({
   }, [key, query]);
 
   const current = result?.key === key ? result.data : null;
+  const links = { capabilityAnchorId, workspaceSlug };
   return (
     <DefinitionPanel
       anchorId={anchorId}
@@ -66,17 +89,18 @@ export function FactoryExecutionProfilePanel({
         {current?.kind === "ready" ? (
           <>
             <FactoryProfileMetadata
+              links={links}
               profile={current.value.profile}
               readiness={current.value.readiness}
             />
             {current.value.stageRuntimes?.length ? (
               <StageRuntimeReadiness
-                credentialLabel={
-                  current.value.profile.credentialAuthority.kind === "human"
-                    ? "Your credential"
-                    : "Service credential"
+                links={links}
+                mode={
+                  current.value.profile.credentialAuthority.kind === "human" ? "member" : "service"
                 }
                 runtimes={current.value.stageRuntimes}
+                sandboxProvider={current.value.profile.sandboxProvider}
                 stages={stages}
               />
             ) : null}
@@ -93,16 +117,75 @@ export function FactoryExecutionProfilePanel({
   );
 }
 
-function FactoryProfileMetadata({ profile, readiness }: FactoryEditorExecutionProfileResponse) {
+type ReadinessLinks = {
+  capabilityAnchorId: string;
+  workspaceSlug: string;
+};
+
+/** The viewer's credential (member-run) or the binding (service-run), and the sandbox check. */
+function ReadinessItems({
+  links,
+  mode,
+  provider,
+  readiness,
+  sandboxProvider,
+}: {
+  links: ReadinessLinks;
+  mode: CredentialMode;
+  provider: AgentProvider;
+  readiness: Extract<ProfileReadiness, { status: "checked" }>;
+  sandboxProvider: string;
+}) {
+  const credential = credentialReadinessStatus(readiness.credential);
+  const sandbox = sandboxReadinessStatus(readiness.sandbox);
+  const sandboxStatus = sandboxChip(sandbox, sandboxProvider);
+  return (
+    <>
+      <MetadataItem
+        label={mode === "member" ? `Your ${agentProviderLabel(provider)} access` : "Binding status"}
+        value={
+          <StatusWithLink
+            chip={credentialChip(mode, credential, provider)}
+            link={credentialLink(mode, credential, provider, {
+              providerAccess: (selected) =>
+                effectiveCredentialsLinks.providerAccess(links.workspaceSlug, selected),
+              serviceCredentials: "#service-credentials",
+            })}
+          />
+        }
+      />
+      {sandboxStatus ? (
+        <MetadataItem
+          label="Sandbox check"
+          value={
+            <StatusWithLink
+              chip={sandboxStatus}
+              link={sandboxLink(sandbox, sandboxProvider, {
+                sandboxConnection: effectiveCredentialsLinks.sandboxConnection(links.workspaceSlug),
+                capabilityCheck: `#${links.capabilityAnchorId}`,
+              })}
+            />
+          }
+        />
+      ) : null}
+    </>
+  );
+}
+
+function FactoryProfileMetadata({
+  links,
+  profile,
+  readiness,
+}: Pick<FactoryEditorExecutionProfileResponse, "profile" | "readiness"> & {
+  links: ReadinessLinks;
+}) {
   const authority = profile.credentialAuthority;
+  const mode: CredentialMode = authority.kind === "human" ? "member" : "service";
   return (
     <>
       <MetadataList>
         <ExecutionProfileFields profile={profile} />
-        <MetadataItem
-          label="Credential authority"
-          value={authority.kind === "human" ? "Session creator" : "Service principal"}
-        />
+        <MetadataItem label="Runs as" value={runsAsText(mode, [profile.provider])} />
         {authority.kind === "service" && (
           <>
             <MetadataItem
@@ -122,18 +205,13 @@ function FactoryProfileMetadata({ profile, readiness }: FactoryEditorExecutionPr
           </>
         )}
         {readiness.status === "checked" && (
-          <>
-            <MetadataItem
-              label={authority.kind === "human" ? "Your credential" : "Service credential"}
-              value={
-                readiness.credential.status === "ready" ? "Ready" : readiness.credential.reason
-              }
-            />
-            <MetadataItem
-              label="Primary repository capability"
-              value={readiness.sandbox.status === "ready" ? "Ready" : readiness.sandbox.reason}
-            />
-          </>
+          <ReadinessItems
+            links={links}
+            mode={mode}
+            provider={profile.provider}
+            readiness={readiness}
+            sandboxProvider={profile.sandboxProvider}
+          />
         )}
       </MetadataList>
       {readiness.status === "unavailable" && (
@@ -147,12 +225,16 @@ function FactoryProfileMetadata({ profile, readiness }: FactoryEditorExecutionPr
 
 /** Stages on their own runtime need their own credential and capability check. */
 function StageRuntimeReadiness({
-  credentialLabel,
+  links,
+  mode,
   runtimes,
+  sandboxProvider,
   stages,
 }: {
-  credentialLabel: string;
+  links: ReadinessLinks;
+  mode: CredentialMode;
   runtimes: NonNullable<FactoryEditorExecutionProfileResponse["stageRuntimes"]>;
+  sandboxProvider: string;
   stages: readonly { id: string; name: string }[];
 }) {
   return (
@@ -176,22 +258,13 @@ function StageRuntimeReadiness({
                 />
                 {runtime.effort && <MetadataItem label="Effort" value={runtime.effort} />}
                 {readiness.status === "checked" && (
-                  <>
-                    <MetadataItem
-                      label={credentialLabel}
-                      value={
-                        readiness.credential.status === "ready"
-                          ? "Ready"
-                          : readiness.credential.reason
-                      }
-                    />
-                    <MetadataItem
-                      label="Primary repository capability"
-                      value={
-                        readiness.sandbox.status === "ready" ? "Ready" : readiness.sandbox.reason
-                      }
-                    />
-                  </>
+                  <ReadinessItems
+                    links={links}
+                    mode={mode}
+                    provider={runtime.provider}
+                    readiness={readiness}
+                    sandboxProvider={sandboxProvider}
+                  />
                 )}
               </MetadataList>
               {readiness.status === "unavailable" && (
