@@ -108,7 +108,7 @@ export function getGroupedWorkspaceNavigation({
   }
 
   const insightsTabs = [
-    tab("analytics", "Analytics"),
+    tab("analytics", "Overview"),
     tab("failures", "Failure groups"),
     tab("improvements", "Improvements"),
     tab("benchmarks", "Benchmarks"),

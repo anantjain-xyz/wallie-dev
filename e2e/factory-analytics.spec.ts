@@ -254,9 +254,10 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
     const menu = page.getByRole("button", { name: "Workspace navigation: Analytics" });
     await menu.press("Enter");
     const drawer = page.getByRole("dialog", { name: "Workspace pages" });
-    await expect(
-      drawer.getByRole("link", { name: "Analytics", exact: true }).first(),
-    ).toHaveAttribute("aria-current", "page");
+    await expect(drawer.getByRole("link", { name: "Analytics", exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     await page.keyboard.press("Escape");
     await expect(menu).toBeFocused();
     // Deep-analysis sections start collapsed to a summary row on phones.

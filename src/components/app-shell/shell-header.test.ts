@@ -1336,9 +1336,11 @@ describe("ShellHeader", () => {
         "href",
         "/w/acme-corp/sessions?factory=all",
       );
-      expect(within(drawer).queryByRole("link", { name: "Overview" })).toBeNull();
-      // The Analytics destination comes before its own "Analytics" page link.
-      expect(within(drawer).getAllByRole("link", { name: "Analytics" })[0]).toHaveAttribute(
+      // The retired workspace Overview page is never linked; the only
+      // "Overview" left in the drawer is the Analytics overview tab.
+      for (const overview of within(drawer).queryAllByRole("link", { name: "Overview" }))
+        expect(overview).toHaveAttribute("href", `/w/acme-corp/analytics?factory=all`);
+      expect(within(drawer).getByRole("link", { name: "Analytics" })).toHaveAttribute(
         "href",
         `/w/acme-corp/${insights}?factory=all`,
       );
@@ -1546,7 +1548,7 @@ describe("ShellHeader", () => {
         .getAllByRole("link")
         .map((link) => [link.textContent, link.getAttribute("href")]),
     ).toEqual([
-      ["Analytics", `/w/acme-corp/analytics?factory=${creationFactory.id}`],
+      ["Overview", `/w/acme-corp/analytics?factory=${creationFactory.id}`],
       ["Failure groups", `/w/acme-corp/failure-groups?factory=${creationFactory.id}`],
       ["Improvements", `/w/acme-corp/improvements?factory=${creationFactory.id}`],
       ["Benchmarks", `/w/acme-corp/benchmarks?factory=${creationFactory.id}`],
@@ -1561,7 +1563,7 @@ describe("ShellHeader", () => {
   });
 
   it.each([
-    ["analytics", "Analytics"],
+    ["analytics", "Overview"],
     ["improvements", "Improvements"],
     ["benchmarks", "Benchmarks"],
     ["runs", "Runs"],

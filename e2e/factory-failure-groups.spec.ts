@@ -47,7 +47,7 @@ async function capture(page: Page, info: TestInfo, name: string, keepFocus = fal
 async function expectInsightsTabs(page: Page, view: string) {
   const views = page.getByRole("navigation", { name: "Analytics views", exact: true });
   await expect(views.getByRole("link")).toHaveText([
-    "Analytics",
+    "Overview",
     "Failure groups",
     "Improvements",
     "Benchmarks",
@@ -139,9 +139,10 @@ test("reviews recurring failures and preserves source evidence across filters, s
     const drawerTrigger = page.getByRole("button", { name: "Workspace navigation: Analytics" });
     await drawerTrigger.press("Enter");
     const drawer = page.getByRole("dialog", { name: "Workspace pages" });
-    await expect(
-      drawer.getByRole("link", { name: "Analytics", exact: true }).first(),
-    ).toHaveAttribute("aria-current", "page");
+    await expect(drawer.getByRole("link", { name: "Analytics", exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     await capture(page, info, "02a-failure-groups-mobile-navigation", true);
     await page.keyboard.press("Escape");
     await expect(drawer).toHaveCount(0);

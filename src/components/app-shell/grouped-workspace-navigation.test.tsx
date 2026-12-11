@@ -59,7 +59,7 @@ describe("grouped workspace navigation", () => {
     });
     expect(runs.tabs).toEqual(
       [
-        ["Analytics", "analytics"],
+        ["Overview", "analytics"],
         ["Failure groups", "failure-groups"],
         ["Improvements", "improvements"],
         ["Benchmarks", "benchmarks"],
@@ -110,7 +110,7 @@ describe("grouped workspace navigation", () => {
   });
 
   it.each([
-    ["analytics", "Analytics"],
+    ["analytics", "Overview"],
     ["failure-groups", "Failure groups"],
     ["failure-groups/cohort-1", "Failure groups"],
     ["failure-groups/cohort-1/validation/member-1", "Failure groups"],
@@ -350,7 +350,7 @@ describe("grouped workspace navigation", () => {
     it("lists every page under Analytics, Factory (grouped), and Settings from any destination", () => {
       const { drawer } = nav({ pathname: "/w/tandem/inbox" });
       expect(pages(drawer)).toEqual({
-        insights: [[null, ["Analytics", "Failure groups", "Improvements", "Benchmarks", "Runs"]]],
+        insights: [[null, ["Overview", "Failure groups", "Improvements", "Benchmarks", "Runs"]]],
         factory: [
           [null, ["Overview"]],
           ["Execution", ["Workflows", "Automations"]],

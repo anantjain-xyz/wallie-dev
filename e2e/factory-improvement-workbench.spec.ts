@@ -287,9 +287,10 @@ test("reviews exact proposal revisions and preserves discussion after dismissal"
     const drawerTrigger = page.getByRole("button", { name: "Workspace navigation: Analytics" });
     await drawerTrigger.press("Enter");
     const drawer = page.getByRole("dialog", { name: "Workspace pages" });
-    await expect(
-      drawer.getByRole("link", { name: "Analytics", exact: true }).first(),
-    ).toHaveAttribute("href", `${workspacePath}/improvements?factory=${fixture.factoryId}`);
+    await expect(drawer.getByRole("link", { name: "Analytics", exact: true })).toHaveAttribute(
+      "href",
+      `${workspacePath}/improvements?factory=${fixture.factoryId}`,
+    );
     await page.keyboard.press("Escape");
     await expect(drawer).toHaveCount(0);
     await expect(drawerTrigger).toBeFocused();
