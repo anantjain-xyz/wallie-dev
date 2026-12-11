@@ -17,7 +17,7 @@ import {
   matchesGitHubStateCookie,
 } from "@/features/github/state";
 import { parseServerEnv } from "@/env/server";
-import { workspaceOnboardingPath, workspaceSettingsPath } from "@/lib/routes";
+import { workspaceGitHubCallbackReturnPath, workspaceOnboardingPath } from "@/lib/routes";
 import { decryptSecretValue } from "@/lib/secrets/crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
@@ -35,7 +35,7 @@ function redirectResult(
     ? `/?github=${status}`
     : destination.source === "onboarding"
       ? `${workspaceOnboardingPath(destination.workspaceSlug)}?${new URLSearchParams({ github: status, step: "github" })}`
-      : workspaceSettingsPath(destination.workspaceSlug, { github: status });
+      : workspaceGitHubCallbackReturnPath(destination.workspaceSlug, status);
   const response = NextResponse.redirect(new URL(path, appUrl), {
     status: 303,
     headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" },

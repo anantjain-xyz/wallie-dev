@@ -52,7 +52,7 @@ import {
   type FactorySettingsSnapshot,
 } from "@/lib/factory-definitions/settings-contracts";
 import { discoverCursorModels } from "@/lib/cursor/client";
-import { workspaceSettingsPath } from "@/lib/routes";
+import { personalSettingsPath } from "@/lib/routes";
 
 type AgentConfigSectionProps = {
   anchorId?: string;
@@ -434,7 +434,9 @@ export function AgentConfigSection({
       actions={
         <PersonalSettingsLink
           className="ui-button min-h-10 border-transparent bg-transparent text-muted underline underline-offset-4 hover:text-foreground"
-          href={`${workspaceSettingsPath(workspaceSlug, { category: "personal", provider: selectedAgentProvider })}#provider-access`}
+          href={personalSettingsPath(workspaceSlug, "provider-access", {
+            provider: selectedAgentProvider,
+          })}
         >
           Manage my provider access
         </PersonalSettingsLink>
