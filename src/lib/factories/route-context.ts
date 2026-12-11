@@ -7,7 +7,7 @@ export const factoryResponseHeaders = { "Cache-Control": "private, no-store" };
 
 export async function resolveFactoryRouteContext(
   params: Promise<unknown>,
-  options?: { includeSessionId?: boolean },
+  options?: { includeSessionId?: boolean; requireManager?: boolean },
 ) {
   const scope = scopeSchema.safeParse(await params);
   if (!scope.success) {
