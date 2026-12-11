@@ -15,8 +15,8 @@ import { OnThisPage, type OnThisPageGroup } from "@/components/ui/page-sections-
 import { MetadataItem, MetadataList, PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
 import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
-import { FactorySelector } from "@/features/factories/factory-selector";
 import { FactoryUnavailable } from "@/features/factories/factory-unavailable";
+import { AccessFactorySelector } from "@/features/factory-governance/access-factory-selector";
 import { AccessFormSection } from "@/features/factory-governance/access-section";
 import {
   FactoryDetailsSection,
@@ -61,6 +61,7 @@ import {
 import { grantName } from "@/features/factory-governance/governance-names";
 import { CopyGovernanceId } from "@/features/factory-governance/governance-fields";
 import { loadGovernanceSubscriptions } from "@/features/factory-governance/governance-subscriptions-data";
+import { FactoryManagementNavigation } from "@/features/settings/islands/factory-management-navigation";
 import { FactoryAuditCursorError } from "@/lib/factories/audit";
 import {
   factoryAuditCursorTokenSchema,
@@ -843,7 +844,7 @@ async function GovernancePage({
     return (
       <FactoryUnavailable
         actions={
-          <FactorySelector
+          <AccessFactorySelector
             factories={managedFactories}
             resetParams={GOVERNANCE_FACTORY_RESET_PARAMS}
             selectedValue="unavailable"
@@ -856,7 +857,7 @@ async function GovernancePage({
 
   const { factory } = scope;
   const factorySelector = (
-    <FactorySelector
+    <AccessFactorySelector
       factories={managedFactories}
       resetParams={GOVERNANCE_FACTORY_RESET_PARAMS}
       selectedValue={factory.id}
@@ -946,30 +947,33 @@ async function GovernancePage({
 
   if (!heading) {
     return (
-      <PageContainer className={PAGE_WIDTH_WITH_NAV}>
-        <PageHeader
-          actions={factorySelector}
-          actionsRightOnDesktop
-          className="mb-8 sm:mb-10"
-          description="Who can work in this factory, what it may do on its own, and how outside systems reach it."
-          title="Access"
-        />
-        <AccessNavLayout nav={<OnThisPage groups={onThisPageGroups(data, subscriptions)} />}>
-          <div className="min-w-0 space-y-10">
-            <FactoryMembersSection scope={scope} />
-            <AccessOverview
-              data={data}
-              filters={parsed.data}
-              oauthClientsHref={oauthClientsHref}
-              oauthConnectionsHref={oauthConnectionsHref}
-              scope={scope}
-              subscriptions={subscriptions}
-            />
-            {audit}
-            <FactoryDetailsSection scope={scope} />
-          </div>
-        </AccessNavLayout>
-      </PageContainer>
+      // Holds factory switches while a member or details edit is unsaved.
+      <FactoryManagementNavigation>
+        <PageContainer className={PAGE_WIDTH_WITH_NAV}>
+          <PageHeader
+            actions={factorySelector}
+            actionsRightOnDesktop
+            className="mb-8 sm:mb-10"
+            description="Who can work in this factory, what it may do on its own, and how outside systems reach it."
+            title="Access"
+          />
+          <AccessNavLayout nav={<OnThisPage groups={onThisPageGroups(data, subscriptions)} />}>
+            <div className="min-w-0 space-y-10">
+              <FactoryMembersSection scope={scope} />
+              <AccessOverview
+                data={data}
+                filters={parsed.data}
+                oauthClientsHref={oauthClientsHref}
+                oauthConnectionsHref={oauthConnectionsHref}
+                scope={scope}
+                subscriptions={subscriptions}
+              />
+              {audit}
+              <FactoryDetailsSection scope={scope} />
+            </div>
+          </AccessNavLayout>
+        </PageContainer>
+      </FactoryManagementNavigation>
     );
   }
 
@@ -1045,6 +1049,7 @@ export default scopeFactoryIndex(GovernancePage, {
       </PageContainer>
     );
   },
+  picker: "guarded",
   resetParams: GOVERNANCE_FACTORY_RESET_PARAMS,
   route: "governance",
   title: "Access",
