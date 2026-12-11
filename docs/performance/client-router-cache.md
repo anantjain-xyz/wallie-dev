@@ -13,11 +13,11 @@ navigation back to the same URL (search params included) renders from the client
 with no server request. Shared layouts are unaffected; they are never refetched on
 navigation.
 
-| Page                            | Stale time | Why it is safe                                                          |
-| ------------------------------- | ---------- | ----------------------------------------------------------------------- |
-| Board (`(pipeline)/page.tsx`)   | 60s        | Realtime recovery re-reads the board as soon as it subscribes on mount. |
-| Inbox (`inbox/page.tsx`)        | 60s        | Realtime recovery re-verifies the inbox on mount, including access.     |
-| Insights (`analytics/page.tsx`) | 30s        | Reporting aggregates; the page has a manual refresh button.             |
+| Page                             | Stale time | Why it is safe                                                          |
+| -------------------------------- | ---------- | ----------------------------------------------------------------------- |
+| Board (`(pipeline)/page.tsx`)    | 60s        | Realtime recovery re-reads the board as soon as it subscribes on mount. |
+| Inbox (`inbox/page.tsx`)         | 60s        | Realtime recovery re-verifies the inbox on mount, including access.     |
+| Analytics (`analytics/page.tsx`) | 30s        | Reporting aggregates; the page has a manual refresh button.             |
 
 `src/app/client-router-cache.test.ts` holds this allowlist. Adding a page means adding it
 there with its reason.

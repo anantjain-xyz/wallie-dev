@@ -152,7 +152,7 @@ test("creation from a deep link closes immediately and lets navigation win over 
   await expect(page).toHaveURL(`${workspacePath}/sessions`);
   await page
     .getByRole("navigation", { name: "Workspace navigation" })
-    .getByRole("link", { name: "Insights", exact: true })
+    .getByRole("link", { name: "Analytics", exact: true })
     .click();
   await expect(page).toHaveURL((url) => url.pathname === `${workspacePath}/analytics`);
   const insights = page.url();

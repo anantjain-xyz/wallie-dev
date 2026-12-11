@@ -38,17 +38,17 @@ const presets = [
   {
     value: "7d",
     label: "7d",
-    href: "/a?from=2026-11-29",
+    href: "/a",
     days: 7,
-    changes: { from: "2026-11-29", to: "2026-12-06" },
+    changes: { from: undefined, to: undefined },
     rangeLabel: "29 Nov to 5 Dec 2026, UTC",
   },
   {
     value: "30d",
     label: "30d",
-    href: "/a",
+    href: "/a?from=2026-11-06",
     days: 30,
-    changes: { from: undefined, to: undefined },
+    changes: { from: "2026-11-06", to: "2026-12-06" },
     rangeLabel: "6 Nov to 5 Dec 2026, UTC",
   },
 ];
@@ -58,8 +58,13 @@ function renderSheet(overrides: Partial<Parameters<typeof AnalyticsFilterSheet>[
   render(
     <OverlayProvider>
       <AnalyticsFilterSheet
-        comparing
-        core={{ factory: "f", from: "2026-11-01", to: "2026-11-08", environment: "production" }}
+        core={{
+          factory: "f",
+          from: "2026-11-01",
+          to: "2026-11-08",
+          compare: "previous",
+          environment: "production",
+        }}
         days={7}
         environmentOptions={[
           { label: "All", value: "__all__" },
@@ -111,14 +116,14 @@ it("opens on the applied filters and batches changes behind Apply", () => {
     "true",
   );
 
-  fireEvent.click(within(period).getByRole("button", { name: "7d" }));
-  expect(within(dialog).getByText("29 Nov to 5 Dec 2026, UTC")).toBeVisible();
+  fireEvent.click(within(period).getByRole("button", { name: "30d" }));
+  expect(within(dialog).getByText("6 Nov to 5 Dec 2026, UTC")).toBeVisible();
   fireEvent.click(within(dialog).getByRole("button", { name: "Off" }));
   fireEvent.click(within(dialog).getByRole("button", { name: "staging" }));
   expect(onApply).not.toHaveBeenCalled();
   fireEvent.click(within(dialog).getByRole("button", { name: "Apply" }));
   expect(onApply).toHaveBeenCalledWith({
-    from: "2026-11-29",
+    from: "2026-11-06",
     to: "2026-12-06",
     compare: "off",
     environment: "staging",
@@ -135,11 +140,17 @@ it("labels the comparison with the chosen period's length", () => {
   expect(within(dialog).getByRole("button", { name: "Previous 30 days" })).toBeVisible();
 });
 
-it("resets to the default 30 days with the default comparison and every environment", () => {
-  const { dialog, onApply } = renderSheet({
-    core: { from: "2026-11-01", to: "2026-11-08", compare: "off" },
-  });
+it("resets to the default 7 days with no comparison and every environment", () => {
+  const { dialog, onApply } = renderSheet();
   fireEvent.click(within(dialog).getByRole("button", { name: "Reset" }));
+  expect(within(dialog).getByRole("button", { name: "7d" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(within(dialog).getByRole("button", { name: "Off" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   fireEvent.click(within(dialog).getByRole("button", { name: "Apply" }));
   expect(onApply).toHaveBeenCalledWith({
     from: undefined,
@@ -149,32 +160,33 @@ it("resets to the default 30 days with the default comparison and every environm
   });
 });
 
-it("previews the default comparison after Reset clears an applied Off", () => {
+it("shows comparison off when the URL leaves it out", () => {
   const { dialog } = renderSheet({
-    comparing: false,
-    core: { compare: "off" },
-    days: 30,
-    preset: "30d",
-    rangeLabel: "6 Nov to 5 Dec 2026, UTC",
-  });
-  const previous = within(dialog).getByRole("button", { name: "Previous 30 days" });
-  expect(previous).toHaveAttribute("aria-pressed", "false");
-  fireEvent.click(within(dialog).getByRole("button", { name: "Reset" }));
-  expect(previous).toHaveAttribute("aria-pressed", "true");
-});
-
-it("keeps Off selected when the applied default comparison has no earlier period", () => {
-  const { dialog } = renderSheet({
-    comparing: false,
     core: {},
-    days: 30,
-    preset: "30d",
-    rangeLabel: "6 Nov to 5 Dec 2026, UTC",
+    days: 7,
+    preset: "7d",
+    rangeLabel: "29 Nov to 5 Dec 2026, UTC",
   });
-  expect(within(dialog).getByRole("button", { name: "Previous 30 days" })).toHaveAttribute(
+  expect(within(dialog).getByRole("button", { name: "Previous 7 days" })).toHaveAttribute(
     "aria-pressed",
     "false",
   );
+  expect(within(dialog).getByRole("button", { name: "Off" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+
+it("leaves out the deploy environment when the row hides it", () => {
+  const { dialog, onApply } = renderSheet({
+    core: { from: "2026-11-01", to: "2026-11-08" },
+    environmentOptions: [],
+    environmentsUnavailable: false,
+  });
+  expect(within(dialog).queryByRole("group", { name: "Deploy environment" })).toBeNull();
+  expect(within(dialog).queryByText(/Couldn’t load deploy environments/)).toBeNull();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Apply" }));
+  expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ environment: undefined }));
 });
 
 it("turns custom dates into the exclusive end and rejects an inverted range", () => {

@@ -9,7 +9,7 @@ import {
   type ProjectionHealth,
 } from "@/features/factory-overview/projection-health-contracts";
 import {
-  projectionRebuildLabels,
+  projectionRebuildFact,
   projectionStatuses,
 } from "@/features/factory-overview/projection-health-labels";
 import { loadSupabaseBrowserClient } from "@/lib/supabase/deferred-browser";
@@ -66,9 +66,7 @@ export function ArchivedFactoryReporting({
         className="type-secondary flex flex-wrap items-center gap-3 px-4 py-3 text-muted sm:px-5"
       >
         <Status compact {...projectionStatuses[health.status]} />
-        {health.rebuild.state !== "idle" ? (
-          <>Rebuild: {projectionRebuildLabels[health.rebuild.state]}</>
-        ) : null}
+        {projectionRebuildFact(health.rebuild)?.text}
       </div>
       <ProjectionControls
         disabled={disabled}

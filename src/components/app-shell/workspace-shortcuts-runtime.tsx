@@ -85,7 +85,7 @@ function ShortcutChordIndicator({
 const DESTINATION_SHORTCUTS: Record<string, readonly string[]> = {
   factory: ["G", "F"],
   inbox: ["G", "I"],
-  insights: ["G", "N"],
+  insights: ["G", "A"],
   sessions: ["G", "S"],
   settings: ["G", ","],
 };

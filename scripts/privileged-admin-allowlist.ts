@@ -153,6 +153,7 @@ export const privilegedAdminClientAllowlist = [
   "src/lib/factory-benchmarks/inference-relay-route.ts",
   "src/lib/factory-benchmarks/replay-sandbox.ts",
   "src/lib/factory-command-authorization/server.ts",
+  "src/lib/factory-deployments/github-ingest.ts",
   "src/lib/factory-deployments/server.ts",
   "src/lib/factory-evaluations/scorer-governance-http.ts",
   "src/lib/factory-event-subscriptions/management.ts",

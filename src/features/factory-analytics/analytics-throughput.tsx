@@ -22,12 +22,12 @@ import {
 } from "./analytics-model";
 import { analyticsDimensionSchema } from "./analytics-query";
 import {
+  ButtonLink,
   Panel,
   SectionDisclosure,
   SheetFoot,
   SheetNote,
   summaryNote,
-  TextLink,
   type AnalyticsSectionProps,
 } from "./analytics-ui";
 
@@ -89,11 +89,11 @@ export function AnalyticsThroughput({
       >
         <div className="ui-sheet min-w-0 scroll-mt-4" id="throughput-breakdown">
           {!current ? (
-            <SheetNote action={<TextLink href={fieldsHref({})}>Try again</TextLink>}>
+            <SheetNote action={<ButtonLink href={fieldsHref({})}>Try again</ButtonLink>}>
               Merged PRs couldn’t load. Session work and recording continue.
             </SheetNote>
           ) : current.observedMergeCount === 0 ? (
-            <SheetNote action={<TextLink href={evidence()}>Open the PR evidence</TextLink>}>
+            <SheetNote action={<ButtonLink href={evidence()}>Open the PR evidence</ButtonLink>}>
               {partialThroughputCoverage(periods.primary, current)
                 ? "PR recording doesn’t cover these dates, so no merges are counted yet. Choose a later period, or check Data health below."
                 : `No PRs merged in this period, so there is nothing to split by ${noun}. Choose a longer period to see earlier merges.`}
@@ -117,6 +117,7 @@ export function AnalyticsThroughput({
                     ? `The ${formatCount(current.buckets.length)} largest of ${formatCount(current.bucketCount)} groups.`
                     : undefined
                 }
+                href={evidence()}
                 title={`Merged PRs by ${noun}`}
               >
                 <div className="relative overflow-x-auto">
@@ -163,13 +164,7 @@ export function AnalyticsThroughput({
                   />
                 </div>
               </Panel>
-              <SheetFoot
-                links={
-                  <TextLink
-                    href={evidence()}
-                  >{`View the ${plural(current.observedMergeCount, "merged PR")}`}</TextLink>
-                }
-              >
+              <SheetFoot>
                 {[
                   `Each PR is counted once. ${formatCount(current.observedMergeCount)} merged in total`,
                   previous

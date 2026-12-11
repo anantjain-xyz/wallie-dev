@@ -78,8 +78,8 @@ it("starts each scoped read once, in parallel, and hands the pending reads to th
     query: expect.objectContaining({
       from: "2026-11-01T00:00:00.000Z",
       to: "2026-11-08T00:00:00.000Z",
-      // The page compares with the previous period unless told not to.
-      comparison: { from: "2026-10-25T00:00:00.000Z", to: "2026-11-01T00:00:00.000Z" },
+      // Comparison is off unless the link asks for it.
+      comparison: null,
     }),
   });
   expect(page.props.reads.periodsRead).toBe(periods);
@@ -90,15 +90,18 @@ it("starts each scoped read once, in parallel, and hands the pending reads to th
   expect(supabase.rpc).not.toHaveBeenCalled();
 });
 
-it("keeps comparison off when the link says so", async () => {
+it.each([
+  ["off", null],
+  ["previous", { from: "2026-10-25T00:00:00.000Z", to: "2026-11-01T00:00:00.000Z" }],
+])("follows compare=%s from the link", async (compare, comparison) => {
   mocks.periods.mockReturnValue(pending());
   mocks.environments.mockReturnValue(pending());
   mocks.routingCanary.mockReturnValue(pending());
   mocks.scoreTrends.mockReturnValue(pending());
-  const route = await open(factoryId, { compare: "off" });
+  const route = await open(factoryId, { compare });
   const body = route.props.children[1];
   await body.type(body.props);
-  expect(mocks.periods.mock.calls[0]![0].query.comparison).toBeNull();
+  expect(mocks.periods.mock.calls[0]![0].query.comparison).toEqual(comparison);
 });
 
 it("reads only what a focused evidence view needs", async () => {
@@ -117,12 +120,12 @@ it("reads only what a focused evidence view needs", async () => {
 it("skips previous-period summaries an evidence view doesn’t show", async () => {
   mocks.periods.mockReturnValue(pending());
   mocks.evidence.mockReturnValue(pending());
-  const revert = await open(factoryId, { metric: "revert" });
+  const revert = await open(factoryId, { compare: "previous", metric: "revert" });
   await revert.props.children[1].type(revert.props.children[1].props);
   expect(mocks.periods.mock.calls[0]![0].query.comparison).toBeNull();
   expect(mocks.evidence.mock.calls[0]![0].query.comparison).not.toBeNull();
   mocks.periods.mockClear();
-  const merge = await open(factoryId, { metric: "merge" });
+  const merge = await open(factoryId, { compare: "previous", metric: "merge" });
   await merge.props.children[1].type(merge.props.children[1].props);
   expect(mocks.periods.mock.calls[0]![0].query.comparison).not.toBeNull();
 });

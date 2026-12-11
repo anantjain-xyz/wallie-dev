@@ -7,6 +7,7 @@ import { useTransition } from "react";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { SelectField } from "@/components/ui/select";
 
+import { analyticsEnvironmentControl } from "./analytics-filter-model";
 import {
   analyticsCoreFields,
   analyticsEvidenceFields,
@@ -41,9 +42,10 @@ export function AnalyticsReportingFilters({
   const defaultCompare = query.comparison ? "previous" : "off";
   const fieldsHref = (changes: Parameters<typeof applyAnalyticsFields>[0]) =>
     analyticsFieldsHref(action, applyAnalyticsFields(changes, core, evidence, scorerFields));
-  const missingEnvironment = Boolean(
-    environment && environments && !environments.includes(environment),
-  );
+  const environmentControl = analyticsEnvironmentControl(environments ?? null, environment);
+  const missingEnvironment = environmentControl.missing;
+  // A rejected environment keeps the control, so the error has something to fix.
+  const showEnvironment = environmentControl.visible || Boolean(errors?.environment);
   const clearEnvironment = analyticsFieldsHref(action, {
     ...applyAnalyticsFields({ environment: undefined }, core, evidence, scorerFields),
     ...dates,
@@ -71,8 +73,8 @@ export function AnalyticsReportingFilters({
               form.get(name)?.toString() || undefined,
             ]),
           );
-          // A URL without `compare` follows the page default for each range;
-          // keep it that way unless the user changed the Compare control.
+          // A URL without `compare` has no comparison; keep it omitted unless
+          // the user changed the Compare control.
           if (query.compare === undefined && changes.compare === defaultCompare)
             changes.compare = undefined;
           const href = fieldsHref(changes);
@@ -128,35 +130,27 @@ export function AnalyticsReportingFilters({
             name="dimension"
             options={Object.entries(dimensionLabels).map(([value, label]) => ({ label, value }))}
           />
-          <SelectField
-            aria-describedby={
-              errors?.environment
-                ? "analytics-environment-error"
-                : missingEnvironment
-                  ? "analytics-environment-missing"
-                  : undefined
-            }
-            aria-invalid={errors?.environment ? true : undefined}
-            className="min-w-44 max-w-full"
-            defaultValue={environment}
-            emptyOption={{ label: "All", value: "" }}
-            key={environment}
-            label="Deploy environment"
-            labelClassName="type-label"
-            name="environment"
-            options={[
-              ...(environment && (missingEnvironment || !environments)
-                ? [
-                    {
-                      label: missingEnvironment ? "Saved environment (not listed)" : environment,
-                      value: environment,
-                    },
-                  ]
-                : []),
-              ...(environments ?? []).map((value) => ({ label: value, value })),
-            ]}
-            wrap
-          />
+          {showEnvironment ? (
+            <SelectField
+              aria-describedby={
+                errors?.environment
+                  ? "analytics-environment-error"
+                  : missingEnvironment
+                    ? "analytics-environment-missing"
+                    : undefined
+              }
+              aria-invalid={errors?.environment ? true : undefined}
+              className="min-w-44 max-w-full"
+              defaultValue={environment}
+              emptyOption={{ label: "All", value: "" }}
+              key={environment}
+              label="Deploy environment"
+              labelClassName="type-label"
+              name="environment"
+              options={environmentControl.options}
+              wrap
+            />
+          ) : null}
           <SelectField
             aria-describedby={errors?.compare ? "analytics-compare-error" : undefined}
             aria-invalid={errors?.compare ? true : undefined}
@@ -188,7 +182,7 @@ export function AnalyticsReportingFilters({
             </a>
           </p>
         )}
-        {!environments && (
+        {showEnvironment && !environments && (
           <p className="type-secondary text-muted">
             Could not load deployment environments.{" "}
             <button

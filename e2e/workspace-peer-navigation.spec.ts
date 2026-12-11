@@ -124,10 +124,10 @@ test("Settings and Sessions launches keep scoped recovery and exact run returns"
   await page.goto(`${sessions}?factory=all`);
   await page
     .getByRole("navigation", { name: "Workspace navigation" })
-    .getByRole("link", { name: "Insights", exact: true })
+    .getByRole("link", { name: "Analytics", exact: true })
     .click();
   await page
-    .getByRole("navigation", { name: "Insights views" })
+    .getByRole("navigation", { name: "Analytics views" })
     .getByRole("link", { name: "Runs", exact: true })
     .click();
   await expect(page).toHaveURL(`${runs}?factory=all`);
@@ -200,11 +200,11 @@ test("unavailable selections still offer scoped recovery", async ({ page }) => {
   await expect(
     page
       .getByRole("navigation", { name: "Workspace navigation" })
-      .getByRole("link", { name: "Insights", exact: true }),
+      .getByRole("link", { name: "Analytics", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   await expect(
     page
-      .getByRole("navigation", { name: "Insights views" })
+      .getByRole("navigation", { name: "Analytics views" })
       .getByRole("link", { name: "Runs", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   const backToRuns = main.getByRole("link", { name: "Back to filtered runs", exact: true });

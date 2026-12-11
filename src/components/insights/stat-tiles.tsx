@@ -191,6 +191,8 @@ export type StatTileProps = {
    * "Unavailable": say why in `note`. Never pass "0" for an unknown.
    */
   value: string | null;
+  /** Replaces "Unavailable" for a null value when a word or two says why ("Not connected"). */
+  unavailableLabel?: string;
   /** Small text after the value: "%", "of 46", "+". */
   unit?: ReactNode;
   /** The page's one headline number. At most one per page. */
@@ -220,6 +222,7 @@ function TileBody({
   note,
   spark,
   status,
+  unavailableLabel,
   unit,
   value,
 }: StatTileProps) {
@@ -250,7 +253,7 @@ function TileBody({
               : "text-[26px] leading-8 max-sm:text-[15px] max-sm:leading-[22px]",
           )}
         >
-          Unavailable
+          {unavailableLabel ?? "Unavailable"}
         </span>
       ) : (
         <span

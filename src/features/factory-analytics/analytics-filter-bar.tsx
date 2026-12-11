@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState, useTransition, type ReactNode } from "react";
 
-import { FilterBar, SegmentedControl } from "@/components/insights/filter-bar";
+import { FilterBar, FilterChip, SegmentedControl } from "@/components/insights/filter-bar";
 import { FilterSelect } from "@/components/insights/filter-select";
 import { SlidersIcon } from "@/components/shared/icons/sliders-icon";
 import { FILTER_CONTROL_CLASS } from "@/components/ui/filter-controls";
@@ -14,6 +14,7 @@ import {
   ALL_ENVIRONMENTS,
   type AnalyticsFilterChanges,
   type AnalyticsPreset,
+  analyticsEnvironmentControl,
   analyticsFilterSummary,
   checkCustomRange,
   shiftDay,
@@ -31,13 +32,14 @@ const AnalyticsFilterSheet = dynamic(
 );
 
 /**
- * The one filter row: period presets (links), a custom range, comparison and
- * deploy environment. Every change writes the same URL parameters the page has
- * always used (`from`, `to` exclusive, `compare`, `environment`), so saved links
- * and exports keep working.
+ * The one borderless filter row: period presets (links), a custom range, a
+ * comparison toggle and, only when it can narrow the report, the deploy
+ * environment. Every change writes the same URL parameters the page has always
+ * used (`from`, `to` exclusive, `compare`, `environment`), so saved links and
+ * exports keep working.
  *
- * Below `sm` the controls give way to one summary row ("Last 30 days · vs
- * previous period") that opens them in a bottom sheet, with Export beside it.
+ * Below `sm` the controls give way to one summary row ("Last 7 days · No
+ * comparison") that opens them in a bottom sheet, with Export beside it.
  */
 export function AnalyticsFilterBar({
   action,
@@ -49,7 +51,6 @@ export function AnalyticsFilterBar({
   days,
   environments,
   comparing,
-  freshness,
   exportMenu,
 }: {
   action: string;
@@ -60,10 +61,10 @@ export function AnalyticsFilterBar({
   preset: string;
   rangeLabel: string;
   days: number;
+  /** Recorded deploy environments, or null when the list couldn't load. */
   environments: string[] | null;
-  /** Whether this report compares with the previous period (by default or by choice). */
+  /** Whether this report compares with the previous period. */
   comparing: boolean;
-  freshness?: ReactNode;
   /** The Export control, shown on the phone summary row (the page header has it from `sm`). */
   exportMenu?: ReactNode;
 }) {
@@ -76,33 +77,23 @@ export function AnalyticsFilterBar({
   const summaryButton = useRef<HTMLButtonElement>(null);
   const formId = useId();
   const environment = core.environment ?? "";
-  const missingEnvironment = Boolean(
-    environment && environments && !environments.includes(environment),
-  );
+  const environmentControl = analyticsEnvironmentControl(environments, environment);
   const href = (changes: AnalyticsFilterChanges) =>
     analyticsFieldsHref(action, applyAnalyticsFields(changes, core, {}, scorer));
   const go = (next: string) => startTransition(() => router.push(next, { scroll: false }));
 
   const environmentOptions = [
     { label: "All", value: ALL_ENVIRONMENTS },
-    ...(environment && (missingEnvironment || !environments)
-      ? [
-          {
-            label: missingEnvironment ? "Saved environment (not listed)" : environment,
-            value: environment,
-          },
-        ]
-      : []),
-    ...(environments ?? []).map((value) => ({ label: value, value })),
+    ...environmentControl.options,
   ];
+  const unit = days === 1 ? "day" : "days";
 
   return (
     <FilterBar
       className={cn(pending && "opacity-80")}
       freshness={
         <>
-          {freshness}
-          {missingEnvironment ? (
+          {environmentControl.missing ? (
             <p className="text-xs leading-4 text-muted">
               The saved environment <code className="break-all">{environment}</code> has no recorded
               deployments for this factory.{" "}
@@ -114,7 +105,7 @@ export function AnalyticsFilterBar({
               </a>
             </p>
           ) : null}
-          {environments === null ? (
+          {environmentControl.unavailable ? (
             <p className="text-xs leading-4 text-muted">
               Couldn’t load deploy environments.{" "}
               <button
@@ -130,6 +121,7 @@ export function AnalyticsFilterBar({
         </>
       }
       label="Reporting filters"
+      variant="plain"
     >
       <div className="flex w-full min-w-0 items-center gap-2 sm:hidden">
         <button
@@ -160,11 +152,10 @@ export function AnalyticsFilterBar({
       </div>
       {sheetLoaded ? (
         <AnalyticsFilterSheet
-          comparing={comparing}
           core={core}
           days={days}
-          environmentOptions={environmentOptions}
-          environmentsUnavailable={environments === null}
+          environmentOptions={environmentControl.visible ? environmentOptions : []}
+          environmentsUnavailable={environmentControl.unavailable}
           onApply={(changes) => {
             setSheetOpen(false);
             go(href(changes));
@@ -254,23 +245,23 @@ export function AnalyticsFilterBar({
             ) : null}
           </form>
         ) : null}
-        <FilterSelect
-          label="Compare"
-          onValueChange={(value) => go(href({ compare: value }))}
-          options={[
-            { label: `Previous ${days} ${days === 1 ? "day" : "days"}`, value: "previous" },
-            { label: "Off", value: "off" },
-          ]}
-          value={comparing ? "previous" : "off"}
-        />
-        <FilterSelect
-          label="Deploy environment"
-          onValueChange={(value) =>
-            go(href({ environment: value === ALL_ENVIRONMENTS ? undefined : value }))
-          }
-          options={environmentOptions}
-          value={environment || ALL_ENVIRONMENTS}
-        />
+        <FilterChip
+          // Comparison is opt-in: turning it off drops `compare` from the URL.
+          onClick={() => go(href({ compare: comparing ? undefined : "previous" }))}
+          pressed={comparing}
+        >
+          {`Compare to previous ${days} ${unit}`}
+        </FilterChip>
+        {environmentControl.visible ? (
+          <FilterSelect
+            label="Deploy environment"
+            onValueChange={(value) =>
+              go(href({ environment: value === ALL_ENVIRONMENTS ? undefined : value }))
+            }
+            options={environmentOptions}
+            value={environment || ALL_ENVIRONMENTS}
+          />
+        ) : null}
       </div>
     </FilterBar>
   );

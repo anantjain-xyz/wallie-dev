@@ -10,7 +10,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import {
   CreateSessionDialogLoading,
   CreateSessionDialogRequest,
-  preloadCreateSessionDialogOnce,
+  type CreateSessionDialogPreloadState,
+  preloadCreateSessionDialog,
 } from "@/components/app-shell/new-session-action";
 import {
   prefetchShellNavHrefOnIntent,
@@ -252,6 +253,43 @@ describe("ShellHeader", () => {
     expect(html).toContain("Resume setup");
     expect(html).toContain('aria-label="New session"');
     expect(html).not.toContain("data-dialog-state");
+  });
+
+  it("warms the only factory's session options after mount on All factories", async () => {
+    clientMocks.loadSessionRepositoryOptionsFromClient.mockClear();
+    mockScopedSessionOptions();
+    mocked.searchParams = new URLSearchParams("factory=all");
+    const factory = {
+      ...creationFactory,
+      id: "Factory-Only",
+      isDefault: true,
+      status: "active",
+    } satisfies FactorySelectionOption;
+
+    mountShell({ factories: [factory], viewerId: "preload-viewer-all" });
+
+    expect(screen.getByRole("button", { name: "New session" })).toBeEnabled();
+    await waitFor(() =>
+      expect(clientMocks.loadSessionRepositoryOptionsFromClient).toHaveBeenCalledWith({
+        factoryId: "factory-only",
+        workspaceId: workspace.id,
+      }),
+    );
+  });
+
+  it("does not warm session options when creation is unavailable or the factory is unchosen", async () => {
+    clientMocks.loadSessionRepositoryOptionsFromClient.mockClear();
+    mockScopedSessionOptions();
+    mountShell({
+      onboarding: { currentStep: "repository", status: "in_progress" },
+      viewerId: "preload-viewer-setup",
+    });
+    cleanup();
+    mocked.searchParams = new URLSearchParams("factory=all");
+    mountShell({ viewerId: "preload-viewer-many" });
+
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(clientMocks.loadSessionRepositoryOptionsFromClient).not.toHaveBeenCalled();
   });
 
   it("names the setup action from progress and gives read-only viewers the admin handoff", () => {
@@ -1207,10 +1245,10 @@ describe("ShellHeader", () => {
     ["/w/acme-corp", "Sessions"],
     ["/w/acme-corp/sessions", "Sessions"],
     ["/w/acme-corp/inbox", "Inbox"],
-    ["/w/acme-corp/analytics", "Insights"],
+    ["/w/acme-corp/analytics", "Analytics"],
     ["/w/acme-corp/settings/profile", "Settings"],
-    ["/w/acme-corp/runs", "Insights"],
-    ["/w/acme-corp/runs/run-id", "Insights"],
+    ["/w/acme-corp/runs", "Analytics"],
+    ["/w/acme-corp/runs/run-id", "Analytics"],
   ])("names the drawer trigger after the current destination at %s", (pathname, label) => {
     mocked.pathname = pathname;
 
@@ -1272,7 +1310,7 @@ describe("ShellHeader", () => {
       ["Sessions", "/w/acme-corp?factory=all"],
       ["Inbox", "/w/acme-corp/inbox?factory=all"],
       ["Settings", "/w/acme-corp/settings"],
-      ["Insights", "/w/acme-corp/analytics?factory=all"],
+      ["Analytics", "/w/acme-corp/analytics?factory=all"],
     ])
       expect(nav.getByRole("link", { name })).toHaveAttribute("href", href);
   });
@@ -1280,7 +1318,7 @@ describe("ShellHeader", () => {
   it.each([
     ["inbox", "Inbox", "", "analytics"],
     ["inbox", "Inbox", "factory=all", "analytics"],
-    ["runs", "Insights", "factory=all", "runs"],
+    ["runs", "Analytics", "factory=all", "runs"],
   ])(
     "keeps the effective aggregate scope from %s in rail and drawer",
     async (path, label, search, insights) => {
@@ -1299,7 +1337,8 @@ describe("ShellHeader", () => {
         "/w/acme-corp/sessions?factory=all",
       );
       expect(within(drawer).queryByRole("link", { name: "Overview" })).toBeNull();
-      expect(within(drawer).getByRole("link", { name: "Insights" })).toHaveAttribute(
+      // The Analytics destination comes before its own "Analytics" page link.
+      expect(within(drawer).getAllByRole("link", { name: "Analytics" })[0]).toHaveAttribute(
         "href",
         `/w/acme-corp/${insights}?factory=all`,
       );
@@ -1415,7 +1454,7 @@ describe("ShellHeader", () => {
     expect(buildingBlocks).toHaveAttribute("aria-expanded", "false");
     expect(buildingBlocks).toHaveTextContent("Current: Agents");
 
-    const insightsPages = drawer.getByRole("button", { name: "Insights pages" });
+    const insightsPages = drawer.getByRole("button", { name: "Analytics pages" });
     expect(insightsPages).toHaveAttribute("aria-expanded", "false");
     expect(drawer.queryByRole("link", { name: "Runs" })).toBeNull();
     fireEvent.click(insightsPages);
@@ -1494,12 +1533,12 @@ describe("ShellHeader", () => {
     );
   });
 
-  it("shows Insights views as a tab row above the page, with no second sidebar, on detail pages", async () => {
+  it("shows Analytics views as a tab row above the page, with no second sidebar, on detail pages", async () => {
     mocked.pathname = "/w/acme-corp/failure-groups/cohort-1";
     mocked.searchParams = new URLSearchParams();
     render(shellElement({}, "Page body", { resourceFactoryId: creationFactory.id }));
     const main = screen.getByRole("main");
-    const views = await within(main).findByRole("navigation", { name: "Insights views" });
+    const views = await within(main).findByRole("navigation", { name: "Analytics views" });
     expect(views.closest("[data-workspace-view-tabs]")).not.toBeNull();
     expect(document.querySelector("[data-workspace-subnav]")).toBeNull();
     expect(
@@ -1517,7 +1556,7 @@ describe("ShellHeader", () => {
       within(views).getByRole("link", { name: "Failure groups" }),
     ]);
     // Failure groups and Improvements are tabs of their own: no second level of navigation.
-    expect(screen.queryByRole("navigation", { name: "Insights sections" })).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Analytics sections" })).toBeNull();
     expect(main).toHaveTextContent("Page body");
   });
 
@@ -1526,11 +1565,11 @@ describe("ShellHeader", () => {
     ["improvements", "Improvements"],
     ["benchmarks", "Benchmarks"],
     ["runs", "Runs"],
-  ])("marks /%s as the one current Insights tab", async (path, label) => {
+  ])("marks /%s as the one current Analytics tab", async (path, label) => {
     mocked.pathname = `/w/acme-corp/${path}`;
     mocked.searchParams = new URLSearchParams("factory=factory-1");
     mountShell();
-    const views = await screen.findByRole("navigation", { name: "Insights views" });
+    const views = await screen.findByRole("navigation", { name: "Analytics views" });
     expect(Array.from(views.querySelectorAll('[aria-current="page"]'))).toEqual([
       within(views).getByRole("link", { name: label }),
     ]);
@@ -1541,11 +1580,11 @@ describe("ShellHeader", () => {
     ["/w/acme-corp/runs", "max-w-[1080px]"],
     // A run page uses the wider "On this page" frame, so its tab row does too.
     ["/w/acme-corp/runs/run-1", "max-w-[1240px]"],
-  ])("frames the Insights tab row like the page under it at %s", async (pathname, frame) => {
+  ])("frames the Analytics tab row like the page under it at %s", async (pathname, frame) => {
     mocked.pathname = pathname;
     mocked.searchParams = new URLSearchParams();
     render(shellElement({}, "Page body", { resourceFactoryId: creationFactory.id }));
-    const views = await screen.findByRole("navigation", { name: "Insights views" });
+    const views = await screen.findByRole("navigation", { name: "Analytics views" });
     expect(views.parentElement).toHaveClass("mx-auto", frame);
   });
 
@@ -1556,7 +1595,7 @@ describe("ShellHeader", () => {
     expect(screen.queryByRole("button", { name: "Collapse sidebar" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Expand sidebar" })).toBeNull();
     expect(document.querySelector("[data-shell-rail]")).not.toHaveAttribute("data-collapsed");
-    expect(screen.getByRole("link", { name: "Insights" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Analytics" })).toBeVisible();
   });
 
   it("prefetches desktop navigation links on mouse/pen hover or focus and skips touch pointers", () => {
@@ -1595,7 +1634,7 @@ describe("ShellHeader", () => {
     mocked.pathname = "/w/acme-corp/analytics";
     mountShell();
 
-    const drawerTrigger = screen.getByRole("button", { name: "Workspace navigation: Insights" });
+    const drawerTrigger = screen.getByRole("button", { name: "Workspace navigation: Analytics" });
     fireEvent.click(drawerTrigger);
 
     const drawer = await screen.findByRole("dialog", { name: "Workspace pages" });
@@ -1812,8 +1851,8 @@ describe("create-session dialog loading", () => {
     expect(html).toBe("");
   });
 
-  it("deduplicates preloads for one shell mount", () => {
-    const startedKey = new Set<string>();
+  it("loads the chunk once but asks for session options on every intent", async () => {
+    const state: CreateSessionDialogPreloadState = { module: null };
     const preloadSessionRepositories = vi.fn(async ({ factoryId }: { factoryId: string }) => ({
       defaultGithubRepositoryId: null,
       factoryId,
@@ -1825,31 +1864,38 @@ describe("create-session dialog loading", () => {
     const load = vi.fn(async () => ({ preloadSessionRepositories }));
     const input = { userId: "user-1", workspaceId: "workspace-1", factoryId: "factory-1" };
 
-    preloadCreateSessionDialogOnce(startedKey, input, load);
-    preloadCreateSessionDialogOnce(startedKey, input, load);
+    preloadCreateSessionDialog(input, { load, state });
+    preloadCreateSessionDialog(input, { load, state });
 
     expect(load).toHaveBeenCalledTimes(1);
-    return vi.waitFor(() => expect(preloadSessionRepositories).toHaveBeenCalledWith(input));
+    // The repository cache dedupes in-flight reads and skips fresh data, so each
+    // intent may ask again; that is what revalidates options after the TTL.
+    await vi.waitFor(() => expect(preloadSessionRepositories).toHaveBeenCalledTimes(2));
+    expect(preloadSessionRepositories).toHaveBeenCalledWith(input);
   });
 
-  it("resets the guard so a failed preload can retry", async () => {
-    const startedKey = new Set<string>();
+  it("retries the chunk after a failed import and ignores failed option reads", async () => {
+    const state: CreateSessionDialogPreloadState = { module: null };
     const preloadSessionRepositories = vi.fn(async () => {
       throw new Error("repositories failed");
     });
-    const load = vi.fn(async () => ({ preloadSessionRepositories }));
+    const load = vi
+      .fn<() => Promise<{ preloadSessionRepositories: typeof preloadSessionRepositories }>>()
+      .mockRejectedValueOnce(new Error("chunk failed"))
+      .mockResolvedValue({ preloadSessionRepositories });
     const input = { userId: "user-1", workspaceId: "workspace-1", factoryId: "factory-1" };
 
-    preloadCreateSessionDialogOnce(startedKey, input, load);
-    await vi.waitFor(() => expect(startedKey.size).toBe(0));
+    preloadCreateSessionDialog(input, { load, state });
+    await vi.waitFor(() => expect(state.module).toBeNull());
 
-    preloadCreateSessionDialogOnce(startedKey, input, load);
+    preloadCreateSessionDialog(input, { load, state });
 
     expect(load).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(preloadSessionRepositories).toHaveBeenCalledOnce());
   });
 
-  it("keys repository preloads by account, workspace and factory and only loads the chunk from All", async () => {
-    const startedKey = new Set<string>();
+  it("passes account, workspace and factory through and only loads the chunk without a factory", async () => {
+    const state: CreateSessionDialogPreloadState = { module: null };
     const preloadSessionRepositories = vi.fn(async ({ factoryId }: { factoryId: string }) => ({
       defaultGithubRepositoryId: null,
       factoryId,
@@ -1861,19 +1907,18 @@ describe("create-session dialog loading", () => {
     const load = vi.fn(async () => ({ preloadSessionRepositories }));
 
     const input = { userId: "user-1", workspaceId: "workspace-1", factoryId: "factory-1" };
-    preloadCreateSessionDialogOnce(startedKey, input, load);
-    preloadCreateSessionDialogOnce(startedKey, { ...input, workspaceId: "workspace-2" }, load);
-    preloadCreateSessionDialogOnce(startedKey, { ...input, userId: "user-2" }, load);
-    preloadCreateSessionDialogOnce(startedKey, { ...input, factoryId: "factory-2" }, load);
-    preloadCreateSessionDialogOnce(startedKey, { ...input, factoryId: undefined }, load);
-    preloadCreateSessionDialogOnce(startedKey, input, load);
+    preloadCreateSessionDialog({ ...input, factoryId: undefined }, { load, state });
+    preloadCreateSessionDialog(input, { load, state });
+    preloadCreateSessionDialog({ ...input, workspaceId: "workspace-2" }, { load, state });
+    preloadCreateSessionDialog({ ...input, userId: "user-2" }, { load, state });
 
-    expect(load).toHaveBeenCalledTimes(5);
-    await vi.waitFor(() => expect(preloadSessionRepositories).toHaveBeenCalledTimes(4));
-    expect(preloadSessionRepositories).not.toHaveBeenCalledWith({
-      ...input,
-      factoryId: undefined,
-    });
+    expect(load).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(preloadSessionRepositories).toHaveBeenCalledTimes(3));
+    expect(preloadSessionRepositories.mock.calls.map(([call]) => call)).toEqual([
+      input,
+      { ...input, workspaceId: "workspace-2" },
+      { ...input, userId: "user-2" },
+    ]);
   });
 });
 

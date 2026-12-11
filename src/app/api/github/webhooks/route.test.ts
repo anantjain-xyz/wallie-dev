@@ -12,6 +12,10 @@ const mocked = vi.hoisted(() => ({
   verification: vi.fn(),
   automationRpc: vi.fn(),
   automationResult: vi.fn(),
+  mintDeploymentToken: vi.fn(),
+}));
+vi.mock("@/features/github/pr-verification-auth", () => ({
+  mintDeploymentReadToken: mocked.mintDeploymentToken,
 }));
 vi.mock("@/features/github/config", () => ({ getGitHubConfigStatus: mocked.config }));
 vi.mock("@/features/github/webhooks", () => ({
@@ -620,5 +624,87 @@ describe("GitHub webhook boundary", () => {
     expect(mocked.verification.mock.invocationCallOrder[0]).toBeLessThan(
       mocked.pullRequest.mock.invocationCallOrder[0],
     );
+  });
+  describe("deployment_status", () => {
+    const deployment = {
+      action: "created",
+      installation: { id: 123 },
+      repository: { id: 456, full_name: "acme/app" },
+      deployment: { id: 9001, sha: "b".repeat(40), environment: "Production" },
+      deployment_status: { id: 9002, state: "success", created_at: "2026-12-01T10:00:00Z" },
+    };
+    const receipt = {
+      workspaceId: "50600000-0000-4000-8000-000000000011",
+      factoryId: "50600000-0000-4000-8000-000000000012",
+      repositoryId: "50600000-0000-4000-8000-000000000013",
+      disposition: "recorded",
+      sourceId: "50600000-0000-4000-8000-000000000014",
+      deploymentId: "50600000-0000-4000-8000-000000000015",
+      observationId: "50600000-0000-4000-8000-000000000016",
+      outcome: "succeeded",
+      previousSourceSha: null,
+    };
+
+    it("records a signed production status with the normalized environment", async () => {
+      mocked.automationResult.mockResolvedValueOnce({ data: [receipt], error: null });
+      const response = await POST(request(deployment, "deployment_status"));
+      expect(response.status).toBe(200);
+      expect(mocked.automationRpc).toHaveBeenCalledExactlyOnceWith(
+        "ingest_factory_github_deployment_status",
+        {
+          p_installation_id: 123,
+          p_github_repository_id: 456,
+          p_deployment_id: 9001,
+          p_status_id: 9002,
+          p_environment: "production",
+          p_outcome: "succeeded",
+          p_source_sha: "b".repeat(40),
+          p_occurred_at: "2026-12-01T10:00:00Z",
+        },
+      );
+      // No earlier deployment: nothing to compare, so no GitHub token.
+      expect(mocked.mintDeploymentToken).not.toHaveBeenCalled();
+      expect(mocked.pullRequest).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        "an inactive status",
+        { deployment_status: { ...deployment.deployment_status, state: "inactive" } },
+      ],
+      [
+        "a preview deployment",
+        { deployment: { ...deployment.deployment, environment: "Preview" } },
+      ],
+      ["a delivery without an installation", { installation: undefined }],
+    ])("accepts and ignores %s", async (_, change) => {
+      const response = await POST(request({ ...deployment, ...change }, "deployment_status"));
+      expect(response.status).toBe(200);
+      expect(mocked.automationRpc).not.toHaveBeenCalled();
+    });
+
+    it("keeps exact-commit linking when the compare token cannot be minted", async () => {
+      mocked.automationResult.mockResolvedValueOnce({
+        data: [{ ...receipt, previousSourceSha: "a".repeat(40) }],
+        error: null,
+      });
+      mocked.mintDeploymentToken.mockRejectedValueOnce(new Error("permission missing"));
+      const response = await POST(request(deployment, "deployment_status"));
+      expect(response.status).toBe(200);
+      expect(mocked.mintDeploymentToken).toHaveBeenCalledOnce();
+      expect(mocked.automationRpc).toHaveBeenCalledOnce();
+    });
+
+    it("rejects a malformed deployment before recording it", async () => {
+      const body = { ...deployment, deployment: { ...deployment.deployment, sha: "main" } };
+      expect((await POST(request(body, "deployment_status"))).status).toBe(400);
+      expect(mocked.automationRpc).not.toHaveBeenCalled();
+    });
+
+    it("requires the webhook signature like every other event", async () => {
+      mocked.verify.mockResolvedValueOnce(false);
+      expect((await POST(request(deployment, "deployment_status"))).status).toBe(401);
+      expect(mocked.automationRpc).not.toHaveBeenCalled();
+    });
   });
 });

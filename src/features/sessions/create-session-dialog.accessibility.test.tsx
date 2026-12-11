@@ -2588,6 +2588,66 @@ describe("CreateSessionDialog accessibility", () => {
       screen.getByText("Refresh session options first.").closest('[role="status"]'),
     ).toBeVisible();
   });
+
+  it("keeps the populated layout while stale options revalidate, but blocks submission", async () => {
+    const user = userEvent.setup();
+    const workspaceId = "00000000-0000-4000-8000-000000000001";
+    const userId = "00000000-0000-4000-8000-000000000002";
+    const repositoryResult = {
+      ...scopedOptionFields,
+      defaultGithubRepositoryId: "repo-1",
+      pipelineId: "00000000-0000-4000-8000-000000000010",
+      repositoryOptions: [
+        { fullName: "acme/app", id: "repo-1" },
+        { fullName: "acme/api", id: "repo-2" },
+      ],
+      stageOptions: [
+        { description: "", id: "00000000-0000-4000-8000-000000000011", name: "Plan", position: 1 },
+        { description: "", id: "00000000-0000-4000-8000-000000000012", name: "Build", position: 2 },
+      ],
+    };
+    const key = { factoryId: pinnedScope.factory.id, userId, workspaceId };
+
+    await loadSessionRepositories(key, { load: async () => repositoryResult, now: Date.now() });
+    invalidateSessionRepositoryCache(workspaceId);
+    let resolveRefresh: (value: typeof repositoryResult) => void = () => undefined;
+    clientMocks.loadSessionRepositoryOptionsFromClient.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveRefresh = resolve;
+        }),
+    );
+
+    render(
+      <OverlayProvider>
+        <CreateSessionDialog
+          creationScope={pinnedScope}
+          onClose={vi.fn()}
+          open
+          userId={userId}
+          workspaceId={workspaceId}
+          workspaceSlug="acme"
+        />
+      </OverlayProvider>,
+    );
+
+    expect(getSessionRepositorySnapshot(key)).toMatchObject({ isStale: true });
+    expect(screen.getByRole("button", linkLinearIssue)).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Repository" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Stages" })).toBeVisible();
+    expect(screen.queryByText("Loading session options…")).toBeNull();
+    expect(screen.getByText("Refreshing session options…")).toBeVisible();
+
+    await user.type(screen.getByLabelText("Prompt"), "Build the dashboard");
+    const start = screen.getByRole("button", { name: "Start session" });
+    expect(start).toBeDisabled();
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    expect(clientMocks.createSessionFromClient).not.toHaveBeenCalled();
+
+    await act(async () => resolveRefresh(repositoryResult));
+    await waitFor(() => expect(start).toBeEnabled());
+    expect(screen.queryByText("Refreshing session options…")).toBeNull();
+  });
 });
 
 function DraftHarness({

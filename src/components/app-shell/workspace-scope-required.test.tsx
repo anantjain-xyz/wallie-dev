@@ -113,13 +113,13 @@ it("offers authorized management when an unselected view has no choices", () => 
 });
 
 it.each(["analytics", "failures", "improvements", "benchmarks"] as const)(
-  "lets the Insights index %s recover with its eligible picker instead of Sessions",
+  "lets the Analytics index %s recover with its eligible picker instead of Sessions",
   (route) => {
     const html = renderToStaticMarkup(
       <WorkspaceScopeRequired
         route={route}
         snapshot={{ ...basic, factories: [factory] }}
-        title="Insights"
+        title="Analytics"
         workspaceSlug="acme"
       />,
     );
@@ -143,7 +143,7 @@ it("keeps the Sessions fallback for other routes with an eligible picker", () =>
   expect(html).toMatch(/href="\/w\/acme\/sessions\?factory=all"[^>]*>View all sessions/);
 });
 
-it("preserves access and authorized management recovery when Insights has no picker choices", () => {
+it("preserves access and authorized management recovery when Analytics has no picker choices", () => {
   const manageFactoriesHref = "/w/acme/settings?category=workspace#factories";
   for (const snapshot of [basic, { ...basic, manageFactoriesHref }]) {
     const html = renderToStaticMarkup(

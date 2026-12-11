@@ -69,6 +69,7 @@ export function AnalyticsOutcomes({ periods, query }: { periods: Periods; query:
               key={tile.key}
               label={tile.label}
               note={tile.note}
+              unavailableLabel={tile.unavailableLabel}
               unit={tile.unit}
               value={tile.value}
             />

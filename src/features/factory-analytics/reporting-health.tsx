@@ -10,7 +10,7 @@ import { Status } from "@/components/ui/status";
 import { ProjectionControls } from "@/features/factory-overview/projection-controls";
 import { projectionHealthSchema } from "@/features/factory-overview/projection-health-contracts";
 import {
-  projectionRebuildLabels,
+  projectionRebuildFact,
   projectionStatuses,
 } from "@/features/factory-overview/projection-health-labels";
 import type { AuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
@@ -18,6 +18,9 @@ import type { AuthenticatedWorkspaceContext } from "@/features/workspaces/authen
 import {
   coverageLanes,
   coverageText,
+  deploymentGapWarning,
+  deploymentSetupHint,
+  flowDataQuality,
   flowOf,
   recordingStartDay,
   type Periods,
@@ -69,6 +72,7 @@ export async function ReportingHealth({
     ? projectionStatuses[health.status]
     : { label: "Health unavailable", value: "needs_attention" as const };
   const rebuild = health?.rebuild;
+  const rebuildFact = rebuild ? projectionRebuildFact(rebuild) : null;
   const facts: Fact[] = health
     ? [
         {
@@ -82,20 +86,7 @@ export async function ReportingHealth({
           value:
             health.lagSeconds === null ? "nothing" : `${formatDuration(health.lagSeconds)} behind`,
         },
-        ...(rebuild && rebuild.state !== "idle"
-          ? [
-              {
-                label: "Rebuild",
-                value: `${projectionRebuildLabels[rebuild.state]}${
-                  rebuild.state === "completed" && rebuild.completedAt
-                    ? ` ${formatUtcDateTime(rebuild.completedAt)}`
-                    : rebuild.requestedAt
-                      ? `, requested ${formatUtcDateTime(rebuild.requestedAt)}`
-                      : ""
-                }`,
-              },
-            ]
-          : []),
+        ...(rebuildFact ? [{ label: rebuildFact.label, value: rebuildFact.value }] : []),
         ...(health.pausedAt
           ? [{ label: "Paused since", value: formatUtcDateTime(health.pausedAt) }]
           : []),
@@ -187,12 +178,15 @@ async function RecordingCoverage({
   const primary = periods?.primary ?? null;
   const flow = primary ? flowOf(primary) : null;
   const lanes = primary ? coverageLanes(primary) : null;
+  const deploymentWarning = primary ? deploymentGapWarning(primary) : null;
+  const deploymentsNotConnected = lanes?.some((lane) => lane.notConnected) ?? false;
   const sinceDay =
     primary && flow ? recordingStartDay(primary.window, flow.coverage.lifecycleFrom) : null;
   const axisStart = periods?.comparison?.window.from ?? primary?.window.from;
   const axisEnd = primary?.window.to;
   const timeline = lanes && axisStart && axisEnd && primary;
-  if (!showRecordingSince && !timeline && !sinceDay) return null;
+  const quality = primary ? flowDataQuality(primary) : [];
+  if (!showRecordingSince && !timeline && !sinceDay && !quality.length) return null;
   return (
     <>
       {showRecordingSince || timeline ? (
@@ -219,9 +213,11 @@ async function RecordingCoverage({
                 lanes={lanes.map((lane) => ({
                   key: lane.key,
                   label: lane.label,
-                  value: coverageText({ from: axisStart, to: axisEnd }, lane.from),
+                  value: lane.notConnected
+                    ? "not connected"
+                    : coverageText({ from: axisStart, to: axisEnd }, lane.from),
                   spans:
-                    lane.from && Date.parse(lane.from) < Date.parse(axisEnd)
+                    !lane.notConnected && lane.from && Date.parse(lane.from) < Date.parse(axisEnd)
                       ? [
                           {
                             start:
@@ -240,8 +236,24 @@ async function RecordingCoverage({
                 }
                 start={axisStart}
               />
+              {deploymentsNotConnected ? (
+                <p className="text-xs text-muted">
+                  {`No deployment source is connected, so deploy times aren’t recorded. ${deploymentSetupHint}`}
+                </p>
+              ) : null}
+              {deploymentWarning ? (
+                <p className="text-xs font-medium text-warning" role="status">
+                  {deploymentWarning}
+                </p>
+              ) : null}
             </>
           ) : null}
+        </div>
+      ) : null}
+      {quality.length ? (
+        <div className="space-y-2 p-4 sm:p-5">
+          <h3 className="text-sm font-semibold">Data quality</h3>
+          <FactList items={quality.map(({ label, value }) => ({ label, value }))} layout="inline" />
         </div>
       ) : null}
       {sinceDay ? (

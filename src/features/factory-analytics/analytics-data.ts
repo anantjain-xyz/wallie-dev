@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 
 import type { AuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
+import { factoryInboxCountsRpcSchema } from "@/lib/factories/inbox-schema";
 import type { Database } from "@/lib/supabase/database.types";
 
 import {
@@ -31,6 +32,7 @@ function phaseMap<T extends z.ZodTypeAny>(schema: T) {
   return z.object({
     queued: schema,
     active: schema,
+    failed: schema,
     blocked: schema,
     review: schema,
     delivery: schema,
@@ -143,6 +145,23 @@ const revertSummary = metricSchema.extend({
   }),
 });
 
+/** Whether the factory records deployments at all, and what arrived in the period. */
+const deploymentTracking = z.object({
+  connected: z.boolean(),
+  coverageFrom: timestamp.nullable(),
+  sources: z.array(
+    z.object({
+      kind: z.string(),
+      provider: z.string(),
+      environment: z.string(),
+      approvedAt: timestamp,
+    }),
+  ),
+  lastReceivedAt: timestamp.nullable(),
+  deploymentsInWindow: count,
+  linkedDeploymentsInWindow: count,
+});
+
 type AnalyticsResult<T> = { status: "ready"; data: T } | { status: "unavailable" };
 export type AnalyticsPeriodData = {
   window: AnalyticsWindow;
@@ -150,6 +169,8 @@ export type AnalyticsPeriodData = {
   cost: AnalyticsResult<z.infer<typeof costSummary>>;
   throughput: AnalyticsResult<z.infer<typeof throughputSummary>>;
   revert: AnalyticsResult<z.infer<typeof revertSummary>>;
+  /** Absent or unavailable: readers fall back to the flow summary's coverage. */
+  deploymentTracking?: AnalyticsResult<z.infer<typeof deploymentTracking>>;
 };
 
 type AnalyticsContext = Pick<AuthenticatedWorkspaceContext, "supabase"> & {
@@ -205,7 +226,7 @@ async function loadAnalyticsPeriod(
 ): Promise<AnalyticsPeriodData> {
   const { supabase, query } = context;
   const scope = rpcScope(context, window);
-  const [flow, cost, throughput, revert] = await Promise.all([
+  const [flow, cost, throughput, revert, deploymentTrackingResult] = await Promise.all([
     read(
       () =>
         supabase.rpc("get_factory_flow_summary", {
@@ -224,17 +245,28 @@ async function loadAnalyticsPeriod(
       throughputSummary,
     ),
     read(() => supabase.rpc("get_factory_revert_summary", scope), revertSummary),
+    read(() => supabase.rpc("get_factory_deployment_tracking_status", scope), deploymentTracking),
   ]);
-  return { window, flow, cost, throughput, revert };
+  return { window, flow, cost, throughput, revert, deploymentTracking: deploymentTrackingResult };
 }
 
 export async function loadAnalyticsPeriods(context: AnalyticsContext) {
   const { from, to, comparison: compareWindow } = context.query;
-  const [primary, comparison] = await Promise.all([
+  const [primary, comparison, inbox] = await Promise.all([
     loadAnalyticsPeriod(context, { from, to }),
     compareWindow ? loadAnalyticsPeriod(context, compareWindow) : null,
+    // The viewer's own review queue gates the review call to action.
+    read(
+      () =>
+        context.supabase.rpc("get_factory_inbox_counts", {
+          p_workspace_id: context.workspaceId,
+          p_factory_id: context.factoryId,
+        }),
+      factoryInboxCountsRpcSchema,
+    ),
   ]);
-  return { primary, comparison };
+  const reviewQueue = inbox.status === "ready" ? inbox.data : null;
+  return { primary, comparison, reviewQueue };
 }
 
 const flowObservation = z.object({

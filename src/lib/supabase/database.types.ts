@@ -14486,6 +14486,15 @@ export type Database = {
         }
         Returns: Json
       }
+      get_factory_deployment_tracking_status: {
+        Args: {
+          p_factory_id: string
+          p_from: string
+          p_to: string
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
       get_factory_diagnosis: {
         Args: {
           p_diagnosis_id: string
@@ -14943,6 +14952,19 @@ export type Database = {
           p_pull_request_id: number
           p_pull_request_number: number
           p_state: string
+        }
+        Returns: Json
+      }
+      ingest_factory_github_deployment_status: {
+        Args: {
+          p_deployment_id: number
+          p_environment: string
+          p_github_repository_id: number
+          p_installation_id: number
+          p_occurred_at: string
+          p_outcome: string
+          p_source_sha: string
+          p_status_id: number
         }
         Returns: Json
       }
@@ -17115,6 +17137,10 @@ export type Database = {
           p_workspace_id: string
         }
         Returns: Json
+      }
+      record_factory_deployment_included_commits: {
+        Args: { p_observation_id: string; p_shas: string[] }
+        Returns: number
       }
       record_factory_monitoring_signal: {
         Args: {

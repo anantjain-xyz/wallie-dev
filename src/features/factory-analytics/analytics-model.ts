@@ -3,6 +3,7 @@ import {
   formatDuration,
   formatPercent,
   formatUsd,
+  formatUtcDate,
   formatUtcDay,
 } from "@/components/insights/format";
 import { compareMeasures, type DeltaProps } from "@/components/insights/stat-tiles";
@@ -21,7 +22,14 @@ import {
  * explain themselves ("Not compared: …") instead of dropping the change.
  */
 
-export type Periods = { primary: AnalyticsPeriodData; comparison: AnalyticsPeriodData | null };
+/** The viewer's live Inbox counts for the factory: what they can act on now. */
+export type ReviewQueue = { review: number; clarification: number };
+export type Periods = {
+  primary: AnalyticsPeriodData;
+  comparison: AnalyticsPeriodData | null;
+  /** Null or absent when the viewer's Inbox counts could not be read. */
+  reviewQueue?: ReviewQueue | null;
+};
 type Result<T> = { status: "ready"; data: T } | { status: "unavailable" };
 
 export function ready<T>(result: Result<T>): T | null {
@@ -39,22 +47,35 @@ export const flowOf = (period: AnalyticsPeriodData) => ready(period.flow);
 export const costOf = (period: AnalyticsPeriodData) => ready(period.cost);
 export const throughputOf = (period: AnalyticsPeriodData) => ready(period.throughput);
 export const revertOf = (period: AnalyticsPeriodData) => ready(period.revert);
+export const deploymentTrackingOf = (period: AnalyticsPeriodData) =>
+  period.deploymentTracking ? ready(period.deploymentTracking) : null;
 
 export const phases = analyticsFlowPhaseSchema.options;
+
+/**
+ * The phases a session's time is placed in. `unknown` is time between
+ * recorded events that no phase covers: a data-quality signal shown in Data
+ * health, never a phase row, a share or the phase that holds the most time.
+ */
+export const classifiedPhases = phases.filter(
+  (phase): phase is Exclude<Phase, "unknown"> => phase !== "unknown",
+);
 
 /** The flow reducer's phases in the admin's words, in the order a session moves through them. */
 export const phaseLabels = {
   queued: "Queued",
   active: "Agent working",
+  failed: "Failed, waiting for retry",
   blocked: "Waiting on clarification",
   review: "Waiting on review",
   delivery: "Approved, waiting to merge",
-  unknown: "Not classified",
+  unknown: "Unaccounted gaps",
 } satisfies Record<Phase, string>;
 
 export const phaseDescriptions = {
   queued: "Waiting for a worker",
   active: "A run is in progress",
+  failed: "A run failed and needs a person",
   blocked: "The agent asked a question",
   review: "An artifact needs a decision",
   delivery: "Final approval to merged PR",
@@ -93,13 +114,50 @@ export function flowZeroCovered(summary: FlowSummary) {
   );
 }
 
+/** Time or segments across the classified phases; unaccounted gaps are left out. */
 export function flowTotal(summary: FlowSummary, key: "segments" | "seconds") {
-  return Object.values(summary.flow).reduce((sum, phase) => sum + phase[key], 0);
+  return classifiedPhases.reduce((sum, phase) => sum + summary.flow[phase][key], 0);
 }
 
-export function deliveryCoverageIncomplete(summary: FlowSummary, kind: DeliveryKind) {
-  const captureFrom =
-    kind === "deployment" ? summary.coverage.deploymentsFrom : summary.coverage.pullRequestsFrom;
+/**
+ * Whether this factory records deployments. The deployment tracking read
+ * decides; without it, the flow summary's coverage does.
+ */
+export function deploymentsConnected(period: AnalyticsPeriodData) {
+  const tracking = deploymentTrackingOf(period);
+  return tracking ? tracking.connected : Boolean(flowOf(period)?.coverage.deploymentsFrom);
+}
+
+/** When this factory began recording deployments; null without a deployment source. */
+export function deploymentsRecordedFrom(period: AnalyticsPeriodData) {
+  const tracking = deploymentTrackingOf(period);
+  return tracking ? tracking.coverageFrom : (flowOf(period)?.coverage.deploymentsFrom ?? null);
+}
+
+/** What the admin does about it, in one line. */
+export const deploymentSetupHint =
+  "Give the GitHub App “Deployments: read” and subscribe it to deployment_status events.";
+
+/**
+ * Merges landed in the period but no deployment linked to them: the source is
+ * connected yet silent or mismatched. Null when there is nothing to warn about.
+ */
+export function deploymentGapWarning(period: AnalyticsPeriodData) {
+  const tracking = deploymentTrackingOf(period);
+  const merged = throughputOf(period)?.observedMergeCount ?? 0;
+  if (!tracking?.connected || merged === 0 || tracking.linkedDeploymentsInWindow > 0) return null;
+  const merges = plural(merged, "merge");
+  return tracking.deploymentsInWindow === 0
+    ? `${merges}, 0 deployments received — check the deployment source.`
+    : `${merges}, ${plural(tracking.deploymentsInWindow, "deployment")} received but none linked to a merged session — check the deployment source.`;
+}
+
+export function deliveryCoverageIncomplete(
+  summary: FlowSummary,
+  kind: DeliveryKind,
+  deploymentsFrom: string | null = summary.coverage.deploymentsFrom,
+) {
+  const captureFrom = kind === "deployment" ? deploymentsFrom : summary.coverage.pullRequestsFrom;
   return (
     !flowZeroCovered(summary) ||
     !captureFrom ||
@@ -129,7 +187,7 @@ export function phaseSeconds(summary: FlowSummary | null, phase: Phase): number 
 
 export function dominantPhase(summary: FlowSummary) {
   let top: Phase | null = null;
-  for (const phase of phases) {
+  for (const phase of classifiedPhases) {
     const seconds = summary.flow[phase].seconds;
     if (seconds > 0 && (top === null || seconds > summary.flow[top].seconds)) top = phase;
   }
@@ -277,6 +335,8 @@ export type OutcomeTile = {
   label: string;
   /** Formatted value; null renders "Unavailable" and `note` says why. */
   value: string | null;
+  /** Replaces "Unavailable" when the reason fits in a word or two. */
+  unavailableLabel?: string;
   unit?: string;
   badge?: string;
   delta?: DeltaProps;
@@ -340,6 +400,13 @@ export function deliveryTile(
     label: kind === "merge" ? "Median time to merge" : "Median time to deploy",
     href: "#speed",
   } as const;
+  if (kind === "deployment" && deploymentTrackingOf(periods.primary)?.connected === false)
+    return {
+      ...base,
+      value: null,
+      unavailableLabel: "Not connected",
+      note: `No deployment source connected. ${deploymentSetupHint}`,
+    };
   const current = flowOf(periods.primary);
   if (!current) return { ...base, value: null, note: "Timing couldn’t load." };
   const environment = kind === "deployment" ? (query.environment ?? "all environments") : undefined;
@@ -347,7 +414,9 @@ export function deliveryTile(
   const stale = flowStaleness(current);
   if (median === null) {
     const recordingFrom =
-      kind === "deployment" ? current.coverage.deploymentsFrom : current.coverage.pullRequestsFrom;
+      kind === "deployment"
+        ? deploymentsRecordedFrom(periods.primary)
+        : current.coverage.pullRequestsFrom;
     const reason =
       kind === "deployment" && !recordingFrom
         ? "No deployments are being recorded."
@@ -370,7 +439,11 @@ export function deliveryTile(
   return {
     ...base,
     value: formatDuration(median),
-    badge: stale ? "Stale" : deliveryCoverageIncomplete(current, kind) ? "Partial" : undefined,
+    badge: stale
+      ? "Stale"
+      : deliveryCoverageIncomplete(current, kind, deploymentsRecordedFrom(periods.primary))
+        ? "Partial"
+        : undefined,
     delta: change
       ? {
           ...change,
@@ -528,11 +601,26 @@ function phaseShareSentence(periods: Periods) {
   return `${phaseLabels[top]} holds ${formatPercent(now)} of recorded time${change}.`;
 }
 
-function waitingSentence(summary: FlowSummary | null) {
-  const waiting = summary?.coverage.openRequests.review ?? 0;
-  return waiting > 0
-    ? `${plural(waiting, "session")} started in this period ${waiting === 1 ? "is" : "are"} waiting on review now.`
-    : null;
+/**
+ * Who can clear the sessions from this period that are waiting on review now.
+ * `viewer` when the viewer has reviews in their Inbox, `others` when only
+ * other approvers can decide them, `unknown` when the Inbox counts didn't load.
+ */
+export function reviewWait(periods: Periods) {
+  const waiting = flowOf(periods.primary)?.coverage.openRequests.review ?? 0;
+  if (waiting === 0) return null;
+  const queue = periods.reviewQueue;
+  const reviewer = !queue ? "unknown" : queue.review > 0 ? "viewer" : "others";
+  return { waiting, reviewer } as const;
+}
+
+function waitingSentence(periods: Periods) {
+  const wait = reviewWait(periods);
+  if (!wait) return null;
+  const verb = wait.waiting === 1 ? "is" : "are";
+  return wait.reviewer === "others"
+    ? `${plural(wait.waiting, "session")} started in this period ${verb} waiting on other approvers.`
+    : `${plural(wait.waiting, "session")} started in this period ${verb} waiting on review now.`;
 }
 
 export function analyticsVerdict(
@@ -542,9 +630,10 @@ export function analyticsVerdict(
 ): VerdictModel {
   const flow = flowOf(periods.primary);
   const throughput = throughputOf(periods.primary);
-  const waiting = flow?.coverage.openRequests.review ?? 0;
   const reviewAction =
-    waiting > 0 ? { label: "Open the review queue", href: links.reviews } : undefined;
+    reviewWait(periods)?.reviewer === "viewer"
+      ? { label: "Open the review queue", href: links.reviews }
+      : undefined;
   const failed = failedReads(periods.primary);
   if (!throughput) {
     return {
@@ -579,7 +668,7 @@ export function analyticsVerdict(
             : flow
               ? "No sessions started in this period."
               : null,
-          waitingSentence(flow),
+          waitingSentence(periods),
         ]
           .filter(Boolean)
           .join(" ") || undefined,
@@ -625,7 +714,7 @@ export function analyticsVerdict(
   const detail = [
     stale ? `The numbers are not current (${stale.toLowerCase()}).` : null,
     phaseShareSentence(periods),
-    waitingSentence(flow),
+    waitingSentence(periods),
   ]
     .filter(Boolean)
     .join(" ");
@@ -642,21 +731,21 @@ export function analyticsVerdict(
 /* ------------------------------------------------------- throughput rows */
 
 export const dimensionNouns = {
-  source: "source",
-  person: "person",
-  agent: "agent",
   model: "model",
   harness: "harness",
+  agent: "agent",
+  person: "person",
   definition: "release",
+  source: "source",
 } satisfies Record<AnalyticsQuery["dimension"], string>;
 
 export const dimensionOptions = {
-  source: "Source",
-  person: "Person",
-  agent: "Agent",
   model: "Model",
   harness: "Harness",
+  agent: "Agent",
+  person: "Person",
   definition: "Release",
+  source: "Source",
 } satisfies Record<AnalyticsQuery["dimension"], string>;
 
 const attributionKeys = new Set(["mixed", "partial", "unknown", "unlinked"]);
@@ -801,14 +890,15 @@ export function analyticsNextSteps({
       detail: `${formatCount(revert.verifiedRevertedCount)} of ${formatCount(revert.observedMergeCount)} PRs merged in this period ${revert.verifiedRevertedCount === 1 ? "was" : "were"} reverted within ${revertWindowDays(revert)} days.`,
       action: { label: "Open reverted PRs", href: links.reverts },
     });
-  const review = flow?.coverage.openRequests.review ?? 0;
-  if (flow && review > 0) {
+  const wait = reviewWait(periods);
+  // Only a viewer with reviews in their Inbox can clear the queue.
+  if (flow && wait?.reviewer === "viewer") {
     const total = flowTotal(flow, "seconds");
     const reviewShare = share(flow.flow.review.seconds, total);
     steps.push({
       key: "reviews",
       title: "Clear the review queue",
-      detail: `${reviewShare !== null ? `Waiting on review is ${formatPercent(reviewShare)} of recorded time and ` : ""}${plural(review, "session")} started in this period ${review === 1 ? "is" : "are"} there now.`,
+      detail: `${reviewShare !== null ? `Waiting on review is ${formatPercent(reviewShare)} of recorded time and ` : ""}${plural(wait.waiting, "session")} started in this period ${wait.waiting === 1 ? "is" : "are"} there now.`,
       action: { label: "Open Inbox", href: links.reviews },
     });
   }
@@ -836,6 +926,8 @@ export type CoverageLane = {
   key: string;
   label: string;
   from: string | null;
+  /** Nothing can record this lane yet (deployments without a source). */
+  notConnected?: boolean;
 };
 
 export function coverageLanes(period: AnalyticsPeriodData): CoverageLane[] | null {
@@ -846,7 +938,12 @@ export function coverageLanes(period: AnalyticsPeriodData): CoverageLane[] | nul
   return [
     { key: "lifecycle", label: "Sessions and phases", from: flow.coverage.lifecycleFrom },
     { key: "pull-requests", label: "Pull requests", from: flow.coverage.pullRequestsFrom },
-    { key: "deployments", label: "Deployments", from: flow.coverage.deploymentsFrom },
+    {
+      key: "deployments",
+      label: "Deployments",
+      from: deploymentsRecordedFrom(period),
+      notConnected: !deploymentsConnected(period),
+    },
     ...(revert
       ? [
           {
@@ -860,6 +957,35 @@ export function coverageLanes(period: AnalyticsPeriodData): CoverageLane[] | nul
       ? [{ key: "cost", label: "Agent cost", from: cost.mergeCohort.captureStartedAt }]
       : []),
   ];
+}
+
+export type DataQualityNote = { key: string; label: string; value: string };
+
+/**
+ * Data-quality warnings for the selected period: time no phase accounts for,
+ * and sessions created before lifecycle recording that have no phase at all.
+ */
+export function flowDataQuality(period: AnalyticsPeriodData): DataQualityNote[] {
+  const flow = flowOf(period);
+  if (!flow) return [];
+  const notes: DataQualityNote[] = [];
+  const gaps = flow.flow.unknown;
+  if (gaps.seconds > 0)
+    notes.push({
+      key: "unaccounted",
+      label: phaseLabels.unknown,
+      value: `${formatDuration(gaps.seconds)} across ${plural(gaps.sessions, "session")}, left out of phase shares`,
+    });
+  const unplaced = flow.coverage.unplacedSessions;
+  if (unplaced > 0)
+    notes.push({
+      key: "unplaced",
+      label: "Before recording",
+      value: `${plural(unplaced, "session")} ${unplaced === 1 ? "was" : "were"} created before recording started${
+        flow.coverage.lifecycleFrom ? ` (${formatUtcDate(flow.coverage.lifecycleFrom)})` : ""
+      }`,
+    });
+  return notes;
 }
 
 /** "since 27 Nov", "whole period", "not recorded" */

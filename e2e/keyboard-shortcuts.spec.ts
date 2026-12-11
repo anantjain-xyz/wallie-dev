@@ -68,7 +68,7 @@ test.describe("keyboard shortcuts", () => {
   test("navigates with G chords and steps across page tabs", async ({ page }) => {
     await page.keyboard.press("g");
     await expect(page.locator("[data-shortcut-chord-indicator]")).toBeVisible();
-    await page.keyboard.press("n");
+    await page.keyboard.press("a");
     await expect(page).toHaveURL(/\/w\/acme-corp\/analytics/u);
     await expect(page.locator("[data-shortcut-chord-indicator]")).toHaveCount(0);
 

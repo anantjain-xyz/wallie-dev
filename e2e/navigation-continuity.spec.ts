@@ -142,8 +142,8 @@ test("mobile keyboard navigation reaches every destination and header action", a
   await expect(header.getByRole("combobox", { name: "Factory", exact: true })).toHaveCount(0);
 
   for (const [current, destination, href, path = href] of [
-    ["Sessions", "Insights", `/w/acme-corp/analytics?factory=${factoryId}`],
-    ["Insights", "Settings", "/w/acme-corp/settings"],
+    ["Sessions", "Analytics", `/w/acme-corp/analytics?factory=${factoryId}`],
+    ["Analytics", "Settings", "/w/acme-corp/settings"],
     [
       "Settings",
       "Sessions",
@@ -159,7 +159,7 @@ test("mobile keyboard navigation reaches every destination and header action", a
     await expect(drawer.getByRole("link")).toHaveText([
       "Inbox",
       "Sessions",
-      "Insights",
+      "Analytics",
       "Factory",
       "Settings",
     ]);
@@ -230,7 +230,7 @@ test("desktop sidebar stays expanded and retains existing workbench, run and Set
   const navigation = page.getByRole("navigation", { name: "Workspace navigation" });
   const sidebar = page.locator("[data-shell-rail]");
   const sessions = navigation.getByRole("link", { name: "Sessions", exact: true });
-  const insights = navigation.getByRole("link", { name: "Insights", exact: true });
+  const insights = navigation.getByRole("link", { name: "Analytics", exact: true });
   const main = page.getByRole("main");
   const artifact = main.getByRole("region", { name: "Artifact text", exact: true });
   await expect(artifact).toBeVisible();
@@ -242,7 +242,7 @@ test("desktop sidebar stays expanded and retains existing workbench, run and Set
   await expect(navigation.getByRole("link")).toHaveText([
     "Inbox",
     "Sessions",
-    "Insights",
+    "Analytics",
     "Factory",
     "Settings",
   ]);
@@ -266,7 +266,7 @@ test("desktop sidebar stays expanded and retains existing workbench, run and Set
   await expect(sessions).toBeVisible();
   await insights.click();
   const runs = page
-    .getByRole("navigation", { name: "Insights views" })
+    .getByRole("navigation", { name: "Analytics views" })
     .getByRole("link", { name: "Runs", exact: true });
   await runs.click();
   await expect(page.getByRole("heading", { name: "Runs", exact: true })).toBeVisible();

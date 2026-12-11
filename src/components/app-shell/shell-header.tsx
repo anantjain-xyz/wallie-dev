@@ -23,6 +23,7 @@ import { RouteEntrance } from "@/components/app-shell/navigation-motion";
 import {
   LazyCreateSessionDialog,
   NewSessionButton,
+  useIdleCreateSessionDialogPreload,
 } from "@/components/app-shell/new-session-action";
 import {
   type SessionsViewPreference,
@@ -407,6 +408,20 @@ export function ShellHeader({
     : !creationScope
       ? "This page’s factory isn’t available."
       : undefined;
+  // The dialog defaults a single creatable factory on All, so warm that factory's
+  // options too. Several factories leave the choice to the user.
+  const preloadFactoryId = (
+    creationFactoryId ??
+    (creationScope?.kind === "all" && optimisticCreationFactories.length === 1
+      ? optimisticCreationFactories[0].id
+      : undefined)
+  )?.toLowerCase();
+  useIdleCreateSessionDialogPreload({
+    enabled: !createDisabledReason,
+    factoryId: preloadFactoryId,
+    userId: viewerId,
+    workspaceId: workspace.id,
+  });
   const createOpen =
     !createDisabledReason &&
     (ownsOpenDialog || (launchFromUrl && dismissedCreateUrlKey !== createUrlKey));
@@ -731,7 +746,7 @@ export function ShellHeader({
                   appearance={primaryLaunch ? "primary" : "quiet"}
                   describedBy={shouldResumeSetup ? setupReasonId : undefined}
                   disabledReason={createDisabledReason}
-                  factoryId={creationFactoryId}
+                  factoryId={preloadFactoryId}
                   iconOnlyOnPhone
                   onOpen={() => {
                     clearRecoverableLaunch();
@@ -797,7 +812,7 @@ export function ShellHeader({
                 <LazyWorkspaceViewTabs
                   label={activeItem.label}
                   tabs={tabs}
-                  // A run page is the one Insights page in the wider "On this page" frame.
+                  // A run page is the one Analytics page in the wider "On this page" frame.
                   wide={location?.route === "runs" && location.detail}
                 />
                 {mainBody}

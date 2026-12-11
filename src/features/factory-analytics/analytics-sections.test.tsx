@@ -9,7 +9,12 @@ import { AnalyticsOutcomes, AnalyticsVerdict } from "./analytics-outcomes";
 import { AnalyticsQuality, qualitySummary } from "./analytics-quality";
 import { recoverAnalyticsFilters, type AnalyticsWindow } from "./analytics-query";
 import { AnalyticsSpeed, speedSummary } from "./analytics-speed";
-import { blankPeriod, flowSummary, readyPeriod } from "./analytics-test-fixtures";
+import {
+  blankPeriod,
+  deploymentTracking,
+  flowSummary,
+  readyPeriod,
+} from "./analytics-test-fixtures";
 import { AnalyticsThroughput, throughputSummary } from "./analytics-throughput";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
@@ -34,10 +39,12 @@ function render(ui: Parameters<typeof renderUi>[0]) {
   return result;
 }
 
-const { query } = recoverAnalyticsFilters(
-  { from: "2026-11-01", to: "2026-11-08", dimension: "model" },
-  { compareByDefault: true },
-);
+const { query } = recoverAnalyticsFilters({
+  from: "2026-11-01",
+  to: "2026-11-08",
+  compare: "previous",
+  dimension: "model",
+});
 const href = (selection?: Record<string, unknown>) =>
   `/analytics?${new URLSearchParams(
     Object.entries(selection ?? {}).filter(([, value]) => value !== undefined) as [
@@ -92,7 +99,11 @@ it("breaks merged PRs down by the chosen attribute, with evidence links per grou
     expect.stringContaining("bucket=mixed"),
   );
   expect(section.getByRole("link", { name: "Model not recorded" })).toBeVisible();
-  expect(section.getByRole("link", { name: /^View the \d+ merged PRs$/ })).toBeVisible();
+  expect(section.getByRole("link", { name: "Merged PRs by model" })).toHaveAttribute(
+    "href",
+    "/analytics?metric=throughput&period=primary",
+  );
+  expect(section.queryByRole("link", { name: /^View the / })).not.toBeInTheDocument();
 });
 
 it("says why the breakdown is empty and where to look", () => {
@@ -102,6 +113,7 @@ it("says why the breakdown is empty and where to look", () => {
   primary.throughput.data.coverage.partial = true;
   render(<AnalyticsThroughput {...base} periods={{ primary, comparison: null }} />);
   expect(screen.getByText(/PR recording doesn’t cover these dates/)).toBeVisible();
+  expect(screen.getByRole("link", { name: "Open the PR evidence" })).toHaveClass("ui-button");
   expect(screen.queryByRole("table")).not.toBeInTheDocument();
 });
 
@@ -124,16 +136,27 @@ it("shows where the time goes in lifecycle order and never shows uncovered time 
   expect(rows.map((row) => within(row).getByRole("rowheader").textContent)).toEqual([
     expect.stringMatching(/^Queued/),
     expect.stringMatching(/^Agent working/),
+    expect.stringMatching(/^Failed, waiting for retry/),
     expect.stringMatching(/^Waiting on clarification/),
     expect.stringMatching(/^Waiting on review/),
     expect.stringMatching(/^Approved, waiting to merge/),
-    expect.stringMatching(/^Not classified/),
   ]);
-  expect(within(rows[2]!).getByText("unavailable")).toBeVisible();
+  expect(within(rows[3]!).getByText("unavailable")).toBeVisible();
+  expect(screen.queryByText(/Unaccounted gaps/)).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Waiting on review" })).toHaveAttribute(
     "href",
     expect.stringContaining("facet=review"),
   );
+  expect(screen.getByRole("link", { name: "Sessions started in this period" })).toHaveAttribute(
+    "href",
+    "/analytics?metric=merge&period=primary",
+  );
+  expect(
+    screen.queryByRole("link", { name: "View sessions behind these times" }),
+  ).not.toBeInTheDocument();
+  const measured = screen.getByText("How these numbers are measured").closest("details");
+  expect(measured).not.toHaveAttribute("open");
+  expect(measured?.querySelector("summary")).toHaveTextContent("How these numbers are measured");
 });
 
 it("flags stale timing above the numbers", () => {
@@ -160,6 +183,16 @@ it("splits cost attempts by record and links unlinked attempts to their evidence
     section.getByRole("link", { name: /attempts are not tied to any merged PR/ }),
   ).toHaveAttribute("href", expect.stringContaining("facet=unlinked"));
   expect(section.getByText(/Evaluation cost is not recorded yet/)).toBeVisible();
+  expect(section.getByRole("link", { name: "Delivery cost per merged PR" })).toHaveAttribute(
+    "href",
+    "/analytics?metric=delivery-cost&period=primary",
+  );
+  expect(section.getByRole("link", { name: "Operating cost per merged PR" })).toHaveAttribute(
+    "href",
+    "/analytics?metric=operating-cost&period=primary",
+  );
+  expect(section.queryByRole("link", { name: "View attempts and their cost" })).toBeNull();
+  expect(section.getByText("How these numbers are measured")).toBeVisible();
 });
 
 it("asks for a scorer when none checks the factory, and still shows reverts", () => {
@@ -187,6 +220,7 @@ it("asks for a scorer when none checks the factory, and still shows reverts", ()
     "href",
     "/w/demo/scorers?factory=factory",
   );
+  expect(screen.getByRole("link", { name: "Add a scorer" })).toHaveClass("ui-button");
   expect(
     screen.getByRole("img", { name: /This period: merged PRs by revert outcome/ }),
   ).toBeVisible();
@@ -282,4 +316,25 @@ it("summarizes missing numbers with the reason instead of a zero", () => {
   expect(qualitySummary(blank, { data: null, revisionHref: () => "#" })).toBe(
     "Reverts couldn’t load",
   );
+});
+
+it("leaves deploy measures out and says how to connect when no deployment source exists", () => {
+  const primary = {
+    ...readyPeriod(query),
+    deploymentTracking: {
+      status: "ready" as const,
+      data: deploymentTracking({ connected: false, coverageFrom: null, sources: [] }),
+    },
+  };
+  render(<AnalyticsOutcomes periods={{ primary, comparison: null }} query={query} />);
+  const tile = screen.getByRole("link", { name: /Median time to deploy/ });
+  expect(within(tile).getByText("Not connected")).toBeVisible();
+  expect(within(tile).getByText(/No deployment source connected\./)).toBeVisible();
+  cleanup();
+
+  render(<AnalyticsSpeed {...base} periods={{ primary, comparison: null }} />);
+  expect(screen.getByText("Merged")).toBeVisible();
+  expect(screen.queryByText("Deployed")).not.toBeInTheDocument();
+  expect(screen.queryByText(/^To deploy/)).not.toBeInTheDocument();
+  expect(screen.getByText("To merge, median")).toBeVisible();
 });

@@ -6,7 +6,12 @@ import {
   compareCost,
   compareFlow,
   costTile,
+  coverageLanes,
   deliveryTile,
+  deploymentGapWarning,
+  dominantPhase,
+  flowDataQuality,
+  flowTotal,
   formatCostRatio,
   mergedTile,
   phaseSeconds,
@@ -19,16 +24,18 @@ import { recoverAnalyticsFilters, type AnalyticsWindow } from "./analytics-query
 import {
   blankPeriod,
   costSummary,
+  deploymentTracking,
   flowSummary,
   readyPeriod,
   revertSummary,
   throughputSummary,
 } from "./analytics-test-fixtures";
 
-const { query } = recoverAnalyticsFilters(
-  { from: "2026-11-01", to: "2026-11-08" },
-  { compareByDefault: true },
-);
+const { query } = recoverAnalyticsFilters({
+  from: "2026-11-01",
+  to: "2026-11-08",
+  compare: "previous",
+});
 const previous = query.comparison!;
 const links = { reviews: "/inbox?kind=review", retry: "/analytics" };
 
@@ -255,13 +262,84 @@ describe("verdict", () => {
     expect(verdict.detail).toMatch(/not current \(paused\)/);
   });
 
-  it("offers the review queue only when sessions are waiting on review", () => {
+  it("offers the review queue only when the viewer has reviews waiting", () => {
     const verdict = analyticsVerdict(
-      { primary: readyPeriod(query), comparison: null },
+      {
+        primary: readyPeriod(query),
+        comparison: null,
+        reviewQueue: { review: 2, clarification: 0 },
+      },
       query,
       links,
     );
     expect(verdict.action).toEqual({ label: "Open the review queue", href: links.reviews });
+    expect(verdict.detail).toMatch(/4 sessions started in this period are waiting on review now\./);
+  });
+
+  it("names other approvers and offers no button when the viewer can’t review", () => {
+    const verdict = analyticsVerdict(
+      {
+        primary: readyPeriod(query),
+        comparison: null,
+        reviewQueue: { review: 0, clarification: 1 },
+      },
+      query,
+      links,
+    );
+    expect(verdict.action).toBeUndefined();
+    expect(verdict.detail).toMatch(
+      /4 sessions started in this period are waiting on other approvers\./,
+    );
+  });
+
+  it("offers no review button when the viewer’s Inbox couldn’t load", () => {
+    const verdict = analyticsVerdict(
+      { primary: readyPeriod(query), comparison: null, reviewQueue: null },
+      query,
+      links,
+    );
+    expect(verdict.action).toBeUndefined();
+  });
+});
+
+describe("unaccounted gaps", () => {
+  it("leaves unaccounted time out of the phase total and the dominant phase", () => {
+    const flow = flowSummary(query);
+    const gaps = {
+      ...flow,
+      flow: { ...flow.flow, unknown: { seconds: 1_000 * 3_600, segments: 9, sessions: 5 } },
+    };
+    expect(dominantPhase(gaps)).toBe("review");
+    expect(flowTotal(gaps, "seconds")).toBe(flowTotal(flow, "seconds"));
+  });
+
+  it("reports unaccounted hours and pre-recording sessions as data quality", () => {
+    const flow = flowSummary(query);
+    const data = {
+      ...flow,
+      coverage: { ...flow.coverage, unplacedSessions: 2 },
+      flow: { ...flow.flow, unknown: { seconds: 3 * 3_600, segments: 4, sessions: 3 } },
+    };
+    const notes = flowDataQuality({ ...readyPeriod(query), flow: { status: "ready", data } });
+    expect(notes).toEqual([
+      {
+        key: "unaccounted",
+        label: "Unaccounted gaps",
+        value: expect.stringMatching(/ across 3 sessions, left out of phase shares$/),
+      },
+      {
+        key: "unplaced",
+        label: "Before recording",
+        value: expect.stringMatching(/^2 sessions were created before recording started \(.+\)$/),
+      },
+    ]);
+    const clean = {
+      ...flow,
+      flow: { ...flow.flow, unknown: { seconds: 0, segments: 0, sessions: 0 } },
+    };
+    expect(
+      flowDataQuality({ ...readyPeriod(query), flow: { status: "ready", data: clean } }),
+    ).toEqual([]);
   });
 });
 
@@ -280,7 +358,11 @@ describe("breakdown rows", () => {
 describe("next steps", () => {
   it("ranks a routing alert first and keeps at most four steps", () => {
     const steps = analyticsNextSteps({
-      periods: { primary: readyPeriod(query), comparison: null },
+      periods: {
+        primary: readyPeriod(query),
+        comparison: null,
+        reviewQueue: { review: 1, clarification: 0 },
+      },
       links: { reviews: "/r", clarifications: "/c", reverts: "/v" },
       scorer: { scorerName: "Checks", failed: 2, decided: 9, failedRunsHref: "/s" },
       routingAlertHref: "/alert",
@@ -291,6 +373,19 @@ describe("next steps", () => {
       "reviews",
       "clarifications",
     ]);
+  });
+
+  it("drops the review step when only other approvers can clear it", () => {
+    const steps = analyticsNextSteps({
+      periods: {
+        primary: readyPeriod(query),
+        comparison: null,
+        reviewQueue: { review: 0, clarification: 0 },
+      },
+      links: { reviews: "/r", clarifications: "/c", reverts: "/v" },
+      scorer: null,
+    });
+    expect(steps.map(({ key }) => key)).not.toContain("reviews");
   });
 });
 
@@ -352,5 +447,81 @@ describe("review fixes", () => {
       "No PRs merged in this period, 12 fewer than the previous 7 days.",
     );
     expect(verdict.tone).toBe("warn");
+  });
+});
+
+describe("deployment tracking", () => {
+  const tracked = (overrides: Parameters<typeof deploymentTracking>[0]) => ({
+    ...readyPeriod(query),
+    deploymentTracking: { status: "ready" as const, data: deploymentTracking(overrides) },
+  });
+
+  it("says no source is connected instead of unavailable, with the setup step", () => {
+    const tile = deliveryTile(
+      { primary: tracked({ connected: false, coverageFrom: null, sources: [] }), comparison: null },
+      query,
+      "deployment",
+    );
+    expect(tile.value).toBeNull();
+    expect(tile.unavailableLabel).toBe("Not connected");
+    expect(tile.note).toContain("No deployment source connected.");
+    expect(tile.note).toContain("Deployments: read");
+    expect(tile.note).toContain("deployment_status");
+  });
+
+  it("reads deploy coverage from the factory's own source, not the schema install", () => {
+    const tile = deliveryTile(
+      { primary: tracked({ coverageFrom: "2026-11-04T00:00:00Z" }), comparison: null },
+      query,
+      "deployment",
+    );
+    expect(tile.value).not.toBeNull();
+    expect(tile.badge).toBe("Partial");
+    expect(
+      coverageLanes(tracked({ coverageFrom: "2026-11-04T00:00:00Z" }))?.find(
+        (lane) => lane.key === "deployments",
+      ),
+    ).toEqual({
+      key: "deployments",
+      label: "Deployments",
+      from: "2026-11-04T00:00:00Z",
+      notConnected: false,
+    });
+  });
+
+  it("marks the deployments lane not connected without a source", () => {
+    const lane = coverageLanes(
+      tracked({ connected: false, coverageFrom: null, sources: [] }),
+    )?.find((item) => item.key === "deployments");
+    expect(lane).toMatchObject({ from: null, notConnected: true });
+  });
+
+  it("falls back to the flow coverage when the tracking read is unavailable", () => {
+    const primary = {
+      ...readyPeriod(query),
+      deploymentTracking: { status: "unavailable" as const },
+    };
+    expect(coverageLanes(primary)?.find((lane) => lane.key === "deployments")).toMatchObject({
+      from: "2026-01-05T08:00:00Z",
+      notConnected: false,
+    });
+    expect(deliveryTile({ primary, comparison: null }, query, "deployment").value).not.toBeNull();
+  });
+
+  it("warns when merges landed but no deployment arrived or linked", () => {
+    expect(deploymentGapWarning(tracked({}))).toBeNull();
+    expect(
+      deploymentGapWarning(tracked({ deploymentsInWindow: 0, linkedDeploymentsInWindow: 0 })),
+    ).toBe("29 merges, 0 deployments received — check the deployment source.");
+    expect(
+      deploymentGapWarning(tracked({ deploymentsInWindow: 3, linkedDeploymentsInWindow: 0 })),
+    ).toBe(
+      "29 merges, 3 deployments received but none linked to a merged session — check the deployment source.",
+    );
+    expect(
+      deploymentGapWarning(
+        tracked({ connected: false, deploymentsInWindow: 0, linkedDeploymentsInWindow: 0 }),
+      ),
+    ).toBeNull();
   });
 });

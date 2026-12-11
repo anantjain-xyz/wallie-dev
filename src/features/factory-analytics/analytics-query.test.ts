@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { resolveAnalyticsFactory } from "@/features/factories/factory-selection";
 
-import { parseAnalyticsQuery } from "./analytics-query";
-import { analyticsCohortHref } from "./analytics-view-shared";
+import { dimensionNouns, dimensionOptions } from "./analytics-model";
+import { analyticsDimensionSchema, parseAnalyticsQuery } from "./analytics-query";
+import { analyticsCohortHref, dimensionLabels } from "./analytics-view-shared";
 
 describe("analytics query", () => {
-  it("defaults to 30 complete UTC days and compares equal elapsed periods", () => {
+  it("defaults to 7 complete UTC days and compares equal elapsed periods", () => {
     const result = parseAnalyticsQuery(
       { compare: "previous" },
       new Date("2026-11-19T20:01:30-08:00"),
@@ -15,12 +16,12 @@ describe("analytics query", () => {
     expect(result).toEqual({
       success: true,
       data: {
-        from: "2026-10-21T00:00:00.000Z",
+        from: "2026-11-13T00:00:00.000Z",
         to: "2026-11-20T00:00:00.000Z",
-        comparison: { from: "2026-09-21T00:00:00.000Z", to: "2026-10-21T00:00:00.000Z" },
+        comparison: { from: "2026-11-06T00:00:00.000Z", to: "2026-11-13T00:00:00.000Z" },
         compare: "previous",
         factoryId: null,
-        dimension: "source",
+        dimension: "model",
         environment: null,
         evidence: null,
       },
@@ -30,6 +31,18 @@ describe("analytics query", () => {
     ).toMatchObject({
       success: true,
       data: { comparison: { from: "2026-10-29T00:00:00.000Z", to: "2026-10-31T00:00:00.000Z" } },
+    });
+  });
+
+  it("leaves comparison off unless the URL asks for it", () => {
+    const now = new Date("2026-11-19T20:01:30-08:00");
+    expect(parseAnalyticsQuery({}, now)).toMatchObject({
+      success: true,
+      data: { from: "2026-11-13T00:00:00.000Z", comparison: null },
+    });
+    expect(parseAnalyticsQuery({ from: "2026-08-01", to: "2026-11-01" }, now)).toMatchObject({
+      success: true,
+      data: { comparison: null },
     });
   });
 
@@ -52,6 +65,15 @@ describe("analytics query", () => {
     { facet: "covered" },
   ])("rejects an invalid date, scope, or evidence combination %j", (filters) => {
     expect(parseAnalyticsQuery(filters)).toEqual({ success: false });
+  });
+
+  it("orders the merge breakdown model first, with every label list in that order", () => {
+    const order = ["model", "harness", "agent", "person", "definition", "source"];
+    expect(analyticsDimensionSchema.options).toEqual(order);
+    expect(Object.keys(dimensionOptions)).toEqual(order);
+    expect(Object.keys(dimensionNouns)).toEqual(order);
+    expect(dimensionLabels).toStrictEqual(dimensionOptions);
+    expect(Object.keys(dimensionLabels)).toEqual(order);
   });
 
   it("keeps exact named comparison evidence, and accepts the SQL date bound", () => {

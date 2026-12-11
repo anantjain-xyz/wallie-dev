@@ -93,7 +93,7 @@ async function AnalyticsPage({
       />
     );
 
-  const { query, errors, dates } = recoverAnalyticsFilters(search, { compareByDefault: true });
+  const { query, errors, dates } = recoverAnalyticsFilters(search);
   const { currentMember, supabase, workspace } =
     await loadAuthenticatedWorkspaceContext(workspaceSlug);
   const scope = { supabase, workspaceId: workspace.id, factoryId: factory.id, query };

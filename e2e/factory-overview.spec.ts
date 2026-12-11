@@ -53,7 +53,7 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
     });
     const sidebar = page.getByRole("navigation", { name: "Workspace navigation" });
     await expect(sidebar.getByRole("link", { name: "Overview", exact: true })).toHaveCount(0);
-    await sidebar.getByRole("link", { name: "Insights", exact: true }).click();
+    await sidebar.getByRole("link", { name: "Analytics", exact: true }).click();
     await expect(outcomes).toBeVisible();
     await expect(factory).toHaveAttribute("data-value", fixture.factoryId);
 
@@ -61,15 +61,16 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
     expect(retired.status()).toBe(404);
 
     await page.goto(analytics);
-    await expect(filters.getByRole("combobox", { name: /^Compare/ })).toHaveAttribute(
-      "data-value",
-      "previous",
-    );
+    await expect(
+      filters.getByRole("button", { name: /^Compare to previous \d+ days?$/ }),
+    ).toHaveAttribute("aria-pressed", "true");
     await expect(filters.getByRole("combobox", { name: /^Deploy environment/ })).toHaveAttribute(
       "data-value",
       scope.environment,
     );
-    await expect(page.getByText(/^Flow and delivery current as of /u)).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /^Updated .+ UTC\. See Data health$/u }),
+    ).toBeVisible();
 
     await page.goto(analytics + "#overview-analytics");
     await expect(page).toHaveURL(analytics + "#overview-analytics");
@@ -86,7 +87,7 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
 
     await expect(health.getByText("Current", { exact: true })).toBeVisible();
     await expect(health.getByText("Recording since", { exact: true })).toBeVisible();
-    await expect(health.getByRole("button", { name: "Pause projection" })).toHaveCount(0);
+    await expect(health.getByRole("button", { name: "Pause data updates" })).toHaveCount(0);
     const control = `/api/workspaces/${fixture.workspaceId}/factories/${fixture.factoryId}/projection-control`;
     expect((await page.request.post(control, { data: { action: "pause" } })).status()).toBe(404);
     await expect(page.getByRole("region", { name: "Routing change under test" })).toHaveCount(0);
@@ -104,7 +105,9 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
       "data-value",
       scope.environment,
     );
-    await expect(page.getByText(/^Flow and delivery current as of /u)).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /^Updated .+ UTC\. See Data health$/u }),
+    ).toBeVisible();
 
     for (const [request, selection] of [
       [new URLSearchParams({ ...scope, factory: fixture.siblingFactoryId }), "unavailable"],
@@ -151,14 +154,13 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
     await expect(factory).toHaveAttribute("data-value", fixture.factoryId);
     await page.goto(analytics);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    const menu = page.getByRole("button", { name: "Workspace navigation: Insights" });
+    const menu = page.getByRole("button", { name: "Workspace navigation: Analytics" });
     await menu.press("Enter");
     const drawer = page.getByRole("dialog", { name: "Workspace pages" });
     await expect(drawer.getByRole("link", { name: "Overview", exact: true })).toHaveCount(0);
-    await expect(drawer.getByRole("link", { name: "Insights", exact: true })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    await expect(
+      drawer.getByRole("link", { name: "Analytics", exact: true }).first(),
+    ).toHaveAttribute("aria-current", "page");
     await page.keyboard.press("Escape");
     await expect(menu).toBeFocused();
     await expectReflow(page);
@@ -198,30 +200,32 @@ test("Data health keeps projection actions scoped through stale, paused, and arc
     await expect(outcomes.getByText("Stale").first()).toBeVisible();
     await expect(health.getByText("Updating", { exact: true })).toBeVisible();
     await expect(speed).toContainText("Updating: these times are from the last completed update.");
-    const pause = health.getByRole("button", { name: "Pause projection" });
+    const pause = health.getByRole("button", { name: "Pause data updates" });
     await expect(pause).toBeVisible();
     await pause.press("Enter");
-    const dialog = page.getByRole("alertdialog", { name: "Pause projection?" });
+    const dialog = page.getByRole("alertdialog", { name: "Pause data updates?" });
     await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(pause).toBeFocused();
     await expect(health.getByText("Updating", { exact: true })).toBeVisible();
 
-    await confirmProjection(page, "Pause projection");
+    await confirmProjection(page, "Pause data updates");
     await expect(health.getByText("Paused", { exact: true })).toBeVisible();
     await expect(
       page.getByText(/^Flow and delivery processing paused; showing data as of /u),
     ).toBeVisible();
     await expect(speed).toContainText("Paused: these times are from the last completed update.");
-    await confirmProjection(page, "Rebuild projection");
+    await confirmProjection(page, "Rebuild data");
     await expect(health).toContainText("The queued rebuild starts after processing resumes.");
     await expect(page.getByRole("region", { name: "What it costs" })).toContainText("$12.50");
-    await confirmProjection(page, "Resume projection");
+    await confirmProjection(page, "Resume data updates");
     await expect(health.getByText("Paused", { exact: true })).toHaveCount(0);
     await fixture.drainProjections();
     await page.reload();
-    await expect(health).toContainText(/Rebuild\s*Completed/);
-    await expect(page.getByText(/^Flow and delivery current as of /u)).toBeVisible();
+    await expect(health).toContainText(/Last rebuild\s*\d{1,2} \w{3}, \d{2}:\d{2} UTC/);
+    await expect(
+      page.getByRole("link", { name: /^Updated .+ UTC\. See Data health$/u }),
+    ).toBeVisible();
     await expect(page.getByRole("region", { name: "Time from session start" })).toContainText("4h");
 
     await fixture.markProjectionFailed();
@@ -238,13 +242,13 @@ test("Data health keeps projection actions scoped through stale, paused, and arc
       email: fixture.viewerEmail,
     });
     const managerHealth = manager.getByRole("region", { name: "Data health", exact: true });
-    await expect(managerHealth.getByRole("button", { name: "Pause projection" })).toBeVisible();
-    await confirmProjection(manager, "Pause projection");
+    await expect(managerHealth.getByRole("button", { name: "Pause data updates" })).toBeVisible();
+    await confirmProjection(manager, "Pause data updates");
     await expect(managerHealth.getByText("Paused", { exact: true })).toBeVisible();
-    await confirmProjection(manager, "Resume projection");
+    await confirmProjection(manager, "Resume data updates");
     await expect(managerHealth.getByText("Paused", { exact: true })).toHaveCount(0);
 
-    await confirmProjection(manager, "Pause projection");
+    await confirmProjection(manager, "Pause data updates");
     await expect(managerHealth.getByText("Paused", { exact: true })).toBeVisible();
     await fixture.archiveFactory();
     await page.reload();
@@ -271,9 +275,9 @@ test("Data health keeps projection actions scoped through stale, paused, and arc
     await expect(page.getByText("Paused", { exact: true })).toBeVisible();
     expect(requestedFactoryIds).toEqual([fixture.factoryId]);
     for (const [label, action, paused] of [
-      ["Rebuild projection", "rebuild", true],
-      ["Resume projection", "resume", false],
-      ["Pause projection", "pause", true],
+      ["Rebuild data", "rebuild", true],
+      ["Resume data updates", "resume", false],
+      ["Pause data updates", "pause", true],
     ] as const) {
       await page.getByRole("button", { name: label, exact: true }).click();
       const prompt = page.getByRole("alertdialog", { name: `${label}?` });

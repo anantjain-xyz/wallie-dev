@@ -63,14 +63,29 @@ describe("factory analytics reads", () => {
             coverage: { captureStartedAt: null, unresolvedMergeCount: 0, partial: true },
             evaluatedAt: "2026-11-19T20:01:30Z",
           }
-        : undefined,
+        : path.endsWith("/get_factory_inbox_counts")
+          ? { review: 2, clarification: 1 }
+          : undefined,
     );
 
     const result = await loadAnalyticsPeriods({
       ...client,
       query: query({ compare: "previous", dimension: "model", environment: "production" }),
     });
-    expect(client.fetch).toHaveBeenCalledTimes(8);
+    expect(client.fetch).toHaveBeenCalledTimes(11);
+    expect(rpcBodies(client.fetch, "get_factory_deployment_tracking_status")).toEqual([
+      {
+        p_workspace_id: workspaceId,
+        p_factory_id: factoryId,
+        p_from: "2026-10-01T00:00:00.000Z",
+        p_to: "2026-10-08T00:00:00.000Z",
+      },
+      expect.objectContaining({ p_from: "2026-09-24T00:00:00.000Z" }),
+    ]);
+    expect(rpcBodies(client.fetch, "get_factory_inbox_counts")).toEqual([
+      { p_workspace_id: workspaceId, p_factory_id: factoryId },
+    ]);
+    expect(result.reviewQueue).toEqual({ review: 2, clarification: 1 });
     expect(rpcBodies(client.fetch, "get_factory_flow_summary")).toEqual([
       {
         p_workspace_id: workspaceId,
@@ -96,6 +111,7 @@ describe("factory analytics reads", () => {
       cost: { status: "unavailable" },
       throughput: { status: "ready", data: { observedMergeCount: 0, coverage: { partial: true } } },
       revert: { status: "unavailable" },
+      deploymentTracking: { status: "unavailable" },
     });
   });
 

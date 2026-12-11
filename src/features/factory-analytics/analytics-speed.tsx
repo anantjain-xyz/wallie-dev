@@ -6,30 +6,30 @@ import { ContentSection } from "@/components/ui/page-sections";
 
 import {
   capitalize,
+  classifiedPhases,
   compareFlow,
   deliveryTile,
+  deploymentsConnected,
   flowOf,
   flowStaleness,
   flowTotal,
   flowZeroCovered,
   phaseDescriptions,
   phaseLabels,
-  phases,
   phaseSeconds,
-  plural,
   previousLabel,
   share,
   type DeliveryKind,
   type FlowSummary,
 } from "./analytics-model";
 import {
-  MeasureDetails,
+  ButtonLink,
+  MeasureNote,
   Panel,
   SectionDisclosure,
   SheetFoot,
   SheetNote,
   summaryNote,
-  TextLink,
   ValuePairs,
   type AnalyticsSectionProps,
   type ValuePair,
@@ -63,13 +63,6 @@ export function AnalyticsSpeed({ periods, query, href, fieldsHref }: AnalyticsSe
   return (
     <SectionDisclosure summary={speedSummary(periods, query)} title="Where the time goes">
       <ContentSection
-        actions={
-          current ? (
-            <TextLink href={href({ metric: "merge", period: "primary" })}>
-              View sessions behind these times
-            </TextLink>
-          ) : undefined
-        }
         description="How many sessions got to merge and deploy, how long it took, and which phase held the clock."
         headingId="speed-heading"
         id="speed"
@@ -77,7 +70,7 @@ export function AnalyticsSpeed({ periods, query, href, fieldsHref }: AnalyticsSe
       >
         <div className="ui-sheet min-w-0 divide-y divide-border">
           {!current ? (
-            <SheetNote action={<TextLink href={fieldsHref({})}>Try again</TextLink>}>
+            <SheetNote action={<ButtonLink href={fieldsHref({})}>Try again</ButtonLink>}>
               Timing couldn’t load. Session work and recording continue.
             </SheetNote>
           ) : (
@@ -88,7 +81,12 @@ export function AnalyticsSpeed({ periods, query, href, fieldsHref }: AnalyticsSe
                 </p>
               ) : null}
               <div className="grid min-w-0 divide-y divide-border lg:grid-cols-2 lg:divide-x lg:divide-y-0">
-                <SessionsReached current={current} href={href} query={query} />
+                <SessionsReached
+                  current={current}
+                  deploymentsRecorded={deploymentsConnected(periods.primary)}
+                  href={href}
+                  query={query}
+                />
                 <DeliveryTimes periods={periods} query={query} />
               </div>
               <PhaseTime current={current} href={href} periods={periods} query={query} />
@@ -102,15 +100,17 @@ export function AnalyticsSpeed({ periods, query, href, fieldsHref }: AnalyticsSe
 
 function SessionsReached({
   current,
+  deploymentsRecorded,
   href,
   query,
 }: {
   current: FlowSummary;
+  /** Without a deployment source the Deployed row is left out, not shown as zero. */
+  deploymentsRecorded: boolean;
   href: AnalyticsSectionProps["href"];
   query: AnalyticsSectionProps["query"];
 }) {
   const started = current.merge.total;
-  const deploymentsRecorded = Boolean(current.coverage.deploymentsFrom);
   const environment = query.environment;
   const notes = (kind: DeliveryKind) => {
     const { censored, unknown } = current[kind];
@@ -125,6 +125,7 @@ function SessionsReached({
   return (
     <Panel
       caption="How far each has got. Counted by start date, not merge date."
+      href={href({ metric: "merge", period: "primary" })}
       id="time-to-delivery"
       title="Sessions started in this period"
     >
@@ -154,17 +155,17 @@ function SessionsReached({
                 note: notes("merge") || undefined,
                 href: href({ metric: "merge", period: "primary", facet: "measured" }),
               },
-              {
-                key: "deployed",
-                label: environment ? `Deployed to ${environment}` : "Deployed",
-                value: deploymentsRecorded ? current.deployment.measured : null,
-                note: deploymentsRecorded
-                  ? notes("deployment") || undefined
-                  : "deployments aren’t recorded",
-                href: deploymentsRecorded
-                  ? href({ metric: "deployment", period: "primary", facet: "measured" })
-                  : undefined,
-              },
+              ...(deploymentsRecorded
+                ? [
+                    {
+                      key: "deployed",
+                      label: environment ? `Deployed to ${environment}` : "Deployed",
+                      value: current.deployment.measured,
+                      note: notes("deployment") || undefined,
+                      href: href({ metric: "deployment", period: "primary", facet: "measured" }),
+                    },
+                  ]
+                : []),
             ]}
             valueHeader="Sessions"
           />
@@ -183,12 +184,16 @@ function DeliveryTimes({
 }) {
   const current = flowOf(periods.primary)!;
   const before = periods.comparison ? flowOf(periods.comparison) : null;
-  const measures = [
-    { kind: "merge", stat: "p50Seconds", label: "To merge, median" },
-    { kind: "merge", stat: "p95Seconds", label: "To merge, slowest 5%" },
-    { kind: "deployment", stat: "p50Seconds", label: "To deploy, median" },
-    { kind: "deployment", stat: "p95Seconds", label: "To deploy, slowest 5%" },
-  ] as const;
+  // Without a deployment source the deploy measures are left out entirely.
+  const deploymentsRecorded = deploymentsConnected(periods.primary);
+  const measures = (
+    [
+      { kind: "merge", stat: "p50Seconds", label: "To merge, median" },
+      { kind: "merge", stat: "p95Seconds", label: "To merge, slowest 5%" },
+      { kind: "deployment", stat: "p50Seconds", label: "To deploy, median" },
+      { kind: "deployment", stat: "p95Seconds", label: "To deploy, slowest 5%" },
+    ] as const
+  ).filter((measure) => measure.kind === "merge" || deploymentsRecorded);
   const comparisons = {
     merge: compareFlow(periods, "merge"),
     deployment: compareFlow(periods, "deployment"),
@@ -205,7 +210,7 @@ function DeliveryTimes({
   // Each measure says why it wasn't compared; one that passed keeps its comparison.
   const notCompared = (["merge", "deployment"] as const).flatMap((kind) => {
     const comparison = comparisons[kind];
-    return comparison && !comparison.comparable
+    return comparison && !comparison.comparable && (kind === "merge" || deploymentsRecorded)
       ? [`${kind === "merge" ? "Merge" : "Deploy"} times not compared: ${comparison.reason}.`]
       : [];
   });
@@ -221,9 +226,7 @@ function DeliveryTimes({
       mark:
         now === null ? (
           <span className="text-xs text-muted">
-            {measure.kind === "deployment" && !current.coverage.deploymentsFrom
-              ? "not recorded"
-              : `needs one ${measure.kind === "merge" ? "merged" : "deployed"} session`}
+            {`needs one ${measure.kind === "merge" ? "merged" : "deployed"} session`}
           </span>
         ) : then !== null ? (
           <Dumbbell
@@ -270,7 +273,7 @@ function DeliveryTimes({
           ? `Gray dot is the ${previousLabel(query)}, colored dot is this period.`
           : "This period.",
         values.some(({ now }) => now !== null) ? `Scale 0 to ${formatDuration(max)}.` : null,
-        query.environment ? `Deploys to ${query.environment}.` : null,
+        query.environment && deploymentsRecorded ? `Deploys to ${query.environment}.` : null,
         ...notCompared,
       ]
         .filter(Boolean)
@@ -334,7 +337,7 @@ function PhaseTime({
               format="dur"
               label={`Recorded time by phase, this period${before ? ` with the ${previousText}` : ""}`}
               nameHeader="Phase"
-              rows={phases.map((phase) => {
+              rows={classifiedPhases.map((phase) => {
                 const seconds = phaseSeconds(current, phase);
                 const previous = before ? phaseSeconds(before, phase) : null;
                 const change =
@@ -349,7 +352,7 @@ function PhaseTime({
                   href: href({ metric: "flow", period: "primary", facet: phase }),
                   value: seconds,
                   previous: previous ?? undefined,
-                  tone: phase === "unknown" ? "muted" : "accent",
+                  tone: "accent",
                   cells: [
                     phaseShare === null ? "—" : `${Math.round(phaseShare * 100)}%`,
                     change ? <Delta key="change" {...change} /> : <span key="change">—</span>,
@@ -369,23 +372,20 @@ function PhaseTime({
             ? `${formatDuration(total)} recorded in total${beforeTotal !== null ? `, ${formatDuration(beforeTotal)} before` : ""}. Parallel sessions add up, so totals grow with volume; read the shares.`
             : "Nothing recorded in this period."}
           {comparison && !comparison.comparable ? ` Not compared: ${comparison.reason}.` : null}
-          {current.coverage.unplacedSessions > 0
-            ? ` ${plural(current.coverage.unplacedSessions, "session")} couldn’t be placed in a phase.`
-            : null}
         </p>
-        <MeasureDetails>
-          <p>
-            Each session’s lifecycle events are split into phases. A phase’s time is the sum of
-            every interval a session spent in it inside the period, so ten sessions waiting an hour
-            each add ten hours.
-          </p>
-          <p>
-            “Sessions there now” counts sessions started in this period that are in the phase at the
-            last update. Time to merge and deploy runs from session start; sessions that haven’t
-            merged or deployed yet aren’t in the medians.
-          </p>
-        </MeasureDetails>
       </SheetFoot>
+      <MeasureNote>
+        <p>
+          Each session’s lifecycle events are split into phases. A phase’s time is the sum of every
+          interval a session spent in it inside the period, so ten sessions waiting an hour each add
+          ten hours.
+        </p>
+        <p>
+          “Sessions there now” counts sessions started in this period that are in the phase at the
+          last update. Time to merge and deploy runs from session start; sessions that haven’t
+          merged or deployed yet aren’t in the medians.
+        </p>
+      </MeasureNote>
     </>
   );
 }

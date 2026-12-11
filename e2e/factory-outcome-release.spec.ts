@@ -147,7 +147,7 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
     });
     await page
       .getByRole("navigation", { name: "Workspace navigation" })
-      .getByRole("link", { name: "Insights", exact: true })
+      .getByRole("link", { name: "Analytics", exact: true })
       .click();
     await expect(page.getByRole("combobox", { name: "Factory", exact: true })).toHaveAttribute(
       "data-value",
@@ -177,10 +177,10 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
     for (const [key, label] of [
       ["queued", "Queued"],
       ["active", "Agent working"],
+      ["failed", "Failed, waiting for retry"],
       ["blocked", "Waiting on clarification"],
       ["review", "Waiting on review"],
       ["delivery", "Approved, waiting to merge"],
-      ["unknown", "Not classified"],
     ] as const) {
       await expect(phases.getByRole("row", { name: new RegExp(`^${label}`) })).toContainText(
         formatDuration(fixture.expected.phaseSeconds[key]),
@@ -365,7 +365,7 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
     expect(() => assertFactoryOutcomeExportReconciles(inconsistent)).toThrow(/canonical merges/);
     expect(primary.summaries).toMatchObject({
       flow: {
-        metricRevisions: { workflow_flow: 1, request_to_merge: 1, request_to_deployment: 1 },
+        metricRevisions: { workflow_flow: 2, request_to_merge: 1, request_to_deployment: 1 },
         merge: {
           total: requestCount,
           measured: fixture.expected.mergeMeasured,
@@ -592,13 +592,12 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
     await page.emulateMedia({ colorScheme: "dark" });
     await page.goto(analytics);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    const menu = page.getByRole("button", { name: "Workspace navigation: Insights" });
+    const menu = page.getByRole("button", { name: "Workspace navigation: Analytics" });
     await menu.press("Enter");
     const drawer = page.getByRole("dialog", { name: "Workspace pages" });
-    await expect(drawer.getByRole("link", { name: "Insights", exact: true })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    await expect(
+      drawer.getByRole("link", { name: "Analytics", exact: true }).first(),
+    ).toHaveAttribute("aria-current", "page");
     await page.keyboard.press("Escape");
     await expect(menu).toBeFocused();
     await expect(tile(page, "Median time to deploy")).toContainText(
