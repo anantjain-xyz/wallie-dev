@@ -307,7 +307,7 @@ describe("FactoryOverviewView", () => {
     expect([
       ...rowLinks("Execution", ["Workflows", "Automations"]),
       ...rowLinks("Building blocks", ["Agents", "Context", "Memory", "Scorers"]),
-      ...rowLinks("Environment", ["Runtime & Releases", "Access"]),
+      ...rowLinks("Environment", ["Runtime & Releases", "Policies", "Access"]),
     ]).toEqual([
       ["Workflows", `/w/tandem/workflows?factory=${activeFactory.id}`],
       ["Automations", `/w/tandem/settings/automations?factory=${activeFactory.id}`],
@@ -316,6 +316,7 @@ describe("FactoryOverviewView", () => {
       ["Memory", `/w/tandem/memory?factory=${activeFactory.id}`],
       ["Scorers", `/w/tandem/scorers?factory=${activeFactory.id}`],
       ["Runtime & Releases", runtimePath],
+      ["Policies", `/w/tandem/policies?factory=${activeFactory.id}`],
       ["Access", `/w/tandem/governance?factory=${activeFactory.id}`],
     ]);
     // Every link in the three sections is a row link, in that order, except the
@@ -334,6 +335,7 @@ describe("FactoryOverviewView", () => {
       "Memory",
       "Scorers",
       "Runtime & Releases",
+      "Policies",
       "Access",
     ]);
 
