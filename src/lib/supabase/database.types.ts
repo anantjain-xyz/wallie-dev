@@ -4880,6 +4880,44 @@ export type Database = {
           },
         ]
       }
+      factory_run_retention: {
+        Row: {
+          context_days: number | null
+          evidence_days: number | null
+          factory_id: string
+          last_swept_at: string | null
+          transcript_days: number | null
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          context_days?: number | null
+          evidence_days?: number | null
+          factory_id: string
+          last_swept_at?: string | null
+          transcript_days?: number | null
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          context_days?: number | null
+          evidence_days?: number | null
+          factory_id?: string
+          last_swept_at?: string | null
+          transcript_days?: number | null
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "factory_run_retention_factory_fkey"
+            columns: ["workspace_id", "factory_id"]
+            isOneToOne: true
+            referencedRelation: "factories"
+            referencedColumns: ["workspace_id", "id"]
+          },
+        ]
+      }
       factory_scorer_adjudications: {
         Row: {
           actor_member_id: string
@@ -18874,6 +18912,33 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "factory_definition_drafts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      save_factory_run_retention: {
+        Args: {
+          p_actor_user_id: string
+          p_confirm_shortening: boolean
+          p_context_days?: number
+          p_evidence_days?: number
+          p_expected_limits: Json
+          p_factory_id: string
+          p_transcript_days?: number
+          p_workspace_id: string
+        }
+        Returns: {
+          context_days: number | null
+          evidence_days: number | null
+          factory_id: string
+          last_swept_at: string | null
+          transcript_days: number | null
+          updated_at: string
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "factory_run_retention"
           isOneToOne: true
           isSetofReturn: false
         }

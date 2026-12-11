@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { checkProviderKey } from "@/lib/agent-credentials/provider-key-check";
+import { toProviderKeyVerification } from "@/lib/agent-credentials/provider-key-check-contracts";
 import { removePersonalCredential } from "@/lib/agent-credentials/remove-personal";
 import { parseOpenCodeProviderId } from "@/lib/agent-config/contracts";
 import { listOpenCodeProviderCredentialMeta } from "@/lib/opencode/tokens";
@@ -47,6 +49,18 @@ export async function PUT(request: Request, context: RouteContext) {
     );
   }
 
+  // Only provider ids with a known official host are checked live; any other id
+  // is saved and reported as not verified (see provider-key-check.ts).
+  const verification = toProviderKeyVerification(
+    await checkProviderKey(
+      { kind: "opencode_provider_api_key", providerId: providerId.value },
+      parsed.data.credential,
+    ),
+  );
+  if (verification.status === "rejected") {
+    return NextResponse.json({ error: verification.message, verification }, { status: 422 });
+  }
+
   const now = new Date().toISOString();
   const admin = createSupabaseAdminClient();
   const { error } = await admin.from("user_opencode_provider_credentials").upsert(
@@ -71,6 +85,7 @@ export async function PUT(request: Request, context: RouteContext) {
       providerId: providerId.value,
       providers,
       updatedAt: saved?.updatedAt ?? now,
+      verification,
     });
   } catch (loadError) {
     const message =
