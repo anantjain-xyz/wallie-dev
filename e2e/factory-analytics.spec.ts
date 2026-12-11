@@ -94,7 +94,9 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
     await expect(
       page.getByRole("region", { name: "Reporting filters" }).getByRole("alert"),
     ).toContainText("Choose a deployment environment");
-    await expect(page.getByLabel("First day (UTC)", { exact: true })).toHaveValue(fixture.from);
+    await expect(page.getByRole("textbox", { name: "First day (UTC)", exact: true })).toHaveValue(
+      fixture.from,
+    );
     await expect(page.getByRole("combobox", { name: "Factory", exact: true })).toHaveAttribute(
       "data-value",
       fixture.factoryId,
@@ -169,9 +171,9 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
       .click();
     await expect(page).toHaveURL(/[?&]metric=deployment(?:&|#|$)/);
     await expect(page).toHaveURL(/[?&]facet=measured(?:&|#|$)/);
-    await expect(evidence).toContainText(fixture.requestObservationId);
-    await expect(evidence).toContainText(fixture.mergeObservationId);
-    await expect(evidence).toContainText(fixture.deploymentObservationId);
+    // Evidence names its sessions and delivery, not raw observation IDs (the
+    // export carries those).
+    await expect(evidence).toContainText("Environmentproduction");
     await expect(
       evidence.getByRole("link", { name: `Session #${fixture.deliveredSessionNumber}` }),
     ).toHaveAttribute("href", `${workspacePath}/sessions/${fixture.deliveredSessionNumber}`);
@@ -193,7 +195,11 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
 
     await fixture.observePendingRequest();
     await page.goto(comparison);
-    await expect(page.getByText(/^Flow and delivery updating; showing data as of /u)).toBeVisible();
+    await expect(
+      page.getByRole("link", {
+        name: /^Flow and delivery updating; showing data as of .+ UTC\. See Data health$/u,
+      }),
+    ).toBeVisible();
     await expect(
       page.getByRole("list", { name: "Outcomes, this period" }).getByText("Stale").first(),
     ).toBeVisible();
@@ -203,9 +209,11 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
     await expect(
       page.getByRole("link", { name: /^Updated .+ UTC\. See Data health$/u }),
     ).toBeVisible();
-    await expect(page.getByText(/^Flow and delivery updating; showing data as of /u)).toHaveCount(
-      0,
-    );
+    await expect(
+      page.getByRole("link", {
+        name: /^Flow and delivery updating; showing data as of .+ UTC\. See Data health$/u,
+      }),
+    ).toHaveCount(0);
 
     const restrictedFilter = new URLSearchParams(analyticsFilter);
     restrictedFilter.set("factory", fixture.siblingFactoryId);
@@ -214,7 +222,9 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
       page.getByRole("heading", { name: "Factory unavailable", exact: true }),
     ).toBeVisible();
     await expect(evidence).toHaveCount(0);
-    await expect(page.getByText(fixture.deploymentObservationId, { exact: false })).toHaveCount(0);
+    await expect(
+      page.getByRole("link", { name: `Session #${fixture.deliveredSessionNumber}`, exact: true }),
+    ).toHaveCount(0);
     await expect(page.getByText("Restricted outcome canary", { exact: true })).toHaveCount(0);
 
     const ownerPage = await owner.newPage();

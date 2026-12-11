@@ -97,7 +97,14 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
       .getByRole("link", { name: "Deployed to production", exact: true })
       .click();
     const evidence = page.getByRole("region", { name: "Evidence", exact: true });
-    await expect(evidence).toContainText(fixture.deploymentObservationId);
+    // Evidence names its sessions, not raw observation IDs (the export carries those).
+    await expect(
+      evidence.getByRole("link", {
+        name: `Session #${fixture.deliveredSessionNumber}`,
+        exact: true,
+      }),
+    ).toHaveAttribute("href", `/w/${fixture.slug}/sessions/${fixture.deliveredSessionNumber}`);
+    await expect(evidence).toContainText("Environmentproduction");
     await page.locator('a[href$="#time-to-delivery"]', { hasText: "Analytics" }).press("Enter");
     await expect(page).toHaveURL(analytics + "#time-to-delivery");
     await page.reload();
@@ -159,11 +166,13 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
     const drawer = page.getByRole("dialog", { name: "Workspace pages" });
     // "Overview" links lead to the Analytics overview (or a factory's), never the
     // retired workspace Overview page.
-    const overviewHrefs = await drawer
-      .getByRole("link", { name: "Overview", exact: true })
-      .evaluateAll((links) => links.map((link) => link.getAttribute("href") ?? ""));
-    expect(overviewHrefs.some((href) => href.startsWith(`${analyticsPath}?`))).toBe(true);
-    expect(overviewHrefs.filter((href) => href.startsWith(`${workspace}/overview`))).toEqual([]);
+    const overviewLinks = drawer.getByRole("link", { name: "Overview", exact: true });
+    await expect(
+      overviewLinks.and(drawer.locator(`[href^="${analyticsPath}?"]`)).first(),
+    ).toBeVisible();
+    await expect(overviewLinks.and(drawer.locator(`[href^="${workspace}/overview"]`))).toHaveCount(
+      0,
+    );
     await expect(drawer.getByRole("link", { name: "Analytics", exact: true })).toHaveAttribute(
       "aria-current",
       "page",
@@ -203,7 +212,11 @@ test("Data health keeps projection actions scoped through stale, paused, and arc
     await signInViaMagicLink(page, analytics, { baseURL: fixture.app, email: fixture.ownerEmail });
     await fixture.observePendingRequest();
     await page.reload();
-    await expect(page.getByText(/^Flow and delivery updating; showing data as of /u)).toBeVisible();
+    await expect(
+      page.getByRole("link", {
+        name: /^Flow and delivery updating; showing data as of .+ UTC\. See Data health$/u,
+      }),
+    ).toBeVisible();
     await expect(outcomes.getByText("Stale").first()).toBeVisible();
     await expect(health.getByText("Updating", { exact: true })).toBeVisible();
     await expect(speed).toContainText("Updating: these times are from the last completed update.");
@@ -219,7 +232,9 @@ test("Data health keeps projection actions scoped through stale, paused, and arc
     await confirmProjection(page, "Pause data updates");
     await expect(health.getByText("Paused", { exact: true })).toBeVisible();
     await expect(
-      page.getByText(/^Flow and delivery processing paused; showing data as of /u),
+      page.getByRole("link", {
+        name: /^Flow and delivery processing paused; showing data as of .+ UTC\. See Data health$/u,
+      }),
     ).toBeVisible();
     await expect(speed).toContainText("Paused: these times are from the last completed update.");
     await confirmProjection(page, "Rebuild data");
@@ -239,7 +254,9 @@ test("Data health keeps projection actions scoped through stale, paused, and arc
     await page.reload();
     await expect(health.getByText("Failed", { exact: true })).toBeVisible();
     await expect(
-      page.getByText(/^Flow and delivery update failed; showing data as of /u),
+      page.getByRole("link", {
+        name: /^Flow and delivery update failed; showing data as of .+ UTC\. See Data health$/u,
+      }),
     ).toBeVisible();
 
     await fixture.grantViewerManager();

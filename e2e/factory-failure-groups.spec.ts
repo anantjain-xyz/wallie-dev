@@ -127,7 +127,9 @@ test("reviews recurring failures and preserves source evidence across filters, s
     await signInViaMagicLink(page, groupsPath, { baseURL: fixture.app, email: fixture.ownerEmail });
     await expect(page.getByRole("heading", { name: "Failure groups", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: /^reconciliation-tests · .+ · / })).toBeVisible();
-    await expect(main.getByText("Ready to investigate", { exact: true }).first()).toBeVisible();
+    await expect(
+      main.getByText("Ready to investigate", { exact: true }).filter({ visible: true }).first(),
+    ).toBeVisible();
     await expect(page.getByRole("link", { name: /^Reconciliation quality · .+ · / })).toBeVisible();
     const insightsViews = page.getByRole("navigation", { name: "Analytics views", exact: true });
     const improvements = insightsViews.getByRole("link", { name: "Improvements", exact: true });
@@ -136,7 +138,13 @@ test("reviews recurring failures and preserves source evidence across filters, s
       `/w/${fixture.slug}/improvements?factory=${fixture.factoryId}`,
     );
     await expectInsightsTabs(page, "Failure groups");
-    await expect(main.getByText(/Evidence missing for some runs/).first()).toBeVisible();
+    // The phone list and the desktop table both render; only one is shown.
+    await expect(
+      main
+        .getByText(/Evidence missing for some runs/)
+        .filter({ visible: true })
+        .first(),
+    ).toBeVisible();
     await capture(page, info, "01-failure-groups-desktop");
 
     await page.setViewportSize({ width: 390, height: 844 });
@@ -192,9 +200,7 @@ test("reviews recurring failures and preserves source evidence across filters, s
     emptyGroups.searchParams.set("disposition", "open");
     await page.goto(emptyGroups.toString(), { waitUntil: "domcontentloaded" });
     await expect(
-      page
-        .getByRole("region", { name: "Failure groups", exact: true })
-        .getByRole("heading", { name: "No failure groups match these filters", exact: true }),
+      main.getByRole("heading", { name: "No failure groups match these filters", exact: true }),
     ).toBeVisible();
     await capture(page, info, "04-empty-filters-mobile");
     await page.getByRole("link", { name: "Clear filters", exact: true }).click();
@@ -276,7 +282,9 @@ test("reviews recurring failures and preserves source evidence across filters, s
     await expect(main.getByText("Dismissed", { exact: true })).toHaveCount(0);
     await dismiss.click();
     await confirmation.getByRole("button", { name: "Dismiss group", exact: true }).click();
-    await expect(main.getByText("Dismissed", { exact: true }).first()).toBeVisible();
+    await expect(
+      main.getByText("Dismissed", { exact: true }).filter({ visible: true }).first(),
+    ).toBeVisible();
     await expect(evaluation).toBeVisible();
     await expect(page.getByRole("button", { name: "Dismiss group" })).toHaveCount(0);
     await capture(page, info, "05-dismissed-group-desktop");
@@ -443,7 +451,9 @@ test("reviews recurring failures and preserves source evidence across filters, s
         0,
       );
       await reader.goto(scorerGroupPath);
-      await expect(readerMain.getByText("Dismissed", { exact: true }).first()).toBeVisible();
+      await expect(
+        readerMain.getByText("Dismissed", { exact: true }).filter({ visible: true }).first(),
+      ).toBeVisible();
       await expect(reader.getByRole("link", { name: /^Open evaluation for / })).toBeVisible();
       await expect(reader.getByRole("button", { name: "Rename group", exact: true })).toHaveCount(
         0,

@@ -234,9 +234,9 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
       .press("Enter");
     await expect(page).toHaveURL(/[?&]metric=deployment(?:&|#|$)/);
     await expect(page).toHaveURL(/[?&]facet=measured(?:&|#|$)/);
-    await expect(evidence).toContainText(fixture.requestObservationId);
-    await expect(evidence).toContainText(fixture.mergeObservationId);
-    await expect(evidence).toContainText(fixture.deploymentObservationId);
+    // Evidence names its sessions and delivery, not raw observation IDs (the
+    // export carries those).
+    await expect(evidence).toContainText("Environmentproduction");
     const delivered = evidence.getByRole("link", {
       name: `Session #${fixture.deliveredSessionNumber}`,
       exact: true,
@@ -286,8 +286,7 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
       "href",
       `${workspace}/runs/${fixture.producingRunId}?attempt=1`,
     );
-    await expect(evidence).toContainText(fixture.mergeObservationId);
-    await expect(evidence).toContainText(fixture.browserRequestReceiptId);
+    await expect(evidence).toContainText("Request sourcebrowser");
     await page.goto(analytics);
     await merges.getByRole("link", { name: "Source not recorded", exact: true }).press("Enter");
     await expect(
@@ -305,7 +304,6 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
       "href",
       `${workspace}/runs/${fixture.producingRunId}?attempt=1`,
     );
-    await expect(evidence).toContainText(fixture.mergeObservationId);
     await page.goto(
       `${workspace}/analytics?${new URLSearchParams({ ...scope, dimension: "model" })}`,
     );
@@ -564,9 +562,13 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
         .getByRole("row", { name: /^Approved, waiting to merge/ }),
     ).toContainText(formatDuration(fixture.expected.correctedDeliveryPhaseSeconds));
     await page.goto(`${analytics}&metric=deployment&facet=measured`);
-    await expect(evidence).toContainText(correction.mergeObservationId);
-    await expect(evidence).toContainText(correction.deploymentObservationId);
-    await expect(evidence).not.toContainText(fixture.deploymentObservationId);
+    // The one deployed session's evidence now times the corrected deployment.
+    await expect(evidence).toContainText(
+      `${formatDuration(fixture.expected.correctedDeploymentMedianSeconds)} · Measured`,
+    );
+    await expect(evidence).not.toContainText(
+      `${formatDuration(fixture.expected.deploymentMedianSeconds)} · Measured`,
+    );
 
     await page.goto(analytics);
     await (await openExports(page))
