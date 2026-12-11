@@ -20,6 +20,7 @@ export const privilegedAdminClientAllowlist = [
   "src/app/api/opencode/connection/route.ts",
   "src/app/api/opencode/providers/[providerId]/route.ts",
   "src/app/api/profile/route.ts",
+  "src/app/api/provider-access/verify/route.ts",
   "src/app/api/secrets/[key]/route.ts",
   "src/app/api/secrets/route.ts",
   "src/app/api/sessions/[sessionId]/archive/route.ts",
