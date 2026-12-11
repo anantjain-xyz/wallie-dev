@@ -258,6 +258,25 @@ test("desktop sidebar stays expanded and retains existing workbench, run and Set
     fullPage: true,
   });
 
+  // Factory is a collapsible group: closed away from Factory until the viewer opens it,
+  // and that choice survives a reload.
+  const factoryPages = navigation.getByRole("button", { name: "Factory pages", exact: true });
+  const factoryViews = navigation.getByRole("navigation", { name: "Factory views", exact: true });
+  await expect(factoryPages).toHaveAttribute("aria-expanded", "false");
+  await expect(factoryViews).toBeHidden();
+  await factoryPages.press("Enter");
+  await expect(factoryPages).toHaveAttribute("aria-expanded", "true");
+  await expect(factoryViews.getByRole("link", { name: "Agents", exact: true })).toBeVisible();
+  await expect(factoryViews.locator('[aria-current="page"]')).toHaveCount(0);
+  await expect(sessions).toHaveAttribute("aria-current", "page");
+  await page.reload();
+  await expect(artifact).toBeVisible();
+  await expect(factoryPages).toHaveAttribute("aria-expanded", "true");
+  await factoryPages.press("Space");
+  await expect(factoryPages).toHaveAttribute("aria-expanded", "false");
+  await expect(factoryViews).toBeHidden();
+  expect(await main.evaluate((element) => element.getBoundingClientRect().width)).toBe(width);
+
   await page.setViewportSize({ width: 1200, height: 900 });
   await expect(navigation).toBeHidden();
   await expect(page.getByRole("button", { name: "Workspace navigation: Sessions" })).toBeVisible();
