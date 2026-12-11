@@ -58,7 +58,7 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
     });
     await page
       .getByRole("navigation", { name: "Workspace navigation", exact: true })
-      .getByRole("link", { name: "Insights", exact: true })
+      .getByRole("link", { name: "Analytics", exact: true })
       .click();
     await waitForAnalytics(page);
 
@@ -240,13 +240,12 @@ test("Analytics reconciles authorized comparison periods and opens exact source 
     await waitForAnalytics(page);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await capture(page, info, "03-analytics-mobile-dark");
-    const menu = page.getByRole("button", { name: "Workspace navigation: Insights" });
+    const menu = page.getByRole("button", { name: "Workspace navigation: Analytics" });
     await menu.press("Enter");
     const drawer = page.getByRole("dialog", { name: "Workspace pages" });
-    await expect(drawer.getByRole("link", { name: "Insights", exact: true })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    await expect(
+      drawer.getByRole("link", { name: "Analytics", exact: true }).first(),
+    ).toHaveAttribute("aria-current", "page");
     await page.keyboard.press("Escape");
     await expect(menu).toBeFocused();
     // Deep-analysis sections start collapsed to a summary row on phones.

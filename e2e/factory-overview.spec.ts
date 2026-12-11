@@ -53,7 +53,7 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
     });
     const sidebar = page.getByRole("navigation", { name: "Workspace navigation" });
     await expect(sidebar.getByRole("link", { name: "Overview", exact: true })).toHaveCount(0);
-    await sidebar.getByRole("link", { name: "Insights", exact: true }).click();
+    await sidebar.getByRole("link", { name: "Analytics", exact: true }).click();
     await expect(outcomes).toBeVisible();
     await expect(factory).toHaveAttribute("data-value", fixture.factoryId);
 
@@ -151,14 +151,13 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
     await expect(factory).toHaveAttribute("data-value", fixture.factoryId);
     await page.goto(analytics);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    const menu = page.getByRole("button", { name: "Workspace navigation: Insights" });
+    const menu = page.getByRole("button", { name: "Workspace navigation: Analytics" });
     await menu.press("Enter");
     const drawer = page.getByRole("dialog", { name: "Workspace pages" });
     await expect(drawer.getByRole("link", { name: "Overview", exact: true })).toHaveCount(0);
-    await expect(drawer.getByRole("link", { name: "Insights", exact: true })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    await expect(
+      drawer.getByRole("link", { name: "Analytics", exact: true }).first(),
+    ).toHaveAttribute("aria-current", "page");
     await page.keyboard.press("Escape");
     await expect(menu).toBeFocused();
     await expectReflow(page);

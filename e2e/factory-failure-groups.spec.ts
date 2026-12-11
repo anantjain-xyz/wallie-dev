@@ -42,10 +42,10 @@ async function capture(page: Page, info: TestInfo, name: string, keepFocus = fal
   await info.attach(name, { path, contentType: "image/png" });
 }
 
-// Desktop: Insights views are one tab row above the page, in the page's frame, so the
+// Desktop: Analytics views are one tab row above the page, in the page's frame, so the
 // first tab starts where the page title does and the current view is marked.
 async function expectInsightsTabs(page: Page, view: string) {
-  const views = page.getByRole("navigation", { name: "Insights views", exact: true });
+  const views = page.getByRole("navigation", { name: "Analytics views", exact: true });
   await expect(views.getByRole("link")).toHaveText([
     "Analytics",
     "Failure groups",
@@ -54,12 +54,12 @@ async function expectInsightsTabs(page: Page, view: string) {
     "Runs",
   ]);
   await expect(views.locator('[aria-current="page"]')).toHaveText([view]);
-  await expect(page.getByRole("navigation", { name: "Insights sections" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Analytics sections" })).toHaveCount(0);
   const heading = page.locator("#main-content").getByRole("heading", { level: 1 });
   const [viewsBox, headingBox] = await Promise.all(
     [views, heading].map(async (locator) => {
       const box = await locator.boundingBox();
-      if (!box) throw new Error("The Insights tab row or the page title is not laid out.");
+      if (!box) throw new Error("The Analytics tab row or the page title is not laid out.");
       return box;
     }),
   );
@@ -123,7 +123,7 @@ test("reviews recurring failures and preserves source evidence across filters, s
     await expect(page.getByRole("link", { name: /^reconciliation-tests · .+ · / })).toBeVisible();
     await expect(main.getByText("Ready to investigate", { exact: true }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: /^Reconciliation quality · .+ · / })).toBeVisible();
-    const insightsViews = page.getByRole("navigation", { name: "Insights views", exact: true });
+    const insightsViews = page.getByRole("navigation", { name: "Analytics views", exact: true });
     const improvements = insightsViews.getByRole("link", { name: "Improvements", exact: true });
     await expect(improvements).toHaveAttribute(
       "href",
@@ -136,13 +136,12 @@ test("reviews recurring failures and preserves source evidence across filters, s
     await page.setViewportSize({ width: 390, height: 844 });
     await switchThemeOnPhone(page, "dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    const drawerTrigger = page.getByRole("button", { name: "Workspace navigation: Insights" });
+    const drawerTrigger = page.getByRole("button", { name: "Workspace navigation: Analytics" });
     await drawerTrigger.press("Enter");
     const drawer = page.getByRole("dialog", { name: "Workspace pages" });
-    await expect(drawer.getByRole("link", { name: "Insights", exact: true })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    await expect(
+      drawer.getByRole("link", { name: "Analytics", exact: true }).first(),
+    ).toHaveAttribute("aria-current", "page");
     await capture(page, info, "02a-failure-groups-mobile-navigation", true);
     await page.keyboard.press("Escape");
     await expect(drawer).toHaveCount(0);

@@ -233,7 +233,7 @@ test("reviews exact proposal revisions and preserves discussion after dismissal"
       const unavailable = new URL(firstPath, fixture.app);
       const banner = page.getByRole("banner");
       const failureGroups = page
-        .getByRole("navigation", { name: "Insights views", exact: true })
+        .getByRole("navigation", { name: "Analytics views", exact: true })
         .getByRole("link", { name: "Failure groups", exact: true });
       for (const revision of ["not-a-revision", randomUUID()]) {
         unavailable.searchParams.set("revision", revision);
@@ -284,19 +284,18 @@ test("reviews exact proposal revisions and preserves discussion after dismissal"
     await page.setViewportSize({ width: 390, height: 844 });
     await switchThemeOnPhone(page, "dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    const drawerTrigger = page.getByRole("button", { name: "Workspace navigation: Insights" });
+    const drawerTrigger = page.getByRole("button", { name: "Workspace navigation: Analytics" });
     await drawerTrigger.press("Enter");
     const drawer = page.getByRole("dialog", { name: "Workspace pages" });
-    await expect(drawer.getByRole("link", { name: "Insights", exact: true })).toHaveAttribute(
-      "href",
-      `${workspacePath}/improvements?factory=${fixture.factoryId}`,
-    );
+    await expect(
+      drawer.getByRole("link", { name: "Analytics", exact: true }).first(),
+    ).toHaveAttribute("href", `${workspacePath}/improvements?factory=${fixture.factoryId}`);
     await page.keyboard.press("Escape");
     await expect(drawer).toHaveCount(0);
     await expect(drawerTrigger).toBeFocused();
     await expect(
       page
-        .getByRole("navigation", { name: "Insights views", exact: true })
+        .getByRole("navigation", { name: "Analytics views", exact: true })
         .getByRole("link", { name: "Improvements", exact: true }),
     ).toHaveAttribute("aria-current", "page");
     await capture(page, info, "02-improvement-evidence-dark-mobile");

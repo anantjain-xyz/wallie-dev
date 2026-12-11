@@ -797,7 +797,7 @@ export function ShellHeader({
                 <LazyWorkspaceViewTabs
                   label={activeItem.label}
                   tabs={tabs}
-                  // A run page is the one Insights page in the wider "On this page" frame.
+                  // A run page is the one Analytics page in the wider "On this page" frame.
                   wide={location?.route === "runs" && location.detail}
                 />
                 {mainBody}

@@ -99,7 +99,7 @@ export function WorkspaceSubNavigation({
 }
 
 /**
- * The view row for a destination with a handful of flat views (Insights):
+ * The view row for a destination with a handful of flat views (Analytics):
  * underlined tabs above the page, in the page's own frame (1080px, or the wider
  * one a page with an "On this page" column uses) so they line up with its title. Each tab is a route, so the current one is
  * `aria-current="page"` and stays current on that view's detail pages. Below

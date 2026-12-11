@@ -311,7 +311,7 @@ describe("scoped application shell", () => {
     );
   });
 
-  it("puts the only eligible picker at an unavailable Insights view and preserves its query contract", async () => {
+  it("puts the only eligible picker at an unavailable Analytics view and preserves its query contract", async () => {
     router.path = "/w/tandem/analytics";
     router.query = new URLSearchParams("factory=unavailable&range=30d&revision=2");
     const snapshot = { ...receipt(), manageFactoriesHref };

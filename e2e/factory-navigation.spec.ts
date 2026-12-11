@@ -578,10 +578,10 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     await page.goto(`${sessionsPath}?factory=${visibleFactory.id}`);
     await page
       .getByRole("navigation", { name: "Workspace navigation", exact: true })
-      .getByRole("link", { name: "Insights", exact: true })
+      .getByRole("link", { name: "Analytics", exact: true })
       .press("Enter");
     const runsEntry = page
-      .getByRole("navigation", { name: "Insights views", exact: true })
+      .getByRole("navigation", { name: "Analytics views", exact: true })
       .getByRole("link", { name: "Runs", exact: true });
     const scopedRuns = `${runsPath}?factory=${visibleFactory.id}`;
     await expect(runsEntry).toHaveAttribute("href", scopedRuns);

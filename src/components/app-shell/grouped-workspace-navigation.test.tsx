@@ -31,7 +31,7 @@ describe("grouped workspace navigation", () => {
     expect(nav().sidebar.map(({ label }) => label)).toEqual([
       "Inbox",
       "Sessions",
-      "Insights",
+      "Analytics",
       "Factory",
       "Settings",
     ]);
@@ -49,13 +49,13 @@ describe("grouped workspace navigation", () => {
     ["/runs", { kind: "unavailable" }, "?factory=unavailable"],
     ["/runs/run-id", { kind: "factory", factory: mobile }, "?factory=mobile"],
     ["/runs/run-id", { kind: "resource-pending" }, ""],
-  ] as const)("places Runs at %s with %j under Insights as its last tab", (path, scope, query) => {
+  ] as const)("places Runs at %s with %j under Analytics as its last tab", (path, scope, query) => {
     const runs = nav({ pathname: `/w/tandem${path}`, scope });
     expect(runs.activeItem).toEqual({
       active: true,
       href: `/w/tandem/runs${query}`,
       id: "insights",
-      label: "Insights",
+      label: "Analytics",
     });
     expect(runs.tabs).toEqual(
       [
@@ -70,11 +70,11 @@ describe("grouped workspace navigation", () => {
         label,
       })),
     );
-    // Insights views are a tab row, so there is no sidebar group for them.
+    // Analytics views are a tab row, so there is no sidebar group for them.
     expect(runs.groups).toEqual([]);
   });
 
-  it("offers Runs across factories from an Insights view that still needs a factory", () => {
+  it("offers Runs across factories from an Analytics view that still needs a factory", () => {
     const { tabs } = nav({ pathname: "/w/tandem/analytics", scope: { kind: "pick" } });
     expect(tabs.at(-1)).toEqual({
       active: false,
@@ -83,7 +83,7 @@ describe("grouped workspace navigation", () => {
     });
   });
 
-  it("preserves current Insights views on their existing URLs", () => {
+  it("preserves current Analytics views on their existing URLs", () => {
     const improvement = nav({ pathname: "/w/tandem/improvements/proposal" });
     expect(improvement.activeItem?.id).toBe("insights");
     expect(improvement.tabs.filter(({ active }) => active)).toEqual([
@@ -91,19 +91,19 @@ describe("grouped workspace navigation", () => {
     ]);
   });
 
-  it("renders Insights views as one tab row above the page with one current view", () => {
+  it("renders Analytics views as one tab row above the page with one current view", () => {
     const { tabs } = nav({ pathname: "/w/tandem/benchmarks/suite-1/comparisons/comparison-1" });
-    const markup = renderToStaticMarkup(<WorkspaceViewTabs label="Insights" tabs={tabs} />);
+    const markup = renderToStaticMarkup(<WorkspaceViewTabs label="Analytics" tabs={tabs} />);
     expect(markup).toContain("data-workspace-view-tabs");
     expect(markup).not.toContain("data-workspace-subnav");
     // The row shares the page's frame, so the first tab lines up with the page title.
     expect(markup).toContain("mx-auto px-4 sm:px-8 max-w-[1080px]");
     // A run page uses the wider "On this page" frame, and its tab row follows it.
-    const wide = renderToStaticMarkup(<WorkspaceViewTabs label="Insights" tabs={tabs} wide />);
+    const wide = renderToStaticMarkup(<WorkspaceViewTabs label="Analytics" tabs={tabs} wide />);
     expect(wide).toContain("mx-auto px-4 sm:px-8 max-w-[1240px]");
     expect(wide).not.toContain("max-w-[1080px]");
     expect(markup.match(/<nav /gu)).toHaveLength(1);
-    expect(markup).toContain('aria-label="Insights views"');
+    expect(markup).toContain('aria-label="Analytics views"');
     expect(markup.match(/class="ui-workspace-tab"/gu)).toHaveLength(5);
     expect(markup.match(/aria-current="page"[^>]*>Benchmarks</gu)).toHaveLength(1);
     expect(markup.match(/aria-current="page"/gu)).toHaveLength(1);
@@ -130,7 +130,7 @@ describe("grouped workspace navigation", () => {
     [{ kind: "pick" }, "?factory=all"],
     [{ kind: "unavailable" }, "?factory=unavailable"],
     [{ kind: "resource-pending" }, ""],
-  ] as const)("carries the factory scope %j on every Insights tab", (scope, query) => {
+  ] as const)("carries the factory scope %j on every Analytics tab", (scope, query) => {
     const { tabs } = nav({ pathname: "/w/tandem/failure-groups/cohort-1", scope });
     expect(tabs.map(({ href }) => href)).toEqual(
       ["analytics", "failure-groups", "improvements", "benchmarks", "runs"].map(
@@ -281,7 +281,7 @@ describe("grouped workspace navigation", () => {
 
   it.each([
     ["Inbox", "/w/tandem/inbox"],
-    ["Insights", "/w/tandem/analytics"],
+    ["Analytics", "/w/tandem/analytics"],
     ["Factory", "/w/tandem/factory"],
     ["Settings", "/w/tandem/settings"],
     ["a session detail page", "/w/tandem/sessions/112"],
@@ -292,7 +292,7 @@ describe("grouped workspace navigation", () => {
 
   it.each([
     ["Inbox", "/w/tandem/inbox"],
-    ["Insights", "/w/tandem/analytics"],
+    ["Analytics", "/w/tandem/analytics"],
     ["Factory", "/w/tandem/factory"],
     ["Settings", "/w/tandem/settings"],
     ["a session detail page", "/w/tandem/sessions/112"],
@@ -347,7 +347,7 @@ describe("grouped workspace navigation", () => {
         .filter(({ active }) => active)
         .map(({ label }) => label);
 
-    it("lists every page under Insights, Factory (grouped), and Settings from any destination", () => {
+    it("lists every page under Analytics, Factory (grouped), and Settings from any destination", () => {
       const { drawer } = nav({ pathname: "/w/tandem/inbox" });
       expect(pages(drawer)).toEqual({
         insights: [[null, ["Analytics", "Failure groups", "Improvements", "Benchmarks", "Runs"]]],
