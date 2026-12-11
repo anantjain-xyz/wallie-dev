@@ -37,20 +37,6 @@ function mapStageRouting(row: StageRoutingRow | null | undefined): FactoryLinear
   };
 }
 
-/** Workspace status mappings combined with one factory's stage targets. */
-export function combineLinearRouting(
-  statusMappings: LinearStatusMappings,
-  stageRouting: FactoryLinearStageRouting,
-): LinearRoutingConfig {
-  return coerceLinearRoutingConfig({
-    landStageId: stageRouting.landStageId,
-    landStageSlug: stageRouting.landStageSlug,
-    reworkStageId: stageRouting.reworkStageId,
-    reworkStageSlug: stageRouting.reworkStageSlug,
-    statusMappings,
-  });
-}
-
 /**
  * Reconciliation must never turn a failed/malformed config read into defaults.
  *
