@@ -26,9 +26,11 @@ export async function captureGitHubDeploymentStatus(payload: unknown): Promise<b
   if (!installation || !outcome || environment !== githubTrackedDeploymentEnvironment) return true;
 
   // The token is minted only when a successful deployment has a previous one
-  // to compare against, and only for this repository.
+  // to compare against, and only for this repository. The budget stays inside
+  // GitHub's 10-second delivery timeout; a slow compare falls back to
+  // exact-commit linking.
   const compareCommits: CompareCommits = async (range) => {
-    const signal = AbortSignal.timeout(20_000);
+    const signal = AbortSignal.timeout(7_000);
     const { token } = await mintDeploymentReadToken({
       installationId: installation.id,
       repositoryNumericId: repository.id,
