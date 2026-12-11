@@ -157,10 +157,17 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
     const menu = page.getByRole("button", { name: "Workspace navigation: Analytics" });
     await menu.press("Enter");
     const drawer = page.getByRole("dialog", { name: "Workspace pages" });
-    await expect(drawer.getByRole("link", { name: "Overview", exact: true })).toHaveCount(0);
-    await expect(
-      drawer.getByRole("link", { name: "Analytics", exact: true }).first(),
-    ).toHaveAttribute("aria-current", "page");
+    // "Overview" links lead to the Analytics overview (or a factory's), never the
+    // retired workspace Overview page.
+    const overviewHrefs = await drawer
+      .getByRole("link", { name: "Overview", exact: true })
+      .evaluateAll((links) => links.map((link) => link.getAttribute("href") ?? ""));
+    expect(overviewHrefs.some((href) => href.startsWith(`${analyticsPath}?`))).toBe(true);
+    expect(overviewHrefs.filter((href) => href.startsWith(`${workspace}/overview`))).toEqual([]);
+    await expect(drawer.getByRole("link", { name: "Analytics", exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     await page.keyboard.press("Escape");
     await expect(menu).toBeFocused();
     await expectReflow(page);

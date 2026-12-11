@@ -55,7 +55,7 @@ const routes = {
     destination: "insights",
     path: workspaceAnalyticsPath,
     mode: "single",
-    tab: "Analytics",
+    tab: "Overview",
   },
   failures: {
     destination: "insights",

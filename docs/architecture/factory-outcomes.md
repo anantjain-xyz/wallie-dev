@@ -174,10 +174,13 @@ signed `deployment_status` webhook, so no reporter is needed.
   diverged history, or an unavailable compare stores nothing, and the
   deployment links its exact commit only.
 - To backfill recent history, run `scripts/backfill-github-deployments.ts`
-  (usage in its header). It reads
-  `GET /repos/{owner}/{repo}/deployments?environment=…` and each deployment's
-  statuses oldest first through the same ingest path. It is a dry run unless
-  given `--apply`.
+  (usage in its header). It pages
+  `GET /repos/{owner}/{repo}/deployments?environment=…` back to `--days`
+  (default 30) and ingests each deployment's statuses oldest first through the
+  same ingest path. Re-running it is safe, and it is a dry run unless given
+  `--apply`. Deployment coverage starts when the source is first created, so
+  backfilled deployments link to their sessions as measured deliveries, but
+  earlier sessions without a deployment stay unknown rather than censored.
 
 ### Approved reporters
 

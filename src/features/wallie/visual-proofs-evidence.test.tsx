@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { VisualProofsInspector } from "./visual-proofs-evidence";
@@ -148,6 +148,9 @@ it("defers screenshot bytes until the proof nears the viewport", async () => {
   render(<VisualProofsInspector sessionId={sessionId} artifactId={undefined} />);
   await screen.findByText("Loading screenshot…");
   expect(fetchMock).toHaveBeenCalledTimes(1);
+  // The placeholder commits before the passive effect that creates the
+  // observer runs, so wait for the observer rather than assume it exists.
+  await waitFor(() => expect(reveal).toBeDefined());
   act(() => reveal!());
   await screen.findByAltText("Visual proof captured for desktop-ready");
   expect(fetchMock).toHaveBeenCalledTimes(2);

@@ -50,7 +50,7 @@ describe("workspace location contract", () => {
     ["/sessions/112", "sessions", "List", true],
     ["/runs", "insights", "Runs", false],
     ["/runs/run", "insights", "Runs", true],
-    ["/analytics", "insights", "Analytics", false],
+    ["/analytics", "insights", "Overview", false],
     ["/failure-groups/cohort", "insights", "Failure groups", true],
     ["/improvements/proposal", "insights", "Improvements", true],
     ["/benchmarks/suite/comparisons/comparison/trials/trial", "insights", "Benchmarks", true],
