@@ -41,7 +41,7 @@ const storageKey = navigationGroupPreferenceKey(viewerId, "factory");
 
 function sidebar(pathname: string, factory: FactorySelectionOption = mobile) {
   const { rail, sidebar: items } = getGroupedWorkspaceNavigation({
-    canManageDefinition: factory.canManage,
+    canManageDefinition: factory.canManage ?? false,
     factories: [factory],
     pathname,
     scope: { kind: "factory", factory },
