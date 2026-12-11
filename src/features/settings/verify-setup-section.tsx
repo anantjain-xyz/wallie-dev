@@ -18,9 +18,9 @@ import { Section, settingsSubheadingClass } from "@/features/settings/settings-u
 import { normalizeAgentProviderName } from "@/lib/agent-config/contracts";
 import type { WorkspaceOnboardingStep } from "@/lib/onboarding/contracts";
 import {
+  personalSettingsPath,
   workspaceConnectorsPath,
   workspaceFactoryDefinitionPath,
-  workspaceSettingsPath,
 } from "@/lib/routes";
 
 type VerifySetupSectionProps = {
@@ -155,7 +155,9 @@ export function VerifySetupSection({
   const connectorsHref = workspaceConnectorsPath(data.workspace.slug, {
     factory: defaultFactoryId,
   });
-  const providerAccessHref = `${workspaceSettingsPath(data.workspace.slug, { category: "personal", provider: provider ?? undefined })}#provider-access`;
+  const providerAccessHref = personalSettingsPath(data.workspace.slug, "provider-access", {
+    provider: provider ?? undefined,
+  });
   const preferredRepositoryId =
     data.setupHealth.primaryRepositoryProfile.repositoryId ??
     data.setupHealth.selectedRepository.repositoryId;

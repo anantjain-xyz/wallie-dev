@@ -24,7 +24,12 @@ import {
   factoryExecutionGrantCommandSchema,
 } from "@/lib/factory-execution-grants/contracts";
 import { factoryCommandLabels } from "@/lib/factory-machine-tokens/contracts";
-import { workspaceGovernancePath, workspaceSettingsPath } from "@/lib/routes";
+import {
+  factorySettingsPath,
+  workspaceGovernancePath,
+  workspaceIntegrationsPath,
+  workspaceMembersPath,
+} from "@/lib/routes";
 
 type Scope = { factoryId: string; workspaceId: string; workspaceSlug: string };
 type Choice = GovernanceChoice;
@@ -431,7 +436,7 @@ export function ApproveGrant({
             {isOperator ? (
               <Link
                 className="underline"
-                href={`${workspaceSettingsPath(scope.workspaceSlug, { category: "integrations" })}#repository`}
+                href={workspaceIntegrationsPath(scope.workspaceSlug, "repositories")}
               >
                 Set up a writable repository
               </Link>
@@ -446,7 +451,7 @@ export function ApproveGrant({
             {isOperator ? (
               <Link
                 className="underline"
-                href={`${workspaceSettingsPath(scope.workspaceSlug, { category: "integrations" })}#runtime`}
+                href={factorySettingsPath(scope.workspaceSlug, "agent-runtime")}
               >
                 Set an execution policy
               </Link>
@@ -459,10 +464,7 @@ export function ApproveGrant({
         {!members.length && (
           <li>
             {isOperator ? (
-              <Link
-                className="underline"
-                href={`${workspaceSettingsPath(scope.workspaceSlug, { category: "workspace" })}#members`}
-              >
+              <Link className="underline" href={workspaceMembersPath(scope.workspaceSlug)}>
                 Add or reactivate a workspace member
               </Link>
             ) : (
