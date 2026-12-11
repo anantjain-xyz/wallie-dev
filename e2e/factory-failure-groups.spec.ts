@@ -203,7 +203,8 @@ test("reviews recurring failures and preserves source evidence across filters, s
       main.getByRole("heading", { name: "No failure groups match these filters", exact: true }),
     ).toBeVisible();
     await capture(page, info, "04-empty-filters-mobile");
-    await page.getByRole("link", { name: "Clear filters", exact: true }).click();
+    // The empty state repeats the filter bar's "Clear filters"; use the empty state's.
+    await main.getByRole("link", { name: "Clear filters", exact: true }).last().click();
     await expect(page).toHaveURL(new URL(groupsPath, fixture.app).href);
     await expectDropdownValue(symptom, "");
     await expectDropdownValue(revision, "");
@@ -250,8 +251,8 @@ test("reviews recurring failures and preserves source evidence across filters, s
           }),
         ).toBeVisible();
         await expect(
-          banner.getByTitle("Product delivery", { exact: true }).filter({ visible: true }),
-        ).toHaveText("Factory: Product delivery");
+          banner.getByText("Factory: Product delivery", { exact: true }).filter({ visible: true }),
+        ).toBeVisible();
         await expect(banner.getByRole("combobox", { name: "Factory", exact: true })).toHaveCount(0);
         await expect(improvements).toHaveAttribute(
           "href",
@@ -313,6 +314,13 @@ test("reviews recurring failures and preserves source evidence across filters, s
       await staleRename.getByRole("button", { name: "Save name", exact: true }).click();
       await expect(staleRename.getByRole("alert")).toContainText("Reload it before saving");
       await staleRename.getByRole("button", { name: "Reload group", exact: true }).click();
+      // Reloading keeps the dialog and the draft open on the group's new name.
+      await expect(staleRename.getByRole("textbox", { name: "Group name" })).toHaveAttribute(
+        "placeholder",
+        reviewedLabel,
+      );
+      await expect(staleRename.getByRole("alert")).toHaveCount(0);
+      await staleRename.getByRole("button", { name: "Cancel", exact: true }).click();
       await expect(
         staleReviewer.getByRole("heading", { name: reviewedLabel, exact: true }),
       ).toBeVisible();
@@ -422,8 +430,8 @@ test("reviews recurring failures and preserves source evidence across filters, s
     await page.goto(unavailableEvidence.href);
     await expect(main.getByRole("heading", { name: "Evidence unavailable" })).toBeVisible();
     await expect(
-      banner.getByTitle("Product delivery", { exact: true }).filter({ visible: true }),
-    ).toHaveText("Factory: Product delivery");
+      banner.getByText("Factory: Product delivery", { exact: true }).filter({ visible: true }),
+    ).toBeVisible();
     await expect(banner.getByRole("combobox", { name: "Factory", exact: true })).toHaveCount(0);
     await expect(improvements).toHaveAttribute(
       "href",
