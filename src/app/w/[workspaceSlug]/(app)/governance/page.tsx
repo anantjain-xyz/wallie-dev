@@ -63,7 +63,13 @@ import {
   factoryAuditSourceSchema,
   type FactoryAuditSource,
 } from "@/lib/factories/audit-contracts";
-import { workspaceGovernancePath, workspaceSettingsPath } from "@/lib/routes";
+import {
+  personalSettingsPath,
+  workspaceAppConnectionsPath,
+  workspaceFactoryMembersPath,
+  workspaceGovernancePath,
+  workspaceOAuthClientsPath,
+} from "@/lib/routes";
 
 const sourceKinds = {
   actor: "actor",
@@ -821,10 +827,7 @@ async function GovernancePage({
               Ask a workspace owner, admin, or factory manager for access.
             </p>
           )}
-          <Link
-            className="ui-button"
-            href={`${workspaceSettingsPath(workspaceSlug, { category: "personal" })}#connected-clients`}
-          >
+          <Link className="ui-button" href={personalSettingsPath(workspaceSlug, "connected-apps")}>
             Manage my connected apps
           </Link>
         </div>
@@ -920,10 +923,10 @@ async function GovernancePage({
     );
   }
 
-  const oauthClientsHref = `${workspaceSettingsPath(workspaceSlug, { category: "workspace", afterOAuthClient })}#oauth-clients`;
+  const oauthClientsHref = workspaceOAuthClientsPath(workspaceSlug, { afterOAuthClient });
   const oauthConnectionsHref = scope.isOperator
-    ? `${workspaceSettingsPath(workspaceSlug, { category: "workspace", afterOAuthGrant })}#workspace-oauth-connections`
-    : `${workspaceSettingsPath(workspaceSlug, { category: "personal", afterOAuthGrant })}#connected-clients`;
+    ? workspaceAppConnectionsPath(workspaceSlug, { afterOAuthGrant })
+    : personalSettingsPath(workspaceSlug, "connected-apps", { afterOAuthGrant });
 
   const heading = source.data ? recordHeading(data, source.data, factory.name) : null;
   const audit = (
@@ -945,10 +948,7 @@ async function GovernancePage({
               {factorySelector}
               <Link
                 className="ui-button"
-                href={`${workspaceSettingsPath(workspaceSlug, {
-                  category: "workspace",
-                  manageFactory: factory.id,
-                })}#factory-management`}
+                href={workspaceFactoryMembersPath(workspaceSlug, factory.id)}
               >
                 Factory members
               </Link>

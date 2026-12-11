@@ -17,57 +17,25 @@ import { useRegisterShortcuts } from "@/components/app-shell/workspace-shortcuts
 import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortcuts";
 import { useFactoryManagementLeaveGuard } from "@/features/settings/islands/factory-management-navigation";
 import {
-  FACTORY_ROW_ANCHOR_PREFIX,
   SETTINGS_CATEGORY_LINKS,
   type SettingsCategory,
 } from "@/features/settings/settings-categories";
+import {
+  isFactoryRowAnchor,
+  resolveSettingsHashRoute,
+} from "@/features/settings/settings-hash-routes";
 import { usePersonalSettingsGuard } from "@/features/settings/personal-settings-navigation";
 import { openSettingsDisclosure } from "@/features/settings/settings-disclosure";
 import { registerSettingsLeaveGuard } from "@/features/settings/settings-leave-guard";
+import { settingsCategoryPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
+
+export { resolveSettingsHashRoute };
 
 type SettingsCategoryNavProps = {
   activeCategory: SettingsCategory;
   canManage: boolean;
   workspaceSlug: string;
-};
-
-type SettingsHashRoute = {
-  anchor: string;
-  category: SettingsCategory;
-};
-
-const HASH_ROUTES: Record<string, SettingsHashRoute> = {
-  "cloud-execution": { anchor: "verify", category: "integrations" },
-  "connected-clients": { anchor: "connected-clients", category: "personal" },
-  "connector-resources": { anchor: "connector-resources", category: "integrations" },
-  "delivery-policy": { anchor: "delivery-policy", category: "integrations" },
-  "coding-agent": { anchor: "runtime", category: "integrations" },
-  "danger-zone": { anchor: "danger-zone", category: "workspace" },
-  factories: { anchor: "factories", category: "workspace" },
-  "factory-configuration": { anchor: "factory-configuration", category: "integrations" },
-  "factory-management": { anchor: "factory-management", category: "workspace" },
-  "factory-setup": { anchor: "factory-setup", category: "workspace" },
-  github: { anchor: "github", category: "integrations" },
-  linear: { anchor: "linear", category: "integrations" },
-  "linear-routing": { anchor: "linear", category: "integrations" },
-  maintenance: { anchor: "maintenance", category: "advanced" },
-  members: { anchor: "members", category: "workspace" },
-  "oauth-clients": { anchor: "oauth-clients", category: "workspace" },
-  pipeline: { anchor: "pipeline", category: "integrations" },
-  profile: { anchor: "profile", category: "personal" },
-  "provider-access": { anchor: "provider-access", category: "personal" },
-  repository: { anchor: "repository", category: "integrations" },
-  "run-history": { anchor: "run-history", category: "advanced" },
-  runtime: { anchor: "runtime", category: "integrations" },
-  sandbox: { anchor: "sandbox", category: "integrations" },
-  secrets: { anchor: "workspace-secrets", category: "integrations" },
-  usage: { anchor: "usage", category: "advanced" },
-  vercel: { anchor: "sandbox", category: "integrations" },
-  verify: { anchor: "verify", category: "integrations" },
-  workspace: { anchor: "workspace", category: "workspace" },
-  "workspace-oauth-connections": { anchor: "workspace-oauth-connections", category: "workspace" },
-  "workspace-secrets": { anchor: "workspace-secrets", category: "integrations" },
 };
 
 const SETTINGS_CATEGORY_SUBMENUS: Record<
@@ -106,21 +74,6 @@ const SETTINGS_CATEGORY_SUBMENUS: Record<
     { id: "connected-clients", label: "My connected apps" },
   ],
 };
-
-function isFactoryRowAnchor(anchor: string) {
-  return (
-    anchor.startsWith(FACTORY_ROW_ANCHOR_PREFIX) &&
-    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(
-      anchor.slice(FACTORY_ROW_ANCHOR_PREFIX.length),
-    )
-  );
-}
-
-export function resolveSettingsHashRoute(hash: string): SettingsHashRoute | null {
-  const anchorId = hash.replace(/^#/u, "");
-  if (isFactoryRowAnchor(anchorId)) return { anchor: anchorId, category: "workspace" };
-  return Object.hasOwn(HASH_ROUTES, anchorId) ? HASH_ROUTES[anchorId] : null;
-}
 
 export function preloadSettingsCategory(category: SettingsCategory) {
   switch (category) {
@@ -234,7 +187,7 @@ export function SettingsCategoryNav({
             if (target.id === "personal" && stopPersonalNavigation()) return;
             const leave = () => {
               setOpenCategory(null);
-              router.push(`/w/${workspaceSlug}/settings?category=${target.id}`);
+              router.push(settingsCategoryPath(workspaceSlug, target.id));
             };
             if (confirmFactoryLeave(leave)) leave();
           }
@@ -414,14 +367,14 @@ export function SettingsCategoryNav({
                 aria-current={isActive ? "page" : undefined}
                 aria-disabled={factoryNavigationBlocked || undefined}
                 className="ui-factory-nav-link flex min-h-11 w-full justify-start whitespace-normal [overflow-wrap:anywhere] lg:min-h-8"
-                href={`/w/${workspaceSlug}/settings?category=${category.id}`}
+                href={settingsCategoryPath(workspaceSlug, category.id)}
                 onFocus={() => preloadSettingsCategory(category.id)}
                 onNavigate={(event) => {
                   const close = () => {
                     setOpenCategory(null);
                     hidePicker(picker.current);
                   };
-                  const href = `/w/${workspaceSlug}/settings?category=${category.id}`;
+                  const href = settingsCategoryPath(workspaceSlug, category.id);
                   if (
                     (category.id === "personal" && stopPersonalNavigation()) ||
                     !confirmFactoryLeave(() => {

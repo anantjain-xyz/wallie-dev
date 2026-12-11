@@ -13,7 +13,7 @@ import { WorkspaceSettingsLoadError } from "@/features/settings/workspace-settin
 import { Section, settingsSubheadingClass } from "@/features/settings/settings-ui";
 import { loadAuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
 import { factoryCommandLabels } from "@/lib/factory-machine-tokens/contracts";
-import { workspaceSettingsPath } from "@/lib/routes";
+import { personalSettingsPath } from "@/lib/routes";
 
 const formatter = new Intl.DateTimeFormat("en", {
   dateStyle: "medium",
@@ -93,7 +93,10 @@ export async function PersonalOAuthConnections({
   }
 
   const pageHref = (showHistory: boolean, after?: string) =>
-    `${workspaceSettingsPath(workspace.slug, { category: "personal", oauthView: showHistory ? "history" : undefined, afterOAuthGrant: after })}#connected-clients`;
+    personalSettingsPath(workspace.slug, "connected-apps", {
+      oauthView: showHistory ? "history" : undefined,
+      afterOAuthGrant: after,
+    });
   return (
     <Section
       anchorId="connected-clients"
