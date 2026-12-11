@@ -62,7 +62,7 @@ export async function POST(request: Request, { params }: RouteContext): Promise<
         ? "Restore the factory before changing access."
         : code === "23514"
           ? "Assign another factory manager before removing or changing this role."
-          : "Couldn’t save factory access. Reload Settings before trying again.",
+          : "Couldn’t save factory access. Reload the page before trying again.",
       factoryErrorStatus(code),
     );
   }
@@ -91,7 +91,7 @@ export async function DELETE(request: Request, { params }: RouteContext): Promis
         ? "Restore the factory before changing access."
         : code === "23514"
           ? "Assign another factory manager before removing or changing this role."
-          : "Couldn’t remove factory access. Reload Settings before trying again.",
+          : "Couldn’t remove factory access. Reload the page before trying again.",
       factoryErrorStatus(code),
     );
   }

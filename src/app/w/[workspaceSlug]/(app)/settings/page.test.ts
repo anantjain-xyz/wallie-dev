@@ -5,7 +5,12 @@ const mocked = vi.hoisted(() => ({
   SettingsServerShell: vi.fn(() => null),
   loadWorkspaceFactoryOptions: vi.fn(),
   loadSettingsPageData: vi.fn(),
+  redirect: vi.fn((href: string) => {
+    throw new Error(`NEXT_REDIRECT ${href}`);
+  }),
 }));
+
+vi.mock("next/navigation", () => ({ redirect: mocked.redirect }));
 
 vi.mock("@/features/factories/factory-options-data", () => ({
   loadWorkspaceFactoryOptions: mocked.loadWorkspaceFactoryOptions,
@@ -127,6 +132,60 @@ describe("SettingsPage", () => {
       workspaceFactories: undefined,
       workspaceOAuthClients: undefined,
       workspaceProfile,
+    });
+  });
+
+  describe("old ?manageFactory= links", () => {
+    const factoryId = "56800000-0000-4000-8000-000000000003";
+    const factory = {
+      canManage: true,
+      id: factoryId,
+      isDefault: false,
+      name: "Payments",
+      slug: "payments",
+      status: "active" as const,
+    };
+
+    function openManagement(manageFactory: string) {
+      return SettingsPage({
+        params: Promise.resolve({ workspaceSlug: "northwind" }),
+        searchParams: Promise.resolve({ category: "workspace", manageFactory }),
+      });
+    }
+
+    it("forwards an active factory's management to its Access page", async () => {
+      mocked.loadWorkspaceFactoryOptions.mockResolvedValue([factory]);
+      mocked.loadSettingsPageData.mockClear();
+
+      await expect(openManagement(factoryId.toUpperCase())).rejects.toThrow(
+        `NEXT_REDIRECT /w/northwind/governance?factory=${factoryId}#factory-members`,
+      );
+      expect(mocked.loadSettingsPageData).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["an archived factory's restore panel", { ...factory, status: "archived" as const }],
+      [
+        "the unavailable notice for a factory the viewer cannot manage",
+        { ...factory, canManage: false },
+      ],
+    ])("keeps %s in Settings", async (_case, option) => {
+      mocked.loadWorkspaceFactoryOptions.mockResolvedValue([option]);
+      mocked.redirect.mockClear();
+      mocked.loadSettingsPageData.mockResolvedValue({
+        initialData: Promise.resolve({
+          canManage: true,
+          currentMember: { id: "member-1", role: "owner" },
+          workspace: { id: "workspace-1", name: "Northwind", slug: "northwind" },
+        }),
+      });
+
+      const element = (await openManagement(factoryId)) as ReactElement;
+
+      expect(mocked.redirect).not.toHaveBeenCalled();
+      expect(element.props).toMatchObject({
+        workspaceFactories: { props: { requestedManagement: factoryId } },
+      });
     });
   });
 });

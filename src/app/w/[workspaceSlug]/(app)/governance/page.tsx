@@ -19,6 +19,10 @@ import { FactorySelector } from "@/features/factories/factory-selector";
 import { FactoryUnavailable } from "@/features/factories/factory-unavailable";
 import { AccessFormSection } from "@/features/factory-governance/access-section";
 import {
+  FactoryDetailsSection,
+  FactoryMembersSection,
+} from "@/features/factory-governance/factory-people";
+import {
   ApproveGrant,
   CreateServicePrincipal,
 } from "@/features/factory-governance/governance-actions";
@@ -483,8 +487,9 @@ function onThisPageGroups(data: GovernanceData, subscriptions: Subscriptions): O
       ({ authorized, status }) => authorized && status === "pending",
     ).length ?? 0;
   return [
+    { label: "People access", items: [{ id: "factory-members", label: "Members" }] },
     {
-      label: "Authority",
+      label: "Machine access",
       items: [
         { id: "service-principals", label: "Service principals" },
         {
@@ -516,6 +521,7 @@ function onThisPageGroups(data: GovernanceData, subscriptions: Subscriptions): O
       ],
     },
     { label: "Record", items: [{ id: "governance-audit", label: "Access audit" }] },
+    { label: "Factory", items: [{ id: "factory-details", label: "Details" }] },
   ];
 }
 
@@ -942,27 +948,15 @@ async function GovernancePage({
     return (
       <PageContainer className={PAGE_WIDTH_WITH_NAV}>
         <PageHeader
-          actions={
-            <>
-              {factorySelector}
-              <Link
-                className="ui-button"
-                href={`${workspaceSettingsPath(workspaceSlug, {
-                  category: "workspace",
-                  manageFactory: factory.id,
-                })}#factory-management`}
-              >
-                Factory members
-              </Link>
-            </>
-          }
+          actions={factorySelector}
           actionsRightOnDesktop
           className="mb-8 sm:mb-10"
-          description="What this factory may do on its own, and how outside systems reach it."
+          description="Who can work in this factory, what it may do on its own, and how outside systems reach it."
           title="Access"
         />
         <AccessNavLayout nav={<OnThisPage groups={onThisPageGroups(data, subscriptions)} />}>
           <div className="min-w-0 space-y-10">
+            <FactoryMembersSection scope={scope} />
             <AccessOverview
               data={data}
               filters={parsed.data}
@@ -972,6 +966,7 @@ async function GovernancePage({
               subscriptions={subscriptions}
             />
             {audit}
+            <FactoryDetailsSection scope={scope} />
           </div>
         </AccessNavLayout>
       </PageContainer>

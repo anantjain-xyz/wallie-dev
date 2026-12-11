@@ -627,7 +627,7 @@ test("only workspace operators can open the selected factory's Pipeline setup", 
   }
 });
 
-test("factory management changes only the selected factory and leaves workspace roles intact", async ({
+test("factory members and details are managed from the factory's Access page and leave workspace roles intact", async ({
   page,
   baseURL,
 }, info) => {
@@ -750,16 +750,23 @@ test("factory management changes only the selected factory and leaves workspace 
 
     const directory = page.getByRole("list", { name: "Factories", exact: true });
     const rows = directory.locator(":scope > li");
-    const panel = directory.locator('li > [role="region"]:not([hidden])');
+    const archivedPanel = directory.locator('li > [role="region"]:not([hidden])');
+    // Active factories are managed on their own Access page; only archived rows expand here.
     const manage = (name: string) =>
-      rows.getByRole("button", { name: `Manage ${name}`, exact: true });
-    const close = (name: string) =>
-      rows.getByRole("button", { name: `Close ${name}`, exact: true });
-    const activePay = close("Payments Lab");
-    const displayName = panel.getByRole("textbox", { name: "Display name" });
-    const factorySlug = panel.getByRole("textbox", { name: "Factory slug" });
-    const saveName = panel.getByRole("button", { name: "Save name" });
-    const saveSlug = panel.getByRole("button", { name: "Save slug" });
+      rows.getByRole("link", { name: `Manage ${name}`, exact: true });
+    const accessPath = (id: string) => `/w/${slug}/governance?factory=${id}`;
+    const onAccessPage =
+      (id: string, hash = "#factory-members") =>
+      (url: URL) =>
+        url.pathname === `/w/${slug}/governance` &&
+        url.searchParams.get("factory") === id &&
+        url.hash === hash;
+    const membersSection = page.locator("#factory-members");
+    const detailsSection = page.locator("#factory-details");
+    const displayName = detailsSection.getByRole("textbox", { name: "Display name" });
+    const factorySlug = detailsSection.getByRole("textbox", { name: "Factory slug" });
+    const saveName = detailsSection.getByRole("button", { name: "Save name" });
+    const saveSlug = detailsSection.getByRole("button", { name: "Save slug" });
     const factoryApi = `/api/workspaces/${workspace.id}/factories`;
     const paymentApi = `/api/workspaces/${workspace.id}/factories/${payments.id}`;
     const defaultApi = `${factoryApi}/${defaultFactory.id}`;
@@ -772,34 +779,41 @@ test("factory management changes only the selected factory and leaves workspace 
           .eq("is_default", true)
           .single(),
       );
+    const readPayments = () =>
+      read(admin.from("factories").select("name,slug,status").eq("id", payments.id).single());
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await page.setViewportSize({ width: 1440, height: 900 });
     await signInViaMagicLink(page, `${settings}#factories`, { baseURL: base, email: owner.email });
     await expect(rows).toHaveCount(3);
     await capture(page, info, "01-directory-desktop");
+    await expect(directory.getByRole("button", { name: /^Manage / })).toHaveCount(0);
+    await expect(archivedPanel).toHaveCount(0);
     const defaultTrigger = manage(defaultFactory.name);
-    await expect(defaultTrigger).toHaveAttribute("aria-expanded", "false");
-    await defaultTrigger.press("Enter");
-    const defaultClose = close(defaultFactory.name);
-    await expect(defaultClose).toBeFocused();
-    await expect(defaultClose).toHaveAttribute("aria-expanded", "true");
-    await expect(defaultClose).toHaveAttribute(
-      "aria-controls",
-      `factory-management-${defaultFactory.id}`,
+    await expect(defaultTrigger).toHaveAttribute(
+      "href",
+      `${accessPath(defaultFactory.id)}#factory-members`,
     );
-    await expect(rows.first().getByRole("region", { name: defaultFactory.name })).toBeVisible();
+    await defaultTrigger.press("Enter");
+    await expect(page).toHaveURL(onAccessPage(defaultFactory.id));
+    await expect(page.getByRole("heading", { name: "Members", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Factory details", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Service principals" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Factory members" })).toHaveCount(0);
     await expect(saveName).toBeEnabled();
-    await expect(panel.getByRole("button", { name: "Archive factory" })).toHaveCount(0);
-    await expect(panel.getByText("The workspace default cannot be archived.")).toBeVisible();
+    await expect(detailsSection.getByRole("button", { name: "Archive factory" })).toHaveCount(0);
+    await expect(
+      detailsSection.getByText("The workspace default cannot be archived."),
+    ).toBeVisible();
     await displayName.fill("Studio Operations");
     await saveName.click();
-    await expect(close("Studio Operations")).toBeVisible();
-    expect(await readDefault()).toEqual({ ...defaultFactory, name: "Studio Operations" });
+    await expect(detailsSection.getByText("Factory name saved.")).toBeVisible();
+    await expect.poll(readDefault).toEqual({ ...defaultFactory, name: "Studio Operations" });
     await expect(factorySlug).toHaveValue(defaultFactory.slug);
     await expect(factorySlug).toHaveAccessibleDescription(
       /factory list API.*won’t break factory links.*Old slugs stay reserved/,
     );
-    await capture(page, info, "02-default-expanded-desktop");
+    await detailsSection.scrollIntoViewIfNeeded();
+    await capture(page, info, "02-default-details-desktop");
     expect((await page.request.patch(defaultApi, { data: { action: "archive" } })).status()).toBe(
       422,
     );
@@ -809,8 +823,8 @@ test("factory management changes only the selected factory and leaves workspace 
     expect((await page.request.get(v1Default)).status()).toBe(401);
     await factorySlug.fill("studio");
     await saveSlug.click();
-    await expect(rows.first().getByText("studio", { exact: true })).toBeVisible();
-    expect(await readDefault()).toEqual({
+    await expect(detailsSection.getByText("Factory slug saved.")).toBeVisible();
+    await expect.poll(readDefault).toEqual({
       ...defaultFactory,
       name: "Studio Operations",
       slug: "studio",
@@ -839,62 +853,22 @@ test("factory management changes only the selected factory and leaves workspace 
     }
     await sessionsPage.close();
 
-    const managePayments = manage("Payments Lab");
-    await displayName.fill("Unsaved name");
-    const discardPrompt = page.waitForEvent("dialog").then(async (dialog) => {
-      const message = dialog.message();
-      await dialog.dismiss();
-      return message;
-    });
-    await managePayments.click();
-    expect(await discardPrompt).toBe("Discard unsaved edits to this factory?");
-    await expect(displayName).toHaveValue("Unsaved name");
-    await expect(close("Studio Operations")).toHaveAttribute("aria-expanded", "true");
-    page.once("dialog", (dialog) => dialog.accept());
-    await managePayments.press("Enter");
-    await expect(activePay).toBeFocused();
-    await expect(rows.nth(1).getByRole("region", { name: "Payments Lab" })).toBeVisible();
-    await expect(panel).toHaveCount(1);
-    await expect(panel.getByRole("textbox", { name: "Display name" })).toHaveValue("Payments Lab");
-    await activePay.press("Enter");
-    await expect(panel).toHaveCount(0);
-    await expect(managePayments).toBeFocused();
-    await manage("Studio Operations").click();
-    await expect(displayName).toHaveValue("Studio Operations");
-    await close("Studio Operations").click();
-    await expect(manage("Studio Operations")).toBeFocused();
+    // The workspace list still shows the saved identity, without a second editor.
+    await page.goto(`${settings}#factories`);
+    await expect(rows.first()).toContainText("Studio Operations");
+    await expect(rows.first().getByText("studio", { exact: true })).toBeVisible();
+    await expect(directory.getByRole("textbox")).toHaveCount(0);
 
-    await manage("Studio Operations").click();
-    await displayName.fill("Unsubmitted category rename");
-    const editorUrl = page.url();
-    const settingsCategories = page.getByRole("navigation", { name: "Settings categories" });
-    const usageCategory = settingsCategories.getByRole("link", { name: "Usage & retention" });
-    const [categoryPrompt] = await Promise.all([
-      page.waitForEvent("dialog", { timeout: 4000 }).then(async (dialog) => {
-        const message = dialog.message();
-        await dialog.dismiss();
-        return message;
-      }),
-      usageCategory.click(),
-    ]);
-    expect(categoryPrompt).toBe("Discard unsaved edits to this factory and leave?");
-    await expect(page).toHaveURL(editorUrl);
-    await expect(displayName).toHaveValue("Unsubmitted category rename");
-    page.once("dialog", (dialog) => dialog.accept());
-    await usageCategory.click();
-    await expect(page).toHaveURL((url) => url.searchParams.get("category") === "advanced");
-    await expect(displayName).toHaveCount(0);
-
+    // Old Settings management links, in any case, land on the factory's Access page.
     await page.context().clearCookies();
     await signInViaMagicLink(page, managePath(payments.id.toUpperCase()), {
       baseURL: base,
       email: operator.email,
     });
-    await expect(activePay).toBeFocused();
-    await expect(rows.nth(1).getByRole("region", { name: "Payments Lab" })).toBeVisible();
-    await expect(panel.getByRole("button", { name: "Archive factory" })).toBeVisible();
-    await expect(activePay).toHaveAttribute("aria-expanded", "true");
-    await expect(directory.locator('button[aria-expanded="true"]')).toHaveCount(1);
+    await expect(page).toHaveURL(onAccessPage(payments.id));
+    await expect(membersSection).toBeVisible();
+    await expect(detailsSection.getByRole("button", { name: "Archive factory" })).toBeVisible();
+    await expect(displayName).toHaveValue("Payments Lab");
 
     const chunks = readdirSync(".next/static/chunks")
       .filter(
@@ -906,13 +880,10 @@ test("factory management changes only the selected factory and leaves workspace 
       )
       .map((file) => `**/_next/static/chunks/${file}`);
     expect(chunks.length).toBeGreaterThan(0);
-    let failDownloads!: () => void;
-    const downloads = new Promise<void>((resolve) => (failDownloads = resolve));
     const requestedChunks: string[] = [];
     for (const chunk of chunks) {
       await page.route(chunk, async (route) => {
         requestedChunks.push(route.request().url());
-        await downloads;
         await route.abort();
       });
     }
@@ -920,31 +891,19 @@ test("factory management changes only the selected factory and leaves workspace 
     await page.goto(`${settings}#factories`);
     await expect(rows).toHaveCount(3);
     expect(requestedChunks).toEqual([]);
-    try {
-      await managePayments.click();
-      await expect(panel.getByRole("status")).toHaveText("Loading factory management…");
-    } finally {
-      failDownloads();
-    }
-    await expect(panel.getByRole("alert")).toHaveText("Could not load factory management.");
+    await page.goto(`${accessPath(payments.id)}#factory-members`);
+    await expect(membersSection.getByRole("alert")).toHaveText("Could not load factory members.");
     expect(requestedChunks.length).toBeGreaterThan(0);
-    await expect(rows).toHaveCount(3);
-    await expect(activePay).toHaveAttribute("aria-expanded", "true");
-    await directory.evaluate((element) => element.scrollIntoView({ block: "start" }));
+    await expect(page.getByRole("heading", { name: "Service principals" })).toBeVisible();
+    await membersSection.scrollIntoViewIfNeeded();
     await capture(page, info, "05-management-load-failure-mobile");
-    await activePay.click();
-    await expect(panel).toHaveCount(0);
-    await expect(directory).toBeVisible();
-    await expect(managePayments).toBeFocused();
-    await managePayments.click();
-    await expect(panel.getByRole("alert")).toHaveText("Could not load factory management.");
     for (const chunk of chunks) await page.unroute(chunk);
     const reloaded = page.waitForEvent(
       "request",
       (request) => request.isNavigationRequest() && request.resourceType() === "document",
     );
-    await panel.getByRole("button", { name: "Reload Settings" }).click();
-    expect(new URL((await reloaded).url()).searchParams.get("manageFactory")).toBe(payments.id);
+    await membersSection.getByRole("button", { name: "Reload page" }).click();
+    expect(new URL((await reloaded).url()).searchParams.get("factory")).toBe(payments.id);
     await expect(displayName).toHaveValue("Payments Lab");
 
     await page.context().clearCookies();
@@ -955,14 +914,11 @@ test("factory management changes only the selected factory and leaves workspace 
     });
     await expect(manage("Support Lab")).toHaveCount(0);
     await expect(manage("Studio Operations")).toHaveCount(0);
-    await managePayments.press("Enter");
-    await expect(activePay).toBeFocused();
-    await expect(page).toHaveURL(
-      (url) => url.pathname + url.search + url.hash === managePath(payments.id),
-    );
-    const memberSelect = panel.getByRole("combobox", { name: "Workspace member" });
-    const roleSelect = panel.getByRole("combobox", { name: "Factory role" });
-    const grantAccess = panel.getByRole("button", { name: "Grant access" });
+    await manage("Payments Lab").press("Enter");
+    await expect(page).toHaveURL(onAccessPage(payments.id));
+    const memberSelect = membersSection.getByRole("combobox", { name: "Workspace member" });
+    const roleSelect = membersSection.getByRole("combobox", { name: "Factory role" });
+    const grantAccess = membersSection.getByRole("button", { name: "Grant access" });
     const accessFields = () =>
       memberSelect.evaluate((input: HTMLInputElement) => {
         if (!input.form) throw new Error("Missing factory access form.");
@@ -994,7 +950,7 @@ test("factory management changes only the selected factory and leaves workspace 
     await page.keyboard.press("Escape");
     await expect(roleSelect).toBeFocused();
     await expect(
-      panel.getByRole("button", { name: /Remove factory access for Mika Lane/ }),
+      membersSection.getByRole("button", { name: /Remove factory access for Mika Lane/ }),
     ).toHaveCount(0);
     await memberSelect.fill("Unlisted member");
     await expect(page.getByText("No matching members.")).toBeVisible();
@@ -1013,25 +969,25 @@ test("factory management changes only the selected factory and leaves workspace 
       { times: 1 },
     );
     await grantAccess.click();
-    await expect(panel.getByRole("alert")).toHaveText("The member changed. Try again.");
+    await expect(membersSection.getByRole("alert")).toHaveText("The member changed. Try again.");
     expect(await accessFields()).toEqual({
       memberId: member.memberId,
       role: "member",
       valid: true,
     });
     await grantAccess.click();
-    const memberRow = panel.getByRole("listitem").filter({ hasText: "Jo Rivera" });
+    const memberRow = membersSection.getByRole("listitem").filter({ hasText: "Jo Rivera" });
     await expect(memberRow.getByText("Member", { exact: true })).toBeVisible();
     await expect(memberSelect).toBeFocused();
     await expect(memberSelect).toHaveValue("");
     await expect(memberSelect).toHaveAttribute("aria-expanded", "false");
     await chooseMember("Jo Rivera");
     await selectDropdownOption(roleSelect, "manager");
-    await panel.getByRole("button", { name: "Save role" }).click();
+    await membersSection.getByRole("button", { name: "Save role" }).click();
     await expect(memberRow.getByText("Manager", { exact: true })).toBeVisible();
 
     await displayName.fill("Payments Operations");
-    await panel.scrollIntoViewIfNeeded();
+    await detailsSection.scrollIntoViewIfNeeded();
     await capture(page, info, "06-rename-draft-mobile");
     await admin
       .rpc("rename_factory", {
@@ -1042,24 +998,23 @@ test("factory management changes only the selected factory and leaves workspace 
       })
       .throwOnError();
     await saveName.click();
-    await expect(panel.getByRole("alert")).toHaveText(
+    await expect(detailsSection.getByRole("alert")).toHaveText(
       "The factory name changed. Discard your edit to load the saved name.",
     );
     await expect(displayName).toHaveValue("Payments Operations");
     await expect(saveName).toHaveCount(0);
-    await panel.scrollIntoViewIfNeeded();
+    await detailsSection.scrollIntoViewIfNeeded();
     await capture(page, info, "07-rename-conflict-mobile");
-    await panel.getByRole("button", { name: "Discard edit and reload" }).click();
-    await expect(close("Payments Studio")).toBeVisible();
+    await detailsSection.getByRole("button", { name: "Discard edit and reload" }).click();
     await expect(displayName).toHaveValue("Payments Studio");
     await expect(saveName).toBeEnabled();
     await displayName.fill("Payments Operations");
     await saveName.click();
-    await expect(close("Payments Operations")).toBeVisible();
-    await expect(
-      directory.getByRole("listitem").filter({ hasText: "Payments Operations" }),
-    ).toContainText("payments");
-    await panel.scrollIntoViewIfNeeded();
+    await expect(detailsSection.getByText("Factory name saved.")).toBeVisible();
+    await expect
+      .poll(readPayments)
+      .toMatchObject({ name: "Payments Operations", slug: "payments" });
+    await detailsSection.scrollIntoViewIfNeeded();
     await capture(page, info, "02-management-mobile");
     expect(
       (
@@ -1071,7 +1026,7 @@ test("factory management changes only the selected factory and leaves workspace 
 
     await factorySlug.fill("default");
     await saveSlug.click();
-    await expect(panel.getByRole("alert")).toContainText("already reserved");
+    await expect(detailsSection.getByRole("alert")).toContainText("already reserved");
     await expect(factorySlug).toHaveValue("default");
     await expect(factorySlug).toBeFocused();
     await factorySlug.fill("payments-operations");
@@ -1084,15 +1039,16 @@ test("factory management changes only the selected factory and leaves workspace 
       })
       .throwOnError();
     await saveSlug.click();
-    await expect(panel.getByRole("alert")).toHaveText(
+    await expect(detailsSection.getByRole("alert")).toHaveText(
       "The factory slug changed. Discard your edit to load the saved slug.",
     );
     await expect(factorySlug).toHaveValue("payments-operations");
-    await panel.getByRole("button", { name: "Discard edit and reload" }).click();
+    await detailsSection.getByRole("button", { name: "Discard edit and reload" }).click();
     await expect(factorySlug).toHaveValue("payments-team");
     await factorySlug.fill("payments-operations");
     await saveSlug.click();
-    await expect(rows.getByText("payments-operations", { exact: true })).toBeVisible();
+    await expect(detailsSection.getByText("Factory slug saved.")).toBeVisible();
+    await expect.poll(readPayments).toMatchObject({ slug: "payments-operations" });
     await expect(displayName).toHaveValue("Payments Operations");
 
     const remove = memberRow.getByRole("button", { name: /Remove factory access for Jo Rivera/ });
@@ -1119,7 +1075,8 @@ test("factory management changes only the selected factory and leaves workspace 
     );
     expect(supportGrant).toEqual({ revoked_at: null, role: "member" });
 
-    const archive = panel.getByRole("button", { name: "Archive factory", exact: true });
+    // Archiving the factory being viewed opens its restore panel in the workspace list.
+    const archive = detailsSection.getByRole("button", { name: "Archive factory", exact: true });
     await archive.press("Enter");
     const confirmation = page.getByRole("alertdialog", { name: "Archive Payments Operations?" });
     await expect(confirmation.getByRole("button", { name: "Keep active" })).toBeFocused();
@@ -1129,12 +1086,16 @@ test("factory management changes only the selected factory and leaves workspace 
     await expect(archive).toBeFocused();
     await archive.press("Enter");
     await confirmation.getByRole("button", { name: "Archive factory" }).click();
-    const restore = panel.getByRole("button", { name: "Restore factory", exact: true });
+    await expect(page).toHaveURL(
+      (url) => url.pathname + url.search + url.hash === managePath(payments.id),
+    );
+    await expect(directory.getByRole("region", { name: "Payments Operations" })).toBeVisible();
+    const restore = archivedPanel.getByRole("button", { name: "Restore factory", exact: true });
     await expect(restore).toBeVisible();
-    await expect(restore).toBeFocused();
-    await expect(memberSelect).toHaveCount(0);
-    await expect(displayName).toHaveCount(0);
-    await expect(factorySlug).toHaveCount(0);
+    await expect(archivedPanel.getByText("Restore the factory to change access.")).toBeVisible();
+    await expect(archivedPanel.getByRole("combobox")).toHaveCount(0);
+    await expect(archivedPanel.getByRole("textbox")).toHaveCount(0);
+    expect((await readPayments()).status).toBe("archived");
     expect(
       (
         await page.request.post(`${paymentApi}/members`, {
@@ -1145,10 +1106,20 @@ test("factory management changes only the selected factory and leaves workspace 
     await restore.press("Enter");
     const restoration = page.getByRole("alertdialog", { name: "Restore Payments Operations?" });
     await restoration.getByRole("button", { name: "Restore factory" }).click();
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === `/w/${slug}/settings` &&
+        !url.searchParams.has("manageFactory") &&
+        url.hash === `#factory-row-${payments.id}`,
+    );
+    await expect(archivedPanel).toHaveCount(0);
+    await manage("Payments Operations").click();
+    await expect(page).toHaveURL(onAccessPage(payments.id));
     await expect(displayName).toHaveValue("Payments Operations");
     await expect(factorySlug).toHaveValue("payments-operations");
-    await expect(archive).toBeFocused();
-    await expect(panel.getByRole("listitem").filter({ hasText: "Mika Lane" })).toBeVisible();
+    await expect(
+      membersSection.getByRole("listitem").filter({ hasText: "Mika Lane" }),
+    ).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
     await capture(page, info, "04-restored-mobile");
     await page.reload();
@@ -1162,7 +1133,7 @@ test("factory management changes only the selected factory and leaves workspace 
     await memberSelect.press("ArrowDown");
     await memberSelect.press("Enter");
     await page.setViewportSize({ width: 1440, height: 900 });
-    await directory.evaluate((element) => element.scrollIntoView({ block: "start" }));
+    await membersSection.evaluate((element) => element.scrollIntoView({ block: "start" }));
     await openDropdownListbox(roleSelect);
     await capture(page, info, "09-factory-role-dark-desktop");
     await page.keyboard.press("Escape");
@@ -1177,13 +1148,21 @@ test("factory management changes only the selected factory and leaves workspace 
       })
       .throwOnError();
     await page.context().clearCookies();
+    // A plain factory member keeps the Settings notice: nothing to forward to.
     await signInViaMagicLink(page, managePath(payments.id), { baseURL: base, email: member.email });
+    await expect(page).toHaveURL((url) => url.pathname === `/w/${slug}/settings`);
     await expect(directory.getByText("Payments Operations", { exact: true })).toBeVisible();
     await expect(manage("Payments Operations")).toHaveCount(0);
     await expect(
       page.getByRole("heading", { name: "Factory management unavailable" }),
     ).toBeVisible();
-    await expect(panel.getByRole("combobox")).toHaveCount(0);
+    await expect(archivedPanel).toHaveCount(0);
+    await page.goto(`${accessPath(payments.id)}#factory-members`);
+    await expect(
+      page.getByRole("heading", { name: "Factory manager access required" }),
+    ).toBeVisible();
+    await expect(membersSection).toHaveCount(0);
+    await expect(detailsSection).toHaveCount(0);
     expect(
       (
         await page.request.patch(paymentApi, {
