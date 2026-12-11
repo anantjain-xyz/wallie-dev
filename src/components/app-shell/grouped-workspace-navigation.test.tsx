@@ -58,6 +58,7 @@ describe("grouped workspace navigation", () => {
       "/w/tandem/factory?factory=mobile",
       "/w/tandem/workflows?factory=mobile",
       "/w/tandem/settings/automations?factory=mobile",
+      "/w/tandem/connectors?factory=mobile",
       "/w/tandem/agents?factory=mobile",
       "/w/tandem/context?factory=mobile",
       "/w/tandem/memory?factory=mobile",
