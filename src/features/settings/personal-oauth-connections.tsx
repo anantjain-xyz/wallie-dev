@@ -86,8 +86,8 @@ export async function PersonalOAuthConnections({
     });
   } catch {
     return (
-      <Section anchorId="connected-clients" title="App connections">
-        <WorkspaceSettingsLoadError label="app connections" />
+      <Section anchorId="connected-clients" title="My connected apps">
+        <WorkspaceSettingsLoadError label="your connected apps" />
       </Section>
     );
   }
@@ -101,10 +101,10 @@ export async function PersonalOAuthConnections({
     <Section
       anchorId="connected-clients"
       tagline={`Apps you’ve authorized to act for you in ${workspace.name}.`}
-      title="App connections"
+      title="My connected apps"
     >
       <nav
-        aria-label="App connection views"
+        aria-label="Connected app views"
         className="mb-4 flex flex-wrap gap-x-3 border-b border-border"
       >
         <Link
@@ -182,7 +182,7 @@ export async function PersonalOAuthConnections({
           density="compact"
           description={
             afterOAuthGrant
-              ? "You’ve reached the end of your app connections."
+              ? "You’ve reached the end of your connected apps."
               : history
                 ? "Apps you disconnect, or whose access expires, appear here."
                 : "When you approve an app’s sign-in request, it appears here."
