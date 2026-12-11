@@ -65,23 +65,72 @@ function retainCreateSessionDialogModule() {
   return createSessionDialogModulePromise;
 }
 
-export function preloadCreateSessionDialogOnce(
-  startedKeys: Set<string>,
+export type CreateSessionDialogPreloadState = {
+  module: Promise<PreloadedCreateSessionDialogModule> | null;
+};
+
+const sharedPreloadState: CreateSessionDialogPreloadState = { module: null };
+
+/**
+ * Warms the dialog chunk once per state, then asks for the factory's session
+ * options on every call. The options cache dedupes in-flight reads and skips
+ * fresh data, so repeated intent (hover, focus, idle) only refetches stale data.
+ */
+export function preloadCreateSessionDialog(
   { userId, workspaceId, factoryId }: { userId: string; workspaceId: string; factoryId?: string },
-  load: () => Promise<PreloadedCreateSessionDialogModule> = loadCreateSessionDialogModule,
+  {
+    load = loadCreateSessionDialogModule,
+    state = sharedPreloadState,
+  }: {
+    load?: () => Promise<PreloadedCreateSessionDialogModule>;
+    state?: CreateSessionDialogPreloadState;
+  } = {},
 ) {
-  const key = JSON.stringify([userId, workspaceId, factoryId ?? null]);
-  if (startedKeys.has(key)) return;
-  startedKeys.add(key);
-  load()
-    .then((module) => {
+  if (!state.module) {
+    const pending = load().then((module) => {
       if (module.CreateSessionDialog) publishCreateSessionDialog(module.CreateSessionDialog);
-      if (factoryId) return module.preloadSessionRepositories({ userId, workspaceId, factoryId });
-      return undefined;
-    })
-    .catch(() => {
-      startedKeys.delete(key);
+      return module;
     });
+    state.module = pending;
+    pending.catch(() => {
+      if (state.module === pending) state.module = null;
+    });
+  }
+  if (!factoryId) return;
+  state.module
+    .then((module) => module.preloadSessionRepositories({ userId, workspaceId, factoryId }))
+    .catch(() => undefined);
+}
+
+function scheduleIdle(callback: () => void) {
+  if (typeof window.requestIdleCallback === "function") {
+    const handle = window.requestIdleCallback(callback, { timeout: 2_000 });
+    return () => window.cancelIdleCallback(handle);
+  }
+  const handle = window.setTimeout(callback, 200);
+  return () => window.clearTimeout(handle);
+}
+
+/**
+ * Loads the dialog chunk and the default factory's session options after the
+ * page settles, so the first open (click, shortcut or ?create=1) renders the
+ * full form instead of a loading placeholder.
+ */
+export function useIdleCreateSessionDialogPreload({
+  enabled,
+  factoryId,
+  userId,
+  workspaceId,
+}: {
+  enabled: boolean;
+  factoryId?: string;
+  userId: string;
+  workspaceId: string;
+}) {
+  useEffect(() => {
+    if (!enabled) return;
+    return scheduleIdle(() => preloadCreateSessionDialog({ userId, workspaceId, factoryId }));
+  }, [enabled, factoryId, userId, workspaceId]);
 }
 
 export function CreateSessionDialogLoading({
@@ -210,13 +259,11 @@ export function NewSessionButton({
   userId: string;
   workspaceId: string;
 }) {
-  const preloads = useRef<Set<string> | null>(null);
   const shortcuts = useOptionalWorkspaceShortcuts();
   const shortcutEnabled = shortcuts?.enabled ?? true;
   function preload() {
     if (disabledReason) return;
-    preloads.current ??= new Set();
-    preloadCreateSessionDialogOnce(preloads.current, { userId, workspaceId, factoryId });
+    preloadCreateSessionDialog({ userId, workspaceId, factoryId });
   }
   const showShortcut = Boolean(appearance) && !disabledReason && shortcutEnabled;
 
