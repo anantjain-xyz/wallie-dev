@@ -118,7 +118,8 @@ it("checks each declared runtime separately and counts the current ones", async 
   expect(await screen.findByText(/1 of 2 runtimes checked\./)).toHaveTextContent(
     "Publishing needs a passing check for each runtime this definition uses.",
   );
-  expect(onCurrentChange).toHaveBeenLastCalledWith(false);
+  // Reported from an effect after the summary commits, so wait for it.
+  await waitFor(() => expect(onCurrentChange).toHaveBeenLastCalledWith(false));
   expect(reads).toEqual(
     expect.arrayContaining([
       `${endpoint}?draftId=${id(1)}&repositoryId=${repositoryId}&agentProvider=codex&agentModel=gpt-5.5`,
@@ -131,7 +132,8 @@ it("checks each declared runtime separately and counts the current ones", async 
   await waitFor(() => expect(run).toBeEnabled());
   fireEvent.click(run);
   await screen.findByText("2 of 2 runtimes checked.");
-  expect(onCurrentChange).toHaveBeenLastCalledWith(true);
+  // Reported from an effect after the summary commits, so wait for it.
+  await waitFor(() => expect(onCurrentChange).toHaveBeenLastCalledWith(true));
   expect(posts).toEqual([
     {
       target: { kind: "draft", id: id(1) },
