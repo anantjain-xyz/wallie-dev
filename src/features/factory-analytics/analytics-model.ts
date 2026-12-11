@@ -39,6 +39,8 @@ export const flowOf = (period: AnalyticsPeriodData) => ready(period.flow);
 export const costOf = (period: AnalyticsPeriodData) => ready(period.cost);
 export const throughputOf = (period: AnalyticsPeriodData) => ready(period.throughput);
 export const revertOf = (period: AnalyticsPeriodData) => ready(period.revert);
+export const deploymentTrackingOf = (period: AnalyticsPeriodData) =>
+  period.deploymentTracking ? ready(period.deploymentTracking) : null;
 
 export const phases = analyticsFlowPhaseSchema.options;
 
@@ -97,9 +99,45 @@ export function flowTotal(summary: FlowSummary, key: "segments" | "seconds") {
   return Object.values(summary.flow).reduce((sum, phase) => sum + phase[key], 0);
 }
 
-export function deliveryCoverageIncomplete(summary: FlowSummary, kind: DeliveryKind) {
-  const captureFrom =
-    kind === "deployment" ? summary.coverage.deploymentsFrom : summary.coverage.pullRequestsFrom;
+/**
+ * Whether this factory records deployments. The deployment tracking read
+ * decides; without it, the flow summary's coverage does.
+ */
+export function deploymentsConnected(period: AnalyticsPeriodData) {
+  const tracking = deploymentTrackingOf(period);
+  return tracking ? tracking.connected : Boolean(flowOf(period)?.coverage.deploymentsFrom);
+}
+
+/** When this factory began recording deployments; null without a deployment source. */
+export function deploymentsRecordedFrom(period: AnalyticsPeriodData) {
+  const tracking = deploymentTrackingOf(period);
+  return tracking ? tracking.coverageFrom : (flowOf(period)?.coverage.deploymentsFrom ?? null);
+}
+
+/** What the admin does about it, in one line. */
+export const deploymentSetupHint =
+  "Give the GitHub App “Deployments: read” and subscribe it to deployment_status events.";
+
+/**
+ * Merges landed in the period but no deployment linked to them: the source is
+ * connected yet silent or mismatched. Null when there is nothing to warn about.
+ */
+export function deploymentGapWarning(period: AnalyticsPeriodData) {
+  const tracking = deploymentTrackingOf(period);
+  const merged = throughputOf(period)?.observedMergeCount ?? 0;
+  if (!tracking?.connected || merged === 0 || tracking.linkedDeploymentsInWindow > 0) return null;
+  const merges = plural(merged, "merge");
+  return tracking.deploymentsInWindow === 0
+    ? `${merges}, 0 deployments received — check the deployment source.`
+    : `${merges}, ${plural(tracking.deploymentsInWindow, "deployment")} received but none linked to a merged session — check the deployment source.`;
+}
+
+export function deliveryCoverageIncomplete(
+  summary: FlowSummary,
+  kind: DeliveryKind,
+  deploymentsFrom: string | null = summary.coverage.deploymentsFrom,
+) {
+  const captureFrom = kind === "deployment" ? deploymentsFrom : summary.coverage.pullRequestsFrom;
   return (
     !flowZeroCovered(summary) ||
     !captureFrom ||
@@ -277,6 +315,8 @@ export type OutcomeTile = {
   label: string;
   /** Formatted value; null renders "Unavailable" and `note` says why. */
   value: string | null;
+  /** Replaces "Unavailable" when the reason fits in a word or two. */
+  unavailableLabel?: string;
   unit?: string;
   badge?: string;
   delta?: DeltaProps;
@@ -340,6 +380,13 @@ export function deliveryTile(
     label: kind === "merge" ? "Median time to merge" : "Median time to deploy",
     href: "#speed",
   } as const;
+  if (kind === "deployment" && deploymentTrackingOf(periods.primary)?.connected === false)
+    return {
+      ...base,
+      value: null,
+      unavailableLabel: "Not connected",
+      note: `No deployment source connected. ${deploymentSetupHint}`,
+    };
   const current = flowOf(periods.primary);
   if (!current) return { ...base, value: null, note: "Timing couldn’t load." };
   const environment = kind === "deployment" ? (query.environment ?? "all environments") : undefined;
@@ -347,7 +394,9 @@ export function deliveryTile(
   const stale = flowStaleness(current);
   if (median === null) {
     const recordingFrom =
-      kind === "deployment" ? current.coverage.deploymentsFrom : current.coverage.pullRequestsFrom;
+      kind === "deployment"
+        ? deploymentsRecordedFrom(periods.primary)
+        : current.coverage.pullRequestsFrom;
     const reason =
       kind === "deployment" && !recordingFrom
         ? "No deployments are being recorded."
@@ -370,7 +419,11 @@ export function deliveryTile(
   return {
     ...base,
     value: formatDuration(median),
-    badge: stale ? "Stale" : deliveryCoverageIncomplete(current, kind) ? "Partial" : undefined,
+    badge: stale
+      ? "Stale"
+      : deliveryCoverageIncomplete(current, kind, deploymentsRecordedFrom(periods.primary))
+        ? "Partial"
+        : undefined,
     delta: change
       ? {
           ...change,
@@ -836,6 +889,8 @@ export type CoverageLane = {
   key: string;
   label: string;
   from: string | null;
+  /** Nothing can record this lane yet (deployments without a source). */
+  notConnected?: boolean;
 };
 
 export function coverageLanes(period: AnalyticsPeriodData): CoverageLane[] | null {
@@ -846,7 +901,12 @@ export function coverageLanes(period: AnalyticsPeriodData): CoverageLane[] | nul
   return [
     { key: "lifecycle", label: "Sessions and phases", from: flow.coverage.lifecycleFrom },
     { key: "pull-requests", label: "Pull requests", from: flow.coverage.pullRequestsFrom },
-    { key: "deployments", label: "Deployments", from: flow.coverage.deploymentsFrom },
+    {
+      key: "deployments",
+      label: "Deployments",
+      from: deploymentsRecordedFrom(period),
+      notConnected: !deploymentsConnected(period),
+    },
     ...(revert
       ? [
           {

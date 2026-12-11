@@ -9,7 +9,12 @@ import { AnalyticsOutcomes, AnalyticsVerdict } from "./analytics-outcomes";
 import { AnalyticsQuality, qualitySummary } from "./analytics-quality";
 import { recoverAnalyticsFilters, type AnalyticsWindow } from "./analytics-query";
 import { AnalyticsSpeed, speedSummary } from "./analytics-speed";
-import { blankPeriod, flowSummary, readyPeriod } from "./analytics-test-fixtures";
+import {
+  blankPeriod,
+  deploymentTracking,
+  flowSummary,
+  readyPeriod,
+} from "./analytics-test-fixtures";
 import { AnalyticsThroughput, throughputSummary } from "./analytics-throughput";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
@@ -282,4 +287,25 @@ it("summarizes missing numbers with the reason instead of a zero", () => {
   expect(qualitySummary(blank, { data: null, revisionHref: () => "#" })).toBe(
     "Reverts couldn’t load",
   );
+});
+
+it("leaves deploy measures out and says how to connect when no deployment source exists", () => {
+  const primary = {
+    ...readyPeriod(query),
+    deploymentTracking: {
+      status: "ready" as const,
+      data: deploymentTracking({ connected: false, coverageFrom: null, sources: [] }),
+    },
+  };
+  render(<AnalyticsOutcomes periods={{ primary, comparison: null }} query={query} />);
+  const tile = screen.getByRole("link", { name: /Median time to deploy/ });
+  expect(within(tile).getByText("Not connected")).toBeVisible();
+  expect(within(tile).getByText(/No deployment source connected\./)).toBeVisible();
+  cleanup();
+
+  render(<AnalyticsSpeed {...base} periods={{ primary, comparison: null }} />);
+  expect(screen.getByText("Merged")).toBeVisible();
+  expect(screen.queryByText("Deployed")).not.toBeInTheDocument();
+  expect(screen.queryByText(/^To deploy/)).not.toBeInTheDocument();
+  expect(screen.getByText("To merge, median")).toBeVisible();
 });

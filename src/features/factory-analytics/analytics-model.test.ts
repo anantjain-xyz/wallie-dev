@@ -6,7 +6,9 @@ import {
   compareCost,
   compareFlow,
   costTile,
+  coverageLanes,
   deliveryTile,
+  deploymentGapWarning,
   formatCostRatio,
   mergedTile,
   phaseSeconds,
@@ -19,6 +21,7 @@ import { recoverAnalyticsFilters, type AnalyticsWindow } from "./analytics-query
 import {
   blankPeriod,
   costSummary,
+  deploymentTracking,
   flowSummary,
   readyPeriod,
   revertSummary,
@@ -352,5 +355,81 @@ describe("review fixes", () => {
       "No PRs merged in this period, 12 fewer than the previous 7 days.",
     );
     expect(verdict.tone).toBe("warn");
+  });
+});
+
+describe("deployment tracking", () => {
+  const tracked = (overrides: Parameters<typeof deploymentTracking>[0]) => ({
+    ...readyPeriod(query),
+    deploymentTracking: { status: "ready" as const, data: deploymentTracking(overrides) },
+  });
+
+  it("says no source is connected instead of unavailable, with the setup step", () => {
+    const tile = deliveryTile(
+      { primary: tracked({ connected: false, coverageFrom: null, sources: [] }), comparison: null },
+      query,
+      "deployment",
+    );
+    expect(tile.value).toBeNull();
+    expect(tile.unavailableLabel).toBe("Not connected");
+    expect(tile.note).toContain("No deployment source connected.");
+    expect(tile.note).toContain("Deployments: read");
+    expect(tile.note).toContain("deployment_status");
+  });
+
+  it("reads deploy coverage from the factory's own source, not the schema install", () => {
+    const tile = deliveryTile(
+      { primary: tracked({ coverageFrom: "2026-11-04T00:00:00Z" }), comparison: null },
+      query,
+      "deployment",
+    );
+    expect(tile.value).not.toBeNull();
+    expect(tile.badge).toBe("Partial");
+    expect(
+      coverageLanes(tracked({ coverageFrom: "2026-11-04T00:00:00Z" }))?.find(
+        (lane) => lane.key === "deployments",
+      ),
+    ).toEqual({
+      key: "deployments",
+      label: "Deployments",
+      from: "2026-11-04T00:00:00Z",
+      notConnected: false,
+    });
+  });
+
+  it("marks the deployments lane not connected without a source", () => {
+    const lane = coverageLanes(
+      tracked({ connected: false, coverageFrom: null, sources: [] }),
+    )?.find((item) => item.key === "deployments");
+    expect(lane).toMatchObject({ from: null, notConnected: true });
+  });
+
+  it("falls back to the flow coverage when the tracking read is unavailable", () => {
+    const primary = {
+      ...readyPeriod(query),
+      deploymentTracking: { status: "unavailable" as const },
+    };
+    expect(coverageLanes(primary)?.find((lane) => lane.key === "deployments")).toMatchObject({
+      from: "2026-01-05T08:00:00Z",
+      notConnected: false,
+    });
+    expect(deliveryTile({ primary, comparison: null }, query, "deployment").value).not.toBeNull();
+  });
+
+  it("warns when merges landed but no deployment arrived or linked", () => {
+    expect(deploymentGapWarning(tracked({}))).toBeNull();
+    expect(
+      deploymentGapWarning(tracked({ deploymentsInWindow: 0, linkedDeploymentsInWindow: 0 })),
+    ).toBe("29 merges, 0 deployments received — check the deployment source.");
+    expect(
+      deploymentGapWarning(tracked({ deploymentsInWindow: 3, linkedDeploymentsInWindow: 0 })),
+    ).toBe(
+      "29 merges, 3 deployments received but none linked to a merged session — check the deployment source.",
+    );
+    expect(
+      deploymentGapWarning(
+        tracked({ connected: false, deploymentsInWindow: 0, linkedDeploymentsInWindow: 0 }),
+      ),
+    ).toBeNull();
   });
 });

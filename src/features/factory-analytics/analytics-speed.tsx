@@ -8,6 +8,7 @@ import {
   capitalize,
   compareFlow,
   deliveryTile,
+  deploymentsConnected,
   flowOf,
   flowStaleness,
   flowTotal,
@@ -88,7 +89,12 @@ export function AnalyticsSpeed({ periods, query, href, fieldsHref }: AnalyticsSe
                 </p>
               ) : null}
               <div className="grid min-w-0 divide-y divide-border lg:grid-cols-2 lg:divide-x lg:divide-y-0">
-                <SessionsReached current={current} href={href} query={query} />
+                <SessionsReached
+                  current={current}
+                  deploymentsRecorded={deploymentsConnected(periods.primary)}
+                  href={href}
+                  query={query}
+                />
                 <DeliveryTimes periods={periods} query={query} />
               </div>
               <PhaseTime current={current} href={href} periods={periods} query={query} />
@@ -102,15 +108,17 @@ export function AnalyticsSpeed({ periods, query, href, fieldsHref }: AnalyticsSe
 
 function SessionsReached({
   current,
+  deploymentsRecorded,
   href,
   query,
 }: {
   current: FlowSummary;
+  /** Without a deployment source the Deployed row is left out, not shown as zero. */
+  deploymentsRecorded: boolean;
   href: AnalyticsSectionProps["href"];
   query: AnalyticsSectionProps["query"];
 }) {
   const started = current.merge.total;
-  const deploymentsRecorded = Boolean(current.coverage.deploymentsFrom);
   const environment = query.environment;
   const notes = (kind: DeliveryKind) => {
     const { censored, unknown } = current[kind];
@@ -154,17 +162,17 @@ function SessionsReached({
                 note: notes("merge") || undefined,
                 href: href({ metric: "merge", period: "primary", facet: "measured" }),
               },
-              {
-                key: "deployed",
-                label: environment ? `Deployed to ${environment}` : "Deployed",
-                value: deploymentsRecorded ? current.deployment.measured : null,
-                note: deploymentsRecorded
-                  ? notes("deployment") || undefined
-                  : "deployments aren’t recorded",
-                href: deploymentsRecorded
-                  ? href({ metric: "deployment", period: "primary", facet: "measured" })
-                  : undefined,
-              },
+              ...(deploymentsRecorded
+                ? [
+                    {
+                      key: "deployed",
+                      label: environment ? `Deployed to ${environment}` : "Deployed",
+                      value: current.deployment.measured,
+                      note: notes("deployment") || undefined,
+                      href: href({ metric: "deployment", period: "primary", facet: "measured" }),
+                    },
+                  ]
+                : []),
             ]}
             valueHeader="Sessions"
           />
@@ -183,12 +191,16 @@ function DeliveryTimes({
 }) {
   const current = flowOf(periods.primary)!;
   const before = periods.comparison ? flowOf(periods.comparison) : null;
-  const measures = [
-    { kind: "merge", stat: "p50Seconds", label: "To merge, median" },
-    { kind: "merge", stat: "p95Seconds", label: "To merge, slowest 5%" },
-    { kind: "deployment", stat: "p50Seconds", label: "To deploy, median" },
-    { kind: "deployment", stat: "p95Seconds", label: "To deploy, slowest 5%" },
-  ] as const;
+  // Without a deployment source the deploy measures are left out entirely.
+  const deploymentsRecorded = deploymentsConnected(periods.primary);
+  const measures = (
+    [
+      { kind: "merge", stat: "p50Seconds", label: "To merge, median" },
+      { kind: "merge", stat: "p95Seconds", label: "To merge, slowest 5%" },
+      { kind: "deployment", stat: "p50Seconds", label: "To deploy, median" },
+      { kind: "deployment", stat: "p95Seconds", label: "To deploy, slowest 5%" },
+    ] as const
+  ).filter((measure) => measure.kind === "merge" || deploymentsRecorded);
   const comparisons = {
     merge: compareFlow(periods, "merge"),
     deployment: compareFlow(periods, "deployment"),
@@ -205,7 +217,7 @@ function DeliveryTimes({
   // Each measure says why it wasn't compared; one that passed keeps its comparison.
   const notCompared = (["merge", "deployment"] as const).flatMap((kind) => {
     const comparison = comparisons[kind];
-    return comparison && !comparison.comparable
+    return comparison && !comparison.comparable && (kind === "merge" || deploymentsRecorded)
       ? [`${kind === "merge" ? "Merge" : "Deploy"} times not compared: ${comparison.reason}.`]
       : [];
   });
@@ -221,9 +233,7 @@ function DeliveryTimes({
       mark:
         now === null ? (
           <span className="text-xs text-muted">
-            {measure.kind === "deployment" && !current.coverage.deploymentsFrom
-              ? "not recorded"
-              : `needs one ${measure.kind === "merge" ? "merged" : "deployed"} session`}
+            {`needs one ${measure.kind === "merge" ? "merged" : "deployed"} session`}
           </span>
         ) : then !== null ? (
           <Dumbbell
@@ -270,7 +280,7 @@ function DeliveryTimes({
           ? `Gray dot is the ${previousLabel(query)}, colored dot is this period.`
           : "This period.",
         values.some(({ now }) => now !== null) ? `Scale 0 to ${formatDuration(max)}.` : null,
-        query.environment ? `Deploys to ${query.environment}.` : null,
+        query.environment && deploymentsRecorded ? `Deploys to ${query.environment}.` : null,
         ...notCompared,
       ]
         .filter(Boolean)
