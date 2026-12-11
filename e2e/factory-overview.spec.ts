@@ -53,7 +53,7 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
     });
     const sidebar = page.getByRole("navigation", { name: "Workspace navigation" });
     await expect(sidebar.getByRole("link", { name: "Overview", exact: true })).toHaveCount(0);
-    await sidebar.getByRole("link", { name: "Insights", exact: true }).click();
+    await sidebar.getByRole("link", { name: "Analytics", exact: true }).click();
     await expect(outcomes).toBeVisible();
     await expect(factory).toHaveAttribute("data-value", fixture.factoryId);
 
@@ -61,15 +61,16 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
     expect(retired.status()).toBe(404);
 
     await page.goto(analytics);
-    await expect(filters.getByRole("combobox", { name: /^Compare/ })).toHaveAttribute(
-      "data-value",
-      "previous",
-    );
+    await expect(
+      filters.getByRole("button", { name: /^Compare to previous \d+ days?$/ }),
+    ).toHaveAttribute("aria-pressed", "true");
     await expect(filters.getByRole("combobox", { name: /^Deploy environment/ })).toHaveAttribute(
       "data-value",
       scope.environment,
     );
-    await expect(page.getByText(/^Flow and delivery current as of /u)).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /^Updated .+ UTC\. See Data health$/u }),
+    ).toBeVisible();
 
     await page.goto(analytics + "#overview-analytics");
     await expect(page).toHaveURL(analytics + "#overview-analytics");
@@ -104,7 +105,9 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
       "data-value",
       scope.environment,
     );
-    await expect(page.getByText(/^Flow and delivery current as of /u)).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /^Updated .+ UTC\. See Data health$/u }),
+    ).toBeVisible();
 
     for (const [request, selection] of [
       [new URLSearchParams({ ...scope, factory: fixture.siblingFactoryId }), "unavailable"],
@@ -151,14 +154,13 @@ test("Analytics keeps scoped reporting filters through navigation and recovery",
     await expect(factory).toHaveAttribute("data-value", fixture.factoryId);
     await page.goto(analytics);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    const menu = page.getByRole("button", { name: "Workspace navigation: Insights" });
+    const menu = page.getByRole("button", { name: "Workspace navigation: Analytics" });
     await menu.press("Enter");
     const drawer = page.getByRole("dialog", { name: "Workspace pages" });
     await expect(drawer.getByRole("link", { name: "Overview", exact: true })).toHaveCount(0);
-    await expect(drawer.getByRole("link", { name: "Insights", exact: true })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    await expect(
+      drawer.getByRole("link", { name: "Analytics", exact: true }).first(),
+    ).toHaveAttribute("aria-current", "page");
     await page.keyboard.press("Escape");
     await expect(menu).toBeFocused();
     await expectReflow(page);
@@ -221,7 +223,9 @@ test("Data health keeps projection actions scoped through stale, paused, and arc
     await fixture.drainProjections();
     await page.reload();
     await expect(health).toContainText(/Last rebuild\s*\d{1,2} \w{3}, \d{2}:\d{2} UTC/);
-    await expect(page.getByText(/^Flow and delivery current as of /u)).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /^Updated .+ UTC\. See Data health$/u }),
+    ).toBeVisible();
     await expect(page.getByRole("region", { name: "Time from session start" })).toContainText("4h");
 
     await fixture.markProjectionFailed();

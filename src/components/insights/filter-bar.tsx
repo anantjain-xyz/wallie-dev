@@ -16,24 +16,31 @@ import { isAvailable, type Measure } from "./format";
 
 /**
  * The bordered filter row. `children` are controls only; the "data current as
- * of" line goes in `freshness`, as a caption under the controls.
+ * of" line goes in `freshness`, as a caption under the controls. `plain` drops
+ * the rules above and below for a page whose row sits right under its header.
  */
 export function FilterBar({
   children,
   className,
   freshness,
   label,
+  variant = "bordered",
 }: {
   children: ReactNode;
   className?: string;
   freshness?: ReactNode;
   /** Names the group of controls: "Failure group filters". */
   label: string;
+  variant?: "bordered" | "plain";
 }) {
   return (
     <div
       aria-label={label}
-      className={cn("mb-6 space-y-2 border-y border-border py-3", className)}
+      className={cn(
+        "mb-6 space-y-2",
+        variant === "bordered" && "border-y border-border py-3",
+        className,
+      )}
       role="group"
     >
       <div className="flex flex-wrap items-center gap-2">{children}</div>

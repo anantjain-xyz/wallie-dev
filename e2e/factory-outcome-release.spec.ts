@@ -147,7 +147,7 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
     });
     await page
       .getByRole("navigation", { name: "Workspace navigation" })
-      .getByRole("link", { name: "Insights", exact: true })
+      .getByRole("link", { name: "Analytics", exact: true })
       .click();
     await expect(page.getByRole("combobox", { name: "Factory", exact: true })).toHaveAttribute(
       "data-value",
@@ -592,13 +592,12 @@ test("factory outcome release reconciles the signed-in Analytics report and priv
     await page.emulateMedia({ colorScheme: "dark" });
     await page.goto(analytics);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    const menu = page.getByRole("button", { name: "Workspace navigation: Insights" });
+    const menu = page.getByRole("button", { name: "Workspace navigation: Analytics" });
     await menu.press("Enter");
     const drawer = page.getByRole("dialog", { name: "Workspace pages" });
-    await expect(drawer.getByRole("link", { name: "Insights", exact: true })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    await expect(
+      drawer.getByRole("link", { name: "Analytics", exact: true }).first(),
+    ).toHaveAttribute("aria-current", "page");
     await page.keyboard.press("Escape");
     await expect(menu).toBeFocused();
     await expect(tile(page, "Median time to deploy")).toContainText(

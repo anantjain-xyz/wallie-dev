@@ -84,10 +84,13 @@ it("pins a lifecycle evidence link to the recorded attempt and omits unscheduled
 });
 
 it("titles a delivery drill-down, counts its facets from the period summary and pages by 25", () => {
-  const { query } = recoverAnalyticsFilters(
-    { from: "2026-11-01", to: "2026-11-08", metric: "merge", facet: "measured" },
-    { compareByDefault: true },
-  );
+  const { query } = recoverAnalyticsFilters({
+    from: "2026-11-01",
+    to: "2026-11-08",
+    compare: "previous",
+    metric: "merge",
+    facet: "measured",
+  });
   const period = readyPeriod(query);
   const flow = period.flow.status === "ready" ? period.flow.data : null;
   const href = (selection?: Record<string, unknown>) =>
@@ -156,10 +159,13 @@ it("titles a delivery drill-down, counts its facets from the period summary and 
 });
 
 it("clears the throughput group when an empty group offers Show all", () => {
-  const { query } = recoverAnalyticsFilters(
-    { from: "2026-11-01", to: "2026-11-08", metric: "throughput", bucket: "model-a" },
-    { compareByDefault: true },
-  );
+  const { query } = recoverAnalyticsFilters({
+    from: "2026-11-01",
+    to: "2026-11-08",
+    compare: "previous",
+    metric: "throughput",
+    bucket: "model-a",
+  });
   const href = (selection?: Record<string, unknown>) =>
     `/w/demo/analytics?${new URLSearchParams(
       Object.entries(selection ?? {}).filter(([, value]) => value !== undefined) as [

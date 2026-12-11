@@ -17,7 +17,7 @@ import { parseSessionBrowseReturn } from "@/lib/sessions/browse-return";
 const destinations = [
   { id: "inbox", label: "Inbox", entry: "inbox" },
   { id: "sessions", label: "Sessions", entry: "sessions" },
-  { id: "insights", label: "Insights", entry: "analytics" },
+  { id: "insights", label: "Analytics", entry: "analytics" },
   { id: "factory", label: "Factory", entry: "factory" },
   { id: "settings", label: "Settings", entry: "settings" },
 ] as const satisfies readonly { id: WorkspaceDestination; label: string; entry: WorkspaceRoute }[];
@@ -171,7 +171,7 @@ export function getGroupedWorkspaceNavigation({
   let tabs: NavigationLink[] = [];
   let groups: NavigationGroup[] = [];
   if (destination === "insights") {
-    // Five views fit a tab row above the page, so Insights has no `groups`:
+    // Five views fit a tab row above the page, so Analytics has no `groups`:
     // those are the sidebar that Factory's longer, grouped list needs.
     tabs = insightsTabs;
   } else if (destination === "factory") {

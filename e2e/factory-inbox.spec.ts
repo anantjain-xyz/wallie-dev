@@ -305,7 +305,7 @@ test("Inbox opens exact reviews and reconciles supersession, approval and access
     await delegatedLink.press("Enter");
     await expect(page).toHaveURL(aggregateReview.href);
     await expect(inbox).toHaveAttribute("href", allInboxHref);
-    await expect(rail.getByRole("link", { name: "Insights", exact: true })).toHaveAttribute(
+    await expect(rail.getByRole("link", { name: "Analytics", exact: true })).toHaveAttribute(
       "href",
       `${workspacePath}/analytics?factory=${delegated.id}`,
     );

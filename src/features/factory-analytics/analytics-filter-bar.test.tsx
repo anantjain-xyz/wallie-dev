@@ -60,27 +60,58 @@ function pushed() {
   return Object.fromEntries(new URL(href as string, "http://localhost").searchParams);
 }
 
-it("puts period, comparison and environment in one labelled row", () => {
+it("puts period, comparison and environment in one borderless labelled row", () => {
   renderBar();
-  expect(screen.getByRole("group", { name: "Reporting filters" })).toBeVisible();
+  const group = screen.getByRole("group", { name: "Reporting filters" });
+  expect(group).toBeVisible();
+  expect(group).not.toHaveClass("border-y");
   expect(screen.getByRole("link", { name: "7d" })).toHaveAttribute("href", `${action}?from=a`);
   expect(screen.getByRole("button", { name: "Custom" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByText("1 to 7 Nov 2026, UTC")).toBeVisible();
-  expect(screen.getByRole("combobox", { name: /Compare/ })).toHaveTextContent("Previous 7 days");
+  expect(screen.getByRole("button", { name: "Compare to previous 7 days" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   expect(screen.getByRole("combobox", { name: /Deploy environment/ })).toHaveTextContent(
     "production",
   );
 });
 
-it("writes an explicit compare=off so the default comparison stays off", () => {
+it("turns comparison off by leaving compare out of the URL", () => {
   renderBar();
-  fireEvent.click(screen.getByRole("combobox", { name: /Compare/ }));
-  fireEvent.click(screen.getByRole("option", { name: "Off" }));
-  expect(pushed()).toMatchObject({
-    compare: "off",
-    from: "2026-11-01",
-    scorerRevision: "revision",
-  });
+  fireEvent.click(screen.getByRole("button", { name: "Compare to previous 7 days" }));
+  expect(pushed()).not.toHaveProperty("compare");
+  expect(pushed()).toMatchObject({ from: "2026-11-01", scorerRevision: "revision" });
+});
+
+it("turns comparison on with compare=previous", () => {
+  renderBar({ comparing: false, core: { ...core, compare: undefined } });
+  const toggle = screen.getByRole("button", { name: "Compare to previous 7 days" });
+  expect(toggle).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(toggle);
+  expect(pushed()).toMatchObject({ compare: "previous", from: "2026-11-01" });
+});
+
+it.each([
+  ["no recorded environment", [], false],
+  ["one recorded environment", ["production"], false],
+  ["two recorded environments", ["production", "staging"], true],
+  ["a failed environment read", null, false],
+] as const)("with %s and none saved, shows the environment control: %s", (_, list, shown) => {
+  renderBar({ core: { ...core, environment: undefined }, environments: list && [...list] });
+  expect(screen.queryAllByRole("combobox", { name: /Deploy environment/ })).toHaveLength(
+    shown ? 1 : 0,
+  );
+  expect(screen.queryByText(/Couldn’t load deploy environments/)).toBeNull();
+});
+
+it.each([
+  ["no recorded environment", []],
+  ["one recorded environment", ["production"]],
+  ["a failed environment read", null],
+] as const)("keeps a saved environment's control with %s", (_, list) => {
+  renderBar({ environments: list && [...list] });
+  expect(screen.getByRole("combobox", { name: /Deploy environment/ })).toBeVisible();
 });
 
 it("clears the environment with the All option", () => {
@@ -168,9 +199,12 @@ it("resets an edited custom draft when another range is applied", () => {
   expect(screen.getByLabelText("Last day")).toHaveValue("2026-10-31");
 });
 
-it("shows the comparison the report uses when the URL leaves it to the default", () => {
-  renderBar({ core: { ...core, compare: undefined } });
-  expect(screen.getByRole("combobox", { name: /Compare/ })).toHaveTextContent("Previous 7 days");
+it("names the comparison by the applied period's length", () => {
+  renderBar({ comparing: false, core: { ...core, compare: undefined }, days: 30, preset: "30d" });
+  expect(screen.getByRole("button", { name: "Compare to previous 30 days" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
 });
 
 it("puts a summary row in words and Export in front of the controls for phones", () => {

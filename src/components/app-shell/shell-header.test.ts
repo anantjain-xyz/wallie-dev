@@ -1245,10 +1245,10 @@ describe("ShellHeader", () => {
     ["/w/acme-corp", "Sessions"],
     ["/w/acme-corp/sessions", "Sessions"],
     ["/w/acme-corp/inbox", "Inbox"],
-    ["/w/acme-corp/analytics", "Insights"],
+    ["/w/acme-corp/analytics", "Analytics"],
     ["/w/acme-corp/settings/profile", "Settings"],
-    ["/w/acme-corp/runs", "Insights"],
-    ["/w/acme-corp/runs/run-id", "Insights"],
+    ["/w/acme-corp/runs", "Analytics"],
+    ["/w/acme-corp/runs/run-id", "Analytics"],
   ])("names the drawer trigger after the current destination at %s", (pathname, label) => {
     mocked.pathname = pathname;
 
@@ -1310,7 +1310,7 @@ describe("ShellHeader", () => {
       ["Sessions", "/w/acme-corp?factory=all"],
       ["Inbox", "/w/acme-corp/inbox?factory=all"],
       ["Settings", "/w/acme-corp/settings"],
-      ["Insights", "/w/acme-corp/analytics?factory=all"],
+      ["Analytics", "/w/acme-corp/analytics?factory=all"],
     ])
       expect(nav.getByRole("link", { name })).toHaveAttribute("href", href);
   });
@@ -1318,7 +1318,7 @@ describe("ShellHeader", () => {
   it.each([
     ["inbox", "Inbox", "", "analytics"],
     ["inbox", "Inbox", "factory=all", "analytics"],
-    ["runs", "Insights", "factory=all", "runs"],
+    ["runs", "Analytics", "factory=all", "runs"],
   ])(
     "keeps the effective aggregate scope from %s in rail and drawer",
     async (path, label, search, insights) => {
@@ -1337,7 +1337,8 @@ describe("ShellHeader", () => {
         "/w/acme-corp/sessions?factory=all",
       );
       expect(within(drawer).queryByRole("link", { name: "Overview" })).toBeNull();
-      expect(within(drawer).getByRole("link", { name: "Insights" })).toHaveAttribute(
+      // The Analytics destination comes before its own "Analytics" page link.
+      expect(within(drawer).getAllByRole("link", { name: "Analytics" })[0]).toHaveAttribute(
         "href",
         `/w/acme-corp/${insights}?factory=all`,
       );
@@ -1453,7 +1454,7 @@ describe("ShellHeader", () => {
     expect(buildingBlocks).toHaveAttribute("aria-expanded", "false");
     expect(buildingBlocks).toHaveTextContent("Current: Agents");
 
-    const insightsPages = drawer.getByRole("button", { name: "Insights pages" });
+    const insightsPages = drawer.getByRole("button", { name: "Analytics pages" });
     expect(insightsPages).toHaveAttribute("aria-expanded", "false");
     expect(drawer.queryByRole("link", { name: "Runs" })).toBeNull();
     fireEvent.click(insightsPages);
@@ -1532,12 +1533,12 @@ describe("ShellHeader", () => {
     );
   });
 
-  it("shows Insights views as a tab row above the page, with no second sidebar, on detail pages", async () => {
+  it("shows Analytics views as a tab row above the page, with no second sidebar, on detail pages", async () => {
     mocked.pathname = "/w/acme-corp/failure-groups/cohort-1";
     mocked.searchParams = new URLSearchParams();
     render(shellElement({}, "Page body", { resourceFactoryId: creationFactory.id }));
     const main = screen.getByRole("main");
-    const views = await within(main).findByRole("navigation", { name: "Insights views" });
+    const views = await within(main).findByRole("navigation", { name: "Analytics views" });
     expect(views.closest("[data-workspace-view-tabs]")).not.toBeNull();
     expect(document.querySelector("[data-workspace-subnav]")).toBeNull();
     expect(
@@ -1555,7 +1556,7 @@ describe("ShellHeader", () => {
       within(views).getByRole("link", { name: "Failure groups" }),
     ]);
     // Failure groups and Improvements are tabs of their own: no second level of navigation.
-    expect(screen.queryByRole("navigation", { name: "Insights sections" })).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Analytics sections" })).toBeNull();
     expect(main).toHaveTextContent("Page body");
   });
 
@@ -1564,11 +1565,11 @@ describe("ShellHeader", () => {
     ["improvements", "Improvements"],
     ["benchmarks", "Benchmarks"],
     ["runs", "Runs"],
-  ])("marks /%s as the one current Insights tab", async (path, label) => {
+  ])("marks /%s as the one current Analytics tab", async (path, label) => {
     mocked.pathname = `/w/acme-corp/${path}`;
     mocked.searchParams = new URLSearchParams("factory=factory-1");
     mountShell();
-    const views = await screen.findByRole("navigation", { name: "Insights views" });
+    const views = await screen.findByRole("navigation", { name: "Analytics views" });
     expect(Array.from(views.querySelectorAll('[aria-current="page"]'))).toEqual([
       within(views).getByRole("link", { name: label }),
     ]);
@@ -1579,11 +1580,11 @@ describe("ShellHeader", () => {
     ["/w/acme-corp/runs", "max-w-[1080px]"],
     // A run page uses the wider "On this page" frame, so its tab row does too.
     ["/w/acme-corp/runs/run-1", "max-w-[1240px]"],
-  ])("frames the Insights tab row like the page under it at %s", async (pathname, frame) => {
+  ])("frames the Analytics tab row like the page under it at %s", async (pathname, frame) => {
     mocked.pathname = pathname;
     mocked.searchParams = new URLSearchParams();
     render(shellElement({}, "Page body", { resourceFactoryId: creationFactory.id }));
-    const views = await screen.findByRole("navigation", { name: "Insights views" });
+    const views = await screen.findByRole("navigation", { name: "Analytics views" });
     expect(views.parentElement).toHaveClass("mx-auto", frame);
   });
 
@@ -1594,7 +1595,7 @@ describe("ShellHeader", () => {
     expect(screen.queryByRole("button", { name: "Collapse sidebar" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Expand sidebar" })).toBeNull();
     expect(document.querySelector("[data-shell-rail]")).not.toHaveAttribute("data-collapsed");
-    expect(screen.getByRole("link", { name: "Insights" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Analytics" })).toBeVisible();
   });
 
   it("prefetches desktop navigation links on mouse/pen hover or focus and skips touch pointers", () => {
@@ -1633,7 +1634,7 @@ describe("ShellHeader", () => {
     mocked.pathname = "/w/acme-corp/analytics";
     mountShell();
 
-    const drawerTrigger = screen.getByRole("button", { name: "Workspace navigation: Insights" });
+    const drawerTrigger = screen.getByRole("button", { name: "Workspace navigation: Analytics" });
     fireEvent.click(drawerTrigger);
 
     const drawer = await screen.findByRole("dialog", { name: "Workspace pages" });
