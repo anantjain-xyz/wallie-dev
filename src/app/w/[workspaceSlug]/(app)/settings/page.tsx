@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 import { z } from "zod";
 
 import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
@@ -9,7 +10,10 @@ import { PersonalSlackAccount } from "@/features/settings/personal-slack-account
 import { loadSettingsPageData } from "@/features/settings/data";
 import { RunHistorySection } from "@/features/settings/run-history-section";
 import { parseSettingsCategory } from "@/features/settings/settings-categories";
-import { SettingsServerShell } from "@/features/settings/settings-server-shell";
+import {
+  SettingsSectionFallback,
+  SettingsServerShell,
+} from "@/features/settings/settings-server-shell";
 import { WorkspaceFactoriesSection } from "@/features/settings/workspace-factories-section";
 import { WorkspaceOAuthClients } from "@/features/settings/workspace-oauth-clients";
 
