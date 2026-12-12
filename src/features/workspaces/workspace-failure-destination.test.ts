@@ -7,18 +7,21 @@ it("offers Sessions from Settings and Settings from a nested page", () => {
     href: "/w/acme/sessions",
     label: "Back to sessions",
   });
-  expect(workspaceFailureDestination("acme", "/w/acme/settings/automations", null)).toEqual({
+  expect(workspaceFailureDestination("acme", "/w/acme/settings/unknown", null)).toEqual({
     href: "/w/acme/settings",
     label: "Back to settings",
   });
 });
 
-it("offers Settings from a failed Factory Pipeline page", () => {
-  expect(workspaceFailureDestination("acme", "/w/acme/settings/factory-definition", null)).toEqual({
-    href: "/w/acme/settings",
-    label: "Back to settings",
-  });
-});
+it.each(["/w/acme/automations", "/w/acme/definition"])(
+  "offers Sessions, not Settings, from the failed Factory page %s",
+  (pathname) => {
+    expect(workspaceFailureDestination("acme", pathname, null)).toEqual({
+      href: "/w/acme/sessions",
+      label: "Back to sessions",
+    });
+  },
+);
 
 it("falls back between Sessions and the sessions board", () => {
   expect(workspaceFailureDestination("acme", "/w/acme/sessions", "/w/acme/inbox")).toEqual({

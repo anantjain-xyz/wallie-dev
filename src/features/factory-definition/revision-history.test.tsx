@@ -91,8 +91,8 @@ const baseProps = {
   activationEligible: true,
   onSelect: () => undefined,
   onLoadMore: () => undefined,
-  revisionHref: (id: string) => `/w/demo/settings/factory-definition?revision=${id}`,
-  sourceDraftHref: (id: string) => `/w/demo/settings/factory-definition?draft=${id}`,
+  revisionHref: (id: string) => `/w/demo/definition?revision=${id}`,
+  sourceDraftHref: (id: string) => `/w/demo/definition?draft=${id}`,
 };
 
 afterEach(cleanup);

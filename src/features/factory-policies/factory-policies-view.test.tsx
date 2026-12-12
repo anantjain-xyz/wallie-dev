@@ -107,7 +107,7 @@ function renderPage({ isDefaultFactory = false } = {}) {
   );
 }
 
-const releasesHref = `/w/demo/settings/factory-definition?factory=${factoryId}`;
+const releasesHref = `/w/demo/definition?factory=${factoryId}`;
 
 /** A Navigation API stand-in: Back leaves the page, the edited entry is `policies`. */
 function stubHistory() {
@@ -195,7 +195,7 @@ describe("Factory → Policies", () => {
     expect(release).toHaveTextContent("UnsavedNo unsaved edits");
     expect(within(release).getByRole("link", { name: "Review & publish draft" })).toHaveAttribute(
       "href",
-      `/w/demo/settings/factory-definition?factory=${factoryId}&draft=${draft.id}&reviewActivation=3#candidate-tests`,
+      `/w/demo/definition?factory=${factoryId}&draft=${draft.id}&reviewActivation=3#candidate-tests`,
     );
 
     // The agent runtime is edited in Runtime & Releases, not here.
@@ -262,7 +262,7 @@ describe("Factory → Policies", () => {
     expect(router.push).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Discard and leave" }));
     expect(router.push).toHaveBeenCalledWith(
-      `/w/demo/settings/factory-definition?factory=${factoryId}&draft=${draft.id}&reviewActivation=3#candidate-tests`,
+      `/w/demo/definition?factory=${factoryId}&draft=${draft.id}&reviewActivation=3#candidate-tests`,
     );
   });
 

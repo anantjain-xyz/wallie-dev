@@ -516,17 +516,14 @@ describe("ShellHeader", () => {
   });
 
   it("keeps Runtime & Releases current on the page and both existing setup bookmarks", async () => {
-    mocked.pathname = "/w/acme-corp/settings/factory-definition";
+    mocked.pathname = "/w/acme-corp/definition";
     mocked.searchParams = new URLSearchParams("factory=factory-1");
     const initialUrl = window.location.href;
     try {
       mountShell({ canManageFactoryDefinition: true });
       const row = await screen.findByRole("navigation", { name: "Factory views" });
       const runtime = within(row).getByRole("link", { name: "Runtime & Releases" });
-      expect(runtime).toHaveAttribute(
-        "href",
-        "/w/acme-corp/settings/factory-definition?factory=factory-1",
-      );
+      expect(runtime).toHaveAttribute("href", "/w/acme-corp/definition?factory=factory-1");
       for (const hash of ["", "#factory-setup", "#definition-field-stages"]) {
         window.history.replaceState(null, "", hash || initialUrl);
         fireEvent(window, new Event("hashchange"));
@@ -1291,7 +1288,7 @@ describe("ShellHeader", () => {
     expect(nav.getByRole("link", { name: "Settings" })).not.toHaveAttribute("aria-current");
     expect(row.getByRole("link", { name: "Runtime & Releases" })).toHaveAttribute(
       "href",
-      "/w/acme-corp/settings/factory-definition?factory=factory-1",
+      "/w/acme-corp/definition?factory=factory-1",
     );
     expect(row.queryByRole("link", { name: /API docs/ })).toBeNull();
     const apiDocsLink = screen.getByRole("link", { name: "API docs (opens in a new tab)" });

@@ -148,7 +148,7 @@ test("compares exact admitted revisions and restores the baseline through Settin
     const workbench = `/w/${workspaceSlug}/improvements/${proposalId}?factory=${factoryId}&revision=${proposalRevisionId}`;
     const definitionRoute = `/api/workspaces/${workspaceId}/factories/${factoryId}/definition`;
     const adoptionRoute = `/api/workspaces/${workspaceId}/factories/${factoryId}/improvement-proposals/${proposalId}/revisions/${proposalRevisionId}/adoption`;
-    const rollbackTarget = `/w/${workspaceSlug}/settings/factory-definition?factory=${factoryId}&revision=${baselinePin.revisionId}&activation=${baselinePin.activationNumber}&restoreFrom=${candidatePin.activationNumber}#candidate-tests`;
+    const rollbackTarget = `/w/${workspaceSlug}/definition?factory=${factoryId}&revision=${baselinePin.revisionId}&activation=${baselinePin.activationNumber}&restoreFrom=${candidatePin.activationNumber}#candidate-tests`;
     const command = {
       action: "rollback",
       expectedActivationNumber: candidatePin.activationNumber,

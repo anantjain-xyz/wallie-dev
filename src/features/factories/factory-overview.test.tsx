@@ -96,7 +96,7 @@ function render(
   );
 }
 
-const runtimePath = `/w/tandem/settings/factory-definition?factory=${activeFactory.id}`;
+const runtimePath = `/w/tandem/definition?factory=${activeFactory.id}`;
 
 function primaryButtons(markup: string) {
   return [...markup.matchAll(/class="ui-button-primary[^"]*"[^>]*>([^<]+)</gu)].map(
@@ -312,7 +312,7 @@ describe("FactoryOverviewView", () => {
       ...rowLinks("Environment", ["Runtime & Releases", "Policies", "Access"]),
     ]).toEqual([
       ["Workflows", `/w/tandem/workflows?factory=${activeFactory.id}`],
-      ["Automations", `/w/tandem/settings/automations?factory=${activeFactory.id}`],
+      ["Automations", `/w/tandem/automations?factory=${activeFactory.id}`],
       ["Connectors", `/w/tandem/connectors?factory=${activeFactory.id}`],
       ["Agents", `/w/tandem/agents?factory=${activeFactory.id}`],
       ["Context", `/w/tandem/context?factory=${activeFactory.id}`],
@@ -419,7 +419,7 @@ describe("FactoryOverviewView", () => {
     expect(markup).not.toContain(`/w/tandem/memory?factory=${activeFactory.id}`);
     expect(markup).not.toContain(`/w/tandem/governance?factory=${activeFactory.id}`);
     expect(markup).not.toContain(`/w/tandem/connectors?factory=${activeFactory.id}`);
-    expect(markup).not.toContain("/w/tandem/settings/factory-definition");
+    expect(markup).not.toContain("/w/tandem/definition");
     expect(markup).not.toContain("Edit stages");
   });
 
@@ -479,7 +479,7 @@ describe("FactoryOverviewView", () => {
 
     expect(primaryButtons(markup)).toEqual(["New session"]);
     expect(markup).not.toContain("Edit stages");
-    expect(markup).not.toContain("/w/tandem/settings/factory-definition");
+    expect(markup).not.toContain("/w/tandem/definition");
     expect(headings(markup, 2)).toEqual(["Live release", "Building blocks"]);
   });
 

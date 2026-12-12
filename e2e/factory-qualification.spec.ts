@@ -708,7 +708,7 @@ test("Default Pipeline cutover preserves setup, shared drafts, publication and m
         .eq("is_default", true)
         .single(),
     );
-    const definition = `${settings}/factory-definition?factory=${pipeline.factory_id}`;
+    const definition = `${root}/definition?factory=${pipeline.factory_id}`;
     const definitionApi = `${workspaceApi}/factories/${pipeline.factory_id}/definition`;
     const other = await checked(
       admin.rpc("create_factory", {
@@ -832,9 +832,7 @@ test("Default Pipeline cutover preserves setup, shared drafts, publication and m
         .single(),
     );
     await checked(admin.from("pipelines").delete().eq("workspace_id", broken.id));
-    await page.goto(
-      `/w/${broken.slug}/settings/factory-definition?factory=${brokenFactory.id}#factory-setup`,
-    );
+    await page.goto(`/w/${broken.slug}/definition?factory=${brokenFactory.id}#factory-setup`);
     await expect(page.locator("#factory-setup")).toContainText(
       "This workspace has no default pipeline.",
     );
@@ -1091,7 +1089,7 @@ test("Default Pipeline cutover preserves setup, shared drafts, publication and m
     await test.step("A fresh non-default factory provisions its own serial pipeline", async () => {
       await fixtureRepository(admin, { workspaceId: workspace.id, ...fixture }, "assignable");
       const otherApi = `${workspaceApi}/factories/${other.id}/definition`;
-      await page.goto(`${settings}/factory-definition?factory=${other.id}#factory-setup`);
+      await page.goto(`${root}/definition?factory=${other.id}#factory-setup`);
       const setup = page.locator("#factory-setup").locator("..");
       const repository = setup.getByRole("combobox", { name: "Connected repository" });
       await expect(
@@ -1180,7 +1178,7 @@ test("Default controls hand off the exact scope, writer and saved candidate", as
     );
     const settingsPath = `/w/${slug}/settings`;
     const connectorsScope = `${settingsPath}?factory=${other.id}`;
-    const definitionPath = `${settingsPath}/factory-definition?factory=${fixture.factoryId}`;
+    const definitionPath = `/w/${slug}/definition?factory=${fixture.factoryId}`;
     const workspaceApi = `/api/workspaces/${workspace.id}`;
     const settingsApi = `${workspaceApi}/factory-definition/settings`;
     const definitionApi = `${workspaceApi}/factories/${fixture.factoryId}/definition`;
@@ -1674,7 +1672,7 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
       userId: user.id,
       connectionRevision,
     });
-    const editor = `/w/${workspace.slug}/settings/factory-definition?factory=${factory.id}`;
+    const editor = `/w/${workspace.slug}/definition?factory=${factory.id}`;
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await signInViaMagicLink(page, editor, { baseURL: app, email });

@@ -6,13 +6,13 @@ import { seedFactoryAnalytics } from "./helpers/factory-analytics";
 const views = [
   ["Overview", "factory"],
   ["Workflows", "workflows"],
-  ["Automations", "settings/automations"],
+  ["Automations", "automations"],
   ["Connectors", "connectors"],
   ["Agents", "agents"],
   ["Context", "context"],
   ["Memory", "memory"],
   ["Scorers", "scorers"],
-  ["Runtime & Releases", "settings/factory-definition"],
+  ["Runtime & Releases", "definition"],
   ["Policies", "policies"],
   ["Access", "governance"],
 ] as const;
@@ -45,7 +45,7 @@ test("Factory views keep one current link and the selected factory on desktop an
   const fixture = await seedFactoryAnalytics(baseURL);
   const path = (leaf: string) => `/w/${fixture.slug}/${leaf}`;
   const scoped = (leaf: string) => `${path(leaf)}?factory=${fixture.factoryId}`;
-  const runtime = scoped("settings/factory-definition");
+  const runtime = scoped("definition");
   const row = page.getByRole("navigation", { name: "Factory views" });
   const link = (name: string) => row.getByRole("link", { name, exact: true });
   const current = row.locator('[aria-current="page"]');

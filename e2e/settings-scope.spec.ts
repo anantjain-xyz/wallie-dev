@@ -164,7 +164,7 @@ test("a factory query never retargets or drops the default factory edit", async 
   const review = factory.getByRole("link", { name: "Review and test saved draft" });
   await expect(review).toHaveAttribute(
     "href",
-    `/w/northwind/settings/factory-definition?factory=${defaultFactoryId}&draft=${draftId}&reviewActivation=1#candidate-tests`,
+    `/w/northwind/definition?factory=${defaultFactoryId}&draft=${draftId}&reviewActivation=1#candidate-tests`,
   );
 
   const model = page.locator("#runtime").getByRole("textbox", { name: "Model" });
@@ -187,7 +187,7 @@ test("a factory query never retargets or drops the default factory edit", async 
   await model.fill(snapshot.agent.model);
   await expect(review).toHaveAttribute(
     "href",
-    `/w/northwind/settings/factory-definition?factory=${defaultFactoryId}&draft=${draftId}&reviewActivation=1#candidate-tests`,
+    `/w/northwind/definition?factory=${defaultFactoryId}&draft=${draftId}&reviewActivation=1#candidate-tests`,
   );
 });
 

@@ -17,6 +17,8 @@ import {
   workspaceFactoriesPath,
   workspaceFactoryListPath,
   workspaceArchivedFactoryPath,
+  workspaceAutomationPreviewPath,
+  workspaceFactoryDefinitionPath,
   workspaceFactoryMembersPath,
   workspaceFactoryRowPath,
   workspaceGeneralPath,
@@ -80,6 +82,26 @@ describe("workspace route helpers", () => {
     expect(factorySettingsApiPath("ws-1", factory)).toBe(
       `/api/workspaces/ws-1/factories/${factory}/definition/settings`,
     );
+  });
+
+  it("builds the Factory Automations and Runtime & Releases paths outside Settings", () => {
+    const factory = "54200000-0006-4000-8000-000000000004";
+    expect(workspaceAutomationPreviewPath("northwind-labs")).toBe("/w/northwind-labs/automations");
+    expect(
+      workspaceAutomationPreviewPath("northwind-labs", {
+        factory,
+        automation: "rule",
+        mode: "new",
+      }),
+    ).toBe(`/w/northwind-labs/automations?factory=${factory}&automation=rule&mode=new`);
+    expect(workspaceFactoryDefinitionPath("northwind-labs")).toBe("/w/northwind-labs/definition");
+    expect(
+      workspaceFactoryDefinitionPath("northwind-labs", {
+        factory,
+        draft: "d1",
+        reviewActivation: 2,
+      }),
+    ).toBe(`/w/northwind-labs/definition?factory=${factory}&draft=d1&reviewActivation=2`);
   });
 
   it("builds auth and onboarding paths", () => {

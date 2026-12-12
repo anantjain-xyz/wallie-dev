@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 
+import { legacyRouteRedirects } from "./src/lib/legacy-route-redirects";
 import { buildImageOptimizerConfig } from "./src/lib/storage/image-optimizer-config";
 import { SESSION_PAGE_DATA_SERVER_TIMING } from "./src/lib/performance/session-prefetch";
 
@@ -32,6 +33,9 @@ const nextConfig: NextConfig = {
   },
   images: buildImageOptimizerConfig(process.env.NEXT_PUBLIC_SUPABASE_URL),
   reactStrictMode: true,
+  async redirects() {
+    return [...legacyRouteRedirects];
+  },
   serverExternalPackages: ["@cursor/sdk"],
 };
 

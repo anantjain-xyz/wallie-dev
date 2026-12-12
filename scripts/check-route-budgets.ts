@@ -40,7 +40,7 @@ const routeByBudget: Record<Exclude<BudgetName, "shared/root">, string> = {
   sessions: "/w/[workspaceSlug]/sessions",
   runs: "/w/[workspaceSlug]/runs",
   settings: "/w/[workspaceSlug]/settings",
-  "factory-definition": "/w/[workspaceSlug]/settings/factory-definition",
+  "factory-definition": "/w/[workspaceSlug]/definition",
   detail: "/w/[workspaceSlug]/sessions/[sessionNumber]",
   "run-detail": "/w/[workspaceSlug]/runs/[runId]",
   onboarding: "/w/[workspaceSlug]/onboarding",

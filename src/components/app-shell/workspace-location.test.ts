@@ -5,6 +5,7 @@ import {
   resolveWorkspaceScopeHint,
   resolveWorkspaceScope,
   restoreWorkspaceScope,
+  workspaceFactorySwitchHref,
   workspaceLocationForRoute,
   workspaceScopeHref,
   workspaceScopePreference,
@@ -55,9 +56,9 @@ describe("workspace location contract", () => {
     ["/improvements/proposal", "insights", "Improvements", true],
     ["/benchmarks/suite/comparisons/comparison/trials/trial", "insights", "Benchmarks", true],
     ["/factory", "factory", undefined, false],
-    ["/settings/factory-definition", "factory", undefined, false],
+    ["/definition", "factory", undefined, false],
     ["/policies", "factory", undefined, false],
-    ["/settings/automations", "factory", undefined, false],
+    ["/automations", "factory", undefined, false],
     ["/context", "factory", undefined, false],
     ["/memory", "factory", undefined, false],
     ["/connectors", "factory", undefined, false],
@@ -71,6 +72,35 @@ describe("workspace location contract", () => {
       detail,
     });
     expect(matchWorkspaceLocation(`/w/${slug}${suffix}`, slug)?.tab).toBe(tab);
+  });
+
+  it("serves Automations and Runtime & Releases as Factory pages, not Settings sub-routes", () => {
+    expect(matchWorkspaceLocation(`/w/${slug}/automations`, slug)).toMatchObject({
+      destination: "factory",
+      route: "automations",
+      detail: false,
+    });
+    expect(matchWorkspaceLocation(`/w/${slug}/definition/`, slug)).toMatchObject({
+      destination: "factory",
+      route: "definition",
+      detail: false,
+    });
+    expect(workspaceLocationForRoute("automations", slug).indexPath).toBe("/w/tandem/automations");
+    expect(workspaceLocationForRoute("definition", slug).indexPath).toBe("/w/tandem/definition");
+  });
+
+  it("keeps Runtime & Releases setup anchors across a factory switch", () => {
+    for (const hash of ["#factory-setup", "#definition-field-stages"]) {
+      expect(workspaceFactorySwitchHref("/w/tandem/definition", "?factory=a", "b", [], hash)).toBe(
+        `/w/tandem/definition?factory=b${hash}`,
+      );
+    }
+    expect(
+      workspaceFactorySwitchHref("/w/tandem/definition", "?factory=a", "b", [], "#history"),
+    ).toBe("/w/tandem/definition?factory=b");
+    expect(
+      workspaceFactorySwitchHref("/w/tandem/automations", "?factory=a", "b", [], "#factory-setup"),
+    ).toBe("/w/tandem/automations?factory=b");
   });
 
   it.each([
@@ -287,7 +317,7 @@ describe("workspace location contract", () => {
     ).toBeNull();
     const managed = workspaceLocationForRoute("automations", slug);
     expect(resolveWorkspaceScopeHint(managed, { lastFactory: mobile.id }, factories)).toBe(
-      "/w/tandem/settings/automations",
+      "/w/tandem/automations",
     );
   });
 

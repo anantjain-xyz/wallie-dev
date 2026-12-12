@@ -14,9 +14,10 @@ type SettingsCategoriesLayoutProps = {
 
 /**
  * The Settings frame (title row and category rail) sits above this group's loading
- * boundary, so it keeps its shape while a category's sections load. The group keeps the
- * frame off `/settings/automations` and `/settings/factory-definition`, which are Factory
- * pages. The membership read is the request-cached one the page loader also uses.
+ * boundary, so it keeps its shape while a category's sections load. The Factory pages that
+ * once lived beside it (`/settings/automations`, `/settings/factory-definition`) are now
+ * `/automations` and `/definition`, and next.config redirects the old URLs. The membership
+ * read is the request-cached one the page loader also uses.
  */
 export default async function SettingsCategoriesLayout({
   children,

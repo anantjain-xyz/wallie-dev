@@ -149,7 +149,7 @@ describe("session repositories route", () => {
     await expect(response.json()).resolves.toEqual({
       code: "factory_definition_required",
       error: "Publish a factory definition before starting a session here.",
-      setupHref: `/w/wallie/settings/factory-definition?factory=${BENCH_FACTORY_ID}#factory-setup`,
+      setupHref: `/w/wallie/definition?factory=${BENCH_FACTORY_ID}#factory-setup`,
     });
     expect(mocked.loadActiveFactoryExecution).toHaveBeenCalledExactlyOnceWith(
       supabase,

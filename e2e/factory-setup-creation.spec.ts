@@ -106,7 +106,7 @@ test("factory setup opens on request and keeps exact scope and drafts", async ({
     const stages = page.getByRole("link", { name: "Edit stages", ...name });
     await expect(stages).toHaveAttribute(
       "href",
-      `${workspace}/settings/factory-definition${secondary}#definition-field-stages`,
+      `${workspace}/definition${secondary}#definition-field-stages`,
     );
     await expect(
       page

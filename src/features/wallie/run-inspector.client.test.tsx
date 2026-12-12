@@ -323,9 +323,7 @@ describe("RunInspector", () => {
     expect(screen.getByText(/actual-execution-model/)).toBeTruthy();
     expect(
       routing.getByRole("link", { name: "Open recorded policy revision" }).getAttribute("href"),
-    ).toBe(
-      `/w/wallie/settings/factory-definition?factory=${workspaceId}&revision=${decision.policyRevisionId}`,
-    );
+    ).toBe(`/w/wallie/definition?factory=${workspaceId}&revision=${decision.policyRevisionId}`);
     const href = routing
       .getByRole("link", { name: "Open exact comparison configuration" })
       .getAttribute("href");
