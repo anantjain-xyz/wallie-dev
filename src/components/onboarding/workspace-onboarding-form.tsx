@@ -225,10 +225,10 @@ export function WorkspaceOnboardingForm({
               Address
             </label>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <div className="flex min-h-11 min-w-0 flex-1 basis-64 items-center rounded-content border border-border-control bg-sheet transition-[border-color] duration-150 focus-within:border-accent">
+              <div className="ui-prefixed-field flex min-h-11 min-w-0 flex-1 basis-64 items-center rounded-content border border-border-control bg-sheet transition-[border-color,box-shadow] duration-150">
                 <span
                   aria-hidden="true"
-                  className="type-code shrink-0 select-none pl-3 text-muted"
+                  className="type-code shrink-0 select-none pl-3 text-muted max-md:text-base"
                   translate="no"
                 >
                   {appHost}/w/
@@ -253,7 +253,7 @@ export function WorkspaceOnboardingForm({
                     if (fieldError?.field === "slug") setFieldError(null);
                   }}
                   ref={addressRef}
-                  className="type-code min-h-11 min-w-0 flex-1 bg-transparent py-2 pr-3 text-foreground outline-none"
+                  className="type-code min-h-11 min-w-0 flex-1 border-0 bg-transparent py-2 pr-3 text-foreground outline-none"
                 />
               </div>
               {customSlug !== null && customSlug !== derivedSlug ? (
