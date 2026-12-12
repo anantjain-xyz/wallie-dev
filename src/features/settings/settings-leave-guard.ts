@@ -18,6 +18,6 @@ export function registerSettingsLeaveGuard(guard: SettingsLeaveGuard) {
   };
 }
 
-export function allowSettingsCategoryLeave(target: SettingsLeaveTarget, leave: () => void) {
+export function allowWorkspacePageLeave(target: SettingsLeaveTarget, leave: () => void) {
   return currentGuard ? currentGuard(target, leave) : true;
 }

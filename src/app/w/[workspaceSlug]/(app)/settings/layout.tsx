@@ -8,21 +8,18 @@ import {
   loadAuthenticatedWorkspaceContext,
 } from "@/features/workspaces/authenticated-context";
 
-type SettingsCategoriesLayoutProps = {
+type SettingsLayoutProps = {
   children: ReactNode;
   params: Promise<{ workspaceSlug: string }>;
 };
 
 /**
- * The Settings frame (title row and outline rail) sits above this group's loading boundary,
- * so it keeps its shape while the sections load. The membership and factory reads are the
+ * The Settings frame (title row and outline rail) sits above this segment's loading boundary
+ * (`loading.tsx`), so it keeps its shape while the sections load. The membership and factory reads are the
  * request-cached ones the page and shell also use; the default factory is where old
  * per-factory Settings links go when they name no factory.
  */
-export default async function SettingsCategoriesLayout({
-  children,
-  params,
-}: SettingsCategoriesLayoutProps) {
+export default async function SettingsLayout({ children, params }: SettingsLayoutProps) {
   const { workspaceSlug } = await params;
   const [{ currentMember, workspace }, factories] = await Promise.all([
     loadAuthenticatedWorkspaceContext(workspaceSlug),
