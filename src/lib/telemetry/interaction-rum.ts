@@ -95,7 +95,7 @@ export function buildInteractionPayload(input: {
 
 export function interactionRouteTemplateForPath(pathname: string | null): RouteTemplate {
   if (pathname?.endsWith("/settings")) return "/w/[workspaceSlug]/settings";
-  if (/^\/w\/[^/]+\/workspace(?:\/[^/]+)?$/u.test(pathname ?? "")) {
+  if (/^\/w\/[^/]+\/workspace(\/[^/]+)?$/.test(pathname ?? "")) {
     return "/w/[workspaceSlug]/workspace";
   }
   if (/\/sessions\/[^/]+$/.test(pathname ?? "")) {

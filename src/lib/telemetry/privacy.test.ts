@@ -20,16 +20,14 @@ describe("telemetry route privacy", () => {
     );
   });
 
-  it("keeps Workspace area pages as fixed templates and redacts anything else under them", () => {
+  it("reduces Workspace area pages to fixed templates without the page segment", () => {
     expect(routeTemplateForPath("/w/acme-corp/workspace")).toBe("/w/[workspaceSlug]/workspace");
     expect(routeTemplateForPath("/w/acme-corp/workspace/members")).toBe(
-      "/w/[workspaceSlug]/workspace/members",
+      "/w/[workspaceSlug]/workspace/[page]",
     );
-    expect(routeTemplateForPath("/w/acme-corp/workspace/usage")).toBe(
-      "/w/[workspaceSlug]/workspace/usage",
+    expect(sanitizeTelemetryUrl("https://wallie.dev/w/acme-corp/workspace/private-token")).toBe(
+      "https://wallie.dev/w/[workspaceSlug]/workspace/[page]",
     );
-    expect(routeTemplateForPath("/w/acme-corp/workspace/general")).toBe("/redacted");
-    expect(routeTemplateForPath("/w/acme-corp/workspace/private-token")).toBe("/redacted");
     expect(routeTemplateForPath("/w/acme-corp/workspace/members/extra")).toBe("/redacted");
   });
 

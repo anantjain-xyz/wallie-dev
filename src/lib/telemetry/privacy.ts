@@ -1,5 +1,3 @@
-import { WORKSPACE_AREA_PAGES, type WorkspaceAreaPage } from "@/lib/routes";
-
 export type SafeRouteTemplate =
   | "/"
   | "/_not-found"
@@ -12,7 +10,7 @@ export type SafeRouteTemplate =
   | "/w/[workspaceSlug]/sessions/[sessionNumber]"
   | "/w/[workspaceSlug]/settings"
   | "/w/[workspaceSlug]/workspace"
-  | `/w/[workspaceSlug]/workspace/${Exclude<WorkspaceAreaPage, "general">}`;
+  | "/w/[workspaceSlug]/workspace/[page]";
 
 export function routeTemplateForPath(pathname: string): SafeRouteTemplate {
   if (pathname === "/") return "/";
@@ -29,13 +27,8 @@ export function routeTemplateForPath(pathname: string): SafeRouteTemplate {
   ) {
     return `/w/[workspaceSlug]/${segments[2]}` as SafeRouteTemplate;
   }
-  if (
-    segments.length === 4 &&
-    segments[2] === "workspace" &&
-    segments[3] !== "general" &&
-    (WORKSPACE_AREA_PAGES as readonly string[]).includes(segments[3]!)
-  ) {
-    return `/w/[workspaceSlug]/workspace/${segments[3]}` as SafeRouteTemplate;
+  if (segments.length === 4 && segments[2] === "workspace") {
+    return "/w/[workspaceSlug]/workspace/[page]";
   }
   if (segments.length === 4 && segments[2] === "sessions") {
     return "/w/[workspaceSlug]/sessions/[sessionNumber]";

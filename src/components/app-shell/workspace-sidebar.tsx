@@ -40,7 +40,7 @@ export const navIconPaths = {
   inbox: "M2.5 8.5 4.5 3.5h7l2 5v4h-11zM2.5 8.5h3l1 1.5h3l1-1.5h3",
   insights: "M3 3.5v9h10.5M5.5 10l2.3-3 2 1.5 3.2-4",
   factory: "M2.5 13V6.5L6 8V5l3.5 2 1-4h2l1 10zM5 10h.1m2.9 0h.1m2.9 0h.1",
-  workspace: "M2.5 13.5h11M3.5 13.5v-10h6v10m0-7h3v7M5.5 6h1.5m-1.5 2.5h1.5M5.5 11h1.5",
+  workspace: "M2.5 13.5h11m-10 0v-10h6v10m0-6h3v6",
   settings: "M3 4.5h10m-10 7h10M6 3v3m4 4v3",
 } satisfies Record<ShellNavItem["id"], string>;
 
