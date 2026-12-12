@@ -513,27 +513,13 @@
   border-block: 1px solid var(--ink);
 }
 .deckHead {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  column-gap: 14px;
   padding-block: clamp(12px, 2.4vw, 30px) clamp(11px, 2vw, 24px);
-}
-.deckDivider {
-  color: var(--tour-muted);
 }
 .deckHead h3 {
   font-size: clamp(1.42rem, 2.55vw, 2.35rem);
   letter-spacing: -0.05em;
   line-height: 1.08;
   margin-block: 5px 4px;
-}
-.deckInstructions {
-  max-width: 27ch;
-  padding-bottom: 3px;
-  color: var(--tour-muted);
-  font-size: 0.875rem;
-  text-align: right;
 }
 .stationFloor {
   padding-top: 8px;
@@ -659,8 +645,7 @@
 .stationPanel .panelSide > p + p {
   margin-top: 7px;
 }
-.panelSide > .button,
-.reviewActions {
+.panelSide > .button {
   margin-top: 13px;
 }
 .artifactList {
@@ -697,71 +682,8 @@
   color: var(--tour-accent);
   font-weight: 700;
 }
-.evidence {
-  margin-top: 3px;
-}
-.evidence p {
-  padding: 0 0 3px 10px;
-  border-left: 2px solid var(--fine);
-}
-.reviewQuote {
-  padding-left: 11px;
-  border-left: 2px solid var(--ink);
-  margin-block: 8px 10px;
-  max-width: 22ch;
-  font-size: clamp(1.125rem, 2.25vw, 1.85rem);
-  line-height: 1.13;
-  letter-spacing: -0.04em;
-  font-weight: 700;
-}
-.reviewActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.versionControls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-}
-.versionControls > span {
-  color: var(--tour-muted);
-  margin-right: 4px;
-}
-.versionButton {
-  display: inline-grid;
-  min-width: 44px;
-  min-height: 44px;
-  place-items: center;
-  padding: 4px;
-  border: 1px solid var(--plate-rule);
-  color: var(--ink);
-  background: var(--paper);
-  font: 700 0.79rem var(--mono);
-}
-.versionButton[aria-pressed="true"] {
-  color: var(--paper);
-  background: var(--ink);
-  border-color: var(--ink);
-}
-.versionButton:not([aria-pressed="true"]):hover,
 .receiptControls button:not([aria-pressed="true"]):hover {
   background: var(--mist);
-}
-
-.runHandoff {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 9px 20px;
-  padding-top: 13px;
-}
-.runHandoff p:not(.technical) {
-  max-width: 71ch;
-  margin-top: 4px;
-  font-size: 0.94rem;
 }
 
 .improve {
@@ -1236,13 +1158,7 @@
     padding-top: 7px;
   }
   .deckHead {
-    grid-template-columns: 1fr;
     padding-block: 10px 7px;
-  }
-  .deckInstructions {
-    max-width: 37ch;
-    padding-bottom: 0;
-    text-align: left;
   }
   .deckLabel {
     letter-spacing: 0.035em;
@@ -1266,16 +1182,6 @@
     border-left: none;
     border-top: 1px solid var(--rule);
     padding: 11px 0 0;
-  }
-  .reviewQuote {
-    max-width: none;
-  }
-  .runHandoff {
-    grid-template-columns: 1fr;
-    gap: 8px;
-  }
-  .runHandoff .button {
-    justify-self: start;
   }
   .gateTable :is(th, td) {
     padding: 8px 7px;
@@ -1381,8 +1287,4 @@
 
 .stationPanel code {
   word-break: normal;
-}
-.taskCopy code,
-.artifactList code {
-  white-space: nowrap;
 }

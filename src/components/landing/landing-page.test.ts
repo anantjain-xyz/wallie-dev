@@ -47,8 +47,10 @@ describe("LandingPage", () => {
     expect(html).toContain("Set up a factory for your coding agents.");
     expect(html).toContain("Read the setup receipt");
     expect(html).toContain("Open Plan");
-    expect(html).toContain(
-      "This is an interactive example. It doesn’t run agents or change a repository.",
+    const run = html.slice(html.indexOf('id="run"'), html.indexOf('id="improve"'));
+    expect(run).toContain("WEB-585");
+    expect(run).not.toMatch(
+      /interactive example|work order|WO–|R07|Follow the evidence|check evidence|<details|<blockquote/i,
     );
     expect(html).toContain(
       "The review note on 024 is a lead, not a failed check or scorer result.",
@@ -60,9 +62,9 @@ describe("LandingPage", () => {
     expect(
       Array.from(html.matchAll(/<section[^>]+id="(configure|run|improve)"/g), ([, id]) => id),
     ).toEqual(["configure", "run", "improve"]);
-    const workOrder = html.indexOf('id="order-title"');
-    expect(workOrder).toBeGreaterThan(html.indexOf('id="run"'));
-    expect(workOrder).toBeLessThan(html.indexOf('id="improve"'));
+    const issue = html.indexOf('id="issue-title"');
+    expect(issue).toBeGreaterThan(html.indexOf('id="run"'));
+    expect(issue).toBeLessThan(html.indexOf('id="improve"'));
     expect(html).not.toMatch(/<(iframe|script|form|input|select|textarea)(?:\s|>)/);
   });
 });
