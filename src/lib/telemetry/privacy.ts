@@ -8,9 +8,7 @@ export type SafeRouteTemplate =
   | "/w/[workspaceSlug]/onboarding"
   | "/w/[workspaceSlug]/sessions"
   | "/w/[workspaceSlug]/sessions/[sessionNumber]"
-  | "/w/[workspaceSlug]/settings"
-  | "/w/[workspaceSlug]/workspace"
-  | "/w/[workspaceSlug]/workspace/[page]";
+  | "/w/[workspaceSlug]/settings";
 
 export function routeTemplateForPath(pathname: string): SafeRouteTemplate {
   if (pathname === "/") return "/";
@@ -21,14 +19,8 @@ export function routeTemplateForPath(pathname: string): SafeRouteTemplate {
   const segments = pathname.split("/").filter(Boolean);
   if (segments[0] !== "w" || segments.length < 2) return "/redacted";
   if (segments.length === 2) return "/w/[workspaceSlug]";
-  if (
-    segments.length === 3 &&
-    ["onboarding", "sessions", "settings", "workspace"].includes(segments[2]!)
-  ) {
+  if (segments.length === 3 && ["onboarding", "sessions", "settings"].includes(segments[2]!)) {
     return `/w/[workspaceSlug]/${segments[2]}` as SafeRouteTemplate;
-  }
-  if (segments.length === 4 && segments[2] === "workspace") {
-    return "/w/[workspaceSlug]/workspace/[page]";
   }
   if (segments.length === 4 && segments[2] === "sessions") {
     return "/w/[workspaceSlug]/sessions/[sessionNumber]";

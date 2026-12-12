@@ -16,7 +16,7 @@ import {
   WORKSPACE_AREA_MANAGERS_ONLY_PAGE,
   WORKSPACE_AREA_PAGE_LABELS,
 } from "@/features/settings/workspace-area-pages";
-import { settingsCategoryPath, WORKSPACE_AREA_PAGES, workspaceAreaPath } from "@/lib/routes";
+import { settingsCategoryPath, workspaceAreaPath, type WorkspaceAreaPage } from "@/lib/routes";
 import { parseSessionBrowseReturn } from "@/lib/sessions/browse-return";
 
 const destinations = [
@@ -85,10 +85,7 @@ export type NavigationLink = {
   active: boolean;
   href: string;
   label: string;
-  /**
-   * Set on the drawer's Settings and Workspace pages, so they can consult the Settings leave
-   * guard (which the Workspace pages also register).
-   */
+  /** Set on the drawer's Settings pages, so they can consult the Settings leave guard. */
   settingsCategory?: SettingsCategory;
 };
 
@@ -186,25 +183,18 @@ export function getGroupedWorkspaceNavigation({
     ({ route, label }) => routeTab(route, label),
   );
   // Workspace pages are global (no factory scope); only owners and admins see OAuth clients.
-  // A `settingsCategory` makes the drawer consult the Settings leave guard, which these pages
-  // also register; any category but `personal` asks it the same question.
   const currentPath = pathname.replace(/\/$/u, "");
   const workspaceGroups: NavigationGroup[] = [
     {
       id: "workspace",
-      items: WORKSPACE_AREA_PAGES.flatMap((page) => {
-        const href = workspaceAreaPath(workspaceSlug, page);
-        return page === WORKSPACE_AREA_MANAGERS_ONLY_PAGE && !canManageDefinition
-          ? []
-          : [
-              {
-                active: currentPath === href,
-                href,
-                label: WORKSPACE_AREA_PAGE_LABELS[page],
-                settingsCategory: "workspace",
-              },
-            ];
-      }),
+      items: (Object.entries(WORKSPACE_AREA_PAGE_LABELS) as [WorkspaceAreaPage, string][]).flatMap(
+        ([page, label]) => {
+          const href = workspaceAreaPath(workspaceSlug, page);
+          return page === WORKSPACE_AREA_MANAGERS_ONLY_PAGE && !canManageDefinition
+            ? []
+            : [{ active: currentPath === href, href, label }];
+        },
+      ),
     },
   ];
   const currentSettingsCategory =

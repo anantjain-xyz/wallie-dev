@@ -111,6 +111,41 @@ describe("WorkspaceDrawerNavigation", () => {
     }
   });
 
+  it("asks the Settings leave guard before leaving a Workspace page from its pages", () => {
+    const guard = vi.fn(() => false);
+    const unregister = registerSettingsLeaveGuard(guard);
+    try {
+      const { drawer, sidebar } = getGroupedWorkspaceNavigation({
+        canManageDefinition: false,
+        factories: [],
+        pathname: "/w/acme/workspace/factories",
+        scope: { kind: "global" },
+        workspaceSlug: "acme",
+      });
+      render(
+        <WorkspaceDrawerNavigation
+          getLinkProps={({ href }) => ({ href })}
+          items={sidebar}
+          sections={drawer}
+          workspaceName="Acme"
+        />,
+      );
+      expect(screen.getByRole("link", { name: "Factories" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      expect(screen.queryByRole("link", { name: "OAuth clients" })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("link", { name: "Members" }));
+      expect(guard).toHaveBeenLastCalledWith("workspace", expect.any(Function));
+      expect(navigate).not.toHaveBeenCalled();
+      guard.mockReturnValue(true);
+      fireEvent.click(screen.getByRole("link", { name: "Members" }));
+      expect(navigate).toHaveBeenLastCalledWith("/w/acme/workspace/members");
+    } finally {
+      unregister();
+    }
+  });
+
   it("lists the same Factory pages as the desktop rail's Factory group", () => {
     const { drawer, rail, sidebar } = getGroupedWorkspaceNavigation({
       canManageDefinition: true,

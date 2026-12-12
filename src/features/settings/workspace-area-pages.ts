@@ -1,7 +1,7 @@
 import type { WorkspaceAreaPage } from "@/lib/routes";
 
 /*
- * Page names for the Workspace area (`/w/<slug>/workspace/...`), which shows the
+ * Page names for the Workspace area, in sidebar order (`/w/<slug>/workspace/...`), which shows the
  * workspace-scoped Settings sections on their own pages. Plain module so the shell
  * navigation can import it; it ships with every page, so keep it to labels. Each page's
  * loader category and gates live in `workspace-area-page.tsx`.

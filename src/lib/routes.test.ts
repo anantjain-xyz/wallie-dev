@@ -9,7 +9,6 @@ import {
   personalCodexConnectReturnPath,
   personalSettingsPath,
   settingsCategoryPath,
-  WORKSPACE_AREA_PAGES,
   workspaceAppConnectionsPath,
   workspaceAreaPath,
   workspaceBasePath,
@@ -334,7 +333,8 @@ describe("semantic settings destinations", () => {
 
 describe("workspace area pages", () => {
   it("puts General at the area index and every other page one segment below", () => {
-    expect(WORKSPACE_AREA_PAGES.map((page) => workspaceAreaPath("northwind-labs", page))).toEqual([
+    const pages = ["general", "members", "factories", "integrations", "access", "usage"] as const;
+    expect(pages.map((page) => workspaceAreaPath("northwind-labs", page))).toEqual([
       "/w/northwind-labs/workspace",
       "/w/northwind-labs/workspace/members",
       "/w/northwind-labs/workspace/factories",

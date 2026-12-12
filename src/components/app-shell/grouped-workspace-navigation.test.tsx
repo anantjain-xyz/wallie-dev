@@ -461,22 +461,18 @@ describe("grouped workspace navigation", () => {
   });
 
   describe("Workspace group", () => {
-    it("lists the Workspace pages in the rail and drawer, consulting the Settings leave guard", () => {
+    it("lists the Workspace pages in the rail and drawer", () => {
       const { drawer, rail } = nav({ pathname: "/w/tandem/inbox" });
       expect(rail.workspace).toEqual(drawer.workspace);
       expect(rail.factory).toEqual(drawer.factory);
-      expect(
-        drawer.workspace?.[0].items.map(({ href, settingsCategory }) => [href, settingsCategory]),
-      ).toEqual(
-        [
-          "/w/tandem/workspace",
-          "/w/tandem/workspace/members",
-          "/w/tandem/workspace/factories",
-          "/w/tandem/workspace/integrations",
-          "/w/tandem/workspace/access",
-          "/w/tandem/workspace/usage",
-        ].map((href) => [href, "workspace"]),
-      );
+      expect(drawer.workspace?.[0].items.map(({ href }) => href)).toEqual([
+        "/w/tandem/workspace",
+        "/w/tandem/workspace/members",
+        "/w/tandem/workspace/factories",
+        "/w/tandem/workspace/integrations",
+        "/w/tandem/workspace/access",
+        "/w/tandem/workspace/usage",
+      ]);
     });
 
     it("hides OAuth clients from members and keeps the other pages", () => {
