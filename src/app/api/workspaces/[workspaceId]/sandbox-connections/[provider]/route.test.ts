@@ -4,6 +4,7 @@ import type { Tables } from "@/lib/supabase/database.types";
 
 const mocked = vi.hoisted(() => ({
   acquireSandboxConnectionMutationLock: vi.fn(),
+  adoptSandboxProviderIfNoDefault: vi.fn(),
   createSupabaseAdminClient: vi.fn(),
   confirmConnectionSandboxCleanup: vi.fn().mockResolvedValue(undefined),
   listRunningSandboxes: vi.fn(),
@@ -48,6 +49,7 @@ vi.mock("@/lib/sandbox-connections/server", async () => {
   return {
     ...actual,
     acquireSandboxConnectionMutationLock: mocked.acquireSandboxConnectionMutationLock,
+    adoptSandboxProviderIfNoDefault: mocked.adoptSandboxProviderIfNoDefault,
     loadWorkspaceSandboxConnection: mocked.loadWorkspaceSandboxConnection,
     loadWorkspaceSandboxOverview: mocked.loadWorkspaceSandboxOverview,
     loadWorkspaceSandboxSettings: mocked.loadWorkspaceSandboxSettings,
@@ -84,6 +86,13 @@ const connection = {
   credentials: { projectId: "project-1", teamId: "team-1", token: "secret" },
   provider: "vercel" as const,
   revision: "revision-1",
+};
+const adoptedSettings = {
+  activeProvider: "vercel" as const,
+  connections: { daytona: null, e2b: null, vercel: null },
+  enabledProviders: ["vercel", "e2b", "daytona"],
+  revision: 3,
+  updatedAt: "2026-07-28T00:00:01.000Z",
 };
 const vercelPreview = {
   connectionRevision: "revision-2",
@@ -306,6 +315,11 @@ beforeEach(() => {
   mocked.createSupabaseAdminClient.mockReturnValue(admin);
   releaseMutationLock = vi.fn().mockResolvedValue(undefined);
   mocked.acquireSandboxConnectionMutationLock.mockResolvedValue(releaseMutationLock);
+  mocked.adoptSandboxProviderIfNoDefault.mockImplementation(async () => {
+    // The default is adopted only after the provider mutation lock is released.
+    expect(releaseMutationLock).toHaveBeenCalledOnce();
+    return adoptedSettings;
+  });
   mockAccess();
   mocked.loadWorkspaceSandboxConnection.mockResolvedValue({ connection, preview: vercelPreview });
   mocked.loadWorkspaceSandboxOverview.mockResolvedValue({
@@ -370,6 +384,7 @@ describe("/api/workspaces/[workspaceId]/sandbox-connections/[provider]", () => {
     const response = await PUT(jsonRequest("vercel", "PUT", { token: "" }), context("vercel"));
 
     expect(response.status).toBe(400);
+    expect(mocked.adoptSandboxProviderIfNoDefault).not.toHaveBeenCalled();
     expect(mocked.validateVercelSandboxCredentials).not.toHaveBeenCalled();
     expect(mocked.saveVercelSandboxConnection).not.toHaveBeenCalled();
     expect(releaseMutationLock).toHaveBeenCalledOnce();
@@ -415,8 +430,17 @@ describe("/api/workspaces/[workspaceId]/sandbox-connections/[provider]", () => {
       context("vercel"),
     );
 
-    await expect(response.json()).resolves.toEqual({ connection: vercelPreview });
+    await expect(response.json()).resolves.toEqual({
+      connection: vercelPreview,
+      settings: adoptedSettings,
+    });
     expect(response.status).toBe(200);
+    expect(mocked.adoptSandboxProviderIfNoDefault).toHaveBeenCalledWith({
+      admin,
+      memberId,
+      provider: "vercel",
+      workspaceId,
+    });
     expect(mocked.acquireSandboxConnectionMutationLock).toHaveBeenCalledWith(
       admin,
       workspaceId,
@@ -787,7 +811,16 @@ describe("/api/workspaces/[workspaceId]/sandbox-connections/[provider]", () => {
       context("e2b"),
     );
 
-    await expect(response.json()).resolves.toEqual({ connection: preview });
+    await expect(response.json()).resolves.toEqual({
+      connection: preview,
+      settings: adoptedSettings,
+    });
+    expect(mocked.adoptSandboxProviderIfNoDefault).toHaveBeenCalledWith({
+      admin,
+      memberId,
+      provider: "e2b",
+      workspaceId,
+    });
     expect(response.status).toBe(200);
     expect(mocked.validateE2BSandboxCredentials).toHaveBeenCalledWith({
       apiKey: "e2b-secret",

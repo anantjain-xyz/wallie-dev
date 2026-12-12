@@ -168,7 +168,9 @@ describe("SandboxProviderSection provider selection", () => {
     renderSection({ settings: sandboxSettings(), variant: "onboarding" });
 
     expect(screen.getByText("Choose a provider to configure")).toBeVisible();
-    expect(screen.getByText("Workspace default")).toBeVisible();
+    // Nothing is connected, so no card claims to be the workspace default.
+    expect(screen.queryByText("Workspace default")).not.toBeInTheDocument();
+    expect(screen.queryByText("Connected")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("radio", { name: /Vercel Sandbox/ }));
     expect(screen.getByRole("heading", { name: "Connect Vercel Sandbox" })).toBeVisible();
@@ -189,6 +191,71 @@ describe("SandboxProviderSection provider selection", () => {
     expect(screen.getByLabelText("API URL (optional)")).toBeVisible();
     expect(screen.getByLabelText("Target (optional)")).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Connect E2B" })).not.toBeInTheDocument();
+  });
+
+  it("badges only the connected default and other connected providers", () => {
+    renderSection({
+      settings: sandboxSettings({
+        daytona: { ...daytonaConnection, status: "error" },
+        e2b: e2bConnection,
+        vercel: vercelConnection,
+      }),
+    });
+
+    const card = (name: RegExp) => screen.getByRole("radio", { name }).closest("label")!;
+    expect(within(card(/Vercel Sandbox/)).getByText("Workspace default")).toBeVisible();
+    expect(within(card(/E2B/)).getByText("Connected")).toBeVisible();
+    expect(within(card(/E2B/)).queryByText("Workspace default")).not.toBeInTheDocument();
+    expect(within(card(/Daytona/)).getByText("Needs attention")).toBeVisible();
+  });
+
+  it("selects a connected provider that isn't the default yet during onboarding", () => {
+    renderSection({ settings: sandboxSettings({ e2b: e2bConnection }), variant: "onboarding" });
+
+    expect(screen.getByRole("radio", { name: /E2B/ })).toBeChecked();
+    expect(screen.queryByText("Workspace default")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Set as workspace default" })).toBeVisible();
+  });
+
+  it("summarizes Settings without claiming an unconnected default", () => {
+    renderSection({ settings: sandboxSettings() });
+    expect(screen.getByText("No sandbox connected")).toBeInTheDocument();
+    expect(screen.queryByText("Vercel Sandbox · Not connected")).not.toBeInTheDocument();
+    cleanup();
+
+    renderSection({ settings: sandboxSettings({ e2b: e2bConnection }) });
+    expect(screen.getByText("E2B · Not the workspace default")).toBeInTheDocument();
+  });
+
+  it("applies the settings returned when a first connection becomes the default", async () => {
+    const user = userEvent.setup();
+    const adopted: SandboxSettingsResponse = {
+      ...sandboxSettings({ e2b: e2bConnection }),
+      activeProvider: "e2b",
+      revision: 2,
+      updatedAt: timestamp,
+    };
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ connection: e2bConnection, settings: adopted }), {
+        headers: { "content-type": "application/json" },
+        status: 200,
+      }),
+    );
+    const { onSettingsChange, setFlashMessage } = renderSection({
+      stateful: true,
+      variant: "onboarding",
+    });
+
+    await user.click(screen.getByRole("radio", { name: /E2B/ }));
+    await user.type(screen.getByLabelText("API key"), "e2b_secret");
+    await user.click(screen.getByRole("button", { name: "Save connection" }));
+
+    await waitFor(() => expect(onSettingsChange).toHaveBeenCalledWith(adopted));
+    expect(setFlashMessage).toHaveBeenCalledWith({
+      kind: "success",
+      text: "E2B connected and set as the workspace default.",
+    });
+    expect(screen.getByText("Workspace default")).toBeVisible();
   });
 
   it("defaults Settings to the active provider", () => {
