@@ -11,6 +11,7 @@ import {
   useFactorySettings,
 } from "@/features/settings/factory-settings";
 import type { SettingsPageData } from "@/features/settings/data";
+import { useOmitSettingsOutline } from "@/features/settings/settings-outline";
 import { Section } from "@/features/settings/settings-ui";
 
 export function DefaultPipelineHandoff({
@@ -103,6 +104,9 @@ export function DefaultDeliveryPolicy({
 }) {
   const factory = useFactorySettings();
   const pipelineId = factory?.snapshot?.pipeline.id ?? livePipelineId;
+  // Without a published factory pipeline or a live workspace pipeline there is nothing to
+  // configure; once the factory settings have loaded, drop the section from the outline too.
+  useOmitSettingsOutline(!pipelineId && factory?.phase !== "loading" ? ["delivery-policy"] : []);
   if (!pipelineId) return null;
   return (
     <Section anchorId="delivery-policy" disclosure={{}} title="Delivery policy">

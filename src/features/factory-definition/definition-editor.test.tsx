@@ -460,6 +460,7 @@ function setup({
           sandbox: {
             status: "unavailable",
             reason: "Run a capability check for the primary repository.",
+            code: "check_missing",
           },
         },
       });
@@ -1923,7 +1924,11 @@ it("loads the saved draft's execution profile in Test and a selected revision's 
   if (!section) throw new Error("Execution profile section is missing.");
   const profile = within(section);
   expect(await profile.findByText("Vercel Sandbox", { exact: true })).toBeVisible();
-  expect(profile.getByText("Run a capability check for the primary repository.")).toBeVisible();
+  expect(profile.getByText("Not checked")).toBeVisible();
+  expect(profile.getByRole("link", { name: "Run sandbox check" })).toHaveAttribute(
+    "href",
+    "#capability-check",
+  );
   expect(section).toHaveAttribute("id", "execution-profile");
   expect(executionProfileReads).toEqual([`${endpoint}/execution-profile?draftId=${draft.id}`]);
 

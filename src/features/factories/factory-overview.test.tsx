@@ -90,6 +90,7 @@ function render(
       canManageDefinition={canManageDefinition}
       data={data}
       factory={factory}
+      workspaceId="0b1d6c0e-7a52-4c55-9d7e-0f8f3f6b9c01"
       workspaceSlug="tandem"
     />,
   );
@@ -194,7 +195,7 @@ describe("FactoryOverviewView", () => {
     expect(markup).toContain("E2B");
     expect(markup).toContain("Claude Code · claude-sonnet-4-5");
     expect(markup).toContain("Plan → Build → Verify");
-    expect(markup).toContain("Service execution grant");
+    expect(markup).toContain("Service credential");
     expect(markup).toContain("1 skill · 1 MCP tool");
     expect(markup).toContain("The default stages plus 3 custom workflows: 2 published, 1 draft.");
     expect(markup).toContain("1 published automation and 1 draft.");
@@ -293,6 +294,7 @@ describe("FactoryOverviewView", () => {
         canManageDefinition={true}
         data={publishedData}
         factory={activeFactory}
+        workspaceId="0b1d6c0e-7a52-4c55-9d7e-0f8f3f6b9c01"
         workspaceSlug="tandem"
       />,
     );
@@ -351,6 +353,7 @@ describe("FactoryOverviewView", () => {
         canManageDefinition={true}
         data={publishedData}
         factory={activeFactory}
+        workspaceId="0b1d6c0e-7a52-4c55-9d7e-0f8f3f6b9c01"
         workspaceSlug="tandem"
       />,
     );
@@ -437,6 +440,7 @@ describe("FactoryOverviewView", () => {
         }}
         factories={[readerFactory, managedFactory]}
         factory={readerFactory}
+        workspaceId="0b1d6c0e-7a52-4c55-9d7e-0f8f3f6b9c01"
         workspaceSlug="tandem"
       />,
     );
@@ -527,6 +531,7 @@ describe("FactoryOverviewView", () => {
         data={publishedData}
         factories={[readerFactory, managedFactory]}
         factory={readerFactory}
+        workspaceId="0b1d6c0e-7a52-4c55-9d7e-0f8f3f6b9c01"
         workspaceSlug="tandem"
       />,
     );

@@ -70,6 +70,7 @@ export const privilegedAdminClientAllowlist = [
   "src/app/api/workspaces/[workspaceId]/factories/[factoryId]/delivery-commands/route.ts",
   "src/app/api/workspaces/[workspaceId]/factories/[factoryId]/deployment-sources/route.ts",
   "src/app/api/workspaces/[workspaceId]/factories/[factoryId]/diagnoses/[diagnosisId]/cancel/route.ts",
+  "src/app/api/workspaces/[workspaceId]/factories/[factoryId]/effective-credentials/route.ts",
   "src/app/api/workspaces/[workspaceId]/factories/[factoryId]/evaluations/[evaluationId]/cancel/route.ts",
   "src/app/api/workspaces/[workspaceId]/factories/[factoryId]/evaluations/[evaluationId]/route.ts",
   "src/app/api/workspaces/[workspaceId]/factories/[factoryId]/execution-grants/[grantId]/machine-tokens/route.ts",

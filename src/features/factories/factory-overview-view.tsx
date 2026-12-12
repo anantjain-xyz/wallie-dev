@@ -7,6 +7,7 @@ import { MetadataItem, MetadataList, PageContainer, PageHeader } from "@/compone
 import { ContentSection, ListSheet } from "@/components/ui/page-sections";
 import { Status } from "@/components/ui/status";
 import { PhoneDisclosure } from "@/features/factory-overview/phone-disclosure";
+import { FactoryEffectiveCredentials } from "@/features/factories/factory-effective-credentials";
 import type {
   FactoryOverviewData,
   FactoryOverviewPublishedRelease,
@@ -21,12 +22,6 @@ import {
   workspaceWorkflowDetailPath,
 } from "@/lib/routes";
 import { cn } from "@/lib/utils";
-
-const sandboxLabels: Record<string, string> = {
-  vercel: "Vercel Sandbox",
-  e2b: "E2B",
-  daytona: "Daytona",
-};
 
 /** Section copy for the sub-navigation groups that Overview writes out. */
 const groupDescriptions: Record<string, string> = {
@@ -88,6 +83,7 @@ export function FactoryOverviewView({
   factories,
   factory,
   factorySelector,
+  workspaceId,
   workspaceSlug,
 }: {
   canManageDefinition: boolean;
@@ -96,6 +92,7 @@ export function FactoryOverviewView({
   factories?: readonly FactorySelectionOption[];
   factory: FactorySelectionOption;
   factorySelector?: ReactNode;
+  workspaceId: string;
   workspaceSlug: string;
 }) {
   const factoryQuery = { factory: factory.id };
@@ -414,11 +411,14 @@ export function FactoryOverviewView({
           />
         ) : (
           <LiveRelease
+            factoryId={factory.id}
             factoryName={factory.name}
             hasDraft={data.hasDraft}
             newSessionHref={workspaceSessionsPath(workspaceSlug, { ...factoryQuery, create: "1" })}
             release={published}
             runtimeHref={runtimeHref}
+            workspaceId={workspaceId}
+            workspaceSlug={workspaceSlug}
           />
         )}
 
@@ -600,18 +600,24 @@ function SetupChecklist({
 
 /** Once a release is live (or its status could not be loaded): what new sessions run. */
 function LiveRelease({
+  factoryId,
   factoryName,
   hasDraft,
   newSessionHref,
   release,
   runtimeHref,
+  workspaceId,
+  workspaceSlug,
 }: {
+  factoryId: string;
   factoryName: string;
   hasDraft: boolean | null;
   newSessionHref: string;
   /** Null when the release could not be loaded or verified. */
   release: FactoryOverviewPublishedRelease | null;
   runtimeHref?: string;
+  workspaceId: string;
+  workspaceSlug: string;
 }) {
   return (
     <ContentSection
@@ -691,20 +697,20 @@ function LiveRelease({
                 />
                 <MetadataItem label="Repository" value={release.repositoryName ?? "Unavailable"} />
                 <MetadataItem
-                  label="Sandbox"
-                  value={sandboxLabels[release.sandboxProvider] ?? release.sandboxProvider}
-                />
-                <MetadataItem
                   label="Model"
                   value={`${formatProvider(release.agentProvider)} · ${release.agentModel}`}
                 />
-                <MetadataItem
-                  label="Runs as"
-                  value={
-                    release.hasExecutionGrant
-                      ? "Service execution grant"
-                      : "The person who starts the session"
-                  }
+                {/* Sandbox and Runs as, with live status for the viewer. */}
+                <FactoryEffectiveCredentials
+                  activationNumber={release.activationNumber}
+                  factoryId={factoryId}
+                  fallback={{
+                    mode: release.hasExecutionGrant ? "service" : "member",
+                    agentProvider: release.agentProvider,
+                    sandboxProvider: release.sandboxProvider,
+                  }}
+                  workspaceId={workspaceId}
+                  workspaceSlug={workspaceSlug}
                 />
                 <MetadataItem
                   label="Skills and tools"

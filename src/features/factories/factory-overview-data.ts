@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
+import type { AgentProvider } from "@/lib/agent-config/contracts";
 import { listFactoryAutomations } from "@/lib/factory-automations/service";
 import { FACTORY_DEFINITION_SCORERS_SCHEMA_VERSION } from "@/lib/factory-definitions/schema";
 import {
@@ -28,7 +29,7 @@ export type FactoryOverviewPublishedRelease = {
   digest: string;
   repositoryName: string | null;
   sandboxProvider: string;
-  agentProvider: string;
+  agentProvider: AgentProvider;
   agentModel: string;
   stageNames: string[];
   pinnedImplementationAgent: boolean;
