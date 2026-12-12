@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import type { FactorySettingsSnapshot } from "../src/lib/factory-definitions/settings-contracts";
 
@@ -44,119 +44,112 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("legacy URLs keep their scope and mobile jump links focus the destination", async ({
+/**
+ * Settings forwards old links to the real Workspace and Factory pages, which the fixture
+ * cannot render. Stand in for them so the forwarded URL can be read.
+ */
+async function stubWorkspaceRoutes(page: Page) {
+  await page.route("**/w/northwind/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<h1>Forwarded</h1>" }),
+  );
+}
+
+test("old Settings links leave Settings for their section's new home", async ({ page }) => {
+  await stubWorkspaceRoutes(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [hash, expected] of [
+    // The default factory's editors wait in Workspace → Integrations.
+    ["#coding-agent", "/w/northwind/workspace/integrations#runtime"],
+    ["#secrets", "/w/northwind/workspace/integrations#workspace-secrets"],
+    ["#members", "/w/northwind/workspace/members#members"],
+  ] as const) {
+    await page.goto(`/dev/settings?category=personal${hash}`);
+    await expect(page).toHaveURL((url) => `${url.pathname}${url.hash}` === expected);
+  }
+  // A personal section stays on Settings.
+  await page.goto("/dev/settings?category=personal#profile");
+  await expect(page.getByRole("heading", { name: "Profile", exact: true })).toBeFocused();
+  await expect(page).toHaveURL((url) => url.pathname === "/dev/settings");
+});
+
+test("Workspace links keep their factory and GitHub scope and focus the destination", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(
-    `/dev/settings?category=workspace&factory=${selectedFactoryId}&github=failed#coding-agent`,
-  );
-
-  await expect(page).toHaveURL(
-    (url) =>
-      url.hash === "#runtime" &&
-      url.searchParams.get("category") === "integrations" &&
-      url.searchParams.get("factory") === selectedFactoryId &&
-      url.searchParams.get("github") === "failed",
+    `/dev/settings?page=integrations&factory=${selectedFactoryId}&github=failed#runtime`,
   );
   await expect(page.getByRole("heading", { name: "Agent runtime" })).toBeFocused();
   await expect(page.locator("#github").getByRole("alert")).toContainText(
     "Couldn’t finish connecting GitHub. Try installing the app again.",
   );
-
-  const rail = page.getByRole("navigation", { name: "Settings categories" });
-  const parent = rail.getByRole("link", { name: "Integrations", exact: true });
-  const category = parent.locator("..");
-  const jump = category.getByRole("button", { name: "Jump to a section" });
-  const link = category.getByRole("link", { name: "Verify setup" });
-  await expect(parent).toHaveAttribute("aria-current", "page");
-  await expect(link).toBeHidden();
-  await rail.getByRole("button", { name: "Settings category: Integrations" }).click();
-  await parent.focus();
-  await page.keyboard.press("Tab");
-  await expect(jump).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(jump).toHaveAttribute("aria-expanded", "true");
-  await link.press("Enter");
+  // Workspace pages have no outline rail; a section link lands on its heading.
+  await page.evaluate(() => {
+    window.location.hash = "verify";
+  });
   await expect(page.getByRole("heading", { name: "Verify setup" })).toBeFocused();
   await expect(page).toHaveURL(
     (url) => url.hash === "#verify" && url.searchParams.get("factory") === selectedFactoryId,
   );
-  await expect(jump).toHaveAttribute("aria-expanded", "false");
-  // Factory connectors moved to Factory → Connectors, so Integrations no longer lists it.
-  await expect(category.getByRole("link", { name: "Factory connectors" })).toHaveCount(0);
+  // Factory connectors moved to Factory → Connectors.
+  await expect(page.locator("#connector-resources")).toHaveCount(0);
 });
 
-test("an unavailable section is not linked from the outline", async ({ page }) => {
-  await page.goto("/dev/settings?state=error");
+test("the Settings outline links only sections that render", async ({ page }) => {
+  await page.goto("/dev/settings?category=personal");
+  const outline = page.getByRole("navigation", { name: "Settings sections" }).getByRole("list");
+  await expect(outline.getByRole("link", { name: "Profile" })).toHaveAttribute("href", "#profile");
+  // The fixture has no Slack app, so the page omits Slack account and the outline drops it.
+  await expect(page.locator("#slack-account")).toHaveCount(0);
+  await expect(outline.getByRole("link", { name: "Slack account" })).toHaveCount(0);
+  // Settings never lists workspace sections.
+  await expect(outline.getByRole("link")).toHaveText([
+    "Profile",
+    "Provider access",
+    "My connected apps",
+  ]);
+});
+
+test("an unavailable Integrations section recovers without a reload", async ({ page }) => {
+  await page.goto("/dev/settings?page=integrations&state=error");
   await expect(
     page.getByRole("heading", { name: "Couldn’t load integration details." }),
   ).toBeVisible();
-  const outline = page
-    .getByRole("navigation", { name: "Settings categories" })
-    .getByRole("link", { name: "Integrations", exact: true })
-    .locator("..")
-    .getByRole("list");
-  await expect(outline.getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "#github");
-  await expect(outline.getByRole("link", { name: "Agent runtime" })).toHaveCount(0);
+  await expect(page.locator("#github")).toHaveCount(1);
+  await expect(page.locator("#runtime")).toHaveCount(0);
 
   await page.getByRole("link", { name: "Restore fixture setup data" }).click();
-  await expect(outline.getByRole("link", { name: "Agent runtime" })).toHaveAttribute(
-    "href",
-    "#runtime",
-  );
+  await expect(page.getByRole("heading", { name: "Agent runtime", exact: true })).toBeVisible();
 });
 
-test("keeps the Usage & retention outline scoped by role without Rate limits", async ({ page }) => {
+test("keeps Usage & retention scoped by role without Rate limits", async ({ page }) => {
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 844 });
     for (const role of ["owner", "member"]) {
-      await page.goto(`/dev/settings?category=advanced&role=${role}`);
-      const navigation = page.getByRole("navigation", { name: "Settings categories" });
-      const category = navigation.getByRole("link", { name: "Usage & retention", exact: true });
-      await expect(category).toHaveAttribute("aria-current", "page");
-      const outline = category.locator("..");
-      if (width === 390) {
-        await navigation
-          .getByRole("button", { name: "Settings category: Usage & retention" })
-          .click();
-        await outline.getByRole("button", { name: "Jump to a section" }).click();
-      }
-
-      const sections =
-        role === "owner" ? ["Usage", "Retention and exports", "Maintenance"] : ["Usage"];
-      await expect(outline.getByRole("list").getByRole("link")).toHaveText(sections);
+      await page.goto(`/dev/settings?page=usage&role=${role}`);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Usage & retention");
+      const sections = role === "owner" ? ["Usage", "Run exports", "Maintenance"] : ["Usage"];
+      await expect(page.locator("#workspace-sections h2[data-settings-heading]")).toHaveText(
+        sections,
+      );
       for (const name of sections) {
         // Phones show each section as a collapsed summary row; wider screens show its heading.
         await expect(
           width === 390
-            ? page.locator("#settings-sections summary").filter({ hasText: name })
+            ? page.locator("#workspace-sections summary").filter({ hasText: name })
             : page.getByRole("heading", { name, exact: true }),
         ).toBeVisible();
       }
-      await expect(page.locator("#rate-limits")).toHaveCount(0);
+      await expect(page.locator("#rate-limits, #run-history")).toHaveCount(0);
       if (role === "member") {
-        await expect(page.locator("#run-history, #maintenance")).toHaveCount(0);
+        await expect(page.locator("#run-exports, #maintenance")).toHaveCount(0);
       }
     }
   }
 });
 
-test("both the canonical secrets destination and legacy alias focus Workspace secrets", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  for (const target of ["#workspace-secrets", "?category=workspace#secrets"]) {
-    await page.goto(`/dev/settings${target}`);
-    await expect(page).toHaveURL((url) => url.hash === "#workspace-secrets");
-    await expect(
-      page.getByRole("heading", { name: "Workspace secrets", exact: true }),
-    ).toBeFocused();
-  }
-});
-
 test("a factory query never retargets or drops the default factory edit", async ({ page }) => {
-  await page.goto(`/dev/settings?factory=${selectedFactoryId}`);
+  await page.goto(`/dev/settings?page=integrations&factory=${selectedFactoryId}`);
   const factory = page.locator("#factory-configuration");
   await expect(page.locator("#connector-resources")).toHaveCount(0);
   await expect(factory).toContainText("Product factory is the workspace default.");
@@ -176,12 +169,11 @@ test("a factory query never retargets or drops the default factory edit", async 
     .getByRole("link", { name: "Manage my provider access" });
   await expect(providerAccess).toHaveAttribute(
     "href",
-    "/w/northwind/settings?category=personal&provider=codex#provider-access",
+    "/w/northwind/settings?provider=codex#provider-access",
   );
   await providerAccess.click();
-  await expect(
-    page.getByText("Save or discard your unsaved changes before opening Personal."),
-  ).toBeVisible();
+  const dialog = page.getByRole("alertdialog", { name: "Leave without saving?" });
+  await dialog.getByRole("button", { name: "Keep editing" }).click();
   await expect(model).toHaveValue("gpt-unsaved");
   await expect(review).toHaveCount(0);
   await model.fill(snapshot.agent.model);
@@ -191,40 +183,47 @@ test("a factory query never retargets or drops the default factory edit", async 
   );
 });
 
-test("every Personal entry preserves another runtime section's unsaved edits", async ({ page }) => {
-  await page.goto("/dev/settings?category=integrations&state=provider-blocked");
+test("every way off a Workspace page preserves unsaved runtime edits", async ({ page }) => {
+  await stubWorkspaceRoutes(page);
+  await page.goto("/dev/settings?page=integrations&state=provider-blocked");
   const runtime = page.locator("#runtime");
   const attempts = runtime.getByRole("spinbutton", { name: /Maximum repair attempts/u });
   await expect(attempts).toBeEditable();
   const initial = await attempts.inputValue();
   await attempts.fill(initial === "7" ? "8" : "7");
   const expected = await attempts.inputValue();
+  const dialog = page.getByRole("alertdialog", { name: "Leave without saving?" });
+
+  // A section link on the same page is not a way off it.
   await page.evaluate(() => {
-    window.location.hash = "profile";
+    window.location.hash = "verify";
   });
-  await expect(
-    page
-      .getByRole("navigation", { name: "Settings categories" })
-      .getByText("Save or discard your unsaved changes before opening Personal."),
-  ).toBeVisible();
-  await expect(page).toHaveURL((url) => url.pathname === "/dev/settings" && !url.hash);
-  await expect(attempts).toHaveValue(expected);
+  await expect(page.getByRole("heading", { name: "Verify setup" })).toBeFocused();
+  await expect(dialog).toHaveCount(0);
+
   for (const [region, name] of [
     [runtime, "Manage my provider access"],
-    [page.locator("#verify"), "Manage my provider access"],
-    [page.getByRole("navigation", { name: "Settings categories" }), "Personal"],
+    [page.locator("#verify"), "Settings → Provider access"],
   ] as const) {
     await region.getByRole("link", { name, exact: true }).click();
-    await expect(
-      region.getByText("Save or discard your unsaved changes before opening Personal."),
-    ).toBeVisible();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Keep editing" }).click();
     await expect(page).toHaveURL((url) => url.pathname === "/dev/settings");
     await expect(attempts).toHaveValue(expected);
   }
-  await attempts.fill(initial);
-  await expect(
-    page.getByText("Save or discard your unsaved changes before opening Personal."),
-  ).toHaveCount(0);
+
+  // Reload or close asks the browser to confirm.
+  const unload = page.waitForEvent("dialog");
+  void page.evaluate(() => window.location.reload());
+  const prompt = await unload;
+  expect(prompt.type()).toBe("beforeunload");
+  await prompt.dismiss();
+  await expect(attempts).toHaveValue(expected);
+
+  // Discarding leaves for the link's page.
+  await runtime.getByRole("link", { name: "Manage my provider access" }).click();
+  await dialog.getByRole("button", { name: "Discard and leave" }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/w/northwind/settings");
 });
 
 test("delivery blockers stay visible when technical details are closed", async ({ page }) => {
@@ -292,10 +291,10 @@ test("delivery blockers stay visible when technical details are closed", async (
   await expect(delivery.getByText("Attempts 1")).toBeVisible();
 });
 
-test("the 320px settings fixture separates workspace and personal actions", async ({ page }) => {
+test("the 320px fixture separates workspace and personal actions", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 760 });
   for (const role of ["owner", "admin", "member"] as const) {
-    await page.goto(`/dev/settings?category=workspace&role=${role}#members`);
+    await page.goto(`/dev/settings?page=members&role=${role}#members`);
     const team = page.locator("#members");
     await expect(team.getByRole("heading", { name: "Members", exact: true })).toBeFocused();
     const invite = team.getByRole("button", { name: "Invite member" });
@@ -309,28 +308,26 @@ test("the 320px settings fixture separates workspace and personal actions", asyn
       await expect(invite).toBeFocused();
     }
     await expect(team.getByRole("button", { name: "Edit profile" })).toHaveCount(0);
-    await expect(page.locator("#profile")).toHaveCount(0);
-    await expect(page.locator("#connected-clients")).toHaveCount(0);
+    await expect(page.locator("#profile, #connected-clients")).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
+
+    await page.goto(`/dev/settings?page=general&role=${role}#danger-zone`);
     await expect(
       page.locator("#danger-zone").getByRole("button", {
         name: role === "owner" ? "Delete workspace" : "Leave workspace",
         exact: true,
       }),
     ).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-      320,
-    );
+    await expect(page.locator("#profile")).toHaveCount(0);
 
-    await page.goto(`/dev/settings?category=workspace&role=${role}#profile`);
-    await expect(page).toHaveURL(
-      (url) => url.searchParams.get("category") === "personal" && url.hash === "#profile",
-    );
+    await page.goto(`/dev/settings?category=personal&role=${role}#profile`);
     await expect(page.getByRole("heading", { name: "Profile", exact: true })).toBeFocused();
     await expect(page.getByRole("button", { name: "Edit profile" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Provider access", exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "My connected apps" })).toBeVisible();
-    await expect(page.locator("#members")).toHaveCount(0);
-    await expect(page.locator("#danger-zone")).toHaveCount(0);
+    await expect(page.locator("#members, #danger-zone, #workspace-sections")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       320,
     );
