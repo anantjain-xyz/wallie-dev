@@ -23,10 +23,10 @@ const authenticatedRoutes = [
   { name: "onboarding", path: `${workspacePath}/onboarding` },
   // The rail's open Factory group from lg, and the Factory page picker below it.
   { name: "factory-agents", path: `${workspacePath}/agents?factory=${seededFactoryId}` },
-  { name: "settings-integrations", path: `${workspacePath}/settings?category=integrations` },
-  { name: "settings-pipeline", path: `${workspacePath}/settings?category=pipeline` },
-  { name: "settings-advanced", path: `${workspacePath}/settings?category=advanced` },
-  { name: "settings-workspace", path: `${workspacePath}/settings?category=workspace` },
+  { name: "settings", path: `${workspacePath}/settings` },
+  { name: "workspace-integrations", path: `${workspacePath}/workspace/integrations` },
+  { name: "workspace-usage", path: `${workspacePath}/workspace/usage` },
+  { name: "workspace-general", path: `${workspacePath}/workspace` },
 ] as const;
 
 type Theme = (typeof themes)[number];
@@ -208,7 +208,7 @@ test("keyboard, coarse-pointer, reduced-motion, and zoom-critical flows remain u
   await expect(page.locator("#session-linear-error")).toBeVisible();
 
   await page.setViewportSize({ height: 450, width: 640 });
-  await page.goto(`${workspacePath}/settings?category=integrations`);
+  await page.goto(`${workspacePath}/workspace/integrations`);
   await expectPageReady(page);
   await expectResponsiveContract(page, 640);
   await context.close();

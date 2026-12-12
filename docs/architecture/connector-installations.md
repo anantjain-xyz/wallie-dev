@@ -58,7 +58,7 @@ worker rechecks credential and mapping authority before processing the receipt.
 4. Invite the bot to a channel in Slack. Select the channel in Wallie and
    map it to the factory. Wallie verifies bot membership and rejects shared,
    archived, and direct-message conversations.
-5. Each participant opens **Settings → Personal → Slack account** while signed
+5. Each participant opens **Settings → Slack account** while signed
    in to Wallie and chooses **Link my Slack account**. Wallie binds the signed
    Slack user and team IDs to the current Wallie member. The list shows each
    Slack workspace mapped to one of the participant's factories once, and the

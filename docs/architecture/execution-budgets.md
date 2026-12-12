@@ -4,8 +4,8 @@ Wallie can pin a versioned execution policy to each new session. The policy boun
 
 ## Policy identity and lifecycle
 
-- Workspace owners and admins edit a factory's execution policy on **Factory → Environment → Policies** (`/w/<slug>/policies?factory=<id>`). It is a section of that factory's definition draft: saving stages the requirements in the draft, and publishing the draft in **Runtime & Releases** creates the immutable `execution_policy_revisions` row and pins it in the activation transaction. Settings → Integrations → Agent runtime still edits the default factory's policy through the same draft until it moves; it links to the default factory's Policies page.
-- A legacy workspace without a factory definition edits its workspace-wide policy in Settings → Integrations. Each save there creates an immutable `execution_policy_revisions` row with optimistic revision checks.
+- Workspace owners and admins edit a factory's execution policy on **Factory → Environment → Policies** (`/w/<slug>/policies?factory=<id>`). It is a section of that factory's definition draft: saving stages the requirements in the draft, and publishing the draft in **Runtime & Releases** creates the immutable `execution_policy_revisions` row and pins it in the activation transaction. Workspace → Integrations → Agent runtime still edits the default factory's policy through the same draft until it moves; it links to the default factory's Policies page.
+- A legacy workspace without a factory definition edits its workspace-wide policy in Workspace → Integrations. Each save there creates an immutable `execution_policy_revisions` row with optimistic revision checks.
 - A session pins `execution_policy_revision_id` at creation. Editing a policy affects only later sessions; it never rewrites an existing session's limits or clears exhaustion.
 - A legacy session with no policy remains unlimited. The migration does not invent historical repair counts or usage measurements.
 - Every policy requires `maxRepairAttempts` (0–100) and `maxExecutionMs` (1 second–24 hours). `maxTotalTokens` and `maxCostUsd` are optional.

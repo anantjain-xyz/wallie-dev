@@ -54,7 +54,7 @@ contributes the requested commands its approved grant covers.
 | Authorize  | `/oauth/authorize` checks the registered callback and S256 challenge. The consent decision uses the signed-in browser session and the selected factories’ current grants. |
 | Exchange   | `POST /oauth/token` accepts the authorization code, verifier, client ID, and exact callback. It consumes the code once.                                                   |
 | Refresh    | Submit the current refresh token to `/oauth/token`. A successful rotation replaces it. Reuse of an authenticated spent token revokes the connection and its credentials.  |
-| Disconnect | Disconnect your own connection in **Workspace Settings → Connected clients**. Operators revoke registrations in **Governance → OAuth clients**.                           |
+| Disconnect | Disconnect your own connection in **Settings → My connected apps**. Operators revoke registrations in **Governance → OAuth clients**.                                     |
 
 OAuth access tokens use the same command admission boundary. It checks the
 connection, command scope, current human factory access, and exact grant

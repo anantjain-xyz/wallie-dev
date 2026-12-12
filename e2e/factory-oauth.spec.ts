@@ -236,7 +236,7 @@ test("registers a client, consents with PKCE, rotates credentials and disconnect
 
     const governance = `/w/${workspace.slug}/governance`;
     await signInViaMagicLink(page, governance, { baseURL: app, email });
-    const workspaceOAuthPath = `/w/${workspace.slug}/settings?category=workspace#oauth-clients`;
+    const workspaceOAuthPath = `/w/${workspace.slug}/workspace/access#oauth-clients`;
     const workspaceOAuth = page.getByRole("link", { name: "Manage workspace OAuth clients" });
     await expect(workspaceOAuth).toHaveAttribute("href", workspaceOAuthPath);
     await workspaceOAuth.click();
@@ -545,10 +545,9 @@ test("registers a client, consents with PKCE, rotates credentials and disconnect
     await memberPage.goto(`/w/${workspace.slug}/sessions`);
     await memberPage.getByRole("link", { name: "Settings", exact: true }).click();
     await memberPage
-      .getByRole("navigation", { name: "Settings categories" })
-      .locator(`a[href="/w/${workspace.slug}/settings?category=personal"]`)
+      .getByRole("navigation", { name: "Settings sections" })
+      .getByRole("link", { name: "My connected apps", exact: true })
       .click();
-    await memberPage.getByRole("link", { name: "My connected apps", exact: true }).click();
     const connections = memberPage.locator("#connected-clients");
     await expect(connections.getByText(clientName, { exact: true }).first()).toBeVisible();
     await memberPage.screenshot({
