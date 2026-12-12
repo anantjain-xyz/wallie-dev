@@ -6,3 +6,7 @@ export function protectedEditReason(
 export function deniedBashReason(command: string): string | null;
 export const FORMATTABLE: RegExp;
 export const LINTABLE: RegExp;
+export function originBranch(ref: string): string | null;
+export function dependencyFingerprint(
+  entries: ReadonlyArray<readonly [string, Uint8Array | string | null]>,
+): string;

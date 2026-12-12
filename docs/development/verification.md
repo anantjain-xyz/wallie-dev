@@ -92,19 +92,26 @@ CI remains the gate; the hook only saves a CI round trip.
 repository. Their rules live in `.claude/hooks/guards.mjs` and are tested by
 `src/lib/verification/agent-hooks.test.ts`.
 
-| Event                     | What it does                                                                                                                                                                                                                                                             |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `PreToolUse` (file edits) | Denies edits to `src/lib/supabase/database.types.ts`, `pnpm-lock.yaml`, `.codex/environments/*`, and migrations that already exist on the base branch                                                                                                                    |
-| `PreToolUse` (Bash)       | Denies `git … --no-verify`, plain force pushes (`--force-with-lease` is allowed), pushes to `main`, `git reset --hard`, `git clean -f`, `pkill -f`, and `gh repo create/delete`                                                                                          |
-| `PostToolUse` (edits)     | Formats the edited file with Prettier and returns ESLint errors to the agent; reminds about the DB lane after SQL edits                                                                                                                                                  |
-| `Stop`                    | Runs `pnpm check:changed` and returns failures to the agent. Skips an unchanged tree that already passed, a second consecutive stop, and runs while another checkout of the repository holds the check lock (so parallel agents do not stack type checks on one machine) |
+| Event                     | What it does                                                                                                                                                                                                                                                                       |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SessionStart`            | In Claude Code cloud sessions only (`CLAUDE_CODE_REMOTE=true`): fetches the base branch, which a restored container snapshot leaves stale, and runs `pnpm install --frozen-lockfile` when `package.json`, `pnpm-lock.yaml` or `pnpm-workspace.yaml` changed since the last install |
+| `PreToolUse` (file edits) | Denies edits to `src/lib/supabase/database.types.ts`, `pnpm-lock.yaml`, `.codex/environments/*`, and migrations that already exist on the base branch                                                                                                                              |
+| `PreToolUse` (Bash)       | Denies `git … --no-verify`, plain force pushes (`--force-with-lease` is allowed), pushes to `main`, `git reset --hard`, `git clean -f`, `pkill -f`, and `gh repo create/delete`                                                                                                    |
+| `PostToolUse` (edits)     | Formats the edited file with Prettier and returns ESLint errors to the agent; reminds about the DB lane after SQL edits                                                                                                                                                            |
+| `Stop`                    | Runs `pnpm check:changed` and returns failures to the agent. Skips an unchanged tree that already passed, a second consecutive stop, and runs while another checkout of the repository holds the check lock (so parallel agents do not stack type checks on one machine)           |
 
 Every hook fails open: missing `node`, `pnpm`, `node_modules`, git, or base
 branch means no decision. Opt out in your git-ignored
 `.claude/settings.local.json` with `"env": { "WALLIE_AGENT_HOOKS": "0" }` (all
-hooks) or `"WALLIE_AGENT_STOP_CHECK": "0"` (only the `Stop` check). Wallie's own
+hooks), `"WALLIE_AGENT_STOP_CHECK": "0"` (only the `Stop` check) or
+`"WALLIE_AGENT_SESSION_START": "0"` (only the `SessionStart` refresh). Wallie's own
 Claude Code runner starts the CLI with `--bare`, which skips project hooks, so
 product runs are unaffected. Other agent tools rely on the pre-push hook and CI.
+
+`.claude/skills/` holds the project skills Claude Code loads: `ui-proof`
+(screenshots of fixture routes through `capture.mjs`), `land-pr`, and
+`diagnose-session`. `.agents/skills/` is for other agent tools; Claude Code
+does not read it.
 
 ## Unused code
 
