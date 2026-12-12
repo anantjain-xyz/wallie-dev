@@ -11,15 +11,20 @@ import {
   emailCodeAuthCookieOptions,
   normalizeEmailCodeAddress,
 } from "@/lib/auth-email-code-cookie";
-import { loginPath } from "@/lib/routes";
+import { type AuthEntryMode, loginPath, signupPath } from "@/lib/routes";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { sanitizeAuthSessionNext } from "@/lib/workspace-return-path";
 
 const EMAIL_CODE_PATTERN = /^\d{6}$/;
 
-function getEntryPath(next: string, params: Record<string, string | undefined>) {
-  const basePath = loginPath(next);
+function getEntryPath(
+  next: string,
+  mode: AuthEntryMode,
+  params: Record<string, string | undefined>,
+) {
+  // The sign-up code form posts `mode=signup`; keep it so a retry shows the same entry.
+  const basePath = mode === "signup" ? signupPath(next) : loginPath(next);
   const searchParams = new URLSearchParams();
   const separator = basePath.includes("?") ? "&" : "?";
 
@@ -35,10 +40,11 @@ function getEntryPath(next: string, params: Record<string, string | undefined>) 
 function redirectToEntry(
   request: NextRequest,
   next: string,
+  mode: AuthEntryMode,
   params: Record<string, string | undefined>,
   email?: string,
 ) {
-  const response = NextResponse.redirect(new URL(getEntryPath(next, params), request.url), {
+  const response = NextResponse.redirect(new URL(getEntryPath(next, mode, params), request.url), {
     status: 303,
   });
 
@@ -92,10 +98,11 @@ export async function POST(request: NextRequest) {
   const formData = await request.formData();
   const email = getEmailCodeAddress(request, formData);
   const next = sanitizeAuthSessionNext(normalizeNextPath(String(formData.get("next") ?? "")));
+  const mode: AuthEntryMode = formData.get("mode") === "signup" ? "signup" : "signin";
   const token = getEmailCodeToken(formData);
 
   if (!email || !EMAIL_CODE_PATTERN.test(token)) {
-    return redirectToEntry(request, next, { error: "email_code_failed" }, email);
+    return redirectToEntry(request, next, mode, { error: "email_code_failed" }, email);
   }
 
   const supabase = await createSupabaseServerClient();
@@ -106,7 +113,7 @@ export async function POST(request: NextRequest) {
   });
 
   if (error) {
-    return redirectToEntry(request, next, { error: "email_code_failed" }, email);
+    return redirectToEntry(request, next, mode, { error: "email_code_failed" }, email);
   }
 
   const user = await getSupabaseUserOrNull(supabase);

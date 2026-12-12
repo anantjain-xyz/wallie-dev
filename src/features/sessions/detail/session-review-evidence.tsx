@@ -407,7 +407,7 @@ export function SessionReviewEvidenceView({
             Delivery readiness
           </h2>
           <p className="mt-1 text-xs leading-5 text-muted">
-            GitHub and validation evidence. Approval doesn’t merge or deploy.
+            GitHub and validation evidence. Approval never deploys.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

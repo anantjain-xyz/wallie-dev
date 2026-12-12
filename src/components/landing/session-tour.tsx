@@ -356,7 +356,9 @@ export function SessionTour() {
           <h4 tabIndex={-1} ref={headingRef("Dispatch")}>
             The change lands in a pull request.
           </h4>
-          <p>Wallie opens a pull request on your repo with the approved code.</p>
+          <p>
+            Wallie opens a pull request on your repo and merges it when you approve the last stage.
+          </p>
         </div>
         <StationSide
           label="Done"

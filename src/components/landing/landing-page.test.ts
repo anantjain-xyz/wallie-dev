@@ -12,14 +12,24 @@ describe("LandingPage", () => {
     expect(html).toContain("Self-improving software factory</h1>");
     expect(html).toContain("Make your own software factory</h2>");
     expect(html).toContain('href="/login"');
-    expect(html).toContain("Sign in to Wallie");
-    expect(html).toContain(">Sign in <span");
+    expect(html).toContain('href="/login?mode=signup"');
+    expect(html).toContain("Use the hosted version, or self-host it.");
+    expect(html).toContain("Use wallie.dev</h3>");
+    expect(html).toContain(
+      "Sign up with your email, then connect your GitHub repository, sandbox and coding agent.",
+    );
+    expect(html).toContain("Run it yourself</h3>");
+    expect(html).toContain("Deploy Wallie on your own Vercel and Supabase.");
+    expect(html).toContain("docs/deployment/self-hosting.md");
     expect(html).not.toContain("See setup options");
     expect(html).not.toContain("Get started");
-    expect(html).toContain("docs/deployment/self-hosting.md");
-    expect(html).toContain("To set up a hosted workspace");
-    expect(html).toContain("agent credentials");
-    expect(html).toContain("Linear is optional");
+    expect(html).not.toContain("Sign in to Wallie");
+    const start = html.slice(html.indexOf('id="start"'), html.indexOf("</main>"));
+    expect(start).not.toMatch(/optional|To set up a hosted workspace/i);
+    const mast = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+    expect(mast).toMatch(/>Sign in<\/a>/);
+    expect(mast).toMatch(/>Sign up<\/a>/);
+    expect(mast).not.toContain("↗");
     expect(html).not.toMatch(/All work orders and results are fictional|Destinations: Wallie/);
   });
 
@@ -45,7 +55,31 @@ describe("LandingPage", () => {
     const html = renderToStaticMarkup(createElement(LandingPage));
 
     expect(html).toContain("Set up a factory for your coding agents.");
-    expect(html).toContain("Read the setup receipt");
+    const configure = html.slice(html.indexOf('id="configure"'), html.indexOf('id="run"'));
+    expect(configure).toContain("Set it up once. Wallie follows it for every task.");
+    for (const step of ["Connect a repo", "Add stages", "Pick reviewers"]) {
+      expect(configure).toContain(`<h3>${step}</h3>`);
+    }
+    expect(configure).toContain("Bring your own agent");
+    expect(configure).toContain("Bring your own sandbox");
+    for (const name of [
+      "Claude Code",
+      "Codex",
+      "Cursor",
+      "OpenCode",
+      "Pi",
+      "E2B",
+      "Daytona",
+      "Vercel",
+    ]) {
+      expect(configure).toMatch(
+        new RegExp(`<li><svg aria-hidden="true"[^>]*>.*?</svg>${name}</li>`),
+      );
+    }
+    expect(configure).not.toContain("#D97757");
+    expect(configure).not.toMatch(
+      /Release CLI|Factory definition plate|Illustrative|R07|Runtime|Run limits|receipt|Starting point|<details/i,
+    );
     expect(html).toContain("Open Plan");
     const run = html.slice(html.indexOf('id="run"'), html.indexOf('id="improve"'));
     expect(run).toContain("WEB-585");

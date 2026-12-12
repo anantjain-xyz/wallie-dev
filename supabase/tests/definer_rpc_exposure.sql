@@ -97,6 +97,8 @@ select set_eq(
   ('read_factory_workflow_join_conflict_digest(p_workspace_id uuid, p_root_session_id uuid, p_join_id uuid, p_run_id uuid)'),
   ('read_linear_issue_discovery_config(p_workspace_id uuid, p_factory_id uuid, p_resource_id uuid)'),
   ('review_factory_memory(p_workspace_id uuid, p_factory_id uuid, p_memory_id uuid, p_decision text, p_expected_current_revision_id uuid, p_expected_pending_revision_id uuid)'),
+  ('save_pipeline_merge_on_approval(p_workspace_id uuid, p_pipeline_id uuid, p_expected_revision bigint, p_merge_on_approval boolean)'),
+  ('session_pr_merge_status(p_session_id uuid)'),
   ('transition_artifact_review_thread_once(p_request_id uuid, p_workspace_id uuid, p_thread_id uuid, p_expected_revision integer, p_status text, p_reason text)'),
   ('write_artifact_review_comment_once(p_request_id uuid, p_workspace_id uuid, p_thread_id uuid, p_body text, p_comment_id uuid, p_expected_revision integer)')$$,
   'authenticated can execute exactly the reviewed public SECURITY DEFINER functions'

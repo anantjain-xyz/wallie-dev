@@ -244,14 +244,14 @@ describe("ShellHeader", () => {
       .mockResolvedValue(defaultOptions);
   });
 
-  it("keeps New session visible with Resume setup while onboarding is incomplete", () => {
+  it("puts a quiet Resume setup link in New session's place while onboarding is incomplete", () => {
     const html = renderShell({
       onboarding: { currentStep: "repository", status: "in_progress" },
     });
 
     expect(html).toContain('href="/w/acme-corp/onboarding"');
-    expect(html).toContain("Resume setup");
-    expect(html).toContain('aria-label="New session"');
+    expect(html).toContain('aria-label="Resume setup"');
+    expect(html).not.toContain('aria-label="New session"');
     expect(html).not.toContain("data-dialog-state");
   });
 
@@ -292,17 +292,18 @@ describe("ShellHeader", () => {
     expect(clientMocks.loadSessionRepositoryOptionsFromClient).not.toHaveBeenCalled();
   });
 
-  it("names the setup action from progress and gives read-only viewers the admin handoff", () => {
+  it("says Resume setup before setup starts and gives read-only viewers the admin handoff", () => {
     const onboarding = { currentStep: "github", status: "not_started" } as const;
     const { rerender } = mountShell({ onboarding });
-    expect(screen.getByRole("link", { name: "Start setup" })).toHaveAccessibleDescription(
+    expect(screen.getByRole("link", { name: "Resume setup" })).toHaveAccessibleDescription(
       "Finish workspace setup to start a session.",
     );
+    expect(screen.queryByText("Start setup")).toBeNull();
     rerender(shellElement({ canManageFactoryDefinition: false, onboarding }));
     expect(screen.getByRole("link", { name: "View setup" })).toHaveAccessibleDescription(
       "Ask a workspace owner or admin to finish setup.",
     );
-    expect(screen.getByRole("button", { name: "New session" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "New session" })).toBeNull();
   });
 
   it("names only the authorized, locked archived scope without offering a picker", () => {
@@ -341,6 +342,18 @@ describe("ShellHeader", () => {
     ).toHaveClass("max-sm:hidden");
   });
 
+  it("keeps the phone header on one row with an icon-only Resume setup link", () => {
+    mountShell({ onboarding: { currentStep: "repository", status: "in_progress" } });
+    const header = document.querySelector<HTMLElement>("[data-shell-header]")!;
+    const row = header.querySelector(".ui-shell-header-inset > div")!;
+    expect(row).toHaveClass("flex-nowrap");
+
+    const resume = within(header).getByRole("link", { name: "Resume setup" });
+    expect(row).toContainElement(resume);
+    expect(resume).toHaveClass("max-sm:size-11", "max-sm:px-0");
+    expect(within(resume).getByText("Resume setup")).toHaveClass("max-sm:hidden");
+  });
+
   it("keeps New session available after onboarding is complete", () => {
     mountShell();
     expect(screen.getByRole("button", { name: "New session" })).toBeVisible();
@@ -352,28 +365,32 @@ describe("ShellHeader", () => {
     mocked.searchParams = new URLSearchParams({ factory: creationFactory.id, create: "1" });
     mountShell({ onboarding: { currentStep: "repository", status: "in_progress" } });
 
-    expect(screen.getByRole("link", { name: /Resume setup/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Resume setup" })).toHaveAttribute(
       "href",
       "/w/acme-corp/onboarding",
     );
-    expect(screen.getByRole("button", { name: "New session" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "New session" })).toBeNull();
     expect(screen.queryByRole("dialog", { name: "New session" })).toBeNull();
     expect(mocked.replace).toHaveBeenCalledWith("/w/acme-corp/onboarding");
   });
 
-  it.each(["runs", "sessions/42"])(
-    "offers a secondary Resume setup action on %s with creation disabled",
+  it.each(["", "runs", "sessions/42", "settings"])(
+    "offers one quiet Resume setup link and no setup banner on /w/acme-corp/%s",
     (path) => {
-      mocked.pathname = `/w/acme-corp/${path}`;
+      mocked.pathname = path ? `/w/acme-corp/${path}` : "/w/acme-corp";
       mountShell({ onboarding: { currentStep: "repository", status: "in_progress" } });
 
-      const resume = screen.getByRole("link", { name: /Resume setup/ });
+      const header = document.querySelector<HTMLElement>("[data-shell-header]")!;
+      const resume = within(header).getByRole("link", { name: "Resume setup" });
+      expect(screen.getAllByRole("link", { name: "Resume setup" })).toHaveLength(1);
       expect(resume).toHaveAttribute("href", "/w/acme-corp/onboarding");
-      expect(resume).toHaveClass("ui-link-action");
+      expect(resume).toHaveClass("ui-button");
       expect(resume).not.toHaveClass("ui-button-primary");
       expect(resume).toHaveAccessibleDescription("Finish workspace setup to start a session.");
-      expect(screen.getByText("Finish workspace setup to start a session.")).toBeVisible();
-      expect(screen.getByRole("button", { name: "New session" })).toBeDisabled();
+      // The reason is the link's description and tooltip, not a second header row.
+      expect(screen.getByText("Finish workspace setup to start a session.")).not.toBeVisible();
+      expect(header.querySelector(".border-t")).toBeNull();
+      expect(screen.queryByRole("button", { name: "New session" })).toBeNull();
     },
   );
 
@@ -1995,6 +2012,16 @@ describe("ShellHeader keyboard shortcuts", () => {
     mocked.push.mockClear();
     fireEvent.keyDown(document.body, { key: "c" });
     expect(await screen.findByRole("dialog", { name: "New session" })).toBeVisible();
+  });
+
+  it("keeps C from opening New session while workspace setup is incomplete", async () => {
+    mountShell({ onboarding: { currentStep: "repository", status: "in_progress" } });
+    await screen.findByRole("link", { name: "Inbox" });
+    await waitFor(() => expect(document.querySelector("[data-shortcuts-runtime]")).not.toBeNull());
+
+    fireEvent.keyDown(document.body, { key: "c" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole("dialog", { name: "New session" })).toBeNull();
   });
 
   it("opens the Keyboard shortcuts dialog with ?", async () => {

@@ -206,7 +206,9 @@ select set_eq(
   ('public.read_linear_issue_discovery_config(uuid,uuid,uuid)'),
   ('public.review_factory_failure_cohort(uuid,uuid,uuid,integer,uuid,text,text,uuid[],text)'),
   ('public.review_factory_memory(uuid,uuid,uuid,text,uuid,uuid)'),
+  ('public.save_pipeline_merge_on_approval(uuid,uuid,bigint,boolean)'),
   ('public.save_workspace_repository_profile(uuid,uuid,text,text[],text[],text,text,text,text[],text,text,jsonb)'),
+  ('public.session_pr_merge_status(uuid)'),
   ('public.transition_artifact_review_thread_once(uuid,uuid,uuid,integer,text,text)'),
   ('public.write_artifact_review_comment_once(uuid,uuid,uuid,text,uuid,integer)')$$,
   'authenticated can execute exactly the reviewed public functions'

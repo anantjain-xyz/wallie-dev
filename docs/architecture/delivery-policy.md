@@ -3,7 +3,9 @@
 OP-505 establishes the configuration and persistence contract for milestone 7.
 It does not collect GitHub state or execute validation by itself. [OP-506 collects GitHub observations](github-pr-verification.md), OP-507
 captures execution evidence, and OP-508 evaluates readiness and enforces the
-final-approval delivery gate. Merge remains a manual action in GitHub.
+final-approval delivery gate. Approving the final stage then squash-merges the
+canonical PR unless the pipeline opts out; see
+[Merge on approval](pipeline-worker-lifecycle.md#merge-on-approval).
 
 ## Configure a pipeline
 
@@ -161,9 +163,13 @@ closed.
   `delivery` object derived from the same evaluator. Clients cannot submit a
   readiness value anywhere; every decision is server-derived.
 
-No automatic merge exists anywhere in this flow. `merged` and `closed` appear
-only from authoritative GitHub observations, and manual successor PRs remain
-the only path after a close or merge. Reviewers inspect the live decision,
+The readiness gate itself never merges. A final approval that passes it queues
+a squash merge of the reviewed head in the same transaction, unless the
+pipeline turned **Merge the pull request when the last stage is approved** off,
+the policy is `analysis`, or the factory lands through a land stage; see
+[Merge on approval](pipeline-worker-lifecycle.md#merge-on-approval). `merged` and
+`closed` still appear only from authoritative GitHub observations, and manual
+successor PRs remain the only path after a close or merge. Reviewers inspect the live decision,
 blocker sources, validation receipts, and a bounded canonical diff in the
 [session review evidence surface](review-evidence.md).
 

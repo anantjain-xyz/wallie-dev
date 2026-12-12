@@ -208,6 +208,19 @@ function isDefinitiveValidationRejection(body: unknown) {
   });
 }
 
+/**
+ * Outcome of `PUT /pulls/{number}/merge`. Only `merged` proves a merge; a
+ * refusal carries GitHub's status and message for classification, and
+ * `unknown` (a lost or unreadable response) proves nothing either way.
+ */
+export type CanonicalMergeResult =
+  | { kind: "merged"; sha: string }
+  | { kind: "refused"; status: number; message: string; rateLimited: boolean }
+  | { kind: "unknown" };
+
+const mergeResponseSchema = z.object({ merged: z.literal(true), sha });
+const errorMessageSchema = z.object({ message: z.string().max(4_096) });
+
 /** Transport only: durable creation arming and retry ownership belong to the publisher. */
 export function createCanonicalPrApi(input: {
   repositoryFullName: string;
@@ -424,6 +437,58 @@ export function createCanonicalPrApi(input: {
       const pr = parseOne(data);
       if (pr.number !== number) throw new CanonicalPrApiError("pr_identity_conflict");
       return receipt(pr, true);
+    },
+    /**
+     * Squash-merge exactly `expectedHeadSha`: GitHub refuses with 409 when the
+     * head moved, so no other commit can merge through this call.
+     */
+    async merge(number: number, expectedHeadSha: string): Promise<CanonicalMergeResult> {
+      if (!Number.isSafeInteger(number) || number <= 0 || !sha.safeParse(expectedHeadSha).success)
+        throw new CanonicalPrApiError("pr_invalid_input");
+      const controller = new AbortController();
+      const signal = AbortSignal.any([input.signal, controller.signal]);
+      const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+      try {
+        const response = await (input.fetcher ?? fetch)(`${prefix}/pulls/${number}/merge`, {
+          method: "PUT",
+          signal,
+          redirect: "manual",
+          headers: {
+            Authorization: `Bearer ${config.token}`,
+            Accept: "application/vnd.github+json",
+            "User-Agent": "Wallie",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ merge_method: "squash", sha: expectedHeadSha }),
+        });
+        let data: unknown;
+        try {
+          data = await readCanonicalGitHubJson(response, signal);
+        } catch {
+          data = undefined;
+        }
+        if (response.status === 200) {
+          const merged = mergeResponseSchema.safeParse(data);
+          return merged.success ? { kind: "merged", sha: merged.data.sha } : { kind: "unknown" };
+        }
+        if (response.status >= 500 || response.status < 400) return { kind: "unknown" };
+        const message = errorMessageSchema.safeParse(data);
+        return {
+          kind: "refused",
+          status: response.status,
+          message: message.success ? message.data.message : "",
+          rateLimited:
+            response.headers.get("x-ratelimit-remaining") === "0" ||
+            response.headers.has("retry-after"),
+        };
+      } catch {
+        // The request may have reached GitHub: only a re-read can tell.
+        return { kind: "unknown" };
+      } finally {
+        clearTimeout(timer);
+        controller.abort();
+      }
     },
     async create(body: {
       title: string;

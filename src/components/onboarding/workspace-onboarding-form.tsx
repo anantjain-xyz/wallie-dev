@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { ignorePasswordManagers } from "@/components/ui/password-manager";
 import { useOptionalRouteProgress } from "@/components/ui/route-progress";
 import {
   loginPath,
@@ -132,7 +133,8 @@ export function WorkspaceOnboardingForm() {
             type="text"
             name="name"
             required
-            autoComplete="organization"
+            autoComplete="off"
+            {...ignorePasswordManagers}
             value={name}
             onChange={(event) => {
               setName(event.target.value);
@@ -189,6 +191,7 @@ export function WorkspaceOnboardingForm() {
               name="slug"
               autoCapitalize="none"
               autoComplete="off"
+              {...ignorePasswordManagers}
               spellCheck={false}
               value={slug}
               onChange={(event) => {

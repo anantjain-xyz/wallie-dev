@@ -273,12 +273,12 @@ describe("Inbox favicon controller", () => {
   });
 });
 
-const DEFAULT_TITLE = "Wallie — Agents and your team in one shared workspace";
+const DEFAULT_TITLE = "Wallie — Self-improving software factory";
 
 describe("Inbox title formatting", () => {
   it.each([
-    [DEFAULT_TITLE, "1", "Wallie (1) — Agents and your team in one shared workspace"],
-    [DEFAULT_TITLE, "99+", "Wallie (99+) — Agents and your team in one shared workspace"],
+    [DEFAULT_TITLE, "1", "Wallie (1) — Self-improving software factory"],
+    [DEFAULT_TITLE, "99+", "Wallie (99+) — Self-improving software factory"],
     ["Wallie", "2", "Wallie (2)"],
     ["Wallie - Inbox", "3", "Wallie (3) - Inbox"],
     ["Wallie | Inbox", "4", "Wallie (4) | Inbox"],
@@ -298,10 +298,10 @@ describe("Inbox document title syncing", () => {
     const controller = makeController();
 
     await controller.show("1");
-    expect(document.title).toBe("Wallie (1) — Agents and your team in one shared workspace");
+    expect(document.title).toBe("Wallie (1) — Self-improving software factory");
 
     await controller.show("12");
-    expect(document.title).toBe("Wallie (12) — Agents and your team in one shared workspace");
+    expect(document.title).toBe("Wallie (12) — Self-improving software factory");
 
     await controller.show("0");
     expect(document.title).toBe(DEFAULT_TITLE);
@@ -317,7 +317,7 @@ describe("Inbox document title syncing", () => {
     expect(document.title).toBe(DEFAULT_TITLE);
 
     await controller.show("4");
-    expect(document.title).toBe("Wallie (4) — Agents and your team in one shared workspace");
+    expect(document.title).toBe("Wallie (4) — Self-improving software factory");
     controller.dispose();
     expect(document.title).toBe(DEFAULT_TITLE);
   });
@@ -347,7 +347,7 @@ describe("Inbox document title syncing", () => {
     document.head.append(replacement);
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(document.title).toBe("Wallie (5) — Agents and your team in one shared workspace");
+    expect(document.title).toBe("Wallie (5) — Self-improving software factory");
   });
 
   it("waits for a title when initially empty without creating a blank count", async () => {
@@ -360,7 +360,7 @@ describe("Inbox document title syncing", () => {
     document.head.append(title);
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(document.title).toBe("Wallie (1) — Agents and your team in one shared workspace");
+    expect(document.title).toBe("Wallie (1) — Self-improving software factory");
   });
 
   it("does not overwrite a newer route title when disposed", async () => {
