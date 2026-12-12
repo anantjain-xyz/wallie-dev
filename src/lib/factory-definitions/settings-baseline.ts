@@ -144,7 +144,6 @@ export async function loadSettingsBaseline(
         agentConfig.find(({ key }) => key === "agent_model")?.value_json ??
         getRecommendedAgentModel(provider),
       effort: agentProviderSupportsEffort(provider) ? config.agent_effort : null,
-      concurrencyLimit: config.concurrency_limit,
       stallTimeoutMs: config.stall_timeout_ms,
       maxRetries: config.max_retries,
     }),

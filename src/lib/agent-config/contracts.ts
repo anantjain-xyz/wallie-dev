@@ -61,6 +61,12 @@ export const AGENT_CONFIG_LIMITS = {
   max_retries: { min: 0, max: 10 },
 } as const;
 
+/**
+ * Concurrency limit the job claim applies to a workspace that has not saved
+ * one. Both worker runtimes pass it to the claim RPC.
+ */
+export const DEFAULT_WORKSPACE_CONCURRENCY_LIMIT = 2;
+
 const MS_PER_MINUTE = 60_000;
 
 /**
