@@ -122,11 +122,8 @@ test("the setup, the session tour and the Improve chapter are entirely local", a
 
   await page.getByRole("link", { name: "Start the tour" }).click();
   const configure = page.locator("#configure");
-  await expect(configure.getByText("Published", { exact: true })).toBeVisible();
-  await configure.getByText("Read the setup receipt").press("Enter");
-  await expect(
-    configure.getByText(/a current passing test for the exact saved draft/),
-  ).toBeVisible();
+  await expect(configure.getByRole("figure", { name: "Acme web app" })).toBeVisible();
+  await expect(configure.getByRole("list", { name: "Bring your own sandbox" })).toBeVisible();
 
   const line = page.getByRole("region", { name: "Add CSV export to the invoices page." });
   await line.getByRole("button", { name: "Build", exact: true }).click();
