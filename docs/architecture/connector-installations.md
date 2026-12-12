@@ -21,8 +21,13 @@ material.
 Open **Factory → Connectors** (`/w/<slug>/connectors?factory=<id>`) for the
 factory, then choose a provider. The page follows the shell's factory scope.
 Factory managers see the mappings; other members see who manages them and a
-link to their own Slack account. Changes apply immediately; they are not part
-of a factory release. Workspace owners and admins can verify the existing
+link to their own Slack account. Every member also sees the factory's
+**Linear stage routing** (`#linear-stage-routing`): where Linear Rework restarts
+and which stage lands merged work. Only factory managers can save it; see
+[Linear stage routing](pipeline-worker-lifecycle.md#linear-stage-routing).
+Changes apply immediately; they are not part of a factory release. Unsaved
+stage routing edits are guarded on reload, links, sidebar navigation, the
+factory switch and browser Back/Forward. Workspace owners and admins can verify the existing
 GitHub App or Linear key or install Slack. Select a resource returned by the provider to map it to the factory.
 A GitHub repository exposes separate intake labels for issues and pull requests.
 On a Linear mapping, **Linear routing and outcomes** lets admins choose which
