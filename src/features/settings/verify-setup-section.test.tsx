@@ -147,7 +147,7 @@ it.each([
   );
   expect(screen.getByRole("link", { name: "Open Factory sandbox check" })).toHaveAttribute(
     "href",
-    `/w/fixture-workspace/settings/factory-definition?factory=default-factory&${kind}=definition&capabilityRepository=repo-a#capability-check`,
+    `/w/fixture-workspace/definition?factory=default-factory&${kind}=definition&capabilityRepository=repo-a#capability-check`,
   );
   expect(mock.capability).not.toHaveBeenCalled();
 });

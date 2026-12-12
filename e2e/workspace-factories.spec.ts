@@ -355,7 +355,7 @@ test("workspace factory creation preserves the default and lands in the returned
       name: "Open Runtime & Releases setup",
       exact: true,
     });
-    const definitionPath = `${settingsPath}/factory-definition?factory=${factory.id}#factory-setup`;
+    const definitionPath = `${workspacePath}/definition?factory=${factory.id}#factory-setup`;
     await expect(openSetup).toHaveAttribute("href", definitionPath);
     const viewSessions = setup.getByRole("link", { name: "View sessions" });
     await expect(setup.getByRole("link")).toHaveCount(2);
@@ -563,7 +563,7 @@ test("only workspace operators can open the selected factory's Pipeline setup", 
         p_workspace_id: workspace.id,
       }),
     );
-    const definition = `${settings}/factory-definition?factory=${factory.id}#factory-setup`;
+    const definition = `${workspacePath}/definition?factory=${factory.id}#factory-setup`;
     const anchor = page.getByRole("heading", { name: "Setup", exact: true }).and(setup);
     for (const role of ["owner", "admin", "factory-manager"] as const) {
       const viewer = role === "owner" ? owner : await createUser(role);

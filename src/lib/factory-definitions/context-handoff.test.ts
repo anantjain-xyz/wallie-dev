@@ -11,7 +11,7 @@ it("encodes a distinct factory and exact source/revision pair without a write", 
     factoryContextPinHref("demo", factoryId, { sourceId, revisionId }),
     "https://example.test",
   );
-  expect(url.pathname).toBe("/w/demo/settings/factory-definition");
+  expect(url.pathname).toBe("/w/demo/definition");
   expect(url.searchParams.get("factory")).toBe(factoryId);
   expect(url.hash).toBe("#definition-context-documents");
   expect(parseFactoryContextHandoff(Object.fromEntries(url.searchParams))).toMatchObject({

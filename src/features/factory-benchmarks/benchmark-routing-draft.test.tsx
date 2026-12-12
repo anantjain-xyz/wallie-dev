@@ -100,7 +100,7 @@ it("retains an unchanged draft request on retry and opens the exact saved draft"
 
   expect(await dialog.findByRole("link", { name: "Open routing draft" })).toHaveAttribute(
     "href",
-    `/w/delivery-team/settings/factory-definition?factory=${id(2)}&draft=${id(6)}`,
+    `/w/delivery-team/definition?factory=${id(2)}&draft=${id(6)}`,
   );
   expect(dialog.getByRole("status")).toHaveTextContent(
     "Routing draft saved. Live routing hasn’t changed.",

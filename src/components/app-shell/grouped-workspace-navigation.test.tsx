@@ -57,13 +57,13 @@ describe("grouped workspace navigation", () => {
     ).toEqual([
       "/w/tandem/factory?factory=mobile",
       "/w/tandem/workflows?factory=mobile",
-      "/w/tandem/settings/automations?factory=mobile",
+      "/w/tandem/automations?factory=mobile",
       "/w/tandem/connectors?factory=mobile",
       "/w/tandem/agents?factory=mobile",
       "/w/tandem/context?factory=mobile",
       "/w/tandem/memory?factory=mobile",
       "/w/tandem/scorers?factory=mobile",
-      "/w/tandem/settings/factory-definition?factory=mobile",
+      "/w/tandem/definition?factory=mobile",
       "/w/tandem/policies?factory=mobile",
       "/w/tandem/governance?factory=mobile",
     ]);
@@ -202,13 +202,13 @@ describe("grouped workspace navigation", () => {
       [
         ["Overview", "factory"],
         ["Workflows", "workflows"],
-        ["Automations", "settings/automations"],
+        ["Automations", "automations"],
         ["Connectors", "connectors"],
         ["Agents", "agents"],
         ["Context", "context"],
         ["Memory", "memory"],
         ["Scorers", "scorers"],
-        ["Runtime & Releases", "settings/factory-definition"],
+        ["Runtime & Releases", "definition"],
         ["Policies", "policies"],
         ["Access", "governance"],
       ].map(([label, path]) => ({
@@ -241,13 +241,13 @@ describe("grouped workspace navigation", () => {
   it.each([
     ["factory", "Overview"],
     ["workflows/workflow-1", "Workflows"],
-    ["settings/automations", "Automations"],
+    ["automations", "Automations"],
     ["connectors", "Connectors"],
     ["agents/agent-1", "Agents"],
     ["context", "Context"],
     ["memory", "Memory"],
     ["scorers/scorer-1", "Scorers"],
-    ["settings/factory-definition", "Runtime & Releases"],
+    ["definition", "Runtime & Releases"],
     ["policies", "Policies"],
     ["governance", "Access"],
   ])("marks one current item by route for %s", (path, label) => {
@@ -316,13 +316,13 @@ describe("grouped workspace navigation", () => {
     ["unavailable", "unavailable"],
   ] as const)("never opens Default when Factory scope is %s", (kind, request) => {
     const { activeItem, tabs } = nav({
-      pathname: "/w/tandem/settings/factory-definition",
+      pathname: "/w/tandem/definition",
       scope: { kind },
     });
-    expect(activeItem?.href).toBe(`/w/tandem/settings/factory-definition?factory=${request}`);
+    expect(activeItem?.href).toBe(`/w/tandem/definition?factory=${request}`);
     expect(tabs).toContainEqual({
       active: true,
-      href: `/w/tandem/settings/factory-definition?factory=${request}`,
+      href: `/w/tandem/definition?factory=${request}`,
       label: "Runtime & Releases",
     });
     expect(tabs.every(({ href }) => href.endsWith(`?factory=${request}`))).toBe(true);
@@ -437,7 +437,7 @@ describe("grouped workspace navigation", () => {
       ["/w/tandem/settings", null, ["Integrations"]],
       ["/w/tandem/settings", "personal", ["Personal"]],
       ["/w/tandem/settings", "unknown", ["Integrations"]],
-      ["/w/tandem/settings/factory-definition", "personal", ["Runtime & Releases"]],
+      ["/w/tandem/definition", "personal", ["Runtime & Releases"]],
       ["/w/tandem/policies", null, ["Policies"]],
       ["/w/tandem/sessions", "personal", []],
     ])("marks the current page at %s (category %s)", (pathname, settingsCategory, labels) => {

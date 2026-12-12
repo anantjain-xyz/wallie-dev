@@ -99,7 +99,7 @@ describe("Factory → Connectors page", () => {
     );
     expect(html).toContain(">Connectors</h1>");
     expect(html).toContain("Connector resources");
-    expect(html).toContain(`href="/w/tandem/settings/automations?factory=${mobile.id}"`);
+    expect(html).toContain(`href="/w/tandem/automations?factory=${mobile.id}"`);
     expect(html).toContain("Manage automations for <!-- -->Mobile app");
   });
 

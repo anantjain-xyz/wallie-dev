@@ -20,7 +20,7 @@
     "firstLoadChunkPaths": [".next/static/chunks/settings.js"]
   },
   {
-    "route": "/w/[workspaceSlug]/settings/factory-definition",
+    "route": "/w/[workspaceSlug]/definition",
     "firstLoadUncompressedJsBytes": 1150000,
     "firstLoadChunkPaths": [".next/static/chunks/factory-definition.js"]
   },

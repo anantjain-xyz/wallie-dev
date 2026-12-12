@@ -18,7 +18,7 @@ import {
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/w/example/settings/automations",
+  usePathname: () => "/w/example/automations",
   useRouter: () => ({ push }),
   useSearchParams: () =>
     new URLSearchParams(
@@ -79,12 +79,12 @@ function setup() {
 }
 
 function setupHistory() {
-  const draftUrl = "https://wallie.test/w/example/settings/automations?automation=rule";
+  const draftUrl = "https://wallie.test/w/example/automations?automation=rule";
   const urls = {
     back: "https://wallie.test/w/example/settings",
     draft: draftUrl,
     hash: `${draftUrl}#history`,
-    forward: "https://wallie.test/w/example/settings/automations?automation=another",
+    forward: "https://wallie.test/w/example/automations?automation=another",
   };
   type Key = keyof typeof urls;
   function move(key: Key) {
@@ -170,10 +170,9 @@ it("keeps edits on cancel and clears scope only after the manager discards", asy
 
   dialog = await chooseAlternate();
   await user.click(within(dialog).getByRole("button", { name: "Discard changes" }));
-  expect(push).toHaveBeenCalledExactlyOnceWith(
-    "/w/example/settings/automations?factory=alternate&q=keep",
-    { scroll: false },
-  );
+  expect(push).toHaveBeenCalledExactlyOnceWith("/w/example/automations?factory=alternate&q=keep", {
+    scroll: false,
+  });
 });
 
 it("warns on unload while dirty and switches factory without a dialog after save", async () => {
@@ -190,10 +189,9 @@ it("warns on unload while dirty and switches factory without a dialog after save
   await user.click(within(screen.getByRole("banner")).getByRole("combobox", { name: "Factory" }));
   await user.click(screen.getByRole("option", { name: "Alternate" }));
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-  expect(push).toHaveBeenCalledExactlyOnceWith(
-    "/w/example/settings/automations?factory=alternate&q=keep",
-    { scroll: false },
-  );
+  expect(push).toHaveBeenCalledExactlyOnceWith("/w/example/automations?factory=alternate&q=keep", {
+    scroll: false,
+  });
 });
 
 it.each(["back", "forward"] as const)(

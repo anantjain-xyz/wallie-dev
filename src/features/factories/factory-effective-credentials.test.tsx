@@ -14,8 +14,8 @@ const revisionId = "a0000000-0000-4000-8000-000000000003";
 const repositoryId = "a0000000-0000-4000-8000-000000000004";
 const manager = { revisionId, repositoryId };
 const providerAccess = "/w/tandem/settings?category=personal&provider=codex#provider-access";
-const serviceCredentials = `/w/tandem/settings/factory-definition?factory=${factoryId}&revision=${revisionId}#service-credentials`;
-const capabilityCheck = `/w/tandem/settings/factory-definition?factory=${factoryId}&revision=${revisionId}&capabilityRepository=${repositoryId}#capability-check`;
+const serviceCredentials = `/w/tandem/definition?factory=${factoryId}&revision=${revisionId}#service-credentials`;
+const capabilityCheck = `/w/tandem/definition?factory=${factoryId}&revision=${revisionId}&capabilityRepository=${repositoryId}#capability-check`;
 
 function release(
   overrides: Partial<FactoryEffectiveCredentialsRelease> = {},
@@ -288,7 +288,7 @@ describe("switching factory or release", () => {
     const link = sandbox.getByRole("link", { name: "Run sandbox check" });
     expect(link).toHaveAttribute(
       "href",
-      `/w/tandem/settings/factory-definition?factory=${otherFactoryId}&revision=${otherRevisionId}&capabilityRepository=${otherRepositoryId}#capability-check`,
+      `/w/tandem/definition?factory=${otherFactoryId}&revision=${otherRevisionId}&capabilityRepository=${otherRepositoryId}#capability-check`,
     );
     expect(link.getAttribute("href")).not.toContain(revisionId);
   });

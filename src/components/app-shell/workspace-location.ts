@@ -183,7 +183,7 @@ export function workspaceFactorySwitchHref(
     ...resetParams,
   ]);
   const knownAnchor =
-    /^\/w\/[^/]+\/settings\/factory-definition\/?$/u.test(pathname) &&
+    /^\/w\/[^/]+\/definition\/?$/u.test(pathname) &&
     (hash === "#factory-setup" || hash === "#definition-field-stages");
   return knownAnchor ? href + hash : href;
 }

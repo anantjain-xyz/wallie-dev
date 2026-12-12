@@ -376,7 +376,7 @@ describe("scoped application shell", () => {
   });
 
   it("mounts Automations only in the guarded header after its receipt, and stays quiet with one choice", async () => {
-    router.path = "/w/tandem/settings/automations";
+    router.path = "/w/tandem/automations";
     function setup(
       options: FactorySelectionOption[] = factories,
       snapshot?: WorkspaceScopeSnapshot,
@@ -402,10 +402,9 @@ describe("scoped application shell", () => {
     expect(screen.getAllByRole("combobox", { name: "Factory" })).toEqual([trigger]);
     fireEvent.click(trigger);
     fireEvent.click(screen.getByRole("option", { name: "Platform" }));
-    expect(router.push).toHaveBeenCalledExactlyOnceWith(
-      "/w/tandem/settings/automations?factory=platform",
-      { scroll: false },
-    );
+    expect(router.push).toHaveBeenCalledExactlyOnceWith("/w/tandem/automations?factory=platform", {
+      scroll: false,
+    });
 
     const oneEligible = [{ ...platform, canManage: false }, mobile];
     view.rerender(setup(oneEligible, { ...receipt(oneEligible), picker: "guarded" }));
@@ -444,7 +443,7 @@ describe("scoped application shell", () => {
       ),
     },
     {
-      page: "settings/factory-definition",
+      page: "definition",
       search: "revision=old",
       cancel: "Keep editing",
       discard: "Discard and switch",

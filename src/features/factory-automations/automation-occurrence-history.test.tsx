@@ -46,11 +46,11 @@ it("links receipts to their exact revision IDs rather than the rule's current re
 
   expect(screen.getByRole("link", { name: "Revision 1" })).toHaveAttribute(
     "href",
-    `/w/example/settings/automations?factory=${factory}&automation=${automation}&revision=${first}`,
+    `/w/example/automations?factory=${factory}&automation=${automation}&revision=${first}`,
   );
   expect(screen.getByRole("link", { name: "Revision 2" })).toHaveAttribute(
     "href",
-    `/w/example/settings/automations?factory=${factory}&automation=${automation}&revision=${second}`,
+    `/w/example/automations?factory=${factory}&automation=${automation}&revision=${second}`,
   );
   expect(screen.getByRole("link", { name: "Session #90" })).toBeVisible();
 });

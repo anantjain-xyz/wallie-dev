@@ -6,8 +6,8 @@ const workspace = "/w/acme-corp";
 const sessions = `${workspace}/sessions`;
 const settings = `${workspace}/settings`;
 const runs = `${workspace}/runs`;
-const automations = `${settings}/automations`;
-const definition = `${settings}/factory-definition`;
+const automations = `${workspace}/automations`;
+const definition = `${workspace}/definition`;
 const connectors = `${workspace}/connectors`;
 
 const factoryOverview = `${workspace}/factory`;
@@ -226,5 +226,33 @@ test("the retired Activity and actor routes do not redirect or render a Feed", a
   ]) {
     const response = await page.request.get(path, { maxRedirects: 0 });
     expect(response.status(), path).toBe(404);
+  }
+});
+
+test("old Settings URLs of Factory pages redirect with their query and fragment", async ({
+  page,
+}) => {
+  await signIn(page, sessions);
+  const navigation = page.getByRole("navigation", { name: "Workspace navigation" });
+
+  for (const [old, current] of [
+    [`${settings}/automations`, automations],
+    [`${settings}/factory-definition`, definition],
+  ] as const) {
+    await page.goto(`${old}?factory=all&q=keep#factory-setup`);
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === current &&
+        url.searchParams.get("factory") === "all" &&
+        url.searchParams.get("q") === "keep" &&
+        url.hash === "#factory-setup",
+    );
+    await expect(navigation.getByRole("link", { name: "Factory", exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(
+      navigation.getByRole("link", { name: "Settings", exact: true }),
+    ).not.toHaveAttribute("aria-current", "page");
   }
 });

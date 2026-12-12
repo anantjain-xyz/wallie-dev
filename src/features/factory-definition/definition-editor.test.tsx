@@ -29,7 +29,7 @@ const navigation = vi.hoisted(() => ({
 }));
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/w/acme/settings/factory-definition",
+  usePathname: () => "/w/acme/definition",
   useRouter: () => ({ push: navigation.push }),
   useSearchParams: () => navigation.search,
 }));
@@ -1370,10 +1370,9 @@ it("keeps a dirty factory open until the operator discards its unsaved edits", a
   expect(navigation.push).not.toHaveBeenCalled();
   const reopened = await attemptSwitch();
   await user.click(reopened.getByRole("button", { name: "Discard and switch" }));
-  expect(navigation.push).toHaveBeenCalledExactlyOnceWith(
-    `/w/acme/settings/factory-definition?factory=${id(13)}`,
-    { scroll: false },
-  );
+  expect(navigation.push).toHaveBeenCalledExactlyOnceWith(`/w/acme/definition?factory=${id(13)}`, {
+    scroll: false,
+  });
   expect(requests).toHaveLength(0);
   editor.unmount();
   renderEditor();
@@ -1617,7 +1616,7 @@ it("confirms the exact reviewed draft and smoke receipt before activating routin
   );
   expect(dialog.getByRole("link", { name: /Passing configuration test/ })).toHaveAttribute(
     "href",
-    `/w/acme/settings/factory-definition?draft=${reviewedRoutingDraft.id}&test=${id(41)}#candidate-tests`,
+    `/w/acme/definition?draft=${reviewedRoutingDraft.id}&test=${id(41)}#candidate-tests`,
   );
   expect(requests).toHaveLength(0);
   const confirm = dialog.getByRole("button", { name: "Activate routing for new sessions" });
