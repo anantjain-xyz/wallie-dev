@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
 
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
@@ -20,6 +21,7 @@ import {
   type ConnectorSetupCommand,
   type ConnectorSetupResponse,
 } from "@/lib/connectors/setup-contracts";
+import { workspaceIntegrationsPath } from "@/lib/routes";
 
 import { CatalogStatus, ResourceIdDetails, useConnectorCatalog } from "./catalog";
 import { connectorCommand } from "./request";
@@ -186,6 +188,7 @@ export function ConnectorSetup({
   resource,
   resourceName,
   resources,
+  workspaceSlug,
 }: {
   disabled: boolean;
   endpoint: string;
@@ -199,6 +202,7 @@ export function ConnectorSetup({
   resource?: ConnectorResource;
   resourceName?: string;
   resources: ConnectorResource[];
+  workspaceSlug: string;
 }) {
   const [linearKind, setLinearKind] = useState<"team" | "project">("team");
   const kind = provider === "github" ? "repository" : provider === "slack" ? "channel" : linearKind;
@@ -266,9 +270,13 @@ export function ConnectorSetup({
         ) : provider === "github" ? (
           <>
             Set up the{" "}
-            <a className="font-medium text-accent hover:underline" href="#github">
+            <Link
+              className="font-medium text-accent hover:underline"
+              href={workspaceIntegrationsPath(workspaceSlug, "github")}
+              prefetch={false}
+            >
               GitHub App
-            </a>{" "}
+            </Link>{" "}
             to find repositories assigned to this factory.
           </>
         ) : provider === "linear" && !needsLinearKey ? (
@@ -276,9 +284,13 @@ export function ConnectorSetup({
         ) : provider === "linear" ? (
           <>
             Save a key in{" "}
-            <a className="font-medium text-accent hover:underline" href="#linear">
+            <Link
+              className="font-medium text-accent hover:underline"
+              href={workspaceIntegrationsPath(workspaceSlug, "linear")}
+              prefetch={false}
+            >
               Linear settings
-            </a>{" "}
+            </Link>{" "}
             to find teams and projects.
           </>
         ) : (

@@ -393,6 +393,7 @@ function ProviderResources({
             resource={resource}
             resourceName={resource ? (verifiedName ?? knownNames[resource.id]) : undefined}
             resources={resources}
+            workspaceSlug={workspaceSlug}
           />
         ) : null}
         {inventory.canConfigure &&
