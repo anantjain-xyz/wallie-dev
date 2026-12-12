@@ -1,16 +1,34 @@
 "use client";
 
 import type { SessionReviewSession } from "@/features/sessions/detail/data";
+import {
+  prMergeErrorText,
+  prMergeStatusText,
+  type SessionPrMergeRequest,
+} from "@/features/sessions/detail/pr-merge-status";
+import { cn } from "@/lib/utils";
 
-/** Approval completes the pipeline; it does not prove that a PR merged or deployed. */
+/**
+ * Approval completes the pipeline. When the pipeline merges on approval, the
+ * merge runs after approval and its outcome is shown here; approval alone
+ * never proves that a PR merged or deployed.
+ */
 export function SessionCompletionSummary({
+  mergeRequest = null,
   session,
 }: {
+  /** The latest merge request for this session, if final approval queued one. */
+  mergeRequest?: SessionPrMergeRequest | null;
   session: Pick<SessionReviewSession, "phaseStatus" | "pullRequests">;
 }) {
   if (session.phaseStatus !== "approved") return null;
 
   const linkedPullRequests = session.pullRequests.filter((pr) => pr.pullRequestUrl);
+  const merge = mergeRequest;
+  const mergeReason =
+    merge && merge.status !== "merged" && merge.status !== "pending" && merge.status !== "claimed"
+      ? prMergeErrorText(merge.lastErrorCode)
+      : null;
 
   return (
     <section aria-label="Session result" className="ui-sheet mb-5 p-4 sm:p-5">
@@ -34,10 +52,30 @@ export function SessionCompletionSummary({
             Session complete
           </h2>
           <p className="mt-1 text-sm leading-6 text-muted">
-            {linkedPullRequests.length > 0
-              ? "The final stage is approved. Approval doesn’t merge or deploy. Check GitHub for the pull request’s status."
-              : "The final stage is approved."}
+            {merge
+              ? "The final stage is approved."
+              : linkedPullRequests.length > 0
+                ? "The final stage is approved. Approval doesn’t merge or deploy. Check GitHub for the pull request’s status."
+                : "The final stage is approved."}
           </p>
+          {merge ? (
+            <div aria-label="Pull request merge" className="mt-2 text-sm leading-6" role="status">
+              <p
+                className={cn(
+                  "font-medium",
+                  merge.status === "failed" ? "text-danger" : "text-foreground",
+                )}
+              >
+                {prMergeStatusText(merge)}
+              </p>
+              {mergeReason ? <p className="text-muted">{mergeReason}</p> : null}
+              {merge.status === "merged" && merge.mergeCommitSha ? (
+                <p className="text-muted">
+                  Merge commit <code className="font-mono">{merge.mergeCommitSha.slice(0, 7)}</code>
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           {linkedPullRequests.length > 0 ? (
             <div className="mt-3 flex flex-wrap gap-2" aria-label="Related pull requests">
               {linkedPullRequests.map((pr, index) => (
