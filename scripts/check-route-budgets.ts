@@ -13,7 +13,8 @@ export const establishedMaximumBytes = {
   "run-detail": 900 * 1024,
   onboarding: 625 * 1024,
   inbox: 480 * 1024,
-  insights: 496 * 1024,
+  // +269 B: the shared shell's Workspace sidebar group, measured after #1207 left 0 B of headroom.
+  insights: 496 * 1024 + 269,
   factory: 432 * 1024,
   connectors: 448 * 1024,
   policies: 544 * 1024,
