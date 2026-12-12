@@ -76,6 +76,25 @@ test("the masthead sign in is the primary action and signs in by keyboard", asyn
   await expect(page).toHaveURL(/\/login$/);
 });
 
+test("the masthead brand is the animated Wallie and returns to the top", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  const brand = page.getByRole("banner").getByRole("link", { name: "Wallie, back to top" });
+  const logo = brand.locator("svg[data-wallie]");
+  await expect(logo).toBeVisible();
+  await expect(logo).toHaveAttribute("data-wallie-mood", "hello");
+  await expect(logo).toHaveAttribute("aria-hidden", "true");
+  expect((await brand.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+
+  const first = await logo.innerHTML();
+  await expect.poll(() => logo.innerHTML(), { timeout: 5_000 }).not.toBe(first);
+
+  await expect(page.locator("footer svg[data-wallie]")).toHaveCount(1);
+  await page.locator("footer").getByRole("link", { name: "Wallie, back to top" }).click();
+  await expect(page).toHaveURL(/\/#top$/);
+  await expect(page.locator("#top")).toBeFocused();
+});
+
 test("legacy tour fragments still land inside the corresponding chapters", async ({ page }) => {
   for (const [fragment, chapter] of [
     ["studio", "Configure"],
@@ -199,8 +218,12 @@ test("the narrow dark tour keeps the cutaway and the work order usable with redu
   const intake = line.getByRole("button", { name: "Intake", exact: true });
   const plan = line.getByRole("button", { name: "Plan", exact: true });
   const position = await carrier.evaluate((element) => getComputedStyle(element).transform);
+  const logo = page.getByRole("banner").locator("svg[data-wallie]");
+  await expect(logo).toBeInViewport();
+  const pose = await logo.innerHTML();
   await page.clock.fastForward(20_000);
   await expect(carrier).toHaveCSS("transform", position);
+  expect(await logo.innerHTML()).toBe(pose);
 
   await intake.press("ArrowRight");
   await expect(plan).toBeFocused();
