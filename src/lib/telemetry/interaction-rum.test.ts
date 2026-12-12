@@ -110,11 +110,5 @@ describe("interaction RUM", () => {
     expect(interactionRouteTemplateForPath("/w/acme-corp/sessions/42")).toBe(
       "/w/[workspaceSlug]/sessions/[sessionNumber]",
     );
-    expect(interactionRouteTemplateForPath("/w/acme-corp/workspace")).toBe(
-      "/w/[workspaceSlug]/workspace",
-    );
-    expect(interactionRouteTemplateForPath("/w/acme-corp/workspace/integrations")).toBe(
-      "/w/[workspaceSlug]/workspace",
-    );
   });
 });

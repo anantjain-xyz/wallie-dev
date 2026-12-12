@@ -25,9 +25,10 @@ import {
   WORKSPACE_AREA_SECTIONS_ID,
   WorkspaceAreaNavigation,
 } from "@/features/settings/workspace-area-navigation";
+import type { SettingsCategory } from "@/features/settings/settings-categories";
 import {
-  WORKSPACE_AREA_PAGE_DETAILS,
-  type WorkspaceAreaPageDetails,
+  WORKSPACE_AREA_MANAGERS_ONLY_PAGE,
+  WORKSPACE_AREA_PAGE_LABELS,
 } from "@/features/settings/workspace-area-pages";
 import { WorkspaceFactoriesSection } from "@/features/settings/workspace-factories-section";
 import { WorkspaceMemberSettings } from "@/features/settings/workspace-member-settings";
@@ -40,6 +41,19 @@ export type WorkspaceAreaSearchParams = {
   factory?: string | string[];
   github?: string | string[];
   manageFactory?: string | string[];
+};
+
+/**
+ * The Settings category whose loader (and sections) each page reuses, so both entry points
+ * read through one loader and keep the same per-section role gates.
+ */
+const WORKSPACE_AREA_CATEGORIES: Record<WorkspaceAreaPage, SettingsCategory> = {
+  general: "workspace",
+  members: "workspace",
+  factories: "workspace",
+  integrations: "integrations",
+  access: "workspace",
+  usage: "advanced",
 };
 
 const WORKSPACE_AREA_TAGLINES: Record<WorkspaceAreaPage, string> = {
@@ -73,7 +87,7 @@ export async function WorkspaceAreaPageView({
   searchParams: WorkspaceAreaSearchParams;
   workspaceSlug: string;
 }) {
-  const details: WorkspaceAreaPageDetails = WORKSPACE_AREA_PAGE_DETAILS[page];
+  const label = WORKSPACE_AREA_PAGE_LABELS[page];
   const requestedManagement = uuid.safeParse(searchParams.manageFactory).data?.toLowerCase();
   if (page === "factories" && requestedManagement) {
     // As on Settings: an active factory's members and details live on its Access page, so
@@ -85,15 +99,15 @@ export async function WorkspaceAreaPageView({
     );
     if (forward) redirect(forward);
   }
-  const data = await loadSettingsPageData(workspaceSlug, details.category);
+  const data = await loadSettingsPageData(workspaceSlug, WORKSPACE_AREA_CATEGORIES[page]);
   const initialData = await data.initialData;
   const { canManage, currentMember, workspace } = initialData;
   const afterOAuthGrant = uuid.safeParse(searchParams.afterOAuthGrant).data;
 
   let sections: ReactNode;
-  if (details.managersOnly && !canManage) {
+  if (page === WORKSPACE_AREA_MANAGERS_ONLY_PAGE && !canManage) {
     sections = (
-      <Section anchorId="workspace-managers-only" title={details.label}>
+      <Section anchorId="workspace-managers-only" title={label}>
         <p className="type-body text-muted">Only workspace owners and admins can open this page.</p>
       </Section>
     );
@@ -217,7 +231,7 @@ export async function WorkspaceAreaPageView({
         <header className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border pb-2 sm:mb-6 sm:pb-3">
           <div className="min-w-0">
             <p className="type-secondary text-muted">Workspace</p>
-            <h1 className="type-page-title">{details.label}</h1>
+            <h1 className="type-page-title">{label}</h1>
           </div>
           <p className="type-secondary text-muted max-sm:hidden">Workspace {currentMember.role}</p>
           <p className="w-full max-w-[72ch] type-secondary text-muted">

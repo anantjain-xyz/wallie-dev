@@ -24,8 +24,7 @@ export type RouteTemplate =
   | "/w/[workspaceSlug]"
   | "/w/[workspaceSlug]/sessions"
   | "/w/[workspaceSlug]/sessions/[sessionNumber]"
-  | "/w/[workspaceSlug]/settings"
-  | "/w/[workspaceSlug]/workspace";
+  | "/w/[workspaceSlug]/settings";
 
 export type InteractionPayload = Readonly<{
   action_name: InteractionAction;
@@ -95,9 +94,6 @@ export function buildInteractionPayload(input: {
 
 export function interactionRouteTemplateForPath(pathname: string | null): RouteTemplate {
   if (pathname?.endsWith("/settings")) return "/w/[workspaceSlug]/settings";
-  if (/^\/w\/[^/]+\/workspace(\/[^/]+)?$/.test(pathname ?? "")) {
-    return "/w/[workspaceSlug]/workspace";
-  }
   if (/\/sessions\/[^/]+$/.test(pathname ?? "")) {
     return "/w/[workspaceSlug]/sessions/[sessionNumber]";
   }

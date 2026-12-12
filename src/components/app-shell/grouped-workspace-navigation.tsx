@@ -13,8 +13,8 @@ import {
   type SettingsCategory,
 } from "@/features/settings/settings-categories";
 import {
-  WORKSPACE_AREA_PAGE_DETAILS,
-  type WorkspaceAreaPageDetails,
+  WORKSPACE_AREA_MANAGERS_ONLY_PAGE,
+  WORKSPACE_AREA_PAGE_LABELS,
 } from "@/features/settings/workspace-area-pages";
 import { settingsCategoryPath, WORKSPACE_AREA_PAGES, workspaceAreaPath } from "@/lib/routes";
 import { parseSessionBrowseReturn } from "@/lib/sessions/browse-return";
@@ -185,19 +185,24 @@ export function getGroupedWorkspaceNavigation({
     ({ route, label }) => routeTab(route, label),
   );
   // Workspace pages are global (no factory scope); only owners and admins see OAuth clients.
-  // `settingsCategory` lets the drawer consult the Settings leave guard, which these pages
-  // also register.
+  // A `settingsCategory` makes the drawer consult the Settings leave guard, which these pages
+  // also register; any category but `personal` asks it the same question.
   const currentPath = pathname.replace(/\/$/u, "");
   const workspaceGroups: NavigationGroup[] = [
     {
       id: "workspace",
       items: WORKSPACE_AREA_PAGES.flatMap((page) => {
-        const { category, label, managersOnly }: WorkspaceAreaPageDetails =
-          WORKSPACE_AREA_PAGE_DETAILS[page];
         const href = workspaceAreaPath(workspaceSlug, page);
-        return managersOnly && !canManageDefinition
+        return page === WORKSPACE_AREA_MANAGERS_ONLY_PAGE && !canManageDefinition
           ? []
-          : [{ active: currentPath === href, href, label, settingsCategory: category }];
+          : [
+              {
+                active: currentPath === href,
+                href,
+                label: WORKSPACE_AREA_PAGE_LABELS[page],
+                settingsCategory: "workspace",
+              },
+            ];
       }),
     },
   ];
