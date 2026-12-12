@@ -55,6 +55,7 @@ async function FactoryOverviewPage({
       factories={factories}
       factory={factory}
       factorySelector={<FactorySelector factories={factories} selectedValue={factory.id} />}
+      workspaceId={workspace.id}
       workspaceSlug={workspaceSlug}
     />
   );

@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { assertCurrentSandboxCapabilityCheck, SandboxCapabilityCheckStaleError } from "./readiness";
+import {
+  assertCurrentSandboxCapabilityCheck,
+  readSandboxCapabilityCheckState,
+  SandboxCapabilityCheckStaleError,
+} from "./readiness";
 import type { SandboxCapabilityReport } from "./contracts";
 
 const completeCapabilities = Object.fromEntries(
@@ -180,5 +184,36 @@ describe("assertCurrentSandboxCapabilityCheck", () => {
         status: "success",
       }),
     ).rejects.toBeInstanceOf(SandboxCapabilityCheckStaleError);
+  });
+});
+
+describe("readSandboxCapabilityCheckState", () => {
+  const exact = {
+    agent_model: "gpt-5.5",
+    agent_provider: "codex",
+    capabilities: completeCapabilities,
+    sandbox_connection_revision: "revision-1",
+    sandbox_provider: "e2b",
+    status: "success",
+  };
+  const read = (row: Record<string, unknown> | null) =>
+    readSandboxCapabilityCheckState({
+      admin: adminWith(row) as never,
+      agent: { model: "gpt-5.5", provider: "codex" },
+      connection,
+      repositoryId: "repository-1",
+      workspaceId: "workspace-1",
+    });
+
+  it.each([
+    ["current", exact],
+    ["missing", null],
+    ["running", { ...exact, status: "running" }],
+    ["failed", { ...exact, status: "error" }],
+    ["failed", { ...exact, capabilities: { git: { detail: "ok", ok: true } } }],
+    ["stale", { ...exact, sandbox_connection_revision: "revision-old" }],
+    ["stale", { ...exact, agent_model: "gpt-5.4" }],
+  ] as const)("reads %s", async (state, row) => {
+    await expect(read(row)).resolves.toBe(state);
   });
 });
