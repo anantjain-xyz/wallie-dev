@@ -10,7 +10,6 @@ import {
 } from "@/features/onboarding/runtime-readiness";
 import { quietConnectionAction } from "@/features/settings/connection-evidence";
 import { FactorySettingsHandoff, useFactorySettings } from "@/features/settings/factory-settings";
-import { PersonalSettingsLink } from "@/features/settings/personal-settings-navigation";
 import { SandboxCapabilitySection } from "@/features/settings/sandbox-capability-section";
 import type { SettingsPageData } from "@/features/settings/data";
 import type { FlashMessage } from "@/features/settings/settings-types";
@@ -249,15 +248,11 @@ export function VerifySetupSection({
         <div className="space-y-3">
           <div>
             <h3 className={settingsSubheadingClass}>Workspace readiness</h3>
-            {/* A div: the personal link may add its own blocked-navigation paragraph. */}
             <div className="type-secondary mt-1 max-w-[64ch] text-muted">
               These checks use workspace defaults. Your own agent credentials are checked in{" "}
-              <PersonalSettingsLink
-                className="text-accent underline underline-offset-2"
-                href={providerAccessHref}
-              >
+              <Link className="text-accent underline underline-offset-2" href={providerAccessHref}>
                 Settings → Provider access
-              </PersonalSettingsLink>
+              </Link>
               .
             </div>
           </div>

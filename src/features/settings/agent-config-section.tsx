@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -24,10 +25,7 @@ import {
   useFactorySettingsForm,
 } from "@/features/settings/factory-settings";
 import type { CursorConnectionStatus } from "@/features/settings/cursor-connection-panel";
-import {
-  PersonalSettingsLink,
-  useBlockPersonalSettings,
-} from "@/features/settings/personal-settings-navigation";
+import { useBlockPersonalSettings } from "@/features/settings/personal-settings-navigation";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { Section } from "@/features/settings/settings-ui";
 import { workspaceActionError } from "@/features/settings/workspace-action-error";
@@ -432,14 +430,14 @@ export function AgentConfigSection({
   return (
     <Section
       actions={
-        <PersonalSettingsLink
+        <Link
           className="ui-button min-h-10 border-transparent bg-transparent text-muted underline underline-offset-4 hover:text-foreground"
           href={personalSettingsPath(workspaceSlug, "provider-access", {
             provider: selectedAgentProvider,
           })}
         >
           Manage my provider access
-        </PersonalSettingsLink>
+        </Link>
       }
       anchorId={anchorId}
       disclosure={{

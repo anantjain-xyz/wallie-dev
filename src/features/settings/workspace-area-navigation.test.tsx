@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { runWorkspaceGuardedNavigation } from "@/components/app-shell/workspace-navigation-guard";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
+import { useFactoryManagementGuard } from "@/features/settings/islands/factory-management-navigation";
 import { useBlockPersonalSettings } from "@/features/settings/personal-settings-navigation";
 import { WorkspaceAreaNavigation } from "@/features/settings/workspace-area-navigation";
 
@@ -30,11 +31,20 @@ afterEach(() => {
 /** Stands in for a default-factory editor (agent runtime, execution policy, factory draft). */
 function Editor() {
   const [dirty, setDirty] = useState(false);
-  useBlockPersonalSettings(dirty, false);
+  const [saving, setSaving] = useState(false);
+  const [factoryBusy, setFactoryBusy] = useState(false);
+  useBlockPersonalSettings(dirty, saving);
+  useFactoryManagementGuard(false, factoryBusy);
   return (
     <section id="runtime">
       <button onClick={() => setDirty(!dirty)} type="button">
         {dirty ? "Revert edit" : "Edit runtime"}
+      </button>
+      <button onClick={() => setSaving(!saving)} type="button">
+        {saving ? "Finish saving" : "Start saving"}
+      </button>
+      <button onClick={() => setFactoryBusy(!factoryBusy)} type="button">
+        Toggle factory save
       </button>
       <Link href="/w/acme/settings?provider=codex#provider-access">Manage my provider access</Link>
       <Link href="/w/acme/settings">Settings</Link>
@@ -100,6 +110,20 @@ describe("WorkspaceAreaNavigation leave guard", () => {
     dialog = await screen.findByRole("alertdialog", { name: "Leave without saving?" });
     await user.click(within(dialog).getByRole("button", { name: "Discard and leave" }));
     expect(router.push).toHaveBeenCalledWith("/w/acme/settings");
+  });
+
+  it("keeps asking first after the factory management guard re-renders", async () => {
+    const user = renderPage();
+    await user.click(screen.getByRole("button", { name: "Start saving" }));
+    // A factory row save starts and ends, re-rendering the management provider.
+    await user.click(screen.getByRole("button", { name: "Toggle factory save" }));
+    await user.click(screen.getByRole("button", { name: "Toggle factory save" }));
+
+    const shellNavigation = vi.fn();
+    act(() => runWorkspaceGuardedNavigation(shellNavigation));
+    const dialog = await screen.findByRole("alertdialog", { name: "Leave without saving?" });
+    await user.click(within(dialog).getByRole("button", { name: "Discard and leave" }));
+    expect(shellNavigation).toHaveBeenCalledOnce();
   });
 
   it("stops asking once the edits are saved or reverted", async () => {

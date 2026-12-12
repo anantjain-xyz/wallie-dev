@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useEffectEvent, type ReactNode } from "react";
 
 import { registerWorkspaceNavigationGuard } from "@/components/app-shell/workspace-navigation-guard";
 import { useFactoryPageLeaveGuard } from "@/features/factories/use-factory-page-leave-guard";
@@ -61,17 +61,19 @@ function WorkspaceAreaGuards() {
 
   // The drawer's Settings and Workspace links, and keyboard navigation, ask before leaving
   // unsaved factory management edits.
-  useEffect(
-    () => registerSettingsLeaveGuard((_target, leave) => confirmLeave(leave)),
-    [confirmLeave],
-  );
-  useEffect(
-    () =>
-      registerWorkspaceNavigationGuard((navigate) => {
-        if (confirmLeave(navigate)) navigate();
-      }),
-    [confirmLeave],
-  );
+  // Registered once, so the page guard above, which registers while edits are unsaved, stays
+  // the latest workspace navigation guard and is the one asked.
+  const confirmFactoryLeave = useEffectEvent(confirmLeave);
+  useEffect(() => {
+    const unregister = registerSettingsLeaveGuard((_target, leave) => confirmFactoryLeave(leave));
+    const unregisterNavigation = registerWorkspaceNavigationGuard((navigate) => {
+      if (confirmFactoryLeave(navigate)) navigate();
+    });
+    return () => {
+      unregisterNavigation();
+      unregister();
+    };
+  }, []);
 
   useEffect(() => {
     const sections = document.getElementById(WORKSPACE_AREA_SECTIONS_ID) ?? document.body;
