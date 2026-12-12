@@ -48,6 +48,7 @@ const SETTINGS_CATEGORY_SUBMENUS: Record<
     { id: "repository", label: "Repositories" },
     { id: "linear", label: "Linear" },
     { id: "sandbox", label: "Sandbox connections" },
+    { id: "run-concurrency", label: "Run concurrency" },
     { id: "workspace-secrets", label: "Workspace secrets" },
     { id: "connector-resources", label: "Factory connectors" },
     { id: "factory-configuration", label: "Default factory" },

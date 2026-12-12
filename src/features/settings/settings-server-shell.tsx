@@ -38,6 +38,7 @@ import {
   SettingsSectionPlaceholders,
 } from "@/features/settings/settings-section-skeleton";
 import { Section, UsageSummary } from "@/features/settings/settings-ui";
+import { WorkspaceConcurrencySection } from "@/features/settings/workspace-concurrency-section";
 import {
   WorkspaceMemberSettings,
   WorkspacePersonalProfile,
@@ -168,6 +169,7 @@ async function WorkspaceConnectionDetails({ initialData, setupData }: SettingsSe
       <RepositoryIntegrationIsland initialData={data} />
       <LinearIntegrationIsland initialData={data} />
       <VercelIntegrationIsland initialData={data} />
+      <WorkspaceConcurrencySection canManage={data.canManage} workspaceId={data.workspace.id} />
       <WorkspaceSecretsIntegrationIsland initialData={data} />
     </>
   );
