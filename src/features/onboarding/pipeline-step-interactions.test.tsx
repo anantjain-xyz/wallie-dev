@@ -36,7 +36,7 @@ function planBuildPipeline(): SessionPipeline {
   const stage = (slug: string, name: string, position: number) => ({
     anyoneCanApprove: true,
     approverMemberIds: [],
-    description: null,
+    description: `${name} stage`,
     id: `stage-${slug}`,
     name,
     pipelineId: "pipeline-1",
