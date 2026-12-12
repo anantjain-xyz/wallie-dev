@@ -390,6 +390,8 @@ supabase/
 
 ## Local Setup (End-to-End)
 
+For a managed Linux cloud workspace, follow the [cloud development guide](docs/cloud-development.md) for toolchain setup, offline UI previews, and local integration checks.
+
 > This section gets Wallie running **locally for development** (local Supabase + a tunnel). To deploy a real, internet-facing instance, see the [Self-Hosting guide](docs/deployment/self-hosting.md).
 
 ### Prerequisites
