@@ -1791,7 +1791,6 @@
      keep a system-colour ring instead of relying on background alone. */
   .ui-shell-nav-link[aria-current="page"],
   .ui-factory-nav-link[aria-current="page"],
-  .ui-view-tab[aria-current="page"] .ui-view-tab-pill,
   .ui-filter-chip-active {
     outline: 2px solid Highlight;
     outline-offset: -2px;
@@ -1803,8 +1802,19 @@
      included so they do not depend on source order or utility rings. */
   .ui-shell-nav-link[aria-current="page"]:focus-visible,
   .ui-factory-nav-link[aria-current="page"]:focus-visible,
-  .ui-view-tab[aria-current="page"]:focus-visible .ui-view-tab-pill,
   .ui-filter-chip-active:focus-visible {
+    outline: 4px solid CanvasText;
+    outline-offset: -4px;
+  }
+
+  /* View tabs draw selection and focus on the inner pill rather than the
+     link, so they mirror the two rings above on that pill. */
+  .ui-view-tab[aria-current="page"] .ui-view-tab-pill {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .ui-view-tab[aria-current="page"]:focus-visible .ui-view-tab-pill {
     outline: 4px solid CanvasText;
     outline-offset: -4px;
   }

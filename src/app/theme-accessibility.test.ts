@@ -287,6 +287,15 @@ describe("shared interaction accessibility tokens", () => {
     );
   });
 
+  it("rings the selected view-tab pill in forced-colors, with a distinct focus ring", () => {
+    expect(stylesheet).toMatch(
+      /@media \(forced-colors: active\)\s*\{[^@]*\.ui-view-tab\[aria-current="page"\] \.ui-view-tab-pill\s*\{\s*outline: 2px solid Highlight;\s*outline-offset: -2px;/u,
+    );
+    expect(stylesheet).toMatch(
+      /@media \(forced-colors: active\)\s*\{[^@]*\.ui-view-tab\[aria-current="page"\]:focus-visible \.ui-view-tab-pill\s*\{\s*outline: 4px solid CanvasText;\s*outline-offset: -4px;\s*\}/u,
+    );
+  });
+
   it("keeps decorative keycap borders visible in forced-colors", () => {
     expect(stylesheet).toMatch(
       /@media \(forced-colors: active\)\s*\{[\s\S]*?\.ui-kbd\s*\{\s*border: 1px solid currentColor;/u,
