@@ -563,3 +563,50 @@ it("rejects an unsafe body update identity before any request", async () => {
   await expect(api.updateBody(0, "body")).rejects.toMatchObject({ code: "pr_invalid_input" });
   expect(fetch).not.toHaveBeenCalled();
 });
+
+it("squash-merges only the expected head SHA", async () => {
+  const merged = "e".repeat(40);
+  const { api, fetch } = setup([
+    { sha: merged, merged: true, message: "Pull Request successfully merged" },
+  ]);
+  await expect(api.merge(42, sha)).resolves.toEqual({ kind: "merged", sha: merged });
+  const [url, init] = fetch.mock.calls[0]!;
+  expect(url).toBe("https://api.github.com/repos/acme/app/pulls/42/merge");
+  expect(init?.method).toBe("PUT");
+  expect(JSON.parse(String(init?.body))).toEqual({ merge_method: "squash", sha });
+  expect(new Headers(init?.headers).get("authorization")).toBe("Bearer private-repository-token");
+});
+
+it("reports a merge refusal with its status and message", async () => {
+  const { api } = setup([
+    Response.json({ message: "Head branch was modified." }, { status: 409 }),
+    Response.json(
+      { message: "API rate limit exceeded" },
+      { status: 403, headers: { "x-ratelimit-remaining": "0" } },
+    ),
+  ]);
+  await expect(api.merge(42, sha)).resolves.toEqual({
+    kind: "refused",
+    status: 409,
+    message: "Head branch was modified.",
+    rateLimited: false,
+  });
+  await expect(api.merge(42, sha)).resolves.toEqual({
+    kind: "refused",
+    status: 403,
+    message: "API rate limit exceeded",
+    rateLimited: true,
+  });
+});
+
+it("never treats a lost or unreadable merge response as a result", async () => {
+  const { api } = setup([
+    new Error("socket hang up"),
+    Response.json({ message: "Server Error" }, { status: 502 }),
+    Response.json({ merged: false }),
+  ]);
+  await expect(api.merge(42, sha)).resolves.toEqual({ kind: "unknown" });
+  await expect(api.merge(42, sha)).resolves.toEqual({ kind: "unknown" });
+  await expect(api.merge(42, sha)).resolves.toEqual({ kind: "unknown" });
+  await expect(api.merge(42, "not-a-sha")).rejects.toBeInstanceOf(CanonicalPrApiError);
+});

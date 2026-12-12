@@ -34,7 +34,7 @@ accb963c2243ba32d6f95fd11f453f5a6eaf38c916cd9d96c4aee9b320143dca  internal.finis
 2307dc6f2b04c4230c1a5f9389604a97344ccca53418657f0839f6245f816992  public.start_session_review_repair(uuid,uuid,text,text,uuid,jsonb,jsonb,jsonb,text,text,text,text,jsonb)
 0bacffe427c1f89c242efacfbcdd4814b2503acae1d76575f286360012eea3fa  public.enqueue_session_job_with_run(uuid,uuid,uuid,uuid,public.agent_trigger_type,text,text,text)
 8e4f24c32708451d7360c08edced440acd978252143241ec0e3040db877efe65  public.approve_session_stage(uuid,uuid,uuid,uuid,integer,uuid,text,text,text,bigint)
-0f02048a87f223768029ab3eec60de80e9716bf7406cc30d6b02a68c198597eb  internal.approve_session_stage(uuid,uuid,uuid,uuid,integer,uuid,text,text,text,bigint)
+3146fc4832b786968c4bc31b9ae9e0b4ddbaf85857bba6d8917e9d370d18c47e  internal.approve_session_stage(uuid,uuid,uuid,uuid,integer,uuid,text,text,text,bigint)
 31ee14a63f2e818e82755928e7ac1646914a69d9d3b1837272559000693e507e  internal.approve_session_stage_before_receipts(uuid,uuid,uuid,uuid,integer,uuid,text,text,text,bigint)
 b31922173e241736f448a4b2821513cae9c596df47d2109dedf23683f121742b  internal.approve_session_stage_before_execution_budget(uuid,uuid,uuid,uuid,integer,uuid,text,text,text,bigint)
 96377d0ad07ee59aeaaa51a751a7f69db97bb55a17410ea61d4099aa95afec31  public.submit_session_follow_up_once(uuid,uuid,uuid,integer,uuid,uuid,text,bigint,uuid,uuid[],text,text,text,uuid)
