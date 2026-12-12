@@ -386,7 +386,9 @@ Unarchive compares the expected archive marker when supplied and does not enqueu
 ## Worker scheduling and recovery
 
 - One process runs up to `WORKER_MAX_CONCURRENT_JOBS`; the claim RPC separately
-  enforces the per-workspace concurrency limit.
+  enforces the per-workspace concurrency limit (`workspace_agent_config`
+  `concurrency_limit`, shared by every factory; pinned definitions do not
+  override it).
 - The worker heartbeat records the full in-flight job set.
 - A fresh heartbeat protects an active job from the stall detector.
 - A claimed job whose run is already `success` for the same captured attempt

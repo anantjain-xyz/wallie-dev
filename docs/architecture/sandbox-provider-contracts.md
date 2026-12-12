@@ -152,6 +152,35 @@ currently includes a latest check that is not successful or whose configuration
 identity or revision no longer matches; it does not mean that a fixed number of
 hours elapsed.
 
+### Checking factories after a connection change
+
+Replacing a connection gives it a new revision, so every factory check that ran
+against the old revision is stale and those factories cannot start runs. In
+**Settings → Integrations → Sandbox connections**, a workspace owner or admin
+sees, under each connected provider, the active factories whose live release or
+current draft runs on that provider. Each declared runtime shows its latest
+check as **Passing**, **Stale** (another provider or an earlier revision),
+**Failed**, **Running**, or **Never run**, with a **Run check** button. The
+list reloads when the connection is saved or replaced.
+
+- The list comes from
+  `GET /api/workspaces/[workspaceId]/sandbox-connections/[provider]/factory-checks`.
+  It requires a workspace manager and reads through the caller's RLS client.
+  It returns factory names, definition identities, repository names, and check
+  state, never connection credentials. Other members see only a note that an
+  owner or admin can run the checks.
+- **Run check** calls the existing per-factory endpoint,
+  `/api/workspaces/[workspaceId]/factories/[factoryId]/definition/capability-check`,
+  with the definition target, repository, and runtime, then polls it until the
+  check finishes. The result appears in the row. **Open in Factory** opens
+  the same check on the factory page with its full capability report.
+- Every check starts a real sandbox. Saving a connection never starts one. A
+  factory runs one check at a time from this list: its other **Run check**
+  buttons stay disabled until the running check finishes.
+- A workspace whose factories have no saved definition keeps the workspace
+  check in **Verify setup**. Its default provider links there with **Go to
+  sandbox check**.
+
 ## Command and deadline behavior
 
 - Provider adapters translate `AbortSignal` into their SDK's command

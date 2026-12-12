@@ -96,7 +96,6 @@ const agentFields = [
   { label: "Agent provider", read: (value) => value.provider },
   { label: "Agent model", read: (value) => value.model },
   { label: "Agent effort", read: (value) => value.effort },
-  { label: "Agent concurrency limit", read: (value) => value.concurrencyLimit },
   { label: "Agent stall timeout (ms)", read: (value) => value.stallTimeoutMs },
   { label: "Agent max retries", read: (value) => value.maxRetries },
 ] satisfies readonly DiffField<Agent>[];

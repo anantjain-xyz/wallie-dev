@@ -2,7 +2,7 @@
 # SHA-256 of each function's normalized definition; see src/lib/verification/tla-function-fence.ts.
 71c5d94123cb0355cf10a0e54e127a01c135c6d1afff0c8fd7f51593616bd686  public.claim_next_agent_job(integer)
 4a3a14cb328079a3ae6d09ffa236acacb12d6681f45c7ddc1756cce7faec91d1  public.claim_next_agent_job(boolean,integer)
-f76f2bbb1d60a913a3cb5046962d186defc3f328191102c519bb611b6fb6ef4f  public.claim_next_agent_job(boolean,integer,text)
+3acb2447717fe18da572e1cb1d9e77bbb37c93113d60361be039fac2efee0e07  public.claim_next_agent_job(boolean,integer,text)
 8147d2fbeab2019f58afeac2c34fc9d29ab41149fc69c1a7d296636de32b5f07  public.start_session_job_attempt(uuid,integer,uuid,integer,text,text,text,text)
 d9bf4ef4d070ec8ac50c8577f21861c9611c25acb6f2de9aeddfd100c018bdcc  internal.start_session_job_attempt(uuid,integer,uuid,integer,text,text,text,text)
 3973e18ac8130b04f0198b24c9423b9efbcf135ecdbef361b31b34a47c8f1c75  internal.start_session_job_attempt_before_release(uuid,integer,uuid,integer,text,text,text,text)

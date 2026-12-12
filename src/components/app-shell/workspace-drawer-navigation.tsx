@@ -12,30 +12,19 @@ import type {
 import type { WorkspaceDestination } from "@/components/app-shell/workspace-location";
 import { LinkPendingHint } from "@/components/ui/link-pending-hint";
 import {
+  DisclosureChevron,
   NavigationIcon,
   navIconPaths,
   type ShellNavItem,
   type WorkspaceNavLinksProps,
   WorkspaceUtilityLinks,
 } from "@/components/app-shell/workspace-sidebar";
-import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import { DEFAULT_SETTINGS_CATEGORY } from "@/features/settings/settings-categories";
 import { allowSettingsCategoryLeave } from "@/features/settings/settings-leave-guard";
 import { InboxNavBadge } from "@/features/factory-inbox/inbox-nav-badge";
 import { cn } from "@/lib/utils";
 
 // Loaded on demand by the shell header: only the open drawer needs it.
-
-function DisclosureChevron({ open }: { open: boolean }) {
-  return (
-    <ChevronDownIcon
-      className={cn(
-        "motion-safe:transition-transform motion-safe:duration-150",
-        open && "rotate-180",
-      )}
-    />
-  );
-}
 
 function DrawerPageLink({
   getLinkProps,
