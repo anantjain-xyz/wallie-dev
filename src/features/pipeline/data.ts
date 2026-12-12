@@ -12,7 +12,10 @@ import type {
   PipelineDashboardLanePage,
 } from "@/features/pipeline/types";
 import { PIPELINE_DASHBOARD_PAGE_SIZE } from "@/features/pipeline/types";
-import { loadAuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
+import {
+  isWorkspaceOperator,
+  loadAuthenticatedWorkspaceContext,
+} from "@/features/workspaces/authenticated-context";
 import { approximatePayloadSizeBytes, withServerTiming } from "@/lib/server-timing";
 import type { Database } from "@/lib/supabase/database.types";
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -242,7 +245,7 @@ export async function loadPipelineDashboardData(
     "pipeline.dashboard",
     { pageSize: PIPELINE_DASHBOARD_PAGE_SIZE, workspaceSlug },
     async (timing) => {
-      const { supabase, workspace } = await timing.segment(
+      const { currentMember, supabase, workspace } = await timing.segment(
         "auth-workspace-context",
         () => loadAuthenticatedWorkspaceContext(workspaceSlug),
         (context) => ({ rows: 1, workspaceId: context.workspace.id }),
@@ -265,6 +268,7 @@ export async function loadPipelineDashboardData(
 
       const result: PipelineDashboardData = {
         ...snapshot,
+        canManageSetup: isWorkspaceOperator(currentMember),
         ...(factoryId ? { factoryId } : {}),
         workspace: {
           id: workspace.id,
