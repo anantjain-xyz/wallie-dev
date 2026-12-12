@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { Wallie } from "@/components/shared/wallie";
+import { signupPath } from "@/lib/routes";
 
 import { ConfigureChapter } from "./configure-chapter";
 import { ImproveChapter } from "./improve-chapter";
@@ -45,16 +46,22 @@ export function LandingPage() {
             <span aria-hidden="true">03</span> Improve
           </a>
         </nav>
-        <Link
-          href="/login"
-          prefetch={false}
-          className={`${styles.button} ${styles.primary} ${styles.mastAction}`}
-        >
-          Sign in{" "}
-          <span className={styles.arrow} aria-hidden="true">
-            ↗
-          </span>
-        </Link>
+        <div className={styles.mastActions}>
+          <Link
+            href="/login"
+            prefetch={false}
+            className={`${styles.button} ${styles.ghost} ${styles.mastAction}`}
+          >
+            Sign in
+          </Link>
+          <Link
+            href={signupPath()}
+            prefetch={false}
+            className={`${styles.button} ${styles.primary} ${styles.mastAction}`}
+          >
+            Sign up
+          </Link>
+        </div>
       </header>
 
       <main id="main-content" tabIndex={-1} aria-labelledby="hero-title">
@@ -143,29 +150,51 @@ export function LandingPage() {
                 <span className={styles.railMark} aria-hidden="true" /> End of the tour
               </p>
               <h2 id="start-title">Make your own software factory</h2>
-              <p id="hosted-setup">
-                To set up a hosted workspace, connect a GitHub repository, a sandbox, and your
-                coding agent credentials. Linear is optional.
-              </p>
+              <p>Use the hosted version, or self-host it.</p>
             </div>
-            <div className={styles.startActions}>
-              <Link
-                href="/login"
-                prefetch={false}
-                className={`${styles.button} ${styles.primary}`}
-                aria-describedby="hosted-setup"
-              >
-                Sign in to Wallie{" "}
-                <span className={styles.arrow} aria-hidden="true">
-                  ↗
-                </span>
-              </Link>
-              <a href={selfHostingUrl} className={`${styles.button} ${styles.ghost}`}>
-                Read the self-hosting guide{" "}
-                <span className={styles.arrow} aria-hidden="true">
-                  ↗
-                </span>
-              </a>
+            <div className={styles.startOptions}>
+              <div className={styles.startOption}>
+                <p className={styles.technical}>Hosted</p>
+                <h3>Use wallie.dev</h3>
+                <p id="hosted-setup">
+                  Sign up with your email, then connect your GitHub repository, sandbox and coding
+                  agent.
+                </p>
+                <div className={styles.startActions}>
+                  <Link
+                    href={signupPath()}
+                    prefetch={false}
+                    className={`${styles.button} ${styles.primary}`}
+                    aria-describedby="hosted-setup"
+                  >
+                    Sign up
+                  </Link>
+                  <Link
+                    href="/login"
+                    prefetch={false}
+                    className={`${styles.button} ${styles.ghost}`}
+                  >
+                    Sign in
+                  </Link>
+                </div>
+              </div>
+              <div className={styles.startOption}>
+                <p className={styles.technical}>Self-hosted</p>
+                <h3>Run it yourself</h3>
+                <p id="self-hosted-setup">Deploy Wallie on your own Vercel and Supabase.</p>
+                <div className={styles.startActions}>
+                  <a
+                    href={selfHostingUrl}
+                    className={`${styles.button} ${styles.ghost}`}
+                    aria-describedby="self-hosted-setup"
+                  >
+                    Read the self-hosting guide{" "}
+                    <span className={styles.arrow} aria-hidden="true">
+                      ↗
+                    </span>
+                  </a>
+                </div>
+              </div>
             </div>
           </div>
         </section>

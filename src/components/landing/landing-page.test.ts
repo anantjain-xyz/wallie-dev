@@ -12,14 +12,24 @@ describe("LandingPage", () => {
     expect(html).toContain("Self-improving software factory</h1>");
     expect(html).toContain("Make your own software factory</h2>");
     expect(html).toContain('href="/login"');
-    expect(html).toContain("Sign in to Wallie");
-    expect(html).toContain(">Sign in <span");
+    expect(html).toContain('href="/login?mode=signup"');
+    expect(html).toContain("Use the hosted version, or self-host it.");
+    expect(html).toContain("Use wallie.dev</h3>");
+    expect(html).toContain(
+      "Sign up with your email, then connect your GitHub repository, sandbox and coding agent.",
+    );
+    expect(html).toContain("Run it yourself</h3>");
+    expect(html).toContain("Deploy Wallie on your own Vercel and Supabase.");
+    expect(html).toContain("docs/deployment/self-hosting.md");
     expect(html).not.toContain("See setup options");
     expect(html).not.toContain("Get started");
-    expect(html).toContain("docs/deployment/self-hosting.md");
-    expect(html).toContain("To set up a hosted workspace");
-    expect(html).toContain("agent credentials");
-    expect(html).toContain("Linear is optional");
+    expect(html).not.toContain("Sign in to Wallie");
+    const start = html.slice(html.indexOf('id="start"'), html.indexOf("</main>"));
+    expect(start).not.toMatch(/optional|To set up a hosted workspace/i);
+    const mast = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+    expect(mast).toMatch(/>Sign in<\/a>/);
+    expect(mast).toMatch(/>Sign up<\/a>/);
+    expect(mast).not.toContain("↗");
     expect(html).not.toMatch(/All work orders and results are fictional|Destinations: Wallie/);
   });
 
