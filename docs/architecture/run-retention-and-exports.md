@@ -1,11 +1,16 @@
 # Run retention and exports
 
-Workspace owners and admins manage run retention and request exports under
-**Settings → Usage & retention → Retention and exports**. Retention limits are
-set **per factory**: the factory picker there (`?factory=<id>`; the default
-factory when absent) chooses whose limits are shown and saved, so a factory
-handling sensitive customer data can keep content for less time than a product
-development factory. Exports stay workspace-wide.
+Retention limits are set **per factory**, so a factory handling sensitive
+customer data can keep content for less time than a product development
+factory. Workspace owners and admins edit one factory's limits on **Factory →
+Environment → Policies → Run retention**
+(`/w/<slug>/policies?factory=<id>#run-retention`, built by
+`factoryRunRetentionPath` in `src/lib/factory-section-routes.ts`). The section saves immediately (it is not part of the
+factory definition draft) and joins the page's unsaved-edit guard. The same
+controls still appear under **Settings → Usage & retention → Retention and
+exports**, where a factory picker (`?factory=<id>`; the default factory when
+absent) chooses whose limits are shown. Exports stay workspace-wide and are
+requested only from Settings.
 
 | Data                                                                                                 | Retention rule                                                                                                                                               |
 | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |

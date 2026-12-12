@@ -48,10 +48,13 @@ function draftFromView(view: FactoryLinearStageRoutingView): Draft {
 export function FactoryLinearStageRouting({
   factoryId,
   factoryName,
+  onDirtyChange,
   workspaceId,
 }: {
   factoryId: string;
   factoryName: string;
+  /** Reports whether the routing holds unsaved edits, so a page can guard leaving. */
+  onDirtyChange?: (dirty: boolean) => void;
   workspaceId: string;
 }) {
   const [view, setView] = useState<FactoryLinearStageRoutingView | null>(null);
@@ -96,6 +99,7 @@ export function FactoryLinearStageRouting({
       factoryId={factoryId}
       factoryName={factoryName}
       key={`${view.revisionId ?? "live"}:${view.routing.reworkStageSlug}:${view.routing.landStageSlug ?? ""}`}
+      onDirtyChange={onDirtyChange}
       onReload={load}
       onSaved={(routing) => setView((current) => current && { ...current, routing })}
       view={view}
@@ -107,6 +111,7 @@ export function FactoryLinearStageRouting({
 export function FactoryLinearStageRoutingControls({
   factoryId,
   factoryName,
+  onDirtyChange,
   onReload,
   onSaved,
   view,
@@ -114,6 +119,7 @@ export function FactoryLinearStageRoutingControls({
 }: {
   factoryId: string;
   factoryName: string;
+  onDirtyChange?: (dirty: boolean) => void;
   onReload?: () => Promise<void>;
   onSaved?: (routing: FactoryLinearStageRouting) => void;
   view: FactoryLinearStageRoutingView;
@@ -173,6 +179,10 @@ export function FactoryLinearStageRoutingControls({
   });
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   const pending = save.isBusy;
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   return (
     <div className="space-y-4">
