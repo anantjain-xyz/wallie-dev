@@ -20,6 +20,7 @@ import { spawn, execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 
 import { planChangedChecks, type ChangedCheckStep } from "../src/lib/verification/changed-checks";
+import { withoutRepositoryGitEnv } from "../src/lib/verification/git-environment";
 import { resolveMigrationsBaseRef } from "../src/lib/verification/migration-hygiene";
 
 type Options = {
@@ -77,9 +78,16 @@ function parseOptions(argv: readonly string[], env: NodeJS.ProcessEnv): Options 
   return options;
 }
 
+// As the pre-push hook, this process inherits GIT_DIR (and sometimes
+// GIT_INDEX_FILE) from `git push`. The hook runs at the top of the work tree,
+// so Git finds the same repository from the cwd without them; steps must not
+// inherit them, or git fixture commands in temp directories write here.
+const childEnv = withoutRepositoryGitEnv(process.env);
+
 function git(args: readonly string[]) {
   return execFileSync("git", args, {
     encoding: "utf8",
+    env: childEnv,
     maxBuffer: 64 * 1024 * 1024,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -139,7 +147,7 @@ function runStep(step: ChangedCheckStep, base: string): Promise<StepResult> {
     const child = spawn(step.command, step.args, {
       // check:migrations compares against the same base as the file list.
       env: {
-        ...process.env,
+        ...childEnv,
         FORCE_COLOR: process.stdout.isTTY ? "1" : "0",
         MIGRATIONS_BASE_REF: base,
       },

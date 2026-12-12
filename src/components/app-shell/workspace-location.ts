@@ -8,6 +8,7 @@ import {
 import {
   workspaceAgentsPath,
   workspaceAnalyticsPath,
+  workspaceAreaPath,
   workspaceAutomationPreviewPath,
   workspaceBasePath,
   workspaceBenchmarksPath,
@@ -29,7 +30,13 @@ import {
 } from "@/lib/routes";
 import { SESSION_SEARCH_RESUME_PARAM } from "@/lib/workspace-list-return-path";
 
-export type WorkspaceDestination = "inbox" | "sessions" | "insights" | "factory" | "settings";
+export type WorkspaceDestination =
+  | "inbox"
+  | "sessions"
+  | "insights"
+  | "factory"
+  | "workspace"
+  | "settings";
 
 type FactoryAccess = "managed" | "active" | "active-managed";
 
@@ -153,6 +160,8 @@ const routes = {
     mode: "single",
     access: "managed",
   },
+  // The Workspace area: its index is General, and every other page is a "detail" of it.
+  workspace: { destination: "workspace", path: workspaceAreaPath, mode: "global", details: true },
   settings: { destination: "settings", path: workspaceSettingsPath, mode: "global", details: true },
 } as const satisfies Record<string, LocationRule>;
 

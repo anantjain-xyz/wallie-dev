@@ -13,10 +13,17 @@ export const establishedMaximumBytes = {
   "run-detail": 900 * 1024,
   onboarding: 625 * 1024,
   inbox: 480 * 1024,
-  insights: 496 * 1024,
+  // +269 B: the shared shell's Workspace sidebar group, measured after #1207 left 0 B of headroom.
+  insights: 496 * 1024 + 269,
   factory: 432 * 1024,
   connectors: 448 * 1024,
   policies: 544 * 1024,
+  workspace: 700 * 1024,
+  "workspace-members": 700 * 1024,
+  "workspace-factories": 700 * 1024,
+  "workspace-integrations": 700 * 1024,
+  "workspace-access": 700 * 1024,
+  "workspace-usage": 700 * 1024,
 } as const;
 
 export type BudgetName = keyof typeof establishedMaximumBytes;
@@ -42,6 +49,12 @@ const routeByBudget: Record<Exclude<BudgetName, "shared/root">, string> = {
   factory: "/w/[workspaceSlug]/factory",
   connectors: "/w/[workspaceSlug]/connectors",
   policies: "/w/[workspaceSlug]/policies",
+  workspace: "/w/[workspaceSlug]/workspace",
+  "workspace-members": "/w/[workspaceSlug]/workspace/members",
+  "workspace-factories": "/w/[workspaceSlug]/workspace/factories",
+  "workspace-integrations": "/w/[workspaceSlug]/workspace/integrations",
+  "workspace-access": "/w/[workspaceSlug]/workspace/access",
+  "workspace-usage": "/w/[workspaceSlug]/workspace/usage",
 };
 
 export function parseRouteBundleStats(json: string): RouteBundleStat[] {

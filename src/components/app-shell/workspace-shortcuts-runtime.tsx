@@ -88,6 +88,7 @@ const DESTINATION_SHORTCUTS: Record<string, readonly string[]> = {
   insights: ["G", "A"],
   sessions: ["G", "S"],
   settings: ["G", ","],
+  workspace: ["G", "W"],
 };
 
 function buildShellShortcuts(source: ShellShortcutSource): RegisteredShortcut[] {

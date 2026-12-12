@@ -63,5 +63,35 @@
     "route": "/w/[workspaceSlug]/policies",
     "firstLoadUncompressedJsBytes": 950000,
     "firstLoadChunkPaths": [".next/static/chunks/policies.js"]
+  },
+  {
+    "route": "/w/[workspaceSlug]/workspace",
+    "firstLoadUncompressedJsBytes": 1100000,
+    "firstLoadChunkPaths": [".next/static/chunks/workspace.js"]
+  },
+  {
+    "route": "/w/[workspaceSlug]/workspace/members",
+    "firstLoadUncompressedJsBytes": 1100000,
+    "firstLoadChunkPaths": [".next/static/chunks/workspace-members.js"]
+  },
+  {
+    "route": "/w/[workspaceSlug]/workspace/factories",
+    "firstLoadUncompressedJsBytes": 1100000,
+    "firstLoadChunkPaths": [".next/static/chunks/workspace-factories.js"]
+  },
+  {
+    "route": "/w/[workspaceSlug]/workspace/integrations",
+    "firstLoadUncompressedJsBytes": 1100000,
+    "firstLoadChunkPaths": [".next/static/chunks/workspace-integrations.js"]
+  },
+  {
+    "route": "/w/[workspaceSlug]/workspace/access",
+    "firstLoadUncompressedJsBytes": 1100000,
+    "firstLoadChunkPaths": [".next/static/chunks/workspace-access.js"]
+  },
+  {
+    "route": "/w/[workspaceSlug]/workspace/usage",
+    "firstLoadUncompressedJsBytes": 1100000,
+    "firstLoadChunkPaths": [".next/static/chunks/workspace-usage.js"]
   }
 ]
