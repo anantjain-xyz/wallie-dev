@@ -57,6 +57,7 @@ const FACTORY_PAGES: readonly NavigationPage<(typeof FACTORY_PAGE_GROUPS)[number
   { group: "building-blocks", route: "memory", label: "Memory", access: "managed" },
   { group: "building-blocks", route: "scorers", label: "Scorers" },
   { group: "environment", route: "definition", label: "Runtime & Releases", access: "definition" },
+  { group: "environment", route: "policies", label: "Policies", access: "definition" },
   { group: "environment", route: "governance", label: "Access", access: "managed" },
 ];
 

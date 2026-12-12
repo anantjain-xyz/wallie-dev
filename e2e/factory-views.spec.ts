@@ -13,6 +13,7 @@ const views = [
   ["Memory", "memory"],
   ["Scorers", "scorers"],
   ["Runtime & Releases", "settings/factory-definition"],
+  ["Policies", "policies"],
   ["Access", "governance"],
 ] as const;
 
@@ -88,6 +89,11 @@ test("Factory views keep one current link and the selected factory on desktop an
       await expect(page.locator(`#${id}`)).toBeInViewport();
       await expectCurrent("Runtime & Releases");
     }
+
+    await link("Policies").click();
+    await expect(page).toHaveURL(scoped("policies"));
+    await expectCurrent("Policies");
+    await expect(page.getByRole("heading", { name: "Policies", level: 1 })).toBeInViewport();
 
     await link("Workflows").click();
     await expect(page).toHaveURL(scoped("workflows"));

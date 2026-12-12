@@ -64,6 +64,7 @@ describe("grouped workspace navigation", () => {
       "/w/tandem/memory?factory=mobile",
       "/w/tandem/scorers?factory=mobile",
       "/w/tandem/settings/factory-definition?factory=mobile",
+      "/w/tandem/policies?factory=mobile",
       "/w/tandem/governance?factory=mobile",
     ]);
 
@@ -195,7 +196,7 @@ describe("grouped workspace navigation", () => {
       [null, ["Overview"]],
       ["Execution", ["Workflows", "Automations", "Connectors"]],
       ["Building blocks", ["Agents", "Context", "Memory", "Scorers"]],
-      ["Environment", ["Runtime & Releases", "Access"]],
+      ["Environment", ["Runtime & Releases", "Policies", "Access"]],
     ]);
     expect(factory.tabs).toEqual(
       [
@@ -208,6 +209,7 @@ describe("grouped workspace navigation", () => {
         ["Memory", "memory"],
         ["Scorers", "scorers"],
         ["Runtime & Releases", "settings/factory-definition"],
+        ["Policies", "policies"],
         ["Access", "governance"],
       ].map(([label, path]) => ({
         active: label === "Overview",
@@ -246,13 +248,14 @@ describe("grouped workspace navigation", () => {
     ["memory", "Memory"],
     ["scorers/scorer-1", "Scorers"],
     ["settings/factory-definition", "Runtime & Releases"],
+    ["policies", "Policies"],
     ["governance", "Access"],
   ])("marks one current item by route for %s", (path, label) => {
     const { tabs } = nav({ pathname: `/w/tandem/${path}` });
     expect(tabs.filter(({ active }) => active).map((item) => item.label)).toEqual([label]);
   });
 
-  it("keeps Runtime & Releases operator-only, preserves management gates, and omits empty groups", () => {
+  it("keeps Runtime & Releases and Policies operator-only, preserves management gates, and omits empty groups", () => {
     const reader = { ...mobile, canManage: false };
     const retired = { ...mobile, status: "archived" as const };
     const summary = (
@@ -401,7 +404,7 @@ describe("grouped workspace navigation", () => {
           [null, ["Overview"]],
           ["Execution", ["Workflows", "Automations", "Connectors"]],
           ["Building blocks", ["Agents", "Context", "Memory", "Scorers"]],
-          ["Environment", ["Runtime & Releases", "Access"]],
+          ["Environment", ["Runtime & Releases", "Policies", "Access"]],
         ],
         settings: [[null, ["Integrations", "Workspace", "Usage & retention", "Personal"]]],
       });
@@ -435,6 +438,7 @@ describe("grouped workspace navigation", () => {
       ["/w/tandem/settings", "personal", ["Personal"]],
       ["/w/tandem/settings", "unknown", ["Integrations"]],
       ["/w/tandem/settings/factory-definition", "personal", ["Runtime & Releases"]],
+      ["/w/tandem/policies", null, ["Policies"]],
       ["/w/tandem/sessions", "personal", []],
     ])("marks the current page at %s (category %s)", (pathname, settingsCategory, labels) => {
       expect(current(nav({ pathname, settingsCategory }).drawer)).toEqual(labels);

@@ -402,6 +402,12 @@ export function FactoryOverviewView({
     Memory: memoryRow,
     Scorers: scorersRow,
     "Runtime & Releases": runtimeRow,
+    // Static copy, so it adds nothing to the phone summary line.
+    Policies: () => ({
+      details: [
+        "Execution limits and delivery rules, saved to the release draft. The review-ready hold applies immediately.",
+      ],
+    }),
     Access: accessRow,
   };
 

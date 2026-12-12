@@ -58,5 +58,10 @@
     "route": "/w/[workspaceSlug]/connectors",
     "firstLoadUncompressedJsBytes": 850000,
     "firstLoadChunkPaths": [".next/static/chunks/connectors.js"]
+  },
+  {
+    "route": "/w/[workspaceSlug]/policies",
+    "firstLoadUncompressedJsBytes": 950000,
+    "firstLoadChunkPaths": [".next/static/chunks/policies.js"]
   }
 ]

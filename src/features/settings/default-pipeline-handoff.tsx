@@ -5,6 +5,7 @@ import Link from "next/link";
 import { EmptyState } from "@/components/ui/page-sections";
 import { PipelineReadView } from "@/features/pipeline/pipeline-read-view";
 import { DeliveryPolicySection } from "@/features/settings/delivery-policy-section";
+import { FactoryPoliciesPointer } from "@/features/settings/factory-policies-pointer";
 import { ReviewReadyHoldSection } from "@/features/settings/review-ready-hold-section";
 import {
   FactoryDraftReviewHandoff,
@@ -92,12 +93,14 @@ export function DefaultPipelineHandoff({
 export function DefaultDeliveryPolicy({
   canManage,
   defaultFactoryId,
+  defaultFactoryName,
   livePipelineId,
   workspaceId,
   workspaceSlug,
 }: {
   canManage: boolean;
   defaultFactoryId?: string;
+  defaultFactoryName?: string;
   livePipelineId?: string;
   workspaceId: string;
   workspaceSlug: string;
@@ -111,6 +114,11 @@ export function DefaultDeliveryPolicy({
   return (
     <Section anchorId="delivery-policy" disclosure={{}} title="Delivery policy">
       <div className="space-y-4">
+        <FactoryPoliciesPointer
+          defaultFactoryId={defaultFactoryId}
+          factoryName={defaultFactoryName}
+          workspaceSlug={workspaceSlug}
+        />
         <DeliveryPolicySection
           canManage={canManage}
           pipelineId={pipelineId}
