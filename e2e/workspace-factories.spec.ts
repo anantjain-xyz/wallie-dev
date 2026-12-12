@@ -74,10 +74,13 @@ test("workspace factory creation preserves the default and lands in the returned
 
   const workspacePath = `/w/${slug}`;
   const settingsPath = `${workspacePath}/settings`;
-  const factoriesPath = `${settingsPath}?category=workspace#factories`;
+  const factoriesPagePath = `${workspacePath}/workspace/factories`;
+  const factoriesPath = `${factoriesPagePath}#factories`;
   const sessionsPath = `${workspacePath}/sessions`;
   const factories = page.getByRole("list", { name: "Factories", exact: true });
-  const factoriesHeading = page.getByRole("heading", { name: "Factories", exact: true });
+  const factoriesHeading = page
+    .locator("#factories")
+    .getByRole("heading", { name: "Factories", exact: true });
   const newFactory = page.getByRole("button", { name: "New factory", exact: true });
   const menu = page.getByRole("menu", { name: "Factory", exact: true });
   const manageFactories = menu.getByRole("menuitem", { name: "Manage factories", exact: true });
@@ -187,11 +190,12 @@ test("workspace factory creation preserves the default and lands in the returned
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await signInViaMagicLink(page, settingsPath, { baseURL: base, email: owner.email });
-    const settings = page.getByRole("navigation", { name: "Settings categories" });
-    await settings.getByRole("link", { name: "Workspace", exact: true }).click();
-    await settings.getByRole("link", { name: "Factories", exact: true }).press("Enter");
+    // Settings is personal; its header links to the Workspace pages, where factories are listed.
+    await page.locator("main header").getByRole("link", { name: "Workspace", exact: true }).click();
+    await expect(page).toHaveURL((url) => url.pathname === `${workspacePath}/workspace`);
+    await page.goto(factoriesPath);
     await expect(page).toHaveURL(
-      (url) => url.hash === "#factories" && url.searchParams.get("category") === "workspace",
+      (url) => url.pathname === factoriesPagePath && url.hash === "#factories",
     );
     await expect(factoriesHeading).toBeFocused();
     await expect(factories.getByRole("listitem")).toHaveCount(1);
@@ -332,7 +336,7 @@ test("workspace factory creation preserves the default and lands in the returned
     expect(factory.id).not.toBe(defaultFactory.id);
     await expect(page).toHaveURL(
       (url) =>
-        url.pathname === settingsPath &&
+        url.pathname === factoriesPagePath &&
         url.searchParams.get("factory") === factory.id &&
         url.hash === "#factory-setup",
     );
@@ -485,7 +489,7 @@ test("workspace factory creation preserves the default and lands in the returned
           data: { name: "Not allowed", slug: "not-allowed" },
         });
         expect(forbidden.status()).toBe(403);
-        await page.goto(`${settingsPath}?category=workspace&factory=${factory.id}#factory-setup`);
+        await page.goto(`${factoriesPagePath}?factory=${factory.id}#factory-setup`);
         await expect(page.getByRole("heading", { name: "Factory unavailable" })).toBeVisible();
         await expect(page.locator("#factory-setup").getByRole("link")).toHaveCount(0);
         if (role === "factory-manager") {
@@ -596,7 +600,7 @@ test("only workspace operators can open the selected factory's Pipeline setup", 
 
       await page.context().clearCookies();
       await signInViaMagicLink(page, settings, { baseURL: base, email: viewer.email });
-      await page.goto(`${settings}?category=workspace&factory=${factory.id}#factory-setup`);
+      await page.goto(`${workspacePath}/workspace/factories?factory=${factory.id}#factory-setup`);
       await expect(
         setup.getByRole("heading", { name: "Set up Mosslight Lab", exact: true }),
       ).toBeVisible();
@@ -644,8 +648,10 @@ test("factory members and details are managed from the factory's Access page and
   });
   const userIds: string[] = [];
   const slug = `northwind-${randomUUID().slice(0, 8)}`;
-  const settings = `/w/${slug}/settings?category=workspace`;
-  const managePath = (id: string) => `${settings}&manageFactory=${id}#factory-management`;
+  const settings = `/w/${slug}/workspace/factories`;
+  // An old Settings management link; Settings forwards it to the factory's Access page.
+  const managePath = (id: string) =>
+    `/w/${slug}/settings?category=workspace&manageFactory=${id}#factory-management`;
   async function makeUser(label: string) {
     const email = `${label}@${slug}.example.test`;
     const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true });
@@ -1087,7 +1093,9 @@ test("factory members and details are managed from the factory's Access page and
     await archive.press("Enter");
     await confirmation.getByRole("button", { name: "Archive factory" }).click();
     await expect(page).toHaveURL(
-      (url) => url.pathname + url.search + url.hash === managePath(payments.id),
+      (url) =>
+        url.pathname + url.search + url.hash ===
+        `${settings}?manageFactory=${payments.id}#factory-management`,
     );
     await expect(directory.getByRole("region", { name: "Payments Operations" })).toBeVisible();
     const restore = archivedPanel.getByRole("button", { name: "Restore factory", exact: true });
@@ -1108,7 +1116,7 @@ test("factory members and details are managed from the factory's Access page and
     await restoration.getByRole("button", { name: "Restore factory" }).click();
     await expect(page).toHaveURL(
       (url) =>
-        url.pathname === `/w/${slug}/settings` &&
+        url.pathname === settings &&
         !url.searchParams.has("manageFactory") &&
         url.hash === `#factory-row-${payments.id}`,
     );
@@ -1148,9 +1156,9 @@ test("factory members and details are managed from the factory's Access page and
       })
       .throwOnError();
     await page.context().clearCookies();
-    // A plain factory member keeps the Settings notice: nothing to forward to.
+    // A plain factory member keeps the Factories notice: nothing to forward to.
     await signInViaMagicLink(page, managePath(payments.id), { baseURL: base, email: member.email });
-    await expect(page).toHaveURL((url) => url.pathname === `/w/${slug}/settings`);
+    await expect(page).toHaveURL((url) => url.pathname === settings);
     await expect(directory.getByText("Payments Operations", { exact: true })).toBeVisible();
     await expect(manage("Payments Operations")).toHaveCount(0);
     await expect(

@@ -1,6 +1,8 @@
 import { expect, test as base, type Page, type TestInfo } from "@playwright/test";
 import axe from "axe-core";
 
+import { defaultReviewReadyHoldSetting } from "../src/lib/delivery-policy/review-ready-hold";
+
 const viewports = [
   { width: 1440, height: 900 },
   { width: 390, height: 844 },
@@ -192,7 +194,7 @@ for (const viewport of viewports) {
         await expect(trigger).toBeFocused();
       });
 
-      test("Settings preserves category links and resolves existing hashes", async ({
+      test("Workspace pages and Settings keep their links and resolve existing hashes", async ({
         page,
       }, info) => {
         for (const [path, body] of [
@@ -205,6 +207,16 @@ for (const viewport of viewports) {
           [
             "factories/22222222-2222-4222-8222-222222222222/connectors",
             { canConfigure: false, installations: [], resources: [] },
+          ],
+          ["concurrency-limit", { concurrencyLimit: null, defaultConcurrencyLimit: 3 }],
+          [
+            "sandbox-connections/vercel/factory-checks",
+            {
+              provider: "vercel",
+              connectionRevision: null,
+              hasFactoryDefinitions: false,
+              factories: [],
+            },
           ],
         ] as const) {
           await page.route(
@@ -220,40 +232,62 @@ for (const viewport of viewports) {
               ? route.fulfill({ json: { policy: null } })
               : route.fallback(),
         );
+        await page.route(
+          /\/api\/workspaces\/11111111-1111-4111-8111-111111111111\/review-ready-hold\?/u,
+          (route) =>
+            route.request().method() === "GET"
+              ? route.fulfill({
+                  json: {
+                    setting: defaultReviewReadyHoldSetting(
+                      new URL(route.request().url()).searchParams.get("pipelineId")!,
+                    ),
+                  },
+                })
+              : route.fallback(),
+        );
         await page.route("**/api/codex/connection", (route) =>
           route.request().method() === "GET"
             ? route.fulfill({ json: { connected: false, checkedAt: fixtureTime.toISOString() } })
             : route.fallback(),
         );
-        await page.goto("/dev/settings?category=workspace#coding-agent");
-        await expect(page).toHaveURL(/\/dev\/settings\?category=integrations#runtime$/u);
+        await page.goto("/dev/settings?page=integrations#runtime");
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText("Integrations");
         await expect(
           page.locator("#runtime").getByRole("heading", { name: "Agent runtime", exact: true }),
         ).toBeFocused();
-        const categoryNav = page.getByRole("navigation", { name: "Settings categories" });
-        const jump = categoryNav.getByRole("button", { name: "Jump to a section" });
-        const picker = categoryNav.getByRole("button", { name: /^Settings category:/u });
-        if (viewport.width < 1024) {
-          await picker.click();
-          await jump.click();
-        }
         await expect(
-          categoryNav.getByRole("link", { name: "Agent runtime", exact: true }),
-        ).toHaveAttribute("href", "#runtime");
-        await expect(categoryNav.locator('a[href$="?category=workspace"]')).toHaveAttribute(
-          "href",
-          /\/settings\?category=workspace$/u,
-        );
+          page.locator("#runtime").getByRole("link", { name: "Manage my provider access" }),
+        ).toHaveAttribute("href", "/w/northwind/settings?provider=codex#provider-access");
+        await expect(page.locator('[role="status"][aria-busy="true"]')).toHaveCount(0);
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await capture(page, info, "workspace-integrations");
+        await expectAccessible(page);
+
+        // Settings holds the viewer's own sections and links to Workspace for the rest.
+        await page.goto("/dev/settings?category=personal#provider-access");
+        await expect(
+          page.getByRole("heading", { name: "Provider access", exact: true }),
+        ).toBeFocused();
+        const outline = page.getByRole("navigation", { name: "Settings sections" });
         if (viewport.width < 1024) {
-          await jump.click();
-          await picker.click();
+          await outline.getByRole("button", { name: "Jump to a section" }).click();
+        }
+        await expect(outline.getByRole("link", { name: "Provider access" })).toHaveAttribute(
+          "href",
+          "#provider-access",
+        );
+        await expect(
+          page.locator("header").getByRole("link", { name: "Workspace", exact: true }),
+        ).toHaveAttribute("href", "/w/northwind/workspace");
+        if (viewport.width < 1024) {
+          await outline.getByRole("button", { name: "Jump to a section" }).click();
         }
         await expect(page.locator('[role="status"][aria-busy="true"]')).toHaveCount(0);
         await page.evaluate(() => window.scrollTo(0, 0));
-        await capture(page, info, "settings-integrations");
+        await capture(page, info, "settings-personal");
         await expectAccessible(page);
 
-        await page.goto("/dev/settings?category=advanced&state=missing-usage");
+        await page.goto("/dev/settings?page=usage&state=missing-usage");
         const usage = page.locator("#usage");
         // Phones collapse the section to a summary row; open it to read the totals.
         if (viewport.width < 640) await usage.locator("summary").click();
@@ -262,7 +296,7 @@ for (const viewport of viewports) {
         await usage.scrollIntoViewIfNeeded();
         await capture(page, info, "settings-partial-usage");
 
-        await page.goto("/dev/settings?state=error");
+        await page.goto("/dev/settings?page=integrations&state=error");
         const error = page.getByRole("heading", { name: "Couldn’t load integration details." });
         await expect(error).toBeVisible();
         await error.scrollIntoViewIfNeeded();

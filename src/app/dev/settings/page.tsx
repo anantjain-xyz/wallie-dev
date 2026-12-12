@@ -10,15 +10,14 @@ import {
   DangerActionsIsland,
   WorkspaceIdentityIsland,
 } from "@/features/settings/islands/workspace-islands";
-import type { SettingsCategory } from "@/features/settings/settings-categories";
 import { SettingsFrame } from "@/features/settings/settings-frame";
 import { SettingsServerShell } from "@/features/settings/settings-server-shell";
 import {
   AdvancedCategory,
-  categorySectionsClass,
   WorkspaceIntegrationsSections,
 } from "@/features/settings/settings-shared-sections";
 import { Section } from "@/features/settings/settings-ui";
+import { WorkspaceAreaFrame } from "@/features/settings/workspace-area-page";
 import { WorkspaceFactoriesSection } from "@/features/settings/workspace-factories-section";
 import { WorkspaceMemberSettings } from "@/features/settings/workspace-member-settings";
 import { PersonalProviderAccess } from "@/features/settings/personal-provider-access";
@@ -41,14 +40,32 @@ const supportFactory = {
 } as const;
 
 /**
- * `?category=` picks the section group, as the old Settings categories did: `personal` is the
- * Settings page; `integrations` (the default), `workspace` and `advanced` are the sections now
- * on the Workspace area pages, rendered without the Settings frame.
+ * `?page=` picks a Workspace area page (`general`, `members`, `factories`, `integrations`, or
+ * `usage`), rendered in the real Workspace page frame. `?category=personal` is the Settings page.
+ * The old Settings categories still work: `integrations` (the default) and `advanced` (Usage &
+ * retention) are their pages, and `workspace` shows General, Factories and Members on one page.
  */
-function previewCategory(value: string | undefined): SettingsCategory {
-  return value === "workspace" || value === "advanced" || value === "personal"
-    ? value
-    : "integrations";
+type PreviewPage =
+  | "personal"
+  | "workspace"
+  | "general"
+  | "members"
+  | "factories"
+  | "integrations"
+  | "usage";
+
+function previewPage(page: string | undefined, category: string | undefined): PreviewPage {
+  if (category === "personal") return "personal";
+  if (
+    page === "general" ||
+    page === "members" ||
+    page === "factories" ||
+    page === "integrations" ||
+    page === "usage"
+  )
+    return page;
+  if (category === "advanced") return "usage";
+  return category === "workspace" ? "workspace" : "integrations";
 }
 
 /** Real Settings and Workspace components with deterministic data for visual review, without a database. */
@@ -61,13 +78,14 @@ export default async function SettingsPreviewPage({
     role?: string;
     factory?: string;
     github?: string;
+    page?: string;
     provider?: string;
   }>;
 }) {
   if (isProductionDeploy()) notFound();
 
-  const { category, factory, github, provider, role, state } = await searchParams;
-  const selectedCategory = previewCategory(category);
+  const { category, factory, github, page, provider, role, state } = await searchParams;
+  const selectedPage = previewPage(page, category);
   const memberRole = role === "admin" || role === "member" ? role : "owner";
   const canManage = memberRole !== "member";
   if (state === "loading") {
@@ -207,9 +225,33 @@ export default async function SettingsPreviewPage({
       : Promise.resolve(data);
   void setupData.catch(() => undefined);
 
+  const workspaceSections = {
+    general: (
+      <>
+        <WorkspaceIdentityIsland initialData={data} />
+        <DangerActionsIsland initialData={data} />
+      </>
+    ),
+    factories: (
+      <WorkspaceFactoriesSection
+        canManage={canManage}
+        factories={Promise.resolve([defaultFactory, supportFactory])}
+        requestedSetup={factory}
+        workspace={data.workspace}
+      />
+    ),
+    members: (
+      <WorkspaceMemberSettings
+        initialData={data}
+        invitations={Promise.resolve({ asOf: 0, invitations: data.workspaceInvitations })}
+        setup={setupData}
+      />
+    ),
+  };
+
   return (
     <main id="main-content" data-settings-fixture={state ?? "loaded"}>
-      {selectedCategory === "personal" ? (
+      {selectedPage === "personal" ? (
         <SettingsServerShell
           canManage={canManage}
           personalConnections={
@@ -243,41 +285,31 @@ export default async function SettingsPreviewPage({
           workspaceSlug={data.workspace.slug}
         />
       ) : (
-        <div className="mx-auto max-w-[880px] px-4 pt-4 pb-20 sm:px-8 sm:pt-7">
-          {selectedCategory === "advanced" ? (
+        <WorkspaceAreaFrame
+          page={selectedPage === "workspace" ? "general" : selectedPage}
+          role={currentMember.role}
+          workspaceId={workspaceId}
+        >
+          {selectedPage === "usage" ? (
             <AdvancedCategory initialData={data} usage={Promise.resolve(data.usage)} />
+          ) : selectedPage === "integrations" ? (
+            <WorkspaceIntegrationsSections
+              defaultFactory={Promise.resolve(defaultFactory)}
+              githubStatus={github ?? null}
+              initialData={data}
+              setupData={setupData}
+            />
+          ) : selectedPage === "workspace" ? (
+            <>
+              <WorkspaceIdentityIsland initialData={data} />
+              {workspaceSections.factories}
+              {workspaceSections.members}
+              <DangerActionsIsland initialData={data} />
+            </>
           ) : (
-            <div className={categorySectionsClass}>
-              {selectedCategory === "workspace" ? (
-                <>
-                  <WorkspaceIdentityIsland initialData={data} />
-                  <WorkspaceFactoriesSection
-                    canManage={canManage}
-                    factories={Promise.resolve([defaultFactory, supportFactory])}
-                    requestedSetup={factory}
-                    workspace={data.workspace}
-                  />
-                  <WorkspaceMemberSettings
-                    initialData={data}
-                    invitations={Promise.resolve({
-                      asOf: 0,
-                      invitations: data.workspaceInvitations,
-                    })}
-                    setup={setupData}
-                  />
-                  <DangerActionsIsland initialData={data} />
-                </>
-              ) : (
-                <WorkspaceIntegrationsSections
-                  defaultFactory={Promise.resolve(defaultFactory)}
-                  githubStatus={github ?? null}
-                  initialData={data}
-                  setupData={setupData}
-                />
-              )}
-            </div>
+            workspaceSections[selectedPage]
           )}
-        </div>
+        </WorkspaceAreaFrame>
       )}
       {state === "error" ? (
         <aside
@@ -289,7 +321,11 @@ export default async function SettingsPreviewPage({
           </p>
           <Link
             className="ui-button"
-            href={`/dev/settings?category=${selectedCategory}&state=loaded`}
+            href={`/dev/settings?${
+              selectedPage === "personal" || selectedPage === "workspace"
+                ? `category=${selectedPage}`
+                : `page=${selectedPage}`
+            }&state=loaded`}
             prefetch={false}
           >
             Restore fixture setup data
