@@ -30,6 +30,68 @@ async function readMemberPages<Row>(
   }
 }
 
+type FactoryRosterClient = Awaited<
+  ReturnType<typeof loadAuthenticatedWorkspaceContext>
+>["supabase"];
+
+/**
+ * Every active human workspace member with their role in this factory, read through RLS, or null
+ * when any page fails, so no caller renders an incomplete roster.
+ */
+export async function loadFactoryManagementMembers(
+  supabase: FactoryRosterClient,
+  workspaceId: string,
+  factoryId: string,
+): Promise<FactoryManagementMember[] | null> {
+  const membership = await Promise.all([
+    readMemberPages(
+      (after) => {
+        const query = supabase
+          .from("factory_members")
+          .select("member_id, role")
+          .eq("workspace_id", workspaceId)
+          .eq("factory_id", factoryId)
+          .is("revoked_at", null)
+          .order("member_id")
+          .limit(memberPageSize);
+        return after ? query.gt("member_id", after) : query;
+      },
+      (row) => row.member_id,
+    ),
+    readMemberPages(
+      (after) => {
+        const query = supabase
+          .from("workspace_members")
+          .select("id, full_name, email, role")
+          .eq("workspace_id", workspaceId)
+          .eq("kind", "human")
+          .eq("is_active", true)
+          .order("id")
+          .limit(memberPageSize);
+        return after ? query.gt("id", after) : query;
+      },
+      (row) => row.id,
+    ),
+  ]).catch(() => null);
+  if (!membership) return null;
+
+  const [grants, workspaceMembers] = membership;
+  const roles = new Map(
+    grants.map(
+      ({ member_id, role }) => [member_id, role === "manager" ? "manager" : "member"] as const,
+    ),
+  );
+  return workspaceMembers
+    .map(({ email, full_name, id, role }) => ({
+      factoryRole: roles.get(id) ?? null,
+      id,
+      label: [full_name?.trim(), email].filter(Boolean).join(" · ") || "Workspace member",
+      workspaceRole: role,
+    }))
+    .sort((left, right) => left.label.localeCompare(right.label));
+}
+
+/** The archived-factory panel in Settings → Workspace → Factories. */
 export async function WorkspaceFactoryManagement({
   factoryId,
   workspaceSlug,
@@ -51,60 +113,17 @@ export async function WorkspaceFactoryManagement({
     );
   }
 
-  const membership = await Promise.all([
-    readMemberPages(
-      (after) => {
-        const query = supabase
-          .from("factory_members")
-          .select("member_id, role")
-          .eq("workspace_id", workspace.id)
-          .eq("factory_id", factory.id)
-          .is("revoked_at", null)
-          .order("member_id")
-          .limit(memberPageSize);
-        return after ? query.gt("member_id", after) : query;
-      },
-      (row) => row.member_id,
-    ),
-    readMemberPages(
-      (after) => {
-        const query = supabase
-          .from("workspace_members")
-          .select("id, full_name, email, role")
-          .eq("workspace_id", workspace.id)
-          .eq("kind", "human")
-          .eq("is_active", true)
-          .order("id")
-          .limit(memberPageSize);
-        return after ? query.gt("id", after) : query;
-      },
-      (row) => row.id,
-    ),
-  ]).catch(() => null);
-  if (!membership) {
+  const members = await loadFactoryManagementMembers(supabase, workspace.id, factory.id);
+  if (!members) {
     return <WorkspaceSettingsLoadError label="factory management" />;
   }
-
-  const [grants, workspaceMembers] = membership;
-  const roles = new Map(
-    grants.map(
-      ({ member_id, role }) => [member_id, role === "manager" ? "manager" : "member"] as const,
-    ),
-  );
-  const members: FactoryManagementMember[] = workspaceMembers
-    .map(({ email, full_name, id, role }) => ({
-      factoryRole: roles.get(id) ?? null,
-      id,
-      label: [full_name?.trim(), email].filter(Boolean).join(" · ") || "Workspace member",
-      workspaceRole: role,
-    }))
-    .sort((left, right) => left.label.localeCompare(right.label));
   return (
     <WorkspaceFactoryManagementIsland
       key={factory.id}
       factory={factory}
       members={members}
       workspaceId={workspace.id}
+      workspaceSlug={workspace.slug}
     />
   );
 }

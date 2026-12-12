@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { z } from "zod";
 
+import { forwardedFactoryManagementHref } from "@/features/factories/factory-management-links";
 import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { movedSettingsSectionRedirect } from "@/features/settings/moved-settings-sections";
 import { LinearStageRoutingSection } from "@/features/settings/linear-stage-routing-panel";
@@ -44,6 +45,23 @@ export default async function SettingsPage({ params, searchParams }: SettingsPag
   const category = resolveSettingsCategory(resolvedSearchParams);
   const moved = movedSettingsSectionRedirect(workspaceSlug, category, resolvedSearchParams);
   if (moved) redirect(moved);
+  const requestedManagement = z
+    .string()
+    .uuid()
+    .safeParse(resolvedSearchParams.manageFactory)
+    .data?.toLowerCase();
+  if (requestedManagement) {
+    // An active factory's members, name, slug and archive moved to its Access page. Old
+    // `?manageFactory=` links (bookmarks, the former Access "Factory members" button) follow it.
+    // Archived factories keep their restore panel here, and an unmanageable factory keeps the
+    // "unavailable" notice.
+    const forward = forwardedFactoryManagementHref(
+      workspaceSlug,
+      await loadWorkspaceFactoryOptions(workspaceSlug).catch(() => []),
+      requestedManagement,
+    );
+    if (forward) redirect(forward);
+  }
   const data = await loadSettingsPageData(workspaceSlug, category);
   const afterOAuthGrant = z.string().uuid().safeParse(resolvedSearchParams.afterOAuthGrant).data;
   const initialData = await data.initialData;
@@ -131,11 +149,7 @@ export default async function SettingsPage({ params, searchParams }: SettingsPag
           <WorkspaceFactoriesSection
             canManage={initialData.canManage}
             factories={loadWorkspaceFactoryOptions(workspaceSlug)}
-            requestedManagement={z
-              .string()
-              .uuid()
-              .safeParse(resolvedSearchParams.manageFactory)
-              .data?.toLowerCase()}
+            requestedManagement={requestedManagement}
             requestedSetup={resolvedSearchParams.factory}
             workspace={initialData.workspace}
           />
