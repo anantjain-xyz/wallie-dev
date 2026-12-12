@@ -160,6 +160,8 @@ const deploymentTracking = z.object({
   lastReceivedAt: timestamp.nullable(),
   deploymentsInWindow: count,
   linkedDeploymentsInWindow: count,
+  /** Merges in the period since deployment coverage started: the ones a deployment can link to. */
+  trackedMergesInWindow: count,
 });
 
 type AnalyticsResult<T> = { status: "ready"; data: T } | { status: "unavailable" };

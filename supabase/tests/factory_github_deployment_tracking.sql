@@ -248,6 +248,10 @@ select is(internal.factory_deployment_coverage_from(pg_temp.gh_id(4), pg_temp.gh
   'coverage starts at the factory''s earliest active source');
 select is(internal.factory_deployment_coverage_from(pg_temp.gh_id(4), pg_temp.gh_factory(), 'staging'), null,
   'an environment without a source has no coverage');
+-- Merges on either side of the active source's coverage start, for the tracking read.
+select ok(pg_temp.gh_merge(304, clock_timestamp() - interval '2 hours', pg_temp.gh_sha('f')),
+  'a merge lands before coverage started');
+select ok(pg_temp.gh_merge(305, clock_timestamp(), pg_temp.gh_sha('1')), 'a merge lands after coverage started');
 
 -- Tracking status read ------------------------------------------------------
 
@@ -261,8 +265,17 @@ select ok((select (status->>'connected')::boolean and status->>'coverageFrom' is
   from (select public.get_factory_deployment_tracking_status(pg_temp.gh_id(4), pg_temp.gh_factory(),
     '2026-01-02T00:00:00Z', '2026-01-03T00:00:00Z') status) read),
   'a member reads whether deployments are tracked and what arrived in the window');
+select is((select (status->>'trackedMergesInWindow')::integer
+  from (select public.get_factory_deployment_tracking_status(pg_temp.gh_id(4), pg_temp.gh_factory(),
+    '2026-01-02T00:00:00Z', '2026-01-03T00:00:00Z') status) read), 0,
+  'merges before the factory''s deployment coverage started are not expected to link');
+select is((select (status->>'trackedMergesInWindow')::integer
+  from (select public.get_factory_deployment_tracking_status(pg_temp.gh_id(4), pg_temp.gh_factory(),
+    clock_timestamp() - interval '1 day', clock_timestamp() + interval '1 hour') status) read), 1,
+  'a period that began before coverage counts only the merges since it started');
 select ok((select not (status->>'connected')::boolean and status->>'coverageFrom' is null
     and status->'sources' = '[]'::jsonb and (status->>'deploymentsInWindow')::integer = 0
+    and (status->>'trackedMergesInWindow')::integer = 0
   from (select public.get_factory_deployment_tracking_status(pg_temp.gh_id(4), pg_temp.gh_untracked(),
     '2026-01-02T00:00:00Z', '2026-01-03T00:00:00Z') status) read),
   'a factory without a source reads as not connected');
