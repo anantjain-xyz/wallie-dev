@@ -509,15 +509,14 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
       ),
     ).toBeVisible();
     expect(new URL(page.url()).searchParams.get("factory")).toBe(visibleFactory.id);
-    // Factory's pages are the rail's Factory group, open on arrival; no second column.
+    // Factory's pages are listed under Factory in the rail while you are in it: no
+    // second column and no disclosure button.
     const factoryViews = page
       .getByRole("navigation", { name: "Workspace navigation" })
       .getByRole("navigation", { name: "Factory views" });
     await expect(
-      page
-        .getByRole("navigation", { name: "Workspace navigation" })
-        .getByRole("button", { name: "Factory pages", exact: true }),
-    ).toHaveAttribute("aria-expanded", "true");
+      page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("button"),
+    ).toHaveCount(0);
     await expect(factoryGroup).toHaveAttribute("aria-current", "page");
     await expect(factoryViews.locator('[aria-current="page"]')).toHaveText("Overview");
     await expect(page.locator("[data-workspace-subnav]")).toBeHidden();

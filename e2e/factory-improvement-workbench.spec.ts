@@ -294,11 +294,10 @@ test("reviews exact proposal revisions and preserves discussion after dismissal"
     await page.keyboard.press("Escape");
     await expect(drawer).toHaveCount(0);
     await expect(drawerTrigger).toBeFocused();
+    // On a phone the views are a picker above the page that names the current one.
     await expect(
-      page
-        .getByRole("navigation", { name: "Analytics views", exact: true })
-        .getByRole("link", { name: "Improvements", exact: true }),
-    ).toHaveAttribute("aria-current", "page");
+      main.getByRole("button", { name: /^Analytics view: Improvements\b/ }),
+    ).toBeVisible();
     await capture(page, info, "02-improvement-evidence-dark-mobile");
 
     const diff = main.locator("#candidate-diff:visible");

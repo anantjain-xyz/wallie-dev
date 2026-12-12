@@ -7,7 +7,6 @@ import type {
   NavigationGroup,
   RailSections,
 } from "@/components/app-shell/grouped-workspace-navigation";
-import { useNavigationGroupOpen } from "@/components/app-shell/navigation-group-preference";
 import { WorkspaceNavigation } from "@/components/app-shell/navigation-motion";
 import { useOptionalWorkspaceShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
 import type { WorkspaceDestination } from "@/components/app-shell/workspace-location";
@@ -91,89 +90,59 @@ export function DisclosureChevron({ open }: { open: boolean }) {
 }
 
 /**
- * A destination with pages, as a collapsible rail group: the label still goes
- * to the destination's entry, and the chevron beside it shows or hides the
- * pages under their headings.
+ * The pages of the destination you are in, listed under it in the rail beneath
+ * their headings. Other destinations stay one row: their label opens them.
  */
-function RailGroup({
+function RailPages({
   getLinkProps,
   groups,
   item,
-  link,
-  viewerId,
 }: Pick<WorkspaceNavLinksProps, "getLinkProps"> & {
   groups: readonly NavigationGroup[];
   item: ShellNavItem;
-  link: (childActive: boolean) => ReactNode;
-  viewerId: string;
 }) {
   const baseId = useId();
-  const [open, toggle] = useNavigationGroupOpen({
-    groupId: item.id,
-    inside: item.active,
-    viewerId,
-  });
-  const panelId = `${baseId}-pages`;
-  const childActive = open && groups.some((group) => group.items.some(({ active }) => active));
   return (
-    <>
-      <div className="flex min-w-0 items-center gap-0.5">
-        <div className="min-w-0 flex-1">{link(childActive)}</div>
-        <button
-          aria-controls={panelId}
-          aria-expanded={open}
-          aria-label={`${item.label} pages`}
-          className="ui-shell-nav-link w-8 justify-center px-0 text-muted lg:px-0"
-          onClick={toggle}
-          type="button"
-        >
-          <DisclosureChevron open={open} />
-        </button>
-      </div>
-      <nav
-        aria-label={`${item.label} views`}
-        className="ms-[1.125rem] mt-0.5 mb-1 flex flex-col gap-3 border-s border-border ps-1.5"
-        data-rail-group={item.id}
-        hidden={!open}
-        id={panelId}
-      >
-        {/* A closed group renders no pages, keeping them out of every page's HTML. */}
-        {(open ? groups : []).map((group) => {
-          const headingId = `${baseId}-${group.id}`;
-          return (
-            <div
-              aria-labelledby={group.label ? headingId : undefined}
-              className="flex flex-col gap-0.5"
-              key={group.id}
-              role={group.label ? "group" : undefined}
-            >
-              {group.label ? (
-                <span
-                  className="type-annotation px-3 pt-0.5 pb-0.5 font-semibold tracking-wide text-muted uppercase"
-                  id={headingId}
-                >
-                  {group.label}
-                </span>
-              ) : null}
-              {group.items.map((page) => (
-                <Link
-                  {...getLinkProps({ ...item, active: page.active, href: page.href })}
-                  aria-current={page.active ? "page" : undefined}
-                  className={cn(
-                    "ui-shell-nav-link min-h-8 w-full min-w-0",
-                    page.active && "ui-shell-nav-link-active font-semibold",
-                  )}
-                  key={page.label}
-                >
-                  <LinkPendingHint />
-                  {page.label}
-                </Link>
-              ))}
-            </div>
-          );
-        })}
-      </nav>
-    </>
+    <nav
+      aria-label={`${item.label} views`}
+      className="ms-[1.125rem] mt-0.5 mb-1 flex flex-col gap-3 border-s border-border ps-1.5"
+      data-rail-group={item.id}
+    >
+      {groups.map((group) => {
+        const headingId = `${baseId}-${group.id}`;
+        return (
+          <div
+            aria-labelledby={group.label ? headingId : undefined}
+            className="flex flex-col gap-0.5"
+            key={group.id}
+            role={group.label ? "group" : undefined}
+          >
+            {group.label ? (
+              <span
+                className="type-annotation px-3 pt-0.5 pb-0.5 font-semibold tracking-wide text-muted uppercase"
+                id={headingId}
+              >
+                {group.label}
+              </span>
+            ) : null}
+            {group.items.map((page) => (
+              <Link
+                key={page.label}
+                {...getLinkProps({ ...item, active: page.active, href: page.href })}
+                aria-current={page.active ? "page" : undefined}
+                className={cn(
+                  "ui-shell-nav-link min-h-8 w-full min-w-0",
+                  page.active && "ui-shell-nav-link-active font-semibold",
+                )}
+              >
+                <LinkPendingHint />
+                {page.label}
+              </Link>
+            ))}
+          </div>
+        );
+      })}
+    </nav>
   );
 }
 
@@ -181,17 +150,20 @@ export function WorkspaceNavLinks({
   getLinkProps,
   items,
   rail = {},
-  viewerId,
-}: WorkspaceNavLinksProps & { rail?: RailSections; viewerId: string }) {
+}: WorkspaceNavLinksProps & { rail?: RailSections }) {
   const shortcutsEnabled = useOptionalWorkspaceShortcuts()?.enabled ?? true;
 
   return (
     <ul className="flex flex-1 flex-col gap-1">
       {items.map((item) => {
         const keys = DESTINATION_SHORTCUTS[item.id];
-        // With its group open on the current page, a destination reads as the
-        // current section and the page under it carries the highlight.
-        const link = (childActive = false) => (
+        // Only the destination you are in lists its pages, which keeps the
+        // others' pages out of every page's HTML.
+        const groups = (item.active && rail[item.id]) || [];
+        // With one of its pages current, a destination reads as the current
+        // section and the page under it carries the highlight.
+        const childActive = groups.some((group) => group.items.some(({ active }) => active));
+        const link = (
           <Tooltip
             content={
               <span className="flex items-center gap-2">
@@ -222,24 +194,15 @@ export function WorkspaceNavLinks({
             </Link>
           </Tooltip>
         );
-        const groups = rail[item.id];
-
         return (
           <li
             className={cn(item.id === "settings" && "mt-auto border-t border-border pt-2")}
             key={item.id}
           >
-            {groups?.length ? (
-              <RailGroup
-                getLinkProps={getLinkProps}
-                groups={groups}
-                item={item}
-                link={link}
-                viewerId={viewerId}
-              />
-            ) : (
-              link()
-            )}
+            {link}
+            {groups.length ? (
+              <RailPages getLinkProps={getLinkProps} groups={groups} item={item} />
+            ) : null}
           </li>
         );
       })}
@@ -299,13 +262,11 @@ export function WorkspaceSidebar({
   pathname,
   rail,
   sidebarRef,
-  viewerId,
   wideContent,
 }: WorkspaceNavLinksProps & {
   pathname: string;
   rail: RailSections;
   sidebarRef: Ref<HTMLElement>;
-  viewerId: string;
   wideContent: boolean;
 }) {
   return (
@@ -319,12 +280,7 @@ export function WorkspaceSidebar({
     >
       <div className="flex h-full flex-col overflow-y-auto overscroll-contain p-2 pt-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))]">
         <WorkspaceNavigation pathname={pathname} className="flex flex-1 flex-col gap-4">
-          <WorkspaceNavLinks
-            getLinkProps={getLinkProps}
-            items={items}
-            rail={rail}
-            viewerId={viewerId}
-          />
+          <WorkspaceNavLinks getLinkProps={getLinkProps} items={items} rail={rail} />
         </WorkspaceNavigation>
         <WorkspaceUtilityLinks />
       </div>

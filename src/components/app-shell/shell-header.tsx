@@ -113,17 +113,6 @@ const LazyWorkspaceDrawerNavigation = dynamic(
   { loading: () => <div aria-hidden="true" className="flex-1" /> },
 );
 
-const LazyWorkspaceViewTabs = dynamic(
-  () => preloadSubNavigation().then((mod) => mod.WorkspaceViewTabs),
-  // Holds the tab row's height so the page doesn't move when the tabs arrive: 44px
-  // touch targets below md and on coarse pointers, 40px otherwise.
-  {
-    loading: () => (
-      <div aria-hidden="true" className="h-11 border-b border-border md:h-10 pointer-coarse:h-11" />
-    ),
-  },
-);
-
 type ShellHeaderProps = {
   canManageFactoryDefinition?: boolean;
   factories?: readonly FactorySelectionOption[];
@@ -794,7 +783,6 @@ export function ShellHeader({
             pathname={pathname}
             rail={rail}
             sidebarRef={sidebarRef}
-            viewerId={viewerId}
             wideContent={wideContent}
           />
           <main
@@ -810,16 +798,6 @@ export function ShellHeader({
                   groups={groups}
                   label={activeItem.label}
                   wideContent={wideContent}
-                />
-                {mainBody}
-              </>
-            ) : activeItem && tabs.length > 0 ? (
-              <>
-                <LazyWorkspaceViewTabs
-                  label={activeItem.label}
-                  tabs={tabs}
-                  // A run page is the one Analytics page in the wider "On this page" frame.
-                  wide={location?.route === "runs" && location.detail}
                 />
                 {mainBody}
               </>

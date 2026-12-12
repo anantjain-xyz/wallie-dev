@@ -494,14 +494,6 @@
     @apply inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-content px-2 py-1 text-start text-sm font-medium text-muted underline decoration-border-strong underline-offset-4 hover:text-foreground hover:decoration-foreground;
   }
 
-  .ui-workspace-tab {
-    @apply inline-flex min-h-11 shrink-0 touch-manipulation items-center border-b-2 border-transparent px-1 text-[13px]/5 font-medium whitespace-nowrap text-muted transition-colors duration-150 hover:text-foreground md:min-h-10;
-  }
-
-  .ui-workspace-tab[aria-current="page"] {
-    @apply border-accent font-semibold text-foreground;
-  }
-
   /* View tabs (ViewTab): the link is the tap target and the inner pill is the
      visible state. Below `sm` the pill is a 32px rounded chip inside a 44px
      target; from `sm` up it is the 38px square-cornered desktop tab. */
@@ -1424,8 +1416,7 @@
   /* Inline pending state for nav links (see LinkPendingHint). The link is the
      containing block; the hint pulses behind its label. */
   .ui-shell-nav-link,
-  .ui-factory-nav-link,
-  .ui-workspace-tab {
+  .ui-factory-nav-link {
     position: relative;
     isolation: isolate;
   }
@@ -1445,13 +1436,6 @@
     opacity: 1;
     transition-delay: 80ms;
     animation: wallie-link-pending 1s ease-in-out 80ms infinite alternate;
-  }
-
-  .ui-workspace-tab .ui-link-pending-hint {
-    inset: auto 0 -2px;
-    height: 2px;
-    border-radius: 0;
-    background: var(--accent);
   }
 
   .ui-route-progress {
@@ -2269,7 +2253,6 @@
 }
 
 [data-shell-header] :where(button, a):focus-visible,
-.ui-workspace-tab:focus-visible,
 .ui-factory-nav-link:focus-visible {
   outline-offset: -2px;
   box-shadow: none;
@@ -2338,7 +2321,6 @@
     .ui-button-danger,
     .ui-filter-chip,
     .ui-shell-nav-link,
-    .ui-workspace-tab,
     .ui-view-tab,
     .ui-factory-nav-link,
     .ui-touch-target,

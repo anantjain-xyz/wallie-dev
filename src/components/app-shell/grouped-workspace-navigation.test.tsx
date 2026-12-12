@@ -3,10 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
 import type { WorkspaceNavigationScope } from "@/components/app-shell/workspace-location";
-import {
-  WorkspaceSubNavigation,
-  WorkspaceViewTabs,
-} from "@/components/app-shell/workspace-subnavigation";
+import { WorkspaceSubNavigation } from "@/components/app-shell/workspace-subnavigation";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 
 const mobile = {
@@ -86,30 +83,34 @@ describe("grouped workspace navigation", () => {
     ["/runs", { kind: "unavailable" }, "?factory=unavailable"],
     ["/runs/run-id", { kind: "factory", factory: mobile }, "?factory=mobile"],
     ["/runs/run-id", { kind: "resource-pending" }, ""],
-  ] as const)("places Runs at %s with %j under Analytics as its last tab", (path, scope, query) => {
-    const runs = nav({ pathname: `/w/tandem${path}`, scope });
-    expect(runs.activeItem).toEqual({
-      active: true,
-      href: `/w/tandem/runs${query}`,
-      id: "insights",
-      label: "Analytics",
-    });
-    expect(runs.tabs).toEqual(
-      [
-        ["Overview", "analytics"],
-        ["Failure groups", "failure-groups"],
-        ["Improvements", "improvements"],
-        ["Benchmarks", "benchmarks"],
-        ["Runs", "runs"],
-      ].map(([label, route]) => ({
-        active: label === "Runs",
-        href: `/w/tandem/${route}${query}`,
-        label,
-      })),
-    );
-    // Analytics views are a tab row, so there is no sidebar group for them.
-    expect(runs.groups).toEqual([]);
-  });
+  ] as const)(
+    "places Runs at %s with %j under Analytics as its last view",
+    (path, scope, query) => {
+      const runs = nav({ pathname: `/w/tandem${path}`, scope });
+      expect(runs.activeItem).toEqual({
+        active: true,
+        href: `/w/tandem/runs${query}`,
+        id: "insights",
+        label: "Analytics",
+      });
+      expect(runs.tabs).toEqual(
+        [
+          ["Overview", "analytics"],
+          ["Failure groups", "failure-groups"],
+          ["Improvements", "improvements"],
+          ["Benchmarks", "benchmarks"],
+          ["Runs", "runs"],
+        ].map(([label, route]) => ({
+          active: label === "Runs",
+          href: `/w/tandem/${route}${query}`,
+          label,
+        })),
+      );
+      // Analytics views are a rail group like Factory's, with no headings.
+      expect(runs.groups).toEqual([{ id: "insights", items: runs.tabs }]);
+      expect(runs.rail.insights).toEqual(runs.groups);
+    },
+  );
 
   it("offers Runs across factories from an Analytics view that still needs a factory", () => {
     const { tabs } = nav({ pathname: "/w/tandem/analytics", scope: { kind: "pick" } });
@@ -128,22 +129,17 @@ describe("grouped workspace navigation", () => {
     ]);
   });
 
-  it("renders Analytics views as one tab row above the page with one current view", () => {
-    const { tabs } = nav({ pathname: "/w/tandem/benchmarks/suite-1/comparisons/comparison-1" });
-    const markup = renderToStaticMarkup(<WorkspaceViewTabs label="Analytics" tabs={tabs} />);
-    expect(markup).toContain("data-workspace-view-tabs");
-    expect(markup).not.toContain("data-workspace-subnav");
-    // The row shares the page's frame, so the first tab lines up with the page title.
-    expect(markup).toContain("mx-auto px-4 sm:px-8 max-w-[1080px]");
-    // A run page uses the wider "On this page" frame, and its tab row follows it.
-    const wide = renderToStaticMarkup(<WorkspaceViewTabs label="Analytics" tabs={tabs} wide />);
-    expect(wide).toContain("mx-auto px-4 sm:px-8 max-w-[1240px]");
-    expect(wide).not.toContain("max-w-[1080px]");
-    expect(markup.match(/<nav /gu)).toHaveLength(1);
-    expect(markup).toContain('aria-label="Analytics views"');
-    expect(markup.match(/class="ui-workspace-tab"/gu)).toHaveLength(5);
-    expect(markup.match(/aria-current="page"[^>]*>Benchmarks</gu)).toHaveLength(1);
-    expect(markup.match(/aria-current="page"/gu)).toHaveLength(1);
+  it("renders Analytics views below the rail's breakpoint as a picker naming the current view", () => {
+    const { groups } = nav({ pathname: "/w/tandem/benchmarks/suite-1/comparisons/comparison-1" });
+    const markup = renderToStaticMarkup(
+      <WorkspaceSubNavigation label="Analytics" groups={groups} />,
+    );
+    expect(markup).toContain("data-workspace-subnav");
+    expect(markup).toContain("lg:hidden");
+    expect(markup).not.toContain("<nav ");
+    expect(markup).toContain("Analytics view:");
+    expect(markup).toContain("Benchmarks");
+    expect(markup).toContain("4 of 5");
   });
 
   it.each([
@@ -167,7 +163,7 @@ describe("grouped workspace navigation", () => {
     [{ kind: "pick" }, "?factory=all"],
     [{ kind: "unavailable" }, "?factory=unavailable"],
     [{ kind: "resource-pending" }, ""],
-  ] as const)("carries the factory scope %j on every Analytics tab", (scope, query) => {
+  ] as const)("carries the factory scope %j on every Analytics view", (scope, query) => {
     const { tabs } = nav({ pathname: "/w/tandem/failure-groups/cohort-1", scope });
     expect(tabs.map(({ href }) => href)).toEqual(
       ["analytics", "failure-groups", "improvements", "benchmarks", "runs"].map(
@@ -219,12 +215,16 @@ describe("grouped workspace navigation", () => {
         href: `/w/tandem/${path}?factory=mobile`,
       })),
     );
-    // The desktop rail shows these as the Factory group; Factory and Workspace are the rail groups.
-    expect(factory.rail).toEqual({ factory: factory.groups, workspace: factory.drawer.workspace });
-    expect(nav({ pathname: "/w/tandem/inbox" }).rail).toEqual({
-      factory: nav({ pathname: "/w/tandem/inbox" }).drawer.factory,
-      workspace: nav({ pathname: "/w/tandem/inbox" }).drawer.workspace,
+    // The desktop rail shows these as the Factory group; Analytics, Factory and Workspace are the rail groups.
+    expect(factory.rail).toEqual({
+      insights: factory.drawer.insights,
+      factory: factory.groups,
+      workspace: factory.drawer.workspace,
     });
+    expect(nav({ pathname: "/w/tandem/inbox" }).rail).toEqual(
+      nav({ pathname: "/w/tandem/inbox" }).drawer,
+    );
+    expect(nav({ pathname: "/w/tandem/inbox" }).groups).toEqual([]);
     // Below the rail's breakpoint the same pages are a picker, not a second column.
     const markup = renderToStaticMarkup(
       <WorkspaceSubNavigation label="Factory" groups={factory.groups} />,

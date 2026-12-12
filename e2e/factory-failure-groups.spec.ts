@@ -42,10 +42,12 @@ async function capture(page: Page, info: TestInfo, name: string, keepFocus = fal
   await info.attach(name, { path, contentType: "image/png" });
 }
 
-// Desktop: Analytics views are one tab row above the page, in the page's frame, so the
-// first tab starts where the page title does and the current view is marked.
-async function expectInsightsTabs(page: Page, view: string) {
-  const views = page.getByRole("navigation", { name: "Analytics views", exact: true });
+// Desktop: Analytics views are listed under Analytics in the rail, with the current view
+// marked, and no tab row above the page.
+async function expectInsightsViews(page: Page, view: string) {
+  const views = page
+    .getByRole("navigation", { name: "Workspace navigation", exact: true })
+    .getByRole("navigation", { name: "Analytics views", exact: true });
   await expect(views.getByRole("link")).toHaveText([
     "Overview",
     "Failure groups",
@@ -55,32 +57,9 @@ async function expectInsightsTabs(page: Page, view: string) {
   ]);
   await expect(views.locator('[aria-current="page"]')).toHaveText([view]);
   await expect(page.getByRole("navigation", { name: "Analytics sections" })).toHaveCount(0);
-  const heading = page.locator("#main-content").getByRole("heading", { level: 1 });
-  const [viewsBox, headingBox] = await Promise.all(
-    [views, heading].map(async (locator) => {
-      const box = await locator.boundingBox();
-      if (!box) throw new Error("The Analytics tab row or the page title is not laid out.");
-      return box;
-    }),
-  );
-  expect(viewsBox.y + viewsBox.height).toBeLessThanOrEqual(headingBox.y);
-  // Tabs carry a few pixels of padding for their focus ring, so compare the first
-  // tab's text, not its box, with the title. Measure the text node itself: the
-  // link also holds a pending hint that fills its whole box, padding included.
-  const firstTabTextX = await views
-    .getByRole("link")
-    .first()
-    .evaluate((link) => {
-      const walker = document.createTreeWalker(link, NodeFilter.SHOW_TEXT, (node) =>
-        node.textContent?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
-      );
-      const text = walker.nextNode();
-      if (!text) throw new Error("The first Analytics tab has no text.");
-      const range = document.createRange();
-      range.selectNodeContents(text);
-      return range.getBoundingClientRect().x;
-    });
-  expect(Math.abs(firstTabTextX - headingBox.x)).toBeLessThanOrEqual(1);
+  await expect(
+    page.locator("#main-content").getByRole("navigation", { name: "Analytics views" }),
+  ).toHaveCount(0);
 }
 
 test("reviews recurring failures and preserves source evidence across filters, splits and dismissal", async ({
@@ -137,7 +116,7 @@ test("reviews recurring failures and preserves source evidence across filters, s
       "href",
       `/w/${fixture.slug}/improvements?factory=${fixture.factoryId}`,
     );
-    await expectInsightsTabs(page, "Failure groups");
+    await expectInsightsViews(page, "Failure groups");
     // The phone list and the desktop table both render; only one is shown.
     await expect(
       main
@@ -161,9 +140,10 @@ test("reviews recurring failures and preserves source evidence across filters, s
     await page.keyboard.press("Escape");
     await expect(drawer).toHaveCount(0);
     await expect(drawerTrigger).toBeFocused();
+    // On a phone the views are a picker above the page that names the current one.
     await expect(
-      insightsViews.getByRole("link", { name: "Failure groups", exact: true }),
-    ).toHaveAttribute("aria-current", "page");
+      main.getByRole("button", { name: /^Analytics view: Failure groups\b/ }),
+    ).toBeVisible();
     // A filter select is named by its label followed by its current value.
     const symptom = page.getByRole("combobox", { name: /^Failure type\b/ });
     const revision = page.getByRole("combobox", { name: /^Factory revision\b/ });
@@ -230,7 +210,7 @@ test("reviews recurring failures and preserves source evidence across filters, s
       "href",
       new RegExp(`/runs/${scores.runs[0].runId}\\?evaluationAttempt=`),
     );
-    await expectInsightsTabs(page, "Failure groups");
+    await expectInsightsViews(page, "Failure groups");
     const evaluationPath = z.string().parse(await evaluation.getAttribute("href"));
     await page.goto(evaluationPath, { waitUntil: "domcontentloaded" });
     await expect(page).toHaveURL(/evaluationAttempt=/);

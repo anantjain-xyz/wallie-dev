@@ -24,10 +24,14 @@ const destinations = [
 ] as const satisfies readonly { id: WorkspaceDestination; label: string; entry: WorkspaceRoute }[];
 
 /**
- * Destinations whose pages the desktop rail lists under a collapsible group.
- * Adding a destination here (with its pages in `drawer`) gives it a group.
+ * Destinations whose pages the desktop rail lists under them while you are
+ * inside. Adding a destination here (with its pages in `drawer`) gives it a group.
  */
-const RAIL_GROUPS = ["factory", "workspace"] as const satisfies readonly WorkspaceDestination[];
+const RAIL_GROUPS = [
+  "insights",
+  "factory",
+  "workspace",
+] as const satisfies readonly WorkspaceDestination[];
 
 /** Who sees a page: everyone, managers of an active factory, or definition operators. */
 type PageAccess = "all" | "managed" | "definition";
@@ -92,7 +96,7 @@ export type NavigationGroup = {
 /** Pages under each destination that has them, for the compact navigation drawer. */
 export type DrawerSections = Partial<Record<WorkspaceDestination, NavigationGroup[]>>;
 
-/** The destinations the desktop rail shows as collapsible groups, with their pages. */
+/** The destinations whose pages the desktop rail lists while you are inside them. */
 export type RailSections = DrawerSections;
 
 export function getGroupedWorkspaceNavigation({
@@ -194,16 +198,9 @@ export function getGroupedWorkspaceNavigation({
     workspace: workspaceGroups,
   };
 
-  let tabs: NavigationLink[] = [];
-  let groups: NavigationGroup[] = [];
-  if (destination === "insights") {
-    // Five views fit a tab row above the page, so Analytics has no `groups`:
-    // those are the sidebar that Factory's longer, grouped list needs.
-    tabs = insightsTabs;
-  } else if (destination === "factory" || destination === "workspace") {
-    groups = destination === "factory" ? factoryGroups : workspaceGroups;
-    tabs = groups.flatMap((group) => group.items);
-  }
+  // The current destination's pages: the rail's open group on desktop, a picker below it.
+  const groups = (destination && drawer[destination]) ?? [];
+  const tabs = groups.flatMap((group) => group.items);
 
   const rail: RailSections = Object.fromEntries(
     RAIL_GROUPS.flatMap((id) => (drawer[id]?.length ? [[id, drawer[id]]] : [])),

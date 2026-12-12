@@ -1307,10 +1307,9 @@ describe("ShellHeader", () => {
     const views = screen.getByRole("navigation", { name: "Factory views" });
     expect(rail).toContainElement(views);
     expect(rail).toHaveClass("w-52");
-    expect(within(rail!).getByRole("button", { name: "Factory pages" })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
+    // The pages show because Factory is open: the rail has no disclosure buttons.
+    expect(within(rail!).queryByRole("button", { name: "Factory pages" })).toBeNull();
+    expect(within(rail!).queryByRole("navigation", { name: "Analytics views" })).toBeNull();
     expect(within(views).getByRole("link", { name: "Agents" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -1557,14 +1556,23 @@ describe("ShellHeader", () => {
     );
   });
 
-  it("shows Analytics views as a tab row above the page, with no second sidebar, on detail pages", async () => {
+  it("lists Analytics views under Analytics in the rail, with no tab row, on detail pages", async () => {
     mocked.pathname = "/w/acme-corp/failure-groups/cohort-1";
     mocked.searchParams = new URLSearchParams();
     render(shellElement({}, "Page body", { resourceFactoryId: creationFactory.id }));
     const main = screen.getByRole("main");
-    const views = await within(main).findByRole("navigation", { name: "Analytics views" });
-    expect(views.closest("[data-workspace-view-tabs]")).not.toBeNull();
-    expect(document.querySelector("[data-workspace-subnav]")).toBeNull();
+    const rail = document.querySelector<HTMLElement>("[data-shell-rail]");
+    const views = within(rail!).getByRole("navigation", { name: "Analytics views" });
+    expect(within(main).queryByRole("navigation", { name: "Analytics views" })).toBeNull();
+    expect(within(rail!).queryByRole("button", { name: "Analytics pages" })).toBeNull();
+    expect(within(rail!).queryByRole("navigation", { name: "Factory views" })).toBeNull();
+    // Below the rail's breakpoint the same views are a picker above the page.
+    const picker = await waitFor(() => {
+      const element = main.querySelector("[data-workspace-subnav]");
+      expect(element).not.toBeNull();
+      return element;
+    });
+    expect(picker).toHaveClass("lg:hidden");
     expect(
       within(views)
         .getAllByRole("link")
@@ -1579,7 +1587,7 @@ describe("ShellHeader", () => {
     expect(Array.from(views.querySelectorAll('[aria-current="page"]'))).toEqual([
       within(views).getByRole("link", { name: "Failure groups" }),
     ]);
-    // Failure groups and Improvements are tabs of their own: no second level of navigation.
+    // Failure groups and Improvements are views of their own: no second level of navigation.
     expect(screen.queryByRole("navigation", { name: "Analytics sections" })).toBeNull();
     expect(main).toHaveTextContent("Page body");
   });
@@ -1589,7 +1597,7 @@ describe("ShellHeader", () => {
     ["improvements", "Improvements"],
     ["benchmarks", "Benchmarks"],
     ["runs", "Runs"],
-  ])("marks /%s as the one current Analytics tab", async (path, label) => {
+  ])("marks /%s as the one current Analytics view", async (path, label) => {
     mocked.pathname = `/w/acme-corp/${path}`;
     mocked.searchParams = new URLSearchParams("factory=factory-1");
     mountShell();
@@ -1597,19 +1605,6 @@ describe("ShellHeader", () => {
     expect(Array.from(views.querySelectorAll('[aria-current="page"]'))).toEqual([
       within(views).getByRole("link", { name: label }),
     ]);
-    expect(document.querySelector("[data-workspace-subnav]")).toBeNull();
-  });
-
-  it.each([
-    ["/w/acme-corp/runs", "max-w-[1080px]"],
-    // A run page uses the wider "On this page" frame, so its tab row does too.
-    ["/w/acme-corp/runs/run-1", "max-w-[1240px]"],
-  ])("frames the Analytics tab row like the page under it at %s", async (pathname, frame) => {
-    mocked.pathname = pathname;
-    mocked.searchParams = new URLSearchParams();
-    render(shellElement({}, "Page body", { resourceFactoryId: creationFactory.id }));
-    const views = await screen.findByRole("navigation", { name: "Analytics views" });
-    expect(views.parentElement).toHaveClass("mx-auto", frame);
   });
 
   it("keeps the desktop sidebar always expanded without a collapse control", () => {
