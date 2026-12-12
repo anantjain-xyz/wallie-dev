@@ -84,6 +84,6 @@ case "${1:-}" in
     pnpm db:types:check
     pnpm check:db-tests
     pnpm check:continuity
-    pnpm check:factory-runtime ;;
+    pnpm check:factory-runtime --workdir "$PWD" "${@:2}" ;;
   *) echo "Expected setup, doctor, db, build, ui, dev, safety or integration" >&2; exit 2 ;;
 esac
