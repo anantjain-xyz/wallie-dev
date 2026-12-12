@@ -74,7 +74,11 @@ cold `tsc` pass (about 75 s alone).
 (`lefthook.yml`) through the `prepare` script, except when `CI` is set. The hook
 runs `pnpm check:changed --committed` and blocks the push when it fails. The file
 list comes from the pushed commits, but the checks read the working tree, so
-stash or commit unrelated edits first. To opt out:
+stash or commit unrelated edits first. Git hands hooks `GIT_DIR` (and sometimes
+`GIT_INDEX_FILE`), which would send tests' git fixture commands in temp
+directories to this repository; `check:changed` and the Vitest setup file
+`test/git-environment-isolation.ts` clear them (see
+`src/lib/verification/git-environment.ts`). To opt out:
 
 - one push: `LEFTHOOK=0 git push` (or `git push --no-verify`);
 - this clone: `pnpm exec lefthook uninstall`;
