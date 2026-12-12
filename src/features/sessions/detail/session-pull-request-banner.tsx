@@ -27,9 +27,10 @@ type BannerState = {
 };
 
 /**
- * A linked pull request is worth surfacing as soon as it exists, but approval
- * does not merge or deploy. Once the pipeline is approved, SessionCompletionSummary
- * owns the top slot, so this banner yields to it and never doubles up.
+ * A linked pull request is worth surfacing as soon as it exists. Approval never
+ * deploys, and merges only when the pipeline merges on approval. Once the
+ * pipeline is approved, SessionCompletionSummary owns the top slot (including
+ * the merge outcome), so this banner yields to it and never doubles up.
  */
 export function SessionPullRequestBanner({
   canOpenReview = false,

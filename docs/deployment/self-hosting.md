@@ -160,8 +160,8 @@ This mirrors the [README → Create a GitHub App](../../README.md#5-create-a-git
 - **Webhook URL:** `https://wallie.example.com/api/github/webhooks`
 - **Webhook secret:** a strong random string → also set as `GITHUB_WEBHOOK_SECRET`
 - **Repository permissions:**
-  - **Contents** → **Read and write** — repo onboarding creates branches, trees, and commits (`src/lib/repo-onboarding/server.ts`).
-  - **Pull requests** → **Read and write** — onboarding opens a setup PR and session completion opens PRs (`src/lib/pipeline/pull-request.ts`); webhook ingestion also reads PR state.
+  - **Contents** → **Read and write** — repo onboarding creates branches, trees, and commits (`src/lib/repo-onboarding/server.ts`); merging a session's PR on final approval also needs it.
+  - **Pull requests** → **Read and write** — onboarding opens a setup PR, session completion opens PRs (`src/lib/pipeline/pull-request.ts`), and final approval squash-merges them (`src/lib/pipeline/pr-merge.ts`); webhook ingestion also reads PR state. Wallie does not request the **Workflows** permission, so a PR that changes `.github/workflows` is not merged and the session shows `workflow_permission`; merge those on GitHub.
   - **Issues** → **Read-only** for labeled requests and comment webhooks. Use **Read and write** to publish replies on GitHub issues.
   - **Metadata** → **Read-only** (mandatory, set automatically).
   - **Deployments** → **Read-only**, with the `Deployment status` event, to record production deployments for Analytics' time to deploy ([GitHub deployments](../architecture/factory-outcomes.md#github-deployments)).

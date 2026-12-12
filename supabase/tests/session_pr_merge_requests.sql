@@ -278,6 +278,10 @@ select is((select phase_status::text from public.sessions where title='Merge enq
 select is((select count(*)::integer from public.agent_jobs j join public.sessions s on s.id=j.session_id
   where s.title='Merge enqueue' and j.status in ('queued','started','running')),0,'merging creates no agent work');
 
+select ok(exists(select 1 from pg_catalog.pg_publication_tables where pubname='supabase_realtime'
+  and schemaname='public' and tablename='pipeline_merge_on_approval_settings'),
+  'open session views hear merge-on-approval setting changes');
+
 -- ------------------------------------------------------------------ backoff cap
 
 -- A long-blocked merge keeps a 30-minute backoff instead of overflowing 2^n.
