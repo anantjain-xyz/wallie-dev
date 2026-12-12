@@ -45,11 +45,74 @@ describe("AuthEntryPanel", () => {
     expect(html).toContain("Back to Wallie");
   });
 
+  it("links a new visitor from sign-in to sign-up, keeping the return path", () => {
+    expect(renderPanel()).toContain("New to Wallie? ");
+    expect(renderPanel()).toContain('href="/login?mode=signup&amp;next=%2Fw%2Facme"');
+    expect(renderPanel()).toContain(">Create an account</a>");
+    expect(renderPanel({ next: "/" })).toContain('href="/login?mode=signup"');
+    expect(renderPanel()).not.toContain('name="mode"');
+  });
+
+  it("asks for an email to create an account in sign-up mode", () => {
+    const html = renderPanel({ mode: "signup" });
+
+    expect(countMatches(html, "<h1")).toBe(1);
+    expect(html).toMatch(/<h1[^>]*>Create your Wallie account<\/h1>/);
+    expect(html).toContain("Enter your email. We’ll send a link and a 6\u2011digit code.");
+    expect(html).not.toContain("Sign in to continue to the page you opened.");
+    expect(html).toContain("Email address");
+    expect(html).toContain("No password needed.");
+    expect(countMatches(html, "digit code")).toBe(1);
+    expect(html).toContain("Continue with email");
+    expect(html).not.toContain("Send sign-in email");
+    expect(html).toContain('name="next" value="/w/acme"');
+    expect(html).toContain('name="mode" value="signup"');
+    expect(html).toContain("Already have an account? ");
+    expect(html).toContain('href="/login?next=%2Fw%2Facme"');
+    expect(html).toContain(">Sign in</a>");
+    expect(html).not.toContain("Create an account");
+    expect(renderPanel({ mode: "signup", next: "/" })).toContain('href="/login"');
+  });
+
+  it("keeps sign-up mode on the code step's way back", () => {
+    const html = renderPanel({ canUseEmailCode: true, mode: "signup", statusCode: "check_email" });
+
+    expect(html).toMatch(/<h1[^>]*>Check your email<\/h1>/);
+    expect(html).toContain('href="/login?mode=signup&amp;next=%2Fw%2Facme"');
+    expect(html).not.toContain("Already have an account?");
+    expect(countMatches(html, "<a ")).toBe(1);
+  });
+
+  it("shows send failures in sign-up mode without leaving it", () => {
+    const html = renderPanel({
+      errorCode: "email_sign_in_failed",
+      mode: "signup",
+      retryEmail: "retry@example.test",
+    });
+
+    expect(html).toContain("Create your Wallie account");
+    expect(html).toContain('role="alert" tabindex="-1"');
+    expect(html).toContain('value="retry@example.test"');
+    expect(html).toContain('name="mode" value="signup"');
+  });
+
   it("explains the invited account without showing an address", () => {
     const html = renderPanel({ next: "/invite/fixture" });
     expect(html).toContain("Sign in with the email address that received the invitation.");
     expect(html).toContain('name="next" value="/invite/fixture"');
     expect(html).not.toContain("continue to the page you opened");
+    expect(html).not.toContain("Create an account");
+  });
+
+  it("keeps the invitation copy in sign-up mode", () => {
+    const html = renderPanel({ mode: "signup", next: "/invite/fixture" });
+
+    expect(html).toContain("Sign in to Wallie");
+    expect(html).toContain("Sign in with the email address that received the invitation.");
+    expect(html).toContain("Send sign-in email");
+    expect(html).not.toContain("Create your Wallie account");
+    expect(html).not.toContain('name="mode"');
+    expect(html).not.toContain("Already have an account?");
   });
 
   it("does not render social auth options", () => {
