@@ -45,6 +45,22 @@ Open **Factory definition** as a workspace owner or admin and select a factory. 
 
 A current passing [candidate smoke test](factory-candidate-smoke.md) is required before publishing a draft or rolling back to a revision.
 
+## Effective credentials
+
+There is no credential cascade. A release is either **member-run** or **service-run**, and the readout says which:
+
+| Mode                               | Runs as                                     | Status shown                                                                                                                                                                          | Fix it in                                    |
+| ---------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Member-run (no `executionGrant`)   | "Each person's own &lt;Provider&gt; access" | The viewer's own access: **Connected**, **Not connected**, or **Reconnect needed**. A missing credential refuses session creation.                                                    | Personal → Provider access for that provider |
+| Service-run (`executionGrant` set) | "Service credential"                        | Binding readiness: **Ready** or **Missing**. A missing binding fails the session; personal access is never used instead. Automation and machine-started sessions must be service-run. | Runtime & Releases → Service credentials     |
+
+The sandbox is always the workspace's connection for the provider the release names. Its status is **Check passed**, **Not connected**, **Disabled**, **Not checked**, **Check out of date** (the connection or runtime changed since the last check), **Check running**, or **Check failed**. Each links to Integrations → Sandbox connections or to the sandbox check for that release.
+
+- **Factory Overview** shows the readout for the live release in the **Sandbox** and **Runs as** rows. It reads `GET /api/workspaces/[workspaceId]/factories/[factoryId]/effective-credentials`, which any member who can see the factory may call. The factory and release are read through RLS. The response describes only the viewer's own provider access and the service binding's readiness, never another member's. Sandbox status and the IDs its links need are returned only to workspace owners and admins.
+- **Runtime & Releases** shows the same chips and links in **Execution profile for this draft/revision**, for each stage runtime too. It reads the manager-only `execution-profile` route, whose readiness entries carry a `code` (for example `credential_not_connected`, `binding_missing`, `sandbox_not_connected`, `check_stale`) next to the reason.
+
+Both reuse `checkFactoryDefinitionReadiness` (`src/lib/factory-definitions/execution-profile-readiness.ts`). Readiness checks read metadata only and never load key material. A member-run profile is always checked against the viewer.
+
 ## Checking a saved runtime
 
 Managers can run a capability check at `/api/workspaces/[workspaceId]/factory-definition/capability-check`. Submit `{"target":{"kind":"draft","id":"<draft UUID>"}}` or use `"revision"` and its UUID. The API returns `202` and runs the probe against the saved definition’s repository, agent, model, and sandbox provider. Poll the same endpoint with `draftId` or `revisionId`.

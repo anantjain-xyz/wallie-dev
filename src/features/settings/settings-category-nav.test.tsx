@@ -10,9 +10,11 @@ import {
   useFactoryManagementGuard,
 } from "@/features/settings/islands/factory-management-navigation";
 import {
+  pickActiveSettingsSection,
   resolveSettingsHashRoute,
   SettingsCategoryNav,
 } from "@/features/settings/settings-category-nav";
+import { OmitSettingsOutline, SettingsOutlineProvider } from "@/features/settings/settings-outline";
 import type { SettingsCategory } from "@/features/settings/settings-categories";
 import { allowSettingsCategoryLeave } from "@/features/settings/settings-leave-guard";
 import {
@@ -157,15 +159,18 @@ describe("SettingsCategoryNav hash routing", () => {
     const { getByRole, queryByText } = render(
       <SettingsCategoryNav activeCategory="advanced" canManage workspaceSlug="acme" />,
     );
-    const nav = within(getByRole("navigation", { name: "Settings categories" }));
+    const navElement = getByRole("navigation", { name: "Settings categories" });
+    const categories = Array.from(navElement.querySelector("ul")!.children, (item) =>
+      item.querySelector("a"),
+    );
     expect(queryByText("Workspace settings", { exact: true })).not.toBeInTheDocument();
-    expect(nav.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+    expect(categories.map((link) => link?.textContent)).toEqual([
       "Integrations",
       "Workspace",
       "Usage & retention",
       "Personal",
     ]);
-    expect(nav.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(
+    expect(categories.map((link) => link?.getAttribute("href"))).toEqual(
       ["integrations", "workspace", "advanced", "personal"].map(
         (category) => `/w/acme/settings?category=${category}`,
       ),
@@ -334,7 +339,9 @@ describe("SettingsCategoryNav hash routing", () => {
     });
     const list = nav.querySelector("ul")!;
 
-    expect(within(nav).getAllByRole("list")).toHaveLength(1);
+    // The category list, plus the active category's section outline nested inside it.
+    expect(within(nav).getAllByRole("list")).toHaveLength(2);
+    expect(list.parentElement).toBe(nav);
     expect(picker).toHaveClass("lg:hidden", "min-h-11");
     expect(picker).toHaveAttribute("popovertarget", list.id);
     expect(picker).toHaveAttribute("aria-controls", list.id);
@@ -408,10 +415,22 @@ describe("SettingsCategoryNav hash routing", () => {
     expect(category).toHaveClass("ui-factory-nav-link");
     await waitFor(() => {
       expect(subsection).toHaveAttribute("aria-current", "location");
-      // Only the current category is filled; the current section is emphasized by weight.
-      expect(subsection).toHaveClass("ui-factory-nav-link", "font-semibold", "text-foreground");
+      // Only the current category is filled; the current section is emphasized by weight
+      // and a foreground marker, which hover (a tint only) never adds.
+      expect(subsection).toHaveClass(
+        "ui-factory-nav-link",
+        "font-semibold",
+        "text-foreground",
+        "before:bg-foreground",
+      );
       expect(subsection).not.toHaveClass("settings-anchor-active", "bg-accent-soft");
     });
+    // Exactly one section is current, and no other section carries the active styling.
+    expect(container.querySelectorAll('[aria-current="location"]')).toHaveLength(1);
+    for (const other of container.querySelectorAll('a[href^="#"]:not([href="#workspace"])')) {
+      expect(other).not.toHaveClass("font-semibold");
+      expect(other.className).not.toContain("before:bg-foreground");
+    }
   });
 
   it("uses the Factory sidebar link style with no accent stripe or accent fill", () => {
@@ -438,10 +457,12 @@ describe("SettingsCategoryNav hash routing", () => {
         ["Repositories", "repository"],
         ["Linear", "linear"],
         ["Sandbox connections", "sandbox"],
+        ["Run concurrency", "run-concurrency"],
         ["Workspace secrets", "workspace-secrets"],
         ["Factory connectors", "connector-resources"],
         ["Default factory", "factory-configuration"],
         ["Pipeline", "pipeline"],
+        ["Delivery policy", "delivery-policy"],
         ["Agent runtime", "runtime"],
         ["Verify setup", "verify"],
       ],
@@ -503,33 +524,51 @@ describe("SettingsCategoryNav hash routing", () => {
     }
   });
 
-  it("omits an empty outline and tracks sections as they mount, hide, and disappear", async () => {
+  it("lists the full outline before any section has mounted", () => {
     searchParams = new URLSearchParams("category=personal");
-    const { getByRole, rerender } = render(<NavWithSections category="personal" sections={[]} />);
+    const { getByRole } = render(<NavWithSections category="personal" sections={[]} />);
     const nav = within(getByRole("navigation", { name: "Settings categories" }));
-    const jump = () => nav.queryByRole("button", { name: "Jump to a section" });
 
-    expect(jump()).not.toBeInTheDocument();
-    expect(nav.getAllByRole("list")).toHaveLength(1);
+    // Static from the section registry: nothing waits for sections to stream in.
+    expect(nav.getByRole("button", { name: "Jump to a section" })).toBeInTheDocument();
+    expect(
+      within(nav.getByRole("link", { name: "Personal" }).closest("li")!)
+        .getAllByRole("link")
+        .slice(1)
+        .map((link) => link.getAttribute("href")),
+    ).toEqual(["#profile", "#provider-access", "#connected-clients"]);
+  });
 
-    rerender(<NavWithSections category="personal" sections={["profile", "unexpected"]} />);
-    const profile = await nav.findByRole("link", { name: "Profile" });
-    expect(profile).toHaveAttribute("href", "#profile");
-    expect(nav.queryByRole("link", { name: "Provider access" })).not.toBeInTheDocument();
-    expect(jump()).toBeInTheDocument();
-
-    rerender(<NavWithSections category="personal" hidden sections={["profile"]} />);
-    await waitFor(() => expect(jump()).not.toBeInTheDocument());
-
-    rerender(<NavWithSections category="personal" sections={["connected-clients"]} />);
-    await expect(nav.findByRole("link", { name: "My connected apps" })).resolves.toHaveAttribute(
+  it("drops sections that will not render for this workspace from the outline", () => {
+    searchParams = new URLSearchParams("category=integrations");
+    function Example({ omit }: { omit: boolean }) {
+      return (
+        <SettingsOutlineProvider
+          category="integrations"
+          items={[
+            { id: "pipeline", label: "Pipeline" },
+            { id: "delivery-policy", label: "Delivery policy" },
+            { id: "runtime", label: "Agent runtime" },
+          ]}
+        >
+          <SettingsCategoryNav activeCategory="integrations" canManage workspaceSlug="acme" />
+          {omit ? <OmitSettingsOutline ids={["delivery-policy"]} /> : null}
+        </SettingsOutlineProvider>
+      );
+    }
+    const { queryByRole, rerender } = render(<Example omit={false} />);
+    expect(queryByRole("link", { name: "Delivery policy" })).toHaveAttribute(
       "href",
-      "#connected-clients",
+      "#delivery-policy",
     );
-    expect(profile).not.toBeInTheDocument();
 
-    rerender(<NavWithSections category="personal" sections={[]} />);
-    await waitFor(() => expect(nav.getAllByRole("list")).toHaveLength(1));
+    rerender(<Example omit />);
+    expect(queryByRole("link", { name: "Delivery policy" })).toBeNull();
+    expect(queryByRole("link", { name: "Pipeline" })).toBeInTheDocument();
+    expect(queryByRole("link", { name: "Agent runtime" })).toBeInTheDocument();
+
+    rerender(<Example omit={false} />);
+    expect(queryByRole("link", { name: "Delivery policy" })).toBeInTheDocument();
   });
 
   it("retargets legacy personal links and hides workspace OAuth actions from members", () => {
@@ -673,5 +712,132 @@ describe("SettingsCategoryNav hash routing", () => {
     await waitFor(() => {
       expect(replace).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("pickActiveSettingsSection", () => {
+  it("picks the first in-view section in outline order, or none", () => {
+    const order = ["github", "repository", "linear"];
+    expect(pickActiveSettingsSection(order, (id) => id !== "github")).toBe("repository");
+    expect(pickActiveSettingsSection(order, (id) => id === "linear")).toBe("linear");
+    expect(pickActiveSettingsSection(order, () => false)).toBeNull();
+  });
+});
+
+describe("SettingsCategoryNav scroll-spy", () => {
+  type Callback = (entries: Array<{ isIntersecting: boolean; target: Element }>) => void;
+  let observers: Array<{ callback: Callback; targets: Set<Element> }> = [];
+
+  beforeEach(() => {
+    observers = [];
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        targets = new Set<Element>();
+        constructor(public callback: Callback) {
+          observers.push(this);
+        }
+        observe(target: Element) {
+          this.targets.add(target);
+        }
+        unobserve(target: Element) {
+          this.targets.delete(target);
+        }
+        disconnect() {
+          this.targets.clear();
+        }
+        takeRecords() {
+          return [];
+        }
+      },
+    );
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function report(changes: Record<string, boolean>) {
+    const observer = observers.at(-1)!;
+    act(() =>
+      observer.callback(
+        Object.entries(changes).map(([id, isIntersecting]) => ({
+          isIntersecting,
+          target: document.getElementById(id)!,
+        })),
+      ),
+    );
+  }
+
+  function current(container: HTMLElement) {
+    const active = container.querySelectorAll('a[aria-current="location"]');
+    expect(active.length).toBeLessThanOrEqual(1);
+    return active[0]?.getAttribute("href") ?? null;
+  }
+
+  const sections = ["github", "repository", "linear"];
+
+  it("hands the highlight off as sections enter and leave the reading band", () => {
+    searchParams = new URLSearchParams("category=integrations");
+    window.history.replaceState(null, "", "/w/acme/settings?category=integrations");
+    const { container } = render(<NavWithSections category="integrations" sections={sections} />);
+    expect(observers.at(-1)!.targets.size).toBe(3);
+
+    report({ github: true });
+    expect(current(container)).toBe("#github");
+    // Two in view: the first in page order stays current.
+    report({ repository: true });
+    expect(current(container)).toBe("#github");
+    // Only the section that left is reported, and the highlight still moves on.
+    report({ github: false });
+    expect(current(container)).toBe("#repository");
+    // Between sections nothing is in the band; keep the last one rather than flicker.
+    report({ repository: false });
+    expect(current(container)).toBe("#repository");
+    report({ linear: true });
+    expect(current(container)).toBe("#linear");
+  });
+
+  it("highlights a clicked section, then follows the reader's scrolling again", async () => {
+    searchParams = new URLSearchParams("category=integrations");
+    window.history.replaceState(null, "", "/w/acme/settings?category=integrations");
+    const { container } = render(<NavWithSections category="integrations" sections={sections} />);
+    report({ github: true });
+
+    window.history.replaceState(null, "", "/w/acme/settings?category=integrations#linear");
+    act(() => window.dispatchEvent(new HashChangeEvent("hashchange")));
+    await waitFor(() => expect(current(container)).toBe("#linear"));
+    // The jump's own scrolling does not move the highlight off the clicked section.
+    report({ github: false, linear: true, repository: true });
+    expect(current(container)).toBe("#linear");
+
+    // Reader scrolling releases it, even though the URL still has the hash.
+    act(() => window.dispatchEvent(new WheelEvent("wheel")));
+    expect(current(container)).toBe("#repository");
+    report({ repository: false });
+    expect(current(container)).toBe("#linear");
+    report({ github: true });
+    expect(current(container)).toBe("#github");
+  });
+
+  it("keeps a deep-linked section current until a scroll key, not a typed space", async () => {
+    searchParams = new URLSearchParams("category=integrations");
+    window.history.replaceState(null, "", "/w/acme/settings?category=integrations#repository");
+    const { container } = render(<NavWithSections category="integrations" sections={sections} />);
+    await waitFor(() => expect(current(container)).toBe("#repository"));
+    report({ github: true });
+    expect(current(container)).toBe("#repository");
+
+    const input = document.createElement("input");
+    document.body.append(input);
+    try {
+      fireEvent.keyDown(input, { key: " " });
+      expect(current(container)).toBe("#repository");
+      fireEvent.keyDown(document.body, { key: "PageUp" });
+      expect(current(container)).toBe("#github");
+    } finally {
+      input.remove();
+    }
   });
 });
