@@ -14,10 +14,13 @@ import { cn } from "@/lib/utils";
  * never proves that a PR merged or deployed.
  */
 export function SessionCompletionSummary({
-  mergeRequest = null,
+  mergeRequest,
   session,
 }: {
-  /** The latest merge request for this session, if final approval queued one. */
+  /**
+   * The latest merge request for this session: null when the server confirmed
+   * none was queued, undefined while that is unknown (loading or unreadable).
+   */
   mergeRequest?: SessionPrMergeRequest | null;
   session: Pick<SessionReviewSession, "phaseStatus" | "pullRequests">;
 }) {
@@ -54,7 +57,7 @@ export function SessionCompletionSummary({
           <p className="mt-1 text-sm leading-6 text-muted">
             {merge
               ? "The final stage is approved."
-              : linkedPullRequests.length > 0
+              : mergeRequest === null && linkedPullRequests.length > 0
                 ? "The final stage is approved. Approval doesn’t merge or deploy. Check GitHub for the pull request’s status."
                 : "The final stage is approved."}
           </p>

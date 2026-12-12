@@ -29,9 +29,15 @@ afterEach(cleanup);
 
 describe("SessionCompletionSummary", () => {
   it("says approval does not merge when no merge was queued", () => {
-    render(<SessionCompletionSummary session={session} />);
+    render(<SessionCompletionSummary mergeRequest={null} session={session} />);
     expect(screen.getByText(/Approval doesn’t merge or deploy/)).toBeInTheDocument();
     expect(screen.queryByRole("status", { name: "Pull request merge" })).toBeNull();
+  });
+
+  it("promises nothing about merging while the merge status is unknown", () => {
+    render(<SessionCompletionSummary session={session} />);
+    expect(screen.getByText("The final stage is approved.")).toBeInTheDocument();
+    expect(screen.queryByText(/doesn’t merge/)).toBeNull();
   });
 
   it("shows a queued merge", () => {
