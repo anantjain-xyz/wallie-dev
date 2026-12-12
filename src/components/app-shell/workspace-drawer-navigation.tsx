@@ -2,17 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useId } from "react";
 
 import type {
   DrawerSections,
   NavigationGroup,
   NavigationLink,
 } from "@/components/app-shell/grouped-workspace-navigation";
-import type { WorkspaceDestination } from "@/components/app-shell/workspace-location";
 import { LinkPendingHint } from "@/components/ui/link-pending-hint";
 import {
-  DisclosureChevron,
   NavigationIcon,
   navIconPaths,
   type ShellNavItem,
@@ -64,7 +62,10 @@ function DrawerPageLink({
   );
 }
 
-/** A destination's pages; labelled groups (Factory's) are a second, one-open-at-a-time level. */
+/**
+ * The pages of the destination you are in, under their headings, as in the
+ * desktop rail. Other destinations stay one row: their label opens them.
+ */
 function DrawerPageGroups({
   getLinkProps,
   groups,
@@ -74,65 +75,31 @@ function DrawerPageGroups({
   item: ShellNavItem;
 }) {
   const baseId = useId();
-  const [openGroup, setOpenGroup] = useState<string | null>(
-    () =>
-      groups.find((group) => group.label && group.items.some(({ active }) => active))?.id ?? null,
-  );
   return (
-    <ul className="flex flex-col gap-0.5 pt-0.5">
+    <ul aria-label={`${item.label} views`} className="flex flex-col gap-0.5 pt-0.5">
       {groups.map((group) => {
-        if (!group.label) {
-          return group.items.map((page) => (
-            <li key={page.label}>
-              <DrawerPageLink
-                getLinkProps={getLinkProps}
-                indent="page"
-                item={item}
-                label={page.label}
-                page={page}
-              />
-            </li>
-          ));
-        }
-        const open = openGroup === group.id;
-        const panelId = `${baseId}-${group.id}`;
-        const current = group.items.find(({ active }) => active);
+        const pages = group.items.map((page) => (
+          <li key={page.label}>
+            <DrawerPageLink
+              getLinkProps={getLinkProps}
+              indent={group.label ? "group-page" : "page"}
+              item={item}
+              label={page.label}
+              page={page}
+            />
+          </li>
+        ));
+        if (!group.label) return pages;
+        const headingId = `${baseId}-${group.id}`;
         return (
-          <li key={group.id}>
-            <button
-              aria-controls={panelId}
-              aria-expanded={open}
-              className="ui-shell-nav-link min-h-11 w-full min-w-0 gap-2 ps-9 pe-0 text-start text-foreground"
-              onClick={() => setOpenGroup(open ? null : group.id)}
-              type="button"
+          <li aria-labelledby={headingId} key={group.id} role="group">
+            <span
+              className="type-annotation block ps-9 pt-2 pb-0.5 font-semibold tracking-wide text-muted uppercase"
+              id={headingId}
             >
-              <span className="flex min-w-0 flex-1 flex-col py-1">
-                <span className="truncate">{group.label}</span>
-                {open ? null : (
-                  <span className="truncate text-xs leading-4 font-normal text-muted">
-                    {current
-                      ? `Current: ${current.label}`
-                      : group.items.map(({ label }) => label).join(", ")}
-                  </span>
-                )}
-              </span>
-              <span className="ms-auto flex size-11 shrink-0 items-center justify-center text-muted">
-                <DisclosureChevron open={open} />
-              </span>
-            </button>
-            <ul className="flex flex-col gap-0.5 pt-0.5" hidden={!open} id={panelId}>
-              {group.items.map((page) => (
-                <li key={page.label}>
-                  <DrawerPageLink
-                    getLinkProps={getLinkProps}
-                    indent="group-page"
-                    item={item}
-                    label={page.label}
-                    page={page}
-                  />
-                </li>
-              ))}
-            </ul>
+              {group.label}
+            </span>
+            <ul className="flex flex-col gap-0.5 pt-0.5">{pages}</ul>
           </li>
         );
       })}
@@ -141,8 +108,8 @@ function DrawerPageGroups({
 }
 
 /**
- * The compact (drawer) navigation: destinations with pages expand in place, the
- * one you are in open on arrival, so every page is two taps from the menu.
+ * The compact (drawer) navigation: like the desktop rail, the destination you
+ * are in lists its pages under it, and every other destination is one row.
  */
 export function WorkspaceDrawerNavigation({
   factoryLabel,
@@ -155,12 +122,7 @@ export function WorkspaceDrawerNavigation({
   sections: DrawerSections;
   workspaceName: string;
 }) {
-  const baseId = useId();
   const router = useRouter();
-  const activeId = items.find(({ active }) => active)?.id;
-  const [openId, setOpenId] = useState<WorkspaceDestination | null>(() =>
-    activeId && sections[activeId]?.length ? activeId : null,
-  );
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <dl className="flex min-w-0 shrink-0 items-center gap-2.5 border-y border-border p-2">
@@ -189,7 +151,8 @@ export function WorkspaceDrawerNavigation({
       >
         <ul className="flex flex-col gap-1">
           {items.map((item) => {
-            const groups = sections[item.id] ?? [];
+            // Only the destination you are in lists its pages.
+            const groups = (item.active && sections[item.id]) || [];
             const childActive = groups.some((group) => group.items.some(({ active }) => active));
             const link = (
               <Link
@@ -219,27 +182,12 @@ export function WorkspaceDrawerNavigation({
                 {item.id === "inbox" ? <InboxNavBadge /> : null}
               </Link>
             );
-            if (!groups.length) return <li key={item.id}>{link}</li>;
-            const open = openId === item.id;
-            const panelId = `${baseId}-${item.id}`;
             return (
               <li key={item.id}>
-                <div className="flex min-w-0 items-center gap-0.5">
-                  <div className="min-w-0 flex-1">{link}</div>
-                  <button
-                    aria-controls={panelId}
-                    aria-expanded={open}
-                    aria-label={`${item.label} pages`}
-                    className="ui-shell-nav-link size-11 justify-center px-0"
-                    onClick={() => setOpenId(open ? null : item.id)}
-                    type="button"
-                  >
-                    <DisclosureChevron open={open} />
-                  </button>
-                </div>
-                <div hidden={!open} id={panelId}>
+                {link}
+                {groups.length ? (
                   <DrawerPageGroups getLinkProps={getLinkProps} groups={groups} item={item} />
-                </div>
+                ) : null}
               </li>
             );
           })}

@@ -1445,7 +1445,7 @@ describe("ShellHeader", () => {
     );
   });
 
-  it("expands the current destination in the drawer and reaches every page in place", async () => {
+  it("lists the current destination's pages in the drawer under their headings, with no expand buttons", async () => {
     mocked.pathname = "/w/acme-corp/agents";
     mocked.searchParams = new URLSearchParams("factory=factory-1");
     mountShell({ canManageFactoryDefinition: true });
@@ -1453,41 +1453,42 @@ describe("ShellHeader", () => {
     const drawer = within(await screen.findByRole("dialog", { name: "Workspace pages" }));
 
     expect(await drawer.findByText("Acme Corp")).toBeInTheDocument();
-    const factoryPages = drawer.getByRole("button", { name: "Factory pages" });
-    expect(factoryPages).toHaveAttribute("aria-expanded", "true");
-    expect(drawer.getByRole("button", { name: /^Building blocks/u })).toHaveAttribute(
-      "aria-expanded",
-      "true",
+    const navigation = within(drawer.getByRole("navigation", { name: "Workspace navigation" }));
+    // Only the dialog's own close control is a button: destinations and headings are not toggles.
+    expect(navigation.queryAllByRole("button")).toEqual([]);
+    const views = within(navigation.getByRole("list", { name: "Factory views" }));
+    expect(views.getAllByRole("link").map((link) => link.textContent)).toEqual([
+      "Overview",
+      "Workflows",
+      "Automations",
+      "Connectors",
+      "Agents",
+      "Context",
+      "Memory",
+      "Scorers",
+      "Runtime & Releases",
+      "Policies",
+      "Access",
+    ]);
+    expect(views.getByRole("group", { name: "Building blocks" })).toContainElement(
+      views.getByRole("link", { name: "Agents" }),
     );
-    expect(drawer.getByRole("link", { name: "Agents" })).toHaveAttribute("aria-current", "page");
-    expect(drawer.getByRole("link", { name: "Agents" })).toHaveAttribute(
+    expect(views.getByRole("link", { name: "Agents" })).toHaveAttribute("aria-current", "page");
+    expect(views.getByRole("link", { name: "Agents" })).toHaveAttribute(
       "href",
       "/w/acme-corp/agents?factory=factory-1",
     );
-    const environment = drawer.getByRole("button", { name: /^Environment/u });
-    expect(environment).toHaveAttribute("aria-expanded", "false");
-    expect(environment).toHaveTextContent("Runtime & Releases, Policies, Access");
-    expect(drawer.queryByRole("link", { name: "Access" })).toBeNull();
-
-    fireEvent.click(environment);
-    expect(environment).toHaveAttribute("aria-expanded", "true");
-    expect(drawer.getByRole("link", { name: "Access" })).toHaveAttribute(
+    expect(views.getByRole("link", { name: "Access" })).toHaveAttribute(
       "href",
       "/w/acme-corp/governance?factory=factory-1",
     );
-    const buildingBlocks = drawer.getByRole("button", { name: /^Building blocks/u });
-    expect(buildingBlocks).toHaveAttribute("aria-expanded", "false");
-    expect(buildingBlocks).toHaveTextContent("Current: Agents");
 
-    const insightsPages = drawer.getByRole("button", { name: "Analytics pages" });
-    expect(insightsPages).toHaveAttribute("aria-expanded", "false");
+    // Other destinations are one row: their pages are reached from inside them.
+    expect(navigation.queryByRole("list", { name: "Analytics views" })).toBeNull();
     expect(drawer.queryByRole("link", { name: "Runs" })).toBeNull();
-    fireEvent.click(insightsPages);
-    expect(insightsPages).toHaveAttribute("aria-expanded", "true");
-    expect(factoryPages).toHaveAttribute("aria-expanded", "false");
-    expect(drawer.getByRole("link", { name: "Runs" })).toHaveAttribute(
+    expect(drawer.getByRole("link", { name: "Analytics" })).toHaveAttribute(
       "href",
-      "/w/acme-corp/runs?factory=factory-1",
+      "/w/acme-corp/analytics?factory=factory-1",
     );
 
     // Settings is one personal page, so the drawer links to it directly.

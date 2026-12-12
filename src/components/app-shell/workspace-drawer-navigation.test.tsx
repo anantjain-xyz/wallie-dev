@@ -160,14 +160,56 @@ describe("WorkspaceDrawerNavigation", () => {
         workspaceName="Acme"
       />,
     );
-    const panel = document.getElementById(
-      screen.getByRole("button", { name: "Factory pages" }).getAttribute("aria-controls")!,
-    );
+    expect(screen.queryAllByRole("button")).toEqual([]);
+    const views = screen.getByRole("list", { name: "Factory views" });
     expect(
-      Array.from(panel!.querySelectorAll("a"), (link) => [
+      Array.from(views.querySelectorAll("a"), (link) => [
         link.textContent,
         link.getAttribute("href"),
       ]),
     ).toEqual(rail.factory?.flatMap(({ items }) => items.map(({ href, label }) => [label, href])));
+    expect(
+      Array.from(views.querySelectorAll('[role="group"]'), (group) =>
+        group.getAttribute("aria-labelledby"),
+      ),
+    ).toHaveLength(3);
+  });
+
+  it("lists only the pages of the destination you are in", () => {
+    const { drawer, sidebar } = getGroupedWorkspaceNavigation({
+      canManageDefinition: true,
+      factories: [
+        { id: "mobile", name: "Mobile", isDefault: false, status: "active", canManage: true },
+      ],
+      pathname: "/w/acme/failure-groups/cohort-1",
+      scope: { kind: "global" },
+      workspaceSlug: "acme",
+    });
+    render(
+      <WorkspaceDrawerNavigation
+        getLinkProps={({ href }) => ({ href })}
+        items={sidebar}
+        sections={drawer}
+        workspaceName="Acme"
+      />,
+    );
+    expect(screen.queryAllByRole("button")).toEqual([]);
+    expect(screen.queryByRole("list", { name: "Factory views" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Workspace views" })).toBeNull();
+    const views = screen.getByRole("list", { name: "Analytics views" });
+    expect(Array.from(views.querySelectorAll("a"), (link) => link.textContent)).toEqual([
+      "Overview",
+      "Failure groups",
+      "Improvements",
+      "Benchmarks",
+      "Runs",
+    ]);
+    expect(
+      Array.from(views.querySelectorAll('[aria-current="page"]'), (link) => link.textContent),
+    ).toEqual(["Failure groups"]);
+    // With a page current, the destination reads as the section and the page carries the highlight.
+    expect(screen.getByRole("link", { name: "Analytics" })).not.toHaveClass(
+      "ui-shell-nav-link-active",
+    );
   });
 });

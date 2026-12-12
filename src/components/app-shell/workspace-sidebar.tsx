@@ -11,7 +11,6 @@ import { WorkspaceNavigation } from "@/components/app-shell/navigation-motion";
 import { useOptionalWorkspaceShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
 import type { WorkspaceDestination } from "@/components/app-shell/workspace-location";
 import { ArrowUpRightIcon } from "@/components/shared/icons/arrow-up-right-icon";
-import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import { LinkPendingHint } from "@/components/ui/link-pending-hint";
 import { ShortcutHint, shortcutSequenceDescription } from "@/components/ui/shortcut-hint";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -77,17 +76,6 @@ export type WorkspaceNavLinksProps = {
   >;
   items: ShellNavItem[];
 };
-
-export function DisclosureChevron({ open }: { open: boolean }) {
-  return (
-    <ChevronDownIcon
-      className={cn(
-        "motion-safe:transition-transform motion-safe:duration-150",
-        open && "rotate-180",
-      )}
-    />
-  );
-}
 
 /**
  * The pages of the destination you are in, listed under it in the rail beneath
