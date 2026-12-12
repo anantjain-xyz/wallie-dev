@@ -79,6 +79,7 @@ const concurrency = {
 };
 
 const unitTestShardCount = 3;
+const databaseTestShardCount = 5;
 
 const setupSteps = [
   {
@@ -102,6 +103,44 @@ const setupSteps = [
     name: "Install dependencies",
     run: "pnpm install --frozen-lockfile",
   },
+];
+
+// Every database job starts its own isolated local Supabase and stops it.
+const databaseSetupSteps = [
+  ...setupSteps,
+  {
+    name: "Set up Supabase CLI",
+    uses: "supabase/setup-cli@aa3515eac405eac768fa4a72147c22d88a283c7b",
+    with: { version: "2.113.0" },
+  },
+  {
+    name: "Start isolated local Supabase",
+    run: [
+      'supabase start --exclude studio,edge-runtime,logflare,vector,supavisor > "$RUNNER_TEMP/supabase-start.log" 2>&1 || {',
+      '  echo "::error::supabase start failed; its output follows."',
+      '  cat "$RUNNER_TEMP/supabase-start.log"',
+      "  exit 1",
+      "}",
+      "",
+    ].join("\n"),
+  },
+];
+
+const databaseTeardownSteps = [
+  {
+    name: "Print database diagnostics on failure",
+    if: "failure()",
+    run: [
+      "docker ps -a",
+      "if docker container inspect supabase_db_wallie-dev > /dev/null 2>&1; then",
+      "  docker logs supabase_db_wallie-dev --tail 100",
+      "else",
+      '  echo "Container supabase_db_wallie-dev does not exist; see the Supabase start output above."',
+      "fi",
+      "",
+    ].join("\n"),
+  },
+  { name: "Stop local Supabase", if: "always()", run: "supabase stop --no-backup" },
 ];
 
 // The lint-and-format job runs each `check:fast` command as its own step so
@@ -248,28 +287,33 @@ const expectedWorkflows: readonly ExpectedWorkflow[] = [
             { name: "Verify native Cloudflare worker", run: "pnpm check:cloudflare" },
           ],
         },
-        "database-tests": {
+        // pgTAP shards, each with its own isolated local Supabase.
+        "database-test-shard": {
+          name: `database-test-shard (\${{ matrix.shard }}/${databaseTestShardCount})`,
           "runs-on": "ubuntu-latest",
-          "timeout-minutes": 15,
+          "timeout-minutes": 10,
+          env: { SUPABASE_TELEMETRY_DISABLED: "1" },
+          strategy: {
+            "fail-fast": false,
+            matrix: {
+              shard: Array.from({ length: databaseTestShardCount }, (_, index) => index + 1),
+            },
+          },
+          steps: [
+            ...databaseSetupSteps,
+            {
+              name: "Run database regression test shard",
+              run: `pnpm check:db-tests --shard \${{ matrix.shard }}/${databaseTestShardCount}`,
+            },
+            ...databaseTeardownSteps,
+          ],
+        },
+        "database-checks": {
+          "runs-on": "ubuntu-latest",
+          "timeout-minutes": 10,
           env: { SUPABASE_TELEMETRY_DISABLED: "1" },
           steps: [
-            ...setupSteps,
-            {
-              name: "Set up Supabase CLI",
-              uses: "supabase/setup-cli@aa3515eac405eac768fa4a72147c22d88a283c7b",
-              with: { version: "2.113.0" },
-            },
-            {
-              name: "Start isolated local Supabase",
-              run: [
-                'supabase start --exclude studio,edge-runtime,logflare,vector,supavisor > "$RUNNER_TEMP/supabase-start.log" 2>&1 || {',
-                '  echo "::error::supabase start failed; its output follows."',
-                '  cat "$RUNNER_TEMP/supabase-start.log"',
-                "  exit 1",
-                "}",
-                "",
-              ].join("\n"),
-            },
+            ...databaseSetupSteps,
             {
               name: "Verify generated database types",
               id: "db-types",
@@ -280,7 +324,6 @@ const expectedWorkflows: readonly ExpectedWorkflow[] = [
               name: "Verify TLA+ model functions are unchanged",
               run: "pnpm check:tla-fence",
             },
-            { name: "Run database regression tests", run: "pnpm check:db-tests" },
             {
               name: "Verify checkpoint continuity and worker recovery",
               run: "pnpm check:continuity",
@@ -318,20 +361,32 @@ const expectedWorkflows: readonly ExpectedWorkflow[] = [
                 "",
               ].join("\n"),
             },
+            ...databaseTeardownSteps,
+          ],
+        },
+        // Required `database-tests` status check: always runs and fails unless
+        // every pgTAP shard and the database checks succeeded.
+        "database-tests": {
+          needs: ["database-test-shard", "database-checks"],
+          if: "always()",
+          "runs-on": "ubuntu-latest",
+          "timeout-minutes": 5,
+          steps: [
             {
-              name: "Print database diagnostics on failure",
-              if: "failure()",
+              name: "Require every database job to pass",
+              env: {
+                SHARD_RESULT: "${{ needs.database-test-shard.result }}",
+                CHECKS_RESULT: "${{ needs.database-checks.result }}",
+              },
               run: [
-                "docker ps -a",
-                "if docker container inspect supabase_db_wallie-dev > /dev/null 2>&1; then",
-                "  docker logs supabase_db_wallie-dev --tail 100",
-                "else",
-                '  echo "Container supabase_db_wallie-dev does not exist; see the Supabase start output above."',
+                'if [ "$SHARD_RESULT" != "success" ] || [ "$CHECKS_RESULT" != "success" ]; then',
+                `  echo "::error::Database jobs finished with shards '$SHARD_RESULT' and checks '$CHECKS_RESULT'; every database job must succeed."`,
+                "  exit 1",
                 "fi",
+                'echo "All database jobs passed."',
                 "",
               ].join("\n"),
             },
-            { name: "Stop local Supabase", if: "always()", run: "supabase stop --no-backup" },
           ],
         },
         "route-budgets": {

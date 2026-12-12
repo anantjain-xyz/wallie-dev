@@ -9,10 +9,17 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { createClient } from "@supabase/supabase-js";
 
 import type { Database } from "../src/lib/supabase/database.types";
+import {
+  type DbTestShard,
+  measureDbTestDurations,
+  parseDbTestShard,
+  selectDbTestShard,
+} from "../src/lib/verification/db-test-shards";
 import { instrumentPgTapFile } from "../src/lib/verification/invariant-oracle";
 
 const exec = promisify(execFile);
@@ -24,6 +31,9 @@ const SUITE_TIMEOUT_MS = 600_000;
 // `--ext .pg --ext .sql`). Anything else under supabase/tests, such as the
 // `\ir` fixtures, is copied beside the generated files unchanged.
 const TEST_EXTENSIONS = new Set([".pg", ".sql"]);
+// Recorded seconds per pgTAP file, keyed by path under supabase/tests. Only
+// balances `--shard`; refresh with a full `pnpm check:db-tests --record-timings`.
+const TIMINGS_PATH = fileURLToPath(new URL("./db-test-timings.json", import.meta.url));
 
 function listFiles(path: string): string[] {
   if (!statSync(path).isDirectory()) return [path];
@@ -32,13 +42,42 @@ function listFiles(path: string): string[] {
     .sort();
 }
 
+/** A bad command line; reported without the local-stack hint. */
+class UsageError extends Error {}
+
+/** Key of a test file in the timings file and the oracle directory. */
+function suiteKey(testsRoot: string, file: string): string {
+  const inside = relative(testsRoot, file);
+  return inside.startsWith("..") ? basename(file) : inside;
+}
+
+/** The pgTAP files to run: the given paths (or all of supabase/tests), then one shard. */
+function selectTests(
+  testsRoot: string,
+  selected: readonly string[],
+  shard: DbTestShard | undefined,
+): string[] {
+  const tests = [
+    ...new Set(
+      (selected.length ? selected.map((path) => resolve(path)) : [testsRoot])
+        .flatMap(listFiles)
+        .filter((file) => TEST_EXTENSIONS.has(extname(file))),
+    ),
+  ];
+  if (!tests.length) throw new UsageError("No pgTAP files were selected.");
+  if (!shard) return tests;
+  const byKey = new Map(tests.map((file) => [suiteKey(testsRoot, file), file]));
+  const weights = JSON.parse(readFileSync(TIMINGS_PATH, "utf8")) as Record<string, number>;
+  return selectDbTestShard([...byKey.keys()], weights, shard).map((key) => byKey.get(key)!);
+}
+
 /**
  * Write the oracle copy of every selected test (see
  * src/lib/verification/invariant-oracle.ts) into a fresh git-ignored directory
  * that mirrors supabase/tests, so `\ir fixtures/...` still resolves. Running
  * the directory mounts it whole, whichever Supabase CLI build runs pg_prove.
  */
-function writeOracleSuite(workdir: string, selected: readonly string[]): string {
+function writeOracleSuite(workdir: string, tests: readonly string[]): string {
   const testsRoot = join(workdir, "supabase", "tests");
   const oracleRoot = join(workdir, ".wallie", "db-test-oracle");
   rmSync(oracleRoot, { recursive: true, force: true });
@@ -49,15 +88,8 @@ function writeOracleSuite(workdir: string, selected: readonly string[]): string 
     mkdirSync(dirname(target), { recursive: true });
     cpSync(file, target);
   }
-  const tests = new Set(
-    (selected.length ? selected.map((path) => resolve(path)) : [testsRoot])
-      .flatMap(listFiles)
-      .filter((file) => TEST_EXTENSIONS.has(extname(file))),
-  );
-  if (!tests.size) throw new Error("No pgTAP files were selected.");
   for (const file of tests) {
-    const inside = relative(testsRoot, file);
-    const target = join(oracleRoot, inside.startsWith("..") ? basename(file) : inside);
+    const target = join(oracleRoot, suiteKey(testsRoot, file));
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(
       target,
@@ -70,14 +102,59 @@ function writeOracleSuite(workdir: string, selected: readonly string[]): string 
   return oracleRoot;
 }
 
+/**
+ * Merge measured seconds into the timings file. Files no longer under
+ * supabase/tests are dropped; files this run did not measure keep their value.
+ */
+function recordTimings(testsRoot: string, measured: Record<string, number>) {
+  const current = JSON.parse(readFileSync(TIMINGS_PATH, "utf8")) as Record<string, number>;
+  const present = new Set(
+    listFiles(testsRoot)
+      .filter((file) => TEST_EXTENSIONS.has(extname(file)))
+      .map((file) => suiteKey(testsRoot, file)),
+  );
+  const merged = Object.fromEntries(
+    [...present].sort().flatMap((key) => {
+      const value = measured[key] ?? current[key];
+      return value === undefined ? [] : [[key, value] as const];
+    }),
+  );
+  writeFileSync(TIMINGS_PATH, `${JSON.stringify(merged, null, 2)}\n`);
+  console.log(
+    `Recorded ${Object.keys(measured).length} pgTAP timings in ${relative(process.cwd(), TIMINGS_PATH)}.`,
+  );
+}
+
+/** Pulls `--name value` (or a bare `--name` flag) out of the arguments. */
+function takeOption(args: string[], name: string, hasValue: boolean): string | undefined {
+  const index = args.indexOf(name);
+  if (index < 0) return undefined;
+  const value = hasValue ? args[index + 1] : "";
+  if (hasValue && (!value || value.startsWith("--")))
+    throw new UsageError(`Missing value for ${name}.`);
+  args.splice(index, hasValue ? 2 : 1);
+  return value;
+}
+
 /** Test-only admission: never enable a remote or production database. */
 async function main() {
-  const args = process.argv.slice(2);
-  const workdirIndex = args.indexOf("--workdir");
-  const workdir = workdirIndex < 0 ? process.cwd() : resolve(args[workdirIndex + 1] ?? "");
-  if (workdirIndex >= 0 && !args[workdirIndex + 1]) throw new Error("Missing local workdir.");
-  const files =
-    workdirIndex < 0 ? args : args.filter((_, i) => i !== workdirIndex && i !== workdirIndex + 1);
+  const files = process.argv.slice(2);
+  const workdirOption = takeOption(files, "--workdir", true);
+  const shardOption = takeOption(files, "--shard", true);
+  const recordTimingsOption = takeOption(files, "--record-timings", false) !== undefined;
+  const workdir = workdirOption === undefined ? process.cwd() : resolve(workdirOption);
+  let shard: DbTestShard | undefined;
+  try {
+    shard = shardOption === undefined ? undefined : parseDbTestShard(shardOption);
+  } catch (error) {
+    throw new UsageError(error instanceof Error ? error.message : String(error));
+  }
+  const testsRoot = join(workdir, "supabase", "tests");
+  const tests = selectTests(testsRoot, files, shard);
+  if (shard) {
+    console.log(`Shard ${shard.index}/${shard.count}: ${tests.length} pgTAP files.`);
+    if (!tests.length) return;
+  }
   const status = JSON.parse(
     execFileSync("supabase", ["status", "--output", "json", "--workdir", workdir], {
       encoding: "utf8",
@@ -111,16 +188,28 @@ async function main() {
   let exitCode = 0;
   let oracleRoot: string | undefined;
   try {
-    oracleRoot = writeOracleSuite(workdir, files);
+    oracleRoot = writeOracleSuite(workdir, tests);
     console.log(`Running pgTAP files with the runtime invariant oracle from ${oracleRoot}`);
+    const startedAt = Date.now();
+    const lines: { at: number; text: string }[] = [];
+    let partial = "";
     const child = exec("supabase", ["test", "db", "--local", "--workdir", workdir, oracleRoot], {
       env: { ...process.env, SUPABASE_TELEMETRY_DISABLED: "1" },
       maxBuffer: 32 * 1024 * 1024,
       timeout: SUITE_TIMEOUT_MS,
     });
-    child.child.stdout?.pipe(process.stdout);
+    child.child.stdout?.on("data", (chunk: Buffer) => {
+      process.stdout.write(chunk);
+      const pieces = (partial + chunk.toString("utf8")).split("\n");
+      partial = pieces.pop() ?? "";
+      const at = Date.now();
+      for (const text of pieces) lines.push({ at, text });
+    });
     child.child.stderr?.pipe(process.stderr);
     await child;
+    if (recordTimingsOption) {
+      recordTimings(testsRoot, measureDbTestDurations(lines, startedAt, oracleRoot));
+    }
   } catch (error) {
     // Generation errors name the pgTAP file and the oracle rule it breaks.
     if (!oracleRoot) console.error(error instanceof Error ? error.message : String(error));
@@ -156,9 +245,12 @@ async function main() {
   process.exitCode = exitCode;
 }
 
-void main().catch(() => {
+void main().catch((error: unknown) => {
+  // Other errors stay generic: `supabase status` output carries service keys.
   console.error(
-    "Could not run isolated database tests. Start local Supabase with current migrations.",
+    error instanceof UsageError
+      ? error.message
+      : "Could not run isolated database tests. Start local Supabase with current migrations.",
   );
   process.exitCode = 1;
 });

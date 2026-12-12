@@ -85,7 +85,7 @@ describe("validation contract verifier", () => {
       cpSync(resolve(fixturesDirectory, "passing"), projectDirectory, { recursive: true });
       const workflowPath = join(projectDirectory, ".github/workflows/test.yml");
       const workflow = parse(readFileSync(workflowPath, "utf8"));
-      const fixture = workflow.jobs["database-tests"].steps.find(
+      const fixture = workflow.jobs["database-checks"].steps.find(
         (step: { run?: string }) => step.run === "pnpm check:continuity",
       );
       fixture[control] = control === "if" ? "false" : true;
@@ -126,6 +126,57 @@ describe("validation contract verifier", () => {
     ["tolerating shard failure", (jobs) => (jobs["test-shard"]["continue-on-error"] = true)],
     ["dropping a shard", (jobs) => (jobs["test-shard"].strategy.matrix.shard = [1, 2])],
   ])("rejects a unit test gate bypass by %s", (_description, mutate) => {
+    expect(mutatedFixtureErrors("test.yml", mutate)).toContain(
+      '.github/workflows/test.yml drifted from its approved exact shape. Restore the direct "pnpm test" delegation and approved trigger, permissions, job, and step controls; update the explicit contract only when that required check intentionally changes.',
+    );
+  });
+
+  it("gates the required database-tests check on every pgTAP shard and the database checks", () => {
+    const { jobs } = readFixtureWorkflow("test.yml");
+    expect(jobs["database-test-shard"].strategy.matrix.shard).toEqual([1, 2, 3, 4, 5]);
+    expect(
+      jobs["database-test-shard"].steps.some(
+        (step: { run?: string }) =>
+          step.run === "pnpm check:db-tests --shard ${{ matrix.shard }}/5",
+      ),
+    ).toBe(true);
+    expect(jobs["database-tests"]).toMatchObject({
+      needs: ["database-test-shard", "database-checks"],
+      if: "always()",
+    });
+    expect(jobs["database-tests"].steps[0].env).toEqual({
+      SHARD_RESULT: "${{ needs.database-test-shard.result }}",
+      CHECKS_RESULT: "${{ needs.database-checks.result }}",
+    });
+  });
+
+  it.each<[string, (jobs: WorkflowJobs) => void]>([
+    [
+      "skipping the aggregate on cancellation",
+      (jobs) => (jobs["database-tests"].if = "${{ !cancelled() }}"),
+    ],
+    [
+      "dropping the checks dependency",
+      (jobs) => (jobs["database-tests"].needs = ["database-test-shard"]),
+    ],
+    [
+      "tolerating shard failure",
+      (jobs) => (jobs["database-test-shard"]["continue-on-error"] = true),
+    ],
+    [
+      "dropping a shard",
+      (jobs) => (jobs["database-test-shard"].strategy.matrix.shard = [1, 2, 3, 4]),
+    ],
+    [
+      "running the whole suite in one shard",
+      (jobs) => {
+        const step = jobs["database-test-shard"].steps.find((candidate: { run?: string }) =>
+          candidate.run?.startsWith("pnpm check:db-tests"),
+        );
+        step.run = "pnpm check:db-tests --shard 1/5";
+      },
+    ],
+  ])("rejects a database test gate bypass by %s", (_description, mutate) => {
     expect(mutatedFixtureErrors("test.yml", mutate)).toContain(
       '.github/workflows/test.yml drifted from its approved exact shape. Restore the direct "pnpm test" delegation and approved trigger, permissions, job, and step controls; update the explicit contract only when that required check intentionally changes.',
     );
