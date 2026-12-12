@@ -1,0 +1,179 @@
+import { Suspense, type ReactNode } from "react";
+import { z } from "zod";
+
+import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
+import { loadSettingsPageData } from "@/features/settings/data";
+import { FactorySettingsProvider } from "@/features/settings/factory-settings";
+import { GithubIntegrationIsland } from "@/features/settings/islands/integration-islands";
+import {
+  DangerActionsIsland,
+  WorkspaceIdentityIsland,
+} from "@/features/settings/islands/workspace-islands";
+import { RunHistorySection } from "@/features/settings/run-history-section";
+import {
+  AdvancedCategory,
+  categorySectionsClass,
+  SettingsSectionFallback,
+  WorkspaceConnectionDetails,
+} from "@/features/settings/settings-server-shell";
+import { Section } from "@/features/settings/settings-ui";
+import {
+  WORKSPACE_AREA_SECTIONS_ID,
+  WorkspaceAreaNavigation,
+} from "@/features/settings/workspace-area-navigation";
+import {
+  WORKSPACE_AREA_PAGE_DETAILS,
+  type WorkspaceAreaPageDetails,
+} from "@/features/settings/workspace-area-pages";
+import { WorkspaceFactoriesSection } from "@/features/settings/workspace-factories-section";
+import { WorkspaceMemberSettings } from "@/features/settings/workspace-member-settings";
+import { WorkspaceOAuthClients } from "@/features/settings/workspace-oauth-clients";
+import type { WorkspaceAreaPage } from "@/lib/routes";
+
+export type WorkspaceAreaSearchParams = {
+  afterOAuthClient?: string | string[];
+  afterOAuthGrant?: string | string[];
+  factory?: string | string[];
+  github?: string | string[];
+  manageFactory?: string | string[];
+};
+
+const uuid = z.string().uuid();
+
+function firstValue(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+/**
+ * One Workspace area page. It loads the data of the Settings category that shows the same
+ * sections (`loadSettingsPageData`, RLS client), renders those section components unchanged,
+ * and applies the same role gates: sections that Settings shows only to owners and admins are
+ * shown only to them here.
+ */
+export async function WorkspaceAreaPageView({
+  page,
+  searchParams,
+  workspaceSlug,
+}: {
+  page: WorkspaceAreaPage;
+  searchParams: WorkspaceAreaSearchParams;
+  workspaceSlug: string;
+}) {
+  const details: WorkspaceAreaPageDetails = WORKSPACE_AREA_PAGE_DETAILS[page];
+  const data = await loadSettingsPageData(workspaceSlug, details.category);
+  const initialData = await data.initialData;
+  const { canManage, currentMember, workspace } = initialData;
+  const afterOAuthGrant = uuid.safeParse(searchParams.afterOAuthGrant).data;
+
+  let sections: ReactNode;
+  if (details.managersOnly && !canManage) {
+    sections = (
+      <Section anchorId="workspace-managers-only" title={details.label}>
+        <p className="type-body text-muted">Only workspace owners and admins can open this page.</p>
+      </Section>
+    );
+  } else {
+    switch (page) {
+      case "general":
+        sections = (
+          <>
+            <WorkspaceIdentityIsland initialData={initialData} />
+            <DangerActionsIsland initialData={initialData} />
+          </>
+        );
+        break;
+      case "members":
+        sections = (
+          <WorkspaceMemberSettings
+            initialData={initialData}
+            invitations={data.workspaceInvitations}
+            setup={data.setupData}
+          />
+        );
+        break;
+      case "factories":
+        sections = (
+          <WorkspaceFactoriesSection
+            canManage={canManage}
+            factories={loadWorkspaceFactoryOptions(workspaceSlug)}
+            requestedManagement={uuid.safeParse(searchParams.manageFactory).data?.toLowerCase()}
+            requestedSetup={searchParams.factory}
+            workspace={workspace}
+          />
+        );
+        break;
+      case "integrations":
+        // Workspace-wide integrations only; the per-factory blocks Settings → Integrations
+        // also shows (connectors, default factory, runtime, verify) stay there for now.
+        sections = (
+          <FactorySettingsProvider canManage={canManage} workspaceId={workspace.id}>
+            <GithubIntegrationIsland
+              canManage={canManage}
+              github={initialData.github}
+              githubStatus={firstValue(searchParams.github) ?? null}
+              workspaceId={workspace.id}
+            />
+            <Suspense
+              fallback={
+                <SettingsSectionFallback label="integration details" minHeight="min-h-96" />
+              }
+            >
+              <WorkspaceConnectionDetails initialData={initialData} setupData={data.setupData} />
+            </Suspense>
+          </FactorySettingsProvider>
+        );
+        break;
+      case "access":
+        sections = (
+          <Suspense fallback={<SettingsSectionFallback label="workspace OAuth clients" />}>
+            <WorkspaceOAuthClients
+              afterOAuthClient={uuid.safeParse(searchParams.afterOAuthClient).data}
+              afterOAuthGrant={afterOAuthGrant}
+              workspaceSlug={workspaceSlug}
+            />
+          </Suspense>
+        );
+        break;
+      case "usage":
+        sections = (
+          <AdvancedCategory
+            initialData={initialData}
+            runHistory={
+              canManage ? (
+                <Suspense fallback={<SettingsSectionFallback label="retention and exports" />}>
+                  <RunHistorySection
+                    requestedFactory={searchParams.factory}
+                    workspaceId={workspace.id}
+                    workspaceSlug={workspaceSlug}
+                  />
+                </Suspense>
+              ) : undefined
+            }
+            usage={data.usage}
+          />
+        );
+        break;
+    }
+  }
+
+  return (
+    <div className="min-h-full bg-sheet dark:bg-canvas">
+      <div className="mx-auto max-w-[880px] px-4 pt-4 pb-20 sm:px-8 sm:pt-7">
+        <header className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border pb-2 sm:mb-6 sm:pb-3">
+          <div className="min-w-0">
+            <p className="type-secondary text-muted">Workspace</p>
+            <h1 className="type-page-title">{details.label}</h1>
+          </div>
+          <p className="type-secondary text-muted max-sm:hidden">Workspace {currentMember.role}</p>
+          <p className="w-full max-w-[72ch] type-secondary text-muted">{details.tagline}</p>
+        </header>
+        <WorkspaceAreaNavigation key={workspace.id}>
+          {/* Usage renders its own section list (it is the Settings category component). */}
+          <div className="min-w-0" id={WORKSPACE_AREA_SECTIONS_ID}>
+            {page === "usage" ? sections : <div className={categorySectionsClass}>{sections}</div>}
+          </div>
+        </WorkspaceAreaNavigation>
+      </div>
+    </div>
+  );
+}

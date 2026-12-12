@@ -8,7 +8,9 @@ import {
   personalCodexConnectReturnPath,
   personalSettingsPath,
   settingsCategoryPath,
+  WORKSPACE_AREA_PAGES,
   workspaceAppConnectionsPath,
+  workspaceAreaPath,
   workspaceBasePath,
   workspaceDangerZonePath,
   workspaceFactoriesPath,
@@ -302,5 +304,25 @@ describe("semantic settings destinations", () => {
     ],
   ])("%s", (_name, actual, expected) => {
     expect(actual).toBe(expected);
+  });
+});
+
+describe("workspace area pages", () => {
+  it("puts General at the area index and every other page one segment below", () => {
+    expect(WORKSPACE_AREA_PAGES.map((page) => workspaceAreaPath("northwind-labs", page))).toEqual([
+      "/w/northwind-labs/workspace",
+      "/w/northwind-labs/workspace/members",
+      "/w/northwind-labs/workspace/factories",
+      "/w/northwind-labs/workspace/integrations",
+      "/w/northwind-labs/workspace/access",
+      "/w/northwind-labs/workspace/usage",
+    ]);
+    expect(workspaceAreaPath("northwind-labs")).toBe("/w/northwind-labs/workspace");
+  });
+
+  it("keeps query parameters", () => {
+    expect(workspaceAreaPath("northwind-labs", "factories", { manageFactory: "abc" })).toBe(
+      "/w/northwind-labs/workspace/factories?manageFactory=abc",
+    );
   });
 });

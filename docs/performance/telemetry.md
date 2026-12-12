@@ -6,13 +6,13 @@ Wallie uses Vercel Speed Insights for LCP, CLS, and INP and Vercel Web Analytics
 
 Page and Web Vital URLs are reduced to route templates before transmission. Unknown paths become `/redacted`; query strings and fragments are removed. Custom interaction events use the fixed name `wallie_interaction` and this field allowlist only:
 
-| Field                    | Allowed values                                                                                                                    |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| `action_name`            | `pipeline_to_sessions`, `sessions_to_detail`, `open_create_dialog`, `approve`, `reject`, `save_settings`                          |
-| `route_from`, `route_to` | `/w/[workspaceSlug]`, `/w/[workspaceSlug]/sessions`, `/w/[workspaceSlug]/sessions/[sessionNumber]`, `/w/[workspaceSlug]/settings` |
-| `duration_ms`            | Rounded non-negative milliseconds, capped at 300,000                                                                              |
-| `outcome`                | `success` or `error`                                                                                                              |
-| `device_class`           | `mobile` (<768 px), `tablet` (768–1023 px), or `desktop` (≥1024 px)                                                               |
+| Field                    | Allowed values                                                                                                                                                    |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `action_name`            | `pipeline_to_sessions`, `sessions_to_detail`, `open_create_dialog`, `approve`, `reject`, `save_settings`                                                          |
+| `route_from`, `route_to` | `/w/[workspaceSlug]`, `/w/[workspaceSlug]/sessions`, `/w/[workspaceSlug]/sessions/[sessionNumber]`, `/w/[workspaceSlug]/settings`, `/w/[workspaceSlug]/workspace` |
+| `duration_ms`            | Rounded non-negative milliseconds, capped at 300,000                                                                                                              |
+| `outcome`                | `success` or `error`                                                                                                                                              |
+| `device_class`           | `mobile` (<768 px), `tablet` (768–1023 px), or `desktop` (≥1024 px)                                                                                               |
 
 Do not add workspace slugs, database or issue IDs, session numbers, titles, prompts, repositories, branches, emails, artifact text, feedback text, URLs, user-agent strings, or free-form error messages. New fields or actions require a privacy review and an update to the exact-payload tests.
 

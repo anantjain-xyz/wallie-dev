@@ -8,6 +8,7 @@ import {
 import {
   workspaceAgentsPath,
   workspaceAnalyticsPath,
+  workspaceAreaPath,
   workspaceAutomationPreviewPath,
   workspaceBasePath,
   workspaceBenchmarksPath,
@@ -27,7 +28,13 @@ import {
 } from "@/lib/routes";
 import { SESSION_SEARCH_RESUME_PARAM } from "@/lib/workspace-list-return-path";
 
-export type WorkspaceDestination = "inbox" | "sessions" | "insights" | "factory" | "settings";
+export type WorkspaceDestination =
+  | "inbox"
+  | "sessions"
+  | "insights"
+  | "factory"
+  | "workspace"
+  | "settings";
 
 type FactoryAccess = "managed" | "active" | "active-managed";
 
@@ -138,6 +145,36 @@ const routes = {
     path: workspaceMemoryPath,
     mode: "single",
     access: "managed",
+  },
+  workspaceGeneral: {
+    destination: "workspace",
+    path: (slug) => workspaceAreaPath(slug),
+    mode: "global",
+  },
+  workspaceMembers: {
+    destination: "workspace",
+    path: (slug) => workspaceAreaPath(slug, "members"),
+    mode: "global",
+  },
+  workspaceFactories: {
+    destination: "workspace",
+    path: (slug) => workspaceAreaPath(slug, "factories"),
+    mode: "global",
+  },
+  workspaceIntegrations: {
+    destination: "workspace",
+    path: (slug) => workspaceAreaPath(slug, "integrations"),
+    mode: "global",
+  },
+  workspaceAccess: {
+    destination: "workspace",
+    path: (slug) => workspaceAreaPath(slug, "access"),
+    mode: "global",
+  },
+  workspaceUsage: {
+    destination: "workspace",
+    path: (slug) => workspaceAreaPath(slug, "usage"),
+    mode: "global",
   },
   settings: { destination: "settings", path: workspaceSettingsPath, mode: "global", details: true },
 } as const satisfies Record<string, LocationRule>;

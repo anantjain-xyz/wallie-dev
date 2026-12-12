@@ -202,6 +202,28 @@ export function workspaceSettingsPath(workspaceSlug: string, query?: Record<stri
   return withSearchParams(`${workspaceBasePath(workspaceSlug)}/settings`, query);
 }
 
+/** Pages of the Workspace area, in sidebar order. `general` is the area's index page. */
+export const WORKSPACE_AREA_PAGES = [
+  "general",
+  "members",
+  "factories",
+  "integrations",
+  "access",
+  "usage",
+] as const;
+
+export type WorkspaceAreaPage = (typeof WORKSPACE_AREA_PAGES)[number];
+
+/** A Workspace area page: `/w/<slug>/workspace` for General, `/w/<slug>/workspace/<page>` otherwise. */
+export function workspaceAreaPath(
+  workspaceSlug: string,
+  page: WorkspaceAreaPage = "general",
+  query?: Record<string, QueryValue>,
+) {
+  const base = `${workspaceBasePath(workspaceSlug)}/workspace`;
+  return withSearchParams(page === "general" ? base : `${base}/${page}`, query);
+}
+
 /*
  * Semantic Settings destinations.
  *

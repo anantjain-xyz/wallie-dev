@@ -20,6 +20,19 @@ describe("telemetry route privacy", () => {
     );
   });
 
+  it("keeps Workspace area pages as fixed templates and redacts anything else under them", () => {
+    expect(routeTemplateForPath("/w/acme-corp/workspace")).toBe("/w/[workspaceSlug]/workspace");
+    expect(routeTemplateForPath("/w/acme-corp/workspace/members")).toBe(
+      "/w/[workspaceSlug]/workspace/members",
+    );
+    expect(routeTemplateForPath("/w/acme-corp/workspace/usage")).toBe(
+      "/w/[workspaceSlug]/workspace/usage",
+    );
+    expect(routeTemplateForPath("/w/acme-corp/workspace/general")).toBe("/redacted");
+    expect(routeTemplateForPath("/w/acme-corp/workspace/private-token")).toBe("/redacted");
+    expect(routeTemplateForPath("/w/acme-corp/workspace/members/extra")).toBe("/redacted");
+  });
+
   it("redacts retired compatibility routes", () => {
     expect(routeTemplateForPath("/signup")).toBe("/redacted");
     expect(routeTemplateForPath("/w/acme-corp/pipeline")).toBe("/redacted");

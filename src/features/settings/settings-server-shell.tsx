@@ -47,10 +47,10 @@ import { factorySettingsPath, workspaceFactoryDefinitionPath } from "@/lib/route
 
 // Top-level section headers, whether the section is plain or collapsible (`Section` with
 // `disclosure` puts its header inside a `<details>`).
-const categorySectionsClass =
+export const categorySectionsClass =
   "space-y-7 sm:space-y-8 [&>section>.settings-section-header]:items-center [&>section>.settings-section-header]:border-b-0 [&>section>.settings-section-header]:pb-0 [&>section>.settings-section-header]:mb-3 [&>section>header_p]:max-w-[72ch] [&>section>details>.settings-section-header]:items-center [&>section>details>.settings-section-header]:border-b-0 [&>section>details>.settings-section-header]:pb-0 [&>section>details>.settings-section-header]:mb-3 [&>section>details>header_p]:max-w-[72ch]";
 
-type SettingsServerShellProps = {
+export type SettingsServerShellProps = {
   category: SettingsCategory;
   connectorSettings?: ReactNode;
   defaultFactory?: Promise<{ id: string; name: string } | undefined>;
@@ -138,7 +138,10 @@ export function SettingsSectionError({
   );
 }
 
-async function WorkspaceConnectionDetails({ initialData, setupData }: SettingsServerShellProps) {
+export async function WorkspaceConnectionDetails({
+  initialData,
+  setupData,
+}: Pick<SettingsServerShellProps, "initialData" | "setupData">) {
   const setup = await settle(setupData);
   if (!setup.ok) {
     return <SettingsSectionError label="Integration details" minHeight="min-h-96" />;
@@ -275,7 +278,9 @@ async function UsageSection({
   );
 }
 
-function AdvancedCategory(props: SettingsServerShellProps) {
+export function AdvancedCategory(
+  props: Pick<SettingsServerShellProps, "initialData" | "runHistory" | "usage">,
+) {
   return (
     <div className={categorySectionsClass}>
       <Suspense fallback={<SettingsSectionFallback label="usage" />}>

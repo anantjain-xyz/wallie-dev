@@ -1,0 +1,226 @@
+import { isValidElement, type ReactElement, type ReactNode } from "react";
+import { describe, expect, it, vi } from "vitest";
+
+const mocked = vi.hoisted(() => {
+  const stub = (name: string) =>
+    Object.assign(
+      vi.fn(() => null),
+      { displayName: name },
+    );
+  return {
+    AdvancedCategory: stub("AdvancedCategory"),
+    DangerActionsIsland: stub("DangerActionsIsland"),
+    FactorySettingsProvider: stub("FactorySettingsProvider"),
+    GithubIntegrationIsland: stub("GithubIntegrationIsland"),
+    RunHistorySection: stub("RunHistorySection"),
+    SettingsSectionFallback: stub("SettingsSectionFallback"),
+    WorkspaceAreaNavigation: stub("WorkspaceAreaNavigation"),
+    WorkspaceConnectionDetails: stub("WorkspaceConnectionDetails"),
+    WorkspaceFactoriesSection: stub("WorkspaceFactoriesSection"),
+    WorkspaceIdentityIsland: stub("WorkspaceIdentityIsland"),
+    WorkspaceMemberSettings: stub("WorkspaceMemberSettings"),
+    WorkspaceOAuthClients: stub("WorkspaceOAuthClients"),
+    loadSettingsPageData: vi.fn(),
+    loadWorkspaceFactoryOptions: vi.fn(),
+  };
+});
+
+vi.mock("@/features/factories/factory-options-data", () => ({
+  loadWorkspaceFactoryOptions: mocked.loadWorkspaceFactoryOptions,
+}));
+vi.mock("@/features/settings/data", () => ({
+  loadSettingsPageData: mocked.loadSettingsPageData,
+}));
+vi.mock("@/features/settings/factory-settings", () => ({
+  FactorySettingsProvider: mocked.FactorySettingsProvider,
+}));
+vi.mock("@/features/settings/islands/integration-islands", () => ({
+  GithubIntegrationIsland: mocked.GithubIntegrationIsland,
+}));
+vi.mock("@/features/settings/islands/workspace-islands", () => ({
+  DangerActionsIsland: mocked.DangerActionsIsland,
+  WorkspaceIdentityIsland: mocked.WorkspaceIdentityIsland,
+}));
+vi.mock("@/features/settings/run-history-section", () => ({
+  RunHistorySection: mocked.RunHistorySection,
+}));
+vi.mock("@/features/settings/settings-server-shell", () => ({
+  AdvancedCategory: mocked.AdvancedCategory,
+  categorySectionsClass: "sections",
+  SettingsSectionFallback: mocked.SettingsSectionFallback,
+  WorkspaceConnectionDetails: mocked.WorkspaceConnectionDetails,
+}));
+vi.mock("@/features/settings/workspace-area-navigation", () => ({
+  WORKSPACE_AREA_SECTIONS_ID: "workspace-sections",
+  WorkspaceAreaNavigation: mocked.WorkspaceAreaNavigation,
+}));
+vi.mock("@/features/settings/workspace-factories-section", () => ({
+  WorkspaceFactoriesSection: mocked.WorkspaceFactoriesSection,
+}));
+vi.mock("@/features/settings/workspace-member-settings", () => ({
+  WorkspaceMemberSettings: mocked.WorkspaceMemberSettings,
+}));
+vi.mock("@/features/settings/workspace-oauth-clients", () => ({
+  WorkspaceOAuthClients: mocked.WorkspaceOAuthClients,
+}));
+
+import { WorkspaceAreaPageView } from "@/features/settings/workspace-area-page";
+import type { WorkspaceAreaPage } from "@/lib/routes";
+
+type Role = "owner" | "admin" | "member";
+
+const pending = () => new Promise<never>(() => undefined);
+
+function loaderResult(role: Role) {
+  const initialData = {
+    canManage: role !== "member",
+    currentMember: { id: "member-1", role },
+    github: { installation: null, repositories: [] },
+    workspace: { id: "workspace-1", name: "Northwind", slug: "northwind" },
+  };
+  const data = {
+    initialData: Promise.resolve(initialData),
+    setupData: pending(),
+    usage: pending(),
+    workspaceInvitations: pending(),
+  };
+  mocked.loadSettingsPageData.mockResolvedValue(data);
+  return { data, initialData };
+}
+
+/** Every element in the tree, including elements passed through props such as `runHistory`. */
+function elements(node: ReactNode): ReactElement<Record<string, unknown>>[] {
+  if (Array.isArray(node)) return node.flatMap(elements);
+  if (!isValidElement<Record<string, unknown>>(node)) return [];
+  return [
+    node,
+    ...Object.values(node.props).flatMap((value) =>
+      Array.isArray(value) || isValidElement(value) ? elements(value as ReactNode) : [],
+    ),
+  ];
+}
+
+async function view(page: WorkspaceAreaPage, role: Role, searchParams = {}) {
+  const loaded = loaderResult(role);
+  const tree = await WorkspaceAreaPageView({ page, searchParams, workspaceSlug: "northwind" });
+  const all = elements(tree);
+  const names = all
+    .map(({ type }) =>
+      typeof type === "function" ? (type as { displayName?: string }).displayName : undefined,
+    )
+    .filter((name): name is string => Boolean(name));
+  const find = (stub: unknown) => all.find(({ type }) => type === stub);
+  return { ...loaded, all, find, names };
+}
+
+describe("WorkspaceAreaPageView", () => {
+  it.each([
+    ["general", "workspace"],
+    ["members", "workspace"],
+    ["factories", "workspace"],
+    ["integrations", "integrations"],
+    ["access", "workspace"],
+    ["usage", "advanced"],
+  ] as const)("loads %s through the %s Settings category loader", async (page, category) => {
+    await view(page, "owner");
+    expect(mocked.loadSettingsPageData).toHaveBeenLastCalledWith("northwind", category);
+  });
+
+  it.each(["owner", "admin", "member"] as const)(
+    "shows General's identity and danger sections to a %s",
+    async (role) => {
+      const { find, initialData, names } = await view("general", role);
+      expect(names).toEqual(
+        expect.arrayContaining([
+          "WorkspaceAreaNavigation",
+          "WorkspaceIdentityIsland",
+          "DangerActionsIsland",
+        ]),
+      );
+      expect(find(mocked.WorkspaceIdentityIsland)?.props).toEqual({ initialData });
+      expect(find(mocked.DangerActionsIsland)?.props).toEqual({ initialData });
+    },
+  );
+
+  it("passes members the same roster and invitation promises as Settings", async () => {
+    const { data, find, initialData } = await view("members", "member");
+    expect(find(mocked.WorkspaceMemberSettings)?.props).toEqual({
+      initialData,
+      invitations: data.workspaceInvitations,
+      setup: data.setupData,
+    });
+  });
+
+  it("passes the factory list the viewer's management role and requested factory", async () => {
+    const factories = pending();
+    mocked.loadWorkspaceFactoryOptions.mockReturnValue(factories);
+    const manageFactory = "56800000-0000-4000-8000-00000000000A";
+    const member = await view("factories", "member", { factory: "f-1", manageFactory });
+    expect(member.find(mocked.WorkspaceFactoriesSection)?.props).toMatchObject({
+      canManage: false,
+      factories,
+      requestedManagement: manageFactory.toLowerCase(),
+      requestedSetup: "f-1",
+    });
+    const admin = await view("factories", "admin", { manageFactory: "not-a-uuid" });
+    expect(admin.find(mocked.WorkspaceFactoriesSection)?.props).toMatchObject({
+      canManage: true,
+      requestedManagement: undefined,
+    });
+  });
+
+  it.each(["owner", "admin", "member"] as const)(
+    "shows a %s the workspace-wide integrations only, with the shared factory settings provider",
+    async (role) => {
+      const { data, find, initialData, names } = await view("integrations", role, {
+        github: "connected",
+      });
+      expect(find(mocked.FactorySettingsProvider)?.props).toMatchObject({
+        canManage: role !== "member",
+        workspaceId: "workspace-1",
+      });
+      expect(find(mocked.GithubIntegrationIsland)?.props).toMatchObject({
+        canManage: role !== "member",
+        githubStatus: "connected",
+      });
+      expect(find(mocked.WorkspaceConnectionDetails)?.props).toEqual({
+        initialData,
+        setupData: data.setupData,
+      });
+      expect(names).not.toContain("AdvancedCategory");
+    },
+  );
+
+  it.each(["owner", "admin"] as const)("shows OAuth clients to a %s", async (role) => {
+    const grant = "56800000-0000-4000-8000-000000000001";
+    const { find } = await view("access", role, { afterOAuthGrant: grant, afterOAuthClient: "x" });
+    expect(find(mocked.WorkspaceOAuthClients)?.props).toEqual({
+      afterOAuthClient: undefined,
+      afterOAuthGrant: grant,
+      workspaceSlug: "northwind",
+    });
+  });
+
+  it("keeps OAuth clients from a member", async () => {
+    const { all, names } = await view("access", "member");
+    expect(names).not.toContain("WorkspaceOAuthClients");
+    expect(all.some(({ props }) => props.anchorId === "workspace-managers-only")).toBe(true);
+  });
+
+  it.each([
+    ["owner", true],
+    ["admin", true],
+    ["member", false],
+  ] as const)("gives a %s retention and exports only when they manage", async (role, manages) => {
+    const { data, find, names } = await view("usage", role, { factory: "f-1" });
+    expect(find(mocked.AdvancedCategory)?.props).toMatchObject({ usage: data.usage });
+    expect(names.includes("RunHistorySection")).toBe(manages);
+    if (manages) {
+      expect(find(mocked.RunHistorySection)?.props).toEqual({
+        requestedFactory: "f-1",
+        workspaceId: "workspace-1",
+        workspaceSlug: "northwind",
+      });
+    }
+  });
+});
