@@ -14,6 +14,7 @@ import {
 } from "@/features/sessions/list/sessions-list-preferences";
 import type { WorkspaceSummary } from "@/lib/auth";
 import type { OnboardingResumeState } from "@/features/onboarding/resume";
+import { isWorkspaceOperator } from "@/features/workspaces/authenticated-context";
 import { loadWorkspaceLayoutContext } from "@/features/workspaces/workspace-layout-data";
 import {
   parseSessionListQueryState,
@@ -29,6 +30,8 @@ import {
 import { approximatePayloadSizeBytes, withServerTiming } from "@/lib/server-timing";
 
 export type SessionListPageData = {
+  /** Whether the viewer can finish workspace setup (owner/admin); members only view it. */
+  canManageSetup?: boolean;
   factoriesByPipeline?: Record<string, BrowseFactory>;
   hasAnySession: boolean;
   hasMore: boolean;
@@ -263,6 +266,7 @@ export async function loadSessionListPageData(
         hasAnySession: pages.some(({ hasAnySession }) => hasAnySession),
         hasMore,
         nextCursor,
+        canManageSetup: isWorkspaceOperator(context.currentMember),
         onboarding: context.onboarding,
         queryState,
         scopeFacets,

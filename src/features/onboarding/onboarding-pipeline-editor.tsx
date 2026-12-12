@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import { useOptionalLiveRegion } from "@/components/ui/live-region";
 import {
@@ -8,6 +8,7 @@ import {
   pipelineSaveUnconfirmed,
 } from "@/features/pipeline/pipeline-save-presentation";
 import type { OnboardingStepDraftState } from "@/features/onboarding/steps/types";
+import { useReportStepDraft } from "@/features/onboarding/use-report-step-draft";
 import {
   appendDraftStage,
   fieldErrorsForStage,
@@ -86,9 +87,7 @@ export function OnboardingPipelineEditor({
     (member) => !member.fullName?.trim() && !member.email?.trim(),
   );
 
-  useEffect(() => {
-    onDraftStateChange?.({ dirty, pending: isSaving });
-  }, [dirty, isSaving, onDraftStateChange]);
+  useReportStepDraft(onDraftStateChange, { dirty, pending: isSaving });
 
   if (!pipeline) {
     return (

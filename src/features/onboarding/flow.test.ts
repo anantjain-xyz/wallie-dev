@@ -13,7 +13,7 @@ import {
   getOnboardingStepRailItems,
   mapOnboardingResumeState,
 } from "@/features/onboarding/flow";
-import { shouldShowOnboardingResumeCta } from "@/features/onboarding/resume";
+import { onboardingSetupAction, shouldShowOnboardingResumeCta } from "@/features/onboarding/resume";
 import type { WorkspaceOnboardingState } from "@/lib/onboarding/contracts";
 
 function onboardingState(
@@ -306,6 +306,21 @@ describe("onboarding flow helpers", () => {
     expect(shouldShowOnboardingResumeCta(onboardingState({ status: "dismissed" }))).toBe(true);
     expect(shouldShowOnboardingResumeCta(onboardingState({ status: "completed" }))).toBe(false);
     expect(shouldShowOnboardingResumeCta(null)).toBe(false);
+  });
+
+  it("names one setup action for operators and members until setup completes", () => {
+    for (const status of ["not_started", "in_progress", "dismissed"] as const) {
+      expect(onboardingSetupAction(onboardingState({ status }), true)).toEqual({
+        label: "Resume setup",
+        reason: "Finish workspace setup to start a session.",
+      });
+      expect(onboardingSetupAction(onboardingState({ status }), false)).toEqual({
+        label: "View setup",
+        reason: "Ask a workspace owner or admin to finish setup.",
+      });
+    }
+    expect(onboardingSetupAction(onboardingState({ status: "completed" }), true)).toBeNull();
+    expect(onboardingSetupAction(null, true)).toBeNull();
   });
 
   it("maps a missing onboarding row to setup-required resume state", () => {

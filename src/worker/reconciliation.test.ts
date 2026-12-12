@@ -27,6 +27,9 @@ vi.mock("@/lib/pipeline/canonical-pr-publisher", () => ({
 vi.mock("@/lib/pipeline/auto-approve-plan", () => ({
   drainAutoApprovedPlanStages: mocked.step("plan auto-approval"),
 }));
+vi.mock("@/lib/pipeline/pr-merge", () => ({
+  drainSessionPrMerges: mocked.step("PR merge"),
+}));
 vi.mock("@/features/github/pr-verification-service", () => ({
   reconcileGitHubPrVerification: mocked.step("GitHub PR verification"),
 }));
@@ -73,6 +76,7 @@ const ALL_STEPS = [
   "checkpoint publication",
   "canonical PR",
   "plan auto-approval",
+  "PR merge",
   "GitHub PR verification",
   "PR readiness",
   "automatic repair settle",

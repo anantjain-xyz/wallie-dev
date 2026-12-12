@@ -47,7 +47,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 vi.mock("@/lib/secrets/crypto", () => ({ decryptSecretValue: mocked.decrypt }));
 
 import { githubCodeChallenge, githubInstallCookieName } from "@/features/github/state";
-import { activateOnboardingGitHubStep, GET } from "./route";
+import { GET } from "./route";
 
 const state = "s".repeat(43);
 const verifier = "v".repeat(43);
@@ -383,11 +383,4 @@ describe("OAuth callback second hop", () => {
       expect(await response.text()).not.toContain(dummyToken);
     },
   );
-});
-
-describe("activateOnboardingGitHubStep", () => {
-  it("never downgrades completed onboarding", async () => {
-    await activateOnboardingGitHubStep(workspaceId);
-    expect(mocked.neq).toHaveBeenCalledWith("status", "completed");
-  });
 });

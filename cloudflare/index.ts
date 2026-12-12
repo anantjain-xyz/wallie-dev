@@ -42,6 +42,7 @@ import {
 } from "@/lib/factory-workflows/exact-review-runtime";
 import { drainCheckpointPublications } from "@/lib/pipeline/checkpoint-publication";
 import { drainAutoApprovedPlanStages } from "@/lib/pipeline/auto-approve-plan";
+import { drainSessionPrMerges } from "@/lib/pipeline/pr-merge";
 import { drainFactoryWorkflowSandboxStops } from "@/lib/factory-workflows/sandbox-stop-drain";
 import { drainCheckpointCleanup } from "@/lib/pipeline/checkpoint-cleanup";
 import { cleanupRunExports, drainRunExports } from "@/lib/run-exports/worker";
@@ -410,6 +411,13 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
       ["expired workflow review", () => expireExactFactoryWorkflowReview(admin)],
       ["canonical PR", () => drainCanonicalPullRequests(admin)],
       ["plan auto-approval", () => drainAutoApprovedPlanStages(admin)],
+      [
+        "PR merge",
+        async () => {
+          const result = await drainSessionPrMerges(admin);
+          if (result.claimed > 0) console.log("[cloudflare-maintenance] PR merge", result);
+        },
+      ],
       ["GitHub PR verification", () => reconcileGitHubPrVerification(admin)],
       [
         "PR readiness",

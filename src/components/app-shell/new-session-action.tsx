@@ -237,7 +237,6 @@ export function LazyCreateSessionDialog(props: CreateSessionDialogProps) {
 
 export function NewSessionButton({
   appearance,
-  describedBy,
   disabledReason,
   factoryId,
   iconOnlyOnPhone = false,
@@ -248,7 +247,6 @@ export function NewSessionButton({
   workspaceId,
 }: {
   appearance?: "primary" | "quiet";
-  describedBy?: string;
   disabledReason?: string;
   factoryId?: string;
   /** Below `sm`, show only the plus in a 44px square; `aria-label` keeps the name. */
@@ -270,7 +268,6 @@ export function NewSessionButton({
   return (
     <ControlTooltip className="shrink-0" content={disabledReason ?? "New session"}>
       <button
-        aria-describedby={describedBy}
         aria-keyshortcuts={showShortcut ? "c" : undefined}
         aria-label="New session"
         className={cn(

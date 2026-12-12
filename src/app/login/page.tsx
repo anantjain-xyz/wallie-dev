@@ -17,6 +17,7 @@ import {
   normalizeEmailCodeAddress,
 } from "@/lib/auth-email-code-cookie";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
+import type { AuthEntryMode } from "@/lib/routes";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { readFirstValue } from "@/lib/utils";
 import { sanitizeAuthSessionNext } from "@/lib/workspace-return-path";
@@ -25,17 +26,33 @@ type LoginPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-export const metadata: Metadata = {
-  title: {
-    absolute: "Sign in · Wallie",
-  },
-};
+function readAuthEntry(searchParams: Record<string, string | string[] | undefined>): {
+  mode: AuthEntryMode;
+  next: string;
+} {
+  const next = sanitizeAuthSessionNext(normalizeNextPath(readFirstValue(searchParams.next)));
+  // An invitation always signs in with the invited address, so it keeps the sign-in copy.
+  const mode =
+    readFirstValue(searchParams.mode) === "signup" && !isWorkspaceInvitationPath(next)
+      ? "signup"
+      : "signin";
+
+  return { mode, next };
+}
+
+export async function generateMetadata({ searchParams }: LoginPageProps): Promise<Metadata> {
+  const { mode } = readAuthEntry(await searchParams);
+
+  return {
+    title: {
+      absolute: mode === "signup" ? "Create your account · Wallie" : "Sign in · Wallie",
+    },
+  };
+}
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
   const resolvedSearchParams = await searchParams;
-  const next = sanitizeAuthSessionNext(
-    normalizeNextPath(readFirstValue(resolvedSearchParams.next)),
-  );
+  const { mode, next } = readAuthEntry(resolvedSearchParams);
   const errorCode = readFirstValue(resolvedSearchParams.error);
   const statusCode = readFirstValue(resolvedSearchParams.status);
   const retryId = readFirstValue(resolvedSearchParams.retry);
@@ -74,6 +91,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         canUseEmailCode={Boolean(requestedEmail)}
         captchaSiteKey={readAuthCaptchaSiteKey()}
         errorCode={errorCode}
+        mode={mode}
         next={next}
         retryEmail={retryEmail}
         statusCode={statusCode}

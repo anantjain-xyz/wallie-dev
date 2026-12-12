@@ -108,13 +108,27 @@ export default async function PipelineLayoutPreview({
     partial?: string;
     aggregate?: string;
     longStages?: string;
+    /** `1`: setup incomplete for an owner; `member`: the same for a member. */
+    setup?: string;
   }>;
 }) {
   if (isProductionDeploy()) notFound();
   const params = await searchParams;
   const loading = params.loading === "1";
-  const previewData =
-    params.empty === "1"
+  const setupIncomplete = params.setup === "1" || params.setup === "member";
+  const canManageSetup = params.setup !== "member";
+  const onboarding = setupIncomplete
+    ? ({ currentStep: "repository", status: "in_progress" } as const)
+    : null;
+  const previewData: PipelineDashboardData = setupIncomplete
+    ? {
+        ...data,
+        canManageSetup,
+        hasAnySession: false,
+        onboarding,
+        lanes: data.lanes.map((lane) => ({ ...lane, cards: [], totalCount: 0 })),
+      }
+    : params.empty === "1"
       ? { ...data, lanes: data.lanes.map((lane) => ({ ...lane, cards: [], totalCount: 0 })) }
       : params.partial === "1"
         ? {
@@ -132,8 +146,9 @@ export default async function PipelineLayoutPreview({
             : data;
   return (
     <AppShell
+      canManageFactoryDefinition={params.setup === "1"}
       workspace={workspace}
-      onboarding={null}
+      onboarding={onboarding}
       pathnameOverride="/w/proof"
       viewerId="proof-viewer"
       viewerEmail="preview@example.com"
