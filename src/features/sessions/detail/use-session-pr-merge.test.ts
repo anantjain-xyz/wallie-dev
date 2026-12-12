@@ -61,7 +61,11 @@ it("re-reads merge eligibility when the session's PR is published", async () => 
   await waitFor(() => expect(result.current?.mergesOnFinalApproval).toBe(false));
   await waitFor(() => expect(realtime.channel.subscribe).toHaveBeenCalled());
   const tables = realtime.channel.on.mock.calls.map((call) => (call[1] as { table: string }).table);
-  expect(tables).toEqual(["session_pr_merge_requests", "session_pr_sync"]);
+  expect(tables).toEqual([
+    "session_pr_merge_requests",
+    "session_pr_sync",
+    "pipeline_merge_on_approval_settings",
+  ]);
 
   const prSync = realtime.channel.on.mock.calls.find(
     (call) => (call[1] as { table: string }).table === "session_pr_sync",
@@ -70,4 +74,23 @@ it("re-reads merge eligibility when the session's PR is published", async () => 
   await waitFor(() => expect(result.current?.mergesOnFinalApproval).toBe(true));
   unmount();
   expect(realtime.calls.removeChannel).toHaveBeenCalledOnce();
+});
+
+it("re-reads merge eligibility when a manager changes the merge setting", async () => {
+  mocked.config = { url: "https://example.supabase.co", publishableKey: "public-key" };
+  const rpc = vi
+    .fn()
+    .mockResolvedValueOnce({ data: { mergesOnFinalApproval: false, request: null }, error: null })
+    .mockResolvedValue({ data: { mergesOnFinalApproval: true, request: null }, error: null });
+  const realtime = realtimeClient(rpc);
+  mocked.loadClient.mockResolvedValue(realtime.client);
+
+  const { result } = renderHook(() => useSessionPrMerge("session", "build:awaiting"));
+  await waitFor(() => expect(result.current?.mergesOnFinalApproval).toBe(false));
+  await waitFor(() => expect(realtime.channel.subscribe).toHaveBeenCalled());
+  const setting = realtime.channel.on.mock.calls.find(
+    (call) => (call[1] as { table: string }).table === "pipeline_merge_on_approval_settings",
+  );
+  act(() => (setting?.[2] as () => void)());
+  await waitFor(() => expect(result.current?.mergesOnFinalApproval).toBe(true));
 });

@@ -34,9 +34,9 @@ async function readSessionPrMergeStatus(
 
 /**
  * Whether approving the current stage merges the session's PR, and the latest
- * merge request. Read through RLS; re-read when the merge request or the
- * session's PR sync changes, or when `revalidateKey` (the session's stage and
- * phase) moves.
+ * merge request. Read through RLS; re-read when the merge request, the
+ * session's PR sync or a merge-on-approval setting the user can read changes,
+ * or when `revalidateKey` (the session's stage and phase) moves.
  */
 export function useSessionPrMerge(sessionId: string | undefined, revalidateKey: string) {
   const config = useSupabasePublicConfig();
@@ -100,6 +100,20 @@ export function useSessionPrMerge(sessionId: string | undefined, revalidateKey: 
                 () => {
                   // The PR is published, closed or merged here, which changes
                   // whether approving the final stage merges it.
+                  if (isCurrent()) void load();
+                },
+              )
+              .on(
+                "postgres_changes",
+                {
+                  event: "*",
+                  schema: "public",
+                  table: "pipeline_merge_on_approval_settings",
+                },
+                () => {
+                  // A manager turned merge on approval on or off. RLS limits
+                  // these rows to the user's workspaces; changes are rare, so
+                  // any of them re-reads rather than matching the pipeline.
                   if (isCurrent()) void load();
                 },
               ),
