@@ -44,8 +44,8 @@ export async function WorkspaceOAuthClients({
         <Section anchorId="oauth-clients" title="OAuth clients">
           <WorkspaceSettingsLoadError label="OAuth clients" />
         </Section>
-        <Section anchorId="workspace-oauth-connections" title="App connections">
-          <WorkspaceSettingsLoadError label="app connections" />
+        <Section anchorId="workspace-oauth-connections" title="Member app connections">
+          <WorkspaceSettingsLoadError label="member app connections" />
         </Section>
       </>
     );

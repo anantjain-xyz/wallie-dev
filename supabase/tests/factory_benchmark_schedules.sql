@@ -296,19 +296,29 @@ select ok(snapshot->>'state' = 'active' and snapshot->>'terminalTrialCount' = sn
   'an exhausted experiment keeps its active control state and terminal history')
 from pg_temp.schedule_snapshot(83) snapshot;
 
--- With today's default at four, this historical production pin will wait
--- until the active benchmark drains. The sibling queue must stop refilling.
+-- Queued production that cannot claim yet (here its pinned sandbox provider is
+-- mid-mutation) waits ahead of benchmarks. The sibling queue must stop refilling.
 select is(pg_temp.schedule_control(81, 'resume', false)->>'queuedTrialCount', '1',
   'the independent factory can resume benchmark claims while the first factory has an active run');
+insert into public.factory_definition_revisions(id, workspace_id, factory_id, schema_version, definition_json,
+  canonical_digest, created_by)
+select pg_temp.schedule_id(146), prior.workspace_id, prior.factory_id, 1, fenced.body,
+  encode(sha256(convert_to(fenced.body, 'UTF8')), 'hex'), prior.created_by
+from public.factory_definition_revisions prior
+cross join lateral (select jsonb_set(prior.definition_json::jsonb, '{sandboxProvider}', '"e2b"')::text as body) fenced
+where prior.id = pg_temp.schedule_id(45);
 insert into public.sessions(id, workspace_id, factory_id, number, title, pipeline_id, current_stage_id,
   factory_definition_provenance, factory_definition_revision_id, execute_pinned_definition, github_repository_id)
-select pg_temp.schedule_id(103), workspace_id, factory_id, 4, 'Production work with a pinned limit',
-  pg_temp.schedule_id(40), pg_temp.schedule_id(41), 'pinned', pg_temp.schedule_id(45), true, pg_temp.schedule_id(42)
+select pg_temp.schedule_id(103), workspace_id, factory_id, 4, 'Production work on a fenced sandbox',
+  pg_temp.schedule_id(40), pg_temp.schedule_id(41), 'pinned', pg_temp.schedule_id(146), true, pg_temp.schedule_id(42)
 from experiment_scope where is_default;
 insert into public.agent_jobs(id, workspace_id, session_id, stage_id, stage_slug, trigger_type)
 values (pg_temp.schedule_id(104), pg_temp.schedule_id(11), pg_temp.schedule_id(103), pg_temp.schedule_id(41), 'review', 'manual_run');
+insert into public.workspace_sandbox_connection_mutations(workspace_id, provider)
+values (pg_temp.schedule_id(11), 'e2b');
 select is((select count(*) from public.claim_next_agent_job(true, 4)), 0::bigint,
-  'queued production with a tighter historical pin stops benchmarks refilling in the workspace');
+  'queued production that cannot claim yet stops benchmarks refilling in the workspace');
+delete from public.workspace_sandbox_connection_mutations where workspace_id = pg_temp.schedule_id(11);
 update public.agent_jobs set scheduled_at = clock_timestamp() + interval '1 hour' where id = pg_temp.schedule_id(104);
 select is(pg_temp.schedule_control(81, 'pause', false)->>'queuedTrialCount', '1', 'a paused sibling keeps its queued reservation');
 

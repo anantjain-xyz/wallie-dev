@@ -60,8 +60,18 @@ const PROVIDERS: Array<{ description: string; id: SandboxProvider; label: string
   },
 ];
 
+/** What a saved, connected provider shows below its summary in Settings. */
+export type SandboxConnectionChecksRenderer = (input: {
+  active: boolean;
+  connectionRevision: string | null;
+  provider: SandboxProvider;
+  providerLabel: string;
+}) => ReactNode;
+
 type Props = {
   canManage: boolean;
+  /** Settings only: the factories that use the shown connection, with their sandbox checks. */
+  connectionChecks?: SandboxConnectionChecksRenderer;
   onDraftStateChange?: (state: { dirty: boolean; pending: boolean }) => void;
   onSettingsChange: (settings: SandboxSettingsResponse) => void;
   setFlashMessage: (message: FlashMessage) => void;
@@ -72,6 +82,7 @@ type Props = {
 
 export function SandboxProviderSection({
   canManage,
+  connectionChecks,
   onDraftStateChange,
   onSettingsChange,
   setFlashMessage,
@@ -464,7 +475,19 @@ export function SandboxProviderSection({
                   heading={ProviderHeading}
                   provider={selectedProvider}
                   activeProvider={settings.activeProvider}
-                  showCapabilityLink={variant === "settings"}
+                  checks={
+                    variant === "settings" &&
+                    connectionChecks &&
+                    selectedStatus.connected &&
+                    selectedStatus.connection
+                      ? connectionChecks({
+                          active: selectedStatus.active,
+                          connectionRevision: selectedStatus.connection.connectionRevision ?? null,
+                          provider: selectedProvider,
+                          providerLabel: providerLabel(selectedProvider),
+                        })
+                      : null
+                  }
                   status={selectedStatus}
                 />
               ) : (
@@ -489,7 +512,6 @@ export function SandboxProviderSection({
                       onDisconnect={() => void disconnect(selectedProvider)}
                       provider={selectedProvider}
                       activeProvider={settings.activeProvider}
-                      showCapabilityLink={false}
                       status={selectedStatus}
                     />
                   </div>
@@ -511,6 +533,7 @@ function SavedConnectionSummary({
   heading: Heading,
   activeProvider,
   canManage,
+  checks,
   disabled,
   disconnectError,
   disconnectOpen,
@@ -520,7 +543,6 @@ function SavedConnectionSummary({
   onDisconnectOpenChange,
   onReplace,
   provider,
-  showCapabilityLink,
   status,
 }: {
   heading: "h3";
@@ -535,7 +557,7 @@ function SavedConnectionSummary({
   onDisconnectOpenChange: (open: boolean) => void;
   onReplace: () => void;
   provider: SandboxProvider;
-  showCapabilityLink: boolean;
+  checks: ReactNode;
   status: {
     active: boolean;
     connected: boolean;
@@ -577,12 +599,12 @@ function SavedConnectionSummary({
           onDisconnectOpenChange={onDisconnectOpenChange}
           onReplace={canManage ? onReplace : undefined}
           provider={provider}
-          showCapabilityLink={showCapabilityLink}
           status={status}
         />
       </div>
       <ProviderDisconnectGuidance visible={status.active && Boolean(status.connection)} />
       <ConnectionMetadata connection={connection} provider={provider} />
+      {checks}
     </div>
   );
 }
@@ -639,7 +661,6 @@ function ProviderActions({
   onDisconnectOpenChange,
   onReplace,
   provider,
-  showCapabilityLink,
   status,
 }: {
   activeProvider: SandboxProvider;
@@ -653,7 +674,6 @@ function ProviderActions({
   onDisconnectOpenChange: (open: boolean) => void;
   onReplace?: () => void;
   provider: SandboxProvider;
-  showCapabilityLink: boolean;
   status: {
     active: boolean;
     connected: boolean;
@@ -701,22 +721,8 @@ function ProviderActions({
           }
         />
       ) : null}
-      {showCapabilityLink && status.active && status.connected ? (
-        <a className={canManage ? "ui-button-primary" : "ui-button"} href="#verify">
-          Go to sandbox check
-        </a>
-      ) : null}
       {onReplace ? (
-        <button
-          className={
-            showCapabilityLink && status.active && status.connected
-              ? quietConnectionAction
-              : "ui-button"
-          }
-          disabled={disabled}
-          onClick={onReplace}
-          type="button"
-        >
+        <button className="ui-button" disabled={disabled} onClick={onReplace} type="button">
           Replace connection
         </button>
       ) : null}

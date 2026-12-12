@@ -51,7 +51,11 @@ The code is authoritative for defaults:
 
 Workspace `concurrency_limit`, `stall_timeout_ms`, and `max_retries` live in
 database configuration. Runtime workspace concurrency is enforced by the
-`claim_next_agent_job` SQL.
+`claim_next_agent_job` SQL: every running job in the workspace, across all
+factories, counts against the workspace's `concurrency_limit`
+(`workspace_agent_config`), edited in Settings → Integrations → Run
+concurrency and applied to the next claim. A factory definition's legacy
+`agent.concurrencyLimit` is not read.
 
 ## Claim and scheduling loop
 

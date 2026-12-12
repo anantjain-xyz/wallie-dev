@@ -37,7 +37,6 @@ export const factorySettingsAgentSchema = z.object({
   provider: config.agent_provider,
   model: config.agent_model,
   effort: config.agent_effort.nullable(),
-  concurrencyLimit: config.concurrency_limit,
   stallTimeoutMs: config.stall_timeout_ms,
   maxRetries: config.max_retries,
 });

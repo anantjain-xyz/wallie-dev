@@ -75,7 +75,7 @@ describe("compareFactoryDefinitions", () => {
     const result = compareFactoryDefinitions(before, {
       ...before,
       operatingRulesMd: "Run the verification checklist.",
-      agent: { ...before.agent, concurrencyLimit: 2 },
+      agent: { ...before.agent, concurrencyLimit: 2, maxRetries: 3 },
       stages: [build, { ...plan, name: "Design", promptTemplateMd: "Draft a design." }],
     });
 
@@ -85,7 +85,7 @@ describe("compareFactoryDefinitions", () => {
         before: "Follow the review checklist.",
         after: "Run the verification checklist.",
       },
-      { label: "Agent concurrency limit", before: 1, after: 2 },
+      { label: "Agent max retries", before: 2, after: 3 },
     ]);
     expect(result.stages).toMatchObject([
       { kind: "changed", id: build.id, beforePosition: 2, afterPosition: 1, fields: [] },

@@ -20,8 +20,11 @@ export function WorkspaceNavigation({
     if (!nav) return;
     let frame = 0;
     const measure = (resize = false) => {
-      const active = nav.querySelector<HTMLElement>('[aria-current="page"]');
-      if (!active || !active.offsetWidth) {
+      // The deepest visible current link: a group's open page, else the group itself.
+      const active = Array.from(
+        nav.querySelectorAll<HTMLElement>('[aria-current="page"]'),
+      ).findLast((link) => link.offsetWidth > 0);
+      if (!active) {
         delete nav.dataset.indicatorReady;
         return;
       }
@@ -41,8 +44,12 @@ export function WorkspaceNavigation({
     measure();
     const observer = new ResizeObserver(() => measure(true));
     observer.observe(nav);
+    // Opening or closing a group moves the current link without resizing the nav.
+    const toggles = new MutationObserver(() => measure());
+    toggles.observe(nav, { attributeFilter: ["hidden"], attributes: true, subtree: true });
     return () => {
       observer.disconnect();
+      toggles.disconnect();
       cancelAnimationFrame(frame);
     };
   }, []);
