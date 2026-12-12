@@ -204,7 +204,7 @@ describe("SessionWalliePanel", () => {
       "2026-06-07T12:00:00.000Z",
     );
     expect(html).not.toContain("Setup needed before");
-    expect(html).not.toContain("Open Workspace Settings");
+    expect(html).not.toContain("Open Workspace integrations");
     expect(html).toContain("Wallie is inactive in this archived session.");
     expect(html).not.toContain("Retry Product");
   });
@@ -219,10 +219,10 @@ describe("SessionWalliePanel", () => {
     const details = html.match(/<details[^>]*>\s*<summary[^>]*>Setup needed before/);
     if (firstRun) {
       expect(details?.[0]).toContain('open=""');
-      expect(html).toContain("Open Workspace Settings");
+      expect(html).toContain("Open Workspace integrations");
     } else {
       expect(details).toBeNull();
-      expect(html).not.toContain("Open Workspace Settings");
+      expect(html).not.toContain("Open Workspace integrations");
     }
     if (runs[0]?.canRetry) {
       expect(html).toMatch(/<button[^>]*\bdisabled\b[^>]*>\s*Retry Product\s*<\/button>/);

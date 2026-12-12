@@ -1038,7 +1038,7 @@ it("shows credential rotation status and saves only the selected binding referen
   expect(await screen.findByText(/Material revision 3/)).toBeVisible();
   expect(screen.getByRole("link", { name: "Rotate in workspace secrets" })).toHaveAttribute(
     "href",
-    "/w/acme/settings#workspace-secrets",
+    "/w/acme/workspace/integrations#workspace-secrets",
   );
   fireEvent.click(screen.getByRole("button", { name: "Add binding to draft" }));
   fireEvent.click(screen.getByRole("button", { name: "JSON source" }));
@@ -1077,7 +1077,7 @@ it("uses the upstream provider from the saved OpenCode model for service credent
   expect(await screen.findByText("openrouter", { exact: true })).toBeVisible();
   expect(screen.getByRole("link", { name: "Open workspace secrets" })).toHaveAttribute(
     "href",
-    "/w/acme/settings#workspace-secrets",
+    "/w/acme/workspace/integrations#workspace-secrets",
   );
   await waitFor(() => expect(credentialReads).toHaveLength(1));
   const query = new URL(credentialReads[0] ?? "/", "http://localhost").searchParams;
