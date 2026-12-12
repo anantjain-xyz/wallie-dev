@@ -18,6 +18,7 @@ import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import { PlusIcon } from "@/components/shared/icons/plus-icon";
 import { XIcon } from "@/components/shared/icons/x-icon";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { ignorePasswordManagers } from "@/components/ui/password-manager";
 import { SelectField, type SelectOption } from "@/components/ui/select";
 import { Status } from "@/components/ui/status";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -1069,6 +1070,7 @@ export default function RuntimeStep({
                         aria-label="New variable name"
                         autoCapitalize="characters"
                         autoComplete="off"
+                        {...ignorePasswordManagers}
                         className="ui-input h-10 min-w-0 flex-1 font-mono text-[13px]"
                         disabled={busyAction !== null}
                         onChange={(event) =>
@@ -1199,6 +1201,7 @@ function RuntimeModelField({
           <span className="text-xs font-medium text-muted">Custom model</span>
           <input
             autoComplete="off"
+            {...ignorePasswordManagers}
             className="ui-input"
             disabled={disabled}
             name="agent-model"
