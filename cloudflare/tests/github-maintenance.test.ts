@@ -12,6 +12,7 @@ import { createReviewRepairDriver, settleReviewRepairs } from "@/lib/pipeline/re
 import { drainReviewThreadWriteBacks } from "@/lib/pipeline/review-thread-write-back";
 import { sweepStalledRuns, type StallSweepResult } from "@/worker/stall-detector";
 import { drainCanonicalPullRequests } from "@/lib/pipeline/canonical-pr-publisher";
+import { drainSessionPrMerges } from "@/lib/pipeline/pr-merge";
 import { drainCheckpointPublications } from "@/lib/pipeline/checkpoint-publication";
 import { drainFactoryWorkflowRepositoryDeliveries } from "@/lib/factory-workflows/repository-delivery";
 import { drainFactoryWorkflowBranches } from "@/lib/factory-workflows/branch-dispatch";
@@ -53,6 +54,7 @@ vi.mock("@/lib/factory-workflows/authoring-dispatch", () => ({
   drainAuthoredFactoryWorkflowBatch: vi.fn(),
 }));
 vi.mock("@/lib/pipeline/canonical-pr-publisher", () => ({ drainCanonicalPullRequests: vi.fn() }));
+vi.mock("@/lib/pipeline/pr-merge", () => ({ drainSessionPrMerges: vi.fn() }));
 vi.mock("@/lib/pipeline/checkpoint-publication", () => ({ drainCheckpointPublications: vi.fn() }));
 vi.mock("@/lib/pipeline/checkpoint-cleanup", () => ({ drainCheckpointCleanup: vi.fn() }));
 vi.mock("@/worker/stall-detector", () => ({ sweepStalledRuns: vi.fn() }));
@@ -193,6 +195,14 @@ beforeEach(() => {
   vi.mocked(sweepStalledRuns).mockResolvedValue(stallSweep());
   vi.mocked(reapOrphanSandboxes).mockResolvedValue(sandboxReap());
   vi.mocked(drainCheckpointPublications).mockResolvedValue({ adopted: 0, failed: 0, events: [] });
+  vi.mocked(drainSessionPrMerges).mockResolvedValue({
+    claimed: 0,
+    merged: 0,
+    blocked: 0,
+    failed: 0,
+    superseded: 0,
+    retried: 0,
+  });
 });
 
 it.each([
@@ -574,6 +584,10 @@ it.each([
       );
       expect(vi.mocked(drainCanonicalPullRequests).mock.invocationCallOrder[0]).toBeLessThan(
         vi.mocked(reconcileGitHubPrVerification).mock.invocationCallOrder[0],
+      );
+      expect(drainSessionPrMerges).toHaveBeenCalledExactlyOnceWith(admin);
+      expect(vi.mocked(drainCanonicalPullRequests).mock.invocationCallOrder[0]).toBeLessThan(
+        vi.mocked(drainSessionPrMerges).mock.invocationCallOrder[0],
       );
       expect(reconcilePrReadiness).toHaveBeenCalledExactlyOnceWith(admin);
       expect(vi.mocked(reconcileGitHubPrVerification).mock.invocationCallOrder[0]).toBeLessThan(
