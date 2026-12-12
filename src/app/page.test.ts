@@ -93,12 +93,14 @@ describe("/ page", () => {
 
   it("uses the factory positioning for homepage metadata and shares", () => {
     const title = "Wallie — Self-improving software factory";
+    const description =
+      "Wallie is a self-improving software factory. Bring your own agent and sandbox, review each stage, and make every run improve the next.";
 
     expect(metadata).toMatchObject({
       title: { absolute: title },
-      description: expect.stringContaining("human review"),
-      openGraph: { title },
-      twitter: { title },
+      description,
+      openGraph: { title, description },
+      twitter: { title, description },
     });
   });
 
