@@ -4,6 +4,7 @@ import { isProductionDeploy } from "@/env/deploy";
 import {
   profile,
   repository,
+  sandboxStepData,
   verificationCheck,
   verificationData,
 } from "@/features/onboarding/fixtures";
@@ -18,9 +19,24 @@ export default async function OnboardingPreview({
   if (
     isProductionDeploy() ||
     !state ||
-    !["ready", "stale", "member", "repository", "linear", "runtime", "finish"].includes(state)
+    ![
+      "ready",
+      "stale",
+      "member",
+      "repository",
+      "linear",
+      "runtime",
+      "finish",
+      "sandbox-new",
+      "sandbox-e2b-not-default",
+    ].includes(state)
   )
     notFound();
+
+  if (state === "sandbox-new" || state === "sandbox-e2b-not-default") {
+    const sandboxData = sandboxStepData(state === "sandbox-new" ? null : "e2b");
+    return <OnboardingPageClient initialData={sandboxData} initialNow="2026-09-06T19:20:00.000Z" />;
+  }
 
   const data = verificationData();
   if (state === "repository" || state === "linear" || state === "runtime" || state === "finish") {
