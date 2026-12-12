@@ -24,7 +24,6 @@ const snapshot = {
     provider: "codex",
     model: "gpt-5.5",
     effort: null,
-    concurrencyLimit: 1,
     stallTimeoutMs: 900_000,
     maxRetries: 3,
   },

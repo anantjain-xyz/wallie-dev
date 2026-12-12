@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DEFAULT_WORKER_JOB_TIMEOUT_MS } from "@/env/worker";
+import { DEFAULT_WORKSPACE_CONCURRENCY_LIMIT } from "@/lib/agent-config/contracts";
 import { WorkerAttemptDeadlineError } from "@/lib/pipeline/worker-attempt-deadline";
 import type { Database, Tables } from "@/lib/supabase/database.types";
 import { redactedLogError } from "@/lib/worker/log-error";
@@ -178,7 +179,7 @@ export async function dispatchWork(
     const claim = () =>
       admin.rpc("claim_next_worker_dispatch", {
         p_max_concurrent: config.maxConcurrent,
-        p_default_workspace_limit: 2,
+        p_default_workspace_limit: DEFAULT_WORKSPACE_CONCURRENCY_LIMIT,
         p_timeout_ms: timeoutMs,
         accept_benchmark_trials: true,
       });

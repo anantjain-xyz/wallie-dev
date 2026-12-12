@@ -36,6 +36,7 @@ const HASH_ROUTES: Record<string, SettingsHashRoute> = {
   "provider-access": { anchor: "provider-access", category: "personal" },
   "slack-account": { anchor: "slack-account", category: "personal" },
   repository: { anchor: "repository", category: "integrations" },
+  "run-concurrency": { anchor: "run-concurrency", category: "integrations" },
   "run-history": { anchor: "run-history", category: "advanced" },
   runtime: { anchor: "runtime", category: "integrations" },
   sandbox: { anchor: "sandbox", category: "integrations" },

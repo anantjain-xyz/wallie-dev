@@ -92,12 +92,9 @@ const referenceFields = {
   Record<keyof SerialFactoryDefinition, { label: string; empty: string; unavailable: string }>
 >;
 
+// The agent concurrency limit is a workspace setting (Settings), not part of
+// a factory definition, so it is not offered here.
 const numericAgentFields = [
-  {
-    key: "concurrencyLimit",
-    label: "Concurrency limit",
-    ...AGENT_CONFIG_LIMITS.concurrency_limit,
-  },
   {
     key: "stallTimeoutMs",
     label: "Stall timeout (minutes)",
