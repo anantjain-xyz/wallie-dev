@@ -76,7 +76,9 @@ function health(overrides: Partial<OnboardingSetupHealth> = {}): OnboardingSetup
     },
     latestSandboxCapabilityCheck: { ...currentCheck },
     sandboxConnection: {
+      anyConnected: true,
       connected: true,
+      connectedProviders: ["vercel"],
       connectionRevision: "revision-vercel-2",
       displayName: "wallie-sandboxes",
       lastValidationError: null,
@@ -392,7 +394,9 @@ describe("buildVerifyChecklist", () => {
       agentConfig: health().agentConfig.values,
       health: health({
         sandboxConnection: {
+          anyConnected: false,
           connected: false,
+          connectedProviders: [],
           connectionRevision: null,
           displayName: null,
           lastValidationError: null,
@@ -687,7 +691,9 @@ describe("buildVerifyChecklist", () => {
       agentConfig: health().agentConfig.values,
       health: health({
         sandboxConnection: {
+          anyConnected: true,
           connected: true,
+          connectedProviders: ["e2b"],
           connectionRevision: currentCheck.sandboxConnectionRevision,
           displayName: "E2B",
           lastValidationError: null,

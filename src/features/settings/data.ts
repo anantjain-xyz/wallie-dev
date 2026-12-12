@@ -271,7 +271,9 @@ function createEmptySettingsSetupData(
         status: "missing",
       },
       sandboxConnection: {
+        anyConnected: false,
         connected: false,
+        connectedProviders: [],
         connectionRevision: null,
         displayName: null,
         lastValidationError: null,
