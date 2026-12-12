@@ -78,9 +78,16 @@ function parseOptions(argv: readonly string[], env: NodeJS.ProcessEnv): Options 
   return options;
 }
 
+// As the pre-push hook, this process inherits GIT_DIR (and sometimes
+// GIT_INDEX_FILE) from `git push`. The hook runs at the top of the work tree,
+// so Git finds the same repository from the cwd without them; steps must not
+// inherit them, or git fixture commands in temp directories write here.
+const childEnv = withoutRepositoryGitEnv(process.env);
+
 function git(args: readonly string[]) {
   return execFileSync("git", args, {
     encoding: "utf8",
+    env: childEnv,
     maxBuffer: 64 * 1024 * 1024,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -139,11 +146,8 @@ function runStep(step: ChangedCheckStep, base: string): Promise<StepResult> {
   return new Promise((resolveResult) => {
     const child = spawn(step.command, step.args, {
       // check:migrations compares against the same base as the file list.
-      // Steps find the repository from their cwd: as the pre-push hook, this
-      // process inherits GIT_DIR (and sometimes GIT_INDEX_FILE), which would
-      // send git fixture commands in temp directories to this repository.
       env: {
-        ...withoutRepositoryGitEnv(process.env),
+        ...childEnv,
         FORCE_COLOR: process.stdout.isTTY ? "1" : "0",
         MIGRATIONS_BASE_REF: base,
       },
