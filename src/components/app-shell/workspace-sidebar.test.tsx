@@ -102,6 +102,7 @@ describe("WorkspaceSidebar groups", () => {
       "Memory",
       "Scorers",
       "Runtime & Releases",
+      "Policies",
       "Access",
     ]);
     expect(

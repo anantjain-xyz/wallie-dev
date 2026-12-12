@@ -63,6 +63,7 @@ describe("grouped workspace navigation", () => {
       "/w/tandem/memory?factory=mobile",
       "/w/tandem/scorers?factory=mobile",
       "/w/tandem/settings/factory-definition?factory=mobile",
+      "/w/tandem/policies?factory=mobile",
       "/w/tandem/governance?factory=mobile",
     ]);
 
