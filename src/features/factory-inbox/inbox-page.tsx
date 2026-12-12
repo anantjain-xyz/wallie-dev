@@ -11,6 +11,7 @@ import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortc
 import { EmptyState } from "@/components/ui/page-sections";
 import { PageHeader } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
+import { ViewTab } from "@/components/ui/view-tabs";
 import {
   sessionInlineStatusClass,
   SessionsWorkbench,
@@ -325,28 +326,23 @@ export function FactoryInboxPage({
                   ? inbox.counts[option]
                   : inbox.counts.review + inbox.counts.clarification;
                 return (
-                  <Link
-                    aria-current={kind === option ? "page" : undefined}
-                    className="ui-button min-h-11 border-transparent bg-transparent px-2.5 text-[13px] aria-[current=page]:border-border-control aria-[current=page]:bg-control-muted aria-[current=page]:font-semibold max-sm:shrink-0 max-sm:rounded-full sm:min-h-9 sm:px-2.5 sm:text-sm"
+                  <ViewTab
+                    count={count}
+                    current={kind === option}
                     href={workspaceInboxPath(workspaceSlug, { ...scope, kind: option })}
                     key={label}
                     prefetch={false}
                     scroll={false}
                   >
-                    <span className="flex items-baseline gap-1.5 sm:gap-2">
-                      {option ? (
-                        label
-                      ) : (
-                        // "All" is enough beside the counts on a phone; the name stays "All items".
-                        <span>
-                          All <span className="max-sm:sr-only">items</span>
-                        </span>
-                      )}{" "}
-                      <span className="text-xs tabular-nums text-muted">
-                        {count.toLocaleString("en-US")}
+                    {option ? (
+                      label
+                    ) : (
+                      // "All" is enough beside the counts on a phone; the name stays "All items".
+                      <span>
+                        All <span className="max-sm:sr-only">items</span>
                       </span>
-                    </span>
-                  </Link>
+                    )}
+                  </ViewTab>
                 );
               })}
             </nav>

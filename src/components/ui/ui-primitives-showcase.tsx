@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
+import { ViewTab } from "@/components/ui/view-tabs";
 
 const themes = ["light", "dark"] as const;
 const sheetStatuses = [
@@ -63,6 +64,10 @@ const stageOptions = [
   { description: "Merge and deploy", label: "Land", value: "land" },
 ];
 const moveTargets = ["Plan", "Build", "Review", "Land", "Backlog", "Done"] as const;
+const viewTabs = [
+  { count: 3, label: "Reviews", value: "review" },
+  { count: 1, label: "Clarifications", value: "clarification" },
+] as const;
 
 export function UiPrimitivesShowcase() {
   const { announce } = useLiveRegion();
@@ -72,6 +77,7 @@ export function UiPrimitivesShowcase() {
   const [selection, setSelection] = useState("build");
   const [repository, setRepository] = useState("acme-corp/webapp");
   const [stages, setStages] = useState<string[]>(stageOptions.map((stage) => stage.value));
+  const [view, setView] = useState("all");
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -190,6 +196,51 @@ export function UiPrimitivesShowcase() {
               />
             </MetadataList>
           </div>
+        </section>
+
+        <section aria-labelledby="view-tabs-heading" className="ui-sheet" data-showcase="view-tabs">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b border-border py-0.5 sm:px-5 sm:py-3.5">
+            <h2 className="text-base font-semibold max-sm:sr-only" id="view-tabs-heading">
+              View tabs
+            </h2>
+            <nav
+              aria-label="Item type"
+              className="flex min-w-0 gap-1 max-sm:flex-1 max-sm:overflow-x-auto max-sm:px-2 max-sm:py-px sm:flex-wrap"
+            >
+              <ViewTab
+                count={viewTabs.reduce((total, tab) => total + tab.count, 0)}
+                current={view === "all"}
+                href="?tab=all"
+                onClick={(event) => {
+                  event.preventDefault();
+                  setView("all");
+                }}
+                scroll={false}
+              >
+                <span>
+                  All <span className="max-sm:sr-only">items</span>
+                </span>
+              </ViewTab>
+              {viewTabs.map((tab) => (
+                <ViewTab
+                  count={tab.count}
+                  current={view === tab.value}
+                  href={`?tab=${tab.value}`}
+                  key={tab.value}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    setView(tab.value);
+                  }}
+                  scroll={false}
+                >
+                  {tab.label}
+                </ViewTab>
+              ))}
+            </nav>
+          </div>
+          <p className="px-3 py-4 text-sm leading-6 text-muted sm:px-5">
+            Phones draw the selected view as a 32px pill inside a 44px tap target.
+          </p>
         </section>
 
         <div className="grid gap-5 md:grid-cols-2">
