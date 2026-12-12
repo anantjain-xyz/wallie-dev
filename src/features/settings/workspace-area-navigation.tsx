@@ -1,0 +1,113 @@
+"use client";
+
+import { useEffect, type ReactNode } from "react";
+
+import { registerWorkspaceNavigationGuard } from "@/components/app-shell/workspace-navigation-guard";
+import {
+  FactoryManagementNavigation,
+  useFactoryManagementLeaveGuard,
+} from "@/features/settings/islands/factory-management-navigation";
+import { PersonalSettingsNavigation } from "@/features/settings/personal-settings-navigation";
+import { openSettingsDisclosure } from "@/features/settings/settings-disclosure";
+import { registerSettingsLeaveGuard } from "@/features/settings/settings-leave-guard";
+
+export const WORKSPACE_AREA_SECTIONS_ID = "workspace-sections";
+
+/**
+ * Opens and scrolls to the section a `#hash` names once it has rendered (sections stream in
+ * behind Suspense), as the Settings outline does for its anchors. Anchor ids are the Settings
+ * ones, so `/settings?category=…#members` and `/workspace/members#members` land the same way.
+ */
+function workspaceSectionForHash(hash: string, root: ParentNode): HTMLElement | null {
+  let id: string;
+  try {
+    id = decodeURIComponent(hash.replace(/^#/u, ""));
+  } catch {
+    return null;
+  }
+  if (!id) return null;
+  const target = root.querySelector<HTMLElement>(`[id="${CSS.escape(id)}"]`);
+  return target && !target.closest("[hidden]") ? target : null;
+}
+
+export function reachWorkspaceSectionHash(
+  hash: string,
+  root: ParentNode = document,
+): HTMLElement | null {
+  const target = workspaceSectionForHash(hash, root);
+  if (!target) return null;
+  openSettingsDisclosure(target);
+  target.querySelector<HTMLElement>("[data-settings-heading]")?.focus({ preventScroll: true });
+  window.requestAnimationFrame(() => {
+    if (target.isConnected) target.scrollIntoView({ block: "start" });
+  });
+  return target;
+}
+
+function WorkspaceAreaGuards() {
+  const { confirmLeave } = useFactoryManagementLeaveGuard();
+
+  // The drawer's Settings and Workspace links, and keyboard navigation, ask before leaving
+  // unsaved factory management edits, as they do on Settings.
+  useEffect(
+    () => registerSettingsLeaveGuard((_category, leave) => confirmLeave(leave)),
+    [confirmLeave],
+  );
+  useEffect(
+    () =>
+      registerWorkspaceNavigationGuard((navigate) => {
+        if (confirmLeave(navigate)) navigate();
+      }),
+    [confirmLeave],
+  );
+
+  useEffect(() => {
+    const sections = document.getElementById(WORKSPACE_AREA_SECTIONS_ID) ?? document.body;
+    let pending: { hash: string; origin: Element | null } | null = null;
+    const reachPending = () => {
+      if (!pending) return;
+      const { hash, origin } = pending;
+      const target = workspaceSectionForHash(hash, sections);
+      if (!target) return;
+      pending = null;
+      // A control inside the section (the factory Manage toggle) moved the hash: keep its focus.
+      if (origin && target.contains(origin)) return;
+      if (document.activeElement === origin || document.activeElement === document.body) {
+        reachWorkspaceSectionHash(hash, sections);
+      }
+    };
+    const syncHash = () => {
+      pending = window.location.hash
+        ? { hash: window.location.hash, origin: document.activeElement }
+        : null;
+      reachPending();
+    };
+    syncHash();
+    window.addEventListener("hashchange", syncHash);
+    const observer = new MutationObserver(reachPending);
+    observer.observe(sections, {
+      attributes: true,
+      attributeFilter: ["hidden"],
+      childList: true,
+      subtree: true,
+    });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("hashchange", syncHash);
+    };
+  }, []);
+
+  return null;
+}
+
+/** The leave guards and hash handling the Workspace area pages share with Settings. */
+export function WorkspaceAreaNavigation({ children }: { children: ReactNode }) {
+  return (
+    <PersonalSettingsNavigation>
+      <FactoryManagementNavigation>
+        <WorkspaceAreaGuards />
+        {children}
+      </FactoryManagementNavigation>
+    </PersonalSettingsNavigation>
+  );
+}
