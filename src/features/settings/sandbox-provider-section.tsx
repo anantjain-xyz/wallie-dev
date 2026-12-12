@@ -103,7 +103,9 @@ export function SandboxProviderSection({
   const [e2bTemplateDraft, setE2bTemplateDraft] = useState<string | null>(null);
   const [selectedProvider, setSelectedProvider] = useState<SandboxProvider | null>(() => {
     if (variant === "onboarding") {
-      return settings.connections[settings.activeProvider] ? settings.activeProvider : null;
+      if (settings.connections[settings.activeProvider]) return settings.activeProvider;
+      // A connected provider that isn't the default yet: show it so "Set as workspace default" is one click away.
+      return firstConnectedProvider(settings)?.id ?? null;
     }
 
     return settings.enabledProviders.includes(settings.activeProvider)
@@ -194,20 +196,35 @@ export function SandboxProviderSection({
     }
     setPending(`save:${provider}`);
     try {
-      const result = await request<{ connection: SandboxConnectionPreviews[SandboxProvider] }>(
+      const result = await request<{
+        connection: SandboxConnectionPreviews[SandboxProvider];
+        settings?: SandboxSettingsResponse;
+      }>(
         `/api/workspaces/${workspaceId}/sandbox-connections/${provider}`,
         { body: JSON.stringify(body), method: "PUT" },
         `Couldn’t save the ${providerLabel(provider)} connection. Check the connection details and try again.`,
         (payload) => Boolean(payload.connection),
       );
-      onSettingsChange({
-        ...settings,
-        connections: { ...settings.connections, [provider]: result.connection },
-      });
+      // The server adopts the first connected provider as the workspace default and returns
+      // the resulting settings; fall back to patching the one connection if it didn't.
+      const nextSettings =
+        result.settings?.connections && result.settings.activeProvider
+          ? result.settings
+          : {
+              ...settings,
+              connections: { ...settings.connections, [provider]: result.connection },
+            };
+      onSettingsChange(nextSettings);
       clearSecretDraft(provider);
       clearConfigDraft(provider);
       setReplacingProvider(null);
-      setFlashMessage({ kind: "success", text: `${providerLabel(provider)} connection saved.` });
+      setFlashMessage({
+        kind: "success",
+        text:
+          nextSettings.activeProvider === provider && settings.activeProvider !== provider
+            ? `${providerLabel(provider)} connected and set as the workspace default.`
+            : `${providerLabel(provider)} connection saved.`,
+      });
     } catch (error) {
       setFlashMessage({
         kind: "error",
@@ -376,11 +393,7 @@ export function SandboxProviderSection({
           ? {
               attention: dirty ? "Unsaved changes" : undefined,
               open: dirty,
-              summary: `${providerLabel(settings.activeProvider)} · ${
-                settings.connections[settings.activeProvider]
-                  ? "Workspace default"
-                  : "Not connected"
-              }`,
+              summary: disclosureSummary(settings),
             }
           : undefined
       }
@@ -426,8 +439,12 @@ export function SandboxProviderSection({
                           <span className="text-[13px] font-semibold text-foreground">
                             {provider.label}
                           </span>
-                          {status.active ? (
-                            <ConnectionEvidence label="Workspace default" state="neutral" />
+                          {status.active && status.connected ? (
+                            <ConnectionEvidence label="Workspace default" state="ready" />
+                          ) : status.connected ? (
+                            <ConnectionEvidence label="Connected" state="ready" />
+                          ) : status.connection ? (
+                            <ConnectionEvidence label="Needs attention" state="attention" />
                           ) : null}
                         </span>
                         <span className="mt-1.5 block text-xs leading-5 text-muted">
@@ -527,6 +544,21 @@ export function SandboxProviderSection({
       </div>
     </SectionLayout>
   );
+}
+
+function firstConnectedProvider(settings: SandboxSettingsResponse) {
+  return PROVIDERS.find(
+    ({ id }) =>
+      settings.enabledProviders.includes(id) && settings.connections[id]?.status === "connected",
+  );
+}
+
+function disclosureSummary(settings: SandboxSettingsResponse) {
+  if (settings.connections[settings.activeProvider]) {
+    return `${providerLabel(settings.activeProvider)} · Workspace default`;
+  }
+  const connected = firstConnectedProvider(settings);
+  return connected ? `${connected.label} · Not the workspace default` : "No sandbox connected";
 }
 
 function SavedConnectionSummary({

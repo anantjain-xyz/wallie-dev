@@ -80,6 +80,7 @@ import {
   profile,
   workspaceSecret,
   onboardingData,
+  sandboxStepData,
   verificationCheck,
   verificationData,
 } from "@/features/onboarding/fixtures";
@@ -1417,7 +1418,32 @@ describe("OnboardingPageClient", () => {
     expect(html).not.toContain("Finish setup and open a new session");
   });
 
-  it("routes the Vercel Sandbox blocker back into the Connect a sandbox step", () => {
+  it("explains a fresh Sandbox step without naming a default provider", () => {
+    const html = renderToStaticMarkup(
+      createElement(OnboardingPageClient, { initialData: sandboxStepData() }),
+    );
+
+    expect(html).toContain("Wallie runs your agent in a sandbox in your own cloud account.");
+    expect(html).not.toContain("Workspace default");
+    expect(html).not.toContain("Connect Vercel Sandbox before running Wallie sessions.");
+    expect(html).toContain('aria-describedby="onboarding-continue-hint"');
+    expect(html).toContain("Connect a sandbox provider to continue.");
+    expect(primarySetupButton(html)).toContain("disabled");
+  });
+
+  it("points a connected provider that isn't the default at the default switch", () => {
+    const html = renderToStaticMarkup(
+      createElement(OnboardingPageClient, { initialData: sandboxStepData("e2b") }),
+    );
+
+    expect(html).toContain(
+      "E2B is connected but isn’t the workspace default. Set it as the workspace default before running Wallie sessions.",
+    );
+    expect(html).toContain("Set as workspace default");
+    expect(html).not.toContain("Connect a sandbox provider to continue.");
+  });
+
+  it("routes the sandbox connection blocker back into the Connect a sandbox step", () => {
     const data = verificationData();
     data.sandboxSettings.enabledProviders = ["e2b", "daytona"];
     data.setupHealth.sandboxConnection = deriveActiveSandboxConnectionHealth(data.sandboxSettings);

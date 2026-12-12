@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({
+  loadVercelSandboxConnectionPreview: vi.fn(),
   validateVercelSandboxCredentialsUnbounded: vi.fn(),
 }));
 
@@ -10,6 +11,7 @@ vi.mock("@/lib/vercel-sandbox/server", async () => {
   );
   return {
     ...actual,
+    loadVercelSandboxConnectionPreview: mocked.loadVercelSandboxConnectionPreview,
     validateVercelSandboxCredentialsUnbounded: mocked.validateVercelSandboxCredentialsUnbounded,
   };
 });
@@ -18,6 +20,7 @@ import { getSandboxProviderContract } from "@/lib/sandbox/provider-contract";
 import { encryptSecretValue } from "@/lib/secrets/crypto";
 
 import {
+  adoptSandboxProviderIfNoDefault,
   getEnabledSandboxProviders,
   loadDaytonaSandboxConnectionPreview,
   loadWorkspaceSandboxConnection,
@@ -179,4 +182,138 @@ describe("sandbox provider rollout gating", () => {
     process.env.WALLIE_ENABLED_SANDBOX_PROVIDERS = "vercel, e2b";
     expect(getEnabledSandboxProviders()).toEqual(["vercel", "e2b"]);
   });
+});
+
+describe("adoptSandboxProviderIfNoDefault", () => {
+  const workspaceId = "workspace-1";
+  const memberId = "member-1";
+  const e2bRow = {
+    api_key_preview: "e2b_…1234",
+    connection_revision: "revision-e2b",
+    last_validated_at: "2026-07-22T00:00:00.000Z",
+    last_validation_error: null,
+    status: "connected",
+    template: null,
+    updated_at: "2026-07-22T00:00:00.000Z",
+    workspace_id: workspaceId,
+  };
+  const vercelPreview = {
+    connectionRevision: "revision-vercel",
+    lastValidatedAt: "2026-07-22T00:00:00.000Z",
+    lastValidationError: null,
+    projectId: "prj_123",
+    projectName: "wallie-sandboxes",
+    status: "connected" as const,
+    teamId: "team_123",
+    tokenPreview: "vca_…1234",
+    updatedAt: "2026-07-22T00:00:00.000Z",
+    workspaceId,
+  };
+
+  function fakeAdmin(input: {
+    activeProvider: string;
+    e2b?: typeof e2bRow | null;
+    rpcResult?: string;
+  }) {
+    const settings = { active_provider: input.activeProvider, revision: 4, updated_at: null };
+    const rows: Record<string, unknown> = {
+      workspace_daytona_sandbox_connections: null,
+      workspace_e2b_sandbox_connections: input.e2b ?? null,
+      workspace_sandbox_settings: settings,
+    };
+    const rpc = vi.fn(async (_name: string, args: { target_provider: string }) => {
+      const result = input.rpcResult ?? "updated";
+      if (result === "updated") {
+        settings.active_provider = args.target_provider;
+        settings.revision += 1;
+      }
+      return { data: result, error: null };
+    });
+    const admin = {
+      from: (table: string) => ({
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => ({ data: rows[table] ?? null, error: null }),
+          }),
+        }),
+      }),
+      rpc,
+    };
+    return { admin: admin as never, rpc };
+  }
+
+  it("adopts the saved provider when the default has no connection", async () => {
+    mocked.loadVercelSandboxConnectionPreview.mockResolvedValue(null);
+    const { admin, rpc } = fakeAdmin({ activeProvider: "vercel", e2b: e2bRow });
+
+    const settings = await adoptSandboxProviderIfNoDefault({
+      admin,
+      memberId,
+      provider: "e2b",
+      workspaceId,
+    });
+
+    expect(rpc).toHaveBeenCalledWith("set_active_sandbox_provider", {
+      actor_member_id: memberId,
+      expected_revision: 4,
+      target_provider: "e2b",
+      target_workspace_id: workspaceId,
+    });
+    expect(settings.activeProvider).toBe("e2b");
+    expect(settings.revision).toBe(5);
+    expect(settings.connections.e2b?.status).toBe("connected");
+  });
+
+  it("keeps a default that has a saved connection, even one that is failing", async () => {
+    mocked.loadVercelSandboxConnectionPreview.mockResolvedValue({
+      ...vercelPreview,
+      lastValidationError: "Vercel rejected the token or team access.",
+      status: "error",
+    });
+    const { admin, rpc } = fakeAdmin({ activeProvider: "vercel", e2b: e2bRow });
+
+    const settings = await adoptSandboxProviderIfNoDefault({
+      admin,
+      memberId,
+      provider: "e2b",
+      workspaceId,
+    });
+
+    expect(rpc).not.toHaveBeenCalled();
+    expect(settings.activeProvider).toBe("vercel");
+  });
+
+  it("does nothing when the saved provider is already the default", async () => {
+    mocked.loadVercelSandboxConnectionPreview.mockResolvedValue(vercelPreview);
+    const { admin, rpc } = fakeAdmin({ activeProvider: "vercel" });
+
+    await adoptSandboxProviderIfNoDefault({ admin, memberId, provider: "vercel", workspaceId });
+
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it.each(["stale", "active", "locked"])(
+    "keeps the current default when the switch returns %s",
+    async (rpcResult) => {
+      const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      mocked.loadVercelSandboxConnectionPreview.mockResolvedValue(null);
+      const { admin, rpc } = fakeAdmin({ activeProvider: "vercel", e2b: e2bRow, rpcResult });
+
+      const settings = await adoptSandboxProviderIfNoDefault({
+        admin,
+        memberId,
+        provider: "e2b",
+        workspaceId,
+      });
+
+      expect(rpc).toHaveBeenCalledOnce();
+      expect(settings.activeProvider).toBe("vercel");
+      expect(settings.connections.e2b?.status).toBe("connected");
+      expect(warning).toHaveBeenCalledWith(
+        "[sandbox-connection] kept the workspace default after saving a connection",
+        expect.objectContaining({ provider: "e2b", workspaceId }),
+      );
+      warning.mockRestore();
+    },
+  );
 });

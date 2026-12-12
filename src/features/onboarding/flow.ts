@@ -45,7 +45,8 @@ export const ONBOARDING_STEPS: OnboardingStepDefinition[] = [
     title: "Connect Linear (optional)",
   },
   {
-    description: "",
+    description:
+      "Wallie runs your agent in a sandbox in your own cloud account. Connect one provider; you can add others later in Workspace → Integrations.",
     id: "sandbox",
     shortTitle: "Sandbox",
     title: "Connect a sandbox",
