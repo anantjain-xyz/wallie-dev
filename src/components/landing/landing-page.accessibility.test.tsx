@@ -12,7 +12,7 @@ afterEach(() => {
 });
 
 describe("LandingPage accessibility", () => {
-  it("has no detectable axe violations and names the artwork and work-order controls", async () => {
+  it("has no detectable axe violations and names the artwork and session controls", async () => {
     const { container } = render(<LandingPage />);
     const results = await act(() =>
       axe.run(container, { rules: { "color-contrast": { enabled: false } } }),
@@ -25,7 +25,7 @@ describe("LandingPage accessibility", () => {
     expect(cutaway).toHaveAccessibleDescription(
       /A terminal and drafting bench feed a roller conveyor/,
     );
-    const stations = within(screen.getByRole("group", { name: "Work order stations" }));
+    const stations = within(screen.getByRole("group", { name: "Session stations" }));
     expect(stations.getAllByRole("button")).toHaveLength(4);
     expect(stations.getByRole("button", { name: "Intake", pressed: true })).toHaveAttribute(
       "aria-controls",
@@ -96,13 +96,13 @@ describe("LandingPage accessibility", () => {
       ["Configure", "configure"],
       ["Run", "run"],
       ["Improve", "improve"],
-      ["Follow the evidence", "improve"],
       ["Back to top", "top"],
     ]) {
       expect(screen.getByRole("link", { name })).toHaveAttribute("href", `#${target}`);
       expect(document.getElementById(target)).toHaveAttribute("tabindex", "-1");
     }
     expect(screen.queryByRole("link", { name: "See setup options" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Follow the evidence" })).toBeNull();
     expect(document.getElementById("start")).toHaveAttribute("tabindex", "-1");
     for (const [legacy, chapter] of [
       ["studio", "configure"],
