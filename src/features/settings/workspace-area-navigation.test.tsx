@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { runWorkspaceGuardedNavigation } from "@/components/app-shell/workspace-navigation-guard";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { useFactoryManagementGuard } from "@/features/settings/islands/factory-management-navigation";
-import { useBlockPersonalSettings } from "@/features/settings/personal-settings-navigation";
+import { useReportUnsavedEdits } from "@/features/settings/unsaved-edits-navigation";
 import { WorkspaceAreaNavigation } from "@/features/settings/workspace-area-navigation";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
@@ -33,7 +33,7 @@ function Editor() {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [factoryBusy, setFactoryBusy] = useState(false);
-  useBlockPersonalSettings(dirty, saving);
+  useReportUnsavedEdits(dirty, saving);
   useFactoryManagementGuard(false, factoryBusy);
   return (
     <section id="runtime">

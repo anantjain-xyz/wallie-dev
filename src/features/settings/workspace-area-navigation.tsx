@@ -9,9 +9,9 @@ import {
   useFactoryManagementLeaveGuard,
 } from "@/features/settings/islands/factory-management-navigation";
 import {
-  PersonalSettingsNavigation,
-  usePersonalSettingsBlocked,
-} from "@/features/settings/personal-settings-navigation";
+  UnsavedEditsProvider,
+  useUnsavedEditsBlocked,
+} from "@/features/settings/unsaved-edits-navigation";
 import { openSettingsDisclosure } from "@/features/settings/settings-disclosure";
 import { registerSettingsLeaveGuard } from "@/features/settings/settings-leave-guard";
 
@@ -51,11 +51,10 @@ export function reachWorkspaceSectionHash(
 function WorkspaceAreaGuards() {
   const { confirmLeave } = useFactoryManagementLeaveGuard();
   // The default factory's editors on Integrations (agent runtime, execution policy, and the
-  // factory settings draft) report unsaved or saving edits through `useBlockPersonalSettings`.
+  // factory settings draft) report unsaved or saving edits through `useReportUnsavedEdits`.
   // While they do, ask before any way off the page: links (sidebar, drawer, Workspace pages,
-  // in-page), shell navigation, reload or close, and Back/Forward. The name is historical: it
-  // once guarded only the move to Settings → Personal.
-  const { dialog, historyNotice } = useFactoryPageLeaveGuard(usePersonalSettingsBlocked(), "", {
+  // in-page), shell navigation, reload or close, and Back/Forward.
+  const { dialog, historyNotice } = useFactoryPageLeaveGuard(useUnsavedEditsBlocked(), "", {
     description: "Your unsaved changes on this page will be lost.",
   });
 
@@ -126,11 +125,11 @@ function WorkspaceAreaGuards() {
 /** The leave guards and hash handling the Workspace area pages share with Settings. */
 export function WorkspaceAreaNavigation({ children }: { children: ReactNode }) {
   return (
-    <PersonalSettingsNavigation>
+    <UnsavedEditsProvider>
       <FactoryManagementNavigation>
         <WorkspaceAreaGuards />
         {children}
       </FactoryManagementNavigation>
-    </PersonalSettingsNavigation>
+    </UnsavedEditsProvider>
   );
 }

@@ -25,7 +25,7 @@ import {
   useFactorySettingsForm,
 } from "@/features/settings/factory-settings";
 import type { CursorConnectionStatus } from "@/features/settings/cursor-connection-panel";
-import { useBlockPersonalSettings } from "@/features/settings/personal-settings-navigation";
+import { useReportUnsavedEdits } from "@/features/settings/unsaved-edits-navigation";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { Section } from "@/features/settings/settings-ui";
 import { workspaceActionError } from "@/features/settings/workspace-action-error";
@@ -303,7 +303,7 @@ export function AgentConfigSection({
   const dirtyFields = fieldStatuses.filter((status) => status.isDirty);
   const saveableFields = dirtyFields.filter((status) => status.validation?.ok === true);
   const editorBusy = isSaving || Boolean(revision?.busy);
-  useBlockPersonalSettings(canManage && dirtyFields.length > 0, canManage && isSaving);
+  useReportUnsavedEdits(canManage && dirtyFields.length > 0, canManage && isSaving);
   const canSave = !editorBusy && saveableFields.length > 0 && !hasErrors;
 
   function handleFieldChange(key: AgentConfigKey, next: string) {
