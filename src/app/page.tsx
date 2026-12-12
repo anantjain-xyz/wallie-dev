@@ -9,8 +9,7 @@ import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const title = `${siteConfig.name} — ${factoryTourHeading}`;
-const description =
-  "Tour Wallie’s software factory: guide coding agents through human review, then use what you learn to improve the next job.";
+const description = siteConfig.description;
 const socialImage = { url: "/icon-512.png", width: 512, height: 512, alt: "Wallie" };
 
 export const metadata: Metadata = {
