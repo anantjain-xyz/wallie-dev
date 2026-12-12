@@ -1,27 +1,14 @@
 import { z } from "zod";
 
-import { resolveFactoryExecutionProfile } from "@/lib/factory-definitions/execution-profile";
 import type { FactoryEditorExecutionProfileResponse } from "@/lib/factory-definitions/execution-profile-contracts";
-import { checkFactoryProfileCredentialReadiness } from "@/lib/factory-definitions/execution-profile-readiness";
-import { factoryDefinitionRuntimes } from "@/lib/factory-definitions/stage-agent";
+import { checkFactoryDefinitionReadiness } from "@/lib/factory-definitions/execution-profile-readiness";
 import {
   factoryDefinitionRouteParamsSchema,
   type FactoryDefinitionRouteContext,
 } from "@/lib/factory-definitions/route-params";
 import { selectFactory, selectStoredFactoryDefinition } from "@/lib/factory-definitions/storage";
 import { readVerifiedFactoryDefinition } from "@/lib/factory-definitions/stored-definition";
-import {
-  assertCurrentSandboxCapabilityCheck,
-  SandboxCapabilityCheckStaleError,
-} from "@/lib/sandbox-capabilities/readiness";
-import {
-  getEnabledSandboxProviders,
-  loadDaytonaSandboxConnectionPreview,
-  loadE2BSandboxConnectionPreview,
-} from "@/lib/sandbox-connections/server";
-import { providerLabel } from "@/lib/sandbox/provider-contract";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { loadVercelSandboxConnectionPreview } from "@/lib/vercel-sandbox/server";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
 const idSchema = z.string().uuid();
@@ -39,62 +26,6 @@ const headers = { "Cache-Control": "private, no-store" };
 
 function respond(body: unknown, status = 200) {
   return Response.json(body, { headers, status });
-}
-
-type Client = ReturnType<typeof createSupabaseAdminClient>;
-
-async function checkSandboxReadiness({
-  admin,
-  workspaceId,
-  repositoryId,
-  digest,
-  profile,
-}: {
-  admin: Client;
-  workspaceId: string;
-  repositoryId: string;
-  digest: string;
-  profile: Pick<
-    FactoryEditorExecutionProfileResponse["profile"],
-    "provider" | "model" | "sandboxProvider"
-  >;
-}) {
-  const provider = profile.sandboxProvider;
-  const label = providerLabel(provider);
-  if (!getEnabledSandboxProviders().includes(provider)) {
-    return { status: "unavailable" as const, reason: `${label} is disabled in this deployment.` };
-  }
-
-  const loadConnection = {
-    daytona: loadDaytonaSandboxConnectionPreview,
-    e2b: loadE2BSandboxConnectionPreview,
-    vercel: loadVercelSandboxConnectionPreview,
-  }[provider];
-  const connection = await loadConnection(admin, workspaceId);
-  if (connection?.status !== "connected") {
-    return {
-      status: "unavailable" as const,
-      reason: `Connect ${label} in Settings before running this profile.`,
-    };
-  }
-
-  try {
-    await assertCurrentSandboxCapabilityCheck({
-      admin,
-      agent: { provider: profile.provider, model: profile.model },
-      connection: { provider, revision: connection.connectionRevision ?? connection.updatedAt },
-      definitionDigest: digest,
-      repositoryId,
-      workspaceId,
-    });
-    return { status: "ready" as const };
-  } catch (error) {
-    if (!(error instanceof SandboxCapabilityCheckStaleError)) throw error;
-    return {
-      status: "unavailable" as const,
-      reason: `Run a capability check for the primary repository on ${label}.`,
-    };
-  }
 }
 
 export async function GET(request: Request, { params }: FactoryDefinitionRouteContext) {
@@ -134,70 +65,44 @@ export async function GET(request: Request, { params }: FactoryDefinitionRouteCo
     );
     if (!definition) return respond({ error: "Saved factory definition unavailable." }, 422);
 
-    const effective = resolveFactoryExecutionProfile(definition, currentMember.id);
-    const authority = effective.credentialAuthority;
-    const profile = {
-      provider: effective.provider,
-      model: effective.model,
-      effort: effective.effort,
-      sandboxProvider: effective.sandboxProvider,
-      credentialAuthority:
-        authority.kind === "human"
-          ? authority
-          : {
-              kind: authority.kind,
-              grantId: authority.grantId,
-              grantVersion: authority.grantVersion,
-              bindingId: authority.bindingId,
-            },
-    } satisfies FactoryEditorExecutionProfileResponse["profile"];
-
-    const admin = createSupabaseAdminClient();
-    const checkReadiness = async (
-      stageProfile: typeof effective,
-    ): Promise<FactoryEditorExecutionProfileResponse["readiness"]> => {
-      if (stageProfile.unavailableReason) {
-        return { status: "unavailable", reason: stageProfile.unavailableReason };
-      }
-      const [credential, sandbox] = await Promise.all([
-        checkFactoryProfileCredentialReadiness({
-          admin,
-          workspaceId,
-          factoryId: factory.id,
-          profile: stageProfile,
-        }),
-        checkSandboxReadiness({
-          admin,
-          workspaceId,
-          repositoryId: definition.repositoryId,
-          digest: targetRow.canonical_digest,
-          profile: stageProfile,
-        }),
-      ]);
-      return { status: "checked", credential, sandbox };
-    };
-    // Each stage runtime override needs its own credential and capability check.
-    const stageProfiles = factoryDefinitionRuntimes(definition)
-      .slice(1)
-      .map(({ stageIds }) => ({
-        stageIds,
-        stageProfile: resolveFactoryExecutionProfile(definition, currentMember.id, stageIds[0]),
-      }));
-    const [readiness, ...stageReadiness] = await Promise.all([
-      checkReadiness(effective),
-      ...stageProfiles.map(({ stageProfile }) => checkReadiness(stageProfile)),
-    ]);
-    return respond({
-      profile,
+    const {
+      profile: effective,
       readiness,
-      ...(stageProfiles.length
+      stageRuntimes,
+    } = await checkFactoryDefinitionReadiness({
+      admin: createSupabaseAdminClient(),
+      definition,
+      digest: targetRow.canonical_digest,
+      factoryId: factory.id,
+      viewerMemberId: currentMember.id,
+      workspaceId,
+    });
+    const authority = effective.credentialAuthority;
+    return respond({
+      profile: {
+        provider: effective.provider,
+        model: effective.model,
+        effort: effective.effort,
+        sandboxProvider: effective.sandboxProvider,
+        credentialAuthority:
+          authority.kind === "human"
+            ? authority
+            : {
+                kind: authority.kind,
+                grantId: authority.grantId,
+                grantVersion: authority.grantVersion,
+                bindingId: authority.bindingId,
+              },
+      },
+      readiness,
+      ...(stageRuntimes.length
         ? {
-            stageRuntimes: stageProfiles.map(({ stageIds, stageProfile }, index) => ({
-              provider: stageProfile.provider,
-              model: stageProfile.model,
-              effort: stageProfile.effort,
+            stageRuntimes: stageRuntimes.map(({ stageIds, profile, readiness }) => ({
+              provider: profile.provider,
+              model: profile.model,
+              effort: profile.effort,
               stageIds,
-              readiness: stageReadiness[index],
+              readiness,
             })),
           }
         : {}),

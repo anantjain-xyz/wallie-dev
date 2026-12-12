@@ -9,10 +9,10 @@ import { PersonalProviderAccess } from "@/features/settings/personal-provider-ac
 import { PersonalSlackAccount } from "@/features/settings/personal-slack-account";
 import { loadSettingsPageData } from "@/features/settings/data";
 import { RunHistorySection } from "@/features/settings/run-history-section";
-import { parseSettingsCategory } from "@/features/settings/settings-categories";
+import { resolveSettingsCategory } from "@/features/settings/settings-categories";
 import {
+  SettingsCategorySections,
   SettingsSectionFallback,
-  SettingsServerShell,
 } from "@/features/settings/settings-server-shell";
 import { WorkspaceFactoriesSection } from "@/features/settings/workspace-factories-section";
 import { WorkspaceOAuthClients } from "@/features/settings/workspace-oauth-clients";
@@ -39,9 +39,8 @@ type SettingsPageProps = {
 export default async function SettingsPage({ params, searchParams }: SettingsPageProps) {
   const { workspaceSlug } = await params;
   const resolvedSearchParams = await searchParams;
-  const category = parseSettingsCategory(
-    resolvedSearchParams.category ?? (resolvedSearchParams.codex_connect ? "personal" : undefined),
-  );
+  // The layout's frame resolves the same category from the URL on the client.
+  const category = resolveSettingsCategory(resolvedSearchParams);
   const moved = movedSettingsSectionRedirect(workspaceSlug, category, resolvedSearchParams);
   if (moved) redirect(moved);
   const data = await loadSettingsPageData(workspaceSlug, category);
@@ -49,7 +48,7 @@ export default async function SettingsPage({ params, searchParams }: SettingsPag
   const initialData = await data.initialData;
 
   return (
-    <SettingsServerShell
+    <SettingsCategorySections
       category={category}
       defaultFactory={
         category === "integrations"
@@ -97,7 +96,11 @@ export default async function SettingsPage({ params, searchParams }: SettingsPag
       }
       runHistory={
         category === "advanced" && initialData.canManage ? (
-          <Suspense fallback={<SettingsSectionFallback label="retention and exports" />}>
+          <Suspense
+            fallback={
+              <SettingsSectionFallback anchors={["run-history"]} label="retention and exports" />
+            }
+          >
             <RunHistorySection
               requestedFactory={resolvedSearchParams.factory}
               workspaceId={initialData.workspace.id}

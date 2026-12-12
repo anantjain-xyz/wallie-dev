@@ -28,6 +28,7 @@ import {
 import { usePersonalSettingsGuard } from "@/features/settings/personal-settings-navigation";
 import { openSettingsDisclosure } from "@/features/settings/settings-disclosure";
 import { registerSettingsLeaveGuard } from "@/features/settings/settings-leave-guard";
+import { useSettingsOutline } from "@/features/settings/settings-outline";
 import { settingsCategoryPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
@@ -109,9 +110,30 @@ function hidePicker(picker: HTMLElement | null) {
   }
 }
 
-function settingsCategorySubmenu(category: SettingsCategory, canManage: boolean) {
+/** The sections a category lists for this viewer, in page order. */
+export function settingsCategorySubmenu(category: SettingsCategory, canManage: boolean) {
   const submenu = SETTINGS_CATEGORY_SUBMENUS[category];
   return canManage ? submenu : submenu.filter((item) => !managerAnchors.has(item.id));
+}
+
+/**
+ * Scroll-spy choice: the first section, in outline order, that is inside the reading band.
+ * `null` when none is, so the caller keeps the current highlight between sections.
+ */
+export function pickActiveSettingsSection(
+  order: readonly string[],
+  isInView: (id: string) => boolean,
+) {
+  return order.find(isInView) ?? null;
+}
+
+const SCROLL_KEYS = new Set([" ", "ArrowDown", "ArrowUp", "End", "Home", "PageDown", "PageUp"]);
+
+function isEditable(target: EventTarget | null) {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || /^(?:INPUT|SELECT|TEXTAREA)$/u.test(target.tagName))
+  );
 }
 
 export function SettingsCategoryNav({
@@ -123,7 +145,9 @@ export function SettingsCategoryNav({
   const router = useRouter();
   const search = useSearchParams().toString();
   const [activeAnchor, setActiveAnchor] = useState<string | null>(null);
-  const [mountedSectionIds, setMountedSectionIds] = useState<string[]>([]);
+  // A sub-nav click or deep link keeps its target highlighted until the reader scrolls.
+  const pinnedAnchor = useRef<string | null>(null);
+  const outlineContext = useSettingsOutline();
   const { stopNavigation: stopPersonalNavigation, warning: personalWarning } =
     usePersonalSettingsGuard();
   const { blocked: factoryNavigationBlocked, confirmLeave: confirmFactoryLeave } =
@@ -153,13 +177,17 @@ export function SettingsCategoryNav({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerPlacement, setPickerPlacement] = useState<CSSProperties | null>(null);
   const activeLabel = SETTINGS_CATEGORY_LINKS.find(({ id }) => id === activeCategory)?.label;
-  const outline = settingsCategorySubmenu(activeCategory, canManage).filter(({ id }) =>
-    mountedSectionIds.includes(id),
-  );
+  // Rendered from the section registry, not from which sections have streamed in, so the
+  // outline is complete on the first paint and does not grow as the page loads.
+  const outline =
+    outlineContext?.category === activeCategory
+      ? outlineContext.items
+      : settingsCategorySubmenu(activeCategory, canManage);
   const reachTarget = useCallback((target: HTMLElement) => {
     openSettingsDisclosure(target);
     const heading = target.querySelector<HTMLElement>("[data-settings-heading]");
     heading?.focus({ preventScroll: true });
+    pinnedAnchor.current = target.id;
     setActiveAnchor(target.id);
     setOpenCategory(null);
     hidePicker(picker.current);
@@ -204,10 +232,33 @@ export function SettingsCategoryNav({
   ]);
 
   useEffect(() => {
-    const submenu = settingsCategorySubmenu(activeCategory, canManage);
+    const order = settingsCategorySubmenu(activeCategory, canManage).map(({ id }) => id);
     const sections = document.getElementById("settings-sections") ?? document.body;
-    let mountedKey: string | undefined;
     let pending: { id: string; origin: Element | null } | null = null;
+    // Every observed section currently inside the reading band. The observer reports only
+    // the sections that crossed it, so the full set is kept here.
+    const inView = new Set<Element>();
+
+    function syncActiveFromScroll() {
+      if (pinnedAnchor.current) return;
+      const next = pickActiveSettingsSection(order, (id) => {
+        const section = document.getElementById(id);
+        return Boolean(section && inView.has(section));
+      });
+      if (next) setActiveAnchor(next);
+    }
+
+    function releasePin(event: Event) {
+      if (!pinnedAnchor.current) return;
+      if (
+        event instanceof KeyboardEvent &&
+        (!SCROLL_KEYS.has(event.key) || isEditable(event.target))
+      ) {
+        return;
+      }
+      pinnedAnchor.current = null;
+      syncActiveFromScroll();
+    }
 
     function reachPendingHash() {
       if (!pending) return;
@@ -238,7 +289,9 @@ export function SettingsCategoryNav({
       }
       const route = resolveSettingsHashRoute(hash);
       if (!route || (!canManage && managerAnchors.has(route.anchor))) {
+        pinnedAnchor.current = null;
         setActiveAnchor(null);
+        syncActiveFromScroll();
         return;
       }
       const next = new URLSearchParams(search);
@@ -260,44 +313,54 @@ export function SettingsCategoryNav({
         router.replace(routeHref, { scroll: false });
       }
       if (route.category !== activeCategory) return;
+      pinnedAnchor.current = route.anchor;
       setActiveAnchor(route.anchor);
       pending = { id: route.anchor, origin: document.activeElement };
       reachPendingHash();
     }
 
-    syncActiveHash();
-    window.addEventListener("hashchange", syncActiveHash);
-
     const observer =
       "IntersectionObserver" in window
         ? new IntersectionObserver(
             (entries) => {
-              if (window.location.hash) return;
-              const visible = entries
-                .filter((entry) => entry.isIntersecting)
-                .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-              if (visible[0]) setActiveAnchor(visible[0].target.id);
+              for (const { isIntersecting, target } of entries) {
+                if (isIntersecting) inView.add(target);
+                else inView.delete(target);
+              }
+              syncActiveFromScroll();
             },
             { rootMargin: "-80px 0px -60% 0px", threshold: [0, 1] },
           )
         : null;
     const observedSections = new WeakSet<HTMLElement>();
 
+    syncActiveHash();
+    window.addEventListener("hashchange", syncActiveHash);
+    // Only reader-driven scrolling releases a pinned highlight; the programmatic scroll to a
+    // clicked or linked section does not fire these.
+    const releaseOptions = { capture: true, passive: true } as const;
+    window.addEventListener("wheel", releasePin, releaseOptions);
+    window.addEventListener("touchmove", releasePin, releaseOptions);
+    window.addEventListener("pointerdown", releasePin, releaseOptions);
+    window.addEventListener("keydown", releasePin, releaseOptions);
+
+    // Sections stream in behind Suspense, so observe each one as it mounts. This only feeds
+    // scroll-spy and pending deep links; the outline itself does not depend on it.
     function observeMountedSections() {
-      const ids: string[] = [];
-      for (const item of submenu) {
-        const section = document.getElementById(item.id);
-        if (!section || !sections.contains(section) || section.closest("[hidden]")) continue;
-        ids.push(item.id);
-        if (observedSections.has(section)) continue;
+      let pruned = false;
+      for (const section of inView) {
+        if (!section.isConnected || section.closest("[hidden]")) {
+          inView.delete(section);
+          pruned = true;
+        }
+      }
+      for (const id of order) {
+        const section = document.getElementById(id);
+        if (!section || !sections.contains(section) || observedSections.has(section)) continue;
         observedSections.add(section);
         observer?.observe(section);
       }
-      const key = ids.join(" ");
-      if (key !== mountedKey) {
-        mountedKey = key;
-        setMountedSectionIds((current) => (current.join(" ") === key ? current : ids));
-      }
+      if (pruned) syncActiveFromScroll();
       reachPendingHash();
     }
 
@@ -314,6 +377,10 @@ export function SettingsCategoryNav({
       mutationObserver.disconnect();
       observer?.disconnect();
       window.removeEventListener("hashchange", syncActiveHash);
+      window.removeEventListener("wheel", releasePin, releaseOptions);
+      window.removeEventListener("touchmove", releasePin, releaseOptions);
+      window.removeEventListener("pointerdown", releasePin, releaseOptions);
+      window.removeEventListener("keydown", releasePin, releaseOptions);
     };
   }, [
     activeCategory,
@@ -447,7 +514,10 @@ export function SettingsCategoryNav({
                           aria-current={item.id === activeSection ? "location" : undefined}
                           className={cn(
                             "ui-factory-nav-link flex min-h-11 w-full whitespace-normal [overflow-wrap:anywhere] lg:min-h-8",
-                            item.id === activeSection && "font-semibold text-foreground",
+                            // Hover only tints the row; the current section also gets a
+                            // foreground marker so the two never look alike.
+                            item.id === activeSection &&
+                              "font-semibold text-foreground before:absolute before:inset-y-2 before:start-1 before:w-0.5 before:rounded-full before:bg-foreground",
                           )}
                           href={`#${item.id}`}
                           onClick={(event) => {

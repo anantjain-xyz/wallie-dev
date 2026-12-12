@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/features/settings/settings-category-nav", () => ({
   SettingsCategoryNav: () => <p>Category navigation island</p>,
+  settingsCategorySubmenu: () => [],
 }));
 vi.mock("@/features/settings/islands/factory-management-navigation", () => ({
   FactoryManagementNavigation: ({ children }: { children: ReactNode }) => children,
@@ -337,16 +338,58 @@ describe("Settings server shell", () => {
 
   it("uses geometry-stable section loading and error states", () => {
     const loading = renderToStaticMarkup(
-      createElement(SettingsSectionFallback, { label: "usage", minHeight: "min-h-72" }),
+      createElement(SettingsSectionFallback, {
+        anchors: ["repository", "linear", "sandbox", "workspace-secrets"],
+        label: "integration details",
+      }),
     );
     const error = renderToStaticMarkup(
       createElement(SettingsSectionError, { label: "Usage", minHeight: "min-h-72" }),
     );
 
     expect(loading).toContain('aria-busy="true"');
-    expect(loading).toContain("min-h-72");
+    expect(loading).toContain('aria-label="Loading integration details"');
+    // One placeholder per section behind the boundary, each about its loaded height.
+    expect(loading.match(/data-settings-placeholder="/g)).toHaveLength(4);
+    expect(loading).toContain('data-settings-placeholder="sandbox"');
+    expect(loading).toContain("h-96");
+    expect(loading).toContain("space-y-7 sm:space-y-8");
+    expect(loading).not.toContain("min-h-52");
     expect(error).toContain('role="alert"');
     expect(error).toContain("min-h-72");
+  });
+
+  it("holds a placeholder for every integrations section while its details stream", async () => {
+    const stream = await renderToReadableStream(
+      settingsCategory("integrations", true, { setupData: new Promise<never>(() => undefined) }),
+    );
+    const reader = stream.getReader();
+    const decoder = new TextDecoder();
+    let html = "";
+    try {
+      // The shell flushes in several chunks before React waits on the pending details.
+      while (!html.includes('data-settings-placeholder="verify"')) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        html += decoder.decode(chunk.value, { stream: true });
+      }
+      for (const anchor of [
+        "repository",
+        "linear",
+        "sandbox",
+        "run-concurrency",
+        "workspace-secrets",
+        "factory-configuration",
+        "pipeline",
+        "delivery-policy",
+        "runtime",
+        "verify",
+      ]) {
+        expect(html).toContain(`data-settings-placeholder="${anchor}"`);
+      }
+    } finally {
+      await reader.cancel().catch(() => undefined);
+    }
   });
 
   it("leaves the page-level main landmark to the authenticated app shell", async () => {

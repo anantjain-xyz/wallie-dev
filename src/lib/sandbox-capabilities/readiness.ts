@@ -22,7 +22,7 @@ export class SandboxCapabilityCheckStaleError extends Error {
   }
 }
 
-export async function assertCurrentSandboxCapabilityCheck(input: {
+type SandboxCapabilityCheckInput = {
   admin: AdminClient;
   agent: { model: string; provider: AgentProvider };
   connection: Pick<SandboxConnection, "provider" | "revision">;
@@ -30,7 +30,20 @@ export async function assertCurrentSandboxCapabilityCheck(input: {
   qualificationId?: string;
   repositoryId: string;
   workspaceId: string;
-}): Promise<void> {
+};
+
+/**
+ * Where the latest applicable capability check stands. Only `current` lets a
+ * run start; `failed` means the latest check for this exact runtime did not
+ * pass, `running` that it has not finished, `stale` that the latest check was
+ * for another connection revision, agent, or qualification, and `missing` that
+ * no check exists.
+ */
+export type SandboxCapabilityCheckState = "current" | "failed" | "running" | "stale" | "missing";
+
+export async function readSandboxCapabilityCheckState(
+  input: SandboxCapabilityCheckInput,
+): Promise<SandboxCapabilityCheckState> {
   async function latestCheck(digest: string | null, exactRuntime = false) {
     const checks = input.admin
       .from("sandbox_capability_checks")
@@ -63,19 +76,30 @@ export async function assertCurrentSandboxCapabilityCheck(input: {
     ? ((await latestCheck(input.definitionDigest, true)) ?? (await latestCheck(null, true)))
     : await latestCheck(null);
 
+  if (!data) return "missing";
   const agentMatch =
-    data?.agent_provider === input.agent.provider && data?.agent_model === input.agent.model;
+    data.agent_provider === input.agent.provider && data.agent_model === input.agent.model;
   const capabilities =
-    typeof data?.capabilities === "object" && data.capabilities !== null
+    typeof data.capabilities === "object" && data.capabilities !== null
       ? (data.capabilities as Partial<SandboxCapabilityReport>)
       : {};
-  const ready =
-    data?.status === "success" &&
+  const runtimeMatch =
     (input.qualificationId === undefined || data.id === input.qualificationId) &&
     data.sandbox_provider === input.connection.provider &&
     data.sandbox_connection_revision === input.connection.revision &&
-    agentMatch &&
-    capabilityReportSucceeded(capabilities, input.connection.provider, input.agent.provider);
+    agentMatch;
+  if (!runtimeMatch) return "stale";
+  if (data.status === "running") return "running";
+  return data.status === "success" &&
+    capabilityReportSucceeded(capabilities, input.connection.provider, input.agent.provider)
+    ? "current"
+    : "failed";
+}
 
-  if (!ready) throw new SandboxCapabilityCheckStaleError(input.connection.provider);
+export async function assertCurrentSandboxCapabilityCheck(
+  input: SandboxCapabilityCheckInput,
+): Promise<void> {
+  if ((await readSandboxCapabilityCheckState(input)) !== "current") {
+    throw new SandboxCapabilityCheckStaleError(input.connection.provider);
+  }
 }

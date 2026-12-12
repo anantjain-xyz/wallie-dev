@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({
-  SettingsServerShell: vi.fn(() => null),
+  SettingsCategorySections: vi.fn(() => null),
   loadWorkspaceFactoryOptions: vi.fn(),
   loadSettingsPageData: vi.fn(),
   redirect: vi.fn((href: string) => {
@@ -20,7 +20,7 @@ vi.mock("@/features/settings/data", () => ({
 }));
 
 vi.mock("@/features/settings/settings-server-shell", () => ({
-  SettingsServerShell: mocked.SettingsServerShell,
+  SettingsCategorySections: mocked.SettingsCategorySections,
 }));
 
 import SettingsPage from "./page";
@@ -58,7 +58,7 @@ describe("SettingsPage", () => {
 
     expect(mocked.loadSettingsPageData).toHaveBeenCalledWith("northwind", "workspace");
 
-    expect(element.type).toBe(mocked.SettingsServerShell);
+    expect(element.type).toBe(mocked.SettingsCategorySections);
     expect(element.props).toMatchObject({
       category: "workspace",
       initialData,
@@ -111,7 +111,7 @@ describe("SettingsPage", () => {
     })) as ReactElement;
 
     expect(mocked.loadSettingsPageData).toHaveBeenLastCalledWith("northwind", "personal");
-    expect(element.type).toBe(mocked.SettingsServerShell);
+    expect(element.type).toBe(mocked.SettingsCategorySections);
     expect(element.props).toMatchObject({
       category: "personal",
       personalConnections: {
