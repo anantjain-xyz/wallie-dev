@@ -34,8 +34,9 @@ async function readSessionPrMergeStatus(
 
 /**
  * Whether approving the current stage merges the session's PR, and the latest
- * merge request. Read through RLS; re-read when the merge request changes or
- * when `revalidateKey` (the session's stage and phase) moves.
+ * merge request. Read through RLS; re-read when the merge request or the
+ * session's PR sync changes, or when `revalidateKey` (the session's stage and
+ * phase) moves.
  */
 export function useSessionPrMerge(sessionId: string | undefined, revalidateKey: string) {
   const config = useSupabasePublicConfig();
@@ -74,18 +75,34 @@ export function useSessionPrMerge(sessionId: string | undefined, revalidateKey: 
         subscribeDeferredAuthenticatedChannel(
           () => loadSupabaseBrowserClient(config),
           (supabase) =>
-            supabase.channel(`pr-merge:${sessionId}`).on(
-              "postgres_changes",
-              {
-                event: "*",
-                schema: "public",
-                table: "session_pr_merge_requests",
-                filter: `session_id=eq.${sessionId}`,
-              },
-              () => {
-                if (isCurrent()) void load();
-              },
-            ),
+            supabase
+              .channel(`pr-merge:${sessionId}`)
+              .on(
+                "postgres_changes",
+                {
+                  event: "*",
+                  schema: "public",
+                  table: "session_pr_merge_requests",
+                  filter: `session_id=eq.${sessionId}`,
+                },
+                () => {
+                  if (isCurrent()) void load();
+                },
+              )
+              .on(
+                "postgres_changes",
+                {
+                  event: "*",
+                  schema: "public",
+                  table: "session_pr_sync",
+                  filter: `session_id=eq.${sessionId}`,
+                },
+                () => {
+                  // The PR is published, closed or merged here, which changes
+                  // whether approving the final stage merges it.
+                  if (isCurrent()) void load();
+                },
+              ),
           onStatus,
           isCurrent,
         ),
