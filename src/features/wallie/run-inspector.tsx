@@ -63,7 +63,7 @@ import {
 } from "@/features/wallie/runs-list-state";
 import type { RunInspectorNames } from "@/features/wallie/run-inspector-names";
 import type { WorkflowInspectionHeader } from "@/lib/factory-workflows/inspection-contracts";
-import { workspaceAgentDetailPath, workspaceRunsPath, workspaceSettingsPath } from "@/lib/routes";
+import { factorySettingsPath, workspaceAgentDetailPath, workspaceRunsPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 import styles from "./run-record.module.css";
@@ -978,7 +978,7 @@ function RunBudget({
   const settings = (
     <Link
       className="ui-link-action text-[13px]"
-      href={`${workspaceSettingsPath(workspaceSlug, { category: "integrations" })}#coding-agent`}
+      href={factorySettingsPath(workspaceSlug, "execution-budgets")}
       prefetch={false}
     >
       Execution budgets in Settings

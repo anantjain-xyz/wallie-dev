@@ -63,7 +63,13 @@ import {
   factoryAuditSourceSchema,
   type FactoryAuditSource,
 } from "@/lib/factories/audit-contracts";
-import { workspaceGovernancePath, workspaceSettingsPath } from "@/lib/routes";
+import {
+  personalSettingsPath,
+  workspaceAppConnectionsPath,
+  workspaceFactoryMembersPath,
+  workspaceGovernancePath,
+  workspaceOAuthClientsPath,
+} from "@/lib/routes";
 
 const sourceKinds = {
   actor: "actor",
@@ -398,10 +404,10 @@ function AccessOverview({
 
       <ContentSection
         className="scroll-mt-24"
-        description="OAuth apps that members authorize to act for them. Clients are registered once for the whole workspace."
+        description="OAuth apps that members can authorize to act for them in this factory. Clients are registered once for the whole workspace."
         headingId="access-app-connections-heading"
         id="access-app-connections"
-        title="App connections"
+        title="OAuth apps"
       >
         <div className="ui-sheet flex min-w-0 flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
           {issuableGrants.length || knownClients.length ? (
@@ -430,9 +436,7 @@ function AccessOverview({
               href={oauthConnectionsHref}
               id="connected-clients"
             >
-              {scope.isOperator
-                ? "Manage workspace app connections"
-                : "Manage your app connections"}
+              {scope.isOperator ? "Manage member app connections" : "Manage my connected apps"}
             </Link>
           </nav>
         </div>
@@ -502,7 +506,7 @@ function onThisPageGroups(data: GovernanceData, subscriptions: Subscriptions): O
       label: "Calls in",
       items: [
         { id: "machine-tokens", label: "Machine tokens" },
-        { id: "access-app-connections", label: "App connections" },
+        { id: "access-app-connections", label: "OAuth apps" },
       ],
     },
     {
@@ -823,11 +827,8 @@ async function GovernancePage({
               Ask a workspace owner, admin, or factory manager for access.
             </p>
           )}
-          <Link
-            className="ui-button"
-            href={`${workspaceSettingsPath(workspaceSlug, { category: "personal" })}#connected-clients`}
-          >
-            Manage your app connections
+          <Link className="ui-button" href={personalSettingsPath(workspaceSlug, "connected-apps")}>
+            Manage my connected apps
           </Link>
         </div>
       </PageContainer>
@@ -922,10 +923,10 @@ async function GovernancePage({
     );
   }
 
-  const oauthClientsHref = `${workspaceSettingsPath(workspaceSlug, { category: "workspace", afterOAuthClient })}#oauth-clients`;
+  const oauthClientsHref = workspaceOAuthClientsPath(workspaceSlug, { afterOAuthClient });
   const oauthConnectionsHref = scope.isOperator
-    ? `${workspaceSettingsPath(workspaceSlug, { category: "workspace", afterOAuthGrant })}#workspace-oauth-connections`
-    : `${workspaceSettingsPath(workspaceSlug, { category: "personal", afterOAuthGrant })}#connected-clients`;
+    ? workspaceAppConnectionsPath(workspaceSlug, { afterOAuthGrant })
+    : personalSettingsPath(workspaceSlug, "connected-apps", { afterOAuthGrant });
 
   const heading = source.data ? recordHeading(data, source.data, factory.name) : null;
   const audit = (
@@ -947,10 +948,7 @@ async function GovernancePage({
               {factorySelector}
               <Link
                 className="ui-button"
-                href={`${workspaceSettingsPath(workspaceSlug, {
-                  category: "workspace",
-                  manageFactory: factory.id,
-                })}#factory-management`}
+                href={workspaceFactoryMembersPath(workspaceSlug, factory.id)}
               >
                 Factory members
               </Link>

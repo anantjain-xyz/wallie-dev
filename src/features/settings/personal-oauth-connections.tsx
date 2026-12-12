@@ -13,7 +13,7 @@ import { WorkspaceSettingsLoadError } from "@/features/settings/workspace-settin
 import { Section, settingsSubheadingClass } from "@/features/settings/settings-ui";
 import { loadAuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
 import { factoryCommandLabels } from "@/lib/factory-machine-tokens/contracts";
-import { workspaceSettingsPath } from "@/lib/routes";
+import { personalSettingsPath } from "@/lib/routes";
 
 const formatter = new Intl.DateTimeFormat("en", {
   dateStyle: "medium",
@@ -86,22 +86,25 @@ export async function PersonalOAuthConnections({
     });
   } catch {
     return (
-      <Section anchorId="connected-clients" title="App connections">
-        <WorkspaceSettingsLoadError label="app connections" />
+      <Section anchorId="connected-clients" title="My connected apps">
+        <WorkspaceSettingsLoadError label="your connected apps" />
       </Section>
     );
   }
 
   const pageHref = (showHistory: boolean, after?: string) =>
-    `${workspaceSettingsPath(workspace.slug, { category: "personal", oauthView: showHistory ? "history" : undefined, afterOAuthGrant: after })}#connected-clients`;
+    personalSettingsPath(workspace.slug, "connected-apps", {
+      oauthView: showHistory ? "history" : undefined,
+      afterOAuthGrant: after,
+    });
   return (
     <Section
       anchorId="connected-clients"
       tagline={`Apps you’ve authorized to act for you in ${workspace.name}.`}
-      title="App connections"
+      title="My connected apps"
     >
       <nav
-        aria-label="App connection views"
+        aria-label="Connected app views"
         className="mb-4 flex flex-wrap gap-x-3 border-b border-border"
       >
         <Link
@@ -179,7 +182,7 @@ export async function PersonalOAuthConnections({
           density="compact"
           description={
             afterOAuthGrant
-              ? "You’ve reached the end of your app connections."
+              ? "You’ve reached the end of your connected apps."
               : history
                 ? "Apps you disconnect, or whose access expires, appear here."
                 : "When you approve an app’s sign-in request, it appears here."

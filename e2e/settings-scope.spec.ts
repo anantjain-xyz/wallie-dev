@@ -24,7 +24,6 @@ const snapshot = {
     provider: "codex",
     model: "gpt-5.5",
     effort: null,
-    concurrencyLimit: 1,
     stallTimeoutMs: 900_000,
     maxRetries: 3,
   },
@@ -339,7 +338,7 @@ test("the 320px settings fixture separates workspace and personal actions", asyn
     await expect(page.getByRole("heading", { name: "Profile", exact: true })).toBeFocused();
     await expect(page.getByRole("button", { name: "Edit profile" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Provider access", exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "App connections" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "My connected apps" })).toBeVisible();
     await expect(page.locator("#members")).toHaveCount(0);
     await expect(page.locator("#danger-zone")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(

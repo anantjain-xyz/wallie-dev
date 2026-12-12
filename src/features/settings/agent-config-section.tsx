@@ -52,7 +52,7 @@ import {
   type FactorySettingsSnapshot,
 } from "@/lib/factory-definitions/settings-contracts";
 import { discoverCursorModels } from "@/lib/cursor/client";
-import { workspaceSettingsPath } from "@/lib/routes";
+import { personalSettingsPath } from "@/lib/routes";
 
 type AgentConfigSectionProps = {
   anchorId?: string;
@@ -151,7 +151,6 @@ function draftAgentConfig(agent: FactorySettingsSnapshot["agent"]): AgentConfigM
     agent_provider: agent.provider,
     agent_model: agent.model,
     agent_effort: agent.effort,
-    concurrency_limit: agent.concurrencyLimit,
     stall_timeout_ms: agent.stallTimeoutMs,
     max_retries: agent.maxRetries,
   };
@@ -257,13 +256,6 @@ export function AgentConfigSection({
         type: "select",
       },
       {
-        configKey: "concurrency_limit",
-        description: `Max number of agent jobs that can run simultaneously (${AGENT_CONFIG_LIMITS.concurrency_limit.min}–${AGENT_CONFIG_LIMITS.concurrency_limit.max}).`,
-        label: "Concurrency limit",
-        placeholder: "1",
-        type: "number",
-      },
-      {
         configKey: "stall_timeout_ms",
         description: `Time in minutes before a run with no activity is considered stalled (${STALL_TIMEOUT_MINUTE_LIMITS.min}–${STALL_TIMEOUT_MINUTE_LIMITS.max} minutes).`,
         label: "Stall timeout (minutes)",
@@ -363,7 +355,6 @@ export function AgentConfigSection({
           provider: merged.agent_provider,
           model: merged.agent_model,
           effort: agentProviderSupportsEffort(selectedAgentProvider) ? merged.agent_effort : null,
-          concurrencyLimit: merged.concurrency_limit,
           stallTimeoutMs: merged.stall_timeout_ms,
           maxRetries: merged.max_retries,
         });
@@ -443,7 +434,9 @@ export function AgentConfigSection({
       actions={
         <PersonalSettingsLink
           className="ui-button min-h-10 border-transparent bg-transparent text-muted underline underline-offset-4 hover:text-foreground"
-          href={`${workspaceSettingsPath(workspaceSlug, { category: "personal", provider: selectedAgentProvider })}#provider-access`}
+          href={personalSettingsPath(workspaceSlug, "provider-access", {
+            provider: selectedAgentProvider,
+          })}
         >
           Manage my provider access
         </PersonalSettingsLink>
@@ -463,10 +456,9 @@ export function AgentConfigSection({
             : blocked
               ? "Factory runtime settings aren’t available yet."
               : "Live workspace defaults for new sessions."}{" "}
-          <a className="font-medium text-accent underline" href="#workspace-secrets">
-            Workspace secrets
-          </a>{" "}
-          are configured separately.
+          Member-run factories use the provider access of the person who starts each session; add
+          yours with Manage my provider access. Service-run factories, which automations need, use
+          the service credentials set in Runtime &amp; Releases.
         </>
       }
       title={title}

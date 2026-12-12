@@ -38,11 +38,12 @@ import {
   type SettingsCategory,
 } from "@/features/settings/settings-categories";
 import { Section, UsageSummary } from "@/features/settings/settings-ui";
+import { WorkspaceConcurrencySection } from "@/features/settings/workspace-concurrency-section";
 import {
   WorkspaceMemberSettings,
   WorkspacePersonalProfile,
 } from "@/features/settings/workspace-member-settings";
-import { workspaceFactoryDefinitionPath, workspaceSettingsPath } from "@/lib/routes";
+import { factorySettingsPath, workspaceFactoryDefinitionPath } from "@/lib/routes";
 
 // Top-level section headers, whether the section is plain or collapsible (`Section` with
 // `disclosure` puts its header inside a `<details>`).
@@ -148,6 +149,7 @@ async function WorkspaceConnectionDetails({ initialData, setupData }: SettingsSe
       <RepositoryIntegrationIsland initialData={data} />
       <LinearIntegrationIsland initialData={data} />
       <VercelIntegrationIsland initialData={data} />
+      <WorkspaceConcurrencySection canManage={data.canManage} workspaceId={data.workspace.id} />
       <WorkspaceSecretsIntegrationIsland initialData={data} />
     </>
   );
@@ -262,7 +264,7 @@ async function UsageSection({
       <p className="mt-3 type-secondary text-muted">
         <Link
           className="text-accent underline underline-offset-4"
-          href={`${workspaceSettingsPath(workspaceSlug, { category: "integrations" })}#runtime`}
+          href={factorySettingsPath(workspaceSlug, "agent-runtime")}
           prefetch={false}
         >
           Execution policy

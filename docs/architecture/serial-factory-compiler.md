@@ -18,7 +18,6 @@ This example uses `default` and `team/service` as aliases in the caller's catalo
   "agent": {
     "provider": "codex",
     "model": "gpt-5.6-sol",
-    "concurrencyLimit": 1,
     "stallTimeoutMs": 900000,
     "maxRetries": 3
   },
@@ -93,12 +92,19 @@ Add an optional `agent` object to the stage:
 
 The override has exactly `provider`, `model`, and `effort`. It replaces all
 three for that stage. Effort isn't inherited: an omitted or `null` effort uses
-the harness default. Concurrency, stall timeout, and retries stay on the
-definition agent.
+the harness default. Stall timeout and retries stay on the definition agent.
 
 `agent.maxTurns` is a legacy field. Runs are not turn-capped, so the compiler
 accepts and preserves it only to keep revisions stored with it byte-stable; it
 has no effect.
+
+`agent.concurrencyLimit` is also legacy. The concurrency limit is a workspace
+setting (Settings → Integrations → Run concurrency, stored in
+`workspace_agent_config`) that the job claim applies to every job in the
+workspace. The compiler still accepts and validates the field (1–20) and
+preserves it when present, so older revisions keep their digests and can be
+republished or rolled back; nothing reads it. Settings drafts no longer write
+it, and the structured editor no longer offers it.
 
 The compiler validates each override with the same model and effort rules as
 the definition agent. It drops an override that matches the definition agent's

@@ -16,7 +16,11 @@ import { ContextSourcesSection } from "@/features/factory-content/context-source
 import type { GovernanceScope } from "@/features/factory-governance/governance-data";
 import { factoryContextPinHref } from "@/lib/factory-definitions/context-handoff";
 import { inReleaseLabel, releaseLabel } from "@/lib/factory-definitions/release-labels";
-import { workspaceContextPath, workspaceGovernancePath, workspaceSettingsPath } from "@/lib/routes";
+import {
+  workspaceContextPath,
+  workspaceGovernancePath,
+  workspaceIntegrationsPath,
+} from "@/lib/routes";
 
 const sourceStatuses = {
   deleted: ["archived", "Source removed"],
@@ -47,7 +51,7 @@ function accessPath(workspaceSlug: string, factoryId: string, grantId?: string) 
 }
 
 function githubSettingsPath(workspaceSlug: string) {
-  return `${workspaceSettingsPath(workspaceSlug, { category: "integrations" })}#github`;
+  return workspaceIntegrationsPath(workspaceSlug, "github");
 }
 
 /** "The release pins a different revision", with the release number when it is known. */

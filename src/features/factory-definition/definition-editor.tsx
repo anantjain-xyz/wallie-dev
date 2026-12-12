@@ -104,13 +104,14 @@ import { serialFactorySetupBlockers } from "@/lib/factory-definitions/setup-read
 import type { FactorySecretBindingScope } from "@/lib/factory-secret-bindings/contracts";
 import type { RoutingCanarySelection } from "@/lib/model-routing/canary-contracts";
 import {
+  factorySettingsPath,
   workspaceAnalyticsPath,
   workspaceAgentsPath,
   workspaceBenchmarksPath,
   workspaceContextPath,
   workspaceFactoryDefinitionPath,
   workspaceGovernancePath,
-  workspaceSettingsPath,
+  workspaceIntegrationsPath,
 } from "@/lib/routes";
 
 type AgentSelection = { agentId: string; promptRevisionId: string };
@@ -390,7 +391,6 @@ export function FactoryDefinitionEditor({
   const nextSetupFocus = useRef<string | null>(null);
   const dirty = edit ? editChanged(edit) : false;
   const latestSource = snapshot ? workingSource(snapshot) : undefined;
-  const settingsHref = workspaceSettingsPath(workspaceSlug);
   const capabilityRepository = selection?.capabilityRepository;
   const latestPipelineName = snapshot?.pipeline?.name;
   const latestReviewValue = useMemo(
@@ -1607,7 +1607,10 @@ export function FactoryDefinitionEditor({
           workspaceId={workspaceId}
         />
         {!sandboxConnected ? (
-          <Link className="ui-button" href={`${settingsHref}#sandbox`}>
+          <Link
+            className="ui-button"
+            href={workspaceIntegrationsPath(workspaceSlug, "sandbox", { viaHashRouter: true })}
+          >
             Sandbox connections
           </Link>
         ) : null}
@@ -1667,7 +1670,12 @@ export function FactoryDefinitionEditor({
             </p>
           )}
           <div className="flex flex-wrap gap-3">
-            <Link className="ui-button" href={`${settingsHref}#verify`}>
+            <Link
+              className="ui-button"
+              href={workspaceIntegrationsPath(workspaceSlug, "verify-setup", {
+                viaHashRouter: true,
+              })}
+            >
               Back to Verify setup
             </Link>
             <Link
@@ -2310,7 +2318,9 @@ export function FactoryDefinitionEditor({
                   publishedAgentRevision={snapshot.published?.source.implementationAgent}
                   routingQualification={workingTarget?.routingQualification}
                   readySandboxProviders={snapshot.readySandboxProviders}
-                  sandboxConnectionsHref={`${settingsHref}#sandbox`}
+                  sandboxConnectionsHref={workspaceIntegrationsPath(workspaceSlug, "sandbox", {
+                    viaHashRouter: true,
+                  })}
                   workingAgent={
                     workingTarget?.bundle.implementationAgent
                       ? {
@@ -2769,7 +2779,10 @@ export function FactoryDefinitionEditor({
                 ? "This saved draft is already published."
                 : "The linked draft is no longer current for this release. Reload Default factory configuration before reviewing another draft."}
             </p>
-            <Link className="ui-button" href={`${settingsHref}#factory-configuration`}>
+            <Link
+              className="ui-button"
+              href={factorySettingsPath(workspaceSlug, "default-factory", { viaHashRouter: true })}
+            >
               Back to Default factory settings
             </Link>
           </section>
@@ -2839,14 +2852,18 @@ export function FactoryDefinitionEditor({
                   <p className="type-secondary text-muted">
                     <Link
                       className="text-accent underline underline-offset-2"
-                      href={`${workspaceSettingsPath(workspaceSlug, { category: "integrations", factory: factoryId })}#github`}
+                      href={workspaceIntegrationsPath(workspaceSlug, "github", {
+                        factory: factoryId,
+                      })}
                     >
                       Connect GitHub
                     </Link>{" "}
                     and{" "}
                     <Link
                       className="text-accent underline underline-offset-2"
-                      href={`${workspaceSettingsPath(workspaceSlug, { category: "integrations", factory: factoryId })}#repository`}
+                      href={workspaceIntegrationsPath(workspaceSlug, "repositories", {
+                        factory: factoryId,
+                      })}
                     >
                       prepare a repository
                     </Link>{" "}

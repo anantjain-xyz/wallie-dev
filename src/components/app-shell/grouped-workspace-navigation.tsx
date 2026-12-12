@@ -12,6 +12,7 @@ import {
   SETTINGS_CATEGORY_LINKS,
   type SettingsCategory,
 } from "@/features/settings/settings-categories";
+import { settingsCategoryPath } from "@/lib/routes";
 import { parseSessionBrowseReturn } from "@/lib/sessions/browse-return";
 
 const destinations = [
@@ -21,6 +22,58 @@ const destinations = [
   { id: "factory", label: "Factory", entry: "factory" },
   { id: "settings", label: "Settings", entry: "settings" },
 ] as const satisfies readonly { id: WorkspaceDestination; label: string; entry: WorkspaceRoute }[];
+
+/**
+ * Destinations whose pages the desktop rail lists under a collapsible group.
+ * Adding a destination here (with its pages in `drawer`) gives it a group.
+ */
+const RAIL_GROUPS = ["factory"] as const satisfies readonly WorkspaceDestination[];
+
+/** Who sees a page: everyone, managers of an active factory, or definition operators. */
+type PageAccess = "all" | "managed" | "definition";
+
+type NavigationPage<Group extends string> = {
+  access?: PageAccess;
+  group: Group;
+  label: string;
+  route: WorkspaceRoute;
+};
+
+const FACTORY_PAGE_GROUPS = [
+  { id: "overview" },
+  { id: "execution", label: "Execution" },
+  { id: "building-blocks", label: "Building blocks" },
+  { id: "environment", label: "Environment" },
+] as const satisfies readonly { id: string; label?: string }[];
+
+/** Factory pages in rail order; a new page is one row. */
+const FACTORY_PAGES: readonly NavigationPage<(typeof FACTORY_PAGE_GROUPS)[number]["id"]>[] = [
+  { group: "overview", route: "factory", label: "Overview" },
+  { group: "execution", route: "workflows", label: "Workflows", access: "managed" },
+  { group: "execution", route: "automations", label: "Automations", access: "managed" },
+  { group: "building-blocks", route: "agents", label: "Agents" },
+  { group: "building-blocks", route: "context", label: "Context", access: "managed" },
+  { group: "building-blocks", route: "memory", label: "Memory", access: "managed" },
+  { group: "building-blocks", route: "scorers", label: "Scorers" },
+  { group: "environment", route: "definition", label: "Runtime & Releases", access: "definition" },
+  { group: "environment", route: "governance", label: "Access", access: "managed" },
+];
+
+/** Groups pages under their headings, dropping pages the viewer cannot see and empty groups. */
+function navigationGroups<Group extends string>(
+  groups: readonly { id: Group; label?: string }[],
+  pages: readonly NavigationPage<Group>[],
+  allowed: (access: PageAccess) => boolean,
+  toLink: (page: NavigationPage<Group>) => NavigationLink,
+): NavigationGroup[] {
+  return groups
+    .map(({ id, label }) => ({
+      id,
+      ...(label ? { label } : {}),
+      items: pages.filter((page) => page.group === id && allowed(page.access ?? "all")).map(toLink),
+    }))
+    .filter((group) => group.items.length > 0);
+}
 
 export type NavigationLink = {
   active: boolean;
@@ -38,6 +91,9 @@ export type NavigationGroup = {
 
 /** Pages under each destination that has them, for the compact navigation drawer. */
 export type DrawerSections = Partial<Record<WorkspaceDestination, NavigationGroup[]>>;
+
+/** The destinations the desktop rail shows as collapsible groups, with their pages. */
+export type RailSections = DrawerSections;
 
 export function getGroupedWorkspaceNavigation({
   canManageDefinition,
@@ -114,44 +170,16 @@ export function getGroupedWorkspaceNavigation({
     tab("benchmarks", "Benchmarks"),
     tab("runs", "Runs"),
   ];
-  const factoryGroups = (
-    [
-      {
-        id: "overview",
-        items: [routeTab("factory", "Overview")],
-      },
-      {
-        id: "execution",
-        label: "Execution",
-        items: [
-          ...(managed ? [routeTab("workflows", "Workflows")] : []),
-          ...(managed ? [routeTab("automations", "Automations")] : []),
-        ],
-      },
-      {
-        id: "building-blocks",
-        label: "Building blocks",
-        items: [
-          routeTab("agents", "Agents"),
-          ...(managed ? [routeTab("context", "Context"), routeTab("memory", "Memory")] : []),
-          routeTab("scorers", "Scorers"),
-        ],
-      },
-      {
-        id: "environment",
-        label: "Environment",
-        items: [
-          ...(definition ? [routeTab("definition", "Runtime & Releases")] : []),
-          ...(managed ? [routeTab("governance", "Access")] : []),
-        ],
-      },
-    ] satisfies NavigationGroup[]
-  ).filter((group) => group.items.length > 0);
+  const factoryGroups = navigationGroups(
+    FACTORY_PAGE_GROUPS,
+    FACTORY_PAGES,
+    (access) => access === "all" || (access === "managed" ? managed : definition),
+    ({ route, label }) => routeTab(route, label),
+  );
   const currentSettingsCategory =
     location?.route === "settings" && !location.detail
       ? parseSettingsCategory(settingsCategory ?? undefined)
       : null;
-  const settingsHref = link("settings");
   const drawer: DrawerSections = {
     insights: [{ id: "insights", items: insightsTabs }],
     factory: factoryGroups,
@@ -160,7 +188,7 @@ export function getGroupedWorkspaceNavigation({
         id: "settings",
         items: SETTINGS_CATEGORY_LINKS.map(({ id, label }) => ({
           active: id === currentSettingsCategory,
-          href: `${settingsHref}?${new URLSearchParams({ category: id })}`,
+          href: settingsCategoryPath(workspaceSlug, id),
           label,
           settingsCategory: id,
         })),
@@ -179,5 +207,16 @@ export function getGroupedWorkspaceNavigation({
     tabs = groups.flatMap((group) => group.items);
   }
 
-  return { activeItem: sidebar.find((item) => item.active), drawer, groups, sidebar, tabs };
+  const rail: RailSections = Object.fromEntries(
+    RAIL_GROUPS.flatMap((id) => (drawer[id]?.length ? [[id, drawer[id]]] : [])),
+  );
+
+  return {
+    activeItem: sidebar.find((item) => item.active),
+    drawer,
+    groups,
+    rail,
+    sidebar,
+    tabs,
+  };
 }

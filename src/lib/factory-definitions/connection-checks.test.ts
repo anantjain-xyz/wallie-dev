@@ -1,0 +1,314 @@
+import { createClient } from "@supabase/supabase-js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { Database } from "@/lib/supabase/database.types";
+
+import { compileFactoryDefinition } from "./compiler";
+import { factoryConnectionCheckStatus } from "./connection-check-contracts";
+import { loadSandboxConnectionFactoryChecks } from "./connection-checks";
+import type { FactoryDefinitionCatalog } from "./references";
+
+const mocks = vi.hoisted(() => ({ latest: vi.fn() }));
+vi.mock("@/lib/sandbox-capabilities/server", () => ({
+  getLatestSandboxCapabilityCheck: mocks.latest,
+}));
+
+const workspaceId = "54300000-0003-4000-8000-000000000001";
+const pipelineId = "54300000-0003-4000-8000-000000000002";
+const repositoryId = "54300000-0003-4000-8000-000000000003";
+const alphaId = "54300000-0003-4000-8000-00000000000a";
+const betaId = "54300000-0003-4000-8000-00000000000b";
+const gammaId = "54300000-0003-4000-8000-00000000000c";
+const alphaRevisionId = "54300000-0003-4000-8000-0000000000a1";
+const betaRevisionId = "54300000-0003-4000-8000-0000000000b1";
+const betaDraftId = "54300000-0003-4000-8000-0000000000b2";
+const stageId = "54300000-0003-4000-8000-000000000007";
+const reviewStageId = "54300000-0003-4000-8000-000000000008";
+const currentRevision = "54300000-0003-4000-8000-0000000000e2";
+
+const catalog: FactoryDefinitionCatalog = {
+  workspaceId,
+  pipelines: [{ id: pipelineId, workspaceId }],
+  repositories: [{ id: repositoryId, workspaceId }],
+  executionPolicyRevisions: [],
+  deliveryPolicyRevisions: [],
+  approvers: [],
+  skills: [],
+  tools: [],
+  sandboxProviders: ["e2b", "vercel"],
+};
+const agent = { provider: "claude-code", model: "claude-sonnet-4-6" } as const;
+const reviewAgent = { provider: "codex", model: "gpt-5.6-sol" } as const;
+
+function compiled(sandboxProvider: "e2b" | "vercel", reviewRuntime = false) {
+  const result = compileFactoryDefinition(
+    {
+      kind: "structured",
+      value: {
+        schemaVersion: 1,
+        kind: "serial",
+        pipeline: pipelineId,
+        repository: repositoryId,
+        sandboxProvider,
+        agent: {
+          ...agent,
+          concurrencyLimit: 1,
+          stallTimeoutMs: 60_000,
+          maxRetries: 1,
+          maxTurns: 5,
+        },
+        stages: [
+          { id: stageId, slug: "build", name: "Build", anyoneCanApprove: true },
+          ...(reviewRuntime
+            ? [
+                {
+                  id: reviewStageId,
+                  slug: "review",
+                  name: "Review",
+                  anyoneCanApprove: true,
+                  agent: { ...reviewAgent },
+                },
+              ]
+            : []),
+        ],
+      },
+    },
+    catalog,
+  );
+  if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+  return { canonical_digest: result.canonicalDigest, definition_json: result.definitionJson };
+}
+
+type Fixture = {
+  connection: { connection_revision: string; status: string } | null;
+  factories: Array<{ id: string; name: string; is_default: boolean }>;
+  activations: Record<string, { activation_number: number; revision_id: string }>;
+  revisions: Record<string, { id: string; canonical_digest: string; definition_json: string }>;
+  drafts: Record<string, { id: string; canonical_digest: string; definition_json: string }>;
+};
+
+function testClient(fixture: Fixture) {
+  const requested: string[] = [];
+  const client = createClient<Database>("http://localhost:9999", "test-anon", {
+    global: {
+      fetch: async (input: string | Request | URL) => {
+        const url = new URL(input instanceof Request ? input.url : input);
+        const table = url.pathname.split("/").pop()!;
+        requested.push(table);
+        expect(url.searchParams.get("workspace_id")).toBe(`eq.${workspaceId}`);
+        const factoryId = url.searchParams.get("factory_id")?.replace(/^eq\./, "") ?? "";
+        switch (table) {
+          case "factories":
+            expect(url.searchParams.get("status")).toBe("eq.active");
+            return Response.json(fixture.factories);
+          case "workspace_e2b_sandbox_connections":
+            // Only preview columns: never credential material.
+            expect(url.searchParams.get("select")).toBe("connection_revision,status");
+            return Response.json(fixture.connection ? [fixture.connection] : []);
+          case "factory_definition_activations": {
+            const row = fixture.activations[factoryId];
+            return Response.json(row ? [row] : []);
+          }
+          case "factory_definition_revisions": {
+            const row = fixture.revisions[factoryId];
+            return Response.json(row ? [row] : []);
+          }
+          case "factory_definition_drafts": {
+            const row = fixture.drafts[factoryId];
+            return Response.json(row ? [{ ...row, settings_metadata: {}, created_at: "" }] : []);
+          }
+          case "github_repositories":
+            return Response.json([{ id: repositoryId, full_name: "acme/app" }]);
+          default:
+            throw new Error(`Unexpected table ${table}`);
+        }
+      },
+    },
+  });
+  return { client, requested };
+}
+
+const e2bLive = compiled("e2b");
+const vercelLive = compiled("vercel");
+const e2bDraft = compiled("e2b", true);
+
+function fixture(overrides: Partial<Fixture> = {}): Fixture {
+  return {
+    connection: { connection_revision: currentRevision, status: "connected" },
+    factories: [
+      { id: alphaId, name: "Alpha", is_default: true },
+      { id: betaId, name: "Beta", is_default: false },
+      { id: gammaId, name: "Gamma", is_default: false },
+    ],
+    activations: {
+      [alphaId]: { activation_number: 3, revision_id: alphaRevisionId },
+      [betaId]: { activation_number: 1, revision_id: betaRevisionId },
+      [gammaId]: { activation_number: 2, revision_id: alphaRevisionId },
+    },
+    revisions: {
+      [alphaId]: { id: alphaRevisionId, ...e2bLive },
+      [betaId]: { id: betaRevisionId, ...vercelLive },
+      [gammaId]: { id: alphaRevisionId, ...vercelLive },
+    },
+    drafts: {
+      // Alpha's draft matches its live release, so only the release is listed.
+      [alphaId]: { id: "54300000-0003-4000-8000-0000000000a2", ...e2bLive },
+      [betaId]: { id: betaDraftId, ...e2bDraft },
+    },
+    ...overrides,
+  };
+}
+
+function check(status: "success" | "error" | "running", revision = currentRevision) {
+  return {
+    capabilities: {},
+    checkedAt: "2026-12-01T00:00:00.000Z",
+    errorText: null,
+    githubRepositoryId: repositoryId,
+    id: `check-${status}-${revision}`,
+    sandboxConnectionRevision: revision,
+    sandboxProvider: "e2b" as const,
+    sandboxVercelProjectId: null,
+    sandboxVercelTeamId: null,
+    status,
+  };
+}
+
+beforeEach(() => vi.resetAllMocks());
+
+describe("loadSandboxConnectionFactoryChecks", () => {
+  it("lists factories whose live release or draft runs on the provider, with each runtime", async () => {
+    mocks.latest.mockResolvedValue(null);
+    const { client, requested } = testClient(fixture());
+
+    const result = await loadSandboxConnectionFactoryChecks({
+      client,
+      workspaceId,
+      provider: "e2b",
+    });
+
+    expect(requested).not.toContain("workspace_vercel_sandbox_connections");
+    expect(result).toMatchObject({
+      provider: "e2b",
+      connectionRevision: currentRevision,
+      hasFactoryDefinitions: true,
+    });
+    expect(result.factories).toEqual([
+      {
+        id: alphaId,
+        name: "Alpha",
+        isDefault: true,
+        definitions: [
+          {
+            kind: "revision",
+            id: alphaRevisionId,
+            activationNumber: 3,
+            repository: { id: repositoryId, fullName: "acme/app" },
+            runtimes: [
+              {
+                ...agent,
+                isDefinitionAgent: true,
+                stageNames: ["Build"],
+                latestCheck: null,
+                status: "never_run",
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: betaId,
+        name: "Beta",
+        isDefault: false,
+        definitions: [
+          {
+            kind: "draft",
+            id: betaDraftId,
+            activationNumber: null,
+            repository: { id: repositoryId, fullName: "acme/app" },
+            runtimes: [
+              expect.objectContaining({ ...agent, isDefinitionAgent: true, stageNames: ["Build"] }),
+              expect.objectContaining({
+                ...reviewAgent,
+                isDefinitionAgent: false,
+                stageNames: ["Review"],
+              }),
+            ],
+          },
+        ],
+      },
+    ]);
+    expect(mocks.latest).toHaveBeenCalledWith({
+      admin: client,
+      workspaceId,
+      repositoryId,
+      definitionDigest: e2bDraft.canonical_digest,
+      agent: reviewAgent,
+    });
+  });
+
+  it("marks a check from a replaced connection stale and a current one passing or failed", async () => {
+    mocks.latest
+      .mockResolvedValueOnce(check("success", "54300000-0003-4000-8000-0000000000e1"))
+      .mockResolvedValueOnce(check("success"))
+      .mockResolvedValueOnce(check("error"));
+    const { client } = testClient(fixture());
+
+    const result = await loadSandboxConnectionFactoryChecks({
+      client,
+      workspaceId,
+      provider: "e2b",
+    });
+
+    const statuses = result.factories.flatMap(({ definitions }) =>
+      definitions.flatMap(({ runtimes }) => runtimes.map(({ status }) => status)),
+    );
+    expect(statuses).toEqual(["stale", "passing", "failed"]);
+  });
+
+  it("reports a legacy workspace with no factory definition", async () => {
+    const { client } = testClient(fixture({ activations: {}, revisions: {}, drafts: {} }));
+
+    await expect(
+      loadSandboxConnectionFactoryChecks({ client, workspaceId, provider: "e2b" }),
+    ).resolves.toEqual({
+      provider: "e2b",
+      connectionRevision: currentRevision,
+      hasFactoryDefinitions: false,
+      factories: [],
+    });
+    expect(mocks.latest).not.toHaveBeenCalled();
+  });
+
+  it("treats every check as stale when the provider is not connected", async () => {
+    mocks.latest.mockResolvedValue(check("success"));
+    const { client } = testClient(
+      fixture({ connection: { connection_revision: currentRevision, status: "error" } }),
+    );
+
+    const result = await loadSandboxConnectionFactoryChecks({
+      client,
+      workspaceId,
+      provider: "e2b",
+    });
+
+    expect(result.connectionRevision).toBeNull();
+    expect(result.factories[0]?.definitions[0]?.runtimes[0]?.status).toBe("stale");
+  });
+});
+
+describe("factoryConnectionCheckStatus", () => {
+  const connection = { provider: "e2b" as const, revision: currentRevision };
+
+  it.each([
+    [null, "never_run"],
+    [check("running", "older"), "running"],
+    [check("success"), "passing"],
+    [check("error"), "failed"],
+    [check("success", "older"), "stale"],
+    [check("error", "older"), "stale"],
+    [{ ...check("success"), sandboxProvider: "vercel" as const }, "stale"],
+  ] as const)("classifies %o as %s", (latest, status) => {
+    expect(factoryConnectionCheckStatus(latest, connection)).toBe(status);
+  });
+});

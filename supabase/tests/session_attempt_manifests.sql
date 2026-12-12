@@ -237,7 +237,7 @@ select is((select count(*) from public.session_attempt_manifests m join legacy u
   'a deleted session retains no manifests');
 
 insert into public.workspace_agent_config(workspace_id,key,value_json) values
-  ('b1b2c3d4-0001-4000-8000-000000000001','concurrency_limit','20'),
+  ('b1b2c3d4-0001-4000-8000-000000000001','concurrency_limit','1'),
   ('b1b2c3d4-0001-4000-8000-000000000001','max_retries','9'),
   ('b1b2c3d4-0001-4000-8000-000000000001','stall_timeout_ms','900000')
 on conflict (workspace_id,key) do update set value_json=excluded.value_json;
@@ -249,7 +249,7 @@ create temp table dispatch_target as select * from public.create_session_with_fi
   'Pinned dispatch fixture','Try dispatch','claude-code','a-live-model');
 update public.agent_jobs set status='canceled' where status='queued' and id<>(select job_id from dispatch_target);
 select is((select count(*) from public.claim_next_agent_job(20)),0::bigint,
-  'the pinned concurrency cap blocks a new claim while the workspace is above it');
+  'the workspace concurrency limit blocks a new claim while the workspace is at it');
 update public.agent_jobs set status='canceled' where status in ('started','running');
 insert into public.workspace_sandbox_connection_mutations(workspace_id,provider)
 values ('b1b2c3d4-0001-4000-8000-000000000001','e2b');

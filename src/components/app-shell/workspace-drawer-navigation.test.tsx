@@ -110,4 +110,34 @@ describe("WorkspaceDrawerNavigation", () => {
       unregister();
     }
   });
+
+  it("lists the same Factory pages as the desktop rail's Factory group", () => {
+    const { drawer, rail, sidebar } = getGroupedWorkspaceNavigation({
+      canManageDefinition: true,
+      factories: [
+        { id: "mobile", name: "Mobile", isDefault: false, status: "active", canManage: true },
+      ],
+      pathname: "/w/acme/agents",
+      scope: { kind: "global" },
+      workspaceSlug: "acme",
+    });
+    expect(rail.factory).toBe(drawer.factory);
+    render(
+      <WorkspaceDrawerNavigation
+        getLinkProps={({ href }) => ({ href })}
+        items={sidebar}
+        sections={drawer}
+        workspaceName="Acme"
+      />,
+    );
+    const panel = document.getElementById(
+      screen.getByRole("button", { name: "Factory pages" }).getAttribute("aria-controls")!,
+    );
+    expect(
+      Array.from(panel!.querySelectorAll("a"), (link) => [
+        link.textContent,
+        link.getAttribute("href"),
+      ]),
+    ).toEqual(rail.factory?.flatMap(({ items }) => items.map(({ href, label }) => [label, href])));
+  });
 });
