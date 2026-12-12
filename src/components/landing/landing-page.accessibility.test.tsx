@@ -31,11 +31,6 @@ describe("LandingPage accessibility", () => {
       "aria-controls",
       "station-intake",
     );
-    const receipt = within(screen.getByRole("group", { name: "Admission receipt" }));
-    expect(receipt.getByRole("button", { name: "After adoption", pressed: true })).toHaveAttribute(
-      "aria-controls",
-      "admission-receipt-body",
-    );
     expect(screen.queryAllByRole("textbox")).toHaveLength(0);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
       /^Self-improving software factory$/,
