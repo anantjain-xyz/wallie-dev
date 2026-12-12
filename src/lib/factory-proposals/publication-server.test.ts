@@ -178,6 +178,7 @@ function fixture({
     },
     get: vi.fn(),
     updateBody: vi.fn(),
+    merge: vi.fn(),
     create,
   }));
   const verifyHead = vi.fn().mockResolvedValue(undefined);

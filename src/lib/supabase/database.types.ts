@@ -5764,6 +5764,48 @@ export type Database = {
           },
         ]
       }
+      pipeline_merge_on_approval_settings: {
+        Row: {
+          merge_on_approval: boolean
+          pipeline_id: string
+          revision: number
+          updated_at: string
+          updated_by: string
+          workspace_id: string
+        }
+        Insert: {
+          merge_on_approval: boolean
+          pipeline_id: string
+          revision?: number
+          updated_at?: string
+          updated_by: string
+          workspace_id: string
+        }
+        Update: {
+          merge_on_approval?: boolean
+          pipeline_id?: string
+          revision?: number
+          updated_at?: string
+          updated_by?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pipeline_merge_on_approval_settings_pipeline_id_fkey"
+            columns: ["pipeline_id"]
+            isOneToOne: true
+            referencedRelation: "pipelines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pipeline_merge_on_approval_settings_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pipeline_review_ready_settings: {
         Row: {
           auto_repair_ci: boolean
@@ -8014,6 +8056,101 @@ export type Database = {
           },
           {
             foreignKeyName: "session_pr_epochs_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      session_pr_merge_requests: {
+        Row: {
+          approval_receipt_id: string
+          attempt_count: number
+          claim_token: string | null
+          created_at: string
+          deadline_at: string
+          epoch_id: string
+          expected_head_sha: string
+          id: string
+          last_error_code: string | null
+          lease_expires_at: string | null
+          merge_commit_sha: string | null
+          merge_method: string
+          next_attempt_at: string
+          pr_number: number
+          session_id: string
+          settled_at: string | null
+          status: string
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          approval_receipt_id: string
+          attempt_count?: number
+          claim_token?: string | null
+          created_at?: string
+          deadline_at: string
+          epoch_id: string
+          expected_head_sha: string
+          id?: string
+          last_error_code?: string | null
+          lease_expires_at?: string | null
+          merge_commit_sha?: string | null
+          merge_method?: string
+          next_attempt_at?: string
+          pr_number: number
+          session_id: string
+          settled_at?: string | null
+          status?: string
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          approval_receipt_id?: string
+          attempt_count?: number
+          claim_token?: string | null
+          created_at?: string
+          deadline_at?: string
+          epoch_id?: string
+          expected_head_sha?: string
+          id?: string
+          last_error_code?: string | null
+          lease_expires_at?: string | null
+          merge_commit_sha?: string | null
+          merge_method?: string
+          next_attempt_at?: string
+          pr_number?: number
+          session_id?: string
+          settled_at?: string | null
+          status?: string
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "session_pr_merge_requests_epoch_id_fkey"
+            columns: ["epoch_id"]
+            isOneToOne: false
+            referencedRelation: "session_pr_epochs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "session_pr_merge_requests_receipt_fkey"
+            columns: ["approval_receipt_id"]
+            isOneToOne: true
+            referencedRelation: "session_stage_approval_receipts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "session_pr_merge_requests_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "sessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "session_pr_merge_requests_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
@@ -11941,6 +12078,10 @@ export type Database = {
         Args: { target_provider: string; target_workspace_id: string }
         Returns: string
       }
+      begin_session_pr_merge: {
+        Args: { p_claim_token: string; p_id: string }
+        Returns: boolean
+      }
       begin_session_pr_observation: {
         Args: {
           p_branch_name: string
@@ -12573,6 +12714,10 @@ export type Database = {
       claim_session_checkpoint_publication: {
         Args: { p_run_id?: string }
         Returns: string
+      }
+      claim_session_pr_merge_requests: {
+        Args: { p_limit?: number; p_session_id?: string }
+        Returns: Json
       }
       claim_session_pr_sync: {
         Args: { p_session_id?: string }
@@ -14384,6 +14529,16 @@ export type Database = {
       }
       finish_session_checkpoint_cleanup: {
         Args: { p_claim_id: string; p_remote_absent: boolean; p_run_id: string }
+        Returns: boolean
+      }
+      finish_session_pr_merge: {
+        Args: {
+          p_claim_token: string
+          p_error_code?: string
+          p_id: string
+          p_merge_commit_sha?: string
+          p_outcome: string
+        }
         Returns: boolean
       }
       finish_session_pr_observation: {
@@ -19119,6 +19274,15 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      save_pipeline_merge_on_approval: {
+        Args: {
+          p_expected_revision: number
+          p_merge_on_approval: boolean
+          p_pipeline_id: string
+          p_workspace_id: string
+        }
+        Returns: number
+      }
       save_pipeline_review_ready_hold: {
         Args: {
           p_actor_user_id: string
@@ -19280,6 +19444,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      session_pr_merge_status: { Args: { p_session_id: string }; Returns: Json }
       set_active_sandbox_provider: {
         Args: {
           actor_member_id: string

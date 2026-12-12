@@ -4,7 +4,8 @@ const mocked = vi.hoisted(() => ({
   loadAuthenticatedWorkspaceContext: vi.fn(),
 }));
 
-vi.mock("@/features/workspaces/authenticated-context", () => ({
+vi.mock("@/features/workspaces/authenticated-context", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/workspaces/authenticated-context")>()),
   loadAuthenticatedWorkspaceContext: mocked.loadAuthenticatedWorkspaceContext,
 }));
 
@@ -226,6 +227,7 @@ describe("Pipeline dashboard data", () => {
       },
     };
     mocked.loadAuthenticatedWorkspaceContext.mockResolvedValue({
+      currentMember: { id: "member-1", is_active: true, kind: "human", role: "owner" },
       supabase,
       user: { id: "user-1" },
       workspace: { id: WORKSPACE_ID, name: "Wallie", slug: "wallie" },
@@ -239,6 +241,7 @@ describe("Pipeline dashboard data", () => {
     resolveAnySession({ data: [{ id: "session-1" }], error: null });
 
     await expect(resultPromise).resolves.toMatchObject({
+      canManageSetup: true,
       hasAnySession: true,
       onboarding: { currentStep: "verify", status: "completed" },
       lanes: [{ cards: [], id: PLAN_STAGE_ID, factory }],

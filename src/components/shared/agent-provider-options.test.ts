@@ -35,6 +35,19 @@ describe("AGENT_PROVIDER_SELECT_OPTIONS", () => {
     expect(html).not.toContain("M5 3v18");
   });
 
+  it("keeps brand colours by default and draws every mark in currentColor when monochrome", () => {
+    expect(renderToStaticMarkup(AgentProviderLogo({ provider: "claude-code" }))).toContain(
+      "color:#D97757",
+    );
+    expect(renderToStaticMarkup(AgentProviderLogo({ provider: "opencode" }))).toContain(
+      "fill-[#CFCECD]",
+    );
+    for (const provider of ["claude-code", "opencode"] as const) {
+      const html = renderToStaticMarkup(AgentProviderLogo({ monochrome: true, provider }));
+      expect(html).not.toMatch(/#[0-9a-f]{6}/i);
+    }
+  });
+
   it("uses OpenCode's official rectangular O mark", () => {
     const html = renderToStaticMarkup(AgentProviderLogo({ provider: "opencode" }));
     expect(html).toContain('viewBox="0 0 240 300"');

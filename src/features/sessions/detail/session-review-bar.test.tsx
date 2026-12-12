@@ -123,6 +123,19 @@ describe("SessionReviewBar", () => {
     );
   });
 
+  it("labels a final approval that merges the pull request", () => {
+    const { onApprove } = renderBar({
+      approveLabel: "Approve Build and merge the pull request",
+      approveText: "Approve and merge",
+    });
+    const approve = screen.getByRole("button", {
+      name: "Approve Build and merge the pull request",
+    });
+    expect(approve).toHaveTextContent("Approve and merge");
+    fireEvent.click(approve);
+    expect(onApprove).toHaveBeenCalledExactlyOnceWith(reviewArtifact);
+  });
+
   it("opens the exact earlier-version blocker with no PR gate and advances to the next blocker", async () => {
     const first = {
       artifactId: "artifact-previous",

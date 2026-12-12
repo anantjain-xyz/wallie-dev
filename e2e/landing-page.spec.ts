@@ -1,13 +1,14 @@
 import { expect, test } from "@playwright/test";
 
-test("the shared skip link bypasses the mast and the tour links reach hosted sign-in", async ({
+test("the shared skip link bypasses the mast and the tour links reach hosted sign-up", async ({
   page,
 }) => {
   await page.goto("/");
   const skip = page.getByRole("link", { name: "Skip to main content" });
   const main = page.getByRole("main");
   const startTour = main.getByRole("link", { name: "Start the tour" });
-  const hosted = main.getByRole("link", { name: "Sign in to Wallie" });
+  const start = page.locator("#start");
+  const hosted = start.getByRole("link", { name: "Sign up", exact: true });
 
   await page.keyboard.press("Tab");
   await expect(skip).toBeFocused();
@@ -37,28 +38,52 @@ test("the shared skip link bypasses the mast and the tour links reach hosted sig
   await expect(
     main.getByRole("heading", { name: "Make your own software factory", exact: true }),
   ).toBeVisible();
+  await expect(start.getByText("Use the hosted version, or self-host it.")).toBeVisible();
+  await expect(start.getByRole("heading", { name: "Use wallie.dev" })).toBeVisible();
+  await expect(start.getByRole("heading", { name: "Run it yourself" })).toBeVisible();
+  await expect(start.getByText(/optional/i)).toHaveCount(0);
   await page.locator("#start").focus();
   await page.keyboard.press("Tab");
   await expect(hosted).toBeFocused();
   await expect(hosted).toHaveAccessibleDescription(
-    "To set up a hosted workspace, connect a GitHub repository, a sandbox, and your coding agent credentials. Linear is optional.",
+    "Sign up with your email, then connect your GitHub repository, sandbox and coding agent.",
   );
-  await expect(main.getByRole("link", { name: "Read the self-hosting guide" })).toHaveAttribute(
+  await expect(start.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute(
+    "href",
+    "/login",
+  );
+  await expect(start.getByRole("link", { name: "Read the self-hosting guide" })).toHaveAttribute(
     "href",
     /docs\/deployment\/self-hosting\.md$/,
   );
   await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/login\?mode=signup$/);
+  await expect(page).toHaveTitle("Create your account · Wallie");
+  await expect(page.getByRole("heading", { name: "Create your Wallie account" })).toBeVisible();
+  await expect(page.getByLabel("Email address")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue with email" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole("heading", { name: "Sign in to Wallie" })).toBeVisible();
-  await expect(page.getByLabel("Email address")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Send sign-in email" })).toBeVisible();
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await expect(page).toHaveURL(/\/login\?mode=signup$/);
 });
 
-test("the masthead sign in is the primary action and signs in by keyboard", async ({ page }) => {
+test("the masthead offers sign in and sign up by keyboard", async ({ page }) => {
   await page.goto("/");
   const banner = page.getByRole("banner");
   await expect(page.getByRole("link", { name: "See setup options" })).toHaveCount(0);
 
+  const signUp = banner.getByRole("link", { name: "Sign up" });
+  await expect(signUp).toBeVisible();
+  await expect(signUp).toHaveAttribute("href", "/login?mode=signup");
+  await signUp.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/login\?mode=signup$/);
+  await expect(page.getByRole("heading", { name: "Create your Wallie account" })).toBeVisible();
+
+  await page.goto("/");
   const signIn = banner.getByRole("link", { name: "Sign in" });
   await expect(signIn).toBeVisible();
   await expect(signIn).toHaveAttribute("href", "/login");
@@ -107,9 +132,7 @@ test("legacy tour fragments still land inside the corresponding chapters", async
   }
 });
 
-test("the setup, exact-version run proof and adoption receipt are entirely local", async ({
-  page,
-}) => {
+test("the setup, the session tour and the Improve chapter are entirely local", async ({ page }) => {
   const requests: string[] = [];
   const loginRequests: string[] = [];
   let collecting = false;
@@ -124,76 +147,64 @@ test("the setup, exact-version run proof and adoption receipt are entirely local
 
   await page.getByRole("link", { name: "Start the tour" }).click();
   const configure = page.locator("#configure");
-  await expect(configure.getByText("Published", { exact: true })).toBeVisible();
-  await configure.getByText("Read the setup receipt").press("Enter");
-  await expect(
-    configure.getByText(/a current passing test for the exact saved draft/),
-  ).toBeVisible();
+  await expect(configure.getByRole("figure", { name: "Acme web app" })).toBeVisible();
+  await expect(configure.getByRole("list", { name: "Bring your own sandbox" })).toBeVisible();
 
-  const line = page.getByRole("region", { name: "Add a dry-run mode to the deploy CLI." });
+  const line = page.getByRole("region", { name: "Add CSV export to the invoices page." });
   await line.getByRole("button", { name: "Build", exact: true }).click();
-  await expect(line.getByRole("heading", { name: "Build needs an approved plan" })).toBeVisible();
   await expect(
-    line.getByText("This is an interactive example. It doesn’t run agents or change a repository."),
+    line.getByRole("heading", { name: "Build starts after the plan is approved." }),
   ).toBeVisible();
   await line.getByRole("button", { name: "Go to Plan" }).press("Enter");
-  await line.getByRole("button", { name: "Approve plan and open Build" }).click();
-  const evidence = line.getByText("Read the check evidence");
-  await evidence.press("Space");
-  await expect(line.getByText(/CLI output check: passed/)).toBeVisible();
+  await line.getByRole("button", { name: "Approve plan" }).click();
+  await expect(line.getByRole("heading", { name: "It exports every invoice." })).toBeFocused();
+  await expect(line.getByText("Export only the invoices I’ve filtered.")).toBeVisible();
   await line.getByRole("button", { name: "Request changes" }).click();
-  await expect(
-    line.getByRole("heading", { name: "A dry run skips the deploy call." }),
-  ).toBeFocused();
-  await line.getByRole("button", { name: "Build v1" }).click();
-  await expect(line.getByRole("button", { name: "Approve Build v2" })).toHaveCount(0);
-  await line.getByRole("button", { name: "Build v2" }).click();
-  await evidence.click();
-  await expect(line.getByText(/the observed count was 0/)).toBeVisible();
+  await expect(line.getByRole("heading", { name: "Now it exports what you see." })).toBeFocused();
+  await expect(line.getByText("rows = invoices.where(filters)")).toBeVisible();
   await line.getByRole("button", { name: "Approve Build v2" }).click();
-  const delivery = line.getByRole("button", { name: "See delivery" });
-  await expect(delivery).toBeFocused();
-  await delivery.press("Enter");
-  await expect(line.getByRole("heading", { name: "Code can leave in a GitHub PR." })).toBeFocused();
-  await expect(line.getByText(/approval doesn’t merge it/)).toBeVisible();
-  await line.getByRole("button", { name: "Replay the work order" }).click();
-  await expect(line.getByRole("heading", { name: "A task becomes a session." })).toBeFocused();
+  const dispatch = line.getByRole("button", { name: "Open Dispatch" });
+  await expect(dispatch).toBeFocused();
+  await dispatch.press("Enter");
+  await expect(
+    line.getByRole("heading", { name: "The change lands in a pull request." }),
+  ).toBeFocused();
+  await line.getByRole("button", { name: "Start over" }).click();
+  await expect(line.getByRole("heading", { name: "An issue becomes a session." })).toBeFocused();
 
-  await page.getByRole("link", { name: "Follow the evidence" }).press("Enter");
+  await page
+    .getByRole("navigation", { name: "Tour chapters" })
+    .getByRole("link", { name: "Improve" })
+    .press("Enter");
   const improve = page.locator("#improve");
   await expect(improve).toBeFocused();
-  await improve.getByText("Read the WO–023 receipt").click();
-  await expect(improve.getByText(/expected 0 calls in a dry run, observed 1/)).toBeVisible();
-  const bench = improve.getByRole("table", {
-    name: "Targeted and independent holdout comparisons",
-  });
-  await expect(bench.getByRole("row", { name: /Targeted task/ }).getByRole("cell")).toHaveText([
-    /Fails\s*1 mock call/,
-    /Passes\s*0 mock calls/,
-  ]);
+  await expect(improve.getByRole("heading", { level: 2 })).toHaveText(
+    "Every run should improve your factory.",
+  );
   await expect(
-    bench.getByRole("row", { name: /Independent holdout/ }).getByRole("cell"),
-  ).toHaveText([/Passes\s*Error shown/, /Passes\s*Error shown/]);
-  const receipt = improve.getByRole("group", { name: "Admission receipt" });
-  const after = receipt.getByRole("button", { name: "After adoption", pressed: true });
-  const current = receipt.getByText("Already started").locator("..");
-  const next = receipt.getByText("Next start").locator("..");
-  await expect(current).toHaveText(/WO–024\s*R07/);
-  await expect(next).toHaveText(/WO–025\s*R08/);
-  await after.press("Home");
-  const before = receipt.getByRole("button", { name: "Before adoption", pressed: true });
-  await expect(before).toBeFocused();
-  await expect(before).toHaveCSS("outline-style", "solid");
-  await expect(current).toHaveText(/WO–024\s*R07/);
-  await expect(next).toHaveText(/WO–025\s*R07/);
-  await before.press("End");
-  await expect(after).toBeFocused();
-  await expect(next).toHaveText(/WO–025\s*R08/);
+    improve.getByRole("group", { name: "Runs that fail one check" }).getByRole("listitem"),
+  ).toHaveText([/WEB-562/, /WEB-571/, /WEB-578/]);
+  const bench = improve.getByRole("table", { name: "Benchmark" });
+  await expect(bench.getByRole("columnheader")).toHaveText(["Task", "Current", "Proposed"]);
+  await expect(bench.getByRole("row", { name: /Fixed task/ }).getByRole("cell")).toHaveText([
+    "Fails",
+    "Passes",
+  ]);
+  await expect(bench.getByRole("row", { name: /Regression check/ }).getByRole("cell")).toHaveText([
+    "Passes",
+    "Passes",
+  ]);
+  const adopted = improve.getByRole("table", { name: "Adopted Build prompt" });
+  await expect(adopted.getByRole("row", { name: /WEB-585/ }).getByRole("cell")).toHaveText([
+    "Current",
+  ]);
+  await expect(adopted.getByRole("row", { name: /WEB-590/ }).getByRole("cell")).toHaveText(["New"]);
+  await expect(improve.getByRole("button")).toHaveCount(0);
   expect(loginRequests).toEqual([]);
   expect(requests).toEqual([]);
 });
 
-test("the narrow dark tour keeps the cutaway and the work order usable with reduced motion", async ({
+test("the narrow dark tour keeps the cutaway and the session usable with reduced motion", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 800 });
@@ -206,15 +217,23 @@ test("the narrow dark tour keeps the cutaway and the work order usable with redu
   await expect(
     page.getByRole("img", { name: "Cutaway drawing of the Wallie software factory" }),
   ).toBeInViewport({ ratio: 1 });
-  await expect(page.getByRole("banner").getByRole("link", { name: "Sign in" })).toBeVisible();
+  for (const name of ["Sign in", "Sign up"]) {
+    await expect(page.getByRole("banner").getByRole("link", { name })).toBeInViewport({
+      ratio: 1,
+    });
+  }
   await expect(page.getByRole("main").locator("..")).toHaveCSS(
     "background-color",
     "rgb(25, 25, 25)",
   );
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 
-  const line = page.getByRole("region", { name: "Add a dry-run mode to the deploy CLI." });
-  const carrier = line.getByText("WO–024", { exact: true }).locator("..");
+  const line = page.getByRole("region", { name: "Add CSV export to the invoices page." });
+  // The carrier rides the aria-hidden conveyor; the deck label also reads WEB-585.
+  const carrier = line
+    .locator('[aria-hidden="true"]')
+    .getByText("WEB-585", { exact: true })
+    .locator("..");
   const intake = line.getByRole("button", { name: "Intake", exact: true });
   const plan = line.getByRole("button", { name: "Plan", exact: true });
   const position = await carrier.evaluate((element) => getComputedStyle(element).transform);
@@ -228,7 +247,7 @@ test("the narrow dark tour keeps the cutaway and the work order usable with redu
   await intake.press("ArrowRight");
   await expect(plan).toBeFocused();
   await expect(plan).toHaveAttribute("aria-pressed", "true");
-  await expect(line.getByRole("heading", { name: "A plan for the flag." })).toBeVisible();
+  await expect(line.getByRole("heading", { name: "A plan for the export." })).toBeVisible();
   await expect(carrier).not.toHaveCSS("transform", position);
   await expect(carrier).toHaveCSS("transition-property", "none");
   expect(await carrier.evaluate((element) => element.getAnimations().length)).toBe(0);
@@ -237,11 +256,6 @@ test("the narrow dark tour keeps the cutaway and the work order usable with redu
   await expect(plan).toBeVisible();
   await expect(plan).toBeFocused();
 
-  const receipt = page.getByRole("group", { name: "Admission receipt" });
-  const before = receipt.getByRole("button", { name: "Before adoption" });
-  await before.press("Space");
-  await expect(before).toBeFocused();
-  await expect(before).toHaveAttribute("aria-pressed", "true");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
@@ -257,6 +271,10 @@ test("an explicit app theme overrides the system on the signed-out route", async
     "background-color",
     "rgb(255, 255, 255)",
   );
-  const ticket = page.getByRole("region", { name: "Add a dry-run mode to the deploy CLI." });
-  await expect(ticket.getByText("Work order 024 / R07")).toHaveCSS("color", "rgb(79, 70, 229)");
+  const ticket = page.getByRole("region", { name: "Add CSV export to the invoices page." });
+  // The deck label comes before the conveyor carrier, which also reads WEB-585.
+  await expect(ticket.getByText("WEB-585", { exact: true }).first()).toHaveCSS(
+    "color",
+    "rgb(79, 70, 229)",
+  );
 });

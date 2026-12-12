@@ -157,13 +157,7 @@ const ogCard = h(
         marginTop: "auto",
       },
     },
-    h(
-      "div",
-      { style: { display: "flex", gap: 16 } },
-      stagePill("plan"),
-      stagePill("build"),
-      stagePill("land"),
-    ),
+    h("div", { style: { display: "flex", gap: 16 } }, stagePill("plan"), stagePill("build")),
     h(
       "div",
       { style: { display: "flex", fontSize: 32, fontWeight: 600, color: COLORS.muted } },

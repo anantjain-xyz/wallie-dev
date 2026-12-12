@@ -7,8 +7,11 @@ import {
   verificationCheck,
   verificationData,
 } from "@/features/onboarding/fixtures";
+import { OnboardingLoading } from "@/features/onboarding/onboarding-loading";
 import { OnboardingPageClient } from "@/features/onboarding/onboarding-page-client";
+import { StepLoading } from "@/features/onboarding/steps/step-loading";
 import { NEW_WORKSPACE_AGENT_PROVIDER } from "@/lib/agent-config/contracts";
+import { WORKSPACE_ONBOARDING_STEPS } from "@/lib/onboarding/contracts";
 
 export default async function OnboardingPreview({
   searchParams,
@@ -19,9 +22,33 @@ export default async function OnboardingPreview({
   if (
     isProductionDeploy() ||
     !state ||
-    !["ready", "stale", "member", "repository", "linear", "runtime", "finish"].includes(state)
+    ![
+      "ready",
+      "stale",
+      "member",
+      "repository",
+      "linear",
+      "runtime",
+      "finish",
+      "loading",
+      "step-loading",
+    ].includes(state)
   )
     notFound();
+
+  if (state === "loading") return <OnboardingLoading />;
+  if (state === "step-loading") {
+    return (
+      <main className="mx-auto max-w-[944px] space-y-4 p-6" id="main-content">
+        {WORKSPACE_ONBOARDING_STEPS.map((step) => (
+          <div className="ui-sheet px-4 py-4 sm:px-8 sm:py-6" key={step}>
+            <h2 className="type-label mb-4 text-muted">{step}</h2>
+            <StepLoading step={step} />
+          </div>
+        ))}
+      </main>
+    );
+  }
 
   const data = verificationData();
   if (state === "repository" || state === "linear" || state === "runtime" || state === "finish") {

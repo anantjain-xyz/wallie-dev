@@ -8,6 +8,7 @@ import {
   onboardingWorkspacePath,
   personalCodexConnectReturnPath,
   personalSettingsPath,
+  signupPath,
   workspaceAppConnectionsPath,
   workspaceAreaPath,
   workspaceBasePath,
@@ -105,6 +106,9 @@ describe("workspace route helpers", () => {
 
   it("builds auth and onboarding paths", () => {
     expect(loginPath("/w/northwind-labs")).toBe("/login?next=%2Fw%2Fnorthwind-labs");
+    expect(signupPath()).toBe("/login?mode=signup");
+    expect(signupPath("")).toBe("/login?mode=signup");
+    expect(signupPath("/w/northwind-labs")).toBe("/login?mode=signup&next=%2Fw%2Fnorthwind-labs");
     expect(onboardingWorkspacePath()).toBe("/onboarding/workspace");
   });
 });

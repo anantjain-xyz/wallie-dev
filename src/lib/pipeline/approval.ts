@@ -94,7 +94,9 @@ export async function handleApproval(input: {
       success: false,
     };
   }
-  if (row.job_id) await wakeWorker();
+  // A next-stage job, or a final approval that may have queued the PR merge
+  // in the same transaction, should not wait for the next maintenance tick.
+  if (row.job_id || row.phase_status === "approved") await wakeWorker();
   return {
     jobId: row.job_id,
     session: {

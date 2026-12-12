@@ -12,7 +12,7 @@ afterEach(() => {
 });
 
 describe("LandingPage accessibility", () => {
-  it("has no detectable axe violations and names the artwork and work-order controls", async () => {
+  it("has no detectable axe violations and names the artwork and session controls", async () => {
     const { container } = render(<LandingPage />);
     const results = await act(() =>
       axe.run(container, { rules: { "color-contrast": { enabled: false } } }),
@@ -25,16 +25,11 @@ describe("LandingPage accessibility", () => {
     expect(cutaway).toHaveAccessibleDescription(
       /A terminal and drafting bench feed a roller conveyor/,
     );
-    const stations = within(screen.getByRole("group", { name: "Work order stations" }));
+    const stations = within(screen.getByRole("group", { name: "Session stations" }));
     expect(stations.getAllByRole("button")).toHaveLength(4);
     expect(stations.getByRole("button", { name: "Intake", pressed: true })).toHaveAttribute(
       "aria-controls",
       "station-intake",
-    );
-    const receipt = within(screen.getByRole("group", { name: "Admission receipt" }));
-    expect(receipt.getByRole("button", { name: "After adoption", pressed: true })).toHaveAttribute(
-      "aria-controls",
-      "admission-receipt-body",
     );
     expect(screen.queryAllByRole("textbox")).toHaveLength(0);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
@@ -50,32 +45,53 @@ describe("LandingPage accessibility", () => {
     expect(main).toHaveAttribute("tabindex", "-1");
     expect(main).not.toContainElement(screen.getByRole("banner"));
     expect(main).not.toContainElement(screen.getByRole("contentinfo"));
-    expect(main).toContainElement(screen.getByRole("link", { name: "Sign in to Wallie" }));
+    expect(within(main).getByRole("link", { name: "Sign up" })).toHaveAttribute(
+      "href",
+      "/login?mode=signup",
+    );
 
-    const headerSignIn = within(screen.getByRole("banner")).getByRole("link", { name: "Sign in" });
+    const banner = within(screen.getByRole("banner"));
+    const headerSignIn = banner.getByRole("link", { name: "Sign in" });
+    const headerSignUp = banner.getByRole("link", { name: "Sign up" });
     expect(headerSignIn).toHaveAttribute("href", "/login");
+    expect(headerSignUp).toHaveAttribute("href", "/login?mode=signup");
     expect(main).not.toContainElement(headerSignIn);
+    expect(main).not.toContainElement(headerSignUp);
   });
 
   it("keeps CTA links keyboard-focusable and names their destinations", () => {
     render(<LandingPage />);
 
-    const headerSignIn = within(screen.getByRole("banner")).getByRole("link", { name: "Sign in" });
-    headerSignIn.focus();
-    expect(headerSignIn).toHaveFocus();
-    expect(headerSignIn).toHaveAttribute("href", "/login");
+    const banner = within(screen.getByRole("banner"));
+    for (const [name, href] of [
+      ["Sign in", "/login"],
+      ["Sign up", "/login?mode=signup"],
+    ]) {
+      const link = banner.getByRole("link", { name });
+      link.focus();
+      expect(link).toHaveFocus();
+      expect(link).toHaveAttribute("href", href);
+    }
 
-    const hosted = screen.getByRole("link", { name: "Sign in to Wallie" });
+    const start = within(screen.getByRole("region", { name: "Make your own software factory" }));
+    const hosted = start.getByRole("link", { name: "Sign up" });
     hosted.focus();
     expect(hosted).toHaveFocus();
-    expect(hosted).toHaveAttribute("href", "/login");
+    expect(hosted).toHaveAttribute("href", "/login?mode=signup");
     expect(hosted).toHaveAccessibleDescription(
-      "To set up a hosted workspace, connect a GitHub repository, a sandbox, and your coding agent credentials. Linear is optional.",
+      "Sign up with your email, then connect your GitHub repository, sandbox and coding agent.",
     );
-    expect(screen.getByRole("link", { name: "Read the self-hosting guide" })).toHaveAttribute(
+    expect(start.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
+    const selfHosted = start.getByRole("link", { name: "Read the self-hosting guide" });
+    expect(selfHosted).toHaveAttribute(
       "href",
       "https://github.com/anantjain-xyz/wallie-dev/blob/main/docs/deployment/self-hosting.md",
     );
+    expect(selfHosted).toHaveAccessibleDescription(
+      "Deploy Wallie on your own Vercel and Supabase.",
+    );
+    expect(start.getByRole("heading", { level: 3, name: "Use wallie.dev" })).toBeVisible();
+    expect(start.getByRole("heading", { level: 3, name: "Run it yourself" })).toBeVisible();
 
     const footer = within(screen.getByRole("contentinfo"));
     expect(footer.getByRole("link", { name: "Docs & source" })).toHaveAttribute(
@@ -96,13 +112,13 @@ describe("LandingPage accessibility", () => {
       ["Configure", "configure"],
       ["Run", "run"],
       ["Improve", "improve"],
-      ["Follow the evidence", "improve"],
       ["Back to top", "top"],
     ]) {
       expect(screen.getByRole("link", { name })).toHaveAttribute("href", `#${target}`);
       expect(document.getElementById(target)).toHaveAttribute("tabindex", "-1");
     }
     expect(screen.queryByRole("link", { name: "See setup options" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Follow the evidence" })).toBeNull();
     expect(document.getElementById("start")).toHaveAttribute("tabindex", "-1");
     for (const [legacy, chapter] of [
       ["studio", "configure"],

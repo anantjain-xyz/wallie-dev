@@ -1,11 +1,13 @@
 import Link from "next/link";
 
 import { Wallie } from "@/components/shared/wallie";
+import { signupPath } from "@/lib/routes";
 
 import { ConfigureChapter } from "./configure-chapter";
 import { ImproveChapter } from "./improve-chapter";
 import styles from "./landing.module.css";
-import { WorkOrder } from "./work-order";
+import { scenario } from "./scenario";
+import { SessionTour } from "./session-tour";
 
 export const factoryTourHeading = "Self-improving software factory";
 
@@ -13,7 +15,6 @@ const docsUrl = "https://github.com/anantjain-xyz/wallie-dev#readme";
 const selfHostingUrl =
   "https://github.com/anantjain-xyz/wallie-dev/blob/main/docs/deployment/self-hosting.md";
 const licenseUrl = "https://github.com/anantjain-xyz/wallie-dev/blob/main/LICENSE";
-const workOrderTitle = "Add a dry-run mode to the deploy CLI.";
 
 function TourBrand() {
   return (
@@ -45,16 +46,22 @@ export function LandingPage() {
             <span aria-hidden="true">03</span> Improve
           </a>
         </nav>
-        <Link
-          href="/login"
-          prefetch={false}
-          className={`${styles.button} ${styles.primary} ${styles.mastAction}`}
-        >
-          Sign in{" "}
-          <span className={styles.arrow} aria-hidden="true">
-            ↗
-          </span>
-        </Link>
+        <div className={styles.mastActions}>
+          <Link
+            href="/login"
+            prefetch={false}
+            className={`${styles.button} ${styles.ghost} ${styles.mastAction}`}
+          >
+            Sign in
+          </Link>
+          <Link
+            href={signupPath()}
+            prefetch={false}
+            className={`${styles.button} ${styles.primary} ${styles.mastAction}`}
+          >
+            Sign up
+          </Link>
+        </div>
       </header>
 
       <main id="main-content" tabIndex={-1} aria-labelledby="hero-title">
@@ -87,8 +94,8 @@ export function LandingPage() {
                 <title id="factory-title">Cutaway drawing of the Wallie software factory</title>
                 <desc id="factory-desc">
                   A terminal and drafting bench feed a roller conveyor. It carries the highlighted
-                  work order through an inspection gantry toward a dispatch crate. A marked return
-                  path leads back to the studio.
+                  issue through an inspection gantry toward a dispatch crate. A marked return path
+                  leads back to the studio.
                 </desc>
                 <use href="/factory-tour-cutaway.svg#factory-cutaway" />
               </svg>
@@ -113,43 +120,19 @@ export function LandingPage() {
             <div className={styles.chapterLead}>
               <h2 id="run-title">Follow a session through review.</h2>
               <p>
-                Start with a task, or a Linear issue where linking is enabled. Wallie runs the
-                stages in a sandbox and pauses for the people you’ve assigned to review.
+                Start from a task or a Linear issue. Wallie runs each stage in a sandbox and waits
+                for your review.
               </p>
             </div>
-            <section className={styles.lineDeck} aria-labelledby="order-title">
+            <section className={styles.lineDeck} aria-labelledby="issue-title">
               <div className={styles.deckHead}>
-                <div>
-                  <p className={`${styles.technical} ${styles.deckLabel}`}>
-                    <span className={styles.ticketIcon} aria-hidden="true" /> Work order 024{" "}
-                    <span className={styles.deckDivider} aria-hidden="true">
-                      /
-                    </span>{" "}
-                    R07
-                  </p>
-                  <h3 id="order-title">{workOrderTitle}</h3>
-                </div>
-                <p className={styles.deckInstructions}>
-                  This is an interactive example. It doesn’t run agents or change a repository.
+                <p className={`${styles.technical} ${styles.deckLabel}`}>
+                  <span className={styles.ticketIcon} aria-hidden="true" /> {scenario.issue.id}
                 </p>
+                <h3 id="issue-title">{scenario.issue.title}</h3>
               </div>
-              <WorkOrder />
+              <SessionTour />
             </section>
-            <aside className={styles.runHandoff} aria-label="What the run leaves behind">
-              <div>
-                <p className={styles.technical}>From the line / Beyond the artifact</p>
-                <p>
-                  <strong>A run leaves a trail.</strong> The versioned artifacts, review feedback,
-                  and available checks show what happened on this job. They don’t edit R07.
-                </p>
-              </div>
-              <a className={`${styles.button} ${styles.ghost}`} href="#improve">
-                Follow the evidence{" "}
-                <span className={styles.arrow} aria-hidden="true">
-                  ↓
-                </span>
-              </a>
-            </aside>
           </section>
 
           <ImproveChapter />
@@ -167,29 +150,51 @@ export function LandingPage() {
                 <span className={styles.railMark} aria-hidden="true" /> End of the tour
               </p>
               <h2 id="start-title">Make your own software factory</h2>
-              <p id="hosted-setup">
-                To set up a hosted workspace, connect a GitHub repository, a sandbox, and your
-                coding agent credentials. Linear is optional.
-              </p>
+              <p>Use the hosted version, or self-host it.</p>
             </div>
-            <div className={styles.startActions}>
-              <Link
-                href="/login"
-                prefetch={false}
-                className={`${styles.button} ${styles.primary}`}
-                aria-describedby="hosted-setup"
-              >
-                Sign in to Wallie{" "}
-                <span className={styles.arrow} aria-hidden="true">
-                  ↗
-                </span>
-              </Link>
-              <a href={selfHostingUrl} className={`${styles.button} ${styles.ghost}`}>
-                Read the self-hosting guide{" "}
-                <span className={styles.arrow} aria-hidden="true">
-                  ↗
-                </span>
-              </a>
+            <div className={styles.startOptions}>
+              <div className={styles.startOption}>
+                <p className={styles.technical}>Hosted</p>
+                <h3>Use wallie.dev</h3>
+                <p id="hosted-setup">
+                  Sign up with your email, then connect your GitHub repository, sandbox and coding
+                  agent.
+                </p>
+                <div className={styles.startActions}>
+                  <Link
+                    href={signupPath()}
+                    prefetch={false}
+                    className={`${styles.button} ${styles.primary}`}
+                    aria-describedby="hosted-setup"
+                  >
+                    Sign up
+                  </Link>
+                  <Link
+                    href="/login"
+                    prefetch={false}
+                    className={`${styles.button} ${styles.ghost}`}
+                  >
+                    Sign in
+                  </Link>
+                </div>
+              </div>
+              <div className={styles.startOption}>
+                <p className={styles.technical}>Self-hosted</p>
+                <h3>Run it yourself</h3>
+                <p id="self-hosted-setup">Deploy Wallie on your own Vercel and Supabase.</p>
+                <div className={styles.startActions}>
+                  <a
+                    href={selfHostingUrl}
+                    className={`${styles.button} ${styles.ghost}`}
+                    aria-describedby="self-hosted-setup"
+                  >
+                    Read the self-hosting guide{" "}
+                    <span className={styles.arrow} aria-hidden="true">
+                      ↗
+                    </span>
+                  </a>
+                </div>
+              </div>
             </div>
           </div>
         </section>

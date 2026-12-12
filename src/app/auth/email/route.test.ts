@@ -23,12 +23,14 @@ function createEmailRequest(input: {
   captchaToken?: string;
   cookie?: string;
   email: string;
+  mode?: string;
   next?: string;
 }) {
   const body = new FormData();
 
   body.set("email", input.email);
   body.set("next", input.next ?? "/");
+  if (input.mode !== undefined) body.set("mode", input.mode);
   if (input.captchaToken !== undefined) body.set("captchaToken", input.captchaToken);
 
   return new NextRequest("http://localhost:3000/auth/email", {
@@ -209,5 +211,69 @@ describe("POST /auth/email", () => {
     expect(response.cookies.get(emailCodeAuthCookieName)).toBeUndefined();
     expect(response.headers.get("set-cookie")).toContain("HttpOnly");
     expect(response.headers.get("set-cookie")).not.toContain("Email rate limit exceeded");
+  });
+
+  it("returns every sign-up redirect to the sign-up entry with its return path", async () => {
+    vi.stubEnv("WALLIE_HCAPTCHA_SITE_KEY", "site-key");
+    const missingEmail = new URL(
+      (await POST(createEmailRequest({ email: "", mode: "signup", next: "/w/acme" }))).headers.get(
+        "location",
+      )!,
+    );
+    const missingCaptcha = new URL(
+      (
+        await POST(
+          createEmailRequest({ email: "new@example.com", mode: "signup", next: "/w/acme" }),
+        )
+      ).headers.get("location")!,
+    );
+    mocked.createSupabaseServerClient.mockResolvedValue({
+      auth: { signInWithOtp: mocked.signInWithOtp },
+    });
+    mocked.signInWithOtp.mockResolvedValueOnce({ error: { message: "Signups not allowed" } });
+    const failedSend = new URL(
+      (
+        await POST(
+          createEmailRequest({
+            captchaToken: "token",
+            email: "new@example.com",
+            mode: "signup",
+            next: "/w/acme",
+          }),
+        )
+      ).headers.get("location")!,
+    );
+
+    for (const [location, error] of [
+      [missingEmail, "email_sign_in_failed"],
+      [missingCaptcha, "captcha_failed"],
+      [failedSend, "email_sign_in_failed"],
+    ] as const) {
+      expect(location.pathname).toBe("/login");
+      expect(location.searchParams.get("mode")).toBe("signup");
+      expect(location.searchParams.get("next")).toBe("/w/acme");
+      expect(location.searchParams.get("error")).toBe(error);
+    }
+
+    mocked.signInWithOtp.mockResolvedValueOnce({ error: null });
+    const sent = await POST(
+      createEmailRequest({
+        captchaToken: "token",
+        email: "new@example.com",
+        mode: "signup",
+        next: "/w/acme",
+      }),
+    );
+    expect(sent.headers.get("location")).toBe(
+      "http://localhost:3000/login?mode=signup&next=%2Fw%2Facme&status=check_email",
+    );
+  });
+
+  it("ignores an unknown mode and returns to sign-in", async () => {
+    const response = await POST(createEmailRequest({ email: "", mode: "admin", next: "/w/acme" }));
+
+    expect(response.headers.get("location")).toBe(
+      "http://localhost:3000/login?next=%2Fw%2Facme&error=email_sign_in_failed",
+    );
   });
 });

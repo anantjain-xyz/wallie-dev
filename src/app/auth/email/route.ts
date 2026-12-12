@@ -9,7 +9,7 @@ import {
   emailSignInRetryCookieName,
   normalizeEmailCodeAddress,
 } from "@/lib/auth-email-code-cookie";
-import { loginPath } from "@/lib/routes";
+import { type AuthEntryMode, loginPath, signupPath } from "@/lib/routes";
 import {
   createSessionSearchContinuation,
   readSessionSearchContinuation,
@@ -19,8 +19,9 @@ import {
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { sanitizeAuthSessionNext } from "@/lib/workspace-return-path";
 
-function getEntryPath(next: string, params: Record<string, string>) {
-  const basePath = loginPath(next);
+function getEntryPath(next: string, mode: AuthEntryMode, params: Record<string, string>) {
+  // The sign-up entry posts `mode=signup`; keep it so a retry shows the same entry.
+  const basePath = mode === "signup" ? signupPath(next) : loginPath(next);
   const searchParams = new URLSearchParams(params);
   const separator = basePath.includes("?") ? "&" : "?";
 
@@ -30,11 +31,12 @@ function getEntryPath(next: string, params: Record<string, string>) {
 function redirectToEntry(
   request: NextRequest,
   next: string,
+  mode: AuthEntryMode,
   params: Record<string, string>,
   email?: { kind: "sent" | "retry"; address: string },
 ) {
   const retryId = email?.kind === "retry" ? crypto.randomUUID() : undefined;
-  const location = getEntryPath(next, retryId ? { ...params, retry: retryId } : params);
+  const location = getEntryPath(next, mode, retryId ? { ...params, retry: retryId } : params);
   const response = NextResponse.redirect(new URL(location, request.url), {
     status: 303,
   });
@@ -54,9 +56,10 @@ export async function POST(request: NextRequest) {
   const formData = await request.formData();
   const email = normalizeEmailCodeAddress(String(formData.get("email") ?? ""));
   const next = sanitizeAuthSessionNext(normalizeNextPath(String(formData.get("next") ?? "")));
+  const mode: AuthEntryMode = formData.get("mode") === "signup" ? "signup" : "signin";
 
   if (!email) {
-    return redirectToEntry(request, next, { error: "email_sign_in_failed" });
+    return redirectToEntry(request, next, mode, { error: "email_sign_in_failed" });
   }
 
   // With CAPTCHA configured, Supabase Auth rejects sends without a token. Stop
@@ -68,6 +71,7 @@ export async function POST(request: NextRequest) {
     return redirectToEntry(
       request,
       next,
+      mode,
       { error: "captcha_failed" },
       { kind: "retry", address: email },
     );
@@ -95,6 +99,7 @@ export async function POST(request: NextRequest) {
     return redirectToEntry(
       request,
       next,
+      mode,
       { error: error.code === "captcha_failed" ? "captcha_failed" : "email_sign_in_failed" },
       {
         kind: "retry",
@@ -106,6 +111,7 @@ export async function POST(request: NextRequest) {
   const response = redirectToEntry(
     request,
     returnPath,
+    mode,
     { status: "check_email" },
     {
       kind: "sent",

@@ -1244,6 +1244,7 @@ function PipelinePageContent({
             <EmptyState headingAs="h2" illustration="archive-box" title="No unarchived sessions" />
           ) : (
             <SessionsZeroState
+              canManageSetup={initialData.canManageSetup}
               onboarding={onboarding}
               variant={hasEverHadSession ? "archived" : "first-run"}
               workspaceSlug={initialData.workspace.slug}

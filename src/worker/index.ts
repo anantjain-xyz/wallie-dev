@@ -1,6 +1,7 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { startCursorAuthProcessor } from "@/lib/cursor/auth-processor";
 import { drainCanonicalPullRequests } from "@/lib/pipeline/canonical-pr-publisher";
+import { drainSessionPrMerges } from "@/lib/pipeline/pr-merge";
 import { drainAcceptedTriageRoute } from "@/lib/factory-workflows/triage-dispatch";
 import { drainAuthoredFactoryWorkflowEntry } from "@/lib/factory-workflows/authoring-dispatch";
 import { drainFactoryWorkflowRepositoryDeliveries } from "@/lib/factory-workflows/repository-delivery";
@@ -213,6 +214,26 @@ async function main() {
 
     maintenanceTimers.push(
       setInterval(triggerCanonicalPrDrain, Math.min(config.reconcileIntervalMs, 15_000)),
+    );
+
+    // Merges queued by final-stage approval should land in seconds, not wait
+    // for the reconciliation sweep. Single-flight, like the canonical PR drain.
+    let drainingMerges = false;
+    maintenanceTimers.push(
+      setInterval(
+        () => {
+          if (drainingMerges) return;
+          drainingMerges = true;
+          timerTasks.run("PR merge", async () => {
+            try {
+              await drainSessionPrMerges(admin);
+            } finally {
+              drainingMerges = false;
+            }
+          });
+        },
+        Math.min(config.reconcileIntervalMs, 15_000),
+      ),
     );
 
     // --- Reconciliation interval ---

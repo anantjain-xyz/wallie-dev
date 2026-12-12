@@ -22,6 +22,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("password managers", () => {
+  it("asks password managers to skip the workspace name and address", () => {
+    render(<WorkspaceOnboardingForm />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit address" }));
+
+    for (const input of [
+      screen.getByRole("textbox", { name: "Workspace name" }),
+      screen.getByRole("textbox", { name: "Custom address" }),
+    ]) {
+      expect(input).toHaveAttribute("autocomplete", "off");
+      expect(input).toHaveAttribute("data-1p-ignore", "");
+      expect(input).toHaveAttribute("data-lpignore", "true");
+      expect(input).toHaveAttribute("data-bwignore", "");
+      expect(input).toHaveAttribute("data-form-type", "other");
+    }
+  });
+});
+
 describe("workspace address", () => {
   it("previews the derived route and leaves allocation and collision handling to the server", async () => {
     fetchMock.mockResolvedValueOnce(

@@ -3,9 +3,9 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Try it free at wallie.dev](https://img.shields.io/badge/Try%20it%20free-wallie.dev-6b46ff.svg)](https://wallie.dev)
 
-AI-powered product development automation. Wallie turns a work prompt -- optionally linked to a Linear issue -- into reviewed, staged work. It runs Codex, Claude Code, Cursor, OpenCode, or Pi in a GitHub-backed sandbox, preserves a versioned artifact for every stage, and keeps the human approval loop in the dashboard.
+AI-powered product development automation. Wallie turns a task or a Linear issue into reviewed, staged work. It runs Codex, Claude Code, Cursor, OpenCode, or Pi in a GitHub-backed sandbox, preserves a versioned artifact for every stage, and keeps the human approval loop in the dashboard.
 
-> **Just want to use it?** [**wallie.dev**](https://wallie.dev) is a free, fully-hosted instance. To run your first task, connect a GitHub repository, a sandbox provider, and your agent credentials. Linear is optional.
+> **Just want to use it?** [**wallie.dev**](https://wallie.dev) is a free, fully-hosted instance. To run your first task, connect a GitHub repository, a sandbox provider, and your agent credentials. Then start from a task or a Linear issue.
 >
 > **Want to run your own?** Wallie is open source (MIT). Follow the [Self-Hosting guide](docs/deployment/self-hosting.md) to deploy your own instance, or the [Local Setup](#local-setup-end-to-end) section below to hack on it.
 >
@@ -390,6 +390,8 @@ supabase/
 
 ## Local Setup (End-to-End)
 
+For a managed Linux cloud workspace, follow the [cloud development guide](docs/cloud-development.md) for toolchain setup, offline UI previews, and local integration checks.
+
 > This section gets Wallie running **locally for development** (local Supabase + a tunnel). To deploy a real, internet-facing instance, see the [Self-Hosting guide](docs/deployment/self-hosting.md).
 
 ### Prerequisites
@@ -628,7 +630,7 @@ Webhook endpoint: `/api/github/webhooks`
 
 ### Linear
 
-Linear is optional. A linked issue keeps its identifier and URL attached to a session. The worker observes its current state span and applies configured routing once: rerouting, cancellation, and replacement enqueue commit together, preserving published artifact versions. See [the lifecycle contract](docs/architecture/pipeline-worker-lifecycle.md#linear-transition-receipts) for bootstrap and rollout behavior. The personal API key is stored as an encrypted workspace secret and verified via `/api/linear/test-connection`; Wallie does not require a Linear webhook or OAuth flow.
+Start a session from a task or a Linear issue. A linked issue keeps its identifier and URL attached to a session. The worker observes its current state span and applies configured routing once: rerouting, cancellation, and replacement enqueue commit together, preserving published artifact versions. See [the lifecycle contract](docs/architecture/pipeline-worker-lifecycle.md#linear-transition-receipts) for bootstrap and rollout behavior. The personal API key is stored as an encrypted workspace secret and verified via `/api/linear/test-connection`; Wallie does not require a Linear webhook or OAuth flow.
 
 ## Contributing
 

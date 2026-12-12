@@ -1323,6 +1323,28 @@ describe("OnboardingPageClient", () => {
     expect(html).not.toContain('value="ANTHROPIC_API_KEY"');
   });
 
+  it("keeps password managers off the custom agent model input", () => {
+    const html = renderToStaticMarkup(
+      createElement(OnboardingPageClient, {
+        initialData: onboardingData({
+          agentConfig: { agent_model: "team-custom-model", agent_provider: "codex" },
+          onboarding: {
+            completedSteps: ["github", "repository", "pipeline"],
+            currentStep: "runtime",
+          },
+        }),
+      }),
+    );
+
+    const input = html.match(/<input[^>]*name="agent-model"[^>]*>/)?.[0];
+    expect(input).toContain('value="team-custom-model"');
+    expect(input).toContain('autoComplete="off"');
+    expect(input).toContain('data-1p-ignore=""');
+    expect(input).toContain('data-lpignore="true"');
+    expect(input).toContain('data-bwignore=""');
+    expect(input).toContain('data-form-type="other"');
+  });
+
   it("renders OpenCode Zen access and readiness in the runtime step", () => {
     const html = renderToStaticMarkup(
       createElement(OnboardingPageClient, {
