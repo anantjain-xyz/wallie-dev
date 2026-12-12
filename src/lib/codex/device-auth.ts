@@ -193,6 +193,7 @@ export async function startCodexDeviceAuthFlow(input: {
     }
     const message = startAuthErrorMessage(error);
     if (sandbox) {
+      await sandbox.close().catch(() => undefined);
       await stopSandboxQuietly(sandbox.id, connection);
     }
     if (flowRow) {

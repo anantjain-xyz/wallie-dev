@@ -350,7 +350,7 @@ describe("E2B detached sandboxes", () => {
 
     const [script, options] = started.commands.run.mock.calls[0]!;
     expect(script).toContain(`nohup sh -c `);
-    expect(script).toContain(`/tmp/wallie-codex-auth/${command.id}.log`);
+    expect(script).toContain(`/tmp/wallie-detached/${command.id}.log`);
     expect(options).toEqual({ cwd: "/home/user", envs: { CI: "1" }, timeoutMs: 30_000 });
     expect(command).toMatchObject({ exitCode: null, outputIsSnapshot: true });
 
@@ -365,7 +365,7 @@ describe("E2B detached sandboxes", () => {
     expect(logs).toEqual(["hello\n"]);
     expect((await followed.wait()).exitCode).toBe(0);
     expect(await followed.output()).toBe("hello\n");
-    expect(attached.files.read).toHaveBeenCalledWith(`/tmp/wallie-codex-auth/${command.id}.exit`);
+    expect(attached.files.read).toHaveBeenCalledWith(`/tmp/wallie-detached/${command.id}.exit`);
 
     await expect(reattached.readFile("/home/user/missing.json")).resolves.toBeNull();
     await reattached.close();
@@ -376,7 +376,9 @@ describe("E2B detached sandboxes", () => {
 
   it("reports a launcher that fails to start", async () => {
     const sandbox = detachedSandbox({});
-    sandbox.commands.run.mockResolvedValue({ exitCode: 1, stderr: "no shell", stdout: "" });
+    sandbox.commands.run.mockRejectedValue(
+      Object.assign(new mocked.CommandExitError(), { stderr: "no shell" }),
+    );
     mocked.create.mockResolvedValue(sandbox);
     const handle = await e2bSandboxDriver.createDetached(
       { env: () => ({}), labels: {}, timeoutMs: 60_000 },

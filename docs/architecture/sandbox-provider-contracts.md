@@ -23,7 +23,7 @@ Every production provider implements:
   checkout for one background command that later requests reattach to by
   sandbox and command id. Codex device sign-in uses it. Vercel uses its native
   detached commands; E2B and Daytona track the command's output and exit
-  status in files under `/tmp/wallie-codex-auth`.
+  status in files under `/tmp/wallie-detached`.
 
 The public façade chooses a driver from `SandboxProvider`, validates that the
 connection discriminator matches, and redacts secrets from surfaced creation

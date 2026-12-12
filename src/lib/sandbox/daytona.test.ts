@@ -358,7 +358,7 @@ describe("Daytona detached sandboxes", () => {
       env: { CI: "1" },
     });
     const [script, cwd, env, timeout] = executeCommand.mock.calls[0]!;
-    expect(script).toContain(`/tmp/wallie-codex-auth/${command.id}.exit`);
+    expect(script).toContain(`/tmp/wallie-detached/${command.id}.exit`);
     expect([cwd, env, timeout]).toEqual(["/home/daytona", { CI: "1" }, 30]);
     expect(command.exitCode).toBeNull();
     await handle.close();

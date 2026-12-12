@@ -8,7 +8,7 @@ import type { DetachedSandboxCommand } from "./types";
  * The launcher runs the command under `nohup` with its output and exit status
  * redirected to files, so any later handle on the same sandbox can read them.
  */
-const FILE_COMMAND_DIR = "/tmp/wallie-codex-auth";
+const FILE_COMMAND_DIR = "/tmp/wallie-detached";
 const POLL_INTERVAL_MS = 100;
 
 type ReadSandboxFile = (path: string) => Promise<string | null>;

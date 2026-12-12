@@ -260,12 +260,19 @@ class E2BDetachedSandboxHandle implements DetachedSandboxHandle {
     env: Record<string, string>;
   }): Promise<DetachedSandboxCommand> {
     const { commandId, script } = fileBackedCommandLauncher(input);
-    const result = await this.sandbox.commands.run(script, {
-      cwd: input.cwd,
-      envs: input.env,
-      timeoutMs: DETACHED_START_TIMEOUT_MS,
-    });
-    if (result.exitCode !== 0) throw new Error(result.stderr || "Failed to start the command.");
+    try {
+      // A non-zero exit rejects with CommandExitError rather than resolving.
+      await this.sandbox.commands.run(script, {
+        cwd: input.cwd,
+        envs: input.env,
+        timeoutMs: DETACHED_START_TIMEOUT_MS,
+      });
+    } catch (error) {
+      if (error instanceof CommandExitError) {
+        throw new Error(error.stderr || "Failed to start the command.", { cause: error });
+      }
+      throw error;
+    }
     return this.trackCommand(commandId);
   }
 

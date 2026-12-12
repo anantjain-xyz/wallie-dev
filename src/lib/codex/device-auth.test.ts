@@ -560,6 +560,44 @@ describe("Codex device auth", () => {
     expect(dispose).toHaveBeenCalled();
   });
 
+  it("releases the start-up sandbox handle when the sign-in command fails to launch", async () => {
+    const rows: FlowRow[] = [];
+    const daytonaSandbox = {
+      delete: vi.fn(),
+      fs: { downloadFile: vi.fn() },
+      id: "daytona-sandbox-1",
+      process: {
+        executeCommand: vi.fn().mockResolvedValue({ exitCode: 1, result: "launcher failed" }),
+      },
+    };
+    const startupClient = {
+      [Symbol.asyncDispose]: vi.fn(),
+      create: vi.fn().mockResolvedValue(daytonaSandbox),
+    };
+    const cleanupClient = {
+      [Symbol.asyncDispose]: vi.fn(),
+      get: vi.fn().mockResolvedValue(daytonaSandbox),
+    };
+    mocked.createSupabaseAdminClient.mockReturnValue(buildAdminMock(rows));
+    mocked.daytonaClient.mockReturnValueOnce(startupClient).mockReturnValueOnce(cleanupClient);
+
+    const snapshot = await startCodexDeviceAuthFlow({
+      connection: {
+        credentials: { apiKey: "daytona-secret" },
+        provider: "daytona",
+        revision: "daytona-revision-1",
+      },
+      userId: "user-1",
+      workspaceId: "workspace-1",
+    });
+
+    expect(snapshot).toMatchObject({ error: "launcher failed", status: "error" });
+    expect(startupClient[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
+    expect(cleanupClient.get).toHaveBeenCalledWith("daytona-sandbox-1");
+    expect(daytonaSandbox.delete).toHaveBeenCalledWith(60, true);
+    expect(cleanupClient[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
+  });
+
   it("extracts the current Codex CLI one-time code without using banner text", async () => {
     const rows: FlowRow[] = [];
     const admin = buildAdminMock(rows);
