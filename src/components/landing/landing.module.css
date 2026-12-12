@@ -371,8 +371,7 @@
   max-width: 75ch;
 }
 .definitionSheet,
-.evidencePlate,
-.receipt {
+.evidencePlate {
   min-width: 0;
   border: 1px solid var(--plate-rule);
   border-top: 2px solid var(--ink);
@@ -682,9 +681,6 @@
   color: var(--tour-accent);
   font-weight: 700;
 }
-.receiptControls button:not([aria-pressed="true"]):hover {
-  background: var(--mist);
-}
 
 .improve {
   padding-bottom: clamp(58px, 7.9vw, 111px);
@@ -704,34 +700,43 @@
 .benchLayout {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: clamp(18px, 4vw, 54px);
-  border-top: 1px solid var(--ink);
-  padding-top: 17px;
-  margin-bottom: clamp(21px, 3.3vw, 42px);
+  gap: clamp(30px, 4.4vw, 58px) clamp(18px, 4vw, 54px);
 }
 .benchModule {
   min-width: 0;
   display: grid;
   grid-row: span 4;
   grid-template-rows: subgrid;
+  row-gap: 0;
+  border-top: 1px solid var(--ink);
+  padding-top: 17px;
 }
-.benchModule h3,
-.decision h3 {
+.benchModule h3 {
   font-size: clamp(1.75rem, 3.38vw, 3rem);
   font-weight: 750;
   letter-spacing: -0.061em;
   line-height: 1.04;
   margin-block: 5px 8px;
 }
-.benchModule > p:not(.technical),
-.decisionCopy > p:not(.technical) {
+.benchModule > p:not(.technical) {
   max-width: 52ch;
   margin-bottom: 12px;
   font-size: 1rem;
 }
-.evidencePlate,
-.receipt > .plateCap {
+.evidencePlate {
   background: var(--mist);
+}
+/* Plates in one row share a height; their rows share the spare space. */
+.benchModule > .evidencePlate {
+  display: flex;
+  flex-direction: column;
+}
+.benchModule > .evidencePlate > :last-child {
+  flex: 1;
+}
+.sourceList,
+.patch {
+  display: grid;
 }
 .sourceList {
   list-style: none;
@@ -742,6 +747,7 @@
   display: grid;
   grid-template-columns: minmax(67px, 0.65fr) minmax(70px, 1fr) minmax(0, auto);
   align-items: baseline;
+  align-content: center;
   gap: 4px 9px;
   padding: 7px var(--plate-inset);
   border-bottom: 1px solid var(--rule);
@@ -761,15 +767,10 @@
   padding: 12px var(--plate-inset);
   border-bottom: 1px solid var(--rule);
   align-items: baseline;
+  align-content: center;
 }
 .patch dt {
   font: 700 0.86rem var(--mono);
-}
-.patch dt small {
-  display: block;
-  margin-top: 2px;
-  font-size: 0.65rem;
-  color: var(--tour-muted);
 }
 .patch dd {
   font-size: 1.06rem;
@@ -777,34 +778,8 @@
   font-weight: 700;
   letter-spacing: -0.019em;
 }
-.plateNote {
-  padding: 8px var(--plate-inset);
-}
-.compareBench {
-  border-top: 1px solid var(--ink);
-  padding-top: 17px;
-}
-.compareHead {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 0.58fr);
-  align-items: end;
-  gap: 7px 25px;
-  margin-bottom: 12px;
-}
-.compareHead h3 {
-  margin-top: 7px;
-  font-size: clamp(1.9rem, 4.25vw, 3.85rem);
-  font-weight: 750;
-  letter-spacing: -0.068em;
-  line-height: 0.98;
-  text-wrap: balance;
-}
-.compareHead > p {
-  max-width: 38ch;
-}
 .gateTable {
   width: 100%;
-  table-layout: fixed;
   border-collapse: collapse;
   line-height: 1.42;
 }
@@ -812,7 +787,7 @@
   padding: clamp(8px, 1vw, 13px) var(--plate-inset);
   text-align: left;
   border-bottom: 1px solid var(--rule);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .gateTable th:first-child {
   width: 50%;
@@ -825,12 +800,7 @@
   line-height: 1.3;
   color: var(--tour-muted);
 }
-.gateTable thead b {
-  font: 750 clamp(0.93rem, 1.72vw, 1.25rem)/1.2 var(--mono);
-  color: var(--ink);
-}
-.gateTable th span,
-.gateTable td small {
+.gateTable tbody th span {
   display: block;
 }
 .gateTable tbody th {
@@ -845,93 +815,6 @@
   font-size: clamp(0.84rem, 1.38vw, 1.04rem);
   font-weight: 700;
 }
-.gateTable td small {
-  font-size: 0.81rem;
-  font-weight: 400;
-  color: var(--tour-muted);
-}
-.qualification {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px 24px;
-  margin-top: 10px;
-}
-.qualification p {
-  max-width: 62ch;
-}
-.decision {
-  display: grid;
-  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
-  gap: clamp(16px, 4vw, 54px);
-  align-items: start;
-  margin-top: clamp(24px, 4.4vw, 58px);
-  padding-top: 15px;
-  border-top: 1px solid var(--ink);
-}
-.decisionCopy > p.smallNote {
-  font-size: 0.95rem;
-  margin: 0;
-}
-.receiptControls {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-bottom: 1px solid var(--plate-rule);
-}
-.receiptControls button {
-  min-height: 44px;
-  padding: 5px 7px;
-  border-bottom: 2px solid transparent;
-  background: var(--paper);
-  color: var(--ink);
-  font-size: 0.875rem;
-  font-weight: 700;
-  line-height: 1.33;
-}
-.receiptControls button + button {
-  border-left: 1px solid var(--rule);
-}
-.receiptControls button[aria-pressed="true"] {
-  border-bottom-color: var(--tour-accent);
-  background: var(--mist);
-}
-.receiptControls button:focus-visible {
-  outline-offset: -4px;
-}
-.receiptBody {
-  padding: 11px var(--plate-inset);
-}
-.receiptStatus {
-  color: var(--tour-muted);
-}
-.receipt[data-adoption="after"] :is(.receiptStatus, .nextRevision) {
-  color: var(--tour-accent);
-}
-.receipt dl {
-  margin-block: 5px;
-}
-.receipt dl > div {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 5px 10px;
-  padding-block: 7px;
-  border-bottom: 1px solid var(--rule);
-  font-size: 0.96rem;
-  line-height: 1.4;
-}
-.receipt dd {
-  font: 750 1rem var(--mono);
-}
-.manualNote {
-  max-width: 100ch;
-  margin-top: 25px;
-}
-.manualNote .technical {
-  display: inline-block;
-  margin-right: 7px;
-  color: var(--ink);
-}
-
 .start {
   border-top: 1px solid var(--ink);
   padding-block: clamp(34px, 6.4vw, 87px) clamp(32px, 5.8vw, 79px);
@@ -1042,10 +925,7 @@
 @media (max-width: 660px) {
   .configureLayout,
   .chapterLead,
-  .benchLayout,
-  .compareHead,
-  .decision,
-  .qualification {
+  .benchLayout {
     grid-template-columns: minmax(0, 1fr);
   }
   .configureLayout {
@@ -1066,18 +946,12 @@
     margin-top: 11px;
     font-size: 0.9rem;
   }
-  .wideBreak {
-    display: none;
-  }
   .benchLayout {
-    row-gap: 17px;
+    row-gap: 28px;
   }
   .benchModule {
     display: block;
     grid-row: auto;
-  }
-  .decision {
-    gap: 14px;
   }
 }
 @media (max-width: 620px) {
@@ -1248,15 +1122,6 @@
   .gateTable :is(th, td) {
     padding-inline: 6px;
   }
-  .receiptControls button {
-    font-size: 0.8125rem;
-  }
-}
-@media (forced-colors: active) {
-  .receiptControls button[aria-pressed="true"] {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .carrierRow {
@@ -1279,7 +1144,6 @@
   .definitionSheet,
   .lineDeck,
   .evidencePlate,
-  .receipt,
   .start {
     break-inside: avoid;
   }

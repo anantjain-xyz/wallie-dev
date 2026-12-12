@@ -107,7 +107,7 @@ test("legacy tour fragments still land inside the corresponding chapters", async
   }
 });
 
-test("the setup, the session tour and adoption receipt are entirely local", async ({ page }) => {
+test("the setup, the session tour and the Improve chapter are entirely local", async ({ page }) => {
   const requests: string[] = [];
   const loginRequests: string[] = [];
   let collecting = false;
@@ -156,33 +156,28 @@ test("the setup, the session tour and adoption receipt are entirely local", asyn
     .press("Enter");
   const improve = page.locator("#improve");
   await expect(improve).toBeFocused();
-  await improve.getByText("Read the WO–023 receipt").click();
-  await expect(improve.getByText(/expected 0 calls in a dry run, observed 1/)).toBeVisible();
-  const bench = improve.getByRole("table", {
-    name: "Targeted and independent holdout comparisons",
-  });
-  await expect(bench.getByRole("row", { name: /Targeted task/ }).getByRole("cell")).toHaveText([
-    /Fails\s*1 mock call/,
-    /Passes\s*0 mock calls/,
-  ]);
+  await expect(improve.getByRole("heading", { level: 2 })).toHaveText(
+    "Every run should improve your factory.",
+  );
   await expect(
-    bench.getByRole("row", { name: /Independent holdout/ }).getByRole("cell"),
-  ).toHaveText([/Passes\s*Error shown/, /Passes\s*Error shown/]);
-  const receipt = improve.getByRole("group", { name: "Admission receipt" });
-  const after = receipt.getByRole("button", { name: "After adoption", pressed: true });
-  const current = receipt.getByText("Already started").locator("..");
-  const next = receipt.getByText("Next start").locator("..");
-  await expect(current).toHaveText(/WO–024\s*R07/);
-  await expect(next).toHaveText(/WO–025\s*R08/);
-  await after.press("Home");
-  const before = receipt.getByRole("button", { name: "Before adoption", pressed: true });
-  await expect(before).toBeFocused();
-  await expect(before).toHaveCSS("outline-style", "solid");
-  await expect(current).toHaveText(/WO–024\s*R07/);
-  await expect(next).toHaveText(/WO–025\s*R07/);
-  await before.press("End");
-  await expect(after).toBeFocused();
-  await expect(next).toHaveText(/WO–025\s*R08/);
+    improve.getByRole("group", { name: "Runs that fail one check" }).getByRole("listitem"),
+  ).toHaveText([/WEB-562/, /WEB-571/, /WEB-578/]);
+  const bench = improve.getByRole("table", { name: "Benchmark" });
+  await expect(bench.getByRole("columnheader")).toHaveText(["Task", "Current", "Proposed"]);
+  await expect(bench.getByRole("row", { name: /Fixed task/ }).getByRole("cell")).toHaveText([
+    "Fails",
+    "Passes",
+  ]);
+  await expect(bench.getByRole("row", { name: /Regression check/ }).getByRole("cell")).toHaveText([
+    "Passes",
+    "Passes",
+  ]);
+  const adopted = improve.getByRole("table", { name: "Adopted Build prompt" });
+  await expect(adopted.getByRole("row", { name: /WEB-585/ }).getByRole("cell")).toHaveText([
+    "Current",
+  ]);
+  await expect(adopted.getByRole("row", { name: /WEB-590/ }).getByRole("cell")).toHaveText(["New"]);
+  await expect(improve.getByRole("button")).toHaveCount(0);
   expect(loginRequests).toEqual([]);
   expect(requests).toEqual([]);
 });
@@ -235,11 +230,6 @@ test("the narrow dark tour keeps the cutaway and the session usable with reduced
   await expect(plan).toBeVisible();
   await expect(plan).toBeFocused();
 
-  const receipt = page.getByRole("group", { name: "Admission receipt" });
-  const before = receipt.getByRole("button", { name: "Before adoption" });
-  await before.press("Space");
-  await expect(before).toBeFocused();
-  await expect(before).toHaveAttribute("aria-pressed", "true");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 

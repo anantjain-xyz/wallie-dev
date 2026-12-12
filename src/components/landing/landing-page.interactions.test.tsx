@@ -129,37 +129,4 @@ describe("the fictional factory tour", () => {
     expect(sides).toHaveLength(7);
     for (const side of sides) expect(side).toEqual(["P", "P", "BUTTON"]);
   });
-
-  it("lets the reader compare fictional admissions without changing the current run", async () => {
-    const user = userEvent.setup();
-    render(<LandingPage />);
-
-    const receipt = within(screen.getByRole("group", { name: "Admission receipt" }));
-    const before = receipt.getByRole("button", { name: "Before adoption" });
-    const after = receipt.getByRole("button", { name: "After adoption" });
-    const status = receipt.getByRole("status");
-    const current = receipt.getByText("Already started", { exact: false }).parentElement;
-    const next = receipt.getByText("Next start", { exact: false }).parentElement;
-    expect(after).toHaveAttribute("aria-pressed", "true");
-    expect(current).toHaveTextContent(/WO–024\s*R07/);
-    expect(next).toHaveTextContent(/WO–025\s*R08/);
-
-    before.focus();
-    await user.keyboard(" ");
-    expect(before).toHaveAttribute("aria-pressed", "true");
-    expect(status).toHaveTextContent("Before adoption / R07 still active");
-    expect(current).toHaveTextContent(/WO–024\s*R07/);
-    expect(next).toHaveTextContent(/WO–025\s*R07/);
-
-    await user.keyboard("{ArrowRight}");
-    expect(after).toHaveFocus();
-    expect(after).toHaveAttribute("aria-pressed", "true");
-    expect(status).toHaveTextContent(/After a workspace owner or admin adopts.*025 uses R08/);
-    expect(current).toHaveTextContent(/WO–024\s*R07/);
-    expect(next).toHaveTextContent(/WO–025\s*R08/);
-    expect(screen.getByText("Linear issue / WEB-585")).toBeVisible();
-    const recipe = within(screen.getByRole("figure", { name: "Release CLI" }));
-    expect(recipe.getByText("R07", { exact: true })).toBeVisible();
-    expect(recipe.getByText("Published", { exact: true })).toBeVisible();
-  });
 });
