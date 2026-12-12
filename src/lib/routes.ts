@@ -37,6 +37,13 @@ export function loginPath(next?: string) {
   return withSearchParams("/login", next ? { next } : undefined);
 }
 
+/** /login serves both entries. Sign-up only changes the copy: email OTP creates new accounts. */
+export type AuthEntryMode = "signin" | "signup";
+
+export function signupPath(next?: string) {
+  return withSearchParams("/login", { mode: "signup", next: next || undefined });
+}
+
 export function onboardingWorkspacePath() {
   return "/onboarding/workspace";
 }

@@ -2,14 +2,13 @@ import Link from "next/link";
 
 import { PlusIcon } from "@/components/shared/icons/plus-icon";
 import { EmptyState } from "@/components/ui/page-sections";
-import {
-  shouldShowOnboardingResumeCta,
-  type OnboardingResumeState,
-} from "@/features/onboarding/resume";
+import { onboardingSetupAction, type OnboardingResumeState } from "@/features/onboarding/resume";
 import { workspaceOnboardingPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 type SessionsZeroStateProps = {
+  /** Owners and admins resume setup; members can only view it. */
+  canManageSetup?: boolean;
   className?: string;
   newSessionHref: string;
   onboarding: OnboardingResumeState | null;
@@ -20,25 +19,28 @@ type SessionsZeroStateProps = {
 /**
  * Zero-state for surfaces that list sessions (the board and the sessions
  * list). The archived variant avoids presenting an experienced workspace as a
- * first-time user. The next action is "Resume setup" while onboarding is
- * incomplete, otherwise "New session".
+ * first-time user. The primary action is the setup action ("Resume setup", or
+ * "View setup" for members) while onboarding is incomplete, otherwise
+ * "New session".
  */
 export function SessionsZeroState({
+  canManageSetup = true,
   className,
   newSessionHref,
   onboarding,
   variant = "first-run",
   workspaceSlug,
 }: SessionsZeroStateProps) {
-  const shouldResumeSetup = shouldShowOnboardingResumeCta(onboarding);
+  const setupAction = onboardingSetupAction(onboarding, canManageSetup);
+  const shouldResumeSetup = setupAction !== null;
   const hasArchivedSessions = variant === "archived";
 
   return (
     <EmptyState
       action={
-        shouldResumeSetup ? (
+        setupAction ? (
           <Link className="ui-button-primary min-h-9" href={workspaceOnboardingPath(workspaceSlug)}>
-            Resume setup
+            {setupAction.label}
           </Link>
         ) : (
           <Link

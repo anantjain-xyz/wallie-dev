@@ -31,11 +31,12 @@ vi.mock("@/lib/auth", async () => {
 
 import { POST } from "@/app/auth/code/route";
 
-function createCodeRequest(input: { email: string; next?: string; token: string }) {
+function createCodeRequest(input: { email: string; mode?: string; next?: string; token: string }) {
   const body = new FormData();
 
   body.set("next", input.next ?? "/");
   body.set("token", input.token);
+  if (input.mode !== undefined) body.set("mode", input.mode);
 
   return new NextRequest("http://localhost:3000/auth/code", {
     body,
@@ -227,5 +228,47 @@ describe("POST /auth/code", () => {
       `${emailCodeAuthCookieName}=owner%40example.com`,
     );
     expect(response.headers.get("location")).not.toContain("expired");
+  });
+
+  it("returns failed sign-up codes to the sign-up entry with the sanitized return path", async () => {
+    const malformed = await POST(
+      createCodeRequest({ email: "new@example.com", mode: "signup", next: "/w/acme", token: "1" }),
+    );
+    expect(malformed.headers.get("location")).toBe(
+      "http://localhost:3000/login?mode=signup&next=%2Fw%2Facme&error=email_code_failed",
+    );
+    expect(malformed.headers.get("set-cookie")).toContain(
+      `${emailCodeAuthCookieName}=new%40example.com`,
+    );
+
+    mocked.createSupabaseServerClient.mockResolvedValue({ auth: { verifyOtp: mocked.verifyOtp } });
+    mocked.verifyOtp.mockResolvedValue({ error: { message: "Token has expired or is invalid" } });
+    const rejected = new URL(
+      (
+        await POST(
+          createCodeRequest({
+            email: "new@example.com",
+            mode: "signup",
+            next: "https://evil.example/phish",
+            token: "526316",
+          }),
+        )
+      ).headers.get("location")!,
+    );
+    expect(rejected.origin).toBe("http://localhost:3000");
+    expect(rejected.pathname).toBe("/login");
+    expect(rejected.searchParams.get("mode")).toBe("signup");
+    expect(rejected.searchParams.get("next")).toBe("/");
+    expect(rejected.searchParams.get("error")).toBe("email_code_failed");
+  });
+
+  it("ignores an unknown mode on a failed code and returns to sign-in", async () => {
+    const response = await POST(
+      createCodeRequest({ email: "owner@example.com", mode: "admin", next: "/w/acme", token: "1" }),
+    );
+
+    expect(response.headers.get("location")).toBe(
+      "http://localhost:3000/login?next=%2Fw%2Facme&error=email_code_failed",
+    );
   });
 });

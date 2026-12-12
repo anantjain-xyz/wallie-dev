@@ -47,6 +47,10 @@ import {
   repositoryStepBlocker,
 } from "@/features/onboarding/verification-presentation";
 import {
+  applyStepDraftReport,
+  type KeyedOnboardingStepDraft,
+} from "@/features/onboarding/use-report-step-draft";
+import {
   mergeRepositoryOnboardingState,
   repositorySetupCanAdvance,
 } from "@/features/repositories/repository-setup-controls";
@@ -288,9 +292,7 @@ export function OnboardingPageClient({
     },
   );
   const [savingAction, setSavingAction] = useState<string | null>(null);
-  const [stepDraft, setStepDraft] = useState<
-    (OnboardingStepDraftState & { step: WorkspaceOnboardingStep }) | null
-  >(null);
+  const [stepDraft, setStepDraft] = useState<KeyedOnboardingStepDraft | null>(null);
   const [leaveAction, setLeaveAction] = useState<(() => void) | null>(null);
   const [isStartingVerification, setIsStartingVerification] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -323,7 +325,8 @@ export function OnboardingPageClient({
       ? "Finish editing setup before starting a session."
       : undefined;
   const onStepDraftStateChange = useCallback(
-    (draft: OnboardingStepDraftState) => setStepDraft({ ...draft, step: onboarding.currentStep }),
+    (draft: OnboardingStepDraftState) =>
+      setStepDraft((current) => applyStepDraftReport(current, onboarding.currentStep, draft)),
     [onboarding.currentStep],
   );
   const isVerifyingStep = activeStep.id === "verify";

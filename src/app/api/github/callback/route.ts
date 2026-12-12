@@ -71,7 +71,7 @@ function redirectResult(appUrl: string, destination: Destination | null, result:
   return response;
 }
 
-export async function activateOnboardingGitHubStep(workspaceId: string) {
+async function activateOnboardingGitHubStep(workspaceId: string) {
   // best-effort: the installation is already connected; this only advances
   // the onboarding hint, and the caller ignores its failure.
   await createSupabaseAdminClient()

@@ -53,7 +53,7 @@ import {
   type GitHubConnectFailureReason,
 } from "@/features/github/connect-errors";
 import { githubCodeChallenge, githubInstallCookieName } from "@/features/github/state";
-import { activateOnboardingGitHubStep, GET } from "./route";
+import { GET } from "./route";
 
 const state = "s".repeat(43);
 const verifier = "v".repeat(43);
@@ -502,11 +502,4 @@ describe("OAuth callback second hop", () => {
       }
     },
   );
-});
-
-describe("activateOnboardingGitHubStep", () => {
-  it("never downgrades completed onboarding", async () => {
-    await activateOnboardingGitHubStep(workspaceId);
-    expect(mocked.neq).toHaveBeenCalledWith("status", "completed");
-  });
 });

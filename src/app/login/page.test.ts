@@ -35,10 +35,15 @@ vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: mocked.createSupabaseServerClient,
 }));
 
-import LoginPage, { metadata } from "@/app/login/page";
+import LoginPage, { generateMetadata } from "@/app/login/page";
 import { emailCodeAuthCookieName, emailSignInRetryCookieName } from "@/lib/auth-email-code-cookie";
 
 const originalVercelEnv = process.env.VERCEL_ENV;
+
+async function readTitle(searchParams: Record<string, string | string[]>) {
+  const metadata = await generateMetadata({ searchParams: Promise.resolve(searchParams) });
+  return (metadata.title as { absolute: string }).absolute;
+}
 
 function setupAuthenticatedUser() {
   mocked.cookies.mockResolvedValue({ get: vi.fn(() => undefined) });
@@ -116,7 +121,37 @@ describe("/login page", () => {
     expect(html).toContain('data-wallie-mood="hello"');
     expect(html).not.toContain("wallie-logo-minimal.png");
     expect(html).not.toContain('aria-label="Wallie home"');
-    expect((metadata.title as { absolute: string }).absolute).toBe("Sign in · Wallie");
+    expect(html).toContain('href="/login?mode=signup"');
+    expect(html).not.toContain('name="mode"');
+    expect(await readTitle({})).toBe("Sign in · Wallie");
+  });
+
+  it("renders the sign-up entry for mode=signup and keeps the return path", async () => {
+    const html = renderToStaticMarkup(
+      await LoginPage({
+        searchParams: Promise.resolve({ mode: "signup", next: "/w/acme" }),
+      }),
+    );
+
+    expect(html).toMatch(/<h1[^>]*>Create your Wallie account<\/h1>/);
+    expect(html).toContain("Continue with email");
+    expect(html).toContain('name="mode" value="signup"');
+    expect(html).toContain('name="next" value="/w/acme"');
+    expect(html).toContain('href="/login?next=%2Fw%2Facme"');
+    expect(await readTitle({ mode: "signup" })).toBe("Create your account · Wallie");
+    expect(await readTitle({ mode: ["signup", "signin"] })).toBe("Create your account · Wallie");
+    expect(await readTitle({ mode: "other" })).toBe("Sign in · Wallie");
+  });
+
+  it("keeps invitation sign-in copy and title in sign-up mode", async () => {
+    const searchParams = { mode: "signup", next: "/invite/invite-token" };
+    const html = renderToStaticMarkup(
+      await LoginPage({ searchParams: Promise.resolve(searchParams) }),
+    );
+
+    expect(html).toContain("Sign in with the email address that received the invitation.");
+    expect(html).not.toContain("Create your Wallie account");
+    expect(await readTitle(searchParams)).toBe("Sign in · Wallie");
   });
 
   it("renders auth feedback and the OTP form after requesting a code", async () => {

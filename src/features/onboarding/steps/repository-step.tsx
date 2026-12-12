@@ -1,11 +1,12 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import type { WorkspaceGitHubData, WorkspaceGitHubRepository } from "@/features/github/data";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import styles from "@/features/onboarding/onboarding-worksheet.module.css";
 import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
+import { useReportStepDraft } from "@/features/onboarding/use-report-step-draft";
 import { onboardingWorkspaceActionError } from "@/features/onboarding/verification-presentation";
 import {
   RepositoryProfileEditor,
@@ -56,12 +57,10 @@ export default function RepositoryAnalysisStep({
   const profileBusy = profileAction !== null;
   const hasUnsavedProfile = profileDirty || Boolean(profileDraft && !profileDraft.id);
 
-  useLayoutEffect(() => {
-    onDraftStateChange?.({
-      dirty: hasUnsavedProfile,
-      pending: profileBusy || setupPendingId !== null,
-    });
-  }, [onDraftStateChange, profileBusy, hasUnsavedProfile, setupPendingId]);
+  useReportStepDraft(onDraftStateChange, {
+    dirty: hasUnsavedProfile,
+    pending: profileBusy || setupPendingId !== null,
+  });
 
   async function selectRepository(repository: WorkspaceGitHubRepository) {
     const selected = await onSelectGithubRepository(repository);

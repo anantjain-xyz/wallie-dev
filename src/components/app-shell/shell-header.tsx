@@ -1,13 +1,11 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   useCallback,
   useEffect,
-  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -20,6 +18,7 @@ import {
 import { AccountMenu } from "@/components/app-shell/account-menu";
 import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
 import { RouteEntrance } from "@/components/app-shell/navigation-motion";
+import { ResumeSetupLink } from "@/components/app-shell/resume-setup-link";
 import {
   LazyCreateSessionDialog,
   NewSessionButton,
@@ -73,10 +72,7 @@ import {
   activeFactoryOptions,
   type FactorySelectionOption,
 } from "@/features/factories/factory-selection";
-import {
-  shouldShowOnboardingResumeCta,
-  type OnboardingResumeState,
-} from "@/features/onboarding/resume";
+import { onboardingSetupAction, type OnboardingResumeState } from "@/features/onboarding/resume";
 import type { WorkspaceSummary } from "@/lib/auth";
 import { workspaceBasePath, workspaceOnboardingPath, workspaceSessionsPath } from "@/lib/routes";
 import {
@@ -195,17 +191,9 @@ export function ShellHeader({
   const router = useRouter();
   const { startNavigation } = useOptionalRouteProgress();
   const shortcutsContext = useOptionalWorkspaceShortcuts();
-  const shouldResumeSetup = shouldShowOnboardingResumeCta(onboarding);
+  const setupAction = onboardingSetupAction(onboarding, canManageFactoryDefinition);
+  const shouldResumeSetup = setupAction !== null;
   const onboardingHref = workspaceOnboardingPath(workspace.slug);
-  const setupLabel = canManageFactoryDefinition
-    ? onboarding?.status === "not_started"
-      ? "Start setup"
-      : "Resume setup"
-    : "View setup";
-  const setupReason = canManageFactoryDefinition
-    ? "Finish workspace setup to start a session."
-    : "Ask a workspace owner or admin to finish setup.";
-  const setupReasonId = useId();
   const headerRef = useRef<HTMLElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
   const mainRef = useRef<HTMLElement>(null);
@@ -392,8 +380,8 @@ export function ShellHeader({
   if (userCreateOwner !== null && (!ownsOpenDialog || !creationScope)) {
     setUserCreateOwner(null);
   }
-  const createDisabledReason = shouldResumeSetup
-    ? setupReason
+  const createDisabledReason = setupAction
+    ? setupAction.reason
     : !creationScope
       ? "This page’s factory isn’t available."
       : undefined;
@@ -731,47 +719,36 @@ export function ShellHeader({
                 />
               ) : null}
               <div className="ui-shell-actions">
-                <NewSessionButton
-                  appearance={primaryLaunch ? "primary" : "quiet"}
-                  describedBy={shouldResumeSetup ? setupReasonId : undefined}
-                  disabledReason={createDisabledReason}
-                  factoryId={preloadFactoryId}
-                  iconOnlyOnPhone
-                  onOpen={() => {
-                    clearRecoverableLaunch();
-                    setUserCreateOwner({
-                      key: composerKey,
-                      location: locationKey,
-                      ...(launchFromUrl
-                        ? { cleanLocation: withoutSessionLaunch(pathname, search) }
-                        : {}),
-                    });
-                  }}
-                  pathname={pathname}
-                  ref={createTriggerRef}
-                  userId={viewerId}
-                  workspaceId={workspace.id}
-                />
+                {setupAction ? (
+                  <ResumeSetupLink action={setupAction} href={onboardingHref} />
+                ) : (
+                  <NewSessionButton
+                    appearance={primaryLaunch ? "primary" : "quiet"}
+                    disabledReason={createDisabledReason}
+                    factoryId={preloadFactoryId}
+                    iconOnlyOnPhone
+                    onOpen={() => {
+                      clearRecoverableLaunch();
+                      setUserCreateOwner({
+                        key: composerKey,
+                        location: locationKey,
+                        ...(launchFromUrl
+                          ? { cleanLocation: withoutSessionLaunch(pathname, search) }
+                          : {}),
+                      });
+                    }}
+                    pathname={pathname}
+                    ref={createTriggerRef}
+                    userId={viewerId}
+                    workspaceId={workspace.id}
+                  />
+                )}
                 <div className="ml-auto flex items-center gap-1 [&_.ui-icon-button]:border-transparent [&_.ui-icon-button:not(:hover)]:bg-transparent">
                   <ThemeToggle className="max-sm:hidden" />
                   <AccountMenu avatarUrl={viewerAvatarUrl} email={viewerEmail} phoneThemeItem />
                 </div>
               </div>
             </div>
-            {shouldResumeSetup ? (
-              <div className="flex items-center justify-between gap-3 border-t border-border">
-                <p id={setupReasonId} className="type-secondary py-1.5 text-muted">
-                  {setupReason}
-                </p>
-                <Link
-                  aria-describedby={setupReasonId}
-                  className="ui-link-action shrink-0"
-                  href={onboardingHref}
-                >
-                  {setupLabel}
-                </Link>
-              </div>
-            ) : null}
             <RouteProgressNoticeSlot />
           </div>
         </header>

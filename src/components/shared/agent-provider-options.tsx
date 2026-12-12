@@ -21,22 +21,26 @@ function agentProviderLabel(provider: AgentProvider): string {
   return AGENT_PROVIDER_LABELS[provider];
 }
 
+// `monochrome` draws every mark in currentColor, for places that show the
+// logos as a set. By default Claude and OpenCode keep their brand colours.
 export function AgentProviderLogo({
   className,
+  monochrome = false,
   provider,
 }: {
   className?: string;
+  monochrome?: boolean;
   provider: AgentProvider;
 }) {
   switch (provider) {
     case "codex":
       return <CodexLogoIcon className={className} />;
     case "claude-code":
-      return <ClaudeLogoIcon className={className} />;
+      return <ClaudeLogoIcon className={className} monochrome={monochrome} />;
     case "cursor":
       return <CursorLogoIcon className={className} />;
     case "opencode":
-      return <OpenCodeLogoIcon className={className} />;
+      return <OpenCodeLogoIcon className={className} monochrome={monochrome} />;
     case "pi":
       return <PiLogoIcon className={className} />;
   }
@@ -88,6 +92,7 @@ export const AGENT_EFFORT_EMPTY_OPTION = {
 } satisfies SelectOption;
 
 type IconProps = SVGProps<SVGSVGElement>;
+type BrandIconProps = IconProps & { monochrome: boolean };
 
 function CodexLogoIcon({ className, ...props }: IconProps) {
   return (
@@ -103,13 +108,13 @@ function CodexLogoIcon({ className, ...props }: IconProps) {
   );
 }
 
-function ClaudeLogoIcon({ className, style, ...props }: IconProps) {
+function ClaudeLogoIcon({ className, monochrome, style, ...props }: BrandIconProps) {
   return (
     <svg
       aria-hidden="true"
       className={cn("h-4 w-4 shrink-0", className)}
       fill="currentColor"
-      style={{ color: "#D97757", ...style }}
+      style={monochrome ? style : { color: "#D97757", ...style }}
       viewBox="0 0 24 24"
       {...props}
     >
@@ -156,7 +161,7 @@ function PiLogoIcon({ className, ...props }: IconProps) {
   );
 }
 
-function OpenCodeLogoIcon({ className, ...props }: IconProps) {
+function OpenCodeLogoIcon({ className, monochrome, ...props }: BrandIconProps) {
   return (
     <svg
       aria-hidden="true"
@@ -166,7 +171,11 @@ function OpenCodeLogoIcon({ className, ...props }: IconProps) {
       {...props}
     >
       {/* Official OpenCode mark from opencode.ai/brand */}
-      <path className="fill-[#CFCECD] dark:fill-[#4B4646]" d="M180 240H60V120H180V240Z" />
+      {monochrome ? (
+        <path d="M180 240H60V120H180V240Z" fill="currentColor" fillOpacity="0.3" />
+      ) : (
+        <path className="fill-[#CFCECD] dark:fill-[#4B4646]" d="M180 240H60V120H180V240Z" />
+      )}
       <path d="M180 60H60V240H180V60ZM240 300H0V0H240V300Z" fill="currentColor" />
     </svg>
   );

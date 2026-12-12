@@ -1,13 +1,14 @@
 import { expect, test } from "@playwright/test";
 
-test("the shared skip link bypasses the mast and the tour links reach hosted sign-in", async ({
+test("the shared skip link bypasses the mast and the tour links reach hosted sign-up", async ({
   page,
 }) => {
   await page.goto("/");
   const skip = page.getByRole("link", { name: "Skip to main content" });
   const main = page.getByRole("main");
   const startTour = main.getByRole("link", { name: "Start the tour" });
-  const hosted = main.getByRole("link", { name: "Sign in to Wallie" });
+  const start = page.locator("#start");
+  const hosted = start.getByRole("link", { name: "Sign up", exact: true });
 
   await page.keyboard.press("Tab");
   await expect(skip).toBeFocused();
@@ -37,28 +38,52 @@ test("the shared skip link bypasses the mast and the tour links reach hosted sig
   await expect(
     main.getByRole("heading", { name: "Make your own software factory", exact: true }),
   ).toBeVisible();
+  await expect(start.getByText("Use the hosted version, or self-host it.")).toBeVisible();
+  await expect(start.getByRole("heading", { name: "Use wallie.dev" })).toBeVisible();
+  await expect(start.getByRole("heading", { name: "Run it yourself" })).toBeVisible();
+  await expect(start.getByText(/optional/i)).toHaveCount(0);
   await page.locator("#start").focus();
   await page.keyboard.press("Tab");
   await expect(hosted).toBeFocused();
   await expect(hosted).toHaveAccessibleDescription(
-    "To set up a hosted workspace, connect a GitHub repository, a sandbox, and your coding agent credentials. Linear is optional.",
+    "Sign up with your email, then connect your GitHub repository, sandbox and coding agent.",
   );
-  await expect(main.getByRole("link", { name: "Read the self-hosting guide" })).toHaveAttribute(
+  await expect(start.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute(
+    "href",
+    "/login",
+  );
+  await expect(start.getByRole("link", { name: "Read the self-hosting guide" })).toHaveAttribute(
     "href",
     /docs\/deployment\/self-hosting\.md$/,
   );
   await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/login\?mode=signup$/);
+  await expect(page).toHaveTitle("Create your account · Wallie");
+  await expect(page.getByRole("heading", { name: "Create your Wallie account" })).toBeVisible();
+  await expect(page.getByLabel("Email address")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue with email" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole("heading", { name: "Sign in to Wallie" })).toBeVisible();
-  await expect(page.getByLabel("Email address")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Send sign-in email" })).toBeVisible();
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await expect(page).toHaveURL(/\/login\?mode=signup$/);
 });
 
-test("the masthead sign in is the primary action and signs in by keyboard", async ({ page }) => {
+test("the masthead offers sign in and sign up by keyboard", async ({ page }) => {
   await page.goto("/");
   const banner = page.getByRole("banner");
   await expect(page.getByRole("link", { name: "See setup options" })).toHaveCount(0);
 
+  const signUp = banner.getByRole("link", { name: "Sign up" });
+  await expect(signUp).toBeVisible();
+  await expect(signUp).toHaveAttribute("href", "/login?mode=signup");
+  await signUp.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/login\?mode=signup$/);
+  await expect(page.getByRole("heading", { name: "Create your Wallie account" })).toBeVisible();
+
+  await page.goto("/");
   const signIn = banner.getByRole("link", { name: "Sign in" });
   await expect(signIn).toBeVisible();
   await expect(signIn).toHaveAttribute("href", "/login");
@@ -122,11 +147,8 @@ test("the setup, the session tour and the Improve chapter are entirely local", a
 
   await page.getByRole("link", { name: "Start the tour" }).click();
   const configure = page.locator("#configure");
-  await expect(configure.getByText("Published", { exact: true })).toBeVisible();
-  await configure.getByText("Read the setup receipt").press("Enter");
-  await expect(
-    configure.getByText(/a current passing test for the exact saved draft/),
-  ).toBeVisible();
+  await expect(configure.getByRole("figure", { name: "Acme web app" })).toBeVisible();
+  await expect(configure.getByRole("list", { name: "Bring your own sandbox" })).toBeVisible();
 
   const line = page.getByRole("region", { name: "Add CSV export to the invoices page." });
   await line.getByRole("button", { name: "Build", exact: true }).click();
@@ -195,7 +217,11 @@ test("the narrow dark tour keeps the cutaway and the session usable with reduced
   await expect(
     page.getByRole("img", { name: "Cutaway drawing of the Wallie software factory" }),
   ).toBeInViewport({ ratio: 1 });
-  await expect(page.getByRole("banner").getByRole("link", { name: "Sign in" })).toBeVisible();
+  for (const name of ["Sign in", "Sign up"]) {
+    await expect(page.getByRole("banner").getByRole("link", { name })).toBeInViewport({
+      ratio: 1,
+    });
+  }
   await expect(page.getByRole("main").locator("..")).toHaveCSS(
     "background-color",
     "rgb(25, 25, 25)",
