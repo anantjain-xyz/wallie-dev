@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_LINEAR_ROUTING_CONFIG } from "@/lib/linear-routing/contracts";
+import {
+  DEFAULT_LINEAR_ROUTING_CONFIG,
+  DEFAULT_LINEAR_STATUS_MAPPINGS,
+  type FactoryLinearStageRouting,
+} from "@/lib/linear-routing/contracts";
 
 const mocks = vi.hoisted(() => ({
   observations: vi.fn(),
@@ -12,7 +16,10 @@ vi.mock("@/lib/linear-routing/observations", async (original) => ({
   ...(await original<typeof import("@/lib/linear-routing/observations")>()),
   fetchLinearStateObservations: mocks.observations,
 }));
-vi.mock("@/lib/linear-routing/server", () => ({ loadLinearRoutingSnapshot: mocks.routing }));
+vi.mock("@/lib/linear-routing/server", async (original) => ({
+  ...(await original<typeof import("@/lib/linear-routing/server")>()),
+  loadLinearRoutingSnapshot: mocks.routing,
+}));
 vi.mock("@/lib/pipeline/cancel", () => ({ cleanupSessionWorkReceipt: mocks.cleanup }));
 vi.mock("@/lib/wallie/service", () => ({ resolveQueuedRunConfig: mocks.runConfig }));
 vi.mock("@/lib/secrets/crypto", () => ({
@@ -22,6 +29,13 @@ import { reconcileLinearState } from "./reconciler";
 import { LinearRateLimitedError } from "@/lib/linear-routing/observations";
 
 const updatedAt = "2026-10-02T00:00:00Z";
+function snapshot(factories: Record<string, FactoryLinearStageRouting> = {}) {
+  return {
+    factories: new Map(Object.entries(factories)),
+    statusMappings: DEFAULT_LINEAR_STATUS_MAPPINGS,
+    updatedAt,
+  };
+}
 const observation = {
   issueId: "66310000-0000-4000-8000-000000000001",
   issueUpdatedAt: updatedAt,
@@ -35,6 +49,7 @@ const observation = {
 const session = (id = "session-1", workspace = "workspace-1", phase = "awaiting_review") => ({
   id,
   workspace_id: workspace,
+  factory_id: "factory-a",
   linear_issue_id: `ISSUE-${id}`,
   updated_at: updatedAt,
   phase_status: phase,
@@ -160,7 +175,7 @@ function adminFor(
 beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, "error").mockImplementation(() => {});
-  mocks.routing.mockResolvedValue({ config: DEFAULT_LINEAR_ROUTING_CONFIG, updatedAt });
+  mocks.routing.mockResolvedValue(snapshot());
   mocks.observations.mockImplementation(
     async (_key: string, ids: string[]) => new Map(ids.map((id) => [id, observation])),
   );
@@ -249,16 +264,61 @@ describe("reconcileLinearState", () => {
   });
 
   it("stamps a rework run for the stable configured stage id when one is recorded", async () => {
-    mocks.routing.mockResolvedValue({
-      config: DEFAULT_LINEAR_ROUTING_CONFIG,
-      stageIds: { land: null, rework: "stage-rework" },
-      updatedAt,
-    });
+    mocks.routing.mockResolvedValue(
+      snapshot({
+        "factory-a": {
+          landStageId: null,
+          landStageSlug: null,
+          reworkStageId: "stage-rework",
+          reworkStageSlug: "build",
+        },
+      }),
+    );
     const { admin } = adminFor();
     await reconcileLinearState(admin as never);
     expect(mocks.runConfig).toHaveBeenCalledWith(admin, expect.anything(), {
       stage: { stageId: "stage-rework" },
     });
+  });
+  it("resolves each session's rework target from its own factory", async () => {
+    mocks.routing.mockResolvedValue(
+      snapshot({
+        "factory-a": {
+          landStageId: null,
+          landStageSlug: null,
+          reworkStageId: null,
+          reworkStageSlug: "implement",
+        },
+        "factory-b": {
+          landStageId: null,
+          landStageSlug: "ship",
+          reworkStageId: "stage-b-fix",
+          reworkStageSlug: "fix",
+        },
+      }),
+    );
+    const { admin } = adminFor([
+      session("session-1"),
+      { ...session("session-2"), factory_id: "factory-b" },
+      { ...session("session-3"), factory_id: "factory-c" },
+    ]);
+    await reconcileLinearState(admin as never);
+    expect(mocks.runConfig).toHaveBeenCalledWith(
+      admin,
+      expect.objectContaining({ id: "session-1" }),
+      { stage: { stageSlug: "implement" } },
+    );
+    expect(mocks.runConfig).toHaveBeenCalledWith(
+      admin,
+      expect.objectContaining({ id: "session-2" }),
+      { stage: { stageId: "stage-b-fix" } },
+    );
+    // A factory without stored routing uses the defaults.
+    expect(mocks.runConfig).toHaveBeenCalledWith(
+      admin,
+      expect.objectContaining({ id: "session-3" }),
+      { stage: { stageSlug: DEFAULT_LINEAR_ROUTING_CONFIG.reworkStageSlug } },
+    );
   });
   it("awaits committed cancellation before cleanup and performs no later session mutation", async () => {
     const { admin, rpc, reads } = adminFor();
@@ -336,10 +396,7 @@ describe("reconcileLinearState", () => {
     expect(commitPage).toHaveBeenCalledOnce();
   });
   it("loads the routing snapshot before observing a terminal lifecycle state", async () => {
-    const routing = Promise.withResolvers<{
-      config: typeof DEFAULT_LINEAR_ROUTING_CONFIG;
-      updatedAt: string;
-    }>();
+    const routing = Promise.withResolvers<ReturnType<typeof snapshot>>();
     mocks.routing.mockReturnValueOnce(routing.promise);
     mocks.observations.mockResolvedValue(
       new Map([["ISSUE-session-1", { ...observation, statusName: "Canceled" }]]),
@@ -353,7 +410,7 @@ describe("reconcileLinearState", () => {
       );
       expect(mocks.observations).not.toHaveBeenCalled();
     } finally {
-      routing.resolve({ config: DEFAULT_LINEAR_ROUTING_CONFIG, updatedAt });
+      routing.resolve(snapshot());
     }
 
     expect((await work).canceled).toBe(1);

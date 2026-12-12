@@ -5,110 +5,109 @@ import {
   type LinearRoutingUpdateInput,
 } from "@/lib/linear-routing/contracts";
 import {
-  loadLinearRoutingConfig,
+  linearRoutingForFactory,
   loadLinearRoutingSnapshot,
+  readFactoryLinearStageRouting,
+  saveFactoryLinearStageRouting,
   saveLinearRoutingConfig,
+  saveLinearStatusMappings,
 } from "@/lib/linear-routing/server";
 
-function buildAdmin(row: Record<string, unknown> | null) {
+const statusMappings = DEFAULT_LINEAR_ROUTING_CONFIG.statusMappings;
+const updatedAt = "2026-10-02T00:00:00Z";
+
+function buildAdmin(
+  workspaceRow: Record<string, unknown> | null,
+  factoryRows: Array<Record<string, unknown>> = [],
+  rpcData: unknown = workspaceRow,
+) {
   const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
+  const reads: string[] = [];
   const admin = {
     rpc(name: string, args: Record<string, unknown>) {
       calls.push({ name, args });
-      return Promise.resolve({ data: row, error: null });
+      return Promise.resolve({ data: rpcData, error: null });
     },
     from(table: string) {
-      if (table !== "workspace_linear_routing") {
-        throw new Error(`unexpected table: ${table}`);
+      reads.push(table);
+      if (table === "workspace_linear_routing") {
+        const query = {
+          eq: () => query,
+          maybeSingle: async () => ({ data: workspaceRow, error: null }),
+        };
+        return { select: () => query };
       }
-
-      return {
-        select() {
-          const query = {
-            eq() {
-              return query;
-            },
-            maybeSingle: async () => ({ data: row, error: null }),
-          };
-          return query;
-        },
-      };
+      if (table === "factory_linear_stage_routing") {
+        return {
+          select: () => ({ eq: async () => ({ data: factoryRows, error: null }) }),
+        };
+      }
+      throw new Error(`unexpected table: ${table}`);
     },
   };
-
-  return { admin, calls };
+  return { admin, calls, reads };
 }
 
-describe("loadLinearRoutingConfig", () => {
-  it("returns defaults when the workspace has no routing row", async () => {
+describe("loadLinearRoutingSnapshot", () => {
+  const factoryA = "00000000-0000-4000-8000-00000000000a";
+  const factoryB = "00000000-0000-4000-8000-00000000000b";
+  const reworkStageId = "5e000000-0000-4000-8000-000000000001";
+
+  it("reads the routing version before the factory rows and resolves routing by factory", async () => {
+    const { admin, reads } = buildAdmin(
+      { status_mappings: statusMappings, updated_at: updatedAt },
+      [
+        {
+          factory_id: factoryA,
+          land_stage_id: null,
+          land_stage_slug: null,
+          rework_stage_id: null,
+          rework_stage_slug: "implement",
+        },
+        {
+          factory_id: factoryB,
+          land_stage_id: null,
+          land_stage_slug: "ship",
+          rework_stage_id: reworkStageId,
+          rework_stage_slug: "fix",
+        },
+      ],
+    );
+    const snapshot = await loadLinearRoutingSnapshot(admin as never, "workspace");
+    expect(reads).toEqual(["workspace_linear_routing", "factory_linear_stage_routing"]);
+    expect(snapshot.updatedAt).toBe(updatedAt);
+
+    expect(linearRoutingForFactory(snapshot, factoryA)).toEqual({
+      config: { landStageSlug: null, reworkStageSlug: "implement", statusMappings },
+    });
+    expect(linearRoutingForFactory(snapshot, factoryB)).toEqual({
+      config: { landStageSlug: "ship", reworkStageSlug: "fix", statusMappings },
+      stageIds: { land: null, rework: reworkStageId },
+    });
+    // A factory without a stored row reworks at build and merges manually.
+    expect(linearRoutingForFactory(snapshot, "other")).toEqual({
+      config: { landStageSlug: null, reworkStageSlug: "build", statusMappings },
+    });
+  });
+  it("rejects missing config instead of routing with defaults", async () => {
     const { admin } = buildAdmin(null);
-
-    await expect(loadLinearRoutingConfig(admin as never, "workspace-1")).resolves.toEqual(
-      DEFAULT_LINEAR_ROUTING_CONFIG,
-    );
+    await expect(loadLinearRoutingSnapshot(admin as never, "workspace")).rejects.toThrow("missing");
   });
-
-  it("loads a persisted routing configuration", async () => {
-    const { admin } = buildAdmin({
-      land_stage_slug: "deploy",
-      rework_stage_slug: "implement",
-      status_mappings: {
-        backlog: ["Icebox"],
-        canceled: ["Canceled"],
-        done: ["Done"],
-        in_progress: ["Started"],
-        in_review: ["Review"],
-        merging: ["Merging"],
-        rework: ["Changes Requested"],
-        todo: ["Ready"],
-      },
-    });
-
-    await expect(loadLinearRoutingConfig(admin as never, "workspace-1")).resolves.toEqual({
-      landStageSlug: "deploy",
-      reworkStageSlug: "implement",
-      statusMappings: {
-        backlog: ["Icebox"],
-        canceled: ["Canceled"],
-        done: ["Done"],
-        in_progress: ["Started"],
-        in_review: ["Review"],
-        merging: ["Merging"],
-        rework: ["Changes Requested"],
-        todo: ["Ready"],
-      },
-    });
-  });
-
-  it("loads manual merge routing when no land stage is configured", async () => {
-    const { admin } = buildAdmin({
-      land_stage_slug: null,
-      rework_stage_slug: "build",
-      status_mappings: DEFAULT_LINEAR_ROUTING_CONFIG.statusMappings,
-    });
-
-    await expect(loadLinearRoutingConfig(admin as never, "workspace-1")).resolves.toEqual(
-      DEFAULT_LINEAR_ROUTING_CONFIG,
-    );
+  it("rejects malformed persisted mappings instead of routing with defaults", async () => {
+    const { admin } = buildAdmin({ status_mappings: {}, updated_at: updatedAt });
+    await expect(loadLinearRoutingSnapshot(admin as never, "workspace")).rejects.toThrow();
   });
 });
 
 describe("saveLinearRoutingConfig", () => {
-  const reworkStageId = "00000000-0000-4000-8000-000000000003";
-
-  it("saves normalized mappings and returns the resolved stage identities", async () => {
-    const statusMappings = { ...DEFAULT_LINEAR_ROUTING_CONFIG.statusMappings, backlog: ["Icebox"] };
-    const { admin, calls } = buildAdmin({
-      land_stage_slug: null,
-      rework_stage_slug: "implement",
-      rework_stage_id: reworkStageId,
-      status_mappings: statusMappings,
-    });
+  it("saves normalized mappings with the default factory's stage routing", async () => {
+    const mappings = { ...statusMappings, backlog: ["Icebox"] };
+    const { admin, calls } = buildAdmin({ status_mappings: mappings });
     const config: LinearRoutingUpdateInput = {
       expectedFactoryRevisionId: null,
       landStageSlug: null,
       reworkStageSlug: "implement",
-      statusMappings: { ...statusMappings, backlog: [" Icebox ", "icebox"] },
+      statusMappings: { ...mappings, backlog: [" Icebox ", "icebox"] },
     };
 
     await expect(
@@ -120,9 +119,8 @@ describe("saveLinearRoutingConfig", () => {
       }),
     ).resolves.toEqual({
       landStageSlug: null,
-      reworkStageId,
       reworkStageSlug: "implement",
-      statusMappings,
+      statusMappings: mappings,
     });
     expect(calls).toEqual([
       {
@@ -132,7 +130,7 @@ describe("saveLinearRoutingConfig", () => {
           p_workspace_id: "workspace-1",
           p_land_slug: undefined,
           p_rework_slug: "implement",
-          p_status_mappings: statusMappings,
+          p_status_mappings: mappings,
           p_check_revision: true,
           p_expected_revision_id: undefined,
         },
@@ -141,44 +139,91 @@ describe("saveLinearRoutingConfig", () => {
   });
 });
 
-describe("loadLinearRoutingSnapshot", () => {
-  it("returns a validated config and its exact revision", async () => {
-    const { admin } = buildAdmin({
-      land_stage_slug: null,
-      rework_stage_slug: "build",
-      status_mappings: DEFAULT_LINEAR_ROUTING_CONFIG.statusMappings,
-      updated_at: "2026-10-02T00:00:00Z",
-    });
-    await expect(loadLinearRoutingSnapshot(admin as never, "workspace")).resolves.toEqual({
-      config: DEFAULT_LINEAR_ROUTING_CONFIG,
-      updatedAt: "2026-10-02T00:00:00Z",
-    });
+describe("saveLinearStatusMappings", () => {
+  it("saves only the workspace status mappings", async () => {
+    const { admin, calls } = buildAdmin({ status_mappings: statusMappings });
+    await expect(
+      saveLinearStatusMappings({
+        actorUserId: "user-1",
+        admin: admin as never,
+        statusMappings,
+        workspaceId: "workspace-1",
+      }),
+    ).resolves.toEqual(statusMappings);
+    expect(calls).toEqual([
+      {
+        name: "save_linear_status_mappings",
+        args: {
+          p_actor_user_id: "user-1",
+          p_workspace_id: "workspace-1",
+          p_status_mappings: statusMappings,
+        },
+      },
+    ]);
   });
-  it("returns recorded stage ids so transitions can stamp the exact stage runtime", async () => {
-    const reworkStageId = "5e000000-0000-4000-8000-000000000001";
-    const { admin } = buildAdmin({
-      land_stage_slug: null,
+});
+
+describe("factory stage routing", () => {
+  const revisionId = "00000000-0000-4000-8000-000000000009";
+  it("saves targets against the given factory", async () => {
+    const { admin, calls } = buildAdmin(null, [], {
       land_stage_id: null,
-      rework_stage_slug: "build",
-      rework_stage_id: reworkStageId,
-      status_mappings: DEFAULT_LINEAR_ROUTING_CONFIG.statusMappings,
-      updated_at: "2026-10-02T00:00:00Z",
+      land_stage_slug: "ship",
+      rework_stage_id: null,
+      rework_stage_slug: "fix",
     });
-    await expect(loadLinearRoutingSnapshot(admin as never, "workspace")).resolves.toMatchObject({
-      stageIds: { land: null, rework: reworkStageId },
+    await expect(
+      saveFactoryLinearStageRouting({
+        actorUserId: "user-1",
+        admin: admin as never,
+        factoryId: "factory-b",
+        routing: {
+          expectedFactoryRevisionId: revisionId,
+          landStageSlug: "ship",
+          reworkStageSlug: "fix",
+        },
+        workspaceId: "workspace-1",
+      }),
+    ).resolves.toEqual({
+      landStageId: null,
+      landStageSlug: "ship",
+      reworkStageId: null,
+      reworkStageSlug: "fix",
+    });
+    expect(calls[0]).toEqual({
+      name: "save_factory_linear_stage_routing",
+      args: {
+        p_actor_user_id: "user-1",
+        p_factory_id: "factory-b",
+        p_workspace_id: "workspace-1",
+        p_land_slug: "ship",
+        p_rework_slug: "fix",
+        p_check_revision: true,
+        p_expected_revision_id: revisionId,
+      },
     });
   });
-  it("rejects missing config instead of routing with defaults", async () => {
-    const { admin } = buildAdmin(null);
-    await expect(loadLinearRoutingSnapshot(admin as never, "workspace")).rejects.toThrow("missing");
-  });
-  it("rejects malformed persisted config instead of routing with defaults", async () => {
-    const { admin } = buildAdmin({
-      land_stage_slug: null,
-      rework_stage_slug: "build",
-      status_mappings: {},
-      updated_at: "2026-10-02T00:00:00Z",
-    });
-    await expect(loadLinearRoutingSnapshot(admin as never, "workspace")).rejects.toThrow();
+  it("parses the read model", async () => {
+    const view = {
+      canManage: false,
+      revisionId: null,
+      routing: {
+        landStageId: null,
+        landStageSlug: null,
+        reworkStageId: null,
+        reworkStageSlug: "build",
+      },
+      stages: [{ id: "stage-1", name: "Build", slug: "build" }],
+    };
+    const { admin, calls } = buildAdmin(null, [], view);
+    await expect(
+      readFactoryLinearStageRouting({
+        actorUserId: "user-1",
+        admin: admin as never,
+        factoryId: "factory-b",
+        workspaceId: "workspace-1",
+      }),
+    ).resolves.toEqual(view);
+    expect(calls[0]?.name).toBe("read_factory_linear_stage_routing");
   });
 });

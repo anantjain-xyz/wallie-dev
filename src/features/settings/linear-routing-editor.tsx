@@ -17,6 +17,12 @@ import {
 
 type LinearRoutingEditorProps = {
   canManage: boolean;
+  /**
+   * Settings: save only the workspace status mappings. Stage routing is per
+   * factory there (`FactoryLinearStageRouting`). Onboarding leaves this off and
+   * saves the mappings with the default factory's stage routing.
+   */
+  statusMappingsOnly?: boolean;
   factoryRevisionId?: string | null;
   onDraftStateChange?: (state: { dirty: boolean; pending: boolean }) => void;
   onReloadOptions?: () => Promise<boolean | void>;
@@ -27,7 +33,8 @@ type LinearRoutingEditorProps = {
 };
 
 type LinearRoutingResponse = {
-  routing: LinearRoutingConfig;
+  routing?: LinearRoutingConfig;
+  statusMappings?: LinearRoutingConfig["statusMappings"];
 };
 
 type LinearRoutingDraft = {
@@ -108,11 +115,22 @@ function buildRoutingPayload(draft: LinearRoutingDraft) {
   };
 }
 
+/** Rework and landing targets differ per factory, so workspace mappings name the rule. */
+const FACTORY_ROUTE_ACTIONS: Record<"done" | "merging" | "rework", string> = {
+  done: "Factory landing stage, or archive session",
+  merging: "Factory landing stage, or pause for manual merge",
+  rework: "Restart at the factory's rework stage",
+};
+
 function actionLabelForRoute(
   key: LinearRouteKey,
   draft: LinearRoutingDraft,
   stageLabels: ReadonlyMap<string, string>,
+  statusMappingsOnly = false,
 ) {
+  if (statusMappingsOnly && (key === "done" || key === "merging" || key === "rework")) {
+    return FACTORY_ROUTE_ACTIONS[key];
+  }
   const land = stageLabels.get(draft.landStageSlug);
   const rework = stageLabels.get(draft.reworkStageSlug);
   const landAction = land ? `Route to ${land}` : "Landing stage unavailable";
@@ -128,28 +146,14 @@ function actionLabelForRoute(
   }
 }
 
-export function LinearRoutingEditor({
-  canManage,
-  factoryRevisionId,
-  onDraftStateChange,
-  onReloadOptions,
-  onSaved,
-  routing,
-  stages,
-  workspaceId,
-}: LinearRoutingEditorProps) {
-  return (
-    <LinearRoutingControls
-      canManage={canManage}
-      factoryRevisionId={factoryRevisionId}
-      onDraftStateChange={onDraftStateChange}
-      onReloadOptions={onReloadOptions}
-      onSaved={onSaved}
-      routing={routing}
-      stages={stages}
-      workspaceId={workspaceId}
-    />
-  );
+/** Workspace-level Linear status mappings (Settings). */
+export function LinearStatusMappingsEditor(
+  props: Omit<
+    LinearRoutingEditorProps,
+    "factoryRevisionId" | "onReloadOptions" | "stages" | "statusMappingsOnly"
+  >,
+) {
+  return <LinearRoutingControls {...props} stages={[]} statusMappingsOnly />;
 }
 
 export function LinearRoutingControls({
@@ -160,6 +164,7 @@ export function LinearRoutingControls({
   onSaved,
   routing,
   stages,
+  statusMappingsOnly = false,
   workspaceId,
 }: LinearRoutingEditorProps) {
   const [edits, setEdits] = useState<{
@@ -183,15 +188,21 @@ export function LinearRoutingControls({
     }));
   }, [stages]);
   const stageLabels = new Map(stageSelectOptions.map(({ label, value }) => [value, label]));
-  const stageError = validateLinearRoutingDraftStages(draft, stageOptions);
+  const stageError = statusMappingsOnly
+    ? null
+    : validateLinearRoutingDraftStages(draft, stageOptions);
 
   const saveRouting = useApiAction<LinearRoutingResponse>({
     call: () => {
       return fetch(`/api/workspaces/${workspaceId}/linear-routing`, {
-        body: JSON.stringify({
-          ...buildRoutingPayload(draft),
-          expectedFactoryRevisionId: edits ? edits.factoryRevisionId : factoryRevisionId,
-        }),
+        body: JSON.stringify(
+          statusMappingsOnly
+            ? { statusMappings: buildRoutingPayload(draft).statusMappings }
+            : {
+                ...buildRoutingPayload(draft),
+                expectedFactoryRevisionId: edits ? edits.factoryRevisionId : factoryRevisionId,
+              },
+        ),
         headers: { "Content-Type": "application/json" },
         method: "PUT",
       });
@@ -211,12 +222,15 @@ export function LinearRoutingControls({
       if (message === staleRoutingOptions) setNeedsReload(true);
     },
     onSuccess: async (payload) => {
-      if (!payload.routing) throw new Error("Missing Linear routing receipt");
+      const saved = statusMappingsOnly
+        ? payload.statusMappings && { ...routing, statusMappings: payload.statusMappings }
+        : payload.routing;
+      if (!saved) throw new Error("Missing Linear routing receipt");
       setEdits(null);
-      await onSaved?.(payload.routing);
+      await onSaved?.(saved);
     },
     setFlashMessage: setFeedbackMessage,
-    successText: "Linear routing saved.",
+    successText: statusMappingsOnly ? "Status mappings saved." : "Linear routing saved.",
   });
   const dirty =
     edits !== null && JSON.stringify(draft) !== JSON.stringify(routingDraftFromConfig(routing));
@@ -309,7 +323,7 @@ export function LinearRoutingControls({
                     →
                   </span>
                   <p className="text-sm font-medium text-foreground">
-                    {actionLabelForRoute(key, draft, stageLabels)}
+                    {actionLabelForRoute(key, draft, stageLabels, statusMappingsOnly)}
                   </p>
                 </div>
               </div>
@@ -318,57 +332,61 @@ export function LinearRoutingControls({
         </div>
       </section>
 
-      <section className="space-y-4 border-t border-border pt-6">
-        <div className="max-w-2xl space-y-1">
-          <h4 className={settingsMinorHeadingClass}>Stage routing</h4>
-          <p className="text-[13px] leading-5 text-muted">
-            Choose where rework goes. With manual merge, Wallie pauses at Merging and archives the
-            session at Done.
-          </p>
-        </div>
+      {statusMappingsOnly ? null : (
+        <section className="space-y-4 border-t border-border pt-6">
+          <div className="max-w-2xl space-y-1">
+            <h4 className={settingsMinorHeadingClass}>Stage routing</h4>
+            <p className="text-[13px] leading-5 text-muted">
+              Choose where rework goes in the default factory. With manual merge, Wallie pauses at
+              Merging and archives the session at Done.
+            </p>
+          </div>
 
-        <div className="grid gap-4 md:grid-cols-2">
-          {(
-            [
-              { key: "reworkStageSlug", label: "Rework stage", optional: false },
-              { key: "landStageSlug", label: "Stage for automated landing", optional: true },
-            ] as const
-          ).map(({ key, label, optional }) => {
-            const value = draft[key];
-            const missing = (!optional || value !== "") && !stageLabels.has(value);
-            const hintId = `${fieldId}-${key}-hint`;
-            return (
-              <div className="space-y-2" key={key}>
-                <SelectField
-                  aria-describedby={missing ? hintId : undefined}
-                  disabled={!canManage || pending}
-                  emptyOption={
-                    optional ? { label: "Manual merge (no agent stage)", value: "" } : undefined
-                  }
-                  label={label}
-                  onValueChange={(next) => updateDraft((current) => ({ ...current, [key]: next }))}
-                  options={
-                    missing
-                      ? [
-                          { disabled: true, label: "Saved stage unavailable", value },
-                          ...stageSelectOptions,
-                        ]
-                      : stageSelectOptions
-                  }
-                  value={value}
-                />
-                {missing ? (
-                  <p className="text-xs leading-5 text-muted" id={hintId}>
-                    Choose a stage from the current pipeline before saving.
-                  </p>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-      </section>
+          <div className="grid gap-4 md:grid-cols-2">
+            {(
+              [
+                { key: "reworkStageSlug", label: "Rework stage", optional: false },
+                { key: "landStageSlug", label: "Stage for automated landing", optional: true },
+              ] as const
+            ).map(({ key, label, optional }) => {
+              const value = draft[key];
+              const missing = (!optional || value !== "") && !stageLabels.has(value);
+              const hintId = `${fieldId}-${key}-hint`;
+              return (
+                <div className="space-y-2" key={key}>
+                  <SelectField
+                    aria-describedby={missing ? hintId : undefined}
+                    disabled={!canManage || pending}
+                    emptyOption={
+                      optional ? { label: "Manual merge (no agent stage)", value: "" } : undefined
+                    }
+                    label={label}
+                    onValueChange={(next) =>
+                      updateDraft((current) => ({ ...current, [key]: next }))
+                    }
+                    options={
+                      missing
+                        ? [
+                            { disabled: true, label: "Saved stage unavailable", value },
+                            ...stageSelectOptions,
+                          ]
+                        : stageSelectOptions
+                    }
+                    value={value}
+                  />
+                  {missing ? (
+                    <p className="text-xs leading-5 text-muted" id={hintId}>
+                      Choose a stage from the current pipeline before saving.
+                    </p>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
-      {stages.length === 0 ? (
+      {stages.length === 0 && !statusMappingsOnly ? (
         <p className="text-xs text-muted" role="status">
           {factoryRevisionId === undefined
             ? "Save a default pipeline with at least one stage before saving Linear routing."
@@ -412,7 +430,7 @@ export function LinearRoutingControls({
             type="button"
           >
             <ActionButtonLabel
-              idle="Save routing"
+              idle={statusMappingsOnly ? "Save status mappings" : "Save routing"}
               pending={saveRouting.isBusy}
               pendingLabel="Saving…"
             />

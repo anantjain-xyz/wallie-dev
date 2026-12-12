@@ -378,6 +378,12 @@ BEGIN
   VALUES
     (routing_id, ws_id, 'land', now() - interval '13 days');
 
+  -- Stage routing is per factory; triggers are off while seeding.
+  INSERT INTO public.factory_linear_stage_routing
+    (workspace_id, factory_id, land_stage_slug, created_at)
+  VALUES
+    (ws_id, default_factory_id, 'land', now() - interval '13 days');
+
   INSERT INTO public.workspace_repository_profiles
     (id, workspace_id, github_repository_id, is_primary, package_manager,
      language_hints, framework_hints, install_command, build_command,

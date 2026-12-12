@@ -9,6 +9,7 @@ import {
   DangerActionsIsland,
   WorkspaceIdentityIsland,
 } from "@/features/settings/islands/workspace-islands";
+import { LinearStageRoutingSection } from "@/features/settings/linear-stage-routing-panel";
 import { RunHistorySection } from "@/features/settings/run-history-section";
 import {
   AdvancedCategory,
@@ -132,7 +133,20 @@ export async function WorkspaceAreaPageView({
                 />
               }
             >
-              <WorkspaceConnectionDetails initialData={initialData} setupData={data.setupData} />
+              <WorkspaceConnectionDetails
+                initialData={initialData}
+                // The same per-factory stage routing element Settings → Integrations renders.
+                linearStageRouting={
+                  <Suspense fallback={null}>
+                    <LinearStageRoutingSection
+                      requestedFactory={searchParams.factory}
+                      workspaceId={workspace.id}
+                      workspaceSlug={workspaceSlug}
+                    />
+                  </Suspense>
+                }
+                setupData={data.setupData}
+              />
             </Suspense>
           </FactorySettingsProvider>
         );

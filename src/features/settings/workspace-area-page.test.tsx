@@ -12,6 +12,7 @@ const mocked = vi.hoisted(() => {
     DangerActionsIsland: stub("DangerActionsIsland"),
     FactorySettingsProvider: stub("FactorySettingsProvider"),
     GithubIntegrationIsland: stub("GithubIntegrationIsland"),
+    LinearStageRoutingSection: stub("LinearStageRoutingSection"),
     RunHistorySection: stub("RunHistorySection"),
     SettingsSectionFallback: stub("SettingsSectionFallback"),
     WorkspaceAreaNavigation: stub("WorkspaceAreaNavigation"),
@@ -40,6 +41,9 @@ vi.mock("@/features/settings/islands/integration-islands", () => ({
 vi.mock("@/features/settings/islands/workspace-islands", () => ({
   DangerActionsIsland: mocked.DangerActionsIsland,
   WorkspaceIdentityIsland: mocked.WorkspaceIdentityIsland,
+}));
+vi.mock("@/features/settings/linear-stage-routing-panel", () => ({
+  LinearStageRoutingSection: mocked.LinearStageRoutingSection,
 }));
 vi.mock("@/features/settings/run-history-section", () => ({
   RunHistorySection: mocked.RunHistorySection,
@@ -174,6 +178,7 @@ describe("WorkspaceAreaPageView", () => {
     "shows a %s the workspace-wide integrations only, with the shared factory settings provider",
     async (role) => {
       const { data, find, initialData, names } = await view("integrations", role, {
+        factory: "f-1",
         github: "connected",
       });
       expect(find(mocked.FactorySettingsProvider)?.props).toMatchObject({
@@ -184,9 +189,15 @@ describe("WorkspaceAreaPageView", () => {
         canManage: role !== "member",
         githubStatus: "connected",
       });
-      expect(find(mocked.WorkspaceConnectionDetails)?.props).toEqual({
+      expect(find(mocked.WorkspaceConnectionDetails)?.props).toMatchObject({
         initialData,
         setupData: data.setupData,
+      });
+      // Settings → Integrations passes the same per-factory stage routing element.
+      expect(find(mocked.LinearStageRoutingSection)?.props).toEqual({
+        requestedFactory: "f-1",
+        workspaceId: "workspace-1",
+        workspaceSlug: "northwind",
       });
       expect(names).not.toContain("AdvancedCategory");
     },

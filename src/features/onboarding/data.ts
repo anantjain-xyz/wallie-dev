@@ -380,15 +380,15 @@ type WorkspaceMemberRow = Pick<
   Tables<"workspace_members">,
   "avatar_url" | "email" | "full_name" | "id" | "is_active" | "kind" | "role" | "user_id"
 >;
-type LinearRoutingRow = Pick<
-  Tables<"workspace_linear_routing">,
-  | "land_stage_slug"
-  | "rework_stage_slug"
-  | "land_stage_id"
-  | "rework_stage_id"
-  | "status_mappings"
-  | "updated_at"
->;
+// Status mappings are workspace-level; onboarding edits the default factory's
+// stage routing alongside them.
+type LinearRoutingRow = Pick<Tables<"workspace_linear_routing">, "status_mappings" | "updated_at"> &
+  Partial<
+    Pick<
+      Tables<"factory_linear_stage_routing">,
+      "land_stage_slug" | "rework_stage_slug" | "land_stage_id" | "rework_stage_id"
+    >
+  >;
 
 type OnboardingSnapshotRpcName =
   | "load_workspace_onboarding_sandbox_checks"
@@ -538,15 +538,32 @@ function createOnboardingSnapshot(
           target_workspace_id: workspaceId,
         }),
       ),
-      timing.segment("snapshot.routing", () =>
-        admin
-          .from("workspace_linear_routing")
-          .select(
-            "status_mappings, rework_stage_slug, land_stage_slug, rework_stage_id, land_stage_id, updated_at",
-          )
-          .eq("workspace_id", workspaceId)
-          .maybeSingle(),
-      ),
+      timing.segment("snapshot.routing", async () => {
+        const [mappings, stages] = await Promise.all([
+          admin
+            .from("workspace_linear_routing")
+            .select("status_mappings, updated_at")
+            .eq("workspace_id", workspaceId)
+            .maybeSingle(),
+          admin
+            .from("factory_linear_stage_routing")
+            .select(
+              "rework_stage_slug, land_stage_slug, rework_stage_id, land_stage_id, factories!inner(is_default)",
+            )
+            .eq("workspace_id", workspaceId)
+            .eq("factories.is_default", true)
+            .maybeSingle(),
+        ]);
+        const error = mappings.error ?? stages.error;
+        if (error || !mappings.data) return { data: null, error };
+        const stageRouting = stages.data && {
+          land_stage_id: stages.data.land_stage_id,
+          land_stage_slug: stages.data.land_stage_slug,
+          rework_stage_id: stages.data.rework_stage_id,
+          rework_stage_slug: stages.data.rework_stage_slug,
+        };
+        return { data: { ...mappings.data, ...stageRouting }, error: null };
+      }),
       timing.segment("snapshot.agent-config", () =>
         admin
           .from("workspace_agent_config")
@@ -730,9 +747,9 @@ function deriveLinearRouting(row: LinearRoutingRow | null): LinearRoutingConfig 
   if (!row) return DEFAULT_LINEAR_ROUTING_CONFIG;
   return coerceLinearRoutingConfig({
     landStageId: row.land_stage_id,
-    landStageSlug: row.land_stage_slug,
+    landStageSlug: row.land_stage_slug ?? null,
     reworkStageId: row.rework_stage_id,
-    reworkStageSlug: row.rework_stage_slug,
+    reworkStageSlug: row.rework_stage_slug ?? DEFAULT_LINEAR_ROUTING_CONFIG.reworkStageSlug,
     statusMappings: row.status_mappings,
   });
 }

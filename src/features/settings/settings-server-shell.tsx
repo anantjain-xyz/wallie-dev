@@ -51,6 +51,8 @@ type SettingsServerShellProps = {
   connectorSettings?: ReactNode;
   defaultFactory?: Promise<{ id: string; name: string } | undefined>;
   initialData: SettingsInitialData;
+  /** Per-factory Linear stage routing, rendered inside the Linear section. */
+  linearStageRouting?: ReactNode;
   personalConnections?: ReactNode;
   personalProviderAccess?: ReactNode;
   /** Retention and exports, rendered for workspace managers in Usage & retention. */
@@ -153,7 +155,11 @@ function IntegrationsCategory(props: SettingsServerShellProps) {
             />
           }
         >
-          <WorkspaceConnectionDetails initialData={props.initialData} setupData={props.setupData} />
+          <WorkspaceConnectionDetails
+            initialData={props.initialData}
+            linearStageRouting={props.linearStageRouting}
+            setupData={props.setupData}
+          />
         </Suspense>
         {props.connectorSettings}
         <Suspense

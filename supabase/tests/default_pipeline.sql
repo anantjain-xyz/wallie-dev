@@ -73,7 +73,7 @@ select is(
     select is_nullable
     from information_schema.columns
     where table_schema = 'public'
-      and table_name = 'workspace_linear_routing'
+      and table_name = 'factory_linear_stage_routing'
       and column_name = 'land_stage_slug'
   ),
   'YES',
@@ -85,7 +85,7 @@ select ok(
     select column_default is null
     from information_schema.columns
     where table_schema = 'public'
-      and table_name = 'workspace_linear_routing'
+      and table_name = 'factory_linear_stage_routing'
       and column_name = 'land_stage_slug'
   ),
   'new routing rows default to manual merge'
@@ -96,15 +96,17 @@ values ('f1b2c3d4-0001-4000-8000-000000000001', 'manual-merge-proof', 'Manual me
 
 select is(
   (
-    select land_stage_slug
-    from public.workspace_linear_routing
-    where workspace_id = 'f1b2c3d4-0001-4000-8000-000000000001'
+    select routing.land_stage_slug
+    from public.factory_linear_stage_routing routing
+    join public.factories factory
+      on (factory.workspace_id, factory.id) = (routing.workspace_id, routing.factory_id)
+    where routing.workspace_id = 'f1b2c3d4-0001-4000-8000-000000000001' and factory.is_default
   ),
   null::text,
-  'workspace routing trigger creates a manual-merge route'
+  'factory routing trigger creates a manual-merge route for the default factory'
 );
 
-update public.workspace_linear_routing
+update public.factory_linear_stage_routing
 set land_stage_slug = null
 where workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001';
 

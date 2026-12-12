@@ -121,9 +121,12 @@ export function SettingsSectionError({
 /** Repositories, Linear, Sandbox connections, Run concurrency and Workspace secrets. */
 export async function WorkspaceConnectionDetails({
   initialData,
+  linearStageRouting,
   setupData,
 }: {
   initialData: SettingsInitialData;
+  /** Per-factory Linear stage routing, rendered inside the Linear section. */
+  linearStageRouting?: ReactNode;
   setupData: Promise<SettingsSetupData>;
 }) {
   const setup = await settle(setupData);
@@ -140,7 +143,7 @@ export async function WorkspaceConnectionDetails({
   return (
     <>
       <RepositoryIntegrationIsland initialData={data} />
-      <LinearIntegrationIsland initialData={data} />
+      <LinearIntegrationIsland initialData={data} stageRouting={linearStageRouting} />
       <VercelIntegrationIsland initialData={data} />
       <WorkspaceConcurrencySection canManage={data.canManage} workspaceId={data.workspace.id} />
       <WorkspaceSecretsIntegrationIsland initialData={data} />
