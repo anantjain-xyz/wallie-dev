@@ -67,6 +67,11 @@ export function useBlockPersonalSettings(dirtyOrLegacyBlocked: boolean, pending?
   }, [reason, setBlockers]);
 }
 
+/** Whether an editor inside the provider has unsaved or saving edits. */
+export function usePersonalSettingsBlocked() {
+  return (useContext(PersonalNavigationContext)?.reason ?? null) !== null;
+}
+
 export function usePersonalSettingsGuard() {
   const reason = useContext(PersonalNavigationContext)?.reason ?? null;
   const blocked = reason !== null;
