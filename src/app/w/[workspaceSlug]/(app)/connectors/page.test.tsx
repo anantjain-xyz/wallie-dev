@@ -10,15 +10,20 @@ const mocks = vi.hoisted(() => ({
     () => "Connector resources",
   ),
   factories: vi.fn(),
-  frame: vi.fn<(props: Record<string, unknown>) => void>(),
+  factorySwitch: vi.fn<(props: Record<string, unknown>) => void>(),
+  stageRouting: vi.fn<(props: Record<string, unknown>) => void>(),
   scopeHandoff: vi.fn<(props: Record<string, unknown>) => null>(() => null),
 }));
 
-// The client frame (switch, leave guard, stage routing) has its own tests.
-vi.mock("@/features/factory-connectors/connectors-page-frame", () => ({
-  FactoryConnectorsPageFrame: (props: { children: ReactNode }) => {
-    mocks.frame(props);
-    return props.children;
+// The client pieces (guarded switch, stage routing and its leave guard) have their own tests.
+vi.mock("@/features/factory-connectors/connectors-page-client", () => ({
+  ConnectorsFactorySwitch: (props: Record<string, unknown>) => {
+    mocks.factorySwitch(props);
+    return null;
+  },
+  ConnectorsStageRouting: (props: Record<string, unknown>) => {
+    mocks.stageRouting(props);
+    return "Stage routing controls";
   },
 }));
 vi.mock("@/components/app-shell/workspace-scope-context", () => ({
@@ -109,18 +114,19 @@ describe("Factory → Connectors page", () => {
     expect(html).toContain("Connector resources");
     expect(html).toContain(`href="/w/tandem/settings/automations?factory=${mobile.id}"`);
     expect(html).toContain("Manage automations for <!-- -->Mobile app");
-    expect(mocks.frame).toHaveBeenCalledWith(
-      expect.objectContaining({
-        factoryId: mobile.id,
-        factoryName: "Mobile app",
-        factorySelection: {
-          factories: [platform, mobile],
-          resetParams: ["connector", "slackResult"],
-          selectedValue: mobile.id,
-        },
-        workspaceId: "workspace-id",
-      }),
-    );
+    expect(html).toContain(">Connectors</h1>");
+    expect(mocks.factorySwitch).toHaveBeenCalledWith({
+      factories: [platform, mobile],
+      resetParams: ["connector", "slackResult"],
+      selectedValue: mobile.id,
+    });
+    expect(html).toContain('id="linear-stage-routing"');
+    expect(html).toContain("Stage routing controls");
+    expect(mocks.stageRouting).toHaveBeenCalledWith({
+      factoryId: mobile.id,
+      factoryName: "Mobile app",
+      workspaceId: "workspace-id",
+    });
   });
 
   it("tells other members who manages connectors and where to link their Slack account", async () => {
@@ -130,9 +136,12 @@ describe("Factory → Connectors page", () => {
     expect(html).toContain("Factory managers manage connectors");
     expect(html).toContain('href="/w/tandem/settings?category=personal#slack-account"');
     // Stage routing shows to every member; its API decides who may save, as in Settings.
-    expect(mocks.frame).toHaveBeenCalledWith(
-      expect.objectContaining({ factoryId: platform.id, factoryName: "Platform" }),
-    );
+    expect(html).toContain('id="linear-stage-routing"');
+    expect(mocks.stageRouting).toHaveBeenCalledWith({
+      factoryId: platform.id,
+      factoryName: "Platform",
+      workspaceId: "workspace-id",
+    });
   });
 
   it("does not open connectors for an archived or unknown factory", async () => {
@@ -144,6 +153,6 @@ describe("Factory → Connectors page", () => {
       );
     }
     expect(mocks.connectorResources).not.toHaveBeenCalled();
-    expect(mocks.frame).not.toHaveBeenCalled();
+    expect(mocks.stageRouting).not.toHaveBeenCalled();
   });
 });

@@ -3,13 +3,12 @@
 import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import Link from "next/link";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { runWorkspaceGuardedNavigation } from "@/components/app-shell/workspace-navigation-guard";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 
-import { FactoryConnectorsPageFrame } from "./connectors-page-frame";
+import { FactoryConnectorsView } from "./connectors-page-view";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({
@@ -63,13 +62,12 @@ function stubApi(canManage = true) {
   return fetch;
 }
 
-function renderFrame() {
+function renderPage() {
   return render(
     <OverlayProvider>
-      <FactoryConnectorsPageFrame
-        description="Connectors description"
-        factoryId={factoryId}
-        factoryName="Mobile"
+      <FactoryConnectorsView
+        // A non-manager: the page shows no connector resources, only stage routing.
+        factory={{ canManage: false, id: factoryId, name: "Mobile" }}
         factorySelection={{
           factories: [
             { id: factoryId, name: "Mobile", isDefault: false, status: "active" },
@@ -78,9 +76,8 @@ function renderFrame() {
           selectedValue: factoryId,
         }}
         workspaceId={workspaceId}
-      >
-        <Link href="/w/demo/sessions">Sessions</Link>
-      </FactoryConnectorsPageFrame>
+        workspaceSlug="demo"
+      />
     </OverlayProvider>,
   );
 }
@@ -137,10 +134,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("Factory → Connectors frame", () => {
+describe("Factory → Connectors stage routing and leave guard", () => {
   it("shows the scoped factory's Linear stage routing under its anchor", async () => {
     const fetch = stubApi();
-    renderFrame();
+    renderPage();
 
     expect(screen.getByRole("heading", { level: 1, name: "Connectors" })).toBeVisible();
     const section = screen.getByRole("region", { name: "Linear stage routing" });
@@ -153,7 +150,7 @@ describe("Factory → Connectors frame", () => {
 
   it("is read-only for members who cannot manage the factory, as in Settings", async () => {
     stubApi(false);
-    renderFrame();
+    renderPage();
     expect(
       await screen.findByText("A factory manager can change this factory’s stage routing."),
     ).toBeVisible();
@@ -163,14 +160,14 @@ describe("Factory → Connectors frame", () => {
 
   it("guards reload, links, sidebar and factory switch while routing edits are unsaved", async () => {
     stubApi();
-    renderFrame();
+    renderPage();
     expect(await screen.findByRole("combobox", { name: "Rework stage" })).toBeVisible();
     expect(unloadIsBlocked()).toBe(false);
 
     const user = await editReworkStage();
     expect(unloadIsBlocked()).toBe(true);
 
-    fireEvent.click(screen.getByRole("link", { name: "Sessions" }));
+    fireEvent.click(screen.getByRole("link", { name: "Link your Slack account" }));
     let dialog = await screen.findByRole("alertdialog", { name: "Leave without saving?" });
     expect(dialog).toHaveTextContent("discard your unsaved stage routing edits");
     await user.click(within(dialog).getByRole("button", { name: "Keep editing" }));
@@ -184,19 +181,19 @@ describe("Factory → Connectors frame", () => {
 
     await user.click(screen.getByRole("combobox", { name: "Factory" }));
     await user.click(await screen.findByRole("option", { name: "Web" }));
-    dialog = await screen.findByRole("alertdialog", { name: "Switch factories without saving?" });
+    dialog = await screen.findByRole("alertdialog", { name: "Leave without saving?" });
     await user.click(within(dialog).getByRole("button", { name: "Keep editing" }));
     expect(router.push).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("link", { name: "Sessions" }));
+    fireEvent.click(screen.getByRole("link", { name: "Link your Slack account" }));
     dialog = await screen.findByRole("alertdialog", { name: "Leave without saving?" });
     await user.click(within(dialog).getByRole("button", { name: "Discard and leave" }));
-    expect(router.push).toHaveBeenCalledWith("/w/demo/sessions");
+    expect(router.push).toHaveBeenCalledWith("/w/demo/settings?category=personal#slack-account");
   });
 
   it("stops guarding once the routing is saved", async () => {
     const fetch = stubApi();
-    renderFrame();
+    renderPage();
     const user = await editReworkStage();
     expect(unloadIsBlocked()).toBe(true);
     await user.click(screen.getByRole("button", { name: "Save stage routing" }));
@@ -212,7 +209,7 @@ describe("Factory → Connectors frame", () => {
   it("holds browser Back on unsaved routing edits and replays it only after discard", async () => {
     const history = stubHistory();
     stubApi();
-    renderFrame();
+    renderPage();
     const user = await editReworkStage();
 
     let traversal!: Event;
@@ -229,7 +226,7 @@ describe("Factory → Connectors frame", () => {
 
   it("warns that Back is unguarded where the browser has no Navigation API", async () => {
     stubApi();
-    renderFrame();
+    renderPage();
     await editReworkStage();
     expect(
       screen.getByText(
