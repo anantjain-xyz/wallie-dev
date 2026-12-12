@@ -367,7 +367,7 @@ const AGENT_CONFIG_FIELDS: FieldDescriptor[] = [
   },
   {
     configKey: "concurrency_limit",
-    description: `Parallel agent jobs (${AGENT_CONFIG_LIMITS.concurrency_limit.min}-${AGENT_CONFIG_LIMITS.concurrency_limit.max}).`,
+    description: `Parallel agent jobs across the whole workspace (${AGENT_CONFIG_LIMITS.concurrency_limit.min}-${AGENT_CONFIG_LIMITS.concurrency_limit.max}).`,
     label: "Concurrency",
     placeholder: String(RECOMMENDED_AGENT_CONFIG_DEFAULTS.concurrency_limit),
     type: "number",

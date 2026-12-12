@@ -1,4 +1,5 @@
 import { workerControlEnvSchema } from "@/env/worker";
+import { DEFAULT_WORKSPACE_CONCURRENCY_LIMIT } from "@/lib/agent-config/contracts";
 
 export type WorkerConfig = {
   /** Hard wall-clock limit for an attempt, including setup and cleanup. */
@@ -17,7 +18,7 @@ export type WorkerConfig = {
   sandboxReapIntervalMs: number;
   /** Default stall timeout if not configured per-workspace (milliseconds). */
   defaultStallTimeoutMs: number;
-  /** Default per-workspace concurrency limit if not configured. */
+  /** Workspace concurrency limit when the workspace has not saved one. */
   defaultConcurrencyLimit: number;
   /**
    * Maximum number of jobs this single worker process runs at once. Bounds
@@ -41,7 +42,7 @@ export function parseWorkerConfig(): WorkerConfig {
     reconcileIntervalMs: 60_000,
     sandboxReapIntervalMs: 60_000,
     defaultStallTimeoutMs: 900_000, // 15 minutes
-    defaultConcurrencyLimit: 2,
+    defaultConcurrencyLimit: DEFAULT_WORKSPACE_CONCURRENCY_LIMIT,
     maxConcurrentJobs: controlEnv.WORKER_MAX_CONCURRENT_JOBS,
     workerId: `worker-${process.pid}-${Date.now()}`,
   };
