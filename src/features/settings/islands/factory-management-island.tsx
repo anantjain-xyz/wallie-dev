@@ -72,7 +72,7 @@ function Island({
   );
 }
 
-/** Settings → Workspace → Factories: an archived factory's restore panel. */
+/** Workspace → Factories: an archived factory's restore panel. */
 export function WorkspaceFactoryManagementIsland(props: ComponentProps<typeof ManagementPanel>) {
   return (
     <Island label="factory management" reloadLabel="Reload Settings">

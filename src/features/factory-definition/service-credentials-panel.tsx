@@ -201,9 +201,7 @@ export function ServiceCredentialsPanel({
   const validSecret = eligibleSecrets?.some((secret) => secret.id === secretId) ? secretId : "";
   const busy = loading || pending !== null;
   const locked = busy || !!unconfirmed || needsRefresh;
-  const settingsHref = workspaceIntegrationsPath(workspaceSlug, "workspace-secrets", {
-    viaHashRouter: true,
-  });
+  const settingsHref = workspaceIntegrationsPath(workspaceSlug, "workspace-secrets");
   const revokeLabel = availableBinding ? "Revoke available binding" : "Revoke binding";
 
   return (

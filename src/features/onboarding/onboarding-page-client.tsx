@@ -973,7 +973,7 @@ export function OnboardingPageClient({
                         onNavigate={(event) => guardLink(event, linearSettingsDestination)}
                         className="rounded-content text-accent underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                       >
-                        Settings → Linear
+                        Workspace → Integrations → Linear
                       </Link>
                       .
                     </span>

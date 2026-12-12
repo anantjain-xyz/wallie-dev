@@ -18,11 +18,11 @@ describe("SettingsLoadingSkeleton", () => {
     expect(html).toContain('aria-label="Loading settings"');
     expect(html).toContain("settings-section-header");
     expect(html).toContain("space-y-7 sm:space-y-8");
-    // The title row and category rail are the layout's, so the skeleton draws neither.
+    // The title row and outline rail are the layout's, so the skeleton draws neither.
     expect(html).not.toContain("<header");
     expect(html).not.toContain("<nav");
     expect(html).not.toContain("lg:grid-cols-[176px_minmax(0,1fr)]");
-    expect(placeholders(html)).toEqual(["github", "repository", "linear"]);
+    expect(placeholders(html)).toEqual(["profile", "provider-access", "connected-clients"]);
     expect((html.match(/animate-pulse/g) ?? []).length).toBeLessThan(40);
     expect(html).not.toMatch(/<(?:a|button|input|select|textarea)\b/);
   });
@@ -30,7 +30,6 @@ describe("SettingsLoadingSkeleton", () => {
   it("draws one placeholder per section the rail lists, at its loaded height", () => {
     const html = renderToStaticMarkup(
       <SettingsOutlineProvider
-        category="advanced"
         items={[
           { id: "usage", label: "Usage" },
           { id: "run-history", label: "Retention and exports" },

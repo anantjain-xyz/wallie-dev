@@ -80,7 +80,7 @@ function factoryEndpoint(workspaceId: string, factoryId: string) {
 }
 
 /**
- * Settings → Workspace → Factories, for an archived factory: who had access, its reporting
+ * Workspace → Factories, for an archived factory: who had access, its reporting
  * controls, and restore. An active factory's members, name, slug and archive are edited on its
  * Factory → Access page, so this panel only points there.
  */
@@ -156,14 +156,14 @@ export function FactoryMembersPanel({
 
 /**
  * Factory → Access: this factory's display name, slug and archive. Archiving the factory being
- * viewed opens its archived panel in Settings → Workspace → Factories, where it can be restored.
+ * viewed opens its archived panel in Workspace → Factories, where it can be restored.
  */
 export function FactoryDetailsPanel({ factory, workspaceId, workspaceSlug }: FactoryPanelProps) {
   const endpoint = factoryEndpoint(workspaceId, factory.id);
   if (factory.status === "archived") {
     return (
       <p className="type-secondary text-muted">
-        This factory is archived. Restore it in Settings → Workspace → Factories before editing it.
+        This factory is archived. Restore it in Workspace → Factories before editing it.
       </p>
     );
   }
@@ -252,7 +252,7 @@ function FactoryLifecycle({
           description={
             archived
               ? "This returns the factory to pickers and browse lists. New sessions can start when setup is ready. Existing access stays the same."
-              : "This hides the factory from pickers and browse lists and stops new sessions. Session history and access records are kept. You can restore it in Settings → Workspace → Factories."
+              : "This hides the factory from pickers and browse lists and stops new sessions. Session history and access records are kept. You can restore it in Workspace → Factories."
           }
           errorMessage={message?.kind === "error" ? message.text : undefined}
           onConfirm={() => void mutation.run({ action: statusAction })}

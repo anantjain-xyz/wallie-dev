@@ -5,8 +5,6 @@ import { z } from "zod";
 import { forwardedFactoryManagementHref } from "@/features/factories/factory-management-links";
 import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { loadSettingsPageData } from "@/features/settings/data";
-import { FactorySettingsProvider } from "@/features/settings/factory-settings";
-import { GithubIntegrationIsland } from "@/features/settings/islands/integration-islands";
 import {
   DangerActionsIsland,
   WorkspaceIdentityIsland,
@@ -16,9 +14,8 @@ import { RunHistorySection } from "@/features/settings/run-history-section";
 import {
   AdvancedCategory,
   categorySectionsClass,
-  CONNECTION_DETAIL_ANCHORS,
   SettingsSectionFallback,
-  WorkspaceConnectionDetails,
+  WorkspaceIntegrationsSections,
 } from "@/features/settings/settings-shared-sections";
 import { Section } from "@/features/settings/settings-ui";
 import {
@@ -44,8 +41,9 @@ export type WorkspaceAreaSearchParams = {
 };
 
 /**
- * The Settings category whose loader (and sections) each page reuses, so both entry points
- * read through one loader and keep the same per-section role gates.
+ * The data scope each page loads through `loadSettingsPageData`. The keys are the former
+ * Settings category names (`advanced` is Usage & retention); the sections keep the role
+ * gates they had in Settings.
  */
 const WORKSPACE_AREA_CATEGORIES: Record<WorkspaceAreaPage, SettingsCategory> = {
   general: "workspace",
@@ -61,7 +59,7 @@ const WORKSPACE_AREA_TAGLINES: Record<WorkspaceAreaPage, string> = {
   members: "People in this workspace and pending invitations.",
   factories: "The factories in this workspace. Create, rename, archive and restore them here.",
   integrations:
-    "Connections every factory in this workspace shares: GitHub, Linear, sandboxes, run concurrency and workspace secrets.",
+    "Connections every factory in this workspace shares: GitHub, Linear, sandboxes, run concurrency and workspace secrets. Also the workspace setup check, and the default factory’s policies until they move under Factory.",
   access: "Apps registered to act in this workspace, and the connections members have made.",
   usage: "Workspace usage, run retention and exports, and maintenance.",
 };
@@ -73,10 +71,9 @@ function firstValue(value: string | string[] | undefined) {
 }
 
 /**
- * One Workspace area page. It loads the data of the Settings category that shows the same
- * sections (`loadSettingsPageData`, RLS client), renders those section components unchanged,
- * and applies the same role gates: sections that Settings shows only to owners and admins are
- * shown only to them here.
+ * One Workspace area page. It loads its sections' data (`loadSettingsPageData`, RLS client),
+ * renders the section components that used to be on Settings, and applies the role gates they
+ * had there: sections Settings showed only to owners and admins are shown only to them here.
  */
 export async function WorkspaceAreaPageView({
   page,
@@ -90,7 +87,7 @@ export async function WorkspaceAreaPageView({
   const label = WORKSPACE_AREA_PAGE_LABELS[page];
   const requestedManagement = uuid.safeParse(searchParams.manageFactory).data?.toLowerCase();
   if (page === "factories" && requestedManagement) {
-    // As on Settings: an active factory's members and details live on its Access page, so
+    // An active factory's members and details live on its Access page, so
     // `?manageFactory=` follows it there; archived factories keep their restore panel here.
     const forward = forwardedFactoryManagementHref(
       workspaceSlug,
@@ -142,40 +139,26 @@ export async function WorkspaceAreaPageView({
         );
         break;
       case "integrations":
-        // Workspace-wide integrations only; the per-factory blocks Settings → Integrations
-        // also shows (connectors, default factory, runtime, verify) stay there for now.
         sections = (
-          <FactorySettingsProvider canManage={canManage} workspaceId={workspace.id}>
-            <GithubIntegrationIsland
-              canManage={canManage}
-              github={initialData.github}
-              githubStatus={firstValue(searchParams.github) ?? null}
-              workspaceId={workspace.id}
-            />
-            <Suspense
-              fallback={
-                <SettingsSectionFallback
-                  anchors={CONNECTION_DETAIL_ANCHORS}
-                  label="integration details"
+          <WorkspaceIntegrationsSections
+            defaultFactory={loadWorkspaceFactoryOptions(workspaceSlug)
+              .then((factories) =>
+                factories.find(({ isDefault, status }) => isDefault && status === "active"),
+              )
+              .catch(() => undefined)}
+            githubStatus={firstValue(searchParams.github) ?? null}
+            initialData={initialData}
+            linearStageRouting={
+              <Suspense fallback={null}>
+                <LinearStageRoutingSection
+                  requestedFactory={searchParams.factory}
+                  workspaceId={workspace.id}
+                  workspaceSlug={workspaceSlug}
                 />
-              }
-            >
-              <WorkspaceConnectionDetails
-                initialData={initialData}
-                // The same per-factory stage routing element Settings → Integrations renders.
-                linearStageRouting={
-                  <Suspense fallback={null}>
-                    <LinearStageRoutingSection
-                      requestedFactory={searchParams.factory}
-                      workspaceId={workspace.id}
-                      workspaceSlug={workspaceSlug}
-                    />
-                  </Suspense>
-                }
-                setupData={data.setupData}
-              />
-            </Suspense>
-          </FactorySettingsProvider>
+              </Suspense>
+            }
+            setupData={data.setupData}
+          />
         );
         break;
       case "access":
@@ -239,7 +222,7 @@ export async function WorkspaceAreaPageView({
           </p>
         </header>
         <WorkspaceAreaNavigation key={workspace.id}>
-          {/* Usage renders its own section list (it is the Settings category component). */}
+          {/* Usage renders its own section list. */}
           <div className="min-w-0" id={WORKSPACE_AREA_SECTIONS_ID}>
             {page === "usage" ? sections : <div className={categorySectionsClass}>{sections}</div>}
           </div>

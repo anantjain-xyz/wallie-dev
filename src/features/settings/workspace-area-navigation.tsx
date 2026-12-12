@@ -48,9 +48,9 @@ function WorkspaceAreaGuards() {
   const { confirmLeave } = useFactoryManagementLeaveGuard();
 
   // The drawer's Settings and Workspace links, and keyboard navigation, ask before leaving
-  // unsaved factory management edits, as they do on Settings.
+  // unsaved factory management edits.
   useEffect(
-    () => registerSettingsLeaveGuard((_category, leave) => confirmLeave(leave)),
+    () => registerSettingsLeaveGuard((_target, leave) => confirmLeave(leave)),
     [confirmLeave],
   );
   useEffect(

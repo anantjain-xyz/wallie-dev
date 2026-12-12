@@ -7,10 +7,17 @@ import type {
   SettingsSetupData,
   WorkspaceUsageData,
 } from "@/features/settings/data";
-import { MaintenanceIsland } from "@/features/settings/islands/advanced-islands";
+import { DefaultDeliveryPolicy } from "@/features/settings/default-delivery-policy";
 import {
+  FactorySettingsPanel,
+  FactorySettingsProvider,
+} from "@/features/settings/factory-settings";
+import { MaintenanceIsland, VerifySetupIsland } from "@/features/settings/islands/advanced-islands";
+import {
+  GithubIntegrationIsland,
   LinearIntegrationIsland,
   RepositoryIntegrationIsland,
+  RuntimeIntegrationIsland,
   VercelIntegrationIsland,
   WorkspaceSecretsIntegrationIsland,
 } from "@/features/settings/islands/integration-islands";
@@ -21,12 +28,12 @@ import {
 } from "@/features/settings/settings-section-skeleton";
 import { Section, UsageSummary } from "@/features/settings/settings-ui";
 import { WorkspaceConcurrencySection } from "@/features/settings/workspace-concurrency-section";
-import { factorySettingsPath } from "@/lib/routes";
+import { factorySettingsPath, workspaceFactoryDefinitionPath } from "@/lib/routes";
 
 /*
- * Section groups that both the Settings category pages and the Workspace area pages
- * (`/w/<slug>/workspace/...`) render. Kept apart from the Settings frame so a Workspace
- * page does not load the Settings rail and outline.
+ * Section groups the Workspace area pages (`/w/<slug>/workspace/...`) render, and the
+ * shared section chrome Settings uses too. Kept apart from the Settings frame so a
+ * Workspace page does not load the Settings rail and outline.
  */
 
 // Top-level section headers, whether the section is plain or collapsible (`Section` with
@@ -148,6 +155,139 @@ export async function WorkspaceConnectionDetails({
       <WorkspaceConcurrencySection canManage={data.canManage} workspaceId={data.workspace.id} />
       <WorkspaceSecretsIntegrationIsland initialData={data} />
     </>
+  );
+}
+
+const DEFAULT_FACTORY_DETAIL_ANCHORS = [
+  "verify",
+  "factory-configuration",
+  "delivery-policy",
+  "runtime",
+];
+
+type DefaultFactory = { id: string; name: string } | undefined;
+
+/**
+ * Verify setup (workspace readiness), then the default factory's delivery policy and agent
+ * runtime. Those two editors are still the only place a workspace without a factory
+ * definition edits its workspace-wide policies, so they stay here, with the default factory's
+ * status panel that reports their saves, until they move under Factory. The pipeline is
+ * edited in Runtime & Releases.
+ */
+async function DefaultFactoryDetails({
+  defaultFactory,
+  initialData,
+  setupData,
+}: {
+  defaultFactory: Promise<DefaultFactory>;
+  initialData: SettingsInitialData;
+  setupData: Promise<SettingsSetupData>;
+}) {
+  const setup = await settle(setupData);
+  if (!setup.ok) {
+    return (
+      <SettingsSectionError
+        label="Setup checks and default factory configuration"
+        omitAnchors={DEFAULT_FACTORY_DETAIL_ANCHORS}
+      />
+    );
+  }
+  const data = completeSettingsData(initialData, setup.value);
+  const factory = await defaultFactory;
+  const factoryName = factory?.name;
+  const editorHref =
+    data.canManage && factory
+      ? workspaceFactoryDefinitionPath(data.workspace.slug, { factory: factory.id })
+      : undefined;
+  return (
+    <>
+      <VerifySetupIsland
+        defaultFactoryId={factory?.id}
+        defaultFactoryName={factoryName}
+        initialData={data}
+        pipelineRecoveryHref={editorHref ? `${editorHref}#factory-setup` : undefined}
+      />
+      <Section
+        anchorId="factory-configuration"
+        disclosure={{ summary: factoryName }}
+        tagline={`${factoryName ? `${factoryName} is the workspace default.` : "These settings apply to the default factory."} Its delivery policy and agent runtime are edited here until they move to the factory’s own pages.${data.canManage ? " Review, test and publish drafts in Factory." : ""}`}
+        title="Default factory"
+      >
+        <FactorySettingsPanel defaultFactoryId={factory?.id} workspaceSlug={data.workspace.slug} />
+      </Section>
+      <DefaultDeliveryPolicy
+        canManage={data.canManage}
+        defaultFactoryId={factory?.id}
+        defaultFactoryName={factoryName}
+        livePipelineId={data.pipeline?.id}
+        workspaceId={data.workspace.id}
+        workspaceSlug={data.workspace.slug}
+      />
+      <RuntimeIntegrationIsland
+        defaultFactoryId={factory?.id}
+        defaultFactoryName={factoryName}
+        initialData={data}
+      />
+    </>
+  );
+}
+
+/**
+ * Workspace → Integrations: GitHub, the shared connections, Verify setup, and the default
+ * factory's editors that have not moved under Factory yet.
+ */
+export function WorkspaceIntegrationsSections({
+  defaultFactory,
+  githubStatus,
+  initialData,
+  linearStageRouting,
+  setupData,
+}: {
+  defaultFactory: Promise<DefaultFactory>;
+  githubStatus: string | null;
+  initialData: SettingsInitialData;
+  /** Per-factory Linear stage routing, rendered inside the Linear section. */
+  linearStageRouting?: ReactNode;
+  setupData: Promise<SettingsSetupData>;
+}) {
+  const { canManage, github, workspace } = initialData;
+  return (
+    <FactorySettingsProvider canManage={canManage} key={workspace.id} workspaceId={workspace.id}>
+      <GithubIntegrationIsland
+        canManage={canManage}
+        github={github}
+        githubStatus={githubStatus}
+        workspaceId={workspace.id}
+      />
+      <Suspense
+        fallback={
+          <SettingsSectionFallback
+            anchors={CONNECTION_DETAIL_ANCHORS}
+            label="integration details"
+          />
+        }
+      >
+        <WorkspaceConnectionDetails
+          initialData={initialData}
+          linearStageRouting={linearStageRouting}
+          setupData={setupData}
+        />
+      </Suspense>
+      <Suspense
+        fallback={
+          <SettingsSectionFallback
+            anchors={DEFAULT_FACTORY_DETAIL_ANCHORS}
+            label="setup checks and default factory configuration"
+          />
+        }
+      >
+        <DefaultFactoryDetails
+          defaultFactory={defaultFactory}
+          initialData={initialData}
+          setupData={setupData}
+        />
+      </Suspense>
+    </FactorySettingsProvider>
   );
 }
 

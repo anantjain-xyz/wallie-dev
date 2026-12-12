@@ -7,11 +7,21 @@ import { verificationData } from "@/features/onboarding/fixtures";
 import type { SettingsPageData } from "@/features/settings/data";
 import { SettingsLoadingSkeleton } from "@/features/settings/loading-skeleton";
 import { RunHistoryPanel } from "@/features/settings/run-history-section";
-import { parseSettingsCategory } from "@/features/settings/settings-categories";
+import {
+  DangerActionsIsland,
+  WorkspaceIdentityIsland,
+} from "@/features/settings/islands/workspace-islands";
+import type { SettingsCategory } from "@/features/settings/settings-categories";
 import { SettingsFrame } from "@/features/settings/settings-frame";
 import { SettingsServerShell } from "@/features/settings/settings-server-shell";
+import {
+  AdvancedCategory,
+  categorySectionsClass,
+  WorkspaceIntegrationsSections,
+} from "@/features/settings/settings-shared-sections";
 import { Section } from "@/features/settings/settings-ui";
 import { WorkspaceFactoriesSection } from "@/features/settings/workspace-factories-section";
+import { WorkspaceMemberSettings } from "@/features/settings/workspace-member-settings";
 import { PersonalProviderAccess } from "@/features/settings/personal-provider-access";
 
 const workspaceId = "11111111-1111-4111-8111-111111111111";
@@ -31,7 +41,18 @@ const supportFactory = {
   status: "active",
 } as const;
 
-/** Real Settings components with deterministic data for visual review, without a database. */
+/**
+ * `?category=` picks the section group, as the old Settings categories did: `personal` is the
+ * Settings page; `integrations` (the default), `workspace` and `advanced` are the sections now
+ * on the Workspace area pages, rendered without the Settings frame.
+ */
+function previewCategory(value: string | undefined): SettingsCategory {
+  return value === "workspace" || value === "advanced" || value === "personal"
+    ? value
+    : "integrations";
+}
+
+/** Real Settings and Workspace components with deterministic data for visual review, without a database. */
 export default async function SettingsPreviewPage({
   searchParams,
 }: {
@@ -47,17 +68,15 @@ export default async function SettingsPreviewPage({
   if (isProductionDeploy()) notFound();
 
   const { category, factory, github, provider, role, state } = await searchParams;
-  const selectedCategory = parseSettingsCategory(category);
+  const selectedCategory = previewCategory(category);
   const memberRole = role === "admin" || role === "member" ? role : "owner";
   const canManage = memberRole !== "member";
   if (state === "loading") {
-    // What the route shows while a category loads: the real frame around the skeleton.
+    // What the Settings route shows while it loads: the real frame around the skeleton.
     return (
       <main id="main-content" data-settings-fixture="loading">
         <SettingsFrame
           canManage={canManage}
-          category={selectedCategory}
-          role={memberRole}
           workspaceId={workspaceId}
           workspaceSlug={verificationData().workspace.slug}
         >
@@ -191,12 +210,10 @@ export default async function SettingsPreviewPage({
 
   return (
     <main id="main-content" data-settings-fixture={state ?? "loaded"}>
-      <SettingsServerShell
-        category={selectedCategory}
-        defaultFactory={Promise.resolve(defaultFactory)}
-        initialData={data}
-        personalConnections={
-          selectedCategory === "personal" ? (
+      {selectedCategory === "personal" ? (
+        <SettingsServerShell
+          canManage={canManage}
+          personalConnections={
             <Section anchorId="connected-clients" title="My connected apps">
               <EmptyState
                 density="compact"
@@ -205,10 +222,8 @@ export default async function SettingsPreviewPage({
                 title="No active connections"
               />
             </Section>
-          ) : undefined
-        }
-        personalProviderAccess={
-          selectedCategory === "personal" ? (
+          }
+          personalProviderAccess={
             <PersonalProviderAccess
               canManageWorkspace={canManage}
               context={Promise.resolve({
@@ -220,36 +235,66 @@ export default async function SettingsPreviewPage({
               workspaceId={workspaceId}
               workspaceSlug={data.workspace.slug}
             />
-          ) : undefined
-        }
-        runHistory={
-          selectedCategory === "advanced" && canManage ? (
-            <RunHistoryPanel
-              options={[defaultFactory, supportFactory].map((option) => ({ ...option, canManage }))}
-              requestedFactory={factory}
-              workspaceId={workspaceId}
+          }
+          workspaceId={workspaceId}
+          workspaceProfile={Promise.resolve({
+            avatarUrl: currentMember.avatarUrl,
+            fullName: currentMember.fullName,
+          })}
+          workspaceSlug={data.workspace.slug}
+        />
+      ) : (
+        <div className="mx-auto max-w-[880px] px-4 pt-4 pb-20 sm:px-8 sm:pt-7">
+          {selectedCategory === "advanced" ? (
+            <AdvancedCategory
+              initialData={data}
+              runHistory={
+                canManage ? (
+                  <RunHistoryPanel
+                    options={[defaultFactory, supportFactory].map((option) => ({
+                      ...option,
+                      canManage,
+                    }))}
+                    requestedFactory={factory}
+                    workspaceId={workspaceId}
+                  />
+                ) : undefined
+              }
+              usage={Promise.resolve(data.usage)}
             />
-          ) : undefined
-        }
-        searchState={{ githubStatus: github ?? null }}
-        setupData={setupData}
-        usage={Promise.resolve(data.usage)}
-        workspaceFactories={
-          selectedCategory === "workspace" ? (
-            <WorkspaceFactoriesSection
-              canManage={canManage}
-              factories={Promise.resolve([defaultFactory, supportFactory])}
-              requestedSetup={factory}
-              workspace={data.workspace}
-            />
-          ) : undefined
-        }
-        workspaceInvitations={Promise.resolve({ asOf: 0, invitations: data.workspaceInvitations })}
-        workspaceProfile={Promise.resolve({
-          avatarUrl: currentMember.avatarUrl,
-          fullName: currentMember.fullName,
-        })}
-      />
+          ) : (
+            <div className={categorySectionsClass}>
+              {selectedCategory === "workspace" ? (
+                <>
+                  <WorkspaceIdentityIsland initialData={data} />
+                  <WorkspaceFactoriesSection
+                    canManage={canManage}
+                    factories={Promise.resolve([defaultFactory, supportFactory])}
+                    requestedSetup={factory}
+                    workspace={data.workspace}
+                  />
+                  <WorkspaceMemberSettings
+                    initialData={data}
+                    invitations={Promise.resolve({
+                      asOf: 0,
+                      invitations: data.workspaceInvitations,
+                    })}
+                    setup={setupData}
+                  />
+                  <DangerActionsIsland initialData={data} />
+                </>
+              ) : (
+                <WorkspaceIntegrationsSections
+                  defaultFactory={Promise.resolve(defaultFactory)}
+                  githubStatus={github ?? null}
+                  initialData={data}
+                  setupData={setupData}
+                />
+              )}
+            </div>
+          )}
+        </div>
+      )}
       {state === "error" ? (
         <aside
           aria-label="Fixture recovery"

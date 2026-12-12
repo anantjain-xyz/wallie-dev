@@ -32,25 +32,26 @@ type VerifySetupSectionProps = {
   setFlashMessage: (message: FlashMessage) => void;
 };
 
-const stepAnchor: Record<WorkspaceOnboardingStep, string> = {
+const stepAnchor: Record<Exclude<WorkspaceOnboardingStep, "pipeline">, string> = {
   github: "github",
   linear: "linear",
-  pipeline: "pipeline",
   repository: "repository",
   runtime: "runtime",
   sandbox: "sandbox",
   verify: "verify",
 };
 
-const stepLabel: Record<WorkspaceOnboardingStep, string> = {
+const stepLabel: Record<Exclude<WorkspaceOnboardingStep, "pipeline">, string> = {
   github: "GitHub",
   linear: "Linear",
-  pipeline: "Pipeline",
   repository: "Repository",
   runtime: "Agent runtime",
   sandbox: "Sandbox",
   verify: "Verify setup",
 };
+
+/** The checklist item about the viewer's own credentials, which Settings → Provider access checks. */
+const PERSONAL_CHECK_ID = "provider-credentials";
 
 const sandboxLabel = { daytona: "Daytona", e2b: "E2B", vercel: "Vercel Sandbox" } as const;
 
@@ -58,12 +59,10 @@ function ReadinessChecks({
   connectorsHref,
   items,
   pipelineRecoveryHref,
-  providerAccessHref,
 }: {
   connectorsHref: string;
   items: ReturnType<typeof buildVerifyChecklist>;
   pipelineRecoveryHref?: string;
-  providerAccessHref: string;
 }) {
   return (
     <ul className="divide-y divide-border border-y border-border">
@@ -98,14 +97,13 @@ function ReadinessChecks({
               )}
             />
             {!item.passed && item.step !== "verify" ? (
-              item.id === "provider-credentials" ? (
-                <PersonalSettingsLink className={quietConnectionAction} href={providerAccessHref}>
-                  Manage my provider access
-                </PersonalSettingsLink>
-              ) : item.id === "pipeline" && pipelineRecoveryHref ? (
-                <Link className={quietConnectionAction} href={pipelineRecoveryHref}>
-                  Open Default pipeline setup
-                </Link>
+              item.step === "pipeline" ? (
+                // The pipeline is edited in Runtime & Releases, which only owners and admins open.
+                pipelineRecoveryHref ? (
+                  <Link className={quietConnectionAction} href={pipelineRecoveryHref}>
+                    Open Default pipeline setup
+                  </Link>
+                ) : null
               ) : (
                 <a className={quietConnectionAction} href={`#${stepAnchor[item.step]}`}>
                   {`Open ${stepLabel[item.step]} settings`}
@@ -140,12 +138,14 @@ export function VerifySetupSection({
       : undefined;
   const loading = data.canManage && settings?.phase === "loading";
   const unavailable = data.canManage && (settings?.phase === "error" || Boolean(settings?.error));
+  // Workspace readiness only: the viewer's own provider access is checked in Settings →
+  // Provider access, and a factory's sandbox check lives in its Runtime & Releases.
   const checklist = buildVerifyChecklist({
     agentConfig: data.agentConfig,
     health: data.setupHealth,
     mode: "settings",
     onboarding: data.onboarding,
-  });
+  }).filter((item) => item.id !== PERSONAL_CHECK_ID);
   const needsAttention = checklist.filter((item) => !item.passed);
   const passing = checklist.filter((item) => item.passed);
   const configuredProvider = data.agentConfig.agent_provider;
@@ -249,16 +249,23 @@ export function VerifySetupSection({
         <div className="space-y-3">
           <div>
             <h3 className={settingsSubheadingClass}>Workspace readiness</h3>
-            <p className="type-secondary mt-1 max-w-[64ch] text-muted">
-              These checks use workspace defaults. Provider access is checked for your account.
-            </p>
+            {/* A div: the personal link may add its own blocked-navigation paragraph. */}
+            <div className="type-secondary mt-1 max-w-[64ch] text-muted">
+              These checks use workspace defaults. Your own agent credentials are checked in{" "}
+              <PersonalSettingsLink
+                className="text-accent underline underline-offset-2"
+                href={providerAccessHref}
+              >
+                Settings → Provider access
+              </PersonalSettingsLink>
+              .
+            </div>
           </div>
           {needsAttention.length ? (
             <ReadinessChecks
               connectorsHref={connectorsHref}
               items={needsAttention}
               pipelineRecoveryHref={pipelineRecoveryHref}
-              providerAccessHref={providerAccessHref}
             />
           ) : (
             <Status label="Workspace checks passed" value="healthy" />
@@ -269,11 +276,7 @@ export function VerifySetupSection({
                 Passing checks ({passing.length})
               </summary>
               <div className="mt-2">
-                <ReadinessChecks
-                  connectorsHref={connectorsHref}
-                  items={passing}
-                  providerAccessHref={providerAccessHref}
-                />
+                <ReadinessChecks connectorsHref={connectorsHref} items={passing} />
               </div>
             </details>
           ) : null}

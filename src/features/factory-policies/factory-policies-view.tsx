@@ -266,14 +266,14 @@ function NoFactoryDefinition({
           </Link>
           {isDefaultFactory ? (
             <Link className="ui-button" href={settingsHref} prefetch={false}>
-              Open workspace policies in Settings
+              Open workspace policies
             </Link>
           ) : null}
         </>
       }
       description={
         isDefaultFactory
-          ? "This workspace still uses its workspace-wide execution and delivery policies, which you edit in Settings → Integrations. Set up the factory definition to manage them here."
+          ? "This workspace still uses its workspace-wide execution and delivery policies, which you edit in Workspace → Integrations. Set up the factory definition to manage them here."
           : "Policies belong to a factory’s definition. Choose a repository and create this factory’s pipeline in Runtime & Releases first."
       }
       headingAs="h2"

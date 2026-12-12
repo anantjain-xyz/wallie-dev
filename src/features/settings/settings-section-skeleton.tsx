@@ -14,7 +14,6 @@ const SECTION_BODY_HEIGHTS: Readonly<Record<string, string>> = {
   "workspace-secrets": "h-56",
   "connector-resources": "h-56",
   "factory-configuration": "h-32",
-  pipeline: "h-24",
   "delivery-policy": "h-96",
   runtime: "h-[28rem]",
   verify: "h-72",
@@ -29,12 +28,13 @@ const SECTION_BODY_HEIGHTS: Readonly<Record<string, string>> = {
   maintenance: "h-48",
   profile: "h-40",
   "provider-access": "h-80",
+  "slack-account": "h-40",
   "connected-clients": "h-48",
 };
 
 const DEFAULT_BODY_HEIGHT = "h-56";
 
-/** Same spacing as the loaded category's section list. */
+/** Same spacing as the loaded section list. */
 export const SETTINGS_SECTION_LIST_SPACING = "space-y-7 sm:space-y-8";
 
 /** One section's placeholder: a header (title and tagline) over a body of its loaded height. */

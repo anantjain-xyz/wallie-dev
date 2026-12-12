@@ -19,7 +19,6 @@ import {
   type WorkspaceNavLinksProps,
   WorkspaceUtilityLinks,
 } from "@/components/app-shell/workspace-sidebar";
-import { DEFAULT_SETTINGS_CATEGORY } from "@/features/settings/settings-categories";
 import { allowSettingsCategoryLeave } from "@/features/settings/settings-leave-guard";
 import { InboxNavBadge } from "@/features/factory-inbox/inbox-nav-badge";
 import { cn } from "@/lib/utils";
@@ -38,18 +37,16 @@ function DrawerPageLink({
   label: string;
   page: NavigationLink;
 }) {
-  // Workspace pages register the Settings leave guard too (any category but `personal`
-  // asks it the same question), so their links consult it like Settings pages do.
-  const settingsCategory =
-    page.settingsCategory ?? (item.id === "workspace" ? "workspace" : undefined);
+  // Workspace pages register the Settings leave guard, so their links consult it.
+  const guarded = item.id === "workspace";
   const router = useRouter();
   return (
     <Link
       {...getLinkProps({ ...item, active: page.active, href: page.href })}
       onNavigate={
-        settingsCategory
+        guarded
           ? (event) => {
-              if (!allowSettingsCategoryLeave(settingsCategory, () => router.push(page.href)))
+              if (!allowSettingsCategoryLeave("workspace", () => router.push(page.href)))
                 event.preventDefault();
             }
           : undefined
@@ -201,7 +198,7 @@ export function WorkspaceDrawerNavigation({
                   item.id === "settings"
                     ? (event) => {
                         if (
-                          !allowSettingsCategoryLeave(DEFAULT_SETTINGS_CATEGORY, () =>
+                          !allowSettingsCategoryLeave("personal", () =>
                             router.push(item.href),
                           )
                         )

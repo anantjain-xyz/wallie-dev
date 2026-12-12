@@ -8,8 +8,8 @@ import {
 /**
  * Where each factory's people and identity are edited.
  *
- * An active factory's members, name, slug and archive live on its Factory → Access page. Settings →
- * Workspace → Factories keeps the workspace list, create, and the archived-factory panel (restore
+ * An active factory's members, name, slug and archive live on its Factory → Access page. Workspace →
+ * Factories keeps the workspace list, create, and the archived-factory panel (restore
  * and reporting), because archived factories are listed only there.
  */
 export const FACTORY_MEMBERS_ANCHOR = "factory-members";
@@ -24,7 +24,7 @@ export const factoryListRowHref = workspaceFactoryRowPath;
 
 /**
  * The Factory area page an old `?manageFactory=<id>` Settings link now belongs to, or null when the
- * link should stay in Settings: archived factories keep their restore panel there, and a factory the
+ * link should stay in Workspace → Factories: archived factories keep their restore panel there, and a factory the
  * viewer cannot manage keeps the "unavailable" notice.
  */
 export function forwardedFactoryManagementHref(

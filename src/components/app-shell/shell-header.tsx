@@ -280,7 +280,6 @@ export function ShellHeader({
     preferredSessionsView,
     returnTo: returnParam,
     scope: globalScope ? remembered : scoped,
-    settingsCategory: searchParams?.get("category"),
     workspaceSlug: workspace.slug,
   });
   const [guardedPickerTarget, setGuardedPickerTarget] = useState<HTMLDivElement | null>(null);

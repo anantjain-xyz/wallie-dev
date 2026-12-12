@@ -8,15 +8,10 @@ import {
 } from "@/components/app-shell/workspace-location";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 import {
-  parseSettingsCategory,
-  SETTINGS_CATEGORY_LINKS,
-  type SettingsCategory,
-} from "@/features/settings/settings-categories";
-import {
   WORKSPACE_AREA_MANAGERS_ONLY_PAGE,
   WORKSPACE_AREA_PAGE_LABELS,
 } from "@/features/settings/workspace-area-pages";
-import { settingsCategoryPath, workspaceAreaPath, type WorkspaceAreaPage } from "@/lib/routes";
+import { workspaceAreaPath, type WorkspaceAreaPage } from "@/lib/routes";
 import { parseSessionBrowseReturn } from "@/lib/sessions/browse-return";
 
 const destinations = [
@@ -86,8 +81,6 @@ export type NavigationLink = {
   active: boolean;
   href: string;
   label: string;
-  /** Set on the drawer's Settings pages, so they can consult the Settings leave guard. */
-  settingsCategory?: SettingsCategory;
 };
 
 export type NavigationGroup = {
@@ -110,7 +103,6 @@ export function getGroupedWorkspaceNavigation({
   preferredSessionsView = "list",
   returnTo,
   scope,
-  settingsCategory,
   workspaceSlug,
 }: {
   canManageDefinition: boolean;
@@ -120,8 +112,6 @@ export function getGroupedWorkspaceNavigation({
   preferredSessionsView?: SessionsViewPreference;
   returnTo?: string | null;
   scope: WorkspaceNavigationScope;
-  /** The `category` search param, so the drawer can mark the current Settings page. */
-  settingsCategory?: string | null;
   workspaceSlug: string;
 }) {
   const location = matchWorkspaceLocation(pathname, workspaceSlug);
@@ -198,25 +188,10 @@ export function getGroupedWorkspaceNavigation({
       ),
     },
   ];
-  const currentSettingsCategory =
-    location?.route === "settings" && !location.detail
-      ? parseSettingsCategory(settingsCategory ?? undefined)
-      : null;
   const drawer: DrawerSections = {
     insights: [{ id: "insights", items: insightsTabs }],
     factory: factoryGroups,
     workspace: workspaceGroups,
-    settings: [
-      {
-        id: "settings",
-        items: SETTINGS_CATEGORY_LINKS.map(({ id, label }) => ({
-          active: id === currentSettingsCategory,
-          href: settingsCategoryPath(workspaceSlug, id),
-          label,
-          settingsCategory: id,
-        })),
-      },
-    ],
   };
 
   let tabs: NavigationLink[] = [];

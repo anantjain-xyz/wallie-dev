@@ -1,171 +1,96 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Suspense } from "react";
 import { z } from "zod";
 
-import { forwardedFactoryManagementHref } from "@/features/factories/factory-management-links";
-import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
-import { movedSettingsSectionRedirect } from "@/features/settings/moved-settings-sections";
-import { LinearStageRoutingSection } from "@/features/settings/linear-stage-routing-panel";
 import { PersonalOAuthConnections } from "@/features/settings/personal-oauth-connections";
 import { PersonalProviderAccess } from "@/features/settings/personal-provider-access";
 import { PersonalSlackAccount } from "@/features/settings/personal-slack-account";
 import { loadSettingsPageData } from "@/features/settings/data";
-import { RunHistorySection } from "@/features/settings/run-history-section";
-import { resolveSettingsCategory } from "@/features/settings/settings-categories";
-import {
-  SettingsCategorySections,
-  SettingsSectionFallback,
-} from "@/features/settings/settings-server-shell";
-import { WorkspaceFactoriesSection } from "@/features/settings/workspace-factories-section";
-import { WorkspaceOAuthClients } from "@/features/settings/workspace-oauth-clients";
+import { legacySettingsQueryHome } from "@/features/settings/settings-section-homes";
+import { SettingsSections } from "@/features/settings/settings-server-shell";
+import { workspaceConnectorsPath } from "@/lib/routes";
+
+type SettingsSearchParams = Record<string, string | string[] | undefined>;
 
 type SettingsPageProps = {
   params: Promise<{
     workspaceSlug: string;
   }>;
-  searchParams: Promise<{
-    github?: string;
-    codex_connect?: string;
-    category?: string | string[];
-    factory?: string | string[];
-    connector?: string | string[];
-    slackResult?: string | string[];
-    manageFactory?: string | string[];
-    afterOAuthClient?: string | string[];
-    afterOAuthGrant?: string | string[];
-    oauthView?: string | string[];
-    provider?: string;
-  }>;
+  searchParams: Promise<SettingsSearchParams>;
 };
 
+function single(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+function searchParamsOf(query: SettingsSearchParams) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) {
+      params.append(key, item);
+    }
+  }
+  return params;
+}
+
+/**
+ * Settings: the signed-in member's own profile, provider access, Slack account and connected
+ * apps. Old Settings URLs for sections that moved to the Workspace area or under Factory are
+ * forwarded by `settings-section-homes.ts`: here when the query alone decides it, otherwise
+ * by the outline rail once the hash is known.
+ */
 export default async function SettingsPage({ params, searchParams }: SettingsPageProps) {
   const { workspaceSlug } = await params;
   const resolvedSearchParams = await searchParams;
-  // The layout's frame resolves the same category from the URL on the client.
-  const category = resolveSettingsCategory(resolvedSearchParams);
-  const moved = movedSettingsSectionRedirect(workspaceSlug, category, resolvedSearchParams);
-  if (moved) redirect(moved);
-  const requestedManagement = z
-    .string()
-    .uuid()
-    .safeParse(resolvedSearchParams.manageFactory)
-    .data?.toLowerCase();
-  if (requestedManagement) {
-    // An active factory's members, name, slug and archive moved to its Access page. Old
-    // `?manageFactory=` links (bookmarks, the former Access "Factory members" button) follow it.
-    // Archived factories keep their restore panel here, and an unmanageable factory keeps the
-    // "unavailable" notice.
-    const forward = forwardedFactoryManagementHref(
-      workspaceSlug,
-      await loadWorkspaceFactoryOptions(workspaceSlug).catch(() => []),
-      requestedManagement,
+  const query = searchParamsOf(resolvedSearchParams);
+  const legacyHref = legacySettingsQueryHome(workspaceSlug, query);
+  // A factory connector return carries no hash worth keeping, so it moves on the server.
+  if (legacyHref?.startsWith(workspaceConnectorsPath(workspaceSlug))) redirect(legacyHref);
+  if (legacyHref) {
+    // The rail forwards on the client, where the old `#anchor` can pick the exact section.
+    return (
+      <p className="type-body text-muted" role="status">
+        This part of Settings moved.{" "}
+        <Link className="text-accent underline underline-offset-2" href={legacyHref}>
+          Continue to its new page
+        </Link>
+        .
+      </p>
     );
-    if (forward) redirect(forward);
   }
-  const data = await loadSettingsPageData(workspaceSlug, category);
-  const afterOAuthGrant = z.string().uuid().safeParse(resolvedSearchParams.afterOAuthGrant).data;
+
+  const data = await loadSettingsPageData(workspaceSlug, "personal");
   const initialData = await data.initialData;
+  const slackResult = single(resolvedSearchParams.slackResult);
+  const codexStatus = single(resolvedSearchParams.codex_connect);
 
   return (
-    <SettingsCategorySections
-      category={category}
-      defaultFactory={
-        category === "integrations"
-          ? loadWorkspaceFactoryOptions(workspaceSlug)
-              .then((factories) =>
-                factories.find(({ isDefault, status }) => isDefault && status === "active"),
-              )
-              .catch(() => undefined)
-          : undefined
-      }
-      initialData={initialData}
-      linearStageRouting={
-        category === "integrations" ? (
-          <Suspense fallback={null}>
-            <LinearStageRoutingSection
-              requestedFactory={resolvedSearchParams.factory}
-              workspaceId={initialData.workspace.id}
-              workspaceSlug={workspaceSlug}
-            />
-          </Suspense>
-        ) : undefined
-      }
+    <SettingsSections
       personalConnections={
-        category === "personal" ? (
-          <PersonalOAuthConnections
-            afterOAuthGrant={afterOAuthGrant}
-            history={resolvedSearchParams.oauthView === "history"}
-            workspaceSlug={workspaceSlug}
-          />
-        ) : undefined
-      }
-      personalSlack={
-        category === "personal" ? (
-          <PersonalSlackAccount
-            slackResult={
-              typeof resolvedSearchParams.slackResult === "string"
-                ? resolvedSearchParams.slackResult
-                : undefined
-            }
-            workspaceId={initialData.workspace.id}
-            workspaceSlug={workspaceSlug}
-          />
-        ) : undefined
+        <PersonalOAuthConnections
+          afterOAuthGrant={z.string().uuid().safeParse(resolvedSearchParams.afterOAuthGrant).data}
+          history={single(resolvedSearchParams.oauthView) === "history"}
+          workspaceSlug={workspaceSlug}
+        />
       }
       personalProviderAccess={
         data.personalProviderContext ? (
           <PersonalProviderAccess
             canManageWorkspace={initialData.canManage}
-            codexStatus={resolvedSearchParams.codex_connect}
+            codexStatus={codexStatus}
             context={data.personalProviderContext}
-            requestedProvider={resolvedSearchParams.provider}
+            requestedProvider={single(resolvedSearchParams.provider)}
             workspaceId={initialData.workspace.id}
             workspaceSlug={workspaceSlug}
           />
         ) : undefined
       }
-      runHistory={
-        category === "advanced" && initialData.canManage ? (
-          <Suspense
-            fallback={
-              <SettingsSectionFallback anchors={["run-history"]} label="retention and exports" />
-            }
-          >
-            <RunHistorySection
-              requestedFactory={resolvedSearchParams.factory}
-              workspaceId={initialData.workspace.id}
-              workspaceSlug={workspaceSlug}
-            />
-          </Suspense>
-        ) : undefined
-      }
-      searchState={{
-        githubStatus: resolvedSearchParams.github ?? null,
-      }}
-      setupData={data.setupData}
-      usage={data.usage}
-      workspaceFactories={
-        category === "workspace" ? (
-          <WorkspaceFactoriesSection
-            canManage={initialData.canManage}
-            factories={loadWorkspaceFactoryOptions(workspaceSlug)}
-            requestedManagement={requestedManagement}
-            requestedSetup={resolvedSearchParams.factory}
-            workspace={initialData.workspace}
-          />
-        ) : undefined
-      }
-      workspaceInvitations={data.workspaceInvitations}
-      workspaceOAuthClients={
-        category === "workspace" && initialData.canManage ? (
-          <WorkspaceOAuthClients
-            afterOAuthClient={
-              z.string().uuid().safeParse(resolvedSearchParams.afterOAuthClient).data
-            }
-            afterOAuthGrant={afterOAuthGrant}
-            workspaceSlug={workspaceSlug}
-          />
-        ) : undefined
+      personalSlack={
+        <PersonalSlackAccount
+          slackResult={slackResult}
+          workspaceId={initialData.workspace.id}
+          workspaceSlug={workspaceSlug}
+        />
       }
       workspaceProfile={data.workspaceProfile}
     />

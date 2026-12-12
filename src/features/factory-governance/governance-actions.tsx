@@ -458,7 +458,7 @@ export function ApproveGrant({
             ) : (
               "Ask a workspace owner or admin to set an execution policy"
             )}{" "}
-            in Settings → Integrations → Agent.
+            in Workspace → Integrations → Agent runtime.
           </li>
         )}
         {!members.length && (

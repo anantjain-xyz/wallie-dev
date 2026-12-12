@@ -6,7 +6,7 @@ import { useFactorySettings } from "@/features/settings/factory-settings";
 import { workspacePoliciesPath } from "@/lib/routes";
 
 /**
- * Settings → Integrations edits the default factory's policies only. Point
+ * Workspace → Integrations edits the default factory's policies only. Point
  * owners and admins at that factory's Policies page, where every factory's
  * policies live. Legacy workspaces without a factory definition keep editing
  * workspace-wide policies here, so they get no pointer.

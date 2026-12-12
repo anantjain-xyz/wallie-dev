@@ -59,7 +59,7 @@ export function FactoryConnectorsView({
               Link your Slack account
             </Link>
           }
-          description={`A factory manager maps GitHub, Linear and Slack resources to ${factory.name}. You can link your own Slack account in Settings → Personal.`}
+          description={`A factory manager maps GitHub, Linear and Slack resources to ${factory.name}. You can link your own Slack account in Settings.`}
           headingAs="h2"
           illustration="shield-idle"
           title="Factory managers manage connectors"
