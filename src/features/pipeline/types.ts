@@ -73,6 +73,8 @@ export type PipelineDashboardData = {
   overviewFactories?: BrowseFactory[];
   factoryId?: string;
   showCreationOnboarding?: boolean;
+  /** Whether the viewer can finish workspace setup (owner/admin); members only view it. */
+  canManageSetup?: boolean;
   hasAnySession: boolean;
   lanes: PipelineDashboardLane[];
   onboarding: OnboardingResumeState | null;

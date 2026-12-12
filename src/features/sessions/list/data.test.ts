@@ -8,6 +8,7 @@ vi.mock("next/headers", () => ({
 
 vi.mock("@/features/workspaces/workspace-layout-data", () => ({
   loadWorkspaceLayoutContext: async (slug: string) => ({
+    currentMember: { id: "member-1", is_active: true, kind: "human", role: "member" },
     workspace: { slug },
     onboarding: null,
     supabase: { rpc: mocked.rpc },
