@@ -2046,7 +2046,7 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
     expect(secondStage.id).not.toBe(firstStage.id);
     const effectiveProfile = page.locator("#execution-profile");
     await expect(effectiveProfile.getByText(secondModel, { exact: true })).toBeVisible();
-    await expect(effectiveProfile.getByText("Service principal", { exact: true })).toBeVisible();
+    await expect(effectiveProfile.getByText("Service credential", { exact: true })).toBeVisible();
     await expect(publish).toBeDisabled();
     await draftTests.getByRole("button", { name: "Run configuration test" }).click();
     await expect(publish).toBeEnabled();
@@ -2062,7 +2062,8 @@ test("qualifies definition edit, test, publish, run admission and rollback", asy
     await expect(page.getByText("Draft published for new sessions.")).toBeVisible();
     const changed = (await activation(2)).revision_id;
     expect(changed).not.toBe(original);
-    await expect(effectiveProfile.getByText("Ready", { exact: true })).toHaveCount(2);
+    await expect(effectiveProfile.getByText("Ready", { exact: true })).toHaveCount(1);
+    await expect(effectiveProfile.getByText("Check passed", { exact: true })).toHaveCount(1);
     await effectiveProfile.screenshot({
       path: testInfo.outputPath("07-effective-execution-profile.png"),
     });

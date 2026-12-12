@@ -8,10 +8,10 @@ import { PersonalOAuthConnections } from "@/features/settings/personal-oauth-con
 import { PersonalProviderAccess } from "@/features/settings/personal-provider-access";
 import { loadSettingsPageData } from "@/features/settings/data";
 import { RunHistorySection } from "@/features/settings/run-history-section";
-import { parseSettingsCategory } from "@/features/settings/settings-categories";
+import { resolveSettingsCategory } from "@/features/settings/settings-categories";
 import {
+  SettingsCategorySections,
   SettingsSectionFallback,
-  SettingsServerShell,
 } from "@/features/settings/settings-server-shell";
 import { WorkspaceFactoriesSection } from "@/features/settings/workspace-factories-section";
 import { WorkspaceOAuthClients } from "@/features/settings/workspace-oauth-clients";
@@ -36,19 +36,25 @@ type SettingsPageProps = {
 export default async function SettingsPage({ params, searchParams }: SettingsPageProps) {
   const { workspaceSlug } = await params;
   const resolvedSearchParams = await searchParams;
-  const category = parseSettingsCategory(
-    resolvedSearchParams.category ?? (resolvedSearchParams.codex_connect ? "personal" : undefined),
-  );
+  // The layout's frame resolves the same category from the URL on the client.
+  const category = resolveSettingsCategory(resolvedSearchParams);
   const data = await loadSettingsPageData(workspaceSlug, category);
   const afterOAuthGrant = z.string().uuid().safeParse(resolvedSearchParams.afterOAuthGrant).data;
   const initialData = await data.initialData;
 
   return (
-    <SettingsServerShell
+    <SettingsCategorySections
       category={category}
       connectorSettings={
         category === "integrations" ? (
-          <Suspense fallback={<SettingsSectionFallback label="connector resources" />}>
+          <Suspense
+            fallback={
+              <SettingsSectionFallback
+                anchors={["connector-resources"]}
+                label="connector resources"
+              />
+            }
+          >
             <ConnectorSettingsSection
               footer={
                 <Suspense fallback={null}>
@@ -95,7 +101,11 @@ export default async function SettingsPage({ params, searchParams }: SettingsPag
       }
       runHistory={
         category === "advanced" && initialData.canManage ? (
-          <Suspense fallback={<SettingsSectionFallback label="retention and exports" />}>
+          <Suspense
+            fallback={
+              <SettingsSectionFallback anchors={["run-history"]} label="retention and exports" />
+            }
+          >
             <RunHistorySection
               requestedFactory={resolvedSearchParams.factory}
               workspaceId={initialData.workspace.id}

@@ -10,14 +10,55 @@ const profileFields = z.object({
   model: z.string().min(1),
   effort: z.enum(AGENT_EFFORT_LEVELS).nullable(),
 });
-const readiness = z.discriminatedUnion("status", [
-  z.object({ status: z.literal("ready") }).strict(),
-  z.object({ status: z.literal("unavailable"), reason: z.string() }).strict(),
-]);
+/** Why a credential is not ready, so the UI can link to the place that fixes it. */
+export const CREDENTIAL_READINESS_CODES = [
+  "credential_not_connected",
+  "credential_reconnect",
+  "credential_owner_missing",
+  "binding_missing",
+  "binding_revoked",
+  "grant_unavailable",
+  "check_error",
+] as const;
+
+/** Why the sandbox is not ready: the workspace connection, then the capability check. */
+export const SANDBOX_READINESS_CODES = [
+  "sandbox_disabled",
+  "sandbox_not_connected",
+  "check_missing",
+  "check_stale",
+  "check_failed",
+  "check_running",
+] as const;
+
+function readinessSchema<const Codes extends readonly [string, ...string[]]>(codes: Codes) {
+  return z.discriminatedUnion("status", [
+    z.object({ status: z.literal("ready") }).strict(),
+    z
+      .object({
+        status: z.literal("unavailable"),
+        reason: z.string(),
+        code: z.enum(codes).optional(),
+      })
+      .strict(),
+  ]);
+}
+const credentialReadiness = readinessSchema(CREDENTIAL_READINESS_CODES);
+const sandboxReadiness = readinessSchema(SANDBOX_READINESS_CODES);
 const profileReadiness = z.discriminatedUnion("status", [
   z.object({ status: z.literal("unavailable"), reason: z.string() }).strict(),
-  z.object({ status: z.literal("checked"), credential: readiness, sandbox: readiness }).strict(),
+  z
+    .object({
+      status: z.literal("checked"),
+      credential: credentialReadiness,
+      sandbox: sandboxReadiness,
+    })
+    .strict(),
 ]);
+
+export type CredentialReadiness = z.infer<typeof credentialReadiness>;
+export type SandboxReadiness = z.infer<typeof sandboxReadiness>;
+export type ProfileReadiness = z.infer<typeof profileReadiness>;
 
 export const factoryEditorExecutionProfileResponseSchema = z
   .object({

@@ -44,9 +44,10 @@ vi.mock("@/features/settings/islands/workspace-islands", () => ({
 vi.mock("@/features/settings/run-history-section", () => ({
   RunHistorySection: mocked.RunHistorySection,
 }));
-vi.mock("@/features/settings/settings-server-shell", () => ({
+vi.mock("@/features/settings/settings-shared-sections", () => ({
   AdvancedCategory: mocked.AdvancedCategory,
   categorySectionsClass: "sections",
+  CONNECTION_DETAIL_ANCHORS: [],
   SettingsSectionFallback: mocked.SettingsSectionFallback,
   WorkspaceConnectionDetails: mocked.WorkspaceConnectionDetails,
 }));

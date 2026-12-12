@@ -21,3 +21,19 @@ export function parseSettingsCategory(value: string | string[] | undefined): Set
     ? (candidate as SettingsCategory)
     : DEFAULT_SETTINGS_CATEGORY;
 }
+
+/**
+ * The category a Settings URL shows. A Codex connection return without an explicit
+ * category lands on Personal, where provider access lives.
+ */
+export function resolveSettingsCategory(search: {
+  category?: string | string[];
+  codex_connect?: string | string[];
+}): SettingsCategory {
+  const category =
+    Array.isArray(search.category) && !search.category.length ? undefined : search.category;
+  const codexConnect = Array.isArray(search.codex_connect)
+    ? search.codex_connect[0]
+    : search.codex_connect;
+  return parseSettingsCategory(category ?? (codexConnect ? "personal" : undefined));
+}

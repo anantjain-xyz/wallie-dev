@@ -13,9 +13,10 @@ import { RunHistorySection } from "@/features/settings/run-history-section";
 import {
   AdvancedCategory,
   categorySectionsClass,
+  CONNECTION_DETAIL_ANCHORS,
   SettingsSectionFallback,
   WorkspaceConnectionDetails,
-} from "@/features/settings/settings-server-shell";
+} from "@/features/settings/settings-shared-sections";
 import { Section } from "@/features/settings/settings-ui";
 import {
   WORKSPACE_AREA_SECTIONS_ID,
@@ -115,7 +116,10 @@ export async function WorkspaceAreaPageView({
             />
             <Suspense
               fallback={
-                <SettingsSectionFallback label="integration details" minHeight="min-h-96" />
+                <SettingsSectionFallback
+                  anchors={CONNECTION_DETAIL_ANCHORS}
+                  label="integration details"
+                />
               }
             >
               <WorkspaceConnectionDetails initialData={initialData} setupData={data.setupData} />
@@ -125,7 +129,14 @@ export async function WorkspaceAreaPageView({
         break;
       case "access":
         sections = (
-          <Suspense fallback={<SettingsSectionFallback label="workspace OAuth clients" />}>
+          <Suspense
+            fallback={
+              <SettingsSectionFallback
+                anchors={["oauth-clients", "workspace-oauth-connections"]}
+                label="workspace OAuth clients"
+              />
+            }
+          >
             <WorkspaceOAuthClients
               afterOAuthClient={uuid.safeParse(searchParams.afterOAuthClient).data}
               afterOAuthGrant={afterOAuthGrant}
@@ -140,7 +151,14 @@ export async function WorkspaceAreaPageView({
             initialData={initialData}
             runHistory={
               canManage ? (
-                <Suspense fallback={<SettingsSectionFallback label="retention and exports" />}>
+                <Suspense
+                  fallback={
+                    <SettingsSectionFallback
+                      anchors={["run-history"]}
+                      label="retention and exports"
+                    />
+                  }
+                >
                   <RunHistorySection
                     requestedFactory={searchParams.factory}
                     workspaceId={workspace.id}
