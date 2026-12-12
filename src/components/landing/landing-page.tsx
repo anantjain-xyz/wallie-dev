@@ -5,7 +5,8 @@ import { Wallie } from "@/components/shared/wallie";
 import { ConfigureChapter } from "./configure-chapter";
 import { ImproveChapter } from "./improve-chapter";
 import styles from "./landing.module.css";
-import { WorkOrder } from "./work-order";
+import { scenario } from "./scenario";
+import { SessionTour } from "./session-tour";
 
 export const factoryTourHeading = "Self-improving software factory";
 
@@ -13,7 +14,6 @@ const docsUrl = "https://github.com/anantjain-xyz/wallie-dev#readme";
 const selfHostingUrl =
   "https://github.com/anantjain-xyz/wallie-dev/blob/main/docs/deployment/self-hosting.md";
 const licenseUrl = "https://github.com/anantjain-xyz/wallie-dev/blob/main/LICENSE";
-const workOrderTitle = "Add a dry-run mode to the deploy CLI.";
 
 function TourBrand() {
   return (
@@ -87,8 +87,8 @@ export function LandingPage() {
                 <title id="factory-title">Cutaway drawing of the Wallie software factory</title>
                 <desc id="factory-desc">
                   A terminal and drafting bench feed a roller conveyor. It carries the highlighted
-                  work order through an inspection gantry toward a dispatch crate. A marked return
-                  path leads back to the studio.
+                  issue through an inspection gantry toward a dispatch crate. A marked return path
+                  leads back to the studio.
                 </desc>
                 <use href="/factory-tour-cutaway.svg#factory-cutaway" />
               </svg>
@@ -113,43 +113,19 @@ export function LandingPage() {
             <div className={styles.chapterLead}>
               <h2 id="run-title">Follow a session through review.</h2>
               <p>
-                Start with a task, or a Linear issue where linking is enabled. Wallie runs the
-                stages in a sandbox and pauses for the people you’ve assigned to review.
+                Start from a task or a Linear issue. Wallie runs each stage in a sandbox and waits
+                for your review.
               </p>
             </div>
-            <section className={styles.lineDeck} aria-labelledby="order-title">
+            <section className={styles.lineDeck} aria-labelledby="issue-title">
               <div className={styles.deckHead}>
-                <div>
-                  <p className={`${styles.technical} ${styles.deckLabel}`}>
-                    <span className={styles.ticketIcon} aria-hidden="true" /> Work order 024{" "}
-                    <span className={styles.deckDivider} aria-hidden="true">
-                      /
-                    </span>{" "}
-                    R07
-                  </p>
-                  <h3 id="order-title">{workOrderTitle}</h3>
-                </div>
-                <p className={styles.deckInstructions}>
-                  This is an interactive example. It doesn’t run agents or change a repository.
+                <p className={`${styles.technical} ${styles.deckLabel}`}>
+                  <span className={styles.ticketIcon} aria-hidden="true" /> {scenario.issue.id}
                 </p>
+                <h3 id="issue-title">{scenario.issue.title}</h3>
               </div>
-              <WorkOrder />
+              <SessionTour />
             </section>
-            <aside className={styles.runHandoff} aria-label="What the run leaves behind">
-              <div>
-                <p className={styles.technical}>From the line / Beyond the artifact</p>
-                <p>
-                  <strong>A run leaves a trail.</strong> The versioned artifacts, review feedback,
-                  and available checks show what happened on this job. They don’t edit R07.
-                </p>
-              </div>
-              <a className={`${styles.button} ${styles.ghost}`} href="#improve">
-                Follow the evidence{" "}
-                <span className={styles.arrow} aria-hidden="true">
-                  ↓
-                </span>
-              </a>
-            </aside>
           </section>
 
           <ImproveChapter />
