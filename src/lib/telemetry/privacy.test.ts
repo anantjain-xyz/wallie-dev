@@ -14,6 +14,12 @@ describe("telemetry route privacy", () => {
     expect(sanitized).not.toMatch(/acme-corp|42|secret|artifact/);
   });
 
+  it("keeps the factory connectors page as a template without its factory query", () => {
+    expect(sanitizeTelemetryUrl("https://wallie.dev/w/acme-corp/connectors?factory=secret")).toBe(
+      "https://wallie.dev/w/[workspaceSlug]/connectors",
+    );
+  });
+
   it("redacts unknown routes instead of leaking identifiers", () => {
     expect(sanitizeTelemetryUrl("https://wallie.dev/invite/private-token")).toBe(
       "https://wallie.dev/redacted",

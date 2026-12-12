@@ -307,12 +307,13 @@ describe("FactoryOverviewView", () => {
       });
 
     expect([
-      ...rowLinks("Execution", ["Workflows", "Automations"]),
+      ...rowLinks("Execution", ["Workflows", "Automations", "Connectors"]),
       ...rowLinks("Building blocks", ["Agents", "Context", "Memory", "Scorers"]),
       ...rowLinks("Environment", ["Runtime & Releases", "Policies", "Access"]),
     ]).toEqual([
       ["Workflows", `/w/tandem/workflows?factory=${activeFactory.id}`],
       ["Automations", `/w/tandem/settings/automations?factory=${activeFactory.id}`],
+      ["Connectors", `/w/tandem/connectors?factory=${activeFactory.id}`],
       ["Agents", `/w/tandem/agents?factory=${activeFactory.id}`],
       ["Context", `/w/tandem/context?factory=${activeFactory.id}`],
       ["Memory", `/w/tandem/memory?factory=${activeFactory.id}`],
@@ -332,6 +333,7 @@ describe("FactoryOverviewView", () => {
       "Workflows",
       "Dependency upgrades",
       "Automations",
+      "Connectors",
       "Agents",
       "Context",
       "Memory",
@@ -408,7 +410,7 @@ describe("FactoryOverviewView", () => {
     expect(primaryButtons(markup)).toEqual([]);
     expect(headings(markup, 2)).toEqual(["Set up this factory", "Building blocks"]);
     expect(markup).toContain(
-      "Workflows, automations, context, memory and access are managed by factory managers.",
+      "Workflows, automations, connectors, context, memory and access are managed by factory managers.",
     );
     expect(markup).toContain(`/w/tandem/agents?factory=${activeFactory.id}`);
     expect(markup).toContain(`/w/tandem/scorers?factory=${activeFactory.id}`);
@@ -416,6 +418,7 @@ describe("FactoryOverviewView", () => {
     expect(markup).not.toContain(`/w/tandem/context?factory=${activeFactory.id}`);
     expect(markup).not.toContain(`/w/tandem/memory?factory=${activeFactory.id}`);
     expect(markup).not.toContain(`/w/tandem/governance?factory=${activeFactory.id}`);
+    expect(markup).not.toContain(`/w/tandem/connectors?factory=${activeFactory.id}`);
     expect(markup).not.toContain("/w/tandem/settings/factory-definition");
     expect(markup).not.toContain("Edit stages");
   });
@@ -455,7 +458,7 @@ describe("FactoryOverviewView", () => {
     ]);
     expect(markup).toContain(`/w/tandem/workflows?factory=${activeFactory.id}`);
     expect(markup).not.toContain(managedFactory.id);
-    expect(markup.match(/Needs factory manager access to this factory\./gu)).toHaveLength(5);
+    expect(markup.match(/Needs factory manager access to this factory\./gu)).toHaveLength(6);
     expect(markup).not.toContain("Couldn’t load");
     expect(markup).not.toContain("are managed by factory managers");
   });
@@ -538,7 +541,7 @@ describe("FactoryOverviewView", () => {
       />,
     );
 
-    // Execution: both rows need manager access, so the summary says it once.
+    // Execution: every row needs manager access, so the summary says it once.
     expect(markup).toContain(">Needs manager access</span>");
   });
 });

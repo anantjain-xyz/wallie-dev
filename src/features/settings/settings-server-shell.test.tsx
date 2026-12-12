@@ -131,17 +131,14 @@ describe("Settings server shell", () => {
   });
 
   it("puts every integrations outline section directly in the category list", async () => {
-    const html = await renderStream(
-      settingsCategory("integrations", true, {
-        connectorSettings: <section id="connector-resources">Factory connectors</section>,
-      }),
-    );
+    const html = await renderStream(settingsCategory("integrations", true));
     const markup = html.replaceAll(/<!--.*?-->/gu, "");
 
     expect(markup).not.toContain("Workspace connections");
-    expect(markup).not.toMatch(/<div class="space-y-4"><section id="connector-resources">/u);
+    // Factory connectors moved to Factory → Connectors.
+    expect(markup).not.toContain('id="connector-resources"');
     expect(markup.indexOf("GitHub integration island")).toBeLessThan(
-      markup.indexOf('id="connector-resources"'),
+      markup.indexOf("Repository integration island"),
     );
   });
 
@@ -282,6 +279,7 @@ describe("Settings server shell", () => {
     const props = {
       personalConnections: <p>Personal connected clients</p>,
       personalProviderAccess: <p>Personal provider access</p>,
+      personalSlack: <p>Personal Slack account</p>,
       workspaceOAuthClients: <p>Restricted workspace registration</p>,
     };
     const [workspace, memberWorkspace, personal] = await Promise.all([
@@ -300,20 +298,25 @@ describe("Settings server shell", () => {
     expect(personal).toContain('id="profile"');
     expect(personal).toContain("Personal provider access");
     expect(personal).toContain("Personal connected clients");
+    expect(personal.indexOf("Personal provider access")).toBeLessThan(
+      personal.indexOf("Personal Slack account"),
+    );
+    expect(personal.indexOf("Personal Slack account")).toBeLessThan(
+      personal.indexOf("Personal connected clients"),
+    );
+    expect(workspace).not.toContain("Personal Slack account");
     expect(personal).not.toContain("Restricted workspace registration");
     expect(personal).not.toContain('id="members"');
   });
 
-  it("keeps GitHub and selected factory connectors available if integration details fail", async () => {
+  it("keeps GitHub available if integration details fail", async () => {
     const html = await renderStream(
       settingsCategory("integrations", true, {
-        connectorSettings: <p>Selected factory connectors</p>,
         setupData: rejected("settings details"),
       }),
     );
 
     expect(html).toContain("GitHub integration island");
-    expect(html).toContain("Selected factory connectors");
     expect(html.replaceAll(/<!--.*?-->/gu, "")).toContain("Couldn’t load integration details.");
   });
 

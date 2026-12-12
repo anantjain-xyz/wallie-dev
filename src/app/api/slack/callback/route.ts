@@ -8,7 +8,7 @@ import {
   slackCallbackPath,
 } from "@/lib/connectors/slack/setup";
 import { readBoundedRequestBytes } from "@/lib/http/bounded-json-body";
-import { factorySettingsPath } from "@/lib/routes";
+import { workspaceConnectorsPath, workspacePersonalSlackPath } from "@/lib/routes";
 import { decryptSecretValue, encryptSecretValue } from "@/lib/secrets/crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseAuthIdentityOrNull } from "@/lib/supabase/auth";
@@ -25,20 +25,23 @@ const cookieOptions = {
   path: slackCallbackPath,
 } as const;
 const headers = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" };
-type Destination = { workspaceSlug: string; factoryId: string };
+/** An installation returns to the factory's Connectors page; an account link to Settings → Personal. */
+type Destination = { workspaceSlug: string; factoryId: string; purpose: "install" | "link" };
 
 function redirectResult(
   appUrl: string,
   destination: Destination | null,
   status: "installed" | "linked" | "error",
 ) {
-  const path = destination
-    ? factorySettingsPath(destination.workspaceSlug, "connectors", {
-        factory: destination.factoryId,
-        connector: "slack",
-        slackResult: status,
-      })
-    : `/?slackResult=${status}`;
+  const path = !destination
+    ? `/?slackResult=${status}`
+    : destination.purpose === "link"
+      ? workspacePersonalSlackPath(destination.workspaceSlug, status)
+      : workspaceConnectorsPath(destination.workspaceSlug, {
+          factory: destination.factoryId,
+          connector: "slack",
+          slackResult: status,
+        });
   const response = NextResponse.redirect(new URL(path, appUrl), { status: 303, headers });
   response.cookies.set(postedCookie, "", { ...cookieOptions, maxAge: 0 });
   return response;
@@ -106,7 +109,11 @@ export async function GET(request: NextRequest) {
     if (!access.ok || access.context.user.id !== user.id)
       return redirectResult(appUrl, null, "error");
 
-    destination = { factoryId: flow.factory_id, workspaceSlug: access.context.workspace.slug };
+    destination = {
+      factoryId: flow.factory_id,
+      purpose: flow.purpose === "install" ? "install" : "link",
+      workspaceSlug: access.context.workspace.slug,
+    };
     if (!parsed.data.code) return redirectResult(appUrl, destination, "error");
     const status = await completeSlackConnectorAuthorization(
       admin,

@@ -39,12 +39,7 @@ afterEach(() => {
 
 function renderResources() {
   render(
-    <ConnectorResources
-      canManage
-      factoryId={factoryId}
-      workspaceId={workspaceId}
-      workspaceSlug="fixture"
-    />,
+    <ConnectorResources factoryId={factoryId} workspaceId={workspaceId} workspaceSlug="fixture" />,
     { wrapper: OverlayProvider },
   );
   return screen.getByRole("combobox", { name: /^Provider$/ });
@@ -242,8 +237,7 @@ it("only lists Slack mappings in the selected installation", async () => {
       });
     }
     if (init?.method === "POST") {
-      const error = url.endsWith("/slack") ? "Fixture link failed." : "Fixture disconnect failed.";
-      return Response.json({ error }, { status: 409 });
+      return Response.json({ error: "Fixture disconnect failed." }, { status: 409 });
     }
     if (url === `${endpoint}/slack`) return slack.promise;
     if (url === `${endpoint}/catalog?provider=slack&kind=resource&resourceId=${resources[1].id}`) {
@@ -358,10 +352,11 @@ it("only lists Slack mappings in the selected installation", async () => {
       init?.method === "POST" ? [{ url, body: JSON.parse(String(init.body)) }] : [],
     );
   expect(commands()).toEqual([]);
-  await user.click(screen.getByRole("button", { name: "Link my Slack account" }));
-  const linkError = "Couldn’t start Slack authorization. Try again.";
-  expect(await screen.findByText(linkError)).toHaveAttribute("role", "alert");
-  expect(screen.queryByText("Fixture link failed.")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Link my Slack account" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Link your own Slack account" })).toHaveAttribute(
+    "href",
+    "/w/fixture/settings?category=personal#slack-account",
+  );
   await user.click(screen.getByRole("button", { name: "Disconnect connector" }));
   await user.click(
     within(screen.getByRole("alertdialog")).getByRole("button", { name: "Disconnect connector" }),
@@ -375,10 +370,6 @@ it("only lists Slack mappings in the selected installation", async () => {
   expect(within(dialog).queryByText("Fixture disconnect failed.")).not.toBeInTheDocument();
   await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
   expect(commands()).toEqual([
-    {
-      url: `${endpoint}/slack`,
-      body: { action: "link", installationId: south.id, expectedGeneration: south.generation },
-    },
     {
       url: `${endpoint}/setup`,
       body: {
@@ -400,7 +391,6 @@ it("only lists Slack mappings in the selected installation", async () => {
     await screen.findByText("Could not load mapped resource name for this resource."),
   ).toBeVisible();
   expect(picker).toHaveTextContent("North triage");
-  expect(screen.queryByText(linkError)).not.toBeInTheDocument();
 });
 
 it("explains what a Linear mapping does and keeps one divider above connector setup", async () => {
@@ -408,7 +398,6 @@ it("explains what a Linear mapping does and keeps one divider above connector se
   const user = userEvent.setup();
   render(
     <ConnectorResources
-      canManage
       factoryId={factoryId}
       factoryName="Product Development"
       workspaceId={workspaceId}

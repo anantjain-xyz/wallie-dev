@@ -459,7 +459,6 @@ describe("SettingsCategoryNav hash routing", () => {
         ["Sandbox connections", "sandbox"],
         ["Run concurrency", "run-concurrency"],
         ["Workspace secrets", "workspace-secrets"],
-        ["Factory connectors", "connector-resources"],
         ["Default factory", "factory-configuration"],
         ["Pipeline", "pipeline"],
         ["Delivery policy", "delivery-policy"],
@@ -494,6 +493,7 @@ describe("SettingsCategoryNav hash routing", () => {
       links: [
         ["Profile", "profile"],
         ["Provider access", "provider-access"],
+        ["Slack account", "slack-account"],
         ["My connected apps", "connected-clients"],
       ],
     },
@@ -536,7 +536,7 @@ describe("SettingsCategoryNav hash routing", () => {
         .getAllByRole("link")
         .slice(1)
         .map((link) => link.getAttribute("href")),
-    ).toEqual(["#profile", "#provider-access", "#connected-clients"]);
+    ).toEqual(["#profile", "#provider-access", "#slack-account", "#connected-clients"]);
   });
 
   it("drops sections that will not render for this workspace from the outline", () => {
@@ -595,6 +595,40 @@ describe("SettingsCategoryNav hash routing", () => {
       anchor: "profile",
       category: "personal",
     });
+    expect(resolveSettingsHashRoute("#slack-account")).toEqual({
+      anchor: "slack-account",
+      category: "personal",
+    });
+  });
+
+  it("sends the retired Factory connectors anchor to the Connectors page with its factory and result", async () => {
+    const factory = "00000000-0000-4000-8000-000000000001";
+    searchParams = new URLSearchParams(
+      `category=integrations&factory=${factory}&connector=slack&slackResult=installed`,
+    );
+    window.history.replaceState(null, "", `/w/acme/settings?${searchParams}#connector-resources`);
+    render(<SettingsCategoryNav activeCategory="integrations" canManage workspaceSlug="acme" />);
+
+    await waitFor(() =>
+      expect(replace).toHaveBeenCalledWith(
+        `/w/acme/connectors?factory=${factory}&connector=slack&slackResult=installed`,
+      ),
+    );
+    expect(resolveSettingsHashRoute("#connector-resources")).toBeNull();
+
+    cleanup();
+    replace.mockClear();
+    searchParams = new URLSearchParams("category=integrations");
+    render(<SettingsCategoryNav activeCategory="integrations" canManage workspaceSlug="acme" />);
+    act(() => {
+      window.history.replaceState(
+        null,
+        "",
+        "/w/acme/settings?category=integrations#connector-resources",
+      );
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/w/acme/connectors"));
   });
 
   it("hides retention and maintenance links for ordinary members", () => {

@@ -92,7 +92,7 @@ describe("WorkspaceSubNavigation picker", () => {
       </OverlayProvider>,
     );
 
-    const trigger = screen.getByRole("button", { name: `Factory view: Agents 4 of ${total}` });
+    const trigger = screen.getByRole("button", { name: `Factory view: Agents 5 of ${total}` });
     expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     // The desktop rail lists these pages in its Factory group, so the picker is the only

@@ -90,7 +90,9 @@ describe("Slack OAuth callback", () => {
 
     const first = await GET(requestWithCode());
     const second = await GET(requestWithCode());
-    expect(first.headers.get("location")).toContain("slackResult=installed");
+    expect(first.headers.get("location")).toBe(
+      `${appUrl}/w/factory-test/connectors?factory=${factoryId}&connector=slack&slackResult=installed`,
+    );
     expect(second.headers.get("location")).toBe(`${appUrl}/?slackResult=error`);
     expect(mocks.install).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ expectedTeamId: "TTEST01", appId: "ATEST01" }),
@@ -110,6 +112,23 @@ describe("Slack OAuth callback", () => {
     );
     expect(JSON.stringify(mocks.rpc.mock.calls)).not.toContain("fake-provider-token");
     expect(first.headers.get("referrer-policy")).toBe("no-referrer");
+  });
+
+  it("returns a declined authorization to the page that started it", async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: [expectedFlow], error: null }).mockResolvedValueOnce({
+      data: [{ ...expectedFlow, purpose: "link", installation_id: installationId }],
+      error: null,
+    });
+    const declined = () => new NextRequest(`${callback}?state=${state}&error=access_denied`);
+
+    expect((await GET(declined())).headers.get("location")).toBe(
+      `${appUrl}/w/factory-test/connectors?factory=${factoryId}&connector=slack&slackResult=error`,
+    );
+    expect((await GET(declined())).headers.get("location")).toBe(
+      `${appUrl}/w/factory-test/settings?category=personal&slackResult=error#slack-account`,
+    );
+    expect(mocks.install).not.toHaveBeenCalled();
+    expect(mocks.link).not.toHaveBeenCalled();
   });
 
   it("cannot reuse captured authorization state in a different Wallie session", async () => {
@@ -210,7 +229,9 @@ describe("Slack OAuth callback", () => {
     mocks.link.mockResolvedValue({ teamId: "TTEST01", userId: "UTESTER1" });
 
     const response = await GET(requestWithCode());
-    expect(response.headers.get("location")).toContain("slackResult=linked");
+    expect(response.headers.get("location")).toBe(
+      `${appUrl}/w/factory-test/settings?category=personal&slackResult=linked#slack-account`,
+    );
     expect(mocks.link).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         expectedTeamId: "TTEST01",

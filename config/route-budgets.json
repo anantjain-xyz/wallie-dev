@@ -11,5 +11,6 @@
   "inbox": 491520,
   "insights": 507904,
   "factory": 442368,
+  "connectors": 458752,
   "policies": 557056
 }

@@ -5,6 +5,7 @@ export type SafeRouteTemplate =
   | "/onboarding/workspace"
   | "/redacted"
   | "/w/[workspaceSlug]"
+  | "/w/[workspaceSlug]/connectors"
   | "/w/[workspaceSlug]/onboarding"
   | "/w/[workspaceSlug]/sessions"
   | "/w/[workspaceSlug]/sessions/[sessionNumber]"
@@ -19,7 +20,10 @@ export function routeTemplateForPath(pathname: string): SafeRouteTemplate {
   const segments = pathname.split("/").filter(Boolean);
   if (segments[0] !== "w" || segments.length < 2) return "/redacted";
   if (segments.length === 2) return "/w/[workspaceSlug]";
-  if (segments.length === 3 && ["onboarding", "sessions", "settings"].includes(segments[2]!)) {
+  if (
+    segments.length === 3 &&
+    ["connectors", "onboarding", "sessions", "settings"].includes(segments[2]!)
+  ) {
     return `/w/[workspaceSlug]/${segments[2]}` as SafeRouteTemplate;
   }
   if (segments.length === 4 && segments[2] === "sessions") {
