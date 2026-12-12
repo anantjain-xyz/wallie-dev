@@ -51,7 +51,7 @@ const WORKSPACE_AREA_DATA_SCOPES: Record<WorkspaceAreaPage, SettingsDataScope> =
 };
 
 const WORKSPACE_AREA_TAGLINES: Record<WorkspaceAreaPage, string> = {
-  general: "This workspace’s name and avatar, and leaving or deleting it.",
+  general: "This workspace’s name and avatar, and deleting it.",
   members: "People in this workspace and pending invitations.",
   factories: "The factories in this workspace. Create, rename, archive and restore them here.",
   integrations:

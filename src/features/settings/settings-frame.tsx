@@ -18,6 +18,7 @@ export function SettingsFrame({
   canManage,
   children,
   defaultFactoryId,
+  isOwner,
   workspaceId,
   workspaceSlug,
 }: {
@@ -25,6 +26,8 @@ export function SettingsFrame({
   children: ReactNode;
   /** Where old per-factory Settings links go when they name no factory. */
   defaultFactoryId?: string;
+  /** Workspace owner: old Danger zone links go to deletion instead of Leave workspace. */
+  isOwner?: boolean;
   workspaceId: string;
   workspaceSlug: string;
 }) {
@@ -51,6 +54,7 @@ export function SettingsFrame({
               <SettingsNav
                 canManage={canManage}
                 defaultFactoryId={defaultFactoryId}
+                isOwner={isOwner}
                 workspaceSlug={workspaceSlug}
               />
               <div

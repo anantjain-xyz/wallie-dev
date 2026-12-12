@@ -30,6 +30,7 @@ const SECTION_BODY_HEIGHTS: Readonly<Record<string, string>> = {
   "provider-access": "h-80",
   "slack-account": "h-40",
   "connected-clients": "h-48",
+  "leave-workspace": "h-40",
 };
 
 const DEFAULT_BODY_HEIGHT = "h-56";

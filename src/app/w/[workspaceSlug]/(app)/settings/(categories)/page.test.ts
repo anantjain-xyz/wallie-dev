@@ -63,12 +63,21 @@ describe("SettingsPage", () => {
     expect(mocked.loadSettingsPageData).toHaveBeenLastCalledWith("northwind", "personal");
     expect(element.type).toBe(mocked.SettingsSections);
     expect(Object.keys(element.props).sort()).toEqual([
+      "leaveWorkspace",
       "personalConnections",
       "personalProviderAccess",
       "personalSlack",
       "workspaceProfile",
     ]);
     expect(element.props).toMatchObject({
+      leaveWorkspace: {
+        props: {
+          isOwner: true,
+          workspaceId: initialData.workspace.id,
+          workspaceName: "Northwind",
+          workspaceSlug: "northwind",
+        },
+      },
       personalConnections: {
         props: {
           afterOAuthGrant: "56800000-0000-4000-8000-000000000001",

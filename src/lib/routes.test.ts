@@ -262,6 +262,11 @@ describe("semantic settings destinations", () => {
       personalSettingsPath(slug, "connected-apps", { afterOAuthGrant: "g1" }),
       `${settings}?afterOAuthGrant=g1#connected-clients`,
     ],
+    [
+      "personal: leave workspace",
+      personalSettingsPath(slug, "leave-workspace"),
+      `${settings}#leave-workspace`,
+    ],
     ["personal: Slack account", workspacePersonalSlackPath(slug), `${settings}#slack-account`],
     [
       "personal: Slack account after a link callback",

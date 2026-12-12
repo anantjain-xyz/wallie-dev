@@ -45,14 +45,26 @@ describe("SettingsFrame", () => {
     render(frame(<SettingsLoadingSkeleton />));
 
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Settings");
-    expect(outline()).toEqual(["Profile", "Provider access", "Slack account", "My connected apps"]);
+    expect(outline()).toEqual([
+      "Profile",
+      "Provider access",
+      "Slack account",
+      "My connected apps",
+      "Leave workspace",
+    ]);
     // The skeleton fills the content column with one placeholder per listed section.
     const sections = document.getElementById("settings-sections")!;
     expect(
       Array.from(sections.querySelectorAll("[data-settings-placeholder]"), (node) =>
         node.getAttribute("data-settings-placeholder"),
       ),
-    ).toEqual(["profile", "provider-access", "slack-account", "connected-clients"]);
+    ).toEqual([
+      "profile",
+      "provider-access",
+      "slack-account",
+      "connected-clients",
+      "leave-workspace",
+    ]);
     expect(within(sections).queryByRole("navigation")).toBeNull();
   });
 
@@ -64,13 +76,19 @@ describe("SettingsFrame", () => {
       "href",
       "/w/acme/workspace",
     );
-    expect(outline()).toEqual(["Profile", "Provider access", "Slack account", "My connected apps"]);
+    expect(outline()).toEqual([
+      "Profile",
+      "Provider access",
+      "Slack account",
+      "My connected apps",
+      "Leave workspace",
+    ]);
   });
 
   it("drops sections that do not render from the outline", () => {
     searchParams = new URLSearchParams("codex_connect=success");
     render(frame(<OmitSettingsOutline ids={["provider-access"]} />));
 
-    expect(outline()).toEqual(["Profile", "Slack account", "My connected apps"]);
+    expect(outline()).toEqual(["Profile", "Slack account", "My connected apps", "Leave workspace"]);
   });
 });

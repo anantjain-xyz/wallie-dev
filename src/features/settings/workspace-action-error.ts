@@ -17,3 +17,10 @@ export function workspaceActionError(status: number, body: unknown): string | un
   }
   return undefined;
 }
+
+/** The notice for a workspace action refused because of the viewer's sign-in or access. */
+export function workspaceAccessNotice(status: number) {
+  if (status === 401) return "Sign in to Wallie, then try this action again.";
+  if (status === 404) return "This workspace isn’t available to your account.";
+  return null;
+}

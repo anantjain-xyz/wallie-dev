@@ -388,12 +388,17 @@ export function workspaceUsageAndRetentionPath(
 
 // Personal -------------------------------------------------------------------
 
-export type PersonalSettingsSection = "profile" | "provider-access" | "connected-apps";
+export type PersonalSettingsSection =
+  | "profile"
+  | "provider-access"
+  | "connected-apps"
+  | "leave-workspace";
 
 const PERSONAL_SETTINGS_ANCHORS = {
   profile: "profile",
   "provider-access": "provider-access",
   "connected-apps": "connected-clients",
+  "leave-workspace": "leave-workspace",
 } as const satisfies Record<PersonalSettingsSection, string>;
 
 /** The signed-in member's own settings: the whole Settings page. */

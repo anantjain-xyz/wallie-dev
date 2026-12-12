@@ -75,6 +75,7 @@ export function DangerActionsIsland({ initialData }: { initialData: SettingsInit
       canDelete={initialData.currentMember.role === "owner"}
       workspaceId={initialData.workspace.id}
       workspaceName={workspaceName}
+      workspaceSlug={initialData.workspace.slug}
     />
   );
 }

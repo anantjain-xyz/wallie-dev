@@ -8,6 +8,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { DangerZoneSection } from "@/features/settings/danger-zone-section";
+import { LeaveWorkspaceSection } from "@/features/settings/leave-workspace-section";
 import type { WorkspaceInvitationsSnapshot } from "@/features/settings/data";
 import { LinearKeyControls } from "@/features/settings/linear-key-controls";
 import { WorkspaceSecretsPanel } from "@/features/settings/secrets-section";
@@ -107,8 +108,18 @@ afterEach(() => {
 function renderSettingsDestructiveFlows() {
   return render(
     <OverlayProvider>
-      <DangerZoneSection canDelete workspaceId={workspaceId} workspaceName="Acme" />
-      <DangerZoneSection canDelete={false} workspaceId={workspaceId} workspaceName="Acme" />
+      <DangerZoneSection
+        canDelete
+        workspaceId={workspaceId}
+        workspaceName="Acme"
+        workspaceSlug="acme"
+      />
+      <LeaveWorkspaceSection
+        isOwner={false}
+        workspaceId={workspaceId}
+        workspaceName="Acme"
+        workspaceSlug="acme"
+      />
       <WorkspaceProfileSection
         initialProfile={{ avatarUrl: "https://provider.example/owner.png", fullName: "Owner" }}
       />

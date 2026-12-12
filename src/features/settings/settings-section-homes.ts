@@ -52,6 +52,8 @@ export type SettingsHomeContext = {
   canManage: boolean;
   /** The workspace default factory, for per-factory homes when the old URL names none. */
   defaultFactoryId?: string;
+  /** Workspace owner: the one role that deletes the workspace rather than leaving it. */
+  isOwner?: boolean;
   /** The old URL's query string. */
   query: QueryReader;
 };
@@ -120,10 +122,18 @@ export const SETTINGS_SECTION_HOMES = {
       oauthView: read(query, "oauthView") === "history" ? "history" : undefined,
     }),
   ),
+  "leave-workspace": personal(({ workspaceSlug }) =>
+    personalSettingsPath(workspaceSlug, "leave-workspace"),
+  ),
 
-  // Workspace → General.
+  // Workspace → General. The old Danger zone held Delete workspace for the owner and Leave
+  // workspace for everyone else; leaving is personal, so it is on Settings now.
   workspace: workspace(({ workspaceSlug }) => workspaceGeneralPath(workspaceSlug)),
-  "danger-zone": workspace(({ workspaceSlug }) => workspaceDangerZonePath(workspaceSlug)),
+  "danger-zone": workspace(({ isOwner, workspaceSlug }) =>
+    isOwner
+      ? workspaceDangerZonePath(workspaceSlug)
+      : personalSettingsPath(workspaceSlug, "leave-workspace"),
+  ),
 
   // Workspace → Members.
   members: workspace(({ workspaceSlug }) => workspaceMembersPath(workspaceSlug)),

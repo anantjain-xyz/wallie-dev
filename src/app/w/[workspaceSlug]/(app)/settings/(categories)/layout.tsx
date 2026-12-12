@@ -38,6 +38,7 @@ export default async function SettingsCategoriesLayout({
     <SettingsFrame
       canManage={isWorkspaceOperator(currentMember)}
       defaultFactoryId={defaultFactory?.id}
+      isOwner={currentMember.role === "owner"}
       workspaceId={workspace.id}
       workspaceSlug={workspace.slug}
     >

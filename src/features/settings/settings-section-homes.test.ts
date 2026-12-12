@@ -17,21 +17,22 @@ const definition = `/w/${slug}/definition`;
 const policies = `/w/${slug}/policies`;
 const connectors = `/w/${slug}/connectors`;
 
-function context(search = "", canManage = true): SettingsHomeContext {
+function context(search = "", canManage = true, isOwner = canManage): SettingsHomeContext {
   return {
     canManage,
     defaultFactoryId: defaultFactory,
+    isOwner,
     query: new URLSearchParams(search),
     workspaceSlug: slug,
   };
 }
 
-function home(anchor: string, search = "", canManage = true) {
-  return settingsAnchorHome(`#${anchor}`, context(search, canManage))?.href;
+function home(anchor: string, search = "", canManage = true, isOwner = canManage) {
+  return settingsAnchorHome(`#${anchor}`, context(search, canManage, isOwner))?.href;
 }
 
 /**
- * The whole old → new table, for an owner or admin following a bare `/settings#<anchor>` link
+ * The whole old → new table, for the workspace owner following a bare `/settings#<anchor>` link
  * and the same link with `?factory=<id>`. Every row of `SETTINGS_SECTION_HOMES` must appear.
  */
 const EXPECTED: Record<string, [withoutFactory: string, withFactory: string]> = {
@@ -39,6 +40,7 @@ const EXPECTED: Record<string, [withoutFactory: string, withFactory: string]> = 
   "provider-access": [`${settings}#provider-access`, `${settings}#provider-access`],
   "slack-account": [`${settings}#slack-account`, `${settings}#slack-account`],
   "connected-clients": [`${settings}#connected-clients`, `${settings}#connected-clients`],
+  "leave-workspace": [`${settings}#leave-workspace`, `${settings}#leave-workspace`],
   workspace: [`${area}#workspace`, `${area}#workspace`],
   "danger-zone": [`${area}#danger-zone`, `${area}#danger-zone`],
   members: [`${area}/members#members`, `${area}/members#members`],
@@ -134,7 +136,20 @@ describe("Settings section homes", () => {
     const personal = Object.entries(SETTINGS_SECTION_HOMES)
       .filter(([, row]) => row.scope === "personal")
       .map(([anchor]) => anchor);
-    expect(personal).toEqual(["profile", "provider-access", "slack-account", "connected-clients"]);
+    expect(personal).toEqual([
+      "profile",
+      "provider-access",
+      "slack-account",
+      "connected-clients",
+      "leave-workspace",
+    ]);
+  });
+
+  it("sends everyone but the owner from the old Danger zone to Settings → Leave workspace", () => {
+    // The owner deletes the workspace in Workspace → General; admins and members only leave.
+    expect(home("danger-zone", "", true, true)).toBe(`${area}#danger-zone`);
+    expect(home("danger-zone", "", true, false)).toBe(`${settings}#leave-workspace`);
+    expect(home("danger-zone", "", false)).toBe(`${settings}#leave-workspace`);
   });
 
   it("sends members to the read-only Factory overview instead of the owner-only editor", () => {
@@ -242,10 +257,10 @@ describe("legacySettingsQueryHome", () => {
 });
 
 describe("settingsForwardHref", () => {
-  function forward(search: string, hash: string, canManage = true) {
+  function forward(search: string, hash: string, canManage = true, isOwner = canManage) {
     const params = new URLSearchParams(search);
     return settingsForwardHref({
-      context: { ...context(search, canManage), query: params },
+      context: { ...context(search, canManage, isOwner), query: params },
       hash,
       legacyHref: legacySettingsQueryHome(slug, params),
       search,
@@ -257,6 +272,7 @@ describe("settingsForwardHref", () => {
     expect(forward("", "#profile")).toBeNull();
     expect(forward("codex_connect=success&provider=codex", "#provider-access")).toBeNull();
     expect(forward("", "#not-a-section")).toBeNull();
+    expect(forward("", "#leave-workspace", false)).toBeNull();
   });
 
   it("drops only the category from an old personal link", () => {
@@ -277,6 +293,11 @@ describe("settingsForwardHref", () => {
   it("lets the hash pick the page within an old category", () => {
     expect(forward("category=workspace", "#members")).toBe(`${area}/members#members`);
     expect(forward("category=workspace", "#oauth-clients")).toBe(`${area}/access#oauth-clients`);
+    expect(forward("category=workspace", "#danger-zone")).toBe(`${area}#danger-zone`);
+    expect(forward("category=workspace", "#danger-zone", true, false)).toBe(
+      `${settings}#leave-workspace`,
+    );
+    expect(forward("", "#danger-zone", false)).toBe(`${settings}#leave-workspace`);
     expect(forward("category=advanced", "#maintenance")).toBe(`${area}/usage#maintenance`);
     expect(forward(`category=advanced&factory=${factory}`, "#run-history")).toBe(
       `${policies}?factory=${factory}#run-retention`,
