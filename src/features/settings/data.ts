@@ -18,9 +18,15 @@ import {
   type WorkspaceInvitation,
   type WorkspaceInvitationRow,
 } from "@/lib/workspace-invitations/contracts";
-import type { SettingsCategory } from "@/features/settings/settings-categories";
 
 export type AgentConfigMap = WorkspaceOnboardingData["agentConfig"];
+
+/**
+ * Which sections' data `loadSettingsPageData` reads: `personal` for Settings, and one scope per
+ * group of Workspace area pages (`workspace` serves General, Members, Factories and OAuth
+ * clients). Without a scope it reads everything.
+ */
+export type SettingsDataScope = "personal" | "workspace" | "integrations" | "usage";
 
 export type WorkspaceUsageData = {
   totalInputTokens: number | null;
@@ -296,7 +302,7 @@ function mapSettingsSetupData(onboardingData: WorkspaceOnboardingData): Settings
 
 export async function loadSettingsPageData(
   workspaceSlug: string,
-  category?: SettingsCategory,
+  scope?: SettingsDataScope,
 ): Promise<SettingsPageDataLoader> {
   return withServerTiming("settings.loader", { workspaceSlug }, async (timing) => {
     const authenticatedContext = await timing.segment(
@@ -329,7 +335,7 @@ export async function loadSettingsPageData(
     let initialData: Promise<SettingsInitialData>;
     let setupData: Promise<SettingsSetupData>;
 
-    if (category === "advanced" || category === "personal" || category === "workspace") {
+    if (scope === "usage" || scope === "personal" || scope === "workspace") {
       initialData = Promise.resolve({
         canManage,
         currentMember: memberSummary,
@@ -337,7 +343,7 @@ export async function loadSettingsPageData(
         workspace: workspaceSummary,
       });
       setupData =
-        category !== "workspace"
+        scope !== "workspace"
           ? Promise.resolve(createEmptySettingsSetupData(workspace.id))
           : withServerTiming(
               "settings.section.setup",
@@ -419,7 +425,7 @@ export async function loadSettingsPageData(
     }
 
     const usage =
-      category && category !== "advanced"
+      scope && scope !== "usage"
         ? Promise.resolve(mapWorkspaceUsageRow(null))
         : withServerTiming(
             "settings.section.usage",
@@ -443,7 +449,7 @@ export async function loadSettingsPageData(
           );
 
     const workspaceInvitations =
-      category && category !== "workspace"
+      scope && scope !== "workspace"
         ? Promise.resolve(EMPTY_INVITATIONS)
         : withServerTiming(
             "settings.section.invitations",
@@ -464,7 +470,7 @@ export async function loadSettingsPageData(
           );
 
     const workspaceProfile =
-      category === "personal"
+      scope === "personal"
         ? observeDeferredSection(
             withServerTiming(
               "settings.section.profile",
@@ -483,7 +489,7 @@ export async function loadSettingsPageData(
         : undefined;
 
     const personalProviderContext =
-      category === "personal"
+      scope === "personal"
         ? observeDeferredSection(
             withServerTiming(
               "settings.section.personal-provider",

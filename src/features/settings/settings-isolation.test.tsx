@@ -125,7 +125,7 @@ vi.mock("@/features/settings/verify-setup-section", () => ({
   },
 }));
 
-import { VerifySetupIsland } from "@/features/settings/islands/advanced-islands";
+import { VerifySetupIsland } from "@/features/settings/islands/setup-usage-islands";
 import {
   GithubIntegrationIsland,
   LinearIntegrationIsland,

@@ -268,7 +268,7 @@ describe("loadSettingsPageData", () => {
     await Promise.all([loader.initialData, loader.setupData, loader.usage]);
   });
 
-  it("does not start usage or invitation reads for the integrations category", async () => {
+  it("does not start usage or invitation reads for the integrations scope", async () => {
     const { currentMember, supabase } = buildSupabase({
       member: { id: "member-1", is_active: true, kind: "human", role: "owner" },
       usageResult: Promise.resolve({ data: null, error: null }),
@@ -312,7 +312,7 @@ describe("loadSettingsPageData", () => {
     await loader.initialData;
   });
 
-  it("loads workspace usage without an onboarding snapshot for the advanced category", async () => {
+  it("loads workspace usage without an onboarding snapshot for the usage scope", async () => {
     const { currentMember, supabase } = buildSupabase({
       member: { id: "member-1", is_active: true, kind: "human", role: "owner" },
       usageResult: Promise.resolve({
@@ -336,7 +336,7 @@ describe("loadSettingsPageData", () => {
       workspace,
     });
 
-    const loader = await loadSettingsPageData("acme", "advanced");
+    const loader = await loadSettingsPageData("acme", "usage");
 
     expect(mocked.loadAuthenticatedWorkspaceContext).toHaveBeenCalledWith("acme");
     expect(mocked.createWorkspaceOnboardingSnapshot).not.toHaveBeenCalled();
@@ -468,7 +468,7 @@ describe("loadSettingsPageData", () => {
     await expect(loader.usage).resolves.toMatchObject({ totalRuns: 0 });
   });
 
-  it("propagates workspace_members query errors in the workspace category", async () => {
+  it("propagates workspace_members query errors in the workspace scope", async () => {
     const { currentMember, supabase } = buildSupabase({
       member: { id: "member-1", is_active: true, kind: "human", role: "member" },
       usageResult: Promise.resolve({ data: null, error: null }),

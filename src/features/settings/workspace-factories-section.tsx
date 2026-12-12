@@ -9,7 +9,7 @@ import { factoryMembersHref } from "@/features/factories/factory-management-link
 import { CreateFactoryDialog } from "@/features/settings/create-factory-dialog";
 import type { SettingsInitialData } from "@/features/settings/data";
 import { FactoryManagementToggle } from "@/features/settings/islands/factory-management-navigation";
-import { FACTORY_ROW_ANCHOR_PREFIX } from "@/features/settings/settings-categories";
+import { FACTORY_ROW_ANCHOR_PREFIX } from "@/features/settings/factory-row-anchor";
 import { Section } from "@/features/settings/settings-ui";
 import { WorkspaceSettingsLoadError } from "@/features/settings/workspace-settings-load-error";
 import { WorkspaceFactoryManagement } from "@/features/settings/workspace-factory-management";

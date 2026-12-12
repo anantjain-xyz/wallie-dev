@@ -16,7 +16,7 @@ import {
   MaintenanceIsland,
   RunExportsIsland,
   VerifySetupIsland,
-} from "@/features/settings/islands/advanced-islands";
+} from "@/features/settings/islands/setup-usage-islands";
 import {
   GithubIntegrationIsland,
   LinearIntegrationIsland,
@@ -327,7 +327,7 @@ async function UsageSection({
 }
 
 /** Usage for everyone; run exports and maintenance for workspace managers. */
-export function AdvancedCategory(props: {
+export function WorkspaceUsageSections(props: {
   initialData: SettingsInitialData;
   usage: Promise<WorkspaceUsageData>;
 }) {

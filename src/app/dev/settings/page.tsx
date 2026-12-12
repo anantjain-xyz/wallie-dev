@@ -10,13 +10,12 @@ import {
   DangerActionsIsland,
   WorkspaceIdentityIsland,
 } from "@/features/settings/islands/workspace-islands";
-import type { SettingsCategory } from "@/features/settings/settings-categories";
 import { SettingsFrame } from "@/features/settings/settings-frame";
 import { SettingsServerShell } from "@/features/settings/settings-server-shell";
 import {
-  AdvancedCategory,
   categorySectionsClass,
   WorkspaceIntegrationsSections,
+  WorkspaceUsageSections,
 } from "@/features/settings/settings-shared-sections";
 import { Section } from "@/features/settings/settings-ui";
 import { WorkspaceFactoriesSection } from "@/features/settings/workspace-factories-section";
@@ -45,7 +44,9 @@ const supportFactory = {
  * Settings page; `integrations` (the default), `workspace` and `advanced` are the sections now
  * on the Workspace area pages, rendered without the Settings frame.
  */
-function previewCategory(value: string | undefined): SettingsCategory {
+function previewCategory(
+  value: string | undefined,
+): "integrations" | "workspace" | "advanced" | "personal" {
   return value === "workspace" || value === "advanced" || value === "personal"
     ? value
     : "integrations";
@@ -245,7 +246,7 @@ export default async function SettingsPreviewPage({
       ) : (
         <div className="mx-auto max-w-[880px] px-4 pt-4 pb-20 sm:px-8 sm:pt-7">
           {selectedCategory === "advanced" ? (
-            <AdvancedCategory initialData={data} usage={Promise.resolve(data.usage)} />
+            <WorkspaceUsageSections initialData={data} usage={Promise.resolve(data.usage)} />
           ) : (
             <div className={categorySectionsClass}>
               {selectedCategory === "workspace" ? (

@@ -202,6 +202,9 @@ describe("Settings section homes", () => {
   });
 });
 
+// `?category=personal|integrations|workspace|advanced` are legacy input only: nothing in the app
+// builds them any more, but old bookmarks, links and callbacks still carry them, so these rows
+// pin how they keep forwarding.
 describe("legacySettingsQueryHome", () => {
   const query = (search: string) => legacySettingsQueryHome(slug, new URLSearchParams(search));
 

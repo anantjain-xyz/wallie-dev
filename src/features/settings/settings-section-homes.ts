@@ -1,4 +1,4 @@
-import { FACTORY_ROW_ANCHOR_PREFIX } from "@/features/settings/settings-categories";
+import { FACTORY_ROW_ANCHOR_PREFIX } from "@/features/settings/factory-row-anchor";
 import {
   FACTORY_LINEAR_STAGE_ROUTING_ANCHOR,
   factoryDeliveryPolicyPath,
@@ -264,7 +264,11 @@ export function settingsAnchorHome(
   return { scope: home.scope, href: home.href(context) };
 }
 
-/** The legacy `?category=` values whose sections left Settings. */
+/**
+ * The legacy `?category=` values whose sections left Settings. These strings are legacy input
+ * only: nothing builds a Settings URL with a category any more, but old bookmarks and links
+ * still carry one, so they stay here and in the tests.
+ */
 const MOVED_CATEGORIES = ["integrations", "workspace", "advanced"] as const;
 type MovedCategory = (typeof MOVED_CATEGORIES)[number];
 
