@@ -3627,6 +3627,47 @@ export type Database = {
           },
         ]
       }
+      factory_linear_stage_routing: {
+        Row: {
+          created_at: string
+          factory_id: string
+          land_stage_id: string | null
+          land_stage_slug: string | null
+          rework_stage_id: string | null
+          rework_stage_slug: string
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          factory_id: string
+          land_stage_id?: string | null
+          land_stage_slug?: string | null
+          rework_stage_id?: string | null
+          rework_stage_slug?: string
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          factory_id?: string
+          land_stage_id?: string | null
+          land_stage_slug?: string | null
+          rework_stage_id?: string | null
+          rework_stage_slug?: string
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "factory_linear_stage_routing_factory_fkey"
+            columns: ["workspace_id", "factory_id"]
+            isOneToOne: true
+            referencedRelation: "factories"
+            referencedColumns: ["workspace_id", "id"]
+          },
+        ]
+      }
       factory_machine_tokens: {
         Row: {
           created_at: string
@@ -16770,6 +16811,14 @@ export type Database = {
         }
         Returns: Json
       }
+      read_factory_linear_stage_routing: {
+        Args: {
+          p_actor_user_id: string
+          p_factory_id: string
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
       read_factory_memory_context: {
         Args: {
           p_factory_id: string
@@ -18755,6 +18804,33 @@ export type Database = {
         }
         Returns: Json
       }
+      save_factory_linear_stage_routing: {
+        Args: {
+          p_actor_user_id: string
+          p_check_revision?: boolean
+          p_expected_revision_id?: string
+          p_factory_id: string
+          p_land_slug?: string
+          p_rework_slug: string
+          p_workspace_id: string
+        }
+        Returns: {
+          created_at: string
+          factory_id: string
+          land_stage_id: string | null
+          land_stage_slug: string | null
+          rework_stage_id: string | null
+          rework_stage_slug: string
+          updated_at: string
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "factory_linear_stage_routing"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       save_factory_mcp_server_revision: {
         Args: {
           p_actor_user_id: string
@@ -18998,6 +19074,30 @@ export type Database = {
           p_expected_revision_id?: string
           p_land_slug?: string
           p_rework_slug: string
+          p_status_mappings: Json
+          p_workspace_id: string
+        }
+        Returns: {
+          created_at: string
+          id: string
+          land_stage_id: string | null
+          land_stage_slug: string | null
+          rework_stage_id: string | null
+          rework_stage_slug: string
+          status_mappings: Json
+          updated_at: string
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "workspace_linear_routing"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      save_linear_status_mappings: {
+        Args: {
+          p_actor_user_id: string
           p_status_mappings: Json
           p_workspace_id: string
         }

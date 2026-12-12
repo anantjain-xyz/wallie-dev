@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { movedSettingsSectionRedirect } from "@/features/settings/moved-settings-sections";
+import { LinearStageRoutingSection } from "@/features/settings/linear-stage-routing-panel";
 import { PersonalOAuthConnections } from "@/features/settings/personal-oauth-connections";
 import { PersonalProviderAccess } from "@/features/settings/personal-provider-access";
 import { PersonalSlackAccount } from "@/features/settings/personal-slack-account";
@@ -60,6 +61,17 @@ export default async function SettingsPage({ params, searchParams }: SettingsPag
           : undefined
       }
       initialData={initialData}
+      linearStageRouting={
+        category === "integrations" ? (
+          <Suspense fallback={null}>
+            <LinearStageRoutingSection
+              requestedFactory={resolvedSearchParams.factory}
+              workspaceId={initialData.workspace.id}
+              workspaceSlug={workspaceSlug}
+            />
+          </Suspense>
+        ) : undefined
+      }
       personalConnections={
         category === "personal" ? (
           <PersonalOAuthConnections

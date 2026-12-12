@@ -82,7 +82,7 @@ select is((select outcome from pg_temp.route(5,'Rework')),'routed','same transit
 -- A semantically identical config save is not another intent; changing target is.
 update public.workspace_linear_routing set updated_at=now() where workspace_id='b1b2c3d4-0001-4000-8000-000000000001';
 select is((select outcome from pg_temp.route(5,'Rework')),'duplicate','config touch alone does not replay work');
-update public.workspace_linear_routing set rework_stage_slug='release' where workspace_id='b1b2c3d4-0001-4000-8000-000000000001';
+update public.factory_linear_stage_routing set rework_stage_slug='release' where workspace_id='b1b2c3d4-0001-4000-8000-000000000001';
 update public.sessions session set current_artifact_id=artifact.id from public.session_artifacts artifact
 where session.id=(select session_id from linear_session) and artifact.session_id=session.id
   and artifact.stage_id=session.current_stage_id and artifact.version=session.current_artifact_version;
@@ -120,7 +120,7 @@ select is((select outcome from public.apply_linear_session_transition(
 select is((select outcome from public.apply_linear_session_transition(
 (select session_id from linear_session),'b1b2c3d4-0001-4000-8000-000000000099','TEST-123',now(),now(),
 'span-6',now()+interval '6 second','state-Rework',now()+interval '6 second','Rework','codex','gpt-5.5','project')),'stale','wrong workspace cannot mutate session');
-update public.workspace_linear_routing set rework_stage_slug='not-selected' where workspace_id='b1b2c3d4-0001-4000-8000-000000000001';
+update public.factory_linear_stage_routing set rework_stage_slug='not-selected' where workspace_id='b1b2c3d4-0001-4000-8000-000000000001';
 select is((select outcome from pg_temp.route(6,'Rework')),'missing_stage','unknown target is not routed');
 select is((select source_span_id from internal.session_linear_transition_receipts where session_id=(select session_id from linear_session)),'span-5','missing target does not consume retryable transition');
 select is((select outcome from pg_temp.route(7,'Unmapped state')),'observed','unmapped state is recorded');
@@ -184,7 +184,7 @@ insert into public.session_artifacts(session_id,workspace_id,stage_id,stage_slug
 select session_id,'b1b2c3d4-0001-4000-8000-000000000001'::uuid,stage.id,'implement',20,'"other stage history"'::jsonb
 from linear_session cross join public.pipeline_stages stage where stage.pipeline_id=(select id from linear_pipeline) and stage.slug='plan';
 update public.pipeline_stages set slug='implement' where id=(select id from renamed_stage);
-update public.workspace_linear_routing set rework_stage_slug='implement' where workspace_id='b1b2c3d4-0001-4000-8000-000000000001';
+update public.factory_linear_stage_routing set rework_stage_slug='implement' where workspace_id='b1b2c3d4-0001-4000-8000-000000000001';
 create temp table renamed_route as select * from pg_temp.route(1,'Rework');
 select is((select outcome from renamed_route),'routed','renamed stage is still a valid selected routing target');
 select is((select current_artifact_version from public.sessions where id=(select session_id from linear_session)),4,'reroute counts stable stage history, not matching slug history of another stage');

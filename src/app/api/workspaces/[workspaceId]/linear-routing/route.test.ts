@@ -6,6 +6,7 @@ const mocked = vi.hoisted(() => ({
   createSupabaseAdminClient: vi.fn(),
   requireWorkspaceAccessById: vi.fn(),
   saveLinearRoutingConfig: vi.fn(),
+  saveLinearStatusMappings: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
@@ -18,6 +19,7 @@ vi.mock("@/lib/workspaces/access", () => ({
 
 vi.mock("@/lib/linear-routing/server", () => ({
   saveLinearRoutingConfig: mocked.saveLinearRoutingConfig,
+  saveLinearStatusMappings: mocked.saveLinearStatusMappings,
 }));
 
 import * as linearRoutingRoute from "./route";
@@ -72,6 +74,26 @@ describe("PUT /api/workspaces/[workspaceId]/linear-routing", () => {
       actorUserId: "user-1",
       admin,
       config,
+      workspaceId: WORKSPACE_ID,
+    });
+  });
+
+  it("saves workspace status mappings alone without touching stage routing", async () => {
+    grantAccess();
+    const admin = {};
+    const { statusMappings } = DEFAULT_LINEAR_ROUTING_CONFIG;
+    mocked.createSupabaseAdminClient.mockReturnValue(admin);
+    mocked.saveLinearStatusMappings.mockResolvedValue(statusMappings);
+
+    const response = await PUT(requestWith({ statusMappings }), routeContext());
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ statusMappings });
+    expect(mocked.saveLinearRoutingConfig).not.toHaveBeenCalled();
+    expect(mocked.saveLinearStatusMappings).toHaveBeenCalledWith({
+      actorUserId: "user-1",
+      admin,
+      statusMappings,
       workspaceId: WORKSPACE_ID,
     });
   });
