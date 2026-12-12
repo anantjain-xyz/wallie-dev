@@ -68,6 +68,8 @@ it("keeps Provider disabled until connector inventory loads successfully", async
 
   await user.click(screen.getByRole("button", { name: "Reload resources" }));
   expect(await screen.findByText(githubPurpose)).toBeVisible();
+  expect(screen.getByText("Mapped repository")).toBeVisible();
+  expect(screen.getByText("No repository mapped yet")).toBeVisible();
   expect(provider).toBeEnabled();
 });
 
@@ -415,6 +417,7 @@ it("explains what a Linear mapping does and keeps one divider above connector se
       "Map a Linear team or project to start sessions in Product Development from its issues and post updates back.",
     ),
   ).toBeVisible();
+  expect(screen.getByText("No Linear team or project mapped yet")).toBeVisible();
   const setup = screen.getByRole("heading", { name: "Connector setup" }).parentElement;
   const sections = setup?.parentElement;
   expect(sections).toHaveClass("border-t");
