@@ -7,7 +7,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { onboardingData } from "@/features/onboarding/fixtures";
 import type { SettingsPageData } from "@/features/settings/data";
-import { MaintenanceIsland, VerifySetupIsland } from "@/features/settings/islands/setup-usage-islands";
+import {
+  MaintenanceIsland,
+  VerifySetupIsland,
+} from "@/features/settings/islands/setup-usage-islands";
 import {
   dispatchSettingsDataChanged,
   registerSettingsDataReplayConsumer,
