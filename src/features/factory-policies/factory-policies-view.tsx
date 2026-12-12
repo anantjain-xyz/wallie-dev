@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import {
   canGuardHistoryTraversal,
@@ -17,12 +17,17 @@ import {
   FactoryDefinitionSwitch,
   type FactoryDefinitionSelection,
 } from "@/features/factory-definition/factory-definition-switch";
+import { FactoryRunRetentionControls } from "@/features/factory-retention/factory-run-retention-controls";
 import { DeliveryPolicySection } from "@/features/settings/delivery-policy-section";
 import { ExecutionPolicySection } from "@/features/settings/execution-policy-section";
 import { FactorySettingsProvider, useFactorySettings } from "@/features/settings/factory-settings";
 import { ReviewReadyHoldSection } from "@/features/settings/review-ready-hold-section";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
-import { factorySettingsPath, workspaceFactoryDefinitionPath } from "@/lib/routes";
+import {
+  FACTORY_POLICIES_ANCHORS,
+  factorySettingsPath,
+  workspaceFactoryDefinitionPath,
+} from "@/lib/routes";
 
 type FactoryPoliciesViewProps = {
   factoryId: string;
@@ -37,8 +42,9 @@ type FactoryPoliciesViewProps = {
  * Factory → Policies. Execution and delivery policy are sections of this
  * factory's definition draft, so they save to the draft and take effect only
  * when the draft is published in Runtime & Releases. The review-ready hold is a
- * live per-pipeline setting and applies as soon as it is saved. The page is
- * operator-only, matching who may save the draft.
+ * live per-pipeline setting and run retention a live per-factory setting; both
+ * apply as soon as they are saved. The page is operator-only, matching who may
+ * save the draft and who may read or save retention limits.
  */
 export function FactoryPoliciesView(props: FactoryPoliciesViewProps) {
   return (
@@ -65,9 +71,15 @@ function FactoryPoliciesContent({
   const headingPrefix = useId();
   // The hold saves on its own, outside the draft, so it reports its edits here.
   const [holdDirty, setHoldDirty] = useState(false);
-  const dirty = holdDirty || Boolean(settings && Object.keys(settings.dirtySections).length > 0);
+  // Run retention saves on its own too, and is not part of the draft.
+  const [retentionDirty, setRetentionDirty] = useState(false);
+  const dirty =
+    holdDirty ||
+    retentionDirty ||
+    Boolean(settings && Object.keys(settings.dirtySections).length > 0);
   const busy = Boolean(settings?.busy);
   const { dialog: leaveDialog, historyNotice } = usePoliciesLeaveGuard(dirty, factoryId);
+  useScrollToHashOnceSettled(settings?.phase !== "loading");
   if (!settings) return null;
 
   const { phase, snapshot, conflict, error, reload } = settings;
@@ -187,10 +199,10 @@ function FactoryPoliciesContent({
               title="Draft policies"
             >
               <div className="space-y-4">
-                <div id="execution-policy">
+                <div id={FACTORY_POLICIES_ANCHORS["execution-policy"]}>
                   <ExecutionPolicySection canManage workspaceId={workspaceId} />
                 </div>
-                <div id="delivery-policy">
+                <div id={FACTORY_POLICIES_ANCHORS["delivery-policy"]}>
                   <DeliveryPolicySection
                     canManage
                     pipelineId={snapshot.pipeline.id}
@@ -206,7 +218,7 @@ function FactoryPoliciesContent({
                 </PolicyScope>
               }
               headingId={`${headingPrefix}-immediate`}
-              id="review-ready-hold"
+              id={FACTORY_POLICIES_ANCHORS["review-ready-hold"]}
               title="Review-ready hold"
             >
               <ReviewReadyHoldSection
@@ -218,6 +230,24 @@ function FactoryPoliciesContent({
             </ContentSection>
           </>
         ) : null}
+        {/* Retention doesn't depend on the definition, so it shows in every phase. */}
+        <ContentSection
+          description={
+            <PolicyScope kind="immediate">
+              It applies to run content in {factoryName}, including content that already exists.
+            </PolicyScope>
+          }
+          headingId={`${headingPrefix}-retention`}
+          id={FACTORY_POLICIES_ANCHORS["run-retention"]}
+          title="Run retention"
+        >
+          <FactoryRunRetentionControls
+            factoryId={factoryId}
+            factoryName={factoryName}
+            onDirtyChange={setRetentionDirty}
+            workspaceId={workspaceId}
+          />
+        </ContentSection>
       </div>
       {leaveDialog}
     </PageContainer>
@@ -281,6 +311,27 @@ function NoFactoryDefinition({
       title="No factory definition yet"
     />
   );
+}
+
+/**
+ * Sections below the draft forms appear only after the settings load, too late
+ * for the browser's own scroll to a `#section` link. Scroll there once they have.
+ */
+function useScrollToHashOnceSettled(settled: boolean) {
+  const scrolled = useRef(false);
+  useEffect(() => {
+    if (!settled || scrolled.current) return;
+    scrolled.current = true;
+    const id = window.location.hash.slice(1);
+    if (!id) return;
+    let target: HTMLElement | null = null;
+    try {
+      target = document.getElementById(decodeURIComponent(id));
+    } catch {
+      return;
+    }
+    target?.scrollIntoView();
+  }, [settled]);
 }
 
 /**

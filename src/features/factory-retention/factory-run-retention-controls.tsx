@@ -50,6 +50,10 @@ function toDraft(policy: RunRetention): RetentionDraft {
   };
 }
 
+function sameDraft(left: RetentionDraft, right: RetentionDraft) {
+  return retentionFields.every(({ key }) => left[key] === right[key]);
+}
+
 async function loadRetention(url: string, signal?: AbortSignal) {
   const response = await fetch(url, { signal, cache: "no-store" });
   if (!response.ok) throw new Error();
@@ -65,6 +69,7 @@ export function FactoryRunRetentionControls({
   factoryId,
   factoryName,
   headerAction,
+  onDirtyChange,
   onSaved,
   workspaceId,
 }: {
@@ -72,6 +77,11 @@ export function FactoryRunRetentionControls({
   factoryName: string;
   /** Rendered beside the heading, e.g. a factory picker. */
   headerAction?: ReactNode;
+  /**
+   * Called whenever the draft starts or stops differing from the saved limits,
+   * so a page-level leave guard can protect unsaved edits.
+   */
+  onDirtyChange?: (dirty: boolean) => void;
   onSaved?: () => void;
   workspaceId: string;
 }) {
@@ -88,6 +98,11 @@ export function FactoryRunRetentionControls({
   const saveButtonRef = useRef<HTMLButtonElement>(null);
   const reloadButtonRef = useRef<HTMLButtonElement>(null);
   const needsReload = review === "changed" || review === "unconfirmed";
+  const dirty = Boolean(draft && savedPolicy && !sameDraft(draft, toDraft(savedPolicy)));
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   useEffect(() => {
     if (needsReload) reloadButtonRef.current?.focus();
