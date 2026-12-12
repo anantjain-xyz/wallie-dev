@@ -55,7 +55,31 @@ describe("LandingPage", () => {
     const html = renderToStaticMarkup(createElement(LandingPage));
 
     expect(html).toContain("Set up a factory for your coding agents.");
-    expect(html).toContain("Read the setup receipt");
+    const configure = html.slice(html.indexOf('id="configure"'), html.indexOf('id="run"'));
+    expect(configure).toContain("Set it up once. Wallie follows it for every task.");
+    for (const step of ["Connect a repo", "Add stages", "Pick reviewers"]) {
+      expect(configure).toContain(`<h3>${step}</h3>`);
+    }
+    expect(configure).toContain("Bring your own agent");
+    expect(configure).toContain("Bring your own sandbox");
+    for (const name of [
+      "Claude Code",
+      "Codex",
+      "Cursor",
+      "OpenCode",
+      "Pi",
+      "E2B",
+      "Daytona",
+      "Vercel",
+    ]) {
+      expect(configure).toMatch(
+        new RegExp(`<li><svg aria-hidden="true"[^>]*>.*?</svg>${name}</li>`),
+      );
+    }
+    expect(configure).not.toContain("#D97757");
+    expect(configure).not.toMatch(
+      /Release CLI|Factory definition plate|Illustrative|R07|Runtime|Run limits|receipt|Starting point|<details/i,
+    );
     expect(html).toContain("Open Plan");
     const run = html.slice(html.indexOf('id="run"'), html.indexOf('id="improve"'));
     expect(run).toContain("WEB-585");
