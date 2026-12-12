@@ -29,6 +29,7 @@ import {
   type AgentConfigMap,
   type RuntimeReadiness,
 } from "@/features/onboarding/runtime-readiness";
+import { useReportStepDraft } from "@/features/onboarding/use-report-step-draft";
 import type { ClaudeCodeConnectionStatus } from "@/features/settings/claude-code-connection-panel";
 import type { CodexConnectionStatus } from "@/features/settings/codex-connection-panel";
 import type { CursorConnectionStatus } from "@/features/settings/cursor-connection-panel";
@@ -594,9 +595,7 @@ export default function RuntimeStep({
     busyAction !== null ||
     ((selectedProvider === "opencode" || selectedProvider === "pi") &&
       openCodeDraft?.pending === true);
-  useEffect(() => {
-    onDraftStateChange?.({ dirty, pending });
-  }, [dirty, onDraftStateChange, pending]);
+  useReportStepDraft(onDraftStateChange, { dirty, pending });
 
   function handleFieldChange(key: AgentConfigKey, next: string) {
     setDrafts((current) => applyAgentConfigDraftChange(current, key, next));
