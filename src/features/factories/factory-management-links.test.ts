@@ -23,13 +23,11 @@ describe("factory management links", () => {
     expect(factoryMembersHref("acme", id)).toBe(`/w/acme/governance?factory=${id}#factory-members`);
   });
 
-  it("keeps the archived panel and list rows in Settings → Workspace → Factories", () => {
+  it("keeps the archived panel and list rows in Workspace → Factories", () => {
     expect(archivedFactoryManagementHref("acme", id)).toBe(
-      `/w/acme/settings?category=workspace&manageFactory=${id}#factory-management`,
+      `/w/acme/workspace/factories?manageFactory=${id}#factory-management`,
     );
-    expect(factoryListRowHref("acme", id)).toBe(
-      `/w/acme/settings?category=workspace#factory-row-${id}`,
-    );
+    expect(factoryListRowHref("acme", id)).toBe(`/w/acme/workspace/factories#factory-row-${id}`);
   });
 });
 

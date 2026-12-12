@@ -4,9 +4,6 @@ import { useEffect, useRef, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { EmptyState } from "@/components/ui/page-sections";
-import { FactorySelector } from "@/features/factories/factory-selector";
-import type { FactorySelectionOption } from "@/features/factories/factory-selection";
-import { FactoryRunRetentionControls } from "@/features/factory-retention/factory-run-retention-controls";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage, settingsSubheadingClass } from "@/features/settings/settings-ui";
 import { readResponseJson, useApiAction } from "@/features/settings/use-api-action";
@@ -33,7 +30,12 @@ function isPending(job: RunExportSummary) {
   return job.status === "queued" || job.status === "running";
 }
 
-function ExportControls({ url, policyVersion }: { url: string; policyVersion: number }) {
+/** Private exports of the workspace's retained run history, for owners and admins. */
+export function RunExportsControls({ workspaceId }: { workspaceId: string }) {
+  return <ExportControls key={workspaceId} url={`/api/workspaces/${workspaceId}/run-exports`} />;
+}
+
+function ExportControls({ url }: { url: string }) {
   const [jobs, setJobs] = useState<RunExportSummary[] | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [loadError, setLoadError] = useState<FlashMessage | null>(null);
@@ -64,7 +66,7 @@ function ExportControls({ url, policyVersion }: { url: string; policyVersion: nu
       controller.abort();
       clearTimeout(timer);
     };
-  }, [url, refresh, policyVersion]);
+  }, [url, refresh]);
 
   const request = useApiAction({
     call: async () => {
@@ -202,71 +204,6 @@ function ExportControls({ url, policyVersion }: { url: string; policyVersion: nu
           title="No exports yet."
         />
       )}
-    </div>
-  );
-}
-
-type RunHistoryControlsProps = {
-  /** Active factories the manager can choose between, in display order; null if they failed to load. */
-  factories: FactorySelectionOption[] | null;
-  /** The factory chosen through `?factory=`, or null when the request matches none. */
-  selectedFactoryId: string | null;
-  workspaceId: string;
-};
-
-export function RunHistoryControls(props: RunHistoryControlsProps) {
-  return <WorkspaceRunHistoryControls key={props.workspaceId} {...props} />;
-}
-
-function WorkspaceRunHistoryControls({
-  factories,
-  selectedFactoryId,
-  workspaceId,
-}: RunHistoryControlsProps) {
-  const [policyVersion, setPolicyVersion] = useState(0);
-  const base = `/api/workspaces/${workspaceId}`;
-  const factory = factories?.find(({ id }) => id === selectedFactoryId) ?? null;
-  const picker = factories?.length ? (
-    <FactorySelector factories={factories} selectedValue={factory?.id ?? "unavailable"} />
-  ) : null;
-  return (
-    <div className="space-y-4">
-      {factory ? (
-        <FactoryRunRetentionControls
-          factoryId={factory.id}
-          factoryName={factory.name}
-          headerAction={picker}
-          key={factory.id}
-          onSaved={() => setPolicyVersion((version) => version + 1)}
-          workspaceId={workspaceId}
-        />
-      ) : (
-        <div className="ui-sheet min-w-0 space-y-3 p-3 sm:p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <h3 className={settingsSubheadingClass}>Retention</h3>
-            {picker}
-          </div>
-          {factories === null ? (
-            <p className="text-sm text-danger" role="alert">
-              Couldn’t load factories. Refresh the page to try again.
-            </p>
-          ) : (
-            <EmptyState
-              density="compact"
-              description={
-                factories.length
-                  ? "Retention limits are set per factory. Choose an active factory to view its limits."
-                  : "Retention limits are set per factory. This workspace has no active factory."
-              }
-              illustration="all-clear"
-              status
-              surface="embedded"
-              title="Factory unavailable"
-            />
-          )}
-        </div>
-      )}
-      <ExportControls policyVersion={policyVersion} url={`${base}/run-exports`} />
     </div>
   );
 }

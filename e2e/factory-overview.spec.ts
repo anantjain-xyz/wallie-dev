@@ -294,7 +294,7 @@ test("Data health keeps projection actions scoped through stale, paused, and arc
         requestedFactoryIds.push(request.postDataJSON().p_factory_id);
     });
     const workspace = `/w/${fixture.slug}`;
-    await page.goto(`${workspace}/settings?category=workspace#factories`);
+    await page.goto(`${workspace}/workspace/factories#factories`);
     const manage = page
       .getByRole("list", { name: "Factories" })
       .getByRole("button", { name: "Manage Product delivery", exact: true });

@@ -12,13 +12,12 @@ const mocked = vi.hoisted(() => {
     DangerActionsIsland: stub("DangerActionsIsland"),
     FactorySettingsProvider: stub("FactorySettingsProvider"),
     GithubIntegrationIsland: stub("GithubIntegrationIsland"),
-    LinearStageRoutingSection: stub("LinearStageRoutingSection"),
-    RunHistorySection: stub("RunHistorySection"),
     SettingsSectionFallback: stub("SettingsSectionFallback"),
     WorkspaceAreaNavigation: stub("WorkspaceAreaNavigation"),
     WorkspaceConnectionDetails: stub("WorkspaceConnectionDetails"),
     WorkspaceFactoriesSection: stub("WorkspaceFactoriesSection"),
     WorkspaceIdentityIsland: stub("WorkspaceIdentityIsland"),
+    WorkspaceIntegrationsSections: stub("WorkspaceIntegrationsSections"),
     WorkspaceMemberSettings: stub("WorkspaceMemberSettings"),
     WorkspaceOAuthClients: stub("WorkspaceOAuthClients"),
     loadSettingsPageData: vi.fn(),
@@ -46,18 +45,13 @@ vi.mock("@/features/settings/islands/workspace-islands", () => ({
   DangerActionsIsland: mocked.DangerActionsIsland,
   WorkspaceIdentityIsland: mocked.WorkspaceIdentityIsland,
 }));
-vi.mock("@/features/settings/linear-stage-routing-panel", () => ({
-  LinearStageRoutingSection: mocked.LinearStageRoutingSection,
-}));
-vi.mock("@/features/settings/run-history-section", () => ({
-  RunHistorySection: mocked.RunHistorySection,
-}));
 vi.mock("@/features/settings/settings-shared-sections", () => ({
   AdvancedCategory: mocked.AdvancedCategory,
   categorySectionsClass: "sections",
   CONNECTION_DETAIL_ANCHORS: [],
   SettingsSectionFallback: mocked.SettingsSectionFallback,
   WorkspaceConnectionDetails: mocked.WorkspaceConnectionDetails,
+  WorkspaceIntegrationsSections: mocked.WorkspaceIntegrationsSections,
 }));
 vi.mock("@/features/settings/workspace-area-navigation", () => ({
   WORKSPACE_AREA_SECTIONS_ID: "workspace-sections",
@@ -111,6 +105,9 @@ function elements(node: ReactNode): ReactElement<Record<string, unknown>>[] {
 
 async function view(page: WorkspaceAreaPage, role: Role, searchParams = {}) {
   const loaded = loaderResult(role);
+  if (!mocked.loadWorkspaceFactoryOptions.getMockImplementation()) {
+    mocked.loadWorkspaceFactoryOptions.mockResolvedValue([]);
+  }
   const tree = await WorkspaceAreaPageView({ page, searchParams, workspaceSlug: "northwind" });
   const all = elements(tree);
   const names = all
@@ -191,33 +188,41 @@ describe("WorkspaceAreaPageView", () => {
   });
 
   it.each(["owner", "admin", "member"] as const)(
-    "shows a %s the workspace-wide integrations only, with the shared factory settings provider",
+    "shows a %s the workspace-wide integrations with the active default factory",
     async (role) => {
+      const options = [
+        { canManage: true, id: "f-archived", isDefault: true, name: "Old", status: "archived" },
+        { canManage: true, id: "f-2", isDefault: false, name: "Support", status: "active" },
+        { canManage: true, id: "f-1", isDefault: true, name: "Product", status: "active" },
+      ];
+      mocked.loadWorkspaceFactoryOptions.mockResolvedValue(options);
       const { data, find, initialData, names } = await view("integrations", role, {
-        factory: "f-1",
+        factory: "f-2",
         github: "connected",
       });
-      expect(find(mocked.FactorySettingsProvider)?.props).toMatchObject({
-        canManage: role !== "member",
-        workspaceId: "workspace-1",
-      });
-      expect(find(mocked.GithubIntegrationIsland)?.props).toMatchObject({
-        canManage: role !== "member",
+      const props = find(mocked.WorkspaceIntegrationsSections)?.props;
+      expect(props).toMatchObject({
         githubStatus: "connected",
-      });
-      expect(find(mocked.WorkspaceConnectionDetails)?.props).toMatchObject({
         initialData,
         setupData: data.setupData,
       });
-      // Settings → Integrations passes the same per-factory stage routing element.
-      expect(find(mocked.LinearStageRoutingSection)?.props).toEqual({
-        requestedFactory: "f-1",
-        workspaceId: "workspace-1",
-        workspaceSlug: "northwind",
-      });
+      // The interim editors are the default factory's, whatever `?factory=` the link carried.
+      await expect(props?.defaultFactory).resolves.toEqual(options[2]);
+      // Linear stage routing moved to Factory → Connectors; nothing per-factory is passed in.
+      expect(Object.keys(props ?? {}).sort()).toEqual(
+        ["defaultFactory", "githubStatus", "initialData", "setupData"].sort(),
+      );
       expect(names).not.toContain("AdvancedCategory");
     },
   );
+
+  it("still renders integrations when the factory list fails to load", async () => {
+    mocked.loadWorkspaceFactoryOptions.mockRejectedValue(new Error("down"));
+    const { find } = await view("integrations", "owner");
+    await expect(
+      find(mocked.WorkspaceIntegrationsSections)?.props.defaultFactory,
+    ).resolves.toBeUndefined();
+  });
 
   it.each(["owner", "admin"] as const)("shows OAuth clients to a %s", async (role) => {
     const grant = "56800000-0000-4000-8000-000000000001";
@@ -235,20 +240,12 @@ describe("WorkspaceAreaPageView", () => {
     expect(all.some(({ props }) => props.anchorId === "workspace-managers-only")).toBe(true);
   });
 
-  it.each([
-    ["owner", true],
-    ["admin", true],
-    ["member", false],
-  ] as const)("gives a %s retention and exports only when they manage", async (role, manages) => {
-    const { data, find, names } = await view("usage", role, { factory: "f-1" });
-    expect(find(mocked.AdvancedCategory)?.props).toMatchObject({ usage: data.usage });
-    expect(names.includes("RunHistorySection")).toBe(manages);
-    if (manages) {
-      expect(find(mocked.RunHistorySection)?.props).toEqual({
-        requestedFactory: "f-1",
-        workspaceId: "workspace-1",
-        workspaceSlug: "northwind",
-      });
-    }
-  });
+  it.each(["owner", "admin", "member"] as const)(
+    "gives a %s the workspace usage sections, which gate exports by role themselves",
+    async (role) => {
+      const { data, find, initialData } = await view("usage", role, { factory: "f-1" });
+      // Retention is per factory on Factory → Policies, so Usage takes no factory.
+      expect(find(mocked.AdvancedCategory)?.props).toEqual({ initialData, usage: data.usage });
+    },
+  );
 });

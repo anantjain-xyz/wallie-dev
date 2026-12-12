@@ -399,7 +399,7 @@ describe("grouped workspace navigation", () => {
         .filter(({ active }) => active)
         .map(({ label }) => label);
 
-    it("lists every page under Analytics, Factory (grouped), and Settings from any destination", () => {
+    it("lists every page under Analytics, Factory (grouped), and Workspace from any destination", () => {
       const { drawer } = nav({ pathname: "/w/tandem/inbox" });
       expect(pages(drawer)).toEqual({
         insights: [[null, ["Overview", "Failure groups", "Improvements", "Benchmarks", "Runs"]]],
@@ -422,15 +422,10 @@ describe("grouped workspace navigation", () => {
             ],
           ],
         ],
-        settings: [[null, ["Integrations", "Workspace", "Usage & retention", "Personal"]]],
       });
+      // Settings is one personal page, so it has no drawer pages of its own.
+      expect(drawer.settings).toBeUndefined();
       expect(current(drawer)).toEqual([]);
-      expect(drawer.settings?.[0].items.map(({ href }) => href)).toEqual([
-        "/w/tandem/settings?category=integrations",
-        "/w/tandem/settings?category=workspace",
-        "/w/tandem/settings?category=advanced",
-        "/w/tandem/settings?category=personal",
-      ]);
     });
 
     it("links Factory pages with the same scope as the Factory entry", () => {
@@ -448,19 +443,17 @@ describe("grouped workspace navigation", () => {
     });
 
     it.each([
-      ["/w/tandem/agents/agent-1", null, ["Agents"]],
-      ["/w/tandem/runs/run-1", null, ["Runs"]],
-      ["/w/tandem/settings", null, ["Integrations"]],
-      ["/w/tandem/settings", "personal", ["Personal"]],
-      ["/w/tandem/settings", "unknown", ["Integrations"]],
-      ["/w/tandem/definition", "personal", ["Runtime & Releases"]],
-      ["/w/tandem/policies", null, ["Policies"]],
-      ["/w/tandem/sessions", "personal", []],
-      ["/w/tandem/workspace", null, ["General"]],
-      ["/w/tandem/workspace/usage/", null, ["Usage & retention"]],
-      ["/w/tandem/workspace/integrations", "personal", ["Integrations"]],
-    ])("marks the current page at %s (category %s)", (pathname, settingsCategory, labels) => {
-      expect(current(nav({ pathname, settingsCategory }).drawer)).toEqual(labels);
+      ["/w/tandem/agents/agent-1", ["Agents"]],
+      ["/w/tandem/runs/run-1", ["Runs"]],
+      ["/w/tandem/settings", []],
+      ["/w/tandem/definition", ["Runtime & Releases"]],
+      ["/w/tandem/policies", ["Policies"]],
+      ["/w/tandem/sessions", []],
+      ["/w/tandem/workspace", ["General"]],
+      ["/w/tandem/workspace/usage/", ["Usage & retention"]],
+      ["/w/tandem/workspace/integrations", ["Integrations"]],
+    ])("marks the current page at %s", (pathname, labels) => {
+      expect(current(nav({ pathname }).drawer)).toEqual(labels);
     });
   });
 

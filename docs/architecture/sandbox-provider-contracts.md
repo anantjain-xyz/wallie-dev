@@ -115,7 +115,7 @@ It relies on provider TTL or operator cleanup.
 - The active connection cannot be disconnected before another provider is
   selected.
 
-**Vercel target discovery.** In onboarding or Settings → Sandbox, paste the
+**Vercel target discovery.** In onboarding or Workspace → Integrations → Sandbox, paste the
 Vercel token and choose **Find teams**, then select a named team and project.
 Lookup only lists targets accessible to that token; it does not save or replace
 the connection. If a restricted token can access the target but cannot list
@@ -156,7 +156,7 @@ hours elapsed.
 
 Replacing a connection gives it a new revision, so every factory check that ran
 against the old revision is stale and those factories cannot start runs. In
-**Settings → Integrations → Sandbox connections**, a workspace owner or admin
+**Workspace → Integrations → Sandbox connections**, a workspace owner or admin
 sees, under each connected provider, the active factories whose live release or
 current draft runs on that provider. Each declared runtime shows its latest
 check as **Passing**, **Stale** (another provider or an earlier revision),

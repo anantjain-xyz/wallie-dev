@@ -69,7 +69,7 @@ async function readFactorySettings(response: Response, fallback: string) {
 
 /**
  * Loads and saves one factory's settings draft. Without `factoryId` it uses the
- * workspace default factory endpoint that Settings → Integrations shows; with
+ * workspace default factory endpoint that Workspace → Integrations shows; with
  * one it uses that factory's own endpoints (Factory → Policies).
  */
 export function FactorySettingsProvider({

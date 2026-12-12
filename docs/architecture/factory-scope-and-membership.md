@@ -68,7 +68,7 @@ shows the same unavailable state as a factory the viewer can't access, without
 falling back to the default or All. Switching factories resets stage and
 pagination filters.
 
-Only **Settings → Workspace → Factories** lists archived factories. Restoring
+Only **Workspace → Factories** lists archived factories. Restoring
 one returns the same factory ID to browse results. Authorized links to exact
 sessions, runs, and retained evidence keep working. Those detail views do not
 make the factory available for browsing or widen access to other evidence.
@@ -121,7 +121,7 @@ The Access page resolves only active factories the viewer manages, the same
 authority as the API routes. Plain factory members and people without a grant
 can't open it.
 
-**Settings → Workspace → Factories** keeps the workspace-level jobs: the full
+**Workspace → Factories** keeps the workspace-level jobs: the full
 list, including archived factories, creating a factory, and an archived
 factory's panel with its read-only roster, Reporting disclosure and restore.
 Each active factory's **Manage** action opens its Access page, so every record

@@ -125,7 +125,7 @@ describe("Slack OAuth callback", () => {
       `${appUrl}/w/factory-test/connectors?factory=${factoryId}&connector=slack&slackResult=error`,
     );
     expect((await GET(declined())).headers.get("location")).toBe(
-      `${appUrl}/w/factory-test/settings?category=personal&slackResult=error#slack-account`,
+      `${appUrl}/w/factory-test/settings?slackResult=error#slack-account`,
     );
     expect(mocks.install).not.toHaveBeenCalled();
     expect(mocks.link).not.toHaveBeenCalled();
@@ -230,7 +230,7 @@ describe("Slack OAuth callback", () => {
 
     const response = await GET(requestWithCode());
     expect(response.headers.get("location")).toBe(
-      `${appUrl}/w/factory-test/settings?category=personal&slackResult=linked#slack-account`,
+      `${appUrl}/w/factory-test/settings?slackResult=linked#slack-account`,
     );
     expect(mocks.link).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({

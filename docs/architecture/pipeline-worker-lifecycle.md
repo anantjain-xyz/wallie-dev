@@ -460,7 +460,7 @@ stable stage IDs once the factory has a published definition.
   built by `factoryLinearStageRoutingPath` in
   `src/lib/factory-section-routes.ts`). Every member who can open the page sees
   it; only factory managers can save, read-only for others, as the API decides. Unsaved edits take part in the page's leave guard (reload, links,
-  sidebar, factory switch, Back/Forward). Settings → Integrations → Linear
+  sidebar, factory switch, Back/Forward). Workspace → Integrations → Linear
   shows the workspace key and mappings and still shows the same stage routing
   with a factory picker (`?factory=`). Onboarding saves the mappings with the
   default factory's stage routing.

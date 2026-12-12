@@ -952,7 +952,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     await page.goto(`${governancePath}?factory=${defaultFactory.id}&event=${event.id}`);
     await expect(page.getByRole("heading", { name: "Factory unavailable" })).toBeVisible();
 
-    const settingsUrl = `${workspacePath}/settings?category=workspace&factory=${visibleFactory.id}`;
+    const settingsUrl = `${workspacePath}/workspace/factories?factory=${visibleFactory.id}`;
     await page.goto(settingsUrl);
     await launcher.click();
     await expect(destination).toHaveText("Choose a factory");
@@ -1006,7 +1006,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     await expect(main.getByRole("heading", { name: "Factory unavailable" })).toBeVisible();
     await expect(main.getByRole("link", { name: "Manage factories" })).toHaveAttribute(
       "href",
-      `${workspacePath}/settings?category=workspace#factories`,
+      `${workspacePath}/workspace/factories#factories`,
     );
     await expect(main.getByRole("link", { name: "View all sessions" })).toHaveCount(0);
     await expect(main.getByText(visibleFactory.name, { exact: true })).toHaveCount(0);

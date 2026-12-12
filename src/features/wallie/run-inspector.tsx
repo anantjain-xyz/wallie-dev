@@ -981,7 +981,7 @@ function RunBudget({
       href={factorySettingsPath(workspaceSlug, "execution-budgets")}
       prefetch={false}
     >
-      Execution budgets in Settings
+      Execution budgets
     </Link>
   );
   return (

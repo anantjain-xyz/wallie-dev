@@ -786,9 +786,9 @@ describe("RunInspector", () => {
     expect(budget.getByRole("img", { name: /Execution time used/ })).toBeTruthy();
     expect(budget.getByText("2 of 3")).toBeTruthy();
     expect(budget.getAllByText("unavailable")).toHaveLength(2);
-    expect(
-      budget.getByRole("link", { name: "Execution budgets in Settings" }).getAttribute("href"),
-    ).toBe("/w/wallie/settings?category=integrations#coding-agent");
+    expect(budget.getByRole("link", { name: "Execution budgets" }).getAttribute("href")).toBe(
+      "/w/wallie/workspace/integrations#runtime",
+    );
 
     const next = within(screen.getByRole("list", { name: "What to do next" }));
     expect(

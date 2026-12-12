@@ -1607,10 +1607,7 @@ export function FactoryDefinitionEditor({
           workspaceId={workspaceId}
         />
         {!sandboxConnected ? (
-          <Link
-            className="ui-button"
-            href={workspaceIntegrationsPath(workspaceSlug, "sandbox", { viaHashRouter: true })}
-          >
+          <Link className="ui-button" href={workspaceIntegrationsPath(workspaceSlug, "sandbox")}>
             Sandbox connections
           </Link>
         ) : null}
@@ -1672,9 +1669,7 @@ export function FactoryDefinitionEditor({
           <div className="flex flex-wrap gap-3">
             <Link
               className="ui-button"
-              href={workspaceIntegrationsPath(workspaceSlug, "verify-setup", {
-                viaHashRouter: true,
-              })}
+              href={workspaceIntegrationsPath(workspaceSlug, "verify-setup")}
             >
               Back to Verify setup
             </Link>
@@ -2318,9 +2313,7 @@ export function FactoryDefinitionEditor({
                   publishedAgentRevision={snapshot.published?.source.implementationAgent}
                   routingQualification={workingTarget?.routingQualification}
                   readySandboxProviders={snapshot.readySandboxProviders}
-                  sandboxConnectionsHref={workspaceIntegrationsPath(workspaceSlug, "sandbox", {
-                    viaHashRouter: true,
-                  })}
+                  sandboxConnectionsHref={workspaceIntegrationsPath(workspaceSlug, "sandbox")}
                   workingAgent={
                     workingTarget?.bundle.implementationAgent
                       ? {
@@ -2781,7 +2774,7 @@ export function FactoryDefinitionEditor({
             </p>
             <Link
               className="ui-button"
-              href={factorySettingsPath(workspaceSlug, "default-factory", { viaHashRouter: true })}
+              href={factorySettingsPath(workspaceSlug, "default-factory")}
             >
               Back to Default factory settings
             </Link>

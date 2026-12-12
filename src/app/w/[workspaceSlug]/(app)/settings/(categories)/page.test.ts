@@ -1,9 +1,8 @@
-import type { ReactElement } from "react";
+import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({
-  SettingsCategorySections: vi.fn(() => null),
-  loadWorkspaceFactoryOptions: vi.fn(),
+  SettingsSections: vi.fn(() => null),
   loadSettingsPageData: vi.fn(),
   redirect: vi.fn((href: string) => {
     throw new Error(`NEXT_REDIRECT ${href}`);
@@ -11,76 +10,30 @@ const mocked = vi.hoisted(() => ({
 }));
 
 vi.mock("next/navigation", () => ({ redirect: mocked.redirect }));
-
-vi.mock("@/features/factories/factory-options-data", () => ({
-  loadWorkspaceFactoryOptions: mocked.loadWorkspaceFactoryOptions,
-}));
 vi.mock("@/features/settings/data", () => ({
   loadSettingsPageData: mocked.loadSettingsPageData,
 }));
-
 vi.mock("@/features/settings/settings-server-shell", () => ({
-  SettingsCategorySections: mocked.SettingsCategorySections,
+  SettingsSections: mocked.SettingsSections,
 }));
 
 import SettingsPage from "./page";
 
-describe("SettingsPage", () => {
-  it("awaits only above-fold data and passes slower section promises through", async () => {
-    const initialData = {
-      canManage: false,
-      currentMember: { id: "member-1", role: "member" },
-      github: { installation: null, repositories: [] },
-      workspace: { id: "workspace-1", name: "Northwind", slug: "northwind" },
-    };
-    const setupData = new Promise<never>(() => undefined);
-    const usage = new Promise<never>(() => undefined);
-    const workspaceInvitations = new Promise<never>(() => undefined);
-    const factories = new Promise<never>(() => undefined);
-    mocked.loadWorkspaceFactoryOptions.mockReturnValue(factories);
-    mocked.loadSettingsPageData.mockResolvedValue({
-      initialData: Promise.resolve(initialData),
-      setupData,
-      usage,
-      workspaceInvitations,
-    });
-
-    const element = (await SettingsPage({
-      params: Promise.resolve({ workspaceSlug: "northwind" }),
-      searchParams: Promise.resolve({
-        category: "workspace",
-        github: "connected",
-        afterOAuthGrant: "56800000-0000-4000-8000-000000000001",
-        oauthView: "history",
-        factory: "56800000-0000-4000-8000-000000000002",
-      }),
-    })) as ReactElement;
-
-    expect(mocked.loadSettingsPageData).toHaveBeenCalledWith("northwind", "workspace");
-
-    expect(element.type).toBe(mocked.SettingsCategorySections);
-    expect(element.props).toMatchObject({
-      category: "workspace",
-      initialData,
-      searchState: { githubStatus: "connected" },
-      personalConnections: undefined,
-      personalProviderAccess: undefined,
-      setupData,
-      usage,
-      workspaceFactories: {
-        props: {
-          canManage: false,
-          factories,
-          requestedSetup: "56800000-0000-4000-8000-000000000002",
-          workspace: initialData.workspace,
-        },
-      },
-      workspaceInvitations,
-      workspaceOAuthClients: undefined,
-    });
+function open(searchParams: Record<string, string | string[]>) {
+  return SettingsPage({
+    params: Promise.resolve({ workspaceSlug: "northwind" }),
+    searchParams: Promise.resolve(searchParams),
   });
+}
 
-  it("streams the active member's personal sections without a workspace directory or OAuth administration", async () => {
+function links(node: ReactNode): string[] {
+  if (Array.isArray(node)) return node.flatMap(links);
+  if (!isValidElement<{ children?: ReactNode; href?: string }>(node)) return [];
+  return [...(node.props.href ? [node.props.href] : []), ...links(node.props.children)];
+}
+
+describe("SettingsPage", () => {
+  it("streams the member's personal sections and nothing from the workspace", async () => {
     const initialData = {
       canManage: true,
       currentMember: { id: "member-1", role: "owner" },
@@ -99,21 +52,23 @@ describe("SettingsPage", () => {
       workspaceProfile,
     });
 
-    const element = (await SettingsPage({
-      params: Promise.resolve({ workspaceSlug: "northwind" }),
-      searchParams: Promise.resolve({
-        category: "personal",
-        afterOAuthGrant: "56800000-0000-4000-8000-000000000001",
-        oauthView: "history",
-        provider: "cursor",
-        slackResult: "linked",
-      }),
-    })) as ReactElement;
+    const element = (await open({
+      category: "personal",
+      afterOAuthGrant: "56800000-0000-4000-8000-000000000001",
+      oauthView: "history",
+      provider: "cursor",
+      slackResult: "linked",
+    })) as ReactElement<Record<string, unknown>>;
 
     expect(mocked.loadSettingsPageData).toHaveBeenLastCalledWith("northwind", "personal");
-    expect(element.type).toBe(mocked.SettingsCategorySections);
+    expect(element.type).toBe(mocked.SettingsSections);
+    expect(Object.keys(element.props).sort()).toEqual([
+      "personalConnections",
+      "personalProviderAccess",
+      "personalSlack",
+      "workspaceProfile",
+    ]);
     expect(element.props).toMatchObject({
-      category: "personal",
       personalConnections: {
         props: {
           afterOAuthGrant: "56800000-0000-4000-8000-000000000001",
@@ -137,8 +92,6 @@ describe("SettingsPage", () => {
           workspaceSlug: "northwind",
         },
       },
-      workspaceFactories: undefined,
-      workspaceOAuthClients: undefined,
       workspaceProfile,
     });
   });
@@ -148,15 +101,7 @@ describe("SettingsPage", () => {
     const factory = "56800000-0000-4000-8000-000000000002";
 
     await expect(
-      SettingsPage({
-        params: Promise.resolve({ workspaceSlug: "northwind" }),
-        searchParams: Promise.resolve({
-          category: "integrations",
-          factory,
-          connector: "slack",
-          slackResult: "installed",
-        }),
-      }),
+      open({ category: "integrations", factory, connector: "slack", slackResult: "installed" }),
     ).rejects.toThrow("NEXT_REDIRECT");
 
     expect(mocked.redirect).toHaveBeenCalledWith(
@@ -165,57 +110,31 @@ describe("SettingsPage", () => {
     expect(mocked.loadSettingsPageData).not.toHaveBeenCalled();
   });
 
-  describe("old ?manageFactory= links", () => {
-    const factoryId = "56800000-0000-4000-8000-000000000003";
-    const factory = {
-      canManage: true,
-      id: factoryId,
-      isDefault: false,
-      name: "Payments",
-      slug: "payments",
-      status: "active" as const,
-    };
-
-    function openManagement(manageFactory: string) {
-      return SettingsPage({
-        params: Promise.resolve({ workspaceSlug: "northwind" }),
-        searchParams: Promise.resolve({ category: "workspace", manageFactory }),
-      });
-    }
-
-    it("forwards an active factory's management to its Access page", async () => {
-      mocked.loadWorkspaceFactoryOptions.mockResolvedValue([factory]);
+  it.each([
+    [
+      { category: "integrations", github: "connected" },
+      "/w/northwind/workspace/integrations?github=connected",
+    ],
+    [{ category: "workspace" }, "/w/northwind/workspace"],
+    [
+      { category: "workspace", manageFactory: "56800000-0000-4000-8000-000000000003" },
+      "/w/northwind/workspace/factories?manageFactory=56800000-0000-4000-8000-000000000003",
+    ],
+    [{ category: "advanced", factory: "f-1" }, "/w/northwind/workspace/usage"],
+    [{ github: "installed" }, "/w/northwind/workspace/integrations?github=installed"],
+  ])(
+    "leaves an old %j link to the client forward, with a link to its new page",
+    async (searchParams, href) => {
       mocked.loadSettingsPageData.mockClear();
-
-      await expect(openManagement(factoryId.toUpperCase())).rejects.toThrow(
-        `NEXT_REDIRECT /w/northwind/governance?factory=${factoryId}#factory-members`,
-      );
-      expect(mocked.loadSettingsPageData).not.toHaveBeenCalled();
-    });
-
-    it.each([
-      ["an archived factory's restore panel", { ...factory, status: "archived" as const }],
-      [
-        "the unavailable notice for a factory the viewer cannot manage",
-        { ...factory, canManage: false },
-      ],
-    ])("keeps %s in Settings", async (_case, option) => {
-      mocked.loadWorkspaceFactoryOptions.mockResolvedValue([option]);
       mocked.redirect.mockClear();
-      mocked.loadSettingsPageData.mockResolvedValue({
-        initialData: Promise.resolve({
-          canManage: true,
-          currentMember: { id: "member-1", role: "owner" },
-          workspace: { id: "workspace-1", name: "Northwind", slug: "northwind" },
-        }),
-      });
 
-      const element = (await openManagement(factoryId)) as ReactElement;
+      const element = (await open(searchParams)) as ReactElement<{ children?: ReactNode }>;
 
+      // The server never sees the `#anchor`, which can pick a more exact page, so it does not
+      // redirect; the outline rail does once the hash is known.
       expect(mocked.redirect).not.toHaveBeenCalled();
-      expect(element.props).toMatchObject({
-        workspaceFactories: { props: { requestedManagement: factoryId } },
-      });
-    });
-  });
+      expect(mocked.loadSettingsPageData).not.toHaveBeenCalled();
+      expect(links(element)).toEqual([href]);
+    },
+  );
 });

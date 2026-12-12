@@ -182,7 +182,7 @@ describe("GET /api/github/callback state and access checks", () => {
     const expected =
       source === "onboarding"
         ? "/w/acme/onboarding?github=config_missing&step=github"
-        : "/w/acme/settings?github=config_missing";
+        : "/w/acme/workspace/integrations?github=config_missing";
     expectRedirect(await GET(request()), expected);
     expect(mocked.consume).not.toHaveBeenCalled();
     expect(mocked.exchange).not.toHaveBeenCalled();
@@ -192,7 +192,7 @@ describe("GET /api/github/callback state and access checks", () => {
   it("handles denied OAuth authorization without consuming or exchanging", async () => {
     expectRedirect(
       await GET(request({ error: "access_denied" })),
-      "/w/acme/settings?github=failed",
+      "/w/acme/workspace/integrations?github=failed",
     );
     expect(mocked.consume).not.toHaveBeenCalled();
     expect(mocked.exchange).not.toHaveBeenCalled();
@@ -269,7 +269,7 @@ describe("installation callback first hop", () => {
 describe("OAuth callback second hop", () => {
   it("uses the persisted installation ID and consumes before any OAuth exchange", async () => {
     const response = await GET(request({ installation_id: "99999" }));
-    expectRedirect(response, "/w/acme/settings?github=connected");
+    expectRedirect(response, "/w/acme/workspace/integrations?github=connected");
     expect(mocked.consume).toHaveBeenCalledWith(expect.objectContaining({ installation_id: 71 }));
     expect(mocked.exchange).toHaveBeenCalledWith({ code: "oauth-code", codeVerifier: verifier });
     expect(mocked.verifyOwnership).toHaveBeenCalledWith({ installationId: 71, token: dummyToken });
@@ -289,8 +289,8 @@ describe("OAuth callback second hop", () => {
 
   it("prevents replay after a successful consume", async () => {
     mocked.consume.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-    expectRedirect(await GET(request()), "/w/acme/settings?github=connected");
-    expectRedirect(await GET(request()), "/w/acme/settings?github=invalid_state");
+    expectRedirect(await GET(request()), "/w/acme/workspace/integrations?github=connected");
+    expectRedirect(await GET(request()), "/w/acme/workspace/integrations?github=invalid_state");
     expect(mocked.exchange).toHaveBeenCalledTimes(1);
     expect(mocked.verifyOwnership).toHaveBeenCalledTimes(1);
     expect(mocked.sync).toHaveBeenCalledTimes(1);
@@ -299,7 +299,10 @@ describe("OAuth callback second hop", () => {
   it.each([undefined, "", "a".repeat(1025)])(
     "rejects missing/oversized OAuth codes before consume",
     async (code) => {
-      expectRedirect(await GET(request({ code })), "/w/acme/settings?github=invalid_state");
+      expectRedirect(
+        await GET(request({ code })),
+        "/w/acme/workspace/integrations?github=invalid_state",
+      );
       expect(mocked.consume).not.toHaveBeenCalled();
       expect(mocked.exchange).not.toHaveBeenCalled();
       expectNoPublication();
@@ -310,7 +313,7 @@ describe("OAuth callback second hop", () => {
     "rejects invalid flow phase or missing persisted installation",
     async (overrides) => {
       mocked.loadFlow.mockResolvedValue({ ...flow, ...overrides });
-      expectRedirect(await GET(request()), "/w/acme/settings?github=invalid_state");
+      expectRedirect(await GET(request()), "/w/acme/workspace/integrations?github=invalid_state");
       expect(mocked.consume).not.toHaveBeenCalled();
       expectNoPublication();
     },
@@ -321,7 +324,7 @@ describe("OAuth callback second hop", () => {
       new Error(`inaccessible installation with token ${dummyToken}`),
     );
     const response = await GET(request());
-    expectRedirect(response, "/w/acme/settings?github=failed");
+    expectRedirect(response, "/w/acme/workspace/integrations?github=failed");
     expect(response.headers.get("location")).not.toContain(dummyToken);
     expect(await response.text()).not.toContain(dummyToken);
     expect(mocked.access).toHaveBeenCalledTimes(1);
@@ -374,7 +377,7 @@ describe("OAuth callback second hop", () => {
       const destination =
         operation === "loadFlow" || operation === "access"
           ? "/?github=failed"
-          : "/w/acme/settings?github=failed";
+          : "/w/acme/workspace/integrations?github=failed";
       expectRedirect(response, destination);
       expect(JSON.stringify([...response.headers])).not.toContain(dummyToken);
       expect(await response.text()).not.toContain(dummyToken);

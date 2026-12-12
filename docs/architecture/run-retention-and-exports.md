@@ -6,11 +6,10 @@ factory. Workspace owners and admins edit one factory's limits on **Factory →
 Environment → Policies → Run retention**
 (`/w/<slug>/policies?factory=<id>#run-retention`, built by
 `factoryRunRetentionPath` in `src/lib/factory-section-routes.ts`). The section saves immediately (it is not part of the
-factory definition draft) and joins the page's unsaved-edit guard. The same
-controls still appear under **Settings → Usage & retention → Retention and
-exports**, where a factory picker (`?factory=<id>`; the default factory when
-absent) chooses whose limits are shown. Exports stay workspace-wide and are
-requested only from Settings.
+factory definition draft) and joins the page's unsaved-edit guard. This is the only
+place retention is edited; old Settings links (`#run-history`) forward here. Exports
+stay workspace-wide and are requested from **Workspace → Usage & retention → Run
+exports** (`/w/<slug>/workspace/usage#run-exports`).
 
 | Data                                                                                                 | Retention rule                                                                                                                                               |
 | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |

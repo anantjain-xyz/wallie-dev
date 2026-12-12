@@ -99,7 +99,7 @@ accepts and preserves it only to keep revisions stored with it byte-stable; it
 has no effect.
 
 `agent.concurrencyLimit` is also legacy. The concurrency limit is a workspace
-setting (Settings → Integrations → Run concurrency, stored in
+setting (Workspace → Integrations → Run concurrency, stored in
 `workspace_agent_config`) that the job claim applies to every job in the
 workspace. The compiler still accepts and validates the field (1–20) and
 preserves it when present, so older revisions keep their digests and can be

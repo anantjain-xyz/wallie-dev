@@ -276,7 +276,7 @@ describe("shared interaction accessibility tokens", () => {
     expect(stylesheet).not.toMatch(/\.ui-factory-nav-link\s*\{[^}]*border-s-2/u);
     // The Settings rail sets its classes in TSX, so check its source too.
     const settingsNav = readFileSync(
-      join(process.cwd(), "src/features/settings/settings-category-nav.tsx"),
+      join(process.cwd(), "src/features/settings/settings-nav.tsx"),
       "utf8",
     );
     expect(settingsNav).toContain("ui-factory-nav-link");

@@ -7,10 +7,10 @@ import {
 import { useSettingsOutline } from "@/features/settings/settings-outline";
 
 /** Used when the skeleton renders outside the Settings frame and the outline is unknown. */
-const FALLBACK_ANCHORS = ["github", "repository", "linear"] as const;
+const FALLBACK_ANCHORS = ["profile", "provider-access", "connected-clients"] as const;
 
 /**
- * The content column while a Settings category loads. The title row and category rail
+ * The content column while Settings loads. The title row and outline rail
  * belong to the route layout and stay mounted, so this draws only the sections: one
  * placeholder per section the rail lists, each about its loaded height.
  */

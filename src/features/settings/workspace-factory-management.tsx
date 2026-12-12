@@ -91,7 +91,7 @@ export async function loadFactoryManagementMembers(
     .sort((left, right) => left.label.localeCompare(right.label));
 }
 
-/** The archived-factory panel in Settings → Workspace → Factories. */
+/** The archived-factory panel in Workspace → Factories. */
 export async function WorkspaceFactoryManagement({
   factoryId,
   workspaceSlug,

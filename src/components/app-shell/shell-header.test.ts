@@ -1491,32 +1491,30 @@ describe("ShellHeader", () => {
       "/w/acme-corp/runs?factory=factory-1",
     );
 
-    fireEvent.click(drawer.getByRole("button", { name: "Settings pages" }));
-    expect(drawer.getByRole("link", { name: "Personal" })).toHaveAttribute(
+    // Settings is one personal page, so the drawer links to it directly.
+    expect(drawer.queryByRole("button", { name: "Settings pages" })).toBeNull();
+    expect(drawer.getByRole("link", { name: "Settings" })).toHaveAttribute(
       "href",
-      "/w/acme-corp/settings?category=personal",
+      "/w/acme-corp/settings",
     );
-    fireEvent.click(drawer.getByRole("link", { name: "Personal" }));
+    fireEvent.click(drawer.getByRole("link", { name: "Settings" }));
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Workspace pages" })).toBeNull(),
     );
   });
 
-  it("marks the current Settings category in the drawer", async () => {
+  it("marks Settings current in the drawer without listing Settings pages", async () => {
     mocked.pathname = "/w/acme-corp/settings";
     mocked.searchParams = new URLSearchParams("category=advanced");
     mountShell();
     fireEvent.click(screen.getByRole("button", { name: "Workspace navigation: Settings" }));
     const drawer = within(await screen.findByRole("dialog", { name: "Workspace pages" }));
-    expect(await drawer.findByRole("button", { name: "Settings pages" })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
-    expect(drawer.getByRole("link", { name: "Usage & retention" })).toHaveAttribute(
+    expect(await drawer.findByRole("link", { name: "Settings" })).toHaveAttribute(
       "aria-current",
       "page",
     );
-    expect(drawer.getByRole("link", { name: "Integrations" })).not.toHaveAttribute("aria-current");
+    expect(drawer.queryByRole("button", { name: "Settings pages" })).toBeNull();
+    expect(drawer.queryByRole("link", { name: "Usage & retention" })).toBeNull();
   });
 
   it("uses the remembered Board target in the mobile drawer", async () => {

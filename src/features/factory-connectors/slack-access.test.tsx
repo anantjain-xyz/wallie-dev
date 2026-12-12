@@ -61,7 +61,7 @@ function postedCommands() {
   );
 }
 
-it("points a factory manager to Settings → Personal to link their own Slack account", async () => {
+it("points a factory manager to Settings to link their own Slack account", async () => {
   request.mockResolvedValueOnce(
     Response.json({
       configured: true,
@@ -72,7 +72,7 @@ it("points a factory manager to Settings → Personal to link their own Slack ac
   render(
     <SlackConnectorAccess
       endpoint={connectorEndpoint}
-      personalHref="/w/fixture/settings?category=personal#slack-account"
+      personalHref="/w/fixture/settings#slack-account"
       result={null}
     />,
   );
@@ -80,7 +80,7 @@ it("points a factory manager to Settings → Personal to link their own Slack ac
   expect(await screen.findByText("Slack account linked")).toBeVisible();
   expect(screen.getByRole("link", { name: "Link your own Slack account" })).toHaveAttribute(
     "href",
-    "/w/fixture/settings?category=personal#slack-account",
+    "/w/fixture/settings#slack-account",
   );
   expect(screen.queryByRole("button", { name: /Link my Slack account/ })).toBeNull();
   expect(screen.queryByRole("button", { name: /Unlink my Slack account/ })).toBeNull();

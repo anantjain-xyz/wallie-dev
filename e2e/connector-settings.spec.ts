@@ -439,10 +439,7 @@ test("qualified operators can inspect and retry exact connector receipts from Fa
     await expect(viewer.panel.getByText("Factory managers manage connectors")).toBeVisible();
     await expect(
       viewer.panel.getByRole("link", { name: "Link your Slack account", exact: true }),
-    ).toHaveAttribute(
-      "href",
-      `/w/${fixture.workspaceSlug}/settings?category=personal#slack-account`,
-    );
+    ).toHaveAttribute("href", `/w/${fixture.workspaceSlug}/settings#slack-account`);
     await expect(
       viewer.panel.getByRole("button", { name: "Schedule retry", exact: true }),
     ).toHaveCount(0);

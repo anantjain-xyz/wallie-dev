@@ -299,13 +299,10 @@ test("desktop sidebar stays expanded and retains existing workbench, run and Set
   await expect(insights).toHaveAttribute("aria-current", "page");
   await expect(runs).toHaveAttribute("aria-current", "page");
 
+  // An old Settings link forwards to the section's new home in the Workspace area.
   await page.goto("/w/acme-corp/settings?category=workspace#coding-agent");
-  await expect(page).toHaveURL(/\/settings\?category=integrations#runtime$/u);
+  await expect(page).toHaveURL(/\/workspace\/integrations#runtime$/u);
   await expect(page.locator("#runtime")).toBeVisible();
-  await expect(navigation.getByRole("link", { name: "Settings", exact: true })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
 });
 
 test("filter changes combine immediately, retain results, and preserve an in-progress search edit", async ({

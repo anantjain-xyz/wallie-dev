@@ -1,13 +1,17 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useEffectEvent, type ReactNode } from "react";
 
 import { registerWorkspaceNavigationGuard } from "@/components/app-shell/workspace-navigation-guard";
+import { useFactoryPageLeaveGuard } from "@/features/factories/use-factory-page-leave-guard";
 import {
   FactoryManagementNavigation,
   useFactoryManagementLeaveGuard,
 } from "@/features/settings/islands/factory-management-navigation";
-import { PersonalSettingsNavigation } from "@/features/settings/personal-settings-navigation";
+import {
+  PersonalSettingsNavigation,
+  usePersonalSettingsBlocked,
+} from "@/features/settings/personal-settings-navigation";
 import { openSettingsDisclosure } from "@/features/settings/settings-disclosure";
 import { registerSettingsLeaveGuard } from "@/features/settings/settings-leave-guard";
 
@@ -46,20 +50,30 @@ export function reachWorkspaceSectionHash(
 
 function WorkspaceAreaGuards() {
   const { confirmLeave } = useFactoryManagementLeaveGuard();
+  // The default factory's editors on Integrations (agent runtime, execution policy, and the
+  // factory settings draft) report unsaved or saving edits through `useBlockPersonalSettings`.
+  // While they do, ask before any way off the page: links (sidebar, drawer, Workspace pages,
+  // in-page), shell navigation, reload or close, and Back/Forward. The name is historical: it
+  // once guarded only the move to Settings → Personal.
+  const { dialog, historyNotice } = useFactoryPageLeaveGuard(usePersonalSettingsBlocked(), "", {
+    description: "Your unsaved changes on this page will be lost.",
+  });
 
   // The drawer's Settings and Workspace links, and keyboard navigation, ask before leaving
-  // unsaved factory management edits, as they do on Settings.
-  useEffect(
-    () => registerSettingsLeaveGuard((_category, leave) => confirmLeave(leave)),
-    [confirmLeave],
-  );
-  useEffect(
-    () =>
-      registerWorkspaceNavigationGuard((navigate) => {
-        if (confirmLeave(navigate)) navigate();
-      }),
-    [confirmLeave],
-  );
+  // unsaved factory management edits.
+  // Registered once, so the page guard above, which registers while edits are unsaved, stays
+  // the latest workspace navigation guard and is the one asked.
+  const confirmFactoryLeave = useEffectEvent(confirmLeave);
+  useEffect(() => {
+    const unregister = registerSettingsLeaveGuard((_target, leave) => confirmFactoryLeave(leave));
+    const unregisterNavigation = registerWorkspaceNavigationGuard((navigate) => {
+      if (confirmFactoryLeave(navigate)) navigate();
+    });
+    return () => {
+      unregisterNavigation();
+      unregister();
+    };
+  }, []);
 
   useEffect(() => {
     const sections = document.getElementById(WORKSPACE_AREA_SECTIONS_ID) ?? document.body;
@@ -97,7 +111,16 @@ function WorkspaceAreaGuards() {
     };
   }, []);
 
-  return null;
+  return (
+    <>
+      {dialog}
+      {historyNotice ? (
+        <p className="mb-3 type-secondary text-muted" role="status">
+          {historyNotice}
+        </p>
+      ) : null}
+    </>
+  );
 }
 
 /** The leave guards and hash handling the Workspace area pages share with Settings. */

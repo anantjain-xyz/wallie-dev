@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  useEffect,
-  useRef,
-  useState,
-  type Dispatch,
-  type ReactNode,
-  type SetStateAction,
-} from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 import { githubReturnFeedback } from "@/features/github/connection-presentation";
 import type { SettingsPageData } from "@/features/settings/data";
@@ -140,10 +133,11 @@ export function VercelIntegrationIsland({ initialData }: { initialData: Settings
 
 export function LinearIntegrationIsland({
   initialData,
-  stageRouting,
+  stageRoutingHref,
 }: {
   initialData: SettingsPageData;
-  stageRouting?: ReactNode;
+  /** Where Linear stage routing is edited; built on the server to keep its routes out of this bundle. */
+  stageRoutingHref?: string;
 }) {
   const [routing, setRouting] = useState(initialData.linearRouting);
   const [secrets, setSecrets] = useState(initialData.workspaceSecrets);
@@ -180,7 +174,7 @@ export function LinearIntegrationIsland({
       }}
       routing={routing}
       setSecrets={updateSecrets}
-      stageRouting={stageRouting}
+      stageRoutingHref={stageRoutingHref}
       workspaceId={initialData.workspace.id}
     />
   );

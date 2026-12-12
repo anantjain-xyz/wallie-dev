@@ -13,7 +13,7 @@ export async function GET(request: Request, { params }: RouteContext) {
     if (!job) return exportError("Run export not found.", 404);
     if (job.status === "expired")
       return exportError(
-        "This export has expired. Request a new one in Settings → Usage & retention.",
+        "This export has expired. Request a new one in Workspace → Usage & retention.",
         410,
       );
     if (job.status !== "completed") return exportError("This export is not ready.", 409);

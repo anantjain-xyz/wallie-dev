@@ -177,8 +177,9 @@ on `internal.assert_delivery_readiness_gate`, or on any version-1 policy.
 ### Opting in
 
 Workspace owners and admins use **Factory → Environment → Policies →
-Review-ready hold** for the factory's pipeline (or, for the default factory,
-**Settings → Integrations → Delivery policy → Wait for checks before review**).
+Review-ready hold** for the factory's pipeline (or, for a default factory that has
+no definition yet, **Workspace → Integrations → Delivery policy → Wait for checks
+before review**).
 The Policies page labels it "Applies immediately". The setting is a separate, live, per-pipeline
 row in `pipeline_review_ready_settings` (`hold_until_review_ready`, default
 `false`; `settle_timeout_seconds`, default 1800, bounded to 300–14400). It is

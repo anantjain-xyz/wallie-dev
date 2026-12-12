@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 
-const settingsPath = "/dev/settings?category=advanced#run-history";
+const settingsPath = "/dev/settings?category=advanced#run-exports";
 const retention = { transcriptDays: null, evidenceDays: 90, contextDays: 120 };
 
 /** Document-relative box, so scrolling between measurements doesn't count as movement. */
@@ -50,7 +50,7 @@ for (const width of [1440, 1024, 768, 390]) {
     });
 
     await page.goto(settingsPath, { waitUntil: "networkidle" });
-    const section = page.locator("#run-history");
+    const section = page.locator("#run-exports");
     const sectionSummary = section.locator("summary.settings-disclosure-summary");
     if (await sectionSummary.isVisible()) {
       const details = section.locator("details[data-settings-disclosure]");

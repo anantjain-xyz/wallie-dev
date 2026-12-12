@@ -57,7 +57,7 @@ export function mergePersonalSlackSetups(
   };
 }
 
-/** Settings → Personal → Slack account: link or unlink this member's own Slack identity. */
+/** Settings → Slack account: link or unlink this member's own Slack identity. */
 export function PersonalSlackAccountPanel({
   factoryIds,
   result,

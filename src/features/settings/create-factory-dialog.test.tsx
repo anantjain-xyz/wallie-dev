@@ -117,7 +117,7 @@ describe("New factory dialog", () => {
       slug: "internal",
     });
     expect(push).toHaveBeenCalledWith(
-      `/w/northwind/settings?category=workspace&factory=${factoryId}#factory-setup`,
+      `/w/northwind/workspace/factories?factory=${factoryId}#factory-setup`,
       { scroll: false },
     );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

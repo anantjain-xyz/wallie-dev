@@ -50,14 +50,14 @@ vi.mock("@/features/settings/github-install-section", () => ({
 vi.mock("@/features/settings/linear-configuration-section", () => ({
   LinearConfigurationSection: ({
     routing,
-    stageRouting,
+    stageRoutingHref,
   }: {
     routing: LinearRoutingConfig;
-    stageRouting?: ReactNode;
+    stageRoutingHref?: string;
   }) => (
     <>
       <output>Status mapping rework {routing.statusMappings?.rework?.join(", ")}</output>
-      <div data-testid="stage-routing">{stageRouting}</div>
+      <div data-testid="stage-routing">{stageRoutingHref}</div>
     </>
   ),
 }));
@@ -184,15 +184,17 @@ describe("Settings client-island isolation", () => {
     expect(screen.getByText("Repository GitHub updated")).not.toBeNull();
   });
 
-  it("renders the per-factory stage routing slot inside the workspace Linear section", () => {
+  it("points the workspace Linear section at Factory → Connectors for stage routing", () => {
     const initial = data();
     render(
       <LinearIntegrationIsland
         initialData={initial}
-        stageRouting={<output>Factory stage routing</output>}
+        stageRoutingHref={`/w/${initial.workspace.slug}/connectors#linear-stage-routing`}
       />,
     );
-    expect(screen.getByTestId("stage-routing").textContent).toBe("Factory stage routing");
+    expect(screen.getByTestId("stage-routing").textContent).toBe(
+      `/w/${initial.workspace.slug}/connectors#linear-stage-routing`,
+    );
     expect(
       screen.getByText(
         `Status mapping rework ${initial.linearRouting.statusMappings.rework.join(", ")}`,

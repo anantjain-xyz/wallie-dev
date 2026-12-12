@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { SettingsFrame } from "@/features/settings/settings-frame";
 import {
   isWorkspaceOperator,
@@ -13,25 +14,30 @@ type SettingsCategoriesLayoutProps = {
 };
 
 /**
- * The Settings frame (title row and category rail) sits above this group's loading
- * boundary, so it keeps its shape while a category's sections load. The Factory pages that
- * once lived beside it (`/settings/automations`, `/settings/factory-definition`) are now
- * `/automations` and `/definition`, and next.config redirects the old URLs. The membership
- * read is the request-cached one the page loader also uses.
+ * The Settings frame (title row and outline rail) sits above this group's loading boundary,
+ * so it keeps its shape while the sections load. The membership and factory reads are the
+ * request-cached ones the page and shell also use; the default factory is where old
+ * per-factory Settings links go when they name no factory.
  */
 export default async function SettingsCategoriesLayout({
   children,
   params,
 }: SettingsCategoriesLayoutProps) {
   const { workspaceSlug } = await params;
-  const { currentMember, workspace } = await loadAuthenticatedWorkspaceContext(workspaceSlug);
+  const [{ currentMember, workspace }, factories] = await Promise.all([
+    loadAuthenticatedWorkspaceContext(workspaceSlug),
+    loadWorkspaceFactoryOptions(workspaceSlug).catch(() => []),
+  ]);
   if (!currentMember || !currentMember.is_active || currentMember.kind !== "human") {
     notFound();
   }
+  const defaultFactory = factories.find(
+    ({ isDefault, status }) => isDefault && status === "active",
+  );
   return (
     <SettingsFrame
       canManage={isWorkspaceOperator(currentMember)}
-      role={currentMember.role}
+      defaultFactoryId={defaultFactory?.id}
       workspaceId={workspace.id}
       workspaceSlug={workspace.slug}
     >

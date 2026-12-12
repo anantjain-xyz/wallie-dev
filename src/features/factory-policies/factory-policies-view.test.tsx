@@ -247,9 +247,9 @@ describe("Factory → Policies", () => {
         "href",
         `${releasesHref}#factory-setup`,
       );
-      expect(
-        screen.queryByRole("link", { name: "Open workspace policies in Settings" }) !== null,
-      ).toBe(settingsLink);
+      expect(screen.queryByRole("link", { name: "Open workspace policies" }) !== null).toBe(
+        settingsLink,
+      );
       expect(screen.queryByRole("form", { name: "Execution policy" })).toBeNull();
       // Retention belongs to the factory, not its definition, so it is still here.
       expect(await screen.findByRole("form", { name: "Run retention for Mobile" })).toBeVisible();

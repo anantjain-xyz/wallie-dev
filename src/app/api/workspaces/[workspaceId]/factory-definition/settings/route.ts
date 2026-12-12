@@ -16,7 +16,7 @@ function respond(body: unknown, status = 200) {
 }
 
 /**
- * Without a factory id this reads the workspace default factory (Settings →
+ * Without a factory id this reads the workspace default factory (Workspace →
  * Integrations). The per-factory route re-exports it with `factoryId`, for the
  * Factory → Policies page. Both read through the viewer's RLS session, so a
  * factory the viewer cannot access, an archived factory, or a factory in another

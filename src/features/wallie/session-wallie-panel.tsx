@@ -1110,11 +1110,8 @@ function SessionWalliePanelContent({
             ))}
           </ul>
           <div className="mt-4">
-            <Link
-              className={interactiveLinkClass}
-              href={workspaceIntegrationsPath(workspaceSlug, undefined, { viaHashRouter: true })}
-            >
-              Open Workspace Settings
+            <Link className={interactiveLinkClass} href={workspaceIntegrationsPath(workspaceSlug)}>
+              Open Workspace integrations
             </Link>
           </div>
         </details>

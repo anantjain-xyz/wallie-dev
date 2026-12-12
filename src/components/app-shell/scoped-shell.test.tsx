@@ -49,7 +49,7 @@ vi.mock("next/navigation", () => ({
 
 const account = "person-a";
 const workspace = { id: "workspace-a", slug: "tandem", name: "Tandem tools" };
-const manageFactoriesHref = "/w/tandem/settings?category=workspace#factories";
+const manageFactoriesHref = "/w/tandem/workspace/factories#factories";
 const platform = {
   id: "platform",
   name: "Platform",

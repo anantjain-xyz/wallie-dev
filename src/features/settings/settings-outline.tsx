@@ -11,56 +11,41 @@ import {
   type SetStateAction,
 } from "react";
 
-import type { SettingsCategory } from "@/features/settings/settings-categories";
-
 type SettingsOutlineItem = Readonly<{ id: string; label: string }>;
 
 type OmissionCounts = Readonly<Record<string, number>>;
 
 const SettingsOutlineContext = createContext<{
-  category: SettingsCategory;
   items: readonly SettingsOutlineItem[];
   omitted: OmissionCounts;
   setOmitted: Dispatch<SetStateAction<OmissionCounts>>;
 } | null>(null);
 
 /**
- * Holds the Settings outline for the active category. The outline is known before any
- * section renders: it is the category's section registry, already filtered for what this
- * viewer may see. A section that turns out not to render for this workspace (for
- * example Delivery policy without a pipeline, or sections whose data failed to load)
- * removes itself with `useOmitSettingsOutline`, so the outline never waits on the DOM.
+ * Holds the Settings outline. The outline is known before any section renders: it is the
+ * section registry. A section that turns out not to render (for example one whose data
+ * failed to load) removes itself with `useOmitSettingsOutline`, so the outline never waits
+ * on the DOM. Outside this provider (on Workspace area pages) the hook does nothing.
  */
 export function SettingsOutlineProvider({
-  category,
   children,
   items,
 }: {
-  category: SettingsCategory;
   children: ReactNode;
   items: readonly SettingsOutlineItem[];
 }) {
   const [omitted, setOmitted] = useState<OmissionCounts>({});
-  const value = useMemo(
-    () => ({ category, items, omitted, setOmitted }),
-    [category, items, omitted],
-  );
+  const value = useMemo(() => ({ items, omitted, setOmitted }), [items, omitted]);
   return (
     <SettingsOutlineContext.Provider value={value}>{children}</SettingsOutlineContext.Provider>
   );
 }
 
-/** The active category and the sections it will render, or null outside Settings. */
+/** The sections Settings will render, or null outside Settings. */
 export function useSettingsOutline() {
   const context = useContext(SettingsOutlineContext);
   return useMemo(
-    () =>
-      context
-        ? {
-            category: context.category,
-            items: context.items.filter(({ id }) => !context.omitted[id]),
-          }
-        : null,
+    () => (context ? { items: context.items.filter(({ id }) => !context.omitted[id]) } : null),
     [context],
   );
 }

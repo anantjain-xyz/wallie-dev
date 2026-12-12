@@ -13,7 +13,7 @@ const factoryId = "a0000000-0000-4000-8000-000000000002";
 const revisionId = "a0000000-0000-4000-8000-000000000003";
 const repositoryId = "a0000000-0000-4000-8000-000000000004";
 const manager = { revisionId, repositoryId };
-const providerAccess = "/w/tandem/settings?category=personal&provider=codex#provider-access";
+const providerAccess = "/w/tandem/settings?provider=codex#provider-access";
 const serviceCredentials = `/w/tandem/definition?factory=${factoryId}&revision=${revisionId}#service-credentials`;
 const capabilityCheck = `/w/tandem/definition?factory=${factoryId}&revision=${revisionId}&capabilityRepository=${repositoryId}#capability-check`;
 
@@ -124,7 +124,7 @@ describe("member-run", () => {
     expect(runsAs.getByText("Claude Code: Connected")).toBeVisible();
     expect(runsAs.getByRole("link", { name: "Manage your Claude Code access" })).toHaveAttribute(
       "href",
-      "/w/tandem/settings?category=personal&provider=claude-code#provider-access",
+      "/w/tandem/settings?provider=claude-code#provider-access",
     );
   });
 });
@@ -174,7 +174,7 @@ describe("sandbox", () => {
       "sandbox_not_connected",
       "Not connected",
       "Connect E2B",
-      "/w/tandem/settings?category=integrations#sandbox",
+      "/w/tandem/workspace/integrations#sandbox",
     ],
     ["check_missing", "Not checked", "Run sandbox check", capabilityCheck],
     ["check_stale", "Check out of date", "Run sandbox check", capabilityCheck],

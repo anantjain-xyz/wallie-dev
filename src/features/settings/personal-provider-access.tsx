@@ -42,6 +42,14 @@ export async function PersonalProviderAccess({
       tagline="Your own agent credentials, shared across your workspaces. Sessions you start in a member-run factory use them."
       title="Provider access"
     >
+      {providerContext ? (
+        // The personal half of the workspace setup check: whether *your* credential is ready
+        // for the provider the default factory runs. Workspace → Integrations checks the rest.
+        <p className="mb-3 type-secondary text-muted">
+          This workspace’s default factory runs {labels[providerContext.provider]}. Check your
+          access to it here before you start a member-run session.
+        </p>
+      ) : null}
       <nav
         aria-label="Agent providers"
         className="mb-4 flex flex-wrap gap-x-3 border-b border-border"

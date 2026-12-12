@@ -109,7 +109,7 @@ export function useSlackConnectorSetup(endpoint: string | null, installationScop
 
 /**
  * A factory manager's Slack installation controls. Linking a person's own Slack
- * account is a personal action and lives in Settings → Personal (`personalHref`).
+ * account is a personal action and lives in Settings (`personalHref`).
  */
 export function SlackConnectorAccess({
   endpoint,
@@ -309,7 +309,7 @@ export function SlackConnectorAccess({
           <Link className="text-accent underline underline-offset-4" href={personalHref}>
             Link your own Slack account
           </Link>{" "}
-          in Settings → Personal.
+          in Settings.
         </p>
       ) : null}
       <InlineActionMessage message={message} />

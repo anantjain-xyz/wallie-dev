@@ -25,7 +25,7 @@ const cookieOptions = {
   path: slackCallbackPath,
 } as const;
 const headers = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" };
-/** An installation returns to the factory's Connectors page; an account link to Settings → Personal. */
+/** An installation returns to the factory's Connectors page; an account link to Settings. */
 type Destination = { workspaceSlug: string; factoryId: string; purpose: "install" | "link" };
 
 function redirectResult(

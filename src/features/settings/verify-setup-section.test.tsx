@@ -132,6 +132,7 @@ it.each([
   expect(screen.getByRole("heading", { name: "Workspace readiness" })).toBeVisible();
   expect(screen.getByText("Workspace sandbox capability")).toBeVisible();
   expect(screen.getByText("Passing checks (1)")).toBeVisible();
+  expect(screen.getByText(/needs? attention/u)).toHaveTextContent("2 need attention");
   expect(screen.getByText("GitHub connected")).not.toBeVisible();
   expect(screen.getByText("Stale")).toBeVisible();
   expect(screen.getByRole("heading", { name: heading })).toBeVisible();
@@ -141,9 +142,12 @@ it.each([
     "href",
     "/w/fixture-workspace/connectors?factory=default-factory",
   );
-  expect(screen.getByRole("link", { name: "Manage my provider access" })).toHaveAttribute(
+  // The viewer's own provider check moved to Settings; workspace readiness only points there.
+  expect(screen.queryByText("Provider credentials")).toBeNull();
+  expect(screen.queryByRole("link", { name: "Manage my provider access" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Settings → Provider access" })).toHaveAttribute(
     "href",
-    "/w/fixture-workspace/settings?category=personal&provider=cursor#provider-access",
+    "/w/fixture-workspace/settings?provider=cursor#provider-access",
   );
   expect(screen.getByRole("link", { name: "Open Factory sandbox check" })).toHaveAttribute(
     "href",

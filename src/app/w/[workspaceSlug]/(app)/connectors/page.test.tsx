@@ -134,7 +134,7 @@ describe("Factory → Connectors page", () => {
 
     expect(mocks.connectorResources).not.toHaveBeenCalled();
     expect(html).toContain("Factory managers manage connectors");
-    expect(html).toContain('href="/w/tandem/settings?category=personal#slack-account"');
+    expect(html).toContain('href="/w/tandem/settings#slack-account"');
     // Stage routing shows to every member; its API decides who may save, as in Settings.
     expect(html).toContain('id="linear-stage-routing"');
     expect(mocks.stageRouting).toHaveBeenCalledWith({

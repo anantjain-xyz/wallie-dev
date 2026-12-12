@@ -355,7 +355,7 @@ it("only lists Slack mappings in the selected installation", async () => {
   expect(screen.queryByRole("button", { name: "Link my Slack account" })).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Link your own Slack account" })).toHaveAttribute(
     "href",
-    "/w/fixture/settings?category=personal#slack-account",
+    "/w/fixture/settings#slack-account",
   );
   await user.click(screen.getByRole("button", { name: "Disconnect connector" }));
   await user.click(

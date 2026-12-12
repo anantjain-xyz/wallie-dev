@@ -174,7 +174,7 @@ it("leaves the Access page for the archived factory's restore panel once archive
 
   await waitFor(() =>
     expect(replace).toHaveBeenCalledWith(
-      `/w/acme/settings?category=workspace&manageFactory=${factory.id}#factory-management`,
+      `/w/acme/workspace/factories?manageFactory=${factory.id}#factory-management`,
     ),
   );
   expect(refresh).not.toHaveBeenCalled();
@@ -285,7 +285,7 @@ it("never offers archive for the workspace default", () => {
   expect(screen.getByText("The workspace default cannot be archived.")).toBeVisible();
 });
 
-describe("Settings → Workspace → Factories panel", () => {
+describe("Workspace → Factories panel", () => {
   const archived = { ...factory, status: "archived" as const };
 
   function renderSettings(shown: FactorySelectionOption) {
@@ -323,9 +323,7 @@ describe("Settings → Workspace → Factories panel", () => {
     await user.click(within(dialog).getByRole("button", { name: "Restore factory" }));
 
     await waitFor(() =>
-      expect(replace).toHaveBeenCalledWith(
-        `/w/acme/settings?category=workspace#factory-row-${factory.id}`,
-      ),
+      expect(replace).toHaveBeenCalledWith(`/w/acme/workspace/factories#factory-row-${factory.id}`),
     );
     expect(fetch).toHaveBeenCalledWith(
       `/api/workspaces/ws/factories/${factory.id}`,
