@@ -245,6 +245,7 @@ workspaces/[workspaceId]/maintenance/tick/                      <- privileged ma
 - **pipeline/** -- the review-focused workspace dashboard plus shared pipeline controls. Author definitions in Factory → Pipeline; first-run workspace setup has its own review step.
 - **github/** -- GitHub App install + sync: `service.ts`, `webhooks.ts`, `contracts.ts`.
 - **settings/** -- streamed, category-based workspace settings with isolated client islands for integrations, pipeline, advanced controls, and workspace administration.
+  The Workspace area (`/w/<slug>/workspace/...`, `workspace-area-*.tsx`) renders the workspace-scoped sections on their own pages (General, Members, Factories, Integrations, OAuth clients, Usage & retention) with the same loader, section components and role gates; the sidebar lists them as the collapsible Workspace group.
 - **onboarding/** -- snapshot-backed multi-step setup for GitHub, repository analysis, pipeline, optional Linear, agent/runtime, and final verification.
 - **wallie/** -- bounded run history and live run/message activity for the session-detail workbench.
 - **workspaces/** -- workspace layout + membership data helpers.
@@ -289,7 +290,8 @@ app/
     `-- (app)/                        (route group with the real product UI)
         |-- (pipeline)/               review-focused dashboard at the workspace root
         |-- sessions/                 list + /[sessionNumber] detail
-        `-- settings/                 integrations, Factory Pipeline, advanced, workspace
+        |-- settings/                 integrations, Factory Pipeline, advanced, workspace
+        `-- workspace/                General, members, factories, integrations, access, usage
 
 components/
 |-- app-shell/   (shell, header, sidebar)

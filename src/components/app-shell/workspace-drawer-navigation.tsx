@@ -38,7 +38,10 @@ function DrawerPageLink({
   label: string;
   page: NavigationLink;
 }) {
-  const { settingsCategory } = page;
+  // Workspace pages register the Settings leave guard too (any category but `personal`
+  // asks it the same question), so their links consult it like Settings pages do.
+  const settingsCategory =
+    page.settingsCategory ?? (item.id === "workspace" ? "workspace" : undefined);
   const router = useRouter();
   return (
     <Link

@@ -28,12 +28,13 @@ const nav = (partial: Partial<Parameters<typeof getGroupedWorkspaceNavigation>[0
   });
 
 describe("grouped workspace navigation", () => {
-  it("has five destinations, lands Factory on Overview, and leaves Settings global", () => {
+  it("has six destinations, lands Factory on Overview, and leaves Workspace and Settings global", () => {
     expect(nav().sidebar.map(({ label }) => label)).toEqual([
       "Inbox",
       "Sessions",
       "Analytics",
       "Factory",
+      "Workspace",
       "Settings",
     ]);
     expect(nav().sidebar.map(({ href }) => href)).toEqual([
@@ -41,6 +42,7 @@ describe("grouped workspace navigation", () => {
       "/w/tandem?factory=mobile",
       "/w/tandem/analytics?factory=mobile",
       "/w/tandem/factory?factory=mobile",
+      "/w/tandem/workspace",
       "/w/tandem/settings",
     ]);
   });
@@ -217,10 +219,11 @@ describe("grouped workspace navigation", () => {
         href: `/w/tandem/${path}?factory=mobile`,
       })),
     );
-    // The desktop rail shows these as the Factory group; only Factory is a rail group.
-    expect(factory.rail).toEqual({ factory: factory.groups });
+    // The desktop rail shows these as the Factory group; Factory and Workspace are the rail groups.
+    expect(factory.rail).toEqual({ factory: factory.groups, workspace: factory.drawer.workspace });
     expect(nav({ pathname: "/w/tandem/inbox" }).rail).toEqual({
       factory: nav({ pathname: "/w/tandem/inbox" }).drawer.factory,
+      workspace: nav({ pathname: "/w/tandem/inbox" }).drawer.workspace,
     });
     // Below the rail's breakpoint the same pages are a picker, not a second column.
     const markup = renderToStaticMarkup(
@@ -406,6 +409,19 @@ describe("grouped workspace navigation", () => {
           ["Building blocks", ["Agents", "Context", "Memory", "Scorers"]],
           ["Environment", ["Runtime & Releases", "Policies", "Access"]],
         ],
+        workspace: [
+          [
+            null,
+            [
+              "General",
+              "Members",
+              "Factories",
+              "Integrations",
+              "OAuth clients",
+              "Usage & retention",
+            ],
+          ],
+        ],
         settings: [[null, ["Integrations", "Workspace", "Usage & retention", "Personal"]]],
       });
       expect(current(drawer)).toEqual([]);
@@ -440,8 +456,58 @@ describe("grouped workspace navigation", () => {
       ["/w/tandem/definition", "personal", ["Runtime & Releases"]],
       ["/w/tandem/policies", null, ["Policies"]],
       ["/w/tandem/sessions", "personal", []],
+      ["/w/tandem/workspace", null, ["General"]],
+      ["/w/tandem/workspace/usage/", null, ["Usage & retention"]],
+      ["/w/tandem/workspace/integrations", "personal", ["Integrations"]],
     ])("marks the current page at %s (category %s)", (pathname, settingsCategory, labels) => {
       expect(current(nav({ pathname, settingsCategory }).drawer)).toEqual(labels);
+    });
+  });
+
+  describe("Workspace group", () => {
+    it("lists the Workspace pages in the rail and drawer", () => {
+      const { drawer, rail } = nav({ pathname: "/w/tandem/inbox" });
+      expect(rail.workspace).toEqual(drawer.workspace);
+      expect(rail.factory).toEqual(drawer.factory);
+      expect(drawer.workspace?.[0].items.map(({ href }) => href)).toEqual([
+        "/w/tandem/workspace",
+        "/w/tandem/workspace/members",
+        "/w/tandem/workspace/factories",
+        "/w/tandem/workspace/integrations",
+        "/w/tandem/workspace/access",
+        "/w/tandem/workspace/usage",
+      ]);
+    });
+
+    it("hides OAuth clients from members and keeps the other pages", () => {
+      const member = nav({ canManageDefinition: false, pathname: "/w/tandem/workspace" });
+      expect(member.drawer.workspace?.[0].items.map(({ label }) => label)).toEqual([
+        "General",
+        "Members",
+        "Factories",
+        "Integrations",
+        "Usage & retention",
+      ]);
+      expect(member.rail.workspace).toEqual(member.drawer.workspace);
+    });
+
+    it("marks Workspace and the current page active without a factory scope", () => {
+      const members = nav({ pathname: "/w/tandem/workspace/members" });
+      expect(members.activeItem).toEqual({
+        active: true,
+        href: "/w/tandem/workspace",
+        id: "workspace",
+        label: "Workspace",
+      });
+      expect(members.groups).toEqual(members.drawer.workspace);
+      expect(members.tabs.filter(({ active }) => active).map(({ label }) => label)).toEqual([
+        "Members",
+      ]);
+      expect(members.sidebar.find(({ id }) => id === "settings")?.active).toBe(false);
+      expect(
+        nav({ pathname: "/w/tandem/settings" }).sidebar.find(({ id }) => id === "workspace")
+          ?.active,
+      ).toBe(false);
     });
   });
 });

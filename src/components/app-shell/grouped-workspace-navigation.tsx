@@ -12,7 +12,11 @@ import {
   SETTINGS_CATEGORY_LINKS,
   type SettingsCategory,
 } from "@/features/settings/settings-categories";
-import { settingsCategoryPath } from "@/lib/routes";
+import {
+  WORKSPACE_AREA_MANAGERS_ONLY_PAGE,
+  WORKSPACE_AREA_PAGE_LABELS,
+} from "@/features/settings/workspace-area-pages";
+import { settingsCategoryPath, workspaceAreaPath, type WorkspaceAreaPage } from "@/lib/routes";
 import { parseSessionBrowseReturn } from "@/lib/sessions/browse-return";
 
 const destinations = [
@@ -20,6 +24,7 @@ const destinations = [
   { id: "sessions", label: "Sessions", entry: "sessions" },
   { id: "insights", label: "Analytics", entry: "analytics" },
   { id: "factory", label: "Factory", entry: "factory" },
+  { id: "workspace", label: "Workspace", entry: "workspace" },
   { id: "settings", label: "Settings", entry: "settings" },
 ] as const satisfies readonly { id: WorkspaceDestination; label: string; entry: WorkspaceRoute }[];
 
@@ -27,7 +32,7 @@ const destinations = [
  * Destinations whose pages the desktop rail lists under a collapsible group.
  * Adding a destination here (with its pages in `drawer`) gives it a group.
  */
-const RAIL_GROUPS = ["factory"] as const satisfies readonly WorkspaceDestination[];
+const RAIL_GROUPS = ["factory", "workspace"] as const satisfies readonly WorkspaceDestination[];
 
 /** Who sees a page: everyone, managers of an active factory, or definition operators. */
 type PageAccess = "all" | "managed" | "definition";
@@ -178,6 +183,21 @@ export function getGroupedWorkspaceNavigation({
     (access) => access === "all" || (access === "managed" ? managed : definition),
     ({ route, label }) => routeTab(route, label),
   );
+  // Workspace pages are global (no factory scope); only owners and admins see OAuth clients.
+  const currentPath = pathname.replace(/\/$/u, "");
+  const workspaceGroups: NavigationGroup[] = [
+    {
+      id: "workspace",
+      items: (Object.entries(WORKSPACE_AREA_PAGE_LABELS) as [WorkspaceAreaPage, string][]).flatMap(
+        ([page, label]) => {
+          const href = workspaceAreaPath(workspaceSlug, page);
+          return page === WORKSPACE_AREA_MANAGERS_ONLY_PAGE && !canManageDefinition
+            ? []
+            : [{ active: currentPath === href, href, label }];
+        },
+      ),
+    },
+  ];
   const currentSettingsCategory =
     location?.route === "settings" && !location.detail
       ? parseSettingsCategory(settingsCategory ?? undefined)
@@ -185,6 +205,7 @@ export function getGroupedWorkspaceNavigation({
   const drawer: DrawerSections = {
     insights: [{ id: "insights", items: insightsTabs }],
     factory: factoryGroups,
+    workspace: workspaceGroups,
     settings: [
       {
         id: "settings",
@@ -204,8 +225,8 @@ export function getGroupedWorkspaceNavigation({
     // Five views fit a tab row above the page, so Analytics has no `groups`:
     // those are the sidebar that Factory's longer, grouped list needs.
     tabs = insightsTabs;
-  } else if (destination === "factory") {
-    groups = factoryGroups;
+  } else if (destination === "factory" || destination === "workspace") {
+    groups = destination === "factory" ? factoryGroups : workspaceGroups;
     tabs = groups.flatMap((group) => group.items);
   }
 

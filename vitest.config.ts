@@ -15,6 +15,6 @@ export default defineConfig({
     environment: "node",
     globals: true,
     include: ["src/**/*.test.{ts,tsx}"],
-    setupFiles: ["./test/user-event-isolation.ts"],
+    setupFiles: ["./test/git-environment-isolation.ts", "./test/user-event-isolation.ts"],
   },
 });

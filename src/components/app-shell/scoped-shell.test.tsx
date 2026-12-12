@@ -167,7 +167,7 @@ describe("scoped application shell", () => {
     expect(
       within(screen.getByRole("main")).queryByRole("combobox", { name: "Factory" }),
     ).toBeNull();
-    expect(navigation().getAllByRole("link")).toHaveLength(5);
+    expect(navigation().getAllByRole("link")).toHaveLength(6);
     expect(navigation().getByRole("link", { name: "Inbox" })).toHaveAttribute(
       "href",
       "/w/tandem/inbox?factory=mobile",
