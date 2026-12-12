@@ -314,3 +314,46 @@ it("waits for an outstanding save and does not request candidate eligibility fro
     Array(2).fill(`/api/workspaces/${workspaceId}/factory-definition/settings`),
   );
 });
+
+it("loads and saves an explicit factory through its own endpoint and keeps the 409 conflict", async () => {
+  const factoryId = "00000000-0000-4000-8000-00000000000a";
+  const scoped = `/api/workspaces/${workspaceId}/factories/${factoryId}/definition/settings`;
+  const commands: FactorySettingsCommand[] = [];
+  const fetch = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (url !== scoped) return new Response(null, { status: 404 });
+    if (init?.method !== "POST") return Response.json({ snapshot: first });
+    commands.push(factorySettingsCommandSchema.parse(JSON.parse(String(init.body))));
+    return Response.json({ error: "Draft changed." }, { status: 409 });
+  });
+  vi.stubGlobal("fetch", fetch);
+
+  render(
+    <FactorySettingsProvider canManage factoryId={factoryId} workspaceId={workspaceId}>
+      <ExecutionPolicySection canManage workspaceId={workspaceId} />
+    </FactorySettingsProvider>,
+  );
+
+  const repairs = await screen.findByRole("spinbutton", { name: /^Maximum repair attempts/ });
+  fireEvent.change(repairs, { target: { value: "5" } });
+  fireEvent.click(
+    within(screen.getByRole("form", { name: "Execution policy" })).getByRole("button", {
+      name: "Save to draft",
+    }),
+  );
+  expect(
+    await screen.findByText("Factory settings changed. Reload to review the latest draft."),
+  ).toBeVisible();
+  expect(commands).toEqual([
+    {
+      action: "save",
+      expectedActivationNumber: first.activationNumber,
+      expectedDraftId: firstDraft.id,
+      patch: {
+        kind: "execution-policy",
+        requirements: expect.objectContaining({ maxRepairAttempts: 5 }),
+      },
+    },
+  ]);
+  expect(repairs).toHaveValue(5);
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([scoped, scoped]);
+});

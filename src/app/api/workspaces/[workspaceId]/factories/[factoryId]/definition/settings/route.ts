@@ -1,1 +1,1 @@
-export { POST } from "@/app/api/workspaces/[workspaceId]/factory-definition/settings/route";
+export { GET, POST } from "@/app/api/workspaces/[workspaceId]/factory-definition/settings/route";

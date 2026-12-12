@@ -10,5 +10,6 @@
   "onboarding": 640000,
   "inbox": 491520,
   "insights": 507904,
-  "factory": 442368
+  "factory": 442368,
+  "policies": 557056
 }

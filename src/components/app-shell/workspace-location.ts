@@ -19,6 +19,7 @@ import {
   workspaceImprovementsPath,
   workspaceInboxPath,
   workspaceMemoryPath,
+  workspacePoliciesPath,
   workspaceRunsPath,
   workspaceScorersPath,
   workspaceSessionsPath,
@@ -93,6 +94,12 @@ const routes = {
   definition: {
     destination: "factory",
     path: workspaceFactoryDefinitionPath,
+    mode: "single",
+    access: "active",
+  },
+  policies: {
+    destination: "factory",
+    path: workspacePoliciesPath,
     mode: "single",
     access: "active",
   },

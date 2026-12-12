@@ -159,6 +159,15 @@ function testClient({
       fetch.mock.calls.map(
         ([input]) => new URL(input instanceof Request ? input.url : input).pathname,
       ),
+    factoryLookups: () =>
+      fetch.mock.calls
+        .map(([input]) => new URL(input instanceof Request ? input.url : input))
+        .filter(({ pathname }) => pathname === "/rest/v1/factories")
+        .map(({ searchParams }) => ({
+          id: searchParams.get("id"),
+          isDefault: searchParams.get("is_default"),
+          status: searchParams.get("status"),
+        })),
   };
 }
 
@@ -193,6 +202,19 @@ describe("factory Settings snapshots", () => {
       },
       executionPolicy: requirements,
     });
+  });
+
+  it("reads the requested factory instead of the workspace default", async () => {
+    const { client, factoryLookups } = testClient({ draft: existingDraft });
+    await expect(loadFactorySettings(client, workspaceId, true, factoryId)).resolves.toMatchObject({
+      published: { id: revisionId },
+      draft: { id: draftId },
+    });
+    await loadFactorySettings(client, workspaceId, true);
+    expect(factoryLookups()).toEqual([
+      { id: "eq." + factoryId, isDefault: null, status: "eq.active" },
+      { id: null, isDefault: "eq.true", status: "eq.active" },
+    ]);
   });
 
   it("preserves a staged policy when another section changes and returns the accepted save", async () => {

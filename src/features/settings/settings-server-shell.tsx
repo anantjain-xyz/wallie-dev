@@ -228,6 +228,7 @@ async function IntegrationDetails({
       <DefaultDeliveryPolicy
         canManage={data.canManage}
         defaultFactoryId={factory?.id}
+        defaultFactoryName={factoryName}
         livePipelineId={data.pipeline?.id}
         workspaceId={data.workspace.id}
         workspaceSlug={data.workspace.slug}

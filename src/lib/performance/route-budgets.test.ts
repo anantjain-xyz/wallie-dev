@@ -33,6 +33,7 @@ const routeStats = [
   ["/w/[workspaceSlug]/inbox", 700_000],
   ["/w/[workspaceSlug]/analytics", 700_000],
   ["/w/[workspaceSlug]/factory", 700_000],
+  ["/w/[workspaceSlug]/policies", 700_000],
 ].map(([route, bytes]) => ({
   firstLoadChunkPaths: [`.next/${route}.js`],
   firstLoadUncompressedJsBytes: bytes,
@@ -55,7 +56,7 @@ describe("route bundle budgets", () => {
       ),
     });
 
-    expect(results).toHaveLength(12);
+    expect(results).toHaveLength(13);
     expect(results.map((result) => result.name)).toEqual([
       "shared/root",
       "pipeline",
@@ -69,6 +70,7 @@ describe("route bundle budgets", () => {
       "inbox",
       "insights",
       "factory",
+      "policies",
     ]);
     expect(results.find((result) => result.name === "settings")?.overBudgetBytes).toBe(1);
   });
@@ -79,6 +81,11 @@ describe("route bundle budgets", () => {
       name: "factory-definition",
       route: "/w/[workspaceSlug]/settings/factory-definition",
       ceiling: establishedMaximumBytes["factory-definition"],
+    },
+    {
+      name: "policies",
+      route: "/w/[workspaceSlug]/policies",
+      ceiling: establishedMaximumBytes.policies,
     },
     {
       name: "run-detail",
@@ -175,7 +182,7 @@ describe("route bundle budgets", () => {
       error.mockRestore();
     }
 
-    expect(logs).toHaveLength(12);
+    expect(logs).toHaveLength(13);
     for (const name of Object.keys(establishedMaximumBytes)) {
       expect(logs.some((line) => line.includes(` ${name}:`))).toBe(true);
     }

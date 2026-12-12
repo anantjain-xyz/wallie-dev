@@ -27,6 +27,8 @@ A legacy session retains its existing session ID, workspace number, pipeline, st
 
 See [Factory definition activation](factory-definition-activation.md) for draft, publish, and rollback commands.
 
+Several surfaces write sections of the same per-factory draft: Runtime & Releases edits the whole definition, and **Factory → Policies** edits the execution and delivery policy sections for the selected factory (Settings → Integrations does the same for the default factory only). Every save checks the activation number and draft ID it was loaded from, so an edit made elsewhere returns `409` instead of being overwritten. Nothing takes effect until the draft is published in Runtime & Releases.
+
 ## Named agents and prompt revisions
 
 Each factory owns stable named agents. The `implementation` agent starts with

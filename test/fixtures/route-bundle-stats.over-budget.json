@@ -53,5 +53,10 @@
     "route": "/w/[workspaceSlug]/factory",
     "firstLoadUncompressedJsBytes": 850000,
     "firstLoadChunkPaths": [".next/static/chunks/factory.js"]
+  },
+  {
+    "route": "/w/[workspaceSlug]/policies",
+    "firstLoadUncompressedJsBytes": 950000,
+    "firstLoadChunkPaths": [".next/static/chunks/policies.js"]
   }
 ]

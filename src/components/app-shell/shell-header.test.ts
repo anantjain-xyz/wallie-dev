@@ -1470,7 +1470,7 @@ describe("ShellHeader", () => {
     );
     const environment = drawer.getByRole("button", { name: /^Environment/u });
     expect(environment).toHaveAttribute("aria-expanded", "false");
-    expect(environment).toHaveTextContent("Runtime & Releases, Access");
+    expect(environment).toHaveTextContent("Runtime & Releases, Policies, Access");
     expect(drawer.queryByRole("link", { name: "Access" })).toBeNull();
 
     fireEvent.click(environment);

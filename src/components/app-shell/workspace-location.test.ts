@@ -56,6 +56,7 @@ describe("workspace location contract", () => {
     ["/benchmarks/suite/comparisons/comparison/trials/trial", "insights", "Benchmarks", true],
     ["/factory", "factory", undefined, false],
     ["/settings/factory-definition", "factory", undefined, false],
+    ["/policies", "factory", undefined, false],
     ["/settings/automations", "factory", undefined, false],
     ["/context", "factory", undefined, false],
     ["/memory", "factory", undefined, false],
@@ -116,6 +117,7 @@ describe("workspace location contract", () => {
       "failures",
       "benchmarks",
       "definition",
+      "policies",
       "agents",
       "context",
     ] as const) {
@@ -162,6 +164,8 @@ describe("workspace location contract", () => {
       expect(browse(route, platform.id)).toEqual(chosen(platform));
     }
     expect(browse("definition", archived.id)).toEqual({ kind: "unavailable" });
+    expect(browse("policies", archived.id)).toEqual({ kind: "unavailable" });
+    expect(browse("policies", mobile.id)).toEqual(chosen(mobile));
   });
 
   it("keeps managed factory selection on Governance, Context and Memory", () => {
