@@ -214,16 +214,25 @@ describe("grouped workspace navigation", () => {
         href: `/w/tandem/${path}?factory=mobile`,
       })),
     );
+    // The desktop rail shows these as the Factory group; only Factory is a rail group.
+    expect(factory.rail).toEqual({ factory: factory.groups });
+    expect(nav({ pathname: "/w/tandem/inbox" }).rail).toEqual({
+      factory: nav({ pathname: "/w/tandem/inbox" }).drawer.factory,
+    });
+    // Below the rail's breakpoint the same pages are a picker, not a second column.
     const markup = renderToStaticMarkup(
       <WorkspaceSubNavigation label="Factory" groups={factory.groups} />,
     );
-    expect(markup.match(/<nav /gu)).toHaveLength(1);
-    expect(markup).toContain('aria-label="Factory views"');
-    expect(markup.match(/aria-current="page"/gu)).toHaveLength(1);
-    expect(markup).toContain(">Execution<");
-    expect(markup).toContain(">Building blocks<");
-    expect(markup).toContain(">Environment<");
+    expect(markup).not.toContain("<nav ");
+    expect(markup).toContain("lg:hidden");
+    expect(markup).not.toContain("md:w-46");
+    expect(markup).toContain("Factory view:");
     expect(markup).not.toContain('href="/docs"');
+    expect(
+      renderToStaticMarkup(
+        <WorkspaceSubNavigation label="Factory" groups={factory.groups} wideContent />,
+      ),
+    ).toContain("xl:hidden");
   });
 
   it.each([

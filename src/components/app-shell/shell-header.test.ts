@@ -1302,6 +1302,33 @@ describe("ShellHeader", () => {
     expect(row.queryByRole("link", { name: "Runtime & Releases" })).toBeNull();
   });
 
+  it("lists Factory pages in the rail's Factory group instead of a second column", async () => {
+    mocked.pathname = "/w/acme-corp/agents";
+    mocked.searchParams = new URLSearchParams("factory=factory-1");
+    mountShell({ canManageFactoryDefinition: true });
+    const rail = document.querySelector<HTMLElement>("[data-shell-rail]");
+    const views = screen.getByRole("navigation", { name: "Factory views" });
+    expect(rail).toContainElement(views);
+    expect(rail).toHaveClass("w-52");
+    expect(within(rail!).getByRole("button", { name: "Factory pages" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(within(views).getByRole("link", { name: "Agents" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    // Below the rail's breakpoint the same pages are a picker above the page.
+    const picker = await waitFor(() => {
+      const element = document.querySelector("[data-workspace-subnav]");
+      expect(element).not.toBeNull();
+      return element;
+    });
+    expect(picker).toHaveClass("lg:hidden");
+    expect(picker).not.toHaveClass("md:w-46");
+    expect(screen.getByRole("main")).toContainElement(picker as HTMLElement);
+  });
+
   it("keeps scope on aggregate links and preserves workspace Settings URLs", () => {
     mocked.searchParams = new URLSearchParams("factory=all");
     mountShell();

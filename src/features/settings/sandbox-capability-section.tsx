@@ -92,7 +92,7 @@ export function resolveSandboxRepositorySelection({
   return selectableRepositories[0]?.id ?? "";
 }
 
-function failedCheckMessage(check: SandboxCapabilityCheckState) {
+export function failedCheckMessage(check: SandboxCapabilityCheckState) {
   if (sandboxCheckCredentialExpired(check)) {
     return "Agent access expired. Reconnect it in Personal → Provider access, then run the sandbox check again.";
   }

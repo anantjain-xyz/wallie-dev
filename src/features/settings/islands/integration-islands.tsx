@@ -16,6 +16,7 @@ import { GitHubInstallSection } from "@/features/settings/github-install-section
 import { LinearConfigurationSection } from "@/features/settings/linear-configuration-section";
 import { RepositoryAnalysisSection } from "@/features/settings/repository-analysis-section";
 import { WorkspaceSecretsPanel } from "@/features/settings/secrets-section";
+import { SandboxFactoryChecks } from "@/features/settings/sandbox-factory-checks";
 import { SandboxProviderSection } from "@/features/settings/sandbox-provider-section";
 import { useIslandFeedback } from "@/features/settings/islands/island-feedback";
 import { Section } from "@/features/settings/settings-ui";
@@ -107,6 +108,15 @@ export function VercelIntegrationIsland({ initialData }: { initialData: Settings
       {feedback}
       <SandboxProviderSection
         canManage={data.canManage}
+        connectionChecks={(connection) => (
+          <SandboxFactoryChecks
+            {...connection}
+            canManage={data.canManage}
+            setFlashMessage={setMessage}
+            workspaceId={workspaceId}
+            workspaceSlug={data.workspace.slug}
+          />
+        )}
         onSettingsChange={(settings) => {
           setData((current) => applySandboxSettingsToData(current, settings));
           dispatchSettingsDataChanged(workspaceId, (current: SettingsPageData) =>
