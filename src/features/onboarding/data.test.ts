@@ -143,6 +143,7 @@ function createFixture(options: {
     user_opencode_provider_credentials: options.openCodeProviderCredentials ?? [],
     workspace_agent_config: options.agentConfig ?? [],
     workspace_linear_routing: options.routing ?? null,
+    factory_linear_stage_routing: null,
   };
   const rpcRows: Record<string, unknown> = {
     load_workspace_onboarding_sandbox_checks: options.sandboxChecks ?? [],
@@ -268,6 +269,7 @@ describe("canonical onboarding snapshot", () => {
       "pipeline_stages",
       "workspace_members",
       "workspace_linear_routing",
+      "factory_linear_stage_routing",
       "workspace_agent_config",
       "user_codex_credentials",
       "user_claude_code_credentials",

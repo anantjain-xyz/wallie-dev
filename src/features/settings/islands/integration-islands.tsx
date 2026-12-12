@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
 
 import { githubReturnFeedback } from "@/features/github/connection-presentation";
 import type { SettingsPageData } from "@/features/settings/data";
@@ -130,9 +137,13 @@ export function VercelIntegrationIsland({ initialData }: { initialData: Settings
   );
 }
 
-export function LinearIntegrationIsland({ initialData }: { initialData: SettingsPageData }) {
-  const factory = useFactorySettings();
-  const published = factory?.snapshot?.published;
+export function LinearIntegrationIsland({
+  initialData,
+  stageRouting,
+}: {
+  initialData: SettingsPageData;
+  stageRouting?: ReactNode;
+}) {
   const [routing, setRouting] = useState(initialData.linearRouting);
   const [secrets, setSecrets] = useState(initialData.workspaceSecrets);
   const broadcastSecrets = useRef(false);
@@ -155,36 +166,20 @@ export function LinearIntegrationIsland({ initialData }: { initialData: Settings
     );
   }, [initialData.workspace.id, secrets]);
   const linearSecret = secrets.find((secret) => secret.key === "LINEAR_API_KEY") ?? null;
-  const liveStages = initialData.pipeline?.stages ?? [];
-  const stages = factory?.snapshot?.published ? factory.snapshot.publishedStages : liveStages;
-
-  function publishedSlug(id: string | undefined, slug: string | null) {
-    if (!published || !slug) return slug;
-    const stableId = id ?? liveStages.find((stage) => stage.slug === slug)?.id;
-    if (!stableId) return slug;
-    return stages.find((stage) => stage.id === stableId)?.slug ?? "(unavailable)";
-  }
   return (
     <LinearConfigurationSection
       canManage={initialData.canManage}
-      factoryRevisionId={factory?.snapshot ? (published?.id ?? null) : undefined}
-      loadingStages={factory?.phase === "loading" || factory?.phase === "error"}
       isLoadingSecrets={false}
       linearSecret={linearSecret}
-      onReloadOptions={factory?.reload}
       onRoutingSaved={(nextRouting) => {
         setRouting(nextRouting);
         dispatchSettingsDataChanged(initialData.workspace.id, (current: SettingsPageData) =>
           updateLinearRoutingInSettingsData(current, nextRouting),
         );
       }}
-      routing={{
-        ...routing,
-        landStageSlug: publishedSlug(routing.landStageId, routing.landStageSlug),
-        reworkStageSlug: publishedSlug(routing.reworkStageId, routing.reworkStageSlug) ?? "",
-      }}
+      routing={routing}
       setSecrets={updateSecrets}
-      stages={stages}
+      stageRouting={stageRouting}
       workspaceId={initialData.workspace.id}
     />
   );

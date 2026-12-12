@@ -4,6 +4,7 @@ import { z } from "zod";
 import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { AutomationPreviewLink } from "@/features/settings/automation-preview-link";
 import { ConnectorSettingsSection } from "@/features/settings/connector-settings/section";
+import { LinearStageRoutingSection } from "@/features/settings/linear-stage-routing-panel";
 import { PersonalOAuthConnections } from "@/features/settings/personal-oauth-connections";
 import { PersonalProviderAccess } from "@/features/settings/personal-provider-access";
 import { loadSettingsPageData } from "@/features/settings/data";
@@ -78,6 +79,17 @@ export default async function SettingsPage({ params, searchParams }: SettingsPag
           : undefined
       }
       initialData={initialData}
+      linearStageRouting={
+        category === "integrations" ? (
+          <Suspense fallback={null}>
+            <LinearStageRoutingSection
+              requestedFactory={resolvedSearchParams.factory}
+              workspaceId={initialData.workspace.id}
+              workspaceSlug={workspaceSlug}
+            />
+          </Suspense>
+        ) : undefined
+      }
       personalConnections={
         category === "personal" ? (
           <PersonalOAuthConnections

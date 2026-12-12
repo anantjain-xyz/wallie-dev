@@ -239,7 +239,7 @@ set last_issue_number = (
 )
 where counter.workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001';
 
-update public.workspace_linear_routing
+update public.factory_linear_stage_routing
 set
   rework_stage_slug = 'review',
   land_stage_slug = 'land'
@@ -313,7 +313,7 @@ select is(
 select is(
   (
     select rework_stage_slug
-    from public.workspace_linear_routing
+    from public.factory_linear_stage_routing
     where workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001'
   ),
   'build',
@@ -322,7 +322,7 @@ select is(
 select is(
   (
     select land_stage_slug
-    from public.workspace_linear_routing
+    from public.factory_linear_stage_routing
     where workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001'
   ),
   'land',
@@ -530,7 +530,7 @@ select is((select result ->> 'ok' from archive_land_result), 'true',
 select is(
   (
     select land_stage_slug
-    from public.workspace_linear_routing
+    from public.factory_linear_stage_routing
     where workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001'
   ),
   'build',
@@ -539,7 +539,7 @@ select is(
 
 -- A NULL land_stage_slug means manual merge ("no agent land stage"). The
 -- rewrite must leave it untouched instead of coalescing it to an active stage.
-update public.workspace_linear_routing
+update public.factory_linear_stage_routing
 set land_stage_slug = null
 where workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001';
 
@@ -571,7 +571,7 @@ select is((select result ->> 'ok' from manual_merge_rewrite_result), 'true',
 select is(
   (
     select land_stage_slug
-    from public.workspace_linear_routing
+    from public.factory_linear_stage_routing
     where workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001'
   ),
   null,
@@ -580,7 +580,7 @@ select is(
 select is(
   (
     select rework_stage_slug
-    from public.workspace_linear_routing
+    from public.factory_linear_stage_routing
     where workspace_id = 'b1b2c3d4-0001-4000-8000-000000000001'
   ),
   'build',

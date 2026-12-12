@@ -84,6 +84,7 @@ export const privilegedAdminClientAllowlist = [
   "src/app/api/workspaces/[workspaceId]/factories/[factoryId]/improvement-publication-target/route.ts",
   "src/app/api/workspaces/[workspaceId]/factories/[factoryId]/linear-discovery/[resourceId]/route.ts",
   "src/app/api/workspaces/[workspaceId]/factories/[factoryId]/linear-outbound/[resourceId]/route.ts",
+  "src/app/api/workspaces/[workspaceId]/factories/[factoryId]/linear-stage-routing/route.ts",
   "src/app/api/workspaces/[workspaceId]/factories/[factoryId]/members/route.ts",
   "src/app/api/workspaces/[workspaceId]/factories/[factoryId]/monitoring-bindings/route.ts",
   "src/app/api/workspaces/[workspaceId]/factories/[factoryId]/outcome-reverts/route.ts",
