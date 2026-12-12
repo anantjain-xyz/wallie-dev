@@ -10,6 +10,7 @@ export const FACTORY_POLICIES_ANCHORS = {
   "execution-policy": "execution-policy",
   "delivery-policy": "delivery-policy",
   "review-ready-hold": "review-ready-hold",
+  "merge-on-approval": "merge-on-approval",
   "run-retention": "run-retention",
 } as const;
 

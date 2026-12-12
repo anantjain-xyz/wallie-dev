@@ -15,6 +15,7 @@ import { FactoryRunRetentionControls } from "@/features/factory-retention/factor
 import { DeliveryPolicySection } from "@/features/settings/delivery-policy-section";
 import { ExecutionPolicySection } from "@/features/settings/execution-policy-section";
 import { FactorySettingsProvider, useFactorySettings } from "@/features/settings/factory-settings";
+import { MergeOnApprovalSection } from "@/features/settings/merge-on-approval-section-lazy";
 import { ReviewReadyHoldSection } from "@/features/settings/review-ready-hold-section";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import { FACTORY_POLICIES_ANCHORS } from "@/lib/factory-section-routes";
@@ -32,9 +33,9 @@ type FactoryPoliciesViewProps = {
 /**
  * Factory → Policies. Execution and delivery policy are sections of this
  * factory's definition draft, so they save to the draft and take effect only
- * when the draft is published in Runtime & Releases. The review-ready hold is a
- * live per-pipeline setting and run retention a live per-factory setting; both
- * apply as soon as they are saved. The page is operator-only, matching who may
+ * when the draft is published in Runtime & Releases. The review-ready hold and
+ * merge on approval are live per-pipeline settings and run retention a live
+ * per-factory setting; all apply as soon as they are saved. The page is operator-only, matching who may
  * save the draft and who may read or save retention limits.
  */
 export function FactoryPoliciesView(props: FactoryPoliciesViewProps) {
@@ -62,10 +63,12 @@ function FactoryPoliciesContent({
   const headingPrefix = useId();
   // The hold saves on its own, outside the draft, so it reports its edits here.
   const [holdDirty, setHoldDirty] = useState(false);
+  const [mergeDirty, setMergeDirty] = useState(false);
   // Run retention saves on its own too, and is not part of the draft.
   const [retentionDirty, setRetentionDirty] = useState(false);
   const dirty =
     holdDirty ||
+    mergeDirty ||
     retentionDirty ||
     Boolean(settings && Object.keys(settings.dirtySections).length > 0);
   const busy = Boolean(settings?.busy);
@@ -218,6 +221,23 @@ function FactoryPoliciesContent({
               <ReviewReadyHoldSection
                 canManage
                 onDirtyChange={setHoldDirty}
+                pipelineId={snapshot.pipeline.id}
+                workspaceId={workspaceId}
+              />
+            </ContentSection>
+            <ContentSection
+              description={
+                <PolicyScope kind="immediate">
+                  It applies to the next final approval in {snapshot.pipeline.name}.
+                </PolicyScope>
+              }
+              headingId={`${headingPrefix}-merge`}
+              id={FACTORY_POLICIES_ANCHORS["merge-on-approval"]}
+              title="Merge on approval"
+            >
+              <MergeOnApprovalSection
+                canManage
+                onDirtyChange={setMergeDirty}
                 pipelineId={snapshot.pipeline.id}
                 workspaceId={workspaceId}
               />

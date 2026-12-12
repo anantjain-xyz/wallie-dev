@@ -8,7 +8,10 @@ import {
   verificationCheck,
   verificationData,
 } from "@/features/onboarding/fixtures";
+import { OnboardingLoading } from "@/features/onboarding/onboarding-loading";
 import { OnboardingPageClient } from "@/features/onboarding/onboarding-page-client";
+import { StepLoading } from "@/features/onboarding/steps/step-loading";
+import { WORKSPACE_ONBOARDING_STEPS } from "@/lib/onboarding/contracts";
 
 export default async function OnboardingPreview({
   searchParams,
@@ -29,6 +32,8 @@ export default async function OnboardingPreview({
       "finish",
       "github-failed",
       "github-unsynced",
+      "loading",
+      "step-loading",
     ].includes(state)
   )
     notFound();
@@ -58,6 +63,20 @@ export default async function OnboardingPreview({
         initialData={data}
         initialNow="2026-09-06T19:20:00.000Z"
       />
+    );
+  }
+
+  if (state === "loading") return <OnboardingLoading />;
+  if (state === "step-loading") {
+    return (
+      <main className="mx-auto max-w-[944px] space-y-4 p-6" id="main-content">
+        {WORKSPACE_ONBOARDING_STEPS.map((step) => (
+          <div className="ui-sheet px-4 py-4 sm:px-8 sm:py-6" key={step}>
+            <h2 className="type-label mb-4 text-muted">{step}</h2>
+            <StepLoading step={step} />
+          </div>
+        ))}
+      </main>
     );
   }
 

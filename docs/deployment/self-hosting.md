@@ -1,6 +1,6 @@
 # Self-Hosting Wallie
 
-This guide walks through deploying your **own production Wallie instance** on the internet. To use the hosted instance at [**wallie.dev**](https://wallie.dev), you do not need to deploy these services. You still connect a GitHub repository, a sandbox provider, and your agent credentials before running a task. Linear is optional.
+This guide walks through deploying your **own production Wallie instance** on the internet. To use the hosted instance at [**wallie.dev**](https://wallie.dev), you do not need to deploy these services. You still connect a GitHub repository, a sandbox provider, and your agent credentials before running a task. Then start from a task or a Linear issue.
 
 If you only want to run Wallie **locally for development**, follow the [README → Local Setup](../../README.md#local-setup-end-to-end) instead. This document covers hosted deployment.
 
@@ -160,8 +160,8 @@ This mirrors the [README → Create a GitHub App](../../README.md#5-create-a-git
 - **Webhook URL:** `https://wallie.example.com/api/github/webhooks`
 - **Webhook secret:** a strong random string → also set as `GITHUB_WEBHOOK_SECRET`
 - **Repository permissions:**
-  - **Contents** → **Read and write** — repo onboarding creates branches, trees, and commits (`src/lib/repo-onboarding/server.ts`).
-  - **Pull requests** → **Read and write** — onboarding opens a setup PR and session completion opens PRs (`src/lib/pipeline/pull-request.ts`); webhook ingestion also reads PR state.
+  - **Contents** → **Read and write** — repo onboarding creates branches, trees, and commits (`src/lib/repo-onboarding/server.ts`); merging a session's PR on final approval also needs it.
+  - **Pull requests** → **Read and write** — onboarding opens a setup PR, session completion opens PRs (`src/lib/pipeline/pull-request.ts`), and final approval squash-merges them (`src/lib/pipeline/pr-merge.ts`); webhook ingestion also reads PR state. Wallie does not request the **Workflows** permission, so a PR that changes `.github/workflows` is not merged and the session shows `workflow_permission`; merge those on GitHub.
   - **Issues** → **Read-only** for labeled requests and comment webhooks. Use **Read and write** to publish replies on GitHub issues.
   - **Metadata** → **Read-only** (mandatory, set automatically).
   - **Deployments** → **Read-only**, with the `Deployment status` event, to record production deployments for Analytics' time to deploy ([GitHub deployments](../architecture/factory-outcomes.md#github-deployments)).
@@ -217,7 +217,7 @@ create a branch and pull request in that repository.
 2. Create a workspace and work through onboarding: connect GitHub, select and
    prepare a repository, and connect execution access. A workspace name alone
    does not complete setup. Keep the default Plan → Build pipeline for the
-   first rehearsal; Linear is optional.
+   first rehearsal. You can start it from a task or a Linear issue.
 3. In onboarding's Verify step, run the selected sandbox provider's repository
    capability check and resolve all checklist blockers, then choose **Complete
    setup**. Before creating the task, confirm the worker has started and
