@@ -119,9 +119,14 @@ describe("FactoryInboxPage", () => {
         `/w/acme/inbox?factory=${allFactories ? "all" : factoryId}`,
       );
 
-      expect(screen.getByRole("link", { name: "All items 2" })).toHaveAttribute(
+      const itemTypes = screen.getByRole("navigation", { name: "Inbox item type" });
+      const allItems = within(itemTypes).getByRole("link", { name: "All items 2" });
+      expect(allItems).toHaveAttribute("aria-current", "page");
+      // The shared view-tab pill draws the compact phone selected state.
+      expect(allItems).toHaveClass("ui-view-tab");
+      expect(allItems.querySelector(".ui-view-tab-pill")).not.toBeNull();
+      expect(within(itemTypes).getByRole("link", { name: "Reviews 1" })).not.toHaveAttribute(
         "aria-current",
-        "page",
       );
       expect(screen.getByRole("link", { name: "Reviews 1" })).toBeVisible();
       expect(screen.getByRole("link", { name: "Clarifications 1" })).toBeVisible();

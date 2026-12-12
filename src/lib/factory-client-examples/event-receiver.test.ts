@@ -28,8 +28,12 @@ afterEach(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 
-async function startReceiver() {
-  const child = spawn(process.execPath, [program], {
+async function startReceiver({ clockSeconds }: { clockSeconds?: number } = {}) {
+  const fixedClock =
+    clockSeconds === undefined
+      ? []
+      : ["--import", `data:text/javascript,Date.now=()=>${clockSeconds * 1000};`];
+  const child = spawn(process.execPath, [...fixedClock, program], {
     stdio: ["ignore", "pipe", "pipe"],
     env: {
       NODE_ENV: "test",
@@ -146,29 +150,35 @@ it("echoes the ownership challenge without creating an event receipt", async () 
 });
 
 it("verifies HMAC over exact bytes, rejects invalid deliveries, and bounds the body", async () => {
-  const { url } = await startReceiver();
+  const receiverClock = nowSeconds();
+  const { url } = await startReceiver({ clockSeconds: receiverClock });
   const event = runEvent();
   const body = JSON.stringify(event, null, 2) + "\n";
-  const headers = signedHeaders(body, event);
+  const headers = signedHeaders(body, event, receiverClock);
   const incorrectByte = await post(url, JSON.stringify(event), headers);
   expect(incorrectByte.status).toBe(401);
-  expect((await post(url, body, signedHeaders(body, event, nowSeconds() - 301))).status).toBe(401);
-  expect((await post(url, body, signedHeaders(body, event, nowSeconds() + 301))).status).toBe(401);
+  expect((await post(url, body, signedHeaders(body, event, receiverClock - 301))).status).toBe(401);
+  expect((await post(url, body, signedHeaders(body, event, receiverClock + 301))).status).toBe(401);
   expect(
-    (await post(url, body, signedHeaders(body, event, nowSeconds(), "wrong secret"))).status,
+    (await post(url, body, signedHeaders(body, event, receiverClock, "wrong secret"))).status,
   ).toBe(401);
   const wrongId = { ...event, eventId: randomUUID() };
-  expect((await post(url, body, signedHeaders(body, wrongId))).status).toBe(400);
+  expect((await post(url, body, signedHeaders(body, wrongId, receiverClock))).status).toBe(400);
   expect((await post(url, body, { ...headers, "Wallie-Event-Type": "run.completed" })).status).toBe(
     400,
   );
   const missingRun = JSON.stringify({ ...event, runId: undefined });
-  expect((await post(url, missingRun, signedHeaders(missingRun, event))).status).toBe(400);
+  expect(
+    (await post(url, missingRun, signedHeaders(missingRun, event, receiverClock))).status,
+  ).toBe(400);
   expect((await post(url, body.repeat(40), headers)).status).toBe(413);
   expect(await postOversizedChunks(url)).toBe(413);
   expect(await readdir(directory)).toEqual([]);
 
   expect((await post(url, body, headers)).status).toBe(204);
+  expect((await post(url, body, signedHeaders(body, event, receiverClock - 300))).status).toBe(204);
+  expect((await post(url, body, signedHeaders(body, event, receiverClock + 300))).status).toBe(204);
+  expect(await readdir(directory)).toEqual([`${event.eventId}.json`]);
   expect(await readFile(join(directory, `${event.eventId}.json`), "utf8")).toBe(body);
 });
 

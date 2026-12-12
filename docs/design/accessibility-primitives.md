@@ -73,7 +73,31 @@ The app and the landing page share one look. Neutrals are a warm ink-on-paper ra
 action (`ui-button-primary`) is ink on paper (`--ink`, `--ink-hover`, `--on-ink`); indigo `accent` is
 kept for links, focus, and selection. Corners are square: use `rounded-content` and
 `rounded-overlay`, which read `--content-radius` and `--overlay-radius`, instead of a pixel radius or
-a Tailwind radius step. `rounded-full` stays reserved for status, avatars, and dots.
+a Tailwind radius step. `rounded-full` stays reserved for status, avatars, dots, and the phone
+pill of a selected view tab (below).
+
+## View tabs
+
+`ViewTab` (`src/components/ui/view-tabs.tsx`) is one link in a short row of page views that change
+the URL, such as the Inbox's All, Reviews, and Clarifications. Wrap the row in a `<nav>` with an
+`aria-label`; the current view gets `aria-current="page"`. Pass `count` for a muted tabular count
+after the label.
+
+The link (`ui-view-tab`) and the visible state (`ui-view-tab-pill`) are separate elements:
+
+- Below `sm` (640px) the link is a 44px tap target, and the selected pill inside it is a 32px
+  `rounded-full` chip. Only the tap area is 44px tall, so the
+  selected view does not crowd the row.
+- From `sm` up the pill fills the link as a 38px square-cornered tab. On a coarse pointer the link
+  still grows to 44px through the shared target-size rule.
+- The selected pill uses `border-border-control` on `bg-control-muted` with semibold text, and
+  hover shades the pill. The focus ring is drawn on the pill, so a scrolling tab row cannot clip it.
+  In forced colours the selected pill keeps a `Highlight` ring.
+
+Do not shrink a view tab by setting a height on the link: the global 44px rule for coarse pointers and
+narrow screens sits outside `@layer` and overrides Tailwind height utilities. Use `SegmentedControl`
+for a compact boxed choice inside a filter bar, and `ui-filter-chip` for toggles that filter a list.
+`/dev/ui-primitives` shows a view-tab row.
 
 ## Quiet borders
 

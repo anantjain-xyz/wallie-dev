@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
@@ -717,6 +717,19 @@ describe("accessible overlay primitives", () => {
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe("dark"));
     await user.click(screen.getByRole("button", { name: "Reduced motion" }));
     await waitFor(() => expect(document.documentElement.dataset.reducedMotion).toBe("reduce"));
+  });
+
+  it("moves the selected view-tab pill without navigating away", async () => {
+    const user = userEvent.setup();
+    renderWithOverlays(<UiPrimitivesShowcase />);
+
+    const nav = screen.getByRole("navigation", { name: "Item type" });
+    const all = within(nav).getByRole("link", { name: "All items 4" });
+    const reviews = within(nav).getByRole("link", { name: "Reviews 3" });
+    expect(all).toHaveAttribute("aria-current", "page");
+    await user.click(reviews);
+    expect(reviews).toHaveAttribute("aria-current", "page");
+    expect(all).not.toHaveAttribute("aria-current");
   });
 
   it("has no detectable axe violations across the primitive showcase and open dialog", async () => {
