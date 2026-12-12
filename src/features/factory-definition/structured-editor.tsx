@@ -22,7 +22,7 @@ import { ModelRoutingEditor } from "@/features/factory-definition/model-routing-
 import { PipelineTextField, PipelineVariableHelp } from "@/features/pipeline/editor-primitives";
 import {
   AGENT_CONFIG_LIMITS,
-  AGENT_PROVIDERS,
+  AGENT_PROVIDER_DISPLAY_ORDER,
   STALL_TIMEOUT_MINUTE_LIMITS,
   agentConfigValueSchemas,
   agentProviderSupportsEffort,
@@ -201,7 +201,7 @@ function AgentRuntimeFields({
               effort: agentProviderSupportsEffort(provider.data) ? value.effort : null,
             });
           }}
-          options={AGENT_PROVIDERS.map((provider) => ({
+          options={AGENT_PROVIDER_DISPLAY_ORDER.map((provider) => ({
             label: AGENT_PROVIDER_LABELS[provider],
             value: provider,
           }))}

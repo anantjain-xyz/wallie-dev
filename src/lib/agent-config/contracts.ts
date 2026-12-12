@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { AGENT_MODEL_CATALOG } from "@/lib/agent-config/model-catalog";
 import type { AgentProvider } from "@/lib/sandbox/types";
 
 export const ALLOWED_AGENT_CONFIG_KEYS = [
@@ -23,12 +24,39 @@ export const AGENT_PROVIDERS = [
 
 export type { AgentProvider };
 
+/**
+ * The order provider pickers, tabs and editors list providers in. Validation
+ * and error messages keep using `AGENT_PROVIDERS`.
+ */
+export const AGENT_PROVIDER_DISPLAY_ORDER = [
+  "opencode",
+  "codex",
+  "claude-code",
+  "cursor",
+  "pi",
+] as const satisfies readonly AgentProvider[];
+
+/**
+ * The provider a workspace with no saved `agent_provider` row runs. This is
+ * the legacy meaning of a missing row; never change it, or such workspaces
+ * would silently switch agents.
+ */
+export const UNSET_AGENT_PROVIDER_FALLBACK = "codex" satisfies AgentProvider;
+
+/**
+ * The provider new workspaces start with. `internal.seed_workspace_agent_config()`
+ * writes it as an explicit `agent_provider` row when a workspace is inserted
+ * (with no `agent_model`, so the workspace follows the model catalog).
+ */
+export const NEW_WORKSPACE_AGENT_PROVIDER = "opencode" satisfies AgentProvider;
+
+/** Derived from `AGENT_MODEL_CATALOG` (`model-catalog.ts`); edit models there. */
 export const RECOMMENDED_AGENT_MODELS = {
-  codex: "gpt-5.6-sol",
-  "claude-code": "claude-opus-4-8[1m]",
-  cursor: "auto",
-  opencode: "opencode/gpt-5.6-sol",
-  pi: "opencode/gpt-5.6-sol",
+  codex: AGENT_MODEL_CATALOG.codex.recommended.id,
+  "claude-code": AGENT_MODEL_CATALOG["claude-code"].recommended.id,
+  cursor: AGENT_MODEL_CATALOG.cursor.recommended.id,
+  opencode: AGENT_MODEL_CATALOG.opencode.recommended.id,
+  pi: AGENT_MODEL_CATALOG.pi.recommended.id,
 } as const satisfies Record<AgentProvider, string>;
 
 export const AGENT_EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
@@ -93,9 +121,14 @@ export function formatStallTimeoutMinutes(ms: number): string {
   return String(Number(stallTimeoutMsToMinutes(ms).toFixed(2)));
 }
 
+/**
+ * Defaults for keys a workspace has not saved. `agent_provider` is the
+ * unset-row fallback (not the new-workspace default), and `agent_model` is its
+ * recommendation; use `getRecommendedAgentModel` for other providers.
+ */
 export const RECOMMENDED_AGENT_CONFIG_DEFAULTS = {
-  agent_provider: "codex",
-  agent_model: RECOMMENDED_AGENT_MODELS.codex,
+  agent_provider: UNSET_AGENT_PROVIDER_FALLBACK,
+  agent_model: RECOMMENDED_AGENT_MODELS[UNSET_AGENT_PROVIDER_FALLBACK],
   agent_effort: RECOMMENDED_AGENT_EFFORT,
   concurrency_limit: 1,
   max_retries: 3,
@@ -108,7 +141,7 @@ export function getRecommendedAgentModel(provider: AgentProvider): string {
 
 export function getRecommendedAgentConfigDefault(
   key: AgentConfigKey,
-  provider: AgentProvider = RECOMMENDED_AGENT_CONFIG_DEFAULTS.agent_provider,
+  provider: AgentProvider = UNSET_AGENT_PROVIDER_FALLBACK,
 ): string | number {
   return key === "agent_model"
     ? getRecommendedAgentModel(provider)

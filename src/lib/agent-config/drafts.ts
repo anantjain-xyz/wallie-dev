@@ -1,6 +1,6 @@
 import {
   type AgentConfigKey,
-  RECOMMENDED_AGENT_CONFIG_DEFAULTS,
+  UNSET_AGENT_PROVIDER_FALLBACK,
   formatStallTimeoutMinutes,
   getRecommendedAgentModel,
   normalizeAgentProviderName,
@@ -61,7 +61,7 @@ export function agentConfigValueToDraft(key: AgentConfigKey, value: unknown): st
   }
   if (key === "agent_provider") {
     if (isMissingOrEmptyAgentProvider(value)) {
-      return RECOMMENDED_AGENT_CONFIG_DEFAULTS.agent_provider;
+      return UNSET_AGENT_PROVIDER_FALLBACK;
     }
     const stored = value as string;
     return normalizeAgentProviderName(stored) ?? stored;

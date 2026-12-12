@@ -202,10 +202,10 @@ describe("AgentConfigSection provider options and copy", () => {
     await user.click(screen.getByRole("combobox", { name: "Provider" }));
     const options = screen.getAllByRole("option");
     expect(options.map((option) => option.textContent)).toEqual([
+      "OpenCode",
       "Codex",
       "Claude Code",
       "Cursor",
-      "OpenCode",
       "Pi",
     ]);
     expect(screen.queryByRole("option", { name: "Not configured" })).not.toBeInTheDocument();

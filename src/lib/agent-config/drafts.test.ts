@@ -88,7 +88,7 @@ describe("applyAgentConfigDraftChange", () => {
     };
     expect(applyAgentConfigDraftChange(drafts, "agent_provider", "claude-code")).toMatchObject({
       agent_provider: "claude-code",
-      agent_model: "claude-opus-4-8[1m]",
+      agent_model: "claude-opus-5-5",
     });
     expect(applyAgentConfigDraftChange(drafts, "agent_provider", "cursor")).toMatchObject({
       agent_provider: "cursor",
@@ -96,7 +96,7 @@ describe("applyAgentConfigDraftChange", () => {
     });
     expect(applyAgentConfigDraftChange(drafts, "agent_provider", "opencode")).toMatchObject({
       agent_provider: "opencode",
-      agent_model: "opencode/gpt-5.6-sol",
+      agent_model: "openrouter/anthropic/claude-opus-5.5",
     });
   });
 

@@ -1,13 +1,20 @@
+import { readdirSync, readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
+
+import { AGENT_MODEL_CATALOG } from "@/lib/agent-config/model-catalog";
 
 import {
   AGENT_CONFIG_LIMITS,
   AGENT_EFFORT_LEVELS,
+  AGENT_PROVIDER_DISPLAY_ORDER,
   AGENT_PROVIDERS,
+  NEW_WORKSPACE_AGENT_PROVIDER,
   RECOMMENDED_AGENT_CONFIG_DEFAULTS,
   RECOMMENDED_AGENT_EFFORT,
   RECOMMENDED_AGENT_MODELS,
   STALL_TIMEOUT_MINUTE_LIMITS,
+  UNSET_AGENT_PROVIDER_FALLBACK,
   agentProviderSupportsEffort,
   formatStallTimeoutMinutes,
   getRecommendedAgentConfigDefault,
@@ -193,27 +200,54 @@ describe("parseAgentConfigValue — agent_provider", () => {
 });
 
 describe("provider-specific recommended defaults", () => {
-  it("uses provider-specific recommended models", () => {
-    expect(getRecommendedAgentModel("codex")).toBe("gpt-5.6-sol");
-    expect(getRecommendedAgentModel("claude-code")).toBe("claude-opus-4-8[1m]");
+  it("derives provider-specific recommended models from the model catalog", () => {
+    expect(getRecommendedAgentModel("codex")).toBe("gpt-6.3-astra");
+    expect(getRecommendedAgentModel("claude-code")).toBe("claude-opus-5-5");
     expect(getRecommendedAgentModel("cursor")).toBe("auto");
-    expect(getRecommendedAgentModel("opencode")).toBe("opencode/gpt-5.6-sol");
+    expect(getRecommendedAgentModel("opencode")).toBe("openrouter/anthropic/claude-opus-5.5");
     expect(RECOMMENDED_AGENT_MODELS).toEqual({
-      codex: "gpt-5.6-sol",
-      "claude-code": "claude-opus-4-8[1m]",
+      codex: "gpt-6.3-astra",
+      "claude-code": "claude-opus-5-5",
       cursor: "auto",
-      opencode: "opencode/gpt-5.6-sol",
-      pi: "opencode/gpt-5.6-sol",
+      opencode: "openrouter/anthropic/claude-opus-5.5",
+      pi: "openrouter/anthropic/claude-opus-5.5",
     });
+    for (const provider of AGENT_PROVIDERS) {
+      expect(RECOMMENDED_AGENT_MODELS[provider]).toBe(AGENT_MODEL_CATALOG[provider].recommended.id);
+    }
   });
 
-  it("keeps the public agent config default provider on Codex", () => {
-    expect(RECOMMENDED_AGENT_CONFIG_DEFAULTS.agent_provider).toBe("codex");
-    expect(RECOMMENDED_AGENT_CONFIG_DEFAULTS.agent_model).toBe("gpt-5.6-sol");
+  it("keeps a missing provider row on Codex and starts new workspaces on OpenCode", () => {
+    expect(UNSET_AGENT_PROVIDER_FALLBACK).toBe("codex");
+    expect(NEW_WORKSPACE_AGENT_PROVIDER).toBe("opencode");
+    expect(RECOMMENDED_AGENT_CONFIG_DEFAULTS.agent_provider).toBe(UNSET_AGENT_PROVIDER_FALLBACK);
+    expect(RECOMMENDED_AGENT_CONFIG_DEFAULTS.agent_model).toBe("gpt-6.3-astra");
     expect(RECOMMENDED_AGENT_CONFIG_DEFAULTS.stall_timeout_ms).toBe(900_000);
-    expect(getRecommendedAgentConfigDefault("agent_model", "claude-code")).toBe(
-      "claude-opus-4-8[1m]",
+    expect(getRecommendedAgentConfigDefault("agent_model", "claude-code")).toBe("claude-opus-5-5");
+  });
+
+  it("seeds new workspaces with NEW_WORKSPACE_AGENT_PROVIDER and backfills the unset fallback", () => {
+    const migrations = readdirSync("supabase/migrations").sort();
+    const latest = migrations
+      .filter((name) =>
+        readFileSync(`supabase/migrations/${name}`, "utf8").includes(
+          "internal.seed_workspace_agent_config()",
+        ),
+      )
+      .at(-1);
+    expect(latest).toBeDefined();
+    const sql = readFileSync(`supabase/migrations/${latest}`, "utf8");
+    expect(sql).toContain(
+      `values (new.id, 'agent_provider', to_jsonb('${NEW_WORKSPACE_AGENT_PROVIDER}'::text))`,
     );
+    expect(sql).toContain(
+      `select workspace.id, 'agent_provider', to_jsonb('${UNSET_AGENT_PROVIDER_FALLBACK}'::text)`,
+    );
+  });
+
+  it("lists every provider exactly once in display order, OpenCode first", () => {
+    expect(AGENT_PROVIDER_DISPLAY_ORDER[0]).toBe(NEW_WORKSPACE_AGENT_PROVIDER);
+    expect([...AGENT_PROVIDER_DISPLAY_ORDER].sort()).toEqual([...AGENT_PROVIDERS].sort());
   });
 
   it("uses extra-high effort by default", () => {

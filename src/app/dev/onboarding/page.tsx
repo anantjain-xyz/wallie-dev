@@ -8,6 +8,7 @@ import {
   verificationData,
 } from "@/features/onboarding/fixtures";
 import { OnboardingPageClient } from "@/features/onboarding/onboarding-page-client";
+import { NEW_WORKSPACE_AGENT_PROVIDER } from "@/lib/agent-config/contracts";
 
 export default async function OnboardingPreview({
   searchParams,
@@ -28,6 +29,17 @@ export default async function OnboardingPreview({
       data.setupHealth.latestSandboxCapabilityCheck = verificationCheck();
     } else {
       data.onboarding.currentStep = state;
+    }
+    if (state === "runtime") {
+      // A new workspace: the insert trigger saved only the provider, so the
+      // model follows the catalog's recommendation.
+      data.agentConfig = { agent_provider: NEW_WORKSPACE_AGENT_PROVIDER };
+      data.setupHealth.agentConfig = {
+        configured: true,
+        configuredKeys: ["agent_provider"],
+        status: "present",
+        values: data.agentConfig,
+      };
     }
     if (state === "repository") {
       const editable = repository("maple-docs", { profile: profile("maple-docs") });

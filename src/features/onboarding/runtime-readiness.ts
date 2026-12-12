@@ -3,7 +3,7 @@ import {
   type AgentProvider,
   ALLOWED_AGENT_CONFIG_KEYS,
   OPENCODE_ZEN_PROVIDER_ID,
-  RECOMMENDED_AGENT_CONFIG_DEFAULTS,
+  UNSET_AGENT_PROVIDER_FALLBACK,
   getRecommendedAgentConfigDefault,
   isAgentConfigKey,
   modelMatchesProvider,
@@ -12,6 +12,10 @@ import {
   parseOpenCodeModelId,
 } from "@/lib/agent-config/contracts";
 import { isMissingOrEmptyAgentProvider } from "@/lib/agent-config/drafts";
+import {
+  PROVIDER_KEY_SERVICE_LABELS,
+  providerKeyServiceFor,
+} from "@/lib/agent-credentials/provider-key-check-contracts";
 import { canSkipOnboardingStep } from "@/features/onboarding/flow";
 import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
 import { sandboxCheckCredentialExpired } from "@/features/onboarding/check-presentation";
@@ -92,10 +96,10 @@ export function resolveAgentConfigValue(key: AgentConfigKey, config: AgentConfig
 }
 
 function resolveProvider(config: AgentConfigMap): AgentProvider {
-  const rawProvider = config.agent_provider ?? RECOMMENDED_AGENT_CONFIG_DEFAULTS.agent_provider;
+  const rawProvider = config.agent_provider ?? UNSET_AGENT_PROVIDER_FALLBACK;
   return typeof rawProvider === "string"
-    ? (normalizeAgentProviderName(rawProvider) ?? RECOMMENDED_AGENT_CONFIG_DEFAULTS.agent_provider)
-    : RECOMMENDED_AGENT_CONFIG_DEFAULTS.agent_provider;
+    ? (normalizeAgentProviderName(rawProvider) ?? UNSET_AGENT_PROVIDER_FALLBACK)
+    : UNSET_AGENT_PROVIDER_FALLBACK;
 }
 
 function resolveModel(config: AgentConfigMap): string {
@@ -223,16 +227,31 @@ export function buildRuntimeReadiness(input: {
       const hasProviderKey = isZen
         ? input.openCodeConnection.connected
         : (input.openCodeConnection.providers ?? []).some((item) => item.providerId === providerId);
+      // A known provider id (e.g. `openrouter` for the recommended
+      // `openrouter/…` models) asks for that service's key by name; the Zen key
+      // never satisfies it.
+      const service = isZen
+        ? null
+        : providerKeyServiceFor({ kind: "opencode_provider_api_key", providerId });
+      const serviceLabel = service ? PROVIDER_KEY_SERVICE_LABELS[service] : null;
       requirements.push({
         detail: hasProviderKey
           ? isZen
             ? "Your account has an OpenCode Zen API key saved."
-            : `Your account has a key saved for OpenCode provider “${providerId}”.`
+            : serviceLabel
+              ? `Your ${serviceLabel} API key is saved.`
+              : `Your account has a key saved for OpenCode provider “${providerId}”.`
           : isZen
             ? "Save an OpenCode Zen API key for your account."
-            : `Save an API key for OpenCode provider “${providerId}”.`,
+            : serviceLabel
+              ? `Save your ${serviceLabel} API key under provider ID “${providerId}”.`
+              : `Save an API key for OpenCode provider “${providerId}”.`,
         id: isZen ? "opencode-connection" : "opencode-provider-connection",
-        label: isZen ? "OpenCode Zen API key" : `OpenCode ${providerId} API key`,
+        label: isZen
+          ? "OpenCode Zen API key"
+          : serviceLabel
+            ? `${serviceLabel} API key`
+            : `OpenCode ${providerId} API key`,
         passed: hasProviderKey,
         step: "runtime",
       });

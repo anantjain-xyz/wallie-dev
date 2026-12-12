@@ -3,7 +3,7 @@ import type { SVGProps } from "react";
 import type { SelectOption } from "@/components/ui/select";
 import {
   AGENT_EFFORT_LEVELS,
-  AGENT_PROVIDERS,
+  AGENT_PROVIDER_DISPLAY_ORDER,
   type AgentEffort,
   type AgentProvider,
 } from "@/lib/agent-config/contracts";
@@ -42,7 +42,7 @@ export function AgentProviderLogo({
   }
 }
 
-export const AGENT_PROVIDER_SELECT_OPTIONS = AGENT_PROVIDERS.map(
+export const AGENT_PROVIDER_SELECT_OPTIONS = AGENT_PROVIDER_DISPLAY_ORDER.map(
   (provider) =>
     ({
       icon: <AgentProviderLogo provider={provider} />,

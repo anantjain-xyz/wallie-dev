@@ -8,19 +8,19 @@ import {
 } from "@/components/shared/agent-provider-options";
 
 describe("AGENT_PROVIDER_SELECT_OPTIONS", () => {
-  it("exposes all supported providers", () => {
+  it("exposes all supported providers in display order, OpenCode first", () => {
     expect(AGENT_PROVIDER_SELECT_OPTIONS.map((option) => option.value)).toEqual([
+      "opencode",
       "codex",
       "claude-code",
       "cursor",
-      "opencode",
       "pi",
     ]);
     expect(AGENT_PROVIDER_SELECT_OPTIONS.map((option) => option.label)).toEqual([
+      "OpenCode",
       "Codex",
       "Claude Code",
       "Cursor",
-      "OpenCode",
       "Pi",
     ]);
     expect(AGENT_PROVIDER_SELECT_OPTIONS.map((option) => option.label)).not.toContain(

@@ -35,6 +35,7 @@ import {
   AGENT_CONFIG_LIMITS,
   RECOMMENDED_AGENT_CONFIG_DEFAULTS,
   STALL_TIMEOUT_MINUTE_LIMITS,
+  UNSET_AGENT_PROVIDER_FALLBACK,
   agentProviderSupportsEffort,
   getRecommendedAgentModel,
   normalizeAgentProviderName,
@@ -165,7 +166,7 @@ function toDrafts(config: AgentConfigMap): Record<AgentConfigKey, string> {
   };
 }
 
-/** "Claude Code · claude-opus-4-8", from the saved (not drafted) runtime. */
+/** "Claude Code · claude-opus-5-5", from the saved (not drafted) runtime. */
 function savedRuntimeSummary(config: AgentConfigMap) {
   const saved = toDrafts(config);
   const provider = normalizeAgentProviderName(saved.agent_provider);
@@ -210,7 +211,7 @@ export function AgentConfigSection({
   }
 
   const selectedAgentProvider: AgentProvider =
-    normalizeAgentProviderName(drafts.agent_provider) ?? "codex";
+    normalizeAgentProviderName(drafts.agent_provider) ?? UNSET_AGENT_PROVIDER_FALLBACK;
 
   useEffect(() => {
     if (selectedAgentProvider !== "cursor" || !cursorConnected) return;

@@ -223,7 +223,45 @@ describe("buildRuntimeReadiness", () => {
         primaryRepositoryId: repositoryId,
         repositorySetup: health().repositorySetup,
       }).model,
-    ).toBe("claude-opus-4-8[1m]");
+    ).toBe("claude-opus-5-5");
+  });
+
+  it("asks a new OpenCode workspace for an OpenRouter key, not an OpenCode Zen key", () => {
+    const zenOnly = buildRuntimeReadiness({
+      agentConfig: { agent_provider: "opencode" },
+      claudeCodeConnection: health().claudeCodeConnection,
+      codexConnection: health().codexConnection,
+      openCodeConnection: { ...health().openCodeConnection, connected: true, providers: [] },
+      primaryRepositoryId: repositoryId,
+      repositorySetup: health().repositorySetup,
+    });
+    expect(zenOnly.model).toBe("openrouter/anthropic/claude-opus-5.5");
+    expect(zenOnly.canComplete).toBe(false);
+    expect(zenOnly.requirements.find((item) => item.id === "opencode-connection")).toBeUndefined();
+    expect(
+      zenOnly.requirements.find((item) => item.id === "opencode-provider-connection"),
+    ).toMatchObject({
+      detail: "Save your OpenRouter API key under provider ID “openrouter”.",
+      label: "OpenRouter API key",
+      passed: false,
+    });
+
+    const ready = buildRuntimeReadiness({
+      agentConfig: { agent_provider: "opencode" },
+      claudeCodeConnection: health().claudeCodeConnection,
+      codexConnection: health().codexConnection,
+      openCodeConnection: {
+        ...health().openCodeConnection,
+        connected: false,
+        providers: [{ providerId: "openrouter", updatedAt: "2026-12-12T00:00:00.000Z" }],
+      },
+      primaryRepositoryId: repositoryId,
+      repositorySetup: health().repositorySetup,
+    });
+    expect(ready.canComplete).toBe(true);
+    expect(
+      ready.requirements.find((item) => item.id === "opencode-provider-connection"),
+    ).toMatchObject({ detail: "Your OpenRouter API key is saved.", passed: true });
   });
 
   it("does not fail the agent-config requirement for Cursor Auto catalog ids", () => {
