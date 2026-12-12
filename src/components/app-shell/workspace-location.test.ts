@@ -61,8 +61,8 @@ describe("workspace location contract", () => {
     ["/memory", "factory", undefined, false],
     ["/settings", "settings", undefined, false],
     ["/workspace", "workspace", undefined, false],
-    ["/workspace/members", "workspace", undefined, false],
-    ["/workspace/integrations/", "workspace", undefined, false],
+    ["/workspace/members", "workspace", undefined, true],
+    ["/workspace/integrations/", "workspace", undefined, true],
   ])("keeps the legacy address %s in its new section", (suffix, destination, tab, detail) => {
     expect(matchWorkspaceLocation(`/w/${slug}${suffix}`, slug)).toMatchObject({
       destination,
@@ -72,22 +72,28 @@ describe("workspace location contract", () => {
   });
 
   it.each([
-    ["/workspace", "workspaceGeneral"],
-    ["/workspace/members", "workspaceMembers"],
-    ["/workspace/factories", "workspaceFactories"],
-    ["/workspace/integrations", "workspaceIntegrations"],
-    ["/workspace/access", "workspaceAccess"],
-    ["/workspace/usage", "workspaceUsage"],
-  ] as const)("matches the Workspace page %s as a global location", (suffix, route) => {
+    ["/workspace", false],
+    ["/workspace/members", true],
+    ["/workspace/factories", true],
+    ["/workspace/integrations", true],
+    ["/workspace/access", true],
+    ["/workspace/usage", true],
+  ] as const)("matches the Workspace page %s as a global location", (suffix, detail) => {
     const location = matchWorkspaceLocation(`/w/${slug}${suffix}`, slug);
-    expect(location).toMatchObject({ destination: "workspace", mode: "global", route });
+    expect(location).toMatchObject({
+      destination: "workspace",
+      detail,
+      indexPath: `/w/${slug}/workspace`,
+      mode: "global",
+      route: "workspace",
+    });
     expect(resolveWorkspaceScope(location, factories, mobile.id)).toEqual({ kind: "global" });
-    expect(workspaceScopeHref(route, slug, chosen(mobile))).toBe(`/w/${slug}${suffix}`);
+    expect(workspaceScopeHref("workspace", slug, chosen(mobile))).toBe(`/w/${slug}/workspace`);
   });
 
-  it("does not match unknown Workspace pages or neighbouring paths", () => {
-    expect(matchWorkspaceLocation(`/w/${slug}/workspace/unknown`, slug)).toBeUndefined();
+  it("does not match neighbouring paths as the Workspace area", () => {
     expect(matchWorkspaceLocation(`/w/${slug}/workspaces`, slug)).toBeUndefined();
+    expect(matchWorkspaceLocation(`/w/tandem-old/workspace`, slug)).toBeUndefined();
   });
 
   it("does not resolve retired Activity routes as scoped views", () => {

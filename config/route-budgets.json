@@ -10,5 +10,11 @@
   "onboarding": 640000,
   "inbox": 491520,
   "insights": 507904,
-  "factory": 442368
+  "factory": 442368,
+  "workspace": 716800,
+  "workspace-members": 716800,
+  "workspace-factories": 716800,
+  "workspace-integrations": 716800,
+  "workspace-access": 716800,
+  "workspace-usage": 716800
 }

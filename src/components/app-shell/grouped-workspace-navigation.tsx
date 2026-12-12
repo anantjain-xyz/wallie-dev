@@ -16,7 +16,7 @@ import {
   WORKSPACE_AREA_PAGE_DETAILS,
   type WorkspaceAreaPageDetails,
 } from "@/features/settings/workspace-area-pages";
-import { settingsCategoryPath, WORKSPACE_AREA_PAGES, type WorkspaceAreaPage } from "@/lib/routes";
+import { settingsCategoryPath, WORKSPACE_AREA_PAGES, workspaceAreaPath } from "@/lib/routes";
 import { parseSessionBrowseReturn } from "@/lib/sessions/browse-return";
 
 const destinations = [
@@ -24,7 +24,7 @@ const destinations = [
   { id: "sessions", label: "Sessions", entry: "sessions" },
   { id: "insights", label: "Analytics", entry: "analytics" },
   { id: "factory", label: "Factory", entry: "factory" },
-  { id: "workspace", label: "Workspace", entry: "workspaceGeneral" },
+  { id: "workspace", label: "Workspace", entry: "workspace" },
   { id: "settings", label: "Settings", entry: "settings" },
 ] as const satisfies readonly { id: WorkspaceDestination; label: string; entry: WorkspaceRoute }[];
 
@@ -34,11 +34,8 @@ const destinations = [
  */
 const RAIL_GROUPS = ["factory", "workspace"] as const satisfies readonly WorkspaceDestination[];
 
-/**
- * Who sees a page: everyone, managers of an active factory, definition operators, or
- * workspace operators (owners and admins).
- */
-type PageAccess = "all" | "managed" | "definition" | "operator";
+/** Who sees a page: everyone, managers of an active factory, or definition operators. */
+type PageAccess = "all" | "managed" | "definition";
 
 type NavigationPage<Group extends string> = {
   access?: PageAccess;
@@ -67,43 +64,12 @@ const FACTORY_PAGES: readonly NavigationPage<(typeof FACTORY_PAGE_GROUPS)[number
   { group: "environment", route: "governance", label: "Access", access: "managed" },
 ];
 
-const WORKSPACE_PAGE_GROUPS = [{ id: "workspace" }] as const satisfies readonly {
-  id: string;
-  label?: string;
-}[];
-
-const WORKSPACE_PAGE_ROUTES = {
-  general: "workspaceGeneral",
-  members: "workspaceMembers",
-  factories: "workspaceFactories",
-  integrations: "workspaceIntegrations",
-  access: "workspaceAccess",
-  usage: "workspaceUsage",
-} as const satisfies Record<WorkspaceAreaPage, WorkspaceRoute>;
-
-/**
- * Workspace pages in rail order. `settingsCategory` is the Settings category that shows the
- * same sections, so the drawer consults the same leave guard before opening them.
- */
-const WORKSPACE_PAGES: readonly (NavigationPage<"workspace"> & {
-  settingsCategory: SettingsCategory;
-})[] = WORKSPACE_AREA_PAGES.map((page) => {
-  const details: WorkspaceAreaPageDetails = WORKSPACE_AREA_PAGE_DETAILS[page];
-  return {
-    access: details.managersOnly ? "operator" : "all",
-    group: "workspace",
-    label: details.label,
-    route: WORKSPACE_PAGE_ROUTES[page],
-    settingsCategory: details.category,
-  };
-});
-
 /** Groups pages under their headings, dropping pages the viewer cannot see and empty groups. */
-function navigationGroups<Group extends string, Page extends NavigationPage<Group>>(
+function navigationGroups<Group extends string>(
   groups: readonly { id: Group; label?: string }[],
-  pages: readonly Page[],
+  pages: readonly NavigationPage<Group>[],
   allowed: (access: PageAccess) => boolean,
-  toLink: (page: Page) => NavigationLink,
+  toLink: (page: NavigationPage<Group>) => NavigationLink,
 ): NavigationGroup[] {
   return groups
     .map(({ id, label }) => ({
@@ -218,18 +184,23 @@ export function getGroupedWorkspaceNavigation({
     (access) => access === "all" || (access === "managed" ? managed : definition),
     ({ route, label }) => routeTab(route, label),
   );
-  // Workspace pages are global: no factory scope, and only owners and admins see OAuth clients.
-  const workspaceGroups = navigationGroups(
-    WORKSPACE_PAGE_GROUPS,
-    WORKSPACE_PAGES,
-    (access) => access === "all" || (access === "operator" && canManageDefinition),
-    (page) => ({
-      active: location?.route === page.route,
-      href: link(page.route),
-      label: page.label,
-      settingsCategory: page.settingsCategory,
-    }),
-  );
+  // Workspace pages are global (no factory scope); only owners and admins see OAuth clients.
+  // `settingsCategory` lets the drawer consult the Settings leave guard, which these pages
+  // also register.
+  const currentPath = pathname.replace(/\/$/u, "");
+  const workspaceGroups: NavigationGroup[] = [
+    {
+      id: "workspace",
+      items: WORKSPACE_AREA_PAGES.flatMap((page) => {
+        const { category, label, managersOnly }: WorkspaceAreaPageDetails =
+          WORKSPACE_AREA_PAGE_DETAILS[page];
+        const href = workspaceAreaPath(workspaceSlug, page);
+        return managersOnly && !canManageDefinition
+          ? []
+          : [{ active: currentPath === href, href, label, settingsCategory: category }];
+      }),
+    },
+  ];
   const currentSettingsCategory =
     location?.route === "settings" && !location.detail
       ? parseSettingsCategory(settingsCategory ?? undefined)

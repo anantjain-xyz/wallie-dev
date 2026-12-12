@@ -449,6 +449,7 @@ describe("grouped workspace navigation", () => {
       ["/w/tandem/settings/factory-definition", "personal", ["Runtime & Releases"]],
       ["/w/tandem/sessions", "personal", []],
       ["/w/tandem/workspace", null, ["General"]],
+      ["/w/tandem/workspace/usage/", null, ["Usage & retention"]],
       ["/w/tandem/workspace/integrations", "personal", ["Integrations"]],
     ])("marks the current page at %s (category %s)", (pathname, settingsCategory, labels) => {
       expect(current(nav({ pathname, settingsCategory }).drawer)).toEqual(labels);
@@ -488,7 +489,7 @@ describe("grouped workspace navigation", () => {
       const members = nav({ pathname: "/w/tandem/workspace/members" });
       expect(members.activeItem).toEqual({
         active: true,
-        href: "/w/tandem/workspace/members",
+        href: "/w/tandem/workspace",
         id: "workspace",
         label: "Workspace",
       });

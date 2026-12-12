@@ -146,36 +146,8 @@ const routes = {
     mode: "single",
     access: "managed",
   },
-  workspaceGeneral: {
-    destination: "workspace",
-    path: (slug) => workspaceAreaPath(slug),
-    mode: "global",
-  },
-  workspaceMembers: {
-    destination: "workspace",
-    path: (slug) => workspaceAreaPath(slug, "members"),
-    mode: "global",
-  },
-  workspaceFactories: {
-    destination: "workspace",
-    path: (slug) => workspaceAreaPath(slug, "factories"),
-    mode: "global",
-  },
-  workspaceIntegrations: {
-    destination: "workspace",
-    path: (slug) => workspaceAreaPath(slug, "integrations"),
-    mode: "global",
-  },
-  workspaceAccess: {
-    destination: "workspace",
-    path: (slug) => workspaceAreaPath(slug, "access"),
-    mode: "global",
-  },
-  workspaceUsage: {
-    destination: "workspace",
-    path: (slug) => workspaceAreaPath(slug, "usage"),
-    mode: "global",
-  },
+  // The Workspace area: its index is General, and every other page is a "detail" of it.
+  workspace: { destination: "workspace", path: workspaceAreaPath, mode: "global", details: true },
   settings: { destination: "settings", path: workspaceSettingsPath, mode: "global", details: true },
 } as const satisfies Record<string, LocationRule>;
 

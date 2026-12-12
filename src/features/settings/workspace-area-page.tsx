@@ -39,6 +39,16 @@ export type WorkspaceAreaSearchParams = {
   manageFactory?: string | string[];
 };
 
+const WORKSPACE_AREA_TAGLINES: Record<WorkspaceAreaPage, string> = {
+  general: "This workspace’s name and avatar, and leaving or deleting it.",
+  members: "People in this workspace and pending invitations.",
+  factories: "The factories in this workspace. Create, rename, archive and restore them here.",
+  integrations:
+    "Connections every factory in this workspace shares: GitHub, Linear, sandboxes, run concurrency and workspace secrets.",
+  access: "Apps registered to act in this workspace, and the connections members have made.",
+  usage: "Workspace usage, run retention and exports, and maintenance.",
+};
+
 const uuid = z.string().uuid();
 
 function firstValue(value: string | string[] | undefined) {
@@ -183,7 +193,9 @@ export async function WorkspaceAreaPageView({
             <h1 className="type-page-title">{details.label}</h1>
           </div>
           <p className="type-secondary text-muted max-sm:hidden">Workspace {currentMember.role}</p>
-          <p className="w-full max-w-[72ch] type-secondary text-muted">{details.tagline}</p>
+          <p className="w-full max-w-[72ch] type-secondary text-muted">
+            {WORKSPACE_AREA_TAGLINES[page]}
+          </p>
         </header>
         <WorkspaceAreaNavigation key={workspace.id}>
           {/* Usage renders its own section list (it is the Settings category component). */}
