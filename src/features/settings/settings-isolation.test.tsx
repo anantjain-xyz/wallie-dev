@@ -243,6 +243,7 @@ describe("Settings client-island isolation", () => {
           <GithubIntegrationIsland
             canManage
             github={initialData.github}
+            githubReason={null}
             githubStatus={null}
             workspaceId={initialData.workspace.id}
           />

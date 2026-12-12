@@ -12,6 +12,7 @@ const mocked = vi.hoisted(() => ({
   authorizationUrl: vi.fn(),
   exchange: vi.fn(),
   verifyOwnership: vi.fn(),
+  upsert: vi.fn(),
   sync: vi.fn(),
   decrypt: vi.fn(),
   from: vi.fn(),
@@ -30,7 +31,8 @@ vi.mock("@/features/github/oauth", () => ({
   verifyGitHubInstallationOwnership: mocked.verifyOwnership,
 }));
 vi.mock("@/features/github/service", () => ({
-  syncGitHubInstallationAndRepositories: mocked.sync,
+  syncGitHubRepositoriesForWorkspace: mocked.sync,
+  upsertGitHubInstallationForWorkspace: mocked.upsert,
 }));
 vi.mock("@/features/github/state", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/github/state")>()),
@@ -46,6 +48,10 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 vi.mock("@/lib/secrets/crypto", () => ({ decryptSecretValue: mocked.decrypt }));
 
+import {
+  GitHubConnectError,
+  type GitHubConnectFailureReason,
+} from "@/features/github/connect-errors";
 import { githubCodeChallenge, githubInstallCookieName } from "@/features/github/state";
 import { activateOnboardingGitHubStep, GET } from "./route";
 
@@ -84,6 +90,7 @@ function request(query: Record<string, string | undefined> = {}, cookie: string 
 }
 
 function expectNoPublication() {
+  expect(mocked.upsert).not.toHaveBeenCalled();
   expect(mocked.sync).not.toHaveBeenCalled();
   expect(mocked.from).not.toHaveBeenCalled();
 }
@@ -102,8 +109,18 @@ function expectRedirect(response: Response, target: string) {
   expect(cookie).toContain("SameSite=lax");
 }
 
+let errorLog: ReturnType<typeof vi.spyOn<Console, "error">>;
+
+function expectNoSecretsLogged() {
+  const logged = JSON.stringify(errorLog.mock.calls);
+  for (const secret of [dummyToken, "oauth-code", verifier, "private"]) {
+    expect(logged).not.toContain(secret);
+  }
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
+  errorLog = vi.spyOn(console, "error").mockImplementation(() => undefined);
   mocked.config.mockReturnValue({ missingAppKeys: [] });
   mocked.server.mockResolvedValue({});
   mocked.user.mockResolvedValue({ id: userId });
@@ -115,6 +132,7 @@ beforeEach(() => {
   mocked.authorizationUrl.mockReturnValue(authorizationUrl);
   mocked.exchange.mockResolvedValue(dummyToken);
   mocked.verifyOwnership.mockResolvedValue(undefined);
+  mocked.upsert.mockResolvedValue({});
   mocked.sync.mockResolvedValue({});
   mocked.neq.mockResolvedValue({ data: null, error: null });
   mocked.eq.mockReturnValue({ neq: mocked.neq });
@@ -190,10 +208,16 @@ describe("GET /api/github/callback state and access checks", () => {
   });
 
   it("handles denied OAuth authorization without consuming or exchanging", async () => {
-    expectRedirect(
-      await GET(request({ error: "access_denied" })),
-      "/w/acme/workspace/integrations?github=failed",
+    const response = await GET(
+      request({ error: "access_denied", error_description: "<script>reflected</script>" }),
     );
+    expectRedirect(response, "/w/acme/workspace/integrations?github=failed&reason=denied");
+    expect(errorLog).toHaveBeenCalledWith("[github-callback] connect failed", {
+      installationId: 71,
+      reason: "denied",
+      workspaceId,
+    });
+    expect(JSON.stringify(errorLog.mock.calls)).not.toContain("reflected");
     expect(mocked.consume).not.toHaveBeenCalled();
     expect(mocked.exchange).not.toHaveBeenCalled();
     expectNoPublication();
@@ -273,6 +297,7 @@ describe("OAuth callback second hop", () => {
     expect(mocked.consume).toHaveBeenCalledWith(expect.objectContaining({ installation_id: 71 }));
     expect(mocked.exchange).toHaveBeenCalledWith({ code: "oauth-code", codeVerifier: verifier });
     expect(mocked.verifyOwnership).toHaveBeenCalledWith({ installationId: 71, token: dummyToken });
+    expect(mocked.upsert).toHaveBeenCalledWith({ installationId: 71, workspaceId });
     expect(mocked.sync).toHaveBeenCalledWith({ installationId: 71, workspaceId });
     expect(mocked.consume.mock.invocationCallOrder[0]).toBeLessThan(
       mocked.exchange.mock.invocationCallOrder[0]!,
@@ -281,10 +306,14 @@ describe("OAuth callback second hop", () => {
       mocked.verifyOwnership.mock.invocationCallOrder[0]!,
     );
     expect(mocked.verifyOwnership.mock.invocationCallOrder[0]).toBeLessThan(
+      mocked.upsert.mock.invocationCallOrder[0]!,
+    );
+    expect(mocked.upsert.mock.invocationCallOrder[0]).toBeLessThan(
       mocked.sync.mock.invocationCallOrder[0]!,
     );
     expect(mocked.access).toHaveBeenCalledTimes(2);
     expect(mocked.from).not.toHaveBeenCalled();
+    expect(errorLog).not.toHaveBeenCalled();
   });
 
   it("prevents replay after a successful consume", async () => {
@@ -328,6 +357,7 @@ describe("OAuth callback second hop", () => {
     expect(response.headers.get("location")).not.toContain(dummyToken);
     expect(await response.text()).not.toContain(dummyToken);
     expect(mocked.access).toHaveBeenCalledTimes(1);
+    expectNoSecretsLogged();
     expectNoPublication();
   });
 
@@ -364,8 +394,8 @@ describe("OAuth callback second hop", () => {
     expect(mocked.sync).toHaveBeenCalledOnce();
   });
 
-  it.each(["loadFlow", "access", "consume", "decrypt", "exchange", "sync"] as const)(
-    "returns a generic token-free error when %s throws",
+  it.each(["loadFlow", "access", "consume", "decrypt", "exchange", "upsert"] as const)(
+    "returns a generic token-free error and logs only the reason when %s throws",
     async (operation) => {
       const error = new Error(`private code=oauth-code secret=${dummyToken}`);
       if (operation === "decrypt")
@@ -374,13 +404,102 @@ describe("OAuth callback second hop", () => {
         });
       else mocked[operation].mockRejectedValueOnce(error);
       const response = await GET(request());
-      const destination =
-        operation === "loadFlow" || operation === "access"
-          ? "/?github=failed"
-          : "/w/acme/workspace/integrations?github=failed";
+      const beforeFlow = operation === "loadFlow" || operation === "access";
+      const destination = beforeFlow
+        ? "/?github=failed"
+        : "/w/acme/workspace/integrations?github=failed";
       expectRedirect(response, destination);
       expect(JSON.stringify([...response.headers])).not.toContain(dummyToken);
       expect(await response.text()).not.toContain(dummyToken);
+      expect(errorLog).toHaveBeenCalledOnce();
+      expect(errorLog).toHaveBeenCalledWith("[github-callback] connect failed", {
+        errorName: "Error",
+        installationId: beforeFlow ? null : 71,
+        reason: "unknown",
+        workspaceId: beforeFlow ? null : workspaceId,
+      });
+      expectNoSecretsLogged();
+    },
+  );
+
+  it.each([
+    ["exchange", "authorization_failed"],
+    ["exchange", "github_unavailable"],
+    ["verifyOwnership", "installation_not_visible"],
+    ["verifyOwnership", "installation_suspended"],
+    ["verifyOwnership", "wrong_app"],
+    ["verifyOwnership", "not_account_owner"],
+    ["verifyOwnership", "not_org_admin"],
+    ["upsert", "workspace_has_other_installation"],
+    ["upsert", "installation_linked_elsewhere"],
+  ] as const)(
+    "redirects with the allowlisted reason when %s fails with %s",
+    async (operation, reason: GitHubConnectFailureReason) => {
+      mocked[operation].mockRejectedValue(
+        new GitHubConnectError(reason, `upstream detail ${dummyToken}`),
+      );
+      for (const source of ["settings", "onboarding"]) {
+        mocked.loadFlow.mockResolvedValueOnce({ ...flow, source });
+        const response = await GET(request());
+        expectRedirect(
+          response,
+          source === "onboarding"
+            ? `/w/acme/onboarding?github=failed&reason=${reason}&step=github`
+            : `/w/acme/workspace/integrations?github=failed&reason=${reason}`,
+        );
+        expect(JSON.stringify([...response.headers])).not.toContain(dummyToken);
+      }
+      expect(errorLog).toHaveBeenCalledWith("[github-callback] connect failed", {
+        errorName: "GitHubConnectError",
+        installationId: 71,
+        reason,
+        workspaceId,
+      });
+      expectNoSecretsLogged();
+      expect(mocked.sync).not.toHaveBeenCalled();
+    },
+  );
+
+  it("never reflects a reason outside the allowlist", async () => {
+    mocked.exchange.mockRejectedValueOnce(
+      new GitHubConnectError("https://attacker.invalid" as GitHubConnectFailureReason),
+    );
+    expectRedirect(await GET(request()), "/w/acme/workspace/integrations?github=failed");
+    mocked.exchange.mockRejectedValueOnce(
+      Object.assign(new Error("lookalike"), { reason: "not_org_admin" }),
+    );
+    expectRedirect(await GET(request()), "/w/acme/workspace/integrations?github=failed");
+  });
+
+  it.each(["settings", "onboarding"])(
+    "keeps a connected installation when repository sync fails afterwards (%s)",
+    async (source) => {
+      mocked.loadFlow.mockResolvedValue({ ...flow, source });
+      mocked.sync.mockRejectedValueOnce(new Error(`sync failed for ${dummyToken}`));
+      const response = await GET(request());
+      expectRedirect(
+        response,
+        source === "onboarding"
+          ? "/w/acme/onboarding?github=connected&reason=repositories_unsynced&step=github"
+          : "/w/acme/workspace/integrations?github=connected&reason=repositories_unsynced",
+      );
+      expect(mocked.upsert).toHaveBeenCalledOnce();
+      expect(errorLog).toHaveBeenCalledOnce();
+      expect(errorLog).toHaveBeenCalledWith("[github-callback] repository sync failed", {
+        errorName: "Error",
+        installationId: 71,
+        reason: "repositories_unsynced",
+        workspaceId,
+      });
+      expectNoSecretsLogged();
+      if (source === "onboarding") {
+        expect(mocked.update).toHaveBeenCalledWith({
+          current_step: "github",
+          status: "in_progress",
+        });
+      } else {
+        expect(mocked.from).not.toHaveBeenCalled();
+      }
     },
   );
 });

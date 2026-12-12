@@ -76,6 +76,7 @@ import styles from "./onboarding-worksheet.module.css";
 
 type OnboardingPageClientProps = {
   defaultPipelineHref?: string;
+  githubReason?: string | string[];
   githubStatus?: string | string[];
   initialData: WorkspaceOnboardingData;
   initialNow?: string;
@@ -257,6 +258,7 @@ export function scrollOnboardingSetupToTop(target?: {
 
 export function OnboardingPageClient({
   defaultPipelineHref,
+  githubReason,
   githubStatus,
   initialData,
   initialNow,
@@ -271,7 +273,7 @@ export function OnboardingPageClient({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [githubFeedback, setGithubFeedback] = useState(() =>
-    githubReturnFeedback(githubStatus, initialData.github.installation),
+    githubReturnFeedback(githubStatus, initialData.github.installation, githubReason),
   );
   const [serverBlockerIds, setServerBlockerIds] = useState<string[]>([]);
   const [completionUnconfirmed, setCompletionUnconfirmed] = useState(false);

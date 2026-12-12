@@ -245,11 +245,13 @@ async function DefaultFactoryDetails({
  */
 export function WorkspaceIntegrationsSections({
   defaultFactory,
+  githubReason,
   githubStatus,
   initialData,
   setupData,
 }: {
   defaultFactory: Promise<DefaultFactory>;
+  githubReason: string | null;
   githubStatus: string | null;
   initialData: SettingsInitialData;
   setupData: Promise<SettingsSetupData>;
@@ -260,6 +262,7 @@ export function WorkspaceIntegrationsSections({
       <GithubIntegrationIsland
         canManage={canManage}
         github={github}
+        githubReason={githubReason}
         githubStatus={githubStatus}
         workspaceId={workspace.id}
       />

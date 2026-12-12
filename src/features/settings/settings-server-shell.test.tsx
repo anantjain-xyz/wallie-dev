@@ -112,6 +112,7 @@ function settings(
 function integrations(overrides?: Partial<ComponentProps<typeof WorkspaceIntegrationsSections>>) {
   return createElement(WorkspaceIntegrationsSections, {
     defaultFactory: Promise.resolve({ id: "factory-1", name: "Product" }),
+    githubReason: null,
     githubStatus: null,
     initialData: initialData(),
     setupData: setupData(),

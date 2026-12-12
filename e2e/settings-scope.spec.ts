@@ -77,11 +77,11 @@ test("Workspace links keep their factory and GitHub scope and focus the destinat
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(
-    `/dev/settings?page=integrations&factory=${selectedFactoryId}&github=failed#runtime`,
+    `/dev/settings?page=integrations&factory=${selectedFactoryId}&github=failed&reason=not_org_admin#runtime`,
   );
   await expect(page.getByRole("heading", { name: "Agent runtime" })).toBeFocused();
   await expect(page.locator("#github").getByRole("alert")).toContainText(
-    "Couldn’t finish connecting GitHub. Try installing the app again.",
+    "Only an owner of this GitHub organization can connect its installation.",
   );
   // Workspace pages have no outline rail; a section link lands on its heading.
   await page.evaluate(() => {

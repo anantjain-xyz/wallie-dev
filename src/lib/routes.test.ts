@@ -221,6 +221,11 @@ describe("semantic settings destinations", () => {
       workspaceGitHubCallbackReturnPath(slug, "connected"),
       `${area}/integrations?github=connected`,
     ],
+    [
+      "GitHub callback return with a reason",
+      workspaceGitHubCallbackReturnPath(slug, "failed", "not_org_admin"),
+      `${area}/integrations?github=failed&reason=not_org_admin`,
+    ],
 
     ["usage", workspaceUsageAndRetentionPath(slug), `${area}/usage#usage`],
     ["usage (explicit)", workspaceUsageAndRetentionPath(slug, "usage"), `${area}/usage#usage`],

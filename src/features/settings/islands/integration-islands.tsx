@@ -43,16 +43,22 @@ import { workspaceFactoryDefinitionPath } from "@/lib/routes";
 export function GithubIntegrationIsland({
   canManage,
   github: initialGithub,
+  githubReason,
   githubStatus,
   workspaceId,
 }: {
   canManage: boolean;
   github: SettingsPageData["github"];
+  githubReason: string | null;
   githubStatus: string | null;
   workspaceId: string;
 }) {
   const [github, setGithub] = useState(initialGithub);
-  const initialMessage = githubReturnFeedback(githubStatus, initialGithub.installation);
+  const initialMessage = githubReturnFeedback(
+    githubStatus,
+    initialGithub.installation,
+    githubReason,
+  );
   const { feedback, setMessage } = useIslandFeedback(initialMessage);
 
   return (

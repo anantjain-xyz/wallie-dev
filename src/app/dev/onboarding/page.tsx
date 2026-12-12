@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 
 import { isProductionDeploy } from "@/env/deploy";
 import {
+  onboardingData,
   profile,
   repository,
   verificationCheck,
@@ -12,15 +13,53 @@ import { OnboardingPageClient } from "@/features/onboarding/onboarding-page-clie
 export default async function OnboardingPreview({
   searchParams,
 }: {
-  searchParams: Promise<{ state?: string }>;
+  searchParams: Promise<{ reason?: string; state?: string }>;
 }) {
-  const { state } = await searchParams;
+  const { reason, state } = await searchParams;
   if (
     isProductionDeploy() ||
     !state ||
-    !["ready", "stale", "member", "repository", "linear", "runtime", "finish"].includes(state)
+    ![
+      "ready",
+      "stale",
+      "member",
+      "repository",
+      "linear",
+      "runtime",
+      "finish",
+      "github-failed",
+      "github-unsynced",
+    ].includes(state)
   )
     notFound();
+
+  if (state === "github-failed" || state === "github-unsynced") {
+    // The GitHub step after the install callback returns: `?reason=` picks the failure copy.
+    const data = onboardingData({
+      onboarding: { completedSteps: [], currentStep: "github" },
+    });
+    if (state === "github-unsynced") {
+      data.github.installation = {
+        appId: 123,
+        id: "installation-preview",
+        installationId: 123,
+        installationUrl: "https://github.com/settings/installations",
+        permissions: {},
+        suspended: false,
+        targetName: "northwind",
+        targetType: "Organization",
+        updatedAt: "2026-09-06T19:15:00.000Z",
+      };
+    }
+    return (
+      <OnboardingPageClient
+        githubReason={state === "github-unsynced" ? "repositories_unsynced" : reason}
+        githubStatus={state === "github-unsynced" ? "connected" : "failed"}
+        initialData={data}
+        initialNow="2026-09-06T19:20:00.000Z"
+      />
+    );
+  }
 
   const data = verificationData();
   if (state === "repository" || state === "linear" || state === "runtime" || state === "finish") {

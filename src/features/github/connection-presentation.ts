@@ -1,21 +1,61 @@
+import {
+  parseGitHubConnectedReason,
+  parseGitHubConnectFailureReason,
+  type GitHubConnectFailureReason,
+} from "@/features/github/connect-errors";
 import type { WorkspaceGitHubData } from "@/features/github/data";
 import type { FlashMessage } from "@/features/settings/settings-types";
 
 export const githubDeploymentSetup =
   "This Wallie deployment needs a GitHub App. Ask the person who runs Wallie to configure it.";
 
+const genericFailure =
+  "Couldn’t finish connecting GitHub. Start again with Install GitHub App. If it keeps failing, ask the person who runs Wallie to check the server logs.";
+
+const failureCopy: Record<GitHubConnectFailureReason, string> = {
+  denied:
+    "GitHub didn’t grant access, so nothing was connected. Start again with Install GitHub App when you’re ready.",
+  authorization_failed:
+    "GitHub didn’t finish authorizing Wallie. Start again with Install GitHub App.",
+  installation_not_visible:
+    "The GitHub account you authorized with can’t access this installation. Sign in to GitHub as the account or organization owner that installed the app, then try again.",
+  installation_suspended:
+    "This GitHub App installation is suspended. Unsuspend it in the installation’s settings on GitHub, then try again.",
+  wrong_app:
+    "That installation belongs to a different GitHub App. Install this deployment’s Wallie app instead.",
+  unsupported_account:
+    "Wallie can connect GitHub App installations on personal accounts and organizations only.",
+  not_account_owner:
+    "Only the owner of this personal GitHub account can connect it. Sign in to GitHub as that account, then try again.",
+  not_org_admin:
+    "Only an owner of this GitHub organization can connect its installation. Ask an organization owner to connect GitHub for this workspace.",
+  github_unavailable:
+    "GitHub didn’t respond in time. Wait a minute, then try Install GitHub App again.",
+  workspace_has_other_installation:
+    "This workspace already uses a different GitHub installation. Use Manage on GitHub to change which repositories Wallie can access.",
+  installation_linked_elsewhere:
+    "This GitHub installation is already connected to another Wallie workspace, and an installation can be connected to only one workspace.",
+};
+
 export function githubReturnFeedback(
   status: string | string[] | null | undefined,
   installation: WorkspaceGitHubData["installation"],
+  reason?: string | string[] | null,
 ): FlashMessage | null {
   switch (status) {
     case "connected":
-      return installation && !installation.suspended
-        ? { kind: "success", text: "GitHub connected. Repositories synced." }
-        : {
-            kind: "error",
-            text: "Wallie couldn’t confirm the GitHub connection. Check the installation, then refresh repositories.",
-          };
+      if (!installation || installation.suspended) {
+        return {
+          kind: "error",
+          text: "Wallie couldn’t confirm the GitHub connection. Check the installation, then refresh repositories.",
+        };
+      }
+      return parseGitHubConnectedReason(reason) === "repositories_unsynced"
+        ? {
+            kind: "info",
+            text: "GitHub connected, but Wallie couldn’t load its repositories yet. Use Refresh repositories to try again.",
+          }
+        : { kind: "success", text: "GitHub connected. Repositories synced." };
     case "config_missing":
       return { kind: "error", text: githubDeploymentSetup };
     case "invalid_state":
@@ -23,11 +63,10 @@ export function githubReturnFeedback(
         kind: "error",
         text: "Wallie couldn’t verify the installation request. Start again with Install GitHub App.",
       };
-    case "failed":
-      return {
-        kind: "error",
-        text: "Couldn’t finish connecting GitHub. Try installing the app again.",
-      };
+    case "failed": {
+      const failureReason = parseGitHubConnectFailureReason(reason);
+      return { kind: "error", text: failureReason ? failureCopy[failureReason] : genericFailure };
+    }
     default:
       return null;
   }
