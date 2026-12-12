@@ -64,7 +64,7 @@ it("offers Automations recovery only where a manager can choose a different fact
 });
 
 it("offers authorized archive management ahead of asking for an active-factory role", () => {
-  const manageHref = "/w/acme/settings?category=workspace#factories";
+  const manageHref = "/w/acme/workspace/factories#factories";
   const html = renderToStaticMarkup(
     <WorkspaceScopeRequired
       route="governance"
@@ -95,7 +95,7 @@ it("shows the eligible selector for an ordinary unselected leaf", () => {
 });
 
 it("offers authorized management when an unselected view has no choices", () => {
-  const manageFactoriesHref = "/w/acme/settings?category=workspace#factories";
+  const manageFactoriesHref = "/w/acme/workspace/factories#factories";
   const html = renderToStaticMarkup(
     <WorkspaceScopeRequired
       route="agents"
@@ -106,7 +106,7 @@ it("offers authorized management when an unselected view has no choices", () => 
   );
   expect(html).toContain("No factories are available for this view");
   expect(html).toMatch(
-    /href="\/w\/acme\/settings\?category=workspace#factories"[^>]*>Manage factories/,
+    /href="\/w\/acme\/workspace\/factories#factories"[^>]*>Manage factories/,
   );
   expect(html).not.toContain("Ask a workspace admin");
   expect(html).not.toContain("Factory picker");
@@ -144,7 +144,7 @@ it("keeps the Sessions fallback for other routes with an eligible picker", () =>
 });
 
 it("preserves access and authorized management recovery when Analytics has no picker choices", () => {
-  const manageFactoriesHref = "/w/acme/settings?category=workspace#factories";
+  const manageFactoriesHref = "/w/acme/workspace/factories#factories";
   for (const snapshot of [basic, { ...basic, manageFactoriesHref }]) {
     const html = renderToStaticMarkup(
       <WorkspaceScopeRequired

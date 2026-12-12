@@ -87,7 +87,7 @@ describe("Sessions ledger factory selection", () => {
       expect(html).not.toContain("Manage factories");
       expect(mocked.handoff.mock.calls[0]?.[0]).toMatchObject({
         snapshot: {
-          manageFactoriesHref: "/w/acme/settings?category=workspace#factories",
+          manageFactoriesHref: "/w/acme/workspace/factories#factories",
           viewerId: "viewer-id",
           workspaceId: "workspace-id",
         },

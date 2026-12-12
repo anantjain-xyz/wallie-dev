@@ -188,7 +188,7 @@ describe("Factory → Connectors stage routing and leave guard", () => {
     fireEvent.click(screen.getByRole("link", { name: "Link your Slack account" }));
     dialog = await screen.findByRole("alertdialog", { name: "Leave without saving?" });
     await user.click(within(dialog).getByRole("button", { name: "Discard and leave" }));
-    expect(router.push).toHaveBeenCalledWith("/w/demo/settings?category=personal#slack-account");
+    expect(router.push).toHaveBeenCalledWith("/w/demo/settings#slack-account");
   });
 
   it("stops guarding once the routing is saved", async () => {

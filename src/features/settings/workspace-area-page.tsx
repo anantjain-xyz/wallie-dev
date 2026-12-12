@@ -9,8 +9,6 @@ import {
   DangerActionsIsland,
   WorkspaceIdentityIsland,
 } from "@/features/settings/islands/workspace-islands";
-import { LinearStageRoutingSection } from "@/features/settings/linear-stage-routing-panel";
-import { RunHistorySection } from "@/features/settings/run-history-section";
 import {
   AdvancedCategory,
   categorySectionsClass,
@@ -61,7 +59,8 @@ const WORKSPACE_AREA_TAGLINES: Record<WorkspaceAreaPage, string> = {
   integrations:
     "Connections every factory in this workspace shares: GitHub, Linear, sandboxes, run concurrency and workspace secrets. Also the workspace setup check, and the default factory’s policies until they move under Factory.",
   access: "Apps registered to act in this workspace, and the connections members have made.",
-  usage: "Workspace usage, run retention and exports, and maintenance.",
+  usage:
+    "Workspace usage, run exports, and maintenance. Each factory sets its run retention in Factory → Policies.",
 };
 
 const uuid = z.string().uuid();
@@ -148,15 +147,6 @@ export async function WorkspaceAreaPageView({
               .catch(() => undefined)}
             githubStatus={firstValue(searchParams.github) ?? null}
             initialData={initialData}
-            linearStageRouting={
-              <Suspense fallback={null}>
-                <LinearStageRoutingSection
-                  requestedFactory={searchParams.factory}
-                  workspaceId={workspace.id}
-                  workspaceSlug={workspaceSlug}
-                />
-              </Suspense>
-            }
             setupData={data.setupData}
           />
         );
@@ -183,24 +173,6 @@ export async function WorkspaceAreaPageView({
         sections = (
           <AdvancedCategory
             initialData={initialData}
-            runHistory={
-              canManage ? (
-                <Suspense
-                  fallback={
-                    <SettingsSectionFallback
-                      anchors={["run-history"]}
-                      label="retention and exports"
-                    />
-                  }
-                >
-                  <RunHistorySection
-                    requestedFactory={searchParams.factory}
-                    workspaceId={workspace.id}
-                    workspaceSlug={workspaceSlug}
-                  />
-                </Suspense>
-              ) : undefined
-            }
             usage={data.usage}
           />
         );

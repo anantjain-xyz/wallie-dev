@@ -1,5 +1,11 @@
 import { FACTORY_ROW_ANCHOR_PREFIX } from "@/features/settings/settings-categories";
 import {
+  FACTORY_LINEAR_STAGE_ROUTING_ANCHOR,
+  factoryDeliveryPolicyPath,
+  factoryLinearStageRoutingPath,
+  factoryRunRetentionPath,
+} from "@/lib/factory-section-routes";
+import {
   factorySettingsPath,
   personalSettingsPath,
   workspaceAppConnectionsPath,
@@ -30,8 +36,9 @@ import {
  * the old `?category=` and `#anchor`, so this one table drives both forwards:
  * the Settings page's server redirect for the query, and its client forward for
  * the hash, which the server never sees. Every destination comes from a
- * `src/lib/routes.ts` helper, so when a destination moves, only its helper
- * changes. Plain module: server and client code both import it.
+ * `src/lib/routes.ts` or `src/lib/factory-section-routes.ts` helper, so when a
+ * destination moves, only its helper changes. Plain module: server and client
+ * code both import it; the app shell does not.
  */
 
 export type SettingsHomeScope = "personal" | "workspace" | "factory";
@@ -80,7 +87,6 @@ const factory = (href: SettingsHome["href"], pending?: string): SettingsHome => 
   ...(pending ? { pending } : {}),
 });
 
-const PENDING_17A = "Moves to a Factory page when its route helper lands (PR 17a).";
 const PENDING_DEFAULT_FACTORY =
   "Default-factory editor kept in Workspace → Integrations until it moves under Factory.";
 
@@ -156,11 +162,6 @@ export const SETTINGS_SECTION_HOMES = {
   repository: integrations("repositories"),
   linear: integrations("linear"),
   "linear-routing": integrations("linear"),
-  "linear-stage-routing": workspace(
-    ({ workspaceSlug, query }) =>
-      `${workspaceIntegrationsPath(workspaceSlug, undefined, { factory: read(query, "factory") })}#linear-stage-routing`,
-    PENDING_17A,
-  ),
   sandbox: integrations("sandbox"),
   vercel: integrations("sandbox"),
   "run-concurrency": integrations("run-concurrency"),
@@ -169,20 +170,44 @@ export const SETTINGS_SECTION_HOMES = {
   verify: integrations("verify-setup"),
   "cloud-execution": integrations("verify-setup"),
 
-  // Workspace → Usage & retention (retention and maintenance are owners and admins only).
+  // Workspace → Usage & retention (exports and maintenance are owners and admins only).
   usage: workspace(({ workspaceSlug }) => workspaceUsageAndRetentionPath(workspaceSlug, "usage")),
-  "run-history": workspace(
-    ({ workspaceSlug, query }) =>
-      workspaceUsageAndRetentionPath(workspaceSlug, "retention-and-exports", {
-        factory: read(query, "factory"),
-      }),
-    `Per-factory run retention ${PENDING_17A.toLowerCase()} Exports stay here.`,
-  ),
   maintenance: workspace(({ workspaceSlug }) =>
     workspaceUsageAndRetentionPath(workspaceSlug, "maintenance"),
   ),
 
   // Factory.
+  // "Retention and exports" was mostly the per-factory retention form (with its `?factory=`
+  // picker), so it goes to that factory's Policies page. Policies, like the old section, is
+  // owners and admins only; anyone else lands on Usage instead of a page they cannot open.
+  // Workspace-wide exports stayed on Usage, so without any factory it goes there.
+  "run-history": factory((context) => {
+    const factoryId = scopedFactory(context);
+    if (!context.canManage) return workspaceUsageAndRetentionPath(context.workspaceSlug, "usage");
+    return factoryId
+      ? factoryRunRetentionPath(context.workspaceSlug, factoryId)
+      : workspaceUsageAndRetentionPath(context.workspaceSlug, "run-exports");
+  }),
+  // Stage routing is on Factory → Connectors, which every member can open (read only unless
+  // they manage the factory), as the old Linear section was.
+  "linear-stage-routing": factory((context) => {
+    const factoryId = scopedFactory(context);
+    return factoryId
+      ? factoryLinearStageRoutingPath(context.workspaceSlug, factoryId)
+      : `${workspaceConnectorsPath(context.workspaceSlug)}#${FACTORY_LINEAR_STAGE_ROUTING_ANCHOR}`;
+  }),
+  // Delivery policy is on Factory → Policies (owners and admins; a factory without a
+  // definition links back to its workspace-wide editor in Workspace → Integrations). Others
+  // land on the factory's read-only Overview.
+  "delivery-policy": factory((context) => {
+    const factoryId = scopedFactory(context);
+    if (!context.canManage) {
+      return workspaceFactoryPath(context.workspaceSlug, { factory: factoryId });
+    }
+    return factoryId
+      ? factoryDeliveryPolicyPath(context.workspaceSlug, factoryId)
+      : factorySettingsPath(context.workspaceSlug, "delivery-policy");
+  }),
   "connector-resources": factory(({ workspaceSlug, query }) =>
     workspaceConnectorsPath(workspaceSlug, {
       factory: read(query, "factory"),
@@ -198,10 +223,6 @@ export const SETTINGS_SECTION_HOMES = {
       : workspaceFactoryPath(context.workspaceSlug, { factory: scopedFactory(context) }),
   ),
   "factory-configuration": defaultFactoryEditor("default-factory"),
-  "delivery-policy": factory(
-    ({ workspaceSlug }) => factorySettingsPath(workspaceSlug, "delivery-policy"),
-    `${PENDING_DEFAULT_FACTORY} ${PENDING_17A}`,
-  ),
   runtime: defaultFactoryEditor("agent-runtime"),
   "coding-agent": defaultFactoryEditor("execution-budgets"),
 } as const satisfies Record<string, SettingsHome>;
@@ -286,7 +307,8 @@ export function legacySettingsQueryHome(workspaceSlug: string, query: QueryReade
         github: read(query, "github"),
       });
     case "advanced":
-      return workspaceAreaPath(workspaceSlug, "usage", { factory: read(query, "factory") });
+      // Usage is workspace-wide; a `#run-history` hash still reaches the factory's retention.
+      return workspaceAreaPath(workspaceSlug, "usage");
     case "workspace": {
       const manageFactory = read(query, "manageFactory");
       if (manageFactory) return workspaceAreaPath(workspaceSlug, "factories", { manageFactory });

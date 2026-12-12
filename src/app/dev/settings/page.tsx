@@ -6,7 +6,6 @@ import { isProductionDeploy } from "@/env/deploy";
 import { verificationData } from "@/features/onboarding/fixtures";
 import type { SettingsPageData } from "@/features/settings/data";
 import { SettingsLoadingSkeleton } from "@/features/settings/loading-skeleton";
-import { RunHistoryPanel } from "@/features/settings/run-history-section";
 import {
   DangerActionsIsland,
   WorkspaceIdentityIsland,
@@ -246,22 +245,7 @@ export default async function SettingsPreviewPage({
       ) : (
         <div className="mx-auto max-w-[880px] px-4 pt-4 pb-20 sm:px-8 sm:pt-7">
           {selectedCategory === "advanced" ? (
-            <AdvancedCategory
-              initialData={data}
-              runHistory={
-                canManage ? (
-                  <RunHistoryPanel
-                    options={[defaultFactory, supportFactory].map((option) => ({
-                      ...option,
-                      canManage,
-                    }))}
-                    requestedFactory={factory}
-                    workspaceId={workspaceId}
-                  />
-                ) : undefined
-              }
-              usage={Promise.resolve(data.usage)}
-            />
+            <AdvancedCategory initialData={data} usage={Promise.resolve(data.usage)} />
           ) : (
             <div className={categorySectionsClass}>
               {selectedCategory === "workspace" ? (

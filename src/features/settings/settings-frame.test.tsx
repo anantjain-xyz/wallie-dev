@@ -5,7 +5,6 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SettingsLoadingSkeleton } from "@/features/settings/loading-skeleton";
-import { resolveSettingsCategory } from "@/features/settings/settings-categories";
 import { SettingsFrame } from "@/features/settings/settings-frame";
 import { OmitSettingsOutline } from "@/features/settings/settings-outline";
 
@@ -15,30 +14,6 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/w/acme/settings",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   useSearchParams: () => searchParams,
-}));
-
-vi.mock("next/link", () => ({
-  default: ({
-    children,
-    href,
-    onNavigate,
-    ...props
-  }: {
-    children: React.ReactNode;
-    href: string;
-    onNavigate?: (event: { preventDefault: () => void }) => void;
-  } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
-    <a
-      href={href}
-      {...props}
-      onClick={(event) => {
-        event.preventDefault();
-        onNavigate?.({ preventDefault: () => undefined });
-      }}
-    >
-      {children}
-    </a>
-  ),
 }));
 
 // jsdom hides a closed popover but ignores the `lg:block` that shows the rail on desktop.
@@ -51,78 +26,51 @@ afterEach(() => {
   searchParams = new URLSearchParams();
 });
 
-function outlineOf(name: string) {
-  const parent = within(screen.getByRole("navigation", { name: "Settings categories" })).getByRole(
-    "link",
-    { name: (accessibleName) => accessibleName === name },
-  );
-  return within(parent.closest("li")!)
+function outline() {
+  return within(screen.getByRole("navigation", { name: "Settings sections" }))
     .getAllByRole("link")
-    .slice(1)
     .map((link) => link.textContent);
 }
 
 function frame(children: React.ReactNode, canManage = true) {
   return (
-    <SettingsFrame
-      canManage={canManage}
-      role={canManage ? "owner" : "member"}
-      workspaceId="workspace-1"
-      workspaceSlug="acme"
-    >
+    <SettingsFrame canManage={canManage} workspaceId="workspace-1" workspaceSlug="acme">
       {children}
     </SettingsFrame>
   );
 }
 
-describe("resolveSettingsCategory", () => {
-  it("resolves the category the same way for the page and the frame", () => {
-    expect(resolveSettingsCategory({})).toBe("integrations");
-    expect(resolveSettingsCategory({ category: [] })).toBe("integrations");
-    expect(resolveSettingsCategory({ category: ["advanced", "workspace"] })).toBe("advanced");
-    expect(resolveSettingsCategory({ codex_connect: "success" })).toBe("personal");
-    expect(resolveSettingsCategory({ category: "workspace", codex_connect: "success" })).toBe(
-      "workspace",
-    );
-  });
-});
-
 describe("SettingsFrame", () => {
-  it("draws the title and full outline from the URL while the sections are still loading", () => {
-    searchParams = new URLSearchParams("category=advanced");
+  it("draws the personal title and full outline while the sections are still loading", () => {
     render(frame(<SettingsLoadingSkeleton />));
 
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Usage & retention");
-    expect(screen.getByText("Workspace owner")).toBeInTheDocument();
-    expect(outlineOf("Usage & retention")).toEqual([
-      "Usage",
-      "Retention and exports",
-      "Maintenance",
-    ]);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Settings");
+    expect(outline()).toEqual(["Profile", "Provider access", "Slack account", "My connected apps"]);
     // The skeleton fills the content column with one placeholder per listed section.
     const sections = document.getElementById("settings-sections")!;
     expect(
       Array.from(sections.querySelectorAll("[data-settings-placeholder]"), (node) =>
         node.getAttribute("data-settings-placeholder"),
       ),
-    ).toEqual(["usage", "run-history", "maintenance"]);
+    ).toEqual(["profile", "provider-access", "slack-account", "connected-clients"]);
     expect(within(sections).queryByRole("navigation")).toBeNull();
   });
 
-  it("keeps manager-only sections out of a member's outline", () => {
-    searchParams = new URLSearchParams("category=workspace");
+  it("lists no workspace categories and points to the Workspace area", () => {
     render(frame(null, false));
 
-    expect(outlineOf("Workspace")).toEqual(["General", "Factories", "Members", "Danger zone"]);
-    expect(screen.getByText("Workspace member")).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Settings categories" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Workspace" })).toHaveAttribute(
+      "href",
+      "/w/acme/workspace",
+    );
+    expect(outline()).toEqual(["Profile", "Provider access", "Slack account", "My connected apps"]);
   });
 
-  it("opens Personal for a Codex connection return and drops sections that do not render", () => {
+  it("drops sections that do not render from the outline", () => {
     searchParams = new URLSearchParams("codex_connect=success");
     render(frame(<OmitSettingsOutline ids={["provider-access"]} />));
 
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Personal");
-    expect(screen.queryByText(/^Workspace owner$/)).toBeNull();
-    expect(outlineOf("Personal")).toEqual(["Profile", "Slack account", "My connected apps"]);
+    expect(outline()).toEqual(["Profile", "Slack account", "My connected apps"]);
   });
 });

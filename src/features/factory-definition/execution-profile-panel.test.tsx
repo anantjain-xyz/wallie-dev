@@ -81,7 +81,7 @@ describe("member-run profile", () => {
     expect(access.getByText("Connected")).toBeVisible();
     expect(access.getByRole("link", { name: "Manage your Codex access" })).toHaveAttribute(
       "href",
-      "/w/tandem/settings?category=personal&provider=codex#provider-access",
+      "/w/tandem/settings?provider=codex#provider-access",
     );
   });
 
@@ -94,7 +94,7 @@ describe("member-run profile", () => {
     expect(access.getByText(label)).toBeVisible();
     expect(access.getByRole("link", { name: link })).toHaveAttribute(
       "href",
-      "/w/tandem/settings?category=personal&provider=codex#provider-access",
+      "/w/tandem/settings?provider=codex#provider-access",
     );
   });
 
@@ -138,7 +138,7 @@ describe("sandbox check", () => {
       "sandbox_not_connected",
       "Not connected",
       "Connect Vercel Sandbox",
-      "/w/tandem/settings?category=integrations#sandbox",
+      "/w/tandem/workspace/integrations#sandbox",
     ],
     ["check_missing", "Not checked", "Run sandbox check", "#capability-check"],
     ["check_stale", "Check out of date", "Run sandbox check", "#capability-check"],
@@ -180,7 +180,7 @@ it("shows readiness for each stage runtime", async () => {
   expect(access.getByText("Not connected")).toBeVisible();
   expect(access.getByRole("link", { name: "Add your Claude Code access" })).toHaveAttribute(
     "href",
-    "/w/tandem/settings?category=personal&provider=claude-code#provider-access",
+    "/w/tandem/settings?provider=claude-code#provider-access",
   );
 });
 

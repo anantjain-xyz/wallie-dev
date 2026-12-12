@@ -376,24 +376,14 @@ export function workspaceGitHubCallbackReturnPath(workspaceSlug: string, status:
   return workspaceAreaPath(workspaceSlug, "integrations", { github: status });
 }
 
-export type WorkspaceUsageSection = "usage" | "retention-and-exports" | "maintenance";
+export type WorkspaceUsageSection = "usage" | "run-exports" | "maintenance";
 
-const WORKSPACE_USAGE_ANCHORS = {
-  usage: "usage",
-  "retention-and-exports": "run-history",
-  maintenance: "maintenance",
-} as const satisfies Record<WorkspaceUsageSection, string>;
-
-/** Workspace usage, data retention and exports, and maintenance. */
+/** Workspace usage, run exports, and maintenance. Run retention is per factory, on Policies. */
 export function workspaceUsageAndRetentionPath(
   workspaceSlug: string,
   section: WorkspaceUsageSection = "usage",
-  options: { factory?: string } = {},
 ) {
-  return withAnchor(
-    workspaceAreaPath(workspaceSlug, "usage", { factory: options.factory }),
-    WORKSPACE_USAGE_ANCHORS[section],
-  );
+  return withAnchor(workspaceAreaPath(workspaceSlug, "usage"), section);
 }
 
 // Personal -------------------------------------------------------------------

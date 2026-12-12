@@ -14,14 +14,14 @@ import {
 import { MaintenancePanel } from "@/features/settings/maintenance-panel";
 import { VerifySetupSection } from "@/features/settings/verify-setup-section";
 
-export const RunHistoryIsland = dynamic(
+export const RunExportsIsland = dynamic(
   () =>
-    import("@/features/settings/run-history-controls").then((module) => module.RunHistoryControls),
+    import("@/features/settings/run-exports-controls").then((module) => module.RunExportsControls),
   {
     ssr: false,
     loading: () => (
       <p aria-busy="true" className="ui-sheet px-4 py-3 type-body text-muted" role="status">
-        Loading retention and exports…
+        Loading exports…
       </p>
     ),
   },

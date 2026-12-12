@@ -14,6 +14,8 @@ const defaultFactory = "00000000-0000-4000-8000-000000000001";
 const area = `/w/${slug}/workspace`;
 const settings = `/w/${slug}/settings`;
 const definition = `/w/${slug}/definition`;
+const policies = `/w/${slug}/policies`;
+const connectors = `/w/${slug}/connectors`;
 
 function context(search = "", canManage = true): SettingsHomeContext {
   return {
@@ -61,10 +63,10 @@ const EXPECTED: Record<string, [withoutFactory: string, withFactory: string]> = 
     `${area}/integrations#linear`,
     `${area}/integrations?factory=${factory}#linear`,
   ],
-  // Pending 17a: moves to Factory → Connectors `#linear-stage-routing`.
+  // Factory → Connectors, for the link's factory or else the default one.
   "linear-stage-routing": [
-    `${area}/integrations#linear-stage-routing`,
-    `${area}/integrations?factory=${factory}#linear-stage-routing`,
+    `${connectors}?factory=${defaultFactory}#linear-stage-routing`,
+    `${connectors}?factory=${factory}#linear-stage-routing`,
   ],
   sandbox: [`${area}/integrations#sandbox`, `${area}/integrations?factory=${factory}#sandbox`],
   vercel: [`${area}/integrations#sandbox`, `${area}/integrations?factory=${factory}#sandbox`],
@@ -86,8 +88,11 @@ const EXPECTED: Record<string, [withoutFactory: string, withFactory: string]> = 
     `${area}/integrations?factory=${factory}#verify`,
   ],
   usage: [`${area}/usage#usage`, `${area}/usage#usage`],
-  // Pending 17a for the per-factory retention part; exports stay in Workspace → Usage.
-  "run-history": [`${area}/usage#run-history`, `${area}/usage?factory=${factory}#run-history`],
+  // Mostly per-factory retention: Factory → Policies. Exports stayed in Workspace → Usage.
+  "run-history": [
+    `${policies}?factory=${defaultFactory}#run-retention`,
+    `${policies}?factory=${factory}#run-retention`,
+  ],
   maintenance: [`${area}/usage#maintenance`, `${area}/usage#maintenance`],
   "connector-resources": [`/w/${slug}/connectors`, `/w/${slug}/connectors?factory=${factory}`],
   pipeline: [
@@ -100,8 +105,8 @@ const EXPECTED: Record<string, [withoutFactory: string, withFactory: string]> = 
     `${area}/integrations#factory-configuration`,
   ],
   "delivery-policy": [
-    `${area}/integrations#delivery-policy`,
-    `${area}/integrations#delivery-policy`,
+    `${policies}?factory=${defaultFactory}#delivery-policy`,
+    `${policies}?factory=${factory}#delivery-policy`,
   ],
   runtime: [`${area}/integrations#runtime`, `${area}/integrations#runtime`],
   "coding-agent": [`${area}/integrations#runtime`, `${area}/integrations#runtime`],
@@ -122,14 +127,7 @@ describe("Settings section homes", () => {
       .filter(([, row]) => "pending" in row)
       .map(([anchor]) => anchor)
       .sort();
-    expect(pending).toEqual([
-      "coding-agent",
-      "delivery-policy",
-      "factory-configuration",
-      "linear-stage-routing",
-      "run-history",
-      "runtime",
-    ]);
+    expect(pending).toEqual(["coding-agent", "factory-configuration", "runtime"]);
   });
 
   it("only stays on Settings for personal sections", () => {
@@ -144,6 +142,33 @@ describe("Settings section homes", () => {
     expect(home("pipeline", `factory=${factory}`, false)).toBe(
       `/w/${slug}/factory?factory=${factory}`,
     );
+  });
+
+  it("lands viewers who cannot open Factory → Policies on a page they can open", () => {
+    // Policies is owners and admins only, as the old retention section was. Anyone else,
+    // including a factory manager who is not a workspace admin, gets Usage, not a 404.
+    expect(home("run-history", "", false)).toBe(`${area}/usage#usage`);
+    expect(home("run-history", `factory=${factory}`, false)).toBe(`${area}/usage#usage`);
+    expect(home("delivery-policy", "", false)).toBe(`/w/${slug}/factory?factory=${defaultFactory}`);
+    expect(home("delivery-policy", `factory=${factory}`, false)).toBe(
+      `/w/${slug}/factory?factory=${factory}`,
+    );
+    // Connectors opens for every member; it shows stage routing read only to non-managers.
+    expect(home("linear-stage-routing", `factory=${factory}`, false)).toBe(
+      `${connectors}?factory=${factory}#linear-stage-routing`,
+    );
+  });
+
+  it("falls back to workspace pages when no factory is known", () => {
+    const noFactory = (anchor: string) =>
+      settingsAnchorHome(`#${anchor}`, {
+        canManage: true,
+        query: new URLSearchParams(),
+        workspaceSlug: slug,
+      })?.href;
+    expect(noFactory("run-history")).toBe(`${area}/usage#run-exports`);
+    expect(noFactory("linear-stage-routing")).toBe(`${connectors}#linear-stage-routing`);
+    expect(noFactory("delivery-policy")).toBe(`${area}/integrations#delivery-policy`);
   });
 
   it("keeps the query each destination reads", () => {
@@ -202,7 +227,7 @@ describe("legacySettingsQueryHome", () => {
       `${area}/access?afterOAuthClient=c1&afterOAuthGrant=g1`,
     ],
     ["category=advanced", `${area}/usage`],
-    [`category=advanced&factory=${factory}`, `${area}/usage?factory=${factory}`],
+    [`category=advanced&factory=${factory}`, `${area}/usage`],
     [
       `category=integrations&factory=${factory}&connector=slack&slackResult=installed`,
       `/w/${slug}/connectors?factory=${factory}&connector=slack&slackResult=installed`,
@@ -250,6 +275,12 @@ describe("settingsForwardHref", () => {
     expect(forward("category=workspace", "#members")).toBe(`${area}/members#members`);
     expect(forward("category=workspace", "#oauth-clients")).toBe(`${area}/access#oauth-clients`);
     expect(forward("category=advanced", "#maintenance")).toBe(`${area}/usage#maintenance`);
+    expect(forward(`category=advanced&factory=${factory}`, "#run-history")).toBe(
+      `${policies}?factory=${factory}#run-retention`,
+    );
+    expect(forward(`category=advanced&factory=${factory}`, "#run-history", false)).toBe(
+      `${area}/usage#usage`,
+    );
     expect(forward("category=integrations", "#pipeline", false)).toBe(
       `/w/${slug}/factory?factory=${defaultFactory}`,
     );

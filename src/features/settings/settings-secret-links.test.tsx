@@ -17,7 +17,7 @@ afterEach(() => {
 it.each([
   ["Open workspace secrets", false],
   ["Rotate in workspace secrets", true],
-] as const)("points %s at the canonical Settings section", async (name, ready) => {
+] as const)("points %s at the Workspace integrations section", async (name, ready) => {
   const response = {
     binding: ready
       ? {
@@ -51,6 +51,6 @@ it.each([
   await screen.findByText(ready ? "Ready to use" : "No service credential attached");
   expect(screen.getByRole("link", { name })).toHaveAttribute(
     "href",
-    "/w/northwind/settings#workspace-secrets",
+    "/w/northwind/workspace/integrations#workspace-secrets",
   );
 });

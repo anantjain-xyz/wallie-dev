@@ -55,7 +55,7 @@ describe("FactoryUnavailable", () => {
       await FactoryUnavailable({
         title: "Runs",
         workspaceSlug: "acme",
-        manageFactoriesHref: "/w/acme/settings?category=workspace#factories",
+        manageFactoriesHref: "/w/acme/workspace/factories#factories",
       }),
     );
     expect(html).toContain("Factory unavailable");

@@ -224,7 +224,7 @@ async function projectSettings(
 
 /**
  * Loads the settings snapshot for one factory. Without `factoryId` it reads the
- * workspace default factory, which is what Settings → Integrations shows.
+ * workspace default factory, which is what Workspace → Integrations shows.
  */
 export async function loadFactorySettings(
   client: Client,

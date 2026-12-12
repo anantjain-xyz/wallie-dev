@@ -5,7 +5,6 @@ import {
   useRef,
   useState,
   type Dispatch,
-  type ReactNode,
   type SetStateAction,
 } from "react";
 
@@ -45,7 +44,8 @@ import {
   type GithubChangedDetail,
   type SecretsChangedDetail,
 } from "@/features/settings/settings-island-events";
-import { workspaceFactoryDefinitionPath } from "@/lib/routes";
+import { FACTORY_LINEAR_STAGE_ROUTING_ANCHOR } from "@/lib/factory-section-routes";
+import { workspaceConnectorsPath, workspaceFactoryDefinitionPath } from "@/lib/routes";
 
 export function GithubIntegrationIsland({
   canManage,
@@ -138,13 +138,7 @@ export function VercelIntegrationIsland({ initialData }: { initialData: Settings
   );
 }
 
-export function LinearIntegrationIsland({
-  initialData,
-  stageRouting,
-}: {
-  initialData: SettingsPageData;
-  stageRouting?: ReactNode;
-}) {
+export function LinearIntegrationIsland({ initialData }: { initialData: SettingsPageData }) {
   const [routing, setRouting] = useState(initialData.linearRouting);
   const [secrets, setSecrets] = useState(initialData.workspaceSecrets);
   const broadcastSecrets = useRef(false);
@@ -180,7 +174,7 @@ export function LinearIntegrationIsland({
       }}
       routing={routing}
       setSecrets={updateSecrets}
-      stageRouting={stageRouting}
+      stageRoutingHref={`${workspaceConnectorsPath(initialData.workspace.slug)}#${FACTORY_LINEAR_STAGE_ROUTING_ANCHOR}`}
       workspaceId={initialData.workspace.id}
     />
   );

@@ -12,7 +12,11 @@ import {
   FactorySettingsPanel,
   FactorySettingsProvider,
 } from "@/features/settings/factory-settings";
-import { MaintenanceIsland, VerifySetupIsland } from "@/features/settings/islands/advanced-islands";
+import {
+  MaintenanceIsland,
+  RunExportsIsland,
+  VerifySetupIsland,
+} from "@/features/settings/islands/advanced-islands";
 import {
   GithubIntegrationIsland,
   LinearIntegrationIsland,
@@ -28,7 +32,11 @@ import {
 } from "@/features/settings/settings-section-skeleton";
 import { Section, UsageSummary } from "@/features/settings/settings-ui";
 import { WorkspaceConcurrencySection } from "@/features/settings/workspace-concurrency-section";
-import { factorySettingsPath, workspaceFactoryDefinitionPath } from "@/lib/routes";
+import {
+  factorySettingsPath,
+  workspaceFactoryDefinitionPath,
+  workspacePoliciesPath,
+} from "@/lib/routes";
 
 /*
  * Section groups the Workspace area pages (`/w/<slug>/workspace/...`) render, and the
@@ -128,12 +136,9 @@ export function SettingsSectionError({
 /** Repositories, Linear, Sandbox connections, Run concurrency and Workspace secrets. */
 export async function WorkspaceConnectionDetails({
   initialData,
-  linearStageRouting,
   setupData,
 }: {
   initialData: SettingsInitialData;
-  /** Per-factory Linear stage routing, rendered inside the Linear section. */
-  linearStageRouting?: ReactNode;
   setupData: Promise<SettingsSetupData>;
 }) {
   const setup = await settle(setupData);
@@ -150,7 +155,7 @@ export async function WorkspaceConnectionDetails({
   return (
     <>
       <RepositoryIntegrationIsland initialData={data} />
-      <LinearIntegrationIsland initialData={data} stageRouting={linearStageRouting} />
+      <LinearIntegrationIsland initialData={data} />
       <VercelIntegrationIsland initialData={data} />
       <WorkspaceConcurrencySection canManage={data.canManage} workspaceId={data.workspace.id} />
       <WorkspaceSecretsIntegrationIsland initialData={data} />
@@ -168,11 +173,11 @@ const DEFAULT_FACTORY_DETAIL_ANCHORS = [
 type DefaultFactory = { id: string; name: string } | undefined;
 
 /**
- * Verify setup (workspace readiness), then the default factory's delivery policy and agent
- * runtime. Those two editors are still the only place a workspace without a factory
- * definition edits its workspace-wide policies, so they stay here, with the default factory's
- * status panel that reports their saves, until they move under Factory. The pipeline is
- * edited in Runtime & Releases.
+ * Verify setup (workspace readiness), then the default factory's agent runtime and, for a
+ * workspace without a factory definition, its workspace-wide delivery policy. Those are still
+ * the only editors for that case, so they stay here, with the default factory's status panel
+ * that reports their saves, until they move under Factory. With a definition, delivery policy
+ * is edited on Factory → Policies. The pipeline is edited in Runtime & Releases.
  */
 async function DefaultFactoryDetails({
   defaultFactory,
@@ -217,11 +222,8 @@ async function DefaultFactoryDetails({
       </Section>
       <DefaultDeliveryPolicy
         canManage={data.canManage}
-        defaultFactoryId={factory?.id}
-        defaultFactoryName={factoryName}
         livePipelineId={data.pipeline?.id}
         workspaceId={data.workspace.id}
-        workspaceSlug={data.workspace.slug}
       />
       <RuntimeIntegrationIsland
         defaultFactoryId={factory?.id}
@@ -240,14 +242,11 @@ export function WorkspaceIntegrationsSections({
   defaultFactory,
   githubStatus,
   initialData,
-  linearStageRouting,
   setupData,
 }: {
   defaultFactory: Promise<DefaultFactory>;
   githubStatus: string | null;
   initialData: SettingsInitialData;
-  /** Per-factory Linear stage routing, rendered inside the Linear section. */
-  linearStageRouting?: ReactNode;
   setupData: Promise<SettingsSetupData>;
 }) {
   const { canManage, github, workspace } = initialData;
@@ -267,11 +266,7 @@ export function WorkspaceIntegrationsSections({
           />
         }
       >
-        <WorkspaceConnectionDetails
-          initialData={initialData}
-          linearStageRouting={linearStageRouting}
-          setupData={setupData}
-        />
+        <WorkspaceConnectionDetails initialData={initialData} setupData={setupData} />
       </Suspense>
       <Suspense
         fallback={
@@ -326,33 +321,45 @@ async function UsageSection({
   );
 }
 
-/** Usage for everyone; retention, exports and maintenance for workspace managers. */
+/** Usage for everyone; run exports and maintenance for workspace managers. */
 export function AdvancedCategory(props: {
   initialData: SettingsInitialData;
-  /** Retention and exports, rendered for workspace managers. */
-  runHistory?: ReactNode;
   usage: Promise<WorkspaceUsageData>;
 }) {
+  const { canManage, workspace } = props.initialData;
   return (
     <div className={categorySectionsClass}>
       <Suspense fallback={<SettingsSectionFallback anchors={["usage"]} label="usage" />}>
-        <UsageSection usage={props.usage} workspaceSlug={props.initialData.workspace.slug} />
+        <UsageSection usage={props.usage} workspaceSlug={workspace.slug} />
       </Suspense>
-      {props.initialData.canManage ? (
+      {canManage ? (
         <>
           <Section
-            anchorId="run-history"
+            anchorId="run-exports"
             disclosure={{}}
-            tagline="Manage how long each factory keeps run content and request private exports of this workspace."
-            title="Retention and exports"
+            tagline={
+              <>
+                Request private exports of this workspace’s retained run history. Each factory
+                sets how long it keeps run content in{" "}
+                <Link
+                  className="text-accent underline underline-offset-4"
+                  href={`${workspacePoliciesPath(workspace.slug)}#run-retention`}
+                  prefetch={false}
+                >
+                  Factory → Policies
+                </Link>
+                .
+              </>
+            }
+            title="Run exports"
           >
-            {props.runHistory}
+            <RunExportsIsland workspaceId={workspace.id} />
           </Section>
           <Section anchorId="maintenance" disclosure={{}} title="Maintenance">
             <MaintenanceIsland
               canManage
-              workspaceId={props.initialData.workspace.id}
-              workspaceName={props.initialData.workspace.name}
+              workspaceId={workspace.id}
+              workspaceName={workspace.name}
             />
           </Section>
         </>

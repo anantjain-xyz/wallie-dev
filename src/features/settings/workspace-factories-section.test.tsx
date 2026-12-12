@@ -73,7 +73,7 @@ function rowFor(html: string, factory: FactorySelectionOption) {
 
 beforeEach(() => vi.clearAllMocks());
 
-describe("Settings → Workspace → Factories", () => {
+describe("Workspace → Factories", () => {
   it("lists every factory and sends each active one's Manage action to its Access page", async () => {
     const html = await renderList();
 

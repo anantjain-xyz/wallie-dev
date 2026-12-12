@@ -94,8 +94,8 @@ test("factory retention serializes workspace editors and rechecks shortening aga
       .select("id")
       .single()
       .throwOnError();
-    // No `?factory=` selects the default factory.
-    const path = `/w/${slug}/settings?category=advanced#run-history`;
+    // Retention lives on the default factory's Policies page (owners and admins only).
+    const path = `/w/${slug}/policies?factory=${factory.id}#run-retention`;
     const endpoint = `/api/workspaces/${workspaceId}/factories/${factory.id}/run-retention`;
     const feedbackEndpoint = `/api/workspaces/${workspaceId}/factories/${feedback.id}/run-retention`;
     const indefinite = { transcriptDays: null, evidenceDays: null, contextDays: null };
@@ -191,7 +191,14 @@ test("factory retention serializes workspace editors and rechecks shortening aga
     expect(await (await page.request.get(feedbackEndpoint)).json()).toEqual({
       retention: indefinite,
     });
+    // The old Settings link forwards to that factory's Policies page.
     await page.goto(`/w/${slug}/settings?category=advanced&factory=${feedback.id}#run-history`);
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === `/w/${slug}/policies` &&
+        url.searchParams.get("factory") === feedback.id &&
+        url.hash === "#run-retention",
+    );
     await expect(
       page.getByRole("form", { name: "Run retention for Customer feedback" }),
     ).toBeVisible();

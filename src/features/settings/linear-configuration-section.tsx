@@ -1,6 +1,7 @@
 "use client";
 
-import type { Dispatch, ReactNode, SetStateAction } from "react";
+import Link from "next/link";
+import type { Dispatch, SetStateAction } from "react";
 
 import { LinearKeyControls } from "@/features/settings/linear-key-controls";
 import { LinearStatusMappingsEditor } from "@/features/settings/linear-routing-editor";
@@ -16,8 +17,8 @@ type LinearConfigurationSectionProps = {
   onRoutingSaved?: (routing: SettingsPageData["linearRouting"]) => void;
   routing: SettingsPageData["linearRouting"];
   setSecrets: Dispatch<SetStateAction<WorkspaceSecretPreview[]>>;
-  /** Per-factory stage routing (rendered with its own factory picker). */
-  stageRouting?: ReactNode;
+  /** Where each factory's Linear stage routing is edited (Factory → Connectors). */
+  stageRoutingHref?: string;
   workspaceId: string;
 };
 
@@ -28,7 +29,7 @@ export function LinearConfigurationSection({
   onRoutingSaved,
   routing,
   setSecrets,
-  stageRouting,
+  stageRoutingHref,
   workspaceId,
 }: LinearConfigurationSectionProps) {
   return (
@@ -85,17 +86,18 @@ export function LinearConfigurationSection({
           />
         </div>
 
-        {stageRouting ? (
-          <div className="space-y-4 border-t border-border pt-6" id="linear-stage-routing">
-            <div className="min-w-0">
-              <h3 className={settingsSubheadingClass}>Stage routing</h3>
-              <p className="mt-1 text-xs leading-5 text-muted">
-                Each factory has its own rework and landing stages. Changes apply only to the
-                selected factory.
-              </p>
-            </div>
-            {stageRouting}
-          </div>
+        {stageRoutingHref ? (
+          <p className="border-t border-border pt-6 text-xs leading-5 text-muted">
+            Each factory has its own rework and landing stages, set in{" "}
+            <Link
+              className="text-accent underline underline-offset-4"
+              href={stageRoutingHref}
+              prefetch={false}
+            >
+              Factory → Connectors
+            </Link>
+            .
+          </p>
         ) : null}
       </div>
     </Section>
