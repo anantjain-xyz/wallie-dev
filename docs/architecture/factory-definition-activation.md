@@ -25,7 +25,7 @@ Settings → Integrations still uses `/api/workspaces/[workspaceId]/factory-defi
 
 - Each section saves against the activation number and draft ID that supplied its values. A stale save returns `409`. **Reload configuration** refreshes those identities and retains unsaved fields.
 - **Review and test saved draft** (Settings) and **Review & publish draft** (Policies) open Runtime & Releases for the draft and activation displayed. Review the staged policy requirements and run a configuration test there before publishing. A stale handoff requires a reload rather than switching to a newer draft. Staged policy revisions join the published configuration in the activation transaction.
-- Credentials and connection tests use the operational integration records. Linear routing changes apply immediately and use the published stage IDs.
+- Credentials and connection tests use the operational integration records. Linear stage routing is per factory: each factory's rework and landing stages are validated against that factory's active revision and record its published stage IDs. Changes apply immediately. See [Pipeline and worker lifecycle](pipeline-worker-lifecycle.md#linear-stage-routing).
 
 ## Definition editor
 

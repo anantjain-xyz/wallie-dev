@@ -250,7 +250,7 @@ insert into public.session_selected_stages(session_id, workspace_id, stage_id)
 values (pg_temp.op651_id(1001), pg_temp.op651_id(11), pg_temp.op651_id(32)),
   (pg_temp.op651_id(1001), pg_temp.op651_id(11), pg_temp.op651_id(930))
 on conflict do nothing;
-update public.workspace_linear_routing set rework_stage_slug = 'inspect-output', rework_stage_id = null
+update public.factory_linear_stage_routing set rework_stage_slug = 'inspect-output', rework_stage_id = null
 where workspace_id = pg_temp.op651_id(11);
 update public.sessions set current_stage_id = pg_temp.op651_id(930), created_at = '2026-11-22T09:00:00Z'
 where id = pg_temp.op651_id(1001);

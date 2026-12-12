@@ -277,11 +277,24 @@ export function workspaceFactoryListPath(workspaceSlug: string, factory?: string
   return settingsDestinationPath(workspaceSlug, "workspace", "factories", { factory });
 }
 
-/** Human membership management for one factory. */
+/**
+ * Human membership management for one active factory: the Members section of its Factory → Access
+ * page. Old `?manageFactory=` Settings links forward here.
+ */
 export function workspaceFactoryMembersPath(workspaceSlug: string, factoryId: string) {
+  return `${workspaceGovernancePath(workspaceSlug, { factory: factoryId })}#factory-members`;
+}
+
+/** An archived factory's restore panel in the workspace factory list. */
+export function workspaceArchivedFactoryPath(workspaceSlug: string, factoryId: string) {
   return settingsDestinationPath(workspaceSlug, "workspace", "factory-management", {
     manageFactory: factoryId,
   });
+}
+
+/** One factory's row in the workspace factory list. */
+export function workspaceFactoryRowPath(workspaceSlug: string, factoryId: string) {
+  return settingsDestinationPath(workspaceSlug, "workspace", `factory-row-${factoryId}`);
 }
 
 type WorkspaceOAuthQuery = { afterOAuthClient?: string; afterOAuthGrant?: string };

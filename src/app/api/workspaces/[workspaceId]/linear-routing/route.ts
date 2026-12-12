@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 
-import { linearRoutingUpdateSchema } from "@/lib/linear-routing/contracts";
-import { saveLinearRoutingConfig } from "@/lib/linear-routing/server";
+import {
+  linearRoutingUpdateSchema,
+  linearStatusMappingsUpdateSchema,
+} from "@/lib/linear-routing/contracts";
+import { saveLinearRoutingConfig, saveLinearStatusMappings } from "@/lib/linear-routing/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
@@ -23,7 +26,15 @@ export async function PUT(request: Request, context: RouteContext) {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
-  const parsed = linearRoutingUpdateSchema.safeParse(body);
+  // Settings saves the workspace status mappings alone; stage routing is per
+  // factory (`/factories/[factoryId]/linear-stage-routing`). Onboarding still
+  // sends the combined payload, which also sets the default factory's stages.
+  const combined =
+    body !== null && typeof body === "object" && "reworkStageSlug" in body
+      ? linearRoutingUpdateSchema.safeParse(body)
+      : null;
+  const mappingsOnly = combined ? null : linearStatusMappingsUpdateSchema.safeParse(body);
+  const parsed = combined ?? mappingsOnly!;
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message ?? "Invalid Linear routing config." },
@@ -32,10 +43,20 @@ export async function PUT(request: Request, context: RouteContext) {
   }
 
   try {
+    const admin = createSupabaseAdminClient();
+    if (mappingsOnly?.success) {
+      const statusMappings = await saveLinearStatusMappings({
+        actorUserId: access.context.user.id,
+        admin,
+        statusMappings: mappingsOnly.data.statusMappings,
+        workspaceId: access.context.workspace.id,
+      });
+      return NextResponse.json({ statusMappings }, { status: 200 });
+    }
     const routing = await saveLinearRoutingConfig({
       actorUserId: access.context.user.id,
-      admin: createSupabaseAdminClient(),
-      config: parsed.data,
+      admin,
+      config: combined!.data!,
       workspaceId: access.context.workspace.id,
     });
 
