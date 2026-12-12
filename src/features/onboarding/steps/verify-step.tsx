@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
 import { TimeDisplay } from "@/components/shared/time-display";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Status, configurationStatusFromTone } from "@/components/ui/status";
 import { capabilityNames, sandboxCapabilityDetail } from "@/features/onboarding/check-presentation";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
@@ -392,111 +393,106 @@ export default function VerifyStep({
           </p>
         ) : null}
       </div>
-      <details
-        className="group border-t border-border"
+      <Disclosure
+        bodyClassName="space-y-5 pb-3"
+        className="border-t border-border"
         open={verificationNeedsRefresh || undefined}
+        summary="All checks"
+        summaryClassName="min-h-11"
       >
-        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-content text-[13px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 [&::-webkit-details-marker]:hidden">
-          <span aria-hidden="true" className="text-muted group-open:rotate-90">
-            ›
-          </span>
-          All checks
-        </summary>
-        <div className="space-y-5 pb-3">
-          {ONBOARDING_GROUPS.map((group) => (
-            <section key={group.title} className="space-y-1">
-              <h4 className="text-[13px] font-semibold text-foreground">{group.title}</h4>
-              <dl className="divide-y divide-border">
-                {checklist
-                  .filter((item) => group.steps.includes(item.step))
-                  .map((item) => {
-                    const status = checkStatus(item, data);
-                    return (
-                      <div key={item.id} className="py-2">
-                        <dt className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-medium">
-                          {item.id === "linear" ? "Linear (optional)" : item.label}
-                          <Status
-                            label={status.label}
-                            value={configurationStatusFromTone(status.tone)}
-                          />
-                        </dt>
-                        <dd className="mt-1 text-[13px] leading-5 text-muted [overflow-wrap:anywhere]">
-                          {describeCheck(item, data)}
-                        </dd>
-                      </div>
-                    );
-                  })}
-              </dl>
-            </section>
-          ))}
-          {check ? (
-            <section className="space-y-2 border-t border-border pt-4">
-              <h4 className="text-[13px] font-semibold text-foreground">
-                {checkIsCurrent ? "Current verification result" : "Previous verification result"}
-              </h4>
-              {!checkIsCurrent ? (
-                <p className="text-[13px] text-muted">
-                  These results don’t verify the current setup.
-                </p>
-              ) : null}
-              <dl className="space-y-1 text-[13px] leading-5 text-muted [overflow-wrap:anywhere]">
-                <div>
-                  <dt className="inline font-medium text-foreground">Repository: </dt>
-                  <dd className="inline" translate="no">
-                    {checkRepository?.fullName ?? check.githubRepositoryId ?? "Not recorded"}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="inline font-medium text-foreground">Sandbox: </dt>
-                  <dd className="inline" translate="no">
-                    {check.sandboxProvider ? sandboxNames[check.sandboxProvider] : "Not recorded"}
-                    {check.sandboxVercelProjectId ? ` · ${check.sandboxVercelProjectId}` : ""}
-                    {check.sandboxConnectionRevision
-                      ? ` · revision ${check.sandboxConnectionRevision}`
-                      : ""}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="inline font-medium text-foreground">Agent: </dt>
-                  <dd className="inline" translate="no">
-                    {[check.agentProvider, check.agentModel].filter(Boolean).join(" · ") ||
-                      "Not recorded"}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="inline font-medium text-foreground">Checked: </dt>
-                  <dd className="inline">
-                    <TimeDisplay initialNow={initialNow} value={check.checkedAt} />
-                  </dd>
-                </div>
-              </dl>
-              {Object.keys(check.capabilities).length ? (
-                <ul className="divide-y divide-border">
-                  {Object.entries(check.capabilities).map(([name, result]) => (
-                    <li className="flex items-start gap-3 py-3" key={name}>
-                      {result?.ok ? (
-                        <SetupCheck label="Passed" />
-                      ) : result?.detail ? (
-                        <span className="text-xs text-danger">Failed</span>
-                      ) : (
-                        <span className="text-xs text-muted">Not recorded</span>
-                      )}
-                      <div className="min-w-0">
-                        <p className="text-[13px] font-medium text-foreground">
-                          {capabilityNames[name as keyof typeof capabilityNames] ?? name}
-                        </p>
-                        <p className="text-[13px] leading-5 text-muted [overflow-wrap:anywhere]">
-                          {sandboxCapabilityDetail(result)}
-                        </p>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </section>
-          ) : null}
-        </div>
-      </details>
+        {ONBOARDING_GROUPS.map((group) => (
+          <section key={group.title} className="space-y-1">
+            <h4 className="text-[13px] font-semibold text-foreground">{group.title}</h4>
+            <dl className="divide-y divide-border">
+              {checklist
+                .filter((item) => group.steps.includes(item.step))
+                .map((item) => {
+                  const status = checkStatus(item, data);
+                  return (
+                    <div key={item.id} className="py-2">
+                      <dt className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-medium">
+                        {item.id === "linear" ? "Linear (optional)" : item.label}
+                        <Status
+                          label={status.label}
+                          value={configurationStatusFromTone(status.tone)}
+                        />
+                      </dt>
+                      <dd className="mt-1 text-[13px] leading-5 text-muted [overflow-wrap:anywhere]">
+                        {describeCheck(item, data)}
+                      </dd>
+                    </div>
+                  );
+                })}
+            </dl>
+          </section>
+        ))}
+        {check ? (
+          <section className="space-y-2 border-t border-border pt-4">
+            <h4 className="text-[13px] font-semibold text-foreground">
+              {checkIsCurrent ? "Current verification result" : "Previous verification result"}
+            </h4>
+            {!checkIsCurrent ? (
+              <p className="text-[13px] text-muted">
+                These results don’t verify the current setup.
+              </p>
+            ) : null}
+            <dl className="space-y-1 text-[13px] leading-5 text-muted [overflow-wrap:anywhere]">
+              <div>
+                <dt className="inline font-medium text-foreground">Repository: </dt>
+                <dd className="inline" translate="no">
+                  {checkRepository?.fullName ?? check.githubRepositoryId ?? "Not recorded"}
+                </dd>
+              </div>
+              <div>
+                <dt className="inline font-medium text-foreground">Sandbox: </dt>
+                <dd className="inline" translate="no">
+                  {check.sandboxProvider ? sandboxNames[check.sandboxProvider] : "Not recorded"}
+                  {check.sandboxVercelProjectId ? ` · ${check.sandboxVercelProjectId}` : ""}
+                  {check.sandboxConnectionRevision
+                    ? ` · revision ${check.sandboxConnectionRevision}`
+                    : ""}
+                </dd>
+              </div>
+              <div>
+                <dt className="inline font-medium text-foreground">Agent: </dt>
+                <dd className="inline" translate="no">
+                  {[check.agentProvider, check.agentModel].filter(Boolean).join(" · ") ||
+                    "Not recorded"}
+                </dd>
+              </div>
+              <div>
+                <dt className="inline font-medium text-foreground">Checked: </dt>
+                <dd className="inline">
+                  <TimeDisplay initialNow={initialNow} value={check.checkedAt} />
+                </dd>
+              </div>
+            </dl>
+            {Object.keys(check.capabilities).length ? (
+              <ul className="divide-y divide-border">
+                {Object.entries(check.capabilities).map(([name, result]) => (
+                  <li className="flex items-start gap-3 py-3" key={name}>
+                    {result?.ok ? (
+                      <SetupCheck label="Passed" />
+                    ) : result?.detail ? (
+                      <span className="text-xs text-danger">Failed</span>
+                    ) : (
+                      <span className="text-xs text-muted">Not recorded</span>
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-medium text-foreground">
+                        {capabilityNames[name as keyof typeof capabilityNames] ?? name}
+                      </p>
+                      <p className="text-[13px] leading-5 text-muted [overflow-wrap:anywhere]">
+                        {sandboxCapabilityDetail(result)}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </section>
+        ) : null}
+      </Disclosure>
     </form>
   );
 }

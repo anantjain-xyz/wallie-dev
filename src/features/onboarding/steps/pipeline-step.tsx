@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
-import styles from "@/features/onboarding/onboarding-worksheet.module.css";
 import { OnboardingPipelineEditor } from "@/features/onboarding/onboarding-pipeline-editor";
 import { stageToDraft, validatePipelineDraft } from "@/features/pipeline/editor-primitives";
 import { PipelineReadView } from "@/features/pipeline/pipeline-read-view";
@@ -46,9 +45,7 @@ export default function PipelineStep({
   if (pipeline && (reviewed || !data.canManage)) {
     return (
       <div className="space-y-3">
-        <div className={styles.pipelineReview}>
-          <PipelineReadView members={data.workspaceMembers} pipeline={pipeline} />
-        </div>
+        <PipelineReadView members={data.workspaceMembers} pipeline={pipeline} />
         {data.canManage && defaultPipelineHref ? (
           <Link
             className="ui-button min-h-11"
@@ -64,9 +61,7 @@ export default function PipelineStep({
   if (useSavedPlanBuild) {
     return (
       <div className="space-y-4">
-        <div className={styles.pipelineReview}>
-          <PipelineReadView members={data.workspaceMembers} pipeline={pipeline} />
-        </div>
+        <PipelineReadView members={data.workspaceMembers} pipeline={pipeline} />
         <p className="type-secondary text-muted">
           Keep the saved prompts and approvers for Plan → Build.
         </p>

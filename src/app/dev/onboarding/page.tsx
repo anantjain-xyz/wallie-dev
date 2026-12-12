@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 
 import { isProductionDeploy } from "@/env/deploy";
 import {
+  configuredPipeline,
+  onboardingData,
   profile,
   repository,
   verificationCheck,
@@ -25,7 +27,9 @@ export default async function OnboardingPreview({
       "ready",
       "stale",
       "member",
+      "github-unconfigured",
       "repository",
+      "pipeline-reviewed",
       "linear",
       "runtime",
       "finish",
@@ -46,6 +50,22 @@ export default async function OnboardingPreview({
           </div>
         ))}
       </main>
+    );
+  }
+
+  if (state === "github-unconfigured") {
+    const data = onboardingData({ onboarding: { completedSteps: [], currentStep: "github" } });
+    data.github.missingAppKeys = ["GITHUB_APP_ID", "GITHUB_APP_PRIVATE_KEY"];
+    data.github.missingWebhookKeys = ["GITHUB_WEBHOOK_SECRET"];
+    return <OnboardingPageClient initialData={data} initialNow="2026-09-06T19:20:00.000Z" />;
+  }
+
+  if (state === "pipeline-reviewed") {
+    return (
+      <OnboardingPageClient
+        initialData={reviewedPipelineData()}
+        initialNow="2026-09-06T19:20:00.000Z"
+      />
     );
   }
 
@@ -77,4 +97,60 @@ export default async function OnboardingPreview({
   }
 
   return <OnboardingPageClient initialData={data} initialNow="2026-09-06T19:20:00.000Z" />;
+}
+
+/** The Pipeline step after the person kept Plan → Build: the read-only stage list. */
+function reviewedPipelineData() {
+  const stage = configuredPipeline.stages[0];
+  const longPrompt = Array.from(
+    { length: 24 },
+    (_, index) => `${index + 1}. Read {{session.description}} and list the files to change.`,
+  ).join("\n");
+  return onboardingData({
+    onboarding: { completedSteps: ["github", "repository", "pipeline"], currentStep: "pipeline" },
+    pipeline: {
+      ...configuredPipeline,
+      archivedStages: [
+        {
+          ...stage,
+          archivedAt: "2026-09-01T12:00:00.000Z",
+          id: "stage-review",
+          name: "Review",
+          position: 3,
+          slug: "review",
+        },
+      ],
+      operatingRulesMd: "Keep each change small and reviewable.",
+      stages: [
+        {
+          ...stage,
+          approverMemberIds: ["member-1"],
+          description: "Write an implementation plan for the issue.",
+          id: "stage-plan",
+          name: "Plan",
+          promptTemplateMd: longPrompt,
+          slug: "plan",
+        },
+        {
+          ...stage,
+          anyoneCanApprove: true,
+          description: "Implement the approved plan and open a pull request.",
+          id: "stage-build",
+          name: "Build",
+          position: 2,
+          promptTemplateMd: "Implement {{artifacts.plan}}.",
+          slug: "build",
+        },
+      ],
+    },
+    workspaceMembers: [
+      {
+        avatarUrl: null,
+        email: "ada@example.com",
+        fullName: "Ada Lovelace",
+        id: "member-1",
+        role: "owner",
+      },
+    ],
+  });
 }

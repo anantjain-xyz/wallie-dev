@@ -1,5 +1,6 @@
 "use client";
 
+import { Disclosure } from "@/components/ui/disclosure";
 import { GitHubConnectionPanel } from "@/features/github/github-connection-panel";
 import type { WorkspaceGitHubData } from "@/features/github/data";
 import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
@@ -78,10 +79,12 @@ export default function GitHubStep({
           >
             Open GitHub App setup guide
           </a>
-          <details className="border-t border-border">
-            <summary className="min-h-11 cursor-pointer rounded-content py-3 text-[13px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40">
-              GitHub configuration details
-            </summary>
+          <Disclosure
+            bodyClassName="pb-3"
+            className="border-t border-border"
+            summary="GitHub configuration details"
+            summaryClassName="min-h-11"
+          >
             <p className="text-[13px] leading-5 text-muted">
               Ask the deployment operator to set these variables and restart Wallie before
               installing the GitHub App.
@@ -98,7 +101,7 @@ export default function GitHubStep({
                 Webhook sync is also disabled: <code>{missingWebhookKeys.join(", ")}</code>.
               </p>
             ) : null}
-          </details>
+          </Disclosure>
         </>
       ) : !installDisabled && (github.installation || data.canManage) ? (
         <GitHubConnectionPanel

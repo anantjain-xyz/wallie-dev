@@ -23,21 +23,6 @@
   color: var(--accent);
 }
 
-.pipelineReview ol {
-  border-inline: 0;
-  border-radius: 0;
-}
-
-.pipelineReview ol summary {
-  min-height: 2.75rem;
-  align-content: center;
-  border-radius: var(--content-radius);
-}
-
-.pipelineReview ol summary:hover {
-  background: var(--control-hover);
-}
-
 .repositorySecondary > button:global(.ui-button-primary),
 .sandbox:has(:global(#sandbox) button:global(.ui-button-primary):enabled) .continue:enabled,
 .hasDraft .continue:enabled {
