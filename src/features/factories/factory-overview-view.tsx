@@ -38,7 +38,14 @@ const STAGES_ANCHOR = "#definition-field-stages";
 const TEST_ANCHOR = "#candidate-tests";
 
 /** Rows whose data only this factory's managers can load. */
-const managerOnlyRows = new Set(["Workflows", "Automations", "Context", "Memory", "Access"]);
+const managerOnlyRows = new Set([
+  "Workflows",
+  "Automations",
+  "Connectors",
+  "Context",
+  "Memory",
+  "Access",
+]);
 
 function plural(count: number, singular: string, pluralForm = `${singular}s`) {
   return `${count} ${count === 1 ? singular : pluralForm}`;
@@ -222,6 +229,14 @@ export function FactoryOverviewView({
     };
   }
 
+  function connectorsRow(): RowContent {
+    return {
+      details: [
+        "GitHub repositories, Linear teams and projects, and Slack channels that start sessions in this factory.",
+      ],
+    };
+  }
+
   function agentsRow(): RowContent {
     if (data.agentsCount === null) {
       return { brief: "couldn’t load agents", details: ["Couldn’t load agents."] };
@@ -381,6 +396,7 @@ export function FactoryOverviewView({
   const rowsByLabel: Record<string, () => RowContent> = {
     Workflows: workflowsRow,
     Automations: automationsRow,
+    Connectors: connectorsRow,
     Agents: agentsRow,
     Context: contextRow,
     Memory: memoryRow,
@@ -480,7 +496,8 @@ export function FactoryOverviewView({
 
         {factory.canManage || showsManagerRows ? null : (
           <p className="type-secondary text-muted">
-            Workflows, automations, context, memory and access are managed by factory managers.
+            Workflows, automations, connectors, context, memory and access are managed by factory
+            managers.
           </p>
         )}
       </div>

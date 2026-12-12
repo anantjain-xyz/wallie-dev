@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import type { z } from "zod/v4";
 
-import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { SelectField } from "@/components/ui/select";
-import { ConnectionEvidence, quietConnectionAction } from "@/features/settings/connection-evidence";
+import { ConnectionEvidence } from "@/features/settings/connection-evidence";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage, settingsSubheadingClass } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
@@ -21,7 +21,6 @@ import { connectorCommand, readConnectorResponse } from "./request";
 
 type SlackSetup = z.output<typeof slackConnectorSetupSchema>;
 type SlackCommand = z.input<typeof slackConnectorSetupCommandSchema>;
-type RevokeCommand = Extract<SlackCommand, { action: "revoke" }>;
 type SlackInstallation = SlackSetup["installations"][number];
 
 const statusLabel = {
@@ -67,7 +66,7 @@ function readSlackWorkspaceTarget(value: string) {
   return undefined;
 }
 
-function oauthReturnMessage(result: string | null): FlashMessage | null {
+export function oauthReturnMessage(result: string | null): FlashMessage | null {
   switch (result) {
     case "installed":
       return { kind: "success", text: "Slack workspace connected." };
@@ -108,16 +107,20 @@ export function useSlackConnectorSetup(endpoint: string | null, installationScop
   };
 }
 
+/**
+ * A factory manager's Slack installation controls. Linking a person's own Slack
+ * account is a personal action and lives in Settings → Personal (`personalHref`).
+ */
 export function SlackConnectorAccess({
-  canManage = false,
   endpoint,
   installationId,
+  personalHref,
   result,
   setupState,
 }: {
-  canManage?: boolean;
   endpoint: string;
   installationId?: string;
+  personalHref?: string;
   result: string | null;
   setupState?: ReturnType<typeof useSlackConnectorSetup>;
 }) {
@@ -126,37 +129,25 @@ export function SlackConnectorAccess({
   const [selectedId, setSelectedId] = useState("");
   const [workspaceInput, setWorkspaceInput] = useState("");
   const [message, setMessage] = useState<FlashMessage | null>(() => oauthReturnMessage(result));
-  const [revocation, setRevocation] = useState<RevokeCommand | null>(null);
   const workspaceInputHelpId = useId();
-  const accessHeading = useRef<HTMLHeadingElement>(null);
-  const restoreFocus = useRef<HTMLElement>(null);
   const slackEndpoint = `${endpoint}/slack`;
 
   const action = useApiAction<unknown, [SlackCommand], true>({
     call: (command) =>
       fetch(slackEndpoint, connectorCommand(slackConnectorSetupCommandSchema.parse(command))),
-    errorText: (_error, [command]) =>
-      command.action === "revoke"
-        ? "Couldn’t unlink your Slack account. Try again."
-        : "Couldn’t start Slack authorization. Try again.",
+    errorText: "Couldn’t start Slack authorization. Try again.",
     safeError: {
       unconfirmed: "Couldn’t confirm the Slack change. Reload Slack access before trying again.",
     },
-    onSuccess: (payload, [command]) => {
+    onSuccess: (payload) => {
       const response = slackConnectorSetupResultSchema.parse(payload);
-      if (command.action === "revoke" && "revoked" in response) {
-        refresh();
-        return true;
-      }
-      if (command.action !== "revoke" && "authorizationUrl" in response) {
+      if ("authorizationUrl" in response) {
         window.location.assign(response.authorizationUrl);
         return true;
       }
       throw new Error("Slack setup returned an unexpected result. Try again.");
     },
     setFlashMessage: setMessage,
-    successText: (_payload, [command]) =>
-      command.action === "revoke" ? "Your Slack account was unlinked." : null,
   });
 
   const installations = setup?.installations ?? [];
@@ -168,7 +159,6 @@ export function SlackConnectorAccess({
   const teamId = readSlackWorkspaceTarget(workspaceInput);
   const installTarget = installations.find((item) => item.teamId === teamId);
   const link = installation?.linkedActor;
-  const canLink = setup?.configured && installation?.status === "connected";
 
   function authorizeTeam(teamId: string, expectedGeneration: number) {
     setMessage(null);
@@ -180,19 +170,9 @@ export function SlackConnectorAccess({
     if (teamId) authorizeTeam(teamId, installTarget?.generation ?? 0);
   }
 
-  async function revokeIdentity() {
-    if (!revocation) return;
-    if (await action.run(revocation)) {
-      restoreFocus.current = accessHeading.current;
-      setRevocation(null);
-    }
-  }
-
   return (
     <div className="space-y-3">
-      <h3 className={settingsSubheadingClass} ref={accessHeading} tabIndex={-1}>
-        Slack access
-      </h3>
+      <h3 className={settingsSubheadingClass}>Slack access</h3>
       {loadFailed ? (
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-sm text-danger" role="alert">
@@ -267,7 +247,7 @@ export function SlackConnectorAccess({
                   Reconnect in Slack
                 </button>
               ) : null}
-              {(canManage || setup.canConfigure) && installation.grantedScopes.length ? (
+              {installation.grantedScopes.length ? (
                 <p className="break-words text-xs text-muted">
                   Granted Slack permissions {installation.grantedScopes.join(", ")}
                 </p>
@@ -276,40 +256,6 @@ export function SlackConnectorAccess({
                 <p className="type-secondary break-words border-l-2 border-warning pl-2 text-warning">
                   Missing Slack permissions {installation.missingScopes.join(", ")}
                 </p>
-              ) : null}
-              {link ? (
-                <button
-                  className={quietConnectionAction}
-                  disabled={action.isBusy}
-                  onClick={(event) => {
-                    setMessage(null);
-                    restoreFocus.current = event.currentTarget;
-                    setRevocation({
-                      action: "revoke",
-                      installationId: installation.id,
-                      linkId: link.id,
-                    });
-                  }}
-                  type="button"
-                >
-                  Unlink my Slack account
-                </button>
-              ) : canLink ? (
-                <button
-                  className="ui-button"
-                  disabled={action.isBusy}
-                  onClick={() => {
-                    setMessage(null);
-                    void action.run({
-                      action: "link",
-                      installationId: installation.id,
-                      expectedGeneration: installation.generation,
-                    });
-                  }}
-                  type="button"
-                >
-                  Link my Slack account
-                </button>
               ) : null}
             </div>
           ) : !setup.canConfigure ? (
@@ -358,21 +304,15 @@ export function SlackConnectorAccess({
           ) : null}
         </>
       )}
-      <DestructiveConfirmationDialog
-        actionLabel="Unlink account"
-        description="Wallie will stop recognizing actions from your Slack account as yours. This won’t disconnect the Slack workspace. You can link your account again later."
-        errorMessage={message?.kind === "error" ? message.text : null}
-        onConfirm={() => void revokeIdentity()}
-        onOpenChange={(open) => {
-          if (!open) setRevocation(null);
-        }}
-        open={revocation !== null}
-        pending={action.isBusy}
-        pendingLabel="Unlinking…"
-        restoreFocusRef={restoreFocus}
-        title="Unlink your Slack account?"
-      />
-      {revocation === null ? <InlineActionMessage message={message} /> : null}
+      {personalHref ? (
+        <p className="type-secondary text-muted">
+          <Link className="text-accent underline underline-offset-4" href={personalHref}>
+            Link your own Slack account
+          </Link>{" "}
+          in Settings → Personal.
+        </p>
+      ) : null}
+      <InlineActionMessage message={message} />
     </div>
   );
 }

@@ -168,6 +168,14 @@ export function workspaceGovernancePath(workspaceSlug: string, query?: Record<st
   return withSearchParams(`${workspaceBasePath(workspaceSlug)}/governance`, query);
 }
 
+/** Factory → Connectors: the resources that start sessions in the `factory` query param. */
+export function workspaceConnectorsPath(
+  workspaceSlug: string,
+  query?: { factory?: string; connector?: string; slackResult?: string },
+) {
+  return withSearchParams(`${workspaceBasePath(workspaceSlug)}/connectors`, query);
+}
+
 /** Factory → Policies: execution and delivery policy drafts and the review-ready hold. */
 export function workspacePoliciesPath(workspaceSlug: string, query?: { factory?: string }) {
   return withSearchParams(`${workspaceBasePath(workspaceSlug)}/policies`, query);
@@ -406,6 +414,13 @@ export function personalSettingsPath(
   );
 }
 
+export const PERSONAL_SLACK_ANCHOR = "slack-account";
+
+/** Settings → Personal → Slack account, where a member links their own Slack identity. */
+export function workspacePersonalSlackPath(workspaceSlug: string, slackResult?: string) {
+  return settingsDestinationPath(workspaceSlug, "personal", PERSONAL_SLACK_ANCHOR, { slackResult });
+}
+
 /**
  * Where to fix a missing factory credential for a member-run session: personal
  * provider access, reached through the hash router from the Integrations URL.
@@ -417,7 +432,6 @@ export function factoryCredentialSetupPath(workspaceSlug: string) {
 // Per-factory destinations that currently live in Settings -------------------
 
 export type FactorySettingsSection =
-  | "connectors"
   | "delivery-policy"
   | "agent-runtime"
   | "execution-budgets"
@@ -425,7 +439,6 @@ export type FactorySettingsSection =
   | "default-factory";
 
 const FACTORY_SETTINGS_ANCHORS = {
-  connectors: "connector-resources",
   "delivery-policy": "delivery-policy",
   "agent-runtime": "runtime",
   // Execution budgets live in the Agent runtime section; `coding-agent` is its alias anchor.
@@ -438,17 +451,13 @@ const FACTORY_SETTINGS_ANCHORS = {
 export function factorySettingsPath(
   workspaceSlug: string,
   section: FactorySettingsSection,
-  options: SettingsLinkOptions & {
-    factory?: string;
-    connector?: string;
-    slackResult?: string;
-  } = {},
+  options: SettingsLinkOptions & { factory?: string } = {},
 ) {
   return settingsDestinationPath(
     workspaceSlug,
     options.viaHashRouter ? undefined : "integrations",
     FACTORY_SETTINGS_ANCHORS[section],
-    { factory: options.factory, connector: options.connector, slackResult: options.slackResult },
+    { factory: options.factory },
   );
 }
 

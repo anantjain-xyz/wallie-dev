@@ -10,6 +10,7 @@ import {
   connectorInventorySchema,
   type ConnectorInventory,
 } from "@/lib/connectors/diagnostics-contracts";
+import { workspacePersonalSlackPath } from "@/lib/routes";
 
 import { CatalogStatus, ResourceIdDetails, useConnectorCatalog } from "./catalog";
 import { readConnectorResponse } from "./request";
@@ -77,16 +78,15 @@ export function resourceLabel(resource: ConnectorResource) {
   );
 }
 
+/** A factory manager's connector mappings. Other members see the page's read-only note instead. */
 export function ConnectorResources({
   archived = false,
-  canManage,
   factoryId,
   factoryName,
   workspaceId,
   workspaceSlug,
 }: {
   archived?: boolean;
-  canManage: boolean;
   factoryId: string;
   factoryName?: string;
   workspaceId: string;
@@ -105,7 +105,6 @@ export function ConnectorResources({
   const endpoint = `${factoryEndpoint}/connectors`;
 
   useEffect(() => {
-    if (!canManage) return;
     const abort = new AbortController();
     void fetch(endpoint, { signal: abort.signal })
       .then((response) => readConnectorResponse(response, connectorInventorySchema))
@@ -123,20 +122,12 @@ export function ConnectorResources({
         if (!abort.signal.aborted) setRefreshing(false);
       });
     return () => abort.abort();
-  }, [canManage, endpoint, reload]);
+  }, [endpoint, reload]);
 
   function refresh() {
     setRefreshing(true);
     setError(false);
     setReload((value) => value + 1);
-  }
-
-  if (!canManage) {
-    return (
-      <div className="rounded-content border border-border bg-sheet p-4 sm:p-5">
-        <SlackConnectorAccess endpoint={endpoint} result={slackResult} />
-      </div>
-    );
   }
 
   return (
@@ -372,10 +363,10 @@ function ProviderResources({
         ) : null}
         {provider === "slack" ? (
           <SlackConnectorAccess
-            canManage
             endpoint={endpoint}
             installationId={installation?.id}
             key={`${installation?.id}:${installation?.generation}:${installation?.status}`}
+            personalHref={workspacePersonalSlackPath(workspaceSlug)}
             result={slackResult}
             setupState={slackSetup}
           />

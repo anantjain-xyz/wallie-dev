@@ -96,9 +96,9 @@ for (const viewport of [
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await mockConnectors(page);
-    await page.goto(`/dev/settings?category=integrations&state=loaded&factory=${factoryId}`);
+    await page.goto(`/dev/connectors?factory=${factoryId}`);
 
-    const section = page.locator("#connector-resources");
+    const section = page.getByRole("main");
     const provider = section.getByRole("combobox", { name: "Provider", exact: true });
     await expect(provider).toBeEnabled();
     await provider.click();

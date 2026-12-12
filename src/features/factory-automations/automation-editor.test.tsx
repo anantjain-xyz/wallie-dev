@@ -220,7 +220,7 @@ async function rebaseToLinear(canDiscover: boolean) {
     <AutomationLinearCatalog
       canDiscover={canDiscover}
       endpoint={linearEndpoint}
-      integrationsHref="/settings?category=integrations"
+      connectorsHref="/connectors?factory=factory-1"
       revisionUsesLinear={false}
       savedIds={{ state: [], team: [], project: [] }}
     >

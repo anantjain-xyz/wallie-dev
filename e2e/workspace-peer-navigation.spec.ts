@@ -8,6 +8,7 @@ const settings = `${workspace}/settings`;
 const runs = `${workspace}/runs`;
 const automations = `${settings}/automations`;
 const definition = `${settings}/factory-definition`;
+const connectors = `${workspace}/connectors`;
 
 const factoryOverview = `${workspace}/factory`;
 
@@ -22,6 +23,7 @@ const destinations = [
   },
   { title: "Runtime & Releases", path: definition, group: "Factory", oldLink: "Settings" },
   { title: "Automations", path: automations, group: "Factory", oldLink: "Back to Settings" },
+  { title: "Connectors", path: connectors, group: "Factory", oldLink: "Settings" },
 ] as const;
 
 async function expectPeerHeader(
@@ -91,10 +93,10 @@ for (const width of [1440, 390]) {
   });
 }
 
-test("Settings and Sessions launches keep scoped recovery and exact run returns", async ({
+test("Connectors, Settings and Sessions launches keep scoped recovery and exact run returns", async ({
   page,
 }) => {
-  await signIn(page, settings);
+  await signIn(page, connectors);
   const main = page.getByRole("main");
 
   await main.getByRole("link", { name: /^Manage automations for /u }).click();

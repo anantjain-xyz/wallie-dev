@@ -11,6 +11,7 @@ import {
   settingsCategoryPath,
   workspaceAppConnectionsPath,
   workspaceBasePath,
+  workspaceConnectorsPath,
   workspaceDangerZonePath,
   workspaceFactoriesPath,
   workspaceFactoryListPath,
@@ -23,6 +24,7 @@ import {
   workspaceMembersPath,
   workspaceOAuthClientsPath,
   workspaceOnboardingPath,
+  workspacePersonalSlackPath,
   workspacePoliciesPath,
   workspaceSessionDetailPath,
   workspaceSessionsPath,
@@ -55,6 +57,17 @@ describe("workspace route helpers", () => {
         github: "connected",
       }),
     ).toBe("/w/northwind-labs/settings?github=connected");
+  });
+
+  it("builds the factory connectors path with its scope and Slack return", () => {
+    expect(workspaceConnectorsPath("northwind-labs")).toBe("/w/northwind-labs/connectors");
+    expect(
+      workspaceConnectorsPath("northwind-labs", {
+        factory: "factory-1",
+        connector: "slack",
+        slackResult: "installed",
+      }),
+    ).toBe("/w/northwind-labs/connectors?factory=factory-1&connector=slack&slackResult=installed");
   });
 
   it("builds the factory Policies page and its settings endpoint", () => {
@@ -274,6 +287,16 @@ describe("semantic settings destinations", () => {
       personalSettingsPath(slug, "connected-apps", { afterOAuthGrant: "g1" }),
       `${settings}?category=personal&afterOAuthGrant=g1#connected-clients`,
     ],
+    [
+      "personal: Slack account",
+      workspacePersonalSlackPath(slug),
+      `${settings}?category=personal#slack-account`,
+    ],
+    [
+      "personal: Slack account after a link callback",
+      workspacePersonalSlackPath(slug, "linked"),
+      `${settings}?category=personal&slackResult=linked#slack-account`,
+    ],
     ["Codex connect return", personalCodexConnectReturnPath(slug), settings],
     [
       "factory credential setup",
@@ -281,20 +304,6 @@ describe("semantic settings destinations", () => {
       `${settings}?category=integrations#provider-access`,
     ],
 
-    [
-      "factory connectors",
-      factorySettingsPath(slug, "connectors"),
-      `${settings}?category=integrations#connector-resources`,
-    ],
-    [
-      "factory connectors: Slack callback return",
-      factorySettingsPath(slug, "connectors", {
-        factory,
-        connector: "slack",
-        slackResult: "installed",
-      }),
-      `${settings}?category=integrations&factory=${factory}&connector=slack&slackResult=installed#connector-resources`,
-    ],
     [
       "factory delivery policy",
       factorySettingsPath(slug, "delivery-policy"),

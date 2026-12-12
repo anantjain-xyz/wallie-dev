@@ -97,6 +97,7 @@ describe("WorkspaceSidebar groups", () => {
       "Overview",
       "Workflows",
       "Automations",
+      "Connectors",
       "Agents",
       "Context",
       "Memory",

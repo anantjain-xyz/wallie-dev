@@ -7,7 +7,6 @@ const INTEGRATIONS = [
   "Linear",
   "Sandbox connections",
   "Workspace secrets",
-  "Factory connectors",
   "Default factory",
   "Pipeline",
   "Delivery policy",
@@ -33,7 +32,6 @@ const OUTLINE: Record<"integrations" | "workspace" | "advanced" | "personal", st
     "linear",
     "sandbox",
     "workspace-secrets",
-    "connector-resources",
     "factory-configuration",
     "pipeline",
     "delivery-policy",
@@ -49,7 +47,7 @@ const OUTLINE: Record<"integrations" | "workspace" | "advanced" | "personal", st
     "danger-zone",
   ],
   advanced: ["usage", "run-history", "maintenance"],
-  personal: ["profile", "provider-access", "connected-clients"],
+  personal: ["profile", "provider-access", "slack-account", "connected-clients"],
 };
 
 /** Reads the header of every outline section for the active category. */
@@ -157,9 +155,8 @@ test.describe("Settings heading consistency", () => {
       }),
     ).toBeVisible();
 
-    await expect(
-      page.locator("#connector-resources").getByRole("link", { name: /Manage automations for/ }),
-    ).toBeVisible();
+    // Factory connectors (and its automations link) moved to Factory → Connectors.
+    await expect(page.locator("#connector-resources")).toHaveCount(0);
 
     const rail = page.getByRole("navigation", { name: "Settings categories" });
     for (const [name, id] of [

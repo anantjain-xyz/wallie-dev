@@ -33,6 +33,7 @@ const routeStats = [
   ["/w/[workspaceSlug]/inbox", 700_000],
   ["/w/[workspaceSlug]/analytics", 700_000],
   ["/w/[workspaceSlug]/factory", 700_000],
+  ["/w/[workspaceSlug]/connectors", 700_000],
   ["/w/[workspaceSlug]/policies", 700_000],
 ].map(([route, bytes]) => ({
   firstLoadChunkPaths: [`.next/${route}.js`],
@@ -56,7 +57,7 @@ describe("route bundle budgets", () => {
       ),
     });
 
-    expect(results).toHaveLength(13);
+    expect(results).toHaveLength(14);
     expect(results.map((result) => result.name)).toEqual([
       "shared/root",
       "pipeline",
@@ -70,6 +71,7 @@ describe("route bundle budgets", () => {
       "inbox",
       "insights",
       "factory",
+      "connectors",
       "policies",
     ]);
     expect(results.find((result) => result.name === "settings")?.overBudgetBytes).toBe(1);
@@ -182,7 +184,7 @@ describe("route bundle budgets", () => {
       error.mockRestore();
     }
 
-    expect(logs).toHaveLength(13);
+    expect(logs).toHaveLength(14);
     for (const name of Object.keys(establishedMaximumBytes)) {
       expect(logs.some((line) => line.includes(` ${name}:`))).toBe(true);
     }
