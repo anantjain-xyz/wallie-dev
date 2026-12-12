@@ -152,7 +152,7 @@ for (const profile of ["desktop-dark", "desktop-light", "mobile-390"] as const) 
       return route.continue();
     });
 
-    const settingsPath = "/dev/settings?category=integrations";
+    const settingsPath = "/dev/settings?page=integrations";
     await page.goto(settingsPath);
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     const delivery = page.locator("#delivery-policy");
@@ -169,8 +169,8 @@ for (const profile of ["desktop-dark", "desktop-light", "mobile-390"] as const) 
       checked: !mobile,
     });
     await expect(delivery.getByText("Revision 3", { exact: true })).toBeVisible();
-    await page.goto(`${settingsPath}#pipeline`);
-    await expect(page.locator("#pipeline")).toBeInViewport();
+    await page.goto(`${settingsPath}#runtime`);
+    await expect(page.locator("#runtime")).toBeInViewport();
     await expect(minutes).toHaveValue("30");
     await expect(save).toBeEnabled();
     await expect(reload).toBeEnabled();
