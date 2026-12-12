@@ -5,6 +5,7 @@ import {
   onboardingData,
   profile,
   repository,
+  sandboxStepData,
   verificationCheck,
   verificationData,
 } from "@/features/onboarding/fixtures";
@@ -32,6 +33,8 @@ export default async function OnboardingPreview({
       "finish",
       "github-failed",
       "github-unsynced",
+      "sandbox-new",
+      "sandbox-e2b-not-default",
       "loading",
       "step-loading",
     ].includes(state)
@@ -66,6 +69,10 @@ export default async function OnboardingPreview({
     );
   }
 
+  if (state === "sandbox-new" || state === "sandbox-e2b-not-default") {
+    const sandboxData = sandboxStepData(state === "sandbox-new" ? null : "e2b");
+    return <OnboardingPageClient initialData={sandboxData} initialNow="2026-09-06T19:20:00.000Z" />;
+  }
   if (state === "loading") return <OnboardingLoading />;
   if (state === "step-loading") {
     return (

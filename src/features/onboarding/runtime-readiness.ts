@@ -15,6 +15,7 @@ import { isMissingOrEmptyAgentProvider } from "@/lib/agent-config/drafts";
 import { canSkipOnboardingStep } from "@/features/onboarding/flow";
 import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
 import { sandboxCheckCredentialExpired } from "@/features/onboarding/check-presentation";
+import { sandboxConnectionDetail } from "@/features/onboarding/sandbox-connection-health";
 import type {
   OnboardingSetupHealth,
   WorkspaceOnboardingState,
@@ -56,7 +57,7 @@ export type VerifyChecklistItem = {
     | "repository-setup"
     | "runtime"
     | "sandbox"
-    | "vercel-sandbox";
+    | "sandbox-connection";
   label: string;
   passed: boolean;
   statusLabel?: string;
@@ -471,13 +472,9 @@ export function buildVerifyChecklist(input: {
       step: "runtime",
     },
     {
-      detail: sandboxConnection.connected
-        ? `Connected to ${sandboxConnection.displayName ?? sandboxConnection.providerLabel}.`
-        : sandboxConnection.status === "error"
-          ? `Wallie couldn’t validate the saved ${sandboxConnection.providerLabel} connection. Review or replace it.`
-          : `Connect ${sandboxConnection.providerLabel} before running Wallie sessions.`,
-      id: "vercel-sandbox",
-      label: `${sandboxConnection.providerLabel} connected`,
+      detail: sandboxConnectionDetail(sandboxConnection),
+      id: "sandbox-connection",
+      label: "Sandbox connected",
       passed: sandboxConnection.connected,
       statusLabel: sandboxConnection.connected ? "Ready" : "Blocked",
       statusTone: sandboxConnection.connected ? "success" : "warning",

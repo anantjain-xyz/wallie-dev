@@ -131,7 +131,9 @@ const onboardingData: WorkspaceOnboardingData = {
     },
     latestSandboxCapabilityCheck: null,
     sandboxConnection: {
+      anyConnected: true,
       connected: true,
+      connectedProviders: ["vercel"],
       connectionRevision: "revision-vercel-1",
       displayName: "wallie-sandboxes",
       lastValidationError: null,
@@ -299,7 +301,9 @@ describe("workspace onboarding route", () => {
 
   it("keeps the missing Vercel wire fields separate from the active provider's health", async () => {
     const sandboxConnection = {
+      anyConnected: false,
       connected: false,
+      connectedProviders: [],
       connectionRevision: null,
       displayName: null,
       lastValidationError: null,

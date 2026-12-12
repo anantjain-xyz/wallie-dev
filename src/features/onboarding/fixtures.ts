@@ -321,3 +321,37 @@ export function verificationCheck(
     status,
   };
 }
+
+/** The Sandbox step of a fresh workspace: nothing connected, or only E2B while Vercel stays the default. */
+export function sandboxStepData(connected: "e2b" | null = null): WorkspaceOnboardingData {
+  const data = verificationData();
+  data.onboarding = {
+    ...data.onboarding,
+    completedSteps: ["github", "repository", "pipeline"],
+    currentStep: "sandbox",
+    skippedSteps: ["linear"],
+  };
+  data.sandboxSettings = {
+    ...data.sandboxSettings,
+    activeProvider: "vercel",
+    connections: {
+      daytona: null,
+      e2b:
+        connected === "e2b"
+          ? {
+              apiKeyPreview: "e2b_…9f3a",
+              connectionRevision: "revision-e2b-1",
+              lastValidatedAt: "2026-05-16T18:00:00.000Z",
+              lastValidationError: null,
+              status: "connected",
+              template: null,
+              updatedAt: "2026-05-16T18:00:00.000Z",
+              workspaceId: data.workspace.id,
+            }
+          : null,
+      vercel: null,
+    },
+  };
+  data.setupHealth.sandboxConnection = deriveActiveSandboxConnectionHealth(data.sandboxSettings);
+  return data;
+}
