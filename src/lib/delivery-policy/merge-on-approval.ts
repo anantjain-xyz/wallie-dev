@@ -41,3 +41,7 @@ export function mapMergeOnApprovalSetting(row: {
     updatedAt: row.updated_at,
   });
 }
+
+export const mergeOnApprovalResponseSchema = z
+  .object({ setting: mergeOnApprovalSettingSchema })
+  .strict();

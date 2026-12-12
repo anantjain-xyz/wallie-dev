@@ -6,42 +6,24 @@ import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from "
 import type { getOnboardingStepRailItems } from "@/features/onboarding/flow";
 import type { WorkspaceOnboardingStep } from "@/lib/onboarding/contracts";
 
+import GitHubStep from "./github-step";
+import { onboardingStepLoaders, preloadOnboardingStep } from "./step-loaders";
+import { StepLoading } from "./step-loading";
 import type { OnboardingStepProps } from "./types";
 
-const stepLoaders = {
-  github: () => import("./github-step"),
-  repository: () => import("./repository-step"),
-  pipeline: () => import("./pipeline-step"),
-  linear: () => import("./linear-step"),
-  sandbox: () => import("./sandbox-step"),
-  runtime: () => import("./runtime-step"),
-  verify: () => import("./verify-step"),
-} satisfies Record<
-  WorkspaceOnboardingStep,
-  () => Promise<{ default: React.ComponentType<OnboardingStepProps> }>
->;
-
-export function StepLoading() {
-  return (
-    <div
-      aria-busy="true"
-      aria-label="Loading setup step…"
-      className="min-h-[420px] rounded-content border border-border bg-sheet p-5 motion-safe:animate-pulse"
-      role="status"
-    >
-      <div className="h-4 w-40 rounded-content bg-control-hover" />
-      <div className="mt-3 h-3 w-3/4 rounded-content bg-control-hover" />
-      <div className="mt-8 h-36 rounded-content bg-control-hover" />
-    </div>
-  );
-}
-
 function createDeferredStep(step: WorkspaceOnboardingStep) {
-  return dynamic(stepLoaders[step], { loading: StepLoading, ssr: step !== "pipeline" });
+  return dynamic(onboardingStepLoaders[step], {
+    loading: () => <StepLoading step={step} />,
+    ssr: step !== "pipeline",
+  });
 }
 
 const deferredSteps = {
-  github: createDeferredStep("github"),
+  // A new workspace opens setup on the GitHub step right after the create form
+  // navigates here. Shipping it with the page avoids a second round trip and a
+  // loading placeholder. A preload from the create form cannot help: the
+  // bundler gives each route its own chunks for the same dynamic import.
+  github: GitHubStep,
   repository: createDeferredStep("repository"),
   pipeline: createDeferredStep("pipeline"),
   linear: createDeferredStep("linear"),
@@ -124,9 +106,7 @@ function ActiveOnboardingStepInner({
   useEffect(() => {
     const nextStep = nextPreloadableStep(step, items);
     if (!nextStep) return;
-    void stepLoaders[nextStep]().catch(() => {
-      // Speculative preload failures must not surface as unhandled rejections.
-    });
+    preloadOnboardingStep(nextStep);
   }, [items, step]);
 
   return (

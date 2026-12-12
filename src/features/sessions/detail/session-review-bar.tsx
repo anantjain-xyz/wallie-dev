@@ -97,6 +97,8 @@ type SessionReviewBarProps = {
   stageNames?: Readonly<Record<string, string>>;
   exactReviewRevision?: number;
   approveLabel: string;
+  /** Visible button text; "Approve and merge" when final approval merges the PR. */
+  approveText?: string;
   approveDescription?: string;
   mode: ReviewMode;
   onApprove: (artifact: SessionReviewArtifact | null, expectedReviewRevision?: number) => void;
@@ -120,6 +122,7 @@ export function SessionReviewBar({
   stageNames,
   exactReviewRevision,
   approveLabel,
+  approveText = "Approve",
   approveDescription,
   mode,
   onApprove,
@@ -823,7 +826,7 @@ export function SessionReviewBar({
                   <ActionButtonLabel
                     idle={
                       <>
-                        <span>Approve</span>
+                        <span>{approveText}</span>
                         {showApproveShortcut ? (
                           <ShortcutHint keys={["A"]} tone="on-primary" />
                         ) : null}

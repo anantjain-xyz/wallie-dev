@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import { getOnboardingStepRailItems } from "@/features/onboarding/flow";
 import type { WorkspaceOnboardingState } from "@/lib/onboarding/contracts";
 
-import { nextPreloadableStep, StepLoading } from "./active-step";
+import { nextPreloadableStep } from "./active-step";
+import { StepLoading } from "./step-loading";
 
 function onboarding(overrides: Partial<WorkspaceOnboardingState> = {}): WorkspaceOnboardingState {
   return {
@@ -39,9 +40,14 @@ describe("deferred onboarding steps", () => {
     expect(nextPreloadableStep("verify", getOnboardingStepRailItems(onboarding()))).toBeNull();
   });
 
-  it("uses a geometry-stable loading surface", () => {
-    const html = renderToStaticMarkup(createElement(StepLoading));
-    expect(html).toContain('aria-label="Loading setup step…"');
-    expect(html).toContain("min-h-[420px]");
+  it("uses a borderless loading surface sized for each step", () => {
+    const github = renderToStaticMarkup(createElement(StepLoading, { step: "github" }));
+    const runtime = renderToStaticMarkup(createElement(StepLoading, { step: "runtime" }));
+
+    expect(github).toContain('aria-label="Loading setup step…"');
+    expect(github).toContain('role="status"');
+    expect(github).not.toContain("border");
+    expect(github).toContain("min-h-52 sm:min-h-28");
+    expect(runtime).toContain("min-h-[440px]");
   });
 });
