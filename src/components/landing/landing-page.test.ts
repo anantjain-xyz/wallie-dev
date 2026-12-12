@@ -23,6 +23,24 @@ describe("LandingPage", () => {
     expect(html).not.toMatch(/All work orders and results are fictional|Destinations: Wallie/);
   });
 
+  it("brands the masthead and footer with the animated Wallie in its hello pose", () => {
+    const html = renderToStaticMarkup(createElement(LandingPage));
+
+    const brands = Array.from(
+      html.matchAll(/<a[^>]+aria-label="Wallie, back to top"[^>]*>([\s\S]*?)<\/a>/g),
+      ([, inner]) => inner ?? "",
+    );
+    expect(brands).toHaveLength(2);
+    for (const brand of brands) {
+      expect(brand).toMatch(
+        /<svg[^>]+aria-hidden="true"[^>]+data-wallie=""[^>]+data-wallie-mood="hello"/,
+      );
+      expect(brand).toContain("<span>Wallie</span>");
+    }
+    expect(html.match(/data-wallie-mood="hello"/g)).toHaveLength(2);
+    expect(html).not.toContain("data-wallie-mark");
+  });
+
   it("server-renders the fictional tour and its configured path without an embedded demo", () => {
     const html = renderToStaticMarkup(createElement(LandingPage));
 

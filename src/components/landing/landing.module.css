@@ -85,9 +85,10 @@
   letter-spacing: -0.065em;
 }
 .brand svg {
-  --surface-sheet: var(--paper);
-  width: 27px;
-  height: 27px;
+  flex: none;
+  width: 37px;
+  height: 34px;
+  color: var(--tour-accent);
 }
 .mastNav {
   display: flex;
@@ -1064,8 +1065,8 @@
   gap: 5px;
 }
 .footer .brand svg {
-  width: 22px;
-  height: 22px;
+  width: 30px;
+  height: 28px;
 }
 .topLink {
   justify-self: end;
@@ -1182,8 +1183,8 @@
     font-size: 1.29rem;
   }
   .brand svg {
-    width: 24px;
-    height: 24px;
+    width: 32px;
+    height: 30px;
   }
   .hero {
     padding-block: 31px 33px;

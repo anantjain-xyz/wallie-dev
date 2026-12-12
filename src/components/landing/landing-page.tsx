@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { WallieMark } from "@/components/shared/wallie-mark";
+import { Wallie } from "@/components/shared/wallie";
 
 import { ConfigureChapter } from "./configure-chapter";
 import { ImproveChapter } from "./improve-chapter";
@@ -18,7 +18,7 @@ const workOrderTitle = "Add a dry-run mode to the deploy CLI.";
 function TourBrand() {
   return (
     <a className={styles.brand} href="#top" aria-label="Wallie, back to top">
-      <WallieMark />
+      <Wallie mood="hello" />
       <span>Wallie</span>
     </a>
   );
