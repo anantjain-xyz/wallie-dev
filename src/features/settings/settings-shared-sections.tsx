@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Suspense, type ReactNode } from "react";
+import { Suspense } from "react";
 
 import type {
   SettingsInitialData,
@@ -339,8 +339,8 @@ export function AdvancedCategory(props: {
             disclosure={{}}
             tagline={
               <>
-                Request private exports of this workspace’s retained run history. Each factory
-                sets how long it keeps run content in{" "}
+                Request private exports of this workspace’s retained run history. Each factory sets
+                how long it keeps run content in{" "}
                 <Link
                   className="text-accent underline underline-offset-4"
                   href={`${workspacePoliciesPath(workspace.slug)}#run-retention`}

@@ -105,9 +105,7 @@ it("offers authorized management when an unselected view has no choices", () => 
     />,
   );
   expect(html).toContain("No factories are available for this view");
-  expect(html).toMatch(
-    /href="\/w\/acme\/workspace\/factories#factories"[^>]*>Manage factories/,
-  );
+  expect(html).toMatch(/href="\/w\/acme\/workspace\/factories#factories"[^>]*>Manage factories/);
   expect(html).not.toContain("Ask a workspace admin");
   expect(html).not.toContain("Factory picker");
 });

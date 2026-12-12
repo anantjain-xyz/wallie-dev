@@ -170,12 +170,7 @@ export async function WorkspaceAreaPageView({
         );
         break;
       case "usage":
-        sections = (
-          <AdvancedCategory
-            initialData={initialData}
-            usage={data.usage}
-          />
-        );
+        sections = <AdvancedCategory initialData={initialData} usage={data.usage} />;
         break;
     }
   }

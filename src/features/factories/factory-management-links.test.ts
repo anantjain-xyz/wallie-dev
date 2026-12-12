@@ -27,9 +27,7 @@ describe("factory management links", () => {
     expect(archivedFactoryManagementHref("acme", id)).toBe(
       `/w/acme/workspace/factories?manageFactory=${id}#factory-management`,
     );
-    expect(factoryListRowHref("acme", id)).toBe(
-      `/w/acme/workspace/factories#factory-row-${id}`,
-    );
+    expect(factoryListRowHref("acme", id)).toBe(`/w/acme/workspace/factories#factory-row-${id}`);
   });
 });
 

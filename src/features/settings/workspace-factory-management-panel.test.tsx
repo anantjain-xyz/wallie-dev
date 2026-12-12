@@ -323,9 +323,7 @@ describe("Workspace → Factories panel", () => {
     await user.click(within(dialog).getByRole("button", { name: "Restore factory" }));
 
     await waitFor(() =>
-      expect(replace).toHaveBeenCalledWith(
-        `/w/acme/workspace/factories#factory-row-${factory.id}`,
-      ),
+      expect(replace).toHaveBeenCalledWith(`/w/acme/workspace/factories#factory-row-${factory.id}`),
     );
     expect(fetch).toHaveBeenCalledWith(
       `/api/workspaces/ws/factories/${factory.id}`,

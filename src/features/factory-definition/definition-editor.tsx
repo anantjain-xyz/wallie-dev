@@ -1607,10 +1607,7 @@ export function FactoryDefinitionEditor({
           workspaceId={workspaceId}
         />
         {!sandboxConnected ? (
-          <Link
-            className="ui-button"
-            href={workspaceIntegrationsPath(workspaceSlug, "sandbox")}
-          >
+          <Link className="ui-button" href={workspaceIntegrationsPath(workspaceSlug, "sandbox")}>
             Sandbox connections
           </Link>
         ) : null}

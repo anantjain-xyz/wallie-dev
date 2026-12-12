@@ -299,7 +299,10 @@ describe("OAuth callback second hop", () => {
   it.each([undefined, "", "a".repeat(1025)])(
     "rejects missing/oversized OAuth codes before consume",
     async (code) => {
-      expectRedirect(await GET(request({ code })), "/w/acme/workspace/integrations?github=invalid_state");
+      expectRedirect(
+        await GET(request({ code })),
+        "/w/acme/workspace/integrations?github=invalid_state",
+      );
       expect(mocked.consume).not.toHaveBeenCalled();
       expect(mocked.exchange).not.toHaveBeenCalled();
       expectNoPublication();

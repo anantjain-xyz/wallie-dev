@@ -45,10 +45,7 @@ export function SettingsOutlineProvider({
 export function useSettingsOutline() {
   const context = useContext(SettingsOutlineContext);
   return useMemo(
-    () =>
-      context
-        ? { items: context.items.filter(({ id }) => !context.omitted[id]) }
-        : null,
+    () => (context ? { items: context.items.filter(({ id }) => !context.omitted[id]) } : null),
     [context],
   );
 }

@@ -224,7 +224,11 @@ describe("semantic settings destinations", () => {
 
     ["usage", workspaceUsageAndRetentionPath(slug), `${area}/usage#usage`],
     ["usage (explicit)", workspaceUsageAndRetentionPath(slug, "usage"), `${area}/usage#usage`],
-    ["run exports", workspaceUsageAndRetentionPath(slug, "run-exports"), `${area}/usage#run-exports`],
+    [
+      "run exports",
+      workspaceUsageAndRetentionPath(slug, "run-exports"),
+      `${area}/usage#run-exports`,
+    ],
     [
       "maintenance",
       workspaceUsageAndRetentionPath(slug, "maintenance"),

@@ -197,11 +197,7 @@ export function WorkspaceDrawerNavigation({
                 onNavigate={
                   item.id === "settings"
                     ? (event) => {
-                        if (
-                          !allowSettingsCategoryLeave("personal", () =>
-                            router.push(item.href),
-                          )
-                        )
+                        if (!allowSettingsCategoryLeave("personal", () => router.push(item.href)))
                           event.preventDefault();
                       }
                     : undefined
