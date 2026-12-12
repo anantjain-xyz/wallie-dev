@@ -10,6 +10,7 @@ const SECTION_BODY_HEIGHTS: Readonly<Record<string, string>> = {
   repository: "h-72",
   linear: "h-80",
   sandbox: "h-96",
+  "run-concurrency": "h-32",
   "workspace-secrets": "h-56",
   "connector-resources": "h-56",
   "factory-configuration": "h-32",

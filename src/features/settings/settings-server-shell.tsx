@@ -98,7 +98,13 @@ async function settle<T>(promise: Promise<T>): Promise<{ ok: true; value: T } | 
   }
 }
 
-const CONNECTION_DETAIL_ANCHORS = ["repository", "linear", "sandbox", "workspace-secrets"];
+const CONNECTION_DETAIL_ANCHORS = [
+  "repository",
+  "linear",
+  "sandbox",
+  "run-concurrency",
+  "workspace-secrets",
+];
 const INTEGRATION_DETAIL_ANCHORS = [
   "factory-configuration",
   "pipeline",

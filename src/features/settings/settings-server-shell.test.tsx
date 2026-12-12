@@ -374,6 +374,7 @@ describe("Settings server shell", () => {
         "repository",
         "linear",
         "sandbox",
+        "run-concurrency",
         "workspace-secrets",
         "factory-configuration",
         "pipeline",

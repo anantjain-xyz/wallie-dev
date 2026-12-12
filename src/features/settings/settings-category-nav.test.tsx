@@ -457,6 +457,7 @@ describe("SettingsCategoryNav hash routing", () => {
         ["Repositories", "repository"],
         ["Linear", "linear"],
         ["Sandbox connections", "sandbox"],
+        ["Run concurrency", "run-concurrency"],
         ["Workspace secrets", "workspace-secrets"],
         ["Factory connectors", "connector-resources"],
         ["Default factory", "factory-configuration"],
