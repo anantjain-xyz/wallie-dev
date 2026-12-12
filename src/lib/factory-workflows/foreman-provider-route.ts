@@ -5,7 +5,7 @@
  * binding: a Codex profile calls the OpenAI Responses API with its bound OpenAI
  * key, and an OpenCode profile with an `openrouter/<author>/<model>` model calls
  * OpenRouter with its bound OpenRouter key. Keep this in step with
- * `internal.factory_workflow_foreman_provider_route` in the database.
+ * `internal.is_factory_workflow_foreman_profile` in the database.
  */
 type ForemanProviderRoute = "openai" | "openrouter";
 

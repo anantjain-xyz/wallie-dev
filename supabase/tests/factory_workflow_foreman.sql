@@ -163,17 +163,18 @@ select revision_id, workspace_id, factory_id, 1, body, encode(sha256(convert_to(
 from openrouter_profile;
 insert into public.factory_definition_activations(workspace_id, factory_id, revision_id, activation_number, created_by)
 select workspace_id, factory_id, revision_id, 5, pg_temp.op648_id(21) from openrouter_profile;
-select is(internal.factory_workflow_foreman_provider_route(definition), route,
-  'the foreman provider route for ' || definition::text)
+select is(internal.is_factory_workflow_foreman_profile(definition), eligible,
+  'foreman profile eligibility for ' || definition::text)
 from (values
-  ('{"agent":{"provider":"codex","model":"gpt-5.5"}}'::jsonb, 'openai'),
-  ('{"agent":{"provider":"codex","model":" "}}'::jsonb, null),
-  ('{"agent":{"provider":"opencode","model":"openrouter/anthropic/claude-opus-5.5"}}'::jsonb, 'openrouter'),
-  ('{"agent":{"provider":"opencode","model":"openrouter/~anthropic/claude-opus-latest"}}'::jsonb, null),
-  ('{"agent":{"provider":"opencode","model":"openrouter/a/b/c"}}'::jsonb, null),
-  ('{"agent":{"provider":"opencode","model":"opencode/claude-opus-5.5"}}'::jsonb, null),
-  ('{"agent":{"provider":"claude-code","model":"claude-opus-5.5"}}'::jsonb, null)
-) fixture(definition, route);
+  ('{"agent":{"provider":"codex","model":"gpt-5.5"}}'::jsonb, true),
+  ('{"agent":{"provider":"codex","model":" "}}'::jsonb, false),
+  ('{"agent":{"provider":"opencode","model":"openrouter/anthropic/claude-opus-5.5"}}'::jsonb, true),
+  ('{"agent":{"provider":"opencode","model":"openrouter/~anthropic/claude-opus-latest"}}'::jsonb, false),
+  ('{"agent":{"provider":"opencode","model":"openrouter/a/b/c"}}'::jsonb, false),
+  ('{"agent":{"provider":"opencode","model":"opencode/claude-opus-5.5"}}'::jsonb, false),
+  ('{"agent":{"provider":"claude-code","model":"claude-opus-5.5"}}'::jsonb, false),
+  ('{}'::jsonb, false)
+) fixture(definition, eligible);
 
 select public.set_git_continuity_release(true, revision, 'Delegated grant narrowing fixture')
 from public.get_git_continuity_release_state() where not enabled;
@@ -326,12 +327,12 @@ select ok((select ticket->>'status' = 'blocked' and ticket->>'code' = 'budget_ex
   from foreman_tickets where scenario = 'outside-parent-grant'),
   'existing root attempt consumes the only configured attempt before any provider issue');
 select ok((select ticket->>'promptRevisionId' = pg_temp.op648_id(91)::text and ticket->>'model' = 'gpt-5.5'
-  and ticket->>'providerRoute' = 'openai'
+  and ticket->>'agentProvider' = 'codex'
   and ticket->>'encryptedCredential' = 'fixture-ciphertext'
   and ticket->>'sourceCheckpointRunId' = root.checkpoint_run_id::text and ticket ? 'issueId'
   from foreman_tickets join root_owner root using (scenario) where scenario = 'narrow'),
   'first ticket contains exact pinned prompt, scoped credential and accepted parent checkpoint');
-select ok((select ticket->>'status' = 'issued' and ticket->>'providerRoute' = 'openrouter'
+select ok((select ticket->>'status' = 'issued' and ticket->>'agentProvider' = 'opencode'
   and ticket->>'model' = 'openrouter/anthropic/claude-opus-5.5'
   and ticket->>'encryptedCredential' = 'fixture-openrouter-ciphertext'
   and invocation.inference_model = 'openrouter/anthropic/claude-opus-5.5'

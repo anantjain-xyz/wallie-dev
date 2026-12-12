@@ -61,25 +61,32 @@ const issuanceFields = {
     .max(16),
 };
 
+// The database names the profile's agent provider; which inference API serves
+// it is decided here, never in SQL.
 export const openAiForemanIssuanceSchema = z.strictObject({
   ...issuanceFields,
-  providerRoute: z.literal("openai"),
+  agentProvider: z.literal("codex"),
   model: z.string().regex(/^[a-z][a-z0-9._-]{0,199}$/),
 });
 
 export const openRouterForemanIssuanceSchema = z.strictObject({
   ...issuanceFields,
-  providerRoute: z.literal("openrouter"),
+  agentProvider: z.literal("opencode"),
   // The profile's OpenCode model reference, `openrouter/<author>/<model>`.
   model: z.string().refine((model) => openRouterForemanModelId(model) !== null),
 });
 
-export const foremanIssuanceSchema = z.discriminatedUnion("providerRoute", [
+export const foremanIssuanceSchema = z.discriminatedUnion("agentProvider", [
   openAiForemanIssuanceSchema,
   openRouterForemanIssuanceSchema,
 ]);
 
 export type ForemanIssuance = z.output<typeof foremanIssuanceSchema>;
+
+/** The inference API an issued ticket's profile selects. */
+export function foremanIssuanceRoute(ticket: Pick<ForemanIssuance, "agentProvider">) {
+  return ticket.agentProvider === "codex" ? "openai" : "openrouter";
+}
 
 export type ForemanReadOnlyPermit = Pick<
   ForemanIssuance,
@@ -144,7 +151,7 @@ export function bindIssuedForemanTicket(
   return async (request) => {
     const [system, user] = request.messages;
     if (
-      request.profile.providerRoute !== ticket.providerRoute ||
+      request.profile.providerRoute !== foremanIssuanceRoute(ticket) ||
       request.profile.modelId !== ticket.model ||
       request.profile.encryptedCredential !== ticket.encryptedCredential ||
       request.toolChoice !== "none" ||

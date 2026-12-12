@@ -45,7 +45,7 @@ function setup() {
     routeNodeId: pin.nodeId,
     workflowDigest: pin.workflowDigest,
     executionGeneration: pin.p_expected_generation,
-    providerRoute: "openai",
+    agentProvider: "codex",
     model: "gpt-5.4-mini-2026-03-17",
     promptRevisionId: id(8),
     promptSha256: createHash("sha256").update(promptMd).digest("hex"),

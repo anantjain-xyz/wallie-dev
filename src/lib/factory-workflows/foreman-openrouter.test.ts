@@ -56,7 +56,7 @@ function setup() {
     routeNodeId: pin.nodeId,
     workflowDigest: pin.workflowDigest,
     executionGeneration: pin.p_expected_generation,
-    providerRoute: "openrouter",
+    agentProvider: "opencode",
     model: `openrouter/${modelId}`,
     promptRevisionId: id(8),
     promptSha256: createHash("sha256").update(promptMd).digest("hex"),
@@ -197,7 +197,7 @@ describe("issued foreman OpenRouter transport", () => {
   it("checks the scoped issuance, frozen inputs and requested cap before decrypting", async () => {
     const { issue, request, fetcher, decrypt, bind } = setup();
     const invalid = [
-      { ...issue, providerRoute: "openai" },
+      { ...issue, agentProvider: "codex" },
       { ...issue, workspaceId: id(99) },
       { ...issue, executionGeneration: issue.executionGeneration + 1 },
       { ...issue, promptMd: "Different instructions." },

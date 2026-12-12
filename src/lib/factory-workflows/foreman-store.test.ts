@@ -133,7 +133,7 @@ function fixture(hasProfile = true) {
     status: "issued",
     issueId,
     executionGeneration: 7,
-    providerRoute: "openai",
+    agentProvider: "codex",
     model,
     promptRevisionId: promptId,
     promptSha256: sha(prompt),
@@ -314,7 +314,7 @@ it("routes an OpenCode profile's OpenRouter ticket to OpenRouter with its own bo
   const openRouterKey = "sk-or-v1-foremanStoreFixtureOnlyKey0123456789";
   const ticket = {
     ...issued,
-    providerRoute: "openrouter",
+    agentProvider: "opencode",
     model: "openrouter/anthropic/claude-opus-5.5",
     encryptedCredential: encryptSecretValue(openRouterKey, environment),
   };

@@ -8,7 +8,11 @@ import type { Database } from "@/lib/supabase/database.types";
 
 import type { WorkflowOccurrencePin } from "./deterministic-command";
 import { parseForemanPlan } from "./foreman-command";
-import { foremanIssuanceSchema, type ForemanIssuance } from "./foreman-issuance";
+import {
+  foremanIssuanceRoute,
+  foremanIssuanceSchema,
+  type ForemanIssuance,
+} from "./foreman-issuance";
 import { createOpenAiForemanProvider } from "./foreman-openai";
 import { createOpenRouterForemanProvider } from "./foreman-openrouter";
 import {
@@ -299,7 +303,7 @@ function toPermit(issue: Issue): ForemanInferencePermit {
     issueId: issue.issueId,
     profile: {
       modelId: issue.model,
-      providerRoute: issue.providerRoute,
+      providerRoute: foremanIssuanceRoute(issue),
       encryptedCredential: issue.encryptedCredential,
     },
     prompt: {
@@ -328,7 +332,7 @@ function toPermit(issue: Issue): ForemanInferencePermit {
 
 /** Each ticket reaches only the transport its profile's agent configuration selected. */
 function bindForemanProvider(input: { issued: Issue; pin: WorkflowOccurrencePin }) {
-  return input.issued.providerRoute === "openrouter"
+  return foremanIssuanceRoute(input.issued) === "openrouter"
     ? createOpenRouterForemanProvider(input)
     : createOpenAiForemanProvider(input);
 }

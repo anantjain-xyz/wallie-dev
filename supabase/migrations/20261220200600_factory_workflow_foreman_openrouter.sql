@@ -9,37 +9,36 @@
 -- resolves the OpenRouter key; the worker then calls OpenRouter with that key
 -- and the profile's own model.
 --
--- 1. `internal.factory_workflow_foreman_provider_route(definition)` names the
---    inference API a profile selects: `openai` for Codex with a model,
---    `openrouter` for OpenCode with exactly `openrouter/<author>/<model>`
---    (no moving `~` aliases, which cannot be priced or pinned), else null.
---    It mirrors `foremanProviderRoute()` in
---    `src/lib/factory-workflows/foreman-provider-route.ts`.
+-- 1. `internal.is_factory_workflow_foreman_profile(definition)` accepts a Codex
+--    profile with a model, or an OpenCode profile with exactly
+--    `openrouter/<author>/<model>` (no moving `~` aliases, which cannot be
+--    priced or pinned). It mirrors `foremanProviderRoute()` in
+--    `src/lib/factory-workflows/foreman-provider-route.ts`. Which inference API
+--    serves each agent provider is a TypeScript fact: SQL names no provider API.
 -- 2. `internal.is_enrollable_factory_workflow_foreman` and
 --    `internal.begin_factory_workflow_foreman_inference_before_triage` accept
 --    either route instead of Codex only. Both bodies are otherwise copied
 --    unchanged from the baseline.
--- 3. An issued ticket now names its `providerRoute`, so the worker binds the
---    matching transport. `inference_model` keeps the profile's model verbatim.
+-- 3. An issued ticket now names the profile's `agentProvider`, so the worker
+--    binds the matching transport. `inference_model` keeps the profile's model verbatim.
 --    Existing Codex profiles, issued runs and settlements are unchanged.
 
 set lock_timeout = '5s';
 
-create function internal.factory_workflow_foreman_provider_route(p_definition jsonb) returns text
+create function internal.is_factory_workflow_foreman_profile(p_definition jsonb) returns boolean
     language sql immutable
     set search_path to ''
     as $$
-  select case
-    when p_definition#>>'{agent,provider}' = 'codex'
-      and nullif(btrim(p_definition#>>'{agent,model}'), '') is not null then 'openai'
-    when p_definition#>>'{agent,provider}' = 'opencode'
+  select coalesce(
+    (p_definition#>>'{agent,provider}' = 'codex'
+      and nullif(btrim(p_definition#>>'{agent,model}'), '') is not null)
+    or (p_definition#>>'{agent,provider}' = 'opencode'
       and p_definition#>>'{agent,model}' ~
-        '^openrouter/[a-z0-9](?:[a-z0-9._-]{0,98}[a-z0-9])?/[a-z0-9](?:[a-z0-9._-]{0,98}[a-z0-9])?$'
-      then 'openrouter'
-  end;
+        '^openrouter/[a-z0-9](?:[a-z0-9._-]{0,98}[a-z0-9])?/[a-z0-9](?:[a-z0-9._-]{0,98}[a-z0-9])?$'),
+    false);
 $$;
 
-revoke all on function internal.factory_workflow_foreman_provider_route(jsonb) from public, anon, authenticated;
+revoke all on function internal.is_factory_workflow_foreman_profile(jsonb) from public, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION internal.is_enrollable_factory_workflow_foreman(p_workspace_id uuid, p_factory_id uuid, p_plan jsonb) RETURNS boolean
     LANGUAGE plpgsql STABLE
@@ -65,7 +64,7 @@ begin
           (p_workspace_id, p_factory_id, profile->>'definitionRevisionId', profile->>'definitionDigest')
           and revision.definition_json::jsonb ?& array['executionGrant', 'credentialBindingId']
           and not (revision.definition_json::jsonb ? 'modelRouting')
-          and internal.factory_workflow_foreman_provider_route(revision.definition_json::jsonb) is not null
+          and internal.is_factory_workflow_foreman_profile(revision.definition_json::jsonb)
           and exists (
             select 1 from jsonb_array_elements(p_plan->'nodes') node
             where (node->>'id', node->>'kind', node->>'agentPromptRevisionId') =
@@ -201,7 +200,7 @@ begin
   if not found then return jsonb_build_object('status', 'blocked', 'code', 'profile_unavailable'); end if;
   profile_definition := profile.definition_json::jsonb;
   if profile_definition ? 'modelRouting'
-    or internal.factory_workflow_foreman_provider_route(profile_definition) is null
+    or not internal.is_factory_workflow_foreman_profile(profile_definition)
     or profile_definition#>>'{implementationAgent,promptRevisionId}' is distinct from route_node->>'agentPromptRevisionId'
     or profile_definition->>'repositoryId' is distinct from root.github_repository_id::text then
     return jsonb_build_object('status', 'blocked', 'code', 'profile_unavailable');
@@ -283,7 +282,7 @@ begin
     'rootSessionId', p_root_session_id, 'workspaceId', p_workspace_id, 'factoryId', p_factory_id,
     'routeOccurrenceId', p_route_occurrence_id, 'routeNodeId', route_node->>'id',
     'workflowDigest', execution.workflow_digest, 'executionGeneration', execution.generation,
-    'providerRoute', internal.factory_workflow_foreman_provider_route(profile_definition),
+    'agentProvider', profile_definition#>>'{agent,provider}',
     'model', invocation.inference_model, 'promptRevisionId', prompt.id, 'promptSha256', prompt.prompt_sha256,
     'promptMd', prompt.prompt_md, 'encryptedCredential', encrypted_credential,
     'reservedTokens', reserved_tokens, 'reservedCostUsd', reserved_cost_usd,
