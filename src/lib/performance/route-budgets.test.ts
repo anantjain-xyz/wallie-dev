@@ -33,6 +33,7 @@ const routeStats = [
   ["/w/[workspaceSlug]/inbox", 700_000],
   ["/w/[workspaceSlug]/analytics", 700_000],
   ["/w/[workspaceSlug]/factory", 700_000],
+  ["/w/[workspaceSlug]/connectors", 700_000],
   ["/w/[workspaceSlug]/policies", 700_000],
   ["/w/[workspaceSlug]/workspace", 700_000],
   ["/w/[workspaceSlug]/workspace/members", 700_000],
@@ -62,7 +63,7 @@ describe("route bundle budgets", () => {
       ),
     });
 
-    expect(results).toHaveLength(19);
+    expect(results).toHaveLength(20);
     expect(results.map((result) => result.name)).toEqual([
       "shared/root",
       "pipeline",
@@ -76,6 +77,7 @@ describe("route bundle budgets", () => {
       "inbox",
       "insights",
       "factory",
+      "connectors",
       "policies",
       "workspace",
       "workspace-members",
@@ -199,7 +201,7 @@ describe("route bundle budgets", () => {
       error.mockRestore();
     }
 
-    expect(logs).toHaveLength(19);
+    expect(logs).toHaveLength(20);
     for (const name of Object.keys(establishedMaximumBytes)) {
       expect(logs.some((line) => line.includes(` ${name}:`))).toBe(true);
     }

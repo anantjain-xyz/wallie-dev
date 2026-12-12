@@ -4,11 +4,11 @@ import { z } from "zod";
 
 import { forwardedFactoryManagementHref } from "@/features/factories/factory-management-links";
 import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
-import { AutomationPreviewLink } from "@/features/settings/automation-preview-link";
-import { ConnectorSettingsSection } from "@/features/settings/connector-settings/section";
+import { movedSettingsSectionRedirect } from "@/features/settings/moved-settings-sections";
 import { LinearStageRoutingSection } from "@/features/settings/linear-stage-routing-panel";
 import { PersonalOAuthConnections } from "@/features/settings/personal-oauth-connections";
 import { PersonalProviderAccess } from "@/features/settings/personal-provider-access";
+import { PersonalSlackAccount } from "@/features/settings/personal-slack-account";
 import { loadSettingsPageData } from "@/features/settings/data";
 import { RunHistorySection } from "@/features/settings/run-history-section";
 import { resolveSettingsCategory } from "@/features/settings/settings-categories";
@@ -28,6 +28,8 @@ type SettingsPageProps = {
     codex_connect?: string;
     category?: string | string[];
     factory?: string | string[];
+    connector?: string | string[];
+    slackResult?: string | string[];
     manageFactory?: string | string[];
     afterOAuthClient?: string | string[];
     afterOAuthGrant?: string | string[];
@@ -39,6 +41,10 @@ type SettingsPageProps = {
 export default async function SettingsPage({ params, searchParams }: SettingsPageProps) {
   const { workspaceSlug } = await params;
   const resolvedSearchParams = await searchParams;
+  // The layout's frame resolves the same category from the URL on the client.
+  const category = resolveSettingsCategory(resolvedSearchParams);
+  const moved = movedSettingsSectionRedirect(workspaceSlug, category, resolvedSearchParams);
+  if (moved) redirect(moved);
   const requestedManagement = z
     .string()
     .uuid()
@@ -56,8 +62,6 @@ export default async function SettingsPage({ params, searchParams }: SettingsPag
     );
     if (forward) redirect(forward);
   }
-  // The layout's frame resolves the same category from the URL on the client.
-  const category = resolveSettingsCategory(resolvedSearchParams);
   const data = await loadSettingsPageData(workspaceSlug, category);
   const afterOAuthGrant = z.string().uuid().safeParse(resolvedSearchParams.afterOAuthGrant).data;
   const initialData = await data.initialData;
@@ -65,29 +69,6 @@ export default async function SettingsPage({ params, searchParams }: SettingsPag
   return (
     <SettingsCategorySections
       category={category}
-      connectorSettings={
-        category === "integrations" ? (
-          <Suspense
-            fallback={
-              <SettingsSectionFallback
-                anchors={["connector-resources"]}
-                label="connector resources"
-              />
-            }
-          >
-            <ConnectorSettingsSection
-              footer={
-                <Suspense fallback={null}>
-                  <AutomationPreviewLink workspaceSlug={workspaceSlug} />
-                </Suspense>
-              }
-              requestedFactory={resolvedSearchParams.factory}
-              workspaceId={initialData.workspace.id}
-              workspaceSlug={workspaceSlug}
-            />
-          </Suspense>
-        ) : undefined
-      }
       defaultFactory={
         category === "integrations"
           ? loadWorkspaceFactoryOptions(workspaceSlug)
@@ -114,6 +95,19 @@ export default async function SettingsPage({ params, searchParams }: SettingsPag
           <PersonalOAuthConnections
             afterOAuthGrant={afterOAuthGrant}
             history={resolvedSearchParams.oauthView === "history"}
+            workspaceSlug={workspaceSlug}
+          />
+        ) : undefined
+      }
+      personalSlack={
+        category === "personal" ? (
+          <PersonalSlackAccount
+            slackResult={
+              typeof resolvedSearchParams.slackResult === "string"
+                ? resolvedSearchParams.slackResult
+                : undefined
+            }
+            workspaceId={initialData.workspace.id}
             workspaceSlug={workspaceSlug}
           />
         ) : undefined

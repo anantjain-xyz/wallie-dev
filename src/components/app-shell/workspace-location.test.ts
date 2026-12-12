@@ -60,6 +60,7 @@ describe("workspace location contract", () => {
     ["/settings/automations", "factory", undefined, false],
     ["/context", "factory", undefined, false],
     ["/memory", "factory", undefined, false],
+    ["/connectors", "factory", undefined, false],
     ["/settings", "settings", undefined, false],
     ["/workspace", "workspace", undefined, false],
     ["/workspace/members", "workspace", undefined, true],
@@ -202,6 +203,14 @@ describe("workspace location contract", () => {
       expect(browse(route, archived.id)).toEqual({ kind: "unavailable" });
     }
     expect(browse("agents", mobile.id)).toEqual(chosen(mobile));
+  });
+
+  it("lets any member open an active factory's Connectors page, where management stays per factory", () => {
+    expect(browse("connectors", mobile.id)).toEqual(chosen(mobile));
+    expect(browse("connectors", platform.id)).toEqual(chosen(platform));
+    expect(browse("connectors", archived.id)).toEqual({ kind: "unavailable" });
+    expect(browse("connectors")).toEqual({ kind: "pick" });
+    expect(workspaceLocationForRoute("connectors", slug).indexPath).toBe(`/w/${slug}/connectors`);
   });
 
   it("leaves Settings global and restores only active allowed choices within the same account and workspace", () => {

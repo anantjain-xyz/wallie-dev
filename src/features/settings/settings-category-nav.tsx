@@ -20,6 +20,7 @@ import {
   SETTINGS_CATEGORY_LINKS,
   type SettingsCategory,
 } from "@/features/settings/settings-categories";
+import { movedSettingsHashHref } from "@/features/settings/moved-settings-sections";
 import {
   isFactoryRowAnchor,
   resolveSettingsHashRoute,
@@ -50,7 +51,6 @@ const SETTINGS_CATEGORY_SUBMENUS: Record<
     { id: "sandbox", label: "Sandbox connections" },
     { id: "run-concurrency", label: "Run concurrency" },
     { id: "workspace-secrets", label: "Workspace secrets" },
-    { id: "connector-resources", label: "Factory connectors" },
     { id: "factory-configuration", label: "Default factory" },
     { id: "pipeline", label: "Pipeline" },
     { id: "delivery-policy", label: "Delivery policy" },
@@ -73,6 +73,7 @@ const SETTINGS_CATEGORY_SUBMENUS: Record<
   personal: [
     { id: "profile", label: "Profile" },
     { id: "provider-access", label: "Provider access" },
+    { id: "slack-account", label: "Slack account" },
     { id: "connected-clients", label: "My connected apps" },
   ],
 };
@@ -278,8 +279,15 @@ export function SettingsCategoryNav({
 
     function syncActiveHash() {
       const hash = window.location.hash;
-      const route = resolveSettingsHashRoute(hash);
       pending = null;
+      const moved = movedSettingsHashHref(hash, workspaceSlug, new URLSearchParams(search));
+      if (moved) {
+        const leave = () => router.replace(moved);
+        if (confirmFactoryHashLeave(leave)) leave();
+        else window.history.replaceState(null, "", pathname + window.location.search);
+        return;
+      }
+      const route = resolveSettingsHashRoute(hash);
       if (!route || (!canManage && managerAnchors.has(route.anchor))) {
         pinnedAnchor.current = null;
         setActiveAnchor(null);
@@ -374,7 +382,16 @@ export function SettingsCategoryNav({
       window.removeEventListener("pointerdown", releasePin, releaseOptions);
       window.removeEventListener("keydown", releasePin, releaseOptions);
     };
-  }, [activeCategory, canManage, pathname, reachTarget, router, search, stopPersonalNavigation]);
+  }, [
+    activeCategory,
+    canManage,
+    pathname,
+    reachTarget,
+    router,
+    search,
+    stopPersonalNavigation,
+    workspaceSlug,
+  ]);
 
   return (
     <nav

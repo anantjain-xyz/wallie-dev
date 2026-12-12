@@ -17,7 +17,11 @@ import type { FlashMessage } from "@/features/settings/settings-types";
 import { Section, settingsSubheadingClass } from "@/features/settings/settings-ui";
 import { normalizeAgentProviderName } from "@/lib/agent-config/contracts";
 import type { WorkspaceOnboardingStep } from "@/lib/onboarding/contracts";
-import { personalSettingsPath, workspaceFactoryDefinitionPath } from "@/lib/routes";
+import {
+  personalSettingsPath,
+  workspaceConnectorsPath,
+  workspaceFactoryDefinitionPath,
+} from "@/lib/routes";
 
 type VerifySetupSectionProps = {
   data: SettingsPageData;
@@ -51,10 +55,12 @@ const stepLabel: Record<WorkspaceOnboardingStep, string> = {
 const sandboxLabel = { daytona: "Daytona", e2b: "E2B", vercel: "Vercel Sandbox" } as const;
 
 function ReadinessChecks({
+  connectorsHref,
   items,
   pipelineRecoveryHref,
   providerAccessHref,
 }: {
+  connectorsHref: string;
   items: ReturnType<typeof buildVerifyChecklist>;
   pipelineRecoveryHref?: string;
   providerAccessHref: string;
@@ -76,12 +82,12 @@ function ReadinessChecks({
             </p>
             <p className="mt-0.5 break-words text-xs leading-5 text-muted">{item.detail}</p>
             {item.id === "linear" ? (
-              <a
+              <Link
                 className="mt-1 inline-block text-xs font-medium text-accent underline"
-                href="#connector-resources"
+                href={connectorsHref}
               >
                 Factory connectors
-              </a>
+              </Link>
             ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
@@ -146,6 +152,9 @@ export function VerifySetupSection({
   const provider = normalizeAgentProviderName(
     typeof configuredProvider === "string" ? configuredProvider : undefined,
   );
+  const connectorsHref = workspaceConnectorsPath(data.workspace.slug, {
+    factory: defaultFactoryId,
+  });
   const providerAccessHref = personalSettingsPath(data.workspace.slug, "provider-access", {
     provider: provider ?? undefined,
   });
@@ -246,6 +255,7 @@ export function VerifySetupSection({
           </div>
           {needsAttention.length ? (
             <ReadinessChecks
+              connectorsHref={connectorsHref}
               items={needsAttention}
               pipelineRecoveryHref={pipelineRecoveryHref}
               providerAccessHref={providerAccessHref}
@@ -259,7 +269,11 @@ export function VerifySetupSection({
                 Passing checks ({passing.length})
               </summary>
               <div className="mt-2">
-                <ReadinessChecks items={passing} providerAccessHref={providerAccessHref} />
+                <ReadinessChecks
+                  connectorsHref={connectorsHref}
+                  items={passing}
+                  providerAccessHref={providerAccessHref}
+                />
               </div>
             </details>
           ) : null}

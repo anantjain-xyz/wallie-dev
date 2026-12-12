@@ -48,13 +48,13 @@ export { SettingsSectionError, SettingsSectionFallback };
 
 type SettingsServerShellProps = {
   category: SettingsCategory;
-  connectorSettings?: ReactNode;
   defaultFactory?: Promise<{ id: string; name: string } | undefined>;
   initialData: SettingsInitialData;
   /** Per-factory Linear stage routing, rendered inside the Linear section. */
   linearStageRouting?: ReactNode;
   personalConnections?: ReactNode;
   personalProviderAccess?: ReactNode;
+  personalSlack?: ReactNode;
   /** Retention and exports, rendered for workspace managers in Usage & retention. */
   runHistory?: ReactNode;
   searchState: { githubStatus: string | null };
@@ -139,7 +139,6 @@ function IntegrationsCategory(props: SettingsServerShellProps) {
   const { canManage, github, workspace } = props.initialData;
   return (
     <FactorySettingsProvider canManage={canManage} key={workspace.id} workspaceId={workspace.id}>
-      <OmitSettingsOutline ids={props.connectorSettings ? [] : ["connector-resources"]} />
       <div className={categorySectionsClass}>
         {/* Every outline entry is a direct child here so it gets the same h2 header styling. */}
         <GithubIntegrationIsland
@@ -162,7 +161,6 @@ function IntegrationsCategory(props: SettingsServerShellProps) {
             setupData={props.setupData}
           />
         </Suspense>
-        {props.connectorSettings}
         <Suspense
           fallback={
             <SettingsSectionFallback
@@ -214,6 +212,7 @@ function PersonalCategory(props: SettingsServerShellProps) {
   const omitted = [
     ...(props.workspaceProfile ? [] : ["profile"]),
     ...(props.personalProviderAccess ? [] : ["provider-access"]),
+    ...(props.personalSlack ? [] : ["slack-account"]),
     ...(props.personalConnections ? [] : ["connected-clients"]),
   ];
   return (
@@ -229,6 +228,13 @@ function PersonalCategory(props: SettingsServerShellProps) {
           }
         >
           {props.personalProviderAccess}
+        </Suspense>
+      ) : null}
+      {props.personalSlack ? (
+        <Suspense
+          fallback={<SettingsSectionFallback anchors={["slack-account"]} label="Slack account" />}
+        >
+          {props.personalSlack}
         </Suspense>
       ) : null}
       {props.personalConnections ? (

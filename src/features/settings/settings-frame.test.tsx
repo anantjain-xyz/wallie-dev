@@ -123,6 +123,6 @@ describe("SettingsFrame", () => {
 
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Personal");
     expect(screen.queryByText(/^Workspace owner$/)).toBeNull();
-    expect(outlineOf("Personal")).toEqual(["Profile", "My connected apps"]);
+    expect(outlineOf("Personal")).toEqual(["Profile", "Slack account", "My connected apps"]);
   });
 });

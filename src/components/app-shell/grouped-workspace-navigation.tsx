@@ -56,6 +56,7 @@ const FACTORY_PAGES: readonly NavigationPage<(typeof FACTORY_PAGE_GROUPS)[number
   { group: "overview", route: "factory", label: "Overview" },
   { group: "execution", route: "workflows", label: "Workflows", access: "managed" },
   { group: "execution", route: "automations", label: "Automations", access: "managed" },
+  { group: "execution", route: "connectors", label: "Connectors", access: "managed" },
   { group: "building-blocks", route: "agents", label: "Agents" },
   { group: "building-blocks", route: "context", label: "Context", access: "managed" },
   { group: "building-blocks", route: "memory", label: "Memory", access: "managed" },

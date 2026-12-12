@@ -35,8 +35,8 @@ provider replies.
 ## Real Linear account
 
 1. Save a key for the approved Linear organization in a disposable Wallie
-   workspace. In **Settings → Integrations → Connector resources**, verify and
-   map the approved team or project.
+   workspace. In **Factory → Connectors**, verify and map the approved team or
+   project.
 2. Link the test issue creator's Linear ID to the signed-in Wallie human.
    Enable discovery for the issue's workflow state and a unique test label.
    Enable linked comments. For a status check, configure exact source and

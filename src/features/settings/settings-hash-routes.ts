@@ -18,7 +18,6 @@ type SettingsHashRoute = {
 const HASH_ROUTES: Record<string, SettingsHashRoute> = {
   "cloud-execution": { anchor: "verify", category: "integrations" },
   "connected-clients": { anchor: "connected-clients", category: "personal" },
-  "connector-resources": { anchor: "connector-resources", category: "integrations" },
   "delivery-policy": { anchor: "delivery-policy", category: "integrations" },
   "coding-agent": { anchor: "runtime", category: "integrations" },
   "danger-zone": { anchor: "danger-zone", category: "workspace" },
@@ -35,6 +34,7 @@ const HASH_ROUTES: Record<string, SettingsHashRoute> = {
   pipeline: { anchor: "pipeline", category: "integrations" },
   profile: { anchor: "profile", category: "personal" },
   "provider-access": { anchor: "provider-access", category: "personal" },
+  "slack-account": { anchor: "slack-account", category: "personal" },
   repository: { anchor: "repository", category: "integrations" },
   "run-concurrency": { anchor: "run-concurrency", category: "integrations" },
   "run-history": { anchor: "run-history", category: "advanced" },

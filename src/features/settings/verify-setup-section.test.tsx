@@ -139,7 +139,7 @@ it.each([
   expect(screen.getByText("Linear API key and session routing")).toBeVisible();
   expect(screen.getByRole("link", { name: "Factory connectors" })).toHaveAttribute(
     "href",
-    "#connector-resources",
+    "/w/fixture-workspace/connectors?factory=default-factory",
   );
   expect(screen.getByRole("link", { name: "Manage my provider access" })).toHaveAttribute(
     "href",

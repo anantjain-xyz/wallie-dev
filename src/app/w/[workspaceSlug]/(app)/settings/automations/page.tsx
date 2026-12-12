@@ -82,8 +82,8 @@ import {
   automationDryRunApiPath,
   factoryAutomationApiPath,
   workspaceAutomationPreviewPath,
+  workspaceConnectorsPath,
   workspaceFactoryDefinitionPath,
-  workspaceIntegrationsPath,
   workspaceSessionsPath,
 } from "@/lib/routes";
 
@@ -844,9 +844,7 @@ export default async function AutomationSettingsPage({
           key={`${workspaceId}:${factoryId}:${canDiscover}`}
           canDiscover={canDiscover}
           endpoint={`/api/workspaces/${workspaceId}/factories/${factoryId}/connectors`}
-          integrationsHref={workspaceIntegrationsPath(workspaceSlug, undefined, {
-            factory: factoryId,
-          })}
+          connectorsHref={workspaceConnectorsPath(workspaceSlug, { factory: factoryId })}
           revisionUsesLinear={linearFilters !== null}
           savedIds={{
             state: linearFilters?.stateIds ?? [],

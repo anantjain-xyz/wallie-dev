@@ -16,11 +16,14 @@ mapping history in their own factory. The installation state lookup returns
 `connected`, `credential_unavailable`, or `disconnected` and omits credential
 material.
 
-## Connector settings
+## Factory connectors
 
-Open **Settings → Integrations → Connector resources** and select a factory and
-provider. Workspace owners and admins can verify the existing GitHub App or
-Linear key or install Slack. Select a resource returned by the provider to map it to the factory.
+Open **Factory → Connectors** (`/w/<slug>/connectors?factory=<id>`) for the
+factory, then choose a provider. The page follows the shell's factory scope.
+Factory managers see the mappings; other members see who manages them and a
+link to their own Slack account. Changes apply immediately; they are not part
+of a factory release. Workspace owners and admins can verify the existing
+GitHub App or Linear key or install Slack. Select a resource returned by the provider to map it to the factory.
 A GitHub repository exposes separate intake labels for issues and pull requests.
 On a Linear mapping, **Linear routing and outcomes** lets admins choose which
 workflow state IDs trigger intake and whether to post progress or change an
@@ -44,15 +47,17 @@ worker rechecks credential and mapping authority before processing the receipt.
    `channels:history`, `groups:read`, and `groups:history`. Use a workspace
    installation with token rotation disabled for this connector. Add `openid`
    under **User Token Scopes** for the separate account-linking flow.
-3. In **Connector resources → Slack**, enter the exact workspace ID from the
+3. In **Factory → Connectors → Slack**, enter the exact workspace ID from the
    `T…` segment of its Slack client URL and approve installation. Wallie
    compares the returned team and app IDs and shows the actual grants.
 4. Invite the bot to a channel in Slack. Select the channel in Wallie and
    map it to the factory. Wallie verifies bot membership and rejects shared,
    archived, and direct-message conversations.
-5. Each participant uses **Link Slack account** while signed in to Wallie.
-   Wallie binds the signed Slack user and team IDs to the current Wallie
-   member. The participant can revoke that link in Settings.
+5. Each participant opens **Settings → Personal → Slack account** while signed
+   in to Wallie and chooses **Link my Slack account**. Wallie binds the signed
+   Slack user and team IDs to the current Wallie member. The list shows each
+   Slack workspace mapped to one of the participant's factories once, and the
+   participant can unlink it there.
 
 **Disconnect** removes Wallie's bot credential and advances the installation
 generation. It preserves mappings, actor history, and source references.
@@ -180,7 +185,7 @@ Open the exact Workbench link to see the current result.
 ## Slack delivery and recovery
 
 Wallie posts acceptance, review, clarification, and final notices to the
-original Slack thread. Connector Settings shows redacted intake and delivery
+original Slack thread. Factory → Connectors shows redacted intake and delivery
 receipts. Changes to the review discussion refresh the existing card at the
 same Slack timestamp with an action for the current revision. Wallie checks a
 pending write before editing that card again. Once the artifact advances,
