@@ -98,10 +98,38 @@ membership and audit routes. Routes call the service-role command RPCs only afte
 `requireWorkspaceAccessById`; the database independently checks the same actor
 and factory-manager authority.
 
-In Workspace Settings, managers can update an active factory's display name
-(`rename_factory`) and slug (`set_factory_slug`) independently, including for
-the workspace default. Each command checks the displayed value and authorizes
-against the current workspace role or factory grant under lock.
+## Where people manage a factory
+
+A factory's own records are edited in the Factory area, on its **Access** page
+(`/w/<slug>/governance?factory=<uuid>`). The page has two parts: people access
+and machine access (service principals, execution grants, tokens, app
+connections, event subscriptions and the access audit).
+
+- **Members** (`#factory-members`) lists explicit `manager` and `member` grants
+  and lets managers add, change or remove them. Only workspace `member` rows can be
+  assigned; owners and admins already operate every factory. The last explicit
+  manager can't be removed or demoted until another manager is assigned, and the
+  database enforces the same rule.
+- **Factory details** (`#factory-details`) updates the display name
+  (`rename_factory`) and slug (`set_factory_slug`) independently, including for
+  the workspace default, and archives any factory except the default. Each
+  command checks the displayed value and authorizes against the current
+  workspace role or factory grant under lock. Archiving the factory being viewed
+  opens its archived panel in Settings, where it can be restored.
+
+The Access page resolves only active factories the viewer manages, the same
+authority as the API routes. Plain factory members and people without a grant
+can't open it.
+
+**Settings → Workspace → Factories** keeps the workspace-level jobs: the full
+list, including archived factories, creating a factory, and an archived
+factory's panel with its read-only roster, Reporting disclosure and restore.
+Each active factory's **Manage** action opens its Access page, so every record
+has one editor. Old `?manageFactory=<uuid>` Settings links forward to that
+factory's Access page while it is active and the viewer can manage it;
+otherwise they keep the archived panel or the unavailable notice. The
+`#factory-row-<uuid>` and `#factory-setup` anchors still land on the workspace
+list.
 
 The directory and the browser factory-list API show the current slug as
 metadata. App links, versioned API paths, connectors, grants and stored
@@ -114,8 +142,8 @@ not add a slug lookup or change access.
 
 Archive goes through `archive_additional_factory`, which preserves the
 workspace default and calls the existing archive command for every other
-factory. Archived factories keep their history and grants; restore before
-editing them in Settings. Factory grants never change workspace roles or access
+factory. Archived factories keep their history and grants; restore one in
+Settings before editing it on its Access page. Factory grants never change workspace roles or access
 to other factories.
 
 See [Factory definition records](factory-definition-records.md) for definition

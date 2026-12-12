@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   lazy,
@@ -15,6 +16,11 @@ import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confi
 import { EditableCombobox } from "@/components/ui/editable-combobox";
 import { EmptyState } from "@/components/ui/page-sections";
 import { SelectField } from "@/components/ui/select";
+import {
+  archivedFactoryManagementHref,
+  factoryListRowHref,
+  factoryMembersHref,
+} from "@/features/factories/factory-management-links";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 import { useFactoryManagementGuard } from "@/features/settings/islands/factory-management-navigation";
 import type { FlashMessage } from "@/features/settings/settings-types";
@@ -33,7 +39,9 @@ import {
 import type { FactoryManagementCommand, FactoryRecord } from "@/lib/factories/scope";
 
 const roleLabel = { manager: "Manager", member: "Member" } as const;
-const unconfirmed = "Couldn’t confirm the update. Reload Settings before trying again.";
+const unconfirmed = "Couldn’t confirm the update. Reload the page before trying again.";
+const unconfirmedAccess =
+  "Couldn’t confirm the access change. Reload the page before trying again.";
 const keepManager = "Assign another factory manager before removing or changing this role.";
 const ArchivedReporting = lazy(() =>
   import("@/features/settings/archived-factory-reporting").then(({ ArchivedFactoryReporting }) => ({
@@ -61,27 +69,148 @@ async function patchFactory(endpoint: string, command: FactoryManagementCommand)
   return response;
 }
 
+type FactoryPanelProps = {
+  factory: FactorySelectionOption;
+  workspaceId: string;
+  workspaceSlug: string;
+};
+
+function factoryEndpoint(workspaceId: string, factoryId: string) {
+  return `/api/workspaces/${encodeURIComponent(workspaceId)}/factories/${encodeURIComponent(factoryId)}`;
+}
+
+/**
+ * Settings → Workspace → Factories, for an archived factory: who had access, its reporting
+ * controls, and restore. An active factory's members, name, slug and archive are edited on its
+ * Factory → Access page, so this panel only points there.
+ */
 export function WorkspaceFactoryManagementPanel({
   factory,
   members,
   workspaceId,
+  workspaceSlug,
+}: FactoryPanelProps & { members: FactoryManagementMember[] }) {
+  const [lifecycleBusy, setLifecycleBusy] = useState(false);
+  const [reportingBusy, setReportingBusy] = useState(false);
+  const endpoint = factoryEndpoint(workspaceId, factory.id);
+
+  if (factory.status === "active") {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="max-w-[68ch] flex-[1_1_20rem] type-secondary text-muted">
+          This factory’s members, name, slug and archive are managed on its Access page.
+        </p>
+        <Link
+          className="ui-button min-h-11 sm:min-h-9"
+          href={factoryMembersHref(workspaceSlug, factory.id)}
+        >
+          Open factory access
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <FactoryMembers
+        archived
+        endpoint={endpoint}
+        factoryId={factory.id}
+        heading
+        members={members}
+      />
+      <ArchivedReportingDisclosure
+        busy={reportingBusy}
+        disabled={lifecycleBusy}
+        factoryId={factory.id}
+        onBusyChange={setReportingBusy}
+        workspaceId={workspaceId}
+      />
+      <FactoryLifecycle
+        afterHref={factoryListRowHref(workspaceSlug, factory.id)}
+        archived
+        endpoint={endpoint}
+        factory={factory}
+        locked={reportingBusy}
+        onBusyChange={setLifecycleBusy}
+      />
+    </div>
+  );
+}
+
+/** Factory → Access: the people who can use or manage this factory. */
+export function FactoryMembersPanel({
+  factory,
+  members,
+  workspaceId,
+}: Omit<FactoryPanelProps, "workspaceSlug"> & { members: FactoryManagementMember[] }) {
+  return (
+    <FactoryMembers
+      archived={factory.status === "archived"}
+      endpoint={factoryEndpoint(workspaceId, factory.id)}
+      factoryId={factory.id}
+      members={members}
+    />
+  );
+}
+
+/**
+ * Factory → Access: this factory's display name, slug and archive. Archiving the factory being
+ * viewed opens its archived panel in Settings → Workspace → Factories, where it can be restored.
+ */
+export function FactoryDetailsPanel({ factory, workspaceId, workspaceSlug }: FactoryPanelProps) {
+  const endpoint = factoryEndpoint(workspaceId, factory.id);
+  if (factory.status === "archived") {
+    return (
+      <p className="type-secondary text-muted">
+        This factory is archived. Restore it in Settings → Workspace → Factories before editing it.
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FactoryIdentityField endpoint={endpoint} factory={factory} field="name" />
+        {factory.slug ? (
+          <FactoryIdentityField endpoint={endpoint} factory={factory} field="slug" />
+        ) : null}
+      </div>
+      {factory.isDefault ? (
+        <p className="type-secondary text-muted">The workspace default cannot be archived.</p>
+      ) : (
+        <FactoryLifecycle
+          afterHref={archivedFactoryManagementHref(workspaceSlug, factory.id)}
+          archived={false}
+          endpoint={endpoint}
+          factory={factory}
+        />
+      )}
+    </div>
+  );
+}
+
+function FactoryLifecycle({
+  afterHref,
+  archived,
+  endpoint,
+  factory,
+  locked = false,
+  onBusyChange,
 }: {
+  /** Where to go once the server confirms: the factory's place in its new state. */
+  afterHref: string;
+  archived: boolean;
+  endpoint: string;
   factory: FactorySelectionOption;
-  members: FactoryManagementMember[];
-  workspaceId: string;
+  locked?: boolean;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const router = useRouter();
-  const [lifecycleOpen, setLifecycleOpen] = useState(false);
+  const [open, setOpen] = useState(false);
   const [message, setMessage] = useState<FlashMessage | null>(null);
-  const [, startRefresh] = useTransition();
-  const [reportingBusy, setReportingBusy] = useState(false);
-  // The saved status shows as soon as the server confirms it. The page refresh
-  // that updates pickers and lists runs in the background without locking this panel.
-  const [status, setStatus] = useConfirmedValue(factory.status);
-  const archived = status === "archived";
+  const [leaving, startLeaving] = useTransition();
   const statusAction = archived ? "restore" : "archive";
   const statusLabel = archived ? "Restore factory" : "Archive factory";
-  const endpoint = `/api/workspaces/${encodeURIComponent(workspaceId)}/factories/${encodeURIComponent(factory.id)}`;
   const mutation = useApiAction<{ factory: FactoryRecord }, [{ action: "archive" | "restore" }]>({
     call: (command) => patchFactory(endpoint, command),
     errorText: unconfirmed,
@@ -93,89 +222,62 @@ export function WorkspaceFactoryManagementPanel({
       ) {
         throw new Error(unconfirmed);
       }
-      setStatus(saved.status);
-      setLifecycleOpen(false);
-      startRefresh(() => router.refresh());
+      setOpen(false);
+      // The factory moves: an archived factory leaves the Factory area, and a restored one is
+      // managed there again. Go where it now lives instead of refreshing a stale view.
+      startLeaving(() => router.replace(afterHref));
     },
     setFlashMessage: setMessage,
     successText: (_payload, [command]) =>
       command.action === "archive" ? "Factory archived." : "Factory restored.",
   });
-  const navigating = useFactoryManagementGuard(false, mutation.isBusy || reportingBusy);
-  const lifecycleBusy = mutation.isBusy || navigating;
-  const busy = lifecycleBusy || reportingBusy;
+  const working = mutation.isBusy || leaving;
+  const navigating = useFactoryManagementGuard(false, working);
+  const busy = working || navigating || locked;
+  useEffect(() => onBusyChange?.(working), [onBusyChange, working]);
 
   return (
-    <div className="space-y-4">
-      {!archived ? (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <FactoryIdentityField endpoint={endpoint} factory={factory} field="name" />
-          {factory.slug ? (
-            <FactoryIdentityField endpoint={endpoint} factory={factory} field="slug" />
-          ) : null}
-        </div>
-      ) : null}
-      {!lifecycleOpen && <InlineActionMessage message={message} />}
-      <FactoryMembers
-        archived={archived}
-        endpoint={endpoint}
-        factoryId={factory.id}
-        members={members}
-      />
-      {archived ? (
-        <ArchivedReportingDisclosure
-          busy={reportingBusy}
-          disabled={lifecycleBusy}
-          factoryId={factory.id}
-          onBusyChange={setReportingBusy}
-          workspaceId={workspaceId}
+    <div className="space-y-3 border-t border-border pt-3">
+      {!open && <InlineActionMessage message={message} />}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="max-w-[68ch] flex-[1_1_20rem] type-secondary text-muted">
+          {archived
+            ? "This returns the factory to pickers and browse lists. New sessions can start when setup is ready."
+            : "This hides the factory from pickers and browse lists and stops new sessions. Session history and access records are kept."}
+        </p>
+        <DestructiveConfirmationDialog
+          actionLabel={statusLabel}
+          actionTone={archived ? "primary" : "danger"}
+          cancelLabel={archived ? "Keep archived" : "Keep active"}
+          description={
+            archived
+              ? "This returns the factory to pickers and browse lists. New sessions can start when setup is ready. Existing access stays the same."
+              : "This hides the factory from pickers and browse lists and stops new sessions. Session history and access records are kept. You can restore it in Settings → Workspace → Factories."
+          }
+          errorMessage={message?.kind === "error" ? message.text : undefined}
+          onConfirm={() => void mutation.run({ action: statusAction })}
+          onOpenChange={(next) => {
+            if (next && busy) return;
+            setOpen(next);
+            setMessage(null);
+          }}
+          open={open}
+          pending={mutation.isBusy}
+          pendingLabel={archived ? "Restoring…" : "Archiving…"}
+          title={`${archived ? "Restore" : "Archive"} ${factory.name}?`}
+          trigger={
+            <button
+              className={
+                archived ? "ui-button min-h-11 sm:min-h-9" : "ui-button-danger min-h-11 sm:min-h-9"
+              }
+              aria-disabled={busy || undefined}
+              type="button"
+            >
+              {statusLabel}
+            </button>
+          }
         />
-      ) : null}
-      {factory.isDefault && !archived ? (
-        <p className="type-secondary text-muted">The workspace default cannot be archived.</p>
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-          <p className="max-w-[68ch] flex-[1_1_20rem] type-secondary text-muted">
-            {archived
-              ? "This returns the factory to pickers and browse lists. New sessions can start when setup is ready."
-              : "This hides the factory from pickers and browse lists and stops new sessions. Session history and access records are kept."}
-          </p>
-          <DestructiveConfirmationDialog
-            actionLabel={statusLabel}
-            actionTone={archived ? "primary" : "danger"}
-            cancelLabel={archived ? "Keep archived" : "Keep active"}
-            description={
-              archived
-                ? "This returns the factory to pickers and browse lists. New sessions can start when setup is ready. Existing access stays the same."
-                : "This hides the factory from pickers and browse lists and stops new sessions. Session history and access records are kept. You can restore it in Settings → Workspace → Factories."
-            }
-            errorMessage={message?.kind === "error" ? message.text : undefined}
-            onConfirm={() => void mutation.run({ action: statusAction })}
-            onOpenChange={(open) => {
-              if (open && busy) return;
-              setLifecycleOpen(open);
-              setMessage(null);
-            }}
-            open={lifecycleOpen}
-            pending={mutation.isBusy}
-            pendingLabel={archived ? "Restoring…" : "Archiving…"}
-            title={`${archived ? "Restore" : "Archive"} ${factory.name}?`}
-            trigger={
-              <button
-                className={
-                  archived
-                    ? "ui-button min-h-11 sm:min-h-9"
-                    : "ui-button-danger min-h-11 sm:min-h-9"
-                }
-                aria-disabled={busy || undefined}
-                type="button"
-              >
-                {statusLabel}
-              </button>
-            }
-          />
-        </div>
-      )}
+      </div>
     </div>
   );
 }
@@ -373,8 +475,8 @@ function FactoryIdentityField({
       </div>
       {slugField ? (
         <p className="type-annotation text-muted" id={`${id}-hint`}>
-          Used in Settings and the factory list API. Changing it won’t break factory links. Old
-          slugs stay reserved.
+          Shown in the workspace factory list and the factory list API. Changing it won’t break
+          factory links. Old slugs stay reserved.
         </p>
       ) : null}
       <div id={`${id}-feedback`}>
@@ -412,11 +514,14 @@ function FactoryMembers({
   archived,
   endpoint,
   factoryId,
+  heading = false,
   members: serverMembers,
 }: {
   archived: boolean;
   endpoint: string;
   factoryId: string;
+  /** Settings shows its own subheading; the Access page's section already has one. */
+  heading?: boolean;
   members: FactoryManagementMember[];
 }) {
   const router = useRouter();
@@ -472,11 +577,11 @@ function FactoryMembers({
             .json()
             .catch(() => null)))
       ) {
-        throw new Error("Couldn’t confirm the access change. Reload Settings before trying again.");
+        throw new Error(unconfirmedAccess);
       }
       return response;
     },
-    errorText: "Couldn’t confirm the access change. Reload Settings before trying again.",
+    errorText: unconfirmedAccess,
     onError: () => {
       if (rollback.current) restoreMembers(rollback.current);
       rollback.current = null;
@@ -487,7 +592,7 @@ function FactoryMembers({
         membership.member_id !== memberId ||
         (nextRole ? membership.role !== nextRole || membership.revoked_at : !membership.revoked_at)
       ) {
-        throw new Error("Couldn’t confirm the access change. Reload Settings before trying again.");
+        throw new Error(unconfirmedAccess);
       }
       rollback.current = null;
       setMembers((current) => withFactoryRole(current, memberId, nextRole));
@@ -540,8 +645,8 @@ function FactoryMembers({
   }
 
   return (
-    <div className="space-y-3 border-t border-border pt-4">
-      <h3 className={settingsSubheadingClass}>Factory members</h3>
+    <div className="space-y-3">
+      {heading ? <h3 className={settingsSubheadingClass}>Factory members</h3> : null}
       <p className="type-secondary text-muted">
         Workspace owners and admins can manage this factory without an assigned role.
       </p>

@@ -15,7 +15,9 @@ import {
   workspaceDangerZonePath,
   workspaceFactoriesPath,
   workspaceFactoryListPath,
+  workspaceArchivedFactoryPath,
   workspaceFactoryMembersPath,
+  workspaceFactoryRowPath,
   workspaceGeneralPath,
   workspaceGitHubCallbackReturnPath,
   workspaceIntegrationsPath,
@@ -106,9 +108,19 @@ describe("semantic settings destinations", () => {
       `${settings}?category=workspace&factory=${factory}#factories`,
     ],
     [
-      "factory members",
+      "factory members (on the factory's Access page)",
       workspaceFactoryMembersPath(slug, factory),
+      `/w/${slug}/governance?factory=${factory}#factory-members`,
+    ],
+    [
+      "archived factory restore panel",
+      workspaceArchivedFactoryPath(slug, factory),
       `${settings}?category=workspace&manageFactory=${factory}#factory-management`,
+    ],
+    [
+      "factory list row",
+      workspaceFactoryRowPath(slug, factory),
+      `${settings}?category=workspace#factory-row-${factory}`,
     ],
     [
       "OAuth clients",

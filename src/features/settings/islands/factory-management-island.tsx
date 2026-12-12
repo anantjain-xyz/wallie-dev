@@ -7,9 +7,19 @@ const ManagementPanel = lazy(() =>
     default: module.WorkspaceFactoryManagementPanel,
   })),
 );
+const MembersPanel = lazy(() =>
+  import("@/features/settings/workspace-factory-management-panel").then((module) => ({
+    default: module.FactoryMembersPanel,
+  })),
+);
+const DetailsPanel = lazy(() =>
+  import("@/features/settings/workspace-factory-management-panel").then((module) => ({
+    default: module.FactoryDetailsPanel,
+  })),
+);
 
 class FactoryManagementErrorBoundary extends Component<
-  { children: ReactNode },
+  { children: ReactNode; label: string; reloadLabel: string },
   { failed: boolean }
 > {
   override state = { failed: false };
@@ -24,32 +34,67 @@ class FactoryManagementErrorBoundary extends Component<
     return (
       <div className="flex flex-wrap items-center gap-3">
         <p className="type-body text-danger" role="alert">
-          Could not load factory management.
+          Could not load {this.props.label}.
         </p>
         <button
           className="ui-button min-h-11 sm:min-h-9"
           onClick={() => window.location.reload()}
           type="button"
         >
-          Reload Settings
+          {this.props.reloadLabel}
         </button>
       </div>
     );
   }
 }
 
-export function WorkspaceFactoryManagementIsland(props: ComponentProps<typeof ManagementPanel>) {
+function Island({
+  children,
+  label,
+  reloadLabel,
+}: {
+  children: ReactNode;
+  label: string;
+  reloadLabel: string;
+}) {
   return (
-    <FactoryManagementErrorBoundary>
+    <FactoryManagementErrorBoundary label={label} reloadLabel={reloadLabel}>
       <Suspense
         fallback={
           <p className="type-secondary text-muted" role="status">
-            Loading factory management…
+            Loading {label}…
           </p>
         }
       >
-        <ManagementPanel {...props} />
+        {children}
       </Suspense>
     </FactoryManagementErrorBoundary>
+  );
+}
+
+/** Settings → Workspace → Factories: an archived factory's restore panel. */
+export function WorkspaceFactoryManagementIsland(props: ComponentProps<typeof ManagementPanel>) {
+  return (
+    <Island label="factory management" reloadLabel="Reload Settings">
+      <ManagementPanel {...props} />
+    </Island>
+  );
+}
+
+/** Factory → Access: who can use or manage this factory. */
+export function FactoryMembersIsland(props: ComponentProps<typeof MembersPanel>) {
+  return (
+    <Island label="factory members" reloadLabel="Reload page">
+      <MembersPanel {...props} />
+    </Island>
+  );
+}
+
+/** Factory → Access: this factory's name, slug and archive. */
+export function FactoryDetailsIsland(props: ComponentProps<typeof DetailsPanel>) {
+  return (
+    <Island label="factory details" reloadLabel="Reload page">
+      <DetailsPanel {...props} />
+    </Island>
   );
 }
