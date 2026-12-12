@@ -117,6 +117,7 @@ export function AuthEntryPanel({
                 submitLabel="Verify code"
               >
                 <input type="hidden" name="next" value={next} />
+                {isSignUp ? <input type="hidden" name="mode" value="signup" /> : null}
                 <EmailCodeInputs />
               </AuthForm>
             </>

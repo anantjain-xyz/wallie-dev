@@ -78,6 +78,8 @@ describe("AuthEntryPanel", () => {
     const html = renderPanel({ canUseEmailCode: true, mode: "signup", statusCode: "check_email" });
 
     expect(html).toMatch(/<h1[^>]*>Check your email<\/h1>/);
+    expect(html).toContain('action="/auth/code"');
+    expect(html).toContain('name="mode" value="signup"');
     expect(html).toContain('href="/login?mode=signup&amp;next=%2Fw%2Facme"');
     expect(html).not.toContain("Already have an account?");
     expect(countMatches(html, "<a ")).toBe(1);
@@ -138,6 +140,7 @@ describe("AuthEntryPanel", () => {
     expect(html).toContain("ui-button-primary min-h-11 w-full");
     expect(html).toContain("Use a different email");
     expect(html).toContain('href="/login?next=%2Fw%2Facme"');
+    expect(html).not.toContain('name="mode"');
     expect(html).not.toContain("Back to Wallie");
     expect(countMatches(html, "<a ")).toBe(1);
     expect(countMatches(html, 'name="tokenDigit"')).toBe(6);
