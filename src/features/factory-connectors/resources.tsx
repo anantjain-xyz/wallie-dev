@@ -57,6 +57,18 @@ const kindLabel = {
   channel: "Channel",
 };
 
+const mappedLabel: Record<ConnectorProvider, string> = {
+  github: "Mapped repository",
+  linear: "Mapped Linear resource",
+  slack: "Mapped channel",
+};
+
+const unmappedLabel: Record<ConnectorProvider, string> = {
+  github: "No repository mapped yet",
+  linear: "No Linear team or project mapped yet",
+  slack: "No channel mapped yet",
+};
+
 const mappingPurpose: Record<ConnectorProvider, (factory: string) => string> = {
   github: (factory) =>
     `Map a GitHub repository to start sessions in ${factory} from labelled issues and pull requests.`,
@@ -280,13 +292,7 @@ function ProviderResources({
         ) : null}
         {resource ? (
           <SelectField
-            label={
-              provider === "github"
-                ? "Mapped repository"
-                : provider === "slack"
-                  ? "Mapped channel"
-                  : "Mapped Linear resource"
-            }
+            label={mappedLabel[provider]}
             onValueChange={(resourceId) => {
               if (resourceId === resource.id) return;
               rememberResourceName();
@@ -303,9 +309,11 @@ function ProviderResources({
             wrap
           />
         ) : (
-          <p className="text-sm text-muted">
-            {mappingPurpose[provider](factoryName ?? "this factory")}
-          </p>
+          <UnmappedResource
+            label={mappedLabel[provider]}
+            placeholder={unmappedLabel[provider]}
+            purpose={mappingPurpose[provider](factoryName ?? "this factory")}
+          />
         )}
         {resource ? (
           <>
@@ -418,5 +426,26 @@ function ProviderResources({
         ) : null}
       </div>
     </>
+  );
+}
+
+/** Empty state shaped like the mapped-resource field so it lines up beside the provider picker. */
+function UnmappedResource({
+  label,
+  placeholder,
+  purpose,
+}: {
+  label: string;
+  placeholder: string;
+  purpose: string;
+}) {
+  return (
+    <div className="min-w-0 space-y-1.5">
+      <p className="text-[13px] font-medium text-foreground">{label}</p>
+      <p className="flex min-h-10 items-center rounded-content border border-dashed border-border-control px-3 py-2.5 text-sm text-muted">
+        {placeholder}
+      </p>
+      <p className="text-xs text-muted">{purpose}</p>
+    </div>
   );
 }
