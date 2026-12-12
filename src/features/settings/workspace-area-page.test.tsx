@@ -23,9 +23,13 @@ const mocked = vi.hoisted(() => {
     WorkspaceOAuthClients: stub("WorkspaceOAuthClients"),
     loadSettingsPageData: vi.fn(),
     loadWorkspaceFactoryOptions: vi.fn(),
+    redirect: vi.fn((href: string) => {
+      throw new Error(`redirect:${href}`);
+    }),
   };
 });
 
+vi.mock("next/navigation", () => ({ redirect: mocked.redirect }));
 vi.mock("@/features/factories/factory-options-data", () => ({
   loadWorkspaceFactoryOptions: mocked.loadWorkspaceFactoryOptions,
 }));
@@ -156,9 +160,21 @@ describe("WorkspaceAreaPageView", () => {
     });
   });
 
+  it("forwards ?manageFactory= for an active factory to its Access page, as Settings does", async () => {
+    const id = "56800000-0000-4000-8000-00000000000b";
+    mocked.loadWorkspaceFactoryOptions.mockResolvedValue([
+      { canManage: true, id, isDefault: false, name: "Mobile", status: "active" },
+    ]);
+    await expect(view("factories", "admin", { manageFactory: id.toUpperCase() })).rejects.toThrow(
+      `redirect:/w/northwind/governance?factory=${id}#factory-members`,
+    );
+  });
+
   it("passes the factory list the viewer's management role and requested factory", async () => {
     const factories = pending();
-    mocked.loadWorkspaceFactoryOptions.mockReturnValue(factories);
+    // An archived (or unknown) factory is not forwarded: its restore panel stays in the list.
+    mocked.loadWorkspaceFactoryOptions.mockReset();
+    mocked.loadWorkspaceFactoryOptions.mockResolvedValueOnce([]).mockReturnValue(factories);
     const manageFactory = "56800000-0000-4000-8000-00000000000A";
     const member = await view("factories", "member", { factory: "f-1", manageFactory });
     expect(member.find(mocked.WorkspaceFactoriesSection)?.props).toMatchObject({

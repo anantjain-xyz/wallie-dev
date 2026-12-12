@@ -1,6 +1,8 @@
+import { redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { z } from "zod";
 
+import { forwardedFactoryManagementHref } from "@/features/factories/factory-management-links";
 import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { loadSettingsPageData } from "@/features/settings/data";
 import { FactorySettingsProvider } from "@/features/settings/factory-settings";
@@ -72,6 +74,17 @@ export async function WorkspaceAreaPageView({
   workspaceSlug: string;
 }) {
   const details: WorkspaceAreaPageDetails = WORKSPACE_AREA_PAGE_DETAILS[page];
+  const requestedManagement = uuid.safeParse(searchParams.manageFactory).data?.toLowerCase();
+  if (page === "factories" && requestedManagement) {
+    // As on Settings: an active factory's members and details live on its Access page, so
+    // `?manageFactory=` follows it there; archived factories keep their restore panel here.
+    const forward = forwardedFactoryManagementHref(
+      workspaceSlug,
+      await loadWorkspaceFactoryOptions(workspaceSlug).catch(() => []),
+      requestedManagement,
+    );
+    if (forward) redirect(forward);
+  }
   const data = await loadSettingsPageData(workspaceSlug, details.category);
   const initialData = await data.initialData;
   const { canManage, currentMember, workspace } = initialData;
@@ -108,7 +121,7 @@ export async function WorkspaceAreaPageView({
           <WorkspaceFactoriesSection
             canManage={canManage}
             factories={loadWorkspaceFactoryOptions(workspaceSlug)}
-            requestedManagement={uuid.safeParse(searchParams.manageFactory).data?.toLowerCase()}
+            requestedManagement={requestedManagement}
             requestedSetup={searchParams.factory}
             workspace={workspace}
           />
