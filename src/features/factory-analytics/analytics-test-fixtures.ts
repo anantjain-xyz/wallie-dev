@@ -241,6 +241,7 @@ export function deploymentTracking(
     lastReceivedAt: "2026-12-03T09:00:00Z",
     deploymentsInWindow: 12,
     linkedDeploymentsInWindow: 9,
+    trackedMergesInWindow: 29,
     ...overrides,
   };
 }

@@ -220,8 +220,10 @@ signed `deployment_status` webhook, so no reporter is needed.
   provider reporting remains unknown.
 - `get_factory_deployment_tracking_status` gives Analytics whether a source is
   connected, its coverage start, the last receipt, and the successful and
-  merge-linked deployments in a period. Data health warns when merges landed
-  but no deployment linked to them.
+  merge-linked deployments in a period, and the merges in the period since
+  coverage started (`trackedMergesInWindow`). Data health warns when such
+  merges landed but no deployment linked to them; merges before coverage
+  started cannot link, so they never trigger the warning.
 - Revoke the source through the management endpoint with `action: "revoke"`
   and its `sourceId`. The previous evidence stays attributable to the old
   source. Replacing its authorization preserves the logical deployment

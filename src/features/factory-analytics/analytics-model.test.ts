@@ -524,4 +524,29 @@ describe("deployment tracking", () => {
       ),
     ).toBeNull();
   });
+
+  it("counts only merges since deployment coverage started", () => {
+    // The period's merges all landed before the first deployment source: no
+    // deployment could link to them, so there is nothing to warn about.
+    expect(
+      deploymentGapWarning(
+        tracked({
+          deploymentsInWindow: 10,
+          linkedDeploymentsInWindow: 0,
+          trackedMergesInWindow: 0,
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      deploymentGapWarning(
+        tracked({
+          deploymentsInWindow: 10,
+          linkedDeploymentsInWindow: 0,
+          trackedMergesInWindow: 2,
+        }),
+      ),
+    ).toBe(
+      "2 merges, 10 deployments received but none linked to a merged session — check the deployment source.",
+    );
+  });
 });
