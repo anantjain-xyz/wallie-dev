@@ -1,10 +1,12 @@
+import Link from "next/link";
+
 import { AuthForm } from "@/components/auth/auth-form";
 import { EmailCodeInputs } from "@/components/auth/email-code-inputs";
 import { HCaptchaNotice } from "@/components/auth/hcaptcha-notice";
 import { Wallie } from "@/components/shared/wallie";
 import { BackLink } from "@/components/ui/back-link";
 import { isWorkspaceInvitationPath } from "@/lib/auth";
-import { loginPath } from "@/lib/routes";
+import { type AuthEntryMode, loginPath, signupPath } from "@/lib/routes";
 
 const signInIncomplete = "Sign-in didn’t finish. Request a new sign-in email.";
 const authErrorMessages = {
@@ -27,10 +29,14 @@ type AuthEntryPanelProps = {
   canUseEmailCode?: boolean;
   captchaSiteKey?: string | null;
   errorCode?: string | null;
+  mode?: AuthEntryMode;
   next: string;
   retryEmail?: string;
   statusCode?: string | null;
 };
+
+const crossLinkClassName =
+  "relative rounded-content font-medium text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:top-1/2 pointer-coarse:after:h-11 pointer-coarse:after:-translate-y-1/2";
 
 const emailCodeFallbackErrors = new Set(["auth_confirmation_failed", "email_code_failed"]);
 
@@ -38,10 +44,15 @@ export function AuthEntryPanel({
   canUseEmailCode = false,
   captchaSiteKey,
   errorCode,
+  mode = "signin",
   next,
   retryEmail,
   statusCode,
 }: AuthEntryPanelProps) {
+  const isInvitation = isWorkspaceInvitationPath(next);
+  // Invitation copy wins: an invited email signs in, whichever entry it came from.
+  const isSignUp = mode === "signup" && !isInvitation;
+  const crossLinkNext = next === "/" ? undefined : next;
   const showEmailCodeForm =
     canUseEmailCode &&
     (errorCode ? emailCodeFallbackErrors.has(errorCode) : statusCode === "check_email");
@@ -64,11 +75,14 @@ export function AuthEntryPanel({
     : missingContinuation
       ? { kind: "status" as const, message: continuationMessage }
       : null;
-  const nextMessage = isWorkspaceInvitationPath(next)
+  const nextMessage = isInvitation
     ? "Sign in with the email address that received the invitation."
-    : next !== "/"
-      ? "Sign in to continue to the page you opened."
-      : null;
+    : isSignUp
+      ? // A non-breaking hyphen (U+2011) keeps the code length on one line in the narrow card.
+        "Enter your email. We’ll send a link and a 6\u2011digit code."
+      : next !== "/"
+        ? "Sign in to continue to the page you opened."
+        : null;
 
   return (
     <div className="w-full max-w-[28.5rem]">
@@ -77,7 +91,11 @@ export function AuthEntryPanel({
           <header className="mb-5 space-y-2 border-b border-border pb-4">
             <Wallie mood="hello" className="mb-3 h-14 w-[60px] text-accent" />
             <h1 id="sign-in-heading" className="type-page-title">
-              {showEmailCodeForm ? "Check your email" : "Sign in to Wallie"}
+              {showEmailCodeForm
+                ? "Check your email"
+                : isSignUp
+                  ? "Create your Wallie account"
+                  : "Sign in to Wallie"}
             </h1>
             {showEmailCodeForm ? (
               <p className="type-body text-pretty text-foreground">
@@ -99,6 +117,7 @@ export function AuthEntryPanel({
                 submitLabel="Verify code"
               >
                 <input type="hidden" name="next" value={next} />
+                {isSignUp ? <input type="hidden" name="mode" value="signup" /> : null}
                 <EmailCodeInputs />
               </AuthForm>
             </>
@@ -110,11 +129,12 @@ export function AuthEntryPanel({
                 captchaSiteKey={captchaSiteKey}
                 className="grid gap-4"
                 feedback={feedback}
-                pendingLabel="Sending sign-in email…"
+                pendingLabel={isSignUp ? "Sending email…" : "Sending sign-in email…"}
                 showCaptchaNotice={false}
-                submitLabel="Send sign-in email"
+                submitLabel={isSignUp ? "Continue with email" : "Send sign-in email"}
               >
                 <input type="hidden" name="next" value={next} />
+                {isSignUp ? <input type="hidden" name="mode" value="signup" /> : null}
                 <div>
                   <label className="block">
                     <span className="ui-label mb-1.5 block text-foreground">Email address</span>
@@ -134,17 +154,31 @@ export function AuthEntryPanel({
                     />
                   </label>
                   <p id="email-delivery" className="mt-1.5 text-xs leading-4 text-muted">
-                    We’ll send a link and a 6-digit code. No password needed.
+                    {isSignUp
+                      ? "No password needed."
+                      : "We’ll send a link and a 6-digit code. No password needed."}
                   </p>
                 </div>
               </AuthForm>
+              {isInvitation ? null : (
+                <p className="type-body mt-5 text-muted">
+                  {isSignUp ? "Already have an account? " : "New to Wallie? "}
+                  <Link
+                    className={crossLinkClassName}
+                    href={isSignUp ? loginPath(crossLinkNext) : signupPath(crossLinkNext)}
+                    prefetch={false}
+                  >
+                    {isSignUp ? "Sign in" : "Create an account"}
+                  </Link>
+                </p>
+              )}
             </>
           )}
         </div>
         <div className="border-t border-border bg-control-hover/50 px-5 py-2.5 sm:px-7">
           {/* One way back per step: the code step returns to email entry, where Back to Wallie lives. */}
           <BackLink
-            href={showEmailCodeForm ? loginPath(next) : "/"}
+            href={showEmailCodeForm ? (isSignUp ? signupPath(next) : loginPath(next)) : "/"}
             className="ui-touch-target inline-flex min-h-11 w-fit items-center rounded-content text-[13px] font-medium text-muted transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-8"
           >
             {showEmailCodeForm ? "Use a different email" : "Back to Wallie"}
