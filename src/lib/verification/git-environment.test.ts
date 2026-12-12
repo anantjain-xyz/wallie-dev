@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -37,6 +38,12 @@ function runGitFixture(root: string, env: NodeJS.ProcessEnv = process.env) {
   writeFileSync(join(root, "source", "source.txt"), "original\n");
   git("-C", join(root, "source"), "add", "source.txt");
   git("-C", join(root, "source"), "commit", "--quiet", "--message", "fixture");
+}
+
+function withoutColor(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const copy = { ...env };
+  delete copy.FORCE_COLOR;
+  return copy;
 }
 
 // A throwaway repository standing in for the checkout a hook runs in.
@@ -134,13 +141,15 @@ describe("Vitest setup", () => {
       ],
       {
         encoding: "utf8",
-        env: { ...process.env, ...target.env, [PROBE]: "1", FORCE_COLOR: "0" },
+        // Any FORCE_COLOR (even "0") or CI turns color on; NO_COLOR wins.
+        env: { ...withoutColor(process.env), ...target.env, [PROBE]: "1", NO_COLOR: "1" },
         timeout: 60_000,
       },
     );
-    expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
-    expect(result.stdout).toMatch(/probe: runs a git fixture/);
-    expect(result.stdout).toMatch(/Tests\s+1 passed/);
+    const stdout = stripVTControlCharacters(result.stdout);
+    expect(result.status, `${stdout}\n${stripVTControlCharacters(result.stderr)}`).toBe(0);
+    expect(stdout).toMatch(/probe: runs a git fixture/);
+    expect(stdout).toMatch(/Tests\s+1 passed/);
     expect(target.snapshot()).toEqual(before);
   }, 60_000);
 });
