@@ -347,6 +347,16 @@ describe("classifyMergeRefusal", () => {
       outcome: "failed",
       errorCode: "workflow_permission",
     });
+    expect(
+      refusal(
+        403,
+        "refusing to allow a GitHub App to create or update workflow `.github/workflows/ci.yml` without `workflows` permission",
+      ),
+    ).toEqual({ outcome: "failed", errorCode: "workflow_permission" });
+    expect(refusal(405, 'Required status check "workflow CI" is expected.')).toEqual({
+      outcome: "blocked",
+      errorCode: "required_checks_pending",
+    });
     expect(refusal(403, "API rate limit exceeded", false)).toEqual({
       outcome: "retry",
       errorCode: "github_rate_limited",

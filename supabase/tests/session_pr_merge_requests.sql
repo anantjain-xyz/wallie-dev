@@ -278,6 +278,22 @@ select is((select phase_status::text from public.sessions where title='Merge enq
 select is((select count(*)::integer from public.agent_jobs j join public.sessions s on s.id=j.session_id
   where s.title='Merge enqueue' and j.status in ('queued','started','running')),0,'merging creates no agent work');
 
+-- ------------------------------------------------------------------ backoff cap
+
+-- A long-blocked merge keeps a 30-minute backoff instead of overflowing 2^n.
+select pg_temp.mr_final('Merge backoff cap','60600000-0000-4000-8000-000000000001',699,repeat('d',40));
+select pg_temp.mr_approve(id) from public.sessions where title='Merge backoff cap';
+update public.session_pr_merge_requests r set attempt_count=40
+from public.sessions s where s.id=r.session_id and s.title='Merge backoff cap';
+insert into mr_claims select 'backoff cap',pg_temp.mr_claim(id) from public.sessions where title='Merge backoff cap';
+select is(public.finish_session_pr_merge((select (claim->0->>'id')::uuid from mr_claims where label='backoff cap'),
+  (select (claim->0->>'claimToken')::uuid from mr_claims where label='backoff cap'),'blocked','required_checks_pending'),true,
+  'a refusal after many attempts is recorded');
+select is((select (status,next_attempt_at between clock_timestamp() + interval '29 minutes'
+  and clock_timestamp() + interval '31 minutes')::text from public.session_pr_merge_requests
+  where id=(select (claim->0->>'id')::uuid from mr_claims where label='backoff cap')),
+  ('blocked',true)::text,'a long-blocked merge retries after at most 30 minutes');
+
 -- ------------------------------------------------------------------ deadline
 
 select pg_temp.mr_final('Merge deadline','60600000-0000-4000-8000-000000000001',602,repeat('d',40));

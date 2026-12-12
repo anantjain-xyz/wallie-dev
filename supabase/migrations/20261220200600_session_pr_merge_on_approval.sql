@@ -560,7 +560,7 @@ begin
     last_error_code = p_error_code,
     merge_commit_sha = p_merge_commit_sha,
     next_attempt_at = case when next_status in ('pending', 'blocked') then
-      least(now_at + make_interval(mins => least(power(2, greatest(target.attempt_count - 1, 0))::integer, 30)),
+      least(now_at + make_interval(mins => least(power(2, least(greatest(target.attempt_count - 1, 0), 5))::integer, 30)),
         target.deadline_at)
       else target.next_attempt_at end,
     claim_token = null, lease_expires_at = null,

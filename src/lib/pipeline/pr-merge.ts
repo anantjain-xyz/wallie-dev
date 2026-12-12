@@ -106,7 +106,15 @@ export function classifyMergeRefusal(refusal: {
   const message = refusal.message;
   if (refusal.rateLimited || /rate limit/i.test(message))
     return { outcome: "retry", errorCode: "github_rate_limited" };
-  if (/workflow/i.test(message)) return { outcome: "failed", errorCode: "workflow_permission" };
+  // GitHub's refusal to touch `.github/workflows` without the workflows
+  // permission. Match that wording only: a required check can be named
+  // "workflow" and must stay on the blocked/retry path.
+  if (
+    /(create or update|update or create) workflow|without [`'"]?workflows?[`'"]? permission/i.test(
+      message,
+    )
+  )
+    return { outcome: "failed", errorCode: "workflow_permission" };
   if (/squash merges? (are|is) not allowed|merge method .* not allowed/i.test(message))
     return { outcome: "failed", errorCode: "squash_merge_disabled" };
   if (refusal.status === 405) {
