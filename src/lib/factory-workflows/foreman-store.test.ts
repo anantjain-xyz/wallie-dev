@@ -8,6 +8,7 @@ import type { Database } from "@/lib/supabase/database.types";
 import type { WorkflowOccurrencePin } from "./deterministic-command";
 import { executeFactoryWorkflowOccurrence } from "./execute";
 import { createOpenAiForemanProvider } from "./foreman-openai";
+import { createOpenRouterForemanProvider } from "./foreman-openrouter";
 import { executeFactoryWorkflowForeman } from "./foreman-store";
 
 const id = (suffix: number) => `b1000000-0000-4000-8000-${String(suffix).padStart(12, "0")}`;
@@ -132,6 +133,7 @@ function fixture(hasProfile = true) {
     status: "issued",
     issueId,
     executionGeneration: 7,
+    providerRoute: "openai",
     model,
     promptRevisionId: promptId,
     promptSha256: sha(prompt),
@@ -305,6 +307,67 @@ it("uses one fresh issued transport, settles exact usage and dispatches the stor
   for (const privateValue of [issued.encryptedCredential, apiKey, ownerToken, issueId, planJson]) {
     expect(publicProgress).not.toContain(privateValue);
   }
+});
+
+it("routes an OpenCode profile's OpenRouter ticket to OpenRouter with its own bound key", async () => {
+  const { pin, issued, accepted } = fixture();
+  const openRouterKey = "sk-or-v1-foremanStoreFixtureOnlyKey0123456789";
+  const ticket = {
+    ...issued,
+    providerRoute: "openrouter",
+    model: "openrouter/anthropic/claude-opus-5.5",
+    encryptedCredential: encryptSecretValue(openRouterKey, environment),
+  };
+  const settled = { ...accepted, providerReceiptId: "gen-foreman-store", usage };
+  const { admin, calls } = adminFixture([
+    { name: read, data: null },
+    { name: begin, data: ticket },
+    { name: settle, data: settled },
+    { name: read, data: settled },
+    { name: dispatch, data: routeReceipt },
+    { name: dispatch, data: delegateReceipt },
+  ]);
+  const openRouterFetch = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      Response.json({
+        data: { endpoints: [{ pricing: { prompt: "0.000005", completion: "0.000025" } }] },
+      }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        id: "gen-foreman-store",
+        model: "anthropic/claude-opus-5.5",
+        choices: [{ finish_reason: "stop", message: { role: "assistant", content: planJson } }],
+        usage: {
+          prompt_tokens: usage.inputTokens,
+          completion_tokens: usage.outputTokens,
+          total_tokens: 377,
+          cost: usage.costUsd,
+        },
+      }),
+    );
+  const bindProvider = vi.fn((options: { issued: unknown; pin: WorkflowOccurrencePin }) =>
+    createOpenRouterForemanProvider({
+      ...options,
+      fetcher: openRouterFetch,
+      decrypt: (ciphertext) => decryptSecretValue(ciphertext, environment),
+    }),
+  );
+
+  await expect(executeFactoryWorkflowForeman(admin, pin, { bindProvider })).resolves.toMatchObject({
+    status: "completed",
+    foremanRunId,
+    usage,
+  });
+  expect(bindProvider).toHaveBeenCalledWith({ issued: ticket, pin });
+  expect(openRouterFetch.mock.calls.map(([url]) => String(url))).toEqual([
+    "https://openrouter.ai/api/v1/models/anthropic/claude-opus-5.5/endpoints",
+    "https://openrouter.ai/api/v1/chat/completions",
+  ]);
+  expect(calls.find(({ name }) => name === settle)?.body).toMatchObject({
+    p_outcome: { status: "accepted", providerReceiptId: "gen-foreman-store", usage },
+  });
 });
 
 it("keeps the generic decision and resumes only its remaining authorized foreman command despite exhaustion", async () => {

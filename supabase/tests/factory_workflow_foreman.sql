@@ -136,12 +136,45 @@ cross join (values ('narrow', 101), ('outside-parent-definition', 102), ('outsid
   ('unknown-usage', 104), ('over-budget', 105), ('revoked-authority', 106),
   ('reordered-usage', 108), ('late-cost', 109), ('read-after-route', 110), ('stale-owner', 111),
   ('foreman-only', 112), ('deadline-during-lineage', 113), ('moved-checkpoint', 114),
-  ('child-limit', 115), ('expired-accounting', 116), ('conflicting-intent', 117), ('clarified-delegate', 118))
+  ('child-limit', 115), ('expired-accounting', 116), ('conflicting-intent', 117), ('clarified-delegate', 118),
+  ('openrouter-profile', 119))
   fixture(scenario, request_slot)
 cross join lateral jsonb_to_record(pg_temp.op648_create_service_root(fixture.request_slot,
   'Grant narrowing root ' || fixture.scenario)) fields(
   "sessionId" uuid, "jobId" uuid, "runId" uuid
 );
+-- An OpenCode foreman profile on OpenRouter under the root grant, activated after the roots
+-- were admitted so they stay pinned to the Codex root definition.
+insert into public.workspace_secrets(id, workspace_id, key, encrypted_value)
+select pg_temp.op648_id(147), workspace_id, 'OP647_OPENROUTER_KEY', 'fixture-openrouter-ciphertext' from op648_grant;
+create temp table openrouter_profile as
+select revision.workspace_id, revision.factory_id, pg_temp.op648_id(47) as revision_id,
+  jsonb_set(jsonb_set(jsonb_set(revision.definition_json::jsonb, '{agent,provider}', '"opencode"'),
+    '{agent,model}', '"openrouter/anthropic/claude-opus-5.5"'),
+    '{credentialBindingId}', to_jsonb(binding.id))::text as body
+from public.factory_definition_revisions revision
+cross join op648_grant grant_row
+cross join lateral public.create_factory_secret_binding(grant_row.workspace_id, grant_row.factory_id, pg_temp.op648_id(1),
+  grant_row.id, grant_row.version, (select agent_id from public.factory_agent_prompt_revisions where id = pg_temp.op648_id(91)),
+  'opencode', pg_temp.op648_id(147), 'openrouter') binding
+where revision.id = pg_temp.op648_id(43);
+insert into public.factory_definition_revisions(id, workspace_id, factory_id, schema_version, definition_json, canonical_digest, created_by)
+select revision_id, workspace_id, factory_id, 1, body, encode(sha256(convert_to(body, 'UTF8')), 'hex'), pg_temp.op648_id(21)
+from openrouter_profile;
+insert into public.factory_definition_activations(workspace_id, factory_id, revision_id, activation_number, created_by)
+select workspace_id, factory_id, revision_id, 5, pg_temp.op648_id(21) from openrouter_profile;
+select is(internal.factory_workflow_foreman_provider_route(definition), route,
+  'the foreman provider route for ' || definition::text)
+from (values
+  ('{"agent":{"provider":"codex","model":"gpt-5.5"}}'::jsonb, 'openai'),
+  ('{"agent":{"provider":"codex","model":" "}}'::jsonb, null),
+  ('{"agent":{"provider":"opencode","model":"openrouter/anthropic/claude-opus-5.5"}}'::jsonb, 'openrouter'),
+  ('{"agent":{"provider":"opencode","model":"openrouter/~anthropic/claude-opus-latest"}}'::jsonb, null),
+  ('{"agent":{"provider":"opencode","model":"openrouter/a/b/c"}}'::jsonb, null),
+  ('{"agent":{"provider":"opencode","model":"opencode/claude-opus-5.5"}}'::jsonb, null),
+  ('{"agent":{"provider":"claude-code","model":"claude-opus-5.5"}}'::jsonb, null)
+) fixture(definition, route);
+
 select public.set_git_continuity_release(true, revision, 'Delegated grant narrowing fixture')
 from public.get_git_continuity_release_state() where not enabled;
 
@@ -229,6 +262,11 @@ cross join (values ('unknown-usage'), ('over-budget'), ('revoked-authority'), ('
   ('expired-accounting'), ('conflicting-intent'), ('clarified-delegate')) extra(scenario)
 where graph.scenario = 'narrow';
 insert into route_graph(scenario, body)
+select 'openrouter-profile', jsonb_set(graph.body::jsonb, '{routePolicy,nodes,route.choose,foremanProfile}',
+  jsonb_build_object('definitionRevisionId', foreman.id, 'definitionDigest', foreman.canonical_digest))::text
+from route_graph graph join public.factory_definition_revisions foreman on foreman.id = pg_temp.op648_id(47)
+where graph.scenario = 'narrow';
+insert into route_graph(scenario, body)
 select 'foreman-only', jsonb_set(jsonb_set(jsonb_set(jsonb_set(
   graph.body::jsonb,
   '{nodes,1}', '{"id":"policy.check","kind":"deterministic","operation":"policy"}'),
@@ -247,7 +285,7 @@ cross join lateral public.register_factory_workflow_graph_revision(
   graph.body, encode(sha256(convert_to(graph.body, 'UTF8')), 'hex')) registered
 cross join lateral public.start_factory_workflow_graph_execution(root."sessionId", root.workspace_id, root.factory_id,
   registered.graph_revision_id, root.checkpoint_run_id) started;
-select is((select count(*) from root_owner where created and ownership_token is not null), 17::bigint,
+select is((select count(*) from root_owner where created and ownership_token is not null), 18::bigint,
   'all roots enroll their graph and exact historical target profile');
 select ok((select created and ownership_token is not null from root_owner where scenario = 'foreman-only'),
   'a foreman-only route enrolls with a bounded policy and empty child targets');
@@ -276,7 +314,7 @@ cross join lateral internal.factory_workflow_attempt_budget(root."sessionId", ex
 
 create temp table foreman_tickets as
 select scenario, pg_temp.begin_foreman(scenario) as ticket from root_owner;
-select is((select count(*) from foreman_tickets where ticket->>'status' = 'issued'), 16::bigint,
+select is((select count(*) from foreman_tickets where ticket->>'status' = 'issued'), 17::bigint,
   'fresh scoped routes issue one provider ticket under root accounting');
 select ok((select ticket->>'status' = 'issued' and ticket->'allowedDestinationIds' = '["policy.check"]'::jsonb
   from foreman_tickets where scenario = 'foreman-only'),
@@ -288,10 +326,20 @@ select ok((select ticket->>'status' = 'blocked' and ticket->>'code' = 'budget_ex
   from foreman_tickets where scenario = 'outside-parent-grant'),
   'existing root attempt consumes the only configured attempt before any provider issue');
 select ok((select ticket->>'promptRevisionId' = pg_temp.op648_id(91)::text and ticket->>'model' = 'gpt-5.5'
+  and ticket->>'providerRoute' = 'openai'
   and ticket->>'encryptedCredential' = 'fixture-ciphertext'
   and ticket->>'sourceCheckpointRunId' = root.checkpoint_run_id::text and ticket ? 'issueId'
   from foreman_tickets join root_owner root using (scenario) where scenario = 'narrow'),
   'first ticket contains exact pinned prompt, scoped credential and accepted parent checkpoint');
+select ok((select ticket->>'status' = 'issued' and ticket->>'providerRoute' = 'openrouter'
+  and ticket->>'model' = 'openrouter/anthropic/claude-opus-5.5'
+  and ticket->>'encryptedCredential' = 'fixture-openrouter-ciphertext'
+  and invocation.inference_model = 'openrouter/anthropic/claude-opus-5.5'
+  and invocation.profile_revision_id = pg_temp.op648_id(47)
+  from foreman_tickets join root_owner root using (scenario)
+  join internal.factory_workflow_foreman_runs invocation on invocation.root_session_id = root."sessionId"
+  where scenario = 'openrouter-profile'),
+  'an OpenCode profile on OpenRouter issues an OpenRouter ticket with its own bound key');
 select ok((select snapshot->>'status' = 'existing' and snapshot#>>'{run,status}' = 'issued'
   and snapshot#>'{run,usage,inputTokens}' = 'null'::jsonb
   and not (snapshot->'run' ?| array['issueId', 'encryptedCredential', 'ownershipToken'])

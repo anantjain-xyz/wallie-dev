@@ -8,7 +8,9 @@ import type { Database } from "@/lib/supabase/database.types";
 
 import type { WorkflowOccurrencePin } from "./deterministic-command";
 import { parseForemanPlan } from "./foreman-command";
-import { createOpenAiForemanProvider, openAiForemanIssuanceSchema } from "./foreman-openai";
+import { foremanIssuanceSchema, type ForemanIssuance } from "./foreman-issuance";
+import { createOpenAiForemanProvider } from "./foreman-openai";
+import { createOpenRouterForemanProvider } from "./foreman-openrouter";
 import {
   runFactoryWorkflowForeman,
   type ForemanInferencePermit,
@@ -165,8 +167,8 @@ const runSchema = z.discriminatedUnion("status", [
     })
     .strict(),
 ]);
-const beginSchema = z.discriminatedUnion("status", [
-  openAiForemanIssuanceSchema,
+const beginSchema = z.union([
+  foremanIssuanceSchema,
   z.object({ status: z.literal("existing"), run: runSchema }).strict(),
   z
     .object({
@@ -185,7 +187,7 @@ const beginSchema = z.discriminatedUnion("status", [
 ]);
 
 type Projection = z.output<typeof runSchema>;
-type Issue = z.output<typeof openAiForemanIssuanceSchema>;
+type Issue = ForemanIssuance;
 type BeginBlocked = z.output<typeof beginSchema> & { status: "blocked" };
 type FreshIssueBlocker =
   | BeginBlocked["code"]
@@ -297,7 +299,7 @@ function toPermit(issue: Issue): ForemanInferencePermit {
     issueId: issue.issueId,
     profile: {
       modelId: issue.model,
-      providerRoute: "openai",
+      providerRoute: issue.providerRoute,
       encryptedCredential: issue.encryptedCredential,
     },
     prompt: {
@@ -324,6 +326,13 @@ function toPermit(issue: Issue): ForemanInferencePermit {
   };
 }
 
+/** Each ticket reaches only the transport its profile's agent configuration selected. */
+function bindForemanProvider(input: { issued: Issue; pin: WorkflowOccurrencePin }) {
+  return input.issued.providerRoute === "openrouter"
+    ? createOpenRouterForemanProvider(input)
+    : createOpenAiForemanProvider(input);
+}
+
 /** Execute the configured foreman occurrence through native receipts and return a safe progress view. */
 export async function executeFactoryWorkflowForeman(
   admin: Admin,
@@ -331,11 +340,11 @@ export async function executeFactoryWorkflowForeman(
   {
     freshIssueBlocker,
     signal,
-    bindProvider = createOpenAiForemanProvider,
+    bindProvider = bindForemanProvider,
   }: {
     freshIssueBlocker?: FreshIssueBlocker;
     signal?: AbortSignal;
-    bindProvider?: typeof createOpenAiForemanProvider;
+    bindProvider?: typeof bindForemanProvider;
   } = {},
 ) {
   const state: { projection: Projection | null; invoke?: ForemanInferenceProvider } = {
