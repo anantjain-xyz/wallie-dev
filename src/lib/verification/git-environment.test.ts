@@ -86,9 +86,15 @@ describe("withoutRepositoryGitEnv", () => {
       ...Object.fromEntries(REPOSITORY_LOCAL_GIT_ENV.map((name) => [name, "/elsewhere"])),
       GIT_AUTHOR_NAME: "kept",
       GIT_CONFIG_COUNT: "1",
+      NODE_ENV: "test",
       PATH: "/usr/bin",
     });
-    expect(env).toEqual({ GIT_AUTHOR_NAME: "kept", GIT_CONFIG_COUNT: "1", PATH: "/usr/bin" });
+    expect(env).toEqual({
+      GIT_AUTHOR_NAME: "kept",
+      GIT_CONFIG_COUNT: "1",
+      NODE_ENV: "test",
+      PATH: "/usr/bin",
+    });
   });
 
   it("keeps a git fixture out of the repository named by GIT_DIR", () => {
