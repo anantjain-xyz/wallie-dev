@@ -455,9 +455,15 @@ stable stage IDs once the factory has a published definition.
   it, so a reconciler snapshot read before the change is refused as `stale`.
   The reconciler reads that version before the factory rows. Routing writers
   lock the workspace routing row before a factory row.
-- Settings → Integrations → Linear shows the workspace key and mappings and a
-  factory picker (`?factory=`) for stage routing. Onboarding saves the mappings
-  with the default factory's stage routing.
+- Each factory's stage routing is edited on **Factory → Connectors → Linear
+  stage routing** (`/w/<slug>/connectors?factory=<id>#linear-stage-routing`,
+  built by `factoryLinearStageRoutingPath`). Every member who can open the page
+  sees it; only factory managers can save, read-only for others, as the API
+  decides. Unsaved edits take part in the page's leave guard (reload, links,
+  sidebar, factory switch, Back/Forward). Settings → Integrations → Linear
+  shows the workspace key and mappings and still shows the same stage routing
+  with a factory picker (`?factory=`). Onboarding saves the mappings with the
+  default factory's stage routing.
 
 ## Linear transition receipts
 

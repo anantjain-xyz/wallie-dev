@@ -9,6 +9,8 @@ import {
 import { loadAuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
 
 export default scopeFactoryIndex(ConnectorsPage, {
+  // The page's own switch guards unsaved stage routing edits.
+  picker: "guarded",
   resetParams: CONNECTORS_FACTORY_RESET_PARAMS,
   route: "connectors",
   title: "Connectors",
@@ -51,13 +53,11 @@ async function ConnectorsPage({
   return (
     <FactoryConnectorsView
       factory={factory}
-      factorySelector={
-        <FactorySelector
-          factories={factories}
-          resetParams={CONNECTORS_FACTORY_RESET_PARAMS}
-          selectedValue={factory.id}
-        />
-      }
+      factorySelection={{
+        factories,
+        resetParams: CONNECTORS_FACTORY_RESET_PARAMS,
+        selectedValue: factory.id,
+      }}
       workspaceId={workspace.id}
       workspaceSlug={workspaceSlug}
     />

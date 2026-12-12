@@ -1,11 +1,11 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
 
 import { EmptyState } from "@/components/ui/page-sections";
-import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
+import type { FactoryDefinitionSelection } from "@/features/factory-definition/factory-definition-switch";
 import { workspaceAutomationPreviewPath, workspacePersonalSlackPath } from "@/lib/routes";
 
+import { FactoryConnectorsPageFrame } from "./connectors-page-frame";
 import { ConnectorResources } from "./resources-lazy";
 
 /** Query parameters that only describe the current factory's connector panel. */
@@ -14,26 +14,29 @@ export const CONNECTORS_FACTORY_RESET_PARAMS = ["connector", "slackResult"] as c
 /**
  * Factory → Connectors. Managers map GitHub, Linear and Slack resources to the
  * factory; other members see who manages them and where to link their own Slack account.
+ * Every member also sees the factory's Linear stage routing, read-only unless
+ * they manage the factory.
  */
 export function FactoryConnectorsView({
   factory,
-  factorySelector,
+  factorySelection,
   workspaceId,
   workspaceSlug,
 }: {
   factory: Pick<FactorySelectionOption, "canManage" | "id" | "name">;
-  factorySelector?: ReactNode;
+  /** The factory switch's options; it asks before dropping unsaved edits. */
+  factorySelection?: FactoryDefinitionSelection;
   workspaceId: string;
   workspaceSlug: string;
 }) {
   return (
-    <PageContainer className="pt-5 sm:pt-10">
-      <PageHeader
-        actions={factorySelector}
-        actionsRightOnDesktop
-        description="GitHub repositories, Linear teams and projects, and Slack channels mapped here start sessions in this factory. Changes apply immediately."
-        title="Connectors"
-      />
+    <FactoryConnectorsPageFrame
+      description="GitHub repositories, Linear teams and projects, and Slack channels mapped here start sessions in this factory. Changes apply immediately."
+      factoryId={factory.id}
+      factoryName={factory.name}
+      factorySelection={factorySelection}
+      workspaceId={workspaceId}
+    >
       {factory.canManage ? (
         <section aria-label={`${factory.name} connectors`} className="space-y-4">
           <ConnectorResources
@@ -65,6 +68,6 @@ export function FactoryConnectorsView({
           title="Factory managers manage connectors"
         />
       )}
-    </PageContainer>
+    </FactoryConnectorsPageFrame>
   );
 }

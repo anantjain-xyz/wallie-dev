@@ -176,6 +176,14 @@ export function workspaceConnectorsPath(
   return withSearchParams(`${workspaceBasePath(workspaceSlug)}/connectors`, query);
 }
 
+/** Anchor of the Linear stage routing section on Factory → Connectors. */
+export const FACTORY_LINEAR_STAGE_ROUTING_ANCHOR = "linear-stage-routing";
+
+/** One factory's Linear stage routing (rework and landing stages), on its Connectors page. */
+export function factoryLinearStageRoutingPath(workspaceSlug: string, factoryId: string) {
+  return `${workspaceConnectorsPath(workspaceSlug, { factory: factoryId })}#${FACTORY_LINEAR_STAGE_ROUTING_ANCHOR}`;
+}
+
 /** Factory → Policies: execution and delivery policy drafts and the review-ready hold. */
 export function workspacePoliciesPath(workspaceSlug: string, query?: { factory?: string }) {
   return withSearchParams(`${workspaceBasePath(workspaceSlug)}/policies`, query);

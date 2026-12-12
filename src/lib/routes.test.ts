@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   factoryCredentialSetupPath,
   factoryDeliveryPolicyPath,
+  factoryLinearStageRoutingPath,
   factoryPoliciesSectionPath,
   factoryRunRetentionPath,
   factorySettingsApiPath,
@@ -81,6 +82,13 @@ describe("workspace route helpers", () => {
     expect(factorySettingsApiPath("ws-1")).toBe("/api/workspaces/ws-1/factory-definition/settings");
     expect(factorySettingsApiPath("ws-1", factory)).toBe(
       `/api/workspaces/ws-1/factories/${factory}/definition/settings`,
+    );
+  });
+
+  it("links to one factory's Linear stage routing on its Connectors page", () => {
+    const factory = "54200000-0006-4000-8000-000000000004";
+    expect(factoryLinearStageRoutingPath("northwind-labs", factory)).toBe(
+      `/w/northwind-labs/connectors?factory=${factory}#linear-stage-routing`,
     );
   });
 

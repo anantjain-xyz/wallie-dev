@@ -1,15 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
-import {
-  canGuardHistoryTraversal,
-  useHistoryTraversalGuard,
-} from "@/components/app-shell/history-traversal-guard";
-import { registerWorkspaceNavigationGuard } from "@/components/app-shell/workspace-navigation-guard";
-import { useDiscardChangesDialog } from "@/components/ui/discard-changes-dialog";
 import { ContentSection, EmptyState, PinnedStatus } from "@/components/ui/page-sections";
 import { PinnedBar } from "@/components/ui/page-sections-client";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
@@ -17,6 +10,7 @@ import {
   FactoryDefinitionSwitch,
   type FactoryDefinitionSelection,
 } from "@/features/factory-definition/factory-definition-switch";
+import { useFactoryPageLeaveGuard } from "@/features/factories/use-factory-page-leave-guard";
 import { FactoryRunRetentionControls } from "@/features/factory-retention/factory-run-retention-controls";
 import { DeliveryPolicySection } from "@/features/settings/delivery-policy-section";
 import { ExecutionPolicySection } from "@/features/settings/execution-policy-section";
@@ -78,7 +72,10 @@ function FactoryPoliciesContent({
     retentionDirty ||
     Boolean(settings && Object.keys(settings.dirtySections).length > 0);
   const busy = Boolean(settings?.busy);
-  const { dialog: leaveDialog, historyNotice } = usePoliciesLeaveGuard(dirty, factoryId);
+  const { dialog: leaveDialog, historyNotice } = useFactoryPageLeaveGuard(dirty, factoryId, {
+    description:
+      "Leaving this page will discard your unsaved policy edits. Saved drafts aren’t affected.",
+  });
   useScrollToHashOnceSettled(settings?.phase !== "loading");
   if (!settings) return null;
 
@@ -332,90 +329,4 @@ function useScrollToHashOnceSettled(settled: boolean) {
     }
     target?.scrollIntoView();
   }, [settled]);
-}
-
-/**
- * Unsaved policy edits survive only while the page is open. Ask before a reload,
- * a link to another page or factory, a sidebar navigation, or browser Back/Forward
- * drops them.
- */
-function usePoliciesLeaveGuard(dirty: boolean, factoryId: string) {
-  const router = useRouter();
-  const { confirmDiscard, dialog } = useDiscardChangesDialog();
-  const [returnFailed, setReturnFailed] = useState(false);
-  const confirmLeave = useCallback(
-    (leave: () => void) =>
-      confirmDiscard({
-        actionLabel: "Discard and leave",
-        description:
-          "Leaving this page will discard your unsaved policy edits. Saved drafts aren’t affected.",
-        onDiscard: leave,
-        title: "Leave without saving?",
-      }),
-    [confirmDiscard],
-  );
-
-  useEffect(() => {
-    if (!dirty) return;
-    function warnOnUnload(event: BeforeUnloadEvent) {
-      event.preventDefault();
-      event.returnValue = true;
-    }
-    function guardLink(event: MouseEvent) {
-      if (
-        event.defaultPrevented ||
-        event.button !== 0 ||
-        event.altKey ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.shiftKey ||
-        !(event.target instanceof Element)
-      )
-        return;
-      const link = event.target.closest("a[href]");
-      if (
-        !(link instanceof HTMLAnchorElement) ||
-        link.hasAttribute("download") ||
-        (link.target && link.target !== "_self")
-      )
-        return;
-      const destination = new URL(link.href);
-      if (destination.origin !== window.location.origin) return;
-      if (
-        destination.pathname === window.location.pathname &&
-        (destination.searchParams.get("factory") ?? factoryId) === factoryId
-      )
-        return;
-      event.preventDefault();
-      event.stopPropagation();
-      const href = destination.pathname + destination.search + destination.hash;
-      confirmLeave(() => router.push(href));
-    }
-    window.addEventListener("beforeunload", warnOnUnload);
-    document.addEventListener("click", guardLink, true);
-    const unregisterGuard = registerWorkspaceNavigationGuard(confirmLeave);
-    return () => {
-      unregisterGuard();
-      window.removeEventListener("beforeunload", warnOnUnload);
-      document.removeEventListener("click", guardLink, true);
-    };
-  }, [confirmLeave, dirty, factoryId, router]);
-
-  useHistoryTraversalGuard(dirty, {
-    isDirty: () => dirty,
-    onHold(traverse) {
-      setReturnFailed(false);
-      confirmLeave(() => void traverse().catch(() => setReturnFailed(true)));
-    },
-    onReturnFailed: () => setReturnFailed(true),
-  });
-
-  let historyNotice = "";
-  if (dirty && returnFailed) {
-    historyNotice =
-      "Could not move through browser history. Your edits are still here; save them before leaving.";
-  } else if (dirty && !canGuardHistoryTraversal()) {
-    historyNotice = "Save your edits before using Back or Forward. This browser may not warn you.";
-  }
-  return { dialog, historyNotice };
 }
