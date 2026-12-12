@@ -73,7 +73,7 @@ one returns the same factory ID to browse results. Authorized links to exact
 sessions, runs, and retained evidence keep working. Those detail views do not
 make the factory available for browsing or widen access to other evidence.
 Analytics stays active-only. Managers can pause, resume, or rebuild projections
-from the archived factory’s Reporting disclosure in Settings. Archiving does not
+from the archived factory’s Reporting disclosure in Workspace → Factories. Archiving does not
 change the projection state.
 
 Sessions is where people move and review work. Runs opens directly from the
@@ -115,7 +115,7 @@ connections, event subscriptions and the access audit).
   the workspace default, and archives any factory except the default. Each
   command checks the displayed value and authorizes against the current
   workspace role or factory grant under lock. Archiving the factory being viewed
-  opens its archived panel in Settings, where it can be restored.
+  opens its archived panel in Workspace → Factories, where it can be restored.
 
 The Access page resolves only active factories the viewer manages, the same
 authority as the API routes. Plain factory members and people without a grant
@@ -143,7 +143,7 @@ not add a slug lookup or change access.
 Archive goes through `archive_additional_factory`, which preserves the
 workspace default and calls the existing archive command for every other
 factory. Archived factories keep their history and grants; restore one in
-Settings before editing it on its Access page. Factory grants never change workspace roles or access
+Workspace → Factories before editing it on its Access page. Factory grants never change workspace roles or access
 to other factories.
 
 See [Factory definition records](factory-definition-records.md) for definition

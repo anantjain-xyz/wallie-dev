@@ -4,7 +4,7 @@ Wallie uses Vercel Speed Insights for LCP, CLS, and INP and Vercel Web Analytics
 
 ## Privacy contract
 
-Page and Web Vital URLs are reduced to route templates before transmission. Unknown paths become `/redacted`; query strings and fragments are removed. Custom interaction events use the fixed name `wallie_interaction` and this field allowlist only:
+Page and Web Vital URLs are reduced to route templates before transmission (`src/lib/telemetry/privacy.ts`): the workspace root, Sessions and session detail, Connectors, onboarding, Settings, and the Workspace area pages (`/w/[workspaceSlug]/workspace` and its `members`, `factories`, `integrations`, `access` and `usage` pages). Unknown paths become `/redacted`; query strings and fragments are removed. Custom interaction events use the fixed name `wallie_interaction` and this field allowlist only:
 
 | Field                    | Allowed values                                                                                                                    |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |

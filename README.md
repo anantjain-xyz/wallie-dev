@@ -32,7 +32,7 @@ flowchart LR
 
 Wallie organizes work into **sessions**. Each session is pinned at create time to a **pipeline** -- an ordered, user-configurable list of **stages** owned by the workspace. Users can exclude stages when starting a session; the selected membership is captured with the session while each selected stage's live configuration and position continue to come from the workspace pipeline. Session creation, selected stages, the first queued job, and its queued run are written atomically. Cloudflare dispatches each captured job attempt to a Workflow, which runs the session's current stage and flips it to `awaiting_review` for a human to approve or reject from the in-app dashboard. The Node daemon remains available for local development.
 
-Stages are not hardcoded. A workspace can edit, add, remove, or reorder them from settings. Every new workspace is seeded with a default `plan → build` pipeline so the UX works out of the box, but each stage is just a row in `pipeline_stages` with a slug, position, name, description, prompt template, and approver list. The stock Build stage validates and publishes a PR, then stops for external review and manual merge. Pipelines also carry workspace-editable operating rules that are prepended to every stage prompt. Nothing in the runner distinguishes one stage from another.
+Stages are not hardcoded. A workspace can edit, add, remove, or reorder them in a factory definition (Factory → Runtime & Releases). Every new workspace is seeded with a default `plan → build` pipeline so the UX works out of the box, but each stage is just a row in `pipeline_stages` with a slug, position, name, description, prompt template, and approver list. The stock Build stage validates and publishes a PR, then stops for external review and manual merge. Pipelines also carry workspace-editable operating rules that are prepended to every stage prompt. Nothing in the runner distinguishes one stage from another.
 
 A single generic stage runner (`processPipelineJob()` in `src/lib/pipeline/processor.ts`, which delegates to an internal `runStage()` helper) handles every stage:
 
@@ -190,7 +190,7 @@ The whole module is stage-agnostic. There are no per-phase files; one generic ru
 - [prompt-safety.ts](src/lib/pipeline/prompt-safety.ts) -- classifies prompt values as trusted control text or untrusted data (Linear text, feedback, prior artifacts). `verifyPromptBoundary()` wraps untrusted values in collision-free delimited envelopes with their source; it does not rewrite their content.
 - [types.ts](src/lib/pipeline/types.ts) -- shared pipeline phase and agent job/run status types. Active-job dedupe keys (`session:<session_id>:active`) are built in the enqueue SQL RPCs.
 
-The default `plan → build` seed lives in the `internal.default_pipeline_stages()` SQL function in the migration -- workspaces can edit, add, remove, or reorder stages from settings, and `renderStagePrompt` (in `src/lib/prompt-templates/`) handles the `{{session.title}}` / `{{session.prompt}}` / `{{artifact.previousStages.<slug>}}` / `{{attempt.feedback}}` placeholders.
+The default `plan → build` seed lives in the `internal.default_pipeline_stages()` SQL function in the migration -- workspaces can edit, add, remove, or reorder stages in Factory → Runtime & Releases, and `renderStagePrompt` (in `src/lib/prompt-templates/`) handles the `{{session.title}}` / `{{session.prompt}}` / `{{artifact.previousStages.<slug>}}` / `{{attempt.feedback}}` placeholders.
 
 #### Worker (`src/worker/`) -- the daemon
 
@@ -244,8 +244,8 @@ workspaces/[workspaceId]/maintenance/tick/                      <- privileged ma
 - **sessions/** -- session CRUD plus the server-rendered Sessions ledger and artifact-first Review Workbench. `list/` owns the searchable/sortable ledger; `detail/` owns the narrow review payload, lazy artifact versions, streamed activity, and Realtime reconciliation.
 - **pipeline/** -- the review-focused workspace dashboard plus shared pipeline controls. Author definitions in Factory → Pipeline; first-run workspace setup has its own review step.
 - **github/** -- GitHub App install + sync: `service.ts`, `webhooks.ts`, `contracts.ts`.
-- **settings/** -- streamed, category-based workspace settings with isolated client islands for integrations, pipeline, advanced controls, and workspace administration.
-  The Workspace area (`/w/<slug>/workspace/...`, `workspace-area-*.tsx`) renders the workspace-scoped sections on their own pages (General, Members, Factories, Integrations, OAuth clients, Usage & retention) with the same loader, section components and role gates; the sidebar lists them as the collapsible Workspace group.
+- **settings/** -- personal Settings (`/w/<slug>/settings`: profile, provider access, Slack account, connected apps, leave workspace) and the section components, streamed loader and isolated client islands of the Workspace area.
+  The Workspace area (`/w/<slug>/workspace/...`, `workspace-area-*.tsx`) renders the workspace-scoped sections on their own pages (General, Members, Factories, Integrations, OAuth clients, Usage & retention) with the role gates they had in Settings; the sidebar lists them as the collapsible Workspace group. Old Settings URLs and anchors forward through `settings-section-homes.ts`.
 - **onboarding/** -- snapshot-backed multi-step setup for GitHub, repository analysis, pipeline, optional Linear, agent/runtime, and final verification.
 - **wallie/** -- bounded run history and live run/message activity for the session-detail workbench.
 - **workspaces/** -- workspace layout + membership data helpers.
@@ -270,7 +270,7 @@ workspaces/[workspaceId]/maintenance/tick/                      <- privileged ma
 - **onboarding/** -- shared contracts and migration helpers for the workspace onboarding pipeline.
 - **prompt-templates/** -- renders stage prompts; resolves `{{session.*}}`, `{{artifact.previousStages.*}}`, `{{attempt.feedback}}` placeholders.
 - **wallie/** -- job enqueue + run tracking ([service.ts](src/lib/wallie/service.ts)) and HTTP helper.
-- **maintenance/** -- privileged workspace maintenance operations used by Settings and its API route.
+- **maintenance/** -- privileged workspace maintenance operations used by Workspace → Usage & retention and its API route.
 - **performance/** and **telemetry/** -- route budgets, server timing, and privacy-safe interaction RUM.
 - **vercel-sandbox/** -- Vercel-specific connection compatibility and workspace teardown.
 - **workspace-invitations/** and **workspace-members/** -- membership lifecycle contracts and data access.
@@ -290,7 +290,7 @@ app/
     `-- (app)/                        (route group with the real product UI)
         |-- (pipeline)/               review-focused dashboard at the workspace root
         |-- sessions/                 list + /[sessionNumber] detail
-        |-- settings/                 integrations, Factory Pipeline, advanced, workspace
+        |-- settings/                 personal: profile, provider access, Slack, connected apps, leave
         `-- workspace/                General, members, factories, integrations, access, usage
 
 components/

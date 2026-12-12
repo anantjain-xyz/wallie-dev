@@ -47,8 +47,8 @@ repository whose lint or typecheck needs gigabytes of heap: Node aborts with
 "JavaScript heap out of memory" and the stage ends on its handoff deadline.
 
 To give runs more memory, build a template in the E2B account that owns the
-workspace's API key and save its name on the connection (**Settings -> Sandbox
-provider -> E2B -> Template**):
+workspace's API key and save its name on the connection (**Workspace -> Integrations ->
+Sandbox provider -> E2B -> Template**):
 
 ```bash
 E2B_API_KEY=e2b_... pnpm exec tsx scripts/build-e2b-template.ts wallie-8gb 8192 2
