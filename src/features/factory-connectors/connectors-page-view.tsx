@@ -3,11 +3,8 @@ import Link from "next/link";
 import { ContentSection, EmptyState } from "@/components/ui/page-sections";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
-import {
-  FACTORY_LINEAR_STAGE_ROUTING_ANCHOR,
-  workspaceAutomationPreviewPath,
-  workspacePersonalSlackPath,
-} from "@/lib/routes";
+import { FACTORY_LINEAR_STAGE_ROUTING_ANCHOR } from "@/lib/factory-section-routes";
+import { workspaceAutomationPreviewPath, workspacePersonalSlackPath } from "@/lib/routes";
 
 import {
   ConnectorsFactorySwitch,

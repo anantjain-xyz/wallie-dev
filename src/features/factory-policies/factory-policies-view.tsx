@@ -17,11 +17,8 @@ import { ExecutionPolicySection } from "@/features/settings/execution-policy-sec
 import { FactorySettingsProvider, useFactorySettings } from "@/features/settings/factory-settings";
 import { ReviewReadyHoldSection } from "@/features/settings/review-ready-hold-section";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
-import {
-  FACTORY_POLICIES_ANCHORS,
-  factorySettingsPath,
-  workspaceFactoryDefinitionPath,
-} from "@/lib/routes";
+import { FACTORY_POLICIES_ANCHORS } from "@/lib/factory-section-routes";
+import { factorySettingsPath, workspaceFactoryDefinitionPath } from "@/lib/routes";
 
 type FactoryPoliciesViewProps = {
   factoryId: string;

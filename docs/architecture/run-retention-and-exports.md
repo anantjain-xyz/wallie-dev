@@ -5,7 +5,7 @@ customer data can keep content for less time than a product development
 factory. Workspace owners and admins edit one factory's limits on **Factory →
 Environment → Policies → Run retention**
 (`/w/<slug>/policies?factory=<id>#run-retention`, built by
-`factoryRunRetentionPath`). The section saves immediately (it is not part of the
+`factoryRunRetentionPath` in `src/lib/factory-section-routes.ts`). The section saves immediately (it is not part of the
 factory definition draft) and joins the page's unsaved-edit guard. The same
 controls still appear under **Settings → Usage & retention → Retention and
 exports**, where a factory picker (`?factory=<id>`; the default factory when
