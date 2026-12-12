@@ -42,8 +42,8 @@ function draftFromView(view: FactoryLinearStageRoutingView): Draft {
 
 /**
  * Linear stage routing for one factory: where Rework restarts and which stage
- * lands merged work. Self-contained (loads and saves by `factoryId`) so it can
- * render under Settings or a Factory page.
+ * lands merged work. Self-contained (loads and saves by `factoryId`); it renders on
+ * the factory's Connectors page.
  */
 export function FactoryLinearStageRouting({
   factoryId,

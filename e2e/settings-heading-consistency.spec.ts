@@ -45,7 +45,7 @@ const SECTIONS: Record<FixturePage, string[]> = {
   members: ["members"],
   factories: ["factories"],
   usage: ["usage", "run-exports", "maintenance"],
-  personal: ["profile", "provider-access", "slack-account", "connected-clients"],
+  personal: ["profile", "provider-access", "slack-account", "connected-clients", "leave-workspace"],
 };
 
 /** Where each fixture page renders its sections: the Workspace page body or the Settings column. */

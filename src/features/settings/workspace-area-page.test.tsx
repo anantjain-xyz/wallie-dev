@@ -8,7 +8,7 @@ const mocked = vi.hoisted(() => {
       { displayName: name },
     );
   return {
-    AdvancedCategory: stub("AdvancedCategory"),
+    WorkspaceUsageSections: stub("WorkspaceUsageSections"),
     DangerActionsIsland: stub("DangerActionsIsland"),
     FactorySettingsProvider: stub("FactorySettingsProvider"),
     GithubIntegrationIsland: stub("GithubIntegrationIsland"),
@@ -46,7 +46,7 @@ vi.mock("@/features/settings/islands/workspace-islands", () => ({
   WorkspaceIdentityIsland: mocked.WorkspaceIdentityIsland,
 }));
 vi.mock("@/features/settings/settings-shared-sections", () => ({
-  AdvancedCategory: mocked.AdvancedCategory,
+  WorkspaceUsageSections: mocked.WorkspaceUsageSections,
   categorySectionsClass: "sections",
   CONNECTION_DETAIL_ANCHORS: [],
   SettingsSectionFallback: mocked.SettingsSectionFallback,
@@ -130,10 +130,10 @@ describe("WorkspaceAreaPageView", () => {
     ["factories", "workspace"],
     ["integrations", "integrations"],
     ["access", "workspace"],
-    ["usage", "advanced"],
-  ] as const)("loads %s through the %s Settings category loader", async (page, category) => {
+    ["usage", "usage"],
+  ] as const)("loads %s through the %s data scope", async (page, scope) => {
     await view(page, "owner");
-    expect(mocked.loadSettingsPageData).toHaveBeenLastCalledWith("northwind", category);
+    expect(mocked.loadSettingsPageData).toHaveBeenLastCalledWith("northwind", scope);
   });
 
   it.each(["owner", "admin", "member"] as const)(
@@ -216,7 +216,7 @@ describe("WorkspaceAreaPageView", () => {
       expect(Object.keys(props ?? {}).sort()).toEqual(
         ["defaultFactory", "githubStatus", "initialData", "setupData"].sort(),
       );
-      expect(names).not.toContain("AdvancedCategory");
+      expect(names).not.toContain("WorkspaceUsageSections");
     },
   );
 
@@ -249,7 +249,10 @@ describe("WorkspaceAreaPageView", () => {
     async (role) => {
       const { data, find, initialData } = await view("usage", role, { factory: "f-1" });
       // Retention is per factory on Factory → Policies, so Usage takes no factory.
-      expect(find(mocked.AdvancedCategory)?.props).toEqual({ initialData, usage: data.usage });
+      expect(find(mocked.WorkspaceUsageSections)?.props).toEqual({
+        initialData,
+        usage: data.usage,
+      });
     },
   );
 });

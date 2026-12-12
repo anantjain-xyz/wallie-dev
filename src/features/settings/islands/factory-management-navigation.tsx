@@ -15,7 +15,7 @@ import {
 
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import { useDiscardChangesDialog } from "@/components/ui/discard-changes-dialog";
-import { FACTORY_ROW_ANCHOR_PREFIX } from "@/features/settings/settings-categories";
+import { FACTORY_ROW_ANCHOR_PREFIX } from "@/features/settings/factory-row-anchor";
 
 type LeaveGuard = { busy: boolean; dirty: boolean };
 /**

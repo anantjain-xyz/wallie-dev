@@ -60,10 +60,10 @@ When a token or spend cap is configured, finalized unavailable telemetry is not 
 ## Canonical owners
 
 - `src/lib/execution-policy/contracts.ts` and the execution-policy API: strict versioned configuration.
-- `src/features/settings/execution-policy-section.tsx`: manager editor and read-only policy view, mounted on the factory Policies page (`src/features/factory-policies/factory-policies-view.tsx`) and in Settings.
+- `src/features/settings/execution-policy-section.tsx`: manager editor and read-only policy view, mounted on the factory Policies page (`src/features/factory-policies/factory-policies-view.tsx`) and, for the default factory, in Workspace → Integrations.
 - `supabase/migrations/20260422000000_init.sql` (`execution_policy_revisions` and the budget RPCs): immutable revisions, session pins, reservations, exhaustion, usage provenance, and run-derived aggregates.
 - `src/lib/pipeline/execution-budget.ts` and `processor.ts`: remaining deadlines, adapter limits, fenced telemetry, and reactive exhaustion.
 - `src/lib/agent-runner/usage.ts`: finite/nonnegative provider normalization.
-- `src/features/wallie/run-activity.tsx` and Settings Usage: measured, estimated, partial, pending, and unavailable presentation.
+- `src/features/wallie/run-activity.tsx` and Workspace → Usage & retention: measured, estimated, partial, pending, and unavailable presentation.
 
 Required regression coverage includes adapter fixtures, `execution_budgets.sql`, `execution_budgets_concurrency.sql`, processor cancellation/reactive-exhaustion tests, and missing-usage UI tests. Run the full `pnpm check` gate and desktop/390px browser proof for UI changes.

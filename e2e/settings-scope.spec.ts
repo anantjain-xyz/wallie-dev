@@ -107,6 +107,7 @@ test("the Settings outline links only sections that render", async ({ page }) =>
     "Profile",
     "Provider access",
     "My connected apps",
+    "Leave workspace",
   ]);
 });
 
@@ -313,13 +314,19 @@ test("the 320px fixture separates workspace and personal actions", async ({ page
       320,
     );
 
+    // The owner deletes the workspace here; everyone else leaves it from Settings.
     await page.goto(`/dev/settings?page=general&role=${role}#danger-zone`);
-    await expect(
-      page.locator("#danger-zone").getByRole("button", {
-        name: role === "owner" ? "Delete workspace" : "Leave workspace",
-        exact: true,
-      }),
-    ).toBeVisible();
+    const dangerZone = page.locator("#danger-zone");
+    if (role === "owner") {
+      await expect(
+        dangerZone.getByRole("button", { name: "Delete workspace", exact: true }),
+      ).toBeVisible();
+    } else {
+      await expect(dangerZone.getByRole("button")).toHaveCount(0);
+      await expect(
+        dangerZone.getByRole("link", { name: "Settings → Leave workspace" }),
+      ).toHaveAttribute("href", /\/settings#leave-workspace$/);
+    }
     await expect(page.locator("#profile")).toHaveCount(0);
 
     await page.goto(`/dev/settings?category=personal&role=${role}#profile`);
@@ -327,6 +334,11 @@ test("the 320px fixture separates workspace and personal actions", async ({ page
     await expect(page.getByRole("button", { name: "Edit profile" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Provider access", exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "My connected apps" })).toBeVisible();
+    const leave = page.locator("#leave-workspace");
+    await expect(leave.getByRole("heading", { name: "Leave workspace" })).toBeVisible();
+    await expect(leave.getByRole("button", { name: "Leave workspace", exact: true })).toHaveCount(
+      role === "owner" ? 0 : 1,
+    );
     await expect(page.locator("#members, #danger-zone, #workspace-sections")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       320,

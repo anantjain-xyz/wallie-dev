@@ -1,33 +1,28 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
 
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { Section, settingsSubheadingClass } from "@/features/settings/settings-ui";
+import { workspaceAccessNotice } from "@/features/settings/workspace-action-error";
+import { personalSettingsPath } from "@/lib/routes";
 
 type DeleteWorkspaceResponse = {
   deleted: boolean;
   redirectTo?: string;
 };
 
-type LeaveWorkspaceResponse = {
-  redirectTo: string;
-};
-
-function accessNotice(status: number) {
-  if (status === 401) return "Sign in to Wallie, then try this action again.";
-  if (status === 404) return "This workspace isn’t available to your account.";
-  return null;
-}
-
 export function DangerZoneSection({
   canDelete,
   workspaceId,
   workspaceName,
+  workspaceSlug,
 }: {
   canDelete: boolean;
   workspaceId: string;
   workspaceName: string;
+  workspaceSlug: string;
 }) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
@@ -51,7 +46,7 @@ export function DangerZoneSection({
         method: "DELETE",
       });
       if (!response.ok) {
-        const notice = accessNotice(response.status);
+        const notice = workspaceAccessNotice(response.status);
         if (notice || response.status === 400 || response.status === 403) {
           setDialogError(
             notice ??
@@ -82,35 +77,6 @@ export function DangerZoneSection({
       );
     } finally {
       inFlight.current = false;
-      setBusy(false);
-    }
-  }
-
-  async function leaveWorkspace() {
-    if (busy) return;
-    setBusy(true);
-    setDialogError(null);
-
-    try {
-      const response = await fetch(`/api/workspaces/${workspaceId}/leave`, {
-        method: "POST",
-      });
-      if (!response.ok) {
-        const notice = accessNotice(response.status);
-        if (notice || response.status === 403) {
-          setDialogError(notice ?? "The workspace owner can’t leave the workspace.");
-          setBusy(false);
-          return;
-        }
-        throw new Error();
-      }
-      const payload = (await response.json()) as LeaveWorkspaceResponse;
-      if (!payload?.redirectTo) throw new Error();
-      window.location.assign(payload.redirectTo);
-    } catch {
-      setDialogError(
-        "Couldn’t confirm whether you left. Check your workspace list before trying again.",
-      );
       setBusy(false);
     }
   }
@@ -205,40 +171,18 @@ export function DangerZoneSection({
             </DestructiveConfirmationDialog>
           </div>
         ) : (
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <p className="type-secondary text-muted">
-                Remove yourself from{" "}
-                <span className="font-medium text-foreground">{workspaceName}</span>. You lose
-                access immediately.
-              </p>
-            </div>
-            <DestructiveConfirmationDialog
-              actionLabel="Leave workspace"
-              cancelLabel="Stay in workspace"
-              description={
-                <>
-                  You’ll lose access to <strong>{workspaceName}</strong> immediately. A workspace
-                  owner or admin can invite you again.
-                </>
-              }
-              errorMessage={dialogError}
-              onConfirm={() => void leaveWorkspace()}
-              onOpenChange={handleOpenChange}
-              open={dialogOpen}
-              pending={busy}
-              pendingLabel="Leaving…"
-              title={`Leave ${workspaceName}?`}
-              trigger={
-                <button
-                  className="ui-button-danger min-h-11 shrink-0 self-start sm:min-h-9 sm:self-auto"
-                  type="button"
-                >
-                  Leave workspace
-                </button>
-              }
-            />
-          </div>
+          <p className="type-secondary text-muted">
+            Only the workspace owner can delete{" "}
+            <span className="font-medium text-foreground">{workspaceName}</span>. To leave it, go to{" "}
+            <Link
+              className="text-accent underline underline-offset-2"
+              href={personalSettingsPath(workspaceSlug, "leave-workspace")}
+              prefetch={false}
+            >
+              Settings → Leave workspace
+            </Link>
+            .
+          </p>
         )}
       </div>
     </Section>

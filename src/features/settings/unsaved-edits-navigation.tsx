@@ -10,26 +10,25 @@ import {
   type SetStateAction,
 } from "react";
 
-// The count of mounted editors with unsaved or saving edits. The names are historical: the
-// guard once covered only the move to Settings → Personal. `WorkspaceAreaNavigation` now asks
+// The count of mounted editors with unsaved or saving edits. `WorkspaceAreaNavigation` asks
 // before every way off the page while the count is above zero.
-const PersonalNavigationContext = createContext<{
+const UnsavedEditsContext = createContext<{
   blocked: boolean;
   setBlockers: Dispatch<SetStateAction<number>>;
 } | null>(null);
 
-export function PersonalSettingsNavigation({ children }: { children: ReactNode }) {
+export function UnsavedEditsProvider({ children }: { children: ReactNode }) {
   const [blockers, setBlockers] = useState(0);
   return (
-    <PersonalNavigationContext.Provider value={{ blocked: blockers > 0, setBlockers }}>
+    <UnsavedEditsContext.Provider value={{ blocked: blockers > 0, setBlockers }}>
       {children}
-    </PersonalNavigationContext.Provider>
+    </UnsavedEditsContext.Provider>
   );
 }
 
 /** Report unsaved (`dirty`) or still-saving (`pending`) edits while either is true. */
-export function useBlockPersonalSettings(dirty: boolean, pending?: boolean) {
-  const setBlockers = useContext(PersonalNavigationContext)?.setBlockers;
+export function useReportUnsavedEdits(dirty: boolean, pending?: boolean) {
+  const setBlockers = useContext(UnsavedEditsContext)?.setBlockers;
   const blocked = dirty || pending === true;
   useLayoutEffect(() => {
     if (!blocked || !setBlockers) return;
@@ -39,6 +38,6 @@ export function useBlockPersonalSettings(dirty: boolean, pending?: boolean) {
 }
 
 /** Whether an editor inside the provider has unsaved or saving edits. */
-export function usePersonalSettingsBlocked() {
-  return useContext(PersonalNavigationContext)?.blocked ?? false;
+export function useUnsavedEditsBlocked() {
+  return useContext(UnsavedEditsContext)?.blocked ?? false;
 }

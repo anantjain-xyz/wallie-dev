@@ -57,6 +57,7 @@ it("scopes Linear lookups and resets the mapping choice when resource type chang
       onChanged={onChanged}
       provider="linear"
       resources={[]}
+      workspaceSlug="acme"
     />,
     { wrapper: OverlayProvider },
   );
@@ -172,6 +173,7 @@ it("resets verified GitHub catalog choices and opens existing mappings by their 
       onChanged={vi.fn()}
       onSelectMapped={onSelectMapped}
       provider="github"
+      workspaceSlug="acme"
       resources={[
         {
           id: resourceId,
@@ -242,6 +244,7 @@ it("checks Linear access before connecting and shows fetched choices after conne
     onChanged,
     provider: "linear" as const,
     resources: [],
+    workspaceSlug: "acme",
   };
   const { rerender } = render(<ConnectorSetup {...props} installations={[]} />, {
     wrapper: OverlayProvider,
@@ -297,12 +300,18 @@ it("keeps the key instruction while Linear access is unavailable", () => {
       onChanged={vi.fn()}
       provider="linear"
       resources={[]}
+      workspaceSlug="acme"
     />,
     { wrapper: OverlayProvider },
   );
 
   expect(screen.getByText(/to find teams and projects\./)).toHaveTextContent(
     "Save a key in Linear settings to find teams and projects.",
+  );
+  // The key is saved in Workspace → Integrations, not on the Connectors page.
+  expect(screen.getByRole("link", { name: "Linear settings" })).toHaveAttribute(
+    "href",
+    "/w/acme/workspace/integrations#linear",
   );
   expect(screen.getByRole("button", { name: "Check Linear access" })).toBeEnabled();
   expect(screen.queryByRole("combobox", { name: "Resource type" })).not.toBeInTheDocument();
@@ -330,11 +339,16 @@ it("explains the workspace scope of connecting GitHub", async () => {
       onChanged={vi.fn()}
       provider="github"
       resources={[]}
+      workspaceSlug="acme"
     />,
     { wrapper: OverlayProvider },
   );
 
   expect(screen.queryByText(/which issue statuses/)).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "GitHub App" })).toHaveAttribute(
+    "href",
+    "/w/acme/workspace/integrations#github",
+  );
   await user.click(screen.getByRole("button", { name: "Check GitHub access" }));
   expect(
     await screen.findByText(

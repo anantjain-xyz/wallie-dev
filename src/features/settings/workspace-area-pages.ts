@@ -1,10 +1,10 @@
 import type { WorkspaceAreaPage } from "@/lib/routes";
 
 /*
- * Page names for the Workspace area, in sidebar order (`/w/<slug>/workspace/...`), which shows the
- * workspace-scoped Settings sections on their own pages. Plain module so the shell
+ * Page names for the Workspace area, in sidebar order (`/w/<slug>/workspace/...`), which holds
+ * the workspace-scoped sections that used to be on Settings. Plain module so the shell
  * navigation can import it; it ships with every page, so keep it to labels. Each page's
- * loader category and gates live in `workspace-area-page.tsx`.
+ * data scope and role gates live in `workspace-area-page.tsx`.
  */
 export const WORKSPACE_AREA_PAGE_LABELS = {
   general: "General",

@@ -4,23 +4,22 @@ import { z } from "zod";
 
 import { forwardedFactoryManagementHref } from "@/features/factories/factory-management-links";
 import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
-import { loadSettingsPageData } from "@/features/settings/data";
+import { loadSettingsPageData, type SettingsDataScope } from "@/features/settings/data";
 import {
   DangerActionsIsland,
   WorkspaceIdentityIsland,
 } from "@/features/settings/islands/workspace-islands";
 import {
-  AdvancedCategory,
   categorySectionsClass,
   SettingsSectionFallback,
   WorkspaceIntegrationsSections,
+  WorkspaceUsageSections,
 } from "@/features/settings/settings-shared-sections";
 import { Section } from "@/features/settings/settings-ui";
 import {
   WORKSPACE_AREA_SECTIONS_ID,
   WorkspaceAreaNavigation,
 } from "@/features/settings/workspace-area-navigation";
-import type { SettingsCategory } from "@/features/settings/settings-categories";
 import {
   WORKSPACE_AREA_MANAGERS_ONLY_PAGE,
   WORKSPACE_AREA_PAGE_LABELS,
@@ -39,21 +38,20 @@ export type WorkspaceAreaSearchParams = {
 };
 
 /**
- * The data scope each page loads through `loadSettingsPageData`. The keys are the former
- * Settings category names (`advanced` is Usage & retention); the sections keep the role
+ * The data scope each page loads through `loadSettingsPageData`. The sections keep the role
  * gates they had in Settings.
  */
-const WORKSPACE_AREA_CATEGORIES: Record<WorkspaceAreaPage, SettingsCategory> = {
+const WORKSPACE_AREA_DATA_SCOPES: Record<WorkspaceAreaPage, SettingsDataScope> = {
   general: "workspace",
   members: "workspace",
   factories: "workspace",
   integrations: "integrations",
   access: "workspace",
-  usage: "advanced",
+  usage: "usage",
 };
 
 const WORKSPACE_AREA_TAGLINES: Record<WorkspaceAreaPage, string> = {
-  general: "This workspace’s name and avatar, and leaving or deleting it.",
+  general: "This workspace’s name and avatar, and deleting it.",
   members: "People in this workspace and pending invitations.",
   factories: "The factories in this workspace. Create, rename, archive and restore them here.",
   integrations:
@@ -95,7 +93,7 @@ export async function WorkspaceAreaPageView({
     );
     if (forward) redirect(forward);
   }
-  const data = await loadSettingsPageData(workspaceSlug, WORKSPACE_AREA_CATEGORIES[page]);
+  const data = await loadSettingsPageData(workspaceSlug, WORKSPACE_AREA_DATA_SCOPES[page]);
   const initialData = await data.initialData;
   const { canManage, currentMember, workspace } = initialData;
   const afterOAuthGrant = uuid.safeParse(searchParams.afterOAuthGrant).data;
@@ -170,7 +168,7 @@ export async function WorkspaceAreaPageView({
         );
         break;
       case "usage":
-        sections = <AdvancedCategory initialData={initialData} usage={data.usage} />;
+        sections = <WorkspaceUsageSections initialData={initialData} usage={data.usage} />;
         break;
     }
   }

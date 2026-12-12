@@ -161,7 +161,7 @@ export async function checkFactoryProfileSandboxReadiness({
   if (connection?.status !== "connected") {
     return {
       status: "unavailable",
-      reason: `Connect ${label} in Settings before running this profile.`,
+      reason: `Connect ${label} in Workspace → Integrations before running this profile.`,
       code: "sandbox_not_connected",
     };
   }

@@ -308,6 +308,7 @@ it("maps the selected Slack channel under the exact installed tenant", async () 
       onChanged={onChanged}
       provider="slack"
       resources={[]}
+      workspaceSlug="acme"
     />,
     { wrapper: OverlayProvider },
   );

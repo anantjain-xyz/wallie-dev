@@ -10,10 +10,10 @@ final-approval delivery gate. Merge remains a manual action in GitHub.
 Workspace owners and admins edit a factory's delivery policy on **Factory →
 Environment → Policies** (`/w/<slug>/policies?factory=<id>`). There it is a
 section of the factory definition draft: saving stages it, and it applies to new
-sessions only after the draft is published in **Runtime & Releases**. Settings →
-Integrations → Delivery policy still edits the default factory's draft the same
-way and links to its Policies page. A legacy workspace without a factory
-definition saves pipeline policies directly from Settings through the API below.
+sessions only after the draft is published in **Runtime & Releases**. A legacy
+workspace whose default factory has no definition edits its workspace-wide
+delivery policy in **Workspace → Integrations → Delivery policy**, which saves
+pipeline policies directly through the API below.
 A policy belongs to a pipeline, not a stage name. Code delivery always
 requires a canonical session PR. Analysis work can explicitly use `analysis`,
 which supports `not_applicable` without a repository or PR.

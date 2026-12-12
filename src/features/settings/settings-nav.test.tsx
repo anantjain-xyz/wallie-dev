@@ -82,6 +82,7 @@ describe("SettingsNav outline", () => {
       "#provider-access",
       "#slack-account",
       "#connected-clients",
+      "#leave-workspace",
     ]);
     expect(screen.queryByRole("navigation", { name: "Settings categories" })).toBeNull();
     expect(replace).not.toHaveBeenCalled();
@@ -103,7 +104,12 @@ describe("SettingsNav outline", () => {
         <OmitSettingsOutline ids={["slack-account"]} />
       </Nav>,
     );
-    expect(outline()).toEqual(["#profile", "#provider-access", "#connected-clients"]);
+    expect(outline()).toEqual([
+      "#profile",
+      "#provider-access",
+      "#connected-clients",
+      "#leave-workspace",
+    ]);
   });
 
   it("focuses and scrolls to the real heading when a suspended section mounts", async () => {

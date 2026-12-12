@@ -29,7 +29,7 @@ vi.mock("@/features/settings/islands/integration-islands", () => ({
 vi.mock("@/features/settings/default-delivery-policy", () => ({
   DefaultDeliveryPolicy: () => <p>Delivery policy island</p>,
 }));
-vi.mock("@/features/settings/islands/advanced-islands", () => ({
+vi.mock("@/features/settings/islands/setup-usage-islands", () => ({
   MaintenanceIsland: () => <p>Maintenance island</p>,
   RunExportsIsland: () => <p>Run exports island</p>,
   VerifySetupIsland: () => <p>Verify setup island</p>,
@@ -53,7 +53,7 @@ import {
   SettingsSectionFallback,
 } from "@/features/settings/settings-server-shell";
 import {
-  AdvancedCategory,
+  WorkspaceUsageSections,
   WorkspaceIntegrationsSections,
 } from "@/features/settings/settings-shared-sections";
 import { WorkspaceMemberSettings } from "@/features/settings/workspace-member-settings";
@@ -123,7 +123,10 @@ function usage(
   canManage = true,
   data: Promise<WorkspaceUsageData> = Promise.resolve(workspaceUsage),
 ) {
-  return createElement(AdvancedCategory, { initialData: initialData(canManage), usage: data });
+  return createElement(WorkspaceUsageSections, {
+    initialData: initialData(canManage),
+    usage: data,
+  });
 }
 
 function members(

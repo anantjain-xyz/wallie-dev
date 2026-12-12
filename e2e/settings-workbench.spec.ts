@@ -32,7 +32,12 @@ test.describe("Settings workbench", () => {
 
       const sections = outline.getByRole("link");
       // The fixture has no Slack app, so its Slack account section and outline row are omitted.
-      await expect(sections).toHaveText(["Profile", "Provider access", "My connected apps"]);
+      await expect(sections).toHaveText([
+        "Profile",
+        "Provider access",
+        "My connected apps",
+        "Leave workspace",
+      ]);
       for (const section of await sections.all()) {
         await page.keyboard.press("Tab");
         await expect(section).toBeFocused();

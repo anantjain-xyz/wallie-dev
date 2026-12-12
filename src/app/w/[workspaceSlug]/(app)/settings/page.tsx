@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
+import { LeaveWorkspaceSection } from "@/features/settings/leave-workspace-section";
 import { PersonalOAuthConnections } from "@/features/settings/personal-oauth-connections";
 import { PersonalProviderAccess } from "@/features/settings/personal-provider-access";
 import { PersonalSlackAccount } from "@/features/settings/personal-slack-account";
@@ -34,8 +35,8 @@ function searchParamsOf(query: SettingsSearchParams) {
 }
 
 /**
- * Settings: the signed-in member's own profile, provider access, Slack account and connected
- * apps. Old Settings URLs for sections that moved to the Workspace area or under Factory are
+ * Settings: the signed-in member's own profile, provider access, Slack account, connected apps,
+ * and leaving the workspace. Old Settings URLs for sections that moved to the Workspace area or under Factory are
  * forwarded by `settings-section-homes.ts`: here when the query alone decides it, otherwise
  * by the outline rail once the hash is known.
  */
@@ -66,6 +67,14 @@ export default async function SettingsPage({ params, searchParams }: SettingsPag
 
   return (
     <SettingsSections
+      leaveWorkspace={
+        <LeaveWorkspaceSection
+          isOwner={initialData.currentMember.role === "owner"}
+          workspaceId={initialData.workspace.id}
+          workspaceName={initialData.workspace.name}
+          workspaceSlug={workspaceSlug}
+        />
+      }
       personalConnections={
         <PersonalOAuthConnections
           afterOAuthGrant={z.string().uuid().safeParse(resolvedSearchParams.afterOAuthGrant).data}

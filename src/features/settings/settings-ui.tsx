@@ -31,7 +31,7 @@ export const interactiveLinkClass =
 /**
  * Makes a settings `Section` collapse to a summary row below `sm`; from `sm` up
  * it renders exactly like a plain section. Use it for the leaf sections of a
- * long settings category, not for group headings that contain other sections.
+ * long Settings or Workspace page, not for group headings that contain other sections.
  */
 export type SectionDisclosure = {
   /** The current value or state shown in the collapsed row ("Connected", "2 repositories"). */

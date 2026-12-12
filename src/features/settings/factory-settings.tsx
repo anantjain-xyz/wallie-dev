@@ -13,7 +13,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { useBlockPersonalSettings } from "@/features/settings/personal-settings-navigation";
+import { useReportUnsavedEdits } from "@/features/settings/unsaved-edits-navigation";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import { workspaceActionError } from "@/features/settings/workspace-action-error";
 import {
@@ -92,7 +92,7 @@ export function FactorySettingsProvider({
   const inFlight = useRef(false);
   const url = factorySettingsApiPath(workspaceId, factoryId);
   const hasDirtySections = Object.keys(dirtySections).length > 0;
-  useBlockPersonalSettings(hasDirtySections, busy);
+  useReportUnsavedEdits(hasDirtySections, busy);
 
   const load = useCallback(
     async (signal?: AbortSignal) => {

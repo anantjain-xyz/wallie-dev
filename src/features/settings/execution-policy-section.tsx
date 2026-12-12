@@ -8,7 +8,7 @@ import {
   type FactorySettingsFormRevision,
 } from "@/features/settings/factory-settings";
 import type { FlashMessage } from "@/features/settings/settings-types";
-import { useBlockPersonalSettings } from "@/features/settings/personal-settings-navigation";
+import { useReportUnsavedEdits } from "@/features/settings/unsaved-edits-navigation";
 import {
   InlineActionMessage,
   settingsSubheadingClass,
@@ -180,7 +180,7 @@ function ExecutionPolicyControls({
   const dirty =
     loadState === "ready" &&
     JSON.stringify(draft) !== JSON.stringify(toDraft(policy?.requirements ?? newRequirements));
-  useBlockPersonalSettings(canManage && !factory && (save.isBusy || dirty));
+  useReportUnsavedEdits(canManage && !factory && (save.isBusy || dirty));
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

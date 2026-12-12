@@ -699,7 +699,7 @@ test("factory navigation scopes lists, resets incompatible filters, and hides re
     ).toBeVisible();
     await expect(page.getByRole("link", { name: "Manage my connected apps" })).toHaveAttribute(
       "href",
-      /\/settings\?category=personal#connected-clients$/,
+      /\/settings#connected-clients$/,
     );
 
     await write(

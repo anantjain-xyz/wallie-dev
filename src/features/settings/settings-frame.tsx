@@ -3,7 +3,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { PersonalSettingsNavigation } from "@/features/settings/personal-settings-navigation";
 import { SettingsNav, SETTINGS_SECTIONS } from "@/features/settings/settings-nav";
 import { SettingsOutlineProvider } from "@/features/settings/settings-outline";
 import { workspaceAreaPath } from "@/lib/routes";
@@ -18,6 +17,7 @@ export function SettingsFrame({
   canManage,
   children,
   defaultFactoryId,
+  isOwner,
   workspaceId,
   workspaceSlug,
 }: {
@@ -25,6 +25,8 @@ export function SettingsFrame({
   children: ReactNode;
   /** Where old per-factory Settings links go when they name no factory. */
   defaultFactoryId?: string;
+  /** Workspace owner: old Danger zone links go to deletion instead of Leave workspace. */
+  isOwner?: boolean;
   workspaceId: string;
   workspaceSlug: string;
 }) {
@@ -46,21 +48,20 @@ export function SettingsFrame({
               , and each factory’s under Factory.
             </p>
           </header>
-          <PersonalSettingsNavigation key={workspaceId}>
-            <SettingsOutlineProvider items={SETTINGS_SECTIONS}>
-              <SettingsNav
-                canManage={canManage}
-                defaultFactoryId={defaultFactoryId}
-                workspaceSlug={workspaceSlug}
-              />
-              <div
-                className="row-start-3 min-w-0 lg:col-start-2 lg:row-start-2"
-                id="settings-sections"
-              >
-                {children}
-              </div>
-            </SettingsOutlineProvider>
-          </PersonalSettingsNavigation>
+          <SettingsOutlineProvider items={SETTINGS_SECTIONS} key={workspaceId}>
+            <SettingsNav
+              canManage={canManage}
+              defaultFactoryId={defaultFactoryId}
+              isOwner={isOwner}
+              workspaceSlug={workspaceSlug}
+            />
+            <div
+              className="row-start-3 min-w-0 lg:col-start-2 lg:row-start-2"
+              id="settings-sections"
+            >
+              {children}
+            </div>
+          </SettingsOutlineProvider>
         </div>
       </div>
     </div>

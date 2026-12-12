@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 type SettingsNavProps = {
   canManage: boolean;
   defaultFactoryId?: string;
+  isOwner?: boolean;
   workspaceSlug: string;
 };
 
@@ -24,6 +25,7 @@ export const SETTINGS_SECTIONS: ReadonlyArray<{ id: string; label: string }> = [
   { id: "provider-access", label: "Provider access" },
   { id: "slack-account", label: "Slack account" },
   { id: "connected-clients", label: "My connected apps" },
+  { id: "leave-workspace", label: "Leave workspace" },
 ];
 
 /**
@@ -51,7 +53,12 @@ function isEditable(target: EventTarget | null) {
  * a section that moved to the Workspace area or under Factory replaces the URL with the
  * section's new home (`settings-section-homes.ts`), which the server cannot do for the hash.
  */
-export function SettingsNav({ canManage, defaultFactoryId, workspaceSlug }: SettingsNavProps) {
+export function SettingsNav({
+  canManage,
+  defaultFactoryId,
+  isOwner = false,
+  workspaceSlug,
+}: SettingsNavProps) {
   const router = useRouter();
   const search = useSearchParams().toString();
   const [activeAnchor, setActiveAnchor] = useState<string | null>(null);
@@ -123,7 +130,7 @@ export function SettingsNav({ canManage, defaultFactoryId, workspaceSlug }: Sett
       pending = null;
       const query = new URLSearchParams(search);
       const forward = settingsForwardHref({
-        context: { canManage, defaultFactoryId, query, workspaceSlug },
+        context: { canManage, defaultFactoryId, isOwner, query, workspaceSlug },
         hash,
         legacyHref: legacySettingsQueryHome(workspaceSlug, query),
         search,
@@ -208,7 +215,7 @@ export function SettingsNav({ canManage, defaultFactoryId, workspaceSlug }: Sett
       window.removeEventListener("pointerdown", releasePin, releaseOptions);
       window.removeEventListener("keydown", releasePin, releaseOptions);
     };
-  }, [canManage, defaultFactoryId, reachTarget, router, search, workspaceSlug]);
+  }, [canManage, defaultFactoryId, isOwner, reachTarget, router, search, workspaceSlug]);
 
   if (!outline.length) return null;
   return (

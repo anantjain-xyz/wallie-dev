@@ -112,7 +112,8 @@ lines intentionally have lower contrast and must not be the only way to identify
 Keep accent focus indicators, validation colors, and forced-colors treatments intact. Do not add
 per-page opacity overrides to shared field borders.
 
-`/dev/settings` renders the real Settings shell with fixture data for visual review without a database.
-Use `?category=workspace` or `?category=advanced` for other categories, and `?state=empty`,
+`/dev/settings` renders the real Workspace area pages and Settings with fixture data for visual review
+without a database. Use `?page=general|members|factories|integrations|usage` for a Workspace page,
+`?category=personal` for Settings, and `?state=empty`,
 `?state=loading`, or `?state=error` for repository and streaming fallback states. Like the other
 development fixtures, it is unavailable on production deployments.

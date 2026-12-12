@@ -19,7 +19,7 @@ import {
   type WorkspaceNavLinksProps,
   WorkspaceUtilityLinks,
 } from "@/components/app-shell/workspace-sidebar";
-import { allowSettingsCategoryLeave } from "@/features/settings/settings-leave-guard";
+import { allowWorkspacePageLeave } from "@/features/settings/settings-leave-guard";
 import { InboxNavBadge } from "@/features/factory-inbox/inbox-nav-badge";
 import { cn } from "@/lib/utils";
 
@@ -46,7 +46,7 @@ function DrawerPageLink({
       onNavigate={
         guarded
           ? (event) => {
-              if (!allowSettingsCategoryLeave("workspace", () => router.push(page.href)))
+              if (!allowWorkspacePageLeave("workspace", () => router.push(page.href)))
                 event.preventDefault();
             }
           : undefined
@@ -197,7 +197,7 @@ export function WorkspaceDrawerNavigation({
                 onNavigate={
                   item.id === "settings"
                     ? (event) => {
-                        if (!allowSettingsCategoryLeave("personal", () => router.push(item.href)))
+                        if (!allowWorkspacePageLeave("personal", () => router.push(item.href)))
                           event.preventDefault();
                       }
                     : undefined

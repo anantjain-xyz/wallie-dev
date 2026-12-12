@@ -13,6 +13,7 @@ import { WorkspacePersonalProfile } from "@/features/settings/workspace-member-s
 export { SettingsSectionError, SettingsSectionFallback };
 
 type SettingsSectionsProps = {
+  leaveWorkspace?: ReactNode;
   personalConnections?: ReactNode;
   personalProviderAccess?: ReactNode;
   personalSlack?: ReactNode;
@@ -20,8 +21,8 @@ type SettingsSectionsProps = {
 };
 
 /**
- * The Settings sections: the viewer's profile, provider access, Slack account and connected
- * apps. The route renders the frame around them from its layout, outside the loading boundary.
+ * The Settings sections: the viewer's profile, provider access, Slack account, connected apps,
+ * and leaving the workspace. The route renders the frame around them from its layout, outside the loading boundary.
  */
 export function SettingsSections(props: SettingsSectionsProps) {
   const omitted = [
@@ -29,6 +30,7 @@ export function SettingsSections(props: SettingsSectionsProps) {
     ...(props.personalProviderAccess ? [] : ["provider-access"]),
     ...(props.personalSlack ? [] : ["slack-account"]),
     ...(props.personalConnections ? [] : ["connected-clients"]),
+    ...(props.leaveWorkspace ? [] : ["leave-workspace"]),
   ];
   return (
     <div className={categorySectionsClass}>
@@ -61,6 +63,7 @@ export function SettingsSections(props: SettingsSectionsProps) {
           {props.personalConnections}
         </Suspense>
       ) : null}
+      {props.leaveWorkspace}
     </div>
   );
 }
@@ -68,12 +71,23 @@ export function SettingsSections(props: SettingsSectionsProps) {
 /** The whole Settings page, frame included, for renders outside the route (fixtures). */
 export function SettingsServerShell({
   canManage,
+  isOwner,
   workspaceId,
   workspaceSlug,
   ...props
-}: SettingsSectionsProps & { canManage: boolean; workspaceId: string; workspaceSlug: string }) {
+}: SettingsSectionsProps & {
+  canManage: boolean;
+  isOwner?: boolean;
+  workspaceId: string;
+  workspaceSlug: string;
+}) {
   return (
-    <SettingsFrame canManage={canManage} workspaceId={workspaceId} workspaceSlug={workspaceSlug}>
+    <SettingsFrame
+      canManage={canManage}
+      isOwner={isOwner}
+      workspaceId={workspaceId}
+      workspaceSlug={workspaceSlug}
+    >
       <SettingsSections {...props} />
     </SettingsFrame>
   );
