@@ -70,7 +70,7 @@ describe("route bundle budgets", () => {
       "sessions",
       "runs",
       "settings",
-      "factory-definition",
+      "definition",
       "detail",
       "run-detail",
       "onboarding",
@@ -92,9 +92,9 @@ describe("route bundle budgets", () => {
   it.each([
     { name: "runs", route: "/w/[workspaceSlug]/runs", ceiling: establishedMaximumBytes.sessions },
     {
-      name: "factory-definition",
+      name: "definition",
       route: "/w/[workspaceSlug]/definition",
-      ceiling: establishedMaximumBytes["factory-definition"],
+      ceiling: establishedMaximumBytes.definition,
     },
     {
       name: "policies",
