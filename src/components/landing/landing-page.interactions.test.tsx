@@ -83,7 +83,9 @@ describe("the fictional factory tour", () => {
       line.getByRole("heading", { name: "The change lands in a pull request." }),
     ).toHaveFocus();
     expect(
-      line.getByText("Wallie opens a pull request on your repo with the approved code."),
+      line.getByText(
+        "Wallie opens a pull request on your repo and merges it when you approve the last stage.",
+      ),
     ).toBeVisible();
     await user.click(line.getByRole("button", { name: "Start over" }));
     expect(line.getByRole("heading", { name: "An issue becomes a session." })).toHaveFocus();
@@ -128,5 +130,18 @@ describe("the fictional factory tour", () => {
     }
     expect(sides).toHaveLength(7);
     for (const side of sides) expect(side).toEqual(["P", "P", "BUTTON"]);
+  });
+
+  it("draws the example factory with its repo, stages and caption", () => {
+    render(<LandingPage />);
+
+    const factory = within(screen.getByRole("figure", { name: "Acme web app" }));
+    const stages = within(factory.getByRole("list", { name: "Stages" }));
+    expect(stages.getAllByRole("listitem").map((stage) => stage.textContent)).toEqual([
+      expect.stringMatching(/Plan.*Read the issue\. Write a short plan\./),
+      expect.stringMatching(/Build.*Follow the plan\. Write the code and tests\./),
+    ]);
+    expect(factory.getByText("acme/web", { exact: true })).toBeVisible();
+    expect(factory.getByText("Fig. B — Example factory")).toBeVisible();
   });
 });

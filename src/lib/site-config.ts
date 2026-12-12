@@ -1,8 +1,8 @@
 export const siteConfig = {
   name: "Wallie",
-  tagline: "Agents and your team in one shared workspace",
+  tagline: "Self-improving software factory",
   description:
-    "Guide coding agents through your own stages and human review, then use the evidence to improve future sessions.",
+    "Wallie is a self-improving software factory. Bring your own agent and sandbox, review each stage, and make every run improve the next.",
   sampleWorkspaceSlug: "northwind-labs",
   principles: ["Build directly for Supabase Auth, Postgres, Realtime, and Storage on Vercel."],
 } as const;

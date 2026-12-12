@@ -67,8 +67,13 @@ const mocked = vi.hoisted(() => {
     rpc: vi.fn(),
     handlers: new Map<string, (payload: unknown) => void>(),
     approvalReview: { reviewRevision: 7, blockingCount: 0 },
+    prMerge: null as { mergesOnFinalApproval: boolean; request: null } | null,
   };
 });
+
+vi.mock("@/features/sessions/detail/use-session-pr-merge", () => ({
+  useSessionPrMerge: () => mocked.prMerge,
+}));
 
 vi.mock("@/components/ui/toast", () => ({
   ToastProvider: ({ children }: { children: ReactNode }) => children,
@@ -268,6 +273,7 @@ afterEach(() => {
   mocked.refresh.mockReset();
   mocked.pushToast.mockReset();
   mocked.rpc.mockReset();
+  mocked.prMerge = null;
   vi.mocked(createSupabaseBrowserClient).mockClear();
   mocked.statuses.clear();
   mocked.handlers.clear();
@@ -1894,6 +1900,7 @@ it("shows an accepted budget exhaustion after reloading the parked specification
 });
 
 it("does not promise automatic archival for a Linear-linked manual-merge workflow", () => {
+  mocked.prMerge = { mergesOnFinalApproval: false, request: null };
   const data = makeSessionDetailData();
   data.session.linearIssueId = "TEAM-123";
   const html = renderDetail({ data });
@@ -1901,6 +1908,21 @@ it("does not promise automatic archival for a Linear-linked manual-merge workflo
     "Approval completes this session and may archive it. It doesn’t merge or deploy.",
   );
   expect(html).not.toContain("completes and archives");
+});
+
+it("describes final approval from the server's merge answer, and promises nothing before it", () => {
+  const unknown = renderDetail();
+  expect(unknown).toContain("Approval completes this session and may archive it.");
+  expect(unknown).not.toContain("merge or deploy");
+  expect(unknown).not.toContain("squash-merges");
+
+  mocked.prMerge = { mergesOnFinalApproval: false, request: null };
+  expect(renderDetail()).toContain("It doesn’t merge or deploy.");
+
+  mocked.prMerge = { mergesOnFinalApproval: true, request: null };
+  const merges = renderDetail();
+  expect(merges).toContain("squash-merges its pull request at the reviewed commit");
+  expect(merges).toContain("Approve and merge");
 });
 
 it("discovers an artifact completed during a subscription outage without a route refresh", async () => {

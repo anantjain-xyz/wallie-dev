@@ -6,6 +6,7 @@ import { drainAutoApprovedPlanStages } from "@/lib/pipeline/auto-approve-plan";
 import { drainCanonicalPullRequests } from "@/lib/pipeline/canonical-pr-publisher";
 import { drainCheckpointCleanup } from "@/lib/pipeline/checkpoint-cleanup";
 import { drainCheckpointPublications } from "@/lib/pipeline/checkpoint-publication";
+import { drainSessionPrMerges } from "@/lib/pipeline/pr-merge";
 import { reconcilePrReadiness } from "@/lib/pipeline/pr-readiness";
 import { reconcileReviewReadyHolds } from "@/lib/pipeline/review-ready-hold";
 import { createReviewRepairDriver, settleReviewRepairs } from "@/lib/pipeline/review-repair";
@@ -66,6 +67,9 @@ export async function runReconciliation(admin: AdminClient): Promise<WorkerStepF
     },
     { name: "canonical PR", run: () => drainCanonicalPullRequests(admin) },
     { name: "plan auto-approval", run: () => drainAutoApprovedPlanStages(admin) },
+    // Squash-merges PRs whose final stage was approved; leased and retried
+    // with backoff, so a failure here waits for the next sweep.
+    { name: "PR merge", run: () => drainSessionPrMerges(admin) },
     { name: "GitHub PR verification", run: () => reconcileGitHubPrVerification(admin) },
     // Best-effort readiness drain: a failed evaluation leaves the prior
     // decision, and the approval gate still fails closed without one.

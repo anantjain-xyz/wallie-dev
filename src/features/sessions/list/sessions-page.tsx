@@ -219,6 +219,7 @@ export function SessionsPage({
       case "first-run":
         return (
           <SessionsZeroState
+            canManageSetup={initialData.canManageSetup}
             onboarding={initialData.onboarding}
             workspaceSlug={workspaceSlug}
             newSessionHref={withFactoryQuery(

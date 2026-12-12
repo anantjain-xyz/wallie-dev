@@ -1,6 +1,6 @@
 # Factory delivery commands
 
-A factory manager can request delivery of an already-merged, approved source through the workspace factory's `delivery-commands` route. The command binds the exact checkpoint, the latest approval of that artifact, the session's pinned code delivery policy, the current canonical merge observation, and one approved M06 deployment source. The pinned policy must require artifact approval. The operation records intent for a downstream adapter. Source PRs still merge through the repository's existing manual flow.
+A factory manager can request delivery of an already-merged, approved source through the workspace factory's `delivery-commands` route. The command binds the exact checkpoint, the latest approval of that artifact, the session's pinned code delivery policy, the current canonical merge observation, and one approved M06 deployment source. The pinned policy must require artifact approval. The operation records intent for a downstream adapter. Source PRs merge when the final stage is approved ([merge on approval](pipeline-worker-lifecycle.md#merge-on-approval)) or through the repository's manual flow when the pipeline opts out.
 
 | Command state        | Deployment outcome                     | What happened                                                                   |
 | -------------------- | -------------------------------------- | ------------------------------------------------------------------------------- |

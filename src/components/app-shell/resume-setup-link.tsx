@@ -1,0 +1,35 @@
+"use client";
+
+import Link from "next/link";
+import { useId } from "react";
+
+import { ArrowRightIcon } from "@/components/shared/icons/arrow-right-icon";
+import { Tooltip } from "@/components/ui/tooltip";
+import type { OnboardingSetupAction } from "@/features/onboarding/resume";
+
+/**
+ * The header launch slot while workspace setup is incomplete: a quiet link in
+ * New session's place and footprint. The arrow, not Settings' sliders, marks it
+ * as a way back into setup. Below `sm` only the icon shows in a 44px
+ * square, so the header row never wraps; the label stays the accessible name
+ * and the reason is its description and tooltip.
+ */
+export function ResumeSetupLink({ action, href }: { action: OnboardingSetupAction; href: string }) {
+  const reasonId = useId();
+  return (
+    <Tooltip content={action.reason}>
+      <Link
+        aria-describedby={reasonId}
+        aria-label={action.label}
+        className="ui-button min-h-11 shrink-0 gap-2 whitespace-nowrap font-semibold md:min-h-9 max-sm:size-11 max-sm:justify-center max-sm:px-0 [@media(pointer:coarse)]:min-h-11"
+        href={href}
+      >
+        <span className="max-sm:hidden">{action.label}</span>
+        <ArrowRightIcon className="h-3.5 w-3.5" />
+        <span hidden id={reasonId}>
+          {action.reason}
+        </span>
+      </Link>
+    </Tooltip>
+  );
+}
