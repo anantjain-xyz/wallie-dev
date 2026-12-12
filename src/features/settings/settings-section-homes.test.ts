@@ -13,7 +13,7 @@ const factory = "6b1f0c7e-2f4c-4d7e-9d2a-0c5f3b8a1e42";
 const defaultFactory = "00000000-0000-4000-8000-000000000001";
 const area = `/w/${slug}/workspace`;
 const settings = `/w/${slug}/settings`;
-const definition = `/w/${slug}/settings/factory-definition`;
+const definition = `/w/${slug}/definition`;
 
 function context(search = "", canManage = true): SettingsHomeContext {
   return {

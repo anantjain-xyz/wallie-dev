@@ -52,7 +52,6 @@ function renderDrawer() {
     factories: [],
     pathname: "/w/acme/settings",
     scope: { kind: "global" },
-    settingsCategory: "workspace",
     workspaceSlug: "acme",
   });
   render(
@@ -85,27 +84,23 @@ describe("WorkspaceDrawerNavigation", () => {
     expect(screen.getByRole("link", { name: "API docs (opens in a new tab)" })).toBeInTheDocument();
   });
 
-  it("asks the Settings leave guard before switching Settings category", () => {
+  it("asks the Settings leave guard before leaving Settings for another page", () => {
     const guard = vi.fn(() => false);
     const unregister = registerSettingsLeaveGuard(guard);
     try {
       renderDrawer();
-      fireEvent.click(screen.getByRole("link", { name: "Personal" }));
-      expect(guard).toHaveBeenLastCalledWith("personal", expect.any(Function));
+      // Settings is a single personal page now, so the drawer lists no Settings pages.
+      expect(screen.queryByRole("link", { name: "Personal" })).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole("link", { name: "Settings" }));
-      expect(guard).toHaveBeenLastCalledWith("integrations", expect.any(Function));
+      expect(guard).toHaveBeenLastCalledWith("personal", expect.any(Function));
       // A guard that asks first resumes the held navigation once the person confirms.
       const leave = (guard.mock.lastCall as unknown as [string, () => void])[1];
       leave();
       expect(push).toHaveBeenCalledWith("/w/acme/settings");
       push.mockClear();
       fireEvent.click(screen.getByRole("link", { name: "Sessions" }));
-      expect(guard).toHaveBeenCalledTimes(2);
+      expect(guard).toHaveBeenCalledTimes(1);
       expect(navigate.mock.calls).toEqual([["/w/acme/sessions"]]);
-
-      guard.mockReturnValue(true);
-      fireEvent.click(screen.getByRole("link", { name: "Usage & retention" }));
-      expect(navigate).toHaveBeenLastCalledWith("/w/acme/settings?category=advanced");
     } finally {
       unregister();
     }
