@@ -174,22 +174,44 @@ export async function WorkspaceAreaPageView({
   }
 
   return (
+    <WorkspaceAreaFrame page={page} role={currentMember.role} workspaceId={workspace.id}>
+      {sections}
+    </WorkspaceAreaFrame>
+  );
+}
+
+/**
+ * A Workspace area page around its sections: title row, tagline, and the shared leave guards
+ * and hash handling. The `/dev/settings` fixture renders it too, so it matches the real page.
+ */
+export function WorkspaceAreaFrame({
+  children,
+  page,
+  role,
+  workspaceId,
+}: {
+  children: ReactNode;
+  page: WorkspaceAreaPage;
+  role: string;
+  workspaceId: string;
+}) {
+  return (
     <div className="min-h-full bg-sheet dark:bg-canvas">
       <div className="mx-auto max-w-[880px] px-4 pt-4 pb-20 sm:px-8 sm:pt-7">
         <header className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border pb-2 sm:mb-6 sm:pb-3">
           <div className="min-w-0">
             <p className="type-secondary text-muted">Workspace</p>
-            <h1 className="type-page-title">{label}</h1>
+            <h1 className="type-page-title">{WORKSPACE_AREA_PAGE_LABELS[page]}</h1>
           </div>
-          <p className="type-secondary text-muted max-sm:hidden">Workspace {currentMember.role}</p>
+          <p className="type-secondary text-muted max-sm:hidden">Workspace {role}</p>
           <p className="w-full max-w-[72ch] type-secondary text-muted">
             {WORKSPACE_AREA_TAGLINES[page]}
           </p>
         </header>
-        <WorkspaceAreaNavigation key={workspace.id}>
+        <WorkspaceAreaNavigation key={workspaceId}>
           {/* Usage renders its own section list. */}
           <div className="min-w-0" id={WORKSPACE_AREA_SECTIONS_ID}>
-            {page === "usage" ? sections : <div className={categorySectionsClass}>{sections}</div>}
+            {page === "usage" ? children : <div className={categorySectionsClass}>{children}</div>}
           </div>
         </WorkspaceAreaNavigation>
       </div>

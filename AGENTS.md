@@ -38,7 +38,7 @@ pnpm worker                     # background worker daemon (required for jobs to
 supabase start                  # local Postgres/Auth/Realtime/Storage via Docker
 supabase db reset               # re-apply migrations + seed
 # These need a running local stack (`supabase start`, Docker):
-pnpm check:db-tests             # pgTAP suite; pass supabase/tests/<name>.sql files to narrow it
+pnpm check:db-tests             # pgTAP suite; pass supabase/tests/<name>.sql files to narrow it, or --shard n/5 for one CI shard
 pnpm check:continuity           # checkpoint continuity + worker recovery proof
 pnpm db:types                   # regenerate src/lib/supabase/database.types.ts
 pnpm db:types:check             # fail on generated-type drift without rewriting
@@ -46,7 +46,7 @@ pnpm db:snapshot --out <file>   # deterministic catalog snapshot (schema, grants
 pnpm db:squash <commit>         # regenerate the baseline from the local database (see docs/architecture/database-and-rls.md)
 ```
 
-Required PR checks on `main` are `lint-and-format` (`check:fast`), `test` (Vitest), `cloudflare-worker` (`check:cloudflare`), `route-budgets` (production build + route ceilings), and `database-tests` (disposable local Supabase: type drift, pgTAP, continuity). Other environment-dependent verification still requires its local service or credentials; see `docs/development/verification.md`.
+Required PR checks on `main` are `lint-and-format` (`check:fast`), `test` (Vitest), `cloudflare-worker` (`check:cloudflare`), `route-budgets` (production build + route ceilings), and `database-tests` (aggregates the five pgTAP `database-test-shard` jobs and `database-checks` — type drift, TLA+ fence, continuity — each on its own disposable local Supabase). Other environment-dependent verification still requires its local service or credentials; see `docs/development/verification.md`.
 
 `docs/architecture/tla/SessionLifecycle.tla` models the session/job/run RPCs; re-run TLC after changing them with `pnpm check:tla` (needs Java 17+; downloads a SHA-256-pinned `tla2tools.jar` into `.wallie/tla/`, about 3 minutes on 4 cores). It runs the must-fail `SessionLifecycleMustFail.cfg`, which must report a `NoReviewWhileGenerating` violation so the model cannot pass vacuously, then the shipped `SessionLifecycle.cfg`. The non-required `TLA+ Model Check` workflow (`.github/workflows/tla.yml`) runs both on PRs and main pushes that touch `supabase/migrations/**`, `docs/architecture/tla/**`, or `scripts/tla/**`. See `docs/architecture/tla/README.md`.
 

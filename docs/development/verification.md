@@ -132,14 +132,16 @@ minutes for lint and types.
 The `Lint and Format` and `Test` workflows run these jobs on pull requests and
 main pushes:
 
-| Job                 | Coverage                                                                |
-| ------------------- | ----------------------------------------------------------------------- |
-| `lint-and-format`   | Every `pnpm check:fast` command, each as its own step                   |
-| `test-shard (n/3)`  | One third of the Vitest suite each, via `pnpm test --shard=n/3`         |
-| `test`              | Passes only when every `test-shard` job succeeded; runs no tests itself |
-| `cloudflare-worker` | Native runtime types, workerd tests, and Wrangler build                 |
-| `route-budgets`     | Production Next.js build and route bundle ceilings                      |
-| `database-tests`    | Disposable local Supabase, migrations, and pgTAP                        |
+| Job                         | Coverage                                                                 |
+| --------------------------- | ------------------------------------------------------------------------ |
+| `lint-and-format`           | Every `pnpm check:fast` command, each as its own step                    |
+| `test-shard (n/3)`          | One third of the Vitest suite each, via `pnpm test --shard=n/3`          |
+| `test`                      | Passes only when every `test-shard` job succeeded; runs no tests itself  |
+| `cloudflare-worker`         | Native runtime types, workerd tests, and Wrangler build                  |
+| `route-budgets`             | Production Next.js build and route bundle ceilings                       |
+| `database-test-shard (n/5)` | One fifth of the pgTAP suite each, via `pnpm check:db-tests --shard n/5` |
+| `database-checks`           | Type drift, TLA+ fence, and continuity fixtures on disposable Supabase   |
+| `database-tests`            | Passes only when every database shard and `database-checks` succeeded    |
 
 - `lint-and-format` runs each `check:fast` command as a separate step, in the
   same order as the package script. Each step runs after a successful install
@@ -153,6 +155,9 @@ main pushes:
   unless `needs.test-shard.result` is `success`; failed, cancelled, or skipped
   shards therefore never produce a passing `test` check. Reproduce one shard
   locally with `pnpm test --shard=1/3`.
+- The database jobs follow the same pattern: five `database-test-shard` jobs
+  and `database-checks`, each on its own disposable Supabase, gated by the
+  required `database-tests` job.
 - Both workflows use concurrency groups. A new push to a pull request cancels
   that pull request's superseded run. Main pushes each get their own group, so
   they are never cancelled or replaced while queued.
@@ -161,7 +166,7 @@ main pushes:
 - Local Supabase tests protect application database behavior used by hosted Supabase; keep them in CI.
 - Retired checks: six AWS infrastructure workflows, AWS web/worker container qualification, and upstream self-hosted Supabase qualification. Their infrastructure, scripts, and local verification commands remain available for an explicitly resumed AWS effort.
 - `Lint and Format` retains fast validation; `Test` runs Vitest directly instead of repeating `check:fast` through `pnpm check`.
-- The `main` ruleset requires `lint-and-format`, `test`, `route-budgets`, `database-tests`, and `cloudflare-worker`. Do not rename these jobs or give them a `name:`. The `test-shard` matrix jobs are not required checks themselves, and neither is `browser-screenshot-runtime`, which verifies browser evidence capture with Chromium and FFmpeg.
+- The `main` ruleset requires `lint-and-format`, `test`, `route-budgets`, `database-tests`, and `cloudflare-worker`. Do not rename these jobs or give them a `name:`. The `test-shard`, `database-test-shard`, and `database-checks` jobs are not required checks themselves, and neither is `browser-screenshot-runtime`, which verifies browser evidence capture with Chromium and FFmpeg.
 
 The [signed-in runtime benchmark](../performance/authenticated-runtime.md) has a separate, path-scoped CI job. It uses a production build and disposable Supabase to gate response size and correctness, and records HTTP timing without enforcing latency thresholds.
 
@@ -233,16 +238,25 @@ latest migration's timestamp do not affect the result. Apply the intended
 migration chain first. This environment-dependent check runs in the database CI
 job before SQL tests and is not part of `check:fast`.
 
-The Test workflow runs the SQL suite in a separate `database-tests` job on every
-pull request and main push. It installs a pinned Supabase CLI, starts disposable
-local services with migrations and seed data, verifies `pnpm db:types:check`
-and `pnpm check:tla-fence`, and runs `pnpm check:db-tests`.
-The job uses no hosted database or production credentials. Studio, the Edge
+The Test workflow runs the database checks on every pull request and main push.
+Each database job installs a pinned Supabase CLI and starts its own disposable
+local services with migrations and seed data. Five `database-test-shard` jobs
+each run `pnpm check:db-tests --shard n/5`; `database-checks` verifies
+`pnpm db:types:check` and `pnpm check:tla-fence`, then runs the continuity
+fixtures. The required `database-tests` job passes only when all of them
+succeeded. The jobs use no hosted database or production credentials. Studio, the Edge
 runtime, analytics, and the pooler are excluded because the SQL tests do not need
 them. If `supabase start` fails, the step prints its captured output. Failure
 diagnostics print local container status and, when the database container
 exists, its logs; cleanup runs even when tests fail. The validation contract rejects skipped or
-non-blocking variants of this job.
+non-blocking variants of these jobs.
+
+Shards are balanced by the per-file seconds in `scripts/db-test-timings.json`
+(`src/lib/verification/db-test-shards.ts`). Every pgTAP file runs in exactly
+one shard; a file without a recorded time counts as the median, so new tests
+need no extra step. When shards drift out of balance, refresh the weights with
+a full local run: `pnpm check:db-tests --record-timings`. Reproduce one CI
+shard locally with `supabase db reset && pnpm check:db-tests --shard 2/5`.
 
 Locally, continue to run `pnpm check:db-tests` after `supabase start`. The SQL suite
 is a required CI check outside `pnpm check`, so `pnpm check` remains usable without
@@ -290,7 +304,7 @@ workflow, and on manual dispatch. It is not a required check and is not part of
 a migrated local database, it hashes each function listed in
 `docs/architecture/tla/functions.txt` (normalized body plus stable attributes)
 and compares the hashes with `docs/architecture/tla/functions.sha256`. The
-required `database-tests` job runs it. When it fails, re-read the model, then
+`database-checks` job, gated by the required `database-tests` check, runs it. When it fails, re-read the model, then
 update it or write "no model impact" in the pull request, and regenerate the
 manifest with `pnpm check:tla-fence --write`. The failure log ends with the
 regenerated manifest. See

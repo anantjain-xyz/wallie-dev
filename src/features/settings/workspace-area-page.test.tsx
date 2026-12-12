@@ -67,7 +67,7 @@ vi.mock("@/features/settings/workspace-oauth-clients", () => ({
   WorkspaceOAuthClients: mocked.WorkspaceOAuthClients,
 }));
 
-import { WorkspaceAreaPageView } from "@/features/settings/workspace-area-page";
+import { WorkspaceAreaFrame, WorkspaceAreaPageView } from "@/features/settings/workspace-area-page";
 import type { WorkspaceAreaPage } from "@/lib/routes";
 
 type Role = "owner" | "admin" | "member";
@@ -95,6 +95,10 @@ function loaderResult(role: Role) {
 function elements(node: ReactNode): ReactElement<Record<string, unknown>>[] {
   if (Array.isArray(node)) return node.flatMap(elements);
   if (!isValidElement<Record<string, unknown>>(node)) return [];
+  // The page frame is a plain component: walk what it renders.
+  if (node.type === WorkspaceAreaFrame) {
+    return elements(WorkspaceAreaFrame(node.props as Parameters<typeof WorkspaceAreaFrame>[0]));
+  }
   return [
     node,
     ...Object.values(node.props).flatMap((value) =>

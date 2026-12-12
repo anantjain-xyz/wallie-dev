@@ -337,7 +337,7 @@ pnpm db:types
 
 Then inspect the complete diff. To check freshness without rewriting the file,
 run `pnpm db:types:check` (`scripts/check-db-types-drift.ts`). The CI
-`database-tests` job runs it against the freshly migrated local schema.
+`database-checks` job (gated by the required `database-tests` check) runs it against the freshly migrated local schema.
 
 Application code must not cast away generated types merely to hide a stale
 projection. When a deliberate forward RPC is temporarily ahead of bindings,

@@ -245,7 +245,7 @@ test("registers a client, consents with PKCE, rotates credentials and disconnect
     );
     const clients = page.locator("#oauth-clients");
     await expect(
-      page.getByRole("heading", { name: "Workspace", exact: true, level: 1 }),
+      page.getByRole("heading", { name: "OAuth clients", exact: true, level: 1 }),
     ).toBeVisible();
     const registrationDisclosure = clients
       .locator("summary")
@@ -282,7 +282,7 @@ test("registers a client, consents with PKCE, rotates credentials and disconnect
     });
     await memberPage.goto(workspaceOAuthPath);
     await expect(
-      memberPage.getByRole("heading", { name: "Workspace", exact: true, level: 1 }),
+      memberPage.getByRole("heading", { name: "OAuth clients", exact: true, level: 1 }),
     ).toBeVisible();
     await expect(memberPage.locator("#oauth-clients")).toHaveCount(0);
     await expect(memberPage.getByText("Register OAuth client", { exact: true })).toHaveCount(0);

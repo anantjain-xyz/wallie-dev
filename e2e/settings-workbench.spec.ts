@@ -7,53 +7,40 @@ test.describe("Settings workbench", () => {
   });
 
   for (const width of [320, 390]) {
-    test(`keeps the active outline in visual and keyboard order at ${width}px`, async ({
+    test(`keeps the Settings outline in visual and keyboard order at ${width}px`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 840 });
-      await page.goto("/dev/settings?category=workspace");
+      await page.goto("/dev/settings?category=personal");
 
-      const rail = page.getByRole("navigation", { name: "Settings categories" });
-      const picker = rail.getByRole("button", { name: "Settings category: Workspace" });
-      const workspace = rail.getByRole("link", { name: "Workspace", exact: true });
-      const usage = rail.getByRole("link", { name: "Usage & retention", exact: true });
-      const personal = rail.getByRole("link", { name: "Personal", exact: true });
-      const active = workspace.locator("..");
-      const jump = active.getByRole("button", { name: "Jump to a section" });
-      const outline = active.locator("ul");
+      const rail = page.getByRole("navigation", { name: "Settings sections" });
+      const jump = rail.getByRole("button", { name: "Jump to a section" });
+      const outline = rail.locator("ul");
       await expect(rail).toHaveCount(1);
-      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Workspace");
-      await expect(workspace).toBeHidden();
-      await expect(picker).toHaveAttribute("aria-expanded", "false");
-      await picker.click();
-      await expect(picker).toHaveAttribute("aria-expanded", "true");
-      await expect(workspace).toHaveAttribute("aria-current", "page");
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Settings");
+      // Settings holds only the viewer's own sections; the Workspace link leaves for the rest.
+      await expect(page.getByRole("navigation", { name: "Settings categories" })).toHaveCount(0);
+      await expect(
+        page.locator("header").getByRole("link", { name: "Workspace", exact: true }),
+      ).toHaveAttribute("href", "/w/northwind/workspace");
+      await expect(outline).toBeHidden();
       await expect(jump).toHaveAttribute("aria-controls", (await outline.getAttribute("id"))!);
       await expect(jump).toHaveAttribute("aria-expanded", "false");
-      await workspace.focus();
-      await page.keyboard.press("Tab");
-      await expect(jump).toBeFocused();
+      await jump.focus();
       await page.keyboard.press("Enter");
       await expect(jump).toHaveAttribute("aria-expanded", "true");
 
       const sections = outline.getByRole("link");
-      await expect(sections).toHaveText(["General", "Factories", "Members", "Danger zone"]);
+      // The fixture has no Slack app, so its Slack account section and outline row are omitted.
+      await expect(sections).toHaveText(["Profile", "Provider access", "My connected apps"]);
       for (const section of await sections.all()) {
         await page.keyboard.press("Tab");
         await expect(section).toBeFocused();
-        const href = await section.getAttribute("href");
-        expect(href?.startsWith("#")).toBe(true);
-        await expect(page.locator(`#settings-sections ${href}`)).toBeVisible();
+        expect((await section.getAttribute("href"))?.startsWith("#")).toBe(true);
       }
-      await page.keyboard.press("Tab");
-      await expect(usage).toBeFocused();
-      await page.keyboard.press("Tab");
-      await expect(personal).toBeFocused();
 
       const ordered = await Promise.all(
-        [workspace, jump, ...(await sections.all()), usage, personal].map((target) =>
-          target.boundingBox(),
-        ),
+        [jump, ...(await sections.all())].map((target) => target.boundingBox()),
       );
       expect(ordered.every((box) => box !== null && box.height >= 44)).toBe(true);
       const boxes = ordered.filter((box) => box !== null);
@@ -62,48 +49,63 @@ test.describe("Settings workbench", () => {
         width,
       );
 
-      const factories = outline.getByRole("link", { name: "Factories", exact: true });
-      await factories.press("Enter");
-      await expect(page).toHaveURL(/#factories$/);
-      await expect(page.getByRole("heading", { name: "Factories", exact: true })).toBeFocused();
+      const providerAccess = outline.getByRole("link", { name: "Provider access", exact: true });
+      await providerAccess.press("Enter");
+      await expect(page).toHaveURL(/#provider-access$/);
+      await expect(
+        page.getByRole("heading", { name: "Provider access", exact: true }),
+      ).toBeFocused();
       await expect(jump).toHaveAttribute("aria-expanded", "false");
-      await expect(picker).toHaveAttribute("aria-expanded", "false");
 
-      await picker.click();
       await jump.press("Enter");
-      await expect(factories).toHaveAttribute("aria-current", "location");
-      await factories.press("Escape");
+      await expect(providerAccess).toHaveAttribute("aria-current", "location");
+      await providerAccess.press("Escape");
       await expect(jump).toBeFocused();
       await expect(jump).toHaveAttribute("aria-expanded", "false");
-      await page.keyboard.press("Escape");
-      await expect(picker).toHaveAttribute("aria-expanded", "false");
-      await expect(picker).toBeFocused();
+    });
+
+    test(`keeps a Workspace page's sections in order at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 840 });
+      await page.goto("/dev/settings?category=workspace");
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("General");
+      const headings = page.locator("#workspace-sections h2[data-settings-heading]");
+      await expect(headings).toHaveText([
+        "Workspace details",
+        "Factories",
+        "Members",
+        "Danger zone",
+      ]);
+      const boxes = await Promise.all((await headings.all()).map((h) => h.boundingBox()));
+      expect(boxes.every((box, index) => index === 0 || box!.y > boxes[index - 1]!.y)).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      // Links to a section land on its heading, as the Settings outline did.
+      await page.evaluate(() => {
+        window.location.hash = "factories";
+      });
+      await expect(page.getByRole("heading", { name: "Factories", exact: true })).toBeFocused();
     });
   }
 
-  test("shows a member only mounted usage links and keeps dark keyboard focus visible", async ({
+  test("shows a member only the usage they can open and keeps dark keyboard focus visible", async ({
     page,
   }) => {
     await page.addInitScript(() => localStorage.setItem("wallie-theme", "dark"));
     await page.setViewportSize({ width: 1120, height: 760 });
-    await page.goto("/dev/settings?category=advanced&role=member&state=missing-usage");
-    const rail = page.getByRole("navigation", { name: "Settings categories" });
-    const usage = rail.getByRole("link", { name: "Usage & retention", exact: true });
+    await page.goto("/dev/settings?page=usage&role=member&state=missing-usage");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Usage & retention");
-    await expect(usage).toHaveAttribute("aria-current", "page");
-    await expect(usage.locator("..").locator("ul").getByRole("link")).toHaveText(["Usage"]);
-    await expect(page.locator("#run-history, #maintenance, #rate-limits")).toHaveCount(0);
-    const link = rail.getByRole("link", { name: "Usage", exact: true });
-    await usage.focus();
-    await page.keyboard.press("Tab");
-    await expect(link).toBeFocused();
-    await expect(link).toHaveCSS("outline-width", "2px");
-    await expect(link).toHaveCSS("outline-style", "solid");
+    await expect(page.locator("#workspace-sections h2[data-settings-heading]")).toHaveText([
+      "Usage",
+    ]);
+    await expect(page.locator("#run-exports, #maintenance, #rate-limits")).toHaveCount(0);
     await expect(page.getByText("No reliable usage data", { exact: true }).first()).toBeVisible();
-    await expect(page.getByRole("link", { name: "Execution policy" })).toHaveAttribute(
-      "href",
-      "/w/northwind/settings?category=integrations#runtime",
-    );
+    const link = page.getByRole("link", { name: "Execution policy" });
+    await expect(link).toHaveAttribute("href", "/w/northwind/workspace/integrations#runtime");
+    await link.focus();
+    await expect(link).toBeFocused();
+    await expect(link).toHaveCSS("outline-style", "solid");
+    await expect(link).toHaveCSS("outline-width", "2px");
   });
 });

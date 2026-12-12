@@ -6,12 +6,12 @@ const INTEGRATIONS = [
   "Repositories",
   "Linear",
   "Sandbox connections",
+  "Run concurrency",
   "Workspace secrets",
+  "Verify setup",
   "Default factory",
-  "Pipeline",
   "Delivery policy",
   "Agent runtime",
-  "Verify setup",
 ];
 
 type SectionHeading = {
@@ -24,62 +24,72 @@ type SectionHeading = {
   text: string | null;
 };
 
-// Mirrors the outline rail in `settings-category-nav.tsx`. Sections the fixture doesn't render are skipped.
-const OUTLINE: Record<"integrations" | "workspace" | "advanced" | "personal", string[]> = {
+type FixturePage = "integrations" | "general" | "members" | "factories" | "usage" | "personal";
+
+// The sections of each Workspace area page (`workspace-area-page.tsx`) and the Settings outline
+// (`SETTINGS_SECTIONS` in `settings-nav.tsx`). Sections the fixture doesn't render are skipped.
+const SECTIONS: Record<FixturePage, string[]> = {
   integrations: [
     "github",
     "repository",
     "linear",
     "sandbox",
+    "run-concurrency",
     "workspace-secrets",
+    "verify",
     "factory-configuration",
-    "pipeline",
     "delivery-policy",
     "runtime",
-    "verify",
   ],
-  workspace: [
-    "workspace",
-    "factories",
-    "members",
-    "oauth-clients",
-    "workspace-oauth-connections",
-    "danger-zone",
-  ],
-  advanced: ["usage", "run-history", "maintenance"],
+  general: ["workspace", "danger-zone"],
+  members: ["members"],
+  factories: ["factories"],
+  usage: ["usage", "run-exports", "maintenance"],
   personal: ["profile", "provider-access", "slack-account", "connected-clients"],
 };
 
-/** Reads the header of every outline section for the active category. */
-async function outlineHeadings(page: Page, ids: string[]): Promise<SectionHeading[]> {
-  return page.evaluate((anchors) => {
-    const container = document.querySelector("#settings-sections > div");
-    return anchors.flatMap((id) => {
-      const section = document.getElementById(id);
-      if (!section || !section.closest("#settings-sections")) return [];
-      const header = section.querySelector<HTMLElement>(
-        ":scope > header, :scope > details > header",
-      );
-      const heading = header?.querySelector<HTMLElement>("[data-settings-heading]") ?? null;
-      const style = heading ? getComputedStyle(heading) : null;
-      return [
-        {
-          borderBottom: header ? getComputedStyle(header).borderBottomWidth : "missing",
-          directChild: section.parentElement === container,
-          fontSize: style?.fontSize ?? "missing",
-          fontWeight: style?.fontWeight ?? "missing",
-          href: `#${id}`,
-          tag: heading?.tagName.toLowerCase() ?? null,
-          text: heading?.textContent?.trim() ?? null,
-        },
-      ];
-    });
-  }, ids);
+/** Where each fixture page renders its sections: the Workspace page body or the Settings column. */
+function sectionsRoot(fixture: FixturePage) {
+  return fixture === "personal" ? "#settings-sections" : "#workspace-sections";
 }
 
-async function headingOrderViolations(page: Page) {
+function fixturePath(fixture: FixturePage, query = "") {
+  return `/dev/settings?${fixture === "personal" ? "category=personal" : `page=${fixture}`}${query}`;
+}
+
+/** Reads the header of every section the page lists. */
+async function sectionHeadings(page: Page, root: string, ids: string[]): Promise<SectionHeading[]> {
+  return page.evaluate(
+    ({ anchors, root }) => {
+      const container = document.querySelector(`${root} > div`);
+      return anchors.flatMap((id) => {
+        const section = document.getElementById(id);
+        if (!section || !section.closest(root)) return [];
+        const header = section.querySelector<HTMLElement>(
+          ":scope > header, :scope > details > header",
+        );
+        const heading = header?.querySelector<HTMLElement>("[data-settings-heading]") ?? null;
+        const style = heading ? getComputedStyle(heading) : null;
+        return [
+          {
+            borderBottom: header ? getComputedStyle(header).borderBottomWidth : "missing",
+            directChild: section.parentElement === container,
+            fontSize: style?.fontSize ?? "missing",
+            fontWeight: style?.fontWeight ?? "missing",
+            href: `#${id}`,
+            tag: heading?.tagName.toLowerCase() ?? null,
+            text: heading?.textContent?.trim() ?? null,
+          },
+        ];
+      });
+    },
+    { anchors: ids, root },
+  );
+}
+
+async function headingOrderViolations(page: Page, root: string) {
   await page.addScriptTag({ content: axe.source });
-  return page.evaluate(async () => {
+  return page.evaluate(async (rootSelector) => {
     const browserAxe = (
       window as unknown as {
         axe: {
@@ -90,10 +100,10 @@ async function headingOrderViolations(page: Page) {
         };
       }
     ).axe;
-    const root = document.querySelector("#settings-sections")!;
+    const root = document.querySelector(rootSelector)!;
     const result = await browserAxe.run(root, { runOnly: ["heading-order"] });
     return result.violations.flatMap(({ id, nodes }) => nodes.map(({ html }) => `${id}: ${html}`));
-  });
+  }, root);
 }
 
 test.describe("Settings heading consistency", () => {
@@ -107,15 +117,16 @@ test.describe("Settings heading consistency", () => {
     await page.setViewportSize({ width: 1280, height: 900 });
   });
 
-  for (const category of ["integrations", "workspace", "advanced", "personal"] as const) {
-    test(`renders every ${category} outline section with the same h2 header`, async ({ page }) => {
-      await page.goto(`/dev/settings?category=${category}`);
+  for (const fixture of Object.keys(SECTIONS) as FixturePage[]) {
+    test(`renders every ${fixture} section with the same h2 header`, async ({ page }) => {
+      const root = sectionsRoot(fixture);
+      await page.goto(fixturePath(fixture));
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      await expect(page.locator("#settings-sections [aria-busy='true']")).toHaveCount(0);
+      await expect(page.locator(`${root} [aria-busy='true']`)).toHaveCount(0);
 
-      const headings = await outlineHeadings(page, OUTLINE[category]);
-      expect(headings.length).toBeGreaterThan(1);
-      if (category === "integrations") {
+      const headings = await sectionHeadings(page, root, SECTIONS[fixture]);
+      expect(headings.length).toBeGreaterThan(0);
+      if (fixture === "integrations") {
         expect(headings.map(({ text }) => text)).toEqual(INTEGRATIONS);
         await expect(page.getByRole("heading", { name: "Workspace connections" })).toHaveCount(0);
       }
@@ -128,18 +139,14 @@ test.describe("Settings heading consistency", () => {
           tag: "h2",
         });
       }
-      expect(await headingOrderViolations(page)).toEqual([]);
+      expect(await headingOrderViolations(page, root)).toEqual([]);
     });
   }
 
-  test("contains Pipeline, Delivery policy and the automations link in their sections", async ({
+  test("keeps Delivery policy and Execution policy in their sections and lands links on them", async ({
     page,
   }) => {
-    await page.goto("/dev/settings?category=integrations");
-    const pipeline = page.locator("#pipeline");
-    await expect(pipeline.locator("header p")).toContainText("Edit, test and publish");
-    await expect(pipeline.getByRole("link", { name: "Open Default pipeline" })).toBeVisible();
-
+    await page.goto(fixturePath("integrations"));
     const delivery = page.locator("#delivery-policy");
     for (const name of ["Delivery requirements", "Wait for checks before review"]) {
       const box = delivery.locator("section.ui-sheet", {
@@ -155,26 +162,26 @@ test.describe("Settings heading consistency", () => {
       }),
     ).toBeVisible();
 
-    // Factory connectors (and its automations link) moved to Factory → Connectors.
-    await expect(page.locator("#connector-resources")).toHaveCount(0);
+    // The pipeline is edited in Runtime & Releases, and factory connectors (with the
+    // automations link) on Factory → Connectors.
+    await expect(page.locator("#pipeline, #connector-resources")).toHaveCount(0);
 
-    const rail = page.getByRole("navigation", { name: "Settings categories" });
-    for (const [name, id] of [
-      ["Pipeline", "pipeline"],
-      ["Delivery policy", "delivery-policy"],
-    ] as const) {
-      await rail.getByRole("link", { name, exact: true }).click();
+    // Workspace pages have no outline rail: links to a section land on its heading.
+    for (const id of ["delivery-policy", "runtime"]) {
+      await page.evaluate((hash) => {
+        window.location.hash = hash;
+      }, id);
       await expect(page.locator(`#${id} h2[data-settings-heading]`)).toBeFocused();
     }
   });
 
-  for (const [category, title] of [
+  for (const [fixture, title] of [
     ["integrations", "No repositories available"],
-    ["workspace", "No pending invitations"],
-    ["advanced", "No runs have started yet"],
+    ["members", "No pending invitations"],
+    ["usage", "No runs have started yet"],
   ] as const) {
-    test(`uses the centered empty state on ${category}`, async ({ page }) => {
-      await page.goto(`/dev/settings?category=${category}&state=empty`);
+    test(`uses the centered empty state on ${fixture}`, async ({ page }) => {
+      await page.goto(fixturePath(fixture, "&state=empty"));
       const titleNode = page.getByText(title, { exact: true });
       await expect(titleNode).toBeVisible();
       const box = titleNode.locator("xpath=..");
@@ -185,7 +192,7 @@ test.describe("Settings heading consistency", () => {
 
   test("keeps the phone summary rows working", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 840 });
-    await page.goto("/dev/settings?category=integrations");
+    await page.goto(fixturePath("integrations"));
     const summary = page.locator("#delivery-policy summary");
     const details = page.locator("#delivery-policy details");
     const requirements = page.locator("#delivery-policy h3", { hasText: "Delivery requirements" });
@@ -210,23 +217,16 @@ test.describe("Settings visual proof", () => {
   test.skip(!evidenceDir, "WALLIE_EVIDENCE_DIR is not set");
 
   for (const shot of [
-    { file: "integrations-desktop.png", path: "/dev/settings?category=integrations", width: 1280 },
+    { file: "integrations-desktop.png", path: fixturePath("integrations"), width: 1280 },
     {
       file: "integrations-empty.png",
-      path: "/dev/settings?category=integrations&state=empty",
+      path: fixturePath("integrations", "&state=empty"),
       width: 1280,
     },
-    {
-      file: "workspace-empty.png",
-      path: "/dev/settings?category=workspace&state=empty",
-      width: 1280,
-    },
-    {
-      file: "advanced-empty.png",
-      path: "/dev/settings?category=advanced&state=empty",
-      width: 1280,
-    },
-    { file: "integrations-mobile.png", path: "/dev/settings?category=integrations", width: 390 },
+    { file: "members-empty.png", path: fixturePath("members", "&state=empty"), width: 1280 },
+    { file: "usage-empty.png", path: fixturePath("usage", "&state=empty"), width: 1280 },
+    { file: "settings-desktop.png", path: fixturePath("personal"), width: 1280 },
+    { file: "integrations-mobile.png", path: fixturePath("integrations"), width: 390 },
   ]) {
     test(`captures ${shot.file}`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
@@ -237,7 +237,7 @@ test.describe("Settings visual proof", () => {
       await page.setViewportSize({ width: shot.width, height: 900 });
       await page.goto(shot.path);
       await expect(page.getByRole("heading", { level: 1 })).toBeAttached();
-      await expect(page.locator("#settings-sections [aria-busy='true']")).toHaveCount(0);
+      await expect(page.locator("main [aria-busy='true']")).toHaveCount(0);
       // Hide the Next.js dev tools badge so it doesn't cover the content.
       await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
       await page.waitForTimeout(500);
