@@ -266,6 +266,46 @@ describe("SessionStart hook", () => {
     );
   });
 
+  it("keeps the merge base of a shallow checkout whose base moved far ahead", () => {
+    const root = mkdtempSync(join(tmpdir(), "wallie-session-start-"));
+    roots.push(root);
+    const source = join(root, "source");
+    const checkout = join(root, "checkout");
+    const commit = (cwd: string, message: string) =>
+      git(cwd, "commit", "--quiet", "--allow-empty", "--message", message);
+    git(root, "init", "--bare", "--quiet", "--initial-branch=main", "remote.git");
+    git(root, "init", "--quiet", "--initial-branch=main", "source");
+    git(source, "remote", "add", "origin", join(root, "remote.git"));
+    for (let index = 0; index < 5; index += 1) commit(source, `base ${index}`);
+    git(source, "push", "--quiet", "origin", "main");
+    // file:// makes the clone honor --depth, as a cloud checkout does.
+    git(root, "clone", "--quiet", "--depth", "2", `file://${join(root, "remote.git")}`, "checkout");
+    git(checkout, "switch", "--quiet", "--create", "feature");
+    commit(checkout, "feature work");
+    const forkPoint = git(checkout, "merge-base", "HEAD", "origin/main");
+    // More new base commits than a fixed fetch depth of 50 would bridge, written
+    // in one process.
+    const later = Array.from({ length: 60 }, (_, index) => {
+      const message = `later ${index}`;
+      return [
+        "commit refs/heads/main",
+        "committer Fixture <fixture@example.test> 1700000000 +0000",
+        `data ${message.length}`,
+        message,
+        ...(index === 0 ? ["from refs/heads/main^0"] : []),
+        "",
+      ].join("\n");
+    }).join("");
+    execFileSync("git", ["fast-import", "--quiet"], { cwd: source, env: gitEnv, input: later });
+    git(source, "push", "--quiet", "origin", "main");
+
+    expect(runSessionStart(checkout, { CLAUDE_CODE_REMOTE: "true" }).status).toBe(0);
+
+    expect(git(checkout, "rev-parse", "origin/main")).toBe(git(source, "rev-parse", "HEAD"));
+    expect(git(checkout, "merge-base", "HEAD", "origin/main")).toBe(forkPoint);
+    expect(git(checkout, "rev-parse", "--is-shallow-repository")).toBe("true");
+  });
+
   it("stays silent when the base branch is already current", () => {
     const { checkout } = staleCheckout();
     git(checkout, "fetch", "--quiet", "origin");

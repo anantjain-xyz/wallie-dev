@@ -46,9 +46,9 @@ description: Take a finished change from local commits to a merged pull request 
 
 ## 4. Review
 
-- Ask for a Codex review by commenting `@codex review` on the PR when the user
-  has asked for reviewed merges, and again after pushing fixes for its
-  findings.
+- Codex reviews a PR automatically when it is opened or marked ready, and
+  reports through a review and a summary comment. After pushing fixes for its
+  findings, ask for another pass by commenting `@codex review`.
 - Treat each finding as a claim to check against the code. Fix the real ones,
   and reply to the ones you decline with the reason.
 - Codex signals approval with a thumbs-up reaction on the PR

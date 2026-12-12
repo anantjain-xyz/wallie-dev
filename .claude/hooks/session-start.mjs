@@ -17,8 +17,6 @@ import { baseRef, emit, hooksDisabled, readInput, repoRoot, run, tail } from "./
 
 const FETCH_TIMEOUT_MS = 45_000;
 const INSTALL_TIMEOUT_MS = 240_000;
-/** Matches the depth of the cloud clone; only used when the clone is shallow. */
-const SHALLOW_DEPTH = "50";
 /** Files that decide what `pnpm install --frozen-lockfile` puts in node_modules. */
 const DEPENDENCY_INPUTS = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"];
 
@@ -27,18 +25,12 @@ function refreshBase(root, notes) {
   if (!branch || !run("git", ["remote", "get-url", "origin"], { cwd: root }).ok) return;
   const remoteRef = `refs/remotes/origin/${branch}`;
   const before = run("git", ["rev-parse", "--verify", "--quiet", remoteRef], { cwd: root }).stdout;
-  const shallow =
-    run("git", ["rev-parse", "--is-shallow-repository"], { cwd: root }).stdout === "true";
+  // No --depth: in a shallow clone a plain fetch adds only the commits between
+  // the history already here and the new tip, so the merge-base with HEAD
+  // survives. A fixed depth would cut the base branch off from an older fork.
   const fetched = run(
     "git",
-    [
-      "fetch",
-      "--no-progress",
-      "--no-tags",
-      ...(shallow ? ["--depth", SHALLOW_DEPTH] : []),
-      "origin",
-      `+refs/heads/${branch}:${remoteRef}`,
-    ],
+    ["fetch", "--no-progress", "--no-tags", "origin", `+refs/heads/${branch}:${remoteRef}`],
     { cwd: root, timeout: FETCH_TIMEOUT_MS },
   );
   if (!fetched.ok) {
