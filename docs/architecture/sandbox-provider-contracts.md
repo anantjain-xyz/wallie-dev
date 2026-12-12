@@ -19,6 +19,11 @@ Every production provider implements:
   supported scope.
 - `stopById`: idempotently request cleanup of a known resource.
 - `validate`: check connection credentials without starting a session job.
+- `createDetached` / `attachDetached`: boot a short-lived sandbox with no
+  checkout for one background command that later requests reattach to by
+  sandbox and command id. Codex device sign-in uses it. Vercel uses its native
+  detached commands; E2B and Daytona track the command's output and exit
+  status in files under `/tmp/wallie-codex-auth`.
 
 The public façade chooses a driver from `SandboxProvider`, validates that the
 connection discriminator matches, and redacts secrets from surfaced creation
@@ -222,7 +227,7 @@ A provider change is incomplete until it covers:
 - Provider union and exhaustive driver loading.
 - Connection schema, encryption, preview/status model, and mutation lock.
 - Active-provider settings and UI.
-- Credential validation and optional device-auth lifecycle.
+- Credential validation and the detached sandbox used by Codex device sign-in.
 - Sandbox create callback ordering and setup-failure cleanup.
 - Repository setup, runtime resources, and default lifetime.
 - Abort, timeout, idempotent stop, and paginated discovery behavior.

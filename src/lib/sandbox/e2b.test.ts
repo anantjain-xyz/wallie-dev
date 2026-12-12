@@ -298,3 +298,93 @@ it("finds only exact lost-create metadata without resuming E2B sandboxes", async
   });
   expect(mocked.connect).not.toHaveBeenCalled();
 });
+
+describe("E2B detached sandboxes", () => {
+  function detachedSandbox(files: Record<string, string>) {
+    const run = vi.fn().mockResolvedValue({ exitCode: 0, stderr: "", stdout: "" });
+    const read = vi.fn(async (path: string) => {
+      const suffix = Object.keys(files).find((key) => path.endsWith(key));
+      if (suffix === undefined) throw new mocked.FileNotFoundError(path);
+      return files[suffix]!;
+    });
+    return { commands: { run }, files: { read }, kill: vi.fn(), sandboxId: "e2b-detached-1" };
+  }
+
+  it("boots from the base template with the caller's environment and labels", async () => {
+    const sandbox = detachedSandbox({});
+    mocked.create.mockResolvedValue(sandbox);
+
+    const handle = await e2bSandboxDriver.createDetached(
+      {
+        env: (home) => ({ CI: "1", TOOL_HOME: `${home}/.tool` }),
+        labels: { wallie_workspace_id: "workspace-1" },
+        timeoutMs: 660_000,
+      },
+      { ...connection, credentials: { apiKey: "e2b_secret", template: "custom-template" } },
+    );
+
+    expect(mocked.create).toHaveBeenCalledWith({
+      apiKey: "e2b_secret",
+      envs: { CI: "1", TOOL_HOME: "/home/user/.tool" },
+      lifecycle: { onTimeout: "kill" },
+      metadata: { wallie_workspace_id: "workspace-1" },
+      timeoutMs: 660_000,
+    });
+    expect(handle).toMatchObject({ homePath: "/home/user", id: "e2b-detached-1" });
+  });
+
+  it("starts file-backed commands that a reattached handle can follow", async () => {
+    const started = detachedSandbox({});
+    mocked.create.mockResolvedValue(started);
+    const handle = await e2bSandboxDriver.createDetached(
+      { env: () => ({}), labels: {}, timeoutMs: 60_000 },
+      connection,
+    );
+
+    const command = await handle.startCommand({
+      args: ["-lc", "echo hi"],
+      cmd: "bash",
+      cwd: "/home/user",
+      env: { CI: "1" },
+    });
+
+    const [script, options] = started.commands.run.mock.calls[0]!;
+    expect(script).toContain(`nohup sh -c `);
+    expect(script).toContain(`/tmp/wallie-codex-auth/${command.id}.log`);
+    expect(options).toEqual({ cwd: "/home/user", envs: { CI: "1" }, timeoutMs: 30_000 });
+    expect(command).toMatchObject({ exitCode: null, outputIsSnapshot: true });
+
+    const attached = detachedSandbox({ ".log": "hello\n", ".exit": "0" });
+    mocked.connect.mockResolvedValue(attached);
+    const reattached = await e2bSandboxDriver.attachDetached("e2b-detached-1", connection);
+    expect(mocked.connect).toHaveBeenCalledWith("e2b-detached-1", { apiKey: "e2b_secret" });
+
+    const followed = await reattached.getCommand(command.id);
+    const logs: string[] = [];
+    for await (const entry of followed.logs()) logs.push(entry.data);
+    expect(logs).toEqual(["hello\n"]);
+    expect((await followed.wait()).exitCode).toBe(0);
+    expect(await followed.output()).toBe("hello\n");
+    expect(attached.files.read).toHaveBeenCalledWith(`/tmp/wallie-codex-auth/${command.id}.exit`);
+
+    await expect(reattached.readFile("/home/user/missing.json")).resolves.toBeNull();
+    await reattached.close();
+    expect(attached.kill).not.toHaveBeenCalled();
+    await reattached.stop();
+    expect(attached.kill).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a launcher that fails to start", async () => {
+    const sandbox = detachedSandbox({});
+    sandbox.commands.run.mockResolvedValue({ exitCode: 1, stderr: "no shell", stdout: "" });
+    mocked.create.mockResolvedValue(sandbox);
+    const handle = await e2bSandboxDriver.createDetached(
+      { env: () => ({}), labels: {}, timeoutMs: 60_000 },
+      connection,
+    );
+
+    await expect(
+      handle.startCommand({ args: [], cmd: "true", cwd: "/home/user", env: {} }),
+    ).rejects.toThrow("no shell");
+  });
+});

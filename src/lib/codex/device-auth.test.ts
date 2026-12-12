@@ -11,6 +11,7 @@ const mocked = vi.hoisted(() => ({
   e2bConnect: vi.fn(),
   e2bCreate: vi.fn(),
   encryptSecretValue: vi.fn((value: string) => `encrypted:${value}`),
+  loadWorkspaceSandboxConnection: vi.fn(),
   randomUUID: vi.fn(() => "00000000-0000-0000-0000-000000000123"),
   sandboxCreate: vi.fn(),
   sandboxGet: vi.fn(),
@@ -26,6 +27,7 @@ vi.mock("node:child_process", () => ({
 }));
 
 vi.mock("@vercel/sandbox", () => ({
+  APIError: class APIError extends Error {},
   Sandbox: {
     create: mocked.sandboxCreate,
     get: mocked.sandboxGet,
@@ -33,7 +35,9 @@ vi.mock("@vercel/sandbox", () => ({
 }));
 
 vi.mock("e2b", () => ({
+  CommandExitError: class CommandExitError extends Error {},
   FileNotFoundError: class FileNotFoundError extends Error {},
+  SandboxNotFoundError: class SandboxNotFoundError extends Error {},
   Sandbox: {
     connect: mocked.e2bConnect,
     create: mocked.e2bCreate,
@@ -42,6 +46,8 @@ vi.mock("e2b", () => ({
 
 vi.mock("@daytona/sdk", () => ({
   Daytona: class Daytona {
+    static createAxiosInstance = vi.fn();
+
     constructor(input: unknown) {
       return mocked.daytonaClient(input);
     }
@@ -51,6 +57,10 @@ vi.mock("@daytona/sdk", () => ({
 
 vi.mock("@/lib/supabase/admin", () => ({
   createSupabaseAdminClient: mocked.createSupabaseAdminClient,
+}));
+
+vi.mock("@/lib/sandbox-connections/server", () => ({
+  loadWorkspaceSandboxConnection: mocked.loadWorkspaceSandboxConnection,
 }));
 
 vi.mock("@/lib/secrets/crypto", () => ({
@@ -578,7 +588,7 @@ describe("Codex device auth", () => {
     mocked.sandboxCreate.mockResolvedValue(sandbox);
     mocked.sandboxGet.mockResolvedValue(sandbox);
 
-    const snapshot = await startCodexDeviceAuthFlow({ userId: "user-1" });
+    const snapshot = await startCodexDeviceAuthFlow({ userId: "user-1", vercelCredentials });
 
     expect(snapshot).toMatchObject({
       status: "prompted",
@@ -612,7 +622,7 @@ describe("Codex device auth", () => {
     mocked.sandboxCreate.mockResolvedValue(sandbox);
     mocked.sandboxGet.mockResolvedValue(sandbox);
 
-    const snapshot = await startCodexDeviceAuthFlow({ userId: "user-1" });
+    const snapshot = await startCodexDeviceAuthFlow({ userId: "user-1", vercelCredentials });
 
     expect(snapshot).toMatchObject({
       status: "prompted",
@@ -794,6 +804,7 @@ describe("Codex device auth", () => {
     const snapshot = await getCodexDeviceAuthFlowSnapshot({
       flowId: "00000000-0000-0000-0000-000000000123",
       userId: "user-1",
+      vercelCredentials,
     });
 
     expect(command.wait).toHaveBeenCalled();
@@ -827,6 +838,7 @@ describe("Codex device auth", () => {
     const snapshot = await getCodexDeviceAuthFlowSnapshot({
       flowId: "00000000-0000-0000-0000-000000000123",
       userId: "user-1",
+      vercelCredentials,
     });
     if (!snapshot) {
       throw new Error("Expected payment-required flow snapshot.");
@@ -858,6 +870,7 @@ describe("Codex device auth", () => {
     const snapshot = await getCodexDeviceAuthFlowSnapshot({
       flowId: "00000000-0000-0000-0000-000000000123",
       userId: "user-1",
+      vercelCredentials,
     });
     if (!snapshot) {
       throw new Error("Expected sandbox payment-required flow snapshot.");
@@ -899,6 +912,7 @@ describe("Codex device auth", () => {
     const snapshot = await getCodexDeviceAuthFlowSnapshot({
       flowId: "00000000-0000-0000-0000-000000000123",
       userId: "user-1",
+      vercelCredentials,
     });
 
     expect(snapshot).toMatchObject({ status: "authenticated" });
@@ -944,6 +958,7 @@ describe("Codex device auth", () => {
       cancelCodexDeviceAuthFlow({
         flowId: "00000000-0000-0000-0000-000000000123",
         userId: "user-1",
+        vercelCredentials,
       }),
     ).resolves.toBe(false);
 
@@ -957,11 +972,21 @@ describe("Codex device auth", () => {
     const rows: FlowRow[] = [
       buildFlowRow({
         instructions: "Open https://chatgpt.com/activate and enter code ABCD-EFGH",
+        sandbox_connection_revision: "vercel-revision-1",
+        sandbox_provider: "vercel",
         status: "prompted",
         user_code: "ABCD-EFGH",
         verification_uri: "https://chatgpt.com/activate",
+        workspace_id: "workspace-1",
       }),
     ];
+    mocked.loadWorkspaceSandboxConnection.mockResolvedValue({
+      connection: {
+        credentials: vercelCredentials,
+        provider: "vercel",
+        revision: "vercel-revision-1",
+      },
+    });
     const authJson = JSON.stringify({
       auth_mode: "chatgpt",
       last_refresh: "2026-05-19T00:00:00.000Z",
@@ -1000,10 +1025,37 @@ describe("Codex device auth", () => {
       status: "authenticated",
     });
     expect(mocked.sandboxCreate).not.toHaveBeenCalled();
+    expect(mocked.loadWorkspaceSandboxConnection).toHaveBeenCalledWith(
+      expect.anything(),
+      "workspace-1",
+      "vercel",
+    );
     expect(mocked.sandboxGet).toHaveBeenCalledWith({
       fetch: vercelSandboxFetch,
       name: "sandbox-1",
+      projectId: "prj_workspace",
+      teamId: "team_workspace",
+      token: "vca_workspace",
     });
+  });
+
+  it("refuses to start a provider sign-in without a workspace sandbox connection", async () => {
+    const rows: FlowRow[] = [];
+    mocked.createSupabaseAdminClient.mockReturnValue(buildAdminMock(rows));
+    process.env.VERCEL_TOKEN = "vca_operator";
+    process.env.VERCEL_TEAM_ID = "team_operator";
+    process.env.VERCEL_PROJECT_ID = "prj_operator";
+
+    const snapshot = await startCodexDeviceAuthFlow({ userId: "user-1" });
+
+    expect(snapshot).toMatchObject({
+      error: "Codex sign-in needs a workspace sandbox connection.",
+      status: "error",
+    });
+    expect(rows[0]).toMatchObject({ status: "error" });
+    expect(mocked.sandboxCreate).not.toHaveBeenCalled();
+    expect(mocked.e2bCreate).not.toHaveBeenCalled();
+    expect(mocked.daytonaClient).not.toHaveBeenCalled();
   });
 
   it("expires unconsumed authenticated flows after their TTL", async () => {
