@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
 const mocked = vi.hoisted(() => ({
   advance: vi.fn(),
@@ -109,7 +109,7 @@ function expectRedirect(response: Response, target: string) {
   expect(cookie).toContain("SameSite=lax");
 }
 
-let errorLog: ReturnType<typeof vi.spyOn<Console, "error">>;
+let errorLog: MockInstance<typeof console.error>;
 
 function expectNoSecretsLogged() {
   const logged = JSON.stringify(errorLog.mock.calls);
