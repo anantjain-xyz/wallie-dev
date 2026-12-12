@@ -47,22 +47,33 @@ describe("LandingPage", () => {
     expect(html).toContain("Set up a factory for your coding agents.");
     expect(html).toContain("Read the setup receipt");
     expect(html).toContain("Open Plan");
-    expect(html).toContain(
-      "This is an interactive example. It doesn’t run agents or change a repository.",
+    const run = html.slice(html.indexOf('id="run"'), html.indexOf('id="improve"'));
+    expect(run).toContain("WEB-585");
+    expect(run).not.toMatch(
+      /interactive example|work order|WO–|R07|Follow the evidence|check evidence|<details|<blockquote/i,
     );
-    expect(html).toContain(
-      "The review note on 024 is a lead, not a failed check or scorer result.",
+    const improve = html.slice(html.indexOf('id="improve"'), html.indexOf('id="start"'));
+    expect(improve).toContain("Every run should improve your factory.</h2>");
+    expect(improve).toContain(
+      "Find a failure that keeps coming back, fix the prompt once, and every new run starts from the fix.",
     );
-    expect(html).toContain("Example comparison / Before adoption");
-    expect(html).toContain("Two illustrative rows don’t qualify a revision.");
-    expect(html).toContain("Not a default:");
-    expect(html).toContain("Without benchmark setup");
+    for (const step of ["01 / Find", "02 / Change", "03 / Test", "04 / Adopt"]) {
+      expect(improve).toContain(step);
+    }
+    for (const issue of ["WEB-562", "WEB-571", "WEB-578", "WEB-585", "WEB-590"]) {
+      expect(improve).toContain(issue);
+    }
+    expect(improve).toContain("Follow the plan. Write the code and tests.");
+    expect(improve).toContain("Write a test for every new behavior.");
+    expect(improve).not.toMatch(
+      /Change order|receipt|R0[78]|To qualify|Not a default|Without benchmark|WO–|illustrative|<details|<button/i,
+    );
     expect(
       Array.from(html.matchAll(/<section[^>]+id="(configure|run|improve)"/g), ([, id]) => id),
     ).toEqual(["configure", "run", "improve"]);
-    const workOrder = html.indexOf('id="order-title"');
-    expect(workOrder).toBeGreaterThan(html.indexOf('id="run"'));
-    expect(workOrder).toBeLessThan(html.indexOf('id="improve"'));
+    const issue = html.indexOf('id="issue-title"');
+    expect(issue).toBeGreaterThan(html.indexOf('id="run"'));
+    expect(issue).toBeLessThan(html.indexOf('id="improve"'));
     expect(html).not.toMatch(/<(iframe|script|form|input|select|textarea)(?:\s|>)/);
   });
 });

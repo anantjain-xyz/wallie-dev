@@ -107,9 +107,7 @@ test("legacy tour fragments still land inside the corresponding chapters", async
   }
 });
 
-test("the setup, exact-version run proof and adoption receipt are entirely local", async ({
-  page,
-}) => {
+test("the setup, the session tour and the Improve chapter are entirely local", async ({ page }) => {
   const requests: string[] = [];
   const loginRequests: string[] = [];
   let collecting = false;
@@ -130,70 +128,61 @@ test("the setup, exact-version run proof and adoption receipt are entirely local
     configure.getByText(/a current passing test for the exact saved draft/),
   ).toBeVisible();
 
-  const line = page.getByRole("region", { name: "Add a dry-run mode to the deploy CLI." });
+  const line = page.getByRole("region", { name: "Add CSV export to the invoices page." });
   await line.getByRole("button", { name: "Build", exact: true }).click();
-  await expect(line.getByRole("heading", { name: "Build needs an approved plan" })).toBeVisible();
   await expect(
-    line.getByText("This is an interactive example. It doesn’t run agents or change a repository."),
+    line.getByRole("heading", { name: "Build starts after the plan is approved." }),
   ).toBeVisible();
   await line.getByRole("button", { name: "Go to Plan" }).press("Enter");
-  await line.getByRole("button", { name: "Approve plan and open Build" }).click();
-  const evidence = line.getByText("Read the check evidence");
-  await evidence.press("Space");
-  await expect(line.getByText(/CLI output check: passed/)).toBeVisible();
+  await line.getByRole("button", { name: "Approve plan" }).click();
+  await expect(line.getByRole("heading", { name: "It exports every invoice." })).toBeFocused();
+  await expect(line.getByText("Export only the invoices I’ve filtered.")).toBeVisible();
   await line.getByRole("button", { name: "Request changes" }).click();
-  await expect(
-    line.getByRole("heading", { name: "A dry run skips the deploy call." }),
-  ).toBeFocused();
-  await line.getByRole("button", { name: "Build v1" }).click();
-  await expect(line.getByRole("button", { name: "Approve Build v2" })).toHaveCount(0);
-  await line.getByRole("button", { name: "Build v2" }).click();
-  await evidence.click();
-  await expect(line.getByText(/the observed count was 0/)).toBeVisible();
+  await expect(line.getByRole("heading", { name: "Now it exports what you see." })).toBeFocused();
+  await expect(line.getByText("rows = invoices.where(filters)")).toBeVisible();
   await line.getByRole("button", { name: "Approve Build v2" }).click();
-  const delivery = line.getByRole("button", { name: "See delivery" });
-  await expect(delivery).toBeFocused();
-  await delivery.press("Enter");
-  await expect(line.getByRole("heading", { name: "Code can leave in a GitHub PR." })).toBeFocused();
-  await expect(line.getByText(/approval doesn’t merge it/)).toBeVisible();
-  await line.getByRole("button", { name: "Replay the work order" }).click();
-  await expect(line.getByRole("heading", { name: "A task becomes a session." })).toBeFocused();
+  const dispatch = line.getByRole("button", { name: "Open Dispatch" });
+  await expect(dispatch).toBeFocused();
+  await dispatch.press("Enter");
+  await expect(
+    line.getByRole("heading", { name: "The change lands in a pull request." }),
+  ).toBeFocused();
+  await line.getByRole("button", { name: "Start over" }).click();
+  await expect(line.getByRole("heading", { name: "An issue becomes a session." })).toBeFocused();
 
-  await page.getByRole("link", { name: "Follow the evidence" }).press("Enter");
+  await page
+    .getByRole("navigation", { name: "Tour chapters" })
+    .getByRole("link", { name: "Improve" })
+    .press("Enter");
   const improve = page.locator("#improve");
   await expect(improve).toBeFocused();
-  await improve.getByText("Read the WO–023 receipt").click();
-  await expect(improve.getByText(/expected 0 calls in a dry run, observed 1/)).toBeVisible();
-  const bench = improve.getByRole("table", {
-    name: "Targeted and independent holdout comparisons",
-  });
-  await expect(bench.getByRole("row", { name: /Targeted task/ }).getByRole("cell")).toHaveText([
-    /Fails\s*1 mock call/,
-    /Passes\s*0 mock calls/,
-  ]);
+  await expect(improve.getByRole("heading", { level: 2 })).toHaveText(
+    "Every run should improve your factory.",
+  );
   await expect(
-    bench.getByRole("row", { name: /Independent holdout/ }).getByRole("cell"),
-  ).toHaveText([/Passes\s*Error shown/, /Passes\s*Error shown/]);
-  const receipt = improve.getByRole("group", { name: "Admission receipt" });
-  const after = receipt.getByRole("button", { name: "After adoption", pressed: true });
-  const current = receipt.getByText("Already started").locator("..");
-  const next = receipt.getByText("Next start").locator("..");
-  await expect(current).toHaveText(/WO–024\s*R07/);
-  await expect(next).toHaveText(/WO–025\s*R08/);
-  await after.press("Home");
-  const before = receipt.getByRole("button", { name: "Before adoption", pressed: true });
-  await expect(before).toBeFocused();
-  await expect(before).toHaveCSS("outline-style", "solid");
-  await expect(current).toHaveText(/WO–024\s*R07/);
-  await expect(next).toHaveText(/WO–025\s*R07/);
-  await before.press("End");
-  await expect(after).toBeFocused();
-  await expect(next).toHaveText(/WO–025\s*R08/);
+    improve.getByRole("group", { name: "Runs that fail one check" }).getByRole("listitem"),
+  ).toHaveText([/WEB-562/, /WEB-571/, /WEB-578/]);
+  const bench = improve.getByRole("table", { name: "Benchmark" });
+  await expect(bench.getByRole("columnheader")).toHaveText(["Task", "Current", "Proposed"]);
+  await expect(bench.getByRole("row", { name: /Fixed task/ }).getByRole("cell")).toHaveText([
+    "Fails",
+    "Passes",
+  ]);
+  await expect(bench.getByRole("row", { name: /Regression check/ }).getByRole("cell")).toHaveText([
+    "Passes",
+    "Passes",
+  ]);
+  const adopted = improve.getByRole("table", { name: "Adopted Build prompt" });
+  await expect(adopted.getByRole("row", { name: /WEB-585/ }).getByRole("cell")).toHaveText([
+    "Current",
+  ]);
+  await expect(adopted.getByRole("row", { name: /WEB-590/ }).getByRole("cell")).toHaveText(["New"]);
+  await expect(improve.getByRole("button")).toHaveCount(0);
   expect(loginRequests).toEqual([]);
   expect(requests).toEqual([]);
 });
 
-test("the narrow dark tour keeps the cutaway and the work order usable with reduced motion", async ({
+test("the narrow dark tour keeps the cutaway and the session usable with reduced motion", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 800 });
@@ -213,8 +202,12 @@ test("the narrow dark tour keeps the cutaway and the work order usable with redu
   );
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 
-  const line = page.getByRole("region", { name: "Add a dry-run mode to the deploy CLI." });
-  const carrier = line.getByText("WO–024", { exact: true }).locator("..");
+  const line = page.getByRole("region", { name: "Add CSV export to the invoices page." });
+  // The carrier rides the aria-hidden conveyor; the deck label also reads WEB-585.
+  const carrier = line
+    .locator('[aria-hidden="true"]')
+    .getByText("WEB-585", { exact: true })
+    .locator("..");
   const intake = line.getByRole("button", { name: "Intake", exact: true });
   const plan = line.getByRole("button", { name: "Plan", exact: true });
   const position = await carrier.evaluate((element) => getComputedStyle(element).transform);
@@ -228,7 +221,7 @@ test("the narrow dark tour keeps the cutaway and the work order usable with redu
   await intake.press("ArrowRight");
   await expect(plan).toBeFocused();
   await expect(plan).toHaveAttribute("aria-pressed", "true");
-  await expect(line.getByRole("heading", { name: "A plan for the flag." })).toBeVisible();
+  await expect(line.getByRole("heading", { name: "A plan for the export." })).toBeVisible();
   await expect(carrier).not.toHaveCSS("transform", position);
   await expect(carrier).toHaveCSS("transition-property", "none");
   expect(await carrier.evaluate((element) => element.getAnimations().length)).toBe(0);
@@ -237,11 +230,6 @@ test("the narrow dark tour keeps the cutaway and the work order usable with redu
   await expect(plan).toBeVisible();
   await expect(plan).toBeFocused();
 
-  const receipt = page.getByRole("group", { name: "Admission receipt" });
-  const before = receipt.getByRole("button", { name: "Before adoption" });
-  await before.press("Space");
-  await expect(before).toBeFocused();
-  await expect(before).toHaveAttribute("aria-pressed", "true");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
@@ -257,6 +245,10 @@ test("an explicit app theme overrides the system on the signed-out route", async
     "background-color",
     "rgb(255, 255, 255)",
   );
-  const ticket = page.getByRole("region", { name: "Add a dry-run mode to the deploy CLI." });
-  await expect(ticket.getByText("Work order 024 / R07")).toHaveCSS("color", "rgb(79, 70, 229)");
+  const ticket = page.getByRole("region", { name: "Add CSV export to the invoices page." });
+  // The deck label comes before the conveyor carrier, which also reads WEB-585.
+  await expect(ticket.getByText("WEB-585", { exact: true }).first()).toHaveCSS(
+    "color",
+    "rgb(79, 70, 229)",
+  );
 });
