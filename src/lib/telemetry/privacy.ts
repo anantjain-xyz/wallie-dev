@@ -9,7 +9,9 @@ export type SafeRouteTemplate =
   | "/w/[workspaceSlug]/onboarding"
   | "/w/[workspaceSlug]/sessions"
   | "/w/[workspaceSlug]/sessions/[sessionNumber]"
-  | "/w/[workspaceSlug]/settings";
+  | "/w/[workspaceSlug]/settings"
+  | "/w/[workspaceSlug]/workspace"
+  | `/w/[workspaceSlug]/workspace/${"members" | "factories" | "integrations" | "access" | "usage"}`;
 
 export function routeTemplateForPath(pathname: string): SafeRouteTemplate {
   if (pathname === "/") return "/";
@@ -22,12 +24,19 @@ export function routeTemplateForPath(pathname: string): SafeRouteTemplate {
   if (segments.length === 2) return "/w/[workspaceSlug]";
   if (
     segments.length === 3 &&
-    ["connectors", "onboarding", "sessions", "settings"].includes(segments[2]!)
+    ["connectors", "onboarding", "sessions", "settings", "workspace"].includes(segments[2]!)
   ) {
     return `/w/[workspaceSlug]/${segments[2]}` as SafeRouteTemplate;
   }
   if (segments.length === 4 && segments[2] === "sessions") {
     return "/w/[workspaceSlug]/sessions/[sessionNumber]";
+  }
+  if (
+    segments.length === 4 &&
+    segments[2] === "workspace" &&
+    ["members", "factories", "integrations", "access", "usage"].includes(segments[3]!)
+  ) {
+    return `/w/[workspaceSlug]/workspace/${segments[3]}` as SafeRouteTemplate;
   }
   return "/redacted";
 }

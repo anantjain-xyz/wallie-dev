@@ -20,6 +20,17 @@ describe("telemetry route privacy", () => {
     );
   });
 
+  it("keeps the Workspace area pages as templates", () => {
+    expect(routeTemplateForPath("/w/acme-corp/workspace")).toBe("/w/[workspaceSlug]/workspace");
+    for (const page of ["members", "factories", "integrations", "access", "usage"]) {
+      expect(
+        sanitizeTelemetryUrl(`https://wallie.dev/w/acme-corp/workspace/${page}?factory=secret#x`),
+      ).toBe(`https://wallie.dev/w/[workspaceSlug]/workspace/${page}`);
+    }
+    expect(routeTemplateForPath("/w/acme-corp/workspace/unknown")).toBe("/redacted");
+    expect(routeTemplateForPath("/w/acme-corp/workspace/members/extra")).toBe("/redacted");
+  });
+
   it("redacts unknown routes instead of leaking identifiers", () => {
     expect(sanitizeTelemetryUrl("https://wallie.dev/invite/private-token")).toBe(
       "https://wallie.dev/redacted",
