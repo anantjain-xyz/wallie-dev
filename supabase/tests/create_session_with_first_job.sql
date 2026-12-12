@@ -510,8 +510,11 @@ select is(
   'no concurrent session is stranded without a job'
 );
 
+-- Delete every session this file committed before rewinding the counter, so a
+-- later file cannot be handed a number that is still in use.
 delete from public.sessions
 where id in (select session_id from first_result)
+   or id in (select session_id from selected_result)
    or id in (select session_id from concurrent_results);
 
 update internal.workspace_issue_counters
