@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 
 import type { OnboardingStepDraftState } from "@/features/onboarding/steps/types";
+import { useClearStepDraftOnUnmount } from "@/features/onboarding/use-report-step-draft";
 import type { SessionPipeline } from "@/features/sessions/types";
 import { LinearKeyControls } from "@/features/settings/linear-key-controls";
 import { LinearRoutingControls } from "@/features/settings/linear-routing-editor";
@@ -64,6 +65,7 @@ export function OnboardingLinearStep({
     },
     [reportDraft],
   );
+  useClearStepDraftOnUnmount(onDraftStateChange);
 
   async function completeIfReady(next: {
     keyPresent: boolean;
