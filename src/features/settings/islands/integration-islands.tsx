@@ -18,6 +18,7 @@ import {
   useFactorySettings,
 } from "@/features/settings/factory-settings";
 import { ExecutionPolicySection } from "@/features/settings/execution-policy-section";
+import { FactoryPoliciesPointer } from "@/features/settings/factory-policies-pointer";
 import { GitHubInstallSection } from "@/features/settings/github-install-section";
 import { LinearConfigurationSection } from "@/features/settings/linear-configuration-section";
 import { RepositoryAnalysisSection } from "@/features/settings/repository-analysis-section";
@@ -279,6 +280,11 @@ export function RuntimeIntegrationIsland({
                 </FactorySettingsHandoff>
               </div>
             ) : null}
+            <FactoryPoliciesPointer
+              defaultFactoryId={defaultFactoryId}
+              factoryName={defaultFactoryName}
+              workspaceSlug={workspaceSlug}
+            />
             <ExecutionPolicySection
               canManage={initialData.canManage}
               workspaceId={initialData.workspace.id}

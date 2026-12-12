@@ -4,7 +4,8 @@ Wallie can pin a versioned execution policy to each new session. The policy boun
 
 ## Policy identity and lifecycle
 
-- Workspace managers edit policies in **Settings → Coding agent → Execution budgets**. Each save creates an immutable `execution_policy_revisions` row with optimistic revision checks.
+- Workspace owners and admins edit a factory's execution policy on **Factory → Environment → Policies** (`/w/<slug>/policies?factory=<id>`). It is a section of that factory's definition draft: saving stages the requirements in the draft, and publishing the draft in **Runtime & Releases** creates the immutable `execution_policy_revisions` row and pins it in the activation transaction. Settings → Integrations → Agent runtime still edits the default factory's policy through the same draft until it moves; it links to the default factory's Policies page.
+- A legacy workspace without a factory definition edits its workspace-wide policy in Settings → Integrations. Each save there creates an immutable `execution_policy_revisions` row with optimistic revision checks.
 - A session pins `execution_policy_revision_id` at creation. Editing a policy affects only later sessions; it never rewrites an existing session's limits or clears exhaustion.
 - A legacy session with no policy remains unlimited. The migration does not invent historical repair counts or usage measurements.
 - Every policy requires `maxRepairAttempts` (0–100) and `maxExecutionMs` (1 second–24 hours). `maxTotalTokens` and `maxCostUsd` are optional.
@@ -59,7 +60,7 @@ When a token or spend cap is configured, finalized unavailable telemetry is not 
 ## Canonical owners
 
 - `src/lib/execution-policy/contracts.ts` and the execution-policy API: strict versioned configuration.
-- `src/features/settings/execution-policy-section.tsx`: manager editor and read-only policy view.
+- `src/features/settings/execution-policy-section.tsx`: manager editor and read-only policy view, mounted on the factory Policies page (`src/features/factory-policies/factory-policies-view.tsx`) and in Settings.
 - `supabase/migrations/20260422000000_init.sql` (`execution_policy_revisions` and the budget RPCs): immutable revisions, session pins, reservations, exhaustion, usage provenance, and run-derived aggregates.
 - `src/lib/pipeline/execution-budget.ts` and `processor.ts`: remaining deadlines, adapter limits, fenced telemetry, and reactive exhaustion.
 - `src/lib/agent-runner/usage.ts`: finite/nonnegative provider normalization.

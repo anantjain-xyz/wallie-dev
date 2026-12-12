@@ -7,8 +7,14 @@ final-approval delivery gate. Merge remains a manual action in GitHub.
 
 ## Configure a pipeline
 
-Workspace owners and admins can edit **Settings → Integrations → Delivery
-policy**. A policy belongs to a pipeline, not a stage name. Code delivery always
+Workspace owners and admins edit a factory's delivery policy on **Factory →
+Environment → Policies** (`/w/<slug>/policies?factory=<id>`). There it is a
+section of the factory definition draft: saving stages it, and it applies to new
+sessions only after the draft is published in **Runtime & Releases**. Settings →
+Integrations → Delivery policy still edits the default factory's draft the same
+way and links to its Policies page. A legacy workspace without a factory
+definition saves pipeline policies directly from Settings through the API below.
+A policy belongs to a pipeline, not a stage name. Code delivery always
 requires a canonical session PR. Analysis work can explicitly use `analysis`,
 which supports `not_applicable` without a repository or PR.
 
@@ -170,8 +176,10 @@ on `internal.assert_delivery_readiness_gate`, or on any version-1 policy.
 
 ### Opting in
 
-Workspace owners and admins use **Settings → Integrations → Delivery policy →
-Wait for checks before review**. The setting is a separate, live, per-pipeline
+Workspace owners and admins use **Factory → Environment → Policies →
+Review-ready hold** for the factory's pipeline (or, for the default factory,
+**Settings → Integrations → Delivery policy → Wait for checks before review**).
+The Policies page labels it "Applies immediately". The setting is a separate, live, per-pipeline
 row in `pipeline_review_ready_settings` (`hold_until_review_ready`, default
 `false`; `settle_timeout_seconds`, default 1800, bounded to 300–14400). It is
 not a delivery policy version: a new policy version would have changed the

@@ -222,12 +222,17 @@ async function projectSettings(
   };
 }
 
+/**
+ * Loads the settings snapshot for one factory. Without `factoryId` it reads the
+ * workspace default factory, which is what Settings → Integrations shows.
+ */
 export async function loadFactorySettings(
   client: Client,
   workspaceId: string,
   includeDraft: boolean,
+  factoryId?: string,
 ) {
-  const context = await loadSettingsContext(client, workspaceId, includeDraft);
+  const context = await loadSettingsContext(client, workspaceId, includeDraft, factoryId);
   return context ? projectSettings(client, workspaceId, context) : null;
 }
 

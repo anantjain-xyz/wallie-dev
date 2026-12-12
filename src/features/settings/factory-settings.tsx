@@ -22,7 +22,7 @@ import {
   type FactorySettingsPatch,
   type FactorySettingsSnapshot,
 } from "@/lib/factory-definitions/settings-contracts";
-import { workspaceFactoryDefinitionPath } from "@/lib/routes";
+import { factorySettingsApiPath, workspaceFactoryDefinitionPath } from "@/lib/routes";
 
 type Phase = "loading" | "legacy" | "ready" | "error";
 const formSections = ["agent", "executionPolicy", "deliveryPolicy"] as const;
@@ -67,13 +67,20 @@ async function readFactorySettings(response: Response, fallback: string) {
   return parsed.data.snapshot;
 }
 
+/**
+ * Loads and saves one factory's settings draft. Without `factoryId` it uses the
+ * workspace default factory endpoint that Settings → Integrations shows; with
+ * one it uses that factory's own endpoints (Factory → Policies).
+ */
 export function FactorySettingsProvider({
   canManage,
   children,
+  factoryId,
   workspaceId,
 }: {
   canManage: boolean;
   children: ReactNode;
+  factoryId?: string;
   workspaceId: string;
 }) {
   const [phase, setPhase] = useState<Phase>("loading");
@@ -83,7 +90,7 @@ export function FactorySettingsProvider({
   const [error, setError] = useState<string | null>(null);
   const [dirtySections, setDirtySections] = useState<DirtySections>({});
   const inFlight = useRef(false);
-  const url = `/api/workspaces/${workspaceId}/factory-definition/settings`;
+  const url = factorySettingsApiPath(workspaceId, factoryId);
   const hasDirtySections = Object.keys(dirtySections).length > 0;
   useBlockPersonalSettings(hasDirtySections, busy);
 
