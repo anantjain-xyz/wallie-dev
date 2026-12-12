@@ -18,7 +18,9 @@ vi.mock("@/features/settings/settings-nav", () => ({
 }));
 vi.mock("@/features/settings/islands/integration-islands", () => ({
   GithubIntegrationIsland: () => <p>GitHub integration island</p>,
-  LinearIntegrationIsland: () => <p>Linear integration island</p>,
+  LinearIntegrationIsland: ({ stageRoutingHref }: { stageRoutingHref?: string }) => (
+    <p data-stage-routing={stageRoutingHref}>Linear integration island</p>
+  ),
   RepositoryIntegrationIsland: () => <p>Repository integration island</p>,
   RuntimeIntegrationIsland: () => <p>Runtime integration island</p>,
   VercelIntegrationIsland: () => <p>Sandbox integration island</p>,
@@ -225,6 +227,8 @@ describe("Workspace → Integrations sections", () => {
     expect(markup.indexOf("GitHub integration island")).toBeLessThan(
       markup.indexOf("Repository integration island"),
     );
+    // Linear stage routing is edited on Factory → Connectors.
+    expect(markup).toContain('data-stage-routing="/w/acme/connectors#linear-stage-routing"');
     // The pipeline is edited in Runtime & Releases; connectors moved to Factory → Connectors.
     expect(markup).not.toContain('id="pipeline"');
     expect(markup).not.toContain('id="connector-resources"');

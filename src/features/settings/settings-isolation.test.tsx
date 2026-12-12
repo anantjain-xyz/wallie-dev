@@ -186,7 +186,12 @@ describe("Settings client-island isolation", () => {
 
   it("points the workspace Linear section at Factory → Connectors for stage routing", () => {
     const initial = data();
-    render(<LinearIntegrationIsland initialData={initial} />);
+    render(
+      <LinearIntegrationIsland
+        initialData={initial}
+        stageRoutingHref={`/w/${initial.workspace.slug}/connectors#linear-stage-routing`}
+      />,
+    );
     expect(screen.getByTestId("stage-routing").textContent).toBe(
       `/w/${initial.workspace.slug}/connectors#linear-stage-routing`,
     );

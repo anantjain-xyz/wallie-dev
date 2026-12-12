@@ -32,8 +32,10 @@ import {
 } from "@/features/settings/settings-section-skeleton";
 import { Section, UsageSummary } from "@/features/settings/settings-ui";
 import { WorkspaceConcurrencySection } from "@/features/settings/workspace-concurrency-section";
+import { FACTORY_LINEAR_STAGE_ROUTING_ANCHOR } from "@/lib/factory-section-routes";
 import {
   factorySettingsPath,
+  workspaceConnectorsPath,
   workspaceFactoryDefinitionPath,
   workspacePoliciesPath,
 } from "@/lib/routes";
@@ -155,7 +157,10 @@ export async function WorkspaceConnectionDetails({
   return (
     <>
       <RepositoryIntegrationIsland initialData={data} />
-      <LinearIntegrationIsland initialData={data} />
+      <LinearIntegrationIsland
+        initialData={data}
+        stageRoutingHref={`${workspaceConnectorsPath(data.workspace.slug)}#${FACTORY_LINEAR_STAGE_ROUTING_ANCHOR}`}
+      />
       <VercelIntegrationIsland initialData={data} />
       <WorkspaceConcurrencySection canManage={data.canManage} workspaceId={data.workspace.id} />
       <WorkspaceSecretsIntegrationIsland initialData={data} />
