@@ -20,6 +20,7 @@ import { spawn, execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 
 import { planChangedChecks, type ChangedCheckStep } from "../src/lib/verification/changed-checks";
+import { withoutRepositoryGitEnv } from "../src/lib/verification/git-environment";
 import { resolveMigrationsBaseRef } from "../src/lib/verification/migration-hygiene";
 
 type Options = {
@@ -138,8 +139,11 @@ function runStep(step: ChangedCheckStep, base: string): Promise<StepResult> {
   return new Promise((resolveResult) => {
     const child = spawn(step.command, step.args, {
       // check:migrations compares against the same base as the file list.
+      // Steps find the repository from their cwd: as the pre-push hook, this
+      // process inherits GIT_DIR (and sometimes GIT_INDEX_FILE), which would
+      // send git fixture commands in temp directories to this repository.
       env: {
-        ...process.env,
+        ...withoutRepositoryGitEnv(process.env),
         FORCE_COLOR: process.stdout.isTTY ? "1" : "0",
         MIGRATIONS_BASE_REF: base,
       },
