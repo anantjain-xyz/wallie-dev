@@ -174,7 +174,7 @@ describe("SandboxFactoryChecks", () => {
     const [openLive] = within(payments).getAllByRole("link", { name: /Open in Factory/ });
     expect(openLive).toHaveAttribute(
       "href",
-      `/w/acme/settings/factory-definition?factory=${factoryId}&revision=${revisionId}&capabilityRepository=${repositoryId}#capability-check`,
+      `/w/acme/definition?factory=${factoryId}&revision=${revisionId}&capabilityRepository=${repositoryId}#capability-check`,
     );
 
     const docs = factoryItem("Docs");

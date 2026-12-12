@@ -58,8 +58,7 @@ const baseProps = {
   evidenceLoading: false,
   evidenceError: null,
   onSelectTest: () => undefined,
-  evidenceHref: (id: string) =>
-    `/w/demo/settings/factory-definition?draft=${target.id}&test=${id}#candidate-tests`,
+  evidenceHref: (id: string) => `/w/demo/definition?draft=${target.id}&test=${id}#candidate-tests`,
 } satisfies ComponentProps<typeof CandidateTestPanel>;
 
 afterEach(cleanup);

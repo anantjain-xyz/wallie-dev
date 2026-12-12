@@ -26,7 +26,7 @@ const routeStats = [
   ["/w/[workspaceSlug]/sessions", 700_000],
   ["/w/[workspaceSlug]/runs", 700_000],
   ["/w/[workspaceSlug]/settings", 800_000],
-  ["/w/[workspaceSlug]/settings/factory-definition", 800_000],
+  ["/w/[workspaceSlug]/definition", 800_000],
   ["/w/[workspaceSlug]/sessions/[sessionNumber]", 900_000],
   ["/w/[workspaceSlug]/runs/[runId]", 900_000],
   ["/w/[workspaceSlug]/onboarding", 680_000],
@@ -93,7 +93,7 @@ describe("route bundle budgets", () => {
     { name: "runs", route: "/w/[workspaceSlug]/runs", ceiling: establishedMaximumBytes.sessions },
     {
       name: "factory-definition",
-      route: "/w/[workspaceSlug]/settings/factory-definition",
+      route: "/w/[workspaceSlug]/definition",
       ceiling: establishedMaximumBytes["factory-definition"],
     },
     {

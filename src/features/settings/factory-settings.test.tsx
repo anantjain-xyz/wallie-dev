@@ -102,7 +102,7 @@ function stubFactorySettings(
 }
 
 function draftReviewLink(draftId: string) {
-  return `/w/demo/settings/factory-definition?factory=${defaultFactoryId}&draft=${draftId}&reviewActivation=1#candidate-tests`;
+  return `/w/demo/definition?factory=${defaultFactoryId}&draft=${draftId}&reviewActivation=1#candidate-tests`;
 }
 
 const review = () => screen.queryByRole("link", { name: "Review and test saved draft" });

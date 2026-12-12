@@ -15,10 +15,9 @@ type SettingsCategoriesLayoutProps = {
 
 /**
  * The Settings frame (title row and outline rail) sits above this group's loading boundary,
- * so it keeps its shape while the sections load. The group keeps the frame off
- * `/settings/automations` and `/settings/factory-definition`, which are Factory pages. The
- * membership and factory reads are the request-cached ones the page and shell also use; the
- * default factory is where old per-factory Settings links go when they name no factory.
+ * so it keeps its shape while the sections load. The membership and factory reads are the
+ * request-cached ones the page and shell also use; the default factory is where old
+ * per-factory Settings links go when they name no factory.
  */
 export default async function SettingsCategoriesLayout({
   children,

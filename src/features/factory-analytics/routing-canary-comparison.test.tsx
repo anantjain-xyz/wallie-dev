@@ -135,11 +135,11 @@ it("shows assigned arms, support, retry-inclusive usage and links to exact revis
   expect(region.getByRole("link", { name: "Open release #8" })).toBeVisible();
   expect(region.getByRole("link", { name: "Release #7" })).toHaveAttribute(
     "href",
-    `/w/acme/settings/factory-definition?factory=${id(9)}&revision=${report.canary.baselineRevisionId}&activation=7#revision-history`,
+    `/w/acme/definition?factory=${id(9)}&revision=${report.canary.baselineRevisionId}&activation=7#revision-history`,
   );
   expect(region.getByRole("link", { name: "Release #8" })).toHaveAttribute(
     "href",
-    `/w/acme/settings/factory-definition?factory=${id(9)}&revision=${report.canary.candidateRevisionId}&activation=8#revision-history`,
+    `/w/acme/definition?factory=${id(9)}&revision=${report.canary.candidateRevisionId}&activation=8#revision-history`,
   );
   const attempts = within(region.getByRole("row", { name: /Run attempts/ }));
   expect(attempts.getAllByText("14")).toHaveLength(2);
@@ -279,7 +279,7 @@ it.each([true, false])(
     if (canManageFactory) {
       expect(rollback).toHaveAttribute(
         "href",
-        `/w/acme/settings/factory-definition?factory=${id(9)}&revision=${report.canary.baselineRevisionId}&activation=7#revision-history`,
+        `/w/acme/definition?factory=${id(9)}&revision=${report.canary.baselineRevisionId}&activation=7#revision-history`,
       );
     } else {
       expect(rollback).toBeNull();

@@ -478,7 +478,7 @@ export function workspaceAutomationPreviewPath(
     historyBeforeId?: string;
   },
 ) {
-  return withSearchParams(`${workspaceSettingsPath(workspaceSlug)}/automations`, query);
+  return withSearchParams(`${workspaceBasePath(workspaceSlug)}/automations`, query);
 }
 
 export function factoryAutomationApiPath(
@@ -550,5 +550,5 @@ export function workspaceFactoryDefinitionPath(
     capabilityRepository?: string;
   },
 ) {
-  return withSearchParams(`${workspaceSettingsPath(workspaceSlug)}/factory-definition`, query);
+  return withSearchParams(`${workspaceBasePath(workspaceSlug)}/definition`, query);
 }

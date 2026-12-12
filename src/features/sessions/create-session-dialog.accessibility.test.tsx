@@ -704,7 +704,7 @@ describe("factory session composer", () => {
     const error = Object.assign(
       new Error("Publish a factory definition before starting a session here."),
       {
-        setupHref: `/w/acme/settings/factory-definition?factory=${bench.id}#factory-setup`,
+        setupHref: `/w/acme/definition?factory=${bench.id}#factory-setup`,
       },
     );
     clientMocks.loadSessionRepositoryOptionsFromClient.mockRejectedValueOnce(error);

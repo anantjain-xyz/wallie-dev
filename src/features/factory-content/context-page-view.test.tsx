@@ -109,7 +109,7 @@ describe("Context source workflow", () => {
     expect(pin).toHaveClass("ui-button-primary");
     expect(pin).toHaveAttribute(
       "href",
-      `/w/atlas/settings/factory-definition?factory=${factoryId}&contextSource=${sourceId}&contextRevision=${historicalId}#definition-context-documents`,
+      `/w/atlas/definition?factory=${factoryId}&contextSource=${sourceId}&contextRevision=${historicalId}#definition-context-documents`,
     );
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -447,7 +447,7 @@ describe("Context list", () => {
     expect(behindRow.getByText("Release #4 pins a different revision")).toBeInTheDocument();
     expect(behindRow.getByRole("link", { name: "Pin current revision" })).toHaveAttribute(
       "href",
-      `/w/atlas/settings/factory-definition?factory=${factoryId}&contextSource=${behind.id}&contextRevision=${behind.current_revision_id}#definition-context-documents`,
+      `/w/atlas/definition?factory=${factoryId}&contextSource=${behind.id}&contextRevision=${behind.current_revision_id}#definition-context-documents`,
     );
     const pendingRow = within(rowOf("docs/pending.md"));
     expect(pendingRow.getByText(/Never synced/)).toBeInTheDocument();

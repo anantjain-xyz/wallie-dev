@@ -277,8 +277,7 @@ it("follows the state in step 2: pin the latest revision, wait for a save, or no
   const release = {
     releaseNumber: 4,
     inRelease: { revision: 1, href: "/w/release/agents/x?revision=one#prompt-revision" },
-    pinHref:
-      "/w/release/settings/factory-definition?implementationAgent=two#definition-section-agent",
+    pinHref: "/w/release/definition?implementationAgent=two#definition-section-agent",
     canPin: true,
     archived: false,
     isDefault: false,
@@ -358,8 +357,7 @@ it("pins the newer revision once conflict recovery has loaded it", async () => {
       release={{
         releaseNumber: 4,
         inRelease: { revision: 1, href: null },
-        pinHref:
-          "/w/release/settings/factory-definition?implementationAgent=two#definition-section-agent",
+        pinHref: "/w/release/definition?implementationAgent=two#definition-section-agent",
         canPin: true,
         archived: false,
         isDefault: false,
@@ -382,7 +380,7 @@ it("pins the newer revision once conflict recovery has loaded it", async () => {
     screen.getByRole("link", { name: "Pin revision 3 in Runtime & Releases" }),
   ).toHaveAttribute(
     "href",
-    `/w/release/settings/factory-definition?factory=${scope.factoryId}&implementationAgent=${revisionId}#definition-section-agent`,
+    `/w/release/definition?factory=${scope.factoryId}&implementationAgent=${revisionId}#definition-section-agent`,
   );
 });
 

@@ -860,7 +860,7 @@ it.each([true, false])(
     if (permission) {
       expect(screen.getByRole("link", { name: "Open Runtime & Releases" })).toHaveAttribute(
         "href",
-        `/w/acme/settings/factory-definition?factory=${id(6)}`,
+        `/w/acme/definition?factory=${id(6)}`,
       );
     } else {
       expect(screen.queryByRole("link", { name: "Open Runtime & Releases" })).toBeNull();

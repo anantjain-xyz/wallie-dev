@@ -170,7 +170,7 @@ it("shows the revision in the release beside the history and edits from the late
 
   expect(bar().getByRole("link", { name: "Revision 1" })).toHaveAttribute(
     "href",
-    `/w/acme/settings/factory-definition?factory=${factoryId}`,
+    `/w/acme/definition?factory=${factoryId}`,
   );
   expect(bar().getByText("· not in release")).toBeVisible();
   expect(bar().getByText("No unsaved edits")).toBeVisible();
@@ -418,7 +418,7 @@ it("keeps the scorer page and its pause control when the release cannot be read"
   ).toBeVisible();
   expect(bar().getByRole("link", { name: "Open Runtime & Releases" })).toHaveAttribute(
     "href",
-    `/w/acme/settings/factory-definition?factory=${factoryId}`,
+    `/w/acme/definition?factory=${factoryId}`,
   );
   expect(savedNotice()).toHaveTextContent(/^Revision 2 saved\.$/);
   expect(screen.queryByRole("link", { name: /^Pin revision/ })).toBeNull();
@@ -564,10 +564,7 @@ it("lists each scorer with its release state and the pin a waiting revision need
   );
   expect(
     within(quality!).getByRole("link", { name: "Pin revision 3 of Release quality" }),
-  ).toHaveAttribute(
-    "href",
-    `/w/acme/settings/factory-definition?factory=${factoryId}&scorerRevision=${waitingId}`,
-  );
+  ).toHaveAttribute("href", `/w/acme/definition?factory=${factoryId}&scorerRevision=${waitingId}`);
   expect(scope).toHaveTextContent("In release #7 · Revision 1");
   expect(scope).not.toHaveTextContent("not pinned");
   expect(within(scope!).queryByRole("link", { name: /^Pin revision/ })).toBeNull();
@@ -609,7 +606,7 @@ it("keeps the list when the release cannot be read and hides pins from members w
   ).toBeVisible();
   expect(screen.getByRole("link", { name: "Open Runtime & Releases" })).toHaveAttribute(
     "href",
-    `/w/acme/settings/factory-definition?factory=${factoryId}`,
+    `/w/acme/definition?factory=${factoryId}`,
   );
 });
 

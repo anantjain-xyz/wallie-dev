@@ -9,7 +9,7 @@ import ImprovementPage from "@/app/w/[workspaceSlug]/(app)/improvements/[proposa
 import InboxPage from "@/app/w/[workspaceSlug]/(app)/inbox/page";
 import MemoryPage from "@/app/w/[workspaceSlug]/(app)/memory/page";
 import RunsPage from "@/app/w/[workspaceSlug]/(app)/runs/page";
-import AutomationsPage from "@/app/w/[workspaceSlug]/(app)/settings/automations/page";
+import AutomationsPage from "@/app/w/[workspaceSlug]/(app)/automations/page";
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
 import {
   workspaceFactorySwitchHref,
@@ -105,7 +105,7 @@ const groupsPath = `/w/${slug}/failure-groups`;
 const groupPath = `${groupsPath}/${cohortId}`;
 const validationPath = `${groupPath}/validation/${memberId}`;
 const improvementsPath = `/w/${slug}/improvements`;
-const automationsPath = `/w/${slug}/settings/automations`;
+const automationsPath = `/w/${slug}/automations`;
 const proposalPath = `${improvementsPath}/${proposalId}`;
 const mobile = {
   id: "029d7bb8-d497-4ad1-b085-d3264e568faf",
