@@ -19,8 +19,9 @@ export const WORKSPACE_AREA_SECTIONS_ID = "workspace-sections";
 
 /**
  * Opens and scrolls to the section a `#hash` names once it has rendered (sections stream in
- * behind Suspense), as the Settings outline does for its anchors. Anchor ids are the Settings
- * ones, so `/settings?category=…#members` and `/workspace/members#members` land the same way.
+ * behind Suspense), as the Settings outline does for its anchors. Anchor ids are the ones these
+ * sections had on Settings, so an old `/settings#members` link (forwarded by
+ * `settings-section-homes.ts`) and `/workspace/members#members` land the same way.
  */
 function workspaceSectionForHash(hash: string, root: ParentNode): HTMLElement | null {
   let id: string;

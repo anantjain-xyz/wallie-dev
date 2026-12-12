@@ -62,7 +62,7 @@ async function loadRetention(url: string, signal?: AbortSignal) {
 
 /**
  * Saved-vs-draft run retention limits for one factory. Self-contained: it needs
- * only the workspace and factory, so it can render in Settings or a Factory page.
+ * only the workspace and factory; it renders on the factory's Policies page.
  * Remount it (`key={factoryId}`) when the factory changes.
  */
 export function FactoryRunRetentionControls({

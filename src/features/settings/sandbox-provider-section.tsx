@@ -60,7 +60,7 @@ const PROVIDERS: Array<{ description: string; id: SandboxProvider; label: string
   },
 ];
 
-/** What a saved, connected provider shows below its summary in Settings. */
+/** What a saved, connected provider shows below its summary in Workspace → Integrations. */
 export type SandboxConnectionChecksRenderer = (input: {
   active: boolean;
   connectionRevision: string | null;
