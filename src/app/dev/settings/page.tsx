@@ -11,10 +11,11 @@ import {
   WorkspaceIdentityIsland,
 } from "@/features/settings/islands/workspace-islands";
 import { SettingsFrame } from "@/features/settings/settings-frame";
+import { LeaveWorkspaceSection } from "@/features/settings/leave-workspace-section";
 import { SettingsServerShell } from "@/features/settings/settings-server-shell";
 import {
-  WorkspaceUsageSections,
   WorkspaceIntegrationsSections,
+  WorkspaceUsageSections,
 } from "@/features/settings/settings-shared-sections";
 import { Section } from "@/features/settings/settings-ui";
 import { WorkspaceAreaFrame } from "@/features/settings/workspace-area-page";
@@ -254,6 +255,15 @@ export default async function SettingsPreviewPage({
       {selectedPage === "personal" ? (
         <SettingsServerShell
           canManage={canManage}
+          isOwner={memberRole === "owner"}
+          leaveWorkspace={
+            <LeaveWorkspaceSection
+              isOwner={memberRole === "owner"}
+              workspaceId={workspaceId}
+              workspaceName={data.workspace.name}
+              workspaceSlug={data.workspace.slug}
+            />
+          }
           personalConnections={
             <Section anchorId="connected-clients" title="My connected apps">
               <EmptyState
