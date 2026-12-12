@@ -12,7 +12,7 @@ const noActiveRepositories =
   "No active repositories are available. Grant access in GitHub, then refresh repositories here.";
 
 export const onboardingProgressConflict =
-  "Setup changed elsewhere. The latest saved progress is shown. Review it before trying again.";
+  "Setup changed elsewhere, so the latest saved progress is shown.";
 
 export function onboardingWorkspaceActionError(status: number, body: unknown) {
   const message = workspaceActionError(status, body);
