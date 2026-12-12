@@ -162,8 +162,11 @@ reroutes can all place a session there.
 
 `approved` ends review and generation, with one intended exception. Final
 approval archives the session unless it is Linear-linked and its factory's
-Linear stage routing has no land stage (manual merge). Those sessions stay unarchived
-until Linear Done, and the reconciler keeps observing them. If the issue moves to
+Linear stage routing has no land stage. Those sessions stay unarchived
+until Linear Done, and the reconciler keeps observing them. Unless the pipeline
+opts out, that final approval also queues a squash merge of the session's PR
+([Merge on approval](#merge-on-approval)); the merge never changes the session's
+`approved` state. If the issue moves to
 a status mapped to Rework, `apply_linear_session_transition` moves the session
 to its factory's configured rework stage as `rejected` and enqueues a new run. This is
 intended product behavior, not a lost race: Rework may reopen approved work.
@@ -184,16 +187,16 @@ within that scope.
 
 ## Normal lifecycle
 
-| Event                        | Guard or atomic boundary                                                                                                                    | Durable result                                                                                                                          | Follow-up                                                                                        |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Create session               | `create_session_with_first_job` runs transactionally                                                                                        | Session at first stage, queued job, and queued run are inserted together                                                                | Worker polling discovers the job                                                                 |
-| Claim job                    | `claim_next_agent_job` locks and CAS-updates a ready queued job while enforcing workspace capacity                                          | Job becomes running and its attempt count advances                                                                                      | Scheduler advertises the job in its heartbeat                                                    |
-| Claim session for generation | `start_session_job_attempt` validates captured job/attempt, expected stage/version, and archive state                                       | Session becomes or remains `in_progress`                                                                                                | Generic stage execution begins                                                                   |
-| Complete generation          | `adopt_session_checkpoint_publication` validates retained-ref proof and atomically adopts the checkpoint/artifact and completes the job/run | Artifact version becomes current; eligible code sessions stay `in_progress` with a pending-review gate, others become `awaiting_review` | `finish_session_pr_sync` (or its merge variant) records the PR and promotes to `awaiting_review` |
-| Fail generation              | `fail_session_job_attempt` checks the captured job/attempt/run before failure or retry                                                      | Run becomes error; session parks in `rejected`; job is queued with backoff or becomes terminally errored                                | A later claim may start the retry                                                                |
-| Reject artifact              | `reject_session_stage` locks the session row and applies feedback, enqueue, and `rejected` in one transaction                               | Feedback is recorded; a queued rerun is inserted or a queued job is adopted; a publishing generation is replaced                        | Worker claim returns it to `in_progress`                                                         |
-| Approve nonterminal stage    | `approve_session_stage` validates workspace, review identity, phase, and approver; records completion, advances, and enqueues atomically    | Session points to next stage at its maximum historical version and `in_progress`; next job/run are queued                               | Worker polling discovers the next job                                                            |
-| Approve terminal stage       | Same approval transaction                                                                                                                   | Session is `approved`; linked manual-merge sessions stay open until Linear Done, others archive                                         | No further job is created                                                                        |
+| Event                        | Guard or atomic boundary                                                                                                                    | Durable result                                                                                                                            | Follow-up                                                                                        |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Create session               | `create_session_with_first_job` runs transactionally                                                                                        | Session at first stage, queued job, and queued run are inserted together                                                                  | Worker polling discovers the job                                                                 |
+| Claim job                    | `claim_next_agent_job` locks and CAS-updates a ready queued job while enforcing workspace capacity                                          | Job becomes running and its attempt count advances                                                                                        | Scheduler advertises the job in its heartbeat                                                    |
+| Claim session for generation | `start_session_job_attempt` validates captured job/attempt, expected stage/version, and archive state                                       | Session becomes or remains `in_progress`                                                                                                  | Generic stage execution begins                                                                   |
+| Complete generation          | `adopt_session_checkpoint_publication` validates retained-ref proof and atomically adopts the checkpoint/artifact and completes the job/run | Artifact version becomes current; eligible code sessions stay `in_progress` with a pending-review gate, others become `awaiting_review`   | `finish_session_pr_sync` (or its merge variant) records the PR and promotes to `awaiting_review` |
+| Fail generation              | `fail_session_job_attempt` checks the captured job/attempt/run before failure or retry                                                      | Run becomes error; session parks in `rejected`; job is queued with backoff or becomes terminally errored                                  | A later claim may start the retry                                                                |
+| Reject artifact              | `reject_session_stage` locks the session row and applies feedback, enqueue, and `rejected` in one transaction                               | Feedback is recorded; a queued rerun is inserted or a queued job is adopted; a publishing generation is replaced                          | Worker claim returns it to `in_progress`                                                         |
+| Approve nonterminal stage    | `approve_session_stage` validates workspace, review identity, phase, and approver; records completion, advances, and enqueues atomically    | Session points to next stage at its maximum historical version and `in_progress`; next job/run are queued                                 | Worker polling discovers the next job                                                            |
+| Approve terminal stage       | Same approval transaction                                                                                                                   | Session is `approved`; linked sessions without a land stage stay open until Linear Done, others archive; a PR merge request may be queued | No further job is created; the PR merge drain merges the reviewed head                           |
 
 The processor calls `start_session_job_attempt` before creating a sandbox. After
 successful final output, it durably saves source and the immutable publication
@@ -548,3 +551,47 @@ When adding or changing a transition:
 ## Review promotion after canonical PR synchronization
 
 A successful code-producing attempt now has two committed phases. Checkpoint adoption durably records the artifact, checkpoint, successful run and completed job while leaving the session `in_progress` with a `session_pr_sync` pending-review gate. `processPipelineJob()` immediately calls `drainCanonicalPullRequests({ sessionId, limit: 1 })` after adoption, completion logging, and sandbox cleanup, so the canonical branch and PR are created without waiting for the 60-second maintenance tick. The worker runs a dedicated single-flight PR retry task and the Cloudflare dispatcher checks due PR work on a short alarm, so retries do not wait for the next reconciliation tick or block stall recovery. When synchronization settles, `finish_session_pr_sync` (or its merge variant) promotes the session to `awaiting_review` in the same transaction that records the PR. A 5-minute/5-attempt bounded fallback, plus `release_expired_pending_pr_reviews` during batch drains, guarantees a GitHub outage cannot strand a session in progress.
+
+## Merge on approval
+
+Approving the final stage of a code session squash-merges its canonical PR. The
+setting is per pipeline (`pipeline_merge_on_approval_settings`, saved through
+`save_pipeline_merge_on_approval` by owners and admins) and on when no row
+exists. Sessions with an `analysis` delivery policy, factories whose Linear
+stage routing has a land stage (the agent lands those), and evaluation sessions
+never merge.
+
+- **Enqueue.** `internal.approve_session_stage` calls
+  `internal.enqueue_session_pr_merge_request` after writing the approval
+  receipt, in the approval transaction. It inserts one
+  `session_pr_merge_requests` row bound to the receipt, the current open PR
+  epoch and number, and the reviewed checkpoint's commit
+  (`expected_head_sha`), with a deadline 24 hours after approval. Dashboard,
+  Slack and automatic approvals all pass through this function. It is an
+  outbox row, not an `agent_jobs` row, so the session lifecycle model is
+  unchanged.
+- **Drain.** `drainSessionPrMerges()` (`src/lib/pipeline/pr-merge.ts`) runs in
+  the Node worker's reconciliation and its own 15-second single-flight timer,
+  and in the Cloudflare maintenance tick. `claim_session_pr_merge_requests`
+  leases due rows for three minutes, settling rows whose session or PR moved on.
+  Before calling GitHub, `begin_session_pr_merge` re-checks under the session
+  lock that the session is still `approved` on the same head and PR epoch. The
+  merge is `PUT /pulls/{n}/merge` with `merge_method: squash` and
+  `sha: expected_head_sha`, so GitHub refuses any head that was not reviewed.
+- **Outcomes.** `finish_session_pr_merge` records them under the claim token.
+  Merged records the merge commit and also records the merge observation on the
+  PR epoch. 405 (checks, reviews, protection, conflicts, draft) is `blocked` and
+  retried with backoff up to 30 minutes until the deadline, then `failed`. A 409
+  head mismatch is `superseded`. 401/403, workflow-file permission, disabled
+  squash merging, 404 and 422 are `failed` at once. Rate limits and unknown or
+  5xx answers are retried. A lost merge response is never treated as a result;
+  the next GET decides.
+- **Supersede.** When the session leaves `approved` (Linear Rework, a new
+  run), a trigger supersedes its active request; a new final approval replaces
+  any older one; a closed or merged epoch settles it. Approval, rejection and
+  Rework all lock the session row first, so a request is never merged after its
+  session reopened, and the expected SHA keeps any later commit out.
+
+The session view reads `session_pr_merge_status` (RLS-checked) to label the
+final decision **Approve and merge** and to show the merge outcome after
+approval.

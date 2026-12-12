@@ -63,6 +63,7 @@ import { SESSION_CONTEXT_ID, SessionInspector } from "./session-inspector";
 import { ArchivedRetentionActions } from "./archived-retention-actions";
 import { useApprovalReview, type ApprovalReview } from "./use-approval-review";
 import { useReviewEvidence } from "./use-review-evidence";
+import { useSessionPrMerge } from "./use-session-pr-merge";
 import { SessionStageWorkspace } from "./session-stage-workspace";
 import {
   ArtifactTableOfContents,
@@ -699,9 +700,23 @@ function SessionDetailContent({
       phaseActionPending)
       ? stickyReviewMode
       : ({ kind: "running" } as const);
+  const prMerge = useSessionPrMerge(
+    session.id,
+    `${session.currentStageId}:${session.phaseStatus}:${session.currentArtifactId ?? ""}`,
+  );
+  // The server answers for the current stage only; a historical stage never merges.
+  const approvalMerges =
+    !nextStage && selectedStageIsCurrent && prMerge?.mergesOnFinalApproval === true;
+  // Promise no merge only once the server has said approval won't merge; while
+  // that answer is loading or unreadable, approve_session_stage may still queue one.
+  const approvalMergeKnown = !selectedStageIsCurrent || prMerge !== null;
   const approvalEffect = nextStage
     ? `Approval queues ${nextStage.name}.`
-    : "Approval completes this session and may archive it. It doesn’t merge or deploy.";
+    : approvalMerges
+      ? "Approval completes this session and squash-merges its pull request at the reviewed commit."
+      : approvalMergeKnown
+        ? "Approval completes this session and may archive it. It doesn’t merge or deploy."
+        : "Approval completes this session and may archive it.";
   const reviewVersion =
     exactTarget?.artifactVersion ??
     (displayedArtifact?.stageSlug === selectedStageSlug ? displayedArtifact.version : undefined);
@@ -1927,7 +1942,11 @@ function SessionDetailContent({
             sessionId={session.id}
           />
         ) : null}
-        <SessionCompletionSummary session={session} />
+        <SessionCompletionSummary
+          // Undefined until the server answers, so nothing is promised either way.
+          mergeRequest={prMerge ? prMerge.request : undefined}
+          session={session}
+        />
         <div className="mb-3 flex min-w-0 items-center gap-3 border-b border-border">
           <StageTimeline
             onSelect={handleSelectStage}
@@ -1991,7 +2010,12 @@ function SessionDetailContent({
               onRefreshReview={refreshReview}
               stageNames={stageNames}
               exactReviewRevision={exactTarget?.reviewRevision}
-              approveLabel={`Approve ${selectedStageName}`}
+              approveLabel={
+                approvalMerges
+                  ? `Approve ${selectedStageName} and merge the pull request`
+                  : `Approve ${selectedStageName}`
+              }
+              approveText={approvalMerges ? "Approve and merge" : undefined}
               approveDescription={approvalEffect}
               mode={
                 showsSpecificationControl || (decisionMode.kind !== "reviewable" && handoff.status)

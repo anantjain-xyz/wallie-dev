@@ -83,7 +83,9 @@ describe("the fictional factory tour", () => {
       line.getByRole("heading", { name: "The change lands in a pull request." }),
     ).toHaveFocus();
     expect(
-      line.getByText("Wallie opens a pull request on your repo with the approved code."),
+      line.getByText(
+        "Wallie opens a pull request on your repo and merges it when you approve the last stage.",
+      ),
     ).toBeVisible();
     await user.click(line.getByRole("button", { name: "Start over" }));
     expect(line.getByRole("heading", { name: "An issue becomes a session." })).toHaveFocus();
