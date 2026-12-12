@@ -502,6 +502,33 @@
     @apply border-accent font-semibold text-foreground;
   }
 
+  /* View tabs (ViewTab): the link is the tap target and the inner pill is the
+     visible state. Below `sm` the pill is a 32px rounded chip inside a 44px
+     target; from `sm` up it is the 38px square-cornered desktop tab. */
+  .ui-view-tab {
+    @apply inline-flex min-h-11 shrink-0 cursor-pointer touch-manipulation items-center rounded-content text-[13px] font-medium whitespace-nowrap text-foreground sm:min-h-9 sm:text-sm;
+  }
+
+  .ui-view-tab-pill {
+    @apply inline-flex h-8 items-center rounded-full border border-transparent px-2.5 transition-[background-color,border-color] duration-150 sm:h-auto sm:min-h-9 sm:rounded-content sm:py-2;
+  }
+
+  .ui-view-tab-label {
+    @apply flex items-baseline gap-1.5 sm:gap-2;
+  }
+
+  .ui-view-tab-count {
+    @apply text-xs tabular-nums text-muted;
+  }
+
+  .ui-view-tab:hover .ui-view-tab-pill {
+    @apply bg-control-hover;
+  }
+
+  .ui-view-tab[aria-current="page"] .ui-view-tab-pill {
+    @apply border-border-control bg-control-muted font-semibold;
+  }
+
   .ui-factory-nav-link {
     @apply inline-flex min-h-11 shrink-0 touch-manipulation items-center rounded-content ps-3 pe-2.5 py-1 text-[13px]/5 font-medium whitespace-nowrap text-muted transition-colors duration-150 hover:bg-control-hover hover:text-foreground md:min-h-8 md:whitespace-normal;
   }
@@ -1764,6 +1791,7 @@
      keep a system-colour ring instead of relying on background alone. */
   .ui-shell-nav-link[aria-current="page"],
   .ui-factory-nav-link[aria-current="page"],
+  .ui-view-tab[aria-current="page"] .ui-view-tab-pill,
   .ui-filter-chip-active {
     outline: 2px solid Highlight;
     outline-offset: -2px;
@@ -1775,6 +1803,7 @@
      included so they do not depend on source order or utility rings. */
   .ui-shell-nav-link[aria-current="page"]:focus-visible,
   .ui-factory-nav-link[aria-current="page"]:focus-visible,
+  .ui-view-tab[aria-current="page"]:focus-visible .ui-view-tab-pill,
   .ui-filter-chip-active:focus-visible {
     outline: 4px solid CanvasText;
     outline-offset: -4px;
@@ -2236,6 +2265,19 @@
   box-shadow: none;
 }
 
+/* A view tab draws its focus ring on the visible pill, so the ring hugs the
+   32px phone chip and is not clipped by a scrolling tab row. */
+.ui-view-tab:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.ui-view-tab:focus-visible .ui-view-tab-pill {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--focus-ring-contrast);
+}
+
 [data-app-shell] [data-page-failure] {
   margin-inline: 0;
 }
@@ -2287,6 +2329,7 @@
     .ui-filter-chip,
     .ui-shell-nav-link,
     .ui-workspace-tab,
+    .ui-view-tab,
     .ui-factory-nav-link,
     .ui-touch-target,
     .ui-menu-item,
