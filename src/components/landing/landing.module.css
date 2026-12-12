@@ -344,33 +344,49 @@
   max-width: 31ch;
   margin-top: 19px;
 }
-.chapterCopy > .configTest {
+.chapterCopy > p {
+  text-wrap: pretty;
+}
+.configureSteps {
   max-width: 38ch;
-  padding-top: 11px;
-  margin-top: 15px;
+  margin-top: clamp(22px, 2.6vw, 34px);
+  padding: 0;
+  list-style: none;
   border-top: 1px solid var(--rule);
+}
+.configureSteps li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 13px;
+  padding-block: 12px 13px;
+  border-bottom: 1px solid var(--rule);
+}
+.configureSteps h3 {
+  font-size: 1.06rem;
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+}
+.configureSteps p {
+  margin-top: 1px;
   color: var(--tour-muted);
   font-size: 0.95rem;
-  line-height: 1.52;
+  line-height: 1.45;
 }
-.configTest strong {
-  color: var(--ink);
+.stepPin {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--tour-accent);
+  color: var(--on-accent);
+  letter-spacing: 0;
+  line-height: 1;
 }
-.chapterNote {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: baseline;
-  gap: 5px 14px;
-  border-top: 1px solid var(--rule);
-  color: var(--tour-muted);
-  margin-top: 22px;
-  padding-top: 12px;
-  font-size: 0.875rem;
+.configureSteps .stepPin {
+  margin-top: 1px;
 }
-.chapterNote p {
-  max-width: 75ch;
-}
-.definitionSheet,
 .evidencePlate {
   min-width: 0;
   border: 1px solid var(--plate-rule);
@@ -389,76 +405,114 @@
 .plateCap > :first-child {
   color: var(--ink);
 }
-.recipeHead {
+.exampleFigure {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  min-width: 0;
+}
+.exampleMat {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: 9px 14px;
-  padding: 13px var(--plate-inset) 14px;
+  flex: 1;
+  align-content: center;
+  --mat-grid: color-mix(in srgb, var(--rule) 38%, transparent);
+  padding: clamp(24px, 3.7vw, 52px) clamp(20px, 3.9vw, 56px);
+  border: 1px dashed var(--plate-rule);
+  background-color: var(--mist);
+  background-image:
+    linear-gradient(var(--mat-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--mat-grid) 1px, transparent 1px);
+  background-position: -1px -1px;
+  background-size: 18px 18px;
+  overflow: clip;
+}
+.exampleCard {
+  --card-inset: clamp(19px, 1.9vw, 24px);
+  position: relative;
+  max-width: 560px;
+  margin-inline: auto;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  box-shadow: 6px 6px 0 var(--ink);
+  rotate: -1.5deg;
+}
+.exampleCard .stepPin {
+  position: absolute;
+  left: -11px;
+  color: var(--on-accent);
+}
+.exampleFigure .figureLegend {
+  margin-top: 10px;
+  padding-inline: 0;
+}
+.cardHead {
+  padding: 14px var(--card-inset) 13px;
   border-bottom: 1px solid var(--rule);
 }
-.recipeHead h3 {
-  font-size: clamp(1.8rem, 3.45vw, 3.25rem);
+.cardHead > .technical {
+  color: var(--tour-muted);
+}
+.cardHead h3 {
+  margin-top: 3px;
+  font-size: clamp(1.8rem, 3.2vw, 2.9rem);
   font-weight: 750;
   letter-spacing: -0.062em;
   line-height: 0.98;
 }
-.recipeHead .technical {
-  color: var(--tour-muted);
-  margin-top: 5px;
+.cardRepo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 11px;
 }
-.plateRevision {
-  align-self: stretch;
-  text-align: right;
-  padding-left: 13px;
-  border-left: 1px solid var(--rule);
-}
-.plateRevision b {
-  display: block;
-  font: 750 clamp(1.6rem, 3.2vw, 2.75rem)/1 var(--mono);
-  letter-spacing: -0.07em;
-}
-.recipeFields > div {
-  display: grid;
-  grid-template-columns: minmax(96px, 0.32fr) minmax(0, 1fr);
-  align-items: baseline;
-  gap: 4px 11px;
-  padding: 8px var(--plate-inset);
-  border-bottom: 1px solid var(--rule);
-}
-.recipeFields dt {
+.cardRepo > .technical:not(.stepPin),
+.cardReviewer > .technical:not(.stepPin) {
   color: var(--tour-muted);
 }
-.recipeFields dd {
-  font-size: 0.95rem;
-  line-height: 1.4;
+.cardRepo code {
+  font-size: 0.875rem;
 }
-.recipeStages {
+.cardStages {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  list-style: none;
   padding: 0;
-  background: var(--mist);
-  border-bottom: 1px solid var(--rule);
+  list-style: none;
 }
-.recipeStages li {
-  padding: 9px var(--plate-inset) 11px;
+.cardStages li {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+  padding: 11px var(--card-inset) 13px;
 }
-.recipeStages li + li {
+.cardStages li + li {
+  position: relative;
   border-left: 1px solid var(--rule);
 }
-.stageHeading {
+.cardStages li + li::before {
+  content: "→";
+  position: absolute;
+  top: 12px;
+  left: -10px;
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--tour-muted);
+  font-size: 0.75rem;
+  line-height: 1;
+}
+.cardStageName {
   display: flex;
   align-items: center;
   gap: 7px;
-  margin-bottom: 4px;
   font-size: 1.06rem;
   letter-spacing: -0.025em;
 }
-.stageHeading .technical {
-  color: var(--tour-muted);
-}
-.stageHeading svg {
+.cardStageName svg {
   flex: none;
   width: 29px;
   height: 22px;
@@ -468,14 +522,87 @@
   stroke: currentColor;
   stroke-linejoin: round;
 }
-.recipeStages li > p {
-  font-size: 0.96rem;
-  line-height: 1.43;
-}
-.recipeStages li > p + p {
+.page .cardPrompt {
   margin-top: 5px;
-  font-size: 0.82rem;
+  font: 0.84rem/1.5 var(--mono);
+}
+.cardReviewer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  margin-top: 11px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--rule);
+  font-size: 0.9rem;
+}
+.byo {
+  margin-top: clamp(30px, 4vw, 52px);
+  border-top: 1px solid var(--rule);
+}
+.byoRow {
+  display: grid;
+  grid-template-columns: minmax(0, 0.76fr) minmax(0, 1.24fr);
+  align-items: center;
+  gap: 8px clamp(23px, 5.1vw, 72px);
+  padding-block: 13px;
+  border-bottom: 1px solid var(--rule);
+}
+.byoRow > .technical {
   color: var(--tour-muted);
+}
+.byoRow ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 28px;
+  padding: 0;
+  list-style: none;
+}
+.byoRow li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.byoRow svg {
+  width: 20px;
+  height: 20px;
+}
+@media (max-width: 660px) {
+  .configureSteps {
+    max-width: 48ch;
+  }
+  .byoRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 465px) {
+  .exampleCard {
+    rotate: -0.75deg;
+  }
+  .cardStages {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cardStages li + li {
+    border-top: 1px solid var(--rule);
+    border-left: none;
+  }
+  .cardStages li + li::before {
+    content: "↓";
+    top: -10px;
+    left: var(--card-inset);
+  }
+  .byoRow ul {
+    column-gap: 22px;
+  }
+}
+@media print {
+  .exampleCard {
+    rotate: none;
+    box-shadow: none;
+  }
 }
 .plateDetail {
   padding-inline: var(--plate-inset);
@@ -942,10 +1069,6 @@
   .chapterCopy > p {
     margin-top: 10px;
   }
-  .chapterCopy > .configTest {
-    margin-top: 11px;
-    font-size: 0.9rem;
-  }
   .benchLayout {
     row-gap: 28px;
   }
@@ -1026,11 +1149,6 @@
   .chapter {
     padding-bottom: 54px;
   }
-  .chapterNote {
-    grid-template-columns: 1fr;
-    margin-top: 13px;
-    padding-top: 7px;
-  }
   .deckHead {
     padding-block: 10px 7px;
   }
@@ -1092,15 +1210,6 @@
   .plateCap {
     letter-spacing: 0.051em;
   }
-  .recipeFields > div {
-    grid-template-columns: minmax(83px, 0.32fr) minmax(0, 1fr);
-  }
-  .recipeStages li > p {
-    font-size: 0.86rem;
-  }
-  .recipeStages li > p + p {
-    font-size: 0.78rem;
-  }
 }
 @media (max-width: 350px) {
   .shell {
@@ -1141,7 +1250,7 @@
   .chapterLead {
     margin-bottom: 15px;
   }
-  .definitionSheet,
+  .exampleFigure,
   .lineDeck,
   .evidencePlate,
   .start {
