@@ -93,6 +93,26 @@ Wallie turns Linear issues into **sessions** that move through a user-configurab
 
   The first four rules live in `.dependency-cruiser.mjs`; the two runtime reachability rules live in `.dependency-cruiser-runtime.mjs` and must stay at zero violations. `.dependency-cruiser-known-violations.json` freezes pre-existing violations of the first four. That baseline must only shrink: fix a new violation instead of adding it. After fixing baselined violations, run `pnpm deps:baseline`, which removes fixed entries and never adds new ones.
 
+## Claude Code Cloud Sessions
+
+The cloud container is restored from a snapshot: nothing is running when a session starts, and the snapshot can be older than the checkout. A `SessionStart` hook (`.claude/hooks/session-start.mjs`) refreshes `origin/main` and reinstalls dependencies when `pnpm-lock.yaml` changed.
+
+- **Docker is installed but not running.** Do not conclude that database, pgTAP or continuity checks are unavailable. Start the daemon, then the same trimmed stack CI uses (about 75 s cold):
+
+  ```bash
+  (setsid nohup dockerd > /tmp/dockerd.log 2>&1 &); until docker info > /dev/null 2>&1; do sleep 1; done
+  supabase start --exclude studio,edge-runtime,logflare,vector,supavisor
+  ```
+
+  After a container resume Docker restarts the old containers; if `supabase start` answers `… is not ready: starting`, run it again.
+
+- **Look at UI changes.** `src/app/dev/*` is a fixture gallery (`/dev/settings`, `/dev/statuses`, `/dev/ui-primitives`, …) that renders real components with no sign-in or database. Use the `ui-proof` skill to capture before/after screenshots, show them to the user, and add them to the PR. Extend a fixture instead of writing a throwaway route. `pnpm exec playwright test` cannot launch its pinned Chromium in the container.
+- **Iterate with `pnpm check:changed`; run `pnpm check:fast` once before the PR.** A cold `check:fast` takes several minutes: give it a 10-minute timeout or run it in the background rather than letting the default 2-minute limit cut it off.
+- **One heavy command at a time.** Every shell and subagent shares one memory limit; parallel `tsc`, ESLint, Vitest or `next build` runs are killed (exit 137).
+- **Run `rm -rf .next` before `pnpm typecheck`** after `pnpm dev` or `pnpm build`. `tsconfig.json` includes `.next/types`, and stale route types fail the check.
+- **Keep scratch files out of the checkout.** Use the session scratchpad or the git-ignored `.wallie/`. Give each parallel subagent its own git worktree outside the repository (`pnpm install --frozen-lockfile --offline` there takes seconds) so the lead checkout stays clean for the stop checks.
+- **Skills** in `.claude/skills/`: `ui-proof` (screenshots), `land-pr` (pre-push checks, waiting for CI and review without polling, merging), `diagnose-session` (why a deployed session, job or run failed, from database rows).
+
 ## Coordination Rules
 
 - You are not alone in the codebase.

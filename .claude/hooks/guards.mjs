@@ -2,6 +2,7 @@
 // Tested by src/lib/verification/agent-hooks.test.ts. These hooks only shorten
 // the feedback loop for one agent tool; CI and the lefthook pre-push hook
 // carry the guarantees for every contributor.
+import { createHash } from "node:crypto";
 
 /**
  * Paths an agent must not edit directly. Returns a reason, or null.
@@ -177,3 +178,32 @@ export function deniedBashReason(command) {
 /** Extensions Prettier and ESLint should see after an edit. */
 export const FORMATTABLE = /\.(?:[cm]?[jt]sx?|json|jsonc|md|mdx|css|ya?ml|html)$/;
 export const LINTABLE = /\.(?:[cm]?[jt]sx?)$/;
+
+/**
+ * The branch name of an `origin/<branch>` base ref, or null for any other ref
+ * (a tag, a SHA, another remote), which the SessionStart hook leaves alone.
+ *
+ * @param {string} ref
+ * @returns {string | null}
+ */
+export function originBranch(ref) {
+  const match = /^origin\/([A-Za-z0-9][A-Za-z0-9._/-]*)$/.exec(ref);
+  if (!match || match[1].includes("..") || match[1].endsWith("/")) return null;
+  return match[1];
+}
+
+/**
+ * Digest of the files that decide what `pnpm install` produces. A missing file
+ * (null content) is part of the digest, so adding or removing one changes it.
+ *
+ * @param {ReadonlyArray<readonly [string, Uint8Array | string | null]>} entries name and content
+ * @returns {string}
+ */
+export function dependencyFingerprint(entries) {
+  const hash = createHash("sha256");
+  for (const [name, content] of entries) {
+    hash.update(`${name}\0${content === null ? "missing" : "present"}\0`);
+    if (content !== null) hash.update(createHash("sha256").update(content).digest());
+  }
+  return hash.digest("hex");
+}

@@ -1,14 +1,20 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
   deniedBashReason,
+  dependencyFingerprint,
   FORMATTABLE,
   LINTABLE,
+  originBranch,
   protectedEditReason,
 } from "../../../.claude/hooks/guards.mjs";
+import { withoutRepositoryGitEnv } from "./git-environment";
 
 const hooksDirectory = fileURLToPath(new URL("../../../.claude/hooks/", import.meta.url));
 
@@ -96,6 +102,61 @@ describe("file classification", () => {
   });
 });
 
+describe("originBranch", () => {
+  it.each([
+    ["origin/main", "main"],
+    ["origin/release/2026-12", "release/2026-12"],
+  ])("reads the branch of %s", (ref, branch) => {
+    expect(originBranch(ref)).toBe(branch);
+  });
+
+  it.each(["main", "upstream/main", "origin/", "origin/../main", "origin/a..b", "origin/-x", "v1"])(
+    "leaves %s alone",
+    (ref) => {
+      expect(originBranch(ref)).toBeNull();
+    },
+  );
+});
+
+describe("dependencyFingerprint", () => {
+  const base = dependencyFingerprint([
+    ["package.json", "{}"],
+    ["pnpm-lock.yaml", "lockfileVersion: 9"],
+    ["pnpm-workspace.yaml", null],
+  ]);
+
+  it("is stable for the same inputs", () => {
+    expect(
+      dependencyFingerprint([
+        ["package.json", Buffer.from("{}")],
+        ["pnpm-lock.yaml", "lockfileVersion: 9"],
+        ["pnpm-workspace.yaml", null],
+      ]),
+    ).toBe(base);
+  });
+
+  it("changes when a file changes, appears, or moves to another name", () => {
+    const variants = [
+      dependencyFingerprint([
+        ["package.json", "{}"],
+        ["pnpm-lock.yaml", "lockfileVersion: 10"],
+        ["pnpm-workspace.yaml", null],
+      ]),
+      dependencyFingerprint([
+        ["package.json", "{}"],
+        ["pnpm-lock.yaml", "lockfileVersion: 9"],
+        ["pnpm-workspace.yaml", ""],
+      ]),
+      dependencyFingerprint([
+        ["package.json", "lockfileVersion: 9"],
+        ["pnpm-lock.yaml", "{}"],
+        ["pnpm-workspace.yaml", null],
+      ]),
+    ];
+    expect(new Set([base, ...variants]).size).toBe(4);
+  });
+});
+
 describe("hook entry points", () => {
   function runHook(name: string, input: unknown, env: Record<string, string> = {}) {
     return spawnSync(process.execPath, [`${hooksDirectory}${name}`], {
@@ -138,5 +199,131 @@ describe("hook entry points", () => {
       status: 0,
       stdout: "",
     });
+  });
+});
+
+describe("SessionStart hook", () => {
+  const roots: string[] = [];
+  // Under the pre-push hook this process inherits GIT_DIR; the fixtures and the
+  // hook must not, or they would act on this repository.
+  const gitEnv = withoutRepositoryGitEnv(process.env);
+
+  afterEach(() => {
+    for (const root of roots.splice(0)) rmSync(root, { force: true, recursive: true });
+  });
+
+  function git(cwd: string, ...args: string[]) {
+    return execFileSync(
+      "git",
+      ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", ...args],
+      { cwd, encoding: "utf8", env: gitEnv, stdio: ["ignore", "pipe", "pipe"] },
+    ).trim();
+  }
+
+  // A remote whose main moved on after the checkout was cloned, like a cloud
+  // container restored from an older snapshot.
+  function staleCheckout() {
+    const root = mkdtempSync(join(tmpdir(), "wallie-session-start-"));
+    roots.push(root);
+    const source = join(root, "source");
+    const checkout = join(root, "checkout");
+    git(root, "init", "--bare", "--quiet", "--initial-branch=main", "remote.git");
+    git(root, "init", "--quiet", "--initial-branch=main", "source");
+    git(source, "remote", "add", "origin", join(root, "remote.git"));
+    writeFileSync(join(source, "README.md"), "one\n");
+    git(source, "add", "README.md");
+    git(source, "commit", "--quiet", "--message", "one");
+    git(source, "push", "--quiet", "origin", "main");
+    git(root, "clone", "--quiet", join(root, "remote.git"), "checkout");
+    writeFileSync(join(source, "README.md"), "two\n");
+    git(source, "commit", "--quiet", "--all", "--message", "two");
+    git(source, "push", "--quiet", "origin", "main");
+    return { checkout, latest: git(source, "rev-parse", "HEAD") };
+  }
+
+  function runSessionStart(cwd: string, env: Record<string, string>) {
+    return spawnSync(process.execPath, [`${hooksDirectory}session-start.mjs`], {
+      encoding: "utf8",
+      env: { ...gitEnv, MIGRATIONS_BASE_REF: "origin/main", WALLIE_AGENT_HOOKS: "1", ...env },
+      input: JSON.stringify({ cwd, hook_event_name: "SessionStart", source: "startup" }),
+    });
+  }
+
+  it("refreshes a stale base branch in a cloud session and says so", () => {
+    const { checkout, latest } = staleCheckout();
+    expect(git(checkout, "rev-parse", "origin/main")).not.toBe(latest);
+
+    const result = runSessionStart(checkout, { CLAUDE_CODE_REMOTE: "true" });
+
+    expect(result.status).toBe(0);
+    expect(git(checkout, "rev-parse", "origin/main")).toBe(latest);
+    // The checked-out branch itself is left alone.
+    expect(git(checkout, "rev-parse", "HEAD")).not.toBe(latest);
+    const output = JSON.parse(result.stdout);
+    expect(output.hookSpecificOutput.hookEventName).toBe("SessionStart");
+    expect(output.hookSpecificOutput.additionalContext).toContain(
+      `origin/main was stale in this container and is now ${latest.slice(0, 12)}`,
+    );
+  });
+
+  it("keeps the merge base of a shallow checkout whose base moved far ahead", () => {
+    const root = mkdtempSync(join(tmpdir(), "wallie-session-start-"));
+    roots.push(root);
+    const source = join(root, "source");
+    const checkout = join(root, "checkout");
+    const commit = (cwd: string, message: string) =>
+      git(cwd, "commit", "--quiet", "--allow-empty", "--message", message);
+    git(root, "init", "--bare", "--quiet", "--initial-branch=main", "remote.git");
+    git(root, "init", "--quiet", "--initial-branch=main", "source");
+    git(source, "remote", "add", "origin", join(root, "remote.git"));
+    for (let index = 0; index < 5; index += 1) commit(source, `base ${index}`);
+    git(source, "push", "--quiet", "origin", "main");
+    // file:// makes the clone honor --depth, as a cloud checkout does.
+    git(root, "clone", "--quiet", "--depth", "2", `file://${join(root, "remote.git")}`, "checkout");
+    git(checkout, "switch", "--quiet", "--create", "feature");
+    commit(checkout, "feature work");
+    const forkPoint = git(checkout, "merge-base", "HEAD", "origin/main");
+    // More new base commits than a fixed fetch depth of 50 would bridge, written
+    // in one process.
+    const later = Array.from({ length: 60 }, (_, index) => {
+      const message = `later ${index}`;
+      return [
+        "commit refs/heads/main",
+        "committer Fixture <fixture@example.test> 1700000000 +0000",
+        `data ${message.length}`,
+        message,
+        ...(index === 0 ? ["from refs/heads/main^0"] : []),
+        "",
+      ].join("\n");
+    }).join("");
+    execFileSync("git", ["fast-import", "--quiet"], { cwd: source, env: gitEnv, input: later });
+    git(source, "push", "--quiet", "origin", "main");
+
+    expect(runSessionStart(checkout, { CLAUDE_CODE_REMOTE: "true" }).status).toBe(0);
+
+    expect(git(checkout, "rev-parse", "origin/main")).toBe(git(source, "rev-parse", "HEAD"));
+    expect(git(checkout, "merge-base", "HEAD", "origin/main")).toBe(forkPoint);
+    expect(git(checkout, "rev-parse", "--is-shallow-repository")).toBe("true");
+  });
+
+  it("stays silent when the base branch is already current", () => {
+    const { checkout } = staleCheckout();
+    git(checkout, "fetch", "--quiet", "origin");
+
+    expect(runSessionStart(checkout, { CLAUDE_CODE_REMOTE: "true" })).toMatchObject({
+      status: 0,
+      stdout: "",
+    });
+  });
+
+  it.each([
+    ["outside a cloud session", { CLAUDE_CODE_REMOTE: "" }],
+    ["when hooks are disabled", { CLAUDE_CODE_REMOTE: "true", WALLIE_AGENT_HOOKS: "0" }],
+    ["when opted out", { CLAUDE_CODE_REMOTE: "true", WALLIE_AGENT_SESSION_START: "0" }],
+  ])("does nothing %s", (_, env) => {
+    const { checkout, latest } = staleCheckout();
+
+    expect(runSessionStart(checkout, env)).toMatchObject({ status: 0, stdout: "" });
+    expect(git(checkout, "rev-parse", "origin/main")).not.toBe(latest);
   });
 });
