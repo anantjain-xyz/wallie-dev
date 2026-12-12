@@ -159,8 +159,13 @@ describe("issued foreman OpenRouter transport", () => {
 
     const [priceUrl, priceInit] = fetcher.mock.calls[0];
     expect(priceUrl).toBe(`https://openrouter.ai/api/v1/models/${modelId}/endpoints`);
-    expect(priceInit).toMatchObject({ method: "GET", redirect: "manual", cache: "no-store" });
-    expect(JSON.stringify(priceInit?.headers)).not.toContain(apiKey);
+    expect(priceInit).toMatchObject({
+      method: "GET",
+      headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
+      redirect: "manual",
+      cache: "no-store",
+    });
+    expect(priceInit?.body).toBeUndefined();
 
     const [url, init] = fetcher.mock.calls[1];
     expect(url).toBe("https://openrouter.ai/api/v1/chat/completions");

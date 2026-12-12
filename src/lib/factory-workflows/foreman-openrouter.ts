@@ -271,11 +271,15 @@ function createOpenRouterReadOnlyInference({
             signal,
             max,
           );
-        // The public price list needs no credential, so the key is sent only with the inference.
+        // OpenRouter requires the key on the endpoint list too; unauthenticated
+        // reads may list no endpoints. Both requests go to the same origin.
         const pricing = readPricing(
           await read(
             `${apiBase}/models/${modelId}/endpoints`,
-            { method: "GET", headers: { Accept: "application/json" } },
+            {
+              method: "GET",
+              headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
+            },
             preflightSignal,
             pricingMaxBytes,
           ),
