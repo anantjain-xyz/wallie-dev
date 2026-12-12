@@ -143,9 +143,72 @@ jobs:
       - name: Enforce route bundle ceilings
         run: pnpm check:route-budgets
 
-  database-tests:
+  # The pgTAP suite is split across jobs, each with its own isolated local
+  # Supabase, balanced by scripts/db-test-timings.json. See
+  # src/lib/verification/db-test-shards.ts.
+  database-test-shard:
+    name: database-test-shard (${{ matrix.shard }}/5)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
+    env:
+      SUPABASE_TELEMETRY_DISABLED: "1"
+    strategy:
+      # Let every shard finish so one CI round reports all failing pgTAP files.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.0
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@aa3515eac405eac768fa4a72147c22d88a283c7b
+        with:
+          version: 2.113.0
+
+      - name: Start isolated local Supabase
+        run: |
+          supabase start --exclude studio,edge-runtime,logflare,vector,supavisor > "$RUNNER_TEMP/supabase-start.log" 2>&1 || {
+            echo "::error::supabase start failed; its output follows."
+            cat "$RUNNER_TEMP/supabase-start.log"
+            exit 1
+          }
+
+      - name: Run database regression test shard
+        run: pnpm check:db-tests --shard ${{ matrix.shard }}/5
+
+      - name: Print database diagnostics on failure
+        if: failure()
+        run: |
+          docker ps -a
+          if docker container inspect supabase_db_wallie-dev > /dev/null 2>&1; then
+            docker logs supabase_db_wallie-dev --tail 100
+          else
+            echo "Container supabase_db_wallie-dev does not exist; see the Supabase start output above."
+          fi
+
+      - name: Stop local Supabase
+        if: always()
+        run: supabase stop --no-backup
+
+  # Schema drift, the TLA+ fence and the continuity fixtures, beside the shards.
+  database-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       SUPABASE_TELEMETRY_DISABLED: "1"
     steps:
@@ -179,7 +242,7 @@ jobs:
             exit 1
           }
 
-      # Type drift fails the job at the end, so the database suites still run
+      # Type drift fails the job at the end, so the continuity checks still run
       # and the regenerated file is uploaded for contributors without Docker.
       - name: Verify generated database types
         id: db-types
@@ -190,9 +253,6 @@ jobs:
       # changed; the log ends with the regenerated manifest to commit.
       - name: Verify TLA+ model functions are unchanged
         run: pnpm check:tla-fence
-
-      - name: Run database regression tests
-        run: pnpm check:db-tests
 
       - name: Verify checkpoint continuity and worker recovery
         run: pnpm check:continuity
@@ -235,6 +295,27 @@ jobs:
       - name: Stop local Supabase
         if: always()
         run: supabase stop --no-backup
+
+  # Required status check. It always runs and succeeds only when every pgTAP
+  # shard and the database checks succeeded, so failed, cancelled, or skipped
+  # jobs cannot report success.
+  database-tests:
+    needs: [database-test-shard, database-checks]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Require every database job to pass
+        env:
+          SHARD_RESULT: ${{ needs.database-test-shard.result }}
+          CHECKS_RESULT: ${{ needs.database-checks.result }}
+        run: |
+          if [ "$SHARD_RESULT" != "success" ] || [ "$CHECKS_RESULT" != "success" ]; then
+            echo "::error::Database jobs finished with shards '$SHARD_RESULT' and checks '$CHECKS_RESULT'; every database job must succeed."
+            exit 1
+          fi
+          echo "All database jobs passed."
 
   cloudflare-worker:
     runs-on: ubuntu-latest
