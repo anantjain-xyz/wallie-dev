@@ -11,6 +11,10 @@ import {
   type ReactNode,
 } from "react";
 
+import {
+  canGuardHistoryTraversal,
+  useHistoryTraversalGuard,
+} from "@/components/app-shell/history-traversal-guard";
 import { WorkspaceScopeContext } from "@/components/app-shell/workspace-scope-context";
 import { registerWorkspaceNavigationGuard } from "@/components/app-shell/workspace-navigation-guard";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
@@ -34,32 +38,7 @@ const DraftNavigation = createContext<{
 
 export const useAutomationDraftNavigation = () => useContext(DraftNavigation);
 
-type HistoryEntry = { key: string; url: string | null };
-type HistoryNavigationEvent = Event & {
-  destination?: HistoryEntry & { sameDocument: boolean };
-  navigationType?: string;
-};
-type NavigationHistory = EventTarget & {
-  currentEntry: HistoryEntry | null;
-  traverseTo: (key: string) => { committed: Promise<unknown>; finished: Promise<unknown> };
-};
 type Destination = { href: string } | { navigate: () => void } | { traverse: () => Promise<void> };
-
-function navigationHistory() {
-  const history = (window as Window & { navigation?: NavigationHistory }).navigation;
-  return typeof history?.traverseTo === "function" ? history : undefined;
-}
-
-function sameRoute(from: HistoryEntry, to: HistoryEntry) {
-  return (
-    from.url !== null && to.url !== null && from.url.split("#", 1)[0] === to.url.split("#", 1)[0]
-  );
-}
-
-async function traverse(history: NavigationHistory, key: string) {
-  const { committed, finished } = history.traverseTo(key);
-  await Promise.all([committed, finished]);
-}
 
 export function AutomationDraftNavigation({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -75,7 +54,7 @@ export function AutomationDraftNavigation({ children }: { children: ReactNode })
     dirtyRef.current = value;
     setDirtyState(value);
     setHistoryNotice(
-      value && !navigationHistory()?.currentEntry
+      value && !canGuardHistoryTraversal()
         ? "Save your draft before using Back or Forward. This browser may not warn you."
         : "",
     );
@@ -103,12 +82,6 @@ export function AutomationDraftNavigation({ children }: { children: ReactNode })
 
   useEffect(() => {
     if (!dirty) return;
-    const history = navigationHistory();
-    let draftEntry = history?.currentEntry;
-    let active = true;
-    let returning = 0;
-    let request = 0;
-
     function beforeUnload(event: BeforeUnloadEvent) {
       if (!dirtyRef.current) return;
       event.preventDefault();
@@ -147,91 +120,33 @@ export function AutomationDraftNavigation({ children }: { children: ReactNode })
       setDestination({ href: url.href });
     }
 
-    function updateDraftEntry(event: Event) {
-      const type = (event as Event & { navigationType?: string }).navigationType;
-      const current = history?.currentEntry;
-      if (
-        !returning &&
-        draftEntry &&
-        current &&
-        (type === "push" || type === "replace") &&
-        sameRoute(draftEntry, current)
-      ) {
-        draftEntry = current;
-      }
-    }
+    window.addEventListener("beforeunload", beforeUnload);
+    document.addEventListener("click", followLink, true);
+    return () => {
+      window.removeEventListener("beforeunload", beforeUnload);
+      document.removeEventListener("click", followLink, true);
+    };
+  }, [dirty]);
 
-    function holdHistory(event: HistoryNavigationEvent) {
-      const { destination: target } = event;
-      if (
-        !dirtyRef.current ||
-        !history ||
-        !draftEntry ||
-        returning ||
-        !event.cancelable ||
-        event.navigationType !== "traverse" ||
-        !target?.sameDocument ||
-        sameRoute(draftEntry, target)
-      )
-        return;
-      event.preventDefault();
+  useHistoryTraversalGuard(dirty, {
+    isDirty: () => dirtyRef.current,
+    onHold(traverse) {
       restoreFocus.current =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setHistoryNotice("");
-      setDestination({ traverse: () => traverse(history, target.key) });
-    }
-
-    function followHistory(event: PopStateEvent) {
-      const target = history?.currentEntry;
-      if (!dirtyRef.current || !history || !draftEntry || !target) return;
-      if (target.key === draftEntry.key) {
-        if (returning) event.stopImmediatePropagation();
-        return;
-      }
-      if (!returning && sameRoute(draftEntry, target)) {
-        draftEntry = target;
-        return;
-      }
-      event.stopImmediatePropagation();
-      const draftKey = draftEntry.key;
-      const attempt = ++request;
-      returning = attempt;
+      setDestination({ traverse });
+    },
+    onReturning() {
       restoreFocus.current =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setDestination(null);
-      void traverse(history, draftKey).then(
-        () => {
-          if (!active || returning !== attempt) return;
-          returning = 0;
-          if (!dirtyRef.current || history.currentEntry?.key !== draftKey) return;
-          setHistoryNotice("");
-          setDestination({ traverse: () => traverse(history, target.key) });
-        },
-        () => {
-          if (!active || returning !== attempt) return;
-          returning = 0;
-          setHistoryNotice(
-            "Could not return through browser history. Your edits are still here; save them before leaving.",
-          );
-        },
+    },
+    onReturnFailed() {
+      setHistoryNotice(
+        "Could not return through browser history. Your edits are still here; save them before leaving.",
       );
-    }
-    window.addEventListener("beforeunload", beforeUnload);
-    document.addEventListener("click", followLink, true);
-    if (history) {
-      history.addEventListener("navigate", holdHistory);
-      history.addEventListener("currententrychange", updateDraftEntry);
-      window.addEventListener("popstate", followHistory, true);
-    }
-    return () => {
-      active = false;
-      window.removeEventListener("beforeunload", beforeUnload);
-      document.removeEventListener("click", followLink, true);
-      history?.removeEventListener("navigate", holdHistory);
-      history?.removeEventListener("currententrychange", updateDraftEntry);
-      window.removeEventListener("popstate", followHistory, true);
-    };
-  }, [dirty]);
+    },
+  });
 
   return (
     <DraftNavigation.Provider value={{ busy, guard, historyNotice, setBusy, setDirty }}>

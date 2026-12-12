@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -108,6 +108,54 @@ function renderPage({ isDefaultFactory = false } = {}) {
 }
 
 const releasesHref = `/w/demo/settings/factory-definition?factory=${factoryId}`;
+
+/** A Navigation API stand-in: Back leaves the page, the edited entry is `policies`. */
+function stubHistory() {
+  const urls = {
+    back: "https://wallie.test/w/demo/sessions",
+    policies: `https://wallie.test/w/demo/policies?factory=${factoryId}`,
+  };
+  type Key = keyof typeof urls;
+  function move(key: Key) {
+    history.currentEntry = { key, url: urls[key] };
+    window.dispatchEvent(new PopStateEvent("popstate", { state: key }));
+  }
+  const history = Object.assign(new EventTarget(), {
+    currentEntry: { key: "policies" as Key, url: urls.policies },
+    move,
+    requestTraversal(key: Key) {
+      const event = Object.assign(new Event("navigate", { cancelable: true }), {
+        destination: { key, url: urls[key], sameDocument: true },
+        navigationType: "traverse",
+      });
+      if (history.dispatchEvent(event)) move(key);
+      return event;
+    },
+    traverseTo: vi.fn((key: Key) => {
+      const committed = Promise.resolve().then(() => move(key));
+      return { committed, finished: committed };
+    }),
+  });
+  vi.stubGlobal("navigation", history);
+  return history;
+}
+
+async function editHoldOnly() {
+  const user = userEvent.setup();
+  const hold = await screen.findByRole("checkbox", {
+    name: "Hold review until the pull request is review-ready",
+  });
+  await waitFor(() =>
+    expect(document.getElementById("policies-release")).toHaveTextContent(
+      "UnsavedNo unsaved edits",
+    ),
+  );
+  await user.click(hold);
+  await waitFor(() =>
+    expect(document.getElementById("policies-release")).toHaveTextContent("UnsavedUnsaved edits"),
+  );
+  return user;
+}
 
 beforeEach(() => vi.resetAllMocks());
 afterEach(() => {
@@ -272,5 +320,59 @@ describe("Factory → Policies", () => {
     await waitFor(() => expect(status()).toHaveTextContent("UnsavedUnsaved edits"));
     await user.click(screen.getByRole("button", { name: "Reload saved setting" }));
     await waitFor(() => expect(status()).toHaveTextContent("UnsavedNo unsaved edits"));
+  });
+
+  it("holds browser Back on hold-only edits and replays it only after discard", async () => {
+    const history = stubHistory();
+    stubApi(snapshot);
+    renderPage();
+    const user = await editHoldOnly();
+    expect(screen.queryByText(/This browser may not warn you/)).not.toBeInTheDocument();
+
+    let traversal!: Event;
+    await act(async () => {
+      traversal = history.requestTraversal("back");
+    });
+    expect(traversal.defaultPrevented).toBe(true);
+    expect(history.currentEntry.key).toBe("policies");
+    let dialog = await screen.findByRole("alertdialog", { name: "Leave without saving?" });
+    await user.click(within(dialog).getByRole("button", { name: "Keep editing" }));
+    expect(history.traverseTo).not.toHaveBeenCalled();
+    expect(history.currentEntry.key).toBe("policies");
+
+    await act(async () => {
+      history.requestTraversal("back");
+    });
+    dialog = await screen.findByRole("alertdialog", { name: "Leave without saving?" });
+    await user.click(within(dialog).getByRole("button", { name: "Discard and leave" }));
+    await waitFor(() => expect(history.currentEntry.key).toBe("back"));
+    expect(history.traverseTo).toHaveBeenCalledExactlyOnceWith("back");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("walks an uncancelable browser Back back to the edits and then asks", async () => {
+    const history = stubHistory();
+    stubApi(snapshot);
+    renderPage();
+    const user = await editHoldOnly();
+
+    await act(async () => history.move("back"));
+    const dialog = await screen.findByRole("alertdialog", { name: "Leave without saving?" });
+    expect(history.currentEntry.key).toBe("policies");
+    expect(history.traverseTo.mock.calls).toEqual([["policies"]]);
+    await user.click(within(dialog).getByRole("button", { name: "Discard and leave" }));
+    await waitFor(() => expect(history.currentEntry.key).toBe("back"));
+    expect(history.traverseTo.mock.calls).toEqual([["policies"], ["back"]]);
+  });
+
+  it("warns that Back is unguarded where the browser has no Navigation API", async () => {
+    stubApi(snapshot);
+    renderPage();
+    await editHoldOnly();
+    expect(
+      screen.getByText(
+        "Save your edits before using Back or Forward. This browser may not warn you.",
+      ),
+    ).toBeInTheDocument();
   });
 });

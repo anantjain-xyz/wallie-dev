@@ -4,6 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 
+import {
+  canGuardHistoryTraversal,
+  useHistoryTraversalGuard,
+} from "@/components/app-shell/history-traversal-guard";
 import { registerWorkspaceNavigationGuard } from "@/components/app-shell/workspace-navigation-guard";
 import { useDiscardChangesDialog } from "@/components/ui/discard-changes-dialog";
 import { ContentSection, EmptyState, PinnedStatus } from "@/components/ui/page-sections";
@@ -63,7 +67,7 @@ function FactoryPoliciesContent({
   const [holdDirty, setHoldDirty] = useState(false);
   const dirty = holdDirty || Boolean(settings && Object.keys(settings.dirtySections).length > 0);
   const busy = Boolean(settings?.busy);
-  const leaveDialog = usePoliciesLeaveGuard(dirty, factoryId);
+  const { dialog: leaveDialog, historyNotice } = usePoliciesLeaveGuard(dirty, factoryId);
   if (!settings) return null;
 
   const { phase, snapshot, conflict, error, reload } = settings;
@@ -162,6 +166,9 @@ function FactoryPoliciesContent({
               >
                 {message ? (
                   <InlineActionMessage message={{ kind: "error", text: message }} />
+                ) : null}
+                {historyNotice ? (
+                  <InlineActionMessage message={{ kind: "error", text: historyNotice }} />
                 ) : null}
               </PinnedStatus>
             </PinnedBar>
@@ -278,11 +285,13 @@ function NoFactoryDefinition({
 
 /**
  * Unsaved policy edits survive only while the page is open. Ask before a reload,
- * a link to another page or factory, or a sidebar navigation drops them.
+ * a link to another page or factory, a sidebar navigation, or browser Back/Forward
+ * drops them.
  */
 function usePoliciesLeaveGuard(dirty: boolean, factoryId: string) {
   const router = useRouter();
   const { confirmDiscard, dialog } = useDiscardChangesDialog();
+  const [returnFailed, setReturnFailed] = useState(false);
   const confirmLeave = useCallback(
     (leave: () => void) =>
       confirmDiscard({
@@ -341,5 +350,21 @@ function usePoliciesLeaveGuard(dirty: boolean, factoryId: string) {
     };
   }, [confirmLeave, dirty, factoryId, router]);
 
-  return dialog;
+  useHistoryTraversalGuard(dirty, {
+    isDirty: () => dirty,
+    onHold(traverse) {
+      setReturnFailed(false);
+      confirmLeave(() => void traverse().catch(() => setReturnFailed(true)));
+    },
+    onReturnFailed: () => setReturnFailed(true),
+  });
+
+  let historyNotice = "";
+  if (dirty && returnFailed) {
+    historyNotice =
+      "Could not move through browser history. Your edits are still here; save them before leaving.";
+  } else if (dirty && !canGuardHistoryTraversal()) {
+    historyNotice = "Save your edits before using Back or Forward. This browser may not warn you.";
+  }
+  return { dialog, historyNotice };
 }
