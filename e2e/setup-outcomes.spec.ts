@@ -351,7 +351,7 @@ for (const width of [1440, 390]) {
         }),
       );
       await page.goto("/dev/onboarding?state=finish", { waitUntil: "networkidle" });
-      await page.getByRole("button", { name: "Finish setup and open a new session" }).click();
+      await page.getByRole("button", { name: "Finish and open a session" }).click();
       await expect(page.locator("main").getByRole("alert")).toHaveText(
         "Setup isn’t ready to finish; see the checks below.",
       );

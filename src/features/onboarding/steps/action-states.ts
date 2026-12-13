@@ -236,9 +236,7 @@ export function verifyStepActionState(
   return {
     continueAction: onFinish,
     continueBlockedReason: null,
-    continueLabel: data.onboarding.completedAt
-      ? "Finish setup"
-      : "Finish setup and open a new session",
+    continueLabel: data.onboarding.completedAt ? "Finish setup" : "Finish and open a session",
     ...(pending === "finishing" ? { continuePendingLabel: "Saving…" } : {}),
   };
 }

@@ -315,7 +315,6 @@ export default function VerifyStep({
           bodyClassName="space-y-2 pb-3"
           className="border-t border-border"
           summary="Last check details"
-          summaryClassName="min-h-11"
         >
           <p className="text-[13px] text-muted">
             {checkIsCurrent

@@ -107,7 +107,7 @@ function requests() {
 }
 
 async function editConcurrency(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByText("Advanced"));
+  await user.click(screen.getByText("Concurrency, stall timeout and retries"));
   const concurrency = screen.getByRole("spinbutton", { name: "Concurrency" });
   await user.clear(concurrency);
   await user.type(concurrency, "2");

@@ -142,7 +142,7 @@ for (const width of [390, 320]) {
     const verify = page.getByRole("button", { name: "Verify again" });
     await expect(verify).toBeInViewport();
     await expect(
-      page.getByRole("button", { name: "Finish setup and open a new session", exact: true }),
+      page.getByRole("button", { name: "Finish and open a session", exact: true }),
     ).toHaveCount(0);
     const steps = page.getByRole("navigation", { name: "Setup steps" });
     const stepToggle = steps.getByRole("button", { name: /^Step \d of 7/ });
