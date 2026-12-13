@@ -6,6 +6,7 @@ import {
   onboardingData,
   profile,
   repository,
+  sandboxStepData,
   verificationCheck,
   verificationData,
 } from "@/features/onboarding/fixtures";
@@ -29,16 +30,23 @@ export default async function OnboardingPreview({
       "member",
       "github-unconfigured",
       "repository",
+      "pipeline",
       "pipeline-reviewed",
       "linear",
       "runtime",
       "finish",
+      "sandbox-new",
+      "sandbox-e2b-not-default",
       "loading",
       "step-loading",
     ].includes(state)
   )
     notFound();
 
+  if (state === "sandbox-new" || state === "sandbox-e2b-not-default") {
+    const sandboxData = sandboxStepData(state === "sandbox-new" ? null : "e2b");
+    return <OnboardingPageClient initialData={sandboxData} initialNow="2026-09-06T19:20:00.000Z" />;
+  }
   if (state === "loading") return <OnboardingLoading />;
   if (state === "step-loading") {
     return (
@@ -64,6 +72,37 @@ export default async function OnboardingPreview({
     return (
       <OnboardingPageClient
         initialData={reviewedPipelineData()}
+        initialNow="2026-09-06T19:20:00.000Z"
+      />
+    );
+  }
+
+  if (state === "pipeline") {
+    const [stage] = configuredPipeline.stages;
+    const pipeline = {
+      ...configuredPipeline,
+      stages: [
+        {
+          ...stage!,
+          anyoneCanApprove: true,
+          id: "stage-plan",
+          name: "Plan",
+          position: 1,
+          slug: "plan",
+        },
+        {
+          ...stage!,
+          anyoneCanApprove: true,
+          id: "stage-build",
+          name: "Build",
+          position: 2,
+          slug: "build",
+        },
+      ],
+    };
+    return (
+      <OnboardingPageClient
+        initialData={onboardingData({ pipeline })}
         initialNow="2026-09-06T19:20:00.000Z"
       />
     );

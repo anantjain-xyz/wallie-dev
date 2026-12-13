@@ -1,28 +1,3 @@
-.sessionTrigger > button {
-  width: auto;
-  height: auto;
-  min-height: 2.75rem;
-  padding-inline: 0.625rem;
-  border-color: var(--border-control);
-  background: var(--surface-sheet);
-  color: var(--foreground);
-}
-
-.sessionTrigger > button > span {
-  display: inline;
-}
-
-.sessionTrigger > button:disabled {
-  border-color: var(--border-strong);
-  color: var(--muted);
-  opacity: 1;
-}
-
-.sessionTrigger > button:not(:disabled):hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
 .repositorySecondary > button:global(.ui-button-primary),
 .sandbox:has(:global(#sandbox) button:global(.ui-button-primary):enabled) .continue:enabled,
 .hasDraft .continue:enabled {

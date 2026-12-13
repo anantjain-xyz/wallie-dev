@@ -200,6 +200,12 @@ export function createFactoryRuntimeTransport() {
     async createUtility() {
       throw new Error("The unchanged fixture checkout cannot require a delivery sandbox.");
     },
+    async createDetached() {
+      throw new Error("The factory runtime fixture does not run Codex device sign-in.");
+    },
+    async attachDetached() {
+      throw new Error("The factory runtime fixture does not run Codex device sign-in.");
+    },
     async findAcquisition() {
       return [];
     },

@@ -80,6 +80,7 @@ import {
   profile,
   workspaceSecret,
   onboardingData,
+  sandboxStepData,
   verificationCheck,
   verificationData,
 } from "@/features/onboarding/fixtures";
@@ -349,6 +350,41 @@ describe("OnboardingPageClient", () => {
     expect(html).toContain(">2 completed<");
     expect(stepMapButton(html, "Pipeline")).toContain('aria-current="step"');
     expect(stepMapButton(html, "Pipeline")).not.toContain("Completed");
+    expect(stepMapButton(html, "Pipeline")).not.toContain("Current step");
+  });
+
+  it("keeps the setup header to the workspace title and a quiet Exit setup", () => {
+    const html = renderToStaticMarkup(
+      createElement(OnboardingPageClient, { initialData: onboardingData() }),
+    );
+    const header = html.match(/<header[^>]*>[\s\S]*?<\/header>/)?.[0] ?? "";
+    const footer = html.match(/<footer[^>]*>[\s\S]*?<\/footer>/)?.[0] ?? "";
+
+    expect(header).toContain(">Set up Northwind</h1>");
+    expect(header).toMatch(/<button[^>]*type="button"[^>]*>.*?Exit setup.*?<\/button>/);
+    expect(header).not.toContain("ui-button-primary");
+    expect(html).not.toContain("New session");
+    expect(html).not.toContain("Complete workspace setup");
+    expect(html).not.toContain("Saved progress is kept");
+    expect(html).not.toContain("onboarding-exit-hint");
+    expect(html.match(/Exit setup/g)).toHaveLength(1);
+    expect(footer).toContain("Back");
+    expect(footer).not.toContain("Exit setup");
+  });
+
+  it("offers Back to sessions in the header after setup was completed once", () => {
+    const html = renderToStaticMarkup(
+      createElement(OnboardingPageClient, {
+        initialData: onboardingData({
+          onboarding: { completedAt: "2026-05-16T18:00:00.000Z", currentStep: "github" },
+        }),
+      }),
+    );
+    const header = html.match(/<header[^>]*>[\s\S]*?<\/header>/)?.[0] ?? "";
+
+    expect(header).toContain("Back to sessions");
+    expect(html).not.toContain("Exit setup");
+    expect(html).not.toContain("<footer");
   });
 
   it("merges a saved repository profile into the latest GitHub state", () => {
@@ -651,6 +687,8 @@ describe("OnboardingPageClient", () => {
     const readOnlyButton = stepMapButton(readOnlyHtml, "Repository");
     expect(futureButton).not.toContain(' disabled=""');
     expect(readOnlyButton).not.toContain(' disabled=""');
+    expect(futureButton).toContain('aria-label="Verify Not finished"');
+    expect(futureButton).not.toContain(">Not finished<");
   });
 
   it("renders Linear and agent provider setup with Connect labels", () => {
@@ -1439,7 +1477,32 @@ describe("OnboardingPageClient", () => {
     expect(html).not.toContain("Finish setup and open a new session");
   });
 
-  it("routes the Vercel Sandbox blocker back into the Connect a sandbox step", () => {
+  it("explains a fresh Sandbox step without naming a default provider", () => {
+    const html = renderToStaticMarkup(
+      createElement(OnboardingPageClient, { initialData: sandboxStepData() }),
+    );
+
+    expect(html).toContain("Wallie runs your agent in a sandbox in your own cloud account.");
+    expect(html).not.toContain("Workspace default");
+    expect(html).not.toContain("Connect Vercel Sandbox before running Wallie sessions.");
+    expect(html).toContain('aria-describedby="onboarding-continue-hint"');
+    expect(html).toContain("Connect a sandbox provider to continue.");
+    expect(primarySetupButton(html)).toContain("disabled");
+  });
+
+  it("points a connected provider that isn't the default at the default switch", () => {
+    const html = renderToStaticMarkup(
+      createElement(OnboardingPageClient, { initialData: sandboxStepData("e2b") }),
+    );
+
+    expect(html).toContain(
+      "E2B is connected but isn’t the workspace default. Set it as the workspace default before running Wallie sessions.",
+    );
+    expect(html).toContain("Set as workspace default");
+    expect(html).not.toContain("Connect a sandbox provider to continue.");
+  });
+
+  it("routes the sandbox connection blocker back into the Connect a sandbox step", () => {
     const data = verificationData();
     data.sandboxSettings.enabledProviders = ["e2b", "daytona"];
     data.setupHealth.sandboxConnection = deriveActiveSandboxConnectionHealth(data.sandboxSettings);

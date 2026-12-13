@@ -103,7 +103,7 @@ export function buildWallieBlockingReasons(input: {
   if (sandboxConnection.status === "missing") {
     reasons.push({
       code: "sandbox_connection_missing",
-      message: `Connect ${sandboxLabel} in workspace settings before starting Wallie runs.`,
+      message: "Connect a sandbox provider in workspace settings before starting Wallie runs.",
       provider: sandboxConnection.provider,
     });
   } else if (!sandboxConnection.connected) {

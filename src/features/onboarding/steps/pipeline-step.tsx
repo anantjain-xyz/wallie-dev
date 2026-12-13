@@ -65,11 +65,8 @@ export default function PipelineStep({
   if (useSavedPlanBuild) {
     return (
       <div className="space-y-4">
-        {/* First run: the copy below names Plan → Build, so the pipeline name is noise. */}
+        {/* First run: the Keep Plan → Build button names the stages, so the pipeline name is noise. */}
         <PipelineReadView members={data.workspaceMembers} pipeline={pipeline} showName={false} />
-        <p className="type-secondary text-muted">
-          Keep the saved prompts and approvers for Plan → Build.
-        </p>
         <div className="flex flex-wrap gap-2">
           <button
             className="ui-button-primary min-h-11"

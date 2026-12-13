@@ -122,7 +122,9 @@ const onboardingData = {
     },
     latestSandboxCapabilityCheck: null,
     sandboxConnection: {
+      anyConnected: true,
       connected: true,
+      connectedProviders: ["vercel"],
       connectionRevision: "revision-vercel-1",
       displayName: "wallie-sandboxes",
       lastValidationError: null,
@@ -193,7 +195,7 @@ describe("workspace onboarding page", () => {
 
     const element = (await WorkspaceOnboardingPage({
       params: Promise.resolve({ workspaceSlug: "northwind" }),
-    })) as ReactElement<{ initialData: WorkspaceOnboardingData; viewerId: string }>;
+    })) as ReactElement<{ initialData: WorkspaceOnboardingData }>;
 
     expect(element.type).toBe(mocked.OnboardingPageClient);
     expect(element.props.initialData).toBe(onboardingData);
@@ -202,7 +204,8 @@ describe("workspace onboarding page", () => {
       connectionRevision: "revision-vercel-1",
       provider: "vercel",
     });
-    expect(element.props.viewerId).toBe("owner-1");
+    expect(element.key).toBe("owner-1:workspace-1");
+    expect(element.props).not.toHaveProperty("viewerId");
     expect(mocked.loadWorkspaceOnboardingDataForContext).toHaveBeenCalledWith(authenticatedContext);
   });
 

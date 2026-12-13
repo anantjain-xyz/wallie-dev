@@ -97,12 +97,19 @@ function CurrentSetup({ data }: { data: WorkspaceOnboardingData }) {
         <div className={row}>
           <dt className="type-label text-muted">Sandbox</dt>
           <dd className="type-secondary min-w-0 font-medium [overflow-wrap:anywhere]">
-            {sandboxConnection.providerLabel}
-            {!sandboxConnection.connected ? (
-              <span className="block text-xs font-normal text-muted">
-                {sandboxConnection.status === "error" ? "Needs attention" : "Not connected"}
-              </span>
-            ) : sandboxTarget ? (
+            {sandboxConnection.status === "missing" && !sandboxConnection.anyConnected ? (
+              "Not connected"
+            ) : !sandboxConnection.connected ? (
+              <>
+                {sandboxConnection.providerLabel}
+                <span className="block text-xs font-normal text-muted">
+                  {sandboxConnection.status === "error" ? "Needs attention" : "Not connected"}
+                </span>
+              </>
+            ) : (
+              sandboxConnection.providerLabel
+            )}
+            {sandboxConnection.connected && sandboxTarget ? (
               <span className="block text-xs font-normal text-muted" translate="no">
                 {sandboxTarget}
               </span>

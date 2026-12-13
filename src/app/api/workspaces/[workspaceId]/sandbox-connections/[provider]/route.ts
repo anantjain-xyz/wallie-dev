@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 
 import {
+  type SandboxConnectionPreviews,
   sandboxProviderSchema,
   upsertDaytonaSandboxConnectionSchema,
   upsertE2BSandboxConnectionSchema,
 } from "@/lib/sandbox-connections/contracts";
 import {
   acquireSandboxConnectionMutationLock,
+  adoptSandboxProviderIfNoDefault,
   getEnabledSandboxProviders,
   loadWorkspaceSandboxConnection,
   loadWorkspaceSandboxSettings,
@@ -41,6 +43,7 @@ export async function PUT(request: Request, context: RouteContext) {
   const body = await request.json().catch(() => null);
   const admin = createSupabaseAdminClient();
   let release: (() => Promise<void>) | null = null;
+  let connection: NonNullable<SandboxConnectionPreviews[keyof SandboxConnectionPreviews]>;
 
   try {
     release = await acquireSandboxConnectionMutationLock(
@@ -61,17 +64,14 @@ export async function PUT(request: Request, context: RouteContext) {
       if (!validation.ok) return invalid(validation.error);
       if (existing)
         await cleanupExistingConnection(admin, existing.connection, access.context.workspace.id);
-      const connection = await saveE2BSandboxConnection({
+      connection = await saveE2BSandboxConnection({
         admin,
         apiKey: parsed.data.apiKey,
         createdByMemberId: access.context.currentMember.id,
         template: parsed.data.template,
         workspaceId: access.context.workspace.id,
       });
-      return NextResponse.json({ connection });
-    }
-
-    if (params.provider === "daytona") {
+    } else if (params.provider === "daytona") {
       const parsed = upsertDaytonaSandboxConnectionSchema.safeParse(body);
       if (!parsed.success) return invalid(parsed.error.issues[0]?.message);
       let validation;
@@ -83,7 +83,7 @@ export async function PUT(request: Request, context: RouteContext) {
       if (!validation.ok) return invalid(validation.error);
       if (existing)
         await cleanupExistingConnection(admin, existing.connection, access.context.workspace.id);
-      const connection = await saveDaytonaSandboxConnection({
+      connection = await saveDaytonaSandboxConnection({
         admin,
         apiKey: validation.credentials.apiKey,
         apiUrl: validation.credentials.apiUrl!,
@@ -91,33 +91,31 @@ export async function PUT(request: Request, context: RouteContext) {
         target: validation.credentials.target,
         workspaceId: access.context.workspace.id,
       });
-      return NextResponse.json({ connection });
+    } else {
+      const parsed = upsertVercelSandboxConnectionSchema.safeParse(body);
+      if (!parsed.success) return invalid(parsed.error.issues[0]?.message);
+      const validation = await validateVercelSandboxCredentials(parsed.data);
+      if (!validation.ok) return invalid(validation.error);
+      if (existing) {
+        // A revoked token cannot retire its sandboxes. A validated replacement
+        // for the same project can do so while retaining the old ownership revision.
+        const previous = existing.connection;
+        const cleanupConnection =
+          previous.provider === "vercel" &&
+          previous.credentials.projectId === parsed.data.projectId &&
+          previous.credentials.teamId === parsed.data.teamId
+            ? { ...previous, credentials: parsed.data }
+            : previous;
+        await cleanupExistingConnection(admin, cleanupConnection, access.context.workspace.id);
+      }
+      connection = await saveVercelSandboxConnection({
+        admin,
+        credentials: parsed.data,
+        createdByMemberId: access.context.currentMember.id,
+        projectName: validation.projectName,
+        workspaceId: access.context.workspace.id,
+      });
     }
-
-    const parsed = upsertVercelSandboxConnectionSchema.safeParse(body);
-    if (!parsed.success) return invalid(parsed.error.issues[0]?.message);
-    const validation = await validateVercelSandboxCredentials(parsed.data);
-    if (!validation.ok) return invalid(validation.error);
-    if (existing) {
-      // A revoked token cannot retire its sandboxes. A validated replacement
-      // for the same project can do so while retaining the old ownership revision.
-      const previous = existing.connection;
-      const cleanupConnection =
-        previous.provider === "vercel" &&
-        previous.credentials.projectId === parsed.data.projectId &&
-        previous.credentials.teamId === parsed.data.teamId
-          ? { ...previous, credentials: parsed.data }
-          : previous;
-      await cleanupExistingConnection(admin, cleanupConnection, access.context.workspace.id);
-    }
-    const connection = await saveVercelSandboxConnection({
-      admin,
-      credentials: parsed.data,
-      createdByMemberId: access.context.currentMember.id,
-      projectName: validation.projectName,
-      workspaceId: access.context.workspace.id,
-    });
-    return NextResponse.json({ connection });
   } catch (error) {
     if (
       error instanceof SandboxConnectionActiveWorkError ||
@@ -129,6 +127,16 @@ export async function PUT(request: Request, context: RouteContext) {
   } finally {
     if (release) await release();
   }
+
+  // Outside the provider mutation lock: set_active_sandbox_provider refuses while any
+  // sandbox connection mutation for the workspace is in flight.
+  const settings = await adoptSandboxProviderIfNoDefault({
+    admin,
+    memberId: access.context.currentMember.id,
+    provider: params.provider,
+    workspaceId: access.context.workspace.id,
+  });
+  return NextResponse.json({ connection, settings });
 }
 
 export async function DELETE(_request: Request, context: RouteContext) {

@@ -12,7 +12,7 @@ const noActiveRepositories =
   "No active repositories are available. Grant access in GitHub, then refresh repositories here.";
 
 export const onboardingProgressConflict =
-  "Setup changed elsewhere. The latest saved progress is shown. Review it before trying again.";
+  "Setup changed elsewhere, so the latest saved progress is shown.";
 
 export function onboardingWorkspaceActionError(status: number, body: unknown) {
   const message = workspaceActionError(status, body);
@@ -141,7 +141,7 @@ const verificationRecovery = {
     handoff: "verify setup using their own connected agent",
     title: "Agent access isn’t ready",
   },
-  "vercel-sandbox": {
+  "sandbox-connection": {
     action: "Review sandbox connection",
     handoff: "fix the sandbox connection",
     title: "Sandbox connection needed",
@@ -218,9 +218,17 @@ export function executionStepBlocker(
   step: "sandbox" | "runtime",
   runtime: RuntimeCompletionState,
   checklist: VerifyChecklistItem[],
+  sandboxConnection: WorkspaceOnboardingData["setupHealth"]["sandboxConnection"],
 ) {
-  const sandbox = checklist.find((item) => item.id === "vercel-sandbox" && !item.passed);
-  if (sandbox || step === "sandbox") return sandbox?.detail ?? null;
+  const sandbox = checklist.find((item) => item.id === "sandbox-connection" && !item.passed);
+  // The Sandbox step itself is where a missing connection gets fixed: only call out a saved
+  // connection that needs attention, or one that is connected but not the workspace default.
+  if (step === "sandbox") {
+    return sandbox && (sandboxConnection.status === "error" || sandboxConnection.anyConnected)
+      ? sandbox.detail
+      : null;
+  }
+  if (sandbox) return sandbox.detail;
   if (runtime.hasInvalidDrafts) return "Fix the highlighted agent settings before saving.";
   if (runtime.hasUnsavedDrafts) return "Save your agent settings before continuing.";
   return runtime.readiness.requirements.find((requirement) => !requirement.passed)?.detail ?? null;
