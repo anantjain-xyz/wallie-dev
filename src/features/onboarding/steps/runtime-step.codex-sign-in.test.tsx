@@ -3,13 +3,33 @@
 import "@testing-library/jest-dom/vitest";
 
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { sandboxStepData } from "@/features/onboarding/fixtures";
 import RuntimeStep from "@/features/onboarding/steps/runtime-step";
 import type { OnboardingStepProps } from "@/features/onboarding/steps/types";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
+// The Agent step code-splits the Codex panel with next/dynamic, so the sign-in
+// button appears only after that import resolves and the panel first renders.
+// Import the module up front so the first test does not pay for transforming
+// its module graph while waiting for the button, and give the remaining wait
+// (the panel's first render) a timeout well above the 1 s default, which a
+// loaded machine exceeded.
+beforeAll(async () => {
+  await import("@/features/settings/codex-connection-panel");
+});
+
+const PANEL_TIMEOUT_MS = 10_000;
+
+function findSignInButton() {
+  return screen.findByRole(
+    "button",
+    { name: "Sign in with ChatGPT" },
+    { timeout: PANEL_TIMEOUT_MS },
+  );
+}
 
 afterEach(() => {
   cleanup();
@@ -46,13 +66,13 @@ function renderRuntimeStep(
   return data;
 }
 
-describe("Agent step ChatGPT sign-in gating", () => {
+describe("Agent step ChatGPT sign-in gating", { timeout: 2 * PANEL_TIMEOUT_MS }, () => {
   it("enables ChatGPT sign-in when a sandbox other than the workspace default is connected", async () => {
     const data = renderRuntimeStep("e2b");
     expect(data.setupHealth.sandboxConnection.provider).toBe("vercel");
     expect(data.setupHealth.sandboxConnection.connected).toBe(false);
 
-    expect(await screen.findByRole("button", { name: "Sign in with ChatGPT" })).toBeEnabled();
+    expect(await findSignInButton()).toBeEnabled();
     expect(
       screen.queryByText(/before signing in with ChatGPT/, { exact: false }),
     ).not.toBeInTheDocument();
@@ -85,13 +105,13 @@ describe("Agent step ChatGPT sign-in gating", () => {
       data.sandboxSettings.enabledProviders = ["vercel", "daytona"];
     });
 
-    expect(await screen.findByRole("button", { name: "Sign in with ChatGPT" })).toBeDisabled();
+    expect(await findSignInButton()).toBeDisabled();
   });
 
   it("asks for any sandbox provider when none is connected", async () => {
     renderRuntimeStep(null);
 
-    expect(await screen.findByRole("button", { name: "Sign in with ChatGPT" })).toBeDisabled();
+    expect(await findSignInButton()).toBeDisabled();
     expect(screen.getByRole("link", { name: "a sandbox provider" })).toHaveAttribute(
       "href",
       "#sandbox",

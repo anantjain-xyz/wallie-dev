@@ -1,6 +1,7 @@
 import { expect, test as base, type Page, type TestInfo } from "@playwright/test";
 import axe from "axe-core";
 
+import { defaultMergeOnApprovalSetting } from "../src/lib/delivery-policy/merge-on-approval";
 import { defaultReviewReadyHoldSetting } from "../src/lib/delivery-policy/review-ready-hold";
 
 const viewports = [
@@ -76,8 +77,9 @@ for (const viewport of viewports) {
         await expect(page.getByRole("status", { name: "Loading Sessions Board" })).toBeVisible();
         await capture(page, info, "pipeline-loading");
 
+        // The fixture workspace has had sessions, so an empty board is the archived zero state.
         await page.goto("/dev/pipeline-layout?empty=1");
-        await expect(page.getByText("No unarchived sessions", { exact: true })).toBeVisible();
+        await expect(page.getByText("Everything’s neatly archived", { exact: true })).toBeVisible();
         await capture(page, info, "pipeline-empty");
 
         await page.route("**/api/workspaces/proof-workspace/pipeline-dashboard", (route) =>
@@ -105,7 +107,15 @@ for (const viewport of viewports) {
         await page.goto("/dev/sessions-ledger");
         const search = page.getByRole("searchbox");
         await expect(search).toBeVisible();
-        await expect(page.getByRole("radio", { name: /^All/ })).toBeVisible();
+        // Phones move the scope radios into the Filters sheet and show the scope as a chip.
+        if ((page.viewportSize()?.width ?? 1440) < 640) {
+          await expect(page.getByRole("button", { name: "Filters, 1 active" })).toBeVisible();
+          await expect(
+            page.getByRole("button", { name: "Remove filter: All sessions" }),
+          ).toBeVisible();
+        } else {
+          await expect(page.getByRole("radio", { name: /^All/ })).toBeVisible();
+        }
         await expect(
           page.getByRole("link", { name: "Open session #2: Seeded ledger session 2", exact: true }),
         ).toHaveAttribute("href", "/w/fixture/sessions/2");
@@ -189,7 +199,13 @@ for (const viewport of viewports) {
         await page.keyboard.press("Enter");
         const dialog = page.getByRole("dialog", { name: /Request changes/ });
         await expect(dialog).toBeVisible();
-        await expect(dialog.getByRole("textbox", { name: "Feedback for Wallie" })).toBeFocused();
+        // From md up the drawer docks beside the artifact and focuses the note; below md the
+        // modal sheet starts on its title so the phone keyboard does not cover the form.
+        await expect(
+          (page.viewportSize()?.width ?? 1440) >= 768
+            ? dialog.getByRole("textbox", { name: "Feedback for Wallie" })
+            : dialog.getByText("Request changes", { exact: true }),
+        ).toBeFocused();
         await page.keyboard.press("Escape");
         await expect(trigger).toBeFocused();
       });
@@ -239,6 +255,19 @@ for (const viewport of viewports) {
               ? route.fulfill({
                   json: {
                     setting: defaultReviewReadyHoldSetting(
+                      new URL(route.request().url()).searchParams.get("pipelineId")!,
+                    ),
+                  },
+                })
+              : route.fallback(),
+        );
+        await page.route(
+          /\/api\/workspaces\/11111111-1111-4111-8111-111111111111\/merge-on-approval\?/u,
+          (route) =>
+            route.request().method() === "GET"
+              ? route.fulfill({
+                  json: {
+                    setting: defaultMergeOnApprovalSetting(
                       new URL(route.request().url()).searchParams.get("pipelineId")!,
                     ),
                   },
@@ -315,13 +344,22 @@ for (const viewport of viewports) {
         await expectAccessible(page);
 
         await page.goto("/dev/copy-states?state=onboarding-blocked");
+        await expect(page.getByRole("heading", { name: "Verification failed" })).toBeVisible();
         await expect(
-          page.getByRole("heading", { name: "Verification needs attention" }),
-        ).toBeVisible();
-        await expect(page.getByRole("button", { name: "Retry verification" })).toBeEnabled();
+          page
+            .locator("[data-onboarding-step-footer]")
+            .getByRole("button", { name: "Retry verification" }),
+        ).toBeEnabled();
         await expect(
-          page.getByRole("status").filter({ hasText: "Verification needs attention" }),
-        ).toContainText("Agent sign-in expired.");
+          page.getByRole("status").filter({ hasText: "Verification failed" }),
+        ).toContainText("Agent CLI didn’t pass.");
+        await page.getByText("Last check details", { exact: true }).click();
+        await expect(
+          page
+            .getByRole("list", { name: "Capability results" })
+            .getByRole("listitem")
+            .filter({ hasText: "Agent CLI" }),
+        ).toContainText("Failed");
         await capture(page, info, "onboarding-blocked");
       });
 
