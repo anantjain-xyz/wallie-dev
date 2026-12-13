@@ -370,12 +370,12 @@ export function GitHubConnectionPanel({
               </summary>
               <form action="/api/github/disconnect" className="mt-2 space-y-2" method="post">
                 <p className="text-[13px] leading-6 text-muted">
-                  Disconnect GitHub from this workspace? Other workspaces linked to this
-                  installation keep it.
+                  Disconnect GitHub from this workspace? Its repository settings are removed. Other
+                  workspaces linked to this installation keep their access.
                 </p>
                 <input name="workspaceId" type="hidden" value={workspaceId} />
                 <button className="ui-button" type="submit">
-                  Disconnect this workspace
+                  Confirm disconnect
                 </button>
               </form>
             </details>

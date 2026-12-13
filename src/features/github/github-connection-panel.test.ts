@@ -225,7 +225,10 @@ describe("GitHubConnectionPanel", () => {
         expect(markup).toContain(
           `<input type="hidden" name="workspaceId" value="${WORKSPACE_ID}"/>`,
         );
-        expect(markup).toContain(">Disconnect this workspace</button>");
+        expect(markup).toContain(
+          "Its repository settings are removed. Other workspaces linked to this installation keep their access.",
+        );
+        expect(markup).toContain(">Confirm disconnect</button>");
       } else {
         expect(markup).not.toContain("/api/github/disconnect");
       }

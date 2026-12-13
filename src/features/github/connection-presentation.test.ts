@@ -27,7 +27,7 @@ describe("githubReturnFeedback", () => {
   it("confirms a disconnect only once this workspace has no installation", () => {
     expect(githubReturnFeedback("disconnected", null)).toEqual({
       kind: "success",
-      text: "GitHub is disconnected from this workspace. Other workspaces linked to the same installation keep it.",
+      text: "GitHub is disconnected from this workspace and its repository settings were removed. Other workspaces linked to the same installation keep their access.",
     });
     expect(githubReturnFeedback("disconnected", installation)).toBeNull();
   });

@@ -57,7 +57,7 @@ export function githubReturnFeedback(
         ? null
         : {
             kind: "success",
-            text: "GitHub is disconnected from this workspace. Other workspaces linked to the same installation keep it.",
+            text: "GitHub is disconnected from this workspace and its repository settings were removed. Other workspaces linked to the same installation keep their access.",
           };
     case "config_missing":
       return { kind: "error", text: githubDeploymentSetup };
