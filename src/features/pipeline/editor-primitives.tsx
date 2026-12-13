@@ -73,6 +73,8 @@ export const STAGE_SLUG_MAX_LENGTH = 64;
 
 export const PIPELINE_TEXTAREA_MIN_HEIGHT_PX = 160;
 export const PIPELINE_TEXTAREA_MAX_HEIGHT_PX = 640;
+/** Compact editors (onboarding) cap prompt textareas lower; longer text scrolls inside. */
+export const PIPELINE_COMPACT_TEXTAREA_MAX_HEIGHT_PX = 320;
 
 export const PIPELINE_SESSION_VARIABLE_HELP = [
   "{{session.title}}",
@@ -377,6 +379,29 @@ export function pipelineValidationTargetId(issue: PipelineDraftValidationIssue):
   return `pipeline-stage-${issue.stageIndex}-${fieldSuffix}`;
 }
 
+/**
+ * Focus a pipeline field, first opening any collapsed disclosure around it: a
+ * control inside a closed `<details>` is not rendered and cannot take focus.
+ */
+export function focusPipelineField(id: string) {
+  const target = document.getElementById(id);
+  for (
+    let details = target?.parentElement?.closest("details");
+    details;
+    details = details.parentElement?.closest("details")
+  ) {
+    details.open = true;
+  }
+  target?.focus();
+}
+
+/** Summary meta for a collapsed text field: "Empty" or its line count. */
+export function textFieldLineSummary(value: string): string {
+  if (!value.trim()) return "Empty";
+  const lines = value.trimEnd().split("\n").length;
+  return `${lines} line${lines === 1 ? "" : "s"}`;
+}
+
 export function fieldErrorsForStage(
   validation: PipelineDraftValidationResult,
   index: number,
@@ -441,7 +466,7 @@ export function PipelineValidationSummary({
                   href={`#${targetId}`}
                   onClick={(event) => {
                     event.preventDefault();
-                    document.getElementById(targetId)?.focus();
+                    focusPipelineField(targetId);
                   }}
                 >
                   {issue.message}
@@ -487,9 +512,10 @@ export function PipelineVariableHelp({
 
 function AutoSizeTextarea({
   className,
+  maxHeight = PIPELINE_TEXTAREA_MAX_HEIGHT_PX,
   value,
   ...props
-}: TextareaHTMLAttributes<HTMLTextAreaElement> & { value: string }) {
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & { maxHeight?: number; value: string }) {
   const ref = useRef<HTMLTextAreaElement>(null);
 
   useLayoutEffect(() => {
@@ -499,15 +525,25 @@ function AutoSizeTextarea({
     function syncSize() {
       if (!el) return;
       el.style.height = "auto";
-      const { height, overflowY } = pipelineTextareaSize(el.scrollHeight);
+      const { height, overflowY } = pipelineTextareaSize(
+        el.scrollHeight,
+        PIPELINE_TEXTAREA_MIN_HEIGHT_PX,
+        maxHeight,
+      );
       el.style.height = `${height}px`;
       el.style.overflowY = overflowY;
     }
 
     syncSize();
+    // A textarea inside a closed disclosure has no layout; measure again when it opens.
+    const details = el.closest("details");
+    details?.addEventListener("toggle", syncSize);
     window.addEventListener("resize", syncSize);
-    return () => window.removeEventListener("resize", syncSize);
-  }, [value]);
+    return () => {
+      details?.removeEventListener("toggle", syncSize);
+      window.removeEventListener("resize", syncSize);
+    };
+  }, [maxHeight, value]);
 
   return (
     <textarea
@@ -515,7 +551,7 @@ function AutoSizeTextarea({
       className={`min-h-[160px] max-h-[640px] resize-none ${className ?? ""}`}
       ref={ref}
       style={{
-        maxHeight: PIPELINE_TEXTAREA_MAX_HEIGHT_PX,
+        maxHeight,
         minHeight: PIPELINE_TEXTAREA_MIN_HEIGHT_PX,
       }}
       value={value}
@@ -525,26 +561,28 @@ function AutoSizeTextarea({
 
 export function OperatingRulesField({
   canManage,
+  compact = false,
   onChange,
   value,
 }: {
   canManage: boolean;
+  /** Collapse the field behind a disclosure and cap the textarea height. */
   compact?: boolean;
   onChange: (value: string) => void;
   value: string;
 }) {
   const fieldId = useId();
   const descriptionId = `${fieldId}-description`;
-  return (
-    <div className="block space-y-1.5">
-      <label className="text-[13px] font-medium text-foreground" htmlFor={fieldId}>
-        Operating rules
-      </label>
+  const labelId = `${fieldId}-label`;
+  const field = (
+    <>
       <AutoSizeTextarea
         aria-describedby={descriptionId}
+        aria-labelledby={compact ? labelId : undefined}
         className="ui-textarea font-mono text-xs"
         disabled={!canManage}
         id={fieldId}
+        maxHeight={compact ? PIPELINE_COMPACT_TEXTAREA_MAX_HEIGHT_PX : undefined}
         maxLength={20000}
         onChange={(event) => onChange(event.target.value)}
         placeholder="Shared rules prepended to every stage prompt. Use {{session.title}} etc."
@@ -554,6 +592,25 @@ export function OperatingRulesField({
         Prepended to every stage prompt in this pipeline — cross-cutting rules like autonomy, git
         safety, cleanup, and honest reporting.
       </p>
+    </>
+  );
+  if (compact) {
+    return (
+      <Disclosure
+        bodyClassName="space-y-1.5 pt-1"
+        meta={textFieldLineSummary(value)}
+        summary={<span id={labelId}>Operating rules</span>}
+      >
+        {field}
+      </Disclosure>
+    );
+  }
+  return (
+    <div className="block space-y-1.5">
+      <label className="text-[13px] font-medium text-foreground" htmlFor={fieldId}>
+        Operating rules
+      </label>
+      {field}
     </div>
   );
 }
@@ -624,6 +681,32 @@ export function StageRowEditor({
       },
     ];
   });
+
+  const promptField = (
+    <>
+      <AutoSizeTextarea
+        aria-describedby={`${fieldPrefix}-prompt-description${errors.prompt ? ` ${fieldPrefix}-prompt-error` : ""}`}
+        aria-invalid={errors.prompt ? true : undefined}
+        aria-labelledby={compact ? `${fieldPrefix}-prompt-label` : undefined}
+        className={`ui-textarea font-mono text-xs ${errors.prompt ? "border-danger" : ""}`}
+        disabled={!canManage}
+        id={`${fieldPrefix}-prompt`}
+        maxHeight={compact ? PIPELINE_COMPACT_TEXTAREA_MAX_HEIGHT_PX : undefined}
+        maxLength={20000}
+        onChange={(event) => onChange({ promptTemplateMd: event.target.value })}
+        placeholder="The prompt to run for this stage. Use {{session.title}} etc."
+        value={stage.promptTemplateMd}
+      />
+      <p className="type-annotation text-muted" id={`${fieldPrefix}-prompt-description`}>
+        Tell the agent what to produce; template variables are listed above.
+      </p>
+      {errors.prompt ? (
+        <p className="text-xs font-medium text-danger" id={`${fieldPrefix}-prompt-error`}>
+          {errors.prompt}
+        </p>
+      ) : null}
+    </>
+  );
 
   return (
     <li className={`rounded-content border border-border bg-sheet ${compact ? "p-4" : "p-5"}`}>
@@ -700,36 +783,31 @@ export function StageRowEditor({
               value={stage.description}
             />
 
-            <div className="block space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <label
-                  className="text-[13px] font-medium text-foreground"
-                  htmlFor={`${fieldPrefix}-prompt`}
-                >
-                  Prompt template
-                </label>
+            {compact ? (
+              <Disclosure
+                bodyClassName="space-y-1.5 pt-1"
+                // Opens when a save attempt finds no prompt; the person can close it again.
+                defaultOpen={Boolean(errors.prompt)}
+                meta={textFieldLineSummary(stage.promptTemplateMd)}
+                summary={<span id={`${fieldPrefix}-prompt-label`}>Prompt template</span>}
+              >
                 <PipelineVariableHelp priorStages={priorStages} />
+                {promptField}
+              </Disclosure>
+            ) : (
+              <div className="block space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <label
+                    className="text-[13px] font-medium text-foreground"
+                    htmlFor={`${fieldPrefix}-prompt`}
+                  >
+                    Prompt template
+                  </label>
+                  <PipelineVariableHelp priorStages={priorStages} />
+                </div>
+                {promptField}
               </div>
-              <AutoSizeTextarea
-                aria-describedby={`${fieldPrefix}-prompt-description${errors.prompt ? ` ${fieldPrefix}-prompt-error` : ""}`}
-                aria-invalid={errors.prompt ? true : undefined}
-                className={`ui-textarea font-mono text-xs ${errors.prompt ? "border-danger" : ""}`}
-                disabled={!canManage}
-                id={`${fieldPrefix}-prompt`}
-                maxLength={20000}
-                onChange={(event) => onChange({ promptTemplateMd: event.target.value })}
-                placeholder="The prompt to run for this stage. Use {{session.title}} etc."
-                value={stage.promptTemplateMd}
-              />
-              <p className="type-annotation text-muted" id={`${fieldPrefix}-prompt-description`}>
-                Tell the agent what to produce; template variables are listed above.
-              </p>
-              {errors.prompt ? (
-                <p className="text-xs font-medium text-danger" id={`${fieldPrefix}-prompt-error`}>
-                  {errors.prompt}
-                </p>
-              ) : null}
-            </div>
+            )}
 
             <fieldset className="space-y-3">
               <legend className="text-[13px] font-medium text-foreground">Who can approve?</legend>
@@ -884,6 +962,7 @@ export function PipelineEditorControls({
   canManage,
   isPending,
   onAddStage,
+  onCancel,
   onSave,
   saveDisabled = false,
   saveLabel = "Save pipeline",
@@ -893,6 +972,8 @@ export function PipelineEditorControls({
   canManage: boolean;
   isPending: boolean;
   onAddStage: () => void;
+  /** Shows a Cancel button before Save. */
+  onCancel?: () => void;
   onSave: () => void;
   saveDisabled?: boolean;
   saveLabel?: string;
@@ -911,14 +992,21 @@ export function PipelineEditorControls({
       >
         {addLabel}
       </button>
-      <button
-        type="button"
-        className="ui-button-primary"
-        disabled={isPending || saveDisabled}
-        onClick={onSave}
-      >
-        <ActionButtonLabel idle={saveLabel} pending={isPending} pendingLabel={savingLabel} />
-      </button>
+      <div className="flex flex-wrap items-center gap-2">
+        {onCancel ? (
+          <button className="ui-button" disabled={isPending} onClick={onCancel} type="button">
+            Cancel
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="ui-button-primary"
+          disabled={isPending || saveDisabled}
+          onClick={onSave}
+        >
+          <ActionButtonLabel idle={saveLabel} pending={isPending} pendingLabel={savingLabel} />
+        </button>
+      </div>
     </div>
   );
 }

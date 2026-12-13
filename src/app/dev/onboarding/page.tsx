@@ -33,6 +33,7 @@ export default async function OnboardingPreview({
       "repository",
       "pipeline",
       "pipeline-reviewed",
+      "pipeline-editor",
       "linear",
       "runtime",
       "finish",
@@ -104,6 +105,15 @@ export default async function OnboardingPreview({
     return (
       <OnboardingPageClient
         initialData={reviewedPipelineData()}
+        initialNow="2026-09-06T19:20:00.000Z"
+      />
+    );
+  }
+
+  if (state === "pipeline-editor") {
+    return (
+      <OnboardingPageClient
+        initialData={customizedPipelineData()}
         initialNow="2026-09-06T19:20:00.000Z"
       />
     );
@@ -228,6 +238,62 @@ function reviewedPipelineData() {
           position: 2,
           promptTemplateMd: "Implement {{artifacts.plan}}.",
           slug: "build",
+        },
+      ],
+    },
+    workspaceMembers: [
+      {
+        avatarUrl: null,
+        email: "ada@example.com",
+        fullName: "Ada Lovelace",
+        id: "member-1",
+        role: "owner",
+      },
+    ],
+  });
+}
+
+/** The Pipeline step for a pipeline that is not Plan → Build: the stage editor opens directly. */
+function customizedPipelineData() {
+  const stage = configuredPipeline.stages[0];
+  const longPrompt = Array.from(
+    { length: 30 },
+    (_, index) => `${index + 1}. Read {{session.prompt}} and list the files to change.`,
+  ).join("\n");
+  return onboardingData({
+    pipeline: {
+      ...configuredPipeline,
+      operatingRulesMd: "Keep each change small and reviewable.\nNever push to main.",
+      stages: [
+        {
+          ...stage,
+          anyoneCanApprove: true,
+          description: "Write an implementation plan for the issue.",
+          id: "stage-plan",
+          name: "Plan",
+          position: 1,
+          promptTemplateMd: longPrompt,
+          slug: "plan",
+        },
+        {
+          ...stage,
+          anyoneCanApprove: true,
+          description: "Implement the approved plan and open a pull request.",
+          id: "stage-build",
+          name: "Build",
+          position: 2,
+          promptTemplateMd: "Implement {{artifact.previousStages.plan}}.",
+          slug: "build",
+        },
+        {
+          ...stage,
+          approverMemberIds: ["member-1"],
+          description: "Review the pull request before merge.",
+          id: "stage-review",
+          name: "Review",
+          position: 3,
+          promptTemplateMd: "Review the pull request for {{session.title}}.",
+          slug: "review",
         },
       ],
     },
