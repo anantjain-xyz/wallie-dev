@@ -44,7 +44,6 @@ export default async function WorkspaceOnboardingPage({
       initialData={result.data}
       initialNow={new Date().toISOString()}
       key={`${authenticatedContext.user.id}:${result.data.workspace.id}`}
-      viewerId={authenticatedContext.user.id}
     />
   );
 }

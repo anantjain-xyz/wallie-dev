@@ -19,6 +19,7 @@ import {
   type WorkflowReferenceQuery,
 } from "./authoring-contracts";
 import { workflowEditorReferencePins } from "./editor-reference-pins";
+import { foremanProviderRoute } from "./foreman-provider-route";
 import type { WorkflowTemplateRevision } from "./workflow-templates";
 
 type CatalogScope = {
@@ -166,7 +167,7 @@ async function loadProfileChoices(
         definition.executionGrant &&
         definition.credentialBindingId &&
         !definition.modelRouting
-          ? { promptRevisionId, canRunForeman: definition.agent.provider === "codex" }
+          ? { promptRevisionId, canRunForeman: foremanProviderRoute(definition.agent) !== null }
           : undefined;
       const provider =
         definition.agent.provider === "codex"

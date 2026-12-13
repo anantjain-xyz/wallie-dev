@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  attachDetachedSandbox,
+  createDetachedSandbox,
   createSessionSandbox,
   createUtilitySandbox,
   hasRecoverableSandboxSource,
@@ -284,6 +286,27 @@ describe("sandbox stop and list outcomes", () => {
       expect((await listRunningSandboxes()).map(({ id }) => id)).not.toContain(sandbox.id);
     } finally {
       vi.unstubAllEnvs();
+    }
+  });
+
+  it("dispatches detached sandboxes to the connection's driver unchanged", async () => {
+    const handle = { id: "sbx-detached" };
+    const providerError = new Error("402 provider-secret Payment Required");
+    const createDetached = vi
+      .fn()
+      .mockResolvedValueOnce(handle)
+      .mockRejectedValueOnce(providerError);
+    const attachDetached = vi.fn().mockResolvedValue(handle);
+    const restore = withDriver({ attachDetached, createDetached });
+    const input = { env: () => ({}), labels: { wallie_workspace_id: "w" }, timeoutMs: 1_000 };
+    try {
+      await expect(createDetachedSandbox(input, connection)).resolves.toBe(handle);
+      expect(createDetached).toHaveBeenCalledWith(input, connection);
+      await expect(createDetachedSandbox(input, connection)).rejects.toBe(providerError);
+      await expect(attachDetachedSandbox("sbx-detached", connection)).resolves.toBe(handle);
+      expect(attachDetached).toHaveBeenCalledWith("sbx-detached", connection);
+    } finally {
+      restore();
     }
   });
 });

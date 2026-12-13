@@ -1,0 +1,36 @@
+{
+  "postgres": {
+    "version": "17.6.1.158",
+    "layers": ["sha256:9860e44d4d3295a2bf2481d807fbdf9e356b8c579c69a368f303c8bbf140b334"]
+  },
+  "gotrue": {
+    "version": "v2.195.0",
+    "layers": [
+      "sha256:3b1d86731cf1ecb7bd91664db40601927d45183e8ff27f4b7672ba9b53d844ec",
+      "sha256:fd855b1da301d9330bbb39eeea1e8d612fb5641d3de83bba2076a6fdc7e9e207"
+    ]
+  },
+  "postgrest": {
+    "version": "v14.16",
+    "layers": ["sha256:dce57f6d1cdf71da057e5f57d3ad8c488ba778c460d12f654fe78424e430db96"]
+  },
+  "realtime": {
+    "version": "v2.124.2",
+    "layers": ["sha256:a93330d904e6984d24a36045916ff6990c1146092002345133cebd818b71e8b0"]
+  },
+  "storage-api": {
+    "version": "v1.68.10",
+    "layers": [
+      "sha256:e6f31ffc071e5560b82a8685fba8214954e5721e3e49269d00958316edbe89fe",
+      "sha256:5f05fbb94ac98852c1d5adb9297e20dc006acb75e4226ea4faac53e2333312d2",
+      "sha256:521c5280947c16afd49999b1acefda7b4fb7e3ba1a0ca0e703d420c8663fbeaf",
+      "sha256:35d5e54f513a15eb30be729203f82d123ff91aa14c1d2bfff4864781cb83e244",
+      "sha256:25e9c88012574c86c5bb48329fd8cf2fe7e06f90b2fe1809b1807f9310cca498",
+      "sha256:294ed970ec070e927a86cbd7a62bc4af4c0de30723e8c08fb62cff64ee20b3b1",
+      "sha256:0cd3238360a9839b425c020ba2f971e115554c79ef52c9da094575f54e7d62b9",
+      "sha256:601df250e23aff925021f4de0bd55b27992c0d485b22efe29969a5afa9aa9c05",
+      "sha256:e1511382296bd0bf0685dce0b76b7554316767cd6574be161016e5f91cba27de",
+      "sha256:ebf0f77af059128fe8eff70a327c2f15531cf335279e1698435c7eac41de2a95"
+    ]
+  }
+}

@@ -394,6 +394,30 @@ For a managed Linux cloud workspace, follow the [cloud development guide](docs/c
 
 > This section gets Wallie running **locally for development** (local Supabase + a tunnel). To deploy a real, internet-facing instance, see the [Self-Hosting guide](docs/deployment/self-hosting.md).
 
+### Native Supabase for disk-limited Linux environments
+
+For Codex Cloud, keep `bash scripts/cloud/run.sh setup` as the install command and run `bash scripts/cloud/run.sh dev` to start the app and worker. See [Cloud development](docs/cloud-development.md) for login and backend selection. The following commands cover Amp and standalone development.
+
+Use this path on a single-user Linux x86-64 development machine with a non-root account, Node 24, npm, Python 3.12+, Bash, curl, flock, and access to npm and GHCR. Amp orbs default to native Supabase regardless of the Docker driver. Refresh existing orb snapshots with `.agents/setup`. Use `WALLIE_SUPABASE_MODE=docker .agents/setup` to opt into the Docker CLI workflow. Resume remembers the selected backend.
+
+```bash
+.agents/setup
+.agents/resume
+```
+
+Setup verifies the downloaded layers, runs migrations and the seed, tests private Storage, sign-in, PostgREST, and Realtime event delivery, then stops the services. Resume starts an Amp service on an orb or runs in the foreground elsewhere. Wait for the gateway on `127.0.0.1:54521`. Run the following from the repo root in another shell.
+
+```bash
+source .wallie/native/app.env
+export PATH="$PWD/.wallie/native/tools/node_modules/.bin:$PATH"
+node scripts/native-supabase/login.mjs
+pnpm dev
+```
+
+Open the printed single-use link once the app starts on localhost:3000. Keep the link private. For background jobs, repeat the first two lines in another shell and run `pnpm worker`. The generated environment uses the fake sandbox. It leaves `.env.local` untouched.
+
+Stop the service before rerunning setup. The ignored `.wallie/native/` directory holds local secrets, files, logs, and the database. Keep it private. Setup preserves keys and data, applies pending migrations once, and skips previously installed runtime files. Ports 54521, 54522 and 54525–54529 must be available. The native gateway supports the app's five core services. Use the Docker instructions below for CLI workflows such as `supabase db reset`, local email delivery, or other Supabase services.
+
 ### Prerequisites
 
 - Node.js >= 22.13
