@@ -465,7 +465,7 @@ export function PipelineVariableHelp({
   const variables = pipelineVariableHelpItems(priorStages);
   return (
     <Disclosure
-      bodyClassName="pb-1 text-xs text-muted"
+      bodyClassName="text-xs text-muted"
       summary="Template variables"
       summaryClassName="text-xs"
     >

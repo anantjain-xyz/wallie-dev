@@ -45,7 +45,11 @@ export default function PipelineStep({
   if (pipeline && (reviewed || !data.canManage)) {
     return (
       <div className="space-y-3">
-        <PipelineReadView members={data.workspaceMembers} pipeline={pipeline} />
+        <PipelineReadView
+          members={data.workspaceMembers}
+          pipeline={pipeline}
+          showName={!(data.canManage && defaultPipelineHref)}
+        />
         {data.canManage && defaultPipelineHref ? (
           <Link
             className="ui-button min-h-11"
@@ -61,7 +65,8 @@ export default function PipelineStep({
   if (useSavedPlanBuild) {
     return (
       <div className="space-y-4">
-        <PipelineReadView members={data.workspaceMembers} pipeline={pipeline} />
+        {/* First run: the copy below names Plan → Build, so the pipeline name is noise. */}
+        <PipelineReadView members={data.workspaceMembers} pipeline={pipeline} showName={false} />
         <p className="type-secondary text-muted">
           Keep the saved prompts and approvers for Plan → Build.
         </p>

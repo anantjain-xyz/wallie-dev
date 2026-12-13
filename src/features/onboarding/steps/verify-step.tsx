@@ -396,7 +396,7 @@ export default function VerifyStep({
       <Disclosure
         bodyClassName="space-y-5 pb-3"
         className="border-t border-border"
-        open={verificationNeedsRefresh || undefined}
+        defaultOpen={verificationNeedsRefresh}
         summary="All checks"
         summaryClassName="min-h-11"
       >

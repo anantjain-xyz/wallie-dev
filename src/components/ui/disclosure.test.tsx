@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
@@ -28,7 +28,8 @@ describe("Disclosure", () => {
 
     expect(details).toHaveClass("ui-disclosure");
     expect(details).not.toHaveAttribute("open");
-    expect(summary).toHaveTextContent("Archived stages2");
+    expect(summary).toHaveTextContent("Archived stages, 2");
+    expect(summary?.querySelector(".sr-only")).toHaveTextContent(",");
     expect(summary?.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
 
     await user.click(screen.getByText("Archived stages"));
@@ -38,9 +39,50 @@ describe("Disclosure", () => {
     expect((await axe.run(container)).violations).toEqual([]);
   });
 
+  it("renders a zero count and omits empty meta", () => {
+    const { container, rerender } = render(
+      <Disclosure meta={0} summary="Archived stages">
+        <p>None</p>
+      </Disclosure>,
+    );
+    expect(container.querySelector(".ui-disclosure-meta")).toHaveTextContent("0");
+
+    rerender(
+      <Disclosure meta={false} summary="Archived stages">
+        <p>None</p>
+      </Disclosure>,
+    );
+    expect(container.querySelector(".ui-disclosure-meta")).toBeNull();
+  });
+
+  it("owns its open state: defaultOpen opens it but never collapses it", async () => {
+    const user = userEvent.setup();
+    const view = (defaultOpen: boolean) => (
+      <Disclosure defaultOpen={defaultOpen} summary="All checks">
+        <p>Checks</p>
+      </Disclosure>
+    );
+    const { container, rerender } = render(view(true));
+    const details = container.querySelector("details");
+    expect(details).toHaveAttribute("open");
+
+    // The request clearing must not close it under the person reading it.
+    rerender(view(false));
+    expect(details).toHaveAttribute("open");
+
+    await user.click(screen.getByText("All checks"));
+    await waitFor(() => expect(details).not.toHaveAttribute("open"));
+    rerender(view(false));
+    expect(details).not.toHaveAttribute("open");
+
+    // A new request opens it again.
+    rerender(view(true));
+    expect(details).toHaveAttribute("open");
+  });
+
   it("passes details props through and keeps nested disclosures independent", () => {
     const { container } = render(
-      <Disclosure className="border-t" open summary="Outer">
+      <Disclosure className="border-t" defaultOpen summary="Outer">
         <Disclosure summary="Inner">
           <p>Nested</p>
         </Disclosure>

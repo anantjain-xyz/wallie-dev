@@ -63,7 +63,7 @@ describe("PipelineReadView", () => {
   it("lists stages as flat rows with approvers and a collapsed, bounded prompt", async () => {
     const { container } = render(<PipelineReadView members={members} pipeline={pipeline} />);
 
-    expect(screen.queryByText("Default")).not.toBeInTheDocument();
+    expect(screen.getByText("Default")).toBeInTheDocument();
 
     const [plan, build] = within(container.querySelector("ol") as HTMLElement).getAllByRole(
       "listitem",
@@ -87,9 +87,14 @@ describe("PipelineReadView", () => {
 
     expect(screen.getByText("Operating rules").closest("details")).not.toHaveAttribute("open");
     expect(screen.getByText("Archived stages").closest("summary")).toHaveTextContent(
-      "Archived stages1",
+      "Archived stages, 1",
     );
     expect((await axe.run(container)).violations).toEqual([]);
+  });
+
+  it("leaves the name to a nearby link when asked", () => {
+    render(<PipelineReadView members={members} pipeline={pipeline} showName={false} />);
+    expect(screen.queryByText("Default")).not.toBeInTheDocument();
   });
 
   it("explains a missing pipeline", () => {

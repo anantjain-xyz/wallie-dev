@@ -256,15 +256,15 @@ export function UiPrimitivesShowcase() {
             <div className="space-y-1">
               <h3 className="type-label text-muted">Closed</h3>
               <Disclosure meta="3" summary="Archived stages">
-                <p className="pb-2 text-[13px] text-muted">Review, Land, Deploy</p>
+                <p className="text-[13px] text-muted">Review, Land, Deploy</p>
               </Disclosure>
             </div>
             <div className="space-y-1">
               <h3 className="type-label text-muted">Open, with a closed nested disclosure</h3>
-              <Disclosure bodyClassName="space-y-1 pb-2 pl-5" open summary="All checks">
+              <Disclosure bodyClassName="space-y-1 pl-5" defaultOpen summary="All checks">
                 <p className="text-[13px] text-muted">GitHub, repository and sandbox are ready.</p>
                 <Disclosure summary="Last check details" summaryClassName="text-xs">
-                  <p className="pb-1 text-xs text-muted">Checked 5 minutes ago.</p>
+                  <p className="text-xs text-muted">Checked 5 minutes ago.</p>
                 </Disclosure>
               </Disclosure>
             </div>

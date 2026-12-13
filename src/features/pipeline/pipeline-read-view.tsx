@@ -9,9 +9,12 @@ const boundedTextClassName =
 export function PipelineReadView({
   pipeline,
   members,
+  showName = true,
 }: {
   pipeline: PipelineConfiguration | null;
   members: readonly WorkspaceMemberSummary[];
+  /** Hide the name where a nearby "Open <name> pipeline" link already says it. */
+  showName?: boolean;
 }) {
   if (!pipeline)
     return <p className="type-secondary text-muted">No default pipeline is available.</p>;
@@ -22,8 +25,11 @@ export function PipelineReadView({
 
   return (
     <div className="space-y-3">
+      {showName ? (
+        <p className="type-secondary font-medium [overflow-wrap:anywhere]">{pipeline.name}</p>
+      ) : null}
       {pipeline.operatingRulesMd ? (
-        <Disclosure bodyClassName="pb-2" summary="Operating rules">
+        <Disclosure summary="Operating rules">
           <pre
             aria-label="Operating rules"
             className={`${boundedTextClassName} font-sans`}
@@ -59,7 +65,7 @@ export function PipelineReadView({
                     : "Workspace owners and admins"}
               </p>
               {stage.promptTemplateMd ? (
-                <Disclosure bodyClassName="pb-1" summary="Prompt" summaryClassName="text-xs">
+                <Disclosure summary="Prompt" summaryClassName="text-xs">
                   <pre
                     aria-label={`${stage.name} prompt`}
                     className={`${boundedTextClassName} font-mono`}
@@ -83,7 +89,7 @@ export function PipelineReadView({
           summary="Archived stages"
           summaryClassName="text-muted"
         >
-          <ul className="list-disc space-y-1 pb-2 pl-5 text-[13px] text-muted">
+          <ul className="list-disc space-y-1 pl-5 text-[13px] text-muted">
             {archivedStages.map(({ id, name }) => (
               <li className="[overflow-wrap:anywhere]" key={id}>
                 {name}
