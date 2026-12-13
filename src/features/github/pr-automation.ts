@@ -24,6 +24,10 @@ const automationPullRequestPayload = pullRequestEventSchema.extend({
   }),
 });
 
+const ingestResultSchema = z.object({
+  receipts: z.array(z.object({ status: z.string(), workspaceId: z.string().uuid() })),
+});
+
 export async function captureGitHubAutomationPullRequest(payload: unknown, deliveryId: string) {
   const parsed = automationPullRequestPayload.safeParse(payload);
   if (!parsed.success) return;
@@ -38,7 +42,7 @@ export async function captureGitHubAutomationPullRequest(payload: unknown, deliv
   if ((!merged && !closed && !opened) || (merged && !pr.merge_commit_sha)) return;
 
   const admin = createSupabaseAdminClient();
-  const { error } = await admin
+  const { data, error } = await admin
     .rpc("ingest_factory_github_automation_pr", {
       p_installation_id: installation.id,
       p_github_repository_id: repository.id,
@@ -60,4 +64,20 @@ export async function captureGitHubAutomationPullRequest(payload: unknown, deliv
     throw new Error("Could not capture the GitHub pull request automation event.", {
       cause: error,
     });
+
+  // Every other linked workspace has committed its receipt. Failing the delivery
+  // lets a redelivery retry the busy ones; the committed receipts just replay.
+  const busy = ingestResultSchema
+    .parse(data)
+    .receipts.filter((receipt) => receipt.status === "busy")
+    .map((receipt) => receipt.workspaceId);
+  if (busy.length > 0) {
+    console.error("[github] PR automation skipped busy workspaces", {
+      deliveryId,
+      workspaceIds: busy,
+    });
+    throw new Error(
+      "GitHub pull request automation was busy for a linked workspace. Redeliver it.",
+    );
+  }
 }

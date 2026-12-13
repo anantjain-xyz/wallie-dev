@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
 
 import type { SettingsPageData } from "@/features/settings/data";
 import { AgentConfigSection } from "@/features/settings/agent-config-section";
@@ -42,11 +49,14 @@ import { workspaceFactoryDefinitionPath } from "@/lib/routes";
 
 export function GithubIntegrationIsland({
   canManage,
+  disconnectForm,
   github: initialGithub,
   initialFeedback,
   workspaceId,
 }: {
   canManage: boolean;
+  /** Rendered on the server so its markup and copy stay out of this bundle. */
+  disconnectForm?: ReactNode;
   github: SettingsPageData["github"];
   /** The GitHub callback's return message, rendered on the server to keep its copy out of this bundle. */
   initialFeedback: FlashMessage | null;
@@ -58,6 +68,7 @@ export function GithubIntegrationIsland({
   return (
     <GitHubInstallSection
       canManage={canManage}
+      disconnectForm={disconnectForm}
       feedback={feedback}
       github={github}
       onGithubChange={(nextGithub) => {

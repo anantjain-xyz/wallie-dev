@@ -1,4 +1,4 @@
-import { createElement, type ComponentProps, type ReactElement } from "react";
+import { createElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -17,8 +17,17 @@ vi.mock("@/features/settings/settings-nav", () => ({
   SettingsNav: () => <p>Settings outline island</p>,
 }));
 vi.mock("@/features/settings/islands/integration-islands", () => ({
-  GithubIntegrationIsland: ({ initialFeedback }: { initialFeedback: { text: string } | null }) => (
-    <p data-github-feedback={initialFeedback?.text}>GitHub integration island</p>
+  GithubIntegrationIsland: ({
+    disconnectForm,
+    initialFeedback,
+  }: {
+    disconnectForm?: ReactNode;
+    initialFeedback: { text: string } | null;
+  }) => (
+    <div>
+      <p data-github-feedback={initialFeedback?.text}>GitHub integration island</p>
+      {disconnectForm}
+    </div>
   ),
   LinearIntegrationIsland: ({ stageRoutingHref }: { stageRoutingHref?: string }) => (
     <p data-stage-routing={stageRoutingHref}>Linear integration island</p>
@@ -250,6 +259,22 @@ describe("Workspace → Integrations sections", () => {
       'data-github-feedback="Only an owner of this GitHub organization can connect its installation.',
     );
   });
+
+  it.each([
+    [true, true],
+    [false, false],
+  ])(
+    "renders the GitHub disconnect form on the server only for managers (%s)",
+    async (canManage, shown) => {
+      const data = {
+        ...(initialData(canManage) as object),
+        github: { installation: null },
+      } as never;
+      const html = await renderStream(integrations({ initialData: data }));
+
+      expect(html.includes('action="/api/github/disconnect"')).toBe(shown);
+    },
+  );
 
   it("keeps GitHub available if integration details fail", async () => {
     const html = await renderStream(integrations({ setupData: rejected("settings details") }));
