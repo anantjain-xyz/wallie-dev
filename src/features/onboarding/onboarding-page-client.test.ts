@@ -130,6 +130,7 @@ function stepMapButton(html: string, label: string) {
     ?.find(
       (button) =>
         !button.includes('role="combobox"') &&
+        !button.includes('aria-controls="onboarding-step-list"') &&
         new RegExp(`<span[^>]*>${escapedLabel}(?:<|$)`).test(button),
     );
   if (!match) {
@@ -330,27 +331,59 @@ describe("OnboardingPageClient", () => {
     expect(disclosure).toContain('data-time-display="absolute"');
   });
 
-  it("renders one collapsed ordered step map that does not count the viewed step", () => {
+  it("renders one vertical step list: a rail on lg, a collapsed one-line summary below", () => {
     const html = renderToStaticMarkup(
       createElement(OnboardingPageClient, { initialData: onboardingData() }),
     );
-    const maps = [...html.matchAll(/<nav aria-label="Setup steps"[\s\S]*?<\/nav>/gu)];
-    expect(maps).toHaveLength(1);
+    const lists = [...html.matchAll(/<nav aria-label="Setup steps"[\s\S]*?<\/nav>/gu)];
+    expect(lists).toHaveLength(1);
+    const list = lists[0]?.[0] ?? "";
     expect(html).not.toContain("<aside");
-    expect(html).toMatch(/<details[^>]*><summary[^>]*>.*?All setup steps/);
-    expect(html).not.toMatch(/<details[^>]*\sopen(?:[=> ])/);
-    expect(html).not.toContain("overflow-x-auto");
+    expect(list).not.toContain("<summary");
+    expect(list).not.toContain("All setup steps");
+    expect(list).toMatch(/^<nav[^>]*lg:sticky/);
+    expect(html).toMatch(/<main[^>]*lg:grid-cols-\[184px_minmax\(0,1fr\)\]/);
     expect(html).toContain("env(safe-area-inset-bottom)");
     expect(html.match(/id="onboarding-step-position"/gu)).toHaveLength(1);
-    expect(maps[0]?.[0]).toMatch(
+    // Below lg the summary toggles the list; on lg the list is always shown.
+    expect(list).toMatch(
+      /<button aria-controls="onboarding-step-list" aria-expanded="false"[^>]*lg:hidden[^>]*>.*?>Step 3 of 7<.*?>Pipeline<.*?<\/button>/,
+    );
+    expect(list).toMatch(/<ol class="[^"]*\bmax-lg:hidden\b[^"]*" id="onboarding-step-list">/);
+    expect(list).toMatch(
       /<ol.*?GitHub.*?Repository.*?Pipeline.*?Linear.*?Sandbox.*?Agent.*?Verify/,
     );
-    expect(maps[0]?.[0]).not.toMatch(/Running|Queued/);
-    expect(html).toContain(">Step 3 of 7<");
-    expect(html).toContain(">2 completed<");
+    expect(list.match(/data-segment-status="/gu)).toHaveLength(7);
+    expect(list).not.toMatch(/Running|Queued|completed</);
     expect(stepMapButton(html, "Pipeline")).toContain('aria-current="step"');
     expect(stepMapButton(html, "Pipeline")).not.toContain("Completed");
     expect(stepMapButton(html, "Pipeline")).not.toContain("Current step");
+    expect(stepMapButton(html, "Pipeline")).not.toContain("Not finished");
+    expect(stepMapButton(html, "GitHub")).toContain('data-step-status="completed"');
+    expect(stepMapButton(html, "GitHub")).toContain(
+      '<span class="sr-only text-muted">Completed</span>',
+    );
+  });
+
+  it("never shows Current step and Completed together on a revisited step (B6)", () => {
+    const html = renderToStaticMarkup(
+      createElement(OnboardingPageClient, {
+        initialData: onboardingData({
+          onboarding: {
+            completedSteps: ["github", "repository", "pipeline"],
+            currentStep: "pipeline",
+            skippedSteps: [],
+          },
+        }),
+      }),
+    );
+    const pipeline = stepMapButton(html, "Pipeline");
+    expect(pipeline).toContain('aria-current="step"');
+    expect(pipeline).not.toContain("Current step");
+    // One status signal: the check glyph, with the word only for screen readers.
+    expect(pipeline).toContain('data-step-status="completed"');
+    expect(pipeline.match(/Completed/gu)).toHaveLength(1);
+    expect(pipeline).toContain('<span class="sr-only text-muted">Completed</span>');
   });
 
   it("keeps the setup header to the workspace title and a quiet Exit setup", () => {
@@ -687,8 +720,8 @@ describe("OnboardingPageClient", () => {
     const readOnlyButton = stepMapButton(readOnlyHtml, "Repository");
     expect(futureButton).not.toContain(' disabled=""');
     expect(readOnlyButton).not.toContain(' disabled=""');
-    expect(futureButton).toContain('aria-label="Verify Not finished"');
-    expect(futureButton).not.toContain(">Not finished<");
+    expect(futureButton).toContain('<span class="sr-only text-muted">Not finished</span>');
+    expect(futureButton).not.toContain("type-annotation");
   });
 
   it("renders Linear and agent provider setup with Connect labels", () => {

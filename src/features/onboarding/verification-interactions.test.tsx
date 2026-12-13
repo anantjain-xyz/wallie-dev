@@ -42,14 +42,18 @@ function verificationButton(name: string) {
   return verifyPanel().getByRole("button", { name });
 }
 
-function stepMap() {
-  return screen.getByText("All setup steps", { exact: true }).closest("details")!;
+function stepList() {
+  return screen.getByRole("navigation", { name: "Setup steps" });
 }
 
-function openStepMap() {
-  const details = stepMap();
-  details.open = true;
-  return within(details);
+function stepListToggle() {
+  return within(stepList()).getByRole("button", { name: /^Step \d of 7/u });
+}
+
+function openStepList() {
+  const toggle = stepListToggle();
+  if (toggle.getAttribute("aria-expanded") !== "true") fireEvent.click(toggle);
+  return within(stepList());
 }
 
 function allChecks() {
@@ -117,7 +121,7 @@ describe("onboarding verification", () => {
     expect(
       verifyPanel().queryByRole("button", { name: "Finish setup and open a new session" }),
     ).not.toBeInTheDocument();
-    const steps = openStepMap();
+    const steps = openStepList();
     const linearStep = steps.getByRole("button", { name: /Linear.*optional.*Skipped/ });
     expect(linearStep).not.toHaveTextContent("Completed");
     expect(steps.getByRole("button", { name: "Verify", current: "step" })).not.toHaveTextContent(
@@ -140,12 +144,15 @@ describe("onboarding verification", () => {
       }
       render(<OnboardingPageClient initialData={data} />);
       const name = /GitHub\s*Completed/;
-      await act(async () => fireEvent.click(openStepMap().getByRole("button", { name })));
+      await act(async () => fireEvent.click(openStepList().getByRole("button", { name })));
 
-      expect(stepMap()).not.toHaveAttribute("open");
-      const selectedStep = openStepMap().getByRole("button", { name, current: "step" });
-      expect(selectedStep).toHaveClass("bg-accent-soft", "text-accent");
-      expect(within(selectedStep).getByText("Completed")).toBeInTheDocument();
+      expect(stepListToggle()).toHaveAttribute("aria-expanded", "false");
+      const selectedStep = openStepList().getByRole("button", { name, current: "step" });
+      expect(selectedStep).toHaveClass("settings-anchor-active");
+      // B6: the selected step keeps one status signal (a check glyph plus a
+      // screen-reader word) and never reads "Current step" beside "Completed".
+      expect(within(selectedStep).getByText("Completed")).toHaveClass("sr-only");
+      expect(selectedStep).not.toHaveTextContent("Current step");
       expect(screen.getByText("Step 1 of 7")).toBeVisible();
     },
   );
@@ -155,17 +162,17 @@ describe("onboarding verification", () => {
     data.onboarding.status = "completed";
     render(<OnboardingPageClient initialData={data} />);
 
-    expect(stepMap()).not.toHaveAttribute("open");
+    expect(stepListToggle()).toHaveAttribute("aria-expanded", "false");
     await act(async () => {
-      fireEvent.click(openStepMap().getByRole("button", { name: /Linear.*optional.*Skipped/ }));
+      fireEvent.click(openStepList().getByRole("button", { name: /Linear.*optional.*Skipped/ }));
     });
-    expect(stepMap()).not.toHaveAttribute("open");
+    expect(stepListToggle()).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByRole("heading", { name: "Connect Linear (optional)" })).toHaveFocus();
-    const selectedStep = openStepMap().getByRole("button", {
+    const selectedStep = openStepList().getByRole("button", {
       name: /Linear.*optional.*Skipped/,
       current: "step",
     });
-    expect(selectedStep).toHaveClass("bg-accent-soft", "text-accent");
+    expect(selectedStep).toHaveClass("settings-anchor-active");
     expect(selectedStep).not.toHaveTextContent("Completed");
   });
 
@@ -181,8 +188,7 @@ describe("onboarding verification", () => {
     };
     render(<OnboardingPageClient initialData={data} />);
 
-    expect(within(stepMap()).getByText("Verification needs attention")).toBeVisible();
-    const steps = openStepMap();
+    const steps = openStepList();
     expect(steps.getByRole("button", { name: /Linear.*Not recorded/ })).not.toHaveTextContent(
       /Completed|Skipped/,
     );
@@ -190,8 +196,9 @@ describe("onboarding verification", () => {
       /Completed|Skipped/,
     );
     expect(
-      steps.getByRole("button", { name: "Verify Needs verification", current: "step" }),
+      steps.getByRole("button", { name: "Verify Needs check", current: "step" }),
     ).not.toHaveTextContent("Completed");
+    expect(steps.getByText("Needs check")).not.toHaveClass("sr-only");
     const scope = verifyPanel().getByRole("region", { name: "Current setup" });
     expect(scope).toHaveTextContent(/acme\/repo-a.*Vercel Sandbox.*Codex.*gpt-5.6-sol/u);
     expect(scope).not.toHaveTextContent("old-model");
@@ -599,7 +606,7 @@ describe("onboarding verification", () => {
         render(<OnboardingPageClient initialData={data} />);
 
         await act(async () =>
-          fireEvent.click(openStepMap().getByRole("button", { name: /Agent Not recorded/ })),
+          fireEvent.click(openStepList().getByRole("button", { name: /Agent Not recorded/ })),
         );
         expect(screen.getByText("Editing runtime")).toBeVisible();
         expect(
@@ -647,7 +654,7 @@ describe("onboarding verification", () => {
       render(<OnboardingPageClient initialData={data} />);
 
       await act(async () =>
-        fireEvent.click(openStepMap().getByRole("button", { name: /Agent Not recorded/ })),
+        fireEvent.click(openStepList().getByRole("button", { name: /Agent Not recorded/ })),
       );
       expect(screen.getByRole("link", { name: "Back to sessions" })).toHaveAttribute(
         "href",
