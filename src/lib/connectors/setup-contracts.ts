@@ -143,6 +143,12 @@ export const connectorSetupResponseSchema = z.union([
   z.strictObject({ revision: generation }),
 ]);
 
+/** Setup refusals the UI explains by code; the server sends the same text. */
+export const connectorSetupErrorCodes = {
+  linear_admin_required:
+    "Another workspace already uses this Linear organization. To connect it here too, save an API key from a Linear admin in Linear settings.",
+} as const;
+
 export type ConnectorCatalogResponse = z.output<typeof connectorCatalogResponseSchema>;
 export type ConnectorCatalogOption = ConnectorCatalogResponse["resources"][number];
 export type ConnectorSetupCommand = z.output<typeof connectorSetupCommandSchema>;

@@ -12884,6 +12884,7 @@ export type Database = {
           p_external_installation_id: string
           p_external_tenant_id: string
           p_factory_id: string
+          p_linear_admin_verified?: boolean
           p_linear_material_revision?: number
           p_linear_secret_id?: string
           p_provider: Database["public"]["Enums"]["connector_provider"]

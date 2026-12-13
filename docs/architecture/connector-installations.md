@@ -16,9 +16,21 @@ the GitHub connector for it. Linking proves GitHub account ownership or
 organization admin, so setup needs only the workspace's own unsuspended
 `github_installations` row. Each workspace gets its own connector row with its
 own generation, credential reference and disconnect state, so disconnecting in
-one workspace leaves the others connected. A Linear organization or a Slack
-team and app can still be configured by only one workspace; setup in another
-workspace reports the installation as unavailable.
+one workspace leaves the others connected.
+
+Several workspaces can also configure one Linear organization. Each pins its
+own `LINEAR_API_KEY`, so discovery, outbound updates and authority checks use
+that workspace's key, and rotating or revoking one key affects only that
+workspace. Linear has no OAuth link, so the setup route queries
+`viewer { admin }` with the workspace's own key and passes the result to
+`configure_connector_installation` as `p_linear_admin_verified`. When another
+workspace already holds the organization, the function refuses the call
+(`PT403`) unless the key belongs to a Linear admin, and the page asks for an
+admin's key. The first workspace to connect an organization needs no admin
+key. A transaction advisory lock serializes claims of one organization, so
+two concurrent first claims cannot both skip the check. A Slack team and app
+can still be configured by only one workspace; setup in another workspace
+reports the installation as unavailable.
 
 A resource (a repository, Linear team or project, or Slack channel) maps to at
 most one factory across all workspaces, even when several workspaces share the

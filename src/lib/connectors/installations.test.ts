@@ -53,7 +53,7 @@ describe("configureConnectorInstallation", () => {
     });
   });
 
-  it("sends the exact verified Linear secret reference and material revision", async () => {
+  it("sends the exact verified Linear secret reference, material revision and admin proof", async () => {
     const { client, fetch } = clientWithResponse();
     const secretId = "8dcea287-86ad-4ea9-80c0-de100b746998";
 
@@ -65,6 +65,7 @@ describe("configureConnectorInstallation", () => {
         externalInstallationId: "fixture-linear-installation",
         secretId,
         materialRevision: 4,
+        adminVerified: true,
       },
     });
 
@@ -74,6 +75,7 @@ describe("configureConnectorInstallation", () => {
       p_provider: "linear",
       p_linear_secret_id: secretId,
       p_linear_material_revision: 4,
+      p_linear_admin_verified: true,
     });
   });
 });

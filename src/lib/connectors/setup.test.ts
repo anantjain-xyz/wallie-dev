@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GET } from "@/app/api/workspaces/[workspaceId]/factories/[factoryId]/connectors/catalog/route";
 import { POST } from "@/app/api/workspaces/[workspaceId]/factories/[factoryId]/connectors/setup/route";
+import { connectorSetupErrorCodes } from "@/lib/connectors/setup-contracts";
 import { encryptSecretValue } from "@/lib/secrets/crypto";
 import type { Database } from "@/lib/supabase/database.types";
 
@@ -162,7 +163,10 @@ function fixture(role = "owner", provider: "github" | "linear" = "linear") {
       query: url.searchParams,
       body: request.method === "POST" ? await request.json() : null,
     });
-    if (name.startsWith("rpc/")) return Response.json(rpcData[name.slice(4)]);
+    if (name.startsWith("rpc/")) {
+      const data = rpcData[name.slice(4)];
+      return data instanceof Response ? data.clone() : Response.json(data);
+    }
     if (rows[name]) return Response.json(rows[name]);
     throw new Error("Unexpected database call");
   });
@@ -378,9 +382,11 @@ describe("factory connector setup", () => {
     const { upstream, called } = fixture();
     upstream
       .mockResolvedValueOnce(
-        Response.json({ data: { organization: { ...organization, id: id(20) } } }),
+        Response.json({
+          data: { organization: { ...organization, id: id(20) }, viewer: { admin: false } },
+        }),
       )
-      .mockResolvedValueOnce(Response.json({ data: { organization } }));
+      .mockResolvedValueOnce(Response.json({ data: { organization, viewer: { admin: false } } }));
     const command = {
       action: "connect",
       provider: "linear",
@@ -401,8 +407,55 @@ describe("factory connector setup", () => {
         p_expected_generation: 7,
         p_linear_secret_id: secretId,
         p_linear_material_revision: 5,
+        p_linear_admin_verified: false,
       },
     ]);
+  });
+
+  it("passes the Linear admin proof from the workspace's own key", async () => {
+    const { upstream, called } = fixture();
+    upstream.mockResolvedValueOnce(
+      Response.json({ data: { organization, viewer: { admin: true } } }),
+    );
+    const response = await setup({
+      action: "connect",
+      provider: "linear",
+      expectedTenantId: organization.id,
+      expectedGeneration: 0,
+    });
+    expect(response.status).toBe(200);
+    expect(called("configure_connector_installation")).toEqual([
+      expect.objectContaining({ p_linear_admin_verified: true, p_expected_generation: 0 }),
+    ]);
+    const [, request] = upstream.mock.calls[0] ?? [];
+    expect(String(request?.body)).toContain("viewer { admin }");
+  });
+
+  it("explains that a shared Linear organization needs a Linear admin key", async () => {
+    const { upstream, rpcData } = fixture();
+    upstream.mockResolvedValueOnce(
+      Response.json({ data: { organization, viewer: { admin: false } } }),
+    );
+    rpcData.configure_connector_installation = Response.json(
+      {
+        code: "PT403",
+        message: "Another workspace uses this Linear organization.",
+        details: null,
+        hint: null,
+      },
+      { status: 403 },
+    );
+    const response = await setup({
+      action: "connect",
+      provider: "linear",
+      expectedTenantId: organization.id,
+      expectedGeneration: 0,
+    });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({
+      code: "linear_admin_required",
+      error: connectorSetupErrorCodes.linear_admin_required,
+    });
   });
 
   it("checks the selected Linear organization and exact project again on map", async () => {
