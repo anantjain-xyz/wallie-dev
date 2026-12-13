@@ -1,3 +1,5 @@
+import { describe, expect, it } from "vitest";
+
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import { deriveActiveSandboxConnectionHealth } from "@/features/onboarding/sandbox-connection-health";
 import { verificationCheck, verificationData } from "@/features/onboarding/fixtures";
