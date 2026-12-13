@@ -43,6 +43,9 @@ select ok(has_function_privilege('service_role',
   and not has_function_privilege('authenticated',
     'public.save_linear_status_mappings(uuid,uuid,jsonb)', 'EXECUTE'),
   'routing commands are service-role only');
+select is((select count(*) from pg_proc
+  where pronamespace = 'public'::regnamespace and proname = 'save_linear_routing_config'),
+  0::bigint, 'the retired combined routing save no longer exists');
 select is((select count(*) from public.factories factory
   where not exists (select 1 from public.factory_linear_stage_routing routing
     where (routing.workspace_id, routing.factory_id) = (factory.workspace_id, factory.id))),

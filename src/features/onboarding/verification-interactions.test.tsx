@@ -120,7 +120,6 @@ describe("onboarding verification", () => {
       data.onboarding.completedSteps = [...WORKSPACE_ONBOARDING_STEPS];
       data.onboarding.skippedSteps = [];
       data.setupHealth.linearKey.configured = configured;
-      data.setupHealth.linearRouting.configured = configured;
       render(<OnboardingPageClient initialData={data} />);
       const linearSummary = checkRow("Linear (optional)");
       expect(linearSummary).toHaveAttribute("data-status", configured ? "done" : "skipped");

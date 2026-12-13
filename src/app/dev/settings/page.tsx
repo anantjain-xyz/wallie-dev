@@ -240,7 +240,6 @@ export default async function SettingsPreviewPage({
       status: "present",
       updatedAt: "2026-05-16T18:00:00.000Z",
     };
-    data.setupHealth.linearRouting = { configured: false, status: "missing", updatedAt: null };
   }
   if (state === "linear-undecided") {
     // No Linear key and Linear not skipped in setup: Verify setup offers the fix, and the
