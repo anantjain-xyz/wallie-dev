@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocked = vi.hoisted(() => ({
   calls: [] as unknown[][],
   choices: vi.fn(),
+  cookie: vi.fn(),
   result: vi.fn(),
   server: vi.fn(),
   user: vi.fn(),
@@ -10,7 +11,19 @@ const mocked = vi.hoisted(() => ({
 
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: mocked.server }));
 vi.mock("@/lib/supabase/auth", () => ({ getSupabaseUserOrNull: mocked.user }));
-vi.mock("@/features/github/state", () => ({ loadGitHubChooseFlowChoices: mocked.choices }));
+vi.mock("@/features/github/state", () => ({
+  githubInstallCookieName: "wallie-github-install",
+  loadGitHubChooseFlowChoices: mocked.choices,
+}));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => {
+      expect(name).toBe("wallie-github-install");
+      const value = mocked.cookie();
+      return value === undefined ? undefined : { name, value };
+    },
+  }),
+}));
 vi.mock("@/lib/supabase/admin", () => ({
   createSupabaseAdminClient: () => {
     throw new Error("linkable installations must read through the user's RLS client");
@@ -159,8 +172,9 @@ describe("loadLinkableGitHubInstallations", () => {
 });
 
 describe("loadPendingGitHubInstallationChoices", () => {
-  it("reads the signed-in user's own choose flow for this workspace", async () => {
+  it("reads the choose flow this browser's cookie names, for the signed-in user", async () => {
     mocked.user.mockResolvedValue({ id: "user-a" });
+    mocked.cookie.mockReturnValue("s".repeat(43));
     mocked.choices.mockResolvedValue([
       { installationId: 71, targetName: "acme", targetType: "Organization" },
     ]);
@@ -168,7 +182,16 @@ describe("loadPendingGitHubInstallationChoices", () => {
     await expect(loadPendingGitHubInstallationChoices(workspaceId)).resolves.toEqual([
       { installationId: 71, targetName: "acme", targetType: "Organization", workspaceNames: [] },
     ]);
-    expect(mocked.choices).toHaveBeenCalledExactlyOnceWith("user-a", workspaceId);
+    expect(mocked.choices).toHaveBeenCalledExactlyOnceWith("s".repeat(43), "user-a", workspaceId);
+  });
+
+  it("passes no state for a browser without the cookie", async () => {
+    mocked.user.mockResolvedValue({ id: "user-a" });
+    mocked.cookie.mockReturnValue(undefined);
+    mocked.choices.mockResolvedValue([]);
+
+    await expect(loadPendingGitHubInstallationChoices(workspaceId)).resolves.toEqual([]);
+    expect(mocked.choices).toHaveBeenCalledExactlyOnceWith(undefined, "user-a", workspaceId);
   });
 
   it("offers nothing without a signed-in user", async () => {

@@ -130,7 +130,7 @@ describe("GET /api/github/install", () => {
       expect(cookie).toMatchObject({
         httpOnly: true,
         maxAge: githubInstallFlowLifetimeSeconds,
-        path: "/api/github",
+        path: "/",
         sameSite: "lax",
         secure: true,
       });
@@ -149,7 +149,7 @@ describe("GET /api/github/install", () => {
       httpOnly: true,
       sameSite: "lax",
       secure: false,
-      path: "/api/github",
+      path: "/",
     });
   });
 

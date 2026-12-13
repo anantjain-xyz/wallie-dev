@@ -113,7 +113,7 @@ function expectRedirect(response: Response, target: string) {
   expect(cookie).toContain("Max-Age=0");
   expect(cookie).toContain("HttpOnly");
   expect(cookie).toContain("Secure");
-  expect(cookie).toContain("Path=/api/github");
+  expect(cookie).toContain("Path=/");
   expect(cookie).toContain("SameSite=lax");
 }
 
@@ -644,7 +644,7 @@ describe("a pick flow started by Find on GitHub", () => {
     expect(cookie).toContain(`${githubInstallCookieName}=${chooseState}`);
     expect(cookie).not.toContain(`${githubInstallCookieName}=${state}`);
     expect(cookie).toContain("Max-Age=600");
-    for (const attribute of ["HttpOnly", "Secure", "Path=/api/github", "SameSite=lax"]) {
+    for (const attribute of ["HttpOnly", "Secure", "Path=/", "SameSite=lax"]) {
       expect(cookie).toContain(attribute);
     }
 

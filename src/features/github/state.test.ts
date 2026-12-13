@@ -34,11 +34,9 @@ let rows: Row[];
 function query() {
   let operation = "select";
   let values: Row = {};
-  let newestFirst = false;
   const filters: ((row: Row) => boolean)[] = [];
   function execute() {
     const matches = rows.filter((row) => filters.every((test) => test(row)));
-    if (newestFirst) matches.reverse();
     if (operation === "insert") rows.push({ phase: "install", installation_id: null, ...values });
     if (operation === "update") matches.forEach((row) => Object.assign(row, values));
     if (operation === "delete") rows = rows.filter((row) => !matches.includes(row));
@@ -72,13 +70,6 @@ function query() {
       filters.push((row) => String(row[key]) < value);
       return builder;
     },
-    order: (key: string, options: { ascending: boolean }) => {
-      // Rows are appended in creation order, so newest first is the reverse.
-      expect([key, options]).toEqual(["created_at", { ascending: false }]);
-      newestFirst = true;
-      return builder;
-    },
-    limit: () => builder,
     maybeSingle: async () => execute(),
     then: (resolve: (value: ReturnType<typeof execute>) => unknown) =>
       Promise.resolve(execute()).then(resolve),
@@ -328,21 +319,36 @@ describe("GitHub link picker flows", () => {
     expect(await chooseGitHubLinkInstallation(flow, 71)).toBe(false);
   });
 
-  it("shows the newest unexpired choices of this user in this workspace only", async () => {
-    expect(await loadGitHubChooseFlowChoices(input.userId, input.workspaceId)).toEqual([]);
-    await choose();
-    await createGitHubChooseFlow({
+  it("shows only the choices of the choose flow this browser's cookie names", async () => {
+    const { state } = await choose();
+    const other = await createGitHubChooseFlow({
       ...input,
-      choices: [{ installationId: 5, targetName: "newest", targetType: "User" }],
+      choices: [{ installationId: 5, targetName: "other-browser", targetType: "User" }],
     });
-    await pick();
-    expect(await loadGitHubChooseFlowChoices(input.userId, input.workspaceId)).toEqual([
-      { installationId: 5, targetName: "newest", targetType: "User" },
+    expect(await loadGitHubChooseFlowChoices(state, input.userId, input.workspaceId)).toEqual(
+      choices,
+    );
+    expect(await loadGitHubChooseFlowChoices(other, input.userId, input.workspaceId)).toEqual([
+      { installationId: 5, targetName: "other-browser", targetType: "User" },
     ]);
-    expect(await loadGitHubChooseFlowChoices("user-b", input.workspaceId)).toEqual([]);
-    expect(await loadGitHubChooseFlowChoices(input.userId, "workspace-b")).toEqual([]);
+  });
+
+  it("shows nothing to a browser without a cookie or with a stale or mismatched one", async () => {
+    const { state } = await choose();
+    const { state: pickState } = await pick();
+    for (const cookie of [null, undefined, "", "not-a-state", "x".repeat(43), pickState]) {
+      expect(await loadGitHubChooseFlowChoices(cookie, input.userId, input.workspaceId)).toEqual(
+        [],
+      );
+    }
+    expect(await loadGitHubChooseFlowChoices(state, "user-b", input.workspaceId)).toEqual([]);
+    expect(await loadGitHubChooseFlowChoices(state, input.userId, "workspace-b")).toEqual([]);
+    const { state: linkState } = await createGitHubLinkFlow({ ...input, installationId: 71 });
+    expect(await loadGitHubChooseFlowChoices(linkState, input.userId, input.workspaceId)).toEqual(
+      [],
+    );
     vi.advanceTimersByTime(600_000);
-    expect(await loadGitHubChooseFlowChoices(input.userId, input.workspaceId)).toEqual([]);
+    expect(await loadGitHubChooseFlowChoices(state, input.userId, input.workspaceId)).toEqual([]);
   });
 });
 
@@ -372,7 +378,7 @@ describe("browser binding and PKCE", () => {
     expect(githubInstallCookieOptions("https://wallie.dev")).toEqual({
       httpOnly: true,
       maxAge: 600,
-      path: "/api/github",
+      path: "/",
       sameSite: "lax",
       secure: true,
     });

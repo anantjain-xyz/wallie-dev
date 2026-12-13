@@ -72,7 +72,7 @@ function expectGitHubRedirect(response: Response, expectedState: string) {
   expect(response.headers.get("referrer-policy")).toBe("no-referrer");
   const cookie = response.headers.get("set-cookie") ?? "";
   expect(cookie).toContain(`${githubInstallCookieName}=${expectedState}`);
-  for (const attribute of ["HttpOnly", "Secure", "Path=/api/github", "SameSite=lax"]) {
+  for (const attribute of ["HttpOnly", "Secure", "Path=/", "SameSite=lax"]) {
     expect(cookie).toContain(attribute);
   }
 }
@@ -155,7 +155,7 @@ describe("POST /api/github/link", () => {
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");
     const cookie = response.headers.get("set-cookie") ?? "";
     expect(cookie).toContain(`${githubInstallCookieName}=${state}`);
-    for (const attribute of ["HttpOnly", "Secure", "Path=/api/github", "SameSite=lax"]) {
+    for (const attribute of ["HttpOnly", "Secure", "Path=/", "SameSite=lax"]) {
       expect(cookie).toContain(attribute);
     }
     expect(cookie).toContain("Max-Age=600");

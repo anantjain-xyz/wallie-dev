@@ -13,11 +13,16 @@ export const githubInstallCookieName = "wallie-github-install";
 export const githubInstallFlowLifetimeSeconds = 10 * 60;
 export type GitHubInstallFlow = Tables<"github_install_flows">;
 
+/**
+ * The flow state cookie. Its path is `/` so the workspace pages that render the
+ * "Link it" picker can read which choose flow belongs to this browser; it stays
+ * HttpOnly and SameSite=Lax, and the database keeps only its SHA-256 hash.
+ */
 export function githubInstallCookieOptions(appUrl: string) {
   return {
     httpOnly: true,
     maxAge: githubInstallFlowLifetimeSeconds,
-    path: "/api/github",
+    path: "/",
     sameSite: "lax" as const,
     secure: new URL(appUrl).protocol === "https:",
   };
@@ -256,24 +261,27 @@ export async function chooseGitHubLinkInstallation(
 }
 
 /**
- * The installations waiting to be chosen for this workspace: the newest
- * unexpired choose flow of this user. Used only to render the picker; linking
- * still requires the flow's state cookie ({@link chooseGitHubLinkInstallation}).
+ * The installations waiting to be chosen in this browser: the choose flow named
+ * by its state cookie, when that flow belongs to this user and workspace and has
+ * not expired. Another browser, or a stale or mismatched cookie, sees none, so
+ * every installation the picker offers is one this browser can link.
  */
-export async function loadGitHubChooseFlowChoices(userId: string, workspaceId: string) {
-  const { data, error } = await createSupabaseAdminClient()
-    .from("github_install_flows")
-    .select("installation_choices")
-    .eq("user_id", userId)
-    .eq("workspace_id", workspaceId)
-    .eq("kind", "link")
-    .eq("phase", "choose")
-    .gt("expires_at", new Date().toISOString())
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (error) throw error;
-  return data ? githubFlowChoices(data) : [];
+export async function loadGitHubChooseFlowChoices(
+  state: string | null | undefined,
+  userId: string,
+  workspaceId: string,
+) {
+  if (!state || !/^[A-Za-z0-9_-]{43}$/.test(state)) return [];
+  const flow = await loadGitHubInstallFlow(state, userId);
+  if (
+    !flow ||
+    flow.kind !== "link" ||
+    flow.phase !== "choose" ||
+    flow.workspace_id !== workspaceId
+  ) {
+    return [];
+  }
+  return githubFlowChoices(flow);
 }
 
 /** The GitHub flow state cookie from a raw Cookie header, if it is well formed. */

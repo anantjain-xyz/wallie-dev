@@ -1,6 +1,8 @@
 import "server-only";
 
-import { loadGitHubChooseFlowChoices } from "@/features/github/state";
+import { cookies } from "next/headers";
+
+import { githubInstallCookieName, loadGitHubChooseFlowChoices } from "@/features/github/state";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -87,18 +89,18 @@ function sortByName(byInstallation: Map<number, LinkableGitHubInstallation>) {
 }
 
 /**
- * Installations GitHub listed for the signed-in user's pending pick in this
- * workspace (an unexpired `choose` flow): ones they proved they own or
- * administer, whether or not any workspace uses them. Shown only to render the
- * picker; choosing one still needs that flow's state cookie and a fresh
- * ownership proof.
+ * Installations GitHub listed for this browser's pending pick in this workspace
+ * (the unexpired `choose` flow its state cookie names): ones the user proved
+ * they own or administer, whether or not any workspace uses them. Choosing one
+ * still needs that same cookie and a fresh ownership proof.
  */
 export async function loadPendingGitHubInstallationChoices(
   workspaceId: string,
 ): Promise<LinkableGitHubInstallation[]> {
   const user = await getSupabaseUserOrNull(await createSupabaseServerClient());
   if (!user) return [];
-  const choices = await loadGitHubChooseFlowChoices(user.id, workspaceId);
+  const state = (await cookies()).get(githubInstallCookieName)?.value;
+  const choices = await loadGitHubChooseFlowChoices(state, user.id, workspaceId);
   return choices.map((choice) => ({ ...choice, workspaceNames: [] }));
 }
 
