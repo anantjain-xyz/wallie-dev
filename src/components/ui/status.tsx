@@ -191,10 +191,6 @@ export function agentRunStatusValue(status: AgentRunStatus): StatusValue {
   return AGENT_RUN_STATUS_VALUES[status];
 }
 
-export function configurationStatusFromTone(tone: ConfigurationStatusTone): StatusValue {
-  return CONFIGURATION_STATUS_BY_TONE[tone];
-}
-
 export function resolveStatusDefinition(value: unknown): StatusDefinition {
   if (typeof value === "string" && Object.hasOwn(STATUS_DEFINITIONS, value)) {
     return STATUS_DEFINITIONS[value as StatusValue];

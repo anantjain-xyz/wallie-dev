@@ -104,7 +104,10 @@ export async function saveLinearStatusMappings(input: {
   }).statusMappings;
 }
 
-/** Onboarding: workspace mappings plus the default factory's stage routing, atomically. */
+/**
+ * Workspace mappings plus the default factory's stage routing, atomically. Legacy: only pages
+ * loaded before onboarding dropped Linear routing (#1262) send this; see the route.
+ */
 export async function saveLinearRoutingConfig(input: {
   actorUserId: string;
   admin: AdminClient;

@@ -4,6 +4,7 @@ import {
   buildRuntimeReadiness,
   buildVerifyChecklist,
   capabilityCheckMatchesCurrentSetup,
+  linearConnected,
   resolveAgentConfigValue,
   savedAgentConfigKeys,
   verifyBlockersFromChecklist,
@@ -637,12 +638,50 @@ describe("buildVerifyChecklist", () => {
 
     expect(verifyBlockersFromChecklist(checklist)).toEqual([
       {
-        detail: "Configure the Linear API key and routing.",
+        detail: "Save a Linear API key, or skip Linear in setup to start from prompts.",
         id: "linear",
         label: "Linear configured",
         step: "linear",
       },
     ]);
+  });
+
+  it("counts a saved Linear key as configured in Settings without saved routing", () => {
+    // Every workspace has default routing; onboarding no longer saves any.
+    const current = health({
+      linearKey: { configured: true, status: "present", updatedAt: "2026-05-16T18:00:00.000Z" },
+      linearRouting: { configured: false, status: "missing", updatedAt: null },
+    });
+    const checklist = buildVerifyChecklist({
+      agentConfig: current.agentConfig.values,
+      health: current,
+      mode: "settings",
+      onboarding: onboarding({ completedSteps: [], skippedSteps: [] }),
+    });
+
+    expect(linearConnected(current)).toBe(true);
+    expect(checklist.find((item) => item.id === "linear")).toMatchObject({
+      detail: "The Linear API key is saved. Issues route with the workspace’s Linear settings.",
+      passed: true,
+    });
+  });
+
+  it("accepts a skipped Linear step in Settings, as onboarding Verify does", () => {
+    const current = health({
+      linearKey: { configured: false, status: "missing", updatedAt: null },
+    });
+    const checklist = buildVerifyChecklist({
+      agentConfig: current.agentConfig.values,
+      health: current,
+      mode: "settings",
+      onboarding: onboarding({ completedSteps: [], skippedSteps: ["linear"] }),
+    });
+
+    expect(linearConnected(current)).toBe(false);
+    expect(checklist.find((item) => item.id === "linear")).toMatchObject({
+      detail: "Linear was skipped. Sessions start from prompts until a Linear API key is saved.",
+      passed: true,
+    });
   });
 
   it("blocks sandbox checks that belong to a different repository", () => {

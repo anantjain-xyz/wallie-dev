@@ -2,7 +2,7 @@
 
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 
@@ -23,7 +23,8 @@ vi.mock("./factory-settings", () => ({
   useFactorySettings: mock.useFactory,
 }));
 vi.mock("./sandbox-capability-section", () => ({ SandboxCapabilitySection: mock.capability }));
-vi.mock("@/features/onboarding/runtime-readiness", () => ({
+vi.mock("@/features/onboarding/runtime-readiness", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/onboarding/runtime-readiness")>()),
   buildVerifyChecklist: () => [
     {
       id: "github",
@@ -130,18 +131,25 @@ it.each([
   document.querySelector<HTMLDetailsElement>("details[data-settings-disclosure]")!.open = true;
 
   expect(screen.getByRole("heading", { name: "Workspace readiness" })).toBeVisible();
-  expect(screen.getByText("Workspace sandbox capability")).toBeVisible();
-  expect(screen.getByText("Passing checks (1)")).toBeVisible();
   expect(screen.getByText(/needs? attention/u)).toHaveTextContent("2 need attention");
-  expect(screen.getByText("GitHub connected")).not.toBeVisible();
-  expect(screen.getByText("Stale")).toBeVisible();
   expect(screen.getByRole("heading", { name: heading })).toBeVisible();
   expect(screen.getByText(/fixture-org\/demo · E2B/u)).toBeVisible();
-  expect(screen.getByText("Linear API key and session routing")).toBeVisible();
-  expect(screen.getByRole("link", { name: "Factory connectors" })).toHaveAttribute(
+  // The same table and statuses as onboarding's Verify step, every check in one list.
+  const table = screen.getByRole("table", { name: "Workspace readiness checks" });
+  const checkRow = (name: string) => within(table).getByRole("rowheader", { name }).closest("tr")!;
+  expect(checkRow("GitHub")).toHaveAttribute("data-status", "done");
+  expect(within(checkRow("GitHub")).getByText("Done")).toBeVisible();
+  expect(within(checkRow("GitHub")).queryByRole("link")).toBeNull();
+  const linear = checkRow("Linear (optional)");
+  expect(linear).toHaveAttribute("data-status", "needs-action");
+  expect(within(linear).getByText("Set an API key.")).toBeVisible();
+  expect(within(linear).getByRole("link", { name: "Open Linear settings" })).toHaveAttribute(
     "href",
-    "/w/fixture-workspace/connectors?factory=default-factory",
+    "#linear",
   );
+  const sandbox = checkRow("Sandbox check");
+  expect(sandbox).toHaveAttribute("data-status", "waiting");
+  expect(within(sandbox).getByText("Waiting on Linear (optional)")).toBeVisible();
   // The viewer's own provider check moved to Settings; workspace readiness only points there.
   expect(screen.queryByText("Provider credentials")).toBeNull();
   expect(screen.queryByRole("link", { name: "Manage my provider access" })).toBeNull();
@@ -189,4 +197,19 @@ it("does not fall back to a workspace mutation when the definition status cannot
     "#factory-configuration",
   );
   expect(mock.capability).not.toHaveBeenCalled();
+});
+
+it("shows readiness without fix actions to members", () => {
+  mock.useFactory.mockReturnValue(undefined);
+  const member: SettingsPageData = {
+    ...data,
+    canManage: false,
+    currentMember: { ...data.currentMember, role: "member" },
+  };
+  render(<VerifySetupSection data={member} setData={vi.fn()} setFlashMessage={vi.fn()} />);
+
+  const table = screen.getByRole("table", { name: "Workspace readiness checks" });
+  expect(within(table).getAllByRole("row")).toHaveLength(4);
+  expect(within(table).queryByRole("link")).toBeNull();
+  expect(within(table).getAllByText("Needs action")).toHaveLength(1);
 });

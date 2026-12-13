@@ -27,8 +27,12 @@ export async function PUT(request: Request, context: RouteContext) {
   }
 
   // Settings saves the workspace status mappings alone; stage routing is per
-  // factory (`/factories/[factoryId]/linear-stage-routing`). Onboarding still
-  // sends the combined payload, which also sets the default factory's stages.
+  // factory (`/factories/[factoryId]/linear-stage-routing`). No current client
+  // sends the combined payload (mappings plus the default factory's stages):
+  // onboarding stopped in #1262. It stays accepted for pages loaded before
+  // that deploy; once they are gone, remove this branch and
+  // `saveLinearRoutingConfig`, then drop `save_linear_routing_config` in a
+  // later migration.
   const combined =
     body !== null && typeof body === "object" && "reworkStageSlug" in body
       ? linearRoutingUpdateSchema.safeParse(body)
