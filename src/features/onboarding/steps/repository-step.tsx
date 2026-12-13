@@ -299,6 +299,8 @@ export default function RepositoryAnalysisStep({
         >
           {selectedRepository ? (
             <RepositorySkillsActions
+              // A new repository starts with closed dialogs and no pending result.
+              key={selectedRepository.id}
               canManage={
                 data.canManage &&
                 !isSaving &&
@@ -439,8 +441,10 @@ function RepositorySkillsActions({
   repository: WorkspaceGitHubRepository;
   workspaceId: string;
 }) {
+  const [confirmManual, setConfirmManual] = useState(false);
   const actions = useRepositorySetupActions({
     onChange,
+    onConfirmedReady: () => setConfirmManual(false),
     onPendingChange,
     setMessage: onMessage,
     workspaceId,
@@ -449,8 +453,10 @@ function RepositorySkillsActions({
     <WallieSkillsActions
       actions={actions}
       canManage={canManage}
+      confirmManual={confirmManual}
       emphasis={emphasis}
       message={message}
+      onConfirmManualChange={setConfirmManual}
       repository={repository}
     />
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { ArrowUpRightIcon } from "@/components/shared/icons/arrow-up-right-icon";
 import { CheckIcon } from "@/components/shared/icons/check-icon";
@@ -293,18 +293,22 @@ export function wallieSkillsSummary(repository: WorkspaceGitHubRepository): Reac
 export function WallieSkillsActions({
   actions,
   canManage,
+  confirmManual,
   emphasis,
   message,
+  onConfirmManualChange,
   repository,
 }: {
   actions: ReturnType<typeof useRepositorySetupActions>;
   canManage: boolean;
+  /** The "Mark ready" confirmation is open; the owner closes it once marking succeeds. */
+  confirmManual: boolean;
+  onConfirmManualChange: (open: boolean) => void;
   /** Which action is the checklist's primary one, if either. */
   emphasis: "prepare" | null;
   message: FlashMessage | null;
   repository: WorkspaceGitHubRepository;
 }) {
-  const [confirmManual, setConfirmManual] = useState(false);
   const { onboarding } = repository;
   const disabled = !canManage || repository.isArchived || actions.busy;
   const status = onboarding.status;
@@ -351,9 +355,8 @@ export function WallieSkillsActions({
       <MarkRepositoryReadyDialog
         disabled={!canManage || repository.isArchived}
         error={actions.markReadyError}
-        // Success marks the repository ready, which unmounts this dialog; a failure keeps it open.
         onConfirm={() => void actions.markReady(repository.id)}
-        onOpenChange={setConfirmManual}
+        onOpenChange={onConfirmManualChange}
         open={confirmManual}
         pending={actions.markingReady}
         repositoryName={repository.fullName}
