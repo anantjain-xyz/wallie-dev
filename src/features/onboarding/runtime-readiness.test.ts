@@ -775,14 +775,14 @@ describe("saved agent config keys", () => {
 
   it("ignores rows Wallie seeded and keeps rows a person saved", () => {
     expect(savedAgentConfigKeys(seededWorkspaceRows)).toEqual([]);
-    expect(savedAgentConfigKeys(explicitlySavedRows)).toEqual(["agent_provider", "max_retries"]);
+    expect(savedAgentConfigKeys(explicitlySavedRows)).toEqual(["max_retries", "agent_provider"]);
   });
 
   it("counts every key a save wrote, including the seeded provider", () => {
     expect(withSavedAgentConfigKeys([], [{ key: "agent_provider" }])).toEqual(["agent_provider"]);
     expect(withSavedAgentConfigKeys(["max_retries"], [{ key: "agent_effort" }])).toEqual([
-      "agent_effort",
       "max_retries",
+      "agent_effort",
     ]);
   });
 

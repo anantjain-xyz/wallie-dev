@@ -1,8 +1,8 @@
 name: Model Catalog Review
 
-# Fails once any model in src/lib/agent-config/model-catalog.ts has gone
-# unreviewed for more than 90 days. It depends on the date, not on a change,
-# so it runs weekly and is not a required check. Run it locally with
+# Fails once any model in src/lib/agent-config/model-recommendations.ts or
+# model-catalog.ts has gone unreviewed for more than 90 days. It depends on the
+# date, not on a change, so it runs weekly and is not a required check. Run it locally with
 # `pnpm check:model-catalog`.
 on:
   schedule:
@@ -14,6 +14,7 @@ on:
       - ".github/workflows/model-catalog-review.yml"
       - "scripts/check-model-catalog-review.ts"
       - "src/lib/agent-config/model-catalog.ts"
+      - "src/lib/agent-config/model-recommendations.ts"
   workflow_dispatch:
 
 permissions:

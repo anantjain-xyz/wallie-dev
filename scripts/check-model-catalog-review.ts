@@ -21,7 +21,7 @@ if (issues.length === 0) {
   }
   console.error(
     "Re-check these ids against the provider catalogs (for example https://openrouter.ai/api/v1/models), " +
-      "update stale ones, and bump reviewedOn in src/lib/agent-config/model-catalog.ts.",
+      "update stale ones, and bump AGENT_MODEL_REVIEWED_ON in src/lib/agent-config/model-recommendations.ts.",
   );
   process.exitCode = 1;
 }

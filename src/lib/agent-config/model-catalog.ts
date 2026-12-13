@@ -1,94 +1,72 @@
+import {
+  AGENT_MODEL_RECOMMENDATIONS,
+  AGENT_MODEL_REVIEWED_ON as REVIEWED_ON,
+  type AgentModelCatalogEntry,
+} from "@/lib/agent-config/model-recommendations";
 import type { AgentProvider } from "@/lib/sandbox/types";
 
 /**
- * The single source of truth for the models Wallie recommends per agent
- * provider. `RECOMMENDED_AGENT_MODELS` in `contracts.ts` derives from it, and a
- * workspace with no saved `agent_model` runs the provider's `recommended` id,
- * so bumping an entry moves those workspaces to the new model (and marks their
- * last sandbox capability check stale until it is re-run).
- *
- * `reviewedOn` is the UTC date (YYYY-MM-DD) someone last confirmed the id is
- * current and accepted by the provider's CLI. `pnpm check:model-catalog`,
- * run weekly by .github/workflows/model-catalog-review.yml, fails once any
- * entry is older than `AGENT_MODEL_REVIEW_MAX_AGE_DAYS`, so stale
- * recommendations surface in CI instead of in a user's first run.
- *
- * Id syntax per provider:
- * - `codex`: bare OpenAI ids (no `openai/` prefix).
- * - `claude-code`: native Anthropic ids (dashes, e.g. `claude-opus-5-5`).
- * - `cursor`: `auto` lets Cursor pick from the account's plan.
- * - `opencode` / `pi`: `<provider-id>/<model-id>`; `openrouter/…` needs the
- *   user's OpenRouter API key, saved under provider id `openrouter`.
+ * The full model catalog: the recommendations from `model-recommendations.ts`
+ * plus the pickable alternatives. See that module for id syntax and review
+ * rules.
  */
-export type AgentModelCatalogEntry = {
-  id: string;
-  label: string;
-  reviewedOn: string;
-};
-
 export type AgentProviderModelCatalog = {
   /** Pickable alternatives shown under the recommendation. Keep the list short. */
   alternatives: readonly AgentModelCatalogEntry[];
   recommended: AgentModelCatalogEntry;
 };
 
-/** Entries older than this many days fail `model-catalog.test.ts`. */
+/** Entries older than this many days fail `pnpm check:model-catalog`. */
 export const AGENT_MODEL_REVIEW_MAX_AGE_DAYS = 90;
 
-const REVIEWED_ON = "2026-12-12";
-
-const openRouterModels = {
-  recommended: {
-    id: "openrouter/anthropic/claude-opus-5.5",
-    label: "Claude Opus 5.5 (OpenRouter)",
+const openRouterAlternatives = [
+  {
+    id: "openrouter/openai/gpt-6.3-astra",
+    label: "GPT-6.3 Astra (OpenRouter)",
     reviewedOn: REVIEWED_ON,
   },
-  alternatives: [
-    {
-      id: "openrouter/openai/gpt-6.3-astra",
-      label: "GPT-6.3 Astra (OpenRouter)",
-      reviewedOn: REVIEWED_ON,
-    },
-    {
-      id: "openrouter/anthropic/claude-sonnet-5.5",
-      label: "Claude Sonnet 5.5 (OpenRouter)",
-      reviewedOn: REVIEWED_ON,
-    },
-    {
-      id: "openrouter/openai/gpt-6.2-sol",
-      label: "GPT-6.2 Sol (OpenRouter)",
-      reviewedOn: REVIEWED_ON,
-    },
-  ],
-} as const satisfies AgentProviderModelCatalog;
+  {
+    id: "openrouter/anthropic/claude-sonnet-5.5",
+    label: "Claude Sonnet 5.5 (OpenRouter)",
+    reviewedOn: REVIEWED_ON,
+  },
+  {
+    id: "openrouter/openai/gpt-6.2-sol",
+    label: "GPT-6.2 Sol (OpenRouter)",
+    reviewedOn: REVIEWED_ON,
+  },
+] as const satisfies readonly AgentModelCatalogEntry[];
 
-export const AGENT_MODEL_CATALOG = {
-  codex: {
-    recommended: { id: "gpt-6.3-astra", label: "GPT-6.3 Astra", reviewedOn: REVIEWED_ON },
-    alternatives: [
-      { id: "gpt-6.2-sol", label: "GPT-6.2 Sol", reviewedOn: REVIEWED_ON },
-      { id: "gpt-5.3-codex", label: "GPT-5.3 Codex", reviewedOn: REVIEWED_ON },
-    ],
-  },
-  "claude-code": {
-    recommended: { id: "claude-opus-5-5", label: "Claude Opus 5.5", reviewedOn: REVIEWED_ON },
-    alternatives: [
-      { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", reviewedOn: REVIEWED_ON },
-      { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", reviewedOn: REVIEWED_ON },
-    ],
-  },
-  cursor: {
-    recommended: { id: "auto", label: "Auto", reviewedOn: REVIEWED_ON },
-    alternatives: [],
-  },
-  opencode: openRouterModels,
-  pi: openRouterModels,
-} as const satisfies Record<AgentProvider, AgentProviderModelCatalog>;
+/** Pickable alternatives shown under the recommendation. Keep each list short. */
+const AGENT_MODEL_ALTERNATIVES: Record<AgentProvider, readonly AgentModelCatalogEntry[]> = {
+  codex: [
+    { id: "gpt-6.2-sol", label: "GPT-6.2 Sol", reviewedOn: REVIEWED_ON },
+    { id: "gpt-5.3-codex", label: "GPT-5.3 Codex", reviewedOn: REVIEWED_ON },
+  ],
+  "claude-code": [
+    { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", reviewedOn: REVIEWED_ON },
+    { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", reviewedOn: REVIEWED_ON },
+  ],
+  cursor: [],
+  opencode: openRouterAlternatives,
+  pi: openRouterAlternatives,
+};
 
 /** Every catalog entry for a provider, recommendation first. */
 export function agentModelCatalogEntries(provider: AgentProvider): AgentModelCatalogEntry[] {
-  const catalog: AgentProviderModelCatalog = AGENT_MODEL_CATALOG[provider];
-  return [catalog.recommended, ...catalog.alternatives];
+  return [AGENT_MODEL_RECOMMENDATIONS[provider], ...AGENT_MODEL_ALTERNATIVES[provider]];
+}
+
+/** The whole catalog, by provider. */
+export function agentModelCatalog(): Record<AgentProvider, AgentProviderModelCatalog> {
+  const catalog = {} as Record<AgentProvider, AgentProviderModelCatalog>;
+  for (const provider of Object.keys(AGENT_MODEL_RECOMMENDATIONS) as AgentProvider[]) {
+    catalog[provider] = {
+      alternatives: AGENT_MODEL_ALTERNATIVES[provider],
+      recommended: AGENT_MODEL_RECOMMENDATIONS[provider],
+    };
+  }
+  return catalog;
 }
 
 const MS_PER_DAY = 86_400_000;
@@ -107,7 +85,7 @@ export type AgentModelCatalogReviewIssue = {
  */
 export function agentModelCatalogReviewIssues(
   now: Date,
-  catalog: Partial<Record<AgentProvider, AgentProviderModelCatalog>> = AGENT_MODEL_CATALOG,
+  catalog: Partial<Record<AgentProvider, AgentProviderModelCatalog>> = agentModelCatalog(),
   maxAgeDays: number = AGENT_MODEL_REVIEW_MAX_AGE_DAYS,
 ): AgentModelCatalogReviewIssue[] {
   const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());

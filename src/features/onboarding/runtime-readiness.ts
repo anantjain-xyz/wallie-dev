@@ -12,10 +12,6 @@ import {
   parseOpenCodeModelId,
 } from "@/lib/agent-config/contracts";
 import { isMissingOrEmptyAgentProvider } from "@/lib/agent-config/drafts";
-import {
-  PROVIDER_KEY_SERVICE_LABELS,
-  providerKeyServiceFor,
-} from "@/lib/agent-credentials/provider-key-check-contracts";
 import { canSkipOnboardingStep } from "@/features/onboarding/flow";
 import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
 import { sandboxCheckCredentialExpired } from "@/features/onboarding/check-presentation";
@@ -245,13 +241,10 @@ export function buildRuntimeReadiness(input: {
       const hasProviderKey = isZen
         ? input.openCodeConnection.connected
         : (input.openCodeConnection.providers ?? []).some((item) => item.providerId === providerId);
-      // A known provider id (e.g. `openrouter` for the recommended
-      // `openrouter/…` models) asks for that service's key by name; the Zen key
-      // never satisfies it.
-      const service = isZen
-        ? null
-        : providerKeyServiceFor({ kind: "opencode_provider_api_key", providerId });
-      const serviceLabel = service ? PROVIDER_KEY_SERVICE_LABELS[service] : null;
+      // The recommended `openrouter/…` models ask for the OpenRouter key by
+      // name; the Zen key never satisfies them. A literal rather than the
+      // provider-key-check labels keeps that module out of the workspace bundle.
+      const serviceLabel = providerId === "openrouter" ? "OpenRouter" : null;
       requirements.push({
         detail: hasProviderKey
           ? isZen

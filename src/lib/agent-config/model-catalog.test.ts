@@ -7,12 +7,13 @@ import {
   parseAgentConfigValue,
 } from "./contracts";
 import {
-  AGENT_MODEL_CATALOG,
   AGENT_MODEL_REVIEW_MAX_AGE_DAYS,
   type AgentProviderModelCatalog,
+  agentModelCatalog,
   agentModelCatalogEntries,
   agentModelCatalogReviewIssues,
 } from "./model-catalog";
+import { AGENT_MODEL_RECOMMENDATIONS } from "./model-recommendations";
 
 const DAY_MS = 86_400_000;
 
@@ -27,9 +28,10 @@ function catalogReviewedOn(
   };
 }
 
-describe("AGENT_MODEL_CATALOG", () => {
+describe("agent model catalog", () => {
   it("covers every provider with a recommendation", () => {
-    expect(Object.keys(AGENT_MODEL_CATALOG).sort()).toEqual([...AGENT_PROVIDERS].sort());
+    expect(Object.keys(AGENT_MODEL_RECOMMENDATIONS).sort()).toEqual([...AGENT_PROVIDERS].sort());
+    expect(Object.keys(agentModelCatalog()).sort()).toEqual([...AGENT_PROVIDERS].sort());
   });
 
   it.each(AGENT_PROVIDERS)("lists only ids %s accepts, without duplicates", (provider) => {

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { AGENT_MODEL_CATALOG } from "@/lib/agent-config/model-catalog";
+import { AGENT_MODEL_RECOMMENDATIONS } from "@/lib/agent-config/model-recommendations";
 
 import {
   AGENT_CONFIG_LIMITS,
@@ -213,7 +213,7 @@ describe("provider-specific recommended defaults", () => {
       pi: "openrouter/anthropic/claude-opus-5.5",
     });
     for (const provider of AGENT_PROVIDERS) {
-      expect(RECOMMENDED_AGENT_MODELS[provider]).toBe(AGENT_MODEL_CATALOG[provider].recommended.id);
+      expect(RECOMMENDED_AGENT_MODELS[provider]).toBe(AGENT_MODEL_RECOMMENDATIONS[provider].id);
     }
   });
 

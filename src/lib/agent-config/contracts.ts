@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { AGENT_MODEL_CATALOG } from "@/lib/agent-config/model-catalog";
+import { AGENT_MODEL_RECOMMENDATIONS } from "@/lib/agent-config/model-recommendations";
 import type { AgentProvider } from "@/lib/sandbox/types";
 
 export const ALLOWED_AGENT_CONFIG_KEYS = [
@@ -50,13 +50,13 @@ export const UNSET_AGENT_PROVIDER_FALLBACK = "codex" satisfies AgentProvider;
  */
 export const NEW_WORKSPACE_AGENT_PROVIDER = "opencode" satisfies AgentProvider;
 
-/** Derived from `AGENT_MODEL_CATALOG` (`model-catalog.ts`); edit models there. */
+/** Derived from `AGENT_MODEL_RECOMMENDATIONS` (`model-recommendations.ts`); edit models there. */
 export const RECOMMENDED_AGENT_MODELS = {
-  codex: AGENT_MODEL_CATALOG.codex.recommended.id,
-  "claude-code": AGENT_MODEL_CATALOG["claude-code"].recommended.id,
-  cursor: AGENT_MODEL_CATALOG.cursor.recommended.id,
-  opencode: AGENT_MODEL_CATALOG.opencode.recommended.id,
-  pi: AGENT_MODEL_CATALOG.pi.recommended.id,
+  codex: AGENT_MODEL_RECOMMENDATIONS.codex.id,
+  "claude-code": AGENT_MODEL_RECOMMENDATIONS["claude-code"].id,
+  cursor: AGENT_MODEL_RECOMMENDATIONS.cursor.id,
+  opencode: AGENT_MODEL_RECOMMENDATIONS.opencode.id,
+  pi: AGENT_MODEL_RECOMMENDATIONS.pi.id,
 } as const satisfies Record<AgentProvider, string>;
 
 export const AGENT_EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
