@@ -100,7 +100,10 @@ to the workspace, session, job and exact run attempt, with the captured commit
 SHA and validation tree. Only the current worker can pin it; an identical retry
 returns the original row, while a changed plan or checkpoint is rejected.
 Execution uses the saved plan. Known credentials in a plan are rejected before
-persistence; reference credentials through the command environment.
+persistence; reference credentials through the command environment. Each
+command receives the [workspace run environment](agent-harness.md#workspace-run-environment)
+from a file Wallie writes after the agent stops, and its log and reports redact
+those values.
 
 | Data                             | Location                                                         |
 | -------------------------------- | ---------------------------------------------------------------- |

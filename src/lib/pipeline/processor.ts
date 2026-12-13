@@ -15,6 +15,12 @@ import {
 } from "@/lib/agent-credentials/scoped-run-credential";
 import { wakeWorker } from "@/lib/worker/wake";
 import { loadValidationProfile, validateCheckpoint } from "@/lib/validation-evidence/service";
+import {
+  loadWorkspaceRunEnvironment,
+  StagedRunEnvironment,
+  withRunEnvironment,
+  type RunEnvironment,
+} from "@/lib/pipeline/run-environment";
 import { readValidationIdentity } from "@/lib/validation-evidence/capture";
 import type {
   BrowserScreenshotRuntime,
@@ -332,6 +338,7 @@ async function runStage(input: {
   let reviewRepair: Awaited<ReturnType<typeof loadWorkflowReviewRepairInput>> = null;
   let sandbox: SandboxHandle | null = null;
   let sandboxStop: Promise<void> | undefined;
+  let runEnvironment: StagedRunEnvironment | undefined;
   let retryCheckpointTimer: ReturnType<typeof setTimeout> | undefined;
   let retryCheckpointController: AbortController | undefined;
   let retryCheckpointSaving: Promise<void> | undefined;
@@ -1190,6 +1197,27 @@ async function runStage(input: {
     agentWindow?.check();
     await startPhase("agent", handoff?.agentDeadlineMs ?? 0, agentSignal);
     agentWindow?.check();
+    // Workspace secrets are shared dev-environment variables for every run.
+    // Decrypt them only now, register every value for redaction and the
+    // checkpoint scan before any command can print it, then stage them in a
+    // private file outside the checkout. Prompts never contain them.
+    const workspaceEnvironment = await loadWorkspaceRunEnvironment({
+      admin,
+      workspaceId: session.workspace_id,
+      signal: agentSignal,
+    });
+    for (const value of workspaceEnvironment.values) {
+      checkpointSensitiveValues.add(value);
+      runEvents.addSensitiveValue(value);
+    }
+    let agentSandbox = sandbox;
+    if (sandbox && workspaceEnvironment.entries.length) {
+      runEnvironment = new StagedRunEnvironment(sandbox, workspaceEnvironment);
+      agentSandbox = withRunEnvironment(sandbox, await runEnvironment.stage(agentSignal));
+    }
+    const environmentNote = runEnvironmentNote(workspaceEnvironment);
+    if (environmentNote) await persistStartupProgress(runEvents, environmentNote);
+    agentWindow?.check();
     // Runners load credentials after their own nonsecret remote setup, directly
     // before delivering the secret. Construction never decrypts credentials.
     const ownedRunId = runId;
@@ -1374,7 +1402,7 @@ async function runStage(input: {
       maxTokens: remainingTokenBudget(executionBudget),
       prompt,
       runId: runId ?? undefined,
-      sandbox: sandbox ?? undefined,
+      sandbox: agentSandbox ?? undefined,
       ...(scopedBindingId ? { scopedCredential: true } : {}),
       ...(mcpManifest
         ? {
@@ -1405,7 +1433,7 @@ async function runStage(input: {
             },
           }
         : {}),
-      secrets: installationToken ? [installationToken] : undefined,
+      secrets: [installationToken, ...workspaceEnvironment.values],
       onCheckpointSensitiveValues: (read) => {
         readCheckpointSensitiveValues = read;
       },
@@ -1620,6 +1648,13 @@ async function runStage(input: {
           );
       handoffSource = source;
       preservationStage = "validation";
+      // Validation commands get a freshly written environment file: the agent
+      // could have rewritten the one staged for it.
+      let validationEnvironmentPath: string | undefined;
+      if (validationProfile && runEnvironment) {
+        await runEnvironment.cleanup();
+        validationEnvironmentPath = await runEnvironment.stage(captureSignal);
+      }
       const checkpoint: SourceCheckpoint = validationProfile
         ? await validateCheckpoint({
             ...(pinned
@@ -1637,6 +1672,7 @@ async function runStage(input: {
             sandbox,
             checkpoint: source,
             secrets: sensitiveValues(),
+            ...(validationEnvironmentPath ? { runEnvironmentPath: validationEnvironmentPath } : {}),
             ...(scopedBindingId ? { scopedCredential: true } : {}),
             signal,
             ...(validationWindow && handoff && timings && executionDeadlineMs !== undefined
@@ -1926,6 +1962,8 @@ async function runStage(input: {
     retryCheckpointController?.abort();
     attemptSignal?.removeEventListener("abort", onAbort);
     signal?.removeEventListener("abort", onAbort);
+    // A retained sandbox outlives this attempt; never leave secrets staged in it.
+    if (!sandboxStop) await runEnvironment?.cleanup();
     await stopSandbox();
   }
 
@@ -2241,6 +2279,21 @@ async function updateRunSandbox(
     throw error;
   }
   return (data?.length ?? 0) > 0;
+}
+
+/** Names only: run history records which variables a run received, never values. */
+function runEnvironmentNote(environment: RunEnvironment): string | null {
+  const parts = [
+    ...(environment.names.length
+      ? [
+          `Passed ${environment.names.length} workspace ${environment.names.length === 1 ? "secret" : "secrets"} to this run as environment variables: ${environment.names.join(", ")}.`,
+        ]
+      : []),
+    ...(environment.reserved.length
+      ? [`Not passed (reserved names): ${environment.reserved.join(", ")}.`]
+      : []),
+  ];
+  return parts.length ? parts.join(" ") : null;
 }
 
 /** Startup hints are best effort; a logging outage must not prevent execution. */

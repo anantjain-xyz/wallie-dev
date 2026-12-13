@@ -15,10 +15,11 @@ import type {
   WorkspaceSecretPreview,
 } from "@/lib/secrets/contracts";
 import { LINEAR_API_KEY_NAME, normalizeWorkspaceSecretKey } from "@/lib/secrets/keys";
+import { isRunEnvironmentName } from "@/lib/secrets/run-environment-policy";
 
-/** Wallie has no run-environment injection for workspace secrets; say so where they are managed. */
+/** Workspace secrets are shared dev-environment variables; say so where they are managed. */
 const WORKSPACE_SECRETS_RUN_NOTE =
-  "Runs don’t get these as environment variables. A run uses a secret only when a factory binding approves it as a provider key or MCP bearer token.";
+  "Every run in this workspace gets these as environment variables, whoever started it: the agent, the setup commands it runs and validation commands. Values of 8 or more characters are redacted from run output. Reserved names, such as PATH, GITHUB_TOKEN and agent provider keys, are never passed.";
 
 type SecretsSectionProps = {
   canManage: boolean;
@@ -196,8 +197,8 @@ export function WorkspaceSecretsPanel({
           density="compact"
           description={
             secrets.length
-              ? "Only the Linear API key is saved. Add another key above when a connector or factory binding needs one."
-              : "Add a key above when a connector or factory binding needs one. Wallie keeps it encrypted for this workspace."
+              ? "Only the Linear API key is saved. Add a key above when your dev setup, a connector or a factory binding needs one."
+              : "Add a key above when your dev setup, a connector or a factory binding needs one. Wallie keeps it encrypted for this workspace."
           }
           illustration="shield-idle"
           surface="embedded"
@@ -214,12 +215,13 @@ export function WorkspaceSecretsPanel({
                 <p className="text-[13px] font-medium text-foreground">{secret.key}</p>
                 <p className="font-mono text-xs text-muted">
                   {secret.valuePreview ?? "preview unavailable"}
+                  {isRunEnvironmentName(secret.key) ? null : " · Reserved name, not passed to runs"}
                 </p>
               </div>
               <DestructiveConfirmationDialog
                 actionLabel="Delete secret"
                 cancelLabel="Keep secret"
-                description="This permanently removes the saved value. Integrations and factory bindings that use it stop working until you save it again."
+                description="This permanently removes the saved value. Runs, integrations and factory bindings that use it stop working until you save it again."
                 errorMessage={secretPendingDeletion === secret.key ? deleteError : null}
                 onConfirm={() => void handleDeleteSecret(secret.key)}
                 onOpenChange={(open) => {

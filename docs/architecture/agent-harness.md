@@ -163,8 +163,52 @@ GitHub installation tokens are scoped to one repository and their purpose:
 The trusted publication policy requires local agent work and reserves remote Git
 and PR writes for Wallie, including when a customized prompt requests a push.
 Only the provider key authorized by the admitted binding is injected for a grant-backed attempt.
-Other workspace secrets are never exported into the sandbox, so repository setup and
-agent commands receive no workspace-secret environment variables.
+
+### Workspace run environment
+
+Workspace secrets are shared dev-environment variables. Every run in the
+workspace receives each one whose name is not reserved, whoever started the
+session. They are meant for whatever the repository's dev flow needs, such as a
+database URL or a test API key.
+
+- **Names.** `src/lib/secrets/run-environment-policy.ts` reserves `LINEAR_API_KEY`,
+  shell and process variables (`PATH`, `HOME`, `TMPDIR`, `BASH_ENV`, `IFS`, `CI`,
+  `NODE_OPTIONS`, ...), proxy and TLS-trust variables, and prefixes for Wallie,
+  the dynamic loader, Git, GitHub, SSH, agent CLI homes and model-provider
+  credentials (`WALLIE_`, `LD_`, `GIT_`, `GH_`, `GITHUB_`, `XDG_`, `CODEX_`,
+  `CLAUDE_`, `OPENCODE_`, `CURSOR_`, `PI_`, `ANTHROPIC_`, `OPENAI_`,
+  `OPENROUTER_`, ...). A reserved secret stays saved and keeps serving Linear,
+  connectors and bindings, but runs never receive it. Settings marks it, and the
+  run history lists it as not passed.
+- **Loading.** The worker reads the session workspace's rows and decrypts them
+  after the agent phase starts, directly before the runner launches. A read or
+  decryption failure fails the attempt before the agent starts, with a fixed
+  message.
+- **Delivery.** The values go to a new owner-only file under
+  `/tmp/wallie-run-env-<uuid>/`, outside the checkout. Commands receive only its
+  path. The runner's commands start through a loader that sources the file with
+  tracing off and then `exec`s the command. Each assignment applies only when
+  the variable is unset, so a value Wallie or the sandbox already set always
+  wins. Validation commands get a freshly written file at a new path after the
+  agent stops, because the agent could have rewritten the first. Checkpoint
+  capture, validation identity probes and publication run without the file.
+  Every staged file is removed before the attempt releases or retains the
+  sandbox.
+- **Redaction and source safety.** Every value of 8 or more characters joins the
+  run's sensitive values before the agent starts. Run events, the agent's output safety filter,
+  validation logs and reports, memory proposals, review dispositions and stored
+  failure text redact it. The source checkpoint scan refuses a checkpoint whose
+  new objects contain one of those values, so a secret cannot be committed or
+  published. Shorter values, such as a port or a flag, are passed as
+  configuration and are neither redacted nor scanned.
+- **Never in prompts.** Prompts, artifacts and database rows never contain
+  values. Run history records only the names passed and the reserved names
+  withheld.
+- **Limits.** OpenCode runs with approved MCP bindings start the CLI from a
+  clean `env -i` environment and do not receive the variables yet. An agent CLI
+  may filter the environment it gives its own tool commands. A value that also
+  appears in new source fails the checkpoint scan, so keep non-secret
+  configuration in the repository instead.
 
 Repository-local `AGENTS.md` files and installed skills are interpreted by the
 selected CLI. Wallie prepares those assets during repository onboarding, but

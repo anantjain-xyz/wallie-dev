@@ -254,7 +254,7 @@ export function RepositoryProfileEditor({
               value={joinList(profile.envKeySuggestions)}
             />
             <span className="block text-xs text-muted">
-              Names only, for reference. Wallie doesn’t set these variables in runs.
+              Names only, for reference. Save values in Workspace secrets to pass them to runs.
             </span>
           </label>
           <label className="block space-y-1.5">

@@ -14,6 +14,7 @@ import type { CreateAgentRunnerOptions } from "@/lib/agent-runner";
 import type { RoutedFactoryExecution } from "@/lib/model-routing/execution";
 import { modelRoutingPolicySchema } from "@/lib/model-routing/contracts";
 import { FakeSandbox } from "@/lib/sandbox/fake";
+import { encryptSecretValue } from "@/lib/secrets/crypto";
 import {
   AGENT_PROVIDERS,
   normalizeAgentProviderName,
@@ -479,6 +480,7 @@ interface MockOptions {
   phaseTimingDelay?: (phase: unknown, outcome: unknown) => Promise<void>;
   claimPrSyncError?: { message: string } | Error;
   beforeClaimPrSync?: () => Promise<void>;
+  workspaceSecrets?: Array<{ key: string; encrypted_value: string; workspace_id?: string }>;
 }
 
 type AdminClient = SupabaseClient<Database>;
@@ -803,7 +805,20 @@ function buildAdminMock(opts: MockOptions) {
     }),
   } as const;
 
+  const workspaceSecretFilters: Array<[string, unknown]> = [];
   const tables: Record<string, unknown> = {
+    workspace_secrets: {
+      select: () => ({
+        eq: (key: string, value: unknown) => {
+          workspaceSecretFilters.push([key, value]);
+          const rows = (opts.workspaceSecrets ?? []).filter(
+            (row) => key !== "workspace_id" || (row.workspace_id ?? value) === value,
+          );
+          const result = Promise.resolve({ data: rows, error: null });
+          return Object.assign(result, { abortSignal: () => result });
+        },
+      }),
+    },
     session_job_git_inputs: {
       select: () => {
         const filters = new Map<string, unknown>();
@@ -1197,6 +1212,7 @@ function buildAdminMock(opts: MockOptions) {
     insertedArtifacts,
     legacyMutationCalls,
     insertedMessages,
+    workspaceSecretFilters,
     capturedEvents,
     insertedRuns,
     insertedFeedback,
@@ -1286,6 +1302,156 @@ describe("processPipelineJob (generic stage runner)", () => {
         },
       ]),
     );
+  });
+
+  it("passes this workspace's secrets to the agent through a private file, never as values on a command line", async () => {
+    vi.stubEnv("WALLIE_ENCRYPTION_KEY", "0123456789abcdef".repeat(4));
+    try {
+      const value = "dev-database-password-8452";
+      const session = baseSession();
+      const { admin, capturedEvents, rpc, workspaceSecretFilters } = buildAdminMock({
+        session,
+        workspaceSecrets: [
+          { key: "DATABASE_PASSWORD", encrypted_value: encryptSecretValue(value) },
+          { key: "LINEAR_API_KEY", encrypted_value: encryptSecretValue("lin_api_reserved_7781") },
+          { key: "GITHUB_TOKEN", encrypted_value: encryptSecretValue("ghp_reserved_value_7781") },
+          {
+            key: "FOREIGN_SECRET",
+            encrypted_value: encryptSecretValue("other-workspace-value-7781"),
+            workspace_id: "another-workspace",
+          },
+        ],
+      });
+      const sandbox = new FakeSandbox("env-sandbox");
+      mocked.createSessionSandbox.mockImplementationOnce(async (input) => {
+        await input.onSandboxCreated?.({ provider: "vercel", sandboxId: sandbox.id });
+        return sandbox;
+      });
+      let startInput: AgentRunnerStartInput | undefined;
+      mocked.createAgentRunner.mockReturnValue({
+        ...makeRunner([]),
+        async *start(input: AgentRunnerStartInput) {
+          startInput = input;
+          await input.sandbox!.exec("pnpm", ["test"], { env: { CI: "1" } });
+          yield { type: "text", text: `Connected with ${value}` } as AgentEvent;
+          yield {
+            type: "completion",
+            taskComplete: true,
+            summary: "Done",
+            finalOutput: "Drafted spec body",
+          } as AgentEvent;
+        },
+      });
+
+      await expect(processPipelineJob({ admin, job: baseJob() })).resolves.toMatchObject({
+        result: "success",
+      });
+
+      expect(workspaceSecretFilters).toEqual([["workspace_id", session.workspace_id]]);
+      // One file for the agent, then a freshly written one at a new path for
+      // validation, because the agent could have rewritten the first.
+      const staged = [...sandbox.files].filter(([path]) => path.startsWith("/tmp/wallie-run-env-"));
+      expect(staged).toHaveLength(2);
+      const [path] = staged[0]!;
+      const [validationPath] = staged[1]!;
+      expect(validationPath).not.toBe(path);
+      expect(mocked.validateCheckpoint).toHaveBeenCalledWith(
+        expect.objectContaining({
+          runEnvironmentPath: validationPath,
+          secrets: expect.arrayContaining([value]),
+        }),
+      );
+      for (const [, stagedFile] of staged) {
+        expect(stagedFile.mode).toBe(0o600);
+        const contents = stagedFile.data.toString("utf8");
+        expect(contents).toContain(`export DATABASE_PASSWORD='${value}'`);
+        expect(contents).not.toMatch(/LINEAR_API_KEY|GITHUB_TOKEN|FOREIGN_SECRET|other-workspace/);
+      }
+      const agentCommand = sandbox.calls.find((call) => call.args.includes("pnpm"));
+      expect(agentCommand).toMatchObject({
+        cmd: "bash",
+        args: [
+          "--noprofile",
+          "--norc",
+          "-c",
+          expect.any(String),
+          "wallie-run-env",
+          path,
+          "pnpm",
+          "test",
+        ],
+        opts: { env: { CI: "1" } },
+      });
+      expect(JSON.stringify(sandbox.calls)).not.toContain(value);
+      expect(startInput?.secrets).toContain(value);
+      expect(startInput?.prompt).not.toContain(value);
+      // The checkpoint scan refuses source that contains a staged value.
+      expect(mocked.captureSourceCheckpoint).toHaveBeenCalledWith(
+        expect.objectContaining({ sensitiveValues: expect.arrayContaining([value]) }),
+      );
+      // Staged values are removed before the sandbox is released.
+      for (const [stagedPath] of staged) {
+        expect(sandbox.calls).toContainEqual(
+          expect.objectContaining({
+            cmd: "rm",
+            args: expect.arrayContaining([stagedPath.slice(0, -"/env".length)]),
+          }),
+        );
+      }
+      const history = JSON.stringify([capturedEvents, rpc.mock.calls]);
+      expect(history).not.toContain(value);
+      expect(history).toContain(
+        "Passed 1 workspace secret to this run as environment variables: DATABASE_PASSWORD. Not passed (reserved names): GITHUB_TOKEN, LINEAR_API_KEY.",
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("redacts workspace secret values from the stored failure", async () => {
+    vi.stubEnv("WALLIE_ENCRYPTION_KEY", "0123456789abcdef".repeat(4));
+    try {
+      const value = "failing-run-api-key-31415";
+      const { admin, rpc } = buildAdminMock({
+        session: baseSession(),
+        workspaceSecrets: [{ key: "SERVICE_API_KEY", encrypted_value: encryptSecretValue(value) }],
+      });
+      const sandbox = new FakeSandbox("env-failure-sandbox");
+      mocked.createSessionSandbox.mockImplementationOnce(async (input) => {
+        await input.onSandboxCreated?.({ provider: "vercel", sandboxId: sandbox.id });
+        return sandbox;
+      });
+      mocked.createAgentRunner.mockReturnValue({
+        ...makeRunner([]),
+        async *start() {
+          throw new Error(`Request with ${value} was rejected`);
+        },
+      });
+
+      await expect(processPipelineJob({ admin, job: baseJob() })).resolves.toMatchObject({
+        result: "error",
+      });
+
+      const failure = rpc.mock.calls.find((call) => call[0] === "fail_session_job_attempt");
+      expect(failure?.[1]).toMatchObject({ p_error: expect.stringContaining("[REDACTED]") });
+      expect(JSON.stringify(rpc.mock.calls)).not.toContain(value);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("does not start the agent when the workspace secrets cannot be loaded", async () => {
+    const { admin } = buildAdminMock({
+      session: baseSession(),
+      workspaceSecrets: [{ key: "SERVICE_API_KEY", encrypted_value: "v2.corrupt.payload.tag" }],
+    });
+    const runner = makeRunner([]);
+    mocked.createAgentRunner.mockReturnValue(runner);
+
+    await expect(processPipelineJob({ admin, job: baseJob() })).resolves.toMatchObject({
+      result: "error",
+    });
+    expect(runner.start).not.toHaveBeenCalled();
   });
 
   it.each([

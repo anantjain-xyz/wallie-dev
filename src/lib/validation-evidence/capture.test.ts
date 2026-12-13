@@ -12,6 +12,7 @@ import {
 } from "@/lib/pipeline/attempt-handoff";
 import type { SandboxHandle } from "@/lib/sandbox/types";
 import { shellQuote } from "@/lib/sandbox/command";
+import { renderRunEnvironmentFile } from "@/lib/pipeline/run-environment";
 
 import { latestRoutine, migrationSources } from "../../../test/support/migration-sql";
 import {
@@ -748,6 +749,51 @@ describe("trusted validation capture", { timeout: 20_000 }, () => {
       finalTreeSha: originalTree,
     });
     expect(captured.assets[0].bytes.toString()).toBe("replacement");
+  });
+
+  it("runs validation commands with the staged workspace secrets and redacts their values", async () => {
+    const secret = "validation-db-password-5531";
+    const { sandbox, plan, sha } = await fixture([
+      command(
+        "env",
+        'printf "%s|%s|%s" "$APP_DB_PASSWORD" "${WALLIE_RUN_ENV_FILE-unset}" "$(basename "$WALLIE_EVIDENCE_DIR")" | tee "$WALLIE_EVIDENCE_DIR/results.txt"',
+        [report],
+      ),
+    ]);
+    const environmentDirectory = await mkdtemp(join(tmpdir(), "wallie-run-env-capture-"));
+    directories.push(environmentDirectory);
+    const runEnvironmentPath = join(environmentDirectory, "env");
+    await writeFile(
+      runEnvironmentPath,
+      renderRunEnvironmentFile({
+        entries: [["APP_DB_PASSWORD", secret]],
+        names: ["APP_DB_PASSWORD"],
+        reserved: [],
+        values: [secret],
+      }),
+      { mode: 0o600 },
+    );
+
+    const captured = await captureValidationEvidence({
+      sandbox,
+      plan,
+      commitSha: sha,
+      secrets: [secret],
+      runEnvironmentPath,
+    });
+
+    expect(captured.records[0]).toMatchObject({ status: "passed", exitCode: 0 });
+    const results = captured.assets.find((asset) => asset.key === "env/results")?.bytes.toString();
+    expect(results).toMatch(/^\[REDACTED\]\|unset\|wallie-validation-/);
+    expect(JSON.stringify(captured)).not.toContain(secret);
+  });
+
+  it("runs validation commands without workspace secrets when none are staged", async () => {
+    const { sandbox, plan, sha } = await fixture([
+      command("env", 'test -z "${APP_DB_PASSWORD+x}" && test -z "${WALLIE_RUN_ENV_FILE+x}"'),
+    ]);
+    const captured = await captureValidationEvidence({ sandbox, plan, commitSha: sha });
+    expect(captured.records[0]).toMatchObject({ status: "passed", exitCode: 0 });
   });
 
   it("discards oversized logs without leaking secrets or turning completed commands into errors", async () => {

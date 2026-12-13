@@ -333,6 +333,8 @@ export async function validateCheckpoint(input: {
   sandbox: import("@/lib/sandbox/types").SandboxHandle;
   checkpoint: import("@/lib/pipeline/source-checkpoint").SourceCheckpoint;
   secrets: string[];
+  /** Private workspace-secret environment file for the validation commands. */
+  runEnvironmentPath?: string;
   scopedCredential?: true;
   signal?: AbortSignal;
   handoff?: ValidationHandoff;
@@ -407,6 +409,7 @@ export async function validateCheckpoint(input: {
         commitSha: input.checkpoint.headSha,
         plan: pinned.plan,
         secrets: input.secrets,
+        ...(input.runEnvironmentPath ? { runEnvironmentPath: input.runEnvironmentPath } : {}),
         signal: validationSignal,
         ...(handoff
           ? {
