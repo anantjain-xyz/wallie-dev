@@ -195,7 +195,7 @@ describe("workspace onboarding page", () => {
 
     const element = (await WorkspaceOnboardingPage({
       params: Promise.resolve({ workspaceSlug: "northwind" }),
-    })) as ReactElement<{ initialData: WorkspaceOnboardingData }>;
+    })) as ReactElement<{ githubLinkExisting: unknown; initialData: WorkspaceOnboardingData }>;
 
     expect(element.type).toBe(mocked.OnboardingPageClient);
     expect(element.props.initialData).toBe(onboardingData);
@@ -203,6 +203,17 @@ describe("workspace onboarding page", () => {
       connected: true,
       connectionRevision: "revision-vercel-1",
       provider: "vercel",
+    });
+    // The server decides whether to offer "Link it"; its markup never enters the client bundle.
+    expect(element.props).toMatchObject({
+      githubLinkExisting: {
+        props: {
+          canManage: false,
+          github: onboardingData.github,
+          source: "onboarding",
+          workspaceId: "workspace-1",
+        },
+      },
     });
     expect(element.key).toBe("owner-1:workspace-1");
     expect(element.props).not.toHaveProperty("viewerId");

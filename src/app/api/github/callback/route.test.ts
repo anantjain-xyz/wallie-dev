@@ -527,3 +527,53 @@ describe("OAuth callback second hop", () => {
     },
   );
 });
+
+describe("a link flow started by /api/github/link", () => {
+  // /api/github/link stores the requested installation at the authorize phase,
+  // so the callback's OAuth proof is the only thing that can link it.
+  const linkFlow = { ...flow, phase: "authorize", installation_id: 71, source: "onboarding" };
+
+  beforeEach(() => {
+    mocked.loadFlow.mockResolvedValue({ ...linkFlow });
+  });
+
+  it("rejects a state that does not match this browser's cookie", async () => {
+    expectRedirect(await GET(request({}, "x".repeat(43))), "/?github=invalid_state");
+    expect(mocked.loadFlow).not.toHaveBeenCalled();
+    expect(mocked.consume).not.toHaveBeenCalled();
+    expect(mocked.exchange).not.toHaveBeenCalled();
+    expectNoPublication();
+  });
+
+  it("refuses an installation that is not among the user's own GitHub installations", async () => {
+    mocked.verifyOwnership.mockRejectedValue(
+      new GitHubConnectError("installation_not_visible", "not in /user/installations"),
+    );
+    expectRedirect(
+      await GET(request()),
+      "/w/acme/onboarding?github=failed&reason=installation_not_visible&step=github",
+    );
+    expect(mocked.verifyOwnership).toHaveBeenCalledWith({ installationId: 71, token: dummyToken });
+    expectNoPublication();
+  });
+
+  it("links and syncs the proven installation without the GitHub install page", async () => {
+    expectRedirect(await GET(request()), "/w/acme/onboarding?github=connected&step=github");
+    expect(mocked.advance).not.toHaveBeenCalled();
+    expect(mocked.authorizationUrl).not.toHaveBeenCalled();
+    expect(mocked.upsert).toHaveBeenCalledExactlyOnceWith({ installationId: 71, workspaceId });
+    expect(mocked.sync).toHaveBeenCalledExactlyOnceWith({ installationId: 71, workspaceId });
+    expect(mocked.verifyOwnership.mock.invocationCallOrder[0]).toBeLessThan(
+      mocked.upsert.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it("reports a workspace that took a different installation in the meantime", async () => {
+    mocked.upsert.mockRejectedValue(new GitHubConnectError("workspace_has_other_installation"));
+    expectRedirect(
+      await GET(request()),
+      "/w/acme/onboarding?github=failed&reason=workspace_has_other_installation&step=github",
+    );
+    expect(mocked.sync).not.toHaveBeenCalled();
+  });
+});

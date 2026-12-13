@@ -1,8 +1,10 @@
 import { notFound } from "next/navigation";
 
 import { isProductionDeploy } from "@/env/deploy";
+import { GitHubLinkExistingForm } from "@/features/github/github-link-existing-form";
 import {
   configuredPipeline,
+  linkableGitHubInstallations,
   onboardingData,
   profile,
   repository,
@@ -29,6 +31,7 @@ export default async function OnboardingPreview({
       "ready",
       "stale",
       "github",
+      "github-link-existing",
       "member",
       "github-unconfigured",
       "repository",
@@ -121,6 +124,27 @@ export default async function OnboardingPreview({
     const data = onboardingData({ onboarding: { completedSteps: [], currentStep: "github" } });
     data.setupHealth.githubInstallation = missingGitHubInstallation;
     return <OnboardingPageClient initialData={data} initialNow="2026-09-06T19:20:00.000Z" />;
+  }
+
+  if (state === "github-link-existing") {
+    // The GitHub step for someone who already uses installations in other workspaces:
+    // the "Link it" picker is open under Install.
+    const data = onboardingData({ onboarding: { completedSteps: [], currentStep: "github" } });
+    data.setupHealth.githubInstallation = missingGitHubInstallation;
+    return (
+      <OnboardingPageClient
+        githubLinkExisting={
+          <GitHubLinkExistingForm
+            installations={linkableGitHubInstallations}
+            open
+            source="onboarding"
+            workspaceId={data.workspace.id}
+          />
+        }
+        initialData={data}
+        initialNow="2026-09-06T19:20:00.000Z"
+      />
+    );
   }
 
   if (state === "repository-no-github" || state === "repository-empty") {

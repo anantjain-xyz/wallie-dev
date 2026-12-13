@@ -52,6 +52,7 @@ export function GithubIntegrationIsland({
   disconnectForm,
   github: initialGithub,
   initialFeedback,
+  linkExistingForm,
   workspaceId,
 }: {
   canManage: boolean;
@@ -60,6 +61,8 @@ export function GithubIntegrationIsland({
   github: SettingsPageData["github"];
   /** The GitHub callback's return message, rendered on the server to keep its copy out of this bundle. */
   initialFeedback: FlashMessage | null;
+  /** Server-rendered "Link it" picker for an installation used in another workspace. */
+  linkExistingForm?: ReactNode;
   workspaceId: string;
 }) {
   const [github, setGithub] = useState(initialGithub);
@@ -71,6 +74,7 @@ export function GithubIntegrationIsland({
       disconnectForm={disconnectForm}
       feedback={feedback}
       github={github}
+      linkExistingForm={linkExistingForm}
       onGithubChange={(nextGithub) => {
         setGithub(nextGithub);
         dispatchSettingsEvent(SETTINGS_GITHUB_CHANGED, nextGithub);

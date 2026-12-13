@@ -1,4 +1,5 @@
 import type { WorkspaceGitHubRepository } from "@/features/github/data";
+import type { LinkableGitHubInstallation } from "@/features/github/linkable-installations";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import { deriveActiveSandboxConnectionHealth } from "@/features/onboarding/sandbox-connection-health";
 import type { RepositoryProfileState } from "@/lib/repo-inference/contracts";
@@ -25,6 +26,22 @@ export const configuredPipeline = {
     },
   ],
 };
+
+/** Installations the fixture user already uses in other workspaces, for the "Link it" picker. */
+export const linkableGitHubInstallations: LinkableGitHubInstallation[] = [
+  {
+    installationId: 123,
+    targetName: "acme",
+    targetType: "Organization",
+    workspaceNames: ["Acme Production", "Acme Staging"],
+  },
+  {
+    installationId: 456,
+    targetName: "riley-park",
+    targetType: "User",
+    workspaceNames: ["Riley’s sandbox"],
+  },
+];
 
 export function repository(id: string, overrides: Partial<WorkspaceGitHubRepository> = {}) {
   return {

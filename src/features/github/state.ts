@@ -41,11 +41,29 @@ export function matchesGitHubStateCookie(
   );
 }
 
-export async function createGitHubInstallFlow(input: {
+type GitHubFlowInput = {
   source: "onboarding" | "settings";
   userId: string;
   workspaceId: string;
-}) {
+};
+
+/** Starts an install flow: GitHub's install page sends the installation id to the callback. */
+export async function createGitHubInstallFlow(input: GitHubFlowInput) {
+  return (await insertGitHubFlow(input, null)).state;
+}
+
+/**
+ * Starts a link flow for an installation that is already on GitHub. The flow
+ * begins at the authorize phase with the requested installation id, which stays
+ * untrusted: the callback links it only after the user's own GitHub OAuth proves
+ * they own the account or administer the organization.
+ */
+export async function createGitHubLinkFlow(input: GitHubFlowInput & { installationId: number }) {
+  const { state, verifier } = await insertGitHubFlow(input, input.installationId);
+  return { codeChallenge: githubCodeChallenge(verifier), state };
+}
+
+async function insertGitHubFlow(input: GitHubFlowInput, installationId: number | null) {
   const admin = createSupabaseAdminClient();
   const state = randomBytes(32).toString("base64url");
   const verifier = randomBytes(32).toString("base64url");
@@ -64,9 +82,10 @@ export async function createGitHubInstallFlow(input: {
     state_hash: hashGitHubState(state),
     user_id: input.userId,
     workspace_id: input.workspaceId,
+    ...(installationId === null ? {} : { installation_id: installationId, phase: "authorize" }),
   });
   if (error) throw error;
-  return state;
+  return { state, verifier };
 }
 
 export async function loadGitHubInstallFlow(state: string, userId: string) {

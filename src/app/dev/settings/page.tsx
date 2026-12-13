@@ -3,7 +3,8 @@ import Link from "next/link";
 
 import { EmptyState } from "@/components/ui/page-sections";
 import { isProductionDeploy } from "@/env/deploy";
-import { verificationData } from "@/features/onboarding/fixtures";
+import { GitHubLinkExistingForm } from "@/features/github/github-link-existing-form";
+import { linkableGitHubInstallations, verificationData } from "@/features/onboarding/fixtures";
 import type { SettingsPageData } from "@/features/settings/data";
 import { SettingsLoadingSkeleton } from "@/features/settings/loading-skeleton";
 import {
@@ -187,6 +188,12 @@ export default async function SettingsPreviewPage({
     targetType: "Organization",
     updatedAt: "2026-05-16T18:00:00.000Z",
   };
+  if (state === "github-link-existing") {
+    // Nothing linked yet, with installations from the fixture user's other workspaces.
+    data.github.installation = null;
+    data.github.repositories = [];
+    data.github.primaryProfile = null;
+  }
   if (state === "empty") {
     data.github.repositories = [];
     data.github.primaryProfile = null;
@@ -305,6 +312,16 @@ export default async function SettingsPreviewPage({
           ) : selectedPage === "integrations" ? (
             <WorkspaceIntegrationsSections
               defaultFactory={Promise.resolve(defaultFactory)}
+              githubLinkExisting={
+                state === "github-link-existing" && canManage ? (
+                  <GitHubLinkExistingForm
+                    installations={linkableGitHubInstallations}
+                    open
+                    source="settings"
+                    workspaceId={workspaceId}
+                  />
+                ) : null
+              }
               githubReason={reason ?? null}
               githubStatus={github ?? null}
               initialData={data}
