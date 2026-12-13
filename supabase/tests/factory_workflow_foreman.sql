@@ -167,8 +167,20 @@ select is(internal.is_factory_workflow_foreman_profile(definition), eligible,
   'foreman profile eligibility for ' || definition::text)
 from (values
   ('{"agent":{"provider":"codex","model":"gpt-5.5"}}'::jsonb, true),
+  ('{"agent":{"provider":"codex","model":"gpt-5.5-2026-04-23"}}'::jsonb, true),
+  ('{"agent":{"provider":"codex","model":"gpt-5.4-mini"}}'::jsonb, true),
   ('{"agent":{"provider":"codex","model":" "}}'::jsonb, false),
+  -- A Codex model without a pinned foreman snapshot and rates is not enough.
+  ('{"agent":{"provider":"codex","model":"gpt-6.3-astra"}}'::jsonb, false),
+  ('{"agent":{"provider":"codex","model":"gpt-5.3-codex"}}'::jsonb, false),
+  ('{"agent":{"provider":"codex","model":" gpt-5.5"}}'::jsonb, false),
+  ('{"agent":{"provider":"codex","model":"openrouter/anthropic/claude-opus-5.5"}}'::jsonb, false),
   ('{"agent":{"provider":"opencode","model":"openrouter/anthropic/claude-opus-5.5"}}'::jsonb, true),
+  ('{"agent":{"provider":"opencode","model":"openrouter/openai/gpt-6.2-sol"}}'::jsonb, true),
+  -- Well formed, but not a listed foreman model.
+  ('{"agent":{"provider":"opencode","model":"openrouter/moonshotai/kimi-k2.5"}}'::jsonb, false),
+  ('{"agent":{"provider":"opencode","model":"gpt-5.5"}}'::jsonb, false),
+  ('{"agent":{"provider":"pi","model":"openrouter/anthropic/claude-opus-5.5"}}'::jsonb, false),
   ('{"agent":{"provider":"opencode","model":"openrouter/~anthropic/claude-opus-latest"}}'::jsonb, false),
   ('{"agent":{"provider":"opencode","model":"openrouter/a/b/c"}}'::jsonb, false),
   ('{"agent":{"provider":"opencode","model":"opencode/claude-opus-5.5"}}'::jsonb, false),
@@ -791,6 +803,31 @@ select throws_ok($$select replay.* from root_owner root
     root.workspace_id, root.factory_id, root.graph_revision_id, gen_random_uuid()) replay
   where root.scenario = 'narrow'$$, 'PT409', 'The root session already has a different workflow or input run.',
   'the exact enrollment replay rejects a conflicting input before fresh enrollment');
+
+-- The foreman model registry: exact models only, written only by migrations.
+select is((select array_agg(agent_provider || ':' || model order by agent_provider, model)
+    from internal.factory_workflow_foreman_models),
+  array['codex:gpt-5.4-mini', 'codex:gpt-5.4-mini-2026-03-17', 'codex:gpt-5.5', 'codex:gpt-5.5-2026-04-23',
+    'opencode:openrouter/anthropic/claude-opus-5.5', 'opencode:openrouter/anthropic/claude-sonnet-5.5',
+    'opencode:openrouter/openai/gpt-6.2-sol', 'opencode:openrouter/openai/gpt-6.3-astra'],
+  'the foreman model registry matches FOREMAN_MODELS in foreman-provider-route.ts');
+select ok(not has_table_privilege(role_name, 'internal.factory_workflow_foreman_models', privilege),
+  format('%s has no %s on the foreman model registry', role_name, privilege))
+from unnest(array['anon', 'authenticated', 'service_role']) role_name
+cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) privilege;
+select ok((select relrowsecurity from pg_class where oid = 'internal.factory_workflow_foreman_models'::regclass),
+  'the foreman model registry has row level security');
+
+-- Enrollment and issue read the registry, not the model's shape: once its exact
+-- model is unlisted, the activated OpenRouter profile no longer backs a route.
+create temp table openrouter_route as
+select scope.workspace_id, scope.factory_id, graph.body::jsonb as plan
+from op648_scope scope cross join route_graph graph where graph.scenario = 'openrouter-profile';
+select ok((select internal.is_enrollable_factory_workflow_foreman(workspace_id, factory_id, plan) from openrouter_route),
+  'a listed OpenRouter foreman profile enrolls');
+delete from internal.factory_workflow_foreman_models where model = 'openrouter/anthropic/claude-opus-5.5';
+select ok((select not internal.is_enrollable_factory_workflow_foreman(workspace_id, factory_id, plan) from openrouter_route),
+  'the same activated profile cannot enroll once its model is unlisted');
 
 select * from finish();
 rollback;

@@ -19,6 +19,7 @@ import {
   type ForemanReadOnlyInference,
   type ForemanReadOnlyPermit,
 } from "./foreman-issuance";
+import { isForemanModel } from "./foreman-provider-route";
 import type { ForemanInferenceProvider, ForemanUsage } from "./foreman-runtime";
 
 const responsesUrl = "https://api.openai.com/v1/responses";
@@ -154,7 +155,12 @@ export function createOpenAiForemanProvider({
   decrypt?: (ciphertext: string) => string;
 }): ForemanInferenceProvider {
   const parsed = openAiForemanIssuanceSchema.safeParse(issued);
-  if (!parsed.success || !modelRates.has(parsed.data.model)) return async () => blocked();
+  if (
+    !parsed.success ||
+    !modelRates.has(parsed.data.model) ||
+    !isForemanModel("codex", parsed.data.model)
+  )
+    return async () => blocked();
   return bindIssuedForemanTicket(
     parsed.data,
     pin,
