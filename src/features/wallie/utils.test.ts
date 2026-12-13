@@ -109,6 +109,7 @@ describe("buildWallieBlockingReasons", () => {
     expect(reasons).toHaveLength(1);
     expect(reasons[0]).toMatchObject({
       code: "sandbox_connection_missing",
+      message: "Connect a sandbox provider in workspace settings before starting Wallie runs.",
       provider: "e2b",
     });
   });
