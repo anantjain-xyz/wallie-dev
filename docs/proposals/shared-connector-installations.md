@@ -118,7 +118,23 @@ Change only the installation layer:
     - GitHub `installation.deleted` already deletes all linked `github_installations` rows, which makes each connector row unavailable.
     - Slack: handle `app_uninstalled` and `tokens_revoked` for every row matching `(team_id, app_id)`. Today they resolve to one row.
     - Linear: a key that is revoked or rotated already shows as `credential_unavailable` for that workspace only.
-  - A freed resource (a workspace disconnects or unmaps a team) can then be claimed by another workspace through the existing `publish_connector_resource_mapping` path.
+  - **Reclaiming a resource needs new work.** Today a resource row stays reserved forever.
+    - Disconnecting keeps the `factory_connector_resources` row.
+    - Disabling a mapping only appends a mapping revision.
+    - `publish_connector_resource_mapping` (init:59272) rejects any existing row whose `(workspace_id, factory_id, installation_id)` differs from the caller's (init:59296–59301), before it checks availability.
+    - So without a change, a team workspace A once mapped can never move to workspace B, or to another factory in workspace A.
+  - **Proposed fix, history-safe:**
+    - Add `released_at` to `factory_connector_resources`.
+    - Replace the global unique constraint with a partial unique index `WHERE released_at IS NULL`.
+    - Add a `release_connector_resource` RPC that the owning workspace's owner or admin can call when the mapping is disabled or the installation is disconnected. It takes the existing lock and generation checks.
+    - Mapping revisions, deliveries, cursors, actor links and discovery state stay on the released row. A new claim creates a new row, so history is never rewritten or carried into another workspace.
+    - Ingest and authority lookups add `released_at IS NULL`.
+  - pgTAP tests for reclaiming:
+    - A resource can't be claimed while it is active elsewhere.
+    - Release, then claim from another workspace.
+    - The old workspace's history is still readable only by it.
+    - A late event for a released row is ignored.
+  - Alternative, if you'd rather not build this: state plainly that a resource stays reserved by the first workspace even after disconnect.
 - **RLS:** no new policies. Rows stay scoped to one workspace and service-only.
   - pgTAP tests needed:
     - Two workspaces configure the same tenant.
@@ -127,7 +143,7 @@ Change only the installation layer:
     - Slack uninstall marks both unavailable.
     - Grants are unchanged.
     - A lock-isolation test, as in `github_installation_shared_lock_isolation.sql`.
-- **Migration:** a single forward-only migration that drops one constraint and redefines the two configure functions plus Slack event resolution. Existing data needs no backfill.
+- **Migrations:** one forward-only migration drops the installation constraint and redefines the two configure functions plus Slack event resolution, with no backfill. A second adds `released_at`, swaps the resource unique constraint for a partial index, and adds the release RPC. Existing rows stay active, so it needs no backfill either.
 
 |               |                                                                                                                                                                    |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -185,4 +201,5 @@ Revisit Option B later only if users actually ask to route one Linear team into 
 3. **Slack proof:** should linking a second workspace require a Slack workspace admin or owner (adds the `users:read` scope)? Or is "the user could complete the app install OAuth" enough, which in many Slack workspaces any member can do?
 4. **What another workspace can see:** should workspace B see that the tenant is also connected in workspace A (for example, "also used by 2 other workspaces you belong to", limited to the user's own memberships, as the GitHub picker does)? Or should it stay invisible?
 5. **Disconnect semantics:** please confirm that disconnecting in one workspace must never affect other workspaces, and that only a provider-side uninstall or a revoked credential disconnects all of them.
-6. **Order:** should GitHub, then Linear, then Slack ship as three PRs, or do you want Linear first because it is the onboarding default?
+6. **Reclaiming resources:** should a disabled or disconnected mapping be released only by an explicit admin action (recommended), released automatically on disconnect, or never released?
+7. **Order:** should GitHub, then Linear, then Slack ship as three PRs, or do you want Linear first because it is the onboarding default?
