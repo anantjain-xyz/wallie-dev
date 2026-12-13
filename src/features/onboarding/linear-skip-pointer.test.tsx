@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PortalRootProvider } from "@/components/ui/portal-root";
-import { onboardingData } from "@/features/onboarding/fixtures";
+import { onboardingData, workspaceSecret } from "@/features/onboarding/fixtures";
 import { OnboardingPageClient } from "@/features/onboarding/onboarding-page-client";
 import type { OnboardingStepProps } from "@/features/onboarding/steps/types";
 
@@ -58,16 +58,17 @@ afterEach(() => {
 });
 
 // The root layout mounts the overlay portal in the app; dialogs render nowhere without it.
-function renderSetup(skipped: boolean) {
+function renderSetup(skipped: boolean, keySaved = false) {
   return render(
     <PortalRootProvider>
-      <OnboardingPageClient initialData={linearData(skipped)} />
+      <OnboardingPageClient initialData={linearData(skipped, keySaved)} />
     </PortalRootProvider>,
   );
 }
 
-function linearData(skipped: boolean) {
+function linearData(skipped: boolean, keySaved: boolean) {
   return onboardingData({
+    linearSecret: keySaved ? workspaceSecret("LINEAR_API_KEY") : null,
     onboarding: {
       completedSteps: ["github", "repository", "pipeline"],
       currentStep: "linear",
@@ -87,6 +88,11 @@ describe("Linear skip pointer", () => {
       "href",
       "/w/northwind/workspace/integrations#linear",
     );
+  });
+
+  it("drops the pointer once a Linear key is saved", () => {
+    renderSetup(true, true);
+    expect(screen.queryByRole("link", { name: "Integrations → Linear" })).toBeNull();
   });
 
   it("asks before discarding unsaved edits when following the pointer", async () => {

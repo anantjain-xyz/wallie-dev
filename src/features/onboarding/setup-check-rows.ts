@@ -182,7 +182,8 @@ export function describeSetupCheck(item: VerifyChecklistItem, data: WorkspaceOnb
 }
 
 function linearConnected(data: WorkspaceOnboardingData) {
-  return data.setupHealth.linearKey.configured && data.setupHealth.linearRouting.configured;
+  // Routing always has the workspace's default row, so the key is what connects Linear.
+  return data.setupHealth.linearKey.configured;
 }
 
 function isSkipped(item: VerifyChecklistItem, data: WorkspaceOnboardingData) {
