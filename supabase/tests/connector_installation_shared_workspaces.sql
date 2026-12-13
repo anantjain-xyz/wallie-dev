@@ -1,8 +1,8 @@
 -- One GitHub App installation linked to two workspaces: both can configure the
 -- factory connector, a repository still maps to one factory, and the owning
 -- workspace can release a disabled mapping so the other workspace can claim it.
--- Slack still allows one workspace per team and app; a second workspace needs a
--- Linear admin key to share a Linear organization.
+-- A second workspace needs a Linear admin key to share a Linear organization and
+-- a Slack admin's install to share a Slack team.
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
@@ -207,7 +207,7 @@ select throws_ok($$select * from public.release_connector_resource(pg_temp.fixtu
   (select factory_id from scope where label = 'b'), pg_temp.fixture_id(2), (select resource_id from resource_b), 1, 1)$$,
   '42501', null, 'browser callers cannot release a resource');
 
--- A second workspace needs a Linear admin key; Slack still allows one workspace.
+-- A second workspace needs a Linear admin key or a Slack admin's install.
 reset role;
 insert into public.workspace_secrets(id, workspace_id, key, encrypted_value)
 select case label when 'a' then pg_temp.fixture_id(51) else pg_temp.fixture_id(52) end, workspace_id,
@@ -235,14 +235,9 @@ language sql as $$
   where scope.label = p_label
 $$;
 select is((select generation from pg_temp.configure_slack('a')), 1::bigint, 'workspace A configures Slack');
-select throws_ok($$select * from pg_temp.configure_slack('b')$$, 'P0002',
-  'Slack connector installation is unavailable.',
-  'a second workspace still cannot configure the same Slack team and app');
+select throws_ok($$select * from pg_temp.configure_slack('b')$$, 'PT403', null,
+  'a second workspace cannot configure the same Slack team and app without a Slack admin');
 reset role;
-select throws_ok($$insert into internal.connector_installations(workspace_id, provider, external_tenant_id,
-    external_installation_id, generation, legacy_credential_id)
-  values (pg_temp.fixture_id(12), 'slack', 'T99013001', 'A99013001', 1, pg_temp.fixture_id(54))$$, '23505', null,
-  'the database still keeps one Slack installation row per team and app');
 
 -- Grants and RLS are unchanged; the release RPC is service-role only.
 select ok(has_function_privilege('service_role', 'public.release_connector_resource(uuid,uuid,uuid,uuid,bigint,bigint)', 'execute')
