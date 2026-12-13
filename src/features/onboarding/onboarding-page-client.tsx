@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeftIcon } from "@/components/shared/icons/arrow-left-icon";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { BackLink } from "@/components/ui/back-link";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
@@ -19,11 +18,16 @@ import {
   buildOnboardingRepositorySelectionPatch,
   buildOnboardingSkipPatch,
   buildOnboardingStepCompletionPatch,
-  canSkipOnboardingStep,
   getOnboardingStepRailItems,
   onboardingStepIndex,
   ONBOARDING_STEPS,
 } from "@/features/onboarding/flow";
+import {
+  applyStepActionStateReport,
+  resolveStepFooterState,
+  type KeyedOnboardingStepActionState,
+  type OnboardingStepActionState,
+} from "@/features/onboarding/footer-state";
 import { reduceOnboardingMutationData } from "@/features/onboarding/mutation-reducer";
 import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
 import {
@@ -33,11 +37,11 @@ import {
 import { ActiveOnboardingStep } from "@/features/onboarding/steps/active-step";
 import type { OnboardingStepDraftState } from "@/features/onboarding/steps/types";
 import { SetupStepList } from "@/features/onboarding/setup-step-list";
+import { StepFooter } from "@/features/onboarding/step-footer";
 import {
   executionStepBlocker,
   getSetupVerificationChecklist,
   getVerificationRecovery,
-  hasActiveGithubRepositories,
   onboardingProgressConflict,
   onboardingWorkspaceActionError,
   repositoryStepBlocker,
@@ -46,10 +50,7 @@ import {
   applyStepDraftReport,
   type KeyedOnboardingStepDraft,
 } from "@/features/onboarding/use-report-step-draft";
-import {
-  mergeRepositoryOnboardingState,
-  repositorySetupCanAdvance,
-} from "@/features/repositories/repository-setup-controls";
+import { mergeRepositoryOnboardingState } from "@/features/repositories/repository-setup-controls";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import type {
   OnboardingSetupHealth,
@@ -71,8 +72,6 @@ import {
   workspaceSessionsPath,
 } from "@/lib/routes";
 import { cn } from "@/lib/utils";
-
-import styles from "./onboarding-worksheet.module.css";
 
 type OnboardingPageClientProps = {
   defaultPipelineHref?: string;
@@ -208,27 +207,6 @@ function selectedRepositoryFromData(data: WorkspaceOnboardingData) {
   );
 }
 
-function canCompleteGitHubSetupStep(data: WorkspaceOnboardingData) {
-  return data.setupHealth.githubInstallation.connected && hasActiveGithubRepositories(data.github);
-}
-
-function hasSelectedRepositoryProfile(data: WorkspaceOnboardingData) {
-  const selectedRepositoryId =
-    data.onboarding.selectedGithubRepositoryId ?? data.github.primaryProfile?.githubRepositoryId;
-  return (
-    Boolean(selectedRepositoryId) &&
-    data.setupHealth.primaryRepositoryProfile.configured &&
-    data.setupHealth.primaryRepositoryProfile.repositoryId === selectedRepositoryId
-  );
-}
-
-function canCompleteRepositoryStep(data: WorkspaceOnboardingData) {
-  return (
-    hasSelectedRepositoryProfile(data) &&
-    repositorySetupCanAdvance(data.setupHealth.repositorySetup.status)
-  );
-}
-
 function selectOnboardingStepInData(
   currentData: WorkspaceOnboardingData,
   step: WorkspaceOnboardingStep,
@@ -285,6 +263,8 @@ export function OnboardingPageClient({
   );
   const [savingAction, setSavingAction] = useState<string | null>(null);
   const [stepDraft, setStepDraft] = useState<KeyedOnboardingStepDraft | null>(null);
+  const [stepActionReport, setStepActionReport] =
+    useState<KeyedOnboardingStepActionState | null>(null);
   const [leaveAction, setLeaveAction] = useState<(() => void) | null>(null);
   const [isStartingVerification, setIsStartingVerification] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -315,40 +295,18 @@ export function OnboardingPageClient({
       setStepDraft((current) => applyStepDraftReport(current, onboarding.currentStep, draft)),
     [onboarding.currentStep],
   );
+  const onStepActionStateChange = useCallback(
+    (state: OnboardingStepActionState | null) =>
+      setStepActionReport((current) =>
+        applyStepActionStateReport(current, onboarding.currentStep, state),
+      ),
+    [onboarding.currentStep],
+  );
   const isVerifyingStep = activeStep.id === "verify";
-  const activeStepAlreadyResolved =
-    onboarding.completedSteps.includes(activeStep.id) ||
-    onboarding.skippedSteps.includes(activeStep.id);
+  // Without a pipeline to review, Continue moves on without marking the step reviewed.
   const pipelineEditorUnavailable =
     activeStep.id === "pipeline" &&
     (!data.pipeline || (hasCompletedBefore && data.pipeline.stages.length === 0));
-  const linearRoutingUnavailable =
-    activeStep.id === "linear" && (!data.pipeline || data.pipeline.stages.length === 0);
-  const inlineCompletionUnavailable = pipelineEditorUnavailable || linearRoutingUnavailable;
-  const requiresInlineCompletion =
-    ((activeStep.id === "pipeline" && !hasCompletedBefore) || activeStep.id === "linear") &&
-    !inlineCompletionUnavailable &&
-    !activeStepAlreadyResolved;
-  const githubContinueBlocked = activeStep.id === "github" && !canCompleteGitHubSetupStep(data);
-  const repositoryContinueBlocked =
-    activeStep.id === "repository" && !canCompleteRepositoryStep(data);
-  const sandboxContinueBlocked =
-    activeStep.id === "sandbox" &&
-    !activeStepAlreadyResolved &&
-    !data.setupHealth.sandboxConnection.connected;
-  // Until the shared step footer lands, the Sandbox step explains its own disabled Continue
-  // when the step blocker above it has nothing to say (nothing connected yet).
-  const sandboxContinueHint =
-    sandboxContinueBlocked && !data.setupHealth.sandboxConnection.anyConnected
-      ? "Connect a sandbox provider to continue."
-      : null;
-  const runtimeCompletionBlocked =
-    activeStep.id === "runtime" &&
-    !activeStepAlreadyResolved &&
-    (!runtimeCompletionState.readiness.canComplete ||
-      runtimeCompletionState.hasInvalidDrafts ||
-      runtimeCompletionState.hasUnsavedDrafts ||
-      !data.setupHealth.sandboxConnection.connected);
   const verifyChecklist = getSetupVerificationChecklist(data, serverBlockerIds);
   const firstBlocker = verifyChecklist.find((item) => !item.passed);
   const verifyCompletionBlocked = Boolean(firstBlocker);
@@ -370,8 +328,15 @@ export function OnboardingPageClient({
             data.setupHealth.sandboxConnection,
           )
         : null;
-  const skipAllowed = canSkipOnboardingStep(onboarding.currentStep);
-  const showBack = data.canManage && canGoBack && !isCompleted;
+  const footerState = resolveStepFooterState({
+    activeStep: activeStep.id,
+    canGoBack,
+    canManage: data.canManage,
+    navigationDisabled,
+    onboardingCompleted: isCompleted,
+    report: stepActionReport,
+    savingAction,
+  });
 
   useEffect(() => {
     if (previousStepRef.current === onboarding.currentStep) return;
@@ -539,7 +504,7 @@ export function OnboardingPageClient({
   }
 
   async function continueSetup() {
-    if (inlineCompletionUnavailable) {
+    if (pipelineEditorUnavailable) {
       const patch = buildOnboardingAdvancePatch(onboarding);
       if (!patch) return;
       await persistOnboarding(patch, {
@@ -624,6 +589,22 @@ export function OnboardingPageClient({
       saveInFlightRef.current = false;
       setSavingAction(null);
     }
+  }
+
+  function continueFromFooter() {
+    const beforeContinue =
+      stepActionReport?.step === onboarding.currentStep
+        ? stepActionReport.onBeforeContinue
+        : undefined;
+    if (!beforeContinue) {
+      requestLeave(() => void continueSetup());
+      return;
+    }
+    // The step saves its own draft before advancing, so there is nothing to discard.
+    if (navigationDisabled || saveInFlightRef.current || leaveAction) return;
+    void (async () => {
+      if (await beforeContinue()) await continueSetup();
+    })();
   }
 
   async function skipStep() {
@@ -864,13 +845,7 @@ export function OnboardingPageClient({
             onSelect={requestStep}
             verificationNeedsAttention={verifyCompletionBlocked || verificationNeedsRefresh}
           />
-          <div
-            className={cn(
-              "ui-sheet min-w-0 px-4 py-4 sm:px-8 sm:py-6",
-              activeStep.id === "sandbox" && styles.sandbox,
-              dirtyStep && styles.hasDraft,
-            )}
-          >
+          <div className="ui-sheet min-w-0 px-4 py-4 sm:px-8 sm:py-6">
             <section aria-labelledby="onboarding-step-title" className="space-y-4 sm:space-y-5">
               <div>
                 <h2
@@ -939,34 +914,18 @@ export function OnboardingPageClient({
                   {stepBlocker}
                 </p>
               ) : null}
-              {skipAllowed && !isCompleted && data.canManage ? (
-                <div className="flex flex-wrap items-center gap-x-3 border-y border-border py-1">
-                  <button
-                    type="button"
-                    className={quietAction}
-                    disabled={navigationDisabled}
-                    onClick={() => requestLeave(() => void skipStep())}
+              {activeStep.id === "linear" && onboarding.skippedSteps.includes("linear") ? (
+                <p className="type-secondary text-muted">
+                  Connect later in{" "}
+                  <Link
+                    href={linearSettingsDestination}
+                    onNavigate={(event) => guardLink(event, linearSettingsDestination)}
+                    className="rounded-content text-accent underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                   >
-                    <ActionButtonLabel
-                      idle={activeStep.id === "linear" ? "Skip Linear" : "Skip agent settings"}
-                      pending={savingAction === "skip"}
-                      pendingLabel="Saving…"
-                    />
-                  </button>
-                  {activeStep.id === "linear" && onboarding.skippedSteps.includes("linear") ? (
-                    <span className="type-secondary py-1 text-muted">
-                      Connect later in{" "}
-                      <Link
-                        href={linearSettingsDestination}
-                        onNavigate={(event) => guardLink(event, linearSettingsDestination)}
-                        className="rounded-content text-accent underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-                      >
-                        Integrations → Linear
-                      </Link>
-                      .
-                    </span>
-                  ) : null}
-                </div>
+                    Integrations → Linear
+                  </Link>
+                  .
+                </p>
               ) : null}
 
               <ActiveOnboardingStep
@@ -987,81 +946,22 @@ export function OnboardingPageClient({
                 onVerificationPendingChange={setIsStartingVerification}
                 onSelectStep={requestStep}
                 onSelectGithubRepository={selectGithubRepository}
+                onStepActionStateChange={onStepActionStateChange}
                 step={activeStep.id}
                 verificationActions={verificationActions}
                 verificationChecklist={verifyChecklist}
                 verificationNeedsRefresh={verificationNeedsRefresh}
               />
-
-              {!isVerifyingStep &&
-              !isCompleted &&
-              data.canManage &&
-              !requiresInlineCompletion &&
-              !githubContinueBlocked ? (
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                  <button
-                    aria-describedby={sandboxContinueHint ? "onboarding-continue-hint" : undefined}
-                    className={cn("ui-button-primary min-h-11", styles.continue)}
-                    disabled={
-                      navigationDisabled ||
-                      repositoryContinueBlocked ||
-                      sandboxContinueBlocked ||
-                      runtimeCompletionBlocked
-                    }
-                    onClick={() => requestLeave(() => void continueSetup())}
-                    type="button"
-                  >
-                    <ActionButtonLabel
-                      idle="Continue"
-                      pending={savingAction === "continue"}
-                      pendingLabel="Saving…"
-                    />
-                  </button>
-                  {sandboxContinueHint ? (
-                    <p className="type-secondary text-muted" id="onboarding-continue-hint">
-                      {sandboxContinueHint}
-                    </p>
-                  ) : null}
-                </div>
-              ) : null}
             </section>
 
-            {showBack || (isCompleted && !isVerifyingStep) ? (
-              <footer className="mt-5 flex flex-wrap items-center gap-x-2 border-t border-border pt-2 sm:mt-6">
-                {showBack ? (
-                  <button
-                    type="button"
-                    className={quietAction}
-                    disabled={navigationDisabled}
-                    onClick={() => requestLeave(() => void goBack())}
-                  >
-                    <ActionButtonLabel
-                      idle={
-                        <>
-                          <ArrowLeftIcon />
-                          Back
-                        </>
-                      }
-                      pending={savingAction === "back"}
-                      pendingLabel="Saving…"
-                    />
-                  </button>
-                ) : null}
-                {isCompleted ? (
-                  <>
-                    <button
-                      className={quietAction}
-                      disabled={navigationDisabled}
-                      onClick={() => requestStep("verify")}
-                      type="button"
-                    >
-                      Review verification
-                    </button>
-                    {sessionsLink}
-                  </>
-                ) : null}
-              </footer>
-            ) : null}
+            <StepFooter
+              onBack={() => requestLeave(() => void goBack())}
+              onContinue={continueFromFooter}
+              onReviewVerification={() => requestStep("verify")}
+              onSkip={() => requestLeave(() => void skipStep())}
+              sessionsLink={sessionsLink}
+              state={footerState}
+            />
           </div>
         </main>
       </div>

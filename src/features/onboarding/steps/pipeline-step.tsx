@@ -5,8 +5,11 @@ import { useEffect, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { OnboardingPipelineEditor } from "@/features/onboarding/onboarding-pipeline-editor";
+import { useReportStepActionState } from "@/features/onboarding/use-report-step-action-state";
 import { stageToDraft, validatePipelineDraft } from "@/features/pipeline/editor-primitives";
 import { PipelineReadView } from "@/features/pipeline/pipeline-read-view";
+
+import { pipelineStepActionState } from "./action-states";
 
 import type { OnboardingStepProps } from "./types";
 
@@ -18,8 +21,10 @@ export default function PipelineStep({
   onCompleteStep,
   onKeepPipeline,
   onPipelineCompleted,
+  onStepActionStateChange,
 }: OnboardingStepProps) {
   const [customizing, setCustomizing] = useState(false);
+  useReportStepActionState(onStepActionStateChange, pipelineStepActionState(data));
   const { onboarding, pipeline } = data;
   const reviewed =
     onboarding.status === "completed" ||

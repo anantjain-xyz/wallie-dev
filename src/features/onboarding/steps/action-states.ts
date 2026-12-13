@@ -1,0 +1,114 @@
+import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
+import type { OnboardingStepActionState } from "@/features/onboarding/footer-state";
+import { hasActiveGithubRepositories } from "@/features/onboarding/verification-presentation";
+import { repositorySetupCanAdvance } from "@/features/repositories/repository-setup-controls";
+import type { WorkspaceOnboardingStep } from "@/lib/onboarding/contracts";
+
+/**
+ * What each setup step reports to the shared footer. Pure, so the rules are testable
+ * without rendering a step; each step reports its own state with these.
+ */
+
+function stepResolved(data: WorkspaceOnboardingData, step: WorkspaceOnboardingStep) {
+  return (
+    data.onboarding.completedSteps.includes(step) || data.onboarding.skippedSteps.includes(step)
+  );
+}
+
+function ready(): OnboardingStepActionState {
+  return { continueBlockedReason: null };
+}
+
+function blocked(reason: string): OnboardingStepActionState {
+  return { continueBlockedReason: reason };
+}
+
+export function githubStepActionState(data: WorkspaceOnboardingData): OnboardingStepActionState {
+  if (!data.setupHealth.githubInstallation.connected) {
+    return blocked(
+      data.github.installation?.suspended
+        ? "Restore the GitHub App installation to continue."
+        : "Install the GitHub App to continue.",
+    );
+  }
+  if (!hasActiveGithubRepositories(data.github)) {
+    return blocked("Give the GitHub App access to a repository to continue.");
+  }
+  return ready();
+}
+
+export function repositoryStepActionState(
+  data: WorkspaceOnboardingData,
+): OnboardingStepActionState {
+  const selectedRepositoryId =
+    data.onboarding.selectedGithubRepositoryId ?? data.github.primaryProfile?.githubRepositoryId;
+  if (!selectedRepositoryId) {
+    return blocked(
+      hasActiveGithubRepositories(data.github)
+        ? "Choose a repository to continue."
+        : "Connect a GitHub repository to continue.",
+    );
+  }
+  if (!repositorySetupCanAdvance(data.setupHealth.repositorySetup.status)) {
+    return blocked("Prepare Wallie skills to continue.");
+  }
+  const { primaryRepositoryProfile } = data.setupHealth;
+  if (
+    !primaryRepositoryProfile.configured ||
+    primaryRepositoryProfile.repositoryId !== selectedRepositoryId
+  ) {
+    return blocked("Save the repository profile to continue.");
+  }
+  return ready();
+}
+
+export function pipelineStepActionState(data: WorkspaceOnboardingData): OnboardingStepActionState {
+  const { onboarding, pipeline } = data;
+  const reviewed =
+    onboarding.status === "completed" ||
+    Boolean(onboarding.completedAt) ||
+    onboarding.completedSteps.includes("pipeline");
+  // First run: the step's own Keep Plan → Build and Save pipeline actions complete it.
+  return { continueBlockedReason: null, continueInStep: Boolean(pipeline) && !reviewed };
+}
+
+export function linearStepActionState(
+  data: WorkspaceOnboardingData,
+  keySavedInSession = false,
+): OnboardingStepActionState {
+  const keyPresent =
+    data.setupHealth.linearKey.configured || Boolean(data.linearSecret) || keySavedInSession;
+  return {
+    continueBlockedReason:
+      keyPresent || stepResolved(data, "linear") ? null : "Save a Linear API key to continue.",
+    skipLabel: "Skip Linear",
+  };
+}
+
+export function sandboxStepActionState(data: WorkspaceOnboardingData): OnboardingStepActionState {
+  const sandbox = data.setupHealth.sandboxConnection;
+  if (sandbox.connected || stepResolved(data, "sandbox")) return ready();
+  if (sandbox.status === "error") return blocked("Fix the sandbox connection to continue.");
+  if (sandbox.anyConnected) {
+    return blocked("Make a connected provider the workspace default to continue.");
+  }
+  return blocked("Connect a sandbox provider to continue.");
+}
+
+export function runtimeStepActionState(
+  data: WorkspaceOnboardingData,
+  runtime: { canComplete: boolean; hasInvalidDrafts: boolean; hasUnsavedDrafts: boolean },
+): OnboardingStepActionState {
+  const reason = stepResolved(data, "runtime")
+    ? null
+    : !data.setupHealth.sandboxConnection.connected
+      ? "Connect a sandbox to continue."
+      : runtime.hasInvalidDrafts
+        ? "Fix the highlighted agent settings to continue."
+        : runtime.hasUnsavedDrafts
+          ? "Save your agent settings to continue."
+          : !runtime.canComplete
+            ? "Connect your agent to continue."
+            : null;
+  return { continueBlockedReason: reason, skipLabel: "Skip agent settings" };
+}

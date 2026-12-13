@@ -6,6 +6,7 @@ import type { WorkspaceGitHubData, WorkspaceGitHubRepository } from "@/features/
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import styles from "@/features/onboarding/onboarding-worksheet.module.css";
 import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
+import { useReportStepActionState } from "@/features/onboarding/use-report-step-action-state";
 import { useReportStepDraft } from "@/features/onboarding/use-report-step-draft";
 import { onboardingWorkspaceActionError } from "@/features/onboarding/verification-presentation";
 import {
@@ -24,6 +25,7 @@ import type { RepositoryProfileState } from "@/lib/repo-inference/contracts";
 import type { SandboxCapabilityCheckState } from "@/lib/sandbox-capabilities/contracts";
 import { cn } from "@/lib/utils";
 
+import { repositoryStepActionState } from "./action-states";
 import type { OnboardingStepProps } from "./types";
 
 export default function RepositoryAnalysisStep({
@@ -36,7 +38,9 @@ export default function RepositoryAnalysisStep({
   onRepositorySetupMessage,
   onSelectStep,
   onSelectGithubRepository,
+  onStepActionStateChange,
 }: OnboardingStepProps) {
+  useReportStepActionState(onStepActionStateChange, repositoryStepActionState(data));
   const selectedRepository = selectedRepositoryFromData(data);
   const [profileAction, setProfileAction] = useState<"analyzing" | "saving" | "selecting" | null>(
     null,

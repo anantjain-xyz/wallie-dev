@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import type { WorkspaceGitHubRepository } from "@/features/github/data";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
+import type { OnboardingStepActionState } from "@/features/onboarding/footer-state";
 import type {
   RuntimeReadiness,
   VerifyChecklistItem,
@@ -44,6 +45,8 @@ export type OnboardingStepProps = {
   onRepositorySetupMessage: (message: FlashMessage | null) => void;
   onRuntimeStateChange: (state: RuntimeCompletionState) => void;
   onDraftStateChange?: (state: OnboardingStepDraftState) => void;
+  /** Tells the shared footer what Continue and Skip do on this step; null clears it. */
+  onStepActionStateChange?: (state: OnboardingStepActionState | null) => void;
   onVerificationPendingChange?: (pending: boolean) => void;
   onSelectStep: (step: WorkspaceOnboardingStep) => void;
   onSelectGithubRepository: (repository: WorkspaceGitHubRepository) => Promise<boolean>;

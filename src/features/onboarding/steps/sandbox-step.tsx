@@ -3,7 +3,10 @@
 import { useState } from "react";
 
 import { deriveActiveSandboxConnectionHealth } from "@/features/onboarding/sandbox-connection-health";
+import { useReportStepActionState } from "@/features/onboarding/use-report-step-action-state";
 import { SandboxProviderSection } from "@/features/settings/sandbox-provider-section";
+
+import { sandboxStepActionState } from "./action-states";
 
 import type { OnboardingStepProps } from "./types";
 
@@ -12,7 +15,9 @@ export default function SandboxStep({
   isSaving,
   onDataChange,
   onDraftStateChange,
+  onStepActionStateChange,
 }: OnboardingStepProps) {
+  useReportStepActionState(onStepActionStateChange, sandboxStepActionState(data));
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
