@@ -52,6 +52,17 @@ export async function POST(request: Request) {
     workspace_name: parsed.data.name.trim(),
   });
 
+  if (error?.code === "23505") {
+    // create_workspace retries a lost address race several times; this is the
+    // rare case where every candidate it tried was taken first.
+    return NextResponse.json(
+      {
+        error: "That address was just taken. Try again or choose another address.",
+      },
+      { status: 409 },
+    );
+  }
+
   if (error || !data) {
     return NextResponse.json(
       {
