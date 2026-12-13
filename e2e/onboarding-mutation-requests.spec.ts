@@ -40,7 +40,6 @@ test("onboarding navigation saves once without a follow-up route refresh", async
         new URL(response.url()).pathname === onboardingEndpoint,
     );
     const mutationStartedAt = Date.now();
-    await page.locator("summary").filter({ hasText: "All setup steps" }).press("Enter");
     await page
       .getByRole("navigation", { name: "Setup steps" })
       .getByRole("button", { name: "Pipeline Not finished", exact: true })

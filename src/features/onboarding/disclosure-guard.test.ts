@@ -12,8 +12,6 @@ const onboardingRoot = join(process.cwd(), "src/features/onboarding");
  * the second test fails once an entry no longer needs it.
  */
 const RAW_SUMMARY_ALLOWLIST = new Set([
-  // Replaced by the vertical step list.
-  "setup-step-map.tsx",
   // Agent step restructure owns this file.
   "steps/runtime-step.tsx",
 ]);
