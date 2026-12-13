@@ -72,10 +72,15 @@ export const linearRoutingUpdateSchema = z.object({
   statusMappings: linearStatusMappingsSchema,
 });
 
-/** Workspace-level save: Linear status names → Wallie actions. */
-export const linearStatusMappingsUpdateSchema = z.object({
-  statusMappings: linearStatusMappingsSchema,
-});
+/**
+ * Workspace-level save: Linear status names → Wallie actions. Strict, so a payload that also
+ * carries stage routing (the retired combined save) is refused rather than half-applied.
+ */
+export const linearStatusMappingsUpdateSchema = z
+  .object({
+    statusMappings: linearStatusMappingsSchema,
+  })
+  .strict();
 
 /** Per-factory save: where Rework goes and which stage lands merged work. */
 export const factoryLinearStageRoutingUpdateSchema = z.object({
@@ -114,7 +119,6 @@ export const DEFAULT_FACTORY_LINEAR_STAGE_ROUTING: FactoryLinearStageRouting = {
 };
 
 export type LinearStatusMappings = z.infer<typeof linearStatusMappingsSchema>;
-export type LinearRoutingUpdateInput = z.infer<typeof linearRoutingUpdateSchema>;
 
 export type LinearRoutingConfig = {
   landStageId?: string;

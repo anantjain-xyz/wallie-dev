@@ -380,9 +380,9 @@ type WorkspaceMemberRow = Pick<
   Tables<"workspace_members">,
   "avatar_url" | "email" | "full_name" | "id" | "is_active" | "kind" | "role" | "user_id"
 >;
-// Status mappings are workspace-level; onboarding edits the default factory's
-// stage routing alongside them.
-type LinearRoutingRow = Pick<Tables<"workspace_linear_routing">, "status_mappings" | "updated_at"> &
+// Status mappings are workspace-level; the stage routing shown with them is the
+// default factory's (edited per factory in Factory → Connectors).
+type LinearRoutingRow = Pick<Tables<"workspace_linear_routing">, "status_mappings"> &
   Partial<
     Pick<
       Tables<"factory_linear_stage_routing">,
@@ -542,7 +542,7 @@ function createOnboardingSnapshot(
         const [mappings, stages] = await Promise.all([
           admin
             .from("workspace_linear_routing")
-            .select("status_mappings, updated_at")
+            .select("status_mappings")
             .eq("workspace_id", workspaceId)
             .maybeSingle(),
           admin
@@ -771,7 +771,6 @@ function deriveSetupHealth(
   const configuredKeys = savedAgentConfigKeys(snapshot.agentConfigRows);
   const secretKeys = [...new Set(snapshot.secretRows.map((row) => row.key))].sort();
   const linearSecret = snapshot.secretRows.find((row) => row.key === "LINEAR_API_KEY") ?? null;
-  const linearRoutingUpdatedAt = snapshot.linearRoutingRow?.updated_at ?? null;
   return {
     agentConfig: {
       configured: configuredKeys.length > 0,
@@ -816,11 +815,6 @@ function deriveSetupHealth(
       configured: Boolean(linearSecret),
       status: linearSecret ? "present" : "missing",
       updatedAt: linearSecret?.updated_at ?? null,
-    },
-    linearRouting: {
-      configured: Boolean(snapshot.linearRoutingRow),
-      status: snapshot.linearRoutingRow ? "present" : "missing",
-      updatedAt: linearRoutingUpdatedAt,
     },
     workspaceSecrets: {
       configuredKeys: canManage ? secretKeys : [],
