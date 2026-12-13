@@ -206,10 +206,31 @@ describe("WorkspaceSecretsPanel", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Save secret" })).toBeEnabled());
   });
 
+  it("tells managers that runs don't receive workspace secrets as environment variables", () => {
+    renderPanel();
+
+    expect(
+      screen.getByText(
+        "Runs don’t get these as environment variables. A run uses a secret only when a factory binding approves it as a provider key or MCP bearer token.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("explains in the empty state which integrations use workspace secrets", () => {
+    renderPanel({ initialSecrets: [] });
+
+    expect(
+      screen.getByText(
+        "Add a key above when a connector or factory binding needs one. Wallie keeps it encrypted for this workspace.",
+      ),
+    ).toBeVisible();
+  });
+
   it("shows members a read-only note instead of the form", () => {
     renderPanel({ canManage: false });
 
     expect(screen.getByText("Workspace owners and admins can manage secrets.")).toBeVisible();
+    expect(screen.getByText(/Runs don’t get these as environment variables\./)).toBeVisible();
     expect(screen.queryByLabelText("Secret name")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save secret" })).not.toBeInTheDocument();
   });

@@ -49,22 +49,54 @@ export async function createUtilitySandbox(
 }
 
 /**
+ * How long a detached sandbox may take to boot. Daytona's own create call
+ * times out after 60 seconds, so this leaves it room to finish or fail first.
+ */
+export const DETACHED_SANDBOX_ACQUIRE_TIMEOUT_MS = 90_000;
+/** How long reattaching to a running detached sandbox may take. */
+export const DETACHED_SANDBOX_ATTACH_TIMEOUT_MS = 30_000;
+
+/**
  * Boot a short-lived sandbox for one detached command that later requests
  * follow with `attachDetachedSandbox`. Provider errors pass through unchanged.
+ * A provider that hangs fails with `SandboxProviderDeadlineError` after
+ * `DETACHED_SANDBOX_ACQUIRE_TIMEOUT_MS`; a sandbox that still arrives after
+ * that is stopped.
  */
 export async function createDetachedSandbox(
   input: CreateDetachedSandboxInput,
   connection: SandboxConnection,
 ): Promise<DetachedSandboxHandle> {
-  return (await loadProviderDriver(connection)).createDetached(input, connection);
+  return runBoundedSandboxProviderOperation({
+    onLateSuccess: (sandbox) => sandbox.stop(),
+    operation: "acquire",
+    provider: connection.provider,
+    run: async (signal) =>
+      (await loadProviderDriver(connection)).createDetached({ ...input, signal }, connection),
+    signal: input.signal,
+    timeoutMs: Math.min(
+      DETACHED_SANDBOX_ACQUIRE_TIMEOUT_MS,
+      getSandboxProviderContract(connection.provider).deadlines.acquire,
+    ),
+  });
 }
 
-/** Reattach to a sandbox from `createDetachedSandbox`. Close the handle when done. */
+/**
+ * Reattach to a sandbox from `createDetachedSandbox`. Close the handle when
+ * done. Fails with `SandboxProviderDeadlineError` after
+ * `DETACHED_SANDBOX_ATTACH_TIMEOUT_MS`; a late handle is closed, not stopped.
+ */
 export async function attachDetachedSandbox(
   sandboxId: string,
   connection: SandboxConnection,
 ): Promise<DetachedSandboxHandle> {
-  return (await loadProviderDriver(connection)).attachDetached(sandboxId, connection);
+  return runBoundedSandboxProviderOperation({
+    onLateSuccess: (sandbox) => sandbox.close(),
+    operation: "acquire",
+    provider: connection.provider,
+    run: async () => (await loadProviderDriver(connection)).attachDetached(sandboxId, connection),
+    timeoutMs: DETACHED_SANDBOX_ATTACH_TIMEOUT_MS,
+  });
 }
 
 /** Acquire a disposable sandbox for trusted Git restoration before sealing replay egress. */

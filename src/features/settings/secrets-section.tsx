@@ -16,6 +16,10 @@ import type {
 } from "@/lib/secrets/contracts";
 import { LINEAR_API_KEY_NAME, normalizeWorkspaceSecretKey } from "@/lib/secrets/keys";
 
+/** Wallie has no run-environment injection for workspace secrets; say so where they are managed. */
+const WORKSPACE_SECRETS_RUN_NOTE =
+  "Runs don’t get these as environment variables. A run uses a secret only when a factory binding approves it as a provider key or MCP bearer token.";
+
 type SecretsSectionProps = {
   canManage: boolean;
   isLoadingSecrets: boolean;
@@ -122,6 +126,7 @@ export function WorkspaceSecretsPanel({
 
   return canManage ? (
     <div className="space-y-4">
+      <p className="type-secondary max-w-2xl text-muted">{WORKSPACE_SECRETS_RUN_NOTE}</p>
       <form
         className="space-y-1.5"
         noValidate
@@ -191,8 +196,8 @@ export function WorkspaceSecretsPanel({
           density="compact"
           description={
             secrets.length
-              ? "Only the Linear API key is saved. Add another key above when an integration needs one."
-              : "Add a key above and Wallie will keep it encrypted for this workspace."
+              ? "Only the Linear API key is saved. Add another key above when a connector or factory binding needs one."
+              : "Add a key above when a connector or factory binding needs one. Wallie keeps it encrypted for this workspace."
           }
           illustration="shield-idle"
           surface="embedded"
@@ -214,7 +219,7 @@ export function WorkspaceSecretsPanel({
               <DestructiveConfirmationDialog
                 actionLabel="Delete secret"
                 cancelLabel="Keep secret"
-                description="This permanently removes the saved value. Integrations and agents that need it may stop working until you save it again."
+                description="This permanently removes the saved value. Integrations and factory bindings that use it stop working until you save it again."
                 errorMessage={secretPendingDeletion === secret.key ? deleteError : null}
                 onConfirm={() => void handleDeleteSecret(secret.key)}
                 onOpenChange={(open) => {
@@ -242,8 +247,11 @@ export function WorkspaceSecretsPanel({
       )}
     </div>
   ) : (
-    <p className="text-[13px] leading-6 text-muted">
-      Workspace owners and admins can manage secrets.
-    </p>
+    <div className="space-y-2">
+      <p className="type-secondary max-w-2xl text-muted">{WORKSPACE_SECRETS_RUN_NOTE}</p>
+      <p className="text-[13px] leading-6 text-muted">
+        Workspace owners and admins can manage secrets.
+      </p>
+    </div>
   );
 }

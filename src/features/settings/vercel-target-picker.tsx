@@ -12,8 +12,13 @@ import type {
   VercelTeamOption,
 } from "@/lib/vercel-sandbox/contracts";
 
-/** Shorter input is still being typed or pasted; Vercel access tokens are 24 characters. */
-export const VERCEL_TOKEN_LOOKUP_MIN_LENGTH = 20;
+/**
+ * Below this the token is still being typed, so the teams lookup waits. It only
+ * filters keystrokes: Vercel has issued several token formats (legacy 24
+ * characters, longer prefixed ones), so the lookup, not a length rule, decides
+ * whether a token is valid.
+ */
+export const VERCEL_TOKEN_LOOKUP_MIN_LENGTH = 8;
 export const VERCEL_TOKEN_LOOKUP_DEBOUNCE_MS = 400;
 
 /** Why a save failed, as the sandbox section reports it back to the form. */

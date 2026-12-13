@@ -1,8 +1,10 @@
 import { EventEmitter } from "node:events";
 
+import { SANDBOX_TIMEOUT_MESSAGE } from "@/lib/codex/contracts";
+import { DETACHED_SANDBOX_ACQUIRE_TIMEOUT_MS } from "@/lib/sandbox";
 import { vercelSandboxFetch } from "@/lib/vercel-sandbox/errors";
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({
   createSupabaseAdminClient: vi.fn(),
@@ -10,6 +12,7 @@ const mocked = vi.hoisted(() => ({
   decryptSecretValue: vi.fn((value: string) => value.replace(/^encrypted:/, "")),
   e2bConnect: vi.fn(),
   e2bCreate: vi.fn(),
+  e2bKill: vi.fn(),
   encryptSecretValue: vi.fn((value: string) => `encrypted:${value}`),
   loadWorkspaceSandboxConnection: vi.fn(),
   randomUUID: vi.fn(() => "00000000-0000-0000-0000-000000000123"),
@@ -41,6 +44,7 @@ vi.mock("e2b", () => ({
   Sandbox: {
     connect: mocked.e2bConnect,
     create: mocked.e2bCreate,
+    kill: mocked.e2bKill,
   },
 }));
 
@@ -290,8 +294,15 @@ function fakeChildProcess() {
 }
 
 describe("Codex device auth", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
+    mocked.e2bCreate.mockReset();
+    mocked.e2bKill.mockReset();
+    mocked.loadWorkspaceSandboxConnection.mockReset();
     delete process.env.CODEX_DEVICE_AUTH_MODE;
     delete process.env.VERCEL_TOKEN;
     delete process.env.VERCEL_TEAM_ID;
@@ -477,7 +488,8 @@ describe("Codex device auth", () => {
       status: "authenticated",
       workspace_id: "workspace-1",
     });
-    expect(e2bSandbox.kill).toHaveBeenCalled();
+    // Cleanup stops by provider id; reconnecting first could resume the sandbox.
+    expect(mocked.e2bKill).toHaveBeenCalledWith("e2b-sandbox-1", { apiKey: "e2b-secret" });
   });
 
   it("runs and reconnects ChatGPT device auth through Daytona", async () => {
@@ -510,6 +522,7 @@ describe("Codex device auth", () => {
     const daytonaClient = {
       [Symbol.asyncDispose]: dispose,
       create: vi.fn().mockResolvedValue(daytonaSandbox),
+      delete: vi.fn(),
       get: vi.fn().mockResolvedValue(daytonaSandbox),
     };
     const admin = buildAdminMock(rows);
@@ -556,7 +569,7 @@ describe("Codex device auth", () => {
       status: "authenticated",
       workspace_id: "workspace-1",
     });
-    expect(daytonaSandbox.delete).toHaveBeenCalledWith(60, true);
+    expect(daytonaClient.delete).toHaveBeenCalledWith(daytonaSandbox, 60, true);
     expect(dispose).toHaveBeenCalled();
   });
 
@@ -576,6 +589,7 @@ describe("Codex device auth", () => {
     };
     const cleanupClient = {
       [Symbol.asyncDispose]: vi.fn(),
+      delete: vi.fn(),
       get: vi.fn().mockResolvedValue(daytonaSandbox),
     };
     mocked.createSupabaseAdminClient.mockReturnValue(buildAdminMock(rows));
@@ -594,7 +608,7 @@ describe("Codex device auth", () => {
     expect(snapshot).toMatchObject({ error: "launcher failed", status: "error" });
     expect(startupClient[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
     expect(cleanupClient.get).toHaveBeenCalledWith("daytona-sandbox-1");
-    expect(daytonaSandbox.delete).toHaveBeenCalledWith(60, true);
+    expect(cleanupClient.delete).toHaveBeenCalledWith(daytonaSandbox, 60, true);
     expect(cleanupClient[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
   });
 
@@ -1084,6 +1098,8 @@ describe("Codex device auth", () => {
       () => mocked.loadWorkspaceSandboxConnection.mockRejectedValue(new Error("decrypt failed")),
     ],
   ])("cancels a flow whose sandbox connection %s", async (_case, arrange) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
     const rows: FlowRow[] = [
       buildFlowRow({
         sandbox_connection_revision: "revision-e2b",
@@ -1102,13 +1118,24 @@ describe("Codex device auth", () => {
       }),
     ).resolves.toBe(true);
 
-    expect(rows[0]).toMatchObject({ status: "canceled" });
+    // The canceled row keeps the sandbox id, provider and revision for the reaper to retry.
+    expect(rows[0]).toMatchObject({
+      sandbox_connection_revision: "revision-e2b",
+      sandbox_id: "sandbox-1",
+      sandbox_provider: "e2b",
+      status: "canceled",
+    });
     expect(mocked.loadWorkspaceSandboxConnection).toHaveBeenCalledWith(
       expect.anything(),
       "workspace-1",
       "e2b",
     );
     expect(mocked.e2bConnect).not.toHaveBeenCalled();
+    expect(mocked.e2bKill).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(
+      "[codex-auth] sandbox connection unavailable; leaving the stop to the reaper",
+      { sandboxId: "sandbox-1" },
+    );
   });
 
   it("explains an 'inactive' reservation from a database that predates any-provider sign-in", async () => {
@@ -1150,6 +1177,121 @@ describe("Codex device auth", () => {
     expect(mocked.e2bCreate).not.toHaveBeenCalled();
     expect(mocked.daytonaClient).not.toHaveBeenCalled();
   });
+
+  it("gives up on a sandbox that never starts, then stops it if it arrives late", async () => {
+    vi.useFakeTimers();
+    const rows: FlowRow[] = [];
+    mocked.createSupabaseAdminClient.mockReturnValue(buildAdminMock(rows));
+    const late = Promise.withResolvers<unknown>();
+    mocked.e2bCreate.mockReturnValue(late.promise);
+
+    const pending = startCodexDeviceAuthFlow({
+      connection: { credentials: { apiKey: "e2b-secret" }, provider: "e2b", revision: "rev-e2b" },
+      userId: "user-1",
+      workspaceId: "workspace-1",
+    });
+    await vi.advanceTimersByTimeAsync(DETACHED_SANDBOX_ACQUIRE_TIMEOUT_MS);
+    const snapshot = await pending;
+
+    expect(snapshot).toMatchObject({ error: SANDBOX_TIMEOUT_MESSAGE, status: "error" });
+    expect(rows[0]).toMatchObject({ error: SANDBOX_TIMEOUT_MESSAGE, status: "error" });
+    const createOptions = mocked.e2bCreate.mock.calls[0]![0] as { signal: AbortSignal };
+    expect(createOptions.signal.aborted).toBe(true);
+
+    const lateSandbox = { kill: vi.fn(), sandboxId: "e2b-late" };
+    late.resolve(lateSandbox);
+    await vi.waitFor(() => expect(lateSandbox.kill).toHaveBeenCalledOnce());
+  });
+
+  it("stops the sandbox before deleting a consumed flow", async () => {
+    const rows: FlowRow[] = [
+      buildFlowRow({
+        encrypted_auth_json: "encrypted:{}",
+        sandbox_connection_revision: "revision-e2b",
+        sandbox_id: "e2b-sandbox-1",
+        sandbox_provider: "e2b",
+        status: "authenticated",
+        workspace_id: "workspace-1",
+      }),
+    ];
+    const admin = buildAdminMock(rows);
+    mocked.createSupabaseAdminClient.mockReturnValue(admin);
+    mocked.loadWorkspaceSandboxConnection.mockResolvedValue({
+      connection: {
+        credentials: { apiKey: "e2b-secret" },
+        provider: "e2b",
+        revision: "revision-e2b",
+      },
+    });
+    mocked.e2bKill.mockResolvedValue(true);
+
+    await expect(
+      deleteCodexDeviceAuthFlow({ flowId: rows[0]!.id, userId: "user-1" }),
+    ).resolves.toBe(true);
+
+    expect(mocked.e2bKill).toHaveBeenCalledWith("e2b-sandbox-1", { apiKey: "e2b-secret" });
+    expect(rows).toHaveLength(0);
+  });
+
+  it.each([
+    [
+      "its connection can't be loaded",
+      () => mocked.loadWorkspaceSandboxConnection.mockRejectedValue(new Error("decrypt failed")),
+    ],
+    [
+      "the provider refuses the stop",
+      () => {
+        mocked.loadWorkspaceSandboxConnection.mockResolvedValue({
+          connection: {
+            credentials: { apiKey: "e2b-secret" },
+            provider: "e2b",
+            revision: "revision-e2b",
+          },
+        });
+        mocked.e2bKill.mockRejectedValue(new Error("503 e2b-secret unavailable"));
+      },
+    ],
+  ])(
+    "keeps a consumed flow's row for the reaper when %s, without its auth cache",
+    async (_case, arrange) => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      onTestFinished(() => {
+        warn.mockRestore();
+        error.mockRestore();
+      });
+      const rows: FlowRow[] = [
+        buildFlowRow({
+          encrypted_auth_json: "encrypted:{}",
+          sandbox_connection_revision: "revision-e2b",
+          sandbox_id: "e2b-sandbox-1",
+          sandbox_provider: "e2b",
+          status: "authenticated",
+          workspace_id: "workspace-1",
+        }),
+      ];
+      mocked.createSupabaseAdminClient.mockReturnValue(buildAdminMock(rows));
+      arrange();
+
+      await expect(
+        deleteCodexDeviceAuthFlow({ flowId: rows[0]!.id, userId: "user-1" }),
+      ).resolves.toBe(true);
+
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        encrypted_auth_json: null,
+        sandbox_connection_revision: "revision-e2b",
+        sandbox_id: "e2b-sandbox-1",
+        sandbox_provider: "e2b",
+        workspace_id: "workspace-1",
+      });
+      // Provider errors are logged with the connection's credentials redacted.
+      for (const call of error.mock.calls) expect(JSON.stringify(call)).not.toContain("e2b-secret");
+      await expect(
+        consumeAuthenticatedCodexDeviceAuthFlow({ flowId: rows[0]!.id, userId: "user-1" }),
+      ).resolves.toBeNull();
+    },
+  );
 
   it("expires unconsumed authenticated flows after their TTL", async () => {
     const rows: FlowRow[] = [

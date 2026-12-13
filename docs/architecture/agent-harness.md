@@ -163,6 +163,8 @@ GitHub installation tokens are scoped to one repository and their purpose:
 The trusted publication policy requires local agent work and reserves remote Git
 and PR writes for Wallie, including when a customized prompt requests a push.
 Only the provider key authorized by the admitted binding is injected for a grant-backed attempt.
+Other workspace secrets are never exported into the sandbox, so repository setup and
+agent commands receive no workspace-secret environment variables.
 
 Repository-local `AGENTS.md` files and installed skills are interpreted by the
 selected CLI. Wallie prepares those assets during repository onboarding, but

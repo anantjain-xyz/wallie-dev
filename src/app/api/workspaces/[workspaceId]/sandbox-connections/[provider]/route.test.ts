@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { Tables } from "@/lib/supabase/database.types";
 
@@ -390,10 +390,11 @@ describe("/api/workspaces/[workspaceId]/sandbox-connections/[provider]", () => {
     expect(releaseMutationLock).toHaveBeenCalledOnce();
   });
 
-  it("returns Vercel validation failures without saving", async () => {
+  it("answers 422 when Vercel rejects well-formed credentials, without saving", async () => {
     mocked.validateVercelSandboxCredentials.mockResolvedValueOnce({
-      error: "Vercel rejected the token.",
+      error: "Vercel rejected the token or team access.",
       ok: false,
+      rejected: true,
     });
 
     const response = await PUT(
@@ -401,25 +402,45 @@ describe("/api/workspaces/[workspaceId]/sandbox-connections/[provider]", () => {
       context("vercel"),
     );
 
-    await expect(response.json()).resolves.toEqual({ error: "Vercel rejected the token." });
+    await expect(response.json()).resolves.toEqual({
+      error: "Vercel rejected the token or team access.",
+    });
     expect(response.status).toBe(422);
     expect(mocked.saveVercelSandboxConnection).not.toHaveBeenCalled();
   });
 
-  it("returns the canonical Vercel validation deadline without saving", async () => {
-    const deadline =
-      "Vercel Sandbox validate exceeded its 15000ms provider-contract deadline (semantic owner: bounded provider remote operations).";
-    mocked.validateVercelSandboxCredentials.mockResolvedValueOnce({ error: deadline, ok: false });
+  it.each([
+    ["a Vercel 5xx", "Vercel project validation failed with status 503."],
+    ["a network error", "fetch failed: connect ECONNREFUSED 76.76.21.21:443"],
+    [
+      "the provider-contract deadline",
+      "Vercel Sandbox validate exceeded its 15000ms provider-contract deadline (semantic owner: bounded provider remote operations).",
+    ],
+  ])(
+    "answers 400 with a fixed code when the Vercel check couldn't finish (%s), without saving",
+    async (_case, detail) => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      onTestFinished(() => warn.mockRestore());
+      mocked.validateVercelSandboxCredentials.mockResolvedValueOnce({ error: detail, ok: false });
 
-    const response = await PUT(
-      jsonRequest("vercel", "PUT", connection.credentials),
-      context("vercel"),
-    );
+      const response = await PUT(
+        jsonRequest("vercel", "PUT", connection.credentials),
+        context("vercel"),
+      );
 
-    expect(response.status).toBe(422);
-    await expect(response.json()).resolves.toEqual({ error: deadline });
-    expect(mocked.saveVercelSandboxConnection).not.toHaveBeenCalled();
-  });
+      expect(response.status).toBe(400);
+      // The detail can hold provider output: it goes to the log, never the response.
+      await expect(response.json()).resolves.toEqual({
+        error: "Vercel connection check could not finish.",
+      });
+      expect(warn).toHaveBeenCalledWith(
+        "[sandbox-connection] Vercel credential check could not finish",
+        { error: detail, workspaceId },
+      );
+      expect(mocked.saveVercelSandboxConnection).not.toHaveBeenCalled();
+      expect(releaseMutationLock).toHaveBeenCalledOnce();
+    },
+  );
 
   it("validates and saves a Vercel connection under the provider-neutral lock", async () => {
     const admin = adminMock();

@@ -314,10 +314,12 @@ describe("E2B detached sandboxes", () => {
     const sandbox = detachedSandbox({});
     mocked.create.mockResolvedValue(sandbox);
 
+    const signal = new AbortController().signal;
     const handle = await e2bSandboxDriver.createDetached(
       {
         env: (home) => ({ CI: "1", TOOL_HOME: `${home}/.tool` }),
         labels: { wallie_workspace_id: "workspace-1" },
+        signal,
         timeoutMs: 660_000,
       },
       { ...connection, credentials: { apiKey: "e2b_secret", template: "custom-template" } },
@@ -328,6 +330,7 @@ describe("E2B detached sandboxes", () => {
       envs: { CI: "1", TOOL_HOME: "/home/user/.tool" },
       lifecycle: { onTimeout: "kill" },
       metadata: { wallie_workspace_id: "workspace-1" },
+      signal,
       timeoutMs: 660_000,
     });
     expect(handle).toMatchObject({ homePath: "/home/user", id: "e2b-detached-1" });

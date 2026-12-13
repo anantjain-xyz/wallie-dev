@@ -3,7 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { normalizeNextPath, resolveAuthenticatedSettingsPath } from "@/lib/auth";
 import { loadCodexAuthSandboxConnection } from "@/lib/codex/auth-sandbox-connection";
 import { CodexAuthSandboxUnavailableError } from "@/lib/codex/auth-sandbox-selection";
-import { startCodexDeviceAuthFlow } from "@/lib/codex/device-auth";
+import { SANDBOX_TIMEOUT_MESSAGE } from "@/lib/codex/contracts";
+import { startCodexDeviceAuthFlow, type CodexDeviceAuthSnapshot } from "@/lib/codex/device-auth";
 import { loginPath } from "@/lib/routes";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
@@ -62,13 +63,19 @@ export async function GET(request: NextRequest) {
       userId: user.id,
       workspaceId: access.context.workspace.id,
     });
-    return NextResponse.json(flow, { status: flow.status === "error" ? 500 : 202 });
+    return NextResponse.json(flow, { status: startStatus(flow) });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Failed to start Codex sign-in." },
       { status: 500 },
     );
   }
+}
+
+/** A sandbox that didn't start in time is a retryable 503; other start failures stay 500. */
+function startStatus(flow: CodexDeviceAuthSnapshot): number {
+  if (flow.status !== "error") return 202;
+  return flow.error === SANDBOX_TIMEOUT_MESSAGE ? 503 : 500;
 }
 
 function wantsJson(request: NextRequest): boolean {
