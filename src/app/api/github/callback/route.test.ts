@@ -361,6 +361,31 @@ describe("OAuth callback second hop", () => {
     expectNoPublication();
   });
 
+  it("proves ownership again for each workspace that links the same installation", async () => {
+    const secondWorkspaceId = "33333333-3333-4333-8333-333333333333";
+    mocked.loadFlow
+      .mockResolvedValueOnce({ ...flow })
+      .mockResolvedValueOnce({ ...flow, workspace_id: secondWorkspaceId });
+    mocked.verifyOwnership
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new GitHubConnectError("not_org_admin"));
+
+    expectRedirect(await GET(request()), "/w/acme/workspace/integrations?github=connected");
+    expectRedirect(
+      await GET(request()),
+      "/w/acme/workspace/integrations?github=failed&reason=not_org_admin",
+    );
+
+    expect(mocked.access).toHaveBeenCalledWith(secondWorkspaceId, { requireManager: true });
+    expect(mocked.verifyOwnership).toHaveBeenCalledTimes(2);
+    expect(mocked.verifyOwnership).toHaveBeenLastCalledWith({
+      installationId: 71,
+      token: dummyToken,
+    });
+    expect(mocked.upsert).toHaveBeenCalledOnce();
+    expect(mocked.upsert).toHaveBeenCalledWith({ installationId: 71, workspaceId });
+  });
+
   it.each([
     { ok: false, status: 403, error: "Manager access revoked" },
     { ok: true, context: { user: { id: "another-user" }, workspace: { slug: "acme" } } },
@@ -431,7 +456,6 @@ describe("OAuth callback second hop", () => {
     ["verifyOwnership", "not_account_owner"],
     ["verifyOwnership", "not_org_admin"],
     ["upsert", "workspace_has_other_installation"],
-    ["upsert", "installation_linked_elsewhere"],
   ] as const)(
     "redirects with the allowlisted reason when %s fails with %s",
     async (operation, reason: GitHubConnectFailureReason) => {

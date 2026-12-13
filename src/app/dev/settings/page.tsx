@@ -280,7 +280,6 @@ export default async function SettingsPreviewPage({
               canManageWorkspace={canManage}
               context={Promise.resolve({
                 provider: "codex",
-                sandboxLabel: "Vercel Sandbox",
                 sandboxReady: false,
               })}
               requestedProvider={provider}

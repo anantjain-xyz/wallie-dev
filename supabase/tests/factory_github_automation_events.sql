@@ -27,7 +27,7 @@ create function pg_temp.deliver_github_pr(
     case when p_head_repository_id = 0 then current_setting('wallie.op651_fixture_namespace')::bigint + p_repository_offset
       else p_head_repository_id end,
     case when p_action = 'merged' then repeat('f', 40) end
-  )
+  )->'receipts'->0
 $$;
 
 select ok(has_function_privilege('service_role',
@@ -36,8 +36,11 @@ select ok(has_function_privilege('service_role',
   'public.ingest_factory_github_automation_pr(bigint,bigint,uuid,bigint,integer,text,text,boolean,timestamptz,text,text,text,bigint,text)', 'execute'),
   'only trusted webhook ingress can submit verified PR identities');
 
-select is(pg_temp.deliver_github_pr(110, 'opened', 'open', '2026-11-23T08:01Z', p_installation_offset=>97),
-  null::jsonb, 'an unmapped installation and repository produce no scoped receipt');
+select is(public.ingest_factory_github_automation_pr(
+    current_setting('wallie.op651_fixture_namespace')::bigint + 97,
+    current_setting('wallie.op651_fixture_namespace')::bigint + 34, pg_temp.op651_id(110), 5042, 42, 'opened', 'open',
+    false, '2026-11-23T08:01Z', 'main', 'contributor/change', repeat('a', 40), null),
+  '{"receipts":[]}'::jsonb, 'an unmapped installation and repository produce no scoped receipt');
 select is(pg_temp.deliver_github_pr(110, 'opened', 'open', '2026-11-23T08:01Z', p_repository_offset=>97),
   null::jsonb, 'an existing installation cannot attribute an unknown repository');
 select is((select count(*) from internal.github_automation_pr_deliveries where workspace_id = pg_temp.op651_id(11)), 0::bigint,

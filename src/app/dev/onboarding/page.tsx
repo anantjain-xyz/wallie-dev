@@ -44,6 +44,8 @@ export default async function OnboardingPreview({
       "github-unsynced",
       "sandbox-new",
       "sandbox-e2b-not-default",
+      "runtime-codex-e2b-not-default",
+      "runtime-codex-no-sandbox",
       "mid-flow",
       "loading",
       "step-loading",
@@ -82,6 +84,20 @@ export default async function OnboardingPreview({
   if (state === "sandbox-new" || state === "sandbox-e2b-not-default") {
     const sandboxData = sandboxStepData(state === "sandbox-new" ? null : "e2b");
     return <OnboardingPageClient initialData={sandboxData} initialNow="2026-09-06T19:20:00.000Z" />;
+  }
+  if (state === "runtime-codex-e2b-not-default" || state === "runtime-codex-no-sandbox") {
+    // ChatGPT sign-in runs on any connected sandbox, not only the workspace default.
+    const runtimeData = sandboxStepData(state === "runtime-codex-no-sandbox" ? null : "e2b");
+    runtimeData.onboarding.currentStep = "runtime";
+    runtimeData.setupHealth.codexConnection = {
+      ...runtimeData.setupHealth.codexConnection,
+      // Fresh, so the panel shows the sign-in controls instead of revalidating.
+      checkedAt: new Date().toISOString(),
+      connected: false,
+      credentialType: null,
+      status: "missing",
+    };
+    return <OnboardingPageClient initialData={runtimeData} initialNow="2026-09-06T19:20:00.000Z" />;
   }
   if (state === "loading") return <OnboardingLoading />;
   if (state === "step-loading") {

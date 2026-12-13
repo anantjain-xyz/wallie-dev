@@ -16,7 +16,6 @@ export const GITHUB_CONNECT_FAILURE_REASONS = [
   "not_org_admin",
   "github_unavailable",
   "workspace_has_other_installation",
-  "installation_linked_elsewhere",
 ] as const;
 
 export type GitHubConnectFailureReason = (typeof GITHUB_CONNECT_FAILURE_REASONS)[number];

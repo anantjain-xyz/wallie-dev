@@ -48,6 +48,40 @@ const canonicalObservationSchema = pullRequestObservationSchema
   })
   .refine((snapshot) => !snapshot.merged || snapshot.state === "closed");
 
+/**
+ * Applies a webhook to every workspace linked to its installation. A failure in
+ * one workspace does not skip the others. Every failure is logged with its
+ * workspace, then the delivery fails: with the error itself when one workspace
+ * failed, or an AggregateError when several did.
+ */
+async function forEachLinkedWorkspace<Row extends { workspace_id: string }>(
+  event: string,
+  rows: Row[],
+  apply: (row: Row) => Promise<unknown>,
+) {
+  const errors: unknown[] = [];
+  for (const row of rows) {
+    try {
+      await apply(row);
+    } catch (error) {
+      errors.push(error);
+      console.error("[github] webhook failed for a linked workspace", {
+        event,
+        workspaceId: row.workspace_id,
+        errorName: error instanceof Error ? error.name : typeof error,
+        message: error instanceof Error ? error.message : undefined,
+      });
+    }
+  }
+  if (errors.length === 1) throw errors[0];
+  if (errors.length > 1) {
+    throw new AggregateError(
+      errors,
+      `GitHub ${event} webhook failed for ${errors.length} workspaces.`,
+    );
+  }
+}
+
 export async function verifyGitHubWebhookRequest(
   payload: string,
   signature: string,
@@ -81,6 +115,8 @@ export async function handleGitHubInstallationEvent(
 ) {
   const admin = createSupabaseAdminClient(input);
 
+  // Filtering by installation_id alone reaches every workspace linked to the
+  // installation: an uninstall disconnects them all, and suspension follows GitHub.
   switch (payload.action) {
     case "deleted": {
       const { error } = await admin
@@ -119,26 +155,25 @@ export async function handleGitHubInstallationRepositoriesEvent(
   input: Record<string, string | undefined> = process.env,
 ) {
   const admin = createSupabaseAdminClient(input);
-  const { data: installation, error } = await admin
+  const { data: installations, error } = await admin
     .from("github_installations")
     .select("workspace_id, installation_id")
     .eq("installation_id", payload.installation.id)
-    .maybeSingle();
+    .order("workspace_id");
 
   if (error) {
     throw error;
   }
 
-  if (!installation) {
-    return;
-  }
-
-  await syncGitHubRepositoriesForWorkspace(
-    {
-      installationId: installation.installation_id,
-      workspaceId: installation.workspace_id,
-    },
-    input,
+  // Every workspace linked to the installation sees the repositories selected on it.
+  await forEachLinkedWorkspace("installation_repositories", installations ?? [], (installation) =>
+    syncGitHubRepositoriesForWorkspace(
+      {
+        installationId: installation.installation_id,
+        workspaceId: installation.workspace_id,
+      },
+      input,
+    ),
   );
 }
 
@@ -155,17 +190,32 @@ export async function handleGitHubPullRequestEvent(
   // use `wallie/setup-...`.
   if (!branchName.startsWith("wallie/")) return;
 
+  const installationId = payload.installation.id;
   const admin = createSupabaseAdminClient(input);
 
-  const { data: installation, error: installationError } = await admin
+  const { data: installations, error: installationError } = await admin
     .from("github_installations")
     .select("id, workspace_id")
-    .eq("installation_id", payload.installation.id)
-    .maybeSingle();
+    .eq("installation_id", installationId)
+    .order("workspace_id");
 
   if (installationError) throw installationError;
-  if (!installation) return;
 
+  // An installation may be linked to several workspaces. Each one resolves its
+  // own repository row and state, so one workspace never reads another's links.
+  await forEachLinkedWorkspace("pull_request", installations ?? [], (installation) =>
+    applyPullRequestEventToWorkspace(admin, payload, installationId, installation, input),
+  );
+}
+
+async function applyPullRequestEventToWorkspace(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  payload: PullRequestEventPayload,
+  installationId: number,
+  installation: { id: string; workspace_id: string },
+  input: Record<string, string | undefined>,
+) {
+  const branchName = payload.pull_request.head.ref;
   const { data: repository, error: repositoryError } = await admin
     .from("github_repositories")
     .select("id, full_name")
@@ -215,7 +265,7 @@ export async function handleGitHubPullRequestEvent(
     if (!owner || !repo || extra) throw new Error("Invalid GitHub repository identity.");
     const { App } = await import("@octokit/app");
     const octokit = await new App(resolveGitHubAppConfig(input)).getInstallationOctokit(
-      payload.installation.id,
+      installationId,
     );
     const { data } = await octokit
       .request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
@@ -307,7 +357,7 @@ export async function handleGitHubPullRequestEvent(
   if (!owner || !repo) throw new Error("Invalid GitHub repository identity.");
   const { App } = await import("@octokit/app");
   const octokit = await new App(resolveGitHubAppConfig(input)).getInstallationOctokit(
-    payload.installation.id,
+    installationId,
   );
   const { data } = await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
     owner,

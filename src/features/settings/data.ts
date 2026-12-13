@@ -12,8 +12,9 @@ import {
   normalizeAgentProviderName,
   type AgentProvider,
 } from "@/lib/agent-config/contracts";
+import { selectCodexAuthSandboxProvider } from "@/lib/codex/auth-sandbox-selection";
 import { DEFAULT_LINEAR_ROUTING_CONFIG } from "@/lib/linear-routing/contracts";
-import { loadWorkspaceSandboxOverview, providerLabel } from "@/lib/sandbox-connections/server";
+import { loadWorkspaceSandboxOverview } from "@/lib/sandbox-connections/server";
 import { approximatePayloadSizeBytes, withServerTiming } from "@/lib/server-timing";
 import { getWorkspaceAvatarUrl } from "@/lib/storage/workspace-avatar";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -97,7 +98,6 @@ export type SettingsWorkspaceProfile = { avatarUrl: string | null; fullName: str
 export type PersonalProviderContext = {
   model?: string;
   provider: AgentProvider;
-  sandboxLabel: string;
   sandboxReady: boolean;
 };
 
@@ -521,10 +521,7 @@ export async function loadSettingsPageData(
                     normalizeAgentProviderName(
                       typeof provider === "string" ? provider : undefined,
                     ) ?? UNSET_AGENT_PROVIDER_FALLBACK,
-                  sandboxLabel: providerLabel(sandbox.activeProvider),
-                  sandboxReady:
-                    sandbox.enabledProviders.includes(sandbox.activeProvider) &&
-                    sandbox.connections[sandbox.activeProvider]?.status === "connected",
+                  sandboxReady: selectCodexAuthSandboxProvider(sandbox) !== null,
                 };
               },
             ),
