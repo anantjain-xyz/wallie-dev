@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeftIcon } from "@/components/shared/icons/arrow-left-icon";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { BackLink } from "@/components/ui/back-link";
@@ -77,6 +77,8 @@ import styles from "./onboarding-worksheet.module.css";
 
 type OnboardingPageClientProps = {
   defaultPipelineHref?: string;
+  /** Server-rendered "Link it" picker for an installation used in another workspace. */
+  githubLinkExisting?: ReactNode;
   githubReason?: string | string[];
   githubStatus?: string | string[];
   initialData: WorkspaceOnboardingData;
@@ -258,6 +260,7 @@ export function scrollOnboardingSetupToTop(target?: {
 
 export function OnboardingPageClient({
   defaultPipelineHref,
+  githubLinkExisting,
   githubReason,
   githubStatus,
   initialData,
@@ -978,6 +981,7 @@ export function OnboardingPageClient({
                 items={railItems}
                 data={data}
                 defaultPipelineHref={defaultPipelineHref}
+                githubLinkExisting={githubLinkExisting}
                 initialNow={renderNow}
                 isSaving={isSaving}
                 onCompleteStep={completeCurrentStep}

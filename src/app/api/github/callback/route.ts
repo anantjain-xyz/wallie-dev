@@ -3,11 +3,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { getGitHubConfigStatus } from "@/features/github/config";
 import {
   githubConnectFailureReason,
-  parseGitHubConnectedReason,
-  parseGitHubConnectFailureReason,
   type GitHubConnectedReason,
-  type GitHubConnectFailureReason,
 } from "@/features/github/connect-errors";
+import {
+  logGitHubConnectFailure,
+  redirectGitHubConnectResult as redirectResult,
+  type GitHubConnectDestination,
+} from "@/features/github/connect-redirect";
 import {
   buildGitHubAuthorizationUrl,
   exchangeGitHubAuthorizationCode,
@@ -22,54 +24,15 @@ import {
   consumeGitHubInstallFlow,
   githubCodeChallenge,
   githubInstallCookieName,
-  githubInstallCookieOptions,
   loadGitHubInstallFlow,
   matchesGitHubStateCookie,
 } from "@/features/github/state";
 import { parseServerEnv } from "@/env/server";
-import { workspaceGitHubCallbackReturnPath, workspaceOnboardingPath } from "@/lib/routes";
 import { decryptSecretValue } from "@/lib/secrets/crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
-
-type Destination = { source: string; workspaceSlug: string };
-type CallbackResult =
-  | { status: "config_missing" | "invalid_state" }
-  | { status: "connected"; reason?: GitHubConnectedReason }
-  | { status: "failed"; reason: GitHubConnectFailureReason | null };
-
-/** Only allowlisted codes reach the URL; anything else is dropped rather than reflected. */
-function allowlistedReason(result: CallbackResult) {
-  if (result.status === "connected") return parseGitHubConnectedReason(result.reason) ?? undefined;
-  if (result.status === "failed")
-    return parseGitHubConnectFailureReason(result.reason) ?? undefined;
-  return undefined;
-}
-
-function redirectResult(appUrl: string, destination: Destination | null, result: CallbackResult) {
-  const { status } = result;
-  const reason = allowlistedReason(result);
-  const query = new URLSearchParams({ github: status });
-  if (reason) query.set("reason", reason);
-  let path = `/?${query}`;
-  if (destination?.source === "onboarding") {
-    query.set("step", "github");
-    path = `${workspaceOnboardingPath(destination.workspaceSlug)}?${query}`;
-  } else if (destination) {
-    path = workspaceGitHubCallbackReturnPath(destination.workspaceSlug, status, reason);
-  }
-  const response = NextResponse.redirect(new URL(path, appUrl), {
-    status: 303,
-    headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" },
-  });
-  response.cookies.set(githubInstallCookieName, "", {
-    ...githubInstallCookieOptions(appUrl),
-    maxAge: 0,
-  });
-  return response;
-}
 
 async function activateOnboardingGitHubStep(workspaceId: string) {
   // best-effort: the installation is already connected; this only advances
@@ -84,30 +47,10 @@ async function activateOnboardingGitHubStep(workspaceId: string) {
     .neq("status", "completed");
 }
 
-function logConnectFailure(
-  message: string,
-  details: {
-    error?: unknown;
-    installationId: number | null;
-    reason: GitHubConnectFailureReason | GitHubConnectedReason | "unknown";
-    workspaceId: string | null;
-  },
-) {
-  const { error, ...fields } = details;
-  // Log only fixed codes and IDs. Error messages can carry OAuth codes, tokens,
-  // or upstream diagnostics, so an error contributes its class name only.
-  console.error(`[github-callback] ${message}`, {
-    ...fields,
-    ...(error === undefined
-      ? {}
-      : { errorName: error instanceof Error ? error.name : typeof error }),
-  });
-}
-
 export async function GET(request: NextRequest) {
   const env = parseServerEnv();
   const state = request.nextUrl.searchParams.get("state");
-  let destination: Destination | null = null;
+  let destination: GitHubConnectDestination | null = null;
   let workspaceId: string | null = null;
   let installationId: number | null = null;
   if (!matchesGitHubStateCookie(state, request.cookies.get(githubInstallCookieName)?.value)) {
@@ -131,7 +74,11 @@ export async function GET(request: NextRequest) {
     }
     if (request.nextUrl.searchParams.has("error")) {
       // The person declined on GitHub. GitHub's error text is not reflected.
-      logConnectFailure("connect failed", { installationId, reason: "denied", workspaceId });
+      logGitHubConnectFailure("github-callback", "connect failed", {
+        installationId,
+        reason: "denied",
+        workspaceId,
+      });
       return redirectResult(env.NEXT_PUBLIC_APP_URL, destination, {
         status: "failed",
         reason: "denied",
@@ -195,7 +142,7 @@ export async function GET(request: NextRequest) {
       });
     } catch (error) {
       connectedReason = "repositories_unsynced";
-      logConnectFailure("repository sync failed", {
+      logGitHubConnectFailure("github-callback", "repository sync failed", {
         error,
         installationId,
         reason: connectedReason,
@@ -217,7 +164,7 @@ export async function GET(request: NextRequest) {
     // Never expose OAuth codes, tokens, or upstream credential-bearing diagnostics:
     // only a fixed reason code leaves this handler.
     const reason = githubConnectFailureReason(error, null);
-    logConnectFailure("connect failed", {
+    logGitHubConnectFailure("github-callback", "connect failed", {
       error,
       installationId,
       reason: reason ?? "unknown",

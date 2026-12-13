@@ -8,6 +8,7 @@ import {
   advanceGitHubInstallFlow,
   consumeGitHubInstallFlow,
   createGitHubInstallFlow,
+  createGitHubLinkFlow,
   githubCodeChallenge,
   githubInstallCookieOptions,
   hashGitHubState,
@@ -158,6 +159,27 @@ describe("GitHub install flows", () => {
     const authorized = { ...flow, installation_id: 42, phase: "authorize" };
     vi.advanceTimersByTime(600_000);
     expect(await consumeGitHubInstallFlow(authorized)).toBe(false);
+  });
+
+  it("starts a link flow at the authorize phase with a PKCE challenge for its own verifier", async () => {
+    const { state, codeChallenge } = await createGitHubLinkFlow({ ...input, installationId: 71 });
+    const flow = (await loadGitHubInstallFlow(state, input.userId)) as GitHubInstallFlow;
+    expect(flow).toMatchObject({
+      installation_id: 71,
+      phase: "authorize",
+      source: "settings",
+      user_id: input.userId,
+      workspace_id: input.workspaceId,
+    });
+    expect(codeChallenge).toBe(
+      githubCodeChallenge(decryptSecretValue(flow.encrypted_code_verifier)),
+    );
+    expect(JSON.stringify(rows)).not.toContain(state);
+    // The install-phase transition cannot overwrite the requested installation.
+    expect(await advanceGitHubInstallFlow(flow, 99)).toBe(false);
+    expect(await consumeGitHubInstallFlow({ ...flow, installation_id: 99 })).toBe(false);
+    expect(await consumeGitHubInstallFlow(flow)).toBe(true);
+    expect(await loadGitHubInstallFlow(state, input.userId)).toBeNull();
   });
 
   it("only cleans up expired flows for the current user", async () => {

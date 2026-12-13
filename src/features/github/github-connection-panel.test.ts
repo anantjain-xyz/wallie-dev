@@ -217,6 +217,54 @@ describe("GitHubConnectionPanel", () => {
     expect(markup).toMatch(/>Manage on GitHub<\/a><form data-disconnect="slot"><\/form><\/div>/);
   });
 
+  it.each(["settings", "onboarding"] as const)(
+    "renders the server-provided link picker under Install only while nothing is linked (%s)",
+    (source) => {
+      const linkExistingForm = React.createElement("details", { "data-link": "slot" });
+      const github = {
+        installation: null,
+        missingAppKeys: [],
+        missingWebhookKeys: [],
+        primaryProfile: null,
+        repositories: [],
+      };
+      const unlinked = renderToStaticMarkup(
+        React.createElement(GitHubConnectionPanel, {
+          canManage: true,
+          github,
+          linkExistingForm,
+          source,
+          workspaceId: WORKSPACE_ID,
+        }),
+      );
+      expect(unlinked).toMatch(/>Install GitHub App<\/button>.*<\/div><details data-link="slot">/);
+
+      const linked = renderToStaticMarkup(
+        React.createElement(GitHubConnectionPanel, {
+          canManage: true,
+          github: {
+            ...github,
+            installation: {
+              appId: 123,
+              id: "installation-1",
+              installationId: 456,
+              installationUrl: "https://github.com/settings/installations/456",
+              permissions: {},
+              suspended: false,
+              targetName: "acme",
+              targetType: "Organization",
+              updatedAt: "2026-05-16T18:00:00.000Z",
+            },
+          },
+          linkExistingForm,
+          source,
+          workspaceId: WORKSPACE_ID,
+        }),
+      );
+      expect(linked).not.toContain("data-link");
+    },
+  );
+
   it("explains the blocked state for self-hosters when GitHub App env vars are unset", () => {
     const github = {
       installation: null,

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 
 import { githubReturnFeedback } from "@/features/github/connection-presentation";
 import { GitHubDisconnectForm } from "@/features/github/github-disconnect-form";
@@ -247,12 +247,15 @@ async function DefaultFactoryDetails({
  */
 export function WorkspaceIntegrationsSections({
   defaultFactory,
+  githubLinkExisting,
   githubReason,
   githubStatus,
   initialData,
   setupData,
 }: {
   defaultFactory: Promise<DefaultFactory>;
+  /** Server-rendered "Link it" picker, offered while this workspace has no installation. */
+  githubLinkExisting?: ReactNode;
   githubReason: string | null;
   githubStatus: string | null;
   initialData: SettingsInitialData;
@@ -270,6 +273,7 @@ export function WorkspaceIntegrationsSections({
             ? githubReturnFeedback(githubStatus, github.installation, githubReason)
             : null
         }
+        linkExistingForm={githubLinkExisting}
         workspaceId={workspace.id}
       />
       <Suspense

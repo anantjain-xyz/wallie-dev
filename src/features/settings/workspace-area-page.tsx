@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { forwardedFactoryManagementHref } from "@/features/factories/factory-management-links";
 import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
+import { GitHubLinkExisting } from "@/features/github/github-link-existing-form";
 import { loadSettingsPageData, type SettingsDataScope } from "@/features/settings/data";
 import {
   DangerActionsIsland,
@@ -144,6 +145,14 @@ export async function WorkspaceAreaPageView({
                 factories.find(({ isDefault, status }) => isDefault && status === "active"),
               )
               .catch(() => undefined)}
+            githubLinkExisting={
+              <GitHubLinkExisting
+                canManage={canManage}
+                github={initialData.github}
+                source="settings"
+                workspaceId={workspace.id}
+              />
+            }
             githubReason={firstValue(searchParams.reason) ?? null}
             githubStatus={firstValue(searchParams.github) ?? null}
             initialData={initialData}
