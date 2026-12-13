@@ -1241,6 +1241,8 @@ describe("OnboardingPageClient", () => {
     });
     const html = renderSetup(data);
 
+    // The reviewed stages are shown read-only.
+    expect(html).not.toContain("Save pipeline");
     expect(reportedContinue(data)).toEqual(enabledContinue);
   });
 

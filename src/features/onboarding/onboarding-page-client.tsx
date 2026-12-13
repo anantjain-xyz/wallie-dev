@@ -264,8 +264,9 @@ export function OnboardingPageClient({
   );
   const [savingAction, setSavingAction] = useState<string | null>(null);
   const [stepDraft, setStepDraft] = useState<KeyedOnboardingStepDraft | null>(null);
-  const [stepActionReport, setStepActionReport] =
-    useState<KeyedOnboardingStepActionState | null>(null);
+  const [stepActionReport, setStepActionReport] = useState<KeyedOnboardingStepActionState | null>(
+    null,
+  );
   const [leaveAction, setLeaveAction] = useState<(() => void) | null>(null);
   const [isStartingVerification, setIsStartingVerification] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
