@@ -219,10 +219,13 @@ describe("GitHubConnectionPanel", () => {
           workspaceId: WORKSPACE_ID,
         }),
       );
-      const form = `<form action="/api/github/disconnect" method="post"><input type="hidden" name="workspaceId" value="${WORKSPACE_ID}"/>`;
       if (shown) {
-        expect(markup).toContain(form);
-        expect(markup).toContain(">Disconnect</button>");
+        expect(markup).toMatch(/<summary[^>]*>Disconnect<\/summary>/);
+        expect(markup).toMatch(/<form[^>]* action="\/api\/github\/disconnect" method="post">/);
+        expect(markup).toContain(
+          `<input type="hidden" name="workspaceId" value="${WORKSPACE_ID}"/>`,
+        );
+        expect(markup).toContain(">Disconnect this workspace</button>");
       } else {
         expect(markup).not.toContain("/api/github/disconnect");
       }
