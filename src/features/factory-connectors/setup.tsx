@@ -28,13 +28,17 @@ import { connectorCommand } from "./request";
 import type { ConnectorInstallation, ConnectorProvider, ConnectorResource } from "./resources";
 
 type ResourceKind = ConnectorResource["kind"];
-type MappingConfirmation = Extract<ConnectorSetupCommand, { action: "disconnect" | "disable" }>;
+type MappingConfirmation = Extract<
+  ConnectorSetupCommand,
+  { action: "disconnect" | "disable" | "release" }
+>;
 type IntakeConfirmation = Extract<ConnectorSetupCommand, { action: "disable_github_request" }>;
 
 const setupMessage: Record<ConnectorSetupCommand["action"], string> = {
   connect: "Connector connected.",
   map: "Resource mapped to this factory.",
   disable: "Resource mapping disabled.",
+  release: "Resource released. Another factory or workspace can map it now.",
   disconnect: "Connector disconnected.",
   github_request: "GitHub request label saved.",
   disable_github_request: "New sessions are off for this request type.",
@@ -57,10 +61,38 @@ const connectedSetupCopy: Record<Exclude<ConnectorProvider, "slack">, string> = 
   linear: "Choose a team or project to map to",
 };
 
+const confirmationCopy: Record<
+  MappingConfirmation["action"],
+  { action: string; pending: string; receipt: string; effect: string }
+> = {
+  disable: {
+    action: "Disable mapping",
+    pending: "Disabling mapping…",
+    receipt: "Selected factory mapping",
+    effect:
+      "New work and replies through this mapping will stop. Delivery history stays available.",
+  },
+  release: {
+    action: "Release resource",
+    pending: "Releasing resource…",
+    receipt: "Selected factory mapping",
+    effect:
+      "This factory gives up the resource, so another factory or workspace can map it. Delivery history stays with this factory. To use the resource here again, map it again.",
+  },
+  disconnect: {
+    action: "Disconnect connector",
+    pending: "Disconnecting…",
+    receipt: "Shared workspace installation",
+    effect:
+      "Every factory in this workspace that uses this installation loses the connection. Delivery history stays available.",
+  },
+};
+
 const setupAction: Record<ConnectorSetupCommand["action"], string> = {
   connect: "connect the provider",
   map: "map the resource",
   disable: "disable the mapping",
+  release: "release the resource",
   disconnect: "disconnect the connector",
   github_request: "save the request label",
   disable_github_request: "turn off new sessions from these requests",
@@ -222,7 +254,10 @@ export function ConnectorSetup({
   const restoreFocusRef = useRef<HTMLElement>(null);
   const action = useConnectorSetup(endpoint, setMessage, onChanged);
   const inactive = disabled || action.isBusy;
-  const disconnecting = confirm?.command.action === "disconnect";
+  const copy = confirmationCopy[confirm?.command.action ?? "disable"];
+  const releasable = Boolean(
+    resource && installation && (!resource.enabled || installation.status === "disconnected"),
+  );
 
   function openConfirmation(command: MappingConfirmation, opener: HTMLButtonElement) {
     restoreFocusRef.current = opener;
@@ -238,14 +273,17 @@ export function ConnectorSetup({
         subject: installationName ?? label,
         title: `Disconnect ${label} from this workspace?`,
       });
-    } else if (command.action === "disable" && resource) {
+    } else if ((command.action === "disable" || command.action === "release") && resource) {
       const name = resourceName || resource.label?.trim();
       const subject = name || "this resource";
       setConfirm({
         command,
         detail: name ? undefined : `Provider resource ${resource.externalId}`,
         subject: factoryName ? `${factoryName} · ${subject}` : subject,
-        title: `Disable mapping for ${subject}?`,
+        title:
+          command.action === "release"
+            ? `Release ${subject} from this factory?`
+            : `Disable mapping for ${subject}?`,
       });
     }
   }
@@ -334,7 +372,8 @@ export function ConnectorSetup({
           setMessage={setMessage}
         />
       ) : null}
-      {installation && (resource?.enabled || installation.status !== "disconnected") ? (
+      {installation &&
+      (resource?.enabled || releasable || installation.status !== "disconnected") ? (
         <div className="flex flex-wrap gap-2">
           {resource?.enabled ? (
             <button
@@ -354,6 +393,26 @@ export function ConnectorSetup({
               type="button"
             >
               Disable mapping
+            </button>
+          ) : null}
+          {resource && releasable ? (
+            <button
+              className={quietConnectionAction}
+              disabled={inactive}
+              onClick={(event) =>
+                openConfirmation(
+                  {
+                    action: "release",
+                    resourceId: resource.id,
+                    expectedGeneration: installation.generation,
+                    expectedMappingRevision: resource.mappingRevision,
+                  },
+                  event.currentTarget,
+                )
+              }
+              type="button"
+            >
+              Release resource
             </button>
           ) : null}
           {installation.status !== "disconnected" ? (
@@ -378,21 +437,17 @@ export function ConnectorSetup({
         </div>
       ) : null}
       <DestructiveConfirmationDialog
-        actionLabel={disconnecting ? "Disconnect connector" : "Disable mapping"}
+        actionLabel={copy.action}
         description={
           <>
             <ConnectionReceipt>
-              <span className="type-secondary block text-muted">
-                {disconnecting ? "Shared workspace installation" : "Selected factory mapping"}
-              </span>
+              <span className="type-secondary block text-muted">{copy.receipt}</span>
               <strong className="block font-semibold text-foreground">{confirm?.subject}</strong>
               {confirm?.detail ? (
                 <span className="type-secondary block text-muted">{confirm.detail}</span>
               ) : null}
             </ConnectionReceipt>
-            {disconnecting
-              ? "Every factory in this workspace that uses this installation loses the connection. Delivery history stays available."
-              : "New work and replies through this mapping will stop. Delivery history stays available."}
+            {copy.effect}
           </>
         }
         errorMessage={message?.kind === "error" ? message.text : null}
@@ -402,7 +457,7 @@ export function ConnectorSetup({
         }}
         open={confirm !== null}
         pending={action.isBusy}
-        pendingLabel={disconnecting ? "Disconnecting…" : "Disabling mapping…"}
+        pendingLabel={copy.pending}
         restoreFocusRef={restoreFocusRef}
         title={<span className="[overflow-wrap:anywhere]">{confirm?.title}</span>}
       />

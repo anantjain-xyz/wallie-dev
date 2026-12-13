@@ -130,6 +130,7 @@ async function mappedResource(admin: Admin, scope: Scope, resourceId: string) {
     .eq("workspace_id", scope.p_workspace_id)
     .eq("factory_id", scope.p_factory_id)
     .eq("id", resourceId)
+    .is("released_at", null)
     .maybeSingle();
   if (error) throw error;
   if (!data) throw new ConnectorSetupFailure(404, "Connector resource is unavailable.");
@@ -410,6 +411,17 @@ export async function applyConnectorSetup(
     });
     if (error) throw error;
     return { disconnected: true };
+  }
+  if (command.action === "release") {
+    const { data, error } = await admin.rpc("release_connector_resource", {
+      ...scope,
+      p_resource_id: command.resourceId,
+      p_expected_installation_generation: command.expectedGeneration,
+      p_expected_revision: command.expectedMappingRevision,
+    });
+    if (error) throw error;
+    z.tuple([z.object({ resource_id: z.literal(command.resourceId) })]).parse(data);
+    return { released: true };
   }
   if (command.action === "disable") {
     const resource = await mappedResource(admin, scope, command.resourceId);

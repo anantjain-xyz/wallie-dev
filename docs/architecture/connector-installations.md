@@ -11,9 +11,27 @@ or admin publishes a mapping revision to enable or disable the resource.
 | Slack    | Channel ID            | The verified workspace and app install with an encrypted bot token pinned to the current generation.                  |
 
 A connector installation belongs to one workspace. A GitHub App installation
-can be linked to several workspaces, but only the first workspace to configure
-the GitHub connector for it can use the connector; setup in another workspace
-reports the installation as unavailable.
+can be linked to several workspaces, and each linked workspace can configure
+the GitHub connector for it. Linking proves GitHub account ownership or
+organization admin, so setup needs only the workspace's own unsuspended
+`github_installations` row. Each workspace gets its own connector row with its
+own generation, credential reference and disconnect state, so disconnecting in
+one workspace leaves the others connected. A Linear organization or a Slack
+team and app can still be configured by only one workspace; setup in another
+workspace reports the installation as unavailable.
+
+A resource (a repository, Linear team or project, or Slack channel) maps to at
+most one factory across all workspaces, even when several workspaces share the
+installation. Ingest resolves the mapped resource first and then that
+resource's installation, so a provider event reaches one factory. To hand a
+resource to another factory or workspace, a workspace owner or admin of the
+owning workspace disables its mapping (or disconnects the connector) and then
+chooses **Release resource**. `release_connector_resource` checks the expected
+installation generation and mapping revision and sets `released_at`. The
+released row keeps its mapping revisions, deliveries, receipts and
+conversation sources, which only the original factory's members can read. A
+new claim creates a new row. A released row has no subscription, so late
+events for it are ignored, even after its connector reconnects.
 
 Provider setup verifies the tenant, installation, and selected resources before
 calling the service-only configuration functions. Factory members can read

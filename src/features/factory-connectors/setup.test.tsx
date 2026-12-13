@@ -2,13 +2,13 @@
 
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 
-import type { ConnectorInstallation } from "./resources";
+import type { ConnectorInstallation, ConnectorResource } from "./resources";
 import { ConnectorSetup } from "./setup";
 
 const endpoint = "/api/fixture/connectors";
@@ -356,4 +356,68 @@ it("explains the workspace scope of connecting GitHub", async () => {
     ),
   ).toBeVisible();
   expect(screen.getByRole("button", { name: "Connect GitHub" })).toBeEnabled();
+});
+
+it("offers release only for a disabled mapping and sends the exact revisions", async () => {
+  const mapping: ConnectorResource = {
+    id: resourceId,
+    installationId: installation.id,
+    provider: "linear",
+    kind: "team",
+    externalId: teamId,
+    label: "Platform",
+    mappingRevision: 4,
+    enabled: true,
+    connectionStatus: "connected",
+    githubRequests: [],
+  };
+  const props = {
+    disabled: false,
+    endpoint,
+    factoryName: "Delivery",
+    installation,
+    installations: [installation],
+    provider: "linear" as const,
+    workspaceSlug: "acme",
+  };
+  const { rerender } = render(
+    <ConnectorSetup {...props} onChanged={vi.fn()} resource={mapping} resources={[mapping]} />,
+    { wrapper: OverlayProvider },
+  );
+  expect(screen.getByRole("button", { name: "Disable mapping" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "Release resource" })).not.toBeInTheDocument();
+
+  const fetchMock = vi
+    .fn<(url: string, init?: RequestInit) => Promise<Response>>()
+    .mockResolvedValue(Response.json({ released: true }));
+  vi.stubGlobal("fetch", fetchMock);
+  const onChanged = vi.fn();
+  const disabledMapping = { ...mapping, enabled: false, mappingRevision: 5 };
+  rerender(
+    <ConnectorSetup
+      {...props}
+      onChanged={onChanged}
+      resource={disabledMapping}
+      resources={[disabledMapping]}
+    />,
+  );
+  const user = userEvent.setup();
+  expect(screen.queryByRole("button", { name: "Disable mapping" })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Release resource" }));
+  const dialog = await screen.findByRole("alertdialog");
+  expect(dialog).toHaveTextContent("Release Platform from this factory?");
+  expect(dialog).toHaveTextContent("another factory or workspace can map it");
+  await user.click(within(dialog).getByRole("button", { name: "Release resource" }));
+
+  expect(fetchMock).toHaveBeenCalledWith(`${endpoint}/setup`, expect.anything());
+  expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+    action: "release",
+    resourceId,
+    expectedGeneration: 7,
+    expectedMappingRevision: 5,
+  });
+  expect(onChanged).toHaveBeenCalled();
+  expect(
+    await screen.findByText("Resource released. Another factory or workspace can map it now."),
+  ).toBeVisible();
 });

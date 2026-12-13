@@ -150,6 +150,7 @@ function fixture(role = "owner", provider: "github" | "linear" = "linear") {
     configure_github_connector_request: 2,
     disable_github_connector_request: 3,
     disconnect_connector_installation: 8,
+    release_connector_resource: [{ resource_id: resourceId, released_at: "2026-12-13T09:00:00Z" }],
   };
   const requests: Array<{ name: string; query: URLSearchParams; body: unknown }> = [];
   const databaseFetch = vi.fn<typeof fetch>().mockImplementation(async (...args) => {
@@ -601,5 +602,39 @@ describe("factory connector setup", () => {
     ]);
     expect(mock.github).not.toHaveBeenCalled();
     expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it("releases only the exact scoped mapping revision without provider access", async () => {
+    const { upstream, called } = fixture();
+    const released = await setup({
+      action: "release",
+      resourceId,
+      expectedGeneration: 7,
+      expectedMappingRevision: 3,
+    });
+    expect(released.status).toBe(200);
+    expect(await released.json()).toEqual({ released: true });
+    expect(called("release_connector_resource")).toEqual([
+      expect.objectContaining({
+        p_resource_id: resourceId,
+        p_expected_installation_generation: 7,
+        p_expected_revision: 3,
+      }),
+    ]);
+    expect(called("publish_connector_resource_mapping")).toEqual([]);
+    expect(mock.github).not.toHaveBeenCalled();
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it("refuses to release for a workspace member who is not an admin", async () => {
+    fixture("member");
+    const response = await setup({
+      action: "release",
+      resourceId,
+      expectedGeneration: 7,
+      expectedMappingRevision: 3,
+    });
+    expect(response.status).toBe(403);
+    expect(mock.admin).not.toHaveBeenCalled();
   });
 });
