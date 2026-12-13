@@ -10,8 +10,11 @@ import {
 import { sandboxAcquisitionLabels, sandboxAcquisitionName } from "./acquisition-identity";
 import { finalizeSandboxAcquisition, observeUntilAbort } from "./lifecycle";
 import type {
+  CreateDetachedSandboxInput,
   CreateSessionSandboxInput,
   CreateUtilitySandboxInput,
+  DetachedSandboxCommand,
+  DetachedSandboxHandle,
   RunningSandboxSummary,
   SandboxAcquisitionIdentity,
   SandboxConnection,
@@ -622,9 +625,74 @@ export async function createVercelQualifiedBenchmarkReplaySandbox(
   return sandbox;
 }
 
+function adaptVercelDetachedCommand(command: Command): DetachedSandboxCommand {
+  return {
+    get exitCode() {
+      return command.exitCode;
+    },
+    id: command.cmdId,
+    logs: (opts) => command.logs(opts),
+    output: () => command.output("both"),
+    outputIsSnapshot: false,
+    wait: async (opts) => adaptVercelDetachedCommand(await command.wait(opts)),
+  };
+}
+
+/**
+ * Detached commands use Vercel's own command ids. Errors pass through
+ * unchanged so callers can read the provider status with
+ * `vercelSandboxErrorStatus`.
+ */
+function adaptVercelDetachedSandbox(sandbox: Sandbox & { sandboxId?: string }) {
+  return {
+    get id() {
+      return sandbox.name || sandbox.sandboxId || "";
+    },
+    homePath: REPO_PATH,
+    startCommand: async (input) =>
+      adaptVercelDetachedCommand(await sandbox.runCommand({ ...input, detached: true })),
+    getCommand: async (commandId) =>
+      adaptVercelDetachedCommand(await sandbox.getCommand(commandId)),
+    readFile: async (path) => (await sandbox.readFileToBuffer({ path }))?.toString("utf8") ?? null,
+    stop: async () => {
+      await sandbox.stop();
+    },
+    close: async () => {
+      // The Vercel SDK holds no connection between calls.
+    },
+  } satisfies DetachedSandboxHandle;
+}
+
+async function createVercelDetachedSandbox(
+  input: CreateDetachedSandboxInput,
+  connection: VercelConnection,
+): Promise<DetachedSandboxHandle> {
+  return adaptVercelDetachedSandbox(
+    await Sandbox.create({
+      ...vercelClientOptions(connection.credentials),
+      env: input.env(REPO_PATH),
+      persistent: false,
+      resources: { vcpus: 1 },
+      runtime: "node22",
+      timeout: input.timeoutMs,
+    }),
+  );
+}
+
+async function attachVercelDetachedSandbox(
+  sandboxId: string,
+  connection: VercelConnection,
+): Promise<DetachedSandboxHandle> {
+  return adaptVercelDetachedSandbox(
+    await Sandbox.get({ ...vercelClientOptions(connection.credentials), name: sandboxId }),
+  );
+}
+
 export const vercelSandboxDriver: SandboxProviderDriver<VercelConnection> = {
   create: createVercelSessionSandbox,
   createUtility: (input, connection) => createVercelUtilitySandbox(input, connection, "utility"),
+  createDetached: createVercelDetachedSandbox,
+  attachDetached: attachVercelDetachedSandbox,
   findAcquisition: findVercelAcquisition,
   hasRecoverableSource: hasRecoverableVercelSandboxSource,
   listRunning: (connection, options) =>

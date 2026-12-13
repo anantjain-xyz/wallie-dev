@@ -6,6 +6,7 @@ import { Daytona, DaytonaNotFoundError } from "@daytona/sdk";
 
 import { SandboxLogBuffer, shellEnvPrefix, shellJoin, shellQuote } from "./command";
 import { sandboxAcquisitionLabels, sandboxAcquisitionName } from "./acquisition-identity";
+import { FileBackedDetachedCommand, fileBackedCommandLauncher } from "./detached-command";
 import { finalizeSandboxAcquisition, observeUntilAbort } from "./lifecycle";
 import {
   outboundWebSocketTrace,
@@ -13,7 +14,10 @@ import {
   type OutboundWebSocketTrace,
 } from "./outbound-websocket";
 import type {
+  CreateDetachedSandboxInput,
   CreateSessionSandboxInput,
+  DetachedSandboxCommand,
+  DetachedSandboxHandle,
   RunningSandboxSummary,
   SandboxAcquisitionIdentity,
   SandboxCommandResult,
@@ -25,6 +29,8 @@ import type {
 } from "./types";
 
 const REPO_PATH = "/home/daytona/wallie/repo";
+const HOME_PATH = "/home/daytona";
+const DETACHED_START_TIMEOUT_SECONDS = 30;
 const DEFAULT_TIMEOUT_MS = 30 * 60_000;
 const MAX_CREATE_TIMEOUT_SECONDS = 30 * 60;
 const DAYTONA_CLOUD_API_URL = "https://app.daytona.io/api";
@@ -478,6 +484,108 @@ export async function hasRecoverableDaytonaSandboxSource(
   }
 }
 
+class DaytonaDetachedSandboxHandle implements DetachedSandboxHandle {
+  readonly homePath = HOME_PATH;
+  private closed = false;
+
+  constructor(
+    private readonly client: Daytona,
+    private readonly sandbox: Awaited<ReturnType<Daytona["create"]>>,
+  ) {}
+
+  get id(): string {
+    return this.sandbox.id;
+  }
+
+  async startCommand(input: {
+    args: string[];
+    cmd: string;
+    cwd: string;
+    env: Record<string, string>;
+  }): Promise<DetachedSandboxCommand> {
+    const { commandId, script } = fileBackedCommandLauncher(input);
+    const result = await this.sandbox.process.executeCommand(
+      script,
+      input.cwd,
+      input.env,
+      DETACHED_START_TIMEOUT_SECONDS,
+    );
+    if (result.exitCode !== 0) throw new Error(result.result || "Failed to start the command.");
+    return this.trackCommand(commandId);
+  }
+
+  async getCommand(commandId: string): Promise<DetachedSandboxCommand> {
+    return this.trackCommand(commandId);
+  }
+
+  async readFile(path: string): Promise<string | null> {
+    try {
+      return (await this.sandbox.fs.downloadFile(path)).toString("utf8");
+    } catch (error) {
+      if (error instanceof DaytonaNotFoundError) return null;
+      throw error;
+    }
+  }
+
+  async stop(): Promise<void> {
+    try {
+      await this.sandbox.delete(60, true);
+    } catch (error) {
+      if (!(error instanceof DaytonaNotFoundError)) throw error;
+    } finally {
+      await this.close();
+    }
+  }
+
+  async close(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    await this.client[Symbol.asyncDispose]();
+  }
+
+  private trackCommand(commandId: string): DetachedSandboxCommand {
+    return new FileBackedDetachedCommand(commandId, (path) => this.readFile(path));
+  }
+}
+
+async function createDaytonaDetachedSandbox(
+  input: CreateDetachedSandboxInput,
+  connection: DaytonaConnection,
+): Promise<DetachedSandboxHandle> {
+  const client = createClient(connection);
+  try {
+    const sandbox = await client.create(
+      {
+        autoStopInterval: 0,
+        ephemeral: true,
+        envVars: input.env(HOME_PATH),
+        image: "node:22-bookworm",
+        labels: input.labels,
+        resources: { cpu: 2, disk: 10, memory: 4 },
+        ttlMinutes: Math.ceil(input.timeoutMs / 60_000),
+      },
+      { timeout: 60 },
+    );
+    return new DaytonaDetachedSandboxHandle(client, sandbox);
+  } catch (error) {
+    await client[Symbol.asyncDispose]();
+    throw error;
+  }
+}
+
+async function attachDaytonaDetachedSandbox(
+  sandboxId: string,
+  connection: DaytonaConnection,
+): Promise<DetachedSandboxHandle> {
+  const client = createClient(connection);
+  try {
+    return new DaytonaDetachedSandboxHandle(client, await client.get(sandboxId));
+  } catch (error) {
+    await client[Symbol.asyncDispose]();
+    throw error;
+  }
+}
+
 export const daytonaSandboxDriver: SandboxProviderDriver<DaytonaConnection> = {
   create: createDaytonaSessionSandbox,
   createUtility: async (input, connection) => {
@@ -510,6 +618,8 @@ export const daytonaSandboxDriver: SandboxProviderDriver<DaytonaConnection> = {
       throw error;
     }
   },
+  createDetached: createDaytonaDetachedSandbox,
+  attachDetached: attachDaytonaDetachedSandbox,
   findAcquisition: findDaytonaAcquisition,
   listRunning: listRunningDaytonaSandboxes,
   hasRecoverableSource: hasRecoverableDaytonaSandboxSource,

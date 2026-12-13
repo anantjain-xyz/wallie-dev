@@ -728,39 +728,6 @@
   },
   {
     "type": "dependency",
-    "from": "src/lib/codex/device-auth.ts",
-    "to": "node_modules/@daytona/sdk/esm/index.d.ts",
-    "unresolvedTo": "@daytona/sdk",
-    "dependencyTypes": ["npm", "import"],
-    "rule": {
-      "severity": "error",
-      "name": "sdk-adapters-only"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/lib/codex/device-auth.ts",
-    "to": "node_modules/@vercel/sandbox/dist/index.d.ts",
-    "unresolvedTo": "@vercel/sandbox",
-    "dependencyTypes": ["npm", "import"],
-    "rule": {
-      "severity": "error",
-      "name": "sdk-adapters-only"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/lib/codex/device-auth.ts",
-    "to": "node_modules/e2b/dist/index.mjs",
-    "unresolvedTo": "e2b",
-    "dependencyTypes": ["npm", "import"],
-    "rule": {
-      "severity": "error",
-      "name": "sdk-adapters-only"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/lib/factory-benchmarks/inference-relay-route.ts",
     "to": "node_modules/@vercel/sandbox/dist/index.d.ts",
     "unresolvedTo": "@vercel/sandbox",

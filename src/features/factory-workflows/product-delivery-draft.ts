@@ -86,7 +86,7 @@ export function productDeliveryGraphBlockers(
       if (!reference || (profile && !eligible)) {
         add(
           path,
-          `Choose ${route ? "a Codex Foreman" : "a delegated"} execution profile for ${node.id}.`,
+          `Choose ${route ? "a Foreman-capable" : "a delegated"} execution profile for ${node.id}.`,
         );
       } else if (!profile) {
         add(path, `Replace the unavailable execution profile for ${node.id}.`);

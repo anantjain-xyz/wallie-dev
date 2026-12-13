@@ -670,3 +670,115 @@ it("finds only an exact nonpersistent Vercel reservation and never resumes for l
     [],
   );
 });
+
+describe("Vercel detached sandboxes", () => {
+  function detachedCommand(exitCode: number | null) {
+    return {
+      cmdId: "cmd-1",
+      exitCode,
+      logs: vi.fn(async function* logs() {
+        yield { data: "hello\n", stream: "stdout" as const };
+      }),
+      output: vi.fn(async () => "hello\n"),
+      wait: vi.fn(async () => detachedCommand(0)),
+    };
+  }
+
+  it("boots a one-vCPU node22 sandbox with the caller's environment", async () => {
+    const handle = await vercelSandboxDriver.createDetached(
+      {
+        env: (home) => ({ CI: "1", TOOL_HOME: `${home}/.tool` }),
+        labels: { wallie_workspace_id: "workspace-1" },
+        timeoutMs: 660_000,
+      },
+      vercelConnection,
+    );
+
+    expect(mocked.sandboxCreate).toHaveBeenCalledWith({
+      env: { CI: "1", TOOL_HOME: "/vercel/sandbox/.tool" },
+      fetch: vercelSandboxFetch,
+      persistent: false,
+      projectId: "prj_123",
+      resources: { vcpus: 1 },
+      runtime: "node22",
+      teamId: "team_123",
+      timeout: 660_000,
+      token: "vca_secret",
+    });
+    expect(handle).toMatchObject({ homePath: "/vercel/sandbox", id: "sandbox-1" });
+  });
+
+  it("follows native detached commands from a reattached handle", async () => {
+    const running = detachedCommand(null);
+    const runCommand = vi.fn(async () => running);
+    mocked.sandboxCreate.mockResolvedValue(sandbox({ runCommand }));
+    const handle = await vercelSandboxDriver.createDetached(
+      { env: () => ({}), labels: {}, timeoutMs: 60_000 },
+      vercelConnection,
+    );
+
+    const command = await handle.startCommand({
+      args: ["-lc", "echo hi"],
+      cmd: "bash",
+      cwd: "/vercel/sandbox",
+      env: { CI: "1" },
+    });
+    expect(runCommand).toHaveBeenCalledWith({
+      args: ["-lc", "echo hi"],
+      cmd: "bash",
+      cwd: "/vercel/sandbox",
+      detached: true,
+      env: { CI: "1" },
+    });
+    expect(command).toMatchObject({ exitCode: null, id: "cmd-1", outputIsSnapshot: false });
+
+    const readFileToBuffer = vi
+      .fn()
+      .mockResolvedValueOnce(Buffer.from("{}", "utf8"))
+      .mockResolvedValueOnce(null);
+    const stop = vi.fn();
+    const getCommand = vi.fn(async () => running);
+    mocked.sandboxGet.mockResolvedValue(sandbox({ getCommand, readFileToBuffer, stop }));
+    const reattached = await vercelSandboxDriver.attachDetached("sandbox-1", vercelConnection);
+    expect(mocked.sandboxGet).toHaveBeenCalledWith({
+      fetch: vercelSandboxFetch,
+      name: "sandbox-1",
+      projectId: "prj_123",
+      teamId: "team_123",
+      token: "vca_secret",
+    });
+
+    const followed = await reattached.getCommand("cmd-1");
+    expect(getCommand).toHaveBeenCalledWith("cmd-1");
+    const signal = new AbortController().signal;
+    const logs: string[] = [];
+    for await (const entry of followed.logs({ signal })) logs.push(entry.data);
+    expect(logs).toEqual(["hello\n"]);
+    expect(running.logs).toHaveBeenCalledWith({ signal });
+    expect((await followed.wait({ signal })).exitCode).toBe(0);
+    expect(running.wait).toHaveBeenCalledWith({ signal });
+    expect(await followed.output()).toBe("hello\n");
+    expect(running.output).toHaveBeenCalledWith("both");
+
+    await expect(reattached.readFile("/vercel/sandbox/.tool/auth.json")).resolves.toBe("{}");
+    await expect(reattached.readFile("/vercel/sandbox/missing.json")).resolves.toBeNull();
+    await reattached.close();
+    expect(stop).not.toHaveBeenCalled();
+    await reattached.stop();
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes provider errors through so callers can read their status", async () => {
+    const error = new APIError(new Response(null, { status: 402 }), {
+      message: "Payment Required",
+    });
+    mocked.sandboxCreate.mockRejectedValue(error);
+
+    await expect(
+      vercelSandboxDriver.createDetached(
+        { env: () => ({}), labels: {}, timeoutMs: 60_000 },
+        vercelConnection,
+      ),
+    ).rejects.toBe(error);
+  });
+});

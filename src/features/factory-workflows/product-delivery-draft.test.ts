@@ -139,13 +139,13 @@ it("rejects an unactivated delegated profile before publish", () => {
   ]);
 });
 
-it("rejects a loaded foreman profile that cannot run Codex", () => {
+it("rejects a loaded profile that cannot run the foreman", () => {
   const { graph, choices } = ready();
   const foreman = choices.profiles.find((item) => item.id === foremanId);
   if (!foreman?.templateRole) throw new Error("missing foreman profile");
   foreman.templateRole.canRunForeman = false;
 
   expect(messages(graph, choices)).toEqual([
-    "Choose a Codex Foreman execution profile for triage.route.",
+    "Choose a Foreman-capable execution profile for triage.route.",
   ]);
 });

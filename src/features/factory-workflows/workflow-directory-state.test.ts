@@ -75,7 +75,7 @@ describe("workflow card publish blockers", () => {
         runtimeMessages: ["Select an execution grant instead of Use session creator."],
         graphMessages: [
           "Choose an agent prompt for triage.route",
-          "Choose a Codex Foreman execution profile for triage.route",
+          "Choose a Foreman-capable execution profile for triage.route",
           "Choose an agent prompt for work.implementation",
         ],
       }),
