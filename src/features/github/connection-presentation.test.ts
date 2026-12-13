@@ -24,6 +24,14 @@ describe("githubReturnFeedback", () => {
     expect(githubReturnFeedback("unexpected", installation, "not_org_admin")).toBeNull();
   });
 
+  it("confirms a disconnect only once this workspace has no installation", () => {
+    expect(githubReturnFeedback("disconnected", null)).toEqual({
+      kind: "success",
+      text: "GitHub is disconnected from this workspace and its repository settings were removed. Other workspaces linked to the same installation keep their access.",
+    });
+    expect(githubReturnFeedback("disconnected", installation)).toBeNull();
+  });
+
   it("gives every failure reason its own actionable error", () => {
     const texts = GITHUB_CONNECT_FAILURE_REASONS.map((reason) => {
       const feedback = githubReturnFeedback("failed", null, reason);
@@ -38,8 +46,8 @@ describe("githubReturnFeedback", () => {
     ["denied", "GitHub didn’t grant access, so nothing was connected."],
     ["not_org_admin", "Only an owner of this GitHub organization can connect its installation."],
     [
-      "installation_linked_elsewhere",
-      "This GitHub installation is already connected to another Wallie workspace",
+      "workspace_has_other_installation",
+      "To switch, use Disconnect in Workspace → Integrations → GitHub",
     ],
     ["github_unavailable", "GitHub didn’t respond in time."],
   ])("explains %s", (reason, text) => {

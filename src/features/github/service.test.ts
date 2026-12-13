@@ -1,7 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { GitHubConnectError } from "@/features/github/connect-errors";
 import type { Database, Tables } from "@/lib/supabase/database.types";
 
 const mocked = vi.hoisted(() => ({
@@ -25,6 +24,7 @@ vi.mock("@octokit/app", () => ({
 }));
 
 import {
+  disconnectGitHubInstallationForWorkspace,
   syncGitHubRepositoriesForWorkspace,
   upsertGitHubInstallationForWorkspace,
 } from "./service";
@@ -67,14 +67,11 @@ function createAdmin(initialRows: Tables<"github_installations">[] = []) {
         delete: deleted,
         select() {
           return {
-            async or(filter: string) {
-              const [workspaceFilter, installationFilter] = filter.split(",");
-              const workspace = workspaceFilter!.replace("workspace_id.eq.", "");
-              const installation = Number(installationFilter!.replace("installation_id.eq.", ""));
+            async eq(column: string, value: unknown) {
+              // A workspace's own row is all a link needs to read.
+              expect(column).toBe("workspace_id");
               return {
-                data: rows.filter(
-                  (row) => row.workspace_id === workspace || row.installation_id === installation,
-                ),
+                data: rows.filter((row) => row.workspace_id === value).map((row) => ({ ...row })),
                 error: null,
               };
             },
@@ -86,13 +83,8 @@ function createAdmin(initialRows: Tables<"github_installations">[] = []) {
             select() {
               return {
                 async single() {
-                  if (
-                    rows.some(
-                      (row) =>
-                        row.installation_id === record.installation_id ||
-                        row.workspace_id === record.workspace_id,
-                    )
-                  ) {
+                  // Only github_installations_workspace_id_unique remains.
+                  if (rows.some((row) => row.workspace_id === record.workspace_id)) {
                     return { data: null, error: { code: "23505", message: "Duplicate claim" } };
                   }
                   const row = { ...installationRow(), ...record };
@@ -205,29 +197,37 @@ describe("GitHub installation ownership", () => {
     expect(db.rows[0]!.suspended).toBe(true);
   });
 
-  it.each([false, true])(
-    "refuses another workspace's installation without mutation (existing connection: %s)",
-    async (hasConnection) => {
-      const original = [
-        installationRow(workspaceB, 42),
-        ...(hasConnection ? [installationRow(workspaceA, 99)] : []),
-      ];
-      const db = createAdmin(original);
+  it("links an installation another workspace already uses without touching that workspace", async () => {
+    const otherWorkspace = installationRow(workspaceB, 42);
+    const db = createAdmin([otherWorkspace]);
 
-      await expect(
-        upsertGitHubInstallationForWorkspace({ installationId: 42, workspaceId: workspaceA }, {}),
-      ).rejects.toThrow("already connected to another workspace");
-      await expect(
-        upsertGitHubInstallationForWorkspace({ installationId: 42, workspaceId: workspaceA }, {}),
-      ).rejects.toMatchObject({ reason: "installation_linked_elsewhere" });
+    const result = await upsertGitHubInstallationForWorkspace(
+      { installationId: 42, workspaceId: workspaceA },
+      {},
+    );
 
-      expect(db.rows).toEqual(original);
-      expect(db.deleted).not.toHaveBeenCalled();
-      expect(db.updates).toHaveLength(0);
-      expect(db.inserts).toHaveLength(0);
-      expect(mocked.request).not.toHaveBeenCalled();
-    },
-  );
+    expect(result).toMatchObject({ installationId: 42, targetName: "updated-name" });
+    expect(db.rows).toHaveLength(2);
+    expect(db.rows[0]).toEqual(otherWorkspace);
+    expect(db.rows[1]).toMatchObject({ workspace_id: workspaceA, installation_id: 42 });
+    expect(db.rows[1]!.id).not.toBe(otherWorkspace.id);
+    expect(db.updates).toHaveLength(0);
+    expect(db.deleted).not.toHaveBeenCalled();
+  });
+
+  it("still refuses a second installation in a workspace that shares another one", async () => {
+    const original = [installationRow(workspaceB, 42), installationRow(workspaceA, 99)];
+    const db = createAdmin(original);
+
+    await expect(
+      upsertGitHubInstallationForWorkspace({ installationId: 42, workspaceId: workspaceA }, {}),
+    ).rejects.toMatchObject({ reason: "workspace_has_other_installation" });
+
+    expect(db.rows).toEqual(original);
+    expect(db.inserts).toHaveLength(0);
+    expect(db.updates).toHaveLength(0);
+    expect(mocked.request).not.toHaveBeenCalled();
+  });
 
   it("requires explicit disconnection before replacing a workspace installation", async () => {
     const original = installationRow(workspaceA, 99);
@@ -235,7 +235,7 @@ describe("GitHub installation ownership", () => {
 
     await expect(
       upsertGitHubInstallationForWorkspace({ installationId: 42, workspaceId: workspaceA }, {}),
-    ).rejects.toThrow("Disconnect the current GitHub installation");
+    ).rejects.toThrow("Disconnect this workspace from its current GitHub installation");
     await expect(
       upsertGitHubInstallationForWorkspace({ installationId: 42, workspaceId: workspaceA }, {}),
     ).rejects.toMatchObject({ reason: "workspace_has_other_installation" });
@@ -246,24 +246,17 @@ describe("GitHub installation ownership", () => {
     expect(db.inserts).toHaveLength(0);
   });
 
-  it("lets only one workspace win concurrent initial claims for an installation", async () => {
+  it("lets two workspaces link the same installation concurrently", async () => {
     const db = createAdmin();
 
-    const results = await Promise.allSettled(
+    const results = await Promise.all(
       [workspaceA, workspaceB].map((workspaceId) =>
         upsertGitHubInstallationForWorkspace({ installationId: 42, workspaceId }, {}),
       ),
     );
 
-    expect(results.map((result) => result.status)).toEqual(["fulfilled", "rejected"]);
-    expect(results[1]).toMatchObject({
-      reason: new GitHubConnectError(
-        "installation_linked_elsewhere",
-        "This GitHub installation is already connected to another workspace.",
-      ),
-    });
-    expect(db.rows).toHaveLength(1);
-    expect(db.rows[0]!.workspace_id).toBe(workspaceA);
+    expect(results.map((result) => result.installationId)).toEqual([42, 42]);
+    expect(db.rows.map((row) => row.workspace_id)).toEqual([workspaceA, workspaceB]);
     expect(db.deleted).not.toHaveBeenCalled();
     expect(db.updates).toHaveLength(0);
   });
@@ -400,5 +393,51 @@ describe("GitHub repository sync", () => {
     ).rejects.toMatchObject({ code: "42501" });
 
     expect(requests.map(({ method }) => method)).toEqual(["GET", "POST"]);
+  });
+});
+
+describe("disconnectGitHubInstallationForWorkspace", () => {
+  function createDeleteAdmin(rows: Tables<"github_installations">[]) {
+    const filters: Array<[string, unknown]> = [];
+    mocked.createSupabaseAdminClient.mockReturnValue({
+      from(table: string) {
+        expect(table).toBe("github_installations");
+        return {
+          delete() {
+            return {
+              eq(column: string, value: unknown) {
+                filters.push([column, value]);
+                return {
+                  async select(columns: string) {
+                    expect(columns).toBe("id");
+                    const removed = rows.filter((row) => row.workspace_id === value);
+                    for (const row of removed) rows.splice(rows.indexOf(row), 1);
+                    return { data: removed.map(({ id }) => ({ id })), error: null };
+                  },
+                };
+              },
+            };
+          },
+        };
+      },
+    });
+    return { filters, rows };
+  }
+
+  it("unlinks only the requesting workspace from a shared installation", async () => {
+    const shared = installationRow(workspaceA, 42);
+    const db = createDeleteAdmin([shared, installationRow(workspaceB, 42)]);
+
+    await expect(disconnectGitHubInstallationForWorkspace(workspaceB, {})).resolves.toBe(true);
+
+    expect(db.filters).toEqual([["workspace_id", workspaceB]]);
+    expect(db.rows).toEqual([shared]);
+  });
+
+  it("reports when the workspace had nothing to unlink", async () => {
+    const db = createDeleteAdmin([installationRow(workspaceA, 42)]);
+
+    await expect(disconnectGitHubInstallationForWorkspace(workspaceB, {})).resolves.toBe(false);
+    expect(db.rows).toHaveLength(1);
   });
 });

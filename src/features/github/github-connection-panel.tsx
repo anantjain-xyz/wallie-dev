@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type {
   GitHubInstallResponse,
@@ -25,6 +25,8 @@ const GITHUB_APP_SETUP_DOCS_URL =
 
 type GitHubConnectionPanelProps = {
   canManage: boolean;
+  /** Server-rendered Disconnect form, shown beside the installation actions. */
+  disconnectForm?: ReactNode;
   github: WorkspaceGitHubData;
   onChange?: (github: WorkspaceGitHubData) => void;
   setFlashMessage?: (message: FlashMessage) => void;
@@ -85,6 +87,7 @@ export function primaryProfileForRepositories(
 
 export function GitHubConnectionPanel({
   canManage,
+  disconnectForm,
   github,
   onChange,
   setFlashMessage = noopFlashMessage,
@@ -361,6 +364,7 @@ export function GitHubConnectionPanel({
           >
             Manage on GitHub
           </Link>
+          {disconnectForm}
         </div>
       </div>
       {settingsDiagnostics}

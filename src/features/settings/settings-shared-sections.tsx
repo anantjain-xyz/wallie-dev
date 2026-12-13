@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { githubReturnFeedback } from "@/features/github/connection-presentation";
+import { GitHubDisconnectForm } from "@/features/github/github-disconnect-form";
 import type {
   SettingsInitialData,
   SettingsPageData,
@@ -262,6 +263,7 @@ export function WorkspaceIntegrationsSections({
     <FactorySettingsProvider canManage={canManage} key={workspace.id} workspaceId={workspace.id}>
       <GithubIntegrationIsland
         canManage={canManage}
+        disconnectForm={canManage ? <GitHubDisconnectForm workspaceId={workspace.id} /> : null}
         github={github}
         initialFeedback={
           githubStatus

@@ -10,6 +10,11 @@ or admin publishes a mapping revision to enable or disable the resource.
 | Linear   | Team or project ID    | The workspace's `LINEAR_API_KEY` at the secret ID and material revision used to verify the Linear organization.       |
 | Slack    | Channel ID            | The verified workspace and app install with an encrypted bot token pinned to the current generation.                  |
 
+A connector installation belongs to one workspace. A GitHub App installation
+can be linked to several workspaces, but only the first workspace to configure
+the GitHub connector for it can use the connector; setup in another workspace
+reports the installation as unavailable.
+
 Provider setup verifies the tenant, installation, and selected resources before
 calling the service-only configuration functions. Factory members can read
 mapping history in their own factory. The installation state lookup returns

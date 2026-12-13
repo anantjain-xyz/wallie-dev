@@ -59,15 +59,14 @@ select throws_ok(
   'GitHub installation ownership is immutable; disconnect before reconnecting',
   'even service role cannot retarget a connection while retaining its repositories'
 );
-select throws_ok(
+select lives_ok(
   $$insert into public.github_installations (
       workspace_id, installation_id, installation_url, app_id, target_type, target_name, permissions
     ) values (
       'ad020000-0000-4000-8000-000000000012', 9020001,
       'https://github.com/settings/installations/9020001', 9020, 'Organization', 'Other', '{}'
     )$$,
-  '23505', null,
-  'the unique installation constraint rejects a competing initial workspace claim'
+  'another workspace links the same installation through its own row'
 );
 select throws_ok(
   $$insert into public.github_installations (
@@ -85,7 +84,7 @@ select results_eq(
     join public.github_installations installation on installation.id = repository.github_installation_id
     where repository.id = 'ad020000-0000-4000-8000-000000000031'$$,
   $$values ('ad020000-0000-4000-8000-000000000011'::uuid, 9020001::bigint)$$,
-  'failed claims preserve the original private repository and connection'
+  'other links and failed claims preserve the original private repository and connection'
 );
 
 reset role;
