@@ -387,3 +387,63 @@ it("groups Access & limits into the grant, workflow limits and delegation limits
   fireEvent.click(screen.getByRole("button", { name: "Set delegation limits" }));
   expect(screen.getByRole("spinbutton", { name: "Maximum delegated children" })).toBeVisible();
 });
+
+it("names each foreman profile's model and disables profiles that cannot run the foreman", () => {
+  const supported = {
+    id: "655d0000-0000-4000-8000-000000000021",
+    digest: "b".repeat(64),
+    label: "Triage · Codex gpt-6.3-astra",
+    agent: { provider: "codex", model: "gpt-6.3-astra" },
+  };
+  const unsupported = {
+    id: "655d0000-0000-4000-8000-000000000022",
+    digest: "c".repeat(64),
+    label: "Build · Codex gpt-5.3-codex",
+    agent: { provider: "codex", model: "gpt-5.3-codex" },
+    foremanBlocker: "model not supported by the foreman",
+  };
+  const routeChoices = { ...choices, profiles: [supported, unsupported] };
+  function RouteInspector() {
+    const [graph, edit] = useState<WorkflowGraphDraft>({
+      ...initialGraph,
+      nodes: [...initialGraph.nodes, makeNode("triage", "route")],
+      routePolicy: {
+        maxNodeVisits: 32,
+        maxLoopTraversals: 4,
+        nodes: {
+          triage: {
+            minimumConfidence: 0.8,
+            allowedDestinationIds: [],
+            fallback: { kind: "clarification" },
+            foremanProfile: {
+              definitionRevisionId: unsupported.id,
+              definitionDigest: unsupported.digest,
+            },
+          },
+        },
+      },
+    });
+    return (
+      <NodeFields graph={graph} edit={edit} diagnostics={[]} index={1} choices={routeChoices} />
+    );
+  }
+  render(<RouteInspector />);
+  const label = "Foreman execution profile";
+  expect(screen.getByText(/The foreman runs only on these profile models\./)).toHaveTextContent(
+    "Codex: gpt-5.4-mini",
+  );
+  expect(screen.getByText(/gpt-6\.3-astra-2026-12-11/)).toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "The selected profile can't run the foreman: model not supported by the foreman.",
+  );
+  fireEvent.click(screen.getByRole("combobox", { name: label }));
+  const listbox = within(screen.getByRole("listbox", { name: label }));
+  expect(
+    listbox.getByRole("option", {
+      name: "Build · Codex gpt-5.3-codex · Can't run the foreman: model not supported by the foreman",
+    }),
+  ).toHaveAttribute("aria-disabled", "true");
+  fireEvent.click(listbox.getByRole("option", { name: supported.label }));
+  expect(screen.getByRole("combobox", { name: label })).toHaveAttribute("data-value", supported.id);
+  expect(screen.queryByRole("status")).toBeNull();
+});

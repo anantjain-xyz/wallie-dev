@@ -9,7 +9,7 @@ import {
 } from "@/lib/factory-workflows/workflow-templates";
 
 import { defaultDelegationPolicy, type WorkflowGraphDraft } from "./editor-graph";
-import { WorkflowOptions } from "./editor-fields";
+import { foremanModelsDescription, WorkflowOptions } from "./editor-fields";
 import type { TemplateRoles } from "./editor-recovery";
 
 type Profile = WorkflowEditorCatalog["profiles"][number];
@@ -167,6 +167,7 @@ export function TemplateSetup({
               <WorkflowOptions
                 key={key}
                 label={label}
+                description={key === "foreman" ? foremanModelsDescription : undefined}
                 path={["template", key]}
                 diagnostics={[]}
                 options={options}

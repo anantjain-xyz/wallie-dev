@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import type { EditorDiagnostic } from "@/features/factory-definition/editor-requests";
+import { foremanSupportedModelsHelp } from "@/lib/factory-workflows/foreman-provider-route";
 
 import {
   branchEdgesForJoin,
@@ -28,7 +29,7 @@ import {
 } from "./editor-graph";
 
 type Path = readonly (string | number)[];
-type Option = { id: string; label: string };
+type Option = { id: string; label: string; disabled?: boolean };
 type Fields = {
   graph: WorkflowGraphDraft;
   edit: (graph: WorkflowGraphDraft) => void;
@@ -256,8 +257,8 @@ export function WorkflowOptions({
               ) : null}
               {filtered
                 .filter(({ id }) => id !== "")
-                .map(({ id, label: option }) => (
-                  <SelectItem key={id} value={id} wrap>
+                .map(({ id, label: option, disabled: unavailableOption }) => (
+                  <SelectItem key={id} value={id} disabled={unavailableOption} wrap>
                     {option}
                   </SelectItem>
                 ))}
@@ -529,6 +530,21 @@ export function transitionName(edge: WorkflowEdgeDraft, nodes: readonly Option[]
   return `${from} → ${to} · ${edgeLabels[edge.kind]}`;
 }
 
+/** Labels Foreman profile choices with why they cannot run the foreman, and disables them. */
+function foremanProfileOptions(profiles: WorkflowEditorChoices["profiles"]): Option[] {
+  return profiles.map((profile) =>
+    profile.foremanBlocker
+      ? {
+          id: profile.id,
+          label: `${profile.label} · Can't run the foreman: ${profile.foremanBlocker}`,
+          disabled: true,
+        }
+      : profile,
+  );
+}
+
+export const foremanModelsDescription = `The foreman runs only on these profile models. ${foremanSupportedModelsHelp()}.`;
+
 function ProfilePicker({
   path,
   label,
@@ -536,6 +552,7 @@ function ProfilePicker({
   choices,
   diagnostics,
   change,
+  foreman = false,
 }: {
   path: Path;
   label: string;
@@ -543,32 +560,45 @@ function ProfilePicker({
   choices: WorkflowEditorChoices;
   diagnostics: readonly EditorDiagnostic[];
   change: (value?: { definitionRevisionId: string; definitionDigest: string }) => void;
+  /** Flag and disable profiles whose agent cannot run the foreman. */
+  foreman?: boolean;
 }) {
   const exact = choices.profiles.find(
     ({ id, digest }) => id === value?.definitionRevisionId && digest === value?.definitionDigest,
   );
+  const profiles = foreman ? foremanProfileOptions(choices.profiles) : choices.profiles;
+  const blocker = foreman ? exact?.foremanBlocker : undefined;
   return (
-    <WorkflowOptions
-      label={label}
-      path={path}
-      diagnostics={diagnostics}
-      value={value?.definitionRevisionId ?? ""}
-      options={
-        exact || !value
-          ? choices.profiles
-          : choices.profiles.filter(({ id }) => id !== value.definitionRevisionId)
-      }
-      reference={{ hasMore: !!choices.nextCursors?.profiles, detail: value?.definitionDigest }}
-      empty="No execution profile"
-      change={(id) => {
-        const profile = choices.profiles.find((candidate) => candidate.id === id);
-        change(
-          profile
-            ? { definitionRevisionId: profile.id, definitionDigest: profile.digest }
-            : undefined,
-        );
-      }}
-    />
+    <div className="grid min-w-0 content-start gap-1.5">
+      <WorkflowOptions
+        label={label}
+        path={path}
+        diagnostics={diagnostics}
+        description={foreman ? foremanModelsDescription : undefined}
+        value={value?.definitionRevisionId ?? ""}
+        options={
+          exact || !value
+            ? profiles
+            : profiles.filter(({ id }) => id !== value.definitionRevisionId)
+        }
+        reference={{ hasMore: !!choices.nextCursors?.profiles, detail: value?.definitionDigest }}
+        empty="No execution profile"
+        change={(id) => {
+          const profile = choices.profiles.find((candidate) => candidate.id === id);
+          change(
+            profile
+              ? { definitionRevisionId: profile.id, definitionDigest: profile.digest }
+              : undefined,
+          );
+        }}
+      />
+      {blocker ? (
+        <p className="text-sm text-danger" role="status">
+          The selected profile can&apos;t run the foreman: {blocker}. Choose a profile on a
+          supported model.
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -684,6 +714,7 @@ function RouteFields({
         choices={choices}
         value={route.foremanProfile}
         change={(foremanProfile) => change({ foremanProfile })}
+        foreman
       />
     </>
   );
