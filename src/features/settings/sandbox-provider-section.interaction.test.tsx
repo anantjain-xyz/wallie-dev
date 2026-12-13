@@ -12,6 +12,10 @@ import {
   SandboxProviderSection,
   type SandboxConnectionChecksRenderer,
 } from "@/features/settings/sandbox-provider-section";
+import {
+  VERCEL_TOKEN_LOOKUP_DEBOUNCE_MS,
+  VERCEL_TOKEN_LOOKUP_MIN_LENGTH,
+} from "@/features/settings/vercel-target-picker";
 import type {
   SandboxConnectionPreviews,
   SandboxSettingsResponse,
@@ -71,6 +75,15 @@ function sandboxSettings(
 }
 
 const updatedLabel = "Updated Jul 17, 2026";
+const syntheticToken = "synthetic-vercel-token-0001";
+
+/** Pastes a token into the Vercel form, which loads on demand. */
+async function pasteToken(user: ReturnType<typeof userEvent.setup>, token = syntheticToken) {
+  const input = await screen.findByLabelText("Vercel token");
+  await user.click(input);
+  await user.paste(token);
+  return input;
+}
 
 function renderSection({
   canManage = true,
@@ -173,21 +186,41 @@ describe("SandboxProviderSection provider selection", () => {
     expect(screen.queryByText("Connected")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("radio", { name: /Vercel Sandbox/ }));
-    expect(screen.getByRole("heading", { name: "Connect Vercel Sandbox" })).toBeVisible();
-    expect(screen.getByLabelText("Vercel token")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Find teams" })).toBeVisible();
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+      "Connect Vercel Sandbox",
+    ]);
+    expect(await screen.findByLabelText("Vercel token")).toBeVisible();
+    expect(screen.getByRole("link", { name: /Create a token in Vercel/ })).toHaveAttribute(
+      "href",
+      "https://vercel.com/account/settings/tokens",
+    );
+    expect(screen.getByLabelText("Vercel token")).toHaveAccessibleDescription(
+      /scope set to the team that owns your sandbox project/,
+    );
+    expect(screen.getByRole("button", { name: "Enter IDs instead" })).toBeVisible();
+    const connect = screen.getByRole("button", { name: "Connect Vercel Sandbox" });
+    expect(connect).toBeDisabled();
+    expect(connect).toHaveAccessibleDescription("Paste a Vercel token to continue.");
     expect(screen.queryByLabelText("Team ID")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Project ID")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("radio", { name: /E2B/ }));
     expect(screen.getByRole("heading", { name: "Connect E2B" })).toBeVisible();
     expect(screen.getByLabelText("API key")).toBeVisible();
+    expect(screen.getByRole("link", { name: /Get an API key/ })).toHaveAttribute(
+      "href",
+      "https://e2b.dev/dashboard?tab=keys",
+    );
     expect(
       screen.queryByRole("heading", { name: "Connect Vercel Sandbox" }),
     ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("radio", { name: /Daytona/ }));
     expect(screen.getByRole("heading", { name: "Connect Daytona" })).toBeVisible();
+    expect(screen.getByRole("link", { name: /Get an API key/ })).toHaveAttribute(
+      "href",
+      "https://app.daytona.io/dashboard/keys",
+    );
     expect(screen.getByLabelText("API URL (optional)")).toBeVisible();
     expect(screen.getByLabelText("Target (optional)")).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Connect E2B" })).not.toBeInTheDocument();
@@ -369,13 +402,17 @@ describe("SandboxProviderSection saves", () => {
 
     await user.click(screen.getByRole("radio", { name: new RegExp(testCase.label) }));
     if (testCase.provider === "vercel") {
-      await user.click(screen.getByRole("button", { name: "Enter IDs manually" }));
+      await user.click(await screen.findByRole("button", { name: "Enter IDs instead" }));
     }
     for (const [label, value] of testCase.fields) {
       await user.clear(screen.getByLabelText(label));
       await user.type(screen.getByLabelText(label), value);
     }
-    await user.click(screen.getByRole("button", { name: "Save connection" }));
+    await user.click(
+      screen.getByRole("button", {
+        name: testCase.provider === "vercel" ? "Connect Vercel Sandbox" : "Save connection",
+      }),
+    );
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
     expect(fetchMock).toHaveBeenCalledWith(
@@ -467,8 +504,7 @@ describe("Vercel target discovery", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "Replace connection" }));
-    await user.type(screen.getByLabelText("Vercel token"), "synthetic-token");
-    await user.click(screen.getByRole("button", { name: "Find teams" }));
+    await pasteToken(user);
 
     const team = await screen.findByRole("combobox", { name: "Team" });
     const form = team.closest("form")!;
@@ -512,11 +548,12 @@ describe("Vercel target discovery", () => {
     expect(project).toHaveFocus();
     expect(new FormData(form).get("vercel-project")).toBe("prj_acme");
 
-    const save = screen.getByRole("button", { name: "Save connection" });
+    const save = screen.getByRole("button", { name: "Connect Vercel Sandbox" });
     await user.keyboard("{Enter}{Home}{Enter}");
     expect(project).toHaveTextContent("Choose a project");
     expect(new FormData(form).get("vercel-project")).toBe("");
     expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription("Choose a project to continue.");
     await user.keyboard("{Enter}{ArrowDown}{Enter}");
     expect(project).toHaveFocus();
     expect(project).toHaveTextContent("Acme runner · acme");
@@ -528,9 +565,9 @@ describe("Vercel target discovery", () => {
         JSON.parse(init!.body as string),
       ]),
     ).toEqual([
-      [lookupUrl, "POST", { token: "synthetic-token" }],
-      [lookupUrl, "POST", { token: "synthetic-token", teamId: "team_123" }],
-      [lookupUrl, "POST", { token: "synthetic-token", teamId: "team_other" }],
+      [lookupUrl, "POST", { token: syntheticToken }],
+      [lookupUrl, "POST", { token: syntheticToken, teamId: "team_123" }],
+      [lookupUrl, "POST", { token: syntheticToken, teamId: "team_other" }],
     ]);
     expect(onSettingsChange).not.toHaveBeenCalled();
 
@@ -538,7 +575,7 @@ describe("Vercel target discovery", () => {
     expect(JSON.parse(requests.mock.calls[3]![1]!.body as string)).toEqual({
       projectId: "prj_acme",
       teamId: "team_other",
-      token: "synthetic-token",
+      token: syntheticToken,
     });
     expect(team).toBeDisabled();
     expect(new FormData(form).has("vercel-team")).toBe(false);
@@ -570,10 +607,9 @@ describe("Vercel target discovery", () => {
     const { onSettingsChange } = renderSection({ variant: "onboarding" });
 
     await user.click(screen.getByRole("radio", { name: /Vercel Sandbox/ }));
-    await user.type(screen.getByLabelText("Vercel token"), "synthetic-token");
-    await user.click(screen.getByRole("button", { name: "Find teams" }));
+    await pasteToken(user);
     const team = await screen.findByRole("combobox", { name: "Team" });
-    const save = screen.getByRole("button", { name: "Save connection" });
+    const save = screen.getByRole("button", { name: "Connect Vercel Sandbox" });
     expect(team).toHaveTextContent("Choose a team");
     expect(requests).toHaveBeenCalledOnce();
 
@@ -627,25 +663,27 @@ describe("Vercel target discovery", () => {
       );
     renderSection();
 
-    await user.type(screen.getByLabelText("Vercel token"), "synthetic-token");
-    const find = screen.getByRole("button", { name: "Find teams" });
-    await user.click(find);
+    const input = await pasteToken(user);
     expect(await screen.findByText(/No teams found/)).toBeVisible();
     expect(screen.queryByRole("combobox", { name: "Team" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Connect Vercel Sandbox" })).toBeDisabled();
     expect(requests).toHaveBeenCalledOnce();
 
-    await user.click(find);
+    // A corrected paste looks the teams up again.
+    await user.clear(input);
+    await user.paste(syntheticToken);
     expect(await screen.findByRole("combobox", { name: "Team" })).toHaveTextContent(
       "Northwind · northwind",
     );
     const project = await screen.findByRole("combobox", { name: "Project" });
     expect(project).toHaveTextContent("Wallie runner · northwind");
     expect(new FormData(project.closest("form")!).get("vercel-project")).toBe("prj_123");
+    expect(screen.getByRole("button", { name: "Connect Vercel Sandbox" })).toBeEnabled();
     expect(requests).toHaveBeenCalledTimes(3);
     expect(requests).toHaveBeenLastCalledWith(
       lookupUrl,
       expect.objectContaining({
-        body: JSON.stringify({ token: "synthetic-token", teamId: "team_123" }),
+        body: JSON.stringify({ token: syntheticToken, teamId: "team_123" }),
       }),
     );
   });
@@ -666,11 +704,10 @@ describe("Vercel target discovery", () => {
     expect(screen.queryByRole("link", { name: "Go to sandbox check" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Replace connection" }));
-    await user.type(screen.getByLabelText("Vercel token"), "synthetic-token");
-    await user.click(screen.getByRole("button", { name: "Find teams" }));
+    await pasteToken(user);
     expect(await screen.findByText(/Saved project unavailable/)).toBeVisible();
     const project = screen.getByRole("combobox", { name: "Project" });
-    const save = screen.getByRole("button", { name: "Save connection" });
+    const save = screen.getByRole("button", { name: "Connect Vercel Sandbox" });
     expect(project).toHaveTextContent("Choose a project");
     expect(new FormData(project.closest("form")!).get("vercel-project")).toBe("");
     expect(save).toBeDisabled();
@@ -681,7 +718,7 @@ describe("Vercel target discovery", () => {
     expect(screen.queryByText(/Saved project unavailable/)).not.toBeInTheDocument();
     expect(save).toBeEnabled();
 
-    await user.click(screen.getByRole("button", { name: "Enter IDs manually" }));
+    await user.click(screen.getByRole("button", { name: "Enter IDs instead" }));
     expect(screen.queryByRole("combobox", { name: "Project" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Team ID from Team Settings/ })).toHaveAttribute(
       "href",
@@ -691,6 +728,205 @@ describe("Vercel target discovery", () => {
     expect(screen.getByLabelText("Project ID")).toHaveValue("prj_123");
     expect(requests).toHaveBeenCalledTimes(2);
     expect(onSettingsChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("Vercel connect form", () => {
+  const northwind = { id: "team_123", name: "Northwind", slug: "northwind" };
+  const lookupUrl = `/api/workspaces/${workspaceId}/sandbox-connections/vercel/targets`;
+
+  async function openVercelForm(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole("radio", { name: /Vercel Sandbox/ }));
+    return screen.findByLabelText("Vercel token");
+  }
+
+  it("waits for a full token, debounces typing, and aborts a superseded lookup", async () => {
+    const user = userEvent.setup();
+    const first = Promise.withResolvers<Response>();
+    const requests = vi
+      .spyOn(globalThis, "fetch")
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce(Response.json({ teams: [northwind] }))
+      .mockResolvedValueOnce(Response.json({ projects: [{ id: "prj_123", name: "Runner" }] }));
+    renderSection({ variant: "onboarding" });
+    const input = await openVercelForm(user);
+    const connect = screen.getByRole("button", { name: "Connect Vercel Sandbox" });
+
+    await user.type(input, "short");
+    await new Promise((resolve) => setTimeout(resolve, VERCEL_TOKEN_LOOKUP_DEBOUNCE_MS + 100));
+    expect(requests).not.toHaveBeenCalled();
+    expect(connect).toHaveAccessibleDescription("Paste the full token to load your teams.");
+
+    // Typing on past the minimum length still sends a single lookup for the finished token.
+    const typed = "short-but-now-long-enough";
+    expect(typed.length).toBeGreaterThanOrEqual(VERCEL_TOKEN_LOOKUP_MIN_LENGTH);
+    await user.type(input, typed.slice("short".length));
+    await waitFor(() => expect(requests).toHaveBeenCalledOnce());
+    expect(JSON.parse(requests.mock.calls[0]![1]!.body as string)).toEqual({ token: typed });
+    expect(await screen.findByText("Loading teams…", { selector: "[role=status]" })).toBeVisible();
+    const firstSignal = requests.mock.calls[0]![1]!.signal!;
+
+    await user.clear(input);
+    await user.paste(syntheticToken);
+    expect(firstSignal.aborted).toBe(true);
+    await act(async () => first.resolve(Response.json({ teams: [{ ...northwind, id: "stale" }] })));
+    const project = await screen.findByRole("combobox", { name: "Project" });
+    expect(project).toHaveTextContent("Runner · northwind");
+    expect(new FormData(project.closest("form")!).get("vercel-team")).toBe("team_123");
+    expect(requests.mock.calls.map(([url]) => url)).toEqual([lookupUrl, lookupUrl, lookupUrl]);
+    expect(JSON.parse(requests.mock.calls[1]![1]!.body as string)).toEqual({
+      token: syntheticToken,
+    });
+    expect(connect).toBeEnabled();
+    expect(connect).not.toHaveAccessibleDescription();
+  });
+
+  it("opens the manual ID fields when the token can't list teams", async () => {
+    const user = userEvent.setup();
+    const requests = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        Response.json(
+          { error: "This token couldn’t list those Vercel targets. Check its access." },
+          { status: 422 },
+        ),
+      );
+    renderSection({ variant: "onboarding" });
+    await openVercelForm(user);
+    await pasteToken(user);
+
+    expect(await screen.findByText(/can’t list its teams and projects/)).toBeVisible();
+    expect(screen.getByLabelText("Team ID")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Choose from your teams instead" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    const connect = screen.getByRole("button", { name: "Connect Vercel Sandbox" });
+    expect(connect).toHaveAccessibleDescription("Enter the team ID to continue.");
+    await user.type(screen.getByLabelText("Team ID"), "team_123");
+    expect(connect).toHaveAccessibleDescription("Enter the project ID to continue.");
+    await user.type(screen.getByLabelText("Project ID"), "prj_123");
+    expect(connect).toBeEnabled();
+    expect(requests).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the chosen team when a project lookup is refused", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ teams: [northwind] }))
+      .mockResolvedValueOnce(Response.json({ error: "Restricted." }, { status: 422 }));
+    renderSection({ variant: "onboarding" });
+    await openVercelForm(user);
+    await pasteToken(user);
+
+    expect(await screen.findByLabelText("Team ID")).toHaveValue("team_123");
+    expect(screen.getByLabelText("Project ID")).toHaveValue("");
+    expect(screen.queryByRole("combobox", { name: "Team" })).not.toBeInTheDocument();
+  });
+
+  it("moves a refused save to the manual fields and marks the field Vercel rejected", async () => {
+    const user = userEvent.setup();
+    const requests = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ teams: [northwind] }))
+      .mockResolvedValueOnce(Response.json({ projects: [{ id: "prj_123", name: "Runner" }] }))
+      .mockResolvedValueOnce(
+        Response.json({ error: "Vercel project not found for that team." }, { status: 422 }),
+      );
+    const { onSettingsChange, setFlashMessage } = renderSection({ variant: "onboarding" });
+    await openVercelForm(user);
+    await pasteToken(user);
+    await screen.findByRole("combobox", { name: "Project" });
+
+    await user.click(screen.getByRole("button", { name: "Connect Vercel Sandbox" }));
+
+    const projectId = await screen.findByLabelText("Project ID");
+    expect(projectId).toHaveValue("prj_123");
+    expect(screen.getByLabelText("Team ID")).toHaveValue("team_123");
+    expect(projectId).toHaveAttribute("aria-invalid", "true");
+    expect(projectId).toHaveAccessibleDescription(
+      "Vercel couldn’t find the project for that team. Check the IDs.",
+    );
+    expect(setFlashMessage).not.toHaveBeenCalled();
+    expect(onSettingsChange).not.toHaveBeenCalled();
+    expect(requests).toHaveBeenCalledTimes(3);
+
+    await user.type(projectId, "4");
+    expect(projectId).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("puts a rejected token's error on the token field", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      Response.json({ error: "Vercel rejected the token or team access." }, { status: 422 }),
+    );
+    renderSection({ variant: "onboarding" });
+    await openVercelForm(user);
+    await user.click(screen.getByRole("button", { name: "Enter IDs instead" }));
+    const token = await pasteToken(user);
+    await user.type(screen.getByLabelText("Team ID"), "team_123");
+    await user.type(screen.getByLabelText("Project ID"), "prj_123");
+    await user.click(screen.getByRole("button", { name: "Connect Vercel Sandbox" }));
+
+    await waitFor(() => expect(token).toHaveAttribute("aria-invalid", "true"));
+    expect(token).toHaveAccessibleDescription(
+      expect.stringContaining("Vercel rejected the token or team access. Check both"),
+    );
+  });
+
+  it("retries a failed team lookup without retyping the token", async () => {
+    const user = userEvent.setup();
+    const requests = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ error: "Unavailable." }, { status: 502 }))
+      .mockResolvedValueOnce(Response.json({ teams: [northwind] }))
+      .mockResolvedValueOnce(Response.json({ projects: [{ id: "prj_123", name: "Runner" }] }));
+    renderSection({ variant: "onboarding" });
+    const input = await openVercelForm(user);
+    await pasteToken(user);
+
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("combobox", { name: "Project" })).toHaveTextContent(
+      "Runner · northwind",
+    );
+    expect(input).not.toHaveAttribute("aria-invalid");
+    expect(requests).toHaveBeenCalledTimes(3);
+    expect(JSON.parse(requests.mock.calls[1]![1]!.body as string)).toEqual({
+      token: syntheticToken,
+    });
+  });
+
+  it("never shows a token echoed back by the server", async () => {
+    const user = userEvent.setup();
+    const echoed = { error: `Bad token ${syntheticToken}` };
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json(echoed, { status: 502 }))
+      .mockResolvedValueOnce(Response.json(echoed, { status: 422 }));
+    renderSection({ variant: "onboarding" });
+    const input = await openVercelForm(user);
+    await pasteToken(user);
+
+    expect(
+      await screen.findByText(
+        "Couldn’t load teams for this token. Check the token, or enter IDs instead.",
+      ),
+    ).toBeVisible();
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(
+      screen.getByRole("button", { name: "Connect Vercel Sandbox" }),
+    ).toHaveAccessibleDescription("Check the token, or enter IDs instead.");
+    expect(document.body.textContent).not.toContain(syntheticToken);
+
+    await user.click(screen.getByRole("button", { name: "Enter IDs instead" }));
+    await user.type(screen.getByLabelText("Team ID"), "team_123");
+    await user.type(screen.getByLabelText("Project ID"), "prj_123");
+    await user.click(screen.getByRole("button", { name: "Connect Vercel Sandbox" }));
+    expect(
+      await screen.findByText(
+        "Couldn’t save the Vercel Sandbox connection. Check the connection details and try again.",
+      ),
+    ).toBeVisible();
+    expect(document.body.textContent).not.toContain(syntheticToken);
   });
 });
 
@@ -876,7 +1112,6 @@ describe("SandboxProviderSection saved connections", () => {
     renderSection({ settings: sandboxSettings({ vercel: vercelConnection }) });
 
     await user.click(screen.getByRole("radio", { name: /E2B/ }));
-    expect(screen.getByRole("heading", { name: "Configure E2B" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Connect E2B" })).toBeVisible();
     expect(screen.getByLabelText("API key")).toBeVisible();
     expect(screen.getByRole("button", { name: "Save connection" })).toBeVisible();
@@ -890,16 +1125,18 @@ describe("SandboxProviderSection saved connections", () => {
     renderSection({ settings: sandboxSettings({ vercel: vercelConnection }) });
 
     await user.click(screen.getByRole("button", { name: "Replace connection" }));
-    expect(screen.getByRole("heading", { name: "Connect Vercel Sandbox" })).toBeVisible();
+    expect(
+      screen.getByRole("heading", { name: "Replace the Vercel Sandbox connection" }),
+    ).toBeVisible();
     expect(
       screen.queryByRole("heading", { name: "Vercel Sandbox connected" }),
     ).not.toBeInTheDocument();
-    const token = screen.getByLabelText("Vercel token");
+    const token = await screen.findByLabelText("Vercel token");
     expect(token).toHaveValue("");
-    await user.click(screen.getByRole("button", { name: "Enter IDs manually" }));
+    await user.click(screen.getByRole("button", { name: "Enter IDs instead" }));
     expect(screen.getByLabelText("Team ID")).toHaveValue("team_123");
     expect(screen.getByLabelText("Project ID")).toHaveValue("prj_123");
-    expect(screen.getByRole("button", { name: "Save connection" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Connect Vercel Sandbox" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeVisible();
 
     await user.type(token, "secret-should-not-leak");
@@ -916,8 +1153,8 @@ describe("SandboxProviderSection saved connections", () => {
     expect(fetchMock).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Replace connection" }));
-    expect(screen.getByLabelText("Vercel token")).toHaveValue("");
-    await user.click(screen.getByRole("button", { name: "Enter IDs manually" }));
+    expect(await screen.findByLabelText("Vercel token")).toHaveValue("");
+    await user.click(screen.getByRole("button", { name: "Enter IDs instead" }));
     expect(screen.getByLabelText("Team ID")).toHaveValue("team_123");
   });
 
@@ -939,13 +1176,13 @@ describe("SandboxProviderSection saved connections", () => {
     renderSection({ settings: sandboxSettings({ vercel: vercelConnection }), stateful: true });
 
     await user.click(screen.getByRole("button", { name: "Replace connection" }));
-    await user.click(screen.getByRole("button", { name: "Enter IDs manually" }));
+    await user.click(await screen.findByRole("button", { name: "Enter IDs instead" }));
     await user.type(screen.getByLabelText("Vercel token"), "vca_new");
     await user.clear(screen.getByLabelText("Team ID"));
     await user.type(screen.getByLabelText("Team ID"), "team_new");
     await user.clear(screen.getByLabelText("Project ID"));
     await user.type(screen.getByLabelText("Project ID"), "prj_new");
-    await user.click(screen.getByRole("button", { name: "Save connection" }));
+    await user.click(screen.getByRole("button", { name: "Connect Vercel Sandbox" }));
 
     expect(await screen.findByRole("heading", { name: "Vercel Sandbox connected" })).toBeVisible();
     expect(screen.getByText("vca_…9999")).toBeVisible();

@@ -22,7 +22,8 @@ describe("SandboxProviderSection", () => {
     );
 
     expect(html).toContain("Connect Vercel Sandbox");
-    expect(html).toContain("Configure Vercel Sandbox");
+    // The form itself loads on demand.
+    expect(html).toContain("Loading the Vercel form…");
     expect(html).toContain(">Sandbox connections<");
     expect(html).not.toContain("Sandbox provider");
     expect(html).not.toContain("Connect E2B");
