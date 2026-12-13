@@ -130,7 +130,8 @@ function stepMapButton(html: string, label: string) {
     ?.find(
       (button) =>
         !button.includes('role="combobox"') &&
-        new RegExp(`<span[^>]*>${escapedLabel}(?:<|$)`).test(button),
+        !button.includes('aria-controls="onboarding-step-list"') &&
+        new RegExp(`<span[^>]*>${escapedLabel}\\s*(?:<|$)`).test(button),
     );
   if (!match) {
     throw new Error(`${label} step map button was not rendered.`);
@@ -330,27 +331,59 @@ describe("OnboardingPageClient", () => {
     expect(disclosure).toContain('data-time-display="absolute"');
   });
 
-  it("renders one collapsed ordered step map that does not count the viewed step", () => {
+  it("renders one vertical step list: a rail on lg, a collapsed one-line summary below", () => {
     const html = renderToStaticMarkup(
       createElement(OnboardingPageClient, { initialData: onboardingData() }),
     );
-    const maps = [...html.matchAll(/<nav aria-label="Setup steps"[\s\S]*?<\/nav>/gu)];
-    expect(maps).toHaveLength(1);
+    const lists = [...html.matchAll(/<nav aria-label="Setup steps"[\s\S]*?<\/nav>/gu)];
+    expect(lists).toHaveLength(1);
+    const list = lists[0]?.[0] ?? "";
     expect(html).not.toContain("<aside");
-    expect(html).toMatch(/<details[^>]*><summary[^>]*>.*?All setup steps/);
-    expect(html).not.toMatch(/<details[^>]*\sopen(?:[=> ])/);
-    expect(html).not.toContain("overflow-x-auto");
+    expect(list).not.toContain("<summary");
+    expect(list).not.toContain("All setup steps");
+    expect(list).toMatch(/^<nav[^>]*lg:sticky/);
+    expect(html).toMatch(/<main[^>]*lg:grid-cols-\[184px_minmax\(0,1fr\)\]/);
     expect(html).toContain("env(safe-area-inset-bottom)");
     expect(html.match(/id="onboarding-step-position"/gu)).toHaveLength(1);
-    expect(maps[0]?.[0]).toMatch(
+    // Below lg the summary toggles the list; on lg the list is always shown.
+    expect(list).toMatch(
+      /<button aria-controls="onboarding-step-list" aria-expanded="false"[^>]*lg:hidden[^>]*>.*?>Step 3 of 7<.*?>Pipeline<.*?<\/button>/,
+    );
+    expect(list).toMatch(/<ol class="[^"]*\bmax-lg:hidden\b[^"]*" id="onboarding-step-list">/);
+    expect(list).toMatch(
       /<ol.*?GitHub.*?Repository.*?Pipeline.*?Linear.*?Sandbox.*?Agent.*?Verify/,
     );
-    expect(maps[0]?.[0]).not.toMatch(/Running|Queued/);
-    expect(html).toContain(">Step 3 of 7<");
-    expect(html).toContain(">2 completed<");
+    expect(list.match(/data-segment-status="/gu)).toHaveLength(7);
+    expect(list).not.toMatch(/Running|Queued|completed</);
     expect(stepMapButton(html, "Pipeline")).toContain('aria-current="step"');
     expect(stepMapButton(html, "Pipeline")).not.toContain("Completed");
     expect(stepMapButton(html, "Pipeline")).not.toContain("Current step");
+    expect(stepMapButton(html, "Pipeline")).not.toContain("Not finished");
+    expect(stepMapButton(html, "GitHub")).toContain('data-step-status="completed"');
+    expect(stepMapButton(html, "GitHub")).toContain(
+      '<span class="sr-only text-muted">Completed</span>',
+    );
+  });
+
+  it("never shows Current step and Completed together on a revisited step (B6)", () => {
+    const html = renderToStaticMarkup(
+      createElement(OnboardingPageClient, {
+        initialData: onboardingData({
+          onboarding: {
+            completedSteps: ["github", "repository", "pipeline"],
+            currentStep: "pipeline",
+            skippedSteps: [],
+          },
+        }),
+      }),
+    );
+    const pipeline = stepMapButton(html, "Pipeline");
+    expect(pipeline).toContain('aria-current="step"');
+    expect(pipeline).not.toContain("Current step");
+    // One status signal: the check glyph, with the word only for screen readers.
+    expect(pipeline).toContain('data-step-status="completed"');
+    expect(pipeline.match(/Completed/gu)).toHaveLength(1);
+    expect(pipeline).toContain('<span class="sr-only text-muted">Completed</span>');
   });
 
   it("keeps the setup header to the workspace title and a quiet Exit setup", () => {
@@ -659,6 +692,54 @@ describe("OnboardingPageClient", () => {
     expect(primarySetupButton(readyToAdvance)).not.toContain("disabled");
   });
 
+  it("replaces Continue with one way forward when the repository step has no repositories", () => {
+    function renderRepositoryStep(
+      github: Partial<WorkspaceOnboardingData["github"]>,
+      githubStatus?: string,
+    ) {
+      const data = onboardingData({
+        onboarding: { completedSteps: [], currentStep: "repository" },
+      });
+      data.github = { ...data.github, ...github };
+      return renderToStaticMarkup(
+        createElement(OnboardingPageClient, { githubStatus, initialData: data }),
+      );
+    }
+    const count = (html: string, text: string) => html.split(text).length - 1;
+
+    // No installation (here after a failed GitHub callback): a single Connect GitHub CTA.
+    const noGitHub = renderRepositoryStep({ installation: null }, "failed");
+    expect(noGitHub).toContain("Couldn’t finish connecting GitHub");
+    expect(count(noGitHub, ">Connect GitHub</button>")).toBe(1);
+    expect(noGitHub).not.toContain("Go to GitHub setup");
+    expect(noGitHub).not.toContain(">Continue</span>");
+
+    // An installation without repositories: choose them on GitHub, then refresh inline.
+    const empty = renderRepositoryStep({ installation: connectedInstallation() }, "failed");
+    expect(empty).toContain('href="https://github.com/settings/installations/456"');
+    expect(empty).toContain("Choose repositories on GitHub");
+    expect(empty).toContain(">Refresh repositories</button>");
+    expect(empty).not.toContain("Go to GitHub setup");
+    expect(empty).not.toContain(">Continue</span>");
+
+    // Archived repositories alone leave nothing to prepare either.
+    const archivedOnly = renderRepositoryStep({
+      installation: connectedInstallation(),
+      repositories: [repository("archived-repo", { isArchived: true })],
+    });
+    expect(archivedOnly).toContain("Choose repositories on GitHub");
+    expect(archivedOnly).not.toContain(">Continue</span>");
+
+    // Once a repository is listed, the step keeps its Continue and the callback's GitHub link.
+    const listed = renderRepositoryStep(
+      { installation: connectedInstallation(), repositories: [repository("repo-a")] },
+      "failed",
+    );
+    expect(listed).toContain(">Continue</span>");
+    expect(listed).toContain("Go to GitHub setup");
+    expect(listed).not.toContain("Choose repositories on GitHub");
+  });
+
   it("renders future and read-only steps as section navigation targets", () => {
     const managerHtml = renderToStaticMarkup(
       createElement(OnboardingPageClient, {
@@ -687,8 +768,8 @@ describe("OnboardingPageClient", () => {
     const readOnlyButton = stepMapButton(readOnlyHtml, "Repository");
     expect(futureButton).not.toContain(' disabled=""');
     expect(readOnlyButton).not.toContain(' disabled=""');
-    expect(futureButton).toContain('aria-label="Verify Not finished"');
-    expect(futureButton).not.toContain(">Not finished<");
+    expect(futureButton).toContain('<span class="sr-only text-muted">Not finished</span>');
+    expect(futureButton).not.toContain("type-annotation");
   });
 
   it("renders Linear and agent provider setup with Connect labels", () => {

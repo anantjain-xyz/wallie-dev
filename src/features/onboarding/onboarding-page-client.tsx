@@ -25,6 +25,7 @@ import {
   ONBOARDING_STEPS,
 } from "@/features/onboarding/flow";
 import { reduceOnboardingMutationData } from "@/features/onboarding/mutation-reducer";
+import { repositoryZeroState } from "@/features/onboarding/github-setup-health";
 import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
 import {
   buildRuntimeReadiness,
@@ -32,7 +33,7 @@ import {
 } from "@/features/onboarding/runtime-readiness";
 import { ActiveOnboardingStep } from "@/features/onboarding/steps/active-step";
 import type { OnboardingStepDraftState } from "@/features/onboarding/steps/types";
-import { SetupStepMap } from "@/features/onboarding/setup-step-map";
+import { SetupStepList } from "@/features/onboarding/setup-step-list";
 import {
   executionStepBlocker,
   getSetupVerificationChecklist,
@@ -288,7 +289,6 @@ export function OnboardingPageClient({
   const [leaveAction, setLeaveAction] = useState<(() => void) | null>(null);
   const [isStartingVerification, setIsStartingVerification] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const setupStepsRef = useRef<HTMLDetailsElement>(null);
   const leaveFocusRef = useRef<HTMLElement | null>(null);
   const saveInFlightRef = useRef(false);
   const latestDataRef = useRef(data);
@@ -333,6 +333,10 @@ export function OnboardingPageClient({
   const githubContinueBlocked = activeStep.id === "github" && !canCompleteGitHubSetupStep(data);
   const repositoryContinueBlocked =
     activeStep.id === "repository" && !canCompleteRepositoryStep(data);
+  // With no repository to prepare, the Repository step's own actions (connect GitHub, choose
+  // repositories) are the way forward: a disabled Continue next to them would be a dead end.
+  const repositoryEmpty =
+    activeStep.id === "repository" && repositoryZeroState(data.github) !== null;
   const sandboxContinueBlocked =
     activeStep.id === "sandbox" &&
     !activeStepAlreadyResolved &&
@@ -377,7 +381,6 @@ export function OnboardingPageClient({
   useEffect(() => {
     if (previousStepRef.current === onboarding.currentStep) return;
     previousStepRef.current = onboarding.currentStep;
-    if (setupStepsRef.current) setupStepsRef.current.open = false;
     scrollOnboardingSetupToTop();
     headingRef.current?.focus({ preventScroll: true });
   }, [onboarding.currentStep]);
@@ -834,7 +837,7 @@ export function OnboardingPageClient({
 
   return (
     <div className="min-h-[100svh] bg-sheet text-foreground dark:bg-canvas">
-      <div className="mx-auto w-full max-w-[944px] pb-[max(2rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-[max(0.875rem,env(safe-area-inset-top))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pt-[max(1.5rem,env(safe-area-inset-top))]">
+      <div className="mx-auto w-full max-w-[944px] lg:max-w-[1160px] pb-[max(2rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-[max(0.875rem,env(safe-area-inset-top))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pt-[max(1.5rem,env(safe-area-inset-top))]">
         <header className="mb-2 flex min-h-12 items-start justify-between gap-3 sm:mb-4">
           <h1 className="type-page-title min-w-0 pt-1.5 [overflow-wrap:anywhere]">
             Set up {data.workspace.name}
@@ -855,12 +858,13 @@ export function OnboardingPageClient({
           ) : null}
         </header>
 
-        <main id="main-content" className="min-w-0">
-          <SetupStepMap
+        <main
+          id="main-content"
+          className="grid min-w-0 gap-y-4 lg:grid-cols-[184px_minmax(0,1fr)] lg:gap-x-8"
+        >
+          <SetupStepList
             canSelect={!navigationDisabled}
-            disclosureRef={setupStepsRef}
             hasCompletedBefore={hasCompletedBefore}
-            isCompleted={isCompleted}
             items={railItems}
             onSelect={requestStep}
             verificationNeedsAttention={verifyCompletionBlocked || verificationNeedsRefresh}
@@ -917,7 +921,7 @@ export function OnboardingPageClient({
                   role={githubFeedback.kind === "error" ? "alert" : "status"}
                 >
                   <p>{githubFeedback.text}</p>
-                  {activeStep.id !== "github" ? (
+                  {activeStep.id !== "github" && !repositoryEmpty ? (
                     <button
                       className="ui-button"
                       disabled={navigationDisabled}
@@ -998,7 +1002,8 @@ export function OnboardingPageClient({
               !isCompleted &&
               data.canManage &&
               !requiresInlineCompletion &&
-              !githubContinueBlocked ? (
+              !githubContinueBlocked &&
+              !repositoryEmpty ? (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                   <button
                     aria-describedby={sandboxContinueHint ? "onboarding-continue-hint" : undefined}

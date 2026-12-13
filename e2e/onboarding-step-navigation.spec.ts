@@ -42,13 +42,21 @@ for (const { width, height, colorScheme } of [
     await pipeline.fill("Uncommitted pipeline draft");
     await expect(page.getByText("Unsaved changes", { exact: true })).toBeVisible();
 
-    const disclosure = page.locator("summary").filter({ hasText: "All setup steps" });
-    await expect(page.getByRole("navigation", { name: "Setup steps" })).toHaveCount(0);
-    await expect(disclosure).toContainText("2 completed");
-    await disclosure.press("Enter");
     const nav = page.getByRole("navigation", { name: "Setup steps" });
     await expect(nav).toHaveCount(1);
+    // One step list: an always-visible rail on lg, a collapsed one-line toggle below.
+    const toggle = nav.getByRole("button", { name: /^Step \d of 7/ });
     const sandboxEntry = nav.getByRole("button", { name: "Sandbox Not finished" });
+    const compact = width < 1024;
+    if (compact) {
+      await expect(toggle).toHaveText(/Step 3 of 7\s*·\s*Pipeline/);
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await expect(sandboxEntry).toBeHidden();
+      await toggle.press("Enter");
+    } else {
+      await expect(toggle).toBeHidden();
+    }
+    await expect(sandboxEntry).toBeVisible();
     async function openSandbox() {
       await sandboxEntry.focus();
       await sandboxEntry.press("Enter");
@@ -68,9 +76,18 @@ for (const { width, height, colorScheme } of [
     await dialog.getByRole("button", { name: "Discard changes" }).click();
     const heading = page.getByRole("heading", { name: "Connect a sandbox" });
     await expect(heading).toBeFocused();
-    await expect(disclosure).toContainText("Step 5 of 7");
-    await expect(disclosure).toContainText("2 completed");
-    await expect(nav).toHaveCount(0);
+    await expect(page.locator("#onboarding-step-position")).toHaveText("Step 5 of 7");
+    const currentEntry = nav.locator('button[aria-current="step"]');
+    await expect(currentEntry).toContainText("Sandbox");
+    if (compact) {
+      // Changing step collapses the small-screen list again.
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await expect(toggle).toHaveText(/Step 5 of 7\s*·\s*Sandbox/);
+      await expect(currentEntry).toBeHidden();
+    } else {
+      await expect(currentEntry).toBeVisible();
+      await expect(currentEntry).toHaveAccessibleName("Sandbox");
+    }
     await expect(page.getByRole("link", { name: "Go to sandbox check" })).toHaveCount(0);
     await page.getByRole("button", { name: "Replace connection" }).click();
     await page.getByLabel("Vercel token", { exact: true }).fill("synthetic-vercel-token");
@@ -127,16 +144,15 @@ for (const width of [390, 320]) {
     await expect(
       page.getByRole("button", { name: "Finish setup and open a new session", exact: true }),
     ).toHaveCount(0);
-    const stepMap = page.locator("summary").filter({ hasText: "All setup steps" });
-    await expect(stepMap).toContainText("Verification needs attention");
-    await stepMap.press("Enter");
     const steps = page.getByRole("navigation", { name: "Setup steps" });
-    await expect(steps.getByRole("button", { name: "Verify Needs verification" })).toHaveAttribute(
-      "aria-current",
-      "step",
-    );
+    const stepToggle = steps.getByRole("button", { name: /^Step \d of 7/ });
+    await expect(stepToggle).toHaveText(/Step 7 of 7\s*·\s*Verify/);
+    await stepToggle.press("Enter");
+    const verifyStep = steps.getByRole("button", { name: "Verify Needs check" });
+    await expect(verifyStep).toHaveAttribute("aria-current", "step");
+    await expect(verifyStep).toContainText("Needs check");
     await expect(steps.getByRole("button", { name: "Linear (optional) Skipped" })).toBeVisible();
-    await stepMap.press("Enter");
+    await stepToggle.press("Enter");
     await page.keyboard.press("Tab");
     await expect(verify).toBeFocused();
     expect(await verify.evaluate((button) => getComputedStyle(button).outlineStyle)).toBe("solid");
