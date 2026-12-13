@@ -50,19 +50,36 @@ const canonicalObservationSchema = pullRequestObservationSchema
 
 /**
  * Applies a webhook to every workspace linked to its installation. A failure in
- * one workspace does not skip the others; the first failure is rethrown after
- * all of them ran so GitHub's delivery is reported as failed.
+ * one workspace does not skip the others. Every failure is logged with its
+ * workspace, then the delivery fails: with the error itself when one workspace
+ * failed, or an AggregateError when several did.
  */
-async function forEachLinkedWorkspace<Row>(rows: Row[], apply: (row: Row) => Promise<unknown>) {
-  let failure: { error: unknown } | null = null;
+async function forEachLinkedWorkspace<Row extends { workspace_id: string }>(
+  event: string,
+  rows: Row[],
+  apply: (row: Row) => Promise<unknown>,
+) {
+  const errors: unknown[] = [];
   for (const row of rows) {
     try {
       await apply(row);
     } catch (error) {
-      failure ??= { error };
+      errors.push(error);
+      console.error("[github] webhook failed for a linked workspace", {
+        event,
+        workspaceId: row.workspace_id,
+        errorName: error instanceof Error ? error.name : typeof error,
+        message: error instanceof Error ? error.message : undefined,
+      });
     }
   }
-  if (failure) throw failure.error;
+  if (errors.length === 1) throw errors[0];
+  if (errors.length > 1) {
+    throw new AggregateError(
+      errors,
+      `GitHub ${event} webhook failed for ${errors.length} workspaces.`,
+    );
+  }
 }
 
 export async function verifyGitHubWebhookRequest(
@@ -149,7 +166,7 @@ export async function handleGitHubInstallationRepositoriesEvent(
   }
 
   // Every workspace linked to the installation sees the repositories selected on it.
-  await forEachLinkedWorkspace(installations ?? [], (installation) =>
+  await forEachLinkedWorkspace("installation_repositories", installations ?? [], (installation) =>
     syncGitHubRepositoriesForWorkspace(
       {
         installationId: installation.installation_id,
@@ -186,7 +203,7 @@ export async function handleGitHubPullRequestEvent(
 
   // An installation may be linked to several workspaces. Each one resolves its
   // own repository row and state, so one workspace never reads another's links.
-  await forEachLinkedWorkspace(installations ?? [], (installation) =>
+  await forEachLinkedWorkspace("pull_request", installations ?? [], (installation) =>
     applyPullRequestEventToWorkspace(admin, payload, installationId, installation, input),
   );
 }

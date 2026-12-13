@@ -713,11 +713,50 @@ describe("handleGitHubPullRequestEvent", () => {
         }
         return { data: null, error: null };
       });
+      const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
       await expect(handleGitHubPullRequestEvent(payload(), env)).rejects.toBe(error);
       expect(rpc).toHaveBeenCalledWith(
         "apply_github_pull_request_event",
         expect.objectContaining({ target_workspace_id: "ws-2" }),
       );
+      expect(log.mock.calls).toEqual([
+        [
+          "[github] webhook failed for a linked workspace",
+          {
+            event: "pull_request",
+            workspaceId: "ws-1",
+            errorName: "Error",
+            message: "workspace one unavailable",
+          },
+        ],
+      ]);
+    });
+
+    it("logs every failed workspace and reports them together", async () => {
+      const { rpc } = buildPrAdmin({
+        installations: linked,
+        repositories: {
+          "ghi-1": { id: "repo-1", full_name: "acme/app" },
+          "ghi-2": { id: "repo-2", full_name: "acme/app" },
+        },
+      });
+      rpc.mockImplementation(async (name: string, args?: unknown) => ({
+        data: null,
+        error:
+          name === "apply_github_pull_request_event"
+            ? new Error(`${(args as { target_workspace_id: string }).target_workspace_id} down`)
+            : null,
+      }));
+      const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const failure = await handleGitHubPullRequestEvent(payload(), env).catch(
+        (error: unknown) => error,
+      );
+      expect(failure).toBeInstanceOf(AggregateError);
+      expect((failure as AggregateError).errors.map((error: Error) => error.message)).toEqual([
+        "ws-1 down",
+        "ws-2 down",
+      ]);
+      expect(log.mock.calls.map(([, details]) => details.workspaceId)).toEqual(["ws-1", "ws-2"]);
     });
   });
 });
@@ -785,11 +824,14 @@ describe("handleGitHubInstallationEvent", () => {
 
     await handleGitHubInstallationEvent({ action: "deleted", installation: { id: 999 } }, env);
 
+    // One unscoped statement: no workspace_id filter, no limit or single-row read
+    // (the mock has none of those methods), so every linked row is deleted.
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({
       type: "delete",
       filters: { installation_id: 999 },
     });
+    expect(calls[0]!.filters).not.toHaveProperty("workspace_id");
   });
 
   it("toggles the suspended flag in every linked workspace on suspend and unsuspend", async () => {
@@ -798,6 +840,12 @@ describe("handleGitHubInstallationEvent", () => {
 
     await handleGitHubInstallationEvent({ action: "suspend", installation: { id: 999 } }, env);
     await handleGitHubInstallationEvent({ action: "unsuspend", installation: { id: 999 } }, env);
+
+    // As for uninstall, the update is filtered only by installation_id.
+    expect(calls.map((call) => Object.keys(call.filters))).toEqual([
+      ["installation_id"],
+      ["installation_id"],
+    ]);
 
     expect(calls).toHaveLength(2);
     expect(calls[0]).toEqual({
@@ -920,6 +968,7 @@ describe("handleGitHubInstallationRepositoriesEvent", () => {
     mocked.createSupabaseAdminClient.mockReturnValue(admin);
     const failure = new Error("sync boom");
     mocked.syncGitHubRepositoriesForWorkspace.mockRejectedValueOnce(failure);
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     await expect(
       handleGitHubInstallationRepositoriesEvent(
@@ -932,6 +981,10 @@ describe("handleGitHubInstallationRepositoriesEvent", () => {
     expect(mocked.syncGitHubRepositoriesForWorkspace).toHaveBeenLastCalledWith(
       { installationId: 123, workspaceId: "ws-2" },
       env,
+    );
+    expect(log).toHaveBeenCalledWith(
+      "[github] webhook failed for a linked workspace",
+      expect.objectContaining({ event: "installation_repositories", workspaceId: "ws-1" }),
     );
   });
 
