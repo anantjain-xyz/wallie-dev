@@ -127,21 +127,40 @@ describe("pipelineStepActionState", () => {
 });
 
 describe("linearStepActionState", () => {
+  const fresh = onboardingData({ onboarding: { currentStep: "linear" } });
+  const withKey = onboardingData({
+    linearSecret: workspaceSecret("LINEAR_API_KEY"),
+    onboarding: { currentStep: "linear" },
+  });
+
   it("waits for a saved key and always offers Skip Linear", () => {
-    const fresh = onboardingData({ onboarding: { currentStep: "linear" } });
     expect(linearStepActionState(fresh)).toEqual({
       continueBlockedReason: "Save a Linear API key to continue.",
       skipLabel: "Skip Linear",
     });
-    expect(reason(linearStepActionState(fresh, true))).toBeNull();
-    expect(
-      reason(
-        linearStepActionState(onboardingData({ linearSecret: workspaceSecret("LINEAR_API_KEY") })),
-      ),
-    ).toBeNull();
+    // Skipping earlier doesn't connect Linear: Skip stays the way past it.
     expect(
       reason(linearStepActionState(onboardingData({ onboarding: { skippedSteps: ["linear"] } }))),
-    ).toBeNull();
+    ).toBe("Save a Linear API key to continue.");
+  });
+
+  it("is done once a key is saved, from server data, with no routing saved", () => {
+    expect(reason(linearStepActionState(withKey))).toBeNull();
+    const configured = onboardingData({ onboarding: { currentStep: "linear" } });
+    configured.setupHealth.linearKey = { configured: true, status: "present", updatedAt: null };
+    expect(reason(linearStepActionState(configured))).toBeNull();
+  });
+
+  it("needs a key saved on this visit to pass its test", () => {
+    expect(reason(linearStepActionState(withKey, "untested"))).toBe(
+      "Test the Linear API key to continue.",
+    );
+    expect(reason(linearStepActionState(withKey, "failed"))).toBe(
+      "Linear didn’t accept the key. Test it again or replace it to continue.",
+    );
+    expect(reason(linearStepActionState(withKey, "passed"))).toBeNull();
+    // The refresh after a save can fail; the passed test still counts.
+    expect(reason(linearStepActionState(fresh, "passed"))).toBeNull();
   });
 });
 

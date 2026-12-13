@@ -71,17 +71,30 @@ export function pipelineStepActionState(data: WorkspaceOnboardingData): Onboardi
   return { continueBlockedReason: null, continueInStep: Boolean(pipeline) && !reviewed };
 }
 
+/**
+ * The Linear key's check on this visit to the step: `untested` after a save until Linear
+ * answers, then `passed` or `failed`. Null when no key was saved or tested on this visit.
+ */
+export type LinearKeyCheck = "failed" | "passed" | "untested";
+
+/**
+ * Linear is done when a key saved on this visit passed its test, or a key was already
+ * saved (that survives a reload). Routing uses the workspace defaults, so it isn't needed.
+ */
 export function linearStepActionState(
   data: WorkspaceOnboardingData,
-  keySavedInSession = false,
+  keyCheck: LinearKeyCheck | null = null,
 ): OnboardingStepActionState {
-  const keyPresent =
-    data.setupHealth.linearKey.configured || Boolean(data.linearSecret) || keySavedInSession;
-  return {
-    continueBlockedReason:
-      keyPresent || stepResolved(data, "linear") ? null : "Save a Linear API key to continue.",
-    skipLabel: "Skip Linear",
-  };
+  const keyPresent = data.setupHealth.linearKey.configured || Boolean(data.linearSecret);
+  const reason =
+    keyCheck === "failed"
+      ? "Linear didn’t accept the key. Test it again or replace it to continue."
+      : keyCheck === "untested"
+        ? "Test the Linear API key to continue."
+        : keyCheck === "passed" || keyPresent
+          ? null
+          : "Save a Linear API key to continue.";
+  return { continueBlockedReason: reason, skipLabel: "Skip Linear" };
 }
 
 export function sandboxStepActionState(data: WorkspaceOnboardingData): OnboardingStepActionState {

@@ -491,8 +491,9 @@ describe("setup check row model", () => {
         completedSteps: [...data.onboarding.completedSteps, "linear"],
         skippedSteps: [],
       };
+      // A saved key is enough: routing always has the workspace's default row.
       data.setupHealth.linearKey = { configured: true, status: "present", updatedAt: null };
-      data.setupHealth.linearRouting = { configured: true, status: "present", updatedAt: null };
+      data.setupHealth.linearRouting = { configured: false, status: "missing", updatedAt: null };
 
       expect(rowsById(data).linear).toMatchObject({
         description: "Linear key and status routing are saved.",
