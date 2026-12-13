@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { OnboardingPipelineEditor } from "@/features/onboarding/onboarding-pipeline-editor";
@@ -20,6 +20,8 @@ export default function PipelineStep({
   onPipelineCompleted,
 }: OnboardingStepProps) {
   const [customizing, setCustomizing] = useState(false);
+  const customizeButtonRef = useRef<HTMLButtonElement>(null);
+  const wasCustomizing = useRef(false);
   const { onboarding, pipeline } = data;
   const reviewed =
     onboarding.status === "completed" ||
@@ -40,6 +42,9 @@ export default function PipelineStep({
 
   useEffect(() => {
     if (customizing) document.getElementById("pipeline-name")?.focus();
+    // Cancel returns to the Plan → Build summary; put focus back on Customize stages.
+    else if (wasCustomizing.current) customizeButtonRef.current?.focus();
+    wasCustomizing.current = customizing;
   }, [customizing]);
 
   if (pipeline && (reviewed || !data.canManage)) {
@@ -80,6 +85,7 @@ export default function PipelineStep({
             className="ui-button min-h-11"
             disabled={isSaving}
             onClick={() => setCustomizing(true)}
+            ref={customizeButtonRef}
             type="button"
           >
             Customize stages
@@ -93,6 +99,7 @@ export default function PipelineStep({
     <OnboardingPipelineEditor
       canManage={data.canManage}
       navigationPending={isSaving}
+      onCancel={customizing ? () => setCustomizing(false) : undefined}
       onCompleted={onPipelineCompleted}
       onRetryProgress={() => onCompleteStep("pipeline:save", "Pipeline saved.")}
       onDraftStateChange={onDraftStateChange}

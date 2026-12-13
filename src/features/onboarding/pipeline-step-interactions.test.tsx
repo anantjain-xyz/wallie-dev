@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { onboardingData } from "@/features/onboarding/fixtures";
 import { OnboardingPageClient } from "@/features/onboarding/onboarding-page-client";
 import PipelineStep from "@/features/onboarding/steps/pipeline-step";
@@ -90,5 +91,37 @@ describe("onboarding pipeline step", () => {
     expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Back" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Exit setup" })).toBeEnabled();
+  });
+
+  it("returns from customizing to Plan → Build when the person cancels", async () => {
+    render(
+      <OverlayProvider>
+        <OnboardingPageClient initialData={onboardingData({ pipeline: planBuildPipeline() })} />
+      </OverlayProvider>,
+    );
+
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Customize stages" })),
+    );
+    fireEvent.change(document.getElementById("pipeline-stage-0-prompt")!, {
+      target: { value: "Plan it differently." },
+    });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })));
+    const dialog = await screen.findByRole("alertdialog", { name: "Discard unsaved changes?" });
+    await act(async () =>
+      fireEvent.click(within(dialog).getByRole("button", { name: "Discard changes" })),
+    );
+
+    expect(screen.queryByRole("button", { name: "Save pipeline" })).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Customize stages" })).toHaveFocus(),
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // The draft was discarded: customizing again starts from the saved prompt.
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Customize stages" })),
+    );
+    expect(document.getElementById("pipeline-stage-0-prompt")).toHaveValue("Plan prompt");
   });
 });
