@@ -6,10 +6,20 @@ import type { WorkspaceGitHubRepository } from "@/features/github/data";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import { reduceOnboardingMutationData } from "@/features/onboarding/mutation-reducer";
 import {
+  buildRuntimeReadiness,
   buildVerifyChecklist,
   verifyBlockersFromChecklist,
 } from "@/features/onboarding/runtime-readiness";
+import { resolveStepFooterState } from "@/features/onboarding/footer-state";
 import { deriveActiveSandboxConnectionHealth } from "@/features/onboarding/sandbox-connection-health";
+import {
+  githubStepActionState,
+  linearStepActionState,
+  pipelineStepActionState,
+  repositoryStepActionState,
+  runtimeStepActionState,
+  sandboxStepActionState,
+} from "@/features/onboarding/steps/action-states";
 import { isAgentConfigDraftDirty } from "@/features/onboarding/steps/runtime-step";
 import VerifyStep, {
   updateSandboxCapabilityCheckInData,
@@ -95,6 +105,71 @@ function primarySetupButton(html: string) {
   }
   return footerButton;
 }
+
+function renderSetup(data: WorkspaceOnboardingData) {
+  return renderToStaticMarkup(createElement(OnboardingPageClient, { initialData: data }));
+}
+
+/**
+ * The state the active step reports to the footer. Server markup shows the footer before
+ * any step has reported (Continue disabled), so Continue rules are checked here; the
+ * jsdom tests in step-footer.test.tsx cover the reporting itself.
+ */
+function reportedActionState(data: WorkspaceOnboardingData) {
+  switch (data.onboarding.currentStep) {
+    case "github":
+      return githubStepActionState(data);
+    case "repository":
+      return repositoryStepActionState(data);
+    case "pipeline":
+      return pipelineStepActionState(data);
+    case "linear":
+      return linearStepActionState(data);
+    case "sandbox":
+      return sandboxStepActionState(data);
+    case "runtime":
+      return runtimeStepActionState(data, {
+        canComplete: buildRuntimeReadiness({
+          agentConfig: data.agentConfig,
+          claudeCodeConnection: data.setupHealth.claudeCodeConnection,
+          codexConnection: data.setupHealth.codexConnection,
+          cursorConnection: data.setupHealth.cursorConnection,
+          openCodeConnection: data.setupHealth.openCodeConnection,
+          primaryRepositoryId: data.setupHealth.primaryRepositoryProfile.repositoryId,
+          repositorySetup: data.setupHealth.repositorySetup,
+        }).canComplete,
+        hasInvalidDrafts: false,
+        hasUnsavedDrafts: false,
+      });
+    case "verify":
+      return { continueBlockedReason: null };
+  }
+}
+
+function reportedFooter(data: WorkspaceOnboardingData) {
+  const footer = resolveStepFooterState({
+    activeStep: data.onboarding.currentStep,
+    canGoBack: true,
+    canManage: data.canManage,
+    navigationDisabled: false,
+    onboardingCompleted: data.onboarding.status === "completed",
+    report: { ...reportedActionState(data), step: data.onboarding.currentStep },
+    savingAction: null,
+  });
+  if (footer.kind !== "steps") throw new Error(`Expected step actions, got ${footer.kind}.`);
+  return footer;
+}
+
+function reportedContinue(data: WorkspaceOnboardingData) {
+  return reportedFooter(data).continue;
+}
+
+const enabledContinue = {
+  blockedReason: null,
+  disabled: false,
+  label: "Continue",
+  pending: false,
+};
 
 function renderVerifyStep(data: WorkspaceOnboardingData) {
   return renderToStaticMarkup(
@@ -419,7 +494,9 @@ describe("OnboardingPageClient", () => {
 
     expect(header).toContain("Back to sessions");
     expect(html).not.toContain("Exit setup");
-    expect(html).not.toContain("<footer");
+    // GitHub is the first step, so the footer has no Back.
+    const footer = html.match(/<footer[^>]*>[\s\S]*?<\/footer>/)?.[0] ?? "";
+    expect(footer).not.toContain("Back");
   });
 
   it("merges a saved repository profile into the latest GitHub state", () => {
@@ -525,184 +602,179 @@ describe("OnboardingPageClient", () => {
   });
 
   it("allows the GitHub step to continue once connected repositories are synced", () => {
-    const html = renderToStaticMarkup(
-      createElement(OnboardingPageClient, {
-        initialData: onboardingWithSelectedRepository("not_set_up"),
-      }),
-    );
+    const data = onboardingWithSelectedRepository("not_set_up");
+    const html = renderSetup(data);
 
     expect(html).not.toContain('href="https://github.com/acme/repo-a"');
     expect(html).not.toContain("Prepare Wallie skills");
     expect(html).not.toContain("Confirm manual installation");
-    expect(primarySetupButton(html)).not.toContain("disabled");
+    expect(reportedContinue(data)).toEqual(enabledContinue);
   });
 
   it("blocks the GitHub step when only archived repositories are synced", () => {
-    const html = renderToStaticMarkup(
-      createElement(OnboardingPageClient, {
-        initialData: onboardingData({
-          github: {
-            installation: connectedInstallation(),
-            missingAppKeys: [],
-            missingWebhookKeys: [],
-            primaryProfile: null,
-            repositories: [repository("archived-repo", { isArchived: true })],
-          },
-          onboarding: {
-            completedAt: null,
-            completedSteps: [],
-            createdAt: "2026-05-16T18:00:00.000Z",
-            currentStep: "github",
-            dismissedAt: null,
-            id: "onboarding-1",
-            selectedGithubRepositoryId: null,
-            skippedSteps: [],
-            status: "in_progress",
-            updatedAt: "2026-05-16T18:00:00.000Z",
-            workspaceId: "workspace-1",
-          },
-          setupHealth: {
-            githubInstallation: {
-              connected: true,
-              installationId: 456,
-              status: "present",
-              suspended: false,
-              targetName: "acme",
-              updatedAt: "2026-05-16T18:00:00.000Z",
-            },
-          },
-        }),
-      }),
-    );
+    const data = onboardingData({
+      github: {
+        installation: connectedInstallation(),
+        missingAppKeys: [],
+        missingWebhookKeys: [],
+        primaryProfile: null,
+        repositories: [repository("archived-repo", { isArchived: true })],
+      },
+      onboarding: {
+        completedAt: null,
+        completedSteps: [],
+        createdAt: "2026-05-16T18:00:00.000Z",
+        currentStep: "github",
+        dismissedAt: null,
+        id: "onboarding-1",
+        selectedGithubRepositoryId: null,
+        skippedSteps: [],
+        status: "in_progress",
+        updatedAt: "2026-05-16T18:00:00.000Z",
+        workspaceId: "workspace-1",
+      },
+      setupHealth: {
+        githubInstallation: {
+          connected: true,
+          installationId: 456,
+          status: "present",
+          suspended: false,
+          targetName: "acme",
+          updatedAt: "2026-05-16T18:00:00.000Z",
+        },
+      },
+    });
+    const html = renderSetup(data);
 
     expect(html).toContain("No active repositories are available");
-    expect(html).not.toContain(">Continue</span>");
+    expect(reportedContinue(data)).toMatchObject({
+      blockedReason: "Give the GitHub App access to a repository to continue.",
+      disabled: true,
+    });
   });
 
   it("blocks the repository step until setup is open or ready", () => {
     const primary = profile("repo-a");
-    const blocked = renderToStaticMarkup(
-      createElement(OnboardingPageClient, {
-        initialData: onboardingData({
-          github: {
-            installation: connectedInstallation(),
-            missingAppKeys: [],
-            missingWebhookKeys: [],
-            primaryProfile: primary,
-            repositories: [repository("repo-a", { profile: primary })],
-          },
-          onboarding: {
-            completedAt: null,
-            completedSteps: ["github"],
-            createdAt: "2026-05-16T18:00:00.000Z",
-            currentStep: "repository",
-            dismissedAt: null,
-            id: "onboarding-1",
-            selectedGithubRepositoryId: "repo-a",
-            skippedSteps: [],
-            status: "in_progress",
-            updatedAt: "2026-05-16T18:00:00.000Z",
-            workspaceId: "workspace-1",
-          },
-          setupHealth: {
-            primaryRepositoryProfile: {
-              configured: true,
-              fullName: "acme/repo-a",
-              repositoryId: "repo-a",
-              status: "ready",
-            },
-            repositorySetup: {
-              configured: false,
-              repositoryId: "repo-a",
-              status: "not_set_up",
-            },
-            selectedRepository: {
-              configured: true,
-              fullName: "acme/repo-a",
-              repositoryId: "repo-a",
-              status: "ready",
-            },
-          },
-        }),
-      }),
-    );
-    const readyToAdvance = renderToStaticMarkup(
-      createElement(OnboardingPageClient, {
-        initialData: onboardingData({
-          github: {
-            installation: connectedInstallation(),
-            missingAppKeys: [],
-            missingWebhookKeys: [],
-            primaryProfile: primary,
-            repositories: [
-              repository("repo-a", {
-                onboarding: {
-                  conflictReport: [],
-                  githubRepositoryId: "repo-a",
-                  installedSkillHash: null,
-                  installedSkillVersion: null,
-                  lastError: null,
-                  setupBranchName: "wallie/setup-repo-a",
-                  setupPrNumber: 12,
-                  setupPrUrl: "https://github.com/acme/repo-a/pull/12",
-                  status: "pr_open",
-                  updatedAt: "2026-05-16T18:00:00.000Z",
-                },
-                profile: primary,
-              }),
-            ],
-          },
-          onboarding: {
-            completedAt: null,
-            completedSteps: ["github"],
-            createdAt: "2026-05-16T18:00:00.000Z",
-            currentStep: "repository",
-            dismissedAt: null,
-            id: "onboarding-1",
-            selectedGithubRepositoryId: "repo-a",
-            skippedSteps: [],
-            status: "in_progress",
-            updatedAt: "2026-05-16T18:00:00.000Z",
-            workspaceId: "workspace-1",
-          },
-          setupHealth: {
-            primaryRepositoryProfile: {
-              configured: true,
-              fullName: "acme/repo-a",
-              repositoryId: "repo-a",
-              status: "ready",
-            },
-            repositorySetup: {
-              configured: false,
-              repositoryId: "repo-a",
+    const blockedData = onboardingData({
+      github: {
+        installation: connectedInstallation(),
+        missingAppKeys: [],
+        missingWebhookKeys: [],
+        primaryProfile: primary,
+        repositories: [repository("repo-a", { profile: primary })],
+      },
+      onboarding: {
+        completedAt: null,
+        completedSteps: ["github"],
+        createdAt: "2026-05-16T18:00:00.000Z",
+        currentStep: "repository",
+        dismissedAt: null,
+        id: "onboarding-1",
+        selectedGithubRepositoryId: "repo-a",
+        skippedSteps: [],
+        status: "in_progress",
+        updatedAt: "2026-05-16T18:00:00.000Z",
+        workspaceId: "workspace-1",
+      },
+      setupHealth: {
+        primaryRepositoryProfile: {
+          configured: true,
+          fullName: "acme/repo-a",
+          repositoryId: "repo-a",
+          status: "ready",
+        },
+        repositorySetup: {
+          configured: false,
+          repositoryId: "repo-a",
+          status: "not_set_up",
+        },
+        selectedRepository: {
+          configured: true,
+          fullName: "acme/repo-a",
+          repositoryId: "repo-a",
+          status: "ready",
+        },
+      },
+    });
+    const blocked = renderSetup(blockedData);
+    const readyData = onboardingData({
+      github: {
+        installation: connectedInstallation(),
+        missingAppKeys: [],
+        missingWebhookKeys: [],
+        primaryProfile: primary,
+        repositories: [
+          repository("repo-a", {
+            onboarding: {
+              conflictReport: [],
+              githubRepositoryId: "repo-a",
+              installedSkillHash: null,
+              installedSkillVersion: null,
+              lastError: null,
+              setupBranchName: "wallie/setup-repo-a",
+              setupPrNumber: 12,
+              setupPrUrl: "https://github.com/acme/repo-a/pull/12",
               status: "pr_open",
+              updatedAt: "2026-05-16T18:00:00.000Z",
             },
-            selectedRepository: {
-              configured: true,
-              fullName: "acme/repo-a",
-              repositoryId: "repo-a",
-              status: "ready",
-            },
-          },
-        }),
-      }),
-    );
+            profile: primary,
+          }),
+        ],
+      },
+      onboarding: {
+        completedAt: null,
+        completedSteps: ["github"],
+        createdAt: "2026-05-16T18:00:00.000Z",
+        currentStep: "repository",
+        dismissedAt: null,
+        id: "onboarding-1",
+        selectedGithubRepositoryId: "repo-a",
+        skippedSteps: [],
+        status: "in_progress",
+        updatedAt: "2026-05-16T18:00:00.000Z",
+        workspaceId: "workspace-1",
+      },
+      setupHealth: {
+        primaryRepositoryProfile: {
+          configured: true,
+          fullName: "acme/repo-a",
+          repositoryId: "repo-a",
+          status: "ready",
+        },
+        repositorySetup: {
+          configured: false,
+          repositoryId: "repo-a",
+          status: "pr_open",
+        },
+        selectedRepository: {
+          configured: true,
+          fullName: "acme/repo-a",
+          repositoryId: "repo-a",
+          status: "ready",
+        },
+      },
+    });
+    const readyToAdvance = renderSetup(readyData);
 
     expect(blocked.match(/>Prepare Wallie skills<\/button>/g) ?? []).toHaveLength(1);
     expect(blocked).toContain("Confirm manual installation");
-    expect(primarySetupButton(blocked)).toContain("disabled");
-    expect(primarySetupButton(readyToAdvance)).not.toContain("disabled");
+    expect(reportedContinue(blockedData)).toMatchObject({
+      blockedReason: "Prepare Wallie skills to continue.",
+      disabled: true,
+    });
+    expect(readyToAdvance).toContain("Prepare repository");
+    expect(reportedContinue(readyData)).toEqual(enabledContinue);
   });
 
-  it("replaces Continue with one way forward when the repository step has no repositories", () => {
-    function renderRepositoryStep(
-      github: Partial<WorkspaceOnboardingData["github"]>,
-      githubStatus?: string,
-    ) {
+  it("keeps one way forward and explains the disabled Continue when the repository step has no repositories", () => {
+    function repositoryStepData(github: Partial<WorkspaceOnboardingData["github"]>) {
       const data = onboardingData({
         onboarding: { completedSteps: [], currentStep: "repository" },
       });
       data.github = { ...data.github, ...github };
+      return data;
+    }
+    function renderRepositoryStep(data: WorkspaceOnboardingData, githubStatus?: string) {
       return renderToStaticMarkup(
         createElement(OnboardingPageClient, { githubStatus, initialData: data }),
       );
@@ -710,34 +782,48 @@ describe("OnboardingPageClient", () => {
     const count = (html: string, text: string) => html.split(text).length - 1;
 
     // No installation (here after a failed GitHub callback): a single Connect GitHub CTA.
-    const noGitHub = renderRepositoryStep({ installation: null }, "failed");
+    const noGitHubData = repositoryStepData({ installation: null });
+    const noGitHub = renderRepositoryStep(noGitHubData, "failed");
     expect(noGitHub).toContain("Couldn’t finish connecting GitHub");
     expect(count(noGitHub, ">Connect GitHub</button>")).toBe(1);
     expect(noGitHub).not.toContain("Go to GitHub setup");
-    expect(noGitHub).not.toContain(">Continue</span>");
+    // Continue stays in the footer, disabled with the reason beside it.
+    expect(reportedContinue(noGitHubData)).toMatchObject({
+      blockedReason: "Connect GitHub to continue.",
+      disabled: true,
+    });
 
     // An installation without repositories: choose them on GitHub, then refresh inline.
-    const empty = renderRepositoryStep({ installation: connectedInstallation() }, "failed");
+    const emptyData = repositoryStepData({ installation: connectedInstallation() });
+    const empty = renderRepositoryStep(emptyData, "failed");
     expect(empty).toContain('href="https://github.com/settings/installations/456"');
     expect(empty).toContain("Choose repositories on GitHub");
     expect(empty).toContain(">Refresh repositories</button>");
     expect(empty).not.toContain("Go to GitHub setup");
-    expect(empty).not.toContain(">Continue</span>");
+    expect(reportedContinue(emptyData)).toMatchObject({
+      blockedReason: "Give the GitHub App access to a repository to continue.",
+      disabled: true,
+    });
 
     // Archived repositories alone leave nothing to prepare either.
-    const archivedOnly = renderRepositoryStep({
+    const archivedOnlyData = repositoryStepData({
       installation: connectedInstallation(),
       repositories: [repository("archived-repo", { isArchived: true })],
     });
-    expect(archivedOnly).toContain("Choose repositories on GitHub");
-    expect(archivedOnly).not.toContain(">Continue</span>");
+    expect(renderRepositoryStep(archivedOnlyData)).toContain("Choose repositories on GitHub");
+    expect(reportedContinue(archivedOnlyData)).toMatchObject({
+      blockedReason: "Give the GitHub App access to a repository to continue.",
+      disabled: true,
+    });
 
-    // Once a repository is listed, the step keeps its Continue and the callback's GitHub link.
+    // Once a repository is listed, the callback's GitHub link comes back.
     const listed = renderRepositoryStep(
-      { installation: connectedInstallation(), repositories: [repository("repo-a")] },
+      repositoryStepData({
+        installation: connectedInstallation(),
+        repositories: [repository("repo-a")],
+      }),
       "failed",
     );
-    expect(listed).toContain(">Continue</span>");
     expect(listed).toContain("Go to GitHub setup");
     expect(listed).not.toContain("Choose repositories on GitHub");
   });
@@ -851,51 +937,51 @@ describe("OnboardingPageClient", () => {
   });
 
   it("renders repository setup controls in the analysis step", () => {
-    const html = renderToStaticMarkup(
-      createElement(OnboardingPageClient, {
-        initialData: onboardingData({
-          github: {
-            installation: connectedInstallation(),
-            missingAppKeys: [],
-            missingWebhookKeys: [],
-            primaryProfile: null,
-            repositories: [repository("repo-a")],
-          },
-          onboarding: {
-            completedAt: null,
-            completedSteps: ["github"],
-            createdAt: "2026-05-16T18:00:00.000Z",
-            currentStep: "repository",
-            dismissedAt: null,
-            id: "onboarding-1",
-            selectedGithubRepositoryId: "repo-a",
-            skippedSteps: [],
-            status: "in_progress",
-            updatedAt: "2026-05-16T18:00:00.000Z",
-            workspaceId: "workspace-1",
-          },
-          setupHealth: {
-            selectedRepository: {
-              configured: true,
-              fullName: "acme/repo-a",
-              repositoryId: "repo-a",
-              status: "ready",
-            },
-            repositorySetup: {
-              configured: false,
-              repositoryId: "repo-a",
-              status: "pr_open",
-            },
-          },
-        }),
-      }),
-    );
+    const data = onboardingData({
+      github: {
+        installation: connectedInstallation(),
+        missingAppKeys: [],
+        missingWebhookKeys: [],
+        primaryProfile: null,
+        repositories: [repository("repo-a")],
+      },
+      onboarding: {
+        completedAt: null,
+        completedSteps: ["github"],
+        createdAt: "2026-05-16T18:00:00.000Z",
+        currentStep: "repository",
+        dismissedAt: null,
+        id: "onboarding-1",
+        selectedGithubRepositoryId: "repo-a",
+        skippedSteps: [],
+        status: "in_progress",
+        updatedAt: "2026-05-16T18:00:00.000Z",
+        workspaceId: "workspace-1",
+      },
+      setupHealth: {
+        selectedRepository: {
+          configured: true,
+          fullName: "acme/repo-a",
+          repositoryId: "repo-a",
+          status: "ready",
+        },
+        repositorySetup: {
+          configured: false,
+          repositoryId: "repo-a",
+          status: "pr_open",
+        },
+      },
+    });
+    const html = renderSetup(data);
 
     expect(html).toContain("Prepare repository");
     expect(html).toContain("Prepare Wallie skills");
     expect(html).toContain("Confirm manual installation");
     expect(html).not.toContain(">Analyze repository</button>");
-    expect(primarySetupButton(html)).toContain("disabled");
+    expect(reportedContinue(data)).toMatchObject({
+      blockedReason: "Save the repository profile to continue.",
+      disabled: true,
+    });
   });
 
   it("renders repository analysis in the setup action row after skills are ready", () => {
@@ -1028,55 +1114,52 @@ describe("OnboardingPageClient", () => {
 
   it("allows repository analysis progression when legacy state has an is_primary profile but no selected repo id", () => {
     const primary = profile("repo-a");
-    const html = renderToStaticMarkup(
-      createElement(OnboardingPageClient, {
-        initialData: onboardingData({
-          github: {
-            installation: connectedInstallation(),
-            missingAppKeys: [],
-            missingWebhookKeys: [],
-            primaryProfile: primary,
-            repositories: [repository("repo-a", { profile: primary })],
-          },
-          onboarding: {
-            completedAt: null,
-            completedSteps: ["github"],
-            createdAt: "2026-05-16T18:00:00.000Z",
-            currentStep: "repository",
-            dismissedAt: null,
-            id: "onboarding-1",
-            selectedGithubRepositoryId: null,
-            skippedSteps: [],
-            status: "in_progress",
-            updatedAt: "2026-05-16T18:00:00.000Z",
-            workspaceId: "workspace-1",
-          },
-          setupHealth: {
-            primaryRepositoryProfile: {
-              configured: true,
-              fullName: "acme/repo-a",
-              repositoryId: "repo-a",
-              status: "ready",
-            },
-            selectedRepository: {
-              configured: true,
-              fullName: "acme/repo-a",
-              repositoryId: "repo-a",
-              status: "ready",
-            },
-            repositorySetup: {
-              configured: true,
-              repositoryId: "repo-a",
-              status: "ready",
-            },
-          },
-        }),
-      }),
-    );
+    const data = onboardingData({
+      github: {
+        installation: connectedInstallation(),
+        missingAppKeys: [],
+        missingWebhookKeys: [],
+        primaryProfile: primary,
+        repositories: [repository("repo-a", { profile: primary })],
+      },
+      onboarding: {
+        completedAt: null,
+        completedSteps: ["github"],
+        createdAt: "2026-05-16T18:00:00.000Z",
+        currentStep: "repository",
+        dismissedAt: null,
+        id: "onboarding-1",
+        selectedGithubRepositoryId: null,
+        skippedSteps: [],
+        status: "in_progress",
+        updatedAt: "2026-05-16T18:00:00.000Z",
+        workspaceId: "workspace-1",
+      },
+      setupHealth: {
+        primaryRepositoryProfile: {
+          configured: true,
+          fullName: "acme/repo-a",
+          repositoryId: "repo-a",
+          status: "ready",
+        },
+        selectedRepository: {
+          configured: true,
+          fullName: "acme/repo-a",
+          repositoryId: "repo-a",
+          status: "ready",
+        },
+        repositorySetup: {
+          configured: true,
+          repositoryId: "repo-a",
+          status: "ready",
+        },
+      },
+    });
+    const html = renderSetup(data);
 
     expect(html).toContain("Repository profile");
     expect(html).not.toContain(">Primary<");
-    expect(primarySetupButton(html)).not.toContain("disabled");
+    expect(reportedContinue(data)).toEqual(enabledContinue);
   });
 
   it("keeps repository analyze and save loading labels separate", () => {
@@ -1098,110 +1181,98 @@ describe("OnboardingPageClient", () => {
   });
 
   it("allows fallback progression when the pipeline editor cannot render", () => {
-    const html = renderToStaticMarkup(
-      createElement(OnboardingPageClient, {
-        initialData: onboardingData({ pipeline: null }),
-      }),
-    );
+    const data = onboardingData({ pipeline: null });
+    const html = renderSetup(data);
 
-    const button = primarySetupButton(html);
     expect(html).toContain("This workspace has no default pipeline.");
     expect(html).toContain("Ask your workspace owner to contact Wallie support to restore it.");
-    expect(button).toContain(">Continue</span>");
-    expect(button).not.toContain("disabled");
+    expect(reportedContinue(data)).toEqual(enabledContinue);
   });
 
-  it("keeps footer progression disabled while inline pipeline completion is available", () => {
-    const html = renderToStaticMarkup(
-      createElement(OnboardingPageClient, {
-        initialData: onboardingData(),
-      }),
-    );
+  it("leaves the first pipeline review to the step's own save", () => {
+    const data = onboardingData();
+    const html = renderSetup(data);
 
     expect(html).toContain("Save pipeline");
     expect(html).not.toContain("Use Plan → Build");
-    expect(html).not.toContain(">Continue</span>");
+    // The editor's own save completes the first review; the footer keeps only Back.
+    expect(reportedContinue(data)).toBeNull();
   });
 
-  it("allows fallback progression when Linear routing cannot load pipeline stages", () => {
-    const html = renderToStaticMarkup(
-      createElement(OnboardingPageClient, {
-        initialData: onboardingData({
-          onboarding: {
-            completedAt: null,
-            completedSteps: ["github", "repository"],
-            createdAt: "2026-05-16T18:00:00.000Z",
-            currentStep: "linear",
-            dismissedAt: null,
-            id: "onboarding-1",
-            skippedSteps: [],
-            status: "in_progress",
-            updatedAt: "2026-05-16T18:00:00.000Z",
-            workspaceId: "workspace-1",
-          },
-          pipeline: null,
-        }),
-      }),
-    );
+  it("keeps Linear Continue disabled with a reason until a key is saved", () => {
+    const data = onboardingData({
+      onboarding: {
+        completedAt: null,
+        completedSteps: ["github", "repository"],
+        createdAt: "2026-05-16T18:00:00.000Z",
+        currentStep: "linear",
+        dismissedAt: null,
+        id: "onboarding-1",
+        skippedSteps: [],
+        status: "in_progress",
+        updatedAt: "2026-05-16T18:00:00.000Z",
+        workspaceId: "workspace-1",
+      },
+      pipeline: null,
+    });
+    const html = renderSetup(data);
 
-    const button = primarySetupButton(html);
-    expect(button).toContain(">Continue</span>");
-    expect(button).not.toContain("disabled");
+    // Routing has defaults, so only a saved key gates Continue; Skip stays next to it.
+    expect(html).toContain("Linear API key");
+    expect(reportedContinue(data)).toMatchObject({
+      blockedReason: "Save a Linear API key to continue.",
+      disabled: true,
+    });
+    expect(reportedFooter(data)).toMatchObject({ skip: { label: "Skip Linear" } });
   });
 
   it("allows continuing when returning to an already-completed inline step", () => {
-    const html = renderToStaticMarkup(
-      createElement(OnboardingPageClient, {
-        initialData: onboardingData({
-          onboarding: {
-            completedAt: null,
-            completedSteps: ["github", "repository", "pipeline"],
-            createdAt: "2026-05-16T18:00:00.000Z",
-            currentStep: "pipeline",
-            dismissedAt: null,
-            id: "onboarding-1",
-            skippedSteps: [],
-            status: "in_progress",
-            updatedAt: "2026-05-16T18:00:00.000Z",
-            workspaceId: "workspace-1",
-          },
-        }),
-      }),
-    );
+    const data = onboardingData({
+      onboarding: {
+        completedAt: null,
+        completedSteps: ["github", "repository", "pipeline"],
+        createdAt: "2026-05-16T18:00:00.000Z",
+        currentStep: "pipeline",
+        dismissedAt: null,
+        id: "onboarding-1",
+        skippedSteps: [],
+        status: "in_progress",
+        updatedAt: "2026-05-16T18:00:00.000Z",
+        workspaceId: "workspace-1",
+      },
+    });
+    const html = renderSetup(data);
 
-    const button = primarySetupButton(html);
-    expect(button).toContain(">Continue</span>");
-    expect(button).not.toContain("disabled");
+    // The reviewed stages are shown read-only.
+    expect(html).not.toContain("Save pipeline");
+    expect(reportedContinue(data)).toEqual(enabledContinue);
   });
 
   it("lets onboarding replace an existing Linear key inline", () => {
-    const html = renderToStaticMarkup(
-      createElement(OnboardingPageClient, {
-        initialData: onboardingData({
-          linearSecret: {
-            createdAt: "2026-05-16T18:00:00.000Z",
-            createdByMemberId: "member-1",
-            id: "secret-1",
-            key: "LINEAR_API_KEY",
-            updatedAt: "2026-05-16T18:00:00.000Z",
-            valuePreview: "••••1234",
-            workspaceId: "workspace-1",
-          },
-          onboarding: {
-            completedAt: null,
-            completedSteps: ["github", "repository", "pipeline"],
-            createdAt: "2026-05-16T18:00:00.000Z",
-            currentStep: "linear",
-            dismissedAt: null,
-            id: "onboarding-1",
-            skippedSteps: [],
-            status: "in_progress",
-            updatedAt: "2026-05-16T18:00:00.000Z",
-            workspaceId: "workspace-1",
-          },
-        }),
-      }),
-    );
+    const data = onboardingData({
+      linearSecret: {
+        createdAt: "2026-05-16T18:00:00.000Z",
+        createdByMemberId: "member-1",
+        id: "secret-1",
+        key: "LINEAR_API_KEY",
+        updatedAt: "2026-05-16T18:00:00.000Z",
+        valuePreview: "••••1234",
+        workspaceId: "workspace-1",
+      },
+      onboarding: {
+        completedAt: null,
+        completedSteps: ["github", "repository", "pipeline"],
+        createdAt: "2026-05-16T18:00:00.000Z",
+        currentStep: "linear",
+        dismissedAt: null,
+        id: "onboarding-1",
+        skippedSteps: [],
+        status: "in_progress",
+        updatedAt: "2026-05-16T18:00:00.000Z",
+        workspaceId: "workspace-1",
+      },
+    });
+    const html = renderSetup(data);
 
     expect(html).toContain("Test key");
     expect(html).toContain("Replace Linear API key");
@@ -1210,6 +1281,7 @@ describe("OnboardingPageClient", () => {
     expect(html).not.toContain("Test connection");
     expect(html).not.toContain("Remove");
     expect(html).not.toContain("lin_api_plaintext");
+    expect(reportedContinue(data)).toEqual(enabledContinue);
   });
 
   it("renders provider access and repository env suggestions without a runtime credentials card", () => {
@@ -1284,22 +1356,19 @@ describe("OnboardingPageClient", () => {
   });
 
   it("selects the connected sandbox provider inline from the Connect a sandbox step", () => {
-    const html = renderToStaticMarkup(
-      createElement(OnboardingPageClient, {
-        initialData: onboardingData({
-          onboarding: {
-            completedSteps: ["github", "repository", "pipeline", "linear"],
-            currentStep: "sandbox",
-          },
-        }),
-      }),
-    );
+    const data = onboardingData({
+      onboarding: {
+        completedSteps: ["github", "repository", "pipeline", "linear"],
+        currentStep: "sandbox",
+      },
+    });
+    const html = renderSetup(data);
 
     expect(html).toContain('id="sandbox"');
     expect(html).toContain('name="sandbox-provider"');
     expect(html).toContain("Choose a provider");
     expect(html).toContain("Vercel Sandbox connected");
-    expect(primarySetupButton(html)).not.toContain("disabled");
+    expect(reportedContinue(data)).toEqual(enabledContinue);
     expect(html).toContain("vca_...123");
     expect(html).not.toContain("Connect Vercel Sandbox");
     expect(html).not.toContain("Connect E2B");
@@ -1324,24 +1393,24 @@ describe("OnboardingPageClient", () => {
       updatedAt: "2026-05-16T18:00:00.000Z",
     };
 
-    const blockedHtml = renderToStaticMarkup(
-      createElement(OnboardingPageClient, {
-        initialData: onboardingData({
-          onboarding: {
-            completedSteps: ["github", "repository", "pipeline", "linear", "sandbox"],
-            currentStep: "runtime",
-          },
-          setupHealth: {
-            codexConnection: connectedCodex,
-          },
-          sandboxSettings: {
-            ...sandboxSettings,
-            connections: { ...sandboxSettings.connections, vercel: null },
-          },
-        }),
-      }),
-    );
-    expect(primarySetupButton(blockedHtml)).toContain("disabled");
+    const blockedData = onboardingData({
+      onboarding: {
+        completedSteps: ["github", "repository", "pipeline", "linear", "sandbox"],
+        currentStep: "runtime",
+      },
+      setupHealth: {
+        codexConnection: connectedCodex,
+      },
+      sandboxSettings: {
+        ...sandboxSettings,
+        connections: { ...sandboxSettings.connections, vercel: null },
+      },
+    });
+    const blockedHtml = renderSetup(blockedData);
+    expect(reportedContinue(blockedData)).toMatchObject({
+      blockedReason: "Connect a sandbox to continue.",
+      disabled: true,
+    });
     expect(blockedHtml).toContain('data-sandbox-connection-href="#sandbox"');
     expect(blockedHtml.indexOf(">Agent access</h3>")).toBeGreaterThan(-1);
     expect(blockedHtml.indexOf(">Agent access</h3>")).toBeLessThan(
@@ -1349,20 +1418,18 @@ describe("OnboardingPageClient", () => {
     );
     expect(blockedHtml).not.toContain('href="/w/northwind/settings#vercel"');
 
-    const readyHtml = renderToStaticMarkup(
-      createElement(OnboardingPageClient, {
-        initialData: onboardingData({
-          onboarding: {
-            completedSteps: ["github", "repository", "pipeline", "linear", "sandbox"],
-            currentStep: "runtime",
-          },
-          setupHealth: {
-            codexConnection: connectedCodex,
-          },
-        }),
-      }),
-    );
-    expect(primarySetupButton(readyHtml)).not.toContain("disabled");
+    const readyData = onboardingData({
+      onboarding: {
+        completedSteps: ["github", "repository", "pipeline", "linear", "sandbox"],
+        currentStep: "runtime",
+      },
+      setupHealth: {
+        codexConnection: connectedCodex,
+      },
+    });
+    const readyHtml = renderSetup(readyData);
+    expect(readyHtml).toContain(">Agent access</h3>");
+    expect(reportedContinue(readyData)).toEqual(enabledContinue);
   });
 
   it("normalizes repository env keys before rendering saved state", () => {
@@ -1467,43 +1534,43 @@ describe("OnboardingPageClient", () => {
   });
 
   it("renders OpenCode Zen access and readiness in the runtime step", () => {
-    const html = renderToStaticMarkup(
-      createElement(OnboardingPageClient, {
-        initialData: onboardingData({
-          agentConfig: {
+    const data = onboardingData({
+      agentConfig: {
+        agent_model: "opencode/gpt-5.6-sol",
+        agent_provider: "opencode",
+      },
+      onboarding: {
+        completedSteps: ["github", "repository", "pipeline", "linear"],
+        currentStep: "runtime",
+      },
+      setupHealth: {
+        agentConfig: {
+          configured: true,
+          configuredKeys: ["agent_model", "agent_provider"],
+          status: "present",
+          values: {
             agent_model: "opencode/gpt-5.6-sol",
             agent_provider: "opencode",
           },
-          onboarding: {
-            completedSteps: ["github", "repository", "pipeline", "linear"],
-            currentStep: "runtime",
-          },
-          setupHealth: {
-            agentConfig: {
-              configured: true,
-              configuredKeys: ["agent_model", "agent_provider"],
-              status: "present",
-              values: {
-                agent_model: "opencode/gpt-5.6-sol",
-                agent_provider: "opencode",
-              },
-            },
-            openCodeConnection: {
-              checkedAt: "2026-05-16T18:00:01.000Z",
-              connected: false,
-              providers: [],
-              status: "missing",
-              updatedAt: null,
-            },
-          },
-        }),
-      }),
-    );
+        },
+        openCodeConnection: {
+          checkedAt: "2026-05-16T18:00:01.000Z",
+          connected: false,
+          providers: [],
+          status: "missing",
+          updatedAt: null,
+        },
+      },
+    });
+    const html = renderSetup(data);
 
     expect(html).toContain("OpenCode");
     expect(html).toContain("OpenCode Zen API key");
     expect(html).toContain("Save an OpenCode Zen API key for your account.");
-    expect(primarySetupButton(html)).toContain("disabled");
+    expect(reportedContinue(data)).toMatchObject({
+      blockedReason: "Connect your agent to continue.",
+      disabled: true,
+    });
   });
 
   it("does not render a section-level runtime readiness badge", () => {
@@ -1563,28 +1630,31 @@ describe("OnboardingPageClient", () => {
   });
 
   it("explains a fresh Sandbox step without naming a default provider", () => {
-    const html = renderToStaticMarkup(
-      createElement(OnboardingPageClient, { initialData: sandboxStepData() }),
-    );
+    const data = sandboxStepData();
+    const html = renderSetup(data);
 
     expect(html).toContain("Wallie runs your agent in a sandbox in your own cloud account.");
     expect(html).not.toContain("Workspace default");
     expect(html).not.toContain("Connect Vercel Sandbox before running Wallie sessions.");
-    expect(html).toContain('aria-describedby="onboarding-continue-hint"');
-    expect(html).toContain("Connect a sandbox provider to continue.");
-    expect(primarySetupButton(html)).toContain("disabled");
+    expect(reportedContinue(data)).toMatchObject({
+      blockedReason: "Connect a sandbox provider to continue.",
+      disabled: true,
+    });
   });
 
   it("points a connected provider that isn't the default at the default switch", () => {
-    const html = renderToStaticMarkup(
-      createElement(OnboardingPageClient, { initialData: sandboxStepData("e2b") }),
-    );
+    const data = sandboxStepData("e2b");
+    const html = renderSetup(data);
 
     expect(html).toContain(
       "E2B is connected but isn’t the workspace default. Set it as the workspace default before running Wallie sessions.",
     );
     expect(html).toContain("Set as workspace default");
     expect(html).not.toContain("Connect a sandbox provider to continue.");
+    expect(reportedContinue(data)).toMatchObject({
+      blockedReason: "Make a connected provider the workspace default to continue.",
+      disabled: true,
+    });
   });
 
   it("routes the sandbox connection blocker back into the Connect a sandbox step", () => {

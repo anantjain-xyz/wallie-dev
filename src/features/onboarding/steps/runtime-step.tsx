@@ -30,6 +30,7 @@ import {
   type AgentConfigMap,
   type RuntimeReadiness,
 } from "@/features/onboarding/runtime-readiness";
+import { useReportStepActionState } from "@/features/onboarding/use-report-step-action-state";
 import { useReportStepDraft } from "@/features/onboarding/use-report-step-draft";
 import type { ClaudeCodeConnectionStatus } from "@/features/settings/claude-code-connection-panel";
 import type { CodexConnectionStatus } from "@/features/settings/codex-connection-panel";
@@ -70,6 +71,7 @@ import type {
 } from "@/lib/secrets/contracts";
 import { LINEAR_API_KEY_NAME, normalizeWorkspaceSecretKey } from "@/lib/secrets/keys";
 
+import { runtimeStepActionState } from "./action-states";
 import type { OnboardingStepDraftState, OnboardingStepProps } from "./types";
 
 type FieldType = "number" | "select" | "text";
@@ -434,6 +436,7 @@ export default function RuntimeStep({
   onDraftStateChange,
   onRuntimeStateChange,
   onSelectStep,
+  onStepActionStateChange,
 }: OnboardingStepProps) {
   const [drafts, setDrafts] = useState<AgentConfigDrafts>(() =>
     buildAgentConfigDrafts(data.agentConfig),
@@ -611,6 +614,14 @@ export default function RuntimeStep({
     ((selectedProvider === "opencode" || selectedProvider === "pi") &&
       openCodeDraft?.pending === true);
   useReportStepDraft(onDraftStateChange, { dirty, pending });
+  useReportStepActionState(
+    onStepActionStateChange,
+    runtimeStepActionState(data, {
+      canComplete: readiness.canComplete,
+      hasInvalidDrafts,
+      hasUnsavedDrafts,
+    }),
+  );
 
   function handleFieldChange(key: AgentConfigKey, next: string) {
     setDrafts((current) => applyAgentConfigDraftChange(current, key, next));

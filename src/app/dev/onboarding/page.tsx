@@ -41,6 +41,7 @@ export default async function OnboardingPreview({
       "pipeline-reviewed",
       "pipeline-editor",
       "linear",
+      "linear-new",
       "runtime",
       "finish",
       "github-failed",
@@ -256,6 +257,12 @@ export default async function OnboardingPreview({
     // Completed, skipped, current and unfinished steps in one step list.
     data.onboarding.completedSteps = ["github", "repository", "pipeline"];
     data.onboarding.currentStep = "sandbox";
+    return <OnboardingPageClient initialData={data} initialNow="2026-09-06T19:20:00.000Z" />;
+  }
+  if (state === "linear-new") {
+    // Linear before a key is saved: the footer explains why Continue waits and offers Skip.
+    data.onboarding.currentStep = "linear";
+    data.onboarding.skippedSteps = [];
     return <OnboardingPageClient initialData={data} initialNow="2026-09-06T19:20:00.000Z" />;
   }
   if (state === "repository" || state === "linear" || state === "runtime" || state === "finish") {

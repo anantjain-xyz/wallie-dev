@@ -4,8 +4,10 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { GitHubConnectionPanel } from "@/features/github/github-connection-panel";
 import type { WorkspaceGitHubData } from "@/features/github/data";
 import { applyGitHubSetupHealth } from "@/features/onboarding/github-setup-health";
+import { useReportStepActionState } from "@/features/onboarding/use-report-step-action-state";
 import { githubSetupBlocker } from "@/features/onboarding/verification-presentation";
 
+import { githubStepActionState } from "./action-states";
 import type { OnboardingStepProps } from "./types";
 
 export default function GitHubStep({
@@ -14,8 +16,10 @@ export default function GitHubStep({
   isSaving,
   onDataChange,
   onRepositorySetupMessage,
+  onStepActionStateChange,
 }: OnboardingStepProps) {
   const { github } = data;
+  useReportStepActionState(onStepActionStateChange, githubStepActionState(data));
   const blocker = githubSetupBlocker(github);
   const installDisabled = !github.installation && github.missingAppKeys.length > 0;
   const missingWebhookKeys = github.missingWebhookKeys.filter(

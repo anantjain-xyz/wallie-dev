@@ -1,7 +1,9 @@
 "use client";
 
 import { OnboardingLinearStep } from "@/features/onboarding/onboarding-linear-step";
+import { useReportStepActionState } from "@/features/onboarding/use-report-step-action-state";
 
+import { linearStepActionState } from "./action-states";
 import type { OnboardingStepProps } from "./types";
 
 export default function LinearStep({
@@ -9,7 +11,9 @@ export default function LinearStep({
   onCompleteStep,
   onDraftStateChange,
   onRefresh,
+  onStepActionStateChange,
 }: OnboardingStepProps) {
+  useReportStepActionState(onStepActionStateChange, linearStepActionState(data));
   return (
     <OnboardingLinearStep
       canManage={data.canManage}

@@ -1,14 +1,10 @@
-.repositorySecondary > button:global(.ui-button-primary),
-.sandbox:has(:global(#sandbox) button:global(.ui-button-primary):enabled) .continue:enabled,
-.hasDraft .continue:enabled {
+.repositorySecondary > button:global(.ui-button-primary) {
   border-color: var(--border-control);
   background: var(--surface-sheet);
   color: var(--foreground);
 }
 
-.repositorySecondary > button:global(.ui-button-primary):enabled:hover,
-.sandbox:has(:global(#sandbox) button:global(.ui-button-primary):enabled) .continue:enabled:hover,
-.hasDraft .continue:enabled:hover {
+.repositorySecondary > button:global(.ui-button-primary):enabled:hover {
   background: var(--control-hover);
 }
 

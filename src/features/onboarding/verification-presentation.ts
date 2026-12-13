@@ -244,8 +244,7 @@ export function executionStepBlocker(
       : null;
   }
   if (sandbox) return sandbox.detail;
-  if (runtime.hasInvalidDrafts) return "Fix the highlighted agent settings before saving.";
-  if (runtime.hasUnsavedDrafts) return "Save your agent settings before continuing.";
+  // Unsaved or invalid agent settings are explained next to the footer's Continue.
   return runtime.readiness.requirements.find((requirement) => !requirement.passed)?.detail ?? null;
 }
 import { githubDeploymentSetup } from "@/features/github/deployment-setup-copy";
