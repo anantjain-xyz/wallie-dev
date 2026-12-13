@@ -608,10 +608,12 @@ subscriptions are outside this polling path.
 ### Sandbox reaper
 
 The reaper is independent of stall detection so it can recover resources whose
-IDs were recorded on run or capability-check rows and later lost their active
-owner. It gives new resources a creation grace period and only attempts to stop
-provider resources that are known to Wallie and are not protected by an active
-run, job, or recent capability check.
+IDs were recorded on run, capability-check, or Codex device sign-in rows and
+later lost their active owner. It gives new resources a creation grace period
+and only attempts to stop provider resources that are known to Wallie and are
+not protected by an active run, job, recent capability check, or unexpired
+sign-in that is still waiting. Device sign-in keeps its flow row when its own
+cleanup can't stop the sandbox, so the reaper retries that stop.
 
 A process death after provider allocation but before `onSandboxCreated` records
 the ID leaves no Wallie-known row for the reaper to match. Such an unrecorded

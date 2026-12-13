@@ -674,6 +674,7 @@ async function createVercelDetachedSandbox(
       persistent: false,
       resources: { vcpus: 1 },
       runtime: "node22",
+      signal: input.signal,
       timeout: input.timeoutMs,
     }),
   );
