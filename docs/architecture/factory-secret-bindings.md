@@ -2,6 +2,8 @@
 
 A workspace administrator can approve an encrypted workspace secret for a specific factory, execution grant, implementation agent, and provider. OpenCode bindings also identify the model's upstream provider. The factory definition stores the binding ID. The existing Workspace Secrets settings own credential storage and rotation.
 
+A binding, either a provider binding on this page or an [MCP bearer binding](factory-mcp-manifests.md), is the only way a workspace secret reaches a run, and it delivers only that key, in the provider's or MCP adapter's own format. Wallie does not export workspace secrets into the sandbox under their own names, so neither repository setup nor the agent CLI sees an unbound secret. Names in a repository profile's env key suggestions are reference only.
+
 | Record                 | What it identifies                                                                            |
 | ---------------------- | --------------------------------------------------------------------------------------------- |
 | Workspace secret       | The encrypted value and its current material revision.                                        |
