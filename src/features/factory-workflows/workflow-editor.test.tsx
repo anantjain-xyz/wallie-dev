@@ -626,7 +626,7 @@ it("keeps selected template roles available after the starter graph is edited", 
   expect(fetch).not.toHaveBeenCalled();
 
   for (const [role, emptyOption] of [
-    ["Foreman profile", "Choose an activated Codex profile"],
+    ["Foreman profile", "Choose an activated Codex or OpenCode + OpenRouter profile"],
     ["Implementation profile", "Choose a required branch profile"],
     ["Support profile", "Choose an optional branch profile"],
     ["Reviewer prompt revision", "Choose a reviewer prompt"],
@@ -778,7 +778,11 @@ it("protects template picks before applying the template and clears the warning 
   expect(router.push).not.toHaveBeenCalled();
   expect(foreman).toHaveAttribute("data-value", profile.id);
   fireEvent.click(foreman);
-  fireEvent.click(await screen.findByRole("option", { name: "Choose an activated Codex profile" }));
+  fireEvent.click(
+    await screen.findByRole("option", {
+      name: "Choose an activated Codex or OpenCode + OpenRouter profile",
+    }),
+  );
   expect(screen.queryByText("Unsaved changes")).toBeNull();
   expect(window.sessionStorage.length).toBe(0);
 });
