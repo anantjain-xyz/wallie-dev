@@ -12,6 +12,7 @@ import type { OnboardingStepProps } from "./types";
 
 export default function GitHubStep({
   data,
+  githubLinkExisting,
   isSaving,
   onDataChange,
   onRepositorySetupMessage,
@@ -91,6 +92,7 @@ export default function GitHubStep({
         <GitHubConnectionPanel
           canManage={data.canManage && !isSaving}
           github={github}
+          linkExistingForm={githubLinkExisting}
           onChange={updateGithub}
           setFlashMessage={onRepositorySetupMessage}
           source="onboarding"

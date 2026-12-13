@@ -12,6 +12,7 @@ type GitHubInstallSectionProps = {
   disconnectForm?: ReactNode;
   feedback?: ReactNode;
   github: SettingsPageData["github"];
+  linkExistingForm?: ReactNode;
   onGithubChange?: (github: SettingsPageData["github"]) => void;
   setFlashMessage: (message: FlashMessage) => void;
   workspaceId: string;
@@ -22,6 +23,7 @@ export function GitHubInstallSection({
   disconnectForm,
   feedback,
   github,
+  linkExistingForm,
   onGithubChange,
   setFlashMessage,
   workspaceId,
@@ -43,6 +45,7 @@ export function GitHubInstallSection({
         canManage={canManage}
         disconnectForm={disconnectForm}
         github={github}
+        linkExistingForm={linkExistingForm}
         onChange={onGithubChange}
         setFlashMessage={setFlashMessage}
         source="settings"

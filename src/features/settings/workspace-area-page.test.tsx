@@ -216,8 +216,24 @@ describe("WorkspaceAreaPageView", () => {
       await expect(props?.defaultFactory).resolves.toEqual(options[2]);
       // Linear stage routing moved to Factory → Connectors; nothing per-factory is passed in.
       expect(Object.keys(props ?? {}).sort()).toEqual(
-        ["defaultFactory", "githubReason", "githubStatus", "initialData", "setupData"].sort(),
+        [
+          "defaultFactory",
+          "githubLinkExisting",
+          "githubReason",
+          "githubStatus",
+          "initialData",
+          "setupData",
+        ].sort(),
       );
+      // The "Link it" picker decides on the server whether to offer itself.
+      expect(props?.githubLinkExisting).toMatchObject({
+        props: {
+          canManage: initialData.canManage,
+          github: initialData.github,
+          source: "settings",
+          workspaceId: initialData.workspace.id,
+        },
+      });
       expect(names).not.toContain("WorkspaceUsageSections");
     },
   );

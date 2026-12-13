@@ -28,6 +28,8 @@ type GitHubConnectionPanelProps = {
   /** Server-rendered Disconnect form, shown beside the installation actions. */
   disconnectForm?: ReactNode;
   github: WorkspaceGitHubData;
+  /** Server-rendered "Link it" picker, shown under Install while nothing is linked. */
+  linkExistingForm?: ReactNode;
   onChange?: (github: WorkspaceGitHubData) => void;
   setFlashMessage?: (message: FlashMessage) => void;
   source?: "onboarding" | "settings";
@@ -89,6 +91,7 @@ export function GitHubConnectionPanel({
   canManage,
   disconnectForm,
   github,
+  linkExistingForm,
   onChange,
   setFlashMessage = noopFlashMessage,
   source = "settings",
@@ -307,6 +310,7 @@ export function GitHubConnectionPanel({
             </p>
           ) : null}
         </div>
+        {linkExistingForm}
       </div>
     );
   }

@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 
 import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
+import { GitHubLinkExisting } from "@/features/github/github-link-existing-form";
 import { loadWorkspaceOnboardingDataForContext } from "@/features/onboarding/data";
 import { OnboardingPageClient } from "@/features/onboarding/onboarding-page-client";
 import { loadAuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
@@ -38,6 +39,14 @@ export default async function WorkspaceOnboardingPage({
         defaultFactory
           ? workspaceFactoryDefinitionPath(workspaceSlug, { factory: defaultFactory.id })
           : undefined
+      }
+      githubLinkExisting={
+        <GitHubLinkExisting
+          canManage={result.data.canManage}
+          github={result.data.github}
+          source="onboarding"
+          workspaceId={result.data.workspace.id}
+        />
       }
       githubReason={query?.reason}
       githubStatus={query?.github}
