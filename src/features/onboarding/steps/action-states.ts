@@ -94,20 +94,40 @@ export function sandboxStepActionState(data: WorkspaceOnboardingData): Onboardin
   return blocked("Connect a sandbox provider to continue.");
 }
 
+export const SAVE_AND_CONTINUE_LABEL = "Save and continue";
+
 export function runtimeStepActionState(
   data: WorkspaceOnboardingData,
-  runtime: { canComplete: boolean; hasInvalidDrafts: boolean; hasUnsavedDrafts: boolean },
+  runtime: {
+    canComplete: boolean;
+    hasInvalidDrafts: boolean;
+    /** An API key typed into the provider-key form but not saved yet. */
+    hasUnsavedCredential: boolean;
+    hasUnsavedDrafts: boolean;
+  },
 ): OnboardingStepActionState {
-  const reason = stepResolved(data, "runtime")
-    ? null
-    : !data.setupHealth.sandboxConnection.connected
-      ? "Connect a sandbox to continue."
-      : runtime.hasInvalidDrafts
-        ? "Fix the highlighted agent settings to continue."
-        : runtime.hasUnsavedDrafts
-          ? "Save your agent settings to continue."
-          : !runtime.canComplete
-            ? "Connect your agent to continue."
-            : null;
-  return { continueBlockedReason: reason, skipLabel: "Skip agent settings" };
+  const sandbox = data.setupHealth.sandboxConnection;
+  // Edits block Continue even on a finished step: Continue saves them, and only valid
+  // settings can be saved. A typed key would otherwise be dropped without a prompt.
+  const reason =
+    runtime.hasUnsavedDrafts && runtime.hasInvalidDrafts
+      ? "Fix the highlighted agent settings to continue."
+      : runtime.hasUnsavedCredential
+        ? "Save or clear the API key to continue."
+        : stepResolved(data, "runtime")
+          ? null
+          : !sandbox.connected
+            ? sandbox.anyConnected
+              ? "Make a connected sandbox the workspace default to continue."
+              : "Connect a sandbox to continue."
+            : runtime.hasInvalidDrafts
+              ? "Fix the highlighted agent settings to continue."
+              : !runtime.canComplete
+                ? "Connect your agent to continue."
+                : null;
+  return {
+    continueBlockedReason: reason,
+    ...(runtime.hasUnsavedDrafts ? { continueLabel: SAVE_AND_CONTINUE_LABEL } : {}),
+    skipLabel: "Skip agent settings",
+  };
 }

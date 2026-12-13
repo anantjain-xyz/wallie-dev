@@ -11,10 +11,7 @@ const onboardingRoot = join(process.cwd(), "src/features/onboarding");
  * (`@/components/ui/disclosure`) and delete the entry. This list only shrinks:
  * the second test fails once an entry no longer needs it.
  */
-const RAW_SUMMARY_ALLOWLIST = new Set([
-  // Agent step restructure owns this file.
-  "steps/runtime-step.tsx",
-]);
+const RAW_SUMMARY_ALLOWLIST = new Set<string>([]);
 
 function sourceFilesWithRawSummary() {
   return readdirSync(onboardingRoot, { recursive: true, withFileTypes: true })

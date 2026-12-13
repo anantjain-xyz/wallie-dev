@@ -3,10 +3,7 @@ import type { ReactNode } from "react";
 import type { WorkspaceGitHubRepository } from "@/features/github/data";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import type { OnboardingStepActionState } from "@/features/onboarding/footer-state";
-import type {
-  RuntimeReadiness,
-  VerifyChecklistItem,
-} from "@/features/onboarding/runtime-readiness";
+import type { VerifyChecklistItem } from "@/features/onboarding/runtime-readiness";
 import type { WorkspaceOnboardingStep } from "@/lib/onboarding/contracts";
 import type { RepositoryOnboardingState } from "@/lib/repo-onboarding/contracts";
 import type { FlashMessage } from "@/features/settings/settings-types";
@@ -16,12 +13,6 @@ export type OnboardingDataUpdate =
   | ((currentData: WorkspaceOnboardingData) => WorkspaceOnboardingData);
 
 export type OnboardingDataChange = (update: OnboardingDataUpdate) => void;
-
-export type RuntimeCompletionState = {
-  hasInvalidDrafts: boolean;
-  hasUnsavedDrafts: boolean;
-  readiness: RuntimeReadiness;
-};
 
 export type OnboardingStepDraftState = { dirty: boolean; pending: boolean };
 
@@ -44,7 +35,6 @@ export type OnboardingStepProps = {
     onboarding: RepositoryOnboardingState,
   ) => void;
   onRepositorySetupMessage: (message: FlashMessage | null) => void;
-  onRuntimeStateChange: (state: RuntimeCompletionState) => void;
   onDraftStateChange?: (state: OnboardingStepDraftState) => void;
   /** Tells the shared footer what Continue and Skip do on this step; null clears it. */
   onStepActionStateChange?: (state: OnboardingStepActionState | null) => void;

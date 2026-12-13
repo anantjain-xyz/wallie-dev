@@ -68,7 +68,6 @@ function Harness({ initialData }: { initialData: WorkspaceOnboardingData }) {
       onRefresh={vi.fn()}
       onRepositoryOnboardingChange={vi.fn()}
       onRepositorySetupMessage={onMessage}
-      onRuntimeStateChange={vi.fn()}
       onSelectGithubRepository={vi.fn()}
       onSelectStep={onSelectStep}
     />

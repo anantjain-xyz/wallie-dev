@@ -43,6 +43,7 @@ export default async function OnboardingPreview({
       "linear",
       "linear-new",
       "runtime",
+      "runtime-opencode",
       "finish",
       "github-failed",
       "github-unsynced",
@@ -103,6 +104,21 @@ export default async function OnboardingPreview({
       connected: false,
       credentialType: null,
       status: "missing",
+    };
+    return <OnboardingPageClient initialData={runtimeData} initialNow="2026-09-06T19:20:00.000Z" />;
+  }
+  if (state === "runtime-opencode") {
+    // A new workspace reaching the Agent step: OpenCode is seeded with no model, a sandbox is
+    // connected, and no OpenRouter key is saved yet, so Continue waits on agent access.
+    const runtimeData = verificationData();
+    runtimeData.onboarding.completedSteps = ["github", "repository", "pipeline", "sandbox"];
+    runtimeData.onboarding.currentStep = "runtime";
+    runtimeData.agentConfig = { agent_provider: NEW_WORKSPACE_AGENT_PROVIDER };
+    runtimeData.setupHealth.agentConfig = {
+      configured: false,
+      configuredKeys: [],
+      status: "missing",
+      values: runtimeData.agentConfig,
     };
     return <OnboardingPageClient initialData={runtimeData} initialNow="2026-09-06T19:20:00.000Z" />;
   }

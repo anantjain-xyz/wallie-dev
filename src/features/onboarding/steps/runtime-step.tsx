@@ -4,7 +4,6 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 
 import type {
   AgentConfigFieldErrors,
-  ApplyAgentConfigDefaultsResponse,
   BatchUpsertAgentConfigErrorResponse,
   BatchUpsertAgentConfigRequest,
   BatchUpsertAgentConfigResponse,
@@ -12,24 +11,21 @@ import type {
 import {
   AGENT_CONFIG_VISIBLE_FIELDS,
   AGENT_EFFORT_SELECT_OPTIONS,
-  AGENT_PROVIDER_SELECT_OPTIONS,
+  AGENT_PROVIDER_LABELS,
+  AgentProviderLogo,
 } from "@/components/shared/agent-provider-options";
-import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
-import { PlusIcon } from "@/components/shared/icons/plus-icon";
-import { XIcon } from "@/components/shared/icons/x-icon";
-import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Disclosure } from "@/components/ui/disclosure";
 import { ignorePasswordManagers } from "@/components/ui/password-manager";
 import { SelectField, type SelectOption } from "@/components/ui/select";
-import { Status } from "@/components/ui/status";
-import { Tooltip } from "@/components/ui/tooltip";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import {
   buildRuntimeReadiness,
   resolveAgentConfigValue,
   withSavedAgentConfigKeys,
   type AgentConfigMap,
-  type RuntimeReadiness,
 } from "@/features/onboarding/runtime-readiness";
+import { buildAgentCheckRows } from "@/features/onboarding/setup-check-rows";
+import { SetupCheckTable } from "@/features/onboarding/setup-check-table";
 import { useReportStepActionState } from "@/features/onboarding/use-report-step-action-state";
 import { useReportStepDraft } from "@/features/onboarding/use-report-step-draft";
 import type { ClaudeCodeConnectionStatus } from "@/features/settings/claude-code-connection-panel";
@@ -37,17 +33,17 @@ import type { CodexConnectionStatus } from "@/features/settings/codex-connection
 import type { CursorConnectionStatus } from "@/features/settings/cursor-connection-panel";
 import type { OpenCodeConnectionStatus } from "@/features/settings/opencode-connection-panel";
 import { ProviderAccessPanel } from "@/features/settings/provider-access-panel";
-import { upsertSecretPreview } from "@/features/settings/secret-previews";
 import { workspaceActionError } from "@/features/settings/workspace-action-error";
 import {
   type AgentConfigKey,
   AGENT_CONFIG_LIMITS,
+  AGENT_PROVIDER_DISPLAY_ORDER,
   ALLOWED_AGENT_CONFIG_KEYS,
+  NEW_WORKSPACE_AGENT_PROVIDER,
   RECOMMENDED_AGENT_CONFIG_DEFAULTS,
   STALL_TIMEOUT_MINUTE_LIMITS,
   UNSET_AGENT_PROVIDER_FALLBACK,
   agentProviderSupportsEffort,
-  getRecommendedAgentConfigDefault,
   getRecommendedAgentModel,
   modelMatchesProvider,
   normalizeAgentProviderName,
@@ -65,11 +61,7 @@ import {
 import { agentModelCatalogEntries } from "@/lib/agent-config/model-catalog";
 import { selectCodexAuthSandboxProvider } from "@/lib/codex/auth-sandbox-selection";
 import { discoverCursorModels } from "@/lib/cursor/client";
-import type {
-  UpsertWorkspaceSecretResponse,
-  WorkspaceSecretPreview,
-} from "@/lib/secrets/contracts";
-import { LINEAR_API_KEY_NAME, normalizeWorkspaceSecretKey } from "@/lib/secrets/keys";
+import { cn } from "@/lib/utils";
 
 import { runtimeStepActionState } from "./action-states";
 import type { OnboardingStepDraftState, OnboardingStepProps } from "./types";
@@ -85,69 +77,14 @@ type FieldDescriptor = {
   type: FieldType;
 };
 
-type NewSecretDraftRow = {
-  id: string;
-  key: string;
-  value: string;
-};
-
-function SecretValueInput({
-  ariaLabel,
-  disabled,
-  onChange,
-  value,
-}: {
-  ariaLabel: string;
-  disabled: boolean;
-  onChange: (value: string) => void;
-  value: string;
-}) {
-  return (
-    <input
-      aria-label={ariaLabel}
-      autoComplete="off"
-      className="ui-input h-10 min-w-0 flex-1 font-mono text-[13px]"
-      disabled={disabled}
-      onChange={(event) => onChange(event.target.value)}
-      spellCheck={false}
-      type="password"
-      value={value}
-    />
-  );
-}
-
-function secretPreviewLabel(secret: WorkspaceSecretPreview | undefined) {
-  if (!secret) {
-    return "Not saved";
-  }
-
-  return "Stored";
-}
-
-function repositoryVariableKeys(
-  envSuggestions: readonly string[],
-  workspaceSecrets: readonly WorkspaceSecretPreview[],
-) {
-  const keys = new Set<string>();
-  const rows: string[] = [];
-  const addKey = (rawKey: string) => {
-    const key = normalizeWorkspaceSecretKey(rawKey);
-    if (!key || key === LINEAR_API_KEY_NAME || keys.has(key)) {
-      return;
-    }
-    keys.add(key);
-    rows.push(key);
-  };
-
-  for (const key of envSuggestions) {
-    addKey(key);
-  }
-  for (const secret of workspaceSecrets) {
-    addKey(secret.key);
-  }
-
-  return rows;
-}
+/** One line per provider card: what the agent runs on and what it asks for. */
+const AGENT_PROVIDER_CARD_DESCRIPTIONS = {
+  opencode: "Open-source agent. Runs OpenRouter models with your API key.",
+  codex: "OpenAI’s agent. Sign in with ChatGPT or use an OpenAI key.",
+  "claude-code": "Anthropic’s agent. Uses your Anthropic API key.",
+  cursor: "Cursor’s agent. Uses the models on your Cursor plan.",
+  pi: "Minimal agent. Uses the same provider keys as OpenCode.",
+} as const satisfies Record<AgentProvider, string>;
 
 function buildAgentConfigDrafts(agentConfig: AgentConfigMap): AgentConfigDrafts {
   return {
@@ -249,25 +186,6 @@ function updateAgentConfigInData(
   };
 }
 
-function updateSecretInData(
-  currentData: WorkspaceOnboardingData,
-  secret: UpsertWorkspaceSecretResponse["secret"],
-): WorkspaceOnboardingData {
-  const workspaceSecrets = upsertSecretPreview(currentData.workspaceSecrets, secret);
-  const configuredKeys = [...new Set(workspaceSecrets.map((item) => item.key))].sort();
-
-  return {
-    ...currentData,
-    setupHealth: {
-      ...currentData.setupHealth,
-      workspaceSecrets: {
-        configuredKeys,
-      },
-    },
-    workspaceSecrets,
-  };
-}
-
 function updateCodexConnectionInData(
   currentData: WorkspaceOnboardingData,
   status: CodexConnectionStatus,
@@ -360,7 +278,6 @@ const AGENT_CONFIG_FIELDS: FieldDescriptor[] = [
     configKey: "agent_provider",
     description: AGENT_CONFIG_VISIBLE_FIELDS.agent_provider.description,
     label: AGENT_CONFIG_VISIBLE_FIELDS.agent_provider.label,
-    options: AGENT_PROVIDER_SELECT_OPTIONS,
     type: "select",
   },
   {
@@ -403,54 +320,43 @@ const AGENT_CONFIG_FIELDS: FieldDescriptor[] = [
   },
 ];
 
-const setupDisclosureSummary =
-  "flex min-h-12 cursor-pointer list-none flex-wrap items-center gap-x-2 rounded-content py-2 text-[13px] font-semibold hover:bg-control-hover [&::-webkit-details-marker]:hidden";
+const MODEL_FIELD_KEYS = new Set<AgentConfigKey>(["agent_model", "agent_effort"]);
+const ADVANCED_FIELD_KEYS = new Set<AgentConfigKey>([
+  "concurrency_limit",
+  "stall_timeout_ms",
+  "max_retries",
+]);
 
-function RuntimeRequirementList({
-  requirements,
-}: {
-  requirements: RuntimeReadiness["requirements"];
-}) {
-  return (
-    <div className="divide-y divide-border">
-      {requirements.map((requirement) => (
-        <div className="flex items-start justify-between gap-3 py-2" key={requirement.id}>
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-foreground">{requirement.label}</p>
-            <p className="mt-0.5 text-xs leading-5 text-muted">{requirement.detail}</p>
-          </div>
-          <Status
-            label={requirement.passed ? "Ready" : "Blocked"}
-            value={requirement.passed ? "healthy" : "blocked"}
-          />
-        </div>
-      ))}
-    </div>
-  );
-}
+const SAVE_FAILED = "Couldn’t save agent settings. Your edits are still here.";
+const UNSAVED_KEY = "Save or clear the API key you entered before continuing.";
+
+type FieldStatus = {
+  draft: string;
+  field: FieldDescriptor;
+  isDirty: boolean;
+  validation: ReturnType<typeof parseAgentConfigDraft>;
+  validationError: string | null;
+};
 
 export default function RuntimeStep({
   data,
   isSaving,
   onDataChange,
   onDraftStateChange,
-  onRuntimeStateChange,
   onSelectStep,
   onStepActionStateChange,
 }: OnboardingStepProps) {
   const [drafts, setDrafts] = useState<AgentConfigDrafts>(() =>
     buildAgentConfigDrafts(data.agentConfig),
   );
-  const [secretValueDrafts, setSecretValueDrafts] = useState<Record<string, string>>({});
-  const [newSecretRows, setNewSecretRows] = useState<NewSecretDraftRow[]>([]);
-  const [runtimeMessage, setRuntimeMessage] = useState<string | null>(null);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
   const [serverFieldErrors, setServerFieldErrors] = useState<AgentConfigFieldErrors>({});
-  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [openCodeDraft, setOpenCodeDraft] = useState<OnboardingStepDraftState | null>(null);
-  const nextNewSecretRowId = useRef(1);
-  const agentSettingsRef = useRef<HTMLDetailsElement>(null);
-  const secretNameErrorId = useId();
+  const errorRef = useRef<HTMLDivElement>(null);
+  const providerHeadingId = useId();
+  const accessHeadingId = useId();
+  const checksHeadingId = useId();
   const handleCodexStatusChange = useCallback(
     (status: CodexConnectionStatus) =>
       onDataChange((current) => updateCodexConnectionInData(current, status)),
@@ -498,7 +404,7 @@ export default function RuntimeStep({
     [selectedDraftProvider],
   );
   const savedDrafts = buildAgentConfigDrafts(data.agentConfig);
-  const fieldStatuses = fields.map((field) => {
+  const fieldStatuses: FieldStatus[] = fields.map((field) => {
     const draft = drafts[field.configKey];
     const validation = parseAgentConfigDraft(field.configKey, field.type, draft);
     // With no saved model, the selected provider's recommendation is not an
@@ -519,112 +425,47 @@ export default function RuntimeStep({
         : validation.error,
     };
   });
-  const providerFieldStatuses = fieldStatuses.filter(
-    (status) =>
-      status.field.configKey === "agent_provider" ||
-      status.field.configKey === "agent_model" ||
-      status.field.configKey === "agent_effort",
+  const modelFieldStatuses = fieldStatuses.filter((status) =>
+    MODEL_FIELD_KEYS.has(status.field.configKey),
   );
-  const executionFieldStatuses = fieldStatuses.filter(
-    (status) =>
-      status.field.configKey !== "agent_provider" &&
-      status.field.configKey !== "agent_model" &&
-      status.field.configKey !== "agent_effort",
+  const advancedFieldStatuses = fieldStatuses.filter((status) =>
+    ADVANCED_FIELD_KEYS.has(status.field.configKey),
   );
+  const providerError =
+    fieldStatuses.find((status) => status.field.configKey === "agent_provider")?.validationError ??
+    null;
   const hasInvalidDrafts = fieldStatuses.some((status) => status.validationError !== null);
   const hasUnsavedDrafts = fieldStatuses.some((status) => status.isDirty);
   const draftConfig = useMemo(() => draftValueToConfigMap(drafts, fields), [drafts, fields]);
   const readiness = useMemo(() => runtimeReadinessFromData(data, draftConfig), [data, draftConfig]);
-  const readinessSignature = JSON.stringify({
-    canComplete: readiness.canComplete,
-    invalidConfig: readiness.invalidConfig,
-    requirements: readiness.requirements.map((requirement) => [
-      requirement.id,
-      requirement.passed,
-      requirement.detail,
-    ]),
-  });
   const selectedProvider = readiness.provider;
-  const defaultsProvider = runtimeReadinessFromData(data).provider;
   const sandboxConnectionHref = "#sandbox";
-  const defaultDraftForKey = (key: AgentConfigKey) =>
-    agentConfigValueToDraft(key, getRecommendedAgentConfigDefault(key, defaultsProvider));
-  const envSuggestions = data.github.primaryProfile?.envKeySuggestions ?? [];
-  const secretByKey = new Map(
-    data.workspaceSecrets.map((secret) => [normalizeWorkspaceSecretKey(secret.key), secret]),
-  );
-  const repositoryVariables = repositoryVariableKeys(envSuggestions, data.workspaceSecrets);
-  const repositoryConfigDrafts = [
-    ...repositoryVariables
-      .map((key) => ({ key, value: secretValueDrafts[key] ?? "" }))
-      .filter((draft) => Boolean(draft.value.trim())),
-    ...newSecretRows.map(({ key, value }) => ({ key: normalizeWorkspaceSecretKey(key), value })),
-  ];
-  const hasLinearKeyDraft = repositoryConfigDrafts.some(({ key }) => key === LINEAR_API_KEY_NAME);
-  const hasPartialSecretDraft = repositoryConfigDrafts.some(
-    ({ key, value }) => Boolean(key) !== Boolean(value.trim()),
-  );
-  const repositoryConfigEntries = repositoryConfigDrafts.filter(
-    ({ key, value }) => Boolean(key) && Boolean(value.trim()),
-  );
-  const visibleConfigKeys = new Set(fields.map((field) => field.configKey));
-  // "Save recommended defaults" never pins agent_model: an unset model follows
-  // the model catalog's recommendation.
-  const missingDefaultKeys = ALLOWED_AGENT_CONFIG_KEYS.filter(
-    (key) =>
-      key !== "agent_model" &&
-      visibleConfigKeys.has(key) &&
-      data.agentConfig[key] === undefined &&
-      drafts[key] === defaultDraftForKey(key),
-  );
-  const canSaveConfig =
-    data.canManage &&
-    !isSaving &&
-    busyAction === null &&
-    !hasInvalidDrafts &&
-    fieldStatuses.some((status) => status.isDirty);
-  const canApplyDefaults =
-    data.canManage && !isSaving && busyAction === null && missingDefaultKeys.length > 0;
-  const canSaveRepositoryConfig =
-    data.canManage &&
-    !isSaving &&
-    busyAction === null &&
-    !hasLinearKeyDraft &&
-    !hasPartialSecretDraft &&
-    repositoryConfigEntries.length > 0;
+  const usesProviderKeys = selectedProvider === "opencode" || selectedProvider === "pi";
+  const hasUnsavedCredential = usesProviderKeys && openCodeDraft?.dirty === true;
+  const fieldsDisabled = !data.canManage || saving || isSaving;
+  const checkRows = useMemo(() => buildAgentCheckRows(data, readiness), [data, readiness]);
 
-  useEffect(() => {
-    onRuntimeStateChange({ hasInvalidDrafts, hasUnsavedDrafts, readiness });
-  }, [hasInvalidDrafts, hasUnsavedDrafts, onRuntimeStateChange, readiness, readinessSignature]);
-
-  useEffect(() => {
-    if (hasInvalidDrafts && agentSettingsRef.current) agentSettingsRef.current.open = true;
-  }, [hasInvalidDrafts]);
-
-  const hasRepositoryDrafts =
-    Object.values(secretValueDrafts).some(Boolean) ||
-    newSecretRows.some((row) => Boolean(row.key || row.value));
-  const dirty =
-    hasUnsavedDrafts ||
-    hasRepositoryDrafts ||
-    ((selectedProvider === "opencode" || selectedProvider === "pi") &&
-      openCodeDraft?.dirty === true);
-  const pending =
-    busyAction !== null ||
-    ((selectedProvider === "opencode" || selectedProvider === "pi") &&
-      openCodeDraft?.pending === true);
+  const dirty = hasUnsavedDrafts || hasUnsavedCredential;
+  const pending = saving || (usesProviderKeys && openCodeDraft?.pending === true);
   useReportStepDraft(onDraftStateChange, { dirty, pending });
-  useReportStepActionState(
-    onStepActionStateChange,
-    runtimeStepActionState(data, {
+  useReportStepActionState(onStepActionStateChange, {
+    ...runtimeStepActionState(data, {
       canComplete: readiness.canComplete,
       hasInvalidDrafts,
+      hasUnsavedCredential,
       hasUnsavedDrafts,
     }),
-  );
+    // "Save and continue": the footer saves the changed settings, then advances.
+    ...(hasUnsavedDrafts ? { onBeforeContinue: saveAgentSettings } : {}),
+  });
+
+  useEffect(() => {
+    if (runtimeError) errorRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [runtimeError]);
 
   function handleFieldChange(key: AgentConfigKey, next: string) {
     setDrafts((current) => applyAgentConfigDraftChange(current, key, next));
+    setRuntimeError(null);
     setServerFieldErrors((current) => {
       if (!current[key]) return current;
       const nextErrors = { ...current };
@@ -633,34 +474,35 @@ export default function RuntimeStep({
     });
   }
 
-  async function handleSaveConfig() {
-    if (!canSaveConfig) return;
-    setBusyAction("config");
+  /** Saves the changed agent settings; resolves true when the footer may advance. */
+  async function saveAgentSettings(): Promise<boolean> {
+    if (!data.canManage || saving || isSaving) return false;
+    if (hasInvalidDrafts) {
+      setRuntimeError("Fix the highlighted agent settings before continuing.");
+      return false;
+    }
+    if (hasUnsavedCredential) {
+      setRuntimeError(UNSAVED_KEY);
+      return false;
+    }
+    const config: BatchUpsertAgentConfigRequest["config"] = {};
+    for (const status of fieldStatuses) {
+      if (!status.isDirty || !status.validation.ok) continue;
+      config[status.field.configKey] = status.validation.value;
+    }
+    const pendingProvider = pendingAgentProviderPersistValue(
+      data.agentConfig.agent_provider,
+      drafts.agent_provider,
+    );
+    if (pendingProvider !== undefined) {
+      config.agent_provider = pendingProvider;
+    }
+    if (Object.keys(config).length === 0) return true;
+
+    setSaving(true);
     setRuntimeError(null);
-    setRuntimeMessage(null);
     setServerFieldErrors({});
-
-    const fallback = "Couldn’t save agent settings. Your edits are still here.";
     try {
-      const config: BatchUpsertAgentConfigRequest["config"] = {};
-      for (const status of fieldStatuses) {
-        if (!status.isDirty || !status.validation.ok) continue;
-        config[status.field.configKey] = status.validation.value;
-      }
-      const pendingProvider = pendingAgentProviderPersistValue(
-        data.agentConfig.agent_provider,
-        drafts.agent_provider,
-      );
-      if (pendingProvider !== undefined) {
-        config.agent_provider = pendingProvider;
-      }
-      if (Object.keys(config).length === 0) {
-        // Nothing differs from the saved settings: show the saved values.
-        setDrafts(buildAgentConfigDrafts(data.agentConfig));
-        setRuntimeMessage("Agent settings saved.");
-        return;
-      }
-
       const response = await fetch("/api/agent-config", {
         body: JSON.stringify({
           config,
@@ -677,8 +519,8 @@ export default function RuntimeStep({
         if (response.status === 400 && body && "fieldErrors" in body) {
           setServerFieldErrors(body.fieldErrors ?? {});
         }
-        setRuntimeError(workspaceActionError(response.status, body) ?? fallback);
-        return;
+        setRuntimeError(workspaceActionError(response.status, body) ?? SAVE_FAILED);
+        return false;
       }
 
       setDrafts((current) => {
@@ -691,159 +533,54 @@ export default function RuntimeStep({
         return next;
       });
       onDataChange((current) => updateAgentConfigInData(current, body.entries));
-      setRuntimeMessage("Agent settings saved.");
+      return true;
     } catch {
-      setRuntimeError(fallback);
+      setRuntimeError(SAVE_FAILED);
+      return false;
     } finally {
-      setBusyAction(null);
-    }
-  }
-
-  async function handleApplyDefaults() {
-    if (!canApplyDefaults) return;
-    setBusyAction("defaults");
-    setRuntimeError(null);
-    setRuntimeMessage(null);
-
-    const fallback = "Couldn’t save recommended defaults. Try again.";
-    try {
-      const response = await fetch("/api/agent-config", {
-        body: JSON.stringify({
-          skipKeys: ALLOWED_AGENT_CONFIG_KEYS.filter(
-            (key) => data.agentConfig[key] === undefined && drafts[key] !== defaultDraftForKey(key),
-          ),
-          workspaceId: data.workspace.id,
-        }),
-        headers: { "content-type": "application/json" },
-        method: "PATCH",
-      });
-      const body = (await response.json().catch(() => null)) as
-        | (ApplyAgentConfigDefaultsResponse & { error?: string })
-        | null;
-      if (!response.ok || !Array.isArray(body?.applied)) {
-        setRuntimeError(workspaceActionError(response.status, body) ?? fallback);
-        return;
-      }
-      onDataChange((current) => updateAgentConfigInData(current, body.applied));
-      setRuntimeMessage(
-        body.applied.length
-          ? `Applied ${body.applied.length} recommended default${body.applied.length === 1 ? "" : "s"}.`
-          : "No defaults were saved.",
-      );
-    } catch {
-      setRuntimeError(fallback);
-    } finally {
-      setBusyAction(null);
-    }
-  }
-
-  function handleSecretDraftChange(key: string, value: string) {
-    setSecretValueDrafts((current) => ({ ...current, [key]: value }));
-  }
-
-  function handleAddNewSecretRow() {
-    const rowId = `new-secret-${nextNewSecretRowId.current}`;
-    nextNewSecretRowId.current += 1;
-    setNewSecretRows((current) => [...current, { id: rowId, key: "", value: "" }]);
-  }
-
-  function handleNewSecretRowChange(
-    id: string,
-    field: keyof Pick<NewSecretDraftRow, "key" | "value">,
-    value: string,
-  ) {
-    setNewSecretRows((current) =>
-      current.map((row) => (row.id === id ? { ...row, [field]: value } : row)),
-    );
-  }
-
-  function handleRemoveNewSecretRow(id: string) {
-    setNewSecretRows((current) => current.filter((row) => row.id !== id));
-  }
-
-  async function handleSaveRepositoryConfig() {
-    if (!canSaveRepositoryConfig) return;
-
-    setRuntimeMessage(null);
-    if (
-      new Set(repositoryConfigEntries.map(({ key }) => key)).size !== repositoryConfigEntries.length
-    ) {
-      setRuntimeError("Use each variable name once. Review the duplicate names before saving.");
-      return;
-    }
-
-    setBusyAction("repository-config");
-    setRuntimeError(null);
-    let savedCount = 0;
-    let failure: string | null = null;
-    const unconfirmed =
-      "Couldn’t confirm the last save. Check Workspace secrets before retrying the remaining rows.";
-    try {
-      for (const { key, value } of repositoryConfigEntries) {
-        const response = await fetch("/api/secrets", {
-          body: JSON.stringify({ key, value, workspaceId: data.workspace.id }),
-          headers: { "content-type": "application/json" },
-          method: "POST",
-        });
-        const body = (await response
-          .json()
-          .catch(() => null)) as UpsertWorkspaceSecretResponse | null;
-        if (!response.ok || body?.secret?.key !== key) {
-          failure =
-            response.ok || response.status >= 500
-              ? unconfirmed
-              : (workspaceActionError(response.status, body) ??
-                "Review the remaining rows and try again.");
-          break;
-        }
-        savedCount++;
-        onDataChange((current) => updateSecretInData(current, body.secret));
-        setSecretValueDrafts((current) => {
-          const next = { ...current };
-          delete next[key];
-          return next;
-        });
-        setNewSecretRows((current) =>
-          current.filter(
-            (row) => normalizeWorkspaceSecretKey(row.key) !== key || !row.value.trim(),
-          ),
-        );
-      }
-    } catch {
-      failure = unconfirmed;
-    } finally {
-      setBusyAction(null);
-    }
-    if (failure) {
-      setRuntimeError(
-        `Saved ${savedCount} of ${repositoryConfigEntries.length} variables. ${failure}`,
-      );
-    } else {
-      setRuntimeMessage(`Saved ${savedCount} environment variable${savedCount === 1 ? "" : "s"}.`);
+      setSaving(false);
     }
   }
 
   return (
-    <div className="space-y-5">
-      {runtimeError ? (
-        <div
-          className="rounded-content border border-danger/20 bg-danger-soft px-3 py-2 text-[13px] text-danger"
-          role="alert"
+    <div className="space-y-6">
+      <section aria-labelledby={providerHeadingId}>
+        <h3 className="text-base font-semibold" id={providerHeadingId}>
+          Choose your coding agent
+        </h3>
+        <fieldset
+          aria-describedby={providerError ? `${providerHeadingId}-error` : undefined}
+          aria-labelledby={providerHeadingId}
+          className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2"
+          disabled={fieldsDisabled}
         >
-          {runtimeError}
-        </div>
-      ) : null}
-      {runtimeMessage ? (
-        <div
-          className="rounded-content border border-success/20 bg-success-soft px-3 py-2 text-[13px] text-success"
-          role="status"
-        >
-          {runtimeMessage}
-        </div>
-      ) : null}
+          {AGENT_PROVIDER_DISPLAY_ORDER.map((provider) => (
+            <ProviderCard
+              checked={selectedDraftProvider === provider}
+              key={provider}
+              onSelect={() => handleFieldChange("agent_provider", provider)}
+              provider={provider}
+            />
+          ))}
+        </fieldset>
+        {providerError ? (
+          <p
+            className="mt-1.5 text-xs leading-5 text-danger"
+            id={`${providerHeadingId}-error`}
+            role="alert"
+          >
+            {providerError}
+          </p>
+        ) : null}
+      </section>
 
-      <div data-sandbox-connection-href={sandboxConnectionHref}>
-        <h3 className="text-base font-semibold">Agent access</h3>
+      <section
+        aria-labelledby={accessHeadingId}
+        data-sandbox-connection-href={sandboxConnectionHref}
+      >
+        <h3 className="text-base font-semibold" id={accessHeadingId}>
+          Connect {AGENT_PROVIDER_LABELS[selectedProvider]}
+        </h3>
         <ProviderAccessPanel
           initialClaudeCodeStatus={{
             checkedAt: data.setupHealth.claudeCodeConnection.checkedAt,
@@ -896,302 +633,153 @@ export default function RuntimeStep({
           variant="embedded"
           workspaceId={data.workspace.id}
         />
+      </section>
+
+      <div className="grid grid-cols-1 gap-3 border-t border-border pt-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        {modelFieldStatuses.map((status) => (
+          <div className="block space-y-1.5" key={status.field.configKey}>
+            {status.field.configKey === "agent_model" ? (
+              <RuntimeModelField
+                key={selectedDraftProvider}
+                disabled={fieldsDisabled}
+                discoveredModels={selectedDraftProvider === "cursor" ? cursorModels : []}
+                onChange={(value) => handleFieldChange("agent_model", value)}
+                provider={selectedDraftProvider}
+                savedModel={data.agentConfig.agent_model}
+                value={status.draft}
+              />
+            ) : (
+              <SelectField
+                disabled={fieldsDisabled}
+                label={status.field.label}
+                onValueChange={(value) => handleFieldChange(status.field.configKey, value)}
+                options={status.field.options ?? []}
+                value={status.draft}
+              />
+            )}
+            <FieldHint status={status} />
+          </div>
+        ))}
       </div>
 
-      <div>
-        <details className="group min-w-0 border-t border-border" ref={agentSettingsRef}>
-          <summary className={setupDisclosureSummary}>
-            <ChevronDownIcon className="shrink-0 -rotate-90 text-muted group-open:rotate-0" />
-            <span className="mr-auto">Agent settings</span>
-            {hasUnsavedDrafts ? (
-              <span className="text-xs font-normal text-muted">Unsaved changes</span>
-            ) : (
-              <code className="type-code text-muted [overflow-wrap:anywhere]" translate="no">
-                {readiness.model}
-              </code>
-            )}
-          </summary>
-          <div className="pb-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div className="min-w-0">
-                <p className="mt-1 text-xs leading-5 text-muted">
-                  Blank settings use Wallie’s recommended defaults.
-                </p>
-              </div>
-              <button
-                className="ui-button"
-                disabled={!canApplyDefaults}
-                onClick={() => void handleApplyDefaults()}
-                type="button"
-              >
-                {busyAction === "defaults" ? "Saving…" : "Save recommended defaults"}
-              </button>
+      <Disclosure
+        bodyClassName="pb-1 pt-2"
+        className="border-t border-border pt-2"
+        defaultOpen={advancedFieldStatuses.some((status) => status.validationError !== null)}
+        summary="Advanced"
+        summaryClassName="min-h-11"
+      >
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {advancedFieldStatuses.map((status) => (
+            <div className="block space-y-1.5" key={status.field.configKey}>
+              <label className="block space-y-1.5">
+                <span className="text-xs font-medium text-muted">{status.field.label}</span>
+                <input
+                  autoComplete="off"
+                  {...ignorePasswordManagers}
+                  aria-invalid={status.validationError ? true : undefined}
+                  className="ui-input"
+                  disabled={fieldsDisabled}
+                  onChange={(event) =>
+                    handleFieldChange(status.field.configKey, event.target.value)
+                  }
+                  placeholder={status.field.placeholder}
+                  type="number"
+                  value={status.draft}
+                />
+              </label>
+              <FieldHint status={status} />
             </div>
+          ))}
+        </div>
+      </Disclosure>
 
-            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {providerFieldStatuses.map((status) => (
-                <div className="block space-y-1.5" key={status.field.configKey}>
-                  {status.field.configKey === "agent_model" ? (
-                    <RuntimeModelField
-                      key={selectedDraftProvider}
-                      disabled={!data.canManage || busyAction !== null || isSaving}
-                      discoveredModels={selectedDraftProvider === "cursor" ? cursorModels : []}
-                      onChange={(value) => handleFieldChange("agent_model", value)}
-                      provider={selectedDraftProvider}
-                      savedModel={data.agentConfig.agent_model}
-                      value={status.draft}
-                    />
-                  ) : status.field.type === "select" && status.field.options ? (
-                    <SelectField
-                      disabled={!data.canManage || busyAction !== null || isSaving}
-                      label={status.field.label}
-                      onValueChange={(value) => handleFieldChange(status.field.configKey, value)}
-                      options={status.field.options}
-                      value={status.draft}
-                    />
-                  ) : (
-                    <label className="block space-y-1.5">
-                      <span className="text-xs font-medium text-muted">{status.field.label}</span>
-                      <input
-                        autoComplete="off"
-                        className="ui-input"
-                        disabled={!data.canManage || busyAction !== null || isSaving}
-                        onChange={(event) =>
-                          handleFieldChange(status.field.configKey, event.target.value)
-                        }
-                        placeholder={status.field.placeholder}
-                        type={status.field.type === "number" ? "number" : "text"}
-                        value={status.draft}
-                      />
-                    </label>
-                  )}
-                  {status.validationError ? (
-                    <p className="text-xs leading-5 text-danger" role="alert">
-                      {status.validationError}
-                    </p>
-                  ) : (
-                    <p className="text-xs leading-5 text-muted">{status.field.description}</p>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {executionFieldStatuses.map((status) => (
-                <div className="block space-y-1.5" key={status.field.configKey}>
-                  {status.field.type === "select" && status.field.options ? (
-                    <SelectField
-                      disabled={!data.canManage || busyAction !== null || isSaving}
-                      label={status.field.label}
-                      onValueChange={(value) => handleFieldChange(status.field.configKey, value)}
-                      options={status.field.options}
-                      value={status.draft}
-                    />
-                  ) : (
-                    <label className="block space-y-1.5">
-                      <span className="text-xs font-medium text-muted">{status.field.label}</span>
-                      <input
-                        autoComplete="off"
-                        className="ui-input"
-                        disabled={!data.canManage || busyAction !== null || isSaving}
-                        onChange={(event) =>
-                          handleFieldChange(status.field.configKey, event.target.value)
-                        }
-                        placeholder={status.field.placeholder}
-                        type={status.field.type === "number" ? "number" : "text"}
-                        value={status.draft}
-                      />
-                    </label>
-                  )}
-                  {status.validationError ? (
-                    <p className="text-xs leading-5 text-danger" role="alert">
-                      {status.validationError}
-                    </p>
-                  ) : (
-                    <p className="text-xs leading-5 text-muted">{status.field.description}</p>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-              <div className="min-w-0 text-xs leading-5 text-muted">
-                {hasUnsavedDrafts ? "Save your agent settings before continuing." : null}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  className="ui-button-primary"
-                  disabled={!canSaveConfig}
-                  onClick={() => void handleSaveConfig()}
-                  type="button"
-                >
-                  <ActionButtonLabel
-                    idle="Save agent settings"
-                    pending={busyAction === "config"}
-                    pendingLabel="Saving…"
-                  />
-                </button>
-              </div>
-            </div>
-          </div>
-        </details>
-
-        <details className="group min-w-0 border-t border-border">
-          <summary className={setupDisclosureSummary}>
-            <ChevronDownIcon className="shrink-0 -rotate-90 text-muted group-open:rotate-0" />
-            <span className="mr-auto min-w-0 [overflow-wrap:anywhere]">
-              Repository environment variables
-            </span>
-            {hasRepositoryDrafts ? (
-              <span className="text-xs font-normal text-muted">Unsaved changes</span>
-            ) : repositoryVariables.length ? (
-              <span className="text-xs font-normal text-muted">{repositoryVariables.length}</span>
-            ) : null}
-          </summary>
-          <div className="pb-3">
-            <div className="border-b border-border py-2">
-              <p className="mt-1 text-xs leading-5 text-muted">
-                Values are saved as workspace secrets.
-              </p>
-            </div>
-
-            {repositoryVariables.length === 0 ? (
-              <p className="type-secondary py-3 text-muted">
-                No variables detected. Add one if your repository needs it.
-              </p>
-            ) : (
-              <div className="divide-y divide-border">
-                {repositoryVariables.map((key) => {
-                  const secret = secretByKey.get(key);
-                  const draftValue = secretValueDrafts[key] ?? "";
-                  return (
-                    <div className="space-y-2 py-3" key={key}>
-                      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                        <code className="break-all font-mono text-[13px] font-medium text-foreground">
-                          {key}
-                        </code>
-                        <Status
-                          label={secret ? secretPreviewLabel(secret) : "Not set"}
-                          value={secret ? "healthy" : "not_started"}
-                        />
-                      </div>
-
-                      <SecretValueInput
-                        ariaLabel={`Value for ${key}`}
-                        disabled={busyAction !== null}
-                        onChange={(value) => handleSecretDraftChange(key, value)}
-                        value={draftValue}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {newSecretRows.length > 0 ? (
-              <div className="divide-y divide-border border-t border-border">
-                {newSecretRows.map((row) => (
-                  <div className="space-y-2 py-3" key={row.id}>
-                    <div className="flex min-w-0 items-center gap-2">
-                      <input
-                        {...(normalizeWorkspaceSecretKey(row.key) === LINEAR_API_KEY_NAME && {
-                          "aria-describedby": secretNameErrorId,
-                          "aria-invalid": true,
-                        })}
-                        aria-label="New variable name"
-                        autoCapitalize="characters"
-                        autoComplete="off"
-                        {...ignorePasswordManagers}
-                        className="ui-input h-10 min-w-0 flex-1 font-mono text-[13px]"
-                        disabled={busyAction !== null}
-                        onChange={(event) =>
-                          handleNewSecretRowChange(row.id, "key", event.target.value)
-                        }
-                        placeholder="SECRET_KEY"
-                        spellCheck={false}
-                        value={row.key}
-                      />
-                      <Tooltip content="Remove row">
-                        <button
-                          aria-label="Remove variable row"
-                          className="ui-button h-10 w-10 shrink-0 !px-0 !py-0"
-                          disabled={busyAction !== null}
-                          onClick={() => handleRemoveNewSecretRow(row.id)}
-                          type="button"
-                        >
-                          <XIcon className="h-4 w-4" />
-                        </button>
-                      </Tooltip>
-                    </div>
-                    <SecretValueInput
-                      ariaLabel="New variable value"
-                      disabled={busyAction !== null}
-                      onChange={(value) => handleNewSecretRowChange(row.id, "value", value)}
-                      value={row.value}
-                    />
-                  </div>
-                ))}
-              </div>
-            ) : null}
-
-            {hasLinearKeyDraft ? (
-              <div className="space-y-2 border-t border-border py-3">
-                <p className="text-[13px] text-danger" id={secretNameErrorId} role="alert">
-                  {LINEAR_API_KEY_NAME} is managed in the Linear step. Change or remove any rows
-                  with this name to save the other variables.
-                </p>
-                <button
-                  className="ui-button"
-                  disabled={isSaving || pending}
-                  onClick={() => onSelectStep("linear")}
-                  type="button"
-                >
-                  Go to Linear setup
-                </button>
-              </div>
-            ) : null}
-
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border py-3">
-              <button
-                className="ui-button min-h-11 gap-1.5"
-                disabled={busyAction !== null}
-                onClick={handleAddNewSecretRow}
-                type="button"
-              >
-                <PlusIcon className="h-3.5 w-3.5" />
-                Add variable
-              </button>
-              <div className="flex min-w-0 flex-wrap items-center gap-3">
-                {hasPartialSecretDraft && !hasLinearKeyDraft ? (
-                  <span className="text-xs text-muted">
-                    Enter a name and value for each new variable.
-                  </span>
-                ) : null}
-                <button
-                  className="ui-button-primary min-h-11"
-                  disabled={!canSaveRepositoryConfig}
-                  onClick={() => void handleSaveRepositoryConfig()}
-                  type="button"
-                >
-                  <ActionButtonLabel
-                    idle="Save variables"
-                    pending={busyAction === "repository-config"}
-                    pendingLabel="Saving…"
-                  />
-                </button>
-              </div>
-            </div>
-          </div>
-        </details>
-      </div>
-
-      <section aria-labelledby="onboarding-agent-checks" className="border-t border-border pt-3">
-        <h3 className="text-base font-semibold" id="onboarding-agent-checks">
+      <section aria-labelledby={checksHeadingId} className="space-y-1 border-t border-border pt-4">
+        <h3 className="text-base font-semibold" id={checksHeadingId}>
           Agent checks
         </h3>
-        <RuntimeRequirementList requirements={readiness.requirements} />
+        <SetupCheckTable
+          canManage={data.canManage}
+          disabled={fieldsDisabled || pending}
+          label="Agent checks"
+          onOpenStep={onSelectStep}
+          rows={checkRows}
+        />
       </section>
+
+      {runtimeError ? (
+        <div
+          className="rounded-content border border-danger/20 bg-danger-soft px-3 py-2 text-[13px] text-danger"
+          ref={errorRef}
+          role="alert"
+        >
+          {runtimeError}
+        </div>
+      ) : null}
     </div>
+  );
+}
+
+function FieldHint({ status }: { status: FieldStatus }) {
+  return status.validationError ? (
+    <p className="text-xs leading-5 text-danger" role="alert">
+      {status.validationError}
+    </p>
+  ) : (
+    <p className="text-xs leading-5 text-muted">{status.field.description}</p>
+  );
+}
+
+function ProviderCard({
+  checked,
+  onSelect,
+  provider,
+}: {
+  checked: boolean;
+  onSelect: () => void;
+  provider: AgentProvider;
+}) {
+  const recommended = provider === NEW_WORKSPACE_AGENT_PROVIDER;
+  const id = useId();
+  return (
+    <label className="block min-w-0 cursor-pointer has-[:disabled]:cursor-not-allowed">
+      <input
+        aria-describedby={`${id}-description`}
+        aria-labelledby={recommended ? `${id}-name ${id}-recommended` : `${id}-name`}
+        checked={checked}
+        className="peer sr-only"
+        name="agent-provider"
+        onChange={onSelect}
+        type="radio"
+        value={provider}
+      />
+      <span
+        className={cn(
+          "block h-full rounded-content border p-3 transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent peer-disabled:opacity-60",
+          checked
+            ? "border-accent bg-accent-soft"
+            : "border-border bg-sheet hover:border-border-strong",
+        )}
+      >
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <AgentProviderLogo provider={provider} />
+          <span className="text-[13px] font-semibold text-foreground" id={`${id}-name`}>
+            {AGENT_PROVIDER_LABELS[provider]}
+          </span>
+          {recommended ? (
+            <span
+              className="type-annotation rounded-full border border-accent/30 px-1.5 font-medium text-accent"
+              id={`${id}-recommended`}
+            >
+              Recommended
+            </span>
+          ) : null}
+        </span>
+        <span className="mt-1 block text-xs leading-5 text-muted" id={`${id}-description`}>
+          {AGENT_PROVIDER_CARD_DESCRIPTIONS[provider]}
+        </span>
+      </span>
+    </label>
   );
 }
 

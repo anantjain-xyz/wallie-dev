@@ -139,6 +139,7 @@ function reportedActionState(data: WorkspaceOnboardingData) {
           repositorySetup: data.setupHealth.repositorySetup,
         }).canComplete,
         hasInvalidDrafts: false,
+        hasUnsavedCredential: false,
         hasUnsavedDrafts: false,
       });
     case "verify":
@@ -183,7 +184,6 @@ function renderVerifyStep(data: WorkspaceOnboardingData) {
       onRefresh: async () => undefined,
       onRepositoryOnboardingChange: () => undefined,
       onRepositorySetupMessage: () => undefined,
-      onRuntimeStateChange: () => undefined,
       onSelectGithubRepository: async () => true,
       onSelectStep: () => undefined,
     }),
@@ -1284,7 +1284,7 @@ describe("OnboardingPageClient", () => {
     expect(reportedContinue(data)).toEqual(enabledContinue);
   });
 
-  it("renders provider access and repository env suggestions without a runtime credentials card", () => {
+  it("renders the agent step as provider cards, access, model and collapsed advanced settings", () => {
     const html = renderToStaticMarkup(
       createElement(OnboardingPageClient, {
         initialData: onboardingData({
@@ -1303,56 +1303,53 @@ describe("OnboardingPageClient", () => {
             completedSteps: ["github", "repository", "pipeline"],
             currentStep: "runtime",
           },
+          workspaceSecrets: [workspaceSecret("API_KEY")],
         }),
       }),
     );
 
-    expect(html).toContain("Agent access");
-    expect(html).toContain("Choose the coding agent Wallie uses for runs.");
-    expect(html).toContain("Model identifier passed to the selected provider.");
-    expect(html).toContain("Reasoning effort passed to the selected provider.");
-    expect(html).toContain(">Provider</label>");
-    expect(html).toContain(">Model</label>");
+    const choose = html.indexOf(">Choose your coding agent</h3>");
+    const connect = html.indexOf(">Connect Codex</h3>");
+    const model = html.indexOf(">Model</label>");
+    const advanced = html.indexOf(">Advanced</span>");
+    const checks = html.indexOf(">Agent checks</h3>");
+    expect(choose).toBeGreaterThan(-1);
+    expect(connect).toBeGreaterThan(choose);
+    expect(model).toBeGreaterThan(connect);
+    expect(html.indexOf(">Effort</label>")).toBeGreaterThan(model);
+    expect(advanced).toBeGreaterThan(model);
+    expect(checks).toBeGreaterThan(advanced);
+    // Provider cards in display order, OpenCode first and recommended.
+    const cards = [...html.matchAll(/<input[^>]*name="agent-provider"[^>]*value="([^"]+)"/g)].map(
+      (match) => match[1],
+    );
+    expect(cards).toEqual(["opencode", "codex", "claude-code", "cursor", "pi"]);
+    expect(html.match(/>Recommended<\/span>/g)).toHaveLength(1);
+    expect(html.indexOf(">Recommended</span>")).toBeLessThan(html.indexOf(">Codex</span>"));
+    expect(html).toMatch(/<input[^>]*name="agent-provider" checked="" value="codex"/);
     expect(html).toContain("Recommended (currently gpt-6.3-astra)");
-    expect(html).toContain(">Effort</label>");
-    expect(html).not.toContain("Agent provider");
-    expect(html).not.toContain("Agent model");
-    expect(html).not.toContain("Agent effort");
-    expect(html).not.toContain("agent CLI");
-    expect(html).not.toContain("Not configured");
+    // Concurrency, stall timeout and retries sit in the collapsed Advanced disclosure.
+    expect(html).toMatch(/<details class="ui-disclosure[^"]*">(?:(?!<\/details>).)*Concurrency/);
+    expect(html).not.toMatch(/<details[^>]*open=""[^>]*>(?:(?!<\/details>).)*Concurrency/);
+    expect(html.indexOf("Stall timeout")).toBeGreaterThan(advanced);
+    expect(html.indexOf("Max retries")).toBeGreaterThan(advanced);
     expect(html).toContain("Codex sessions you start with personal access");
     expect(html).toContain("Loading Codex access…");
-    const access = html.indexOf(">Agent access</h3>");
-    expect(access).toBeGreaterThan(-1);
-    expect(html.indexOf("Concurrency")).toBeGreaterThan(access);
-    expect(html.indexOf("Stall timeout")).toBeGreaterThan(access);
-    expect(html.indexOf("Max retries")).toBeGreaterThan(access);
-    expect(html).toContain('role="combobox"');
-    expect(html).toContain('aria-haspopup="listbox"');
+    // Saving happens from the footer: no in-section save buttons or filler copy.
+    expect(html).not.toContain("Save agent settings");
+    expect(html).not.toContain("Save recommended defaults");
+    expect(html).not.toContain("Unsaved changes");
+    expect(html).not.toContain("Blank settings use");
+    expect(html).not.toContain("Save your agent settings before continuing.");
+    expect(html).not.toContain(">Agent settings</span>");
+    // Repository environment variables never reach runs yet, so onboarding hides them.
+    expect(html).not.toContain("Repository environment variables");
+    expect(html).not.toContain("NEXT_PUBLIC_APP_URL");
+    expect(html).not.toContain("API_KEY");
+    expect(html).not.toContain("Save variables");
+    expect(html).not.toContain("Add variable");
     expect(html).not.toContain("Runtime credentials");
-    expect(html).not.toContain("No encrypted workspace secret is required");
-    expect(html).toContain("Repository environment variables");
-    expect(html).toContain("NEXT_PUBLIC_APP_URL");
-    expect(html).toContain("VERCEL_GITHUB_APP_PRIVATE_KEY_BASE64");
-    expect(html).toContain('<input aria-label="Value for NEXT_PUBLIC_APP_URL"');
-    expect(html).toContain('type="password"');
-    expect(html).not.toContain('<textarea aria-label="Value for NEXT_PUBLIC_APP_URL"');
-    expect(html).not.toContain("ui-textarea min-h-20");
-    expect(html).toContain(">Save agent settings</span>");
-    expect(html).toContain(">Save variables</span>");
-    expect(html).not.toContain('aria-label="Save NEXT_PUBLIC_APP_URL"');
-    expect(html).toContain("Add variable");
-    expect(html).not.toContain('aria-label="New variable name"');
-    expect(html).not.toContain("border-t border-border bg-control-hover px-4 py-4");
-    expect(html).toContain("Not set");
-    expect(html).toMatch(/data-status="not_started" data-tone="neutral"[^>]*>.*Not set/);
-    expect(html).not.toContain("Needs value");
-    expect(html).not.toContain("Public/deployment");
-    expect(html).not.toContain("Server env");
-    expect(html).not.toContain("Workspace secrets");
-    expect(html).not.toContain("Runtime checks the current user");
-    expect(html).not.toContain('value="NEXT_PUBLIC_APP_URL"');
-    expect(html).not.toContain("truncate font-mono");
+    expect(html).not.toContain("agent CLI");
   });
 
   it("selects the connected sandbox provider inline from the Connect a sandbox step", () => {
@@ -1412,10 +1409,19 @@ describe("OnboardingPageClient", () => {
       disabled: true,
     });
     expect(blockedHtml).toContain('data-sandbox-connection-href="#sandbox"');
-    expect(blockedHtml.indexOf(">Agent access</h3>")).toBeGreaterThan(-1);
-    expect(blockedHtml.indexOf(">Agent access</h3>")).toBeLessThan(
-      blockedHtml.indexOf(">Agent settings</span>"),
-    );
+    expect(blockedHtml).toContain(">Connect Codex</h3>");
+    // The footer explains the block; the step's checks table offers the way to fix it,
+    // so no warning above the step repeats it.
+    expect(blockedHtml).not.toContain("border-l-2 border-warning");
+    const sandboxRow = checkRow(blockedHtml, "Sandbox");
+    expect(
+      blockedHtml.split("Connect a sandbox provider before running Wallie sessions.").length - 1,
+    ).toBe(1);
+    expect(sandboxRow).toContain("Connect a sandbox provider before running Wallie sessions.");
+    expect(sandboxRow).toContain('data-status="needs-action"');
+    expect(sandboxRow).toContain(">Review sandbox connection</button>");
+    expect(checkRow(blockedHtml, "Codex credential")).toContain('data-status="done"');
+    expect(blockedHtml).toContain('aria-label="Agent checks"');
     expect(blockedHtml).not.toContain('href="/w/northwind/settings#vercel"');
 
     const readyData = onboardingData({
@@ -1428,40 +1434,12 @@ describe("OnboardingPageClient", () => {
       },
     });
     const readyHtml = renderSetup(readyData);
-    expect(readyHtml).toContain(">Agent access</h3>");
+    expect(readyHtml).toContain(">Connect Codex</h3>");
+    expect(checkRow(readyHtml, "Sandbox")).toContain('data-status="done"');
     expect(reportedContinue(readyData)).toEqual(enabledContinue);
   });
 
-  it("normalizes repository env keys before rendering saved state", () => {
-    const html = renderToStaticMarkup(
-      createElement(OnboardingPageClient, {
-        initialData: onboardingData({
-          github: {
-            installation: null,
-            missingAppKeys: [],
-            missingWebhookKeys: [],
-            primaryProfile: profile("repo-a", {
-              envKeySuggestions: ["api_key", "API_KEY"],
-            }),
-            repositories: [],
-          },
-          onboarding: {
-            completedSteps: ["github", "repository", "pipeline"],
-            currentStep: "runtime",
-          },
-          workspaceSecrets: [workspaceSecret("API_KEY")],
-        }),
-      }),
-    );
-
-    expect(html.match(/<code[^>]*>API_KEY<\/code>/g) ?? []).toHaveLength(1);
-    expect(html).toContain("Stored");
-    expect(html).not.toContain("Stored ...value");
-    expect(html).not.toContain(">api_key<");
-    expect(html).not.toContain("Not set");
-  });
-
-  it("keeps provider-like env keys as repository notes for the Claude Code runner", () => {
+  it("connects Claude Code without listing repository env keys", () => {
     const html = renderToStaticMarkup(
       createElement(OnboardingPageClient, {
         initialData: onboardingData({
@@ -1497,18 +1475,17 @@ describe("OnboardingPageClient", () => {
       }),
     );
 
-    expect(html).toContain("ANTHROPIC_API_KEY");
-    expect(html).toContain("NEXT_PUBLIC_APP_URL");
-    expect(html).toContain("Agent access");
-    expect(html).toContain("Claude Code");
+    expect(html).not.toContain("ANTHROPIC_API_KEY");
+    expect(html).not.toContain("NEXT_PUBLIC_APP_URL");
+    expect(html).toContain(">Connect Claude Code</h3>");
     expect(html).not.toContain(">claude-code<");
     expect(html).toContain("Claude Code sessions you start with personal access");
     expect(html).not.toContain("Runtime credentials");
     expect(html).not.toContain("No encrypted workspace secret is required");
     expect(html).not.toContain("Public/deployment");
     expect(html).not.toContain("Server env");
-    expect(html).toContain("Anthropic API key");
-    expect(html).not.toContain('value="ANTHROPIC_API_KEY"');
+    expect(checkRow(html, "Anthropic API key")).toContain('data-status="needs-action"');
+    expect(checkRow(html, "Claude model")).toContain('data-status="done"');
   });
 
   it("keeps password managers off the custom agent model input", () => {

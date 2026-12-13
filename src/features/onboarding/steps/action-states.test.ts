@@ -172,7 +172,12 @@ describe("sandboxStepActionState", () => {
 });
 
 describe("runtimeStepActionState", () => {
-  const ready = { canComplete: true, hasInvalidDrafts: false, hasUnsavedDrafts: false };
+  const ready = {
+    canComplete: true,
+    hasInvalidDrafts: false,
+    hasUnsavedCredential: false,
+    hasUnsavedDrafts: false,
+  };
 
   function runtimeData() {
     const data = verificationData();
@@ -185,12 +190,17 @@ describe("runtimeStepActionState", () => {
     const noSandbox = runtimeData();
     noSandbox.setupHealth.sandboxConnection = sandboxStepData().setupHealth.sandboxConnection;
     expect(reason(runtimeStepActionState(noSandbox, ready))).toBe("Connect a sandbox to continue.");
+    const notDefault = runtimeData();
+    notDefault.setupHealth.sandboxConnection = sandboxStepData("e2b").setupHealth.sandboxConnection;
+    expect(reason(runtimeStepActionState(notDefault, ready))).toBe(
+      "Make a connected sandbox the workspace default to continue.",
+    );
     expect(
       reason(runtimeStepActionState(runtimeData(), { ...ready, hasInvalidDrafts: true })),
     ).toBe("Fix the highlighted agent settings to continue.");
     expect(
-      reason(runtimeStepActionState(runtimeData(), { ...ready, hasUnsavedDrafts: true })),
-    ).toBe("Save your agent settings to continue.");
+      reason(runtimeStepActionState(runtimeData(), { ...ready, hasUnsavedCredential: true })),
+    ).toBe("Save or clear the API key to continue.");
     expect(reason(runtimeStepActionState(runtimeData(), { ...ready, canComplete: false }))).toBe(
       "Connect your agent to continue.",
     );
@@ -200,9 +210,51 @@ describe("runtimeStepActionState", () => {
     });
   });
 
+  it("saves changed settings from the footer instead of blocking Continue", () => {
+    expect(runtimeStepActionState(runtimeData(), { ...ready, hasUnsavedDrafts: true })).toEqual({
+      continueBlockedReason: null,
+      continueLabel: "Save and continue",
+      skipLabel: "Skip agent settings",
+    });
+    // Saving needs valid settings and agent access first.
+    expect(
+      runtimeStepActionState(runtimeData(), {
+        ...ready,
+        hasInvalidDrafts: true,
+        hasUnsavedDrafts: true,
+      }),
+    ).toMatchObject({
+      continueBlockedReason: "Fix the highlighted agent settings to continue.",
+      continueLabel: "Save and continue",
+    });
+    expect(
+      runtimeStepActionState(runtimeData(), {
+        ...ready,
+        canComplete: false,
+        hasUnsavedDrafts: true,
+      }),
+    ).toMatchObject({ continueBlockedReason: "Connect your agent to continue." });
+  });
+
   it("lets a skipped or completed agent step continue", () => {
     const skipped = runtimeData();
     skipped.onboarding.skippedSteps.push("runtime");
     expect(reason(runtimeStepActionState(skipped, { ...ready, canComplete: false }))).toBeNull();
+    // Unsaved saved-invalid settings are left alone; edits still have to be valid to save.
+    expect(
+      reason(runtimeStepActionState(skipped, { ...ready, hasInvalidDrafts: true })),
+    ).toBeNull();
+    expect(
+      reason(
+        runtimeStepActionState(skipped, {
+          ...ready,
+          hasInvalidDrafts: true,
+          hasUnsavedDrafts: true,
+        }),
+      ),
+    ).toBe("Fix the highlighted agent settings to continue.");
+    expect(reason(runtimeStepActionState(skipped, { ...ready, hasUnsavedCredential: true }))).toBe(
+      "Save or clear the API key to continue.",
+    );
   });
 });

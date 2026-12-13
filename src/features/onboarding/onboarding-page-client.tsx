@@ -31,21 +31,17 @@ import {
 import { reduceOnboardingMutationData } from "@/features/onboarding/mutation-reducer";
 import { repositoryZeroState } from "@/features/onboarding/github-setup-health";
 import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
-import {
-  buildRuntimeReadiness,
-  type RuntimeReadiness,
-} from "@/features/onboarding/runtime-readiness";
 import { ActiveOnboardingStep } from "@/features/onboarding/steps/active-step";
 import type { OnboardingStepDraftState } from "@/features/onboarding/steps/types";
 import { SetupStepList } from "@/features/onboarding/setup-step-list";
 import { StepFooter } from "@/features/onboarding/step-footer";
 import {
-  executionStepBlocker,
   getSetupVerificationChecklist,
   getVerificationRecovery,
   onboardingProgressConflict,
   onboardingWorkspaceActionError,
   repositoryStepBlocker,
+  sandboxStepBlocker,
 } from "@/features/onboarding/verification-presentation";
 import {
   applyStepDraftReport,
@@ -95,12 +91,6 @@ type PersistOnboardingAction = {
   step: WorkspaceOnboardingStep;
 };
 
-type RuntimeCompletionState = {
-  hasInvalidDrafts: boolean;
-  hasUnsavedDrafts: boolean;
-  readiness: RuntimeReadiness;
-};
-
 const quietAction =
   "inline-flex min-h-11 items-center gap-1.5 rounded-content px-2 text-[13px] font-medium hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-60";
 
@@ -121,18 +111,6 @@ function applyGithubHealth(
     },
     ...buildRepositorySetupHealth(github, selectedGithubRepositoryId),
   };
-}
-
-function runtimeReadinessFromData(data: WorkspaceOnboardingData) {
-  return buildRuntimeReadiness({
-    agentConfig: data.agentConfig,
-    claudeCodeConnection: data.setupHealth.claudeCodeConnection,
-    codexConnection: data.setupHealth.codexConnection,
-    cursorConnection: data.setupHealth.cursorConnection,
-    openCodeConnection: data.setupHealth.openCodeConnection,
-    primaryRepositoryId: data.setupHealth.primaryRepositoryProfile.repositoryId,
-    repositorySetup: data.setupHealth.repositorySetup,
-  });
 }
 
 export function isRepositorySelectionCurrent(
@@ -255,17 +233,9 @@ export function OnboardingPageClient({
   );
   const [serverBlockerIds, setServerBlockerIds] = useState<string[]>([]);
   const [completionUnconfirmed, setCompletionUnconfirmed] = useState(false);
-  const [runtimeCompletionState, setRuntimeCompletionState] = useState<RuntimeCompletionState>(
-    () => {
-      const readiness = runtimeReadinessFromData(initialData);
-      return {
-        hasInvalidDrafts: false,
-        hasUnsavedDrafts: false,
-        readiness,
-      };
-    },
-  );
   const [savingAction, setSavingAction] = useState<string | null>(null);
+  // A step's own save runs before Continue advances ("Save and continue").
+  const [savingBeforeContinue, setSavingBeforeContinue] = useState(false);
   const [stepDraft, setStepDraft] = useState<KeyedOnboardingStepDraft | null>(null);
   const [stepActionReport, setStepActionReport] = useState<KeyedOnboardingStepActionState | null>(
     null,
@@ -294,7 +264,7 @@ export function OnboardingPageClient({
   const isSaving = savingAction !== null || isStartingVerification;
   const dirtyStep = data.canManage && stepDraft?.step === activeStep.id && stepDraft.dirty;
   const savingStep = stepDraft?.step === activeStep.id && stepDraft.pending;
-  const navigationDisabled = isSaving || savingStep;
+  const navigationDisabled = isSaving || savingStep || savingBeforeContinue;
   const onStepDraftStateChange = useCallback(
     (draft: OnboardingStepDraftState) =>
       setStepDraft((current) => applyStepDraftReport(current, onboarding.currentStep, draft)),
@@ -328,13 +298,8 @@ export function OnboardingPageClient({
   const stepBlocker =
     activeStep.id === "repository"
       ? repositoryStepBlocker(data)
-      : activeStep.id === "sandbox" || activeStep.id === "runtime"
-        ? executionStepBlocker(
-            activeStep.id,
-            runtimeCompletionState,
-            verifyChecklist,
-            data.setupHealth.sandboxConnection,
-          )
+      : activeStep.id === "sandbox"
+        ? sandboxStepBlocker(verifyChecklist, data.setupHealth.sandboxConnection)
         : null;
   const footerState = resolveStepFooterState({
     activeStep: activeStep.id,
@@ -343,7 +308,7 @@ export function OnboardingPageClient({
     navigationDisabled,
     onboardingCompleted: isCompleted,
     report: stepActionReport,
-    savingAction,
+    savingAction: savingBeforeContinue ? "continue" : savingAction,
   });
 
   useEffect(() => {
@@ -610,8 +575,15 @@ export function OnboardingPageClient({
     }
     // The step saves its own draft before advancing, so there is nothing to discard.
     if (navigationDisabled || saveInFlightRef.current || leaveAction) return;
+    setSavingBeforeContinue(true);
     void (async () => {
-      if (await beforeContinue()) await continueSetup();
+      let saved = false;
+      try {
+        saved = await beforeContinue();
+      } finally {
+        setSavingBeforeContinue(false);
+      }
+      if (saved) await continueSetup();
     })();
   }
 
@@ -951,7 +923,6 @@ export function OnboardingPageClient({
                 onRefresh={async (action) => Boolean(await refreshOnboarding(action))}
                 onRepositoryOnboardingChange={updateRepositoryOnboarding}
                 onRepositorySetupMessage={handleRepositorySetupMessage}
-                onRuntimeStateChange={setRuntimeCompletionState}
                 onVerificationPendingChange={setIsStartingVerification}
                 onSelectStep={requestStep}
                 onSelectGithubRepository={selectGithubRepository}

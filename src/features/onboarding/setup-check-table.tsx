@@ -3,7 +3,7 @@ import { useId } from "react";
 import { Status } from "@/components/ui/status";
 import {
   describeSetupCheckWaiting,
-  type SetupCheckRow,
+  type SetupCheckTableRow,
 } from "@/features/onboarding/setup-check-rows";
 import type { WorkspaceOnboardingStep } from "@/lib/onboarding/contracts";
 import { cn } from "@/lib/utils";
@@ -33,6 +33,7 @@ const CELL_CLASS =
 export function SetupCheckTable({
   canManage,
   disabled = false,
+  label = "Setup checks",
   onOpenStep,
   rows,
   runVerification,
@@ -41,8 +42,10 @@ export function SetupCheckTable({
   canManage: boolean;
   /** Disables every row action, for example while a save is in flight. */
   disabled?: boolean;
+  /** The table's accessible name. */
+  label?: string;
   onOpenStep: (step: WorkspaceOnboardingStep) => void;
-  rows: SetupCheckRow[];
+  rows: SetupCheckTableRow[];
   /** Omit to hide `run-verification` actions. */
   runVerification?: SetupCheckRunVerification;
 }) {
@@ -50,7 +53,7 @@ export function SetupCheckTable({
 
   return (
     <div className="@container min-w-0">
-      <table aria-label="Setup checks" className={TABLE_CLASS}>
+      <table aria-label={label} className={TABLE_CLASS}>
         <thead>
           <tr className="type-annotation border-b border-border text-left font-semibold uppercase tracking-[0.06em] text-muted">
             <th className="w-[11rem] py-2 pe-3" scope="col">
@@ -131,7 +134,7 @@ function NextStep({
   describedBy: string;
   disabled: boolean;
   onOpenStep: (step: WorkspaceOnboardingStep) => void;
-  row: SetupCheckRow;
+  row: SetupCheckTableRow;
   runVerification?: SetupCheckRunVerification;
 }) {
   if (row.status === "waiting") {
