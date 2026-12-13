@@ -31,7 +31,10 @@ import { useReportStepDraft } from "@/features/onboarding/use-report-step-draft"
 import type { ClaudeCodeConnectionStatus } from "@/features/settings/claude-code-connection-panel";
 import type { CodexConnectionStatus } from "@/features/settings/codex-connection-panel";
 import type { CursorConnectionStatus } from "@/features/settings/cursor-connection-panel";
-import type { OpenCodeConnectionStatus } from "@/features/settings/opencode-connection-panel";
+import type {
+  OpenCodeConnectionStatus,
+  OpenCodeDraftState,
+} from "@/features/settings/opencode-connection-panel";
 import { ProviderAccessPanel } from "@/features/settings/provider-access-panel";
 import { workspaceActionError } from "@/features/settings/workspace-action-error";
 import {
@@ -64,7 +67,7 @@ import { discoverCursorModels } from "@/lib/cursor/client";
 import { cn } from "@/lib/utils";
 
 import { runtimeStepActionState } from "./action-states";
-import type { OnboardingStepDraftState, OnboardingStepProps } from "./types";
+import type { OnboardingStepProps } from "./types";
 
 type FieldType = "number" | "select" | "text";
 
@@ -352,7 +355,7 @@ export default function RuntimeStep({
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
   const [serverFieldErrors, setServerFieldErrors] = useState<AgentConfigFieldErrors>({});
   const [saving, setSaving] = useState(false);
-  const [openCodeDraft, setOpenCodeDraft] = useState<OnboardingStepDraftState | null>(null);
+  const [openCodeDraft, setOpenCodeDraft] = useState<OpenCodeDraftState | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
   const providerHeadingId = useId();
   const accessHeadingId = useId();
@@ -441,7 +444,8 @@ export default function RuntimeStep({
   const selectedProvider = readiness.provider;
   const sandboxConnectionHref = "#sandbox";
   const usesProviderKeys = selectedProvider === "opencode" || selectedProvider === "pi";
-  const hasUnsavedCredential = usesProviderKeys && openCodeDraft?.dirty === true;
+  // Only a typed key counts: a provider ID edit on its own has nothing to save or lose.
+  const hasUnsavedCredential = usesProviderKeys && openCodeDraft?.unsavedCredential === true;
   const fieldsDisabled = !data.canManage || saving || isSaving;
   const checkRows = useMemo(() => buildAgentCheckRows(data, readiness), [data, readiness]);
 

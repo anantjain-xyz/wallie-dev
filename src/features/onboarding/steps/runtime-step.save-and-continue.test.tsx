@@ -80,11 +80,11 @@ function agentStepData(): WorkspaceOnboardingData {
   return data;
 }
 
-function renderSetup() {
+function renderSetup(data = agentStepData()) {
   render(
     <PortalRootProvider>
       <OverlayProvider>
-        <OnboardingPageClient initialData={agentStepData()} />
+        <OnboardingPageClient initialData={data} />
       </OverlayProvider>
     </PortalRootProvider>,
   );
@@ -191,5 +191,32 @@ describe("Agent step Save and continue", () => {
     expect(footer().getByText("Fix the highlighted agent settings to continue.")).toBeVisible();
     expect(screen.queryByText("The verify step")).not.toBeInTheDocument();
     expect(requests().map((request) => request.method)).toEqual(["POST"]);
+  });
+
+  it("saves edits from the footer without leaving the step once setup has finished", async () => {
+    const data = agentStepData();
+    data.onboarding.completedSteps = [...data.onboarding.completedSteps, "runtime", "verify"];
+    data.onboarding.completedAt = "2026-05-16T18:04:00.000Z";
+    data.onboarding.status = "completed";
+    const user = userEvent.setup();
+    renderSetup(data);
+
+    expect(footer().queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
+    await editConcurrency(user);
+    await user.click(footer().getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByText("Changes saved.")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(footer().queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument(),
+    );
+    expect(footer().getByRole("button", { name: "Review verification" })).toBeEnabled();
+    expect(screen.getByRole("heading", { name: "Choose your coding agent" })).toBeInTheDocument();
+    expect(requests()).toEqual([
+      {
+        body: { config: { concurrency_limit: 2 }, workspaceId: "workspace-1" },
+        method: "POST",
+        url: "/api/agent-config",
+      },
+    ]);
   });
 });

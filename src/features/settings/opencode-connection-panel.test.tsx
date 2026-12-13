@@ -81,7 +81,11 @@ describe("OpenCodeConnectionPanel", () => {
     expect(modelOption).toHaveAttribute("aria-selected", "true");
     await user.click(modelOption);
     expect(provider).toHaveValue("openrouter");
-    expect(onDraftStateChange).toHaveBeenLastCalledWith({ dirty: false, pending: false });
+    expect(onDraftStateChange).toHaveBeenLastCalledWith({
+      dirty: false,
+      pending: false,
+      unsavedCredential: false,
+    });
 
     await user.type(key, "example-openrouter-key");
     await user.click(provider);
@@ -97,7 +101,22 @@ describe("OpenCodeConnectionPanel", () => {
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     expect(key).toHaveValue("");
     expect(screen.getByRole("button", { name: "Save provider key" })).toBeDisabled();
-    expect(onDraftStateChange).toHaveBeenLastCalledWith({ dirty: true, pending: false });
+    // A different provider ID is an edit, but there is no key to lose.
+    expect(onDraftStateChange).toHaveBeenLastCalledWith({
+      dirty: true,
+      pending: false,
+      unsavedCredential: false,
+    });
+
+    // Restoring the model's provider ID leaves nothing edited.
+    await user.click(provider);
+    await user.click(screen.getByRole("option", { name: "OpenRouter · openrouter" }));
+    expect(provider).toHaveValue("openrouter");
+    expect(onDraftStateChange).toHaveBeenLastCalledWith({
+      dirty: false,
+      pending: false,
+      unsavedCredential: false,
+    });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -232,17 +251,33 @@ describe("OpenCodeConnectionPanel", () => {
       />,
     );
 
-    expect(onDraftStateChange).toHaveBeenLastCalledWith({ dirty: false, pending: false });
+    expect(onDraftStateChange).toHaveBeenLastCalledWith({
+      dirty: false,
+      pending: false,
+      unsavedCredential: false,
+    });
     await user.click(screen.getByRole("combobox", { name: "Provider ID" }));
     await user.click(screen.getByRole("option", { name: "OpenCode Go · opencode-go" }));
     await user.type(screen.getByLabelText("Provider API key"), "go-key-12345678901234567890");
-    expect(onDraftStateChange).toHaveBeenLastCalledWith({ dirty: true, pending: false });
+    expect(onDraftStateChange).toHaveBeenLastCalledWith({
+      dirty: true,
+      pending: false,
+      unsavedCredential: true,
+    });
     await user.click(screen.getByRole("button", { name: "Save provider key" }));
 
     await waitFor(() =>
-      expect(onDraftStateChange).toHaveBeenLastCalledWith({ dirty: false, pending: false }),
+      expect(onDraftStateChange).toHaveBeenLastCalledWith({
+        dirty: false,
+        pending: false,
+        unsavedCredential: false,
+      }),
     );
-    expect(onDraftStateChange).toHaveBeenCalledWith({ dirty: true, pending: true });
+    expect(onDraftStateChange).toHaveBeenCalledWith({
+      dirty: true,
+      pending: true,
+      unsavedCredential: true,
+    });
     expect(
       screen.getByRole("button", { name: "OpenCode Go (opencode-go) credential actions" }),
     ).toBeInTheDocument();

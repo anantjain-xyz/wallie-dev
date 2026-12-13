@@ -54,10 +54,20 @@ export interface OpenCodeConnectionStatus {
   updatedAt?: string | null;
 }
 
+export type OpenCodeDraftState = {
+  dirty: boolean;
+  pending: boolean;
+  unsavedCredential: boolean;
+};
+
 interface OpenCodeConnectionPanelProps {
   initialStatus?: OpenCodeConnectionStatus;
   selectedModel?: string;
-  onDraftStateChange?: (state: { dirty: boolean; pending: boolean }) => void;
+  /**
+   * `dirty` covers any edit, a changed provider ID included; `unsavedCredential` only a typed
+   * key that hasn't been saved, which is what a caller must not drop.
+   */
+  onDraftStateChange?: (state: OpenCodeDraftState) => void;
   /** Called whenever the panel learns a new connection status (refresh, save, disconnect). */
   onStatusChange?: (status: OpenCodeConnectionStatus) => void;
 }
@@ -76,10 +86,9 @@ export function OpenCodeConnectionPanel({
   const [credential, setCredential] = useState("");
   const [providerOverride, setProviderOverride] = useState<string | null>(null);
   const modelProviderId = parseOpenCodeModelId(selectedModel ?? "")?.providerId;
-  const providerId =
-    providerOverride ??
-    (modelProviderId !== OPENCODE_ZEN_PROVIDER_ID ? modelProviderId : undefined) ??
-    "";
+  const defaultProviderId =
+    (modelProviderId !== OPENCODE_ZEN_PROVIDER_ID ? modelProviderId : undefined) ?? "";
+  const providerId = providerOverride ?? defaultProviderId;
   const trimmedProviderId = providerId.trim();
   const [providerDraft, setProviderDraft] = useState({ providerId: trimmedProviderId, value: "" });
   const sameProvider = providerDraft.providerId === trimmedProviderId;
@@ -106,11 +115,12 @@ export function OpenCodeConnectionPanel({
     removal.checking ||
     trimmedProviderId.length === 0 ||
     providerCredential.trim().length === 0;
-  const dirty = Boolean(credential || providerCredential || providerOverride !== null);
+  const unsavedCredential = Boolean(credential.trim() || providerCredential.trim());
+  const dirty = Boolean(credential || providerCredential) || providerOverride !== null;
 
   useEffect(() => {
-    onDraftStateChange?.({ dirty, pending: isBusy });
-  }, [dirty, isBusy, onDraftStateChange]);
+    onDraftStateChange?.({ dirty, pending: isBusy, unsavedCredential });
+  }, [dirty, isBusy, onDraftStateChange, unsavedCredential]);
 
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -469,7 +479,10 @@ export function OpenCodeConnectionPanel({
               listboxLabel="Provider suggestions"
               name="providerId"
               onValueChange={(value) => {
-                if (value !== providerId) setProviderOverride(value);
+                // Restoring the model's provider ID is not an edit.
+                if (value !== providerId) {
+                  setProviderOverride(value === defaultProviderId ? null : value);
+                }
               }}
               options={providerSuggestions}
               placeholder="opencode-go"

@@ -197,15 +197,50 @@ describe("resolveStepFooterState", () => {
     expect(resolveStepFooterState(input({ onboardingCompleted: true }))).toEqual({
       disabled: false,
       kind: "completed",
+      save: null,
     });
     expect(resolveStepFooterState(input({ canManage: false, onboardingCompleted: true }))).toEqual({
       disabled: false,
       kind: "completed",
+      save: null,
     });
     expect(
       resolveStepFooterState(
         input({ activeStep: "verify", navigationDisabled: true, onboardingCompleted: true }),
       ),
     ).toEqual({ kind: "hidden" });
+  });
+
+  it("keeps Save for a finished step that saves its edits through Continue", () => {
+    const onBeforeContinue = async () => true;
+    const saving = (overrides: Partial<StepFooterInput> = {}) =>
+      resolveStepFooterState(
+        input({
+          activeStep: "runtime",
+          onboardingCompleted: true,
+          report: { continueBlockedReason: null, onBeforeContinue, step: "runtime" },
+          ...overrides,
+        }),
+      );
+    expect(saving()).toEqual({
+      disabled: false,
+      kind: "completed",
+      save: { blockedReason: null, disabled: false, pending: false },
+    });
+    expect(saving({ savingAction: "save" })).toMatchObject({ save: { pending: true } });
+    expect(
+      saving({
+        report: {
+          continueBlockedReason: "Fix the highlighted agent settings to continue.",
+          onBeforeContinue,
+          step: "runtime",
+        },
+      }),
+    ).toMatchObject({
+      save: { blockedReason: "Fix the highlighted agent settings to continue.", disabled: true },
+    });
+    // Members can't save, and a stale report from another step offers nothing.
+    expect(saving({ canManage: false })).toMatchObject({ save: null });
+    expect(saving({ activeStep: "sandbox" })).toMatchObject({ save: null });
   });
 });

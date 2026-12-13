@@ -308,7 +308,7 @@ export function OnboardingPageClient({
     navigationDisabled,
     onboardingCompleted: isCompleted,
     report: stepActionReport,
-    savingAction: savingBeforeContinue ? "continue" : savingAction,
+    savingAction: savingBeforeContinue ? (isCompleted ? "save" : "continue") : savingAction,
   });
 
   useEffect(() => {
@@ -562,6 +562,24 @@ export function OnboardingPageClient({
       saveInFlightRef.current = false;
       setSavingAction(null);
     }
+  }
+
+  /** Once setup has finished: saves the step's edits through `onBeforeContinue` and stays. */
+  function saveFromFooter() {
+    const beforeContinue =
+      stepActionReport?.step === onboarding.currentStep
+        ? stepActionReport.onBeforeContinue
+        : undefined;
+    if (!beforeContinue || navigationDisabled || saveInFlightRef.current || leaveAction) return;
+    setSavingBeforeContinue(true);
+    setNotice(null);
+    void (async () => {
+      try {
+        if (await beforeContinue()) setNotice("Changes saved.");
+      } finally {
+        setSavingBeforeContinue(false);
+      }
+    })();
   }
 
   function continueFromFooter() {
@@ -941,6 +959,7 @@ export function OnboardingPageClient({
               onBack={() => requestLeave(() => void goBack())}
               onContinue={continueFromFooter}
               onReviewVerification={() => requestStep("verify")}
+              onSave={saveFromFooter}
               onSkip={() => requestLeave(() => void skipStep())}
               sessionsLink={sessionsLink}
               state={footerState}

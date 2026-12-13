@@ -153,6 +153,7 @@ describe("StepFooter", () => {
       onBack: vi.fn(),
       onContinue: vi.fn(),
       onReviewVerification: vi.fn(),
+      onSave: vi.fn(),
       onSkip: vi.fn(),
     };
     render(
@@ -227,10 +228,35 @@ describe("StepFooter", () => {
   });
 
   it("offers the verification review and sessions once setup has finished", () => {
-    const handlers = renderFooter({ disabled: false, kind: "completed" });
+    const handlers = renderFooter({ disabled: false, kind: "completed", save: null });
     fireEvent.click(footer().getByRole("button", { name: "Review verification" }));
     expect(handlers.onReviewVerification).toHaveBeenCalledOnce();
     expect(footer().getByRole("link", { name: "Back to sessions" })).toBeInTheDocument();
+    expect(footer().queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
+  });
+
+  it("offers Save changes on a finished step with edits, with any reason linked", () => {
+    const handlers = renderFooter({
+      disabled: false,
+      kind: "completed",
+      save: { blockedReason: null, disabled: false, pending: false },
+    });
+    fireEvent.click(footer().getByRole("button", { name: "Save changes" }));
+    expect(handlers.onSave).toHaveBeenCalledOnce();
+    cleanup();
+
+    renderFooter({
+      disabled: false,
+      kind: "completed",
+      save: {
+        blockedReason: "Fix the highlighted agent settings to continue.",
+        disabled: true,
+        pending: false,
+      },
+    });
+    const save = footer().getByRole("button", { name: "Save changes" });
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription("Fix the highlighted agent settings to continue.");
   });
 
   it("renders nothing when hidden or empty", () => {
@@ -239,6 +265,7 @@ describe("StepFooter", () => {
         onBack={vi.fn()}
         onContinue={vi.fn()}
         onReviewVerification={vi.fn()}
+        onSave={vi.fn()}
         onSkip={vi.fn()}
         sessionsLink={null}
         state={{ kind: "hidden" }}

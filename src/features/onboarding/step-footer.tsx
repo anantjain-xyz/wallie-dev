@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 import { ArrowLeftIcon } from "@/components/shared/icons/arrow-left-icon";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
-import type { StepFooterState } from "@/features/onboarding/footer-state";
+import { SAVE_CHANGES_LABEL, type StepFooterState } from "@/features/onboarding/footer-state";
 import { cn } from "@/lib/utils";
 
 import styles from "./onboarding-worksheet.module.css";
@@ -18,6 +18,8 @@ type StepFooterProps = {
   onBack: () => void;
   onContinue: () => void;
   onReviewVerification: () => void;
+  /** Saves the step's edits without leaving it, once setup has finished. */
+  onSave: () => void;
   onSkip: () => void;
   /** The "Back to sessions" link shown once setup has finished. */
   sessionsLink: ReactNode;
@@ -33,6 +35,7 @@ export function StepFooter({
   onBack,
   onContinue,
   onReviewVerification,
+  onSave,
   onSkip,
   sessionsLink,
   state,
@@ -44,6 +47,8 @@ export function StepFooter({
     "sticky bottom-0 z-10 -mx-4 -mb-4 mt-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-b-content border-t border-border bg-sheet px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:-mx-8 sm:-mb-6 sm:mt-6 sm:px-8";
 
   if (state.kind === "completed") {
+    const { save } = state;
+    const saveReason = save?.blockedReason ?? null;
     return (
       <footer className={footerClassName} data-onboarding-step-footer>
         <button
@@ -55,6 +60,31 @@ export function StepFooter({
           Review verification
         </button>
         {sessionsLink}
+        {save ? (
+          <>
+            {saveReason ? (
+              <p
+                className="type-secondary order-first w-full text-right text-muted [overflow-wrap:anywhere] sm:order-none sm:w-auto sm:min-w-0 sm:flex-1"
+                id={CONTINUE_REASON_ID}
+              >
+                {saveReason}
+              </p>
+            ) : null}
+            <button
+              aria-describedby={saveReason ? CONTINUE_REASON_ID : undefined}
+              className={cn("ui-button-primary ml-auto min-h-11", styles.continue)}
+              disabled={save.disabled}
+              onClick={onSave}
+              type="button"
+            >
+              <ActionButtonLabel
+                idle={SAVE_CHANGES_LABEL}
+                pending={save.pending}
+                pendingLabel="Saving…"
+              />
+            </button>
+          </>
+        ) : null}
       </footer>
     );
   }

@@ -57,8 +57,15 @@ export type StepFooterButton = { disabled: boolean; pending: boolean };
 
 export type StepFooterState =
   | { kind: "hidden" }
-  /** Setup finished: revisiting a step offers the verification review and the sessions board. */
-  | { disabled: boolean; kind: "completed" }
+  /**
+   * Setup finished: revisiting a step offers the verification review and the sessions board,
+   * plus Save when the step saves its edits through `onBeforeContinue`.
+   */
+  | {
+      disabled: boolean;
+      kind: "completed";
+      save: (StepFooterButton & { blockedReason: string | null }) | null;
+    }
   | {
       back: StepFooterButton | null;
       continue:
@@ -73,6 +80,7 @@ export type StepFooterState =
     };
 
 export const CONTINUE_LABEL = "Continue";
+export const SAVE_CHANGES_LABEL = "Save changes";
 export const SKIP_LABEL = "Skip";
 
 export function resolveStepFooterState({
@@ -84,16 +92,28 @@ export function resolveStepFooterState({
   report,
   savingAction,
 }: StepFooterInput): StepFooterState {
+  // A report from another step is stale: the active step has not reported yet.
+  const state = report?.step === activeStep ? report : null;
   if (onboardingCompleted) {
     // On Verify, the step's own actions already lead back to sessions.
-    return activeStep === "verify"
-      ? { kind: "hidden" }
-      : { disabled: navigationDisabled, kind: "completed" };
+    if (activeStep === "verify") return { kind: "hidden" };
+    // A step that saves through Continue still needs a way to save once setup is done.
+    const blockedReason = state?.continueBlockedReason ?? null;
+    return {
+      disabled: navigationDisabled,
+      kind: "completed",
+      save:
+        canManage && state?.onBeforeContinue
+          ? {
+              blockedReason,
+              disabled: navigationDisabled || blockedReason !== null,
+              pending: savingAction === "save",
+            }
+          : null,
+    };
   }
   if (!canManage) return { kind: "hidden" };
 
-  // A report from another step is stale: the active step has not reported yet.
-  const state = report?.step === activeStep ? report : null;
   const back = canGoBack
     ? { disabled: navigationDisabled, pending: savingAction === "back" }
     : null;
