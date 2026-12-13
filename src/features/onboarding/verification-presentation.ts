@@ -204,30 +204,6 @@ export function githubSetupBlocker(github: WorkspaceOnboardingData["github"]) {
   return null;
 }
 
-export function repositoryStepBlocker(data: WorkspaceOnboardingData) {
-  const { primaryRepositoryProfile, selectedRepository, repositorySetup } = data.setupHealth;
-  if (repositorySetup.status === "pr_open") {
-    return "The setup pull request is open. Merge it before verifying this repository.";
-  }
-  if (!hasActiveGithubRepositories(data.github)) return null;
-  if (!selectedRepository.configured) {
-    return "Choose a repository, prepare Wallie skills, and save its profile.";
-  }
-  if (repositorySetup.status === "conflict") {
-    return `Review the skill conflicts for ${selectedRepository.fullName} before preparing the repository.`;
-  }
-  if (repositorySetup.status === "error") {
-    return `Wallie couldn’t prepare ${selectedRepository.fullName}. Review its setup pull request or check GitHub access before trying again.`;
-  }
-  if (repositorySetup.status !== "ready") {
-    return `Prepare Wallie skills for ${selectedRepository.fullName} before verifying setup.`;
-  }
-  if (!primaryRepositoryProfile.configured) {
-    return `Analyze and save a repository profile for ${selectedRepository.fullName}.`;
-  }
-  return null;
-}
-
 /**
  * The Sandbox step's warning: only a saved connection that needs attention, or one that is
  * connected but not the workspace default. A missing connection is what the step itself fixes,

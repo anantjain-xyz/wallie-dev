@@ -14,6 +14,7 @@ import {
   verificationData,
   workspaceSecret,
 } from "@/features/onboarding/fixtures";
+import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
 import { OnboardingLoading } from "@/features/onboarding/onboarding-loading";
 import { OnboardingPageClient } from "@/features/onboarding/onboarding-page-client";
 import { StepLoading } from "@/features/onboarding/steps/step-loading";
@@ -43,6 +44,11 @@ export default async function OnboardingPreview({
       "repository",
       "repository-no-github",
       "repository-empty",
+      "repository-choose",
+      "repository-pr-open",
+      "repository-commands",
+      "repository-waiting",
+      "repository-conflict",
       "pipeline",
       "pipeline-reviewed",
       "pipeline-revisit",
@@ -243,6 +249,15 @@ export default async function OnboardingPreview({
     return <OnboardingPageClient initialData={data} initialNow="2026-09-06T19:20:00.000Z" />;
   }
 
+  if (state.startsWith("repository-")) {
+    return (
+      <OnboardingPageClient
+        initialData={repositoryChecklistData(state as RepositoryChecklistState)}
+        initialNow="2026-09-06T19:20:00.000Z"
+      />
+    );
+  }
+
   if (state === "github-unconfigured") {
     const data = onboardingData({ onboarding: { completedSteps: [], currentStep: "github" } });
     data.github.missingAppKeys = ["GITHUB_APP_ID", "GITHUB_APP_PRIVATE_KEY"];
@@ -405,6 +420,99 @@ const missingGitHubInstallation = {
   targetName: null,
   updatedAt: null,
 } as const;
+
+type RepositoryChecklistState =
+  | "repository-choose"
+  | "repository-commands"
+  | "repository-conflict"
+  | "repository-pr-open"
+  | "repository-waiting";
+
+/**
+ * The Repository step's checklist: nothing chosen yet (`choose`), a setup pull request opened
+ * before a repository was chosen (`pr-open`), analyzed commands waiting to be saved
+ * (`commands`), everything saved while the pull request waits for a merge (`waiting`), and
+ * skill files that differ from Wallie's (`conflict`).
+ */
+function repositoryChecklistData(state: RepositoryChecklistState) {
+  const data = onboardingData({
+    onboarding: {
+      completedSteps: ["github", "pipeline"],
+      currentStep: "repository",
+      skippedSteps: ["linear"],
+    },
+  });
+  data.github.installation = {
+    appId: 123,
+    id: "installation-preview",
+    installationId: 123,
+    installationUrl: "https://github.com/settings/installations/123",
+    permissions: {},
+    suspended: false,
+    targetName: "northwind",
+    targetType: "Organization",
+    updatedAt: "2026-09-06T19:15:00.000Z",
+  };
+  const main = repository("ledger", {
+    description: "Local-first investor dashboard for public-market research",
+    isPrivate: true,
+  });
+  const setupPullRequest = {
+    setupBranchName: "wallie/setup-skills",
+    setupPrNumber: 42,
+    setupPrUrl: "https://github.com/acme/ledger/pull/42",
+    updatedAt: "2026-09-06T19:10:00.000Z",
+  };
+  if (state === "repository-choose") {
+    data.github.repositories = [
+      main,
+      repository("maple-docs", { defaultProgrammingLanguage: "MDX" }),
+      repository("fern-web", { description: "Marketing site" }),
+    ];
+  } else if (state === "repository-conflict") {
+    main.onboarding = {
+      ...main.onboarding,
+      ...setupPullRequest,
+      conflictReport: [
+        {
+          message: "Differs from Wallie’s version.",
+          path: ".agents/skills/wallie-plan/SKILL.md",
+          reason: "existing_skill_differs",
+        },
+        {
+          message: "Differs from Wallie’s version.",
+          path: "AGENTS.md",
+          reason: "existing_skill_differs",
+        },
+      ],
+      status: "conflict",
+    };
+    data.github.repositories = [main, repository("maple-docs")];
+    data.onboarding.selectedGithubRepositoryId = main.id;
+  } else {
+    main.onboarding = { ...main.onboarding, ...setupPullRequest, status: "pr_open" };
+    data.github.repositories = [main];
+    if (state !== "repository-pr-open") {
+      data.onboarding.selectedGithubRepositoryId = main.id;
+      main.profile = profile(main.id, {
+        frameworkHints: ["next", "vitest"],
+        id: state === "repository-waiting" ? `profile-${main.id}` : null,
+        inferenceConfidence: "high",
+        inferenceSources: [
+          { path: "package.json", reason: "Read package scripts" },
+          { path: "pnpm-lock.yaml", reason: "Detected pnpm" },
+        ],
+        isPrimary: state === "repository-waiting",
+      });
+      if (state === "repository-waiting") data.github.primaryProfile = main.profile;
+    }
+  }
+  data.setupHealth = {
+    ...data.setupHealth,
+    ...buildRepositorySetupHealth(data.github, data.onboarding.selectedGithubRepositoryId),
+  };
+  return data;
+}
 
 /** The Pipeline step after the person kept Plan → Build: the read-only stage list. */
 function reviewedPipelineData() {

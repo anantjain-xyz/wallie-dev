@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactElement } from "react";
 import { ArchiveIcon } from "@/components/shared/icons/archive-icon";
 import { BranchIcon } from "@/components/shared/icons/branch-icon";
 import { CodeIcon } from "@/components/shared/icons/code-icon";
@@ -113,10 +113,6 @@ const repositoryOnboardingStatuses = {
   ready: { label: "Ready", value: "healthy" },
 } satisfies Record<RepositoryOnboardingStatus, { label: string; value: StatusValue }>;
 
-export function repositorySetupCanAdvance(status: RepositoryOnboardingStatus | "placeholder") {
-  return status === "pr_open" || status === "ready";
-}
-
 export function hasCurrentWallieSkills(onboarding: RepositoryOnboardingState): boolean {
   return (
     onboarding.status === "ready" &&
@@ -194,16 +190,24 @@ export function repositorySetupReceipt(
   return "Setup pull request ready for review.";
 }
 
-export function RepositorySetupControls({
-  canManage,
+/**
+ * The two repository skill actions, shared by Settings and the onboarding checklist:
+ * `prepare` checks the skill files and opens (or re-checks) the setup pull request, and
+ * `markReady` records a manual installation.
+ */
+export function useRepositorySetupActions({
   onChange,
+  onConfirmedReady,
   onPendingChange,
-  repository,
   setMessage = noopMessage,
-  showManualSetupComplete = true,
   workspaceId,
-}: RepositorySetupControlsProps) {
-  const [confirmManual, setConfirmManual] = useState(false);
+}: {
+  onChange: (repositoryId: string, onboarding: RepositoryOnboardingState) => void;
+  onConfirmedReady?: () => void;
+  onPendingChange?: (pending: boolean) => void;
+  setMessage?: (message: FlashMessage | null) => void;
+  workspaceId: string;
+}) {
   const startOnboarding = useApiAction<RepositoryOnboardingResponse, [repositoryId: string]>({
     call: (repositoryId) =>
       fetch(`/api/workspaces/${workspaceId}/repositories/${repositoryId}/onboarding`, {
@@ -249,28 +253,97 @@ export function RepositorySetupControls({
       ) {
         throw new Error("Missing manual setup confirmation");
       }
-      setConfirmManual(false);
+      onConfirmedReady?.();
       onChange(repositoryId, payload.onboarding);
     },
     setFlashMessage: setMessage,
     successText: "Repository marked ready for Wallie.",
   });
 
-  const setupSkillsAreCurrent = hasCurrentWallieSkills(repository.onboarding);
-  const showInstallSkillsAction =
-    repository.onboarding.status !== "ready" || !setupSkillsAreCurrent;
-  const showManualSetupAction = showManualSetupComplete && repository.onboarding.status !== "ready";
-  const setupActionBusy = startOnboarding.isBusy || markOnboardingReady.isBusy;
-  async function runSetupAction(action: typeof startOnboarding.run) {
-    if (setupActionBusy) return;
+  const busy = startOnboarding.isBusy || markOnboardingReady.isBusy;
+  async function run(action: typeof startOnboarding.run, repositoryId: string) {
+    if (busy) return;
     setMessage(null);
     onPendingChange?.(true);
     try {
-      await action(repository.id);
+      await action(repositoryId);
     } finally {
       onPendingChange?.(false);
     }
   }
+
+  return {
+    busy,
+    markReady: (repositoryId: string) => run(markOnboardingReady.run, repositoryId),
+    markReadyError:
+      markOnboardingReady.feedback.status === "error" ? markOnboardingReady.feedback.message : null,
+    markingReady: markOnboardingReady.isBusy,
+    prepare: (repositoryId: string) => run(startOnboarding.run, repositoryId),
+    preparing: startOnboarding.isBusy,
+  };
+}
+
+/** Confirms a manual skill installation; `trigger` opens it. */
+export function MarkRepositoryReadyDialog({
+  disabled,
+  error,
+  onConfirm,
+  onOpenChange,
+  open,
+  pending,
+  repositoryName,
+  trigger,
+}: {
+  disabled: boolean;
+  error: string | null;
+  onConfirm: () => void;
+  onOpenChange: (open: boolean) => void;
+  open: boolean;
+  pending: boolean;
+  repositoryName: string;
+  trigger: ReactElement;
+}) {
+  return (
+    <DestructiveConfirmationDialog
+      actionDisabled={disabled}
+      actionLabel="Mark ready"
+      cancelLabel="Keep reviewing"
+      description="Only continue if the Wallie skills are already installed. Wallie won’t check the files or merge a setup pull request."
+      errorMessage={error}
+      onConfirm={onConfirm}
+      onOpenChange={onOpenChange}
+      open={open}
+      pending={pending}
+      pendingLabel="Marking ready…"
+      title={<span className="[overflow-wrap:anywhere]">Mark {repositoryName} ready?</span>}
+      trigger={trigger}
+    />
+  );
+}
+
+export function RepositorySetupControls({
+  canManage,
+  onChange,
+  onPendingChange,
+  repository,
+  setMessage = noopMessage,
+  showManualSetupComplete = true,
+  workspaceId,
+}: RepositorySetupControlsProps) {
+  const [confirmManual, setConfirmManual] = useState(false);
+  const actions = useRepositorySetupActions({
+    onChange,
+    onConfirmedReady: () => setConfirmManual(false),
+    onPendingChange,
+    setMessage,
+    workspaceId,
+  });
+
+  const setupSkillsAreCurrent = hasCurrentWallieSkills(repository.onboarding);
+  const showInstallSkillsAction =
+    repository.onboarding.status !== "ready" || !setupSkillsAreCurrent;
+  const showManualSetupAction = showManualSetupComplete && repository.onboarding.status !== "ready";
+  const setupActionBusy = actions.busy;
 
   return (
     <>
@@ -294,10 +367,10 @@ export function RepositorySetupControls({
           <button
             className="ui-button-primary"
             disabled={!canManage || repository.isArchived || setupActionBusy}
-            onClick={() => void runSetupAction(startOnboarding.run)}
+            onClick={() => void actions.prepare(repository.id)}
             type="button"
           >
-            {startOnboarding.isBusy
+            {actions.preparing
               ? "Checking skill files…"
               : repository.onboarding.status === "ready"
                 ? "Update skills"
@@ -306,24 +379,14 @@ export function RepositorySetupControls({
         </div>
       ) : null}
       {showManualSetupAction ? (
-        <DestructiveConfirmationDialog
-          actionDisabled={!canManage || repository.isArchived}
-          actionLabel="Mark ready"
-          cancelLabel="Keep reviewing"
-          description="Only continue if the Wallie skills are already installed. Wallie won’t check the files or merge a setup pull request."
-          errorMessage={
-            markOnboardingReady.feedback.status === "error"
-              ? markOnboardingReady.feedback.message
-              : null
-          }
-          onConfirm={() => void runSetupAction(markOnboardingReady.run)}
+        <MarkRepositoryReadyDialog
+          disabled={!canManage || repository.isArchived}
+          error={actions.markReadyError}
+          onConfirm={() => void actions.markReady(repository.id)}
           onOpenChange={setConfirmManual}
           open={confirmManual}
-          pending={markOnboardingReady.isBusy}
-          pendingLabel="Marking ready…"
-          title={
-            <span className="[overflow-wrap:anywhere]">Mark {repository.fullName} ready?</span>
-          }
+          pending={actions.markingReady}
+          repositoryName={repository.fullName}
           trigger={
             <button
               className="ui-button"

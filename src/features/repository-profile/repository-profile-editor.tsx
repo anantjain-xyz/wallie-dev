@@ -105,21 +105,32 @@ function ProfileField({
 export function RepositoryProfileEditor({
   canManage,
   dirty = false,
+  heading = "Repository profile",
   isAnalyzing,
   isSaving,
+  onCancel,
   onChange,
   onInfer,
   onSave,
   profile,
+  saveEmphasis = "primary",
+  saveLabel = "Save profile",
 }: {
   canManage: boolean;
   dirty?: boolean;
+  /** The editor's title; null when the surrounding section already names it. */
+  heading?: string | null;
   isAnalyzing: boolean;
   isSaving: boolean;
+  /** Shows Cancel, for an editor opened over saved values. */
+  onCancel?: () => void;
   onChange: (profile: EditableProfile, dirty?: boolean) => void;
   onInfer: () => void;
   onSave: () => void;
   profile: EditableProfile;
+  /** Secondary while another action on the page is the next step. */
+  saveEmphasis?: "primary" | "secondary";
+  saveLabel?: string;
 }) {
   const actionsDisabled = isAnalyzing || isSaving;
   const [confirmAnalyze, setConfirmAnalyze] = useState(false);
@@ -132,8 +143,10 @@ export function RepositoryProfileEditor({
     <div className="min-w-0 pt-2">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <h3 className="text-[14px] font-semibold text-foreground">Repository profile</h3>
-          <MetadataList className="mt-2" variant="compact">
+          {heading ? (
+            <h3 className="text-[14px] font-semibold text-foreground">{heading}</h3>
+          ) : null}
+          <MetadataList className={heading ? "mt-2" : undefined} variant="compact">
             {profile.packageManager ? (
               <ProfileHint kind="package" value={profile.packageManager} />
             ) : null}
@@ -190,13 +203,23 @@ export function RepositoryProfileEditor({
               />
             </button>
           ) : null}
+          {onCancel ? (
+            <button
+              className="ui-button"
+              disabled={actionsDisabled}
+              onClick={onCancel}
+              type="button"
+            >
+              Cancel
+            </button>
+          ) : null}
           <button
-            className="ui-button-primary"
+            className={saveEmphasis === "primary" ? "ui-button-primary" : "ui-button"}
             disabled={!canManage || actionsDisabled}
             onClick={onSave}
             type="button"
           >
-            <ActionButtonLabel idle="Save profile" pending={isSaving} pendingLabel="Saving…" />
+            <ActionButtonLabel idle={saveLabel} pending={isSaving} pendingLabel="Saving…" />
           </button>
         </div>
       </div>

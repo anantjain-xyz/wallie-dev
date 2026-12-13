@@ -4,7 +4,6 @@ import { useRef, useState } from "react";
 
 import type { WorkspaceGitHubData, WorkspaceGitHubRepository } from "@/features/github/data";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
-import styles from "@/features/onboarding/onboarding-worksheet.module.css";
 import { repositoryZeroState } from "@/features/onboarding/github-setup-health";
 import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
 import { useReportStepActionState } from "@/features/onboarding/use-report-step-action-state";
@@ -14,19 +13,22 @@ import {
   RepositoryProfileEditor,
   RepositorySwitchDialog,
 } from "@/features/repository-profile/repository-profile-editor";
-import {
-  hasCurrentWallieSkills,
-  RepositoryMetadata,
-  RepositorySetupControls,
-  RepositorySetupMessages,
-  repositorySetupCanAdvance,
-  RepositorySetupStatus,
-} from "@/features/repositories/repository-setup-controls";
+import { useRepositorySetupActions } from "@/features/repositories/repository-setup-controls";
+import type { FlashMessage } from "@/features/settings/settings-types";
 import type { RepositoryProfileState } from "@/lib/repo-inference/contracts";
 import type { SandboxCapabilityCheckState } from "@/lib/sandbox-capabilities/contracts";
-import { cn } from "@/lib/utils";
 
 import { repositoryStepActionState } from "./action-states";
+import {
+  RepositoryChecklistItem,
+  RepositoryChecklistMessage,
+  RepositoryChoiceList,
+  SelectedRepositorySummary,
+  SetupCommandsSummary,
+  WallieSkillsActions,
+  wallieSkillsSummary,
+} from "./repository-checklist";
+import { repositoryChecklistModel } from "./repository-checklist-model";
 import { RepositoryZeroStatePanel } from "./repository-zero-state";
 import type { OnboardingStepProps } from "./types";
 
@@ -55,6 +57,10 @@ export default function RepositoryAnalysisStep({
     initialProfileDraft(selectedRepository, data.github.primaryProfile),
   );
   const [profileError, setProfileError] = useState<string | null>(null);
+  const [choosingRepository, setChoosingRepository] = useState(false);
+  const [editingCommands, setEditingCommands] = useState(false);
+  const [skillsMessage, setSkillsMessage] = useState<FlashMessage | null>(null);
+  const [commandsMessage, setCommandsMessage] = useState<FlashMessage | null>(null);
   const selectedRepositoryIdRef = useRef(selectedRepository?.id ?? null);
   selectedRepositoryIdRef.current = selectedRepository?.id ?? null;
   const profileAnalyzing = profileAction === "analyzing";
@@ -75,6 +81,9 @@ export default function RepositoryAnalysisStep({
     setProfileDraft(repository.profile ?? null);
     setProfileDirty(false);
     setProfileError(null);
+    setEditingCommands(false);
+    setSkillsMessage(null);
+    setCommandsMessage(null);
     return true;
   }
 
@@ -117,6 +126,7 @@ export default function RepositoryAnalysisStep({
     const previousId =
       data.onboarding.selectedGithubRepositoryId ?? data.github.primaryProfile?.githubRepositoryId;
     const action = async () => {
+      setChoosingRepository(false);
       if (selectedRepository?.id !== repository.id) {
         setProfileAction("selecting");
         const selected = await selectRepository(repository);
@@ -149,8 +159,9 @@ export default function RepositoryAnalysisStep({
       return;
     setProfileAction("saving");
     setProfileError(null);
+    setCommandsMessage(null);
 
-    const fallback = "Couldn’t save the repository profile. Try again.";
+    const fallback = "Couldn’t save the setup commands. Try again.";
     try {
       const response = await fetch(`/api/workspaces/${data.workspace.id}/repository-profile`, {
         body: JSON.stringify({
@@ -194,14 +205,16 @@ export default function RepositoryAnalysisStep({
       if (selectedRepositoryIdRef.current === repositoryId) {
         setProfileDraft(body.profile);
         setProfileDirty(false);
+        setEditingCommands(false);
       }
+      const skillsStatus = selectedRepository?.onboarding.status;
       if (
         selectedRepository?.id === repositoryId &&
-        repositorySetupCanAdvance(selectedRepository.onboarding.status)
+        (skillsStatus === "pr_open" || skillsStatus === "ready")
       ) {
-        await onCompleteStep("repository-profile", "Repository profile saved.");
+        await onCompleteStep("repository-profile", "Setup commands saved.");
       } else {
-        onRepositorySetupMessage({ kind: "success", text: "Repository profile saved." });
+        setCommandsMessage({ kind: "success", text: "Setup commands saved." });
       }
     } catch {
       setProfileError(fallback);
@@ -224,128 +237,174 @@ export default function RepositoryAnalysisStep({
     );
   }
 
+  const commandsSaved =
+    Boolean(selectedRepository) &&
+    data.setupHealth.primaryRepositoryProfile.configured &&
+    data.setupHealth.primaryRepositoryProfile.repositoryId === selectedRepository?.id &&
+    !hasUnsavedProfile;
+  const checklist = repositoryChecklistModel({
+    commandsSaved,
+    skillsStatus: selectedRepository?.onboarding.status ?? null,
+  });
+  const showRepositoryChoices = !selectedRepository || choosingRepository;
+  const showCommandsEditor =
+    Boolean(selectedRepository) &&
+    profileDraft?.githubRepositoryId === selectedRepository?.id &&
+    (!commandsSaved || editingCommands);
+  const actionsDisabled = !data.canManage || isSaving || profileBusy || Boolean(setupPendingId);
+
   return (
     <>
-      <ul
-        aria-label="Available repositories"
-        className="divide-y divide-border border-y border-border"
-      >
-        {repositories.map((repository) => {
-          const selected = selectedRepository?.id === repository.id;
-          const showProfileEditor = selected && profileDraft?.githubRepositoryId === repository.id;
-          const rowProfileBusy = selected && (profileAnalyzing || profileSaving);
-          const showSetupControls =
-            Boolean(repository.onboarding.setupPrUrl) ||
-            repository.onboarding.status !== "ready" ||
-            !hasCurrentWallieSkills(repository.onboarding);
-          const showProfileAction =
-            repository.onboarding.status === "ready" && !showProfileEditor && !rowProfileBusy;
-          const showActionRow = showSetupControls || showProfileAction;
-          const hasOpenPullRequest =
-            repository.onboarding.status === "pr_open" && Boolean(repository.onboarding.setupPrUrl);
+      <ol aria-label="Repository setup" className="divide-y divide-border border-y border-border">
+        <RepositoryChecklistItem
+          current={checklist.primary === "repository"}
+          position={1}
+          state={checklist.repository}
+          summary={
+            showRepositoryChoices
+              ? "Choose the repository Wallie’s agent works in. You can change it later."
+              : null
+          }
+          title="Repository"
+        >
+          {showRepositoryChoices ? (
+            <RepositoryChoiceList
+              disabled={actionsDisabled}
+              emphasizeChoice={checklist.primary === "repository" && repositories.length === 1}
+              onCancel={selectedRepository ? () => setChoosingRepository(false) : undefined}
+              onChoose={requestRepository}
+              repositories={repositories}
+              selectedId={selectedRepository?.id ?? null}
+            />
+          ) : selectedRepository ? (
+            <SelectedRepositorySummary
+              canChange={repositories.length > 1}
+              disabled={actionsDisabled}
+              onChange={() => setChoosingRepository(true)}
+              repository={selectedRepository}
+            />
+          ) : null}
+        </RepositoryChecklistItem>
 
-          return (
-            <li
-              className={cn(
-                "space-y-3 py-4",
-                selected && "border-l-2 border-l-accent pl-3 sm:pl-4",
-              )}
-              key={repository.id}
+        <RepositoryChecklistItem
+          current={checklist.primary === "skills"}
+          position={2}
+          state={checklist.skills}
+          summary={
+            selectedRepository
+              ? wallieSkillsSummary(selectedRepository)
+              : "Choose a repository first."
+          }
+          title="Wallie skills"
+        >
+          {selectedRepository ? (
+            <RepositorySkillsActions
+              // A new repository starts with closed dialogs and no pending result.
+              key={selectedRepository.id}
+              canManage={
+                data.canManage &&
+                !isSaving &&
+                !profileBusy &&
+                (!setupPendingId || setupPendingId === selectedRepository.id)
+              }
+              emphasis={checklist.primary === "skills" ? "prepare" : null}
+              message={skillsMessage}
+              onChange={onRepositoryOnboardingChange}
+              onMessage={(message) => {
+                if (!message) onRepositorySetupMessage(null);
+                setSkillsMessage(message);
+              }}
+              onPendingChange={(pending) =>
+                setSetupPendingId(pending ? selectedRepository.id : null)
+              }
+              repository={selectedRepository}
+              workspaceId={data.workspace.id}
+            />
+          ) : null}
+        </RepositoryChecklistItem>
+
+        <RepositoryChecklistItem
+          current={checklist.primary === "commands"}
+          position={3}
+          state={checklist.commands}
+          summary={
+            !selectedRepository
+              ? "Choose a repository first."
+              : commandsSaved && !editingCommands
+                ? null
+                : profileDraft?.githubRepositoryId === selectedRepository.id
+                  ? "Check the commands Wallie found. Runs use them to install, build, and test changes."
+                  : "Wallie reads the repository to suggest how to install, build, and test it."
+          }
+          title="Setup commands"
+        >
+          {selectedRepository && profileError ? (
+            <div
+              className="rounded-content border border-danger/20 bg-danger-soft px-3 py-2 text-[13px] text-danger"
+              role="alert"
             >
-              <div className="grid gap-3 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:gap-x-6">
-                <div className="min-w-0 space-y-1.5">
-                  {selected ? <p className="type-label text-muted">Selected repository</p> : null}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <a
-                      className="min-w-0 rounded-content text-base font-semibold [overflow-wrap:anywhere] hover:text-accent"
-                      href={repository.htmlUrl}
-                      rel="noreferrer"
-                      target="_blank"
-                    >
-                      {repository.fullName}
-                    </a>
-                    <RepositorySetupStatus status={repository.onboarding.status} />
-                  </div>
-                  <RepositoryMetadata repository={repository} />
-                  {repository.description ? (
-                    <p className="type-secondary text-muted [overflow-wrap:anywhere]">
-                      {repository.description}
-                    </p>
-                  ) : null}
-                </div>
-
-                {showActionRow ? (
-                  <div
-                    className={cn(
-                      "flex flex-wrap items-center gap-2 [&>a]:min-h-11 [&>button]:min-h-11",
-                      (!selected || hasOpenPullRequest || showProfileEditor) &&
-                        styles.repositorySecondary,
-                      hasOpenPullRequest && selected && styles.repositoryOpenPullRequest,
-                    )}
-                  >
-                    {showSetupControls ? (
-                      <RepositorySetupControls
-                        canManage={
-                          data.canManage &&
-                          !isSaving &&
-                          !profileBusy &&
-                          (!setupPendingId || setupPendingId === repository.id)
-                        }
-                        onChange={onRepositoryOnboardingChange}
-                        onPendingChange={(pending) =>
-                          setSetupPendingId(pending ? repository.id : null)
-                        }
-                        repository={repository}
-                        setMessage={onRepositorySetupMessage}
-                        workspaceId={data.workspace.id}
-                      />
-                    ) : null}
-                    {showProfileAction ? (
-                      <button
-                        className={repository.profile ? "ui-button" : "ui-button-primary"}
-                        disabled={
-                          !data.canManage || isSaving || profileBusy || Boolean(setupPendingId)
-                        }
-                        onClick={(event) => requestRepository(repository, event.currentTarget)}
-                        type="button"
-                      >
-                        {repository.profile ? "Edit repository profile" : "Analyze repository"}
-                      </button>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-
-              {selected && profileError ? (
-                <div
-                  className="rounded-content border border-danger/20 bg-danger-soft px-3 py-2 text-[13px] text-danger"
-                  role="alert"
-                >
-                  {profileError}
-                </div>
-              ) : null}
-              <RepositorySetupMessages repository={repository} />
-              {showProfileEditor && profileDraft ? (
-                <RepositoryProfileEditor
-                  canManage={data.canManage && !isSaving && !setupPendingId}
-                  dirty={hasUnsavedProfile}
-                  isAnalyzing={profileAnalyzing}
-                  isSaving={profileSaving}
-                  onChange={(profile, dirty = false) => {
-                    setProfileDraft(profile);
-                    setProfileDirty(dirty);
-                  }}
-                  onInfer={() => void inferRepositoryProfile(repository)}
-                  onSave={() => void saveRepositoryProfile()}
-                  profile={profileDraft}
-                />
-              ) : selected && profileAnalyzing ? (
-                <div className="py-2 text-[13px] text-muted">Analyzing repository…</div>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
+              {profileError}
+            </div>
+          ) : null}
+          {!selectedRepository ? null : showCommandsEditor && profileDraft ? (
+            <>
+              <RepositoryProfileEditor
+                canManage={data.canManage && !isSaving && !setupPendingId}
+                dirty={hasUnsavedProfile}
+                heading={null}
+                isAnalyzing={profileAnalyzing}
+                isSaving={profileSaving}
+                onCancel={
+                  commandsSaved || selectedRepository.profile?.id
+                    ? () => {
+                        setProfileDraft(selectedRepository.profile ?? profileDraft);
+                        setProfileDirty(false);
+                        setEditingCommands(false);
+                      }
+                    : undefined
+                }
+                onChange={(profile, dirty = false) => {
+                  setProfileDraft(profile);
+                  setProfileDirty(dirty);
+                }}
+                onInfer={() => void inferRepositoryProfile(selectedRepository)}
+                onSave={() => void saveRepositoryProfile()}
+                profile={profileDraft}
+                saveEmphasis={checklist.primary === "commands" ? "primary" : "secondary"}
+                saveLabel="Save commands"
+              />
+              <RepositoryChecklistMessage message={commandsMessage} />
+            </>
+          ) : profileDraft?.githubRepositoryId === selectedRepository.id ? (
+            <SetupCommandsSummary
+              disabled={actionsDisabled}
+              message={commandsMessage}
+              onEdit={() => {
+                setCommandsMessage(null);
+                setEditingCommands(true);
+              }}
+              profile={profileDraft}
+            />
+          ) : profileAnalyzing ? (
+            <p className="text-[13px] text-muted" role="status">
+              Analyzing repository…
+            </p>
+          ) : (
+            <button
+              className={
+                checklist.primary === "commands"
+                  ? "ui-button-primary min-h-11"
+                  : "ui-button min-h-11"
+              }
+              disabled={actionsDisabled}
+              onClick={(event) => requestRepository(selectedRepository, event.currentTarget)}
+              type="button"
+            >
+              Analyze repository
+            </button>
+          )}
+        </RepositoryChecklistItem>
+      </ol>
       <RepositorySwitchDialog
         dirty={hasUnsavedProfile}
         onConfirm={() => {
@@ -359,6 +418,47 @@ export default function RepositoryAnalysisStep({
         restoreFocusRef={switchFocusRef}
       />
     </>
+  );
+}
+
+/** Wallie skills for the selected repository; owns the setup actions so they stay mounted. */
+function RepositorySkillsActions({
+  canManage,
+  emphasis,
+  message,
+  onChange,
+  onMessage,
+  onPendingChange,
+  repository,
+  workspaceId,
+}: {
+  canManage: boolean;
+  emphasis: "prepare" | null;
+  message: FlashMessage | null;
+  onChange: OnboardingStepProps["onRepositoryOnboardingChange"];
+  onMessage: (message: FlashMessage | null) => void;
+  onPendingChange: (pending: boolean) => void;
+  repository: WorkspaceGitHubRepository;
+  workspaceId: string;
+}) {
+  const [confirmManual, setConfirmManual] = useState(false);
+  const actions = useRepositorySetupActions({
+    onChange,
+    onConfirmedReady: () => setConfirmManual(false),
+    onPendingChange,
+    setMessage: onMessage,
+    workspaceId,
+  });
+  return (
+    <WallieSkillsActions
+      actions={actions}
+      canManage={canManage}
+      confirmManual={confirmManual}
+      emphasis={emphasis}
+      message={message}
+      onConfirmManualChange={setConfirmManual}
+      repository={repository}
+    />
   );
 }
 
@@ -395,8 +495,11 @@ function selectedRepositoryFromData(data: WorkspaceOnboardingData) {
   const selectedRepositoryId =
     data.onboarding.selectedGithubRepositoryId ?? data.github.primaryProfile?.githubRepositoryId;
   if (!selectedRepositoryId) return null;
+  // An archived selection can't be set up, so the step asks for a repository again.
   return (
-    data.github.repositories.find((repository) => repository.id === selectedRepositoryId) ?? null
+    data.github.repositories.find(
+      (repository) => repository.id === selectedRepositoryId && !repository.isArchived,
+    ) ?? null
   );
 }
 
