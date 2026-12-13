@@ -39,7 +39,7 @@ export const ONBOARDING_STEPS: OnboardingStepDefinition[] = [
   },
   {
     description:
-      "Connect Linear to link issues and sync their status. You can also start sessions from a prompt.",
+      "Wallie reads the Linear issues linked to your sessions and syncs their status. Without Linear, you can still start sessions from a prompt.",
     id: "linear",
     shortTitle: "Linear",
     title: "Connect Linear (optional)",

@@ -849,7 +849,10 @@ export function OnboardingPageClient({
                   {stepBlocker}
                 </p>
               ) : null}
-              {activeStep.id === "linear" && onboarding.skippedSteps.includes("linear") ? (
+              {activeStep.id === "linear" &&
+              onboarding.skippedSteps.includes("linear") &&
+              !data.setupHealth.linearKey.configured &&
+              !data.linearSecret ? (
                 <p className="type-secondary text-muted">
                   Connect later in{" "}
                   <Link

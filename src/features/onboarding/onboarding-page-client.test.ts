@@ -1252,7 +1252,7 @@ describe("OnboardingPageClient", () => {
     expect(reportedContinue(data)).toEqual(enabledContinue);
   });
 
-  it("lets onboarding replace an existing Linear key inline", () => {
+  it("shows an existing Linear key with Test and Replace, and lets Continue through", () => {
     const data = onboardingData({
       linearSecret: {
         createdAt: "2026-05-16T18:00:00.000Z",
@@ -1279,9 +1279,11 @@ describe("OnboardingPageClient", () => {
     const html = renderSetup(data);
 
     expect(html).toContain("Test key");
-    expect(html).toContain("Replace Linear API key");
-    expect(html).toContain('type="password"');
-    expect(html).toContain("Replace and test key");
+    expect(html).toContain("Replace key");
+    expect(html).toContain("••••1234");
+    // The replacement field opens on request, so a saved key reads as done.
+    expect(html).not.toContain('type="password"');
+    expect(html).toContain("Linear issues route with the default settings.");
     expect(html).not.toContain("Test connection");
     expect(html).not.toContain("Remove");
     expect(html).not.toContain("lin_api_plaintext");
