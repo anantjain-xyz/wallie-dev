@@ -268,7 +268,7 @@ set local request.jwt.claim.role = 'service_role';
 select throws_ok($$
   select public.configure_connector_installation(workspace_id, factory_id, actor_id, 'github', '6690', '669001', 0)
   from connector_scope where workspace_id = pg_temp.connector_fixture_id(12)
-$$, 'P0002', null, 'a different workspace cannot claim the existing GitHub App installation');
+$$, 'P0002', null, 'a workspace that has not linked the GitHub App installation cannot configure its connector');
 create temp table github_connector as
 select configured.* from connector_scope scope
 cross join lateral public.configure_connector_installation(scope.workspace_id, scope.factory_id,

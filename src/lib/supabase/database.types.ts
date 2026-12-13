@@ -2706,6 +2706,7 @@ export type Database = {
           id: string
           installation_id: string
           provider: Database["public"]["Enums"]["connector_provider"]
+          released_at: string | null
           resource_kind: Database["public"]["Enums"]["connector_resource_kind"]
           workspace_id: string
         }
@@ -2718,6 +2719,7 @@ export type Database = {
           id?: string
           installation_id: string
           provider: Database["public"]["Enums"]["connector_provider"]
+          released_at?: string | null
           resource_kind: Database["public"]["Enums"]["connector_resource_kind"]
           workspace_id: string
         }
@@ -2730,6 +2732,7 @@ export type Database = {
           id?: string
           installation_id?: string
           provider?: Database["public"]["Enums"]["connector_provider"]
+          released_at?: string | null
           resource_kind?: Database["public"]["Enums"]["connector_resource_kind"]
           workspace_id?: string
         }
@@ -17955,6 +17958,20 @@ export type Database = {
           run_id: string
           session_id: string
           workspace_id: string
+        }[]
+      }
+      release_connector_resource: {
+        Args: {
+          p_actor_user_id: string
+          p_expected_installation_generation: number
+          p_expected_revision: number
+          p_factory_id: string
+          p_resource_id: string
+          p_workspace_id: string
+        }
+        Returns: {
+          released_at: string
+          resource_id: string
         }[]
       }
       release_expired_pending_pr_reviews: { Args: never; Returns: number }

@@ -109,6 +109,12 @@ export const connectorSetupCommandSchema = z.discriminatedUnion("action", [
     expectedMappingRevision: generation,
   }),
   z.strictObject({
+    action: z.literal("release"),
+    resourceId: uuid,
+    expectedGeneration: generation,
+    expectedMappingRevision: generation,
+  }),
+  z.strictObject({
     action: z.literal("disconnect"),
     installationId: uuid,
     expectedGeneration: generation,
@@ -133,6 +139,7 @@ export const connectorSetupResponseSchema = z.union([
   z.strictObject({ installationId: uuid, generation }),
   z.strictObject({ resourceId: uuid, mappingRevision: generation }),
   z.strictObject({ disconnected: z.literal(true) }),
+  z.strictObject({ released: z.literal(true) }),
   z.strictObject({ revision: generation }),
 ]);
 
