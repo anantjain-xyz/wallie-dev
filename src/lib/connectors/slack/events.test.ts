@@ -83,6 +83,27 @@ describe("Slack request signature", () => {
 });
 
 describe("Slack event envelopes", () => {
+  it("turns app uninstalls and bot token revocations into team-wide revocations", () => {
+    const team = { teamId, appId };
+    expect(callback({ type: "app_uninstalled" })).toEqual({
+      kind: "revoked",
+      ...team,
+      botUserIds: null,
+    });
+    expect(
+      callback({
+        type: "tokens_revoked",
+        tokens: { oauth: [userId], bot: ["U000BOT1234", "U000BOT1234"] },
+      }),
+    ).toEqual({ kind: "revoked", ...team, botUserIds: ["U000BOT1234"] });
+    // Wallie stores no user tokens, so revoking only those changes nothing.
+    expect(callback({ type: "tokens_revoked", tokens: { oauth: [userId] } })).toEqual({
+      kind: "ignored",
+    });
+    expect(callback({ type: "app_uninstalled" }, { api_app_id: "AOTHER0001" })).toBeNull();
+    expect(callback({ type: "app_uninstalled" }, { team_id: null })).toEqual({ kind: "ignored" });
+  });
+
   it("preserves immutable app, team, channel, sender and thread IDs for a public mention", () => {
     const text = "<@U000BOT1234> hello";
     expect(callback({ ...event, type: "app_mention", text })).toEqual({

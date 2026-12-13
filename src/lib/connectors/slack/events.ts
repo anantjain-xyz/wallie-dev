@@ -65,6 +65,14 @@ const eventBody = messageScope.extend({
 const editedMessage = messageSnapshot.extend({
   edited: z.object({ user: slackUserIdSchema, ts: timestamp }),
 });
+/** Slack revoked the app (every token) or specific tokens for this team. */
+const lifecycleEvent = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("app_uninstalled") }),
+  z.object({
+    type: z.literal("tokens_revoked"),
+    tokens: z.object({ bot: z.array(slackUserIdSchema).max(64).optional() }),
+  }),
+]);
 const bodyKind = z.object({ type: z.string().min(1) });
 const challengeBody = z.object({
   challenge: z
@@ -85,6 +93,13 @@ type EventScope = {
 export type SlackEventEnvelope =
   | { kind: "challenge"; challenge: string }
   | { kind: "ignored" }
+  | {
+      kind: "revoked";
+      teamId: string;
+      appId: string;
+      /** Null when the app was uninstalled: every token for the team is gone. */
+      botUserIds: string[] | null;
+    }
   | (EventScope & {
       action: "mention" | "created" | "edited";
       messageTs: string;
@@ -292,6 +307,21 @@ export function parseSlackEventBody(
     isShared(envelope)
   ) {
     return ignored;
+  }
+  const lifecycle = lifecycleEvent.safeParse(envelope.event);
+  if (lifecycle.success) {
+    if (lifecycle.data.type === "app_uninstalled") {
+      return {
+        kind: "revoked",
+        teamId: envelope.team_id,
+        appId: envelope.api_app_id,
+        botUserIds: null,
+      };
+    }
+    const bots = [...new Set(lifecycle.data.tokens.bot ?? [])];
+    return bots.length
+      ? { kind: "revoked", teamId: envelope.team_id, appId: envelope.api_app_id, botUserIds: bots }
+      : ignored;
   }
   const event = eventBody.safeParse(envelope.event);
   if (!event.success) return ignored;

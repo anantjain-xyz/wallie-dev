@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   server: vi.fn(),
   rpc: vi.fn(),
   install: vi.fn(),
+  installerIsAdmin: vi.fn(),
   link: vi.fn(),
 }));
 
@@ -31,6 +32,7 @@ vi.mock("@/lib/connectors/slack/provider", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/connectors/slack/provider")>()),
   exchangeSlackInstallCode: mocks.install,
   exchangeSlackIdentityCode: mocks.link,
+  verifySlackInstallerIsAdmin: mocks.installerIsAdmin,
 }));
 
 import { startSlackConnectorAuthorization } from "@/lib/connectors/slack/setup";
@@ -108,10 +110,60 @@ describe("Slack OAuth callback", () => {
         p_team_id: "TTEST01",
         p_encrypted_token: expect.stringMatching(/^v2\./),
         p_granted_scopes: ["chat:write"],
+        p_slack_admin_verified: false,
       }),
     );
+    // Without users:read the admin lookup is skipped; a first install needs no proof.
+    expect(mocks.installerIsAdmin).not.toHaveBeenCalled();
     expect(JSON.stringify(mocks.rpc.mock.calls)).not.toContain("fake-provider-token");
     expect(first.headers.get("referrer-policy")).toBe("no-referrer");
+  });
+
+  it("passes a verified Slack admin installer and explains a refused shared install", async () => {
+    const verified = {
+      appId: "ATEST01",
+      teamId: "TTEST01",
+      teamName: "Factory test",
+      botUserId: "UTESTBOT",
+      botAccessToken: "fake-provider-token",
+      installerUserId: "UINSTALLER",
+      grantedScopes: ["chat:write", "users:read"],
+    };
+    mocks.install.mockResolvedValue(verified);
+    mocks.installerIsAdmin
+      .mockResolvedValueOnce(true)
+      .mockRejectedValueOnce(new Error("rate limited"));
+    mocks.rpc
+      .mockResolvedValueOnce({ data: [expectedFlow], error: null })
+      .mockResolvedValueOnce({
+        data: [{ installation_id: installationId, generation: 1 }],
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: [expectedFlow], error: null })
+      .mockResolvedValueOnce({ data: null, error: { code: "PT403", message: "refused" } });
+
+    const admin = await GET(requestWithCode());
+    expect(admin.headers.get("location")).toContain("slackResult=installed");
+    expect(mocks.installerIsAdmin).toHaveBeenNthCalledWith(1, {
+      botAccessToken: "fake-provider-token",
+      teamId: "TTEST01",
+      userId: "UINSTALLER",
+    });
+    expect(mocks.rpc).toHaveBeenNthCalledWith(
+      2,
+      "configure_slack_connector_installation",
+      expect.objectContaining({ p_slack_admin_verified: true }),
+    );
+
+    const refused = await GET(requestWithCode());
+    expect(refused.headers.get("location")).toBe(
+      `${appUrl}/w/factory-test/connectors?factory=${factoryId}&connector=slack&slackResult=admin_required`,
+    );
+    expect(mocks.rpc).toHaveBeenNthCalledWith(
+      4,
+      "configure_slack_connector_installation",
+      expect.objectContaining({ p_slack_admin_verified: false }),
+    );
   });
 
   it("returns a declined authorization to the page that started it", async () => {

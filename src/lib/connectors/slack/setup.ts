@@ -16,8 +16,10 @@ import {
   exchangeSlackIdentityCode,
   exchangeSlackInstallCode,
   readSlackChannelCatalog,
+  slackAdminProofScope,
   slackBotScopes,
   verifySlackChannel,
+  verifySlackInstallerIsAdmin,
 } from "./provider";
 
 type Admin = SupabaseClient<Database>;
@@ -202,6 +204,31 @@ export async function consumeSlackConnectorAuthorization(
   return data[0] ?? null;
 }
 
+/**
+ * The database needs this proof only when another Wallie workspace already
+ * holds the Slack team and app, so a missing scope or a failed lookup counts as
+ * unverified rather than failing a first install.
+ */
+async function installerIsSlackAdmin(verified: {
+  botAccessToken: string;
+  teamId: string;
+  installerUserId: string | null;
+  grantedScopes: string[];
+}) {
+  if (!verified.installerUserId || !verified.grantedScopes.includes(slackAdminProofScope)) {
+    return false;
+  }
+  try {
+    return await verifySlackInstallerIsAdmin({
+      botAccessToken: verified.botAccessToken,
+      teamId: verified.teamId,
+      userId: verified.installerUserId,
+    });
+  } catch {
+    return false;
+  }
+}
+
 type ConsumedFlow = NonNullable<Awaited<ReturnType<typeof consumeSlackConnectorAuthorization>>>;
 
 export async function completeSlackConnectorAuthorization(
@@ -214,6 +241,7 @@ export async function completeSlackConnectorAuthorization(
   const exchange = { ...config, code: input.code, expectedTeamId: flow.team_id };
   if (flow.purpose === "install") {
     const verified = await exchangeSlackInstallCode(exchange);
+    const adminVerified = await installerIsSlackAdmin(verified);
     const { error } = await admin.rpc("configure_slack_connector_installation", {
       ...scope,
       p_app_id: verified.appId,
@@ -223,7 +251,11 @@ export async function completeSlackConnectorAuthorization(
       p_expected_generation: flow.expected_generation,
       p_encrypted_token: encryptSecretValue(verified.botAccessToken),
       p_granted_scopes: verified.grantedScopes,
+      p_slack_admin_verified: adminVerified,
     });
+    // Another Wallie workspace holds this Slack team and the installer is not a
+    // Slack admin or owner.
+    if (error?.code === "PT403") return "admin_required";
     if (error) throw error;
     return "installed";
   }

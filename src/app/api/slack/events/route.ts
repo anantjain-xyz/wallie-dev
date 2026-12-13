@@ -45,6 +45,20 @@ export async function POST(request: Request) {
   if (parsed.kind === "challenge")
     return Response.json({ challenge: parsed.challenge }, { headers });
   if (parsed.kind === "ignored") return new Response(null, { headers });
+  if (parsed.kind === "revoked") {
+    // Every Wallie workspace that installed the app into this team loses access.
+    const { error } = await createSupabaseAdminClient()
+      .rpc("revoke_slack_connector_installations", {
+        p_team_id: parsed.teamId,
+        p_app_id: parsed.appId,
+        ...(parsed.botUserIds ? { p_bot_user_ids: parsed.botUserIds } : {}),
+      })
+      .abortSignal(deadline);
+    if (error) {
+      return Response.json({ error: "Could not accept Slack event." }, { status: 503, headers });
+    }
+    return new Response(null, { headers });
+  }
 
   // Acknowledge only after the scoped event is durable. The worker verifies current
   // channel membership before dispatching a session command.

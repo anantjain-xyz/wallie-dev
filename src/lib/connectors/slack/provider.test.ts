@@ -9,7 +9,9 @@ import {
   exchangeSlackInstallCode,
   readSlackChannelCatalog,
   slackBotScopes,
+  slackRequestedScopes,
   verifySlackChannel,
+  verifySlackInstallerIsAdmin,
 } from "./provider";
 
 const workspace = "TWORKSPACE01";
@@ -119,8 +121,9 @@ describe("Slack authorization URLs", () => {
       redirect_uri: redirectUri,
       state,
       team: workspace,
-      scope: slackBotScopes.join(","),
+      scope: slackRequestedScopes.join(","),
     });
+    expect(slackRequestedScopes).toEqual([...slackBotScopes, "users:read"]);
     const identity = buildSlackIdentityUrl({
       clientId,
       redirectUri,
@@ -147,7 +150,11 @@ describe("Slack authorization URLs", () => {
 describe("Slack installation proof", () => {
   it("verifies the exact app, workspace and bot and reports actual and missing scopes", async () => {
     const fetcher = slackFetch(
-      { ...installGrant, scope: "chat:write,channels:read,chat:write" },
+      {
+        ...installGrant,
+        scope: "chat:write,channels:read,chat:write",
+        authed_user: { id: "UINSTALLER01" },
+      },
       auth,
     );
     await expect(exchangeSlackInstallCode(installInput, fetcher)).resolves.toEqual({
@@ -156,6 +163,7 @@ describe("Slack installation proof", () => {
       teamName: "Slack fixture",
       botUserId: bot,
       botAccessToken,
+      installerUserId: "UINSTALLER01",
       grantedScopes: ["channels:read", "chat:write"],
       missingScopes: ["app_mentions:read", "channels:history", "groups:read", "groups:history"],
     });
@@ -175,6 +183,42 @@ describe("Slack installation proof", () => {
     expect(verify.headers.get("Authorization")).toBe(`Bearer ${botAccessToken}`);
     expect(verify.redirect).toBe("manual");
     expect(fetcher.mock.calls[0]?.[1]?.signal).toBe(fetcher.mock.calls[1]?.[1]?.signal);
+  });
+
+  it.each([
+    [{ is_admin: true }, true],
+    [{ is_owner: true }, true],
+    [{ is_admin: false, is_owner: false }, false],
+    [{ is_admin: true, deleted: true }, false],
+    [{ is_admin: true, team_id: "TOTHER01" }, false],
+  ] as const)(
+    "proves the installing user is a Slack admin or owner (%o)",
+    async (profile, admin) => {
+      const fetcher = slackFetch({
+        ok: true,
+        user: { id: "UINSTALLER01", team_id: workspace, ...profile },
+      });
+      await expect(
+        verifySlackInstallerIsAdmin(
+          { botAccessToken, teamId: workspace, userId: "UINSTALLER01" },
+          fetcher,
+        ),
+      ).resolves.toBe(admin);
+      const lookup = requestAt(fetcher, 0);
+      expect(lookup.url).toBe("https://slack.com/api/users.info?user=UINSTALLER01");
+      expect(lookup.method).toBe("GET");
+      expect(lookup.headers.get("Authorization")).toBe(`Bearer ${botAccessToken}`);
+    },
+  );
+
+  it("surfaces a missing users:read scope as an access failure", async () => {
+    const fetcher = slackFetch({ ok: false, error: "missing_scope" });
+    await expect(
+      verifySlackInstallerIsAdmin(
+        { botAccessToken, teamId: workspace, userId: "UINSTALLER01" },
+        fetcher,
+      ),
+    ).rejects.toMatchObject({ reason: "access_denied" });
   });
 
   it.each([
