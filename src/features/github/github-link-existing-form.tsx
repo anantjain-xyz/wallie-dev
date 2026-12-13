@@ -4,14 +4,17 @@ import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import type { WorkspaceGitHubData } from "@/features/github/data";
 import {
   loadLinkableGitHubInstallations,
+  loadPendingGitHubInstallationChoices,
+  mergeLinkableGitHubInstallations,
   type LinkableGitHubInstallation,
 } from "@/features/github/linkable-installations";
 
 /**
  * The page slot for {@link GitHubLinkExistingForm}: offered only to a workspace
  * manager while this workspace has no installation and the GitHub App is
- * configured. The list streams in and never holds up the page; if it cannot be
- * read, the Install button still works and the link is simply not offered.
+ * configured. The lists stream in and never hold up the page; if one cannot be
+ * read, its installations are simply not listed, and Install and Find on GitHub
+ * still work.
  */
 export function GitHubLinkExisting({
   canManage,
@@ -28,6 +31,7 @@ export function GitHubLinkExisting({
   return (
     <Suspense fallback={null}>
       <GitHubLinkExistingForm
+        choices={loadPendingGitHubInstallationChoices(workspaceId).catch(() => [])}
         installations={loadLinkableGitHubInstallations(workspaceId).catch(() => [])}
         source={source}
         workspaceId={workspaceId}
@@ -36,81 +40,99 @@ export function GitHubLinkExisting({
   );
 }
 
+type Installations = LinkableGitHubInstallation[] | Promise<LinkableGitHubInstallation[]>;
+
 /**
- * "Already installed for another workspace? Link it": a server-rendered native
- * disclosure listing installations the user already uses in their other
- * workspaces. Each one is a plain same-origin form posting to
- * `/api/github/link`, so this adds no client code to the page. Renders nothing
- * when there is nothing to link.
+ * "Already installed on GitHub? Link it": a server-rendered native disclosure.
+ * It lists installations the user already uses in their other workspaces and
+ * any that GitHub just listed for them (`choices`, which also opens it), and
+ * ends with Find on GitHub, which asks GitHub for every installation of this
+ * App the user owns or administers. Each action is a plain same-origin form
+ * posting to `/api/github/link`, so this adds no client code to the page.
  */
 export async function GitHubLinkExistingForm({
+  choices = [],
   installations,
   open,
   source,
   workspaceId,
 }: {
-  installations: LinkableGitHubInstallation[] | Promise<LinkableGitHubInstallation[]>;
+  /** Installations GitHub listed for this user's pending pick. */
+  choices?: Installations;
+  installations: Installations;
   /** Fixtures only: render the disclosure open. */
   open?: boolean;
   source: "onboarding" | "settings";
   workspaceId: string;
 }) {
-  const linkable = await installations;
-  if (linkable.length === 0) return null;
+  const [pending, linkable] = await Promise.all([choices, installations]);
+  const listed = mergeLinkableGitHubInstallations(pending, linkable);
   return (
-    <details className="ui-disclosure" open={open}>
+    <details className="ui-disclosure" open={open || pending.length > 0}>
       <summary className="ui-disclosure-summary type-secondary min-h-11 text-muted">
         <ChevronDownIcon className="ui-disclosure-icon" />
-        <span className="ui-disclosure-label">
-          Already installed for another workspace? Link it
-        </span>
+        <span className="ui-disclosure-label">Already installed on GitHub? Link it</span>
       </summary>
       <div className="ui-disclosure-body space-y-3">
         <p className="type-secondary max-w-[64ch] text-muted">
-          Use an installation you already connected to Wallie instead of installing again. GitHub
-          first confirms that you own the account or administer the organization. This workspace
-          then sees every repository the installation can access.
+          Link an installation that is already on GitHub instead of installing again. GitHub first
+          confirms that you own the account or administer the organization. This workspace then sees
+          every repository the installation can access.
         </p>
-        <ul className="divide-y divide-border rounded-content border border-border bg-sheet">
-          {linkable.map((installation) => (
-            <li key={installation.installationId}>
-              <form
-                action="/api/github/link"
-                className="flex flex-wrap items-center gap-3 p-3"
-                method="post"
-              >
-                <input name="workspaceId" type="hidden" value={workspaceId} />
-                <input
-                  name="installationId"
-                  type="hidden"
-                  value={String(installation.installationId)}
-                />
-                <input name="source" type="hidden" value={source} />
-                <div className="min-w-0 flex-1 basis-48">
-                  <p
-                    className="font-semibold text-foreground [overflow-wrap:anywhere]"
-                    translate="no"
-                  >
-                    {installation.targetName}
-                  </p>
-                  <p className="type-secondary text-muted [overflow-wrap:anywhere]">
-                    GitHub {installation.targetType.toLowerCase()}
-                    {installation.workspaceNames.length
-                      ? ` · Used in ${installation.workspaceNames.join(", ")}`
-                      : null}
-                  </p>
-                </div>
-                <button
-                  aria-label={`Link ${installation.targetName}`}
-                  className="ui-button ml-auto shrink-0"
-                  type="submit"
+        {listed.length > 0 ? (
+          <ul className="divide-y divide-border rounded-content border border-border bg-sheet">
+            {listed.map((installation) => (
+              <li key={installation.installationId}>
+                <form
+                  action="/api/github/link"
+                  className="flex flex-wrap items-center gap-3 p-3"
+                  method="post"
                 >
-                  Link
-                </button>
-              </form>
-            </li>
-          ))}
-        </ul>
+                  <input name="workspaceId" type="hidden" value={workspaceId} />
+                  <input
+                    name="installationId"
+                    type="hidden"
+                    value={String(installation.installationId)}
+                  />
+                  <input name="source" type="hidden" value={source} />
+                  <div className="min-w-0 flex-1 basis-48">
+                    <p
+                      className="font-semibold text-foreground [overflow-wrap:anywhere]"
+                      translate="no"
+                    >
+                      {installation.targetName}
+                    </p>
+                    <p className="type-secondary text-muted [overflow-wrap:anywhere]">
+                      GitHub {installation.targetType.toLowerCase()}
+                      {installation.workspaceNames.length
+                        ? ` · Used in ${installation.workspaceNames.join(", ")}`
+                        : null}
+                    </p>
+                  </div>
+                  <button
+                    aria-label={`Link ${installation.targetName}`}
+                    className="ui-button ml-auto shrink-0"
+                    type="submit"
+                  >
+                    Link
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <form action="/api/github/link" className="flex flex-wrap items-center gap-3" method="post">
+          <input name="workspaceId" type="hidden" value={workspaceId} />
+          <input name="intent" type="hidden" value="pick" />
+          <input name="source" type="hidden" value={source} />
+          <p className="type-secondary min-w-0 flex-1 basis-48 text-muted">
+            {listed.length > 0 ? "Not listed? " : null}GitHub can list the installations of this app
+            that you own or administer.
+          </p>
+          <button className="ui-button ml-auto shrink-0" type="submit">
+            Find on GitHub
+          </button>
+        </form>
       </div>
     </details>
   );

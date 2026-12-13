@@ -2,9 +2,11 @@ import React, { type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocked = vi.hoisted(() => ({ load: vi.fn() }));
-vi.mock("@/features/github/linkable-installations", () => ({
+const mocked = vi.hoisted(() => ({ load: vi.fn(), loadChoices: vi.fn() }));
+vi.mock("@/features/github/linkable-installations", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/github/linkable-installations")>()),
   loadLinkableGitHubInstallations: mocked.load,
+  loadPendingGitHubInstallationChoices: mocked.loadChoices,
 }));
 
 import {
@@ -43,7 +45,7 @@ describe("GitHubLinkExistingForm", () => {
     const markup = await render();
 
     expect(markup).toMatch(/^<details class="ui-disclosure"><summary[^>]*>/);
-    expect(markup).toContain("Already installed for another workspace? Link it");
+    expect(markup).toContain("Already installed on GitHub? Link it");
     expect(markup).toContain(
       "GitHub first confirms that you own the account or administer the organization.",
     );
@@ -55,7 +57,7 @@ describe("GitHubLinkExistingForm", () => {
 
   it("lists each installation as its own same-origin form posting to the link route", async () => {
     const markup = await render({ source: "onboarding" });
-    const forms = markup.match(/<form[^>]*>.*?<\/form>/g) ?? [];
+    const forms = (markup.match(/<form[^>]*>.*?<\/form>/g) ?? []).slice(0, -1);
 
     expect(forms).toHaveLength(2);
     for (const [index, form] of forms.entries()) {
@@ -90,21 +92,54 @@ describe("GitHubLinkExistingForm", () => {
     expect(markup).toContain("&lt;img src=x&gt;");
   });
 
-  it("renders nothing when there is no installation to link", async () => {
-    expect(
-      await GitHubLinkExistingForm({
-        installations: [],
+  it("ends with Find on GitHub, a same-origin form that asks GitHub instead of naming an installation", async () => {
+    const markup = await render({ source: "onboarding" });
+    const finder = (markup.match(/<form[^>]*>.*?<\/form>/g) ?? []).at(-1) ?? "";
+
+    expect(finder).toMatch(/^<form [^>]*action="\/api\/github\/link" method="post">/);
+    expect(finder).toContain(`<input type="hidden" name="workspaceId" value="${WORKSPACE_ID}"/>`);
+    expect(finder).toContain('<input type="hidden" name="intent" value="pick"/>');
+    expect(finder).toContain('<input type="hidden" name="source" value="onboarding"/>');
+    expect(finder).not.toContain('name="installationId"');
+    expect(finder).toContain("Not listed? GitHub can list the installations of this app");
+    expect(finder).toContain('type="submit">Find on GitHub</button>');
+  });
+
+  it("offers only Find on GitHub, closed, when there is nothing to list yet", async () => {
+    for (const empty of [[], Promise.resolve([])]) {
+      const element = await GitHubLinkExistingForm({
+        installations: empty,
         source: "settings",
         workspaceId: WORKSPACE_ID,
-      }),
-    ).toBeNull();
-    expect(
-      await GitHubLinkExistingForm({
-        installations: Promise.resolve([]),
-        source: "settings",
-        workspaceId: WORKSPACE_ID,
-      }),
-    ).toBeNull();
+      });
+      const markup = renderToStaticMarkup(element);
+      expect(markup).toMatch(/^<details class="ui-disclosure"><summary/);
+      expect(markup).not.toContain("<ul");
+      expect(markup).not.toContain("Not listed?");
+      expect(markup).toContain("GitHub can list the installations of this app");
+      expect(markup.match(/<form/g)).toHaveLength(1);
+    }
+  });
+
+  it("opens with GitHub's choices merged into the list, once each", async () => {
+    const markup = await render({
+      choices: [
+        { installationId: 123, targetName: "acme", targetType: "Organization", workspaceNames: [] },
+        {
+          installationId: 789,
+          targetName: "beta-org",
+          targetType: "Organization",
+          workspaceNames: [],
+        },
+      ],
+    });
+
+    expect(markup).toMatch(/^<details class="ui-disclosure" open="">/);
+    const ids = [...markup.matchAll(/name="installationId" value="(\d+)"/g)].map(
+      (match) => match[1],
+    );
+    expect(ids).toEqual(["123", "789", "456"]);
+    expect(markup).toContain("GitHub organization · Used in Acme Production, Acme Staging");
   });
 });
 
@@ -123,10 +158,12 @@ describe("GitHubLinkExisting", () => {
       GitHubLinkExisting({ ...props, source: "settings", workspaceId: WORKSPACE_ID }),
     ).toBeNull();
     expect(mocked.load).not.toHaveBeenCalled();
+    expect(mocked.loadChoices).not.toHaveBeenCalled();
   });
 
-  it("streams the manager's linkable installations and hides the link if they cannot load", async () => {
+  it("streams the manager's installations and still offers Find on GitHub if they cannot load", async () => {
     mocked.load.mockRejectedValue(new Error("unavailable"));
+    mocked.loadChoices.mockRejectedValue(new Error("unavailable"));
 
     const slot = GitHubLinkExisting({
       canManage: true,
@@ -137,9 +174,12 @@ describe("GitHubLinkExisting", () => {
 
     expect(slot.type).toBe(React.Suspense);
     expect(mocked.load).toHaveBeenCalledExactlyOnceWith(WORKSPACE_ID);
+    expect(mocked.loadChoices).toHaveBeenCalledExactlyOnceWith(WORKSPACE_ID);
     const form = slot.props.children;
     expect(form.type).toBe(GitHubLinkExistingForm);
     expect(form.props).toMatchObject({ source: "onboarding", workspaceId: WORKSPACE_ID });
-    expect(await GitHubLinkExistingForm(form.props)).toBeNull();
+    const markup = renderToStaticMarkup(await GitHubLinkExistingForm(form.props));
+    expect(markup).not.toContain('name="installationId"');
+    expect(markup).toContain("Find on GitHub");
   });
 });

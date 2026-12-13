@@ -7,6 +7,7 @@ import {
 import {
   buildGitHubAuthorizationUrl,
   exchangeGitHubAuthorizationCode,
+  listGitHubInstallationsUserCanLink,
   verifyGitHubInstallationOwnership,
 } from "@/features/github/oauth";
 
@@ -498,6 +499,117 @@ describe("GitHub installation ownership", () => {
     async (invalidToken) => {
       await expect(
         verifyGitHubInstallationOwnership({ installationId: 71, token: invalidToken }, testEnv),
+      ).rejects.toThrow(ownershipError);
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe("GitHub installations the user can link", () => {
+  it("lists only installations of this App that the user owns or administers", async () => {
+    userThenInstallations([
+      installation({ id: 71 }),
+      installation({ id: 72, app_id: 999 }),
+      installation({ id: 73, suspended_at: "2026-01-01T00:00:00Z" }),
+      installation({ id: 74, account: { id: 99, login: "someone-else", type: "User" } }),
+      organizationInstallation({ id: 75 }),
+      organizationInstallation({
+        id: 76,
+        account: { id: 30, login: "member-only-org", type: "Organization" },
+      }),
+      installation({ id: 77, target_type: "Organization" }),
+    ]);
+    fetchMock.mockResolvedValueOnce(json(membership()));
+    fetchMock.mockResolvedValueOnce(json(membership({ role: "member", organization: { id: 30 } })));
+
+    await expect(listGitHubInstallationsUserCanLink({ token }, testEnv)).resolves.toEqual([
+      { installationId: 71, targetName: "personal-owner", targetType: "User" },
+      { installationId: 75, targetName: "example-org", targetType: "Organization" },
+    ]);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "https://api.github.com/user",
+      "https://api.github.com/user/installations?per_page=100&page=1",
+      "https://api.github.com/user/memberships/orgs/example-org",
+      "https://api.github.com/user/memberships/orgs/member-only-org",
+    ]);
+  });
+
+  it("returns an empty list when the user may link nothing", async () => {
+    userThenInstallations([installation({ suspended_at: "2026-01-01T00:00:00Z" })]);
+    await expect(listGitHubInstallationsUserCanLink({ token }, testEnv)).resolves.toEqual([]);
+  });
+
+  it("skips an organization whose membership GitHub refuses to show", async () => {
+    userThenInstallations([organizationInstallation(), installation({ id: 72 })]);
+    fetchMock.mockResolvedValueOnce(json({ message: `provider token: ${token}` }, 404));
+    await expect(listGitHubInstallationsUserCanLink({ token }, testEnv)).resolves.toEqual([
+      { installationId: 72, targetName: "personal-owner", targetType: "User" },
+    ]);
+  });
+
+  it.each([429, 500])(
+    "fails the whole list instead of returning part of it when GitHub answers %s",
+    async (status) => {
+      userThenInstallations([installation(), organizationInstallation({ id: 72 })]);
+      fetchMock.mockResolvedValueOnce(json({ message: `provider token: ${token}` }, status));
+      await expectConnectFailure(
+        listGitHubInstallationsUserCanLink({ token }, testEnv),
+        ownershipError,
+        "github_unavailable",
+      );
+    },
+  );
+
+  it("paginates on the fixed API origin and stops at 100 installations", async () => {
+    const page = (start: number) =>
+      Array.from({ length: 100 }, (_, index) => installation({ id: start + index }));
+    fetchMock.mockResolvedValueOnce(json({ id: 10, type: "User" }));
+    fetchMock.mockResolvedValueOnce(
+      Response.json(
+        { total_count: 250, installations: [installation({ app_id: 999 }), ...page(1).slice(1)] },
+        { headers: { Link: '<https://attacker.invalid/steal>; rel="next"' } },
+      ),
+    );
+    fetchMock.mockResolvedValueOnce(json({ total_count: 250, installations: page(101) }));
+
+    const owned = await listGitHubInstallationsUserCanLink({ token }, testEnv);
+
+    expect(owned).toHaveLength(100);
+    expect(owned[0]?.installationId).toBe(2);
+    expect(owned.at(-1)?.installationId).toBe(101);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "https://api.github.com/user",
+      "https://api.github.com/user/installations?per_page=100&page=1",
+      "https://api.github.com/user/installations?per_page=100&page=2",
+    ]);
+  });
+
+  it.each([
+    [{ id: "10", type: "User" }, "authorization_failed"],
+    [{ message: `provider token: ${token}` }, "authorization_failed"],
+  ] as const)("fails closed on a malformed user (%o)", async (body, reason) => {
+    fetchMock.mockResolvedValueOnce(json(body));
+    await expectConnectFailure(
+      listGitHubInstallationsUserCanLink({ token }, testEnv),
+      ownershipError,
+      reason,
+    );
+  });
+
+  it("does not expose token-bearing network exceptions", async () => {
+    fetchMock.mockRejectedValueOnce(new Error(`Authorization: Bearer ${token}`));
+    await expectConnectFailure(
+      listGitHubInstallationsUserCanLink({ token }, testEnv),
+      ownershipError,
+      "github_unavailable",
+    );
+  });
+
+  it.each(["", "token with spaces", "token\r\nInjected: header"])(
+    "rejects invalid token inputs before building a header",
+    async (invalidToken) => {
+      await expect(
+        listGitHubInstallationsUserCanLink({ token: invalidToken }, testEnv),
       ).rejects.toThrow(ownershipError);
       expect(fetchMock).not.toHaveBeenCalled();
     },

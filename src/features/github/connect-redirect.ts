@@ -12,15 +12,21 @@ import { githubInstallCookieName, githubInstallCookieOptions } from "@/features/
 import { workspaceGitHubCallbackReturnPath, workspaceOnboardingPath } from "@/lib/routes";
 
 export type GitHubConnectDestination = { source: string; workspaceSlug: string };
+/**
+ * `link_failed` is `failed` for a flow that links an installation already on
+ * GitHub, so the page words the retry as Link rather than Install GitHub App.
+ * `choose` means GitHub confirmed the user and their installations wait in the
+ * picker.
+ */
 export type GitHubConnectResult =
-  | { status: "config_missing" | "invalid_state" }
+  | { status: "choose" | "config_missing" | "invalid_state" }
   | { status: "connected"; reason?: GitHubConnectedReason }
-  | { status: "failed"; reason: GitHubConnectFailureReason | null };
+  | { status: "failed" | "link_failed"; reason: GitHubConnectFailureReason | null };
 
 /** Only allowlisted codes reach the URL; anything else is dropped rather than reflected. */
 function allowlistedReason(result: GitHubConnectResult) {
   if (result.status === "connected") return parseGitHubConnectedReason(result.reason) ?? undefined;
-  if (result.status === "failed")
+  if (result.status === "failed" || result.status === "link_failed")
     return parseGitHubConnectFailureReason(result.reason) ?? undefined;
   return undefined;
 }

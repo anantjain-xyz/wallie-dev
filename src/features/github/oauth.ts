@@ -141,51 +141,17 @@ export async function verifyGitHubInstallationOwnership(
     const user = userSchema.parse(await githubUserGet("/user", request.token, signal));
     let seen = 0;
     for (let page = 1; page <= MAX_INSTALLATION_PAGES; page += 1) {
-      // Construct every page on the fixed API origin. Never forward the user
-      // token to a URL from a Link header or an installation response.
-      const result = installationPageSchema.parse(
-        await githubUserGet(
-          `/user/installations?per_page=${INSTALLATIONS_PER_PAGE}&page=${page}`,
-          request.token,
-          signal,
-        ),
-      );
+      const result = await userInstallationsPage(page, request.token, signal);
       const installation = result.installations.find((item) => item.id === request.installationId);
       if (installation) {
-        if (installation.app_id !== appId) throw ownershipError("wrong_app");
-        if (installation.suspended_at !== null) throw ownershipError("installation_suspended");
-        if (installation.target_type !== installation.account.type) {
-          throw ownershipError("unsupported_account");
-        }
-        const account = installation.account;
-        if (account.type === "User") {
-          if (account.id !== user.id) throw ownershipError("not_account_owner");
-          return;
-        }
-        if (account.type === "Organization") {
-          // GET /user/installations also includes installations accessible to
-          // repository readers. Only an active organization owner may delegate
-          // installation-wide access to a Wallie workspace.
-          let membership: z.infer<typeof membershipSchema>;
-          try {
-            membership = membershipSchema.parse(
-              await githubUserGet(
-                `/user/memberships/orgs/${encodeURIComponent(account.login)}`,
-                request.token,
-                signal,
-              ),
-            );
-          } catch (error) {
-            // GitHub answers non-members with 403/404 and members with a
-            // non-admin role or pending state, which the schema rejects.
-            throw ownershipError(failureReason(error, "not_org_admin"));
-          }
-          if (membership.organization.id !== account.id || membership.user.id !== user.id) {
-            throw ownershipError("not_org_admin");
-          }
-          return;
-        }
-        throw ownershipError("unsupported_account");
+        const failure = await installationOwnershipFailure(
+          installation,
+          { appId, user },
+          request.token,
+          signal,
+        );
+        if (failure) throw ownershipError(failure);
+        return;
       }
       seen += result.installations.length;
       if (seen >= result.total_count || result.installations.length < INSTALLATIONS_PER_PAGE) {
@@ -197,6 +163,126 @@ export async function verifyGitHubInstallationOwnership(
     // Rebuild the error so no upstream message or token-bearing detail survives.
     throw ownershipError(failureReason(error, "authorization_failed"));
   }
+}
+
+/** An installation of this deployment's App that the OAuth user may link. */
+export type GitHubOwnedInstallation = {
+  installationId: number;
+  targetName: string;
+  targetType: "Organization" | "User";
+};
+
+/** The most installations a picker offers; the flow row stores at most this many. */
+const MAX_OWNED_INSTALLATIONS = 100;
+
+/**
+ * Every installation of this deployment's App that the OAuth user could link:
+ * the same per-installation rules as {@link verifyGitHubInstallationOwnership}
+ * (this App, not suspended, a personal account the user is, or an organization
+ * they actively own), applied to each installation `/user/installations`
+ * returns. Installations that fail a rule are left out; a GitHub outage fails
+ * the whole list rather than return a partial one. At most
+ * {@link MAX_OWNED_INSTALLATIONS}, in GitHub's order.
+ *
+ * The list only offers choices. Linking one still runs the full ownership
+ * check, with a fresh OAuth token, before anything is written.
+ */
+export async function listGitHubInstallationsUserCanLink(
+  request: { token: string },
+  input: EnvInput = process.env,
+): Promise<GitHubOwnedInstallation[]> {
+  const { appId } = resolveOAuthConfiguration(input);
+  if (!tokenSchema.safeParse(request.token).success) {
+    throw new GitHubConnectError("authorization_failed", OWNERSHIP_ERROR);
+  }
+
+  const signal = AbortSignal.timeout(OWNERSHIP_TIMEOUT_MS);
+  try {
+    const user = userSchema.parse(await githubUserGet("/user", request.token, signal));
+    const owned: GitHubOwnedInstallation[] = [];
+    let seen = 0;
+    for (let page = 1; page <= MAX_INSTALLATION_PAGES; page += 1) {
+      const result = await userInstallationsPage(page, request.token, signal);
+      for (const installation of result.installations) {
+        const failure = await installationOwnershipFailure(
+          installation,
+          { appId, user },
+          request.token,
+          signal,
+        );
+        if (failure === "github_unavailable") throw ownershipError(failure);
+        if (failure) continue;
+        owned.push({
+          installationId: installation.id,
+          targetName: installation.account.login,
+          targetType: installation.account.type as GitHubOwnedInstallation["targetType"],
+        });
+        if (owned.length === MAX_OWNED_INSTALLATIONS) return owned;
+      }
+      seen += result.installations.length;
+      if (seen >= result.total_count || result.installations.length < INSTALLATIONS_PER_PAGE) {
+        break;
+      }
+    }
+    return owned;
+  } catch (error) {
+    // Rebuild the error so no upstream message or token-bearing detail survives.
+    throw ownershipError(failureReason(error, "authorization_failed"));
+  }
+}
+
+async function userInstallationsPage(page: number, token: string, signal: AbortSignal) {
+  // Construct every page on the fixed API origin. Never forward the user token
+  // to a URL from a Link header or an installation response.
+  return installationPageSchema.parse(
+    await githubUserGet(
+      `/user/installations?per_page=${INSTALLATIONS_PER_PAGE}&page=${page}`,
+      token,
+      signal,
+    ),
+  );
+}
+
+/**
+ * Why the OAuth user may not link this installation, or null when they may:
+ * it belongs to this App, is not suspended, and is either the user's own
+ * personal account or an organization they actively own.
+ */
+async function installationOwnershipFailure(
+  installation: z.infer<typeof installationSchema>,
+  context: { appId: number; user: z.infer<typeof userSchema> },
+  token: string,
+  signal: AbortSignal,
+): Promise<GitHubConnectFailureReason | null> {
+  if (installation.app_id !== context.appId) return "wrong_app";
+  if (installation.suspended_at !== null) return "installation_suspended";
+  if (installation.target_type !== installation.account.type) return "unsupported_account";
+  const account = installation.account;
+  if (account.type === "User") {
+    return account.id === context.user.id ? null : "not_account_owner";
+  }
+  if (account.type !== "Organization") return "unsupported_account";
+  // GET /user/installations also includes installations accessible to
+  // repository readers. Only an active organization owner may delegate
+  // installation-wide access to a Wallie workspace.
+  let membership: z.infer<typeof membershipSchema>;
+  try {
+    membership = membershipSchema.parse(
+      await githubUserGet(
+        `/user/memberships/orgs/${encodeURIComponent(account.login)}`,
+        token,
+        signal,
+      ),
+    );
+  } catch (error) {
+    // GitHub answers non-members with 403/404 and members with a
+    // non-admin role or pending state, which the schema rejects.
+    return failureReason(error, "not_org_admin");
+  }
+  if (membership.organization.id !== account.id || membership.user.id !== context.user.id) {
+    return "not_org_admin";
+  }
+  return null;
 }
 
 function ownershipError(reason: GitHubConnectFailureReason) {

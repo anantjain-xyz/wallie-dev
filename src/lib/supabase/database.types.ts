@@ -5563,7 +5563,9 @@ export type Database = {
           created_at: string
           encrypted_code_verifier: string
           expires_at: string
+          installation_choices: Json | null
           installation_id: number | null
+          kind: string
           phase: string
           source: string
           state_hash: string
@@ -5574,7 +5576,9 @@ export type Database = {
           created_at?: string
           encrypted_code_verifier: string
           expires_at: string
+          installation_choices?: Json | null
           installation_id?: number | null
+          kind?: string
           phase?: string
           source: string
           state_hash: string
@@ -5585,7 +5589,9 @@ export type Database = {
           created_at?: string
           encrypted_code_verifier?: string
           expires_at?: string
+          installation_choices?: Json | null
           installation_id?: number | null
+          kind?: string
           phase?: string
           source?: string
           state_hash?: string

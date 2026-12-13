@@ -4,6 +4,7 @@ import { isProductionDeploy } from "@/env/deploy";
 import { GitHubLinkExistingForm } from "@/features/github/github-link-existing-form";
 import {
   configuredPipeline,
+  githubInstallationChoices,
   linkableGitHubInstallations,
   onboardingData,
   profile,
@@ -35,6 +36,8 @@ export default async function OnboardingPreview({
       "stale",
       "github",
       "github-link-existing",
+      "github-link-choose",
+      "github-link-failed",
       "member",
       "github-unconfigured",
       "repository",
@@ -70,7 +73,7 @@ export default async function OnboardingPreview({
   )
     notFound();
 
-  if (state === "github-failed" || state === "github-unsynced") {
+  if (state === "github-failed" || state === "github-link-failed" || state === "github-unsynced") {
     // The GitHub step after the install callback returns: `?reason=` picks the failure copy.
     const data = onboardingData({
       onboarding: { completedSteps: [], currentStep: "github" },
@@ -91,7 +94,13 @@ export default async function OnboardingPreview({
     return (
       <OnboardingPageClient
         githubReason={state === "github-unsynced" ? "repositories_unsynced" : reason}
-        githubStatus={state === "github-unsynced" ? "connected" : "failed"}
+        githubStatus={
+          state === "github-unsynced"
+            ? "connected"
+            : state === "github-link-failed"
+              ? "link_failed"
+              : "failed"
+        }
         initialData={data}
         initialNow="2026-09-06T19:20:00.000Z"
       />
@@ -166,26 +175,43 @@ export default async function OnboardingPreview({
 
   if (state === "github") {
     // A fresh workspace on the GitHub step: the install row before the App is installed.
-    const data = onboardingData({ onboarding: { completedSteps: [], currentStep: "github" } });
-    data.setupHealth.githubInstallation = missingGitHubInstallation;
-    return <OnboardingPageClient initialData={data} initialNow="2026-09-06T19:20:00.000Z" />;
-  }
-
-  if (state === "github-link-existing") {
-    // The GitHub step for someone who already uses installations in other workspaces:
-    // the "Link it" picker is open under Install.
+    // The closed "Link it" disclosure offers Find on GitHub to every manager.
     const data = onboardingData({ onboarding: { completedSteps: [], currentStep: "github" } });
     data.setupHealth.githubInstallation = missingGitHubInstallation;
     return (
       <OnboardingPageClient
         githubLinkExisting={
           <GitHubLinkExistingForm
+            installations={[]}
+            source="onboarding"
+            workspaceId={data.workspace.id}
+          />
+        }
+        initialData={data}
+        initialNow="2026-09-06T19:20:00.000Z"
+      />
+    );
+  }
+
+  if (state === "github-link-existing" || state === "github-link-choose") {
+    // The GitHub step for someone who already uses installations in other workspaces:
+    // the "Link it" picker is open under Install. `github-link-choose` is the return
+    // from Find on GitHub, with the installations GitHub listed added to the picker.
+    const data = onboardingData({ onboarding: { completedSteps: [], currentStep: "github" } });
+    data.setupHealth.githubInstallation = missingGitHubInstallation;
+    const choosing = state === "github-link-choose";
+    return (
+      <OnboardingPageClient
+        githubLinkExisting={
+          <GitHubLinkExistingForm
+            choices={choosing ? githubInstallationChoices : []}
             installations={linkableGitHubInstallations}
             open
             source="onboarding"
             workspaceId={data.workspace.id}
           />
         }
+        githubStatus={choosing ? "choose" : undefined}
         initialData={data}
         initialNow="2026-09-06T19:20:00.000Z"
       />

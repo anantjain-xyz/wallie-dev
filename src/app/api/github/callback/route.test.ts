@@ -4,6 +4,9 @@ import { beforeEach, describe, expect, it, vi, type MockInstance } from "vitest"
 const mocked = vi.hoisted(() => ({
   advance: vi.fn(),
   consume: vi.fn(),
+  consumePick: vi.fn(),
+  createChoose: vi.fn(),
+  listOwned: vi.fn(),
   loadFlow: vi.fn(),
   access: vi.fn(),
   user: vi.fn(),
@@ -28,6 +31,7 @@ vi.mock("@/features/github/config", () => ({ getGitHubConfigStatus: mocked.confi
 vi.mock("@/features/github/oauth", () => ({
   buildGitHubAuthorizationUrl: mocked.authorizationUrl,
   exchangeGitHubAuthorizationCode: mocked.exchange,
+  listGitHubInstallationsUserCanLink: mocked.listOwned,
   verifyGitHubInstallationOwnership: mocked.verifyOwnership,
 }));
 vi.mock("@/features/github/service", () => ({
@@ -38,6 +42,8 @@ vi.mock("@/features/github/state", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/github/state")>()),
   advanceGitHubInstallFlow: mocked.advance,
   consumeGitHubInstallFlow: mocked.consume,
+  consumeGitHubPickFlow: mocked.consumePick,
+  createGitHubChooseFlow: mocked.createChoose,
   loadGitHubInstallFlow: mocked.loadFlow,
 }));
 vi.mock("@/lib/workspaces/access", () => ({ requireWorkspaceAccessById: mocked.access }));
@@ -67,8 +73,10 @@ const flow = {
   workspace_id: workspaceId,
   encrypted_code_verifier: "encrypted-verifier",
   expires_at: "2099-01-01T00:00:00Z",
+  kind: "install",
   phase: "authorize",
   installation_id: 71,
+  installation_choices: null,
   source: "settings",
 };
 const access = {
@@ -531,7 +539,13 @@ describe("OAuth callback second hop", () => {
 describe("a link flow started by /api/github/link", () => {
   // /api/github/link stores the requested installation at the authorize phase,
   // so the callback's OAuth proof is the only thing that can link it.
-  const linkFlow = { ...flow, phase: "authorize", installation_id: 71, source: "onboarding" };
+  const linkFlow = {
+    ...flow,
+    kind: "link",
+    phase: "authorize",
+    installation_id: 71,
+    source: "onboarding",
+  };
 
   beforeEach(() => {
     mocked.loadFlow.mockResolvedValue({ ...linkFlow });
@@ -551,7 +565,7 @@ describe("a link flow started by /api/github/link", () => {
     );
     expectRedirect(
       await GET(request()),
-      "/w/acme/onboarding?github=failed&reason=installation_not_visible&step=github",
+      "/w/acme/onboarding?github=link_failed&reason=installation_not_visible&step=github",
     );
     expect(mocked.verifyOwnership).toHaveBeenCalledWith({ installationId: 71, token: dummyToken });
     expectNoPublication();
@@ -572,8 +586,161 @@ describe("a link flow started by /api/github/link", () => {
     mocked.upsert.mockRejectedValue(new GitHubConnectError("workspace_has_other_installation"));
     expectRedirect(
       await GET(request()),
-      "/w/acme/onboarding?github=failed&reason=workspace_has_other_installation&step=github",
+      "/w/acme/onboarding?github=link_failed&reason=workspace_has_other_installation&step=github",
     );
     expect(mocked.sync).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ error: "access_denied" }, "link_failed&reason=denied"],
+    [{}, "link_failed"],
+  ])("words a link flow's failures as link failures (%o)", async (query, status) => {
+    if (!("error" in query)) mocked.exchange.mockRejectedValue(new Error("unknown"));
+    expectRedirect(await GET(request(query)), `/w/acme/onboarding?github=${status}&step=github`);
+    expectNoPublication();
+  });
+
+  it("refuses to treat a choose flow as authorized", async () => {
+    mocked.loadFlow.mockResolvedValue({
+      ...linkFlow,
+      installation_choices: [{ id: 71, login: "acme", type: "Organization" }],
+      installation_id: null,
+      phase: "choose",
+    });
+    expectRedirect(await GET(request()), "/w/acme/onboarding?github=invalid_state&step=github");
+    expect(mocked.consume).not.toHaveBeenCalled();
+    expect(mocked.exchange).not.toHaveBeenCalled();
+    expectNoPublication();
+  });
+});
+
+describe("a pick flow started by Find on GitHub", () => {
+  // The OAuth token only lists the installations the user may link. Nothing is
+  // linked here; the choose flow it leaves behind needs this browser's cookie.
+  const pickFlow = { ...flow, kind: "link", phase: "pick", installation_id: null };
+  const owned = [
+    { installationId: 71, targetName: "acme", targetType: "Organization" },
+    { installationId: 88, targetName: "riley", targetType: "User" },
+  ];
+  const chooseState = "c".repeat(43);
+
+  beforeEach(() => {
+    mocked.loadFlow.mockResolvedValue({ ...pickFlow });
+    mocked.consumePick.mockResolvedValue(true);
+    mocked.listOwned.mockResolvedValue(owned);
+    mocked.createChoose.mockResolvedValue(chooseState);
+  });
+
+  it("consumes the pick, lists owned installations, and hands this browser a choose flow", async () => {
+    const response = await GET(request({ installation_id: "99999" }));
+
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe(
+      "https://wallie.dev/w/acme/workspace/integrations?github=choose",
+    );
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+    const cookie = response.headers.get("set-cookie") ?? "";
+    expect(cookie).toContain(`${githubInstallCookieName}=${chooseState}`);
+    expect(cookie).not.toContain(`${githubInstallCookieName}=${state}`);
+    expect(cookie).toContain("Max-Age=600");
+    for (const attribute of ["HttpOnly", "Secure", "Path=/api/github", "SameSite=lax"]) {
+      expect(cookie).toContain(attribute);
+    }
+
+    expect(mocked.consumePick).toHaveBeenCalledWith(expect.objectContaining({ phase: "pick" }));
+    expect(mocked.exchange).toHaveBeenCalledWith({ code: "oauth-code", codeVerifier: verifier });
+    expect(mocked.listOwned).toHaveBeenCalledExactlyOnceWith({ token: dummyToken });
+    expect(mocked.createChoose).toHaveBeenCalledExactlyOnceWith({
+      choices: owned,
+      source: "settings",
+      userId,
+      workspaceId,
+    });
+    expect(mocked.consumePick.mock.invocationCallOrder[0]).toBeLessThan(
+      mocked.exchange.mock.invocationCallOrder[0]!,
+    );
+    expect(mocked.access).toHaveBeenCalledTimes(2);
+    expect(mocked.access.mock.invocationCallOrder[1]).toBeLessThan(
+      mocked.createChoose.mock.invocationCallOrder[0]!,
+    );
+    // Nothing is linked, and the token is neither stored nor proven against one installation.
+    expect(mocked.verifyOwnership).not.toHaveBeenCalled();
+    expect(JSON.stringify(mocked.createChoose.mock.calls)).not.toContain(dummyToken);
+    expectNoPublication();
+  });
+
+  it("returns to onboarding for an onboarding pick", async () => {
+    mocked.loadFlow.mockResolvedValue({ ...pickFlow, source: "onboarding" });
+    const response = await GET(request());
+    expect(response.headers.get("location")).toBe(
+      "https://wallie.dev/w/acme/onboarding?github=choose&step=github",
+    );
+    expect(mocked.createChoose).toHaveBeenCalledWith(
+      expect.objectContaining({ source: "onboarding" }),
+    );
+  });
+
+  it("prevents replay: a pick lists installations once", async () => {
+    mocked.consumePick.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    await GET(request());
+    expectRedirect(await GET(request()), "/w/acme/workspace/integrations?github=invalid_state");
+    expect(mocked.exchange).toHaveBeenCalledOnce();
+    expect(mocked.createChoose).toHaveBeenCalledOnce();
+  });
+
+  it.each([undefined, "", "a".repeat(1025)])(
+    "rejects a missing or oversized code before consuming",
+    async (code) => {
+      expectRedirect(
+        await GET(request({ code })),
+        "/w/acme/workspace/integrations?github=invalid_state",
+      );
+      expect(mocked.consumePick).not.toHaveBeenCalled();
+      expect(mocked.exchange).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects a pick phase on an install flow", async () => {
+    mocked.loadFlow.mockResolvedValue({ ...pickFlow, kind: "install" });
+    expectRedirect(await GET(request()), "/w/acme/workspace/integrations?github=invalid_state");
+    expect(mocked.consumePick).not.toHaveBeenCalled();
+  });
+
+  it("rejects another user's pick and a pick whose cookie is missing", async () => {
+    mocked.loadFlow.mockResolvedValue({ ...pickFlow, user_id: "other-user" });
+    expectRedirect(await GET(request()), "/?github=invalid_state");
+    expectRedirect(await GET(request({}, null)), "/?github=invalid_state");
+    expect(mocked.consumePick).not.toHaveBeenCalled();
+    expect(mocked.createChoose).not.toHaveBeenCalled();
+  });
+
+  it("rechecks manager access after OAuth before offering anything", async () => {
+    mocked.access
+      .mockResolvedValueOnce(access)
+      .mockResolvedValueOnce({ ok: false, status: 403, error: "revoked" });
+    expectRedirect(await GET(request()), "/?github=invalid_state");
+    expect(mocked.listOwned).toHaveBeenCalledOnce();
+    expect(mocked.createChoose).not.toHaveBeenCalled();
+  });
+
+  it("says so when GitHub lists nothing the user may link", async () => {
+    mocked.listOwned.mockResolvedValue([]);
+    expectRedirect(
+      await GET(request()),
+      "/w/acme/workspace/integrations?github=link_failed&reason=no_linkable_installations",
+    );
+    expect(mocked.createChoose).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["exchange", "authorization_failed"],
+    ["listOwned", "github_unavailable"],
+  ] as const)("reports %s failing with %s as a link failure", async (operation, reason) => {
+    mocked[operation].mockRejectedValue(new GitHubConnectError(reason, `detail ${dummyToken}`));
+    const response = await GET(request());
+    expectRedirect(response, `/w/acme/workspace/integrations?github=link_failed&reason=${reason}`);
+    expect(mocked.createChoose).not.toHaveBeenCalled();
+    expectNoSecretsLogged();
   });
 });
