@@ -45,20 +45,8 @@ export function updateGithubInSettingsData(
 export function updateLinearRoutingInSettingsData(
   currentData: SettingsPageData,
   routing: SettingsPageData["linearRouting"],
-  updatedAt = new Date().toISOString(),
 ): SettingsPageData {
-  return {
-    ...currentData,
-    linearRouting: routing,
-    setupHealth: {
-      ...currentData.setupHealth,
-      linearRouting: {
-        configured: true,
-        status: "present",
-        updatedAt,
-      },
-    },
-  };
+  return { ...currentData, linearRouting: routing };
 }
 
 export function updateSecretsInSettingsData(

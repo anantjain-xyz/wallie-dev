@@ -1821,31 +1821,22 @@ describe("OnboardingPageClient", () => {
 });
 
 describe("Setup check Linear routing status", () => {
-  it("does not show a passing status for seeded default routes without a Linear key", () => {
-    const data = verificationData();
-    data.setupHealth.linearRouting.configured = true;
-    const row = checkRow(renderVerifyStep(data), "Linear (optional)");
-    expect(row).toContain("Skipped");
-    expect(row).toContain('data-tone="subdued"');
-    expect(row).not.toContain("are saved");
-  });
-
-  it("shows saved configuration once both the Linear key and routing are present", () => {
+  it("shows saved configuration once the Linear key is saved", () => {
     const data = verificationData();
     data.onboarding.skippedSteps = [];
     data.onboarding.completedSteps.push("linear");
     data.setupHealth.linearKey.configured = true;
-    data.setupHealth.linearRouting.configured = true;
     const row = checkRow(renderVerifyStep(data), "Linear (optional)");
     expect(row).toContain("Linear key and status routing are saved.");
     expect(row).toContain('data-tone="success"');
   });
 
-  it("keeps unset Linear routing optional", () => {
+  it("keeps Linear optional and unsaved without a Linear key", () => {
     const row = checkRow(renderVerifyStep(verificationData()), "Linear (optional)");
     expect(row).toContain("Skipped");
     expect(row).toContain("You can start from a prompt.");
     expect(row).toContain('data-tone="subdued"');
+    expect(row).not.toContain("are saved");
   });
 });
 

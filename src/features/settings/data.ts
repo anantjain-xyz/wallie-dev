@@ -241,11 +241,6 @@ function createEmptySettingsSetupData(
         status: "missing",
         updatedAt: null,
       },
-      linearRouting: {
-        configured: false,
-        status: "missing",
-        updatedAt: null,
-      },
       openCodeConnection: {
         checkedAt: "",
         connected: false,

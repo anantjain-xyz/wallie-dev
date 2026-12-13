@@ -140,7 +140,6 @@ const onboardingData = {
       status: "missing",
     },
     linearKey: { configured: false, status: "missing", updatedAt: null },
-    linearRouting: { configured: false, status: "missing", updatedAt: null },
     workspaceSecrets: { configuredKeys: [] },
     primaryRepositoryProfile: {
       configured: false,

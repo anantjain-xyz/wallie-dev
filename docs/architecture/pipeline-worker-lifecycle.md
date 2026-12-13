@@ -464,9 +464,13 @@ stable stage IDs once the factory has a published definition.
   `src/lib/factory-section-routes.ts`). Every member who can open the page sees
   it; only factory managers can save, read-only for others, as the API decides. Unsaved edits take part in the page's leave guard (reload, links,
   sidebar, factory switch, Back/Forward). Workspace → Integrations → Linear
-  shows the workspace key and mappings and still shows the same stage routing
-  with a factory picker (`?factory=`). Onboarding saves the mappings with the
-  default factory's stage routing.
+  shows the workspace key and status mappings and links to each factory's stage
+  routing. Its mappings save alone (`PUT /api/workspaces/<id>/linear-routing`
+  → `save_linear_status_mappings`); that endpoint refuses a payload that also
+  carries stage targets. Onboarding does not edit Linear routing: new
+  workspaces start from the defaults. The former combined save
+  (`save_linear_routing_config`, mappings plus the default factory's stage
+  routing) was dropped once no client sent it.
 
 ## Linear transition receipts
 
