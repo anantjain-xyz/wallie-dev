@@ -188,6 +188,35 @@ describe("GitHubConnectionPanel", () => {
     expect(markup).not.toContain("Setup PR open");
   });
 
+  it("renders the server-provided disconnect form beside the installation actions", () => {
+    const markup = renderToStaticMarkup(
+      React.createElement(GitHubConnectionPanel, {
+        canManage: true,
+        disconnectForm: React.createElement("form", { "data-disconnect": "slot" }),
+        github: {
+          installation: {
+            appId: 123,
+            id: "installation-1",
+            installationId: 456,
+            installationUrl: "https://github.com/settings/installations/456",
+            permissions: {},
+            suspended: false,
+            targetName: "acme",
+            targetType: "Organization",
+            updatedAt: "2026-05-16T18:00:00.000Z",
+          },
+          missingAppKeys: [],
+          missingWebhookKeys: [],
+          primaryProfile: null,
+          repositories: [],
+        },
+        source: "settings",
+        workspaceId: WORKSPACE_ID,
+      }),
+    );
+    expect(markup).toMatch(/>Manage on GitHub<\/a><form data-disconnect="slot"><\/form><\/div>/);
+  });
+
   it("explains the blocked state for self-hosters when GitHub App env vars are unset", () => {
     const github = {
       installation: null,

@@ -160,7 +160,7 @@ select ok(not exists (
 ), 'the connector admitted the PR before any Wallie publication epoch or link existed');
 select ok(public.ingest_factory_github_automation_pr(67410033, 67410034, pg_temp.op651_id(246), 67000023,
   23, 'opened', 'open', false, pg_temp.github_request_time(19), 'main', 'changes/fixture', repeat('a',40), 67410034)
-    @> '{"status":"accepted","occurrenceCount":1}'::jsonb,
+    ->'receipts'->0 @> '{"status":"accepted","occurrenceCount":1}'::jsonb,
   'a delayed legacy open can still record its matching automation occurrence');
 select ok(public.admit_next_factory_automation_occurrence()
   @> '{"status":"denied","reason":"recursive_event","sessionId":null}'::jsonb,
@@ -168,7 +168,7 @@ select ok(public.admit_next_factory_automation_occurrence()
 
 select ok(public.ingest_factory_github_automation_pr(67410033, 67410034, pg_temp.op651_id(232), 67000025,
   25, 'opened', 'open', false, pg_temp.github_request_time(20), 'main', 'changes/fixture', repeat('a',40), 67410034)
-    @> '{"status":"accepted","occurrenceCount":1}'::jsonb,
+    ->'receipts'->0 @> '{"status":"accepted","occurrenceCount":1}'::jsonb,
   'the pre-existing independent PR automation is still recorded');
 select is(pg_temp.deliver_request(233, 25, 21, 'pull_request')->>'status', 'denied',
   'a pending legacy intake of the same PR prevents a parallel linked session');

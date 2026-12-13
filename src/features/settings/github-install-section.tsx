@@ -9,6 +9,7 @@ import { Section } from "@/features/settings/settings-ui";
 
 type GitHubInstallSectionProps = {
   canManage: boolean;
+  disconnectForm?: ReactNode;
   feedback?: ReactNode;
   github: SettingsPageData["github"];
   onGithubChange?: (github: SettingsPageData["github"]) => void;
@@ -18,6 +19,7 @@ type GitHubInstallSectionProps = {
 
 export function GitHubInstallSection({
   canManage,
+  disconnectForm,
   feedback,
   github,
   onGithubChange,
@@ -39,6 +41,7 @@ export function GitHubInstallSection({
       {feedback}
       <GitHubConnectionPanel
         canManage={canManage}
+        disconnectForm={disconnectForm}
         github={github}
         onChange={onGithubChange}
         setFlashMessage={setFlashMessage}
