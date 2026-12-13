@@ -7,6 +7,7 @@ import { decryptSecretValue, encryptSecretValue } from "@/lib/secrets/crypto";
 import type { WorkflowOccurrencePin } from "./deterministic-command";
 import { foremanIssuanceRoute, foremanIssuanceSchema } from "./foreman-issuance";
 import { createOpenAiForemanProvider } from "./foreman-openai";
+import { FOREMAN_MODELS } from "./foreman-provider-route";
 import type { ForemanInferenceProvider } from "./foreman-runtime";
 
 type ProviderRequest = Parameters<ForemanInferenceProvider>[0];
@@ -197,6 +198,21 @@ describe("issued foreman OpenAI transport", () => {
     expect(init?.body).not.toContain(issue.encryptedCredential);
     expect(init?.body).not.toContain(issue.issueId);
   });
+
+  it.each(FOREMAN_MODELS.codex)(
+    "runs the listed foreman model %s at its pinned snapshot",
+    async (model) => {
+      const { issue, request, infer, bind } = setup();
+      infer.mockImplementationOnce(async (_, init) =>
+        response({ model: JSON.parse(String(init?.body)).model }),
+      );
+      await expect(
+        bind({ ...issue, model })({ ...request, profile: { ...request.profile, modelId: model } }),
+      ).resolves.toMatchObject({ status: "completed" });
+      const snapshot = JSON.parse(String(infer.mock.calls[0][1]?.body)).model;
+      expect(snapshot === model || snapshot.startsWith(`${model}-`)).toBe(true);
+    },
+  );
 
   it("accepts a Codex ticket from a database that predates the agentProvider field", async () => {
     const { issue, request, infer, bind } = setup();
