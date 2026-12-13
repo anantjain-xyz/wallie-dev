@@ -26,6 +26,7 @@ import {
   CHATGPT_CODEX_PAYMENT_REQUIRED_MESSAGE,
   codexCredentialTypeLabel,
   SANDBOX_PAYMENT_REQUIRED_MESSAGE,
+  SANDBOX_TIMEOUT_MESSAGE,
   type CodexCredentialType,
 } from "@/lib/codex/contracts";
 
@@ -807,6 +808,8 @@ function codexSignInDetail(message: string | null | undefined) {
       return "ChatGPT needs a plan with Codex access. Use an eligible account, a Codex access token or an OpenAI API key.";
     case SANDBOX_PAYMENT_REQUIRED_MESSAGE:
       return "The workspace sandbox provider reported a billing issue. Ask a workspace owner or admin to check it, or use a Codex access token or OpenAI API key.";
+    case SANDBOX_TIMEOUT_MESSAGE:
+      return "The sign-in sandbox didn’t respond in time. Start ChatGPT sign-in again.";
     default:
       return null;
   }

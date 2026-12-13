@@ -313,6 +313,7 @@ async function createE2BDetachedSandbox(
     envs: input.env(HOME_PATH),
     lifecycle: { onTimeout: "kill" },
     metadata: input.labels,
+    signal: input.signal,
     timeoutMs: input.timeoutMs,
   });
   return new E2BDetachedSandboxHandle(sandbox);

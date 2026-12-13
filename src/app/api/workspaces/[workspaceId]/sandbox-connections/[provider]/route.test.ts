@@ -390,9 +390,28 @@ describe("/api/workspaces/[workspaceId]/sandbox-connections/[provider]", () => {
     expect(releaseMutationLock).toHaveBeenCalledOnce();
   });
 
-  it("returns Vercel validation failures without saving", async () => {
+  it("answers 422 when Vercel rejects well-formed credentials, without saving", async () => {
     mocked.validateVercelSandboxCredentials.mockResolvedValueOnce({
-      error: "Vercel rejected the token.",
+      error: "Vercel rejected the token or team access.",
+      ok: false,
+      rejected: true,
+    });
+
+    const response = await PUT(
+      jsonRequest("vercel", "PUT", connection.credentials),
+      context("vercel"),
+    );
+
+    await expect(response.json()).resolves.toEqual({
+      error: "Vercel rejected the token or team access.",
+    });
+    expect(response.status).toBe(422);
+    expect(mocked.saveVercelSandboxConnection).not.toHaveBeenCalled();
+  });
+
+  it("answers 400 when the Vercel check couldn't finish, without saving", async () => {
+    mocked.validateVercelSandboxCredentials.mockResolvedValueOnce({
+      error: "Vercel project validation failed with status 503.",
       ok: false,
     });
 
@@ -401,8 +420,10 @@ describe("/api/workspaces/[workspaceId]/sandbox-connections/[provider]", () => {
       context("vercel"),
     );
 
-    await expect(response.json()).resolves.toEqual({ error: "Vercel rejected the token." });
-    expect(response.status).toBe(422);
+    await expect(response.json()).resolves.toEqual({
+      error: "Vercel project validation failed with status 503.",
+    });
+    expect(response.status).toBe(400);
     expect(mocked.saveVercelSandboxConnection).not.toHaveBeenCalled();
   });
 
@@ -416,7 +437,7 @@ describe("/api/workspaces/[workspaceId]/sandbox-connections/[provider]", () => {
       context("vercel"),
     );
 
-    expect(response.status).toBe(422);
+    expect(response.status).toBe(400);
     await expect(response.json()).resolves.toEqual({ error: deadline });
     expect(mocked.saveVercelSandboxConnection).not.toHaveBeenCalled();
   });

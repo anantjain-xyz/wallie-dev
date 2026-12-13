@@ -129,3 +129,6 @@ export const CHATGPT_CODEX_PAYMENT_REQUIRED_MESSAGE =
   "OpenAI rejected the ChatGPT Codex sign-in with 402 Payment Required. Use a ChatGPT account with Codex access, or connect a Codex access token or OpenAI API key instead.";
 export const SANDBOX_PAYMENT_REQUIRED_MESSAGE =
   "Wallie could not use the Codex sign-in sandbox because the sandbox provider returned 402 Payment Required. Check its billing and credentials, or connect Codex with a Codex access token or OpenAI API key for now.";
+/** A sign-in sandbox that didn't start or answer within its bound. Retrying is safe. */
+export const SANDBOX_TIMEOUT_MESSAGE =
+  "The Codex sign-in sandbox didn’t respond in time, so Wallie stopped waiting. Start ChatGPT sign-in again.";
