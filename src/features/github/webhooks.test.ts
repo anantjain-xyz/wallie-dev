@@ -57,7 +57,9 @@ function payload(action = "opened") {
 }
 function buildPrAdmin({
   installation = { id: "ghi-1", workspace_id: "ws-1" },
+  installations = installation ? [installation] : [],
   repository = { id: "repo-1", full_name: "acme/app" },
+  repositories = {},
   epoch = {
     base_branch: "main",
     branch_name: canonicalBranch,
@@ -67,7 +69,10 @@ function buildPrAdmin({
   },
 }: {
   installation?: { id: string; workspace_id: string } | null;
+  installations?: { id: string; workspace_id: string }[];
   repository?: { id: string; full_name: string } | null;
+  /** Repository rows by github_installation_id; others fall back to `repository`. */
+  repositories?: Record<string, { id: string; full_name: string } | null>;
   epoch?: {
     base_branch: string;
     pr_number: number;
@@ -84,21 +89,31 @@ function buildPrAdmin({
   const admin = {
     rpc,
     from(table: string) {
+      const scoped: Record<string, unknown> = {};
       const query = {
         select: () => query,
         eq: (column: string, value: unknown) => {
           filters.push([table, column, value]);
+          scoped[column] = value;
           return query;
         },
-        maybeSingle: async () => ({
-          data:
-            table === "github_installations"
-              ? installation
-              : table === "session_pr_epochs"
+        order: async (column: string) => {
+          expect(table).toBe("github_installations");
+          expect(column).toBe("workspace_id");
+          return { data: installations, error: null };
+        },
+        maybeSingle: async () => {
+          const installationRowId = String(scoped.github_installation_id);
+          return {
+            data:
+              table === "session_pr_epochs"
                 ? epoch
-                : repository,
-          error: null,
-        }),
+                : installationRowId in repositories
+                  ? repositories[installationRowId]
+                  : repository,
+            error: null,
+          };
+        },
       };
       return query;
     },
@@ -635,6 +650,76 @@ describe("handleGitHubPullRequestEvent", () => {
     rpc.mockResolvedValue({ data: null, error });
     await expect(handleGitHubPullRequestEvent(payload(), env)).rejects.toBe(error);
   });
+
+  describe("an installation linked to several workspaces", () => {
+    function appliedEvents(rpc: ReturnType<typeof buildPrAdmin>["rpc"]) {
+      return (rpc.mock.calls as unknown as Array<[string, unknown]>)
+        .filter(([name]) => name === "apply_github_pull_request_event")
+        .map(([, args]) => args);
+    }
+    const linked = [
+      { id: "ghi-1", workspace_id: "ws-1" },
+      { id: "ghi-2", workspace_id: "ws-2" },
+    ];
+
+    it("applies the event to each workspace through its own repository row", async () => {
+      const { rpc, filters } = buildPrAdmin({
+        installations: linked,
+        repositories: {
+          "ghi-1": { id: "repo-1", full_name: "acme/app" },
+          "ghi-2": { id: "repo-2", full_name: "acme/app" },
+        },
+      });
+      await handleGitHubPullRequestEvent(payload(), env);
+      expect(filters).toEqual([
+        ["github_installations", "installation_id", 999],
+        ["github_repositories", "github_installation_id", "ghi-1"],
+        ["github_repositories", "repo_id", 555],
+        ["github_repositories", "github_installation_id", "ghi-2"],
+        ["github_repositories", "repo_id", 555],
+      ]);
+      expect(appliedEvents(rpc)).toEqual([
+        expect.objectContaining({ target_workspace_id: "ws-1", target_repository_id: "repo-1" }),
+        expect.objectContaining({ target_workspace_id: "ws-2", target_repository_id: "repo-2" }),
+      ]);
+    });
+
+    it("skips a workspace that did not install the repository without affecting the others", async () => {
+      const { rpc } = buildPrAdmin({
+        installations: linked,
+        repositories: { "ghi-1": null, "ghi-2": { id: "repo-2", full_name: "acme/app" } },
+      });
+      await handleGitHubPullRequestEvent(payload(), env);
+      expect(appliedEvents(rpc)).toEqual([
+        expect.objectContaining({ target_workspace_id: "ws-2", target_repository_id: "repo-2" }),
+      ]);
+    });
+
+    it("still reaches later workspaces when one fails, then reports the failure", async () => {
+      const { rpc } = buildPrAdmin({
+        installations: linked,
+        repositories: {
+          "ghi-1": { id: "repo-1", full_name: "acme/app" },
+          "ghi-2": { id: "repo-2", full_name: "acme/app" },
+        },
+      });
+      const error = new Error("workspace one unavailable");
+      rpc.mockImplementation(async (name: string, args?: unknown) => {
+        if (
+          name === "apply_github_pull_request_event" &&
+          (args as { target_workspace_id: string }).target_workspace_id === "ws-1"
+        ) {
+          return { data: null, error };
+        }
+        return { data: null, error: null };
+      });
+      await expect(handleGitHubPullRequestEvent(payload(), env)).rejects.toBe(error);
+      expect(rpc).toHaveBeenCalledWith(
+        "apply_github_pull_request_event",
+        expect.objectContaining({ target_workspace_id: "ws-2" }),
+      );
+    });
+  });
 });
 
 // ---- installation lifecycle ---------------------------------------------
@@ -694,7 +779,7 @@ describe("handleGitHubInstallationEvent", () => {
     vi.clearAllMocks();
   });
 
-  it("deletes the installation row when GitHub reports the app was uninstalled", async () => {
+  it("deletes every linked workspace's installation row when the app is uninstalled", async () => {
     const { admin, calls } = buildInstallationsAdmin();
     mocked.createSupabaseAdminClient.mockReturnValue(admin);
 
@@ -707,7 +792,7 @@ describe("handleGitHubInstallationEvent", () => {
     });
   });
 
-  it("toggles the suspended flag on suspend and unsuspend events", async () => {
+  it("toggles the suspended flag in every linked workspace on suspend and unsuspend", async () => {
     const { admin, calls } = buildInstallationsAdmin();
     mocked.createSupabaseAdminClient.mockReturnValue(admin);
 
@@ -756,31 +841,39 @@ describe("handleGitHubInstallationRepositoriesEvent", () => {
   });
 
   function buildLookupAdmin(opts: {
-    installation: { workspace_id: string; installation_id: number } | null;
+    installations: { workspace_id: string; installation_id: number }[];
     error?: { message: string } | null;
   }) {
-    return {
+    const filters: Array<[string, unknown]> = [];
+    const admin = {
       from: (table: string) => {
         if (table !== "github_installations") {
           throw new Error(`unexpected table ${table}`);
         }
         return {
           select: () => ({
-            eq: () => ({
-              maybeSingle: async () => ({
-                data: opts.installation,
-                error: opts.error ?? null,
-              }),
-            }),
+            eq: (column: string, value: unknown) => {
+              filters.push([column, value]);
+              return {
+                order: async (orderColumn: string) => {
+                  expect(orderColumn).toBe("workspace_id");
+                  return {
+                    data: opts.error ? null : opts.installations,
+                    error: opts.error ?? null,
+                  };
+                },
+              };
+            },
           }),
         };
       },
     } as unknown;
+    return { admin, filters };
   }
 
   it("re-syncs the workspace's repositories when the installation is recognized", async () => {
-    const admin = buildLookupAdmin({
-      installation: { workspace_id: "ws-1", installation_id: 123 },
+    const { admin, filters } = buildLookupAdmin({
+      installations: [{ workspace_id: "ws-1", installation_id: 123 }],
     });
     mocked.createSupabaseAdminClient.mockReturnValue(admin);
 
@@ -789,6 +882,7 @@ describe("handleGitHubInstallationRepositoriesEvent", () => {
       env,
     );
 
+    expect(filters).toEqual([["installation_id", 123]]);
     expect(mocked.syncGitHubRepositoriesForWorkspace).toHaveBeenCalledTimes(1);
     expect(mocked.syncGitHubRepositoriesForWorkspace).toHaveBeenCalledWith(
       { installationId: 123, workspaceId: "ws-1" },
@@ -796,8 +890,53 @@ describe("handleGitHubInstallationRepositoriesEvent", () => {
     );
   });
 
+  it("re-syncs every workspace linked to the installation", async () => {
+    const { admin } = buildLookupAdmin({
+      installations: [
+        { workspace_id: "ws-1", installation_id: 123 },
+        { workspace_id: "ws-2", installation_id: 123 },
+      ],
+    });
+    mocked.createSupabaseAdminClient.mockReturnValue(admin);
+
+    await handleGitHubInstallationRepositoriesEvent(
+      { action: "added", installation: { id: 123 } },
+      env,
+    );
+
+    expect(mocked.syncGitHubRepositoriesForWorkspace.mock.calls).toEqual([
+      [{ installationId: 123, workspaceId: "ws-1" }, env],
+      [{ installationId: 123, workspaceId: "ws-2" }, env],
+    ]);
+  });
+
+  it("syncs the remaining workspaces when one fails, then reports the failure", async () => {
+    const { admin } = buildLookupAdmin({
+      installations: [
+        { workspace_id: "ws-1", installation_id: 123 },
+        { workspace_id: "ws-2", installation_id: 123 },
+      ],
+    });
+    mocked.createSupabaseAdminClient.mockReturnValue(admin);
+    const failure = new Error("sync boom");
+    mocked.syncGitHubRepositoriesForWorkspace.mockRejectedValueOnce(failure);
+
+    await expect(
+      handleGitHubInstallationRepositoriesEvent(
+        { action: "added", installation: { id: 123 } },
+        env,
+      ),
+    ).rejects.toBe(failure);
+
+    expect(mocked.syncGitHubRepositoriesForWorkspace).toHaveBeenCalledTimes(2);
+    expect(mocked.syncGitHubRepositoriesForWorkspace).toHaveBeenLastCalledWith(
+      { installationId: 123, workspaceId: "ws-2" },
+      env,
+    );
+  });
+
   it("is a no-op when the installation isn't tracked locally (nothing to sync)", async () => {
-    const admin = buildLookupAdmin({ installation: null });
+    const { admin } = buildLookupAdmin({ installations: [] });
     mocked.createSupabaseAdminClient.mockReturnValue(admin);
 
     await handleGitHubInstallationRepositoriesEvent(
@@ -809,8 +948,8 @@ describe("handleGitHubInstallationRepositoriesEvent", () => {
   });
 
   it("propagates lookup errors so retries can surface", async () => {
-    const admin = buildLookupAdmin({
-      installation: null,
+    const { admin } = buildLookupAdmin({
+      installations: [],
       error: { message: "lookup boom" },
     });
     mocked.createSupabaseAdminClient.mockReturnValue(admin);

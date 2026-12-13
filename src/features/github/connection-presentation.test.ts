@@ -38,8 +38,8 @@ describe("githubReturnFeedback", () => {
     ["denied", "GitHub didn’t grant access, so nothing was connected."],
     ["not_org_admin", "Only an owner of this GitHub organization can connect its installation."],
     [
-      "installation_linked_elsewhere",
-      "This GitHub installation is already connected to another Wallie workspace",
+      "workspace_has_other_installation",
+      "This workspace already uses a different GitHub installation.",
     ],
     ["github_unavailable", "GitHub didn’t respond in time."],
   ])("explains %s", (reason, text) => {

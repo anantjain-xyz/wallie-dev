@@ -1,6 +1,6 @@
 # GitHub pull request automation events
 
-A factory can trigger work from pull request lifecycle events in an installed repository. Wallie verifies the webhook signature and resolves the GitHub installation and base repository to one active factory before recording automation work.
+A factory can trigger work from pull request lifecycle events in an installed repository. Wallie verifies the webhook signature and resolves the GitHub installation and base repository to an active factory in each workspace linked to that installation before recording automation work. Every linked workspace gets its own receipt for the same delivery; the RPC returns that receipt directly when one workspace matched, or a `receipts` array in workspace order when several did.
 
 | GitHub action                                   | Automation action                               |
 | ----------------------------------------------- | ----------------------------------------------- |

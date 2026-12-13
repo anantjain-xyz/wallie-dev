@@ -31,8 +31,6 @@ const failureCopy: Record<GitHubConnectFailureReason, string> = {
     "GitHub didn’t respond in time. Wait a minute, then try Install GitHub App again.",
   workspace_has_other_installation:
     "This workspace already uses a different GitHub installation. Use Manage on GitHub to change which repositories Wallie can access.",
-  installation_linked_elsewhere:
-    "This GitHub installation is already connected to another Wallie workspace, and an installation can be connected to only one workspace.",
 };
 
 export function githubReturnFeedback(

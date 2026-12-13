@@ -181,44 +181,28 @@ export async function upsertGitHubInstallationForWorkspace(
   input: Record<string, string | undefined> = process.env,
 ) {
   const admin = createSupabaseAdminClient(input);
+  // One installation may be linked to many workspaces, so only this workspace's
+  // own row matters here. The callback has already proven, for this link, that
+  // the requester manages the workspace and owns the GitHub account or
+  // organization; that proof never depends on whether other workspaces use it.
   async function findExistingInstallation() {
     const { data: existingRows, error } = await admin
       .from("github_installations")
       .select(installationSelect)
-      .or(`workspace_id.eq.${values.workspaceId},installation_id.eq.${values.installationId}`);
+      .eq("workspace_id", values.workspaceId);
 
     if (error) {
       throw error;
     }
 
-    if (
-      (existingRows ?? []).some(
-        (row) =>
-          row.installation_id === values.installationId && row.workspace_id !== values.workspaceId,
-      )
-    ) {
-      throw new GitHubConnectError(
-        "installation_linked_elsewhere",
-        "This GitHub installation is already connected to another workspace.",
-      );
-    }
-
-    if (
-      (existingRows ?? []).some(
-        (row) =>
-          row.workspace_id === values.workspaceId && row.installation_id !== values.installationId,
-      )
-    ) {
+    if ((existingRows ?? []).some((row) => row.installation_id !== values.installationId)) {
       throw new GitHubConnectError(
         "workspace_has_other_installation",
         "Disconnect the current GitHub installation before connecting a different one.",
       );
     }
 
-    return (existingRows ?? []).find(
-      (row) =>
-        row.workspace_id === values.workspaceId && row.installation_id === values.installationId,
-    );
+    return existingRows?.[0];
   }
 
   const existingInstallation = await findExistingInstallation();
@@ -265,8 +249,8 @@ export async function upsertGitHubInstallationForWorkspace(
     .single();
 
   if (error?.code === "23505") {
-    // Unique constraints arbitrate concurrent claims. Refresh only if the winner
-    // claimed this exact installation for this same workspace.
+    // The one-installation-per-workspace constraint arbitrates concurrent claims.
+    // Refresh only if the winner claimed this exact installation.
     const concurrentInstallation = await findExistingInstallation();
     if (concurrentInstallation) {
       return refreshExistingInstallation(concurrentInstallation.id);
