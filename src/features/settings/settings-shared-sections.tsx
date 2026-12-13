@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 
+import { githubReturnFeedback } from "@/features/github/connection-presentation";
 import type {
   SettingsInitialData,
   SettingsPageData,
@@ -262,8 +263,7 @@ export function WorkspaceIntegrationsSections({
       <GithubIntegrationIsland
         canManage={canManage}
         github={github}
-        githubReason={githubReason}
-        githubStatus={githubStatus}
+        initialFeedback={githubReturnFeedback(githubStatus, github.installation, githubReason)}
         workspaceId={workspace.id}
       />
       <Suspense

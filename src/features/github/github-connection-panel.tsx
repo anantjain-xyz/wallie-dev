@@ -9,7 +9,7 @@ import type {
   GitHubRepositorySyncResponse,
 } from "@/features/github/contracts";
 import type { WorkspaceGitHubData, WorkspaceGitHubRepository } from "@/features/github/data";
-import { githubDeploymentSetup } from "@/features/github/connection-presentation";
+import { githubDeploymentSetup } from "@/features/github/deployment-setup-copy";
 import { notifySessionRepositoriesChanged } from "@/features/sessions/session-repository-cache-events";
 import { ConnectionEvidence, quietConnectionAction } from "@/features/settings/connection-evidence";
 import type { FlashMessage } from "@/features/settings/settings-types";

@@ -4,10 +4,8 @@ import {
   type GitHubConnectFailureReason,
 } from "@/features/github/connect-errors";
 import type { WorkspaceGitHubData } from "@/features/github/data";
+import { githubDeploymentSetup } from "@/features/github/deployment-setup-copy";
 import type { FlashMessage } from "@/features/settings/settings-types";
-
-export const githubDeploymentSetup =
-  "This Wallie deployment needs a GitHub App. Ask the person who runs Wallie to configure it.";
 
 const genericFailure =
   "Couldn’t finish connecting GitHub. Start again with Install GitHub App. If it keeps failing, ask the person who runs Wallie to check the server logs.";
