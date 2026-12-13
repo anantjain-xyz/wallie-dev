@@ -3,13 +3,16 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { OnboardingPipelineEditor } from "@/features/onboarding/onboarding-pipeline-editor";
 import { useReportStepActionState } from "@/features/onboarding/use-report-step-action-state";
 import { stageToDraft, validatePipelineDraft } from "@/features/pipeline/editor-primitives";
 import { PipelineReadView } from "@/features/pipeline/pipeline-read-view";
 
-import { pipelineStepActionState } from "./action-states";
+import {
+  pipelineContinueLabel,
+  pipelineStepActionState,
+  pipelineStepReviewed,
+} from "./action-states";
 import type { OnboardingStepProps } from "./types";
 
 export default function PipelineStep({
@@ -17,24 +20,15 @@ export default function PipelineStep({
   defaultPipelineHref,
   isSaving,
   onDraftStateChange,
-  onCompleteStep,
-  onKeepPipeline,
-  onPipelineCompleted,
+  onPipelineSaved,
   onStepActionStateChange,
 }: OnboardingStepProps) {
-  const [customizing, setCustomizing] = useState(false);
-  useReportStepActionState(onStepActionStateChange, pipelineStepActionState(data));
-  const customizeButtonRef = useRef<HTMLButtonElement>(null);
-  const wasCustomizing = useRef(false);
+  const [editing, setEditing] = useState(false);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const wasEditing = useRef(false);
   const { onboarding, pipeline } = data;
-  const reviewed =
-    onboarding.status === "completed" ||
-    Boolean(onboarding.completedAt) ||
-    onboarding.completedSteps.includes("pipeline");
-  const useSavedPlanBuild =
-    data.canManage &&
-    onKeepPipeline &&
-    !customizing &&
+  const reviewed = pipelineStepReviewed(data);
+  const keepsPlanBuild =
     !reviewed &&
     pipeline?.isDefault &&
     pipeline.stages.length === 2 &&
@@ -43,73 +37,73 @@ export default function PipelineStep({
     pipeline.stages[1]?.slug === "build" &&
     pipeline.stages[1]?.name === "Build" &&
     validatePipelineDraft({ name: pipeline.name, stages: pipeline.stages.map(stageToDraft) }).ok;
+  const view =
+    pipeline && !data.canManage
+      ? "read"
+      : editing
+        ? "editor"
+        : pipeline && reviewed
+          ? "reviewed"
+          : keepsPlanBuild
+            ? "plan-build"
+            : "editor";
+  // The open editor reports the footer's Continue itself, so it can save the draft first.
+  useReportStepActionState(
+    view === "editor" ? undefined : onStepActionStateChange,
+    pipelineStepActionState(data),
+  );
 
   useEffect(() => {
-    if (customizing) document.getElementById("pipeline-name")?.focus();
-    // Cancel returns to the Plan → Build summary; put focus back on Customize stages.
-    else if (wasCustomizing.current) customizeButtonRef.current?.focus();
-    wasCustomizing.current = customizing;
-  }, [customizing]);
+    if (editing) document.getElementById("pipeline-stage-0-name")?.focus();
+    // Cancel returns to the stage summary; put focus back on the button that opened the editor.
+    else if (wasEditing.current) editButtonRef.current?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
 
-  if (pipeline && (reviewed || !data.canManage)) {
+  if (view === "editor") {
     return (
-      <div className="space-y-3">
-        <PipelineReadView
-          members={data.workspaceMembers}
-          pipeline={pipeline}
-          showName={!(data.canManage && defaultPipelineHref)}
-        />
-        {data.canManage && defaultPipelineHref ? (
-          <Link
-            className="ui-button min-h-11"
-            href={`${defaultPipelineHref}#${pipeline.stages.length ? "definition-field-stages" : "factory-setup"}`}
-          >
-            {pipeline.stages.length ? "Open Default pipeline" : "Open Default pipeline setup"}
-          </Link>
-        ) : null}
-      </div>
-    );
-  }
-
-  if (useSavedPlanBuild) {
-    return (
-      <div className="space-y-4">
-        {/* First run: the Keep Plan → Build button names the stages, so the pipeline name is noise. */}
-        <PipelineReadView members={data.workspaceMembers} pipeline={pipeline} showName={false} />
-        <div className="flex flex-wrap gap-2">
-          <button
-            className="ui-button-primary min-h-11"
-            disabled={isSaving}
-            onClick={onKeepPipeline}
-            type="button"
-          >
-            <ActionButtonLabel idle="Keep Plan → Build" pending={isSaving} pendingLabel="Saving…" />
-          </button>
-          <button
-            className="ui-button min-h-11"
-            disabled={isSaving}
-            onClick={() => setCustomizing(true)}
-            ref={customizeButtonRef}
-            type="button"
-          >
-            Customize stages
-          </button>
-        </div>
-      </div>
+      <OnboardingPipelineEditor
+        canManage={data.canManage}
+        continueLabel={reviewed ? undefined : pipelineContinueLabel(pipeline)}
+        navigationPending={isSaving}
+        onCancel={editing ? () => setEditing(false) : undefined}
+        onDraftStateChange={onDraftStateChange}
+        onSaved={(saved) => onPipelineSaved?.(saved)}
+        onStepActionStateChange={onStepActionStateChange}
+        pipeline={pipeline}
+        // The footer's Continue saves and advances; once setup is finished, it isn't there.
+        saveVariant={onboarding.status === "completed" ? "primary" : "secondary"}
+        workspaceId={data.workspace.id}
+        workspaceMembers={data.workspaceMembers}
+      />
     );
   }
 
   return (
-    <OnboardingPipelineEditor
-      canManage={data.canManage}
-      navigationPending={isSaving}
-      onCancel={customizing ? () => setCustomizing(false) : undefined}
-      onCompleted={onPipelineCompleted}
-      onRetryProgress={() => onCompleteStep("pipeline:save", "Pipeline saved.")}
-      onDraftStateChange={onDraftStateChange}
-      pipeline={data.pipeline}
-      workspaceId={data.workspace.id}
-      workspaceMembers={data.workspaceMembers}
-    />
+    <div className="space-y-4">
+      <PipelineReadView members={data.workspaceMembers} pipeline={pipeline} />
+      {view === "read" ? null : (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <button
+            className="ui-button min-h-11"
+            disabled={isSaving}
+            onClick={() => setEditing(true)}
+            ref={editButtonRef}
+            type="button"
+          >
+            {view === "plan-build" ? "Customize stages" : "Edit stages"}
+          </button>
+          {/* The first run edits stages here; the factory definition only makes sense afterwards. */}
+          {view === "reviewed" && defaultPipelineHref ? (
+            <Link
+              className="type-secondary rounded-content text-accent underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+              href={`${defaultPipelineHref}#definition-field-stages`}
+            >
+              Edit stages in Runtime &amp; Releases
+            </Link>
+          ) : null}
+        </div>
+      )}
+    </div>
   );
 }

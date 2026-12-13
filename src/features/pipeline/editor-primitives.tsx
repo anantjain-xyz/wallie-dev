@@ -966,6 +966,7 @@ export function PipelineEditorControls({
   onSave,
   saveDisabled = false,
   saveLabel = "Save pipeline",
+  saveVariant = "primary",
   savingLabel = "Saving…",
 }: {
   addLabel?: string;
@@ -977,6 +978,8 @@ export function PipelineEditorControls({
   onSave: () => void;
   saveDisabled?: boolean;
   saveLabel?: string;
+  /** "secondary" where another control on the page is the primary action. */
+  saveVariant?: "primary" | "secondary";
   savingLabel?: string;
 }) {
   if (!canManage) return null;
@@ -1000,7 +1003,7 @@ export function PipelineEditorControls({
         ) : null}
         <button
           type="button"
-          className="ui-button-primary"
+          className={saveVariant === "primary" ? "ui-button-primary" : "ui-button"}
           disabled={isPending || saveDisabled}
           onClick={onSave}
         >

@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { OverlayProvider } from "@/components/ui/overlay-provider";
+import type { OnboardingStepActionState } from "@/features/onboarding/footer-state";
 import { OnboardingPipelineEditor } from "@/features/onboarding/onboarding-pipeline-editor";
 import type { OnboardingStepDraftState } from "@/features/onboarding/steps/types";
 import type { SessionPipeline } from "@/features/sessions/types";
@@ -51,9 +52,8 @@ function renderEditor(
     <OverlayProvider>
       <OnboardingPipelineEditor
         canManage
-        onCompleted={vi.fn(async () => true)}
         onDraftStateChange={onDraftStateChange}
-        onRetryProgress={vi.fn(async () => true)}
+        onSaved={vi.fn()}
         pipeline={pipeline()}
         workspaceId="workspace-1"
         workspaceMembers={[]}
@@ -179,5 +179,103 @@ describe("OnboardingPipelineEditor", () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
     fireEvent.click(await screen.findByRole("button", { name: "Discard changes" }));
     expect(onCancel).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the pipeline name only when it needs fixing", async () => {
+    vi.useFakeTimers();
+    renderEditor({ pipeline: { ...pipeline(), name: "" } });
+    expect(document.getElementById("pipeline-name")).toBeNull();
+
+    // An edit lets Save run validation; the blank saved name surfaces its field.
+    fireEvent.change(promptField(0), { target: { value: "Plan it differently." } });
+    fireEvent.click(screen.getByRole("button", { name: "Save pipeline" }));
+    await act(async () => vi.runAllTimers());
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox", { name: /Pipeline name/ })).toHaveFocus();
+  });
+
+  describe("footer Continue", () => {
+    function renderReporting(props: Partial<Parameters<typeof OnboardingPipelineEditor>[0]> = {}) {
+      const reports: Array<OnboardingStepActionState | null> = [];
+      const onSaved = vi.fn();
+      renderEditor({
+        continueLabel: "Continue with Plan → Build",
+        onSaved,
+        onStepActionStateChange: (state) => reports.push(state),
+        ...props,
+      });
+      return { latest: () => reports.at(-1), onSaved };
+    }
+
+    it("keeps the saved stages until something is edited, then saves before continuing", async () => {
+      const { latest, onSaved } = renderReporting();
+      expect(latest()).toEqual({
+        continueBlockedReason: null,
+        continueLabel: "Continue with Plan → Build",
+      });
+
+      fireEvent.change(promptField(0), { target: { value: "Plan it differently." } });
+      expect(latest()).toMatchObject({ continueLabel: "Save and continue" });
+      const saved = { ...pipeline(), operatingRulesMd: "Be honest." };
+      saved.stages[0]!.promptTemplateMd = "Plan it differently.";
+      fetchMock.mockResolvedValueOnce(Response.json({ pipeline: saved }));
+
+      let continued: boolean | undefined;
+      await act(async () => {
+        continued = await latest()!.onBeforeContinue!();
+      });
+
+      expect(continued).toBe(true);
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/workspaces/workspace-1/pipeline",
+        expect.objectContaining({ method: "PUT" }),
+      );
+      expect(onSaved).toHaveBeenCalledWith(saved);
+    });
+
+    it("stays on the step with a reason while validation fails", async () => {
+      vi.useFakeTimers();
+      const { latest, onSaved } = renderReporting();
+      fireEvent.change(promptField(1), { target: { value: "   " } });
+
+      let continued: boolean | undefined;
+      await act(async () => {
+        continued = await latest()!.onBeforeContinue!();
+        vi.runAllTimers();
+      });
+
+      expect(continued).toBe(false);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(onSaved).not.toHaveBeenCalled();
+      expect(latest()).toMatchObject({
+        continueBlockedReason: "Fix the highlighted pipeline fields to continue.",
+        continueLabel: "Save and continue",
+      });
+      expect(promptField(1)).toHaveFocus();
+
+      fireEvent.change(promptField(1), { target: { value: "Build it." } });
+      expect(latest()).toMatchObject({ continueBlockedReason: null });
+    });
+
+    it("stays on the step when the save fails", async () => {
+      const { latest, onSaved } = renderReporting();
+      fireEvent.change(promptField(0), { target: { value: "Plan it differently." } });
+      fetchMock.mockResolvedValueOnce(Response.json({ error: "Nope" }, { status: 500 }));
+
+      let continued: boolean | undefined;
+      await act(async () => {
+        continued = await latest()!.onBeforeContinue!();
+      });
+
+      expect(continued).toBe(false);
+      expect(onSaved).not.toHaveBeenCalled();
+      expect(latest()).toMatchObject({ continueLabel: "Save and continue" });
+    });
+
+    it("asks for a stage before continuing with none", () => {
+      const { latest } = renderReporting({ pipeline: { ...pipeline(), stages: [] } });
+      expect(latest()).toMatchObject({ continueBlockedReason: "Add a stage to continue." });
+    });
   });
 });

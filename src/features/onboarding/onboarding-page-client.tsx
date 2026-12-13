@@ -42,7 +42,6 @@ import { StepFooter } from "@/features/onboarding/step-footer";
 import {
   executionStepBlocker,
   getSetupVerificationChecklist,
-  getVerificationRecovery,
   onboardingProgressConflict,
   onboardingWorkspaceActionError,
   repositoryStepBlocker,
@@ -318,8 +317,6 @@ export function OnboardingPageClient({
   const verifyChecklist = getSetupVerificationChecklist(data, serverBlockerIds);
   const firstBlocker = verifyChecklist.find((item) => !item.passed);
   const verifyCompletionBlocked = Boolean(firstBlocker);
-  const verificationRunning = data.setupHealth.latestSandboxCapabilityCheck?.status === "running";
-  const prerequisite = getVerificationRecovery(data, firstBlocker);
   const sessionsDestination = workspaceSessionsPath(data.workspace.slug);
   const afterCompletionDestination = hasCompletedBefore
     ? sessionsDestination
@@ -501,14 +498,8 @@ export function OnboardingPageClient({
     return Boolean(nextData);
   }
 
-  async function completePipelineStep(
-    action: string,
-    pipeline: NonNullable<WorkspaceOnboardingData["pipeline"]>,
-  ) {
-    const nextData = applySavedPipelineToData(latestDataRef.current, pipeline);
-    latestDataRef.current = nextData;
-    setData(nextData);
-    return completeCurrentStep(action, "Pipeline saved.");
+  function applySavedPipeline(pipeline: NonNullable<WorkspaceOnboardingData["pipeline"]>) {
+    updateData((currentData) => applySavedPipelineToData(currentData, pipeline));
   }
 
   async function continueSetup() {
@@ -600,10 +591,13 @@ export function OnboardingPageClient({
   }
 
   function continueFromFooter() {
-    const beforeContinue =
-      stepActionReport?.step === onboarding.currentStep
-        ? stepActionReport.onBeforeContinue
-        : undefined;
+    const report = stepActionReport?.step === onboarding.currentStep ? stepActionReport : null;
+    if (report?.continueAction) {
+      // The step's own primary action runs in Continue's place; the step decides what follows.
+      if (!navigationDisabled && !saveInFlightRef.current && !leaveAction) report.continueAction();
+      return;
+    }
+    const beforeContinue = report?.onBeforeContinue;
     if (!beforeContinue) {
       requestLeave(() => void continueSetup());
       return;
@@ -750,73 +744,6 @@ export function OnboardingPageClient({
       Back to sessions
     </BackLink>
   ) : null;
-  const verificationActions =
-    isVerifyingStep && (data.canManage || isCompleted) ? (
-      <div className="flex flex-wrap items-center gap-2">
-        {data.canManage ? (
-          verificationNeedsRefresh ? (
-            <button
-              className="ui-button-primary min-h-11"
-              disabled={navigationDisabled}
-              onClick={() => void refreshOnboarding("verify:refresh")}
-              type="button"
-            >
-              <ActionButtonLabel
-                idle="Refresh checks"
-                pending={savingAction === "verify:refresh"}
-                pendingLabel="Refreshing…"
-              />
-            </button>
-          ) : prerequisite ? (
-            <button
-              className="ui-button-primary min-h-11"
-              data-step-link={prerequisite.step}
-              disabled={navigationDisabled}
-              onClick={() => requestStep(prerequisite.step)}
-              type="button"
-            >
-              {prerequisite.action}
-            </button>
-          ) : firstBlocker ? (
-            <button
-              className="ui-button-primary min-h-11"
-              disabled={navigationDisabled || verificationRunning}
-              form="onboarding-verification"
-              type="submit"
-            >
-              <ActionButtonLabel
-                idle={
-                  verificationRunning
-                    ? "Checking…"
-                    : firstBlocker.statusLabel === "Failed"
-                      ? "Retry verification"
-                      : data.setupHealth.latestSandboxCapabilityCheck
-                        ? "Verify again"
-                        : "Verify setup"
-                }
-                pending={isStartingVerification}
-                pendingLabel="Starting…"
-              />
-            </button>
-          ) : !isCompleted ? (
-            <button
-              className="ui-button-primary min-h-11"
-              disabled={navigationDisabled}
-              onClick={() => void completeOnboarding()}
-              type="button"
-            >
-              <ActionButtonLabel
-                idle={hasCompletedBefore ? "Finish setup" : "Finish setup and open a new session"}
-                pending={savingAction === "complete"}
-                pendingLabel="Saving…"
-              />
-            </button>
-          ) : null
-        ) : null}
-        {sessionsLink}
-      </div>
-    ) : null;
-
   const linearSettingsDestination = workspaceIntegrationsPath(data.workspace.slug, "linear");
 
   return (
@@ -944,8 +871,8 @@ export function OnboardingPageClient({
                 initialNow={renderNow}
                 isSaving={isSaving}
                 onCompleteStep={completeCurrentStep}
-                onKeepPipeline={() => requestLeave(() => void continueSetup())}
-                onPipelineCompleted={completePipelineStep}
+                onFinishSetup={completeOnboarding}
+                onPipelineSaved={applySavedPipeline}
                 onDataChange={updateData}
                 onDraftStateChange={onStepDraftStateChange}
                 onRefresh={async (action) => Boolean(await refreshOnboarding(action))}
@@ -957,7 +884,6 @@ export function OnboardingPageClient({
                 onSelectGithubRepository={selectGithubRepository}
                 onStepActionStateChange={onStepActionStateChange}
                 step={activeStep.id}
-                verificationActions={verificationActions}
                 verificationChecklist={verifyChecklist}
                 verificationNeedsRefresh={verificationNeedsRefresh}
               />
