@@ -607,7 +607,7 @@ describe("OnboardingPageClient", () => {
 
     expect(html).not.toContain('href="https://github.com/acme/repo-a"');
     expect(html).not.toContain("Prepare Wallie skills");
-    expect(html).not.toContain("Confirm manual installation");
+    expect(html).not.toContain("Mark ready");
     expect(reportedContinue(data)).toEqual(enabledContinue);
   });
 
@@ -757,12 +757,17 @@ describe("OnboardingPageClient", () => {
     const readyToAdvance = renderSetup(readyData);
 
     expect(blocked.match(/>Prepare Wallie skills<\/button>/g) ?? []).toHaveLength(1);
-    expect(blocked).toContain("Confirm manual installation");
+    expect(blocked).toContain("Skills already installed? Mark ready");
     expect(reportedContinue(blockedData)).toMatchObject({
       blockedReason: "Prepare Wallie skills to continue.",
       disabled: true,
     });
     expect(readyToAdvance).toContain("Prepare repository");
+    expect(readyToAdvance).toContain("Waiting for merge");
+    // With the commands saved, Continue is the next step: the open pull request isn't primary.
+    expect(readyToAdvance).not.toMatch(
+      /class="ui-button-primary[^"]*"[^>]*href="https:\/\/github.com\/acme\/repo-a\/pull\/12"/,
+    );
     expect(reportedContinue(readyData)).toEqual(enabledContinue);
   });
 
@@ -890,7 +895,7 @@ describe("OnboardingPageClient", () => {
     expect(runtimeHtml).not.toContain(">Runtime</span>");
   });
 
-  it("shows setup actions in Prepare repository for every synced repository", () => {
+  it("shows the selected repository's skills, with Change to pick another synced repository", () => {
     const primary = profile("repo-a");
     const html = renderToStaticMarkup(
       createElement(OnboardingPageClient, {
@@ -932,18 +937,35 @@ describe("OnboardingPageClient", () => {
       }),
     );
 
-    expect(html.match(/>Prepare Wallie skills<\/button>/g) ?? []).toHaveLength(2);
-    expect(html).toContain("Confirm manual installation");
+    expect(html.match(/>Prepare Wallie skills<\/button>/g) ?? []).toHaveLength(1);
+    expect(html).toContain("Skills already installed? Mark ready");
+    expect(html).toContain(">Change</button>");
+    expect(html).not.toContain("acme/repo-b");
   });
 
-  it("renders repository setup controls in the analysis step", () => {
+  it("lets a repository with an open setup pull request be analyzed and saved", () => {
     const data = onboardingData({
       github: {
         installation: connectedInstallation(),
         missingAppKeys: [],
         missingWebhookKeys: [],
         primaryProfile: null,
-        repositories: [repository("repo-a")],
+        repositories: [
+          repository("repo-a", {
+            onboarding: {
+              conflictReport: [],
+              githubRepositoryId: "repo-a",
+              installedSkillHash: null,
+              installedSkillVersion: null,
+              lastError: null,
+              setupBranchName: "wallie/setup-repo-a",
+              setupPrNumber: 12,
+              setupPrUrl: "https://github.com/acme/repo-a/pull/12",
+              status: "pr_open",
+              updatedAt: "2026-05-16T18:00:00.000Z",
+            },
+          }),
+        ],
       },
       onboarding: {
         completedAt: null,
@@ -975,16 +997,23 @@ describe("OnboardingPageClient", () => {
     const html = renderSetup(data);
 
     expect(html).toContain("Prepare repository");
-    expect(html).toContain("Prepare Wallie skills");
-    expect(html).toContain("Confirm manual installation");
-    expect(html).not.toContain(">Analyze repository</button>");
+    expect(html).toContain("Waiting for merge");
+    expect(html).toContain(">Check again</button>");
+    expect(html).not.toContain("Prepare Wallie skills");
+    expect(html).not.toContain("Mark ready");
+    // Analysis no longer waits for the merge, and it is the one primary action.
+    expect(html).toMatch(
+      /<button class="ui-button-primary[^"]*"[^>]*>Analyze repository<\/button>/,
+    );
+    const checklist = html.match(/<ol aria-label="Repository setup"[\s\S]*?<\/ol>/)?.[0] ?? "";
+    expect(checklist.match(/ui-button-primary/g) ?? []).toHaveLength(1);
     expect(reportedContinue(data)).toMatchObject({
-      blockedReason: "Save the repository profile to continue.",
+      blockedReason: "Save the setup commands to continue.",
       disabled: true,
     });
   });
 
-  it("renders repository analysis in the setup action row after skills are ready", () => {
+  it("makes analysis the next action once skills are ready", () => {
     const html = renderToStaticMarkup(
       createElement(OnboardingPageClient, {
         initialData: onboardingData({
@@ -1040,15 +1069,11 @@ describe("OnboardingPageClient", () => {
       }),
     );
 
-    expect(html).toContain(">Analyze repository</button>");
-    const selectedRow = html.match(
-      /<li[^>]*>\s*(?:(?!<\/li>)[\s\S])*?Selected repository(?:(?!<\/li>)[\s\S])*?<\/li>/,
-    )?.[0];
-    expect(selectedRow).toMatch(
-      /acme\/repo-a.*?<button class="ui-button-primary"[^>]*>Analyze repository<\/button>/,
+    expect(html).toMatch(
+      /<button class="ui-button-primary[^"]*"[^>]*>Analyze repository<\/button>/,
     );
     expect(html).not.toContain("Prepare Wallie skills");
-    expect(html).not.toContain("Confirm manual installation");
+    expect(html).not.toContain("Mark ready");
   });
 
   it("offers skill updates for ready repositories with stale installed skills", () => {
@@ -1109,7 +1134,7 @@ describe("OnboardingPageClient", () => {
 
     expect(html).toContain("Update skills");
     expect(html).toContain(">Analyze repository</button>");
-    expect(html).not.toContain("Confirm manual installation");
+    expect(html).not.toContain("Mark ready");
   });
 
   it("allows repository analysis progression when legacy state has an is_primary profile but no selected repo id", () => {
@@ -1157,7 +1182,9 @@ describe("OnboardingPageClient", () => {
     });
     const html = renderSetup(data);
 
-    expect(html).toContain("Repository profile");
+    expect(html).toContain("Setup commands");
+    expect(html).toContain("pnpm install");
+    expect(html).toContain(">Edit</button>");
     expect(html).not.toContain(">Primary<");
     expect(reportedContinue(data)).toEqual(enabledContinue);
   });

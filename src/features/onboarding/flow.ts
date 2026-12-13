@@ -26,7 +26,8 @@ export const ONBOARDING_STEPS: OnboardingStepDefinition[] = [
     title: "Connect GitHub",
   },
   {
-    description: "Choose a repository, review its setup commands, and prepare it for your agent.",
+    description:
+      "Choose the repository your agent works in, add Wallie’s skills to it, and confirm its setup commands.",
     id: "repository",
     shortTitle: "Repository",
     title: "Prepare repository",

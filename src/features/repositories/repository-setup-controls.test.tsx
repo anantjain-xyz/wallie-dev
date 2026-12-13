@@ -180,14 +180,24 @@ describe("repository setup cards", () => {
     const conflict = cardMarkup("conflict");
     const error = cardMarkup("error");
 
-    expect(setupRequired).toContain('aria-label="Not set up"');
+    // The checklist names each state in words; every state can analyze the repository.
     expect(setupRequired).toContain(">Prepare Wallie skills</button>");
-    expect(openPr).toContain('aria-label="Setup PR open"');
-    expect(openPr).toContain("Review setup pull request");
-    expect(conflict).toContain('aria-label="Conflict"');
-    expect(conflict).toContain("Review the listed skill files in GitHub, then retry setup.");
-    expect(error).toContain('aria-label="Error"');
+    expect(setupRequired).toContain("Skills already installed? Mark ready");
+    expect(openPr).toContain("Waiting for merge");
+    expect(openPr).toContain("Merge setup pull request #12 in GitHub.");
+    expect(openPr).toContain('href="https://github.com/acme/app/pull/12"');
+    expect(openPr).toContain(">Check again</button>");
+    expect(openPr).not.toContain("Prepare Wallie skills");
+    expect(openPr).not.toContain("Mark ready");
+    expect(conflict).toContain("Needs attention");
+    expect(conflict).toContain("This file differs from the Wallie version.");
+    expect(conflict).toContain(">Check again</button>");
+    expect(error).toContain("Needs attention");
     expect(error).toContain("Check the setup pull request or GitHub access, then try again.");
+    expect(error).toContain(">Try again</button>");
+    for (const html of [setupRequired, openPr, conflict, error]) {
+      expect(html).toContain(">Analyze repository</button>");
+    }
 
     for (const html of [setupRequired, openPr, conflict, error]) {
       expect(html).not.toContain(">Selected</span>");

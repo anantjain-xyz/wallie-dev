@@ -7,8 +7,9 @@ import {
   getVerificationRunLabel,
   hasActiveGithubRepositories,
 } from "@/features/onboarding/verification-presentation";
-import { repositorySetupCanAdvance } from "@/features/repositories/repository-setup-controls";
 import type { WorkspaceOnboardingStep } from "@/lib/onboarding/contracts";
+
+import { repositoryChecklistBlockedReason } from "./repository-checklist-model";
 
 /**
  * What each setup step reports to the shared footer. Pure, so the rules are testable
@@ -50,20 +51,27 @@ export function repositoryStepActionState(
   if (zeroState === "no-repositories") {
     return blocked("Give the GitHub App access to a repository to continue.");
   }
-  const selectedRepositoryId =
+  const requestedRepositoryId =
     data.onboarding.selectedGithubRepositoryId ?? data.github.primaryProfile?.githubRepositoryId;
-  if (!selectedRepositoryId) return blocked("Choose a repository to continue.");
-  if (!repositorySetupCanAdvance(data.setupHealth.repositorySetup.status)) {
-    return blocked("Prepare Wallie skills to continue.");
-  }
-  const { primaryRepositoryProfile } = data.setupHealth;
-  if (
-    !primaryRepositoryProfile.configured ||
-    primaryRepositoryProfile.repositoryId !== selectedRepositoryId
-  ) {
-    return blocked("Save the repository profile to continue.");
-  }
-  return ready();
+  // An archived selection counts as none: the step lists the active repositories again.
+  const selectedRepositoryId = data.github.repositories.some(
+    (repository) => repository.id === requestedRepositoryId && !repository.isArchived,
+  )
+    ? requestedRepositoryId
+    : null;
+  const { primaryRepositoryProfile, repositorySetup } = data.setupHealth;
+  return blockedOrReady(
+    repositoryChecklistBlockedReason({
+      commandsSaved:
+        primaryRepositoryProfile.configured &&
+        primaryRepositoryProfile.repositoryId === selectedRepositoryId,
+      skillsStatus: selectedRepositoryId ? repositorySetup.status : null,
+    }),
+  );
+}
+
+function blockedOrReady(reason: string | null) {
+  return reason ? blocked(reason) : ready();
 }
 
 /** The Pipeline step was reviewed before: setup finished once, or the step is done. */
