@@ -4,7 +4,11 @@ import Link from "next/link";
 import { EmptyState } from "@/components/ui/page-sections";
 import { isProductionDeploy } from "@/env/deploy";
 import { GitHubLinkExistingForm } from "@/features/github/github-link-existing-form";
-import { linkableGitHubInstallations, verificationData } from "@/features/onboarding/fixtures";
+import {
+  linkableGitHubInstallations,
+  verificationData,
+  workspaceSecret,
+} from "@/features/onboarding/fixtures";
 import type { SettingsPageData } from "@/features/settings/data";
 import { SettingsLoadingSkeleton } from "@/features/settings/loading-skeleton";
 import {
@@ -193,6 +197,14 @@ export default async function SettingsPreviewPage({
     data.github.installation = null;
     data.github.repositories = [];
     data.github.primaryProfile = null;
+  }
+  if (state === "secrets") {
+    // Run environment variables next to a reserved name that runs never receive.
+    data.workspaceSecrets = [
+      workspaceSecret("DATABASE_URL", { valuePreview: "...5432/dev" }),
+      workspaceSecret("GITHUB_TOKEN", { valuePreview: "...a1b2c3" }),
+      workspaceSecret("STRIPE_SECRET_KEY", { valuePreview: "...9f8e7d" }),
+    ];
   }
   if (state === "empty") {
     data.github.repositories = [];
