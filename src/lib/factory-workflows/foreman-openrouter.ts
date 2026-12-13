@@ -110,10 +110,10 @@ function perMillionCeiling(usdPerToken: string) {
   const [whole, fraction = ""] = usdPerToken.split(".");
   let mantissa = BigInt(whole + fraction);
   let scale = fraction.length - 6; // value = mantissa × 10^-scale
-  const extra = mantissa.toString().replace(/0+$/, "").length - 12;
+  const extra = mantissa.toString().length - 12;
   if (extra > 0) {
-    const unit = 10n ** BigInt(extra);
-    mantissa = (mantissa + unit - 1n) / unit;
+    const unit = BigInt(10) ** BigInt(extra);
+    mantissa = (mantissa + unit - BigInt(1)) / unit;
     scale -= extra;
   }
   return Number(`${mantissa}e${-scale}`);

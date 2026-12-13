@@ -296,8 +296,8 @@ describe("issued foreman OpenRouter transport", () => {
       Response.json({
         data: {
           endpoints: [
-            // 14 significant digits per million: 1.2345678901234 and 2.0000000000001.
-            { pricing: { prompt: "0.0000012345678901234", completion: "0.0000020000000000001" } },
+            // 14 significant digits per million: 1.2345678901234 and 2.00000000000010.
+            { pricing: { prompt: "0.0000012345678901234", completion: "0.00000200000000000010" } },
           ],
         },
       }),
