@@ -1,11 +1,36 @@
 "use client";
 
-import { DeliveryPolicySection } from "@/features/settings/delivery-policy-section";
+import dynamic from "next/dynamic";
+
 import { MergeOnApprovalSection } from "@/features/settings/merge-on-approval-section-lazy";
-import { ReviewReadyHoldSection } from "@/features/settings/review-ready-hold-section";
 import { useFactorySettings } from "@/features/settings/factory-settings";
 import { useOmitSettingsOutline } from "@/features/settings/settings-outline";
 import { Section } from "@/features/settings/settings-ui";
+
+// Rendered only after the factory settings load on the client and show a legacy pipeline, so
+// their forms and contracts stay out of the Workspace and Settings pages' first-load JavaScript.
+const DeliveryPolicySection = dynamic(
+  () =>
+    import("@/features/settings/delivery-policy-section").then(
+      (module) => module.DeliveryPolicySection,
+    ),
+  { loading: () => <PolicyLoading label="delivery policy" /> },
+);
+const ReviewReadyHoldSection = dynamic(
+  () =>
+    import("@/features/settings/review-ready-hold-section").then(
+      (module) => module.ReviewReadyHoldSection,
+    ),
+  { loading: () => <PolicyLoading label="review-ready setting" /> },
+);
+
+function PolicyLoading({ label }: { label: string }) {
+  return (
+    <p aria-busy="true" className="text-sm text-muted" role="status">
+      Loading {label}…
+    </p>
+  );
+}
 
 /**
  * The workspace-wide delivery policy, review-ready hold and merge-on-approval setting of a workspace whose default

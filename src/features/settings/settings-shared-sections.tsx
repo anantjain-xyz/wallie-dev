@@ -15,18 +15,16 @@ import {
   FactorySettingsProvider,
 } from "@/features/settings/factory-settings";
 import {
-  MaintenanceIsland,
-  RunExportsIsland,
-  VerifySetupIsland,
-} from "@/features/settings/islands/setup-usage-islands";
-import {
   GithubIntegrationIsland,
   LinearIntegrationIsland,
+  MaintenanceIsland,
   RepositoryIntegrationIsland,
+  RunExportsIsland,
   RuntimeIntegrationIsland,
   VercelIntegrationIsland,
+  VerifySetupIsland,
   WorkspaceSecretsIntegrationIsland,
-} from "@/features/settings/islands/integration-islands";
+} from "@/features/settings/islands/settings-islands-lazy";
 import { OmitSettingsOutline } from "@/features/settings/settings-outline";
 import {
   SETTINGS_SECTION_LIST_SPACING,
