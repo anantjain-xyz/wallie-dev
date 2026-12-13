@@ -249,10 +249,11 @@ cross join lateral public.publish_settings_factory_definition_draft(d.workspace_
 
 create function pg_temp.save_published_routes(rework_slug text, land_slug text)
 returns public.factory_linear_stage_routing language sql as $$
-  select public.save_linear_routing_config(a.workspace_id,'54450000-0000-4000-8000-000000000001',
-    rework_slug,r.status_mappings,p_land_slug => land_slug,p_check_revision => true,
-    p_expected_revision_id => a.revision_id)
-  from routing_settings_activation a join public.workspace_linear_routing r using(workspace_id);
+  select public.save_factory_linear_stage_routing(a.workspace_id,factory.id,
+    '54450000-0000-4000-8000-000000000001',rework_slug,p_land_slug => land_slug,
+    p_check_revision => true,p_expected_revision_id => a.revision_id)
+  from routing_settings_activation a
+  join public.factories factory on factory.workspace_id = a.workspace_id and factory.is_default;
   select routing.* from routing_settings_activation a
   join public.factories factory on factory.workspace_id = a.workspace_id and factory.is_default
   join public.factory_linear_stage_routing routing

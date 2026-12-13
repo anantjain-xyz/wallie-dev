@@ -13,8 +13,6 @@ import {
   type FactoryLinearStageRouting,
   type FactoryLinearStageRoutingUpdateInput,
   type FactoryLinearStageRoutingView,
-  type LinearRoutingConfig,
-  type LinearRoutingUpdateInput,
   type LinearStatusMappings,
 } from "@/lib/linear-routing/contracts";
 import type { Database, Tables } from "@/lib/supabase/database.types";
@@ -102,35 +100,6 @@ export async function saveLinearStatusMappings(input: {
     reworkStageSlug: "build",
     statusMappings: data.status_mappings,
   }).statusMappings;
-}
-
-/**
- * Workspace mappings plus the default factory's stage routing, atomically. Legacy: only pages
- * loaded before onboarding dropped Linear routing (#1262) send this; see the route.
- */
-export async function saveLinearRoutingConfig(input: {
-  actorUserId: string;
-  admin: AdminClient;
-  config: LinearRoutingUpdateInput;
-  workspaceId: string;
-}): Promise<LinearRoutingConfig> {
-  const parsed = linearRoutingUpdateSchema.parse(input.config);
-  const { data, error } = await input.admin.rpc("save_linear_routing_config", {
-    p_actor_user_id: input.actorUserId,
-    p_workspace_id: input.workspaceId,
-    p_land_slug: parsed.landStageSlug ?? undefined,
-    p_rework_slug: parsed.reworkStageSlug,
-    p_status_mappings: normalizeStatusMappings(parsed.statusMappings),
-    p_check_revision: parsed.expectedFactoryRevisionId !== undefined,
-    p_expected_revision_id: parsed.expectedFactoryRevisionId ?? undefined,
-  });
-
-  if (error) throw error;
-  return coerceLinearRoutingConfig({
-    landStageSlug: parsed.landStageSlug,
-    reworkStageSlug: parsed.reworkStageSlug,
-    statusMappings: data.status_mappings,
-  });
 }
 
 export async function readFactoryLinearStageRouting(input: {

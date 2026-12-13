@@ -1,0 +1,101 @@
+name: E2E
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+# Superseded pull-request runs are cancelled. Every other run gets its own
+# group, so main pushes are never cancelled or replaced while queued.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # The factory reference suite drives /dev/* fixtures on a production build.
+  # Every request other than the app's own pages is stubbed or aborted by the
+  # spec, so it needs no Supabase, secrets or network services. The Playwright
+  # config supplies placeholder public env vars and the preview deploy env.
+  e2e-factory-reference:
+    runs-on: ubuntu-latest
+    # Build (~5 min), browser provisioning (bounded to 11 min by
+    # bounded-retry.sh) and the suite (~2 min).
+    timeout-minutes: 25
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.0
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # The browser build is pinned by the installed Playwright version.
+      - name: Read Playwright version
+        id: playwright
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
+
+      # The runner retries a stalled Ubuntu mirror for longer than this job may
+      # run. Short timeouts and few retries let apt move on to the next mirror.
+      - name: Bound apt mirror stalls
+        run: |
+          sudo tee /etc/apt/apt.conf.d/99-bound-mirror-stalls > /dev/null <<'APT'
+          Acquire::Retries "2";
+          APT::Acquire::Retries "2";
+          Acquire::http::Timeout "15";
+          Acquire::https::Timeout "15";
+          APT
+
+      # A no-op when the cache restored this browser build.
+      - name: Install Chromium
+        run: bash scripts/ci/bounded-retry.sh 120 pnpm exec playwright install chromium
+
+      - name: Install Chromium system dependencies
+        run: bash scripts/ci/bounded-retry.sh 300 pnpm exec playwright install-deps chromium
+
+      - name: Build production app
+        run: pnpm build
+
+      # Same spec and output folder as `pnpm test:e2e:factory-reference`, on the
+      # build above. Traces and screenshots are kept only for failed tests.
+      - name: Run factory reference suite
+        env:
+          PLAYWRIGHT_HTML_OPEN: never
+          # Beside --output, not inside it: Playwright clears that folder first.
+          PLAYWRIGHT_HTML_OUTPUT_DIR: test-results/factory-reference-report
+        run: pnpm exec playwright test e2e/factory-reference.spec.ts --output=test-results/factory-reference --reporter=list,html
+
+      - name: Upload Playwright report and test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-factory-reference
+          path: |
+            test-results/factory-reference/
+            test-results/factory-reference-report/
+          if-no-files-found: ignore
+          retention-days: 7

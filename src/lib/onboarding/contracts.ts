@@ -190,11 +190,6 @@ export type OnboardingSetupHealth = {
     status: SetupPresenceStatus;
     updatedAt: string | null;
   };
-  linearRouting: {
-    configured: boolean;
-    status: SetupPresenceStatus;
-    updatedAt: string | null;
-  };
   workspaceSecrets: {
     configuredKeys: string[];
   };
