@@ -59,7 +59,6 @@ function Harness({ initialData }: { initialData: WorkspaceOnboardingData }) {
       onCompleteStep={vi.fn()}
       onDataChange={vi.fn()}
       onDraftStateChange={(state) => (draftState = state)}
-      onPipelineCompleted={vi.fn()}
       onRefresh={async () => {
         setData((current) => ({ ...current, linearSecret: savedKey }));
         return true;
