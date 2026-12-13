@@ -3,7 +3,7 @@ import {
   type AgentProvider,
   ALLOWED_AGENT_CONFIG_KEYS,
   OPENCODE_ZEN_PROVIDER_ID,
-  RECOMMENDED_AGENT_CONFIG_DEFAULTS,
+  UNSET_AGENT_PROVIDER_FALLBACK,
   getRecommendedAgentConfigDefault,
   isAgentConfigKey,
   modelMatchesProvider,
@@ -80,8 +80,25 @@ export function agentConfigEntriesToMap(
   return result;
 }
 
-export function configuredAgentConfigKeys(config: AgentConfigMap): AgentConfigKey[] {
-  return ALLOWED_AGENT_CONFIG_KEYS.filter((key) => config[key] !== undefined);
+/**
+ * The agent-config keys a person saved. Seeded rows (the provider a new
+ * workspace starts with and migration backfills) are Wallie's defaults, so a
+ * workspace with only those still reads as "not configured".
+ */
+export function savedAgentConfigKeys(
+  rows: ReadonlyArray<{ key: string; seeded: boolean }>,
+): AgentConfigKey[] {
+  const saved = new Set(rows.filter((row) => !row.seeded).map((row) => row.key));
+  return ALLOWED_AGENT_CONFIG_KEYS.filter((key) => saved.has(key));
+}
+
+/** Saved keys after a save: every key the save wrote is now a person's choice. */
+export function withSavedAgentConfigKeys(
+  savedKeys: readonly string[],
+  justSaved: ReadonlyArray<{ key: string }>,
+): AgentConfigKey[] {
+  const saved = new Set([...savedKeys, ...justSaved.map((entry) => entry.key)]);
+  return ALLOWED_AGENT_CONFIG_KEYS.filter((key) => saved.has(key));
 }
 
 export function resolveAgentConfigValue(key: AgentConfigKey, config: AgentConfigMap) {
@@ -93,10 +110,10 @@ export function resolveAgentConfigValue(key: AgentConfigKey, config: AgentConfig
 }
 
 function resolveProvider(config: AgentConfigMap): AgentProvider {
-  const rawProvider = config.agent_provider ?? RECOMMENDED_AGENT_CONFIG_DEFAULTS.agent_provider;
+  const rawProvider = config.agent_provider ?? UNSET_AGENT_PROVIDER_FALLBACK;
   return typeof rawProvider === "string"
-    ? (normalizeAgentProviderName(rawProvider) ?? RECOMMENDED_AGENT_CONFIG_DEFAULTS.agent_provider)
-    : RECOMMENDED_AGENT_CONFIG_DEFAULTS.agent_provider;
+    ? (normalizeAgentProviderName(rawProvider) ?? UNSET_AGENT_PROVIDER_FALLBACK)
+    : UNSET_AGENT_PROVIDER_FALLBACK;
 }
 
 function resolveModel(config: AgentConfigMap): string {
@@ -224,16 +241,28 @@ export function buildRuntimeReadiness(input: {
       const hasProviderKey = isZen
         ? input.openCodeConnection.connected
         : (input.openCodeConnection.providers ?? []).some((item) => item.providerId === providerId);
+      // The recommended `openrouter/…` models ask for the OpenRouter key by
+      // name; the Zen key never satisfies them. A literal rather than the
+      // provider-key-check labels keeps that module out of the workspace bundle.
+      const serviceLabel = providerId === "openrouter" ? "OpenRouter" : null;
       requirements.push({
         detail: hasProviderKey
           ? isZen
             ? "Your account has an OpenCode Zen API key saved."
-            : `Your account has a key saved for OpenCode provider “${providerId}”.`
+            : serviceLabel
+              ? `Your ${serviceLabel} API key is saved.`
+              : `Your account has a key saved for OpenCode provider “${providerId}”.`
           : isZen
             ? "Save an OpenCode Zen API key for your account."
-            : `Save an API key for OpenCode provider “${providerId}”.`,
+            : serviceLabel
+              ? `Save your ${serviceLabel} API key under provider ID “${providerId}”.`
+              : `Save an API key for OpenCode provider “${providerId}”.`,
         id: isZen ? "opencode-connection" : "opencode-provider-connection",
-        label: isZen ? "OpenCode Zen API key" : `OpenCode ${providerId} API key`,
+        label: isZen
+          ? "OpenCode Zen API key"
+          : serviceLabel
+            ? `${serviceLabel} API key`
+            : `OpenCode ${providerId} API key`,
         passed: hasProviderKey,
         step: "runtime",
       });

@@ -65,10 +65,20 @@ describe("createAgentRunner", () => {
 
   it("creates an OpenCodeRunner when a Zen API key is provided", () => {
     const runner = createAgentRunner("opencode", {
-      openCode: { credential: { secret: "zen-test-key" } },
+      openCode: { credential: { secret: "zen-test-key" }, model: "opencode/gpt-5.6-sol" },
     });
     expect(runner).toBeInstanceOf(OpenCodeRunner);
     expect(runner.provider).toBe("opencode");
+  });
+
+  it("runs the recommended OpenRouter model with an OpenRouter key, not a Zen key", () => {
+    expect(() =>
+      createAgentRunner("opencode", { openCode: { credential: { secret: "zen-test-key" } } }),
+    ).toThrow(/API key for provider "openrouter"/);
+    const runner = createAgentRunner("opencode", {
+      openCode: { providerCredentials: { openrouter: { secret: "openrouter-test-key" } } },
+    });
+    expect(runner).toBeInstanceOf(OpenCodeRunner);
   });
 
   it("creates an OpenCodeRunner for a custom provider key", () => {
@@ -97,8 +107,8 @@ describe("DEFAULT_AGENT_RUNNER_CONFIG", () => {
     expect(DEFAULT_AGENT_RUNNER_CONFIG.provider).toBe("codex");
     expect(DEFAULT_AGENT_RUNNER_CONFIG.model).toBe(DEFAULT_CODEX_MODEL);
     expect(DEFAULT_AGENT_RUNNER_CONFIG.effort).toBe(DEFAULT_AGENT_EFFORT);
-    expect(DEFAULT_CODEX_MODEL).toBe("gpt-5.6-sol");
-    expect(DEFAULT_CLAUDE_CODE_MODEL).toBe("claude-opus-4-8[1m]");
-    expect(DEFAULT_OPENCODE_MODEL).toBe("opencode/gpt-5.6-sol");
+    expect(DEFAULT_CODEX_MODEL).toBe("gpt-6.3-astra");
+    expect(DEFAULT_CLAUDE_CODE_MODEL).toBe("claude-opus-5-5");
+    expect(DEFAULT_OPENCODE_MODEL).toBe("openrouter/anthropic/claude-opus-5.5");
   });
 });

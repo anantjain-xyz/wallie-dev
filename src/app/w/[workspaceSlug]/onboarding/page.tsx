@@ -10,14 +10,14 @@ type WorkspaceOnboardingPageProps = {
   params: Promise<{
     workspaceSlug: string;
   }>;
-  searchParams?: Promise<{ github?: string | string[] }>;
+  searchParams?: Promise<{ github?: string | string[]; reason?: string | string[] }>;
 };
 
 export default async function WorkspaceOnboardingPage({
   params,
   searchParams,
 }: WorkspaceOnboardingPageProps) {
-  const { workspaceSlug } = await params;
+  const [{ workspaceSlug }, query] = await Promise.all([params, searchParams]);
   const authenticatedContext = await loadAuthenticatedWorkspaceContext(workspaceSlug);
   const result = await loadWorkspaceOnboardingDataForContext(authenticatedContext);
 
@@ -39,7 +39,8 @@ export default async function WorkspaceOnboardingPage({
           ? workspaceFactoryDefinitionPath(workspaceSlug, { factory: defaultFactory.id })
           : undefined
       }
-      githubStatus={(await searchParams)?.github}
+      githubReason={query?.reason}
+      githubStatus={query?.github}
       initialData={result.data}
       initialNow={new Date().toISOString()}
       key={`${authenticatedContext.user.id}:${result.data.workspace.id}`}

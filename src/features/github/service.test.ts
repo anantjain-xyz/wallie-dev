@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { GitHubConnectError } from "@/features/github/connect-errors";
 import type { Database, Tables } from "@/lib/supabase/database.types";
 
 const mocked = vi.hoisted(() => ({
@@ -216,6 +217,9 @@ describe("GitHub installation ownership", () => {
       await expect(
         upsertGitHubInstallationForWorkspace({ installationId: 42, workspaceId: workspaceA }, {}),
       ).rejects.toThrow("already connected to another workspace");
+      await expect(
+        upsertGitHubInstallationForWorkspace({ installationId: 42, workspaceId: workspaceA }, {}),
+      ).rejects.toMatchObject({ reason: "installation_linked_elsewhere" });
 
       expect(db.rows).toEqual(original);
       expect(db.deleted).not.toHaveBeenCalled();
@@ -232,6 +236,9 @@ describe("GitHub installation ownership", () => {
     await expect(
       upsertGitHubInstallationForWorkspace({ installationId: 42, workspaceId: workspaceA }, {}),
     ).rejects.toThrow("Disconnect the current GitHub installation");
+    await expect(
+      upsertGitHubInstallationForWorkspace({ installationId: 42, workspaceId: workspaceA }, {}),
+    ).rejects.toMatchObject({ reason: "workspace_has_other_installation" });
 
     expect(db.rows).toEqual([original]);
     expect(db.deleted).not.toHaveBeenCalled();
@@ -250,7 +257,10 @@ describe("GitHub installation ownership", () => {
 
     expect(results.map((result) => result.status)).toEqual(["fulfilled", "rejected"]);
     expect(results[1]).toMatchObject({
-      reason: new Error("This GitHub installation is already connected to another workspace."),
+      reason: new GitHubConnectError(
+        "installation_linked_elsewhere",
+        "This GitHub installation is already connected to another workspace.",
+      ),
     });
     expect(db.rows).toHaveLength(1);
     expect(db.rows[0]!.workspace_id).toBe(workspaceA);

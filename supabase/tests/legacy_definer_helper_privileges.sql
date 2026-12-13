@@ -111,6 +111,9 @@ insert into public.workspace_agent_config(workspace_id, key, value_json) values
   (pg_temp.leg_id(101), 'concurrency_limit', '3'),
   (pg_temp.leg_id(102), 'max_retries', '4');
 delete from public.workspace_onboarding where workspace_id in (pg_temp.leg_id(101), pg_temp.leg_id(102));
+-- The agent-config insert trigger seeds a provider row; these checks count only the rows above.
+delete from public.workspace_agent_config
+where key = 'agent_provider' and workspace_id in (pg_temp.leg_id(101), pg_temp.leg_id(102));
 
 -- Trigger: the seed fires for a service_role insert, which holds no EXECUTE.
 

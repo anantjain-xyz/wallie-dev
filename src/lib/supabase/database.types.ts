@@ -10377,6 +10377,7 @@ export type Database = {
           created_at: string
           id: string
           key: string
+          seeded: boolean
           updated_at: string
           value_json: Json
           workspace_id: string
@@ -10385,6 +10386,7 @@ export type Database = {
           created_at?: string
           id?: string
           key: string
+          seeded?: boolean
           updated_at?: string
           value_json?: Json
           workspace_id: string
@@ -10393,6 +10395,7 @@ export type Database = {
           created_at?: string
           id?: string
           key?: string
+          seeded?: boolean
           updated_at?: string
           value_json?: Json
           workspace_id?: string

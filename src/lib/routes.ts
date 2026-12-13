@@ -379,8 +379,12 @@ export function personalCodexConnectReturnPath(workspaceSlug: string) {
 }
 
 /** Where the GitHub App install callback returns outside onboarding. */
-export function workspaceGitHubCallbackReturnPath(workspaceSlug: string, status: string) {
-  return workspaceAreaPath(workspaceSlug, "integrations", { github: status });
+export function workspaceGitHubCallbackReturnPath(
+  workspaceSlug: string,
+  status: string,
+  reason?: string,
+) {
+  return workspaceAreaPath(workspaceSlug, "integrations", { github: status, reason });
 }
 
 export type WorkspaceUsageSection = "usage" | "run-exports" | "maintenance";

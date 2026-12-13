@@ -24,7 +24,7 @@ export interface ClaudeCodeRunnerOptions {
   credential?: ClaudeCodeCredential;
   /** Session credentials are loaded after remote setup, immediately before launch. */
   loadCredential?: () => Promise<ClaudeCodeCredential>;
-  /** Model identifier or Claude Code alias, e.g. "claude-opus-4-8[1m]". */
+  /** Model identifier or Claude Code alias, e.g. "claude-opus-5-5". */
   model?: string;
   /** Reasoning effort passed to Claude Code. */
   effort?: AgentEffort;

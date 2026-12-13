@@ -4,7 +4,11 @@
  * to the caller for persistence and real-time UI.
  */
 
-import { RECOMMENDED_AGENT_EFFORT, getRecommendedAgentModel } from "@/lib/agent-config/contracts";
+import {
+  RECOMMENDED_AGENT_EFFORT,
+  UNSET_AGENT_PROVIDER_FALLBACK,
+  getRecommendedAgentModel,
+} from "@/lib/agent-config/contracts";
 import type { AgentEffort } from "@/lib/agent-config/contracts";
 import type { FactoryMcpManifest } from "@/lib/factory-mcp/manifest";
 import type { AgentProvider, SandboxHandle } from "@/lib/sandbox/types";
@@ -151,7 +155,7 @@ export interface AgentRunner {
 export interface AgentRunnerConfig {
   /** Which provider to use. */
   provider: AgentProvider;
-  /** Model to use (provider-specific, e.g. "gpt-5.6-sol" or "claude-opus-4-8[1m]"). */
+  /** Model to use (provider-specific, e.g. "gpt-6.3-astra" or "claude-opus-5-5"). */
   model?: string;
   /** Reasoning effort passed to the selected agent CLI. */
   effort?: AgentEffort;
@@ -167,7 +171,7 @@ export const DEFAULT_CODEX_REASONING_EFFORT = DEFAULT_AGENT_EFFORT;
 export const DEFAULT_CLAUDE_CODE_EFFORT = DEFAULT_AGENT_EFFORT;
 
 export const DEFAULT_AGENT_RUNNER_CONFIG: AgentRunnerConfig = {
-  provider: "codex",
-  model: DEFAULT_CODEX_MODEL,
+  provider: UNSET_AGENT_PROVIDER_FALLBACK,
+  model: getRecommendedAgentModel(UNSET_AGENT_PROVIDER_FALLBACK),
   effort: DEFAULT_AGENT_EFFORT,
 };
