@@ -44,10 +44,10 @@ create unique index factory_connector_resources_active_key
   on public.factory_connector_resources (provider, external_tenant_id, resource_kind, external_resource_id)
   where released_at is null;
 
--- The partial index above keeps one active row per external resource; released
--- rows keep their history, so the key cannot stay global.
--- squawk-ignore ban-drop-constraint
 alter table public.factory_connector_resources
+  -- The partial index above keeps one active row per external resource; released
+  -- rows keep their history, so the key cannot stay global.
+  -- squawk-ignore ban-drop-constraint
   drop constraint factory_connector_resources_provider_external_tenant_id_res_key;
 
 create function public.release_connector_resource(p_workspace_id uuid, p_factory_id uuid, p_actor_user_id uuid,

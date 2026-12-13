@@ -36,10 +36,10 @@ create unique index connector_installations_exclusive_tenant_key
   on internal.connector_installations (provider, external_tenant_id, external_installation_id)
   where provider <> 'github';
 
--- The partial index above keeps this guarantee for Linear and Slack; dropping
--- it for GitHub is the point of the change.
--- squawk-ignore ban-drop-constraint
 alter table internal.connector_installations
+  -- The partial index above keeps this guarantee for Linear and Slack; dropping
+  -- it for GitHub is the point of the change.
+  -- squawk-ignore ban-drop-constraint
   drop constraint connector_installations_provider_external_tenant_id_externa_key;
 
 create or replace function public.configure_connector_installation(p_workspace_id uuid, p_factory_id uuid, p_actor_user_id uuid, p_provider public.connector_provider, p_external_tenant_id text, p_external_installation_id text, p_expected_generation bigint, p_linear_secret_id uuid DEFAULT NULL::uuid, p_linear_material_revision bigint DEFAULT NULL::bigint) RETURNS TABLE(installation_id uuid, generation bigint)

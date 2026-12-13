@@ -69,7 +69,8 @@ const confirmationCopy: Record<
     action: "Disable mapping",
     pending: "Disabling mapping…",
     receipt: "Selected factory mapping",
-    effect: "New work and replies through this mapping will stop. Delivery history stays available.",
+    effect:
+      "New work and replies through this mapping will stop. Delivery history stays available.",
   },
   release: {
     action: "Release resource",
@@ -440,9 +441,7 @@ export function ConnectorSetup({
         description={
           <>
             <ConnectionReceipt>
-              <span className="type-secondary block text-muted">
-                {copy.receipt}
-              </span>
+              <span className="type-secondary block text-muted">{copy.receipt}</span>
               <strong className="block font-semibold text-foreground">{confirm?.subject}</strong>
               {confirm?.detail ? (
                 <span className="type-secondary block text-muted">{confirm.detail}</span>
