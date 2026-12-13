@@ -269,12 +269,13 @@ function codexAuthReservationError(status: string | null, provider: SandboxProvi
     return `${providerLabel(provider)} connection update is already in progress. Try again shortly.`;
   }
   if (status === "inactive") {
-    return `${providerLabel(provider)} is no longer the active sandbox provider. Refresh and try again.`;
+    // Only before 20261220201400 is applied: the RPC then accepts the default provider only.
+    return `${providerLabel(provider)} isn’t the workspace default sandbox provider yet. Set it as the workspace default to sign in with ChatGPT, or try again shortly.`;
   }
   if (status === "missing" || status === "invalid" || status === "stale") {
     return `${providerLabel(provider)} connection changed before Codex sign-in started. Refresh and try again.`;
   }
-  return "Codex sign-in could not reserve the active sandbox connection.";
+  return "Codex sign-in could not reserve the sandbox connection.";
 }
 
 export async function getCodexDeviceAuthFlowSnapshot(input: {
@@ -337,7 +338,7 @@ export async function deleteCodexDeviceAuthFlow(input: {
     .eq("user_id", input.userId);
   if (error) throw error;
 
-  const connection = await resolveFlowConnection(admin, row, connectionFromInput(input));
+  const connection = await resolveCleanupConnection(admin, row, connectionFromInput(input));
   await stopSandboxQuietly(row.sandbox_id, connection);
   return true;
 }
@@ -352,9 +353,12 @@ export async function cancelCodexDeviceAuthFlow(input: {
   const row = await getFlowRow(admin, input);
   if (!row) return false;
   if (row.status === "canceled") return true;
-  const connection = await resolveFlowConnection(admin, row, connectionFromInput(input));
+  // Cancelling never depends on the flow's sandbox connection still being usable:
+  // without it, skip the final status read and cancel the flow directly.
+  const connection = await resolveCleanupConnection(admin, row, connectionFromInput(input));
+  const reachable = connection !== undefined || row.sandbox_provider === null;
 
-  if (CANCELABLE_FLOW_STATUSES.includes(row.status as CodexDeviceAuthStatus)) {
+  if (reachable && CANCELABLE_FLOW_STATUSES.includes(row.status as CodexDeviceAuthStatus)) {
     const refreshed = await refreshFlowFromSandbox(admin, row, {
       connection,
       waitMs: POLL_WAIT_MS,
@@ -551,7 +555,7 @@ async function cancelActiveUserFlows(
       error: null,
       status: "canceled",
     });
-    const connection = await resolveFlowConnection(admin, cancellableRow);
+    const connection = await resolveCleanupConnection(admin, cancellableRow);
     await stopSandboxQuietly(cancellableRow.sandbox_id, connection);
   }
 
@@ -568,7 +572,7 @@ async function expireFlow(
     error: null,
     status: "expired",
   });
-  const resolvedConnection = await resolveFlowConnection(admin, row, connection);
+  const resolvedConnection = await resolveCleanupConnection(admin, row, connection);
   await stopSandboxQuietly(row.sandbox_id, resolvedConnection);
   return snapshotFromRow(updated ?? { ...row, encrypted_auth_json: null, status: "expired" });
 }
@@ -713,6 +717,15 @@ async function resolveFlowConnection(
   throw new Error(
     `The ${providerLabel(provider)} connection used for this Codex sign-in is no longer available. Start sign-in again.`,
   );
+}
+
+/** Best-effort connection for stopping a flow's sandbox; undefined when it can't be loaded. */
+async function resolveCleanupConnection(
+  admin: AdminClient,
+  row: FlowRow,
+  provided?: SandboxConnection,
+): Promise<SandboxConnection | undefined> {
+  return resolveFlowConnection(admin, row, provided).catch(() => undefined);
 }
 
 function connectionFromInput(input: {

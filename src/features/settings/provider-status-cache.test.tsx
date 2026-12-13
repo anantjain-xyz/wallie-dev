@@ -122,17 +122,54 @@ describe("provider status cache", () => {
         initialStatus={{ checkedAt: new Date().toISOString(), connected: false }}
         onSandboxConnectionSelect={onSandboxConnectionSelect}
         sandboxConnectionHref="#sandbox"
-        sandboxConnectionLabel="Vercel Sandbox"
         sandboxConnectionReady={false}
       />,
     );
 
-    fireEvent.click(screen.getByRole("link", { name: "Vercel Sandbox" }));
+    fireEvent.click(screen.getByRole("link", { name: "a sandbox provider" }));
 
     expect(onSandboxConnectionSelect).toHaveBeenCalledOnce();
     await Promise.resolve();
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it.each([
+    {
+      blocked: true,
+      copy: "Connect a sandbox provider for this workspace before signing in with ChatGPT. A Codex access token or OpenAI API key doesn’t need a sandbox.",
+      href: "#sandbox",
+    },
+    {
+      blocked: true,
+      copy: "Ask a workspace owner or admin to connect a sandbox provider, or use a Codex access token or OpenAI API key, which don’t need a sandbox.",
+      href: undefined,
+    },
+    { blocked: false, copy: null, href: "#sandbox" },
+  ])(
+    "gates ChatGPT sign-in on any connected sandbox (blocked: $blocked, href: $href)",
+    async ({ blocked, copy, href }) => {
+      const user = userEvent.setup();
+      vi.stubGlobal("fetch", vi.fn());
+      render(
+        <CodexConnectionPanel
+          initialStatus={{ checkedAt: new Date().toISOString(), connected: false }}
+          sandboxConnectionHref={href}
+          sandboxConnectionReady={!blocked}
+          workspaceId="workspace-fixture"
+        />,
+      );
+
+      const signIn = screen.getByRole("button", { name: "Sign in with ChatGPT" });
+      if (blocked) expect(signIn).toBeDisabled();
+      else expect(signIn).toBeEnabled();
+      if (copy) expect(screen.getByText((_, node) => node?.textContent === copy)).toBeVisible();
+      else expect(screen.queryByText(/sandbox provider/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Vercel/)).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "OpenAI API key" }));
+      expect(screen.getByRole("button", { name: "Save API key" })).toBeVisible();
+    },
+  );
 
   it("background-revalidates stale server status for each mounted provider", async () => {
     const checkedAt = new Date(Date.now() - PROVIDER_STATUS_STALE_AFTER_MS - 1).toISOString();
@@ -220,7 +257,6 @@ describe("provider status cache", () => {
       <CodexConnectionPanel
         initialStatus={{ checkedAt: new Date().toISOString(), connected: false }}
         sandboxConnectionUnavailable
-        sandboxConnectionLabel="Vercel Sandbox"
         workspaceId="workspace-fixture"
       />,
     );

@@ -11,8 +11,6 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
  * yet. Remove a name once a test covers it; never add one.
  */
 const untestedRpcs = new Set([
-  "begin_codex_device_auth_flow",
-  "begin_sandbox_connection_mutation",
   "claim_factory_actions_dispatch",
   "claim_factory_workflow_join_conflict_cleanup",
   "claim_visual_proof_purges",

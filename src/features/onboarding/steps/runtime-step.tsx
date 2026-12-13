@@ -62,6 +62,7 @@ import {
   pendingAgentProviderPersistValue,
 } from "@/lib/agent-config/drafts";
 import { agentModelCatalogEntries } from "@/lib/agent-config/model-catalog";
+import { selectCodexAuthSandboxProvider } from "@/lib/codex/auth-sandbox-selection";
 import { discoverCursorModels } from "@/lib/cursor/client";
 import type {
   UpsertWorkspaceSecretResponse,
@@ -879,8 +880,7 @@ export default function RuntimeStep({
           returnTo={`/w/${data.workspace.slug}/onboarding?step=runtime`}
           sandboxConnectionHref={sandboxConnectionHref}
           selectedModel={drafts.agent_model}
-          sandboxConnectionLabel={data.setupHealth.sandboxConnection.providerLabel}
-          sandboxConnectionReady={data.setupHealth.sandboxConnection.connected}
+          sandboxConnectionReady={selectCodexAuthSandboxProvider(data.sandboxSettings) !== null}
           showHeading={false}
           variant="embedded"
           workspaceId={data.workspace.id}
