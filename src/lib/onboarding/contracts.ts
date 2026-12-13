@@ -166,7 +166,11 @@ export type OnboardingSetupHealth = {
   };
   latestSandboxCapabilityCheck: SandboxCapabilityCheckState | null;
   sandboxConnection: {
+    /** True when any enabled provider has a validated connection, default or not. */
+    anyConnected: boolean;
     connected: boolean;
+    /** Enabled providers with a validated connection, in display order. */
+    connectedProviders: SandboxProvider[];
     connectionRevision: string | null;
     displayName: string | null;
     lastValidationError: string | null;
