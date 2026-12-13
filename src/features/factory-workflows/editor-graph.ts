@@ -35,7 +35,13 @@ export type WorkflowEdgeDraft = WorkflowGraphDraft["edges"][number];
 export type WorkflowEditorChoices = {
   prompts: { id: string; label: string }[];
   approvers: { id: string; label: string }[];
-  profiles: { id: string; digest: string; label: string }[];
+  profiles: {
+    id: string;
+    digest: string;
+    label: string;
+    agent?: { provider: string; model: string };
+    foremanBlocker?: string;
+  }[];
   grant: WorkflowGraphDefinition["grants"][number] | null;
   grantRepository?: string;
   nextCursors?: WorkflowEditorCatalog["nextCursors"];

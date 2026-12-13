@@ -19,7 +19,7 @@ import {
   type WorkflowReferenceQuery,
 } from "./authoring-contracts";
 import { workflowEditorReferencePins } from "./editor-reference-pins";
-import { foremanProviderRoute } from "./foreman-provider-route";
+import { foremanProfileBlocker } from "./foreman-provider-route";
 import type { WorkflowTemplateRevision } from "./workflow-templates";
 
 type CatalogScope = {
@@ -160,6 +160,7 @@ async function loadProfileChoices(
     items: profiles.map(({ row, definition }) => {
       const activation = row.factory_definition_activations?.[0];
       const promptRevisionId = definition.implementationAgent?.promptRevisionId;
+      const foremanBlocker = foremanProfileBlocker(definition.agent);
       const templateRole =
         activation &&
         definition.repositoryId === templateRepositoryId &&
@@ -167,7 +168,7 @@ async function loadProfileChoices(
         definition.executionGrant &&
         definition.credentialBindingId &&
         !definition.modelRouting
-          ? { promptRevisionId, canRunForeman: foremanProviderRoute(definition.agent) !== null }
+          ? { promptRevisionId, canRunForeman: foremanBlocker === null }
           : undefined;
       const provider =
         definition.agent.provider === "codex"
@@ -182,7 +183,7 @@ async function loadProfileChoices(
         digest: row.canonical_digest,
         label: [
           name,
-          provider,
+          `${provider} ${definition.agent.model}`,
           repositories.get(definition.repositoryId),
           activation ? `Activation ${activation.activation_number}` : "Not activated",
           date.slice(0, 10),
@@ -190,6 +191,8 @@ async function loadProfileChoices(
           .filter(Boolean)
           .join(" · "),
         ...(templateRole ? { templateRole } : {}),
+        agent: { provider: definition.agent.provider, model: definition.agent.model },
+        ...(foremanBlocker ? { foremanBlocker } : {}),
       };
     }),
   };

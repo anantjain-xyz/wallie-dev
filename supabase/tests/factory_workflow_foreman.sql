@@ -170,8 +170,10 @@ from (values
   ('{"agent":{"provider":"codex","model":"gpt-5.5-2026-04-23"}}'::jsonb, true),
   ('{"agent":{"provider":"codex","model":"gpt-5.4-mini"}}'::jsonb, true),
   ('{"agent":{"provider":"codex","model":" "}}'::jsonb, false),
+  ('{"agent":{"provider":"codex","model":"gpt-6.3-astra"}}'::jsonb, true),
+  ('{"agent":{"provider":"codex","model":"gpt-6.3-astra-2026-12-11"}}'::jsonb, true),
   -- A Codex model without a pinned foreman snapshot and rates is not enough.
-  ('{"agent":{"provider":"codex","model":"gpt-6.3-astra"}}'::jsonb, false),
+  ('{"agent":{"provider":"codex","model":"gpt-6.2-sol"}}'::jsonb, false),
   ('{"agent":{"provider":"codex","model":"gpt-5.3-codex"}}'::jsonb, false),
   ('{"agent":{"provider":"codex","model":" gpt-5.5"}}'::jsonb, false),
   ('{"agent":{"provider":"codex","model":"openrouter/anthropic/claude-opus-5.5"}}'::jsonb, false),
@@ -808,6 +810,7 @@ select throws_ok($$select replay.* from root_owner root
 select is((select array_agg(agent_provider || ':' || model order by agent_provider, model)
     from internal.factory_workflow_foreman_models),
   array['codex:gpt-5.4-mini', 'codex:gpt-5.4-mini-2026-03-17', 'codex:gpt-5.5', 'codex:gpt-5.5-2026-04-23',
+    'codex:gpt-6.3-astra', 'codex:gpt-6.3-astra-2026-12-11',
     'opencode:openrouter/anthropic/claude-opus-5.5', 'opencode:openrouter/anthropic/claude-sonnet-5.5',
     'opencode:openrouter/openai/gpt-6.2-sol', 'opencode:openrouter/openai/gpt-6.3-astra'],
   'the foreman model registry matches FOREMAN_MODELS in foreman-provider-route.ts');

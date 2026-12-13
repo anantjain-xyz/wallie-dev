@@ -302,7 +302,7 @@ it.each([
     "profiles",
     "factory_definition_revisions",
     [id(201), id(200)],
-    "Builder · Revision 1 · Claude Code · fixture/008 · Activation 2 · 2026-11-22",
+    "Builder · Revision 1 · Claude Code claude-sonnet-4-6 · fixture/008 · Activation 2 · 2026-11-22",
   ],
 ])(
   "returns surviving later %s after rows are removed from earlier pages",
@@ -392,7 +392,10 @@ it("resolves exact off-page historical pins without changing any cursor or fetch
   expect(choices.profiles).toContainEqual({
     id: id(200),
     digest,
-    label: "Builder · Revision 1 · Claude Code · fixture/008 · Activation 1 · 2026-11-22",
+    label:
+      "Builder · Revision 1 · Claude Code claude-sonnet-4-6 · fixture/008 · Activation 1 · 2026-11-22",
+    agent: { provider: "claude-code", model: "claude-sonnet-4-6" },
+    foremanBlocker: "agent provider not supported by the foreman",
   });
   expect(choices.approvers).toContainEqual({ id: id(301), label: "Approver 102" });
   expect(choices.approvers).not.toContainEqual(expect.objectContaining({ id: id(999) }));
