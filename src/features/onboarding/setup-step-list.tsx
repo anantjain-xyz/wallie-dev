@@ -63,7 +63,7 @@ function StepGlyph({
     <span
       aria-hidden="true"
       className={cn(
-        "grid size-[18px] shrink-0 place-items-center rounded-full text-[11px] font-semibold leading-none tabular-nums",
+        "grid size-[18px] shrink-0 place-items-center rounded-full text-xs font-semibold leading-none tabular-nums",
         status === "completed" && "bg-success-soft text-success",
         status === "needs-check" && "bg-warning-soft text-warning",
         status === "skipped" && "border border-dashed border-border-strong text-muted",
@@ -171,16 +171,20 @@ export function SetupStepList({
                   step.isActive && "settings-anchor-active",
                 )}
                 disabled={!canSelect || !step.isNavigable}
-                onClick={(event) => {
-                  setExpanded(false);
-                  onSelect(step.id, event.currentTarget);
-                }}
+                // The list collapses once the step actually changes: a discard
+                // prompt returns focus here, so it must stay visible until then.
+                onClick={(event) => onSelect(step.id, event.currentTarget)}
                 type="button"
               >
                 <StepGlyph isActive={step.isActive} position={step.position} status={step.status} />
                 <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                   {step.shortTitle}
-                  {step.id === "linear" ? <span className="sr-only"> (optional)</span> : null}
+                  {step.id === "linear" ? (
+                    <>
+                      {" "}
+                      <span className="sr-only">(optional)</span>
+                    </>
+                  ) : null}
                 </span>
                 {spokenWord ? (
                   <>

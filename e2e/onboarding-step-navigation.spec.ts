@@ -77,12 +77,16 @@ for (const { width, height, colorScheme } of [
     const heading = page.getByRole("heading", { name: "Connect a sandbox" });
     await expect(heading).toBeFocused();
     await expect(page.locator("#onboarding-step-position")).toHaveText("Step 5 of 7");
-    await expect(nav.getByRole("button", { name: "Sandbox", current: "step" })).toHaveCount(1);
+    const currentEntry = nav.locator('button[aria-current="step"]');
+    await expect(currentEntry).toContainText("Sandbox");
     if (compact) {
+      // Changing step collapses the small-screen list again.
       await expect(toggle).toHaveAttribute("aria-expanded", "false");
-      await expect(sandboxEntry).toBeHidden();
+      await expect(toggle).toHaveText(/Step 5 of 7\s*·\s*Sandbox/);
+      await expect(currentEntry).toBeHidden();
     } else {
-      await expect(sandboxEntry).toBeVisible();
+      await expect(currentEntry).toBeVisible();
+      await expect(currentEntry).toHaveAccessibleName("Sandbox");
     }
     await expect(page.getByRole("link", { name: "Go to sandbox check" })).toHaveCount(0);
     await page.getByRole("button", { name: "Replace connection" }).click();

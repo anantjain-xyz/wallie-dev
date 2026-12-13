@@ -131,7 +131,7 @@ function stepMapButton(html: string, label: string) {
       (button) =>
         !button.includes('role="combobox"') &&
         !button.includes('aria-controls="onboarding-step-list"') &&
-        new RegExp(`<span[^>]*>${escapedLabel}(?:<|$)`).test(button),
+        new RegExp(`<span[^>]*>${escapedLabel}\\s*(?:<|$)`).test(button),
     );
   if (!match) {
     throw new Error(`${label} step map button was not rendered.`);
