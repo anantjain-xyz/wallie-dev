@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import Link from "next/link";
 import { useState } from "react";
@@ -134,5 +134,68 @@ describe("WorkspaceAreaNavigation leave guard", () => {
     const navigate = vi.fn();
     runWorkspaceGuardedNavigation(navigate);
     expect(navigate).toHaveBeenCalledOnce();
+  });
+});
+
+/** A lazy island: its server-rendered section is replaced, through a placeholder, on load. */
+function LazyRuntimeSection({ phase }: { phase: "server" | "loading" | "island" }) {
+  if (phase === "loading") return <div data-settings-placeholder="runtime" />;
+  return (
+    <section id="runtime" key={phase}>
+      <h2 data-settings-heading="" tabIndex={-1}>
+        Agent runtime
+      </h2>
+      <button type="button">Save runtime</button>
+    </section>
+  );
+}
+
+function renderLinkedSection() {
+  window.history.replaceState(null, "", "#runtime");
+  const view = render(
+    <OverlayProvider>
+      <WorkspaceAreaNavigation>
+        <LazyRuntimeSection phase="server" />
+      </WorkspaceAreaNavigation>
+    </OverlayProvider>,
+  );
+  const show = (phase: "server" | "loading" | "island") =>
+    view.rerender(
+      <OverlayProvider>
+        <WorkspaceAreaNavigation>
+          <LazyRuntimeSection phase={phase} />
+        </WorkspaceAreaNavigation>
+      </OverlayProvider>,
+    );
+  return show;
+}
+
+describe("WorkspaceAreaNavigation section links", () => {
+  afterEach(() => window.history.replaceState(null, "", window.location.pathname));
+
+  it("focuses the linked section again when its lazy island replaces it", async () => {
+    const show = renderLinkedSection();
+    const serverHeading = screen.getByRole("heading", { name: "Agent runtime" });
+    await waitFor(() => expect(serverHeading).toHaveFocus());
+
+    show("loading");
+    await waitFor(() => expect(document.activeElement).toBe(document.body));
+    show("island");
+    const islandHeading = screen.getByRole("heading", { name: "Agent runtime" });
+    expect(islandHeading).not.toBe(serverHeading);
+    await waitFor(() => expect(islandHeading).toHaveFocus());
+  });
+
+  it("leaves focus alone once the reader has acted on the page", async () => {
+    const show = renderLinkedSection();
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Agent runtime" })).toHaveFocus(),
+    );
+
+    fireEvent.pointerDown(document.body);
+    show("loading");
+    show("island");
+    await act(async () => {});
+    expect(document.activeElement).toBe(document.body);
   });
 });

@@ -5,7 +5,6 @@ import { DEFAULT_LINEAR_ROUTING_CONFIG } from "@/lib/linear-routing/contracts";
 const mocked = vi.hoisted(() => ({
   createSupabaseAdminClient: vi.fn(),
   requireWorkspaceAccessById: vi.fn(),
-  saveLinearRoutingConfig: vi.fn(),
   saveLinearStatusMappings: vi.fn(),
 }));
 
@@ -18,7 +17,6 @@ vi.mock("@/lib/workspaces/access", () => ({
 }));
 
 vi.mock("@/lib/linear-routing/server", () => ({
-  saveLinearRoutingConfig: mocked.saveLinearRoutingConfig,
   saveLinearStatusMappings: mocked.saveLinearStatusMappings,
 }));
 
@@ -60,24 +58,6 @@ describe("PUT /api/workspaces/[workspaceId]/linear-routing", () => {
     expect(Object.keys(linearRoutingRoute).sort()).toEqual(["PUT"]);
   });
 
-  it("saves routing against the revision shown to the manager", async () => {
-    grantAccess();
-    const admin = {};
-    const config = { ...DEFAULT_LINEAR_ROUTING_CONFIG, expectedFactoryRevisionId: null };
-    mocked.createSupabaseAdminClient.mockReturnValue(admin);
-    mocked.saveLinearRoutingConfig.mockResolvedValue(DEFAULT_LINEAR_ROUTING_CONFIG);
-
-    const response = await PUT(requestWith(config), routeContext());
-
-    expect(response.status).toBe(200);
-    expect(mocked.saveLinearRoutingConfig).toHaveBeenCalledWith({
-      actorUserId: "user-1",
-      admin,
-      config,
-      workspaceId: WORKSPACE_ID,
-    });
-  });
-
   it("saves workspace status mappings alone without touching stage routing", async () => {
     grantAccess();
     const admin = {};
@@ -89,7 +69,6 @@ describe("PUT /api/workspaces/[workspaceId]/linear-routing", () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ statusMappings });
-    expect(mocked.saveLinearRoutingConfig).not.toHaveBeenCalled();
     expect(mocked.saveLinearStatusMappings).toHaveBeenCalledWith({
       actorUserId: "user-1",
       admin,
@@ -98,17 +77,38 @@ describe("PUT /api/workspaces/[workspaceId]/linear-routing", () => {
     });
   });
 
-  it.each([
-    ["PT422", 400],
-    ["PT409", 409],
-    ["42501", 403],
-  ])("maps routing save error %s to HTTP %d", async (code, status) => {
+  it("refuses the retired combined payload instead of saving the mappings alone", async () => {
+    grantAccess();
+
+    const response = await PUT(
+      requestWith({ ...DEFAULT_LINEAR_ROUTING_CONFIG, expectedFactoryRevisionId: null }),
+      routeContext(),
+    );
+
+    expect(response.status).toBe(400);
+    expect(mocked.saveLinearStatusMappings).not.toHaveBeenCalled();
+  });
+
+  it("rejects invalid status mappings", async () => {
+    grantAccess();
+    const statusMappings = { ...DEFAULT_LINEAR_ROUTING_CONFIG.statusMappings, rework: [] };
+
+    const response = await PUT(requestWith({ statusMappings }), routeContext());
+
+    expect(response.status).toBe(400);
+    expect(mocked.saveLinearStatusMappings).not.toHaveBeenCalled();
+  });
+
+  it("maps a lost manager role to HTTP 403", async () => {
     grantAccess();
     mocked.createSupabaseAdminClient.mockReturnValue({});
-    mocked.saveLinearRoutingConfig.mockRejectedValue({ code });
+    mocked.saveLinearStatusMappings.mockRejectedValue({ code: "42501" });
 
-    const response = await PUT(requestWith(DEFAULT_LINEAR_ROUTING_CONFIG), routeContext());
+    const response = await PUT(
+      requestWith({ statusMappings: DEFAULT_LINEAR_ROUTING_CONFIG.statusMappings }),
+      routeContext(),
+    );
 
-    expect(response.status).toBe(status);
+    expect(response.status).toBe(403);
   });
 });

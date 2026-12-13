@@ -97,7 +97,6 @@ function health(overrides: Partial<OnboardingSetupHealth> = {}): OnboardingSetup
       status: "ready",
     },
     linearKey: { configured: true, status: "present", updatedAt: "2026-05-16T18:00:00.000Z" },
-    linearRouting: { configured: true, status: "present", updatedAt: "2026-05-16T18:00:00.000Z" },
     primaryRepositoryProfile: {
       configured: true,
       fullName: "acme/app",
@@ -646,11 +645,10 @@ describe("buildVerifyChecklist", () => {
     ]);
   });
 
-  it("counts a saved Linear key as configured in Settings without saved routing", () => {
+  it("counts a saved Linear key as configured in Settings", () => {
     // Every workspace has default routing; onboarding no longer saves any.
     const current = health({
       linearKey: { configured: true, status: "present", updatedAt: "2026-05-16T18:00:00.000Z" },
-      linearRouting: { configured: false, status: "missing", updatedAt: null },
     });
     const checklist = buildVerifyChecklist({
       agentConfig: current.agentConfig.values,

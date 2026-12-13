@@ -1,15 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  DEFAULT_LINEAR_ROUTING_CONFIG,
-  type LinearRoutingUpdateInput,
-} from "@/lib/linear-routing/contracts";
+import { DEFAULT_LINEAR_ROUTING_CONFIG } from "@/lib/linear-routing/contracts";
 import {
   linearRoutingForFactory,
   loadLinearRoutingSnapshot,
   readFactoryLinearStageRouting,
   saveFactoryLinearStageRouting,
-  saveLinearRoutingConfig,
   saveLinearStatusMappings,
 } from "@/lib/linear-routing/server";
 
@@ -99,46 +95,6 @@ describe("loadLinearRoutingSnapshot", () => {
   });
 });
 
-describe("saveLinearRoutingConfig", () => {
-  it("saves normalized mappings with the default factory's stage routing", async () => {
-    const mappings = { ...statusMappings, backlog: ["Icebox"] };
-    const { admin, calls } = buildAdmin({ status_mappings: mappings });
-    const config: LinearRoutingUpdateInput = {
-      expectedFactoryRevisionId: null,
-      landStageSlug: null,
-      reworkStageSlug: "implement",
-      statusMappings: { ...mappings, backlog: [" Icebox ", "icebox"] },
-    };
-
-    await expect(
-      saveLinearRoutingConfig({
-        actorUserId: "user-1",
-        admin: admin as never,
-        config,
-        workspaceId: "workspace-1",
-      }),
-    ).resolves.toEqual({
-      landStageSlug: null,
-      reworkStageSlug: "implement",
-      statusMappings: mappings,
-    });
-    expect(calls).toEqual([
-      {
-        name: "save_linear_routing_config",
-        args: {
-          p_actor_user_id: "user-1",
-          p_workspace_id: "workspace-1",
-          p_land_slug: undefined,
-          p_rework_slug: "implement",
-          p_status_mappings: mappings,
-          p_check_revision: true,
-          p_expected_revision_id: undefined,
-        },
-      },
-    ]);
-  });
-});
-
 describe("saveLinearStatusMappings", () => {
   it("saves only the workspace status mappings", async () => {
     const { admin, calls } = buildAdmin({ status_mappings: statusMappings });
@@ -160,6 +116,20 @@ describe("saveLinearStatusMappings", () => {
         },
       },
     ]);
+  });
+
+  it("trims and de-duplicates status names before saving", async () => {
+    const mappings = { ...statusMappings, backlog: ["Icebox"] };
+    const { admin, calls } = buildAdmin({ status_mappings: mappings });
+    await expect(
+      saveLinearStatusMappings({
+        actorUserId: "user-1",
+        admin: admin as never,
+        statusMappings: { ...mappings, backlog: [" Icebox ", "icebox"] },
+        workspaceId: "workspace-1",
+      }),
+    ).resolves.toEqual(mappings);
+    expect(calls[0]?.args.p_status_mappings).toEqual(mappings);
   });
 });
 

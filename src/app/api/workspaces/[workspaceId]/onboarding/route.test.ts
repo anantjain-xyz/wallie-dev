@@ -153,11 +153,6 @@ const onboardingData: WorkspaceOnboardingData = {
       status: "present",
       updatedAt: "2026-05-16T18:00:00.000Z",
     },
-    linearRouting: {
-      configured: true,
-      status: "present",
-      updatedAt: "2026-05-16T18:00:00.000Z",
-    },
     workspaceSecrets: {
       configuredKeys: ["LINEAR_API_KEY"],
     },

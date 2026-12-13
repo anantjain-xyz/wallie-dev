@@ -19252,34 +19252,6 @@ export type Database = {
         }
         Returns: Json
       }
-      save_linear_routing_config: {
-        Args: {
-          p_actor_user_id: string
-          p_check_revision?: boolean
-          p_expected_revision_id?: string
-          p_land_slug?: string
-          p_rework_slug: string
-          p_status_mappings: Json
-          p_workspace_id: string
-        }
-        Returns: {
-          created_at: string
-          id: string
-          land_stage_id: string | null
-          land_stage_slug: string | null
-          rework_stage_id: string | null
-          rework_stage_slug: string
-          status_mappings: Json
-          updated_at: string
-          workspace_id: string
-        }
-        SetofOptions: {
-          from: "*"
-          to: "workspace_linear_routing"
-          isOneToOne: true
-          isSetofReturn: false
-        }
-      }
       save_linear_status_mappings: {
         Args: {
           p_actor_user_id: string
