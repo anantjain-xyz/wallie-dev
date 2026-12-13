@@ -342,7 +342,7 @@ describe("ShellHeader", () => {
     ).toHaveClass("max-sm:hidden");
   });
 
-  it("keeps the phone header on one row with an icon-only Resume setup link", () => {
+  it("keeps the phone header on one row with a short visible Setup label", () => {
     mountShell({ onboarding: { currentStep: "repository", status: "in_progress" } });
     const header = document.querySelector<HTMLElement>("[data-shell-header]")!;
     const row = header.querySelector(".ui-shell-header-inset > div")!;
@@ -350,8 +350,10 @@ describe("ShellHeader", () => {
 
     const resume = within(header).getByRole("link", { name: "Resume setup" });
     expect(row).toContainElement(resume);
-    expect(resume).toHaveClass("max-sm:size-11", "max-sm:px-0");
+    expect(resume).toHaveClass("min-h-11");
+    expect(resume).not.toHaveClass("max-sm:size-11");
     expect(within(resume).getByText("Resume setup")).toHaveClass("max-sm:hidden");
+    expect(within(resume).getByText("Setup")).toHaveClass("sm:hidden");
   });
 
   it("keeps New session available after onboarding is complete", () => {

@@ -139,7 +139,7 @@ describe("onboarding verification", () => {
     expect(screen.queryByText("Last check details")).not.toBeInTheDocument();
     expect(verificationButton("Verify setup")).toBeEnabled();
     expect(
-      screen.queryByRole("button", { name: "Finish setup and open a new session" }),
+      screen.queryByRole("button", { name: "Finish and open a session" }),
     ).not.toBeInTheDocument();
     const steps = openStepList();
     const linearStep = steps.getByRole("button", { name: /Linear.*optional.*Skipped/ });
@@ -264,11 +264,9 @@ describe("onboarding verification", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Checking your setup…");
     await act(async () => vi.advanceTimersByTimeAsync(2000));
     expect(screen.getByText("Setup is ready")).toBeVisible();
-    expect(verificationButton("Finish setup and open a new session")).toBeEnabled();
+    expect(verificationButton("Finish and open a session")).toBeEnabled();
 
-    await act(async () =>
-      fireEvent.click(verificationButton("Finish setup and open a new session")),
-    );
+    await act(async () => fireEvent.click(verificationButton("Finish and open a session")));
     expect(fetchMock).toHaveBeenLastCalledWith(
       "/api/workspaces/workspace-1/onboarding/complete",
       expect.objectContaining({
@@ -305,7 +303,7 @@ describe("onboarding verification", () => {
     expect(verifyPanel().queryByText("Verification failed")).not.toBeInTheDocument();
     await act(async () => vi.advanceTimersByTimeAsync(2000));
     expect(verifyPanel().queryByRole("alert")).not.toBeInTheDocument();
-    expect(verificationButton("Finish setup and open a new session")).toBeEnabled();
+    expect(verificationButton("Finish and open a session")).toBeEnabled();
   });
 
   it("bounds a stalled response body and polls the same running check again", async () => {
@@ -338,7 +336,7 @@ describe("onboarding verification", () => {
     expect(verifyPanel().getByRole("alert")).toHaveTextContent("Wallie will check again.");
     expect(verificationButton("Checking…")).toBeDisabled();
     await act(async () => next.resolve(Response.json({ check: verificationCheck() })));
-    expect(verificationButton("Finish setup and open a new session")).toBeEnabled();
+    expect(verificationButton("Finish and open a session")).toBeEnabled();
   });
 
   it.each([
@@ -560,7 +558,7 @@ describe("onboarding verification", () => {
         "/w/northwind/sessions",
       );
       expect(
-        screen.queryByRole("button", { name: "Finish setup and open a new session" }),
+        screen.queryByRole("button", { name: "Finish and open a session" }),
       ).not.toBeInTheDocument();
       expect(screen.getByText("Setup is ready")).toBeVisible();
       expect(screen.queryByText(/^Last setup completion:/)).not.toBeInTheDocument();
@@ -587,9 +585,7 @@ describe("onboarding verification", () => {
       );
     render(<OnboardingPageClient initialData={data} />);
 
-    await act(async () =>
-      fireEvent.click(verificationButton("Finish setup and open a new session")),
-    );
+    await act(async () => fireEvent.click(verificationButton("Finish and open a session")));
     expect(screen.getByRole("alert")).toHaveTextContent("refresh checks to try again");
     await act(async () => fireEvent.click(verificationButton("Refresh checks")));
     expect(verificationButton("Refreshing…")).toBeDisabled();
@@ -599,7 +595,7 @@ describe("onboarding verification", () => {
     );
 
     await act(async () => refreshed(Response.json(data)));
-    expect(verificationButton("Finish setup and open a new session")).toBeEnabled();
+    expect(verificationButton("Finish and open a session")).toBeEnabled();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -626,7 +622,7 @@ describe("onboarding verification", () => {
     data.setupHealth.latestSandboxCapabilityCheck = verificationCheck();
     render(<OnboardingPageClient initialData={data} />);
     expect(
-      screen.queryByRole("button", { name: "Finish setup and open a new session" }),
+      screen.queryByRole("button", { name: "Finish and open a session" }),
     ).not.toBeInTheDocument();
     expect(screen.getByText("Ask a workspace owner or admin to finish setup.")).toBeVisible();
     fireEvent.submit(document.getElementById("onboarding-verification")!);
@@ -675,7 +671,7 @@ describe("onboarding verification", () => {
         );
         expect(screen.getByText("Editing runtime")).toBeVisible();
         expect(
-          screen.queryByRole("button", { name: "Finish setup and open a new session" }),
+          screen.queryByRole("button", { name: "Finish and open a session" }),
         ).not.toBeInTheDocument();
         const review = screen.getByRole("button", { name: "Review verification" });
         expect(review).toBeEnabled();
@@ -727,7 +723,7 @@ describe("onboarding verification", () => {
         "/w/northwind/sessions",
       );
       expect(
-        screen.queryByRole("button", { name: "Finish setup and open a new session" }),
+        screen.queryByRole("button", { name: "Finish and open a session" }),
       ).not.toBeInTheDocument();
       expect(fetchMock).not.toHaveBeenCalled();
     });
@@ -803,9 +799,7 @@ describe("setup check rows on the Verify step", () => {
       .mockResolvedValueOnce(Response.json(data));
     render(<OnboardingPageClient initialData={data} />);
 
-    await act(async () =>
-      fireEvent.click(verificationButton("Finish setup and open a new session")),
-    );
+    await act(async () => fireEvent.click(verificationButton("Finish and open a session")));
     expect(verificationButton("Refresh checks")).toBeEnabled();
     expect(checkRow("Sandbox check")).toHaveAttribute("data-status", "needs-action");
     const refresh = rowAction("Sandbox check", "Refresh checks");
@@ -819,6 +813,6 @@ describe("setup check rows on the Verify step", () => {
       expect.objectContaining({ method: "GET" }),
     );
     expect(checkRow("Sandbox check")).toHaveAttribute("data-status", "done");
-    expect(verificationButton("Finish setup and open a new session")).toBeEnabled();
+    expect(verificationButton("Finish and open a session")).toBeEnabled();
   });
 });

@@ -18,16 +18,10 @@ import {
   focusPipelineField,
   keepKnownApproverIds,
   moveDraftStage,
-  OperatingRulesField,
-  PipelineEditorControls,
-  PipelineTextField,
-  PipelineValidationSummary,
   pipelineValidationTargetId,
-  RemoveStageDialog,
   removeDraftStage,
   resolveFocusAfterStageRemoval,
   serializePipelineDraft,
-  StageRowEditor,
   stageDisplayName,
   stageToDraft,
   updateDraftStage,
@@ -35,6 +29,16 @@ import {
   validatePipelineDraft,
   type DraftPipelineStage,
   type PipelineDraftValidationResult,
+} from "@/features/onboarding/pipeline-draft";
+import {
+  OperatingRulesField,
+  PipelineEditorControls,
+  PipelineValidationSummary,
+  RemoveStageDialog,
+  StageRowEditor,
+} from "@/features/onboarding/pipeline-stage-editor";
+import {
+  PipelineTextField,
   type WorkspaceMemberSummary,
 } from "@/features/pipeline/editor-primitives";
 import type { SessionPipeline } from "@/features/sessions/types";
@@ -262,7 +266,6 @@ export function OnboardingPipelineEditor({
 
       <OperatingRulesField
         canManage={editable}
-        compact
         onChange={setOperatingRules}
         value={operatingRules}
       />
@@ -277,7 +280,6 @@ export function OnboardingPipelineEditor({
       <ol className="space-y-3">
         {stages.map((stage, index) => (
           <StageRowEditor
-            compact
             key={stage.key}
             canManage={editable}
             errors={fieldErrorsForStage(validation, index)}
