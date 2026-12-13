@@ -25,7 +25,10 @@ import {
   ONBOARDING_STEPS,
 } from "@/features/onboarding/flow";
 import { reduceOnboardingMutationData } from "@/features/onboarding/mutation-reducer";
-import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
+import {
+  buildRepositorySetupHealth,
+  repositoryZeroState,
+} from "@/features/onboarding/repository-health";
 import {
   buildRuntimeReadiness,
   type RuntimeReadiness,
@@ -333,6 +336,10 @@ export function OnboardingPageClient({
   const githubContinueBlocked = activeStep.id === "github" && !canCompleteGitHubSetupStep(data);
   const repositoryContinueBlocked =
     activeStep.id === "repository" && !canCompleteRepositoryStep(data);
+  // With no repository to prepare, the Repository step's own actions (connect GitHub, choose
+  // repositories) are the way forward: a disabled Continue next to them would be a dead end.
+  const repositoryEmpty =
+    activeStep.id === "repository" && repositoryZeroState(data.github) !== null;
   const sandboxContinueBlocked =
     activeStep.id === "sandbox" &&
     !activeStepAlreadyResolved &&
@@ -917,7 +924,7 @@ export function OnboardingPageClient({
                   role={githubFeedback.kind === "error" ? "alert" : "status"}
                 >
                   <p>{githubFeedback.text}</p>
-                  {activeStep.id !== "github" ? (
+                  {activeStep.id !== "github" && !repositoryEmpty ? (
                     <button
                       className="ui-button"
                       disabled={navigationDisabled}
@@ -998,7 +1005,8 @@ export function OnboardingPageClient({
               !isCompleted &&
               data.canManage &&
               !requiresInlineCompletion &&
-              !githubContinueBlocked ? (
+              !githubContinueBlocked &&
+              !repositoryEmpty ? (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                   <button
                     aria-describedby={sandboxContinueHint ? "onboarding-continue-hint" : undefined}

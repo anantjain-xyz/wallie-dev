@@ -5,17 +5,22 @@ import { useEffect, useRef, useState } from "react";
 
 import type {
   GitHubInstallResponse,
-  GitHubRepositorySummary,
   GitHubRepositorySyncResponse,
 } from "@/features/github/contracts";
-import type { WorkspaceGitHubData, WorkspaceGitHubRepository } from "@/features/github/data";
+import type { WorkspaceGitHubData } from "@/features/github/data";
 import { githubDeploymentSetup } from "@/features/github/deployment-setup-copy";
+import {
+  githubRepositoryRefreshErrorText,
+  githubRepositoryRefreshSafeError,
+  mergeRefreshedRepositories,
+  primaryProfileForRepositories,
+  requestGitHubRepositoryRefresh,
+} from "@/features/github/repository-refresh";
 import { notifySessionRepositoriesChanged } from "@/features/sessions/session-repository-cache-events";
 import { ConnectionEvidence, quietConnectionAction } from "@/features/settings/connection-evidence";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { ConfigState, dateFormatter, interactiveLinkClass } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
-import type { RepositoryOnboardingState } from "@/lib/repo-onboarding/contracts";
 
 // Deep link to the "Create the production GitHub App" section of the self-hosting
 // guide so a self-hoster on the blocked GitHub step can reach setup instructions
@@ -34,53 +39,6 @@ type GitHubConnectionPanelProps = {
 
 function noopFlashMessage() {
   return undefined;
-}
-
-function defaultOnboarding(repositoryId: string): RepositoryOnboardingState {
-  return {
-    conflictReport: [],
-    githubRepositoryId: repositoryId,
-    installedSkillHash: null,
-    installedSkillVersion: null,
-    lastError: null,
-    setupBranchName: null,
-    setupPrNumber: null,
-    setupPrUrl: null,
-    status: "not_set_up",
-    updatedAt: null,
-  };
-}
-
-function attachRepositoryState(
-  repository: GitHubRepositorySummary,
-  currentRepositories: readonly WorkspaceGitHubRepository[],
-): WorkspaceGitHubRepository {
-  const current = currentRepositories.find((candidate) => candidate.id === repository.id);
-  return {
-    ...repository,
-    onboarding: current?.onboarding ?? defaultOnboarding(repository.id),
-    profile: current?.profile ?? null,
-  };
-}
-
-export function mergeRefreshedRepositories(
-  refreshedRepositories: readonly GitHubRepositorySummary[],
-  currentRepositories: readonly WorkspaceGitHubRepository[],
-): WorkspaceGitHubRepository[] {
-  return refreshedRepositories.map((repository) =>
-    attachRepositoryState(repository, currentRepositories),
-  );
-}
-
-export function primaryProfileForRepositories(
-  github: Pick<WorkspaceGitHubData, "primaryProfile">,
-  repositories: readonly WorkspaceGitHubRepository[],
-): WorkspaceGitHubData["primaryProfile"] {
-  if (!github.primaryProfile) return null;
-  return (
-    repositories.find((repository) => repository.id === github.primaryProfile?.githubRepositoryId)
-      ?.profile ?? null
-  );
 }
 
 export function GitHubConnectionPanel({
@@ -159,22 +117,9 @@ export function GitHubConnectionPanel({
   });
 
   const refreshRepositories = useApiAction<GitHubRepositorySyncResponse>({
-    call: () =>
-      fetch("/api/github/refresh-repositories", {
-        body: JSON.stringify({ workspaceId }),
-        headers: {
-          "Content-Type": "application/json",
-        },
-        method: "POST",
-      }),
-    errorText: "Couldn’t refresh repositories. Check the GitHub installation and try again.",
-    safeError: {
-      messages: {
-        missing_config: githubDeploymentSetup,
-        "Install the GitHub App for this workspace before refreshing repositories.":
-          "Install the GitHub App before refreshing repositories.",
-      },
-    },
+    call: () => requestGitHubRepositoryRefresh(workspaceId),
+    errorText: githubRepositoryRefreshErrorText,
+    safeError: githubRepositoryRefreshSafeError,
     onSuccess: (payload) => {
       const nextRepositories = mergeRefreshedRepositories(
         payload.repositories,
@@ -279,7 +224,7 @@ export function GitHubConnectionPanel({
         )}
         {onboardingDiagnostics}
         {settingsDiagnostics}
-        <div className="flex flex-wrap items-start gap-3 rounded-content border border-border bg-sheet p-3">
+        <div className="flex flex-wrap items-center gap-3 rounded-content border border-border bg-sheet p-3">
           {source === "settings" ? (
             <ConnectionEvidence label="Not connected" state="neutral" />
           ) : null}
@@ -291,7 +236,7 @@ export function GitHubConnectionPanel({
             </p>
           ) : null}
           <button
-            className="ui-button-primary"
+            className="ui-button-primary ml-auto shrink-0"
             disabled={!canManage || !hasGitHubAppConfig || launchInstall.isBusy}
             onClick={() => void launchInstall.run()}
             type="button"

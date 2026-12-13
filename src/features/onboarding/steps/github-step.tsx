@@ -3,30 +3,10 @@
 import { Disclosure } from "@/components/ui/disclosure";
 import { GitHubConnectionPanel } from "@/features/github/github-connection-panel";
 import type { WorkspaceGitHubData } from "@/features/github/data";
-import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
+import { applyGitHubSetupHealth } from "@/features/onboarding/repository-health";
 import { githubSetupBlocker } from "@/features/onboarding/verification-presentation";
-import type { OnboardingSetupHealth } from "@/lib/onboarding/contracts";
 
 import type { OnboardingStepProps } from "./types";
-
-function applyGithubHealth(
-  health: OnboardingSetupHealth,
-  github: WorkspaceGitHubData,
-  selectedGithubRepositoryId: string | null,
-): OnboardingSetupHealth {
-  return {
-    ...health,
-    githubInstallation: {
-      connected: Boolean(github.installation && !github.installation.suspended),
-      installationId: github.installation?.installationId ?? null,
-      status: github.installation ? "present" : "missing",
-      suspended: github.installation?.suspended ?? null,
-      targetName: github.installation?.targetName ?? null,
-      updatedAt: github.installation?.updatedAt ?? null,
-    },
-    ...buildRepositorySetupHealth(github, selectedGithubRepositoryId),
-  };
-}
 
 export default function GitHubStep({
   data,
@@ -45,7 +25,7 @@ export default function GitHubStep({
     onDataChange({
       ...data,
       github,
-      setupHealth: applyGithubHealth(
+      setupHealth: applyGitHubSetupHealth(
         data.setupHealth,
         github,
         data.onboarding.selectedGithubRepositoryId,

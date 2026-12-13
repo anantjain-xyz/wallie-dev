@@ -5,7 +5,10 @@ import { useRef, useState } from "react";
 import type { WorkspaceGitHubData, WorkspaceGitHubRepository } from "@/features/github/data";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import styles from "@/features/onboarding/onboarding-worksheet.module.css";
-import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
+import {
+  buildRepositorySetupHealth,
+  repositoryZeroState,
+} from "@/features/onboarding/repository-health";
 import { useReportStepDraft } from "@/features/onboarding/use-report-step-draft";
 import { onboardingWorkspaceActionError } from "@/features/onboarding/verification-presentation";
 import {
@@ -24,6 +27,7 @@ import type { RepositoryProfileState } from "@/lib/repo-inference/contracts";
 import type { SandboxCapabilityCheckState } from "@/lib/sandbox-capabilities/contracts";
 import { cn } from "@/lib/utils";
 
+import { RepositoryZeroStatePanel } from "./repository-zero-state";
 import type { OnboardingStepProps } from "./types";
 
 export default function RepositoryAnalysisStep({
@@ -204,23 +208,17 @@ export default function RepositoryAnalysisStep({
     }
   }
 
-  if (repositories.length === 0) {
+  const zeroState = repositoryZeroState(data.github);
+  if (zeroState) {
     return (
-      <div className="border-y border-border py-3">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-[13px] leading-5 text-muted">
-            No repositories are available for setup. Check access in the GitHub step, then refresh
-            repositories.
-          </p>
-          <button
-            className="ui-button-primary min-h-11 shrink-0 self-start"
-            onClick={() => onSelectStep("github")}
-            type="button"
-          >
-            Go to GitHub setup
-          </button>
-        </div>
-      </div>
+      <RepositoryZeroStatePanel
+        data={data}
+        isSaving={isSaving}
+        onDataChange={onDataChange}
+        onRepositorySetupMessage={onRepositorySetupMessage}
+        onSelectStep={onSelectStep}
+        state={zeroState}
+      />
     );
   }
 

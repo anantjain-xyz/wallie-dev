@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { GitHubConnectionPanel } from "@/features/github/github-connection-panel";
 import {
-  GitHubConnectionPanel,
   mergeRefreshedRepositories,
   primaryProfileForRepositories,
-} from "@/features/github/github-connection-panel";
+} from "@/features/github/repository-refresh";
 import type { WorkspaceGitHubData } from "@/features/github/data";
 import type { WorkspaceGitHubRepository } from "@/features/github/data";
 import { mergeRepositoryOnboardingState } from "@/features/repositories/repository-setup-controls";

@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import type { WorkspaceGitHubData, WorkspaceGitHubRepository } from "@/features/github/data";
-import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
+import { onboardingData } from "@/features/onboarding/fixtures";
+import {
+  applyGitHubSetupHealth,
+  buildRepositorySetupHealth,
+  repositoryZeroState,
+} from "@/features/onboarding/repository-health";
 import type { RepositoryProfileState } from "@/lib/repo-inference/contracts";
 
 const WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
@@ -152,5 +157,68 @@ describe("buildRepositorySetupHealth", () => {
         status: "placeholder",
       },
     });
+  });
+});
+
+const installation: NonNullable<WorkspaceGitHubData["installation"]> = {
+  appId: 1,
+  id: "installation-row",
+  installationId: 42,
+  installationUrl: "https://github.com/settings/installations/42",
+  permissions: {},
+  suspended: false,
+  targetName: "acme",
+  targetType: "Organization",
+  updatedAt: "2026-05-16T18:00:00.000Z",
+};
+
+describe("repositoryZeroState", () => {
+  it("asks for GitHub before an installation exists", () => {
+    expect(repositoryZeroState({ installation: null, repositories: [] })).toBe("no-github");
+  });
+
+  it("asks for repositories when the installation lists none or only archived ones", () => {
+    expect(repositoryZeroState({ installation, repositories: [] })).toBe("no-repositories");
+    expect(
+      repositoryZeroState({
+        installation,
+        repositories: [repository("old", { isArchived: true })],
+      }),
+    ).toBe("no-repositories");
+  });
+
+  it("has no zero state once an active repository is listed", () => {
+    expect(
+      repositoryZeroState({
+        installation,
+        repositories: [repository("old", { isArchived: true }), repository("repo-1")],
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("applyGitHubSetupHealth", () => {
+  it("derives installation and repository health from refreshed GitHub data", () => {
+    const data = onboardingData();
+    const health = applyGitHubSetupHealth(
+      data.setupHealth,
+      {
+        ...data.github,
+        installation: { ...installation, suspended: true },
+        repositories: [repository("repo-1")],
+      },
+      "repo-1",
+    );
+
+    expect(health.githubInstallation).toEqual({
+      connected: false,
+      installationId: 42,
+      status: "present",
+      suspended: true,
+      targetName: "acme",
+      updatedAt: "2026-05-16T18:00:00.000Z",
+    });
+    expect(health.selectedRepository).toMatchObject({ configured: true, repositoryId: "repo-1" });
+    expect(health.sandboxConnection).toBe(data.setupHealth.sandboxConnection);
   });
 });

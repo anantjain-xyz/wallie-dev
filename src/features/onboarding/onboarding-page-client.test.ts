@@ -659,6 +659,54 @@ describe("OnboardingPageClient", () => {
     expect(primarySetupButton(readyToAdvance)).not.toContain("disabled");
   });
 
+  it("replaces Continue with one way forward when the repository step has no repositories", () => {
+    function renderRepositoryStep(
+      github: Partial<WorkspaceOnboardingData["github"]>,
+      githubStatus?: string,
+    ) {
+      const data = onboardingData({
+        onboarding: { completedSteps: [], currentStep: "repository" },
+      });
+      data.github = { ...data.github, ...github };
+      return renderToStaticMarkup(
+        createElement(OnboardingPageClient, { githubStatus, initialData: data }),
+      );
+    }
+    const count = (html: string, text: string) => html.split(text).length - 1;
+
+    // No installation (here after a failed GitHub callback): a single Connect GitHub CTA.
+    const noGitHub = renderRepositoryStep({ installation: null }, "failed");
+    expect(noGitHub).toContain("Couldn’t finish connecting GitHub");
+    expect(count(noGitHub, ">Connect GitHub</button>")).toBe(1);
+    expect(noGitHub).not.toContain("Go to GitHub setup");
+    expect(noGitHub).not.toContain(">Continue</span>");
+
+    // An installation without repositories: choose them on GitHub, then refresh inline.
+    const empty = renderRepositoryStep({ installation: connectedInstallation() }, "failed");
+    expect(empty).toContain('href="https://github.com/settings/installations/456"');
+    expect(empty).toContain("Choose repositories on GitHub");
+    expect(empty).toContain(">Refresh repositories</button>");
+    expect(empty).not.toContain("Go to GitHub setup");
+    expect(empty).not.toContain(">Continue</span>");
+
+    // Archived repositories alone leave nothing to prepare either.
+    const archivedOnly = renderRepositoryStep({
+      installation: connectedInstallation(),
+      repositories: [repository("archived-repo", { isArchived: true })],
+    });
+    expect(archivedOnly).toContain("Choose repositories on GitHub");
+    expect(archivedOnly).not.toContain(">Continue</span>");
+
+    // Once a repository is listed, the step keeps its Continue and the callback's GitHub link.
+    const listed = renderRepositoryStep(
+      { installation: connectedInstallation(), repositories: [repository("repo-a")] },
+      "failed",
+    );
+    expect(listed).toContain(">Continue</span>");
+    expect(listed).toContain("Go to GitHub setup");
+    expect(listed).not.toContain("Choose repositories on GitHub");
+  });
+
   it("renders future and read-only steps as section navigation targets", () => {
     const managerHtml = renderToStaticMarkup(
       createElement(OnboardingPageClient, {
