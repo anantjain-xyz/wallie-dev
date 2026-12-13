@@ -374,10 +374,14 @@ it("preserves reviewed source and one PR across stages, rejection, pause, recove
       ),
     );
     await checked(
-      admin.from("workspace_agent_config").insert([
-        { workspace_id: ids.workspaceId, key: "agent_provider", value_json: "codex" },
-        { workspace_id: ids.workspaceId, key: "agent_model", value_json: "gpt-5.5" },
-      ]),
+      // The workspace insert trigger already seeded the new-workspace provider.
+      admin.from("workspace_agent_config").upsert(
+        [
+          { workspace_id: ids.workspaceId, key: "agent_provider", value_json: "codex" },
+          { workspace_id: ids.workspaceId, key: "agent_model", value_json: "gpt-5.5" },
+        ],
+        { onConflict: "workspace_id,key" },
+      ),
     );
 
     await setRelease(admin, true, "Enable isolated local continuity acceptance fixture");

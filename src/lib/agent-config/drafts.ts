@@ -1,6 +1,7 @@
 import {
   type AgentConfigKey,
-  RECOMMENDED_AGENT_CONFIG_DEFAULTS,
+  type AgentProvider,
+  UNSET_AGENT_PROVIDER_FALLBACK,
   formatStallTimeoutMinutes,
   getRecommendedAgentModel,
   normalizeAgentProviderName,
@@ -22,6 +23,19 @@ export function applyAgentConfigDraftChange(
 
   const provider = normalizeAgentProviderName(next);
   return provider ? { ...nextDrafts, agent_model: getRecommendedAgentModel(provider) } : nextDrafts;
+}
+
+/**
+ * True when a workspace with no saved model shows the selected provider's
+ * recommended model. Editors treat that draft as unchanged, so saving never
+ * pins today's recommendation and the workspace keeps following the catalog.
+ */
+export function draftFollowsRecommendedModel(
+  storedModel: unknown,
+  draftModel: string,
+  provider: AgentProvider,
+): boolean {
+  return storedModel === undefined && draftModel.trim() === getRecommendedAgentModel(provider);
 }
 
 function configValueToString(value: unknown): string {
@@ -61,7 +75,7 @@ export function agentConfigValueToDraft(key: AgentConfigKey, value: unknown): st
   }
   if (key === "agent_provider") {
     if (isMissingOrEmptyAgentProvider(value)) {
-      return RECOMMENDED_AGENT_CONFIG_DEFAULTS.agent_provider;
+      return UNSET_AGENT_PROVIDER_FALLBACK;
     }
     const stored = value as string;
     return normalizeAgentProviderName(stored) ?? stored;

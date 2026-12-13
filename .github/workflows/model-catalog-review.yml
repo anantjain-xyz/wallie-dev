@@ -1,0 +1,51 @@
+name: Model Catalog Review
+
+# Fails once any model in src/lib/agent-config/model-recommendations.ts or
+# model-catalog.ts has gone unreviewed for more than 90 days. It depends on the
+# date, not on a change, so it runs weekly and is not a required check. Run it locally with
+# `pnpm check:model-catalog`.
+on:
+  schedule:
+    # Mondays 06:17 UTC.
+    - cron: "17 6 * * 1"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/model-catalog-review.yml"
+      - "scripts/check-model-catalog-review.ts"
+      - "src/lib/agent-config/model-catalog.ts"
+      - "src/lib/agent-config/model-recommendations.ts"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  model-catalog-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.0
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check model review dates
+        run: pnpm check:model-catalog

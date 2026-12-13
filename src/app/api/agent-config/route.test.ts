@@ -363,53 +363,53 @@ describe("PATCH /api/agent-config — recommended defaults", () => {
     );
   });
 
-  it("uses the configured provider's recommended model for missing agent_model defaults", async () => {
-    grantAccess();
-    const upsert = vi.fn().mockResolvedValue({ error: null });
-    mocked.createSupabaseAdminClient.mockReturnValue({
-      from: () => ({
-        select: () => ({
-          eq: vi.fn().mockResolvedValue({
-            data: [{ key: "agent_provider", value_json: "claude-code" }],
-            error: null,
+  it.each(["claude-code", "opencode", "codex"])(
+    "never persists agent_model, so a %s workspace keeps following the model catalog",
+    async (provider) => {
+      grantAccess();
+      const upsert = vi.fn().mockResolvedValue({ error: null });
+      mocked.createSupabaseAdminClient.mockReturnValue({
+        from: () => ({
+          select: () => ({
+            eq: vi.fn().mockResolvedValue({
+              data: [{ key: "agent_provider", value_json: provider }],
+              error: null,
+            }),
           }),
+          upsert,
         }),
-        upsert,
-      }),
-    });
+      });
 
-    const response = await PATCH(
-      new Request("http://localhost/api/agent-config", {
-        body: JSON.stringify({ workspaceId: WORKSPACE_ID }),
-        headers: { "content-type": "application/json" },
-        method: "PATCH",
-      }),
-    );
+      const response = await PATCH(
+        new Request("http://localhost/api/agent-config", {
+          body: JSON.stringify({ workspaceId: WORKSPACE_ID }),
+          headers: { "content-type": "application/json" },
+          method: "PATCH",
+        }),
+      );
 
-    expect(response.status).toBe(200);
-    const payload = (await response.json()) as { applied: Array<{ key: string; value: unknown }> };
-    expect(payload.applied).toContainEqual({
-      key: "agent_model",
-      value: "claude-opus-4-8[1m]",
-    });
-    expect(upsert).toHaveBeenCalledWith(
-      expect.arrayContaining([
-        { key: "agent_model", value_json: "claude-opus-4-8[1m]", workspace_id: WORKSPACE_ID },
-      ]),
-      { onConflict: "workspace_id,key" },
-    );
-  });
+      expect(response.status).toBe(200);
+      const payload = (await response.json()) as { applied: Array<{ key: string }> };
+      expect(payload.applied.map((entry) => entry.key)).toEqual([
+        "concurrency_limit",
+        "stall_timeout_ms",
+        "max_retries",
+        "agent_effort",
+      ]);
+      expect(upsert).not.toHaveBeenCalledWith(
+        expect.arrayContaining([expect.objectContaining({ key: "agent_model" })]),
+        expect.anything(),
+      );
+    },
+  );
 
-  it("uses OpenCode's recommended model for missing agent_model defaults", async () => {
+  it("writes the legacy Codex fallback for a workspace with no provider row", async () => {
     grantAccess();
     const upsert = vi.fn().mockResolvedValue({ error: null });
     mocked.createSupabaseAdminClient.mockReturnValue({
       from: () => ({
         select: () => ({
-          eq: vi.fn().mockResolvedValue({
-            data: [{ key: "agent_provider", value_json: "opencode" }],
-            error: null,
-          }),
+          eq: vi.fn().mockResolvedValue({ data: [], error: null }),
         }),
         upsert,
       }),
@@ -425,7 +425,7 @@ describe("PATCH /api/agent-config — recommended defaults", () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
-      applied: expect.arrayContaining([{ key: "agent_model", value: "opencode/gpt-5.6-sol" }]),
+      applied: expect.arrayContaining([{ key: "agent_provider", value: "codex" }]),
     });
   });
 });
