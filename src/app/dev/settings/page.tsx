@@ -8,6 +8,7 @@ import {
   githubInstallationChoices,
   linkableGitHubInstallations,
   verificationData,
+  workspaceSecret,
 } from "@/features/onboarding/fixtures";
 import type { SettingsPageData } from "@/features/settings/data";
 import { SettingsLoadingSkeleton } from "@/features/settings/loading-skeleton";
@@ -218,6 +219,25 @@ export default async function SettingsPreviewPage({
       credentialType: null,
       status: "missing",
     };
+  }
+  if (state === "linear-connected") {
+    // A saved Linear key with only the default routing row that every workspace gets: Verify
+    // setup counts Linear as connected, as onboarding's Verify step does.
+    data.workspaceSecrets = [
+      ...data.workspaceSecrets,
+      workspaceSecret("LINEAR_API_KEY", { valuePreview: "lin_api_...a1b2", workspaceId }),
+    ];
+    data.setupHealth.linearKey = {
+      configured: true,
+      status: "present",
+      updatedAt: "2026-05-16T18:00:00.000Z",
+    };
+    data.setupHealth.linearRouting = { configured: false, status: "missing", updatedAt: null };
+  }
+  if (state === "linear-undecided") {
+    // No Linear key and Linear not skipped in setup: Verify setup offers the fix, and the
+    // sandbox check waits on it.
+    data.onboarding = { ...data.onboarding, skippedSteps: [] };
   }
   if (state === "missing-usage") {
     data.usage = {

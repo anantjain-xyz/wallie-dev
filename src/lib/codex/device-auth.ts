@@ -12,11 +12,13 @@ import { parseCodexChatGptAuthJson } from "@/lib/codex/auth-json";
 import {
   CHATGPT_CODEX_PAYMENT_REQUIRED_MESSAGE,
   SANDBOX_PAYMENT_REQUIRED_MESSAGE,
+  SANDBOX_TIMEOUT_MESSAGE,
   type CodexAuthJsonMetadata,
 } from "@/lib/codex/contracts";
 import { loadWorkspaceSandboxConnection } from "@/lib/sandbox-connections/server";
-import { attachDetachedSandbox, createDetachedSandbox } from "@/lib/sandbox";
+import { attachDetachedSandbox, createDetachedSandbox, stopSandboxById } from "@/lib/sandbox";
 import { shellQuote } from "@/lib/sandbox/command";
+import { SandboxProviderDeadlineError } from "@/lib/sandbox/lifecycle";
 import type {
   DetachedSandboxCommand,
   DetachedSandboxHandle,
@@ -45,6 +47,7 @@ const POLL_WAIT_MS = 750;
 const COMMAND_STATUS_WAIT_MS = 500;
 const MAX_OUTPUT_CHARS = 4_000;
 const LOCAL_SANDBOX_PREFIX = "local:";
+const PROVISIONING_SANDBOX_PREFIX = "provisioning:";
 const USER_CODE_PATTERN = "[A-Z0-9]{4,}(?:[- ][A-Z0-9]{4,})*";
 const USER_CODE_STOP_WORDS = new Set([
   "ABOVE",
@@ -252,7 +255,7 @@ async function reserveCodexDeviceAuthFlow(
       expires_at: input.expiresAt,
       id: input.flowId,
       sandbox_connection_revision: input.connection?.revision ?? null,
-      sandbox_id: `provisioning:${input.flowId}`,
+      sandbox_id: `${PROVISIONING_SANDBOX_PREFIX}${input.flowId}`,
       sandbox_provider: input.connection?.provider ?? null,
       status: "starting",
       user_id: input.userId,
@@ -331,15 +334,21 @@ export async function deleteCodexDeviceAuthFlow(input: {
   const row = await getFlowRow(admin, input);
   if (!row) return false;
 
+  // Stop before deleting: the row is the only record of the sandbox the reaper can match.
+  const connection = await resolveCleanupConnection(admin, row, connectionFromInput(input));
+  const stopped = await stopSandboxQuietly(row.sandbox_id, connection);
+  if (!stopped && isReaperRecoverable(row)) {
+    // Keep the finished row, minus its auth cache, so the sandbox reaper can retry the stop.
+    await updateFlow(admin, row, { encrypted_auth_json: null });
+    return true;
+  }
+
   const { error } = await admin
     .from("codex_device_auth_flows")
     .delete()
     .eq("id", row.id)
     .eq("user_id", input.userId);
   if (error) throw error;
-
-  const connection = await resolveCleanupConnection(admin, row, connectionFromInput(input));
-  await stopSandboxQuietly(row.sandbox_id, connection);
   return true;
 }
 
@@ -684,16 +693,44 @@ function codexHomePath(homePath: string): string {
   return `${homePath}/.codex`;
 }
 
+/**
+ * Stop a flow's sandbox by its provider id. Resolves true once the provider
+ * confirms the stop (an already-gone sandbox counts) or there is nothing to
+ * stop. Without a usable connection it resolves false: the flow row stays as
+ * the record `reapOrphanSandboxes` matches to retry, and the provider's
+ * lifetime (`FLOW_TTL_MS` + 1 minute) bounds the sandbox until then.
+ */
 async function stopSandboxQuietly(
   sandboxId: string,
   connection?: SandboxConnection,
-): Promise<void> {
-  try {
-    const sandbox = await getAuthSandbox(sandboxId, connection);
-    await sandbox.stop();
-  } catch {
-    // The auth sandbox is short-lived and may already have stopped.
+): Promise<boolean> {
+  if (sandboxId.startsWith(PROVISIONING_SANDBOX_PREFIX)) return true;
+  if (sandboxId.startsWith(LOCAL_SANDBOX_PREFIX)) {
+    await localSandboxes
+      .get(sandboxId)
+      ?.stop()
+      .catch(() => undefined);
+    return true;
   }
+  if (!connection) {
+    console.warn("[codex-auth] sandbox connection unavailable; leaving the stop to the reaper", {
+      sandboxId,
+    });
+    return false;
+  }
+  // Bounded by the provider's stop deadline; failures are logged with credentials redacted.
+  return stopSandboxById(sandboxId, { connection });
+}
+
+/** Whether `reapOrphanSandboxes` can match this flow's sandbox to a stored connection. */
+function isReaperRecoverable(row: FlowRow): boolean {
+  return (
+    row.workspace_id !== null &&
+    normalizeSandboxProvider(row.sandbox_provider) !== null &&
+    row.sandbox_connection_revision !== null &&
+    !row.sandbox_id.startsWith(PROVISIONING_SANDBOX_PREFIX) &&
+    !row.sandbox_id.startsWith(LOCAL_SANDBOX_PREFIX)
+  );
 }
 
 async function resolveFlowConnection(
@@ -1146,6 +1183,7 @@ function pollAuthErrorMessage(error: unknown): string {
 }
 
 function authSandboxErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof SandboxProviderDeadlineError) return SANDBOX_TIMEOUT_MESSAGE;
   if (vercelSandboxErrorStatus(error) === 402) return SANDBOX_PAYMENT_REQUIRED_MESSAGE;
   const message = isVercelSandboxApiError(error)
     ? formatVercelSandboxError(error)

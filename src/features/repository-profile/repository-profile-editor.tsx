@@ -253,6 +253,9 @@ export function RepositoryProfileEditor({
               onChange={(event) => update("envKeySuggestions", splitList(event.target.value))}
               value={joinList(profile.envKeySuggestions)}
             />
+            <span className="block text-xs text-muted">
+              Names only, for reference. Wallie doesn’t set these variables in runs.
+            </span>
           </label>
           <label className="block space-y-1.5">
             <span className="text-xs font-medium text-muted">Setup notes</span>

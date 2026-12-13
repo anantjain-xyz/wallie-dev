@@ -11,6 +11,7 @@ import { CodexConnectionPanel } from "@/features/settings/codex-connection-panel
 import { CursorConnectionPanel } from "@/features/settings/cursor-connection-panel";
 import { OpenCodeConnectionPanel } from "@/features/settings/opencode-connection-panel";
 import { ACCESS_REQUEST_TIMEOUT_MS } from "@/features/settings/access-request-deadline";
+import { SANDBOX_TIMEOUT_MESSAGE } from "@/lib/codex/contracts";
 import {
   isProviderStatusStale,
   PROVIDER_STATUS_STALE_AFTER_MS,
@@ -452,5 +453,39 @@ describe("provider status cache", () => {
     );
     expect(change).toHaveBeenCalledExactlyOnceWith(saved);
     expect(screen.getByRole("button", { name: "Check Codex access" })).toBeVisible();
+  });
+
+  it("says a sign-in sandbox that didn't start in time can be retried", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          Response.json(
+            {
+              error: SANDBOX_TIMEOUT_MESSAGE,
+              expiresAt: "2099-01-01T00:00:00Z",
+              flowId: "fixture-flow",
+              status: "error",
+            },
+            { status: 503 },
+          ),
+        ),
+      ),
+    );
+    render(
+      <CodexConnectionPanel
+        initialStatus={{ checkedAt: new Date().toISOString(), connected: false }}
+        sandboxConnectionReady
+        workspaceId="fixture-workspace"
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Sign in with ChatGPT" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The sign-in sandbox didn’t respond in time. Start ChatGPT sign-in again.",
+    );
+    expect(screen.getByRole("button", { name: "Sign in with ChatGPT" })).toBeEnabled();
   });
 });

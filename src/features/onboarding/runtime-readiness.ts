@@ -334,6 +334,16 @@ function capabilityCheckIsPendingSandboxMetadata(
   );
 }
 
+/**
+ * Whether Linear is connected: a saved API key. Every workspace gets a default routing row when it
+ * is created, and routing is edited in Workspace → Integrations and Factory → Connectors, so the
+ * key is the only thing a workspace has to add. Onboarding's Verify step and Settings → Verify
+ * setup both read Linear readiness from here.
+ */
+export function linearConnected(health: Pick<OnboardingSetupHealth, "linearKey">) {
+  return health.linearKey.configured;
+}
+
 export function buildVerifyChecklist(input: {
   agentConfig: AgentConfigMap;
   health: OnboardingSetupHealth;
@@ -385,8 +395,10 @@ export function buildVerifyChecklist(input: {
   const pipelinePassed = useSetupHealth
     ? input.health.defaultPipeline.configured
     : completedSteps.has("pipeline");
+  // Linear is optional, as in onboarding: a saved key connects it, and skipping the Linear step
+  // is a decision to start from prompts. A completed step whose key was later removed is not.
   const linearPassed = useSetupHealth
-    ? input.health.linearKey.configured && input.health.linearRouting.configured
+    ? linearConnected(input.health) || skippedSteps.has("linear")
     : stepSatisfied("linear");
   const runtimePassed = useSetupHealth
     ? input.health.agentConfig.configured || stepSatisfied("runtime")
@@ -447,7 +459,9 @@ export function buildVerifyChecklist(input: {
     {
       detail: useSetupHealth
         ? input.health.defaultPipeline.configured
-          ? `${input.health.defaultPipeline.stageCount} pipeline stages are configured.`
+          ? input.health.defaultPipeline.stageCount === 1
+            ? "1 pipeline stage is configured."
+            : `${input.health.defaultPipeline.stageCount} pipeline stages are configured.`
           : "Configure a default pipeline."
         : completedSteps.has("pipeline")
           ? "Pipeline step completed."
@@ -460,9 +474,11 @@ export function buildVerifyChecklist(input: {
     },
     {
       detail: useSetupHealth
-        ? linearPassed
-          ? "Linear API key and routing are configured."
-          : "Configure the Linear API key and routing."
+        ? linearConnected(input.health)
+          ? "The Linear API key is saved. Issues route with the workspace’s Linear settings."
+          : linearPassed
+            ? "Linear was skipped. Sessions start from prompts until a Linear API key is saved."
+            : "Save a Linear API key, or skip Linear in setup to start from prompts."
         : stepSatisfied("linear")
           ? "Linear step completed or skipped."
           : "Complete the Linear step.",

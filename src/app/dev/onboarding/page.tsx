@@ -61,6 +61,7 @@ export default async function OnboardingPreview({
       "sandbox-vercel-teams",
       "sandbox-vercel-manual",
       "sandbox-vercel-error",
+      "sandbox-vercel-unreachable",
       "runtime-codex-e2b-not-default",
       "runtime-codex-no-sandbox",
       "mid-flow",
@@ -120,7 +121,9 @@ export default async function OnboardingPreview({
           ? "manual"
           : state === "sandbox-vercel-error"
             ? "error"
-            : "empty";
+            : state === "sandbox-vercel-unreachable"
+              ? "unreachable"
+              : "empty";
     return (
       <SandboxVercelFixture scenario={scenario}>
         <OnboardingPageClient

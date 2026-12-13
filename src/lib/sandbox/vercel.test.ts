@@ -685,10 +685,12 @@ describe("Vercel detached sandboxes", () => {
   }
 
   it("boots a one-vCPU node22 sandbox with the caller's environment", async () => {
+    const signal = new AbortController().signal;
     const handle = await vercelSandboxDriver.createDetached(
       {
         env: (home) => ({ CI: "1", TOOL_HOME: `${home}/.tool` }),
         labels: { wallie_workspace_id: "workspace-1" },
+        signal,
         timeoutMs: 660_000,
       },
       vercelConnection,
@@ -701,6 +703,7 @@ describe("Vercel detached sandboxes", () => {
       projectId: "prj_123",
       resources: { vcpus: 1 },
       runtime: "node22",
+      signal,
       teamId: "team_123",
       timeout: 660_000,
       token: "vca_secret",

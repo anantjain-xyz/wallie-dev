@@ -91,7 +91,7 @@ wallie-dev/
 ```
 Workspace (tenant)
   |-- Members (humans + "wallie" system agent)
-  |-- Secrets (encrypted: LINEAR_API_KEY, repository env keys, ...)
+  |-- Secrets (encrypted: LINEAR_API_KEY, connector keys, factory-bound keys, ...)
   |-- Pipelines (1..N; one flagged is_default; operating_rules_md)
   |    `-- Stages (position, slug, name, description, prompt_template_md,
   |                approver_member_ids[])
@@ -500,7 +500,7 @@ Fill in the required values. Integration variables can be left blank until you c
 
 Generate `WALLIE_ENCRYPTION_KEY` with e.g. `openssl rand -hex 32`.
 
-Workspace-scoped secrets (`LINEAR_API_KEY`, repository env keys, etc.) and Vercel/E2B/Daytona sandbox connections are **not** environment variables -- they are entered in the app under Workspace -> Integrations and stored encrypted in the database. Per-user agent credentials are entered in Settings and stored encrypted separately.
+Workspace-scoped secrets (`LINEAR_API_KEY`, connector keys, keys for [factory secret bindings](docs/architecture/factory-secret-bindings.md), etc.) and Vercel/E2B/Daytona sandbox connections are **not** environment variables -- they are entered in the app under Workspace -> Integrations and stored encrypted in the database. Wallie does not pass workspace secrets to runs as environment variables under their own names; a run receives one only when a factory secret or MCP bearer binding delivers it. Per-user agent credentials are entered in Settings and stored encrypted separately.
 
 ### Configure agent provider
 
