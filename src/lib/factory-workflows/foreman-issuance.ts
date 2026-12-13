@@ -65,7 +65,9 @@ const issuanceFields = {
 // it is decided here, never in SQL.
 export const openAiForemanIssuanceSchema = z.strictObject({
   ...issuanceFields,
-  agentProvider: z.literal("codex"),
+  // Absent on tickets from a database that predates OpenRouter foremen: those
+  // are always Codex, and the run is already issued when the worker reads them.
+  agentProvider: z.literal("codex").optional(),
   model: z.string().regex(/^[a-z][a-z0-9._-]{0,199}$/),
 });
 
@@ -76,16 +78,16 @@ export const openRouterForemanIssuanceSchema = z.strictObject({
   model: z.string().refine((model) => openRouterForemanModelId(model) !== null),
 });
 
-export const foremanIssuanceSchema = z.discriminatedUnion("agentProvider", [
-  openAiForemanIssuanceSchema,
+export const foremanIssuanceSchema = z.union([
   openRouterForemanIssuanceSchema,
+  openAiForemanIssuanceSchema,
 ]);
 
 export type ForemanIssuance = z.output<typeof foremanIssuanceSchema>;
 
 /** The inference API an issued ticket's profile selects. */
 export function foremanIssuanceRoute(ticket: Pick<ForemanIssuance, "agentProvider">) {
-  return ticket.agentProvider === "codex" ? "openai" : "openrouter";
+  return ticket.agentProvider === "opencode" ? "openrouter" : "openai";
 }
 
 export type ForemanReadOnlyPermit = Pick<

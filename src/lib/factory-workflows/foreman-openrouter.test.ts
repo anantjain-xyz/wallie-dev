@@ -100,10 +100,12 @@ function setup() {
     maxOutputTokens: issue.maxOutputTokens,
     signal: new AbortController().signal,
   };
+  // Content bytes plus 16 per message and 256 for the chat template, not JSON escapes.
   const inputBound =
-    new TextEncoder().encode(
-      JSON.stringify(request.messages.map(({ role, content }) => ({ role, content }))),
-    ).byteLength + 256;
+    request.messages.reduce(
+      (total, { content }) => total + new TextEncoder().encode(content).byteLength + 16,
+      0,
+    ) + 256;
   const infer = vi.fn<typeof fetch>();
   const prices = vi.fn<typeof fetch>(async () =>
     Response.json({ data: { id: modelId, endpoints } }),
@@ -288,6 +290,26 @@ describe("issued foreman OpenRouter transport", () => {
     });
   });
 
+  it("rounds a precise published price up, never below, in max_price", async () => {
+    const { request, infer, prices, bind } = setup();
+    prices.mockResolvedValueOnce(
+      Response.json({
+        data: {
+          endpoints: [
+            // 14 significant digits per million: 1.2345678901234 and 2.0000000000001.
+            { pricing: { prompt: "0.0000012345678901234", completion: "0.0000020000000000001" } },
+          ],
+        },
+      }),
+    );
+    infer.mockResolvedValueOnce(completion());
+    await expect(bind()(request)).resolves.toMatchObject({ status: "completed" });
+    const { max_price } = JSON.parse(String(infer.mock.calls[0][1]?.body)).provider;
+    expect(max_price).toEqual({ prompt: 1.23456789013, completion: 2.00000000001 });
+    expect(max_price.prompt).toBeGreaterThan(1.2345678901234);
+    expect(max_price.completion).toBeGreaterThan(2.0000000000001);
+  });
+
   it.each([
     ["missing prices", { data: { endpoints: [] } }],
     [
@@ -383,17 +405,59 @@ describe("issued foreman OpenRouter transport", () => {
     });
   });
 
-  it("discards a different model or unsafe receipt without attributing usage", async () => {
+  it("accepts the canonical slug OpenRouter lists for the requested model", async () => {
+    const { request, infer, prices, bind } = setup();
+    const canonical = "anthropic/claude-5.5-opus-20261101";
+    prices.mockResolvedValueOnce(
+      Response.json({ data: { id: modelId, canonical_slug: canonical, endpoints } }),
+    );
+    infer.mockResolvedValueOnce(completion({ model: canonical }));
+    await expect(bind()(request)).resolves.toEqual({
+      status: "completed",
+      output: plan,
+      providerReceiptId,
+      usage: measured,
+    });
+  });
+
+  it("refuses a different model's answer but keeps its paid usage and receipt", async () => {
     const { request, infer, bind } = setup();
     infer.mockResolvedValueOnce(completion({ model: "openai/gpt-5.5" }));
+    await expect(bind()(request)).resolves.toEqual({
+      status: "blocked",
+      code: "provider_unavailable",
+      usage: measured,
+      providerReceiptId,
+    });
+  });
+
+  it("discards an unsafe receipt without attributing usage", async () => {
+    const { request, infer, bind } = setup();
     infer.mockResolvedValueOnce(completion({ id: `gen-${apiKey}` }));
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      await expect(bind()(request)).resolves.toEqual({
-        status: "blocked",
-        code: "provider_unavailable",
-        usage: unknownUsage,
-      });
-    }
+    await expect(bind()(request)).resolves.toEqual({
+      status: "blocked",
+      code: "provider_unavailable",
+      usage: unknownUsage,
+    });
+  });
+
+  it.each([
+    ["a json fence", `\`\`\`json\n${plan}\n\`\`\``],
+    ["a bare fence with padding", `  \`\`\`\n${plan}\n\`\`\`\n`],
+  ])("unwraps an answer in %s", async (_, content) => {
+    const { request, infer, bind } = setup();
+    infer.mockResolvedValueOnce(completion({}, content));
+    await expect(bind()(request)).resolves.toMatchObject({ status: "completed", output: plan });
+  });
+
+  it("does not unwrap prose around a fence", async () => {
+    const { request, infer, bind } = setup();
+    infer.mockResolvedValueOnce(completion({}, `Here is the plan:\n\`\`\`json\n${plan}\n\`\`\``));
+    await expect(bind()(request)).resolves.toMatchObject({
+      status: "blocked",
+      code: "provider_unavailable",
+      usage: measured,
+    });
   });
 
   it("discards escaped known credentials from the provider transcript", async () => {

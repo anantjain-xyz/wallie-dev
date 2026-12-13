@@ -29,19 +29,26 @@ const inferenceMaxMs = 30_000;
 const minOutputTokens = 16;
 const nanoDollarsPerDollar = 1_000_000_000;
 // OpenRouter has no token-count endpoint. Byte-level tokenizers never emit more
-// tokens than UTF-8 bytes, so the JSON-encoded messages plus a chat-template
-// allowance bound the prompt before any paid request.
+// tokens than UTF-8 bytes, so each message's content bytes plus a per-message
+// role allowance and a chat-template allowance bound the prompt before any
+// paid request.
+const messageFramingTokens = 16;
 const chatTemplateTokens = 256;
 const encoder = new TextEncoder();
 const openRouterApiKey = /^sk-or-v[0-9]+-[A-Za-z0-9]{16,}$/;
 
 // USD per token (or per request) as OpenRouter publishes it: a plain decimal string.
-const price = z
+const price = z.string().regex(/^\d{1,9}(?:\.\d{1,24})?$/);
+const slug = z
   .string()
-  .regex(/^\d{1,9}(?:\.\d{1,24})?$/)
-  .transform(Number);
+  .regex(/^[a-z0-9][a-z0-9._:~/-]{0,199}$/i)
+  .optional()
+  .catch(undefined);
 const endpointsEnvelope = z.object({
   data: z.object({
+    // OpenRouter may answer with the model's canonical (often dated) slug.
+    id: slug,
+    canonical_slug: slug,
     endpoints: z
       .array(
         z.object({
@@ -86,6 +93,7 @@ const usageFields = z.object({
 });
 
 type Pricing = {
+  models: ReadonlySet<string>;
   promptNano: number;
   outputNano: number;
   requestNano: number;
@@ -93,10 +101,22 @@ type Pricing = {
   maxPrice: { prompt: number; completion: number };
 };
 
-/** Convert a USD-per-token price to OpenRouter's USD-per-million `max_price` unit. */
-function perMillion(usdPerToken: number) {
-  // Twelve significant digits drop binary rounding noise without lowering the published price.
-  return Number((usdPerToken * 1e6).toPrecision(12));
+/**
+ * Convert a published USD-per-token decimal to OpenRouter's USD-per-million
+ * `max_price` unit, rounding up at twelve significant digits. The cap is never
+ * below the published price, so the endpoint it was read from stays eligible.
+ */
+function perMillionCeiling(usdPerToken: string) {
+  const [whole, fraction = ""] = usdPerToken.split(".");
+  let mantissa = BigInt(whole + fraction);
+  let scale = fraction.length - 6; // value = mantissa × 10^-scale
+  const extra = mantissa.toString().replace(/0+$/, "").length - 12;
+  if (extra > 0) {
+    const unit = 10n ** BigInt(extra);
+    mantissa = (mantissa + unit - 1n) / unit;
+    scale -= extra;
+  }
+  return Number(`${mantissa}e${-scale}`);
 }
 
 /** The worst price any eligible endpoint charges; routing is then capped at it. */
@@ -109,19 +129,23 @@ function readPricing(data: unknown): Pricing | null {
   );
   const jsonMode = structured.length > 0;
   const eligible = jsonMode ? structured : endpoints;
-  const highest = (read: (pricing: (typeof eligible)[number]["pricing"]) => number) =>
-    Math.max(...eligible.map(({ pricing }) => read(pricing)));
+  const highest = (read: (pricing: (typeof eligible)[number]["pricing"]) => string) =>
+    eligible
+      .map(({ pricing }) => read(pricing))
+      .reduce((top, next) => (Number(next) > Number(top) ? next : top));
   const prompt = highest(({ prompt }) => prompt);
   const completion = highest(({ completion }) => completion);
-  const reasoning = highest(({ internal_reasoning }) => internal_reasoning ?? 0);
-  const request = highest(({ request }) => request ?? 0);
-  if (![prompt, completion, reasoning, request].every(Number.isFinite)) return null;
+  const reasoning = Number(highest(({ internal_reasoning }) => internal_reasoning ?? "0"));
+  const request = Number(highest(({ request }) => request ?? "0"));
+  if (![Number(prompt), Number(completion), reasoning, request].every(Number.isFinite)) return null;
+  const { id, canonical_slug } = parsed.data.data;
   return {
-    promptNano: prompt * nanoDollarsPerDollar,
-    outputNano: Math.max(completion, reasoning) * nanoDollarsPerDollar,
+    models: new Set([id, canonical_slug].filter((model) => model !== undefined)),
+    promptNano: Number(prompt) * nanoDollarsPerDollar,
+    outputNano: Math.max(Number(completion), reasoning) * nanoDollarsPerDollar,
     requestNano: request * nanoDollarsPerDollar,
     jsonMode,
-    maxPrice: { prompt: perMillion(prompt), completion: perMillion(completion) },
+    maxPrice: { prompt: perMillionCeiling(prompt), completion: perMillionCeiling(completion) },
   };
 }
 
@@ -146,32 +170,34 @@ function readUsage(value: unknown): ForemanUsage {
   return { inputTokens, outputTokens, costUsd: cost };
 }
 
+/** Without JSON mode a model may wrap its answer in one Markdown code fence. */
+function unfenced(text: string) {
+  return /^\s*```[A-Za-z0-9_-]*[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*```\s*$/.exec(text)?.[1] ?? text;
+}
+
 function readOutcome(
   data: unknown,
-  modelId: string,
+  models: ReadonlySet<string>,
   limits: { input: number; output: number },
   secrets: AgentOutputSafety,
 ): ProviderOutcome {
   const parsed = completionEnvelope.safeParse(data);
-  if (
-    !parsed.success ||
-    parsed.data.model !== modelId ||
-    secrets.redact(parsed.data.id) !== parsed.data.id
-  )
-    return blocked();
+  if (!parsed.success || secrets.redact(parsed.data.id) !== parsed.data.id) return blocked();
 
+  // A paid answer keeps its usage and receipt even when it is refused below.
   const { id, choices } = parsed.data;
   const usage = readUsage(parsed.data.usage);
   if ((usage.inputTokens ?? 0) > limits.input || (usage.outputTokens ?? 0) > limits.output)
     return blocked("budget_exhausted", usage, id);
-  if (usage.inputTokens === null || usage.outputTokens === null)
+  if (usage.inputTokens === null || usage.outputTokens === null || !models.has(parsed.data.model))
     return blocked("provider_unavailable", usage, id);
   const message = completionChoices.safeParse(choices);
   if (!message.success) return blocked("provider_unavailable", usage, id);
 
-  const text = message.data[0].message.content;
+  const raw = message.data[0].message.content;
+  const text = unfenced(raw);
   const plan = parseFactoryDefinitionJson(text);
-  if (!plan.ok || secrets.redact(text) !== text) return blocked("provider_unavailable", usage, id);
+  if (!plan.ok || secrets.redact(raw) !== raw) return blocked("provider_unavailable", usage, id);
   const decodedPlan = JSON.stringify(plan.value);
   if (
     secrets.redact(decodedPlan) !== decodedPlan ||
@@ -240,9 +266,13 @@ function createOpenRouterReadOnlyInference({
       { role: system.role, content: system.content },
       { role: user.role, content: user.content },
     ];
-    const messageBytes = encoder.encode(JSON.stringify(messages)).byteLength;
-    if (messageBytes > permit.maxInputBytes) return blocked();
-    const inputTokens = messageBytes + chatTemplateTokens;
+    if (encoder.encode(JSON.stringify(messages)).byteLength > permit.maxInputBytes)
+      return blocked();
+    const inputTokens =
+      messages.reduce(
+        (total, { content }) => total + encoder.encode(content).byteLength + messageFramingTokens,
+        0,
+      ) + chatTemplateTokens;
 
     used = true;
     const signal = AbortSignal.timeout(Math.min(remainingMs, inferenceMaxMs));
@@ -331,7 +361,12 @@ function createOpenRouterReadOnlyInference({
         );
         return signal.aborted
           ? blocked("timeout")
-          : readOutcome(outcome, modelId, { input: inputTokens, output: outputTokens }, secrets);
+          : readOutcome(
+              outcome,
+              new Set([modelId, ...pricing.models]),
+              { input: inputTokens, output: outputTokens },
+              secrets,
+            );
       };
       return await Promise.race([send(), canceled]);
     } catch {
