@@ -25,9 +25,13 @@
 --     delivery). Each workspace keeps its own bound of 100 queued sessions and
 --     its own repository watermark; the return value is the total queued.
 --   * ingest_factory_github_automation_pr records one receipt per linked
---     workspace repository. It returns null when none matched, the receipt
---     itself when exactly one matched (unchanged), and {"receipts": [...]} in
---     workspace order when several matched. Receipts are unique per
+--     workspace repository and always returns {"receipts": [...]} in workspace
+--     order, each entry tagged with its workspaceId ([] when nothing matched).
+--     Each workspace runs in its own subtransaction: if its rows are locked
+--     (lock_not_available from the NOWAIT fence, or a deadlock), only that
+--     workspace is skipped and reported with status "busy"; the others still
+--     commit. The webhook then fails the delivery so a redelivery retries the
+--     busy workspace and replays the rest. Receipts are unique per
 --     (workspace, installation, repository, delivery) instead of per
 --     (installation, repository, delivery).
 --   * Both bodies are otherwise copied from 20260422000000_init.sql.
@@ -192,137 +196,142 @@ begin
     disposition := 'accepted';
     occurrence_count := 0;
 
-    perform 1 from public.workspaces workspace
-    where workspace.id = candidate.workspace_id and workspace.deletion_requested_at is null for share;
-    if not found then continue; end if;
-    perform 1 from public.factories factory
-    where (factory.workspace_id, factory.id, factory.status) = (candidate.workspace_id, candidate.factory_id, 'active') for share;
-    if not found then continue; end if;
-    select source.* into repository from public.github_repositories source
-    join public.github_installations installation
-      on (installation.workspace_id, installation.id) = (source.workspace_id, source.github_installation_id)
-    where (source.workspace_id, source.factory_id, source.id, source.repo_id, installation.installation_id) =
-      (candidate.workspace_id, candidate.factory_id, candidate.id, p_github_repository_id, p_installation_id)
-      and not source.is_archived and not installation.suspended
-    for share of source, installation nowait;
-    if not found then continue; end if;
+    -- Each workspace commits or skips on its own: a lock held on one linked
+    -- workspace's rows (for example while its repositories sync) must not roll
+    -- back or block the receipts of the others. Only this subtransaction is
+    -- undone, and the skipped workspace is reported as busy.
+    begin
+      perform 1 from public.workspaces workspace
+      where workspace.id = candidate.workspace_id and workspace.deletion_requested_at is null for share;
+      if not found then continue; end if;
+      perform 1 from public.factories factory
+      where (factory.workspace_id, factory.id, factory.status) = (candidate.workspace_id, candidate.factory_id, 'active') for share;
+      if not found then continue; end if;
+      select source.* into repository from public.github_repositories source
+      join public.github_installations installation
+        on (installation.workspace_id, installation.id) = (source.workspace_id, source.github_installation_id)
+      where (source.workspace_id, source.factory_id, source.id, source.repo_id, installation.installation_id) =
+        (candidate.workspace_id, candidate.factory_id, candidate.id, p_github_repository_id, p_installation_id)
+        and not source.is_archived and not installation.suspended
+      for share of source, installation nowait;
+      if not found then continue; end if;
 
-    -- One provider delivery and one PR cursor each get a transaction fence.
-    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
-      'github-automation-delivery:' || p_installation_id::text || ':' || p_github_repository_id::text || ':' || p_delivery_id::text, 0));
-    select * into receipt from internal.github_automation_pr_deliveries delivery
-    where (delivery.workspace_id, delivery.installation_id, delivery.github_repository_id, delivery.delivery_id) =
-      (repository.workspace_id, p_installation_id, p_github_repository_id, p_delivery_id);
-    if found then
-      if (receipt.workspace_id, receipt.factory_id, receipt.repository_id, receipt.snapshot) is distinct from
-        (repository.workspace_id, repository.factory_id, repository.id, snapshot) then
-        raise exception 'The GitHub delivery already identifies different input.' using errcode = 'PT409';
+      -- One provider delivery and one PR cursor each get a transaction fence.
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+        'github-automation-delivery:' || p_installation_id::text || ':' || p_github_repository_id::text || ':' || p_delivery_id::text, 0));
+      select * into receipt from internal.github_automation_pr_deliveries delivery
+      where (delivery.workspace_id, delivery.installation_id, delivery.github_repository_id, delivery.delivery_id) =
+        (repository.workspace_id, p_installation_id, p_github_repository_id, p_delivery_id);
+      if found then
+        if (receipt.workspace_id, receipt.factory_id, receipt.repository_id, receipt.snapshot) is distinct from
+          (repository.workspace_id, repository.factory_id, repository.id, snapshot) then
+          raise exception 'The GitHub delivery already identifies different input.' using errcode = 'PT409';
+        end if;
+        receipts := receipts || jsonb_build_array(internal.github_automation_pr_receipt(receipt, true)
+          || jsonb_build_object('workspaceId', repository.workspace_id));
+        continue;
       end if;
-      receipts := receipts || jsonb_build_array(internal.github_automation_pr_receipt(receipt, true));
-      continue;
-    end if;
-    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
-      'github-automation-pr:' || repository.factory_id::text || ':' || repository.id::text || ':' || p_pull_request_number::text, 0));
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+        'github-automation-pr:' || repository.factory_id::text || ':' || repository.id::text || ':' || p_pull_request_number::text, 0));
 
-    select * into current_pr from internal.github_automation_pr_deliveries delivery
-    where (delivery.workspace_id, delivery.factory_id, delivery.repository_id, delivery.pull_request_number) =
-      (repository.workspace_id, repository.factory_id, repository.id, p_pull_request_number)
-      and delivery.disposition in ('accepted', 'causal_suppressed')
-    order by delivery.provider_updated_at desc, ((delivery.snapshot->>'state') = 'merged') desc,
-      delivery.recorded_at desc, delivery.id desc limit 1;
-    if exists (
-      select 1 from internal.github_automation_pr_deliveries delivery
-      where (delivery.workspace_id, delivery.factory_id, delivery.repository_id, delivery.source_key) =
-        (repository.workspace_id, repository.factory_id, repository.id, event_key)
+      select * into current_pr from internal.github_automation_pr_deliveries delivery
+      where (delivery.workspace_id, delivery.factory_id, delivery.repository_id, delivery.pull_request_number) =
+        (repository.workspace_id, repository.factory_id, repository.id, p_pull_request_number)
         and delivery.disposition in ('accepted', 'causal_suppressed')
-    ) then
-      disposition := 'duplicate';
-    elsif current_pr.id is not null then
-      if current_pr.pull_request_id <> p_pull_request_id then
-        disposition := 'ambiguous';
-      elsif current_pr.snapshot->>'state' = 'merged' or current_pr.provider_updated_at > p_provider_updated_at then
-        disposition := 'stale';
-      elsif current_pr.provider_updated_at = p_provider_updated_at and p_state <> 'merged'
-        and (current_pr.snapshot - array['action','mergeCommitSha']) is distinct from (snapshot - array['action','mergeCommitSha']) then
-        -- Seconds-resolution timestamps cannot order conflicting snapshots.
-        disposition := 'ambiguous';
+      order by delivery.provider_updated_at desc, ((delivery.snapshot->>'state') = 'merged') desc,
+        delivery.recorded_at desc, delivery.id desc limit 1;
+      if exists (
+        select 1 from internal.github_automation_pr_deliveries delivery
+        where (delivery.workspace_id, delivery.factory_id, delivery.repository_id, delivery.source_key) =
+          (repository.workspace_id, repository.factory_id, repository.id, event_key)
+          and delivery.disposition in ('accepted', 'causal_suppressed')
+      ) then
+        disposition := 'duplicate';
+      elsif current_pr.id is not null then
+        if current_pr.pull_request_id <> p_pull_request_id then
+          disposition := 'ambiguous';
+        elsif current_pr.snapshot->>'state' = 'merged' or current_pr.provider_updated_at > p_provider_updated_at then
+          disposition := 'stale';
+        elsif current_pr.provider_updated_at = p_provider_updated_at and p_state <> 'merged'
+          and (current_pr.snapshot - array['action','mergeCommitSha']) is distinct from (snapshot - array['action','mergeCommitSha']) then
+          -- Seconds-resolution timestamps cannot order conflicting snapshots.
+          disposition := 'ambiguous';
+        end if;
       end if;
-    end if;
 
-    if disposition = 'accepted' and (p_head_repository_id is null or p_head_repository_id = p_github_repository_id) then
-      select array_agg(distinct candidate_session.session_id) into causal_sessions from (
-        select epoch.session_id from public.session_pr_epochs epoch
-        where (epoch.workspace_id, epoch.repository_id, epoch.github_repository_id, epoch.pr_number,
-          epoch.branch_name, epoch.base_branch) =
-          (repository.workspace_id, repository.id, p_github_repository_id, p_pull_request_number, p_head_branch, p_base_branch)
-        union
-        select link.session_id from public.session_pull_requests link
-        where (link.workspace_id, link.github_repository_id, link.pull_request_number, link.branch_name) =
-          (repository.workspace_id, repository.id, p_pull_request_number, p_head_branch)
-      ) candidate_session join public.sessions source
-        on (source.id, source.workspace_id, source.factory_id, source.github_repository_id) =
-          (candidate_session.session_id, repository.workspace_id, repository.factory_id, repository.id);
-      if cardinality(causal_sessions) = 1 then
-        causal_session := causal_sessions[1];
-        if exists (
-          select 1 from internal.factory_automation_occurrences origin
-          where (origin.workspace_id, origin.factory_id) = (repository.workspace_id, repository.factory_id)
-            and origin.session_id in (causal_session, (
-              select child.root_session_id from internal.factory_workflow_delegations child
-              where (child.workspace_id, child.factory_id, child.child_session_id) =
-                (repository.workspace_id, repository.factory_id, causal_session)
-            ))
-        ) then
+      if disposition = 'accepted' and (p_head_repository_id is null or p_head_repository_id = p_github_repository_id) then
+        select array_agg(distinct candidate_session.session_id) into causal_sessions from (
+          select epoch.session_id from public.session_pr_epochs epoch
+          where (epoch.workspace_id, epoch.repository_id, epoch.github_repository_id, epoch.pr_number,
+            epoch.branch_name, epoch.base_branch) =
+            (repository.workspace_id, repository.id, p_github_repository_id, p_pull_request_number, p_head_branch, p_base_branch)
+          union
+          select link.session_id from public.session_pull_requests link
+          where (link.workspace_id, link.github_repository_id, link.pull_request_number, link.branch_name) =
+            (repository.workspace_id, repository.id, p_pull_request_number, p_head_branch)
+        ) candidate_session join public.sessions source
+          on (source.id, source.workspace_id, source.factory_id, source.github_repository_id) =
+            (candidate_session.session_id, repository.workspace_id, repository.factory_id, repository.id);
+        if cardinality(causal_sessions) = 1 then
+          causal_session := causal_sessions[1];
+          if exists (
+            select 1 from internal.factory_automation_occurrences origin
+            where (origin.workspace_id, origin.factory_id) = (repository.workspace_id, repository.factory_id)
+              and origin.session_id in (causal_session, (
+                select child.root_session_id from internal.factory_workflow_delegations child
+                where (child.workspace_id, child.factory_id, child.child_session_id) =
+                  (repository.workspace_id, repository.factory_id, causal_session)
+              ))
+          ) then
+            disposition := 'causal_suppressed';
+          end if;
+        elsif cardinality(causal_sessions) > 1
+          or (p_head_repository_id = p_github_repository_id and starts_with(p_head_branch, 'wallie/')) then
+          -- A reserved same-repo head can arrive before the canonical PR receipt.
+          -- Setup and improvement PRs also use this namespace without a session.
           disposition := 'causal_suppressed';
         end if;
-      elsif cardinality(causal_sessions) > 1
-        or (p_head_repository_id = p_github_repository_id and starts_with(p_head_branch, 'wallie/')) then
-        -- A reserved same-repo head can arrive before the canonical PR receipt.
-        -- Setup and improvement PRs also use this namespace without a session.
-        disposition := 'causal_suppressed';
       end if;
-    end if;
 
-    if disposition = 'accepted' then
-      normalized_event := jsonb_build_object('kind', 'pull-request', 'repositoryId', repository.id,
-        'action', p_action, 'baseBranch', p_base_branch);
-      for rule in
-        select automation.id, revision.id as revision_id, revision.definition
-        from internal.factory_automations automation
-        join internal.factory_automation_revisions revision
-          on (revision.automation_id, revision.id) = (automation.id, automation.published_revision_id)
-        where (automation.workspace_id, automation.factory_id) = (repository.workspace_id, repository.factory_id)
-          and automation.archived_at is null
-          and revision.definition#>>'{trigger,kind}' = 'pull-request'
-          and revision.definition#>>'{trigger,repositoryId}' = repository.id::text
-        order by automation.id
-      loop
-        if internal.evaluate_factory_automation_event(rule.definition, normalized_event)->'matched' = 'true'::jsonb then
-          perform public.record_factory_automation_occurrence(repository.workspace_id, repository.factory_id,
-            rule.id, rule.revision_id, 'github.pr', event_key, normalized_event, causal_session);
-          occurrence_count := occurrence_count + 1;
-        end if;
-      end loop;
-    end if;
+      if disposition = 'accepted' then
+        normalized_event := jsonb_build_object('kind', 'pull-request', 'repositoryId', repository.id,
+          'action', p_action, 'baseBranch', p_base_branch);
+        for rule in
+          select automation.id, revision.id as revision_id, revision.definition
+          from internal.factory_automations automation
+          join internal.factory_automation_revisions revision
+            on (revision.automation_id, revision.id) = (automation.id, automation.published_revision_id)
+          where (automation.workspace_id, automation.factory_id) = (repository.workspace_id, repository.factory_id)
+            and automation.archived_at is null
+            and revision.definition#>>'{trigger,kind}' = 'pull-request'
+            and revision.definition#>>'{trigger,repositoryId}' = repository.id::text
+          order by automation.id
+        loop
+          if internal.evaluate_factory_automation_event(rule.definition, normalized_event)->'matched' = 'true'::jsonb then
+            perform public.record_factory_automation_occurrence(repository.workspace_id, repository.factory_id,
+              rule.id, rule.revision_id, 'github.pr', event_key, normalized_event, causal_session);
+            occurrence_count := occurrence_count + 1;
+          end if;
+        end loop;
+      end if;
 
-    insert into internal.github_automation_pr_deliveries(
-      workspace_id, factory_id, repository_id, github_repository_id, installation_id, delivery_id,
-      pull_request_id, pull_request_number, repository_full_name, provider_updated_at, source_key, snapshot,
-      disposition, causal_session_id, occurrence_count
-    ) values (
-      repository.workspace_id, repository.factory_id, repository.id, p_github_repository_id, p_installation_id, p_delivery_id,
-      p_pull_request_id, p_pull_request_number, repository.full_name, p_provider_updated_at, event_key, snapshot,
-      disposition, causal_session, occurrence_count
-    ) returning * into receipt;
-    receipts := receipts || jsonb_build_array(internal.github_automation_pr_receipt(receipt, false));
+      insert into internal.github_automation_pr_deliveries(
+        workspace_id, factory_id, repository_id, github_repository_id, installation_id, delivery_id,
+        pull_request_id, pull_request_number, repository_full_name, provider_updated_at, source_key, snapshot,
+        disposition, causal_session_id, occurrence_count
+      ) values (
+        repository.workspace_id, repository.factory_id, repository.id, p_github_repository_id, p_installation_id, p_delivery_id,
+        p_pull_request_id, p_pull_request_number, repository.full_name, p_provider_updated_at, event_key, snapshot,
+        disposition, causal_session, occurrence_count
+      ) returning * into receipt;
+      receipts := receipts || jsonb_build_array(internal.github_automation_pr_receipt(receipt, false)
+        || jsonb_build_object('workspaceId', repository.workspace_id));
+    exception when lock_not_available or deadlock_detected then
+      receipts := receipts || jsonb_build_array(jsonb_build_object('workspaceId', candidate.workspace_id,
+        'receiptId', null, 'status', 'busy', 'occurrenceCount', 0, 'replayed', false));
+    end;
   end loop;
 
-  return case jsonb_array_length(receipts)
-    when 0 then null
-    when 1 then receipts->0
-    else jsonb_build_object('receipts', receipts)
-  end;
-exception when lock_not_available then
-  raise exception 'GitHub automation repository access is changing. Retry ingestion.' using errcode = 'PT409';
+  return jsonb_build_object('receipts', receipts);
 end;
 $_$;

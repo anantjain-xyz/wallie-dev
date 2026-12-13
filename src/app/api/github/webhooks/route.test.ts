@@ -382,6 +382,7 @@ describe("GitHub webhook boundary", () => {
     expect((await POST(request({ ...connectorIssue, label: null }, "issues"))).status).toBe(400);
     expect((await POST(request(connectorIssue, "issues", null))).status).toBe(400);
     expect(mocked.automationRpc).not.toHaveBeenCalled();
+    mocked.automationResult.mockResolvedValueOnce({ data: { receipts: [] }, error: null });
     expect((await POST(request(automationPayload))).status).toBe(200);
     expect(mocked.verification).toHaveBeenCalledOnce();
     expect(mocked.automationRpc).toHaveBeenCalledExactlyOnceWith(
@@ -407,6 +408,12 @@ describe("GitHub webhook boundary", () => {
     };
     const bytes = JSON.stringify(event);
     const signature = "sha256=" + createHmac("sha256", secret).update(bytes).digest("hex");
+    mocked.automationResult.mockResolvedValueOnce({
+      data: {
+        receipts: [{ status: "accepted", workspaceId: "50600000-0000-4000-8000-000000000001" }],
+      },
+      error: null,
+    });
 
     expect((await POST(request(bytes, "pull_request", deliveryId, signature))).status).toBe(200);
     expect(mocked.automationRpc).toHaveBeenCalledWith("ingest_factory_github_automation_pr", {

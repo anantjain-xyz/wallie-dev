@@ -1,6 +1,6 @@
 # GitHub pull request automation events
 
-A factory can trigger work from pull request lifecycle events in an installed repository. Wallie verifies the webhook signature and resolves the GitHub installation and base repository to an active factory in each workspace linked to that installation before recording automation work. Every linked workspace gets its own receipt for the same delivery; the RPC returns that receipt directly when one workspace matched, or a `receipts` array in workspace order when several did.
+A factory can trigger work from pull request lifecycle events in an installed repository. Wallie verifies the webhook signature and resolves the GitHub installation and base repository to an active factory in each workspace linked to that installation before recording automation work. Every linked workspace gets its own receipt for the same delivery. The RPC always returns `{"receipts": [...]}`, one entry per matched workspace in workspace order, each tagged with `workspaceId`. Each workspace is recorded in its own subtransaction: if another transaction holds a lock on one workspace's repository or installation row, that workspace is reported with status `busy` and no receipt, and the other workspaces still commit theirs. The webhook then fails the delivery so GitHub's redelivery records the busy workspace; the committed receipts replay.
 
 | GitHub action                                   | Automation action                               |
 | ----------------------------------------------- | ----------------------------------------------- |
