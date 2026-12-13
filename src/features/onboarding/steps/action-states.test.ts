@@ -85,7 +85,7 @@ describe("repositoryStepActionState", () => {
     );
   });
 
-  it("asks for a repository, prepared skills, then a saved profile", () => {
+  it("asks for a repository, prepared skills, then saved setup commands", () => {
     const unselected = repositoryData();
     unselected.onboarding.selectedGithubRepositoryId = null;
     unselected.github.primaryProfile = null;
@@ -107,7 +107,7 @@ describe("repositoryStepActionState", () => {
       repository("repo-b", { profile: profile("repo-b", { isPrimary: false }) }),
     );
     expect(reason(repositoryStepActionState(otherProfile))).toBe(
-      "Save the repository profile to continue.",
+      "Save the setup commands to continue.",
     );
 
     expect(repositoryStepActionState(repositoryData())).toEqual({ continueBlockedReason: null });
