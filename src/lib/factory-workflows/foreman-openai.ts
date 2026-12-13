@@ -33,11 +33,14 @@ const platformApiKey = /^sk-(?:(?:proj|svcacct)-[A-Za-z0-9_-]{20,}|[A-Za-z0-9]{2
 
 const miniRate = { snapshot: "gpt-5.4-mini-2026-03-17", input: 750, output: 4500 };
 const flagshipRate = { snapshot: "gpt-5.5-2026-04-23", input: 5000, output: 30_000 };
+const astraRate = { snapshot: "gpt-6.3-astra-2026-12-11", input: 8000, output: 40_000 };
 const modelRates = new Map([
   ["gpt-5.4-mini", miniRate],
   [miniRate.snapshot, miniRate],
   ["gpt-5.5", flagshipRate],
   [flagshipRate.snapshot, flagshipRate],
+  ["gpt-6.3-astra", astraRate],
+  [astraRate.snapshot, astraRate],
 ]);
 
 const responseEnvelope = z.object({

@@ -214,6 +214,22 @@ describe("issued foreman OpenAI transport", () => {
     },
   );
 
+  it("pins GPT-6.3 Astra to its snapshot and meters it at $8 / $40 per million tokens", async () => {
+    const { issue, request, infer, bind } = setup();
+    infer.mockResolvedValueOnce(response({ model: "gpt-6.3-astra-2026-12-11" }));
+    await expect(
+      bind({ ...issue, model: "gpt-6.3-astra" })({
+        ...request,
+        profile: { ...request.profile, modelId: "gpt-6.3-astra" },
+      }),
+    ).resolves.toMatchObject({
+      status: "completed",
+      // 400 input tokens at $8 and 100 output tokens at $40 per million.
+      usage: { inputTokens: 400, outputTokens: 100, costUsd: 0.0072 },
+    });
+    expect(JSON.parse(String(infer.mock.calls[0][1]?.body)).model).toBe("gpt-6.3-astra-2026-12-11");
+  });
+
   it("accepts a Codex ticket from a database that predates the agentProvider field", async () => {
     const { issue, request, infer, bind } = setup();
     const { agentProvider, ...legacy } = issue;

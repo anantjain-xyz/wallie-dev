@@ -28,7 +28,14 @@ type ForemanProviderRoute = "openai" | "openrouter";
  * workspaces' default profiles can run the foreman.
  */
 export const FOREMAN_MODELS = {
-  codex: ["gpt-5.4-mini", "gpt-5.4-mini-2026-03-17", "gpt-5.5", "gpt-5.5-2026-04-23"],
+  codex: [
+    "gpt-5.4-mini",
+    "gpt-5.4-mini-2026-03-17",
+    "gpt-5.5",
+    "gpt-5.5-2026-04-23",
+    "gpt-6.3-astra",
+    "gpt-6.3-astra-2026-12-11",
+  ],
   opencode: [
     "openrouter/anthropic/claude-opus-5.5",
     "openrouter/anthropic/claude-sonnet-5.5",
@@ -65,4 +72,24 @@ export function foremanProviderRoute(agent: {
   if (agent.provider === "codex") return "openai";
   if (agent.provider === "opencode" && openRouterForemanModelId(agent.model)) return "openrouter";
   return null;
+}
+
+const foremanProviderNames = { codex: "Codex", opencode: "OpenCode + OpenRouter" } as const;
+
+/**
+ * Why a profile with this agent cannot run the foreman, or null when it can.
+ * Shown beside the profile in the Foreman profile pickers.
+ */
+export function foremanProfileBlocker(agent: { provider: string; model: string }): string | null {
+  if (!Object.hasOwn(foremanModels, agent.provider)) {
+    return "agent provider not supported by the foreman";
+  }
+  return foremanProviderRoute(agent) ? null : "model not supported by the foreman";
+}
+
+/** One line per foreman provider naming its supported models, for picker help text. */
+export function foremanSupportedModelsHelp(): string {
+  return (Object.keys(FOREMAN_MODELS) as (keyof typeof FOREMAN_MODELS)[])
+    .map((provider) => `${foremanProviderNames[provider]}: ${FOREMAN_MODELS[provider].join(", ")}`)
+    .join(". ");
 }
