@@ -78,9 +78,12 @@ function Harness({ initialData }: { initialData: WorkspaceOnboardingData }) {
 function syncResponse(repositories: ReturnType<typeof repository>[]) {
   return Response.json({
     installation,
-    repositories: repositories.map(
-      ({ onboarding: _onboarding, profile: _profile, ...summary }) => summary,
-    ),
+    repositories: repositories.map((repo) => {
+      const summary: Partial<typeof repo> = { ...repo };
+      delete summary.onboarding;
+      delete summary.profile;
+      return summary;
+    }),
   });
 }
 

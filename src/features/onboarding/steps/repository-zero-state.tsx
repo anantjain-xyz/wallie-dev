@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 
 import type { GitHubRepositorySyncResponse } from "@/features/github/contracts";
 import {
@@ -94,8 +94,7 @@ export function RepositoryZeroStatePanel({
           ? "Refreshed. GitHub still shows no repositories for this installation."
           : null,
   });
-  const runRefreshRef = useRef(refresh.run);
-  runRefreshRef.current = refresh.run;
+  const refreshOnReturn = useEffectEvent(() => void refresh.run("auto"));
 
   useEffect(() => {
     if (!canRefresh) return;
@@ -103,10 +102,7 @@ export function RepositoryZeroStatePanel({
     function scheduleRefresh() {
       if (document.visibilityState !== "visible") return;
       clearTimeout(timer);
-      timer = setTimeout(
-        () => void runRefreshRef.current("auto"),
-        REPOSITORY_RETURN_REFRESH_DELAY_MS,
-      );
+      timer = setTimeout(refreshOnReturn, REPOSITORY_RETURN_REFRESH_DELAY_MS);
     }
     document.addEventListener("visibilitychange", scheduleRefresh);
     window.addEventListener("focus", scheduleRefresh);
