@@ -51,8 +51,14 @@ export function repositoryStepActionState(
   if (zeroState === "no-repositories") {
     return blocked("Give the GitHub App access to a repository to continue.");
   }
-  const selectedRepositoryId =
+  const requestedRepositoryId =
     data.onboarding.selectedGithubRepositoryId ?? data.github.primaryProfile?.githubRepositoryId;
+  // An archived selection counts as none: the step lists the active repositories again.
+  const selectedRepositoryId = data.github.repositories.some(
+    (repository) => repository.id === requestedRepositoryId && !repository.isArchived,
+  )
+    ? requestedRepositoryId
+    : null;
   const { primaryRepositoryProfile, repositorySetup } = data.setupHealth;
   return blockedOrReady(
     repositoryChecklistBlockedReason({

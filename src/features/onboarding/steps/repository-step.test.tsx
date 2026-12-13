@@ -103,6 +103,31 @@ function Harness() {
 }
 
 describe("RepositoryAnalysisStep", () => {
+  it("lists the active repositories again when the selected one was archived", () => {
+    const data = initialData();
+    data.github.repositories = [
+      { ...data.github.repositories[0]!, isArchived: true },
+      data.github.repositories[1]!,
+    ];
+    render(
+      <RepositoryAnalysisStep
+        data={withHealth(data)}
+        isSaving={false}
+        onCompleteStep={async () => true}
+        onDataChange={() => undefined}
+        onRefresh={async () => true}
+        onRepositoryOnboardingChange={() => undefined}
+        onRepositorySetupMessage={() => undefined}
+        onSelectGithubRepository={async () => true}
+        onSelectStep={() => undefined}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Use acme/repo-b" })).toBeEnabled();
+    expect(screen.queryByText("acme/repo-a")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Choose a repository first.")).toHaveLength(2);
+  });
+
   it("doesn't carry a finished Mark ready confirmation over to the next repository", async () => {
     fetchMock.mockResolvedValueOnce(
       Response.json({

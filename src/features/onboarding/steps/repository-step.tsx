@@ -495,8 +495,11 @@ function selectedRepositoryFromData(data: WorkspaceOnboardingData) {
   const selectedRepositoryId =
     data.onboarding.selectedGithubRepositoryId ?? data.github.primaryProfile?.githubRepositoryId;
   if (!selectedRepositoryId) return null;
+  // An archived selection can't be set up, so the step asks for a repository again.
   return (
-    data.github.repositories.find((repository) => repository.id === selectedRepositoryId) ?? null
+    data.github.repositories.find(
+      (repository) => repository.id === selectedRepositoryId && !repository.isArchived,
+    ) ?? null
   );
 }
 
