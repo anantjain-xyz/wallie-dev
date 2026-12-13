@@ -3,12 +3,24 @@
 import Link from "next/link";
 import type { Dispatch, SetStateAction } from "react";
 
-import { Status, configurationStatusFromTone } from "@/components/ui/status";
+import {
+  SETUP_CHECK_STATUS_LABELS,
+  SETUP_CHECK_STATUS_VALUES,
+  SetupCheckTableBase,
+  type SetupCheckTableBaseRow,
+} from "@/components/shared/setup-check-table";
 import {
   buildVerifyChecklist,
   capabilityCheckMatchesCurrentSetup,
+  type VerifyChecklistItem,
 } from "@/features/onboarding/runtime-readiness";
-import { quietConnectionAction } from "@/features/settings/connection-evidence";
+import {
+  describeSetupCheckWaiting,
+  SETUP_CHECK_LABELS,
+  setupCheckStatus,
+  setupCheckWaitingOn,
+  type SetupCheckId,
+} from "@/features/onboarding/setup-check-status";
 import { FactorySettingsHandoff, useFactorySettings } from "@/features/settings/factory-settings";
 import { SandboxCapabilitySection } from "@/features/settings/sandbox-capability-section";
 import type { SettingsPageData } from "@/features/settings/data";
@@ -16,11 +28,7 @@ import type { FlashMessage } from "@/features/settings/settings-types";
 import { Section, settingsSubheadingClass } from "@/features/settings/settings-ui";
 import { normalizeAgentProviderName } from "@/lib/agent-config/contracts";
 import type { WorkspaceOnboardingStep } from "@/lib/onboarding/contracts";
-import {
-  personalSettingsPath,
-  workspaceConnectorsPath,
-  workspaceFactoryDefinitionPath,
-} from "@/lib/routes";
+import { personalSettingsPath, workspaceFactoryDefinitionPath } from "@/lib/routes";
 
 type VerifySetupSectionProps = {
   data: SettingsPageData;
@@ -54,65 +62,60 @@ const PERSONAL_CHECK_ID = "provider-credentials";
 
 const sandboxLabel = { daytona: "Daytona", e2b: "E2B", vercel: "Vercel Sandbox" } as const;
 
-function ReadinessChecks({
-  connectorsHref,
-  items,
+type ReadinessRow = SetupCheckTableBaseRow & {
+  item: VerifyChecklistItem;
+  waitingOn: SetupCheckId[];
+};
+
+/** Settings' rows use onboarding's Verify statuses, so both tables read the same for one workspace. */
+function readinessRows(data: SettingsPageData, checklist: VerifyChecklistItem[]): ReadinessRow[] {
+  return checklist.map((item) => {
+    const waitingOn = setupCheckWaitingOn(item, checklist);
+    const status = setupCheckStatus(item, data, waitingOn);
+    return {
+      description: item.detail,
+      id: item.id,
+      item,
+      label: SETUP_CHECK_LABELS[item.id],
+      status,
+      statusLabel: SETUP_CHECK_STATUS_LABELS[status],
+      statusValue: SETUP_CHECK_STATUS_VALUES[status],
+      waitingOn,
+    };
+  });
+}
+
+function ReadinessNextStep({
+  canManage,
+  describedBy,
   pipelineRecoveryHref,
+  row,
 }: {
-  connectorsHref: string;
-  items: ReturnType<typeof buildVerifyChecklist>;
+  canManage: boolean;
+  describedBy: string;
   pipelineRecoveryHref?: string;
+  row: ReadinessRow;
 }) {
+  if (row.status === "waiting") {
+    return <span className="text-muted">{describeSetupCheckWaiting(row.waitingOn)}</span>;
+  }
+  const { step } = row.item;
+  // The sandbox check runs from the box above the table.
+  if (!canManage || (row.status !== "needs-action" && row.status !== "failed") || step === "verify")
+    return null;
+  const className = "ui-button whitespace-nowrap";
+  if (step === "pipeline") {
+    // The pipeline is edited in Runtime & Releases, which only owners and admins open.
+    return pipelineRecoveryHref ? (
+      <Link aria-describedby={describedBy} className={className} href={pipelineRecoveryHref}>
+        Open Default pipeline setup
+      </Link>
+    ) : null;
+  }
   return (
-    <ul className="divide-y divide-border border-y border-border">
-      {items.map((item) => (
-        <li
-          className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-start sm:justify-between"
-          key={item.id}
-        >
-          <div className="min-w-0">
-            <p className="type-secondary font-medium text-foreground">
-              {item.id === "linear"
-                ? "Linear API key and session routing"
-                : item.id === "sandbox"
-                  ? "Workspace sandbox capability"
-                  : item.label}
-            </p>
-            <p className="mt-0.5 break-words text-xs leading-5 text-muted">{item.detail}</p>
-            {item.id === "linear" ? (
-              <Link
-                className="mt-1 inline-block text-xs font-medium text-accent underline"
-                href={connectorsHref}
-              >
-                Factory connectors
-              </Link>
-            ) : null}
-          </div>
-          <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
-            <Status
-              label={item.statusLabel ?? (item.passed ? "Ready" : "Blocked")}
-              value={configurationStatusFromTone(
-                item.statusTone ?? (item.passed ? "success" : "warning"),
-              )}
-            />
-            {!item.passed && item.step !== "verify" ? (
-              item.step === "pipeline" ? (
-                // The pipeline is edited in Runtime & Releases, which only owners and admins open.
-                pipelineRecoveryHref ? (
-                  <Link className={quietConnectionAction} href={pipelineRecoveryHref}>
-                    Open Default pipeline setup
-                  </Link>
-                ) : null
-              ) : (
-                <a className={quietConnectionAction} href={`#${stepAnchor[item.step]}`}>
-                  {`Open ${stepLabel[item.step]} settings`}
-                </a>
-              )
-            ) : null}
-          </div>
-        </li>
-      ))}
-    </ul>
+    <a aria-describedby={describedBy} className={className} href={`#${stepAnchor[step]}`}>
+      {`Open ${stepLabel[step]} settings`}
+    </a>
   );
 }
 
@@ -145,15 +148,13 @@ export function VerifySetupSection({
     mode: "settings",
     onboarding: data.onboarding,
   }).filter((item) => item.id !== PERSONAL_CHECK_ID);
+  const rows = readinessRows(data, checklist);
   const needsAttention = checklist.filter((item) => !item.passed);
   const passing = checklist.filter((item) => item.passed);
   const configuredProvider = data.agentConfig.agent_provider;
   const provider = normalizeAgentProviderName(
     typeof configuredProvider === "string" ? configuredProvider : undefined,
   );
-  const connectorsHref = workspaceConnectorsPath(data.workspace.slug, {
-    factory: defaultFactoryId,
-  });
   const providerAccessHref = personalSettingsPath(data.workspace.slug, "provider-access", {
     provider: provider ?? undefined,
   });
@@ -256,25 +257,18 @@ export function VerifySetupSection({
               .
             </div>
           </div>
-          {needsAttention.length ? (
-            <ReadinessChecks
-              connectorsHref={connectorsHref}
-              items={needsAttention}
-              pipelineRecoveryHref={pipelineRecoveryHref}
-            />
-          ) : (
-            <Status label="Workspace checks passed" value="healthy" />
-          )}
-          {passing.length ? (
-            <details className="type-secondary text-muted">
-              <summary className="w-fit cursor-pointer rounded-content hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-                Passing checks ({passing.length})
-              </summary>
-              <div className="mt-2">
-                <ReadinessChecks connectorsHref={connectorsHref} items={passing} />
-              </div>
-            </details>
-          ) : null}
+          <SetupCheckTableBase
+            label="Workspace readiness checks"
+            renderNextStep={(row, describedBy) => (
+              <ReadinessNextStep
+                canManage={data.canManage}
+                describedBy={describedBy}
+                pipelineRecoveryHref={pipelineRecoveryHref}
+                row={row}
+              />
+            )}
+            rows={rows}
+          />
         </div>
       </div>
     </Section>

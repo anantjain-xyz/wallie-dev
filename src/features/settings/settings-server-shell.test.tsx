@@ -16,7 +16,8 @@ vi.mock("@/features/settings/settings-nav", () => ({
   ],
   SettingsNav: () => <p>Settings outline island</p>,
 }));
-vi.mock("@/features/settings/islands/integration-islands", () => ({
+// The sections import their islands through the lazy entry points.
+vi.mock("@/features/settings/islands/settings-islands-lazy", () => ({
   GithubIntegrationIsland: ({
     disconnectForm,
     initialFeedback,
@@ -36,14 +37,12 @@ vi.mock("@/features/settings/islands/integration-islands", () => ({
   RuntimeIntegrationIsland: () => <p>Runtime integration island</p>,
   VercelIntegrationIsland: () => <p>Sandbox integration island</p>,
   WorkspaceSecretsIntegrationIsland: () => <p>Workspace secrets island</p>,
-}));
-vi.mock("@/features/settings/default-delivery-policy", () => ({
-  DefaultDeliveryPolicy: () => <p>Delivery policy island</p>,
-}));
-vi.mock("@/features/settings/islands/setup-usage-islands", () => ({
   MaintenanceIsland: () => <p>Maintenance island</p>,
   RunExportsIsland: () => <p>Run exports island</p>,
   VerifySetupIsland: () => <p>Verify setup island</p>,
+}));
+vi.mock("@/features/settings/default-delivery-policy", () => ({
+  DefaultDeliveryPolicy: () => <p>Delivery policy island</p>,
 }));
 vi.mock("@/features/settings/workspace-members-section", () => ({
   WorkspaceMembersSection: () => <p>Workspace members island</p>,

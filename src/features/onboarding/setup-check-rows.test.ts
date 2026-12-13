@@ -4,17 +4,21 @@ import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import { deriveActiveSandboxConnectionHealth } from "@/features/onboarding/sandbox-connection-health";
 import { verificationCheck, verificationData } from "@/features/onboarding/fixtures";
 import {
-  SETUP_CHECK_DEPENDENCIES,
-  SETUP_CHECK_LABELS,
   SETUP_CHECK_STATUS_LABELS,
-  SETUP_CHECK_STATUS_TONES,
   SETUP_CHECK_STATUS_VALUES,
+} from "@/components/shared/setup-check-table";
+import {
   buildSetupCheckRows,
-  describeSetupCheckWaiting,
   getSetupCheckAction,
-  type SetupCheckId,
   type SetupCheckRow,
 } from "@/features/onboarding/setup-check-rows";
+import {
+  SETUP_CHECK_DEPENDENCIES,
+  SETUP_CHECK_LABELS,
+  SETUP_CHECK_STATUS_TONES,
+  describeSetupCheckWaiting,
+  type SetupCheckId,
+} from "@/features/onboarding/setup-check-status";
 import {
   getSetupVerificationChecklist,
   getVerificationRecovery,
