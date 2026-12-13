@@ -8,9 +8,13 @@ import {
 
 import { SandboxLogBuffer, shellJoin, shellQuote } from "./command";
 import { sandboxAcquisitionLabels } from "./acquisition-identity";
+import { FileBackedDetachedCommand, fileBackedCommandLauncher } from "./detached-command";
 import { finalizeSandboxAcquisition } from "./lifecycle";
 import type {
+  CreateDetachedSandboxInput,
   CreateSessionSandboxInput,
+  DetachedSandboxCommand,
+  DetachedSandboxHandle,
   RunningSandboxSummary,
   SandboxAcquisitionIdentity,
   SandboxConnection,
@@ -21,6 +25,8 @@ import type {
 } from "./types";
 
 const REPO_PATH = "/home/user/wallie/repo";
+const HOME_PATH = "/home/user";
+const DETACHED_START_TIMEOUT_MS = 30_000;
 const DEFAULT_TIMEOUT_MS = 30 * 60_000;
 
 type E2BConnection = Extract<SandboxConnection, { provider: "e2b" }>;
@@ -238,6 +244,89 @@ export async function hasRecoverableE2BSandboxSource(
   }
 }
 
+class E2BDetachedSandboxHandle implements DetachedSandboxHandle {
+  readonly homePath = HOME_PATH;
+
+  constructor(private readonly sandbox: Sandbox) {}
+
+  get id(): string {
+    return this.sandbox.sandboxId;
+  }
+
+  async startCommand(input: {
+    args: string[];
+    cmd: string;
+    cwd: string;
+    env: Record<string, string>;
+  }): Promise<DetachedSandboxCommand> {
+    const { commandId, script } = fileBackedCommandLauncher(input);
+    try {
+      // A non-zero exit rejects with CommandExitError rather than resolving.
+      await this.sandbox.commands.run(script, {
+        cwd: input.cwd,
+        envs: input.env,
+        timeoutMs: DETACHED_START_TIMEOUT_MS,
+      });
+    } catch (error) {
+      if (error instanceof CommandExitError) {
+        throw new Error(error.stderr || "Failed to start the command.", { cause: error });
+      }
+      throw error;
+    }
+    return this.trackCommand(commandId);
+  }
+
+  async getCommand(commandId: string): Promise<DetachedSandboxCommand> {
+    return this.trackCommand(commandId);
+  }
+
+  async readFile(path: string): Promise<string | null> {
+    try {
+      return await this.sandbox.files.read(path);
+    } catch (error) {
+      if (error instanceof FileNotFoundError) return null;
+      throw error;
+    }
+  }
+
+  async stop(): Promise<void> {
+    await this.sandbox.kill();
+  }
+
+  async close(): Promise<void> {
+    // The E2B SDK holds no connection between calls.
+  }
+
+  private trackCommand(commandId: string): DetachedSandboxCommand {
+    return new FileBackedDetachedCommand(commandId, (path) => this.readFile(path));
+  }
+}
+
+// Detached sandboxes start from E2B's base template, not the connection's
+// custom template: their one command expects the base image's Node and npm.
+async function createE2BDetachedSandbox(
+  input: CreateDetachedSandboxInput,
+  connection: E2BConnection,
+): Promise<DetachedSandboxHandle> {
+  const sandbox = await Sandbox.create({
+    apiKey: connection.credentials.apiKey,
+    envs: input.env(HOME_PATH),
+    lifecycle: { onTimeout: "kill" },
+    metadata: input.labels,
+    timeoutMs: input.timeoutMs,
+  });
+  return new E2BDetachedSandboxHandle(sandbox);
+}
+
+async function attachE2BDetachedSandbox(
+  sandboxId: string,
+  connection: E2BConnection,
+): Promise<DetachedSandboxHandle> {
+  return new E2BDetachedSandboxHandle(
+    await Sandbox.connect(sandboxId, { apiKey: connection.credentials.apiKey }),
+  );
+}
+
 export const e2bSandboxDriver: SandboxProviderDriver<E2BConnection> = {
   create: createE2BSessionSandbox,
   createUtility: async (input, connection) => {
@@ -262,6 +351,8 @@ export const e2bSandboxDriver: SandboxProviderDriver<E2BConnection> = {
       throw error;
     }
   },
+  createDetached: createE2BDetachedSandbox,
+  attachDetached: attachE2BDetachedSandbox,
   findAcquisition: findE2BAcquisition,
   listRunning: listRunningE2BSandboxes,
   hasRecoverableSource: hasRecoverableE2BSandboxSource,

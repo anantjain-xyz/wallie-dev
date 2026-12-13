@@ -6,9 +6,6 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { Daytona, DaytonaNotFoundError } from "@daytona/sdk";
-import { FileNotFoundError as E2BFileNotFoundError, Sandbox as E2BSandbox } from "e2b";
-import { Sandbox } from "@vercel/sandbox";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { parseCodexChatGptAuthJson } from "@/lib/codex/auth-json";
@@ -18,8 +15,14 @@ import {
   type CodexAuthJsonMetadata,
 } from "@/lib/codex/contracts";
 import { loadWorkspaceSandboxConnection } from "@/lib/sandbox-connections/server";
+import { attachDetachedSandbox, createDetachedSandbox } from "@/lib/sandbox";
 import { shellQuote } from "@/lib/sandbox/command";
-import type { SandboxConnection, SandboxProvider } from "@/lib/sandbox/types";
+import type {
+  DetachedSandboxCommand,
+  DetachedSandboxHandle,
+  SandboxConnection,
+  SandboxProvider,
+} from "@/lib/sandbox/types";
 import { encryptSecretValue, decryptSecretValue } from "@/lib/secrets/crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
@@ -34,7 +37,6 @@ import {
   formatVercelSandboxError,
   isVercelSandboxApiError,
   vercelSandboxErrorStatus,
-  vercelSandboxFetch,
 } from "@/lib/vercel-sandbox/errors";
 
 const FLOW_TTL_MS = 10 * 60_000;
@@ -42,13 +44,6 @@ const PROMPT_WAIT_MS = 2_500;
 const POLL_WAIT_MS = 750;
 const COMMAND_STATUS_WAIT_MS = 500;
 const MAX_OUTPUT_CHARS = 4_000;
-const VERCEL_CODEX_HOME = "/vercel/sandbox/.codex";
-const VERCEL_SANDBOX_CWD = "/vercel/sandbox";
-const E2B_CODEX_HOME = "/home/user/.codex";
-const E2B_SANDBOX_CWD = "/home/user";
-const DAYTONA_CODEX_HOME = "/home/daytona/.codex";
-const DAYTONA_SANDBOX_CWD = "/home/daytona";
-const DAYTONA_CLOUD_API_URL = "https://app.daytona.io/api";
 const LOCAL_SANDBOX_PREFIX = "local:";
 const USER_CODE_PATTERN = "[A-Z0-9]{4,}(?:[- ][A-Z0-9]{4,})*";
 const USER_CODE_STOP_WORDS = new Set([
@@ -103,40 +98,12 @@ export interface CodexDeviceAuthSnapshot {
 
 type AdminClient = SupabaseClient<Database>;
 type FlowRow = Database["public"]["Tables"]["codex_device_auth_flows"]["Row"];
-type AuthCommandLog = { data: string };
-
-interface AuthCommand {
-  readonly exitCode: number | null;
-  readonly outputIsSnapshot?: boolean;
-  logs(input?: { signal?: AbortSignal }): AsyncIterable<AuthCommandLog>;
-  output(stream: "both"): Promise<string>;
-  wait?(input?: { signal?: AbortSignal }): Promise<AuthCommand>;
-}
-
-interface StartedAuthCommand extends AuthCommand {
-  readonly cmdId: string;
-}
-
-interface AuthSandbox {
-  readonly sandboxId: string;
-  close?(): Promise<void>;
-  getCommand(commandId: string): Promise<AuthCommand>;
-  readFileToBuffer(input: { path: string }): Promise<Buffer | null>;
-  runCommand(input: {
-    args: string[];
-    cmd: string;
-    cwd: string;
-    detached: boolean;
-    env: Record<string, string>;
-  }): Promise<StartedAuthCommand>;
-  stop(): Promise<void>;
-}
 
 interface AuthSandboxSession {
   codexHome: string;
   cwd: string;
   installCodex: boolean;
-  sandbox: AuthSandbox;
+  sandbox: DetachedSandboxHandle;
 }
 
 const ACTIVE_FLOW_STATUSES: CodexDeviceAuthStatus[] = ["starting", "prompted", "authenticated"];
@@ -161,7 +128,7 @@ export async function startCodexDeviceAuthFlow(input: {
   const flowId = randomUUID();
   const expiresAt = new Date(Date.now() + FLOW_TTL_MS).toISOString();
   let flowRow: FlowRow | null = null;
-  let sandbox: AuthSandbox | null = null;
+  let sandbox: DetachedSandboxHandle | null = null;
   let resourceOperationId: string | null = null;
   let resourceRecorded = false;
 
@@ -188,32 +155,31 @@ export async function startCodexDeviceAuthFlow(input: {
     });
     sandbox = session.sandbox;
     if (resourceOperationId) {
-      const accepted = await recordWorkspaceSandbox(admin, resourceOperationId, sandbox.sandboxId);
+      const accepted = await recordWorkspaceSandbox(admin, resourceOperationId, sandbox.id);
       resourceRecorded = true;
       if (!accepted) throw new WorkspaceDeletingError();
     }
-    const command = await sandbox.runCommand({
+    const command = await sandbox.startCommand({
       args: ["-lc", codexDeviceLoginCommand(session)],
       cmd: "bash",
       cwd: session.cwd,
-      detached: true,
       env: { CI: "1", CODEX_HOME: session.codexHome },
     });
     const provisionedRow = await updateFlow(admin, flowRow, {
-      command_id: command.cmdId,
-      sandbox_id: sandbox.sandboxId,
+      command_id: command.id,
+      sandbox_id: sandbox.id,
     });
     if (
       !provisionedRow ||
       provisionedRow.status !== "starting" ||
-      provisionedRow.sandbox_id !== sandbox.sandboxId ||
-      provisionedRow.command_id !== command.cmdId
+      provisionedRow.sandbox_id !== sandbox.id ||
+      provisionedRow.command_id !== command.id
     ) {
       throw new Error("Codex sign-in reservation was lost during provisioning.");
     }
     flowRow = provisionedRow;
     if (resourceOperationId) await settleWorkspaceResource(admin, resourceOperationId, true);
-    await sandbox.close?.();
+    await sandbox.close();
 
     return (
       (await refreshFlowFromSandbox(admin, flowRow, {
@@ -227,7 +193,8 @@ export async function startCodexDeviceAuthFlow(input: {
     }
     const message = startAuthErrorMessage(error);
     if (sandbox) {
-      await stopSandboxQuietly(sandbox.sandboxId, connection);
+      await sandbox.close().catch(() => undefined);
+      await stopSandboxQuietly(sandbox.id, connection);
     }
     if (flowRow) {
       const failedRow = await markFlowTerminal(admin, flowRow, {
@@ -432,7 +399,7 @@ async function refreshFlowFromSandbox(
   }
 
   let connection = input.connection;
-  let sandbox: AuthSandbox | null = null;
+  let sandbox: DetachedSandboxHandle | null = null;
   try {
     connection = await resolveFlowConnection(admin, row, connection);
     sandbox = await getAuthSandbox(row.sandbox_id, connection);
@@ -471,10 +438,8 @@ async function refreshFlowFromSandbox(
       return snapshotFromRow(updated ?? row);
     }
 
-    const authJsonBuffer = await sandbox.readFileToBuffer({
-      path: codexAuthFileForProvider(row.sandbox_provider),
-    });
-    if (!authJsonBuffer) {
+    const authJson = await sandbox.readFile(`${codexHomePath(sandbox.homePath)}/auth.json`);
+    if (!authJson) {
       const updated = await markFlowTerminal(admin, row, {
         encrypted_auth_json: null,
         error: "Codex login completed without a valid auth cache.",
@@ -485,7 +450,6 @@ async function refreshFlowFromSandbox(
       return snapshotFromRow(updated ?? row);
     }
 
-    const authJson = authJsonBuffer.toString("utf8");
     const metadata = parseCodexChatGptAuthJson(authJson);
     const updated = await markFlowTerminal(admin, row, {
       account_email: metadata.accountEmail,
@@ -515,7 +479,7 @@ async function refreshFlowFromSandbox(
     await stopSandboxQuietly(row.sandbox_id, connection);
     return snapshotFromRow(updated ?? row);
   } finally {
-    await sandbox?.close?.().catch(() => undefined);
+    await sandbox?.close().catch(() => undefined);
   }
 }
 
@@ -661,104 +625,39 @@ async function createAuthSandbox(
   if (shouldUseLocalAuthSandbox()) {
     const cwd = await mkdtemp(join(tmpdir(), "wallie-codex-auth-"));
     const sandbox = new LocalAuthSandbox(`${LOCAL_SANDBOX_PREFIX}${randomUUID()}`, cwd);
-    localSandboxes.set(sandbox.sandboxId, sandbox);
+    localSandboxes.set(sandbox.id, sandbox);
     return {
-      codexHome: join(cwd, ".codex"),
+      codexHome: codexHomePath(cwd),
       cwd,
       installCodex: false,
       sandbox,
     };
   }
 
-  if (connection?.provider === "e2b") {
-    const sandbox = await E2BSandbox.create({
-      apiKey: connection.credentials.apiKey,
-      envs: { CI: "1", CODEX_HOME: E2B_CODEX_HOME },
-      lifecycle: { onTimeout: "kill" },
-      metadata: {
+  const sandbox = await createDetachedSandbox(
+    {
+      env: (homePath) => ({ CI: "1", CODEX_HOME: codexHomePath(homePath) }),
+      labels: {
         wallie_codex_auth_flow_id: metadata.flowId,
         wallie_codex_auth_user_id: metadata.userId,
         wallie_workspace_id: metadata.workspaceId ?? "unknown",
       },
       timeoutMs: FLOW_TTL_MS + 60_000,
-    });
-    return {
-      codexHome: E2B_CODEX_HOME,
-      cwd: E2B_SANDBOX_CWD,
-      installCodex: true,
-      sandbox: new E2BAuthSandbox(sandbox),
-    };
-  }
-
-  if (connection?.provider === "daytona") {
-    const client = createDaytonaAuthClient(connection);
-    try {
-      const sandbox = await client.create(
-        {
-          autoStopInterval: 0,
-          ephemeral: true,
-          envVars: { CI: "1", CODEX_HOME: DAYTONA_CODEX_HOME },
-          image: "node:22-bookworm",
-          labels: {
-            wallie_codex_auth_flow_id: metadata.flowId,
-            wallie_codex_auth_user_id: metadata.userId,
-            wallie_workspace_id: metadata.workspaceId ?? "unknown",
-          },
-          resources: { cpu: 2, disk: 10, memory: 4 },
-          ttlMinutes: Math.ceil((FLOW_TTL_MS + 60_000) / 60_000),
-        },
-        { timeout: 60 },
-      );
-      return {
-        codexHome: DAYTONA_CODEX_HOME,
-        cwd: DAYTONA_SANDBOX_CWD,
-        installCodex: true,
-        sandbox: new DaytonaAuthSandbox(client, sandbox),
-      };
-    } catch (error) {
-      await client[Symbol.asyncDispose]();
-      throw error;
-    }
-  }
-
-  const vercelCredentials = connection?.provider === "vercel" ? connection.credentials : undefined;
-
-  const sandbox = await Sandbox.create({
-    ...resolveVercelCredentials(vercelCredentials),
-    env: { CI: "1", CODEX_HOME: VERCEL_CODEX_HOME },
-    fetch: vercelSandboxFetch,
-    persistent: false,
-    resources: { vcpus: 1 },
-    runtime: "node22",
-    timeout: FLOW_TTL_MS + 60_000,
-  });
-
+    },
+    requireAuthSandboxConnection(connection),
+  );
   return {
-    codexHome: VERCEL_CODEX_HOME,
-    cwd: VERCEL_SANDBOX_CWD,
+    codexHome: codexHomePath(sandbox.homePath),
+    cwd: sandbox.homePath,
     installCodex: true,
-    sandbox: adaptVercelAuthSandbox(sandbox),
-  };
-}
-
-function adaptVercelAuthSandbox(sandbox: Sandbox & { sandboxId?: string }): AuthSandbox {
-  return {
-    get sandboxId() {
-      return sandbox.name || sandbox.sandboxId || "";
-    },
-    getCommand: (commandId) => sandbox.getCommand(commandId),
-    readFileToBuffer: (input) => sandbox.readFileToBuffer(input),
-    runCommand: (input) => sandbox.runCommand(input),
-    stop: async () => {
-      await sandbox.stop();
-    },
+    sandbox,
   };
 }
 
 async function getAuthSandbox(
   sandboxId: string,
   connection?: SandboxConnection,
-): Promise<AuthSandbox> {
+): Promise<DetachedSandboxHandle> {
   if (sandboxId.startsWith(LOCAL_SANDBOX_PREFIX)) {
     const sandbox = localSandboxes.get(sandboxId);
     if (!sandbox) {
@@ -767,31 +666,18 @@ async function getAuthSandbox(
     return sandbox;
   }
 
-  if (connection?.provider === "e2b") {
-    return new E2BAuthSandbox(
-      await E2BSandbox.connect(sandboxId, { apiKey: connection.credentials.apiKey }),
-    );
+  return attachDetachedSandbox(sandboxId, requireAuthSandboxConnection(connection));
+}
+
+function requireAuthSandboxConnection(connection?: SandboxConnection): SandboxConnection {
+  if (!connection) {
+    throw new Error("Codex sign-in needs a workspace sandbox connection.");
   }
+  return connection;
+}
 
-  if (connection?.provider === "daytona") {
-    const client = createDaytonaAuthClient(connection);
-    try {
-      return new DaytonaAuthSandbox(client, await client.get(sandboxId));
-    } catch (error) {
-      await client[Symbol.asyncDispose]();
-      throw error;
-    }
-  }
-
-  const vercelCredentials = connection?.provider === "vercel" ? connection.credentials : undefined;
-
-  return adaptVercelAuthSandbox(
-    await Sandbox.get({
-      ...resolveVercelCredentials(vercelCredentials),
-      fetch: vercelSandboxFetch,
-      name: sandboxId,
-    }),
-  );
+function codexHomePath(homePath: string): string {
+  return `${homePath}/.codex`;
 }
 
 async function stopSandboxQuietly(
@@ -849,12 +735,6 @@ function providerLabel(provider: SandboxProvider): string {
   return "Vercel Sandbox";
 }
 
-function codexAuthFileForProvider(provider: string | null): string {
-  if (provider === "e2b") return `${E2B_CODEX_HOME}/auth.json`;
-  if (provider === "daytona") return `${DAYTONA_CODEX_HOME}/auth.json`;
-  return `${VERCEL_CODEX_HOME}/auth.json`;
-}
-
 function codexDeviceLoginCommand(
   session: Pick<AuthSandboxSession, "codexHome" | "installCodex">,
 ): string {
@@ -873,7 +753,10 @@ function codexDeviceLoginCommand(
   return script;
 }
 
-async function readCommandOutput(command: AuthCommand, timeoutMs: number): Promise<string> {
+async function readCommandOutput(
+  command: DetachedSandboxCommand,
+  timeoutMs: number,
+): Promise<string> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   let output = "";
@@ -891,16 +774,21 @@ async function readCommandOutput(command: AuthCommand, timeoutMs: number): Promi
   return output;
 }
 
-async function readFinishedCommandOutput(command: AuthCommand, fallback: string): Promise<string> {
+async function readFinishedCommandOutput(
+  command: DetachedSandboxCommand,
+  fallback: string,
+): Promise<string> {
   try {
-    return limitOutput(await command.output("both"));
+    return limitOutput(await command.output());
   } catch {
     return fallback;
   }
 }
 
-async function waitForCommandExit(command: AuthCommand): Promise<AuthCommand> {
-  if (command.exitCode !== null || !command.wait) return command;
+async function waitForCommandExit(
+  command: DetachedSandboxCommand,
+): Promise<DetachedSandboxCommand> {
+  if (command.exitCode !== null) return command;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), COMMAND_STATUS_WAIT_MS);
@@ -1050,244 +938,27 @@ function shouldUseLocalAuthSandbox(): boolean {
   return process.env.NODE_ENV === "development";
 }
 
-function resolveVercelCredentials(
-  credentials?: VercelSandboxCredentials,
-): { token: string; teamId: string; projectId: string } | Record<string, never> {
-  if (credentials) return credentials;
-  const token = process.env.VERCEL_TOKEN;
-  const teamId = process.env.VERCEL_TEAM_ID;
-  const projectId = process.env.VERCEL_PROJECT_ID;
-  if (token && teamId && projectId) return { token, teamId, projectId };
-  return {};
-}
-
-const FILE_COMMAND_DIR = "/tmp/wallie-codex-auth";
-type DaytonaConnection = Extract<SandboxConnection, { provider: "daytona" }>;
-
-class FileBackedAuthCommand implements StartedAuthCommand {
-  readonly outputIsSnapshot = true;
-  exitCode: number | null = null;
-  private readonly exitPath: string;
-  private readonly logPath: string;
+class LocalAuthSandbox implements DetachedSandboxHandle {
+  private readonly commands = new Map<string, LocalAuthCommand>();
 
   constructor(
-    readonly cmdId: string,
-    private readonly sandbox: AuthSandbox,
-  ) {
-    this.exitPath = `${FILE_COMMAND_DIR}/${cmdId}.exit`;
-    this.logPath = `${FILE_COMMAND_DIR}/${cmdId}.log`;
-  }
-
-  async *logs(input?: { signal?: AbortSignal }): AsyncIterable<AuthCommandLog> {
-    let emitted = 0;
-    while (true) {
-      const output = await this.readOutput();
-      if (output.length > emitted) {
-        yield { data: output.slice(emitted) };
-        emitted = output.length;
-      }
-      const exitCode = await this.readExitCode();
-      if (exitCode !== null) return;
-      await waitForAuthPoll(input?.signal);
-    }
-  }
-
-  async output(): Promise<string> {
-    return this.readOutput();
-  }
-
-  async wait(input?: { signal?: AbortSignal }): Promise<AuthCommand> {
-    while (this.exitCode === null) {
-      await this.readExitCode();
-      if (this.exitCode === null) await waitForAuthPoll(input?.signal);
-    }
-    return this;
-  }
-
-  private async readOutput(): Promise<string> {
-    return (await this.sandbox.readFileToBuffer({ path: this.logPath }))?.toString("utf8") ?? "";
-  }
-
-  private async readExitCode(): Promise<number | null> {
-    const value = (await this.sandbox.readFileToBuffer({ path: this.exitPath }))
-      ?.toString("utf8")
-      .trim();
-    if (!value) return null;
-    const exitCode = Number.parseInt(value, 10);
-    this.exitCode = Number.isFinite(exitCode) ? exitCode : 1;
-    return this.exitCode;
-  }
-}
-
-class E2BAuthSandbox implements AuthSandbox {
-  constructor(private readonly sandbox: E2BSandbox) {}
-
-  get sandboxId(): string {
-    return this.sandbox.sandboxId;
-  }
-
-  async getCommand(commandId: string): Promise<AuthCommand> {
-    return new FileBackedAuthCommand(commandId, this);
-  }
-
-  async readFileToBuffer(input: { path: string }): Promise<Buffer | null> {
-    try {
-      return Buffer.from(await this.sandbox.files.read(input.path), "utf8");
-    } catch (error) {
-      if (error instanceof E2BFileNotFoundError) return null;
-      throw error;
-    }
-  }
-
-  async runCommand(input: {
-    args: string[];
-    cmd: string;
-    cwd: string;
-    detached: boolean;
-    env: Record<string, string>;
-  }): Promise<StartedAuthCommand> {
-    const commandId = randomUUID();
-    const result = await this.sandbox.commands.run(fileBackedCommandLauncher(input, commandId), {
-      cwd: input.cwd,
-      envs: input.env,
-      timeoutMs: 30_000,
-    });
-    if (result.exitCode !== 0) throw new Error(result.stderr || "Failed to start Codex sign-in.");
-    return new FileBackedAuthCommand(commandId, this);
-  }
-
-  async stop(): Promise<void> {
-    await this.sandbox.kill();
-  }
-}
-
-class DaytonaAuthSandbox implements AuthSandbox {
-  private disposed = false;
-
-  constructor(
-    private readonly client: Daytona,
-    private readonly sandbox: Awaited<ReturnType<Daytona["create"]>>,
+    readonly id: string,
+    readonly homePath: string,
   ) {}
 
-  get sandboxId(): string {
-    return this.sandbox.id;
-  }
-
-  async close(): Promise<void> {
-    if (this.disposed) return;
-    this.disposed = true;
-    await this.client[Symbol.asyncDispose]();
-  }
-
-  async getCommand(commandId: string): Promise<AuthCommand> {
-    return new FileBackedAuthCommand(commandId, this);
-  }
-
-  async readFileToBuffer(input: { path: string }): Promise<Buffer | null> {
-    try {
-      return await this.sandbox.fs.downloadFile(input.path);
-    } catch (error) {
-      if (error instanceof DaytonaNotFoundError) return null;
-      throw error;
-    }
-  }
-
-  async runCommand(input: {
+  async startCommand(input: {
     args: string[];
     cmd: string;
     cwd: string;
-    detached: boolean;
     env: Record<string, string>;
-  }): Promise<StartedAuthCommand> {
-    const commandId = randomUUID();
-    const result = await this.sandbox.process.executeCommand(
-      fileBackedCommandLauncher(input, commandId),
-      input.cwd,
-      input.env,
-      30,
-    );
-    if (result.exitCode !== 0) throw new Error(result.result || "Failed to start Codex sign-in.");
-    return new FileBackedAuthCommand(commandId, this);
-  }
-
-  async stop(): Promise<void> {
-    try {
-      await this.sandbox.delete(60, true);
-    } catch (error) {
-      if (!(error instanceof DaytonaNotFoundError)) throw error;
-    } finally {
-      await this.close();
-    }
-  }
-}
-
-function createDaytonaAuthClient(connection: DaytonaConnection): Daytona {
-  return new Daytona({
-    apiKey: connection.credentials.apiKey,
-    apiUrl: connection.credentials.apiUrl ?? DAYTONA_CLOUD_API_URL,
-    target: connection.credentials.target,
-  });
-}
-
-function fileBackedCommandLauncher(
-  input: { args: string[]; cmd: string },
-  commandId: string,
-): string {
-  const exitPath = `${FILE_COMMAND_DIR}/${commandId}.exit`;
-  const logPath = `${FILE_COMMAND_DIR}/${commandId}.log`;
-  const command = [input.cmd, ...input.args].map(shellQuote).join(" ");
-  const background = `${command}; status=$?; printf '%s' "$status" > ${shellQuote(exitPath)}`;
-  return [
-    `mkdir -p ${shellQuote(FILE_COMMAND_DIR)}`,
-    `rm -f ${shellQuote(exitPath)} ${shellQuote(logPath)}`,
-    `nohup sh -c ${shellQuote(background)} > ${shellQuote(logPath)} 2>&1 < /dev/null &`,
-  ].join("; ");
-}
-
-function waitForAuthPoll(signal?: AbortSignal): Promise<void> {
-  if (signal?.aborted) return Promise.reject(abortError());
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      cleanup();
-      resolve();
-    }, 100);
-    const onAbort = () => {
-      cleanup();
-      reject(abortError());
-    };
-    const cleanup = () => {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", onAbort);
-    };
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
-}
-
-class LocalAuthSandbox implements AuthSandbox {
-  private readonly commands = new Map<string, LocalAuthCommand>();
-  readonly codexHome: string;
-
-  constructor(
-    readonly sandboxId: string,
-    readonly cwd: string,
-  ) {
-    this.codexHome = join(cwd, ".codex");
-  }
-
-  async runCommand(input: {
-    args: string[];
-    cmd: string;
-    cwd: string;
-    detached: boolean;
-    env: Record<string, string>;
-  }): Promise<StartedAuthCommand> {
+  }): Promise<DetachedSandboxCommand> {
     const command = new LocalAuthCommand(randomUUID(), input);
-    this.commands.set(command.cmdId, command);
+    this.commands.set(command.id, command);
     command.start();
     return command;
   }
 
-  async getCommand(commandId: string): Promise<AuthCommand> {
+  async getCommand(commandId: string): Promise<DetachedSandboxCommand> {
     const command = this.commands.get(commandId);
     if (!command) {
       throw new Error("Local Codex sign-in process is no longer running. Start sign-in again.");
@@ -1295,9 +966,9 @@ class LocalAuthSandbox implements AuthSandbox {
     return command;
   }
 
-  async readFileToBuffer(): Promise<Buffer | null> {
+  async readFile(path: string): Promise<string | null> {
     try {
-      return await readFile(join(this.codexHome, "auth.json"));
+      return await readFile(path, "utf8");
     } catch (error) {
       if (isNodeError(error) && error.code === "ENOENT") return null;
       throw error;
@@ -1309,24 +980,28 @@ class LocalAuthSandbox implements AuthSandbox {
       command.stop();
     }
     this.commands.clear();
-    localSandboxes.delete(this.sandboxId);
-    await rm(this.cwd, { force: true, recursive: true });
+    localSandboxes.delete(this.id);
+    await rm(this.homePath, { force: true, recursive: true });
+  }
+
+  async close(): Promise<void> {
+    // The local process keeps running in this server process.
   }
 }
 
-class LocalAuthCommand implements StartedAuthCommand {
+class LocalAuthCommand implements DetachedSandboxCommand {
+  readonly outputIsSnapshot = false;
   private child: ReturnType<typeof spawn> | null = null;
   private readonly chunks: string[] = [];
   private readonly listeners = new Set<() => void>();
   exitCode: number | null = null;
 
   constructor(
-    readonly cmdId: string,
+    readonly id: string,
     private readonly input: {
       args: string[];
       cmd: string;
       cwd: string;
-      detached: boolean;
       env: Record<string, string>;
     },
   ) {}
@@ -1334,7 +1009,7 @@ class LocalAuthCommand implements StartedAuthCommand {
   start(): void {
     const child = spawn(this.input.cmd, this.input.args, {
       cwd: this.input.cwd,
-      detached: this.input.detached,
+      detached: true,
       env: { ...process.env, ...this.input.env },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -1357,12 +1032,10 @@ class LocalAuthCommand implements StartedAuthCommand {
       this.exitCode = code ?? 1;
       this.notify();
     });
-    if (this.input.detached) {
-      child.unref();
-    }
+    child.unref();
   }
 
-  async *logs(input?: { signal?: AbortSignal }): AsyncIterable<AuthCommandLog> {
+  async *logs(input?: { signal?: AbortSignal }): AsyncIterable<{ data: string }> {
     if (this.chunks.length === 0 && this.exitCode === null) {
       await this.waitForChunk(input?.signal);
     }
@@ -1376,7 +1049,7 @@ class LocalAuthCommand implements StartedAuthCommand {
     return limitOutput(this.chunks.join(""));
   }
 
-  async wait(input?: { signal?: AbortSignal }): Promise<AuthCommand> {
+  async wait(input?: { signal?: AbortSignal }): Promise<DetachedSandboxCommand> {
     while (this.exitCode === null) {
       await this.waitForChunk(input?.signal);
     }
@@ -1386,7 +1059,7 @@ class LocalAuthCommand implements StartedAuthCommand {
   stop(): void {
     if (!this.child || this.exitCode !== null) return;
     try {
-      if (this.child.pid && this.input.detached) {
+      if (this.child.pid) {
         process.kill(-this.child.pid, "SIGTERM");
       } else {
         this.child.kill("SIGTERM");
