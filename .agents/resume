@@ -1,7 +1,26 @@
 #!/usr/bin/env bash
-# Runs when an orb starts or wakes. Starts dockerd as a supervised service so
-# `supabase start` works; setup pre-pulled the images.
+# Start the backend selected by .agents/setup when the orb wakes.
 set -euo pipefail
+cd "$(dirname "$0")/.."
+source scripts/native-supabase/mode.sh
+backend=$(supabase_mode resume amp)
+if [[ "$backend" == native ]]; then
+  if native_running; then exit 0; fi
+  if [[ ! -f .wallie/native/app.env ]]; then
+    echo "Native Supabase is not installed. Run .agents/setup first." >&2
+    exit 1
+  fi
+  if command -v amp >/dev/null; then
+    amp orb service start wallie-supabase --command "bash scripts/native-supabase/run.sh" >/dev/null
+    for _ in {1..90}; do
+      if native_running; then exit 0; fi
+      sleep 1
+    done
+    echo "Native Supabase did not become ready. See amp orb service logs wallie-supabase" >&2
+    exit 1
+  fi
+  exec bash scripts/native-supabase/run.sh
+fi
 
 if ! docker info >/dev/null 2>&1; then
   amp orb service start dockerd --command "sudo dockerd --group $(id -gn)" >/dev/null

@@ -117,7 +117,7 @@ export function TemplateSetup({
           {
             key: "foreman" as const,
             label: "Foreman profile",
-            empty: "Choose an activated Codex profile",
+            empty: "Choose an activated Codex or OpenCode + OpenRouter profile",
             options: foremanProfiles,
           },
         ]

@@ -67,9 +67,6 @@ export default function PipelineStep({
         <div className={styles.pipelineReview}>
           <PipelineReadView members={data.workspaceMembers} pipeline={pipeline} />
         </div>
-        <p className="type-secondary text-muted">
-          Keep the saved prompts and approvers for Plan → Build.
-        </p>
         <div className="flex flex-wrap gap-2">
           <button
             className="ui-button-primary min-h-11"

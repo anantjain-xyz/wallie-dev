@@ -198,6 +198,13 @@ export interface SandboxProviderDriver<Connection extends SandboxConnection = Sa
   findAcquisition(identity: SandboxAcquisitionIdentity, connection: Connection): Promise<string[]>;
   stopById(sandboxId: string, connection: Connection): Promise<void>;
   validate(connection: Connection): Promise<{ error?: string; ok: boolean }>;
+  /** Boot a short-lived sandbox whose commands outlive the request that started them. */
+  createDetached(
+    input: CreateDetachedSandboxInput,
+    connection: Connection,
+  ): Promise<DetachedSandboxHandle>;
+  /** Reattach to a sandbox from `createDetached`, for example from a later request. */
+  attachDetached(sandboxId: string, connection: Connection): Promise<DetachedSandboxHandle>;
 }
 
 export interface CreateUtilitySandboxInput {
@@ -207,4 +214,61 @@ export interface CreateUtilitySandboxInput {
   timeoutMs: number;
   signal?: AbortSignal;
   onSandboxCreated: (metadata: { provider: SandboxProvider; sandboxId: string }) => Promise<void>;
+}
+
+export interface CreateDetachedSandboxInput {
+  /** Sandbox-wide environment, built from the provider's home directory. */
+  env(homePath: string): Record<string, string>;
+  /** Ownership metadata, recorded where the provider supports it (E2B, Daytona). */
+  labels: Record<string, string>;
+  /** Sandbox lifetime. The provider destroys the sandbox once it elapses. */
+  timeoutMs: number;
+}
+
+/**
+ * A command started in a detached sandbox. A later request can look it up by
+ * id and read its progress while it runs.
+ */
+export interface DetachedSandboxCommand {
+  readonly id: string;
+  /** Null while the command runs. */
+  readonly exitCode: number | null;
+  /**
+   * True when every `logs()` call replays all output from the start, so a
+   * caller replaces its saved output rather than appending to it.
+   */
+  readonly outputIsSnapshot: boolean;
+  /** Combined stdout and stderr until the command exits or `signal` aborts. */
+  logs(opts?: { signal?: AbortSignal }): AsyncIterable<{ data: string }>;
+  /** Combined stdout and stderr so far. */
+  output(): Promise<string>;
+  /** Resolve with the finished command; rejects when `signal` aborts first. */
+  wait(opts?: { signal?: AbortSignal }): Promise<DetachedSandboxCommand>;
+}
+
+/**
+ * A sandbox for one short-lived detached command, such as Codex device sign-in.
+ * It has no repository checkout; the handle can be rebuilt from its id with
+ * `attachDetached`, so each request releases its handle with `close()`.
+ */
+export interface DetachedSandboxHandle {
+  /** Provider-specific sandbox ID. Used to reattach, stop and clean up. */
+  readonly id: string;
+  /** The sandbox user's home directory, used as the working directory. */
+  readonly homePath: string;
+  /** Start a command in the background and return once it has launched. */
+  startCommand(input: {
+    args: string[];
+    cmd: string;
+    cwd: string;
+    env: Record<string, string>;
+  }): Promise<DetachedSandboxCommand>;
+  /** Look up a command that `startCommand` launched, possibly from another handle. */
+  getCommand(commandId: string): Promise<DetachedSandboxCommand>;
+  /** Read a file as UTF-8 text. Returns null if missing. */
+  readFile(path: string): Promise<string | null>;
+  /** Stop and destroy the sandbox. */
+  stop(): Promise<void>;
+  /** Release local SDK resources and leave the remote sandbox running. */
+  close(): Promise<void>;
 }

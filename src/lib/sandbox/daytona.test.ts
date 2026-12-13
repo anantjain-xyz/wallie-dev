@@ -288,3 +288,109 @@ it("uses Daytona name lookup and checks both immutable owner labels", async () =
     "different owner",
   );
 });
+
+describe("Daytona detached sandboxes", () => {
+  it("boots an ephemeral Node sandbox with the caller's environment, labels, and TTL", async () => {
+    const { client } = fixture();
+
+    const handle = await daytonaSandboxDriver.createDetached(
+      {
+        env: (home) => ({ CI: "1", TOOL_HOME: `${home}/.tool` }),
+        labels: { wallie_workspace_id: "workspace-1" },
+        timeoutMs: 660_000,
+      },
+      connection,
+    );
+
+    expect(mocked.Daytona).toHaveBeenCalledWith({
+      apiKey: "daytona_secret",
+      apiUrl: "https://daytona.acme.test/api",
+      target: "us",
+    });
+    expect(client.create).toHaveBeenCalledWith(
+      {
+        autoStopInterval: 0,
+        ephemeral: true,
+        envVars: { CI: "1", TOOL_HOME: "/home/daytona/.tool" },
+        image: "node:22-bookworm",
+        labels: { wallie_workspace_id: "workspace-1" },
+        resources: { cpu: 2, disk: 10, memory: 4 },
+        ttlMinutes: 11,
+      },
+      { timeout: 60 },
+    );
+    expect(handle).toMatchObject({ homePath: "/home/daytona", id: "daytona-sandbox-1" });
+  });
+
+  it("releases the client when the sandbox cannot be created or found", async () => {
+    const { client, dispose } = fixture();
+    client.create.mockRejectedValueOnce(new Error("quota"));
+    await expect(
+      daytonaSandboxDriver.createDetached(
+        { env: () => ({}), labels: {}, timeoutMs: 60_000 },
+        connection,
+      ),
+    ).rejects.toThrow("quota");
+    client.get.mockRejectedValueOnce(new mocked.DaytonaNotFoundError());
+    await expect(
+      daytonaSandboxDriver.attachDetached("daytona-sandbox-1", connection),
+    ).rejects.toBeInstanceOf(mocked.DaytonaNotFoundError);
+    expect(dispose).toHaveBeenCalledTimes(2);
+  });
+
+  it("starts file-backed commands that a reattached handle can follow", async () => {
+    const { client, dispose, executeCommand, sandbox } = fixture();
+    const files: Record<string, string> = {};
+    sandbox.fs.downloadFile.mockImplementation(async (path: string) => {
+      const suffix = Object.keys(files).find((key) => path.endsWith(key));
+      if (suffix === undefined) throw new mocked.DaytonaNotFoundError();
+      return Buffer.from(files[suffix]!, "utf8");
+    });
+    const handle = await daytonaSandboxDriver.createDetached(
+      { env: () => ({}), labels: {}, timeoutMs: 60_000 },
+      connection,
+    );
+
+    const command = await handle.startCommand({
+      args: ["-lc", "echo hi"],
+      cmd: "bash",
+      cwd: "/home/daytona",
+      env: { CI: "1" },
+    });
+    const [script, cwd, env, timeout] = executeCommand.mock.calls[0]!;
+    expect(script).toContain(`/tmp/wallie-codex-auth/${command.id}.exit`);
+    expect([cwd, env, timeout]).toEqual(["/home/daytona", { CI: "1" }, 30]);
+    expect(command.exitCode).toBeNull();
+    await handle.close();
+    await handle.close();
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(sandbox.delete).not.toHaveBeenCalled();
+
+    files[".log"] = "hello\n";
+    files[".exit"] = "3";
+    const reattached = await daytonaSandboxDriver.attachDetached("daytona-sandbox-1", connection);
+    expect(client.get).toHaveBeenCalledWith("daytona-sandbox-1");
+    const followed = await reattached.getCommand(command.id);
+    expect((await followed.wait()).exitCode).toBe(3);
+    expect(await followed.output()).toBe("hello\n");
+    await expect(reattached.readFile("/home/daytona/missing.json")).resolves.toBeNull();
+
+    sandbox.delete.mockRejectedValueOnce(new mocked.DaytonaNotFoundError());
+    await reattached.stop();
+    expect(sandbox.delete).toHaveBeenCalledWith(60, true);
+    expect(dispose).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports a launcher that fails to start", async () => {
+    const { executeCommand } = fixture();
+    executeCommand.mockResolvedValueOnce({ exitCode: 2, result: "no shell" });
+    const handle = await daytonaSandboxDriver.createDetached(
+      { env: () => ({}), labels: {}, timeoutMs: 60_000 },
+      connection,
+    );
+
+    await expect(
+      handle.startCommand({ args: [], cmd: "true", cwd: "/home/daytona", env: {} }),
+    ).rejects.toThrow("no shell");
+  });
+});

@@ -3,10 +3,6 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  LazyCreateSessionDialog,
-  NewSessionButton,
-} from "@/components/app-shell/new-session-action";
 import { ArrowLeftIcon } from "@/components/shared/icons/arrow-left-icon";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { BackLink } from "@/components/ui/back-link";
@@ -71,7 +67,6 @@ import {
   workspaceBasePath,
   loginPath,
   workspaceOnboardingPath,
-  workspaceIntegrationsPath,
   workspaceSessionsPath,
 } from "@/lib/routes";
 import { cn } from "@/lib/utils";
@@ -83,7 +78,6 @@ type OnboardingPageClientProps = {
   githubStatus?: string | string[];
   initialData: WorkspaceOnboardingData;
   initialNow?: string;
-  viewerId?: string;
 };
 
 type EditableProfile = RepositoryProfileState;
@@ -264,14 +258,11 @@ export function OnboardingPageClient({
   githubStatus,
   initialData,
   initialNow,
-  viewerId,
 }: OnboardingPageClientProps) {
   const renderNow = initialNow ?? "1970-01-01T00:00:00.000Z";
   const router = useRouter();
   const { startNavigation } = useOptionalRouteProgress();
   const [data, setData] = useState(initialData);
-  const [sessionDialog, setSessionDialog] = useState<"closed" | "open" | null>(null);
-  const newSessionRef = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [githubFeedback, setGithubFeedback] = useState(() =>
@@ -317,11 +308,6 @@ export function OnboardingPageClient({
   const dirtyStep = data.canManage && stepDraft?.step === activeStep.id && stepDraft.dirty;
   const savingStep = stepDraft?.step === activeStep.id && stepDraft.pending;
   const navigationDisabled = isSaving || savingStep;
-  const sessionCreationBlocker = !isCompleted
-    ? "Complete workspace setup before starting a session."
-    : dirtyStep || navigationDisabled || leaveAction
-      ? "Finish editing setup before starting a session."
-      : undefined;
   const onStepDraftStateChange = useCallback(
     (draft: OnboardingStepDraftState) =>
       setStepDraft((current) => applyStepDraftReport(current, onboarding.currentStep, draft)),
@@ -383,6 +369,7 @@ export function OnboardingPageClient({
           )
         : null;
   const skipAllowed = canSkipOnboardingStep(onboarding.currentStep);
+  const showBack = data.canManage && canGoBack && !isCompleted;
 
   useEffect(() => {
     if (previousStepRef.current === onboarding.currentStep) return;
@@ -432,8 +419,8 @@ export function OnboardingPageClient({
     setServerBlockerIds([]);
     setCompletionUnconfirmed(false);
     const fallback = savedMessage
-      ? `${savedMessage} Setup progress wasn’t confirmed. Retry updating progress.`
-      : "Couldn’t save setup progress. Try again.";
+      ? `${savedMessage} Couldn’t update setup progress.`
+      : "Couldn’t update setup progress.";
 
     try {
       const response = await fetch(`/api/workspaces/${data.workspace.id}/onboarding`, {
@@ -499,8 +486,7 @@ export function OnboardingPageClient({
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as { error?: string } | null;
         setError(
-          onboardingWorkspaceActionError(response.status, body) ??
-            "Couldn’t refresh setup. Try again.",
+          onboardingWorkspaceActionError(response.status, body) ?? "Couldn’t refresh setup.",
         );
         return null;
       }
@@ -517,7 +503,7 @@ export function OnboardingPageClient({
       setCompletionUnconfirmed(false);
       return nextData;
     } catch {
-      setError("Couldn’t refresh setup. Try again.");
+      setError("Couldn’t refresh setup.");
       return null;
     } finally {
       saveInFlightRef.current = false;
@@ -614,11 +600,11 @@ export function OnboardingPageClient({
             : [];
         if (ids.length > 0) {
           setServerBlockerIds(ids);
-          setError("Setup isn’t ready to finish. Review All checks below.");
+          setError("Setup isn’t ready to finish; see the checks below.");
         } else {
           const specific = onboardingWorkspaceActionError(response.status, body);
           setError(
-            specific ?? "Couldn’t confirm setup completion. Refresh checks before trying again.",
+            specific ?? "Couldn’t confirm that setup finished; refresh checks to try again.",
           );
           if (!specific) setCompletionUnconfirmed(true);
         }
@@ -632,7 +618,7 @@ export function OnboardingPageClient({
       router.replace(afterCompletionDestination);
     } catch {
       setCompletionUnconfirmed(true);
-      setError("Couldn’t confirm setup completion. Refresh checks before trying again.");
+      setError("Couldn’t confirm that setup finished; refresh checks to try again.");
     } finally {
       saveInFlightRef.current = false;
       setSavingAction(null);
@@ -840,7 +826,6 @@ export function OnboardingPageClient({
         {sessionsLink}
       </div>
     ) : null;
-  const linearSettingsDestination = workspaceIntegrationsPath(data.workspace.slug, "linear");
 
   return (
     <div className="min-h-[100svh] bg-sheet text-foreground dark:bg-canvas">
@@ -849,35 +834,21 @@ export function OnboardingPageClient({
           <h1 className="type-page-title min-w-0 pt-1.5 [overflow-wrap:anywhere]">
             Set up {data.workspace.name}
           </h1>
-          {viewerId ? (
-            <div className={cn("flex max-w-[55%] flex-col items-end gap-1", styles.sessionTrigger)}>
-              <NewSessionButton
-                disabledReason={sessionCreationBlocker}
-                onOpen={() => setSessionDialog("open")}
-                pathname={workspaceOnboardingPath(data.workspace.slug)}
-                ref={newSessionRef}
-                userId={viewerId}
-                workspaceId={data.workspace.id}
+          {!isCompleted ? (
+            <button
+              type="button"
+              className={cn(quietAction, "shrink-0 text-muted hover:text-foreground")}
+              disabled={navigationDisabled}
+              onClick={() => requestLeave(() => void exitSetup())}
+            >
+              <ActionButtonLabel
+                idle={hasCompletedBefore ? "Back to sessions" : "Exit setup"}
+                pending={savingAction === "exit"}
+                pendingLabel="Exiting…"
               />
-              {sessionCreationBlocker ? (
-                <p className="max-w-[28ch] text-right text-xs leading-4 text-muted sm:max-w-none">
-                  {sessionCreationBlocker}
-                </p>
-              ) : null}
-            </div>
+            </button>
           ) : null}
         </header>
-        {viewerId && sessionDialog ? (
-          <LazyCreateSessionDialog
-            creationScope={{ kind: "all" }}
-            onClose={() => setSessionDialog("closed")}
-            onCloseAutoFocus={() => requestAnimationFrame(() => newSessionRef.current?.focus())}
-            open={sessionDialog === "open" && !sessionCreationBlocker}
-            userId={viewerId}
-            workspaceId={data.workspace.id}
-            workspaceSlug={data.workspace.slug}
-          />
-        ) : null}
 
         <main id="main-content" className="min-w-0">
           <SetupStepMap
@@ -978,20 +949,6 @@ export function OnboardingPageClient({
                       pendingLabel="Saving…"
                     />
                   </button>
-                  {activeStep.id === "linear" ? (
-                    <span className="type-secondary py-1 text-muted">
-                      {onboarding.skippedSteps.includes("linear") ? "Skipped. " : null}
-                      Connect later in{" "}
-                      <Link
-                        href={linearSettingsDestination}
-                        onNavigate={(event) => guardLink(event, linearSettingsDestination)}
-                        className="rounded-content text-accent underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-                      >
-                        Workspace → Integrations → Linear
-                      </Link>
-                      .
-                    </span>
-                  ) : null}
                 </div>
               ) : null}
 
@@ -1052,9 +1009,9 @@ export function OnboardingPageClient({
               ) : null}
             </section>
 
-            {!isCompleted || !isVerifyingStep ? (
+            {showBack || (isCompleted && !isVerifyingStep) ? (
               <footer className="mt-5 flex flex-wrap items-center gap-x-2 border-t border-border pt-2 sm:mt-6">
-                {data.canManage && canGoBack && !isCompleted ? (
+                {showBack ? (
                   <button
                     type="button"
                     className={quietAction}
@@ -1085,28 +1042,7 @@ export function OnboardingPageClient({
                     </button>
                     {sessionsLink}
                   </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      className={quietAction}
-                      aria-describedby={data.canManage ? "onboarding-exit-hint" : undefined}
-                      disabled={navigationDisabled}
-                      onClick={() => requestLeave(() => void exitSetup())}
-                    >
-                      <ActionButtonLabel
-                        idle={hasCompletedBefore ? "Back to sessions" : "Exit setup"}
-                        pending={savingAction === "exit"}
-                        pendingLabel="Exiting…"
-                      />
-                    </button>
-                    {data.canManage ? (
-                      <p className="text-xs leading-4 text-muted" id="onboarding-exit-hint">
-                        Saved progress is kept.
-                      </p>
-                    ) : null}
-                  </>
-                )}
+                ) : null}
               </footer>
             ) : null}
           </div>
@@ -1115,7 +1051,7 @@ export function OnboardingPageClient({
       <DestructiveConfirmationDialog
         actionLabel="Discard changes"
         cancelLabel="Keep editing"
-        description="Changes on this step will be lost. Saved progress is kept."
+        description="Unsaved changes on this step will be lost."
         onConfirm={() => {
           leaveFocusRef.current = null;
           setLeaveAction(null);

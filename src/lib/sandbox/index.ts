@@ -1,6 +1,8 @@
 import type {
+  CreateDetachedSandboxInput,
   CreateSessionSandboxInput,
   CreateUtilitySandboxInput,
+  DetachedSandboxHandle,
   RunningSandboxSummary,
   SandboxAcquisitionIdentity,
   SandboxConnection,
@@ -44,6 +46,25 @@ export async function createUtilitySandbox(
   return acquireUtilitySandbox(input, connection, async (request) =>
     (await loadProviderDriver(connection)).createUtility(request, connection),
   );
+}
+
+/**
+ * Boot a short-lived sandbox for one detached command that later requests
+ * follow with `attachDetachedSandbox`. Provider errors pass through unchanged.
+ */
+export async function createDetachedSandbox(
+  input: CreateDetachedSandboxInput,
+  connection: SandboxConnection,
+): Promise<DetachedSandboxHandle> {
+  return (await loadProviderDriver(connection)).createDetached(input, connection);
+}
+
+/** Reattach to a sandbox from `createDetachedSandbox`. Close the handle when done. */
+export async function attachDetachedSandbox(
+  sandboxId: string,
+  connection: SandboxConnection,
+): Promise<DetachedSandboxHandle> {
+  return (await loadProviderDriver(connection)).attachDetached(sandboxId, connection);
 }
 
 /** Acquire a disposable sandbox for trusted Git restoration before sealing replay egress. */
