@@ -35,11 +35,14 @@ const expected: Record<keyof typeof lazyIslands, string> = {
 };
 
 describe("lazy settings islands", () => {
-  it.each(Object.entries(expected))("%s loads its island and passes its props", async (name, text) => {
-    const Island = lazyIslands[name as keyof typeof lazyIslands] as ComponentType<{
-      workspaceId: string;
-    }>;
-    render(<Island workspaceId="workspace-1" />);
-    expect(await screen.findByText(text)).toBeTruthy();
-  });
+  it.each(Object.entries(expected))(
+    "%s loads its island and passes its props",
+    async (name, text) => {
+      const Island = lazyIslands[name as keyof typeof lazyIslands] as ComponentType<{
+        workspaceId: string;
+      }>;
+      render(<Island workspaceId="workspace-1" />);
+      expect(await screen.findByText(text)).toBeTruthy();
+    },
+  );
 });
