@@ -13,6 +13,12 @@ import type { AgentProvider } from "@/lib/sandbox/types";
  * entry is older than `AGENT_MODEL_REVIEW_MAX_AGE_DAYS` (`model-catalog.ts`), so stale
  * recommendations surface in CI instead of in a user's first run.
  *
+ * New workspaces run the workflow foreman from their OpenCode profile, so the
+ * `opencode` recommendation must also be a listed foreman model: add a new id to
+ * `FOREMAN_MODELS` in `src/lib/factory-workflows/foreman-provider-route.ts` and,
+ * with a migration, to `internal.factory_workflow_foreman_models`
+ * (`foreman-provider-route.test.ts` fails otherwise).
+ *
  * Id syntax per provider:
  * - `codex`: bare OpenAI ids (no `openai/` prefix).
  * - `claude-code`: native Anthropic ids (dashes, e.g. `claude-opus-5-5`).

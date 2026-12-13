@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { OnboardingPipelineEditor } from "@/features/onboarding/onboarding-pipeline-editor";
 import { useReportStepActionState } from "@/features/onboarding/use-report-step-action-state";
-import { stageToDraft, validatePipelineDraft } from "@/features/pipeline/editor-primitives";
+import { stageToDraft, validatePipelineDraft } from "@/features/onboarding/pipeline-draft";
 import { PipelineReadView } from "@/features/pipeline/pipeline-read-view";
 
 import {

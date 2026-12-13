@@ -331,7 +331,14 @@ it("routes an OpenCode profile's OpenRouter ticket to OpenRouter with its own bo
     .fn<typeof fetch>()
     .mockResolvedValueOnce(
       Response.json({
-        data: { endpoints: [{ pricing: { prompt: "0.000005", completion: "0.000025" } }] },
+        data: {
+          endpoints: [
+            {
+              pricing: { prompt: "0.000005", completion: "0.000025" },
+              supported_parameters: ["max_tokens"],
+            },
+          ],
+        },
       }),
     )
     .mockResolvedValueOnce(

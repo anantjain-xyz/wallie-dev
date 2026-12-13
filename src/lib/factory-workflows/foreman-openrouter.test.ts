@@ -6,6 +6,7 @@ import { decryptSecretValue, encryptSecretValue } from "@/lib/secrets/crypto";
 
 import type { WorkflowOccurrencePin } from "./deterministic-command";
 import { createOpenRouterForemanProvider } from "./foreman-openrouter";
+import { FOREMAN_MODELS } from "./foreman-provider-route";
 import type { ForemanInferenceProvider } from "./foreman-runtime";
 
 type ProviderRequest = Parameters<ForemanInferenceProvider>[0];
@@ -211,6 +212,8 @@ describe("issued foreman OpenRouter transport", () => {
       { ...issue, model: modelId },
       { ...issue, model: "openrouter/~anthropic/claude-opus-latest" },
       { ...issue, model: "anthropic/claude-opus-5.5" },
+      // Well formed, but not a listed foreman model.
+      { ...issue, model: "openrouter/moonshotai/kimi-k2.5" },
       { ...issue, reservedTokens: issue.maxOutputTokens - 1 },
     ];
     for (const ticket of invalid) {
@@ -273,20 +276,97 @@ describe("issued foreman OpenRouter transport", () => {
   });
 
   it("omits JSON mode when no endpoint supports it and caps routing at the listed prices", async () => {
-    const { request, infer, prices, bind } = setup();
+    const { issue, request, infer, prices, bind } = setup();
     prices.mockResolvedValueOnce(
       Response.json({
-        data: { endpoints: [{ pricing: { prompt: "0.0000001", completion: "0.0000004" } }] },
+        data: {
+          endpoints: [
+            {
+              pricing: { prompt: "0.0000001", completion: "0.0000004" },
+              supported_parameters: ["max_tokens"],
+            },
+          ],
+        },
       }),
     );
     infer.mockResolvedValueOnce(completion());
     await expect(bind()(request)).resolves.toMatchObject({ status: "completed" });
     const body = JSON.parse(String(infer.mock.calls[0][1]?.body));
     expect(body).not.toHaveProperty("response_format");
+    expect(body.max_tokens).toBe(issue.maxOutputTokens);
+    // Without JSON mode the output cap is still a required parameter.
     expect(body.provider).toEqual({
-      require_parameters: false,
+      require_parameters: true,
       data_collection: "deny",
       max_price: { prompt: 0.1, completion: 0.4 },
+    });
+  });
+
+  it("prices and routes only endpoints that enforce the output cap", async () => {
+    const { request, infer, prices, bind } = setup();
+    prices.mockResolvedValueOnce(
+      Response.json({
+        data: {
+          endpoints: [
+            ...endpoints,
+            // Pricier, but it would ignore `max_tokens`: neither priced nor routed to.
+            {
+              pricing: { prompt: "0.00001", completion: "0.0001" },
+              supported_parameters: ["response_format"],
+            },
+            { pricing: { prompt: "0.00002", completion: "0.0002" } },
+          ],
+        },
+      }),
+    );
+    infer.mockResolvedValueOnce(completion());
+    await expect(bind()(request)).resolves.toMatchObject({ status: "completed" });
+    expect(JSON.parse(String(infer.mock.calls[0][1]?.body)).provider).toEqual({
+      require_parameters: true,
+      data_collection: "deny",
+      max_price: { prompt: 5, completion: 25 },
+    });
+  });
+
+  it("does not infer when no endpoint enforces the output cap", async () => {
+    const { request, infer, prices, bind } = setup();
+    prices.mockResolvedValueOnce(
+      Response.json({
+        data: {
+          endpoints: [
+            {
+              pricing: { prompt: "0.000005", completion: "0.000025" },
+              supported_parameters: ["response_format", "temperature"],
+            },
+            { pricing: { prompt: "0.000004", completion: "0.00002" } },
+          ],
+        },
+      }),
+    );
+    await expect(bind()(request)).resolves.toEqual({
+      status: "blocked",
+      code: "provider_unavailable",
+      usage: unknownUsage,
+    });
+    expect(prices).toHaveBeenCalledOnce();
+    expect(infer).not.toHaveBeenCalled();
+  });
+
+  it.each(FOREMAN_MODELS.opencode)("runs the listed foreman model %s", async (model) => {
+    const { issue, request, infer, prices, bind } = setup();
+    const listed = model.replace(/^openrouter\//, "");
+    prices.mockResolvedValueOnce(Response.json({ data: { id: listed, endpoints } }));
+    infer.mockResolvedValueOnce(completion({ model: listed }));
+    const ticket = { ...issue, model };
+    await expect(
+      bind(ticket)({ ...request, profile: { ...request.profile, modelId: model } }),
+    ).resolves.toMatchObject({ status: "completed", usage: measured });
+    expect(String(prices.mock.calls[0][0])).toBe(
+      `https://openrouter.ai/api/v1/models/${listed}/endpoints`,
+    );
+    expect(JSON.parse(String(infer.mock.calls[0][1]?.body))).toMatchObject({
+      model: listed,
+      max_tokens: issue.maxOutputTokens,
     });
   });
 
@@ -297,7 +377,10 @@ describe("issued foreman OpenRouter transport", () => {
         data: {
           endpoints: [
             // 14 significant digits per million: 1.2345678901234 and 2.00000000000010.
-            { pricing: { prompt: "0.0000012345678901234", completion: "0.00000200000000000010" } },
+            {
+              pricing: { prompt: "0.0000012345678901234", completion: "0.00000200000000000010" },
+              supported_parameters: ["max_tokens"],
+            },
           ],
         },
       }),
@@ -314,7 +397,13 @@ describe("issued foreman OpenRouter transport", () => {
     ["missing prices", { data: { endpoints: [] } }],
     [
       "a negative router price",
-      { data: { endpoints: [{ pricing: { prompt: "-1", completion: "-1" } }] } },
+      {
+        data: {
+          endpoints: [
+            { pricing: { prompt: "-1", completion: "-1" }, supported_parameters: ["max_tokens"] },
+          ],
+        },
+      },
     ],
     ["a malformed envelope", { endpoints }],
   ])("does not infer with %s", async (_, priced) => {

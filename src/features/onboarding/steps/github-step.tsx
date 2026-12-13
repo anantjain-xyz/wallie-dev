@@ -68,7 +68,6 @@ export default function GitHubStep({
             bodyClassName="pb-3"
             className="border-t border-border"
             summary="GitHub configuration details"
-            summaryClassName="min-h-11"
           >
             <p className="text-[13px] leading-5 text-muted">
               Ask the deployment operator to set these variables and restart Wallie before
