@@ -12697,6 +12697,10 @@ export type Database = {
               isSetofReturn: true
             }
           }
+      claim_provider_model_catalog_refresh: {
+        Args: { p_provider: string }
+        Returns: string
+      }
       claim_run_evidence_purges: {
         Args: { p_limit?: number }
         Returns: {
@@ -15912,6 +15916,21 @@ export type Database = {
           workspace_id: string
         }[]
       }
+      list_provider_model_catalog: {
+        Args: never
+        Returns: {
+          canonical_slug: string
+          context_length: number
+          delisted: boolean
+          foreman_capable: boolean
+          last_seen_at: string
+          max_completion_tokens: number
+          model_id: string
+          name: string
+          pricing: Json
+          provider: string
+        }[]
+      }
       list_run_artifacts: {
         Args: {
           p_after_id?: string
@@ -17828,6 +17847,10 @@ export type Database = {
       record_workspace_sandbox_acquisition_stop: {
         Args: { p_operation_id: string; p_sandbox_id: string }
         Returns: boolean
+      }
+      refresh_provider_model_catalog: {
+        Args: { p_lease_token: string; p_models: Json; p_provider: string }
+        Returns: Json
       }
       register_factory_context_source: {
         Args: {

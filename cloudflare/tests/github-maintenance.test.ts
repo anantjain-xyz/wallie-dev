@@ -30,6 +30,7 @@ import { drainFactoryDiagnoses } from "@/lib/factory-diagnosis/worker";
 import { drainFactoryJudges } from "@/lib/factory-evaluations/judge-worker";
 import { pruneFactoryEventOutbox } from "@/lib/factory-event-subscriptions/maintenance";
 import { requestFactoryEventDispatch } from "@/lib/factory-event-subscriptions/relay";
+import { refreshProviderModelCatalog } from "@/lib/agent-config/provider-model-catalog-refresh";
 import { drainFactoryWorkflowSandboxStops } from "@/lib/factory-workflows/sandbox-stop-drain";
 import { reapOrphanSandboxes, type SandboxReapResult } from "@/worker/sandbox-reaper";
 import { RUNTIME_INVARIANT_MONITOR_TICKS } from "@/worker/invariant-monitor";
@@ -62,6 +63,9 @@ vi.mock("@/worker/reconciler", () => ({ reconcileLinearState: vi.fn() }));
 vi.mock("@/worker/sandbox-reaper", () => ({ reapOrphanSandboxes: vi.fn() }));
 vi.mock("@/lib/factory-workflows/sandbox-stop-drain", () => ({
   drainFactoryWorkflowSandboxStops: vi.fn(),
+}));
+vi.mock("@/lib/agent-config/provider-model-catalog-refresh", () => ({
+  refreshProviderModelCatalog: vi.fn(),
 }));
 vi.mock("@/lib/storage/session-attachment-cleanup", () => ({
   cleanupExpiredSessionAttachments: vi.fn(),
@@ -193,6 +197,7 @@ function sandboxReap(overrides: Partial<SandboxReapResult> = {}): SandboxReapRes
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(sweepStalledRuns).mockResolvedValue(stallSweep());
+  vi.mocked(refreshProviderModelCatalog).mockResolvedValue({ status: "skipped" });
   vi.mocked(reapOrphanSandboxes).mockResolvedValue(sandboxReap());
   vi.mocked(drainCheckpointPublications).mockResolvedValue({ adopted: 0, failed: 0, events: [] });
   vi.mocked(drainSessionPrMerges).mockResolvedValue({
@@ -610,6 +615,7 @@ it.each([
       );
       expect(sweepStalledRuns).toHaveBeenCalledExactlyOnceWith(admin, 900_000);
       expect(drainFactoryWorkflowSandboxStops).toHaveBeenCalledExactlyOnceWith(admin);
+      expect(refreshProviderModelCatalog).toHaveBeenCalledExactlyOnceWith(admin);
       expect(vi.mocked(reconcilePrReadiness).mock.invocationCallOrder[0]).toBeLessThan(
         vi.mocked(sweepStalledRuns).mock.invocationCallOrder[0],
       );

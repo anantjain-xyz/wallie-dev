@@ -116,6 +116,8 @@ describe("foreman profile blocker", () => {
   it("names every Codex model and the OpenRouter rule in the picker help text", () => {
     const help = foremanSupportedModelsHelp();
     for (const model of FOREMAN_MODELS.codex) expect(help).toContain(model);
-    expect(help).toContain("any openrouter/<author>/<model> model whose endpoints enforce max_tokens");
+    expect(help).toContain(
+      "any openrouter/<author>/<model> model whose endpoints enforce max_tokens",
+    );
   });
 });

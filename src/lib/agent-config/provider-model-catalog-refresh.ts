@@ -47,15 +47,25 @@ const modelSchema = z.object({
   ),
   supported_parameters: optional(z.array(z.string().min(1).max(80)).max(64)),
 });
-const envelopeSchema = z.object({ data: z.array(z.unknown()).min(1).max(maxModels * 2) });
+const envelopeSchema = z.object({
+  data: z
+    .array(z.unknown())
+    .min(1)
+    .max(maxModels * 2),
+});
 
-export type ProviderModelCatalogRow = {
+type ProviderModelCatalogRow = {
   model_id: string;
   canonical_slug: string | null;
   name: string | null;
   context_length: number | null;
   max_completion_tokens: number | null;
-  pricing: { prompt: string; completion: string; request?: string; internal_reasoning?: string } | null;
+  pricing: {
+    prompt: string;
+    completion: string;
+    request?: string;
+    internal_reasoning?: string;
+  } | null;
   supported_parameters: string[];
 };
 
@@ -112,7 +122,7 @@ async function readBoundedJson(response: Response, maxBytes: number): Promise<un
     return null;
   }
   const reader = response.body.getReader();
-  const decoder = new TextDecoder("utf-8", { fatal: true });
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
   let text = "";
   let bytes = 0;
   try {
@@ -135,7 +145,7 @@ async function readBoundedJson(response: Response, maxBytes: number): Promise<un
   }
 }
 
-export type ProviderModelCatalogRefreshResult =
+type ProviderModelCatalogRefreshResult =
   | { status: "skipped" }
   | { status: "failed"; reason: "fetch" | "invalid" }
   | { status: "refreshed"; listed: number; delisted: number };

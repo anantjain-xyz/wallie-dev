@@ -250,8 +250,9 @@ comment on table internal.factory_workflow_foreman_model_denylist is
 alter table internal.factory_workflow_foreman_model_denylist enable row level security;
 revoke all on table internal.factory_workflow_foreman_model_denylist from public, anon, authenticated, service_role;
 
--- Display fields for the model pickers. Public provider data only, so a
--- definer function can serve every signed-in user. `foreman_capable` means
+-- Display fields for the model pickers. Public provider data only, with no
+-- workspace, factory or session argument, so a definer function can serve
+-- every signed-in user; it still returns nothing without an auth.uid(). `foreman_capable` means
 -- the cached endpoints accept `max_tokens`, prompt and completion prices are
 -- present, and the model is not denylisted; the foreman still re-checks live
 -- endpoint pricing on every attempt.
@@ -282,6 +283,7 @@ returns table (
     catalog.delisted_at is not null,
     catalog.last_seen_at
   from internal.provider_model_catalog catalog
+  where auth.uid() is not null
   order by catalog.provider, catalog.model_id
   limit 5000;
 $$;

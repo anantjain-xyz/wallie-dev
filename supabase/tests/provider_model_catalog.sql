@@ -108,6 +108,9 @@ reset role;
 insert into internal.factory_workflow_foreman_model_denylist (model, reason)
 values ('openrouter/acme/no-cap', 'Test denial.');
 set local role authenticated;
+select is((select count(*)::integer from public.list_provider_model_catalog()), 0,
+  'the RPC returns nothing without a signed-in user');
+set local request.jwt.claim.sub = '6e0c1a5e-0000-4000-8000-000000000099';
 select is((select array_agg(model_id || ':' || foreman_capable || ':' || delisted order by model_id)
     from public.list_provider_model_catalog()),
   array['openrouter/acme/no-cap:false:false', 'openrouter/acme/retiring:true:true',

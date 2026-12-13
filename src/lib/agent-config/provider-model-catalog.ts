@@ -5,7 +5,7 @@ import { z } from "zod";
  * metadata for display only: runs and the foreman never read these prices.
  * See docs/architecture/model-catalog.md.
  */
-export const providerModelCatalogEntrySchema = z.object({
+const providerModelCatalogEntrySchema = z.object({
   /** The OpenCode / Pi agent model id, `openrouter/<author>/<model>`. */
   id: z.string().min(1).max(220),
   name: z.string().max(200).nullable(),
@@ -58,7 +58,9 @@ export function toProviderModelCatalogEntry(row: {
 }
 
 function formatUsd(value: number) {
-  return `$${value >= 1 ? value.toFixed(2).replace(/\.00$/, "") : String(Number(value.toPrecision(3)))}`;
+  if (value >= 1) return `$${value.toFixed(2).replace(/\.00$/, "")}`;
+  if (value >= 0.01) return `$${value.toFixed(2)}`;
+  return `$${Number(value.toPrecision(2))}`;
 }
 
 /** "$5 / $25 per M tokens" or "Price unknown". */

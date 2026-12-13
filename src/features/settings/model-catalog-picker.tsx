@@ -41,7 +41,7 @@ export function primeProviderModelCatalogFixture(models: ProviderModelCatalogEnt
   catalogRequest = Promise.resolve(models);
 }
 
-export function useProviderModelCatalog(enabled: boolean): CatalogState {
+function useProviderModelCatalog(enabled: boolean): CatalogState {
   const [state, setState] = useState<CatalogState>({ status: "loading" });
   useEffect(() => {
     if (!enabled) return;
@@ -75,7 +75,8 @@ function catalogWarning(catalog: CatalogState, model: string) {
   if (catalog.status !== "ready" || !model.startsWith("openrouter/")) return null;
   if (!catalog.models.some(({ delisted }) => !delisted)) return null;
   const entry = catalog.models.find(({ id }) => id === model);
-  if (!entry) return `${model} is not in OpenRouter's model list. Check the id; Wallie still saves it.`;
+  if (!entry)
+    return `${model} is not in OpenRouter's model list. Check the id; Wallie still saves it.`;
   if (entry.delisted) {
     return `OpenRouter no longer lists ${model}. Runs may fail until you choose another model.`;
   }
@@ -83,7 +84,13 @@ function catalogWarning(catalog: CatalogState, model: string) {
 }
 
 /** The catalog's soft warning for a saved or typed model, on its own. */
-export function ModelCatalogWarning({ provider, value }: { provider: AgentProvider; value: string }) {
+export function ModelCatalogWarning({
+  provider,
+  value,
+}: {
+  provider: AgentProvider;
+  value: string;
+}) {
   const enabled = usesOpenRouterCatalog(provider);
   const catalog = useProviderModelCatalog(enabled);
   const warning = enabled ? catalogWarning(catalog, value.trim()) : null;

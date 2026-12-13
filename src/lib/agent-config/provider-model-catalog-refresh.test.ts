@@ -17,7 +17,11 @@ const opus = {
 };
 
 function admin(token: string | null = "6e0c1a5e-0000-4000-8000-000000000001") {
-  const rpc = vi.fn(async (name: string, _args?: Record<string, unknown>) =>
+  type Rpc = (
+    name: string,
+    args?: Record<string, unknown>,
+  ) => Promise<{ data: unknown; error: null }>;
+  const rpc = vi.fn<Rpc>(async (name) =>
     name === "claim_provider_model_catalog_refresh"
       ? { data: token, error: null }
       : { data: { listed: 1, delisted: 0 }, error: null },
