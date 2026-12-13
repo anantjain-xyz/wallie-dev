@@ -215,8 +215,10 @@ export function WorkspaceSecretsPanel({
                 <p className="text-[13px] font-medium text-foreground">{secret.key}</p>
                 <p className="font-mono text-xs text-muted">
                   {secret.valuePreview ?? "preview unavailable"}
-                  {isRunEnvironmentName(secret.key) ? null : " · Reserved name, not passed to runs"}
                 </p>
+                {isRunEnvironmentName(secret.key) ? null : (
+                  <p className="text-xs text-muted">Reserved name, not passed to runs</p>
+                )}
               </div>
               <DestructiveConfirmationDialog
                 actionLabel="Delete secret"
