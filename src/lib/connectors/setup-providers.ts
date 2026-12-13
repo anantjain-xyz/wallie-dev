@@ -226,6 +226,15 @@ export function linearCatalogProvider(encryptedKey: string, signal: AbortSignal)
       );
       return { id: organization.id, label: organization.name };
     },
+    /** The organization plus whether this key's user is a Linear admin, for connector setup. */
+    async connectAuthority() {
+      const { organization, viewer } = await query(
+        "query ConnectorLinearAuthority { organization { id name } viewer { admin } }",
+        {},
+        z.object({ organization: linearNode, viewer: z.object({ admin: z.boolean() }) }),
+      );
+      return { id: organization.id, label: organization.name, admin: viewer.admin };
+    },
     async catalog(kind: LinearKind, after: string | null) {
       const connection = kind === "team" ? "teams" : "projects";
       const result = await query(

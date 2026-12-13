@@ -39,7 +39,6 @@ import {
   getSetupVerificationChecklist,
   onboardingProgressConflict,
   onboardingWorkspaceActionError,
-  repositoryStepBlocker,
   sandboxStepBlocker,
 } from "@/features/onboarding/verification-presentation";
 import {
@@ -292,12 +291,11 @@ export function OnboardingPageClient({
     ? sessionsDestination
     : `${workspaceBasePath(data.workspace.slug)}?create=1`;
   const verificationNeedsRefresh = serverBlockerIds.length > 0 || completionUnconfirmed;
+  // The Repository step's checklist names its own next item, so only Sandbox adds a callout.
   const stepBlocker =
-    activeStep.id === "repository"
-      ? repositoryStepBlocker(data)
-      : activeStep.id === "sandbox"
-        ? sandboxStepBlocker(verifyChecklist, data.setupHealth.sandboxConnection)
-        : null;
+    activeStep.id === "sandbox"
+      ? sandboxStepBlocker(verifyChecklist, data.setupHealth.sandboxConnection)
+      : null;
   const footerState = resolveStepFooterState({
     activeStep: activeStep.id,
     canGoBack,

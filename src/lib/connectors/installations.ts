@@ -9,8 +9,14 @@ type VerifiedConnectorInstallation = {
   externalInstallationId: string;
   externalTenantId: string;
 } & (
-  | { provider: "github"; secretId?: never; materialRevision?: never }
-  | { provider: "linear"; secretId: string; materialRevision: number }
+  | { provider: "github"; secretId?: never; materialRevision?: never; adminVerified?: never }
+  | {
+      provider: "linear";
+      secretId: string;
+      materialRevision: number;
+      /** The key's user is a Linear admin; required when another workspace holds the organization. */
+      adminVerified: boolean;
+    }
 );
 
 const configuredInstallation = z.tuple([
@@ -40,6 +46,7 @@ export async function configureConnectorInstallation(
       ? {
           p_linear_secret_id: installation.secretId,
           p_linear_material_revision: installation.materialRevision,
+          p_linear_admin_verified: installation.adminVerified,
         }
       : {}),
   });

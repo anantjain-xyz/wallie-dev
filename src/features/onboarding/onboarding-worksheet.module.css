@@ -1,24 +1,3 @@
-.repositorySecondary > button:global(.ui-button-primary) {
-  border-color: var(--border-control);
-  background: var(--surface-sheet);
-  color: var(--foreground);
-}
-
-.repositorySecondary > button:global(.ui-button-primary):enabled:hover {
-  background: var(--control-hover);
-}
-
-.repositoryOpenPullRequest > a {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-foreground);
-}
-
-.repositoryOpenPullRequest > a:hover {
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-
 .continue:disabled {
   border-color: var(--border-strong);
   background: var(--control-muted);
