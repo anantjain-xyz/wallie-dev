@@ -15,6 +15,7 @@ import {
   type AttemptTimings,
   type PhaseOutcome,
 } from "@/lib/pipeline/attempt-handoff";
+import { RUN_ENVIRONMENT_LOADER } from "@/lib/pipeline/run-environment";
 import { RAW_SOURCE_ATTRIBUTES_ASSERTION } from "@/lib/pipeline/source-checkpoint";
 import { redactSecrets } from "@/lib/sandbox/command";
 import type { SandboxHandle } from "@/lib/sandbox/types";
@@ -106,8 +107,16 @@ let truncated = false;
 let timedOut = false;
 let clipped = false;
 let timer, cancellationPoll;
-const child = spawn('bash',['--noprofile','--norc','-c',command.command],{
-  env:{...process.env,WALLIE_EVIDENCE_DIR:directory}, detached:true, stdio:['ignore','pipe','pipe']
+// Workspace secrets reach the command through a private file Wallie wrote
+// after the agent stopped. Only its path is in this process's environment.
+const runEnvironment = process.env.WALLIE_RUN_ENV_FILE;
+const env = {...process.env,WALLIE_EVIDENCE_DIR:directory};
+delete env.WALLIE_RUN_ENV_FILE;
+const shell = ['--noprofile','--norc','-c',command.command];
+const child = spawn('bash',runEnvironment
+  ? ['--noprofile','--norc','-c',${JSON.stringify(RUN_ENVIRONMENT_LOADER)},'wallie-run-env',runEnvironment,'bash',...shell]
+  : shell,{
+  env, detached:true, stdio:['ignore','pipe','pipe']
 });
 const append = (chunk) => {
   if(truncated) return;
@@ -313,6 +322,8 @@ export async function captureValidationEvidence(
     commitSha: string;
     plan: ValidationPlan;
     secrets?: readonly string[];
+    /** Private workspace-secret environment file sourced before each command. */
+    runEnvironmentPath?: string;
     signal?: AbortSignal;
   } & (
     | { sandbox: ValidationSandbox; handoff?: undefined }
@@ -442,6 +453,7 @@ export async function captureValidationEvidence(
           cancellation
             ? () => cancellation.sandbox.writeFile(cancellation.path, "", { mode: 0o600 })
             : undefined,
+          input.runEnvironmentPath ? { WALLIE_RUN_ENV_FILE: input.runEnvironmentPath } : undefined,
         ),
       ) as {
         exitCode: number | null;

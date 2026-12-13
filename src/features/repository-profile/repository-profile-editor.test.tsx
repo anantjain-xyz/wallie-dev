@@ -11,7 +11,7 @@ import { RepositoryProfileEditor } from "@/features/repository-profile/repositor
 afterEach(cleanup);
 
 describe("RepositoryProfileEditor", () => {
-  it("says env key suggestions are names only and are not set in runs", () => {
+  it("says env key suggestions are names only and points to workspace secrets for values", () => {
     render(
       <OverlayProvider>
         <RepositoryProfileEditor
@@ -29,7 +29,7 @@ describe("RepositoryProfileEditor", () => {
     const field = screen.getByRole("textbox", { name: /Env key suggestions/ });
     expect(field).toHaveValue("DATABASE_URL");
     expect(field.closest("label")).toHaveTextContent(
-      "Names only, for reference. Wallie doesn’t set these variables in runs.",
+      "Names only, for reference. Save values in Workspace secrets to pass them to runs.",
     );
   });
 });

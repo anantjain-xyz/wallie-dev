@@ -230,7 +230,7 @@ export function WorkspaceSecretsIntegrationIsland({
           ? `${secrets.length} ${secrets.length === 1 ? "secret" : "secrets"}`
           : "No workspace secrets yet",
       }}
-      tagline="Encrypted keys for Linear, connector setup, and factory secret bindings. Member-run sessions never use them as agent keys. This list shows previews only."
+      tagline="Encrypted environment variables for every run, plus keys for Linear, connector setup and factory secret bindings. This list shows previews only."
       title="Workspace secrets"
     >
       {feedback}

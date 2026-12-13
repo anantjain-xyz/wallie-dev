@@ -206,12 +206,12 @@ describe("WorkspaceSecretsPanel", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Save secret" })).toBeEnabled());
   });
 
-  it("tells managers that runs don't receive workspace secrets as environment variables", () => {
+  it("tells managers that every run receives workspace secrets as environment variables", () => {
     renderPanel();
 
     expect(
       screen.getByText(
-        "Runs don’t get these as environment variables. A run uses a secret only when a factory binding approves it as a provider key or MCP bearer token.",
+        "Every run in this workspace gets these as environment variables, whoever started it: the agent, the setup commands it runs and validation commands. Values of 8 or more characters are redacted from run output. Reserved names, such as PATH, GITHUB_TOKEN and agent provider keys, are never passed.",
       ),
     ).toBeVisible();
   });
@@ -221,16 +221,29 @@ describe("WorkspaceSecretsPanel", () => {
 
     expect(
       screen.getByText(
-        "Add a key above when a connector or factory binding needs one. Wallie keeps it encrypted for this workspace.",
+        "Add a key above when your dev setup, a connector or a factory binding needs one. Wallie keeps it encrypted for this workspace.",
       ),
     ).toBeVisible();
+  });
+
+  it("marks saved secrets whose reserved names are never passed to runs", () => {
+    renderPanel({
+      initialSecrets: [preview("DATABASE_URL"), preview("GITHUB_TOKEN"), preview("OPENAI_API_KEY")],
+    });
+
+    const rows = screen.getAllByRole("listitem").map((row) => row.textContent);
+    expect(rows[0]).not.toContain("not passed to runs");
+    expect(rows[1]).toContain("Reserved name, not passed to runs");
+    expect(rows[2]).toContain("Reserved name, not passed to runs");
   });
 
   it("shows members a read-only note instead of the form", () => {
     renderPanel({ canManage: false });
 
     expect(screen.getByText("Workspace owners and admins can manage secrets.")).toBeVisible();
-    expect(screen.getByText(/Runs don’t get these as environment variables\./)).toBeVisible();
+    expect(
+      screen.getByText(/Every run in this workspace gets these as environment variables/),
+    ).toBeVisible();
     expect(screen.queryByLabelText("Secret name")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save secret" })).not.toBeInTheDocument();
   });
