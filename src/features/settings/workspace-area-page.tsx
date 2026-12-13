@@ -35,6 +35,7 @@ export type WorkspaceAreaSearchParams = {
   factory?: string | string[];
   github?: string | string[];
   manageFactory?: string | string[];
+  reason?: string | string[];
 };
 
 /**
@@ -143,6 +144,7 @@ export async function WorkspaceAreaPageView({
                 factories.find(({ isDefault, status }) => isDefault && status === "active"),
               )
               .catch(() => undefined)}
+            githubReason={firstValue(searchParams.reason) ?? null}
             githubStatus={firstValue(searchParams.github) ?? null}
             initialData={initialData}
             setupData={data.setupData}

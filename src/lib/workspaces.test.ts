@@ -12,6 +12,13 @@ describe("workspace helpers", () => {
     expect(slugifyWorkspaceName("  !!!  ")).toBe("workspace");
   });
 
+  it("caps derived addresses at 63 characters like the database allocator", () => {
+    expect(slugifyWorkspaceName("Long name ".repeat(8))).toBe(
+      "long-name-long-name-long-name-long-name-long-name-long-name-lon",
+    );
+    expect(slugifyWorkspaceName(`${"c".repeat(62)} d`)).toBe("c".repeat(62));
+  });
+
   it("normalizes optional slug overrides", () => {
     expect(normalizeWorkspaceSlug(" Northwind-Labs ")).toBe("northwind-labs");
     expect(normalizeWorkspaceSlug("   ")).toBeUndefined();

@@ -189,6 +189,7 @@ select set_eq(
   ('public.list_factory_workflow_intake_options(uuid,uuid)'),
   ('public.list_run_artifacts(uuid,uuid,text,uuid,text,uuid,integer)'),
   ('public.list_workspace_run_catalog(uuid,timestamp with time zone,uuid,uuid,public.agent_run_status,text,uuid,uuid,integer,uuid,uuid,uuid)'),
+  ('public.preview_workspace_slug(text)'),
   ('public.propose_factory_memory(uuid,uuid,uuid,integer,text,timestamp with time zone)'),
   ('public.read_factory_analytics_export(uuid,uuid,uuid)'),
   ('public.read_factory_automation(uuid,uuid,uuid,uuid)'),

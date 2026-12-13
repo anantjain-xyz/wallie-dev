@@ -233,4 +233,4 @@ export function executionStepBlocker(
   if (runtime.hasUnsavedDrafts) return "Save your agent settings before continuing.";
   return runtime.readiness.requirements.find((requirement) => !requirement.passed)?.detail ?? null;
 }
-import { githubDeploymentSetup } from "@/features/github/connection-presentation";
+import { githubDeploymentSetup } from "@/features/github/deployment-setup-copy";

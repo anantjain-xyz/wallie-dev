@@ -81,11 +81,12 @@ export default async function SettingsPreviewPage({
     github?: string;
     page?: string;
     provider?: string;
+    reason?: string;
   }>;
 }) {
   if (isProductionDeploy()) notFound();
 
-  const { category, factory, github, page, provider, role, state } = await searchParams;
+  const { category, factory, github, page, provider, reason, role, state } = await searchParams;
   const selectedPage = previewPage(page, category);
   const memberRole = role === "admin" || role === "member" ? role : "owner";
   const canManage = memberRole !== "member";
@@ -304,6 +305,7 @@ export default async function SettingsPreviewPage({
           ) : selectedPage === "integrations" ? (
             <WorkspaceIntegrationsSections
               defaultFactory={Promise.resolve(defaultFactory)}
+              githubReason={reason ?? null}
               githubStatus={github ?? null}
               initialData={data}
               setupData={setupData}

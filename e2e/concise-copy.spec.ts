@@ -353,7 +353,7 @@ for (const width of [1440, 390]) {
     await page.getByRole("button", { name: "Save pipeline", exact: true }).click();
     await expect.poll(() => saves).toBe(2);
     await expect(
-      page.getByText("Pipeline saved. Setup progress wasn’t confirmed. Retry updating progress.", {
+      page.getByText("Pipeline saved. Couldn’t update setup progress.", {
         exact: true,
       }),
     ).toBeVisible();

@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
-import { githubReturnFeedback } from "@/features/github/connection-presentation";
 import type { SettingsPageData } from "@/features/settings/data";
 import { AgentConfigSection } from "@/features/settings/agent-config-section";
 import {
@@ -38,22 +37,23 @@ import {
   type GithubChangedDetail,
   type SecretsChangedDetail,
 } from "@/features/settings/settings-island-events";
+import type { FlashMessage } from "@/features/settings/settings-types";
 import { workspaceFactoryDefinitionPath } from "@/lib/routes";
 
 export function GithubIntegrationIsland({
   canManage,
   github: initialGithub,
-  githubStatus,
+  initialFeedback,
   workspaceId,
 }: {
   canManage: boolean;
   github: SettingsPageData["github"];
-  githubStatus: string | null;
+  /** The GitHub callback's return message, rendered on the server to keep its copy out of this bundle. */
+  initialFeedback: FlashMessage | null;
   workspaceId: string;
 }) {
   const [github, setGithub] = useState(initialGithub);
-  const initialMessage = githubReturnFeedback(githubStatus, initialGithub.installation);
-  const { feedback, setMessage } = useIslandFeedback(initialMessage);
+  const { feedback, setMessage } = useIslandFeedback(initialFeedback);
 
   return (
     <GitHubInstallSection

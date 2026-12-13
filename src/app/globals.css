@@ -1588,6 +1588,66 @@
     }
   }
 
+  /*
+   * Disclosure (`components/ui/disclosure.tsx`): a native details/summary whose
+   * marker is a chevron, turned -90deg (pointing right) while closed and 0deg
+   * while open. The child combinators tie each chevron to its own <details>, so
+   * an open outer disclosure does not turn the chevrons of closed nested ones.
+   */
+  .ui-disclosure > summary {
+    list-style: none;
+  }
+
+  .ui-disclosure > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .ui-disclosure-summary {
+    @apply flex min-h-8 w-fit max-w-full cursor-pointer touch-manipulation items-center gap-1.5 rounded-content text-[13px] font-medium text-foreground;
+
+    @media (width < 48rem), (pointer: coarse) {
+      @apply min-h-11;
+    }
+  }
+
+  .ui-disclosure-icon {
+    color: var(--muted);
+    transform: rotate(-90deg);
+    transition:
+      transform var(--motion-duration-fast) var(--motion-ease-out),
+      color var(--motion-duration-fast) var(--motion-ease-out);
+  }
+
+  .ui-disclosure-summary:hover > .ui-disclosure-icon {
+    color: var(--foreground);
+  }
+
+  .ui-disclosure[open] > summary > .ui-disclosure-icon {
+    transform: rotate(0deg);
+  }
+
+  .ui-disclosure-label {
+    @apply min-w-0 [overflow-wrap:anywhere];
+  }
+
+  .ui-disclosure-meta {
+    @apply shrink-0 font-normal text-muted;
+  }
+
+  .ui-disclosure-body {
+    @apply pb-2;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ui-disclosure-icon {
+      transition: none;
+    }
+  }
+
+  :root[data-reduced-motion="reduce"] .ui-disclosure-icon {
+    transition: none;
+  }
+
   .ui-icon-button {
     @apply inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-content border border-border bg-sheet text-muted transition-[color,background-color,border-color,box-shadow,opacity,transform] duration-150;
   }
@@ -2219,6 +2279,29 @@
 
 .ui-composer > textarea:focus-visible {
   box-shadow: none;
+}
+
+/* A prefixed field (fixed text such as a host before a borderless input)
+   shows the text-entry indicator on its frame, like a composer. */
+.ui-prefixed-field:has(> input:focus-visible) {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.ui-prefixed-field > input:focus-visible {
+  box-shadow: none;
+}
+
+@media (forced-colors: active) {
+  .ui-prefixed-field:has(> input:focus-visible) {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+
+  .ui-prefixed-field > input:focus-visible {
+    outline: none;
+  }
 }
 
 /* A composer highlights its whole frame while files are dragged over it so
