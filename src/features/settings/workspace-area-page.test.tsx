@@ -203,9 +203,11 @@ describe("WorkspaceAreaPageView", () => {
       const { data, find, initialData, names } = await view("integrations", role, {
         factory: "f-2",
         github: "connected",
+        reason: "repositories_unsynced",
       });
       const props = find(mocked.WorkspaceIntegrationsSections)?.props;
       expect(props).toMatchObject({
+        githubReason: "repositories_unsynced",
         githubStatus: "connected",
         initialData,
         setupData: data.setupData,
@@ -214,7 +216,7 @@ describe("WorkspaceAreaPageView", () => {
       await expect(props?.defaultFactory).resolves.toEqual(options[2]);
       // Linear stage routing moved to Factory → Connectors; nothing per-factory is passed in.
       expect(Object.keys(props ?? {}).sort()).toEqual(
-        ["defaultFactory", "githubStatus", "initialData", "setupData"].sort(),
+        ["defaultFactory", "githubReason", "githubStatus", "initialData", "setupData"].sort(),
       );
       expect(names).not.toContain("WorkspaceUsageSections");
     },

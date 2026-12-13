@@ -18,9 +18,9 @@ import { WORKSPACE_ONBOARDING_STEPS } from "@/lib/onboarding/contracts";
 export default async function OnboardingPreview({
   searchParams,
 }: {
-  searchParams: Promise<{ state?: string }>;
+  searchParams: Promise<{ reason?: string; state?: string }>;
 }) {
-  const { state } = await searchParams;
+  const { reason, state } = await searchParams;
   if (
     isProductionDeploy() ||
     !state ||
@@ -35,6 +35,8 @@ export default async function OnboardingPreview({
       "linear",
       "runtime",
       "finish",
+      "github-failed",
+      "github-unsynced",
       "sandbox-new",
       "sandbox-e2b-not-default",
       "loading",
@@ -42,6 +44,34 @@ export default async function OnboardingPreview({
     ].includes(state)
   )
     notFound();
+
+  if (state === "github-failed" || state === "github-unsynced") {
+    // The GitHub step after the install callback returns: `?reason=` picks the failure copy.
+    const data = onboardingData({
+      onboarding: { completedSteps: [], currentStep: "github" },
+    });
+    if (state === "github-unsynced") {
+      data.github.installation = {
+        appId: 123,
+        id: "installation-preview",
+        installationId: 123,
+        installationUrl: "https://github.com/settings/installations",
+        permissions: {},
+        suspended: false,
+        targetName: "northwind",
+        targetType: "Organization",
+        updatedAt: "2026-09-06T19:15:00.000Z",
+      };
+    }
+    return (
+      <OnboardingPageClient
+        githubReason={state === "github-unsynced" ? "repositories_unsynced" : reason}
+        githubStatus={state === "github-unsynced" ? "connected" : "failed"}
+        initialData={data}
+        initialNow="2026-09-06T19:20:00.000Z"
+      />
+    );
+  }
 
   if (state === "sandbox-new" || state === "sandbox-e2b-not-default") {
     const sandboxData = sandboxStepData(state === "sandbox-new" ? null : "e2b");
