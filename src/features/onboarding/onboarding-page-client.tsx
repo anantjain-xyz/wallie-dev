@@ -67,6 +67,7 @@ import {
   workspaceBasePath,
   loginPath,
   workspaceOnboardingPath,
+  workspaceIntegrationsPath,
   workspaceSessionsPath,
 } from "@/lib/routes";
 import { cn } from "@/lib/utils";
@@ -825,6 +826,8 @@ export function OnboardingPageClient({
       </div>
     ) : null;
 
+  const linearSettingsDestination = workspaceIntegrationsPath(data.workspace.slug, "linear");
+
   return (
     <div className="min-h-[100svh] bg-sheet text-foreground dark:bg-canvas">
       <div className="mx-auto w-full max-w-[944px] lg:max-w-[1160px] pb-[max(2rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-[max(0.875rem,env(safe-area-inset-top))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pt-[max(1.5rem,env(safe-area-inset-top))]">
@@ -948,6 +951,19 @@ export function OnboardingPageClient({
                       pendingLabel="Saving…"
                     />
                   </button>
+                  {activeStep.id === "linear" && onboarding.skippedSteps.includes("linear") ? (
+                    <span className="type-secondary py-1 text-muted">
+                      Connect later in{" "}
+                      <Link
+                        href={linearSettingsDestination}
+                        onNavigate={(event) => guardLink(event, linearSettingsDestination)}
+                        className="rounded-content text-accent underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                      >
+                        Integrations → Linear
+                      </Link>
+                      .
+                    </span>
+                  ) : null}
                 </div>
               ) : null}
 

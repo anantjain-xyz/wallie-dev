@@ -15,6 +15,12 @@ export const createWorkspaceInputSchema = z.object({
     .or(z.literal("")),
 });
 
+/** The workspace address preview query: one complete, valid address. */
+export const workspaceSlugPreviewQuerySchema = z
+  .string()
+  .max(63, "Workspace slugs must stay under 64 characters.")
+  .regex(workspaceSlugPattern, "Use lowercase letters, numbers, and single hyphens only.");
+
 export const workspaceIdParamsSchema = z.object({
   workspaceId: z.string().uuid("Workspace id is invalid."),
 });
@@ -37,6 +43,10 @@ export function normalizeWorkspaceSlug(value: string | null | undefined) {
   return normalized ? normalized : undefined;
 }
 
+/**
+ * The address Wallie derives from a workspace name, capped at 63 characters
+ * like the database allocator, so a long name previews the address it gets.
+ */
 export function slugifyWorkspaceName(value: string) {
-  return slugifyAddress(value) || "workspace";
+  return slugifyAddress(value).slice(0, 63).replace(/-+$/, "") || "workspace";
 }

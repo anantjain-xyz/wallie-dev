@@ -348,7 +348,7 @@ for (const width of [1440, 390]) {
       await page.goto("/dev/onboarding?state=finish", { waitUntil: "networkidle" });
       await page.getByRole("button", { name: "Finish setup and open a new session" }).click();
       await expect(page.locator("main").getByRole("alert")).toHaveText(
-        "Setup isn’t ready to finish. Review All checks below.",
+        "Setup isn’t ready to finish; see the checks below.",
       );
       await expect(
         page.getByText("This check didn’t pass when you tried to finish setup.", { exact: false }),

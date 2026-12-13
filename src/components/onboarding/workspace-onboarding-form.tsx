@@ -27,34 +27,97 @@ const workspaceFieldCopy = {
   name: { invalid: "Enter a workspace name.", tooLong: "Use 80 characters or fewer for the name." },
   slug: { invalid: workspaceAddressFormat, tooLong: "Use 63 characters or fewer for the address." },
 };
+const addressTakenCopy = "That address was just taken. Try again or choose another address.";
+const slugPreviewReceipt = z.object({
+  requested: z.string(),
+  resolved: z.string().regex(workspaceSlugPattern),
+});
+const SLUG_PREVIEW_DELAY_MS = 300;
+
+type SlugPreviewRequest = (slug: string, signal: AbortSignal) => Promise<Response>;
+
+const requestSlugPreview: SlugPreviewRequest = (slug, signal) =>
+  fetch(`/api/workspaces/slug-preview?slug=${encodeURIComponent(slug)}`, { signal });
+
+function isWorkspaceSlug(value: string) {
+  return value.length <= 63 && workspaceSlugPattern.test(value);
+}
+
 const creationReceipt = z.object({
   redirectTo: z.string(),
   workspace: z.object({ slug: z.string().regex(workspaceSlugPattern) }),
 });
 
-export function WorkspaceOnboardingForm() {
+/**
+ * `appHost` is the host the address is shown under, e.g. `wallie.dev`.
+ * `previewSlug` replaces the address preview request in fixtures; pass a stable
+ * function, because a new one starts a new preview.
+ */
+export function WorkspaceOnboardingForm({
+  appHost,
+  previewSlug = requestSlugPreview,
+}: {
+  appHost: string;
+  previewSlug?: SlugPreviewRequest;
+}) {
   const router = useRouter();
   const { startNavigation } = useOptionalRouteProgress();
-  const [submissionError, setSubmissionError] = useState<"rejected" | "unconfirmed" | null>(null);
+  const [submissionError, setSubmissionError] = useState<
+    "rejected" | "taken" | "unconfirmed" | null
+  >(null);
   const [fieldError, setFieldError] = useState<{ field: "name" | "slug"; message: string } | null>(
     null,
   );
   const [name, setName] = useState("");
-  const [slug, setSlug] = useState("");
+  // null while the address follows the name; the typed address once edited.
+  const [customSlug, setCustomSlug] = useState<string | null>(null);
   const [isEditingAddress, setIsEditingAddress] = useState(false);
   const [isPending, setIsPending] = useState(false);
+  const [slugPreview, setSlugPreview] = useState<z.infer<typeof slugPreviewReceipt> | null>(null);
+  const [previewRequestCount, setPreviewRequestCount] = useState(0);
   const inFlightRef = useRef(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const addressRef = useRef<HTMLInputElement>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
   const derivedSlug = slugifyWorkspaceName(name);
-  const customSlug = slug.trim();
-  const previewSlug =
-    customSlug.length <= 63 && workspaceSlugPattern.test(customSlug) ? customSlug : derivedSlug;
+  const requestedSlug = customSlug === null ? derivedSlug : customSlug.trim();
+  const canPreview = isWorkspaceSlug(requestedSlug) && (customSlug !== null || name.trim() !== "");
+  // A preview for an earlier address is stale; show the local address until the
+  // current one resolves, and keep it if the preview fails.
+  const resolvedSlug =
+    canPreview && slugPreview?.requested === requestedSlug ? slugPreview.resolved : requestedSlug;
+  const addressIsTaken = resolvedSlug !== requestedSlug;
+  const displayAddress = (value: string) => `${appHost}${workspaceBasePath(value)}`;
 
   useEffect(() => {
     if (isEditingAddress) addressRef.current?.focus();
   }, [isEditingAddress]);
+
+  useEffect(() => {
+    if (!canPreview) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void previewSlug(requestedSlug, controller.signal)
+        .then(async (response) => {
+          if (!response.ok || controller.signal.aborted) return;
+          const receipt = slugPreviewReceipt.safeParse(await response.json());
+          if (
+            receipt.success &&
+            receipt.data.requested === requestedSlug &&
+            !controller.signal.aborted
+          ) {
+            setSlugPreview(receipt.data);
+          }
+        })
+        .catch(() => {
+          // Aborted or offline: the local address stays on screen.
+        });
+    }, SLUG_PREVIEW_DELAY_MS);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [canPreview, previewRequestCount, previewSlug, requestedSlug]);
 
   useEffect(() => {
     if (fieldError) (fieldError.field === "name" ? nameRef : addressRef).current?.focus();
@@ -94,7 +157,10 @@ export function WorkspaceOnboardingForm() {
       }
     }
 
-    setSubmissionError(response?.status === 400 ? "rejected" : "unconfirmed");
+    if (response?.status === 409) setPreviewRequestCount((count) => count + 1);
+    setSubmissionError(
+      response?.status === 400 ? "rejected" : response?.status === 409 ? "taken" : "unconfirmed",
+    );
     inFlightRef.current = false;
     setIsPending(false);
   }
@@ -103,6 +169,7 @@ export function WorkspaceOnboardingForm() {
     event.preventDefault();
     if (inFlightRef.current || submissionError === "unconfirmed") return;
 
+    const slug = customSlug ?? "";
     const parsed = createWorkspaceInputSchema.safeParse({ name, slug });
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
@@ -151,72 +218,95 @@ export function WorkspaceOnboardingForm() {
         ) : null}
       </div>
 
-      <div className="space-y-2 rounded-content border border-border bg-control-hover px-3 py-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-x-3">
-          <div className="min-w-0">
-            <p className="type-label text-foreground">Workspace address preview</p>
-            <code className="type-code text-muted [overflow-wrap:anywhere]" translate="no">
-              {workspaceBasePath(previewSlug)}
-            </code>
-          </div>
-          <button
-            aria-controls="workspace-custom-address"
-            aria-expanded={isEditingAddress}
-            className="ui-link-action"
-            disabled={isPending}
-            onClick={() => {
-              if (isEditingAddress) {
-                setSlug("");
-                if (fieldError?.field === "slug") setFieldError(null);
-              }
-              setIsEditingAddress(!isEditingAddress);
-            }}
-            type="button"
-          >
-            {isEditingAddress ? "Use suggested address" : "Edit address"}
-          </button>
-        </div>
-        <div hidden={!isEditingAddress} id="workspace-custom-address">
-          <label className="block space-y-1.5" htmlFor="workspace-slug">
-            <span className="text-[13px] font-medium text-foreground">Custom address</span>
-            <input
-              aria-describedby={
-                fieldError?.field === "slug"
-                  ? "workspace-slug-error workspace-address-collision"
-                  : "workspace-address-hint workspace-address-collision"
-              }
-              aria-invalid={fieldError?.field === "slug" || undefined}
-              id="workspace-slug"
-              type="text"
-              name="slug"
-              autoCapitalize="none"
-              autoComplete="off"
-              {...ignorePasswordManagers}
-              spellCheck={false}
-              value={slug}
-              onChange={(event) => {
-                setSlug(event.target.value);
-                if (fieldError?.field === "slug") setFieldError(null);
-              }}
-              placeholder={derivedSlug}
-              ref={addressRef}
-              className="ui-input"
-            />
-          </label>
-          {fieldError?.field !== "slug" ? (
-            <p className="mt-1 text-xs text-muted" id="workspace-address-hint">
-              {workspaceAddressFormat}
-            </p>
+      <div className="space-y-1.5">
+        {isEditingAddress ? (
+          <>
+            <label className="type-label block text-foreground" htmlFor="workspace-slug">
+              Address
+            </label>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <div className="ui-prefixed-field flex min-h-11 min-w-0 flex-1 basis-64 items-center rounded-content border border-border-control bg-sheet transition-[border-color,box-shadow] duration-150">
+                <span
+                  aria-hidden="true"
+                  className="type-code shrink-0 select-none pl-3 text-muted max-md:text-base"
+                  translate="no"
+                >
+                  {appHost}/w/
+                </span>
+                <input
+                  aria-describedby={
+                    fieldError?.field === "slug"
+                      ? "workspace-slug-error workspace-address-status"
+                      : "workspace-address-status"
+                  }
+                  aria-invalid={fieldError?.field === "slug" || undefined}
+                  id="workspace-slug"
+                  type="text"
+                  name="slug"
+                  autoCapitalize="none"
+                  autoComplete="off"
+                  {...ignorePasswordManagers}
+                  spellCheck={false}
+                  value={customSlug ?? derivedSlug}
+                  onChange={(event) => {
+                    setCustomSlug(event.target.value);
+                    if (fieldError?.field === "slug") setFieldError(null);
+                  }}
+                  ref={addressRef}
+                  className="type-code min-h-11 min-w-0 flex-1 border-0 bg-transparent py-2 pr-3 text-foreground outline-none"
+                />
+              </div>
+              {customSlug !== null && customSlug !== derivedSlug ? (
+                <button
+                  className="ui-link-action"
+                  disabled={isPending}
+                  onClick={() => {
+                    setCustomSlug(null);
+                    if (fieldError?.field === "slug") setFieldError(null);
+                    addressRef.current?.focus();
+                  }}
+                  type="button"
+                >
+                  Match name
+                </button>
+              ) : null}
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="type-label text-foreground">Address</p>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <code
+                className="type-code min-w-0 text-foreground [overflow-wrap:anywhere]"
+                translate="no"
+              >
+                {displayAddress(resolvedSlug)}
+              </code>
+              <button
+                aria-label="Change address"
+                className="ui-link-action"
+                disabled={isPending}
+                onClick={() => setIsEditingAddress(true)}
+                type="button"
+              >
+                Change
+              </button>
+            </div>
+          </>
+        )}
+        <p aria-live="polite" className="text-xs text-muted" id="workspace-address-status">
+          {addressIsTaken ? (
+            <span translate="no">
+              {displayAddress(requestedSlug)} is taken
+              {isEditingAddress ? `, so this workspace gets ${displayAddress(resolvedSlug)}` : ""}.
+            </span>
           ) : null}
-          {fieldError?.field === "slug" ? (
-            <p className="mt-1 text-xs text-danger" id="workspace-slug-error" role="alert">
-              {fieldError.message}
-            </p>
-          ) : null}
-          <p className="mt-1 text-xs text-muted" id="workspace-address-collision">
-            If this address is taken, Wallie adds a number.
+        </p>
+        {fieldError?.field === "slug" ? (
+          <p className="text-xs text-danger" id="workspace-slug-error" role="alert">
+            {fieldError.message}
           </p>
-        </div>
+        ) : null}
       </div>
 
       {submissionError ? (
@@ -228,7 +318,9 @@ export function WorkspaceOnboardingForm() {
         >
           {submissionError === "unconfirmed"
             ? "We couldn’t confirm whether your workspace was created. Check Wallie home before trying again."
-            : "Couldn’t create the workspace. Try again."}
+            : submissionError === "taken"
+              ? addressTakenCopy
+              : "Couldn’t create the workspace. Try again."}
         </p>
       ) : null}
 

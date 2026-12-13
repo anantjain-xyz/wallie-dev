@@ -12,6 +12,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 const fetchMock = vi.fn<typeof fetch>();
 
 beforeEach(() => {
+  vi.useFakeTimers();
   vi.clearAllMocks();
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
@@ -19,17 +20,40 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
+function renderForm() {
+  return render(<WorkspaceOnboardingForm appHost="wallie.dev" />);
+}
+
+function typeName(value: string) {
+  fireEvent.change(screen.getByRole("textbox", { name: "Workspace name" }), {
+    target: { value },
+  });
+}
+
+async function settlePreview() {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(300);
+  });
+}
+
+function previewCalls() {
+  return fetchMock.mock.calls.filter(([url]) =>
+    String(url).startsWith("/api/workspaces/slug-preview"),
+  );
+}
+
 describe("password managers", () => {
   it("asks password managers to skip the workspace name and address", () => {
-    render(<WorkspaceOnboardingForm />);
-    fireEvent.click(screen.getByRole("button", { name: "Edit address" }));
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "Change address" }));
 
     for (const input of [
       screen.getByRole("textbox", { name: "Workspace name" }),
-      screen.getByRole("textbox", { name: "Custom address" }),
+      screen.getByRole("textbox", { name: "Address" }),
     ]) {
       expect(input).toHaveAttribute("autocomplete", "off");
       expect(input).toHaveAttribute("data-1p-ignore", "");
@@ -41,7 +65,7 @@ describe("password managers", () => {
 });
 
 describe("workspace address", () => {
-  it("previews the derived route and leaves allocation and collision handling to the server", async () => {
+  it("previews the derived address and leaves allocation to the server", async () => {
     fetchMock.mockResolvedValueOnce(
       Response.json(
         {
@@ -51,16 +75,13 @@ describe("workspace address", () => {
         { status: 201 },
       ),
     );
-    render(<WorkspaceOnboardingForm />);
-    fireEvent.change(screen.getByRole("textbox", { name: "Workspace name" }), {
-      target: { value: "Northwind Studio!" },
-    });
-    expect(screen.getByText("/w/northwind-studio")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Edit address" })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
-    expect(screen.queryByRole("textbox", { name: "Custom address" })).not.toBeInTheDocument();
+    renderForm();
+    typeName("Northwind Studio!");
+    expect(screen.getByText("wallie.dev/w/northwind-studio")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Change address" })).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "Address" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Use lowercase letters/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Wallie adds a number/)).not.toBeInTheDocument();
 
     await act(async () =>
       fireEvent.click(screen.getByRole("button", { name: "Create workspace" })),
@@ -80,13 +101,16 @@ describe("workspace address", () => {
     fetchMock.mockResolvedValueOnce(
       Response.json({ error: "internal response detail" }, { status: 400 }),
     );
-    render(<WorkspaceOnboardingForm />);
+    renderForm();
     const name = screen.getByRole("textbox", { name: "Workspace name" });
     fireEvent.change(name, { target: { value: "Northwind Studio" } });
-    fireEvent.click(screen.getByRole("button", { name: "Edit address" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change address" }));
 
-    const slug = screen.getByRole("textbox", { name: "Custom address" });
+    const slug = screen.getByRole("textbox", { name: "Address" });
     expect(slug).toHaveFocus();
+    expect(slug).toHaveValue("northwind-studio");
+    expect(screen.getByText("wallie.dev/w/")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Match name" })).not.toBeInTheDocument();
     fireEvent.change(slug, { target: { value: "Wrong Address" } });
     const submit = screen.getByRole("button", { name: "Create workspace" });
     fireEvent.click(submit);
@@ -96,7 +120,7 @@ describe("workspace address", () => {
     expect(fetchMock).not.toHaveBeenCalled();
 
     fireEvent.change(slug, { target: { value: "studio-team" } });
-    expect(screen.getByText("/w/studio-team")).toBeVisible();
+    expect(screen.queryByText(/Use lowercase letters/)).not.toBeInTheDocument();
     await act(async () => fireEvent.click(submit));
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/workspaces",
@@ -112,9 +136,106 @@ describe("workspace address", () => {
     expect(slug).toHaveValue("studio-team");
     expect(submit).toBeEnabled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Use suggested address" }));
-    expect(screen.queryByRole("textbox", { name: "Custom address" })).not.toBeInTheDocument();
-    expect(screen.getByText("/w/northwind-studio")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Match name" }));
+    expect(slug).toHaveValue("northwind-studio");
+    expect(slug).toHaveFocus();
+    fireEvent.change(name, { target: { value: "Northwind Labs" } });
+    expect(slug).toHaveValue("northwind-labs");
+  });
+
+  it("shows the address the server would allocate when the derived one is taken", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ requested: "wallie", resolved: "wallie-1" }));
+    renderForm();
+    typeName("Wal");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    typeName("Wallie");
+    expect(previewCalls()).toHaveLength(0);
+    await settlePreview();
+
+    expect(previewCalls()).toHaveLength(1);
+    expect(previewCalls()[0][0]).toBe("/api/workspaces/slug-preview?slug=wallie");
+    expect(screen.getByText("wallie.dev/w/wallie-1")).toBeVisible();
+    const status = screen.getByText("wallie.dev/w/wallie is taken.");
+    expect(status.closest("[aria-live]")).toHaveAttribute("aria-live", "polite");
+
+    fireEvent.click(screen.getByRole("button", { name: "Change address" }));
+    expect(screen.getByRole("textbox", { name: "Address" })).toHaveValue("wallie");
+    expect(
+      screen.getByText(
+        "wallie.dev/w/wallie is taken, so this workspace gets wallie.dev/w/wallie-1.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("ignores a preview for an address the user has already changed", async () => {
+    let resolveFirst: (response: Response) => void = () => undefined;
+    fetchMock
+      .mockImplementationOnce(() => new Promise((resolve) => (resolveFirst = resolve)))
+      .mockResolvedValueOnce(Response.json({ requested: "mosslight", resolved: "mosslight" }));
+    renderForm();
+    typeName("Wallie");
+    await settlePreview();
+    const firstSignal = previewCalls()[0][1]?.signal;
+
+    typeName("Mosslight");
+    expect(firstSignal?.aborted).toBe(true);
+    await act(async () => {
+      resolveFirst(Response.json({ requested: "wallie", resolved: "wallie-1" }));
+    });
+    expect(screen.getByText("wallie.dev/w/mosslight")).toBeVisible();
+    await settlePreview();
+    expect(screen.getByText("wallie.dev/w/mosslight")).toBeVisible();
+    expect(screen.queryByText(/is taken/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["a failed request", () => Promise.reject(new Error("offline"))],
+    ["an error response", () => Promise.resolve(new Response(null, { status: 401 }))],
+    ["a malformed response", () => Promise.resolve(Response.json({ resolved: "Not A Slug" }))],
+  ])("falls back to the local address silently after %s", async (_label, respond) => {
+    fetchMock.mockImplementationOnce(respond);
+    renderForm();
+    typeName("Wallie");
+    await settlePreview();
+
+    expect(previewCalls()).toHaveLength(1);
+    expect(screen.getByText("wallie.dev/w/wallie")).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("does not preview an empty name or an invalid custom address", async () => {
+    renderForm();
+    await settlePreview();
+    fireEvent.click(screen.getByRole("button", { name: "Change address" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Address" }), {
+      target: { value: "Not valid" },
+    });
+    await settlePreview();
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("lets the user retry when the address is taken during creation", async () => {
+    fetchMock.mockImplementation(async (url) =>
+      String(url).startsWith("/api/workspaces/slug-preview")
+        ? Response.json({ requested: "wallie", resolved: "wallie-2" })
+        : Response.json({ error: "taken" }, { status: 409 }),
+    );
+    renderForm();
+    typeName("Wallie");
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Create workspace" })),
+    );
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "That address was just taken. Try again or choose another address.",
+    );
+    expect(screen.getByRole("button", { name: "Create workspace" })).toBeEnabled();
+    await settlePreview();
+    expect(screen.getByText("wallie.dev/w/wallie-2")).toBeVisible();
+    expect(router.replace).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -142,7 +263,7 @@ describe("workspace address", () => {
     "asks the user to check Wallie home before another create after a %s",
     async (_label, respond) => {
       fetchMock.mockImplementationOnce(respond);
-      const { container } = render(<WorkspaceOnboardingForm />);
+      const { container } = renderForm();
       const name = screen.getByRole("textbox", { name: "Workspace name" });
       fireEvent.change(name, { target: { value: "Mosslight" } });
       await act(async () =>
@@ -164,7 +285,7 @@ describe("workspace address", () => {
 
   it("keeps the creation continuation when sign-in is required", async () => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));
-    render(<WorkspaceOnboardingForm />);
+    renderForm();
     const name = screen.getByRole("textbox", { name: "Workspace name" });
     fireEvent.change(name, { target: { value: "Mosslight" } });
     await act(async () =>
