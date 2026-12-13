@@ -98,8 +98,44 @@ describe("githubReturnFeedback", () => {
 
   it.each([
     ["config_missing", "needs a GitHub App"],
-    ["invalid_state", "couldn’t verify the installation request"],
+    ["invalid_state", "couldn’t verify the GitHub request, so nothing changed"],
   ])("keeps the %s message", (status, text) => {
     expect(githubReturnFeedback(status, null)?.text).toContain(text);
+  });
+
+  it("never sends someone who was linking to Install GitHub App", () => {
+    const texts = [null, ...GITHUB_CONNECT_FAILURE_REASONS].map((reason) => {
+      const feedback = githubReturnFeedback("link_failed", null, reason);
+      expect(feedback?.kind).toBe("error");
+      expect(feedback?.text).not.toContain("Start again with Install GitHub App");
+      expect(feedback?.text).not.toContain("try Install GitHub App again");
+      return feedback?.text;
+    });
+    expect(new Set(texts).size).toBe(texts.length);
+    expect(githubReturnFeedback("invalid_state", null)?.text).not.toContain("Install GitHub App");
+  });
+
+  it.each([
+    [null, "Couldn’t finish linking GitHub. Try Link again."],
+    ["denied", "GitHub didn’t grant access, so nothing was linked. Try Link again"],
+    ["not_org_admin", "Only an owner of this GitHub organization can link its installation."],
+    ["github_unavailable", "Wait a minute, then try Link again."],
+    ["installation_suspended", "This GitHub App installation is suspended."],
+  ])("words the link failure %s as a link", (reason, text) => {
+    expect(githubReturnFeedback("link_failed", null, reason)?.text).toContain(text);
+  });
+
+  it("tells a user GitHub listed nothing for what to do next", () => {
+    expect(githubReturnFeedback("link_failed", null, "no_linkable_installations")?.text).toBe(
+      "Your GitHub account doesn’t own or administer any installation of this app. Use Install GitHub App, or sign in to GitHub as the account or organization owner and find installations again.",
+    );
+  });
+
+  it("points to the picker after GitHub lists installations, until one is linked", () => {
+    expect(githubReturnFeedback("choose", null)).toEqual({
+      kind: "info",
+      text: "GitHub confirmed your account. Choose the installation to link under “Already installed on GitHub? Link it”.",
+    });
+    expect(githubReturnFeedback("choose", installation)).toBeNull();
   });
 });

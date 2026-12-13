@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/ui/page-sections";
 import { isProductionDeploy } from "@/env/deploy";
 import { GitHubLinkExistingForm } from "@/features/github/github-link-existing-form";
 import {
+  githubInstallationChoices,
   linkableGitHubInstallations,
   verificationData,
   workspaceSecret,
@@ -192,8 +193,9 @@ export default async function SettingsPreviewPage({
     targetType: "Organization",
     updatedAt: "2026-05-16T18:00:00.000Z",
   };
-  if (state === "github-link-existing") {
-    // Nothing linked yet, with installations from the fixture user's other workspaces.
+  if (state === "github-link-existing" || state === "github-link-choose") {
+    // Nothing linked yet, with installations from the fixture user's other workspaces
+    // (and, for github-link-choose, the ones GitHub listed after Find on GitHub).
     data.github.installation = null;
     data.github.repositories = [];
     data.github.primaryProfile = null;
@@ -336,8 +338,10 @@ export default async function SettingsPreviewPage({
             <WorkspaceIntegrationsSections
               defaultFactory={Promise.resolve(defaultFactory)}
               githubLinkExisting={
-                state === "github-link-existing" && canManage ? (
+                (state === "github-link-existing" || state === "github-link-choose") &&
+                canManage ? (
                   <GitHubLinkExistingForm
+                    choices={state === "github-link-choose" ? githubInstallationChoices : []}
                     installations={linkableGitHubInstallations}
                     open
                     source="settings"

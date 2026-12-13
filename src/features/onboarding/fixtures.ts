@@ -43,6 +43,20 @@ export const linkableGitHubInstallations: LinkableGitHubInstallation[] = [
   },
 ];
 
+/**
+ * Installations GitHub listed after Find on GitHub: one the fixture user's other
+ * workspaces already use, and one no workspace uses.
+ */
+export const githubInstallationChoices: LinkableGitHubInstallation[] = [
+  { installationId: 123, targetName: "acme", targetType: "Organization", workspaceNames: [] },
+  {
+    installationId: 789,
+    targetName: "northwind-labs",
+    targetType: "Organization",
+    workspaceNames: [],
+  },
+];
+
 export function repository(id: string, overrides: Partial<WorkspaceGitHubRepository> = {}) {
   return {
     defaultBranch: "main",

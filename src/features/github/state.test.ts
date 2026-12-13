@@ -6,14 +6,22 @@ vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: () => mock }
 
 import {
   advanceGitHubInstallFlow,
+  chooseGitHubLinkInstallation,
   consumeGitHubInstallFlow,
+  consumeGitHubPickFlow,
+  createGitHubChooseFlow,
   createGitHubInstallFlow,
   createGitHubLinkFlow,
+  createGitHubPickFlow,
   githubCodeChallenge,
+  githubFlowChoices,
+  githubInstallCookieName,
   githubInstallCookieOptions,
   hashGitHubState,
+  loadGitHubChooseFlowChoices,
   loadGitHubInstallFlow,
   matchesGitHubStateCookie,
+  readGitHubStateCookie,
   type GitHubInstallFlow,
 } from "./state";
 import { decryptSecretValue } from "@/lib/secrets/crypto";
@@ -182,6 +190,15 @@ describe("GitHub install flows", () => {
     expect(await loadGitHubInstallFlow(state, input.userId)).toBeNull();
   });
 
+  it("records which flows are links, so their failures say Link", async () => {
+    const installState = await createGitHubInstallFlow(input);
+    const { state: linkState } = await createGitHubLinkFlow({ ...input, installationId: 71 });
+    expect(await loadGitHubInstallFlow(installState, input.userId)).toMatchObject({
+      kind: "install",
+    });
+    expect(await loadGitHubInstallFlow(linkState, input.userId)).toMatchObject({ kind: "link" });
+  });
+
   it("only cleans up expired flows for the current user", async () => {
     await start();
     await createGitHubInstallFlow({ ...input, userId: "user-b" });
@@ -192,7 +209,161 @@ describe("GitHub install flows", () => {
   });
 });
 
+describe("GitHub link picker flows", () => {
+  const choices = [
+    { installationId: 71, targetName: "acme", targetType: "Organization" as const },
+    { installationId: 88, targetName: "riley", targetType: "User" as const },
+  ];
+
+  async function pick() {
+    const { state, codeChallenge } = await createGitHubPickFlow(input);
+    return {
+      codeChallenge,
+      flow: (await loadGitHubInstallFlow(state, input.userId)) as GitHubInstallFlow,
+      state,
+    };
+  }
+
+  async function choose(overrides: Partial<typeof input> = {}) {
+    const state = await createGitHubChooseFlow({ ...input, ...overrides, choices });
+    const flow = await loadGitHubInstallFlow(state, overrides.userId ?? input.userId);
+    return { flow: flow as GitHubInstallFlow, state };
+  }
+
+  it("starts a pick with no installation and a PKCE challenge for its own verifier", async () => {
+    const { codeChallenge, flow, state } = await pick();
+    expect(flow).toMatchObject({ installation_id: null, kind: "link", phase: "pick" });
+    expect(flow.installation_choices).toBeUndefined();
+    expect(codeChallenge).toBe(
+      githubCodeChallenge(decryptSecretValue(flow.encrypted_code_verifier)),
+    );
+    expect(JSON.stringify(rows)).not.toContain(state);
+    // Neither the install nor the authorize transitions apply to a pick.
+    expect(await advanceGitHubInstallFlow(flow, 71)).toBe(false);
+    expect(await consumeGitHubInstallFlow(flow)).toBe(false);
+  });
+
+  it("consumes a pick once, for its own user and workspace, before it expires", async () => {
+    const { flow, state } = await pick();
+    expect(await consumeGitHubPickFlow({ ...flow, user_id: "user-b" })).toBe(false);
+    expect(await consumeGitHubPickFlow({ ...flow, workspace_id: "workspace-b" })).toBe(false);
+    expect(await Promise.all([consumeGitHubPickFlow(flow), consumeGitHubPickFlow(flow)])).toEqual([
+      true,
+      false,
+    ]);
+    expect(await loadGitHubInstallFlow(state, input.userId)).toBeNull();
+
+    const { flow: expiring } = await pick();
+    vi.advanceTimersByTime(600_000);
+    expect(await consumeGitHubPickFlow(expiring)).toBe(false);
+  });
+
+  it("never consumes an authorize-phase link flow as a pick", async () => {
+    const { state } = await createGitHubLinkFlow({ ...input, installationId: 71 });
+    const flow = (await loadGitHubInstallFlow(state, input.userId)) as GitHubInstallFlow;
+    expect(await consumeGitHubPickFlow({ ...flow, phase: "pick" })).toBe(false);
+  });
+
+  it("stores the listed installations under a new state and verifier", async () => {
+    const { flow: picked } = await pick();
+    const { flow, state } = await choose();
+    expect(flow).toMatchObject({ installation_id: null, kind: "link", phase: "choose" });
+    expect(flow.installation_choices).toEqual([
+      { id: 71, login: "acme", type: "Organization" },
+      { id: 88, login: "riley", type: "User" },
+    ]);
+    expect(githubFlowChoices(flow)).toEqual(choices);
+    expect(flow.state_hash).toBe(hashGitHubState(state));
+    expect(flow.encrypted_code_verifier).not.toBe(picked.encrypted_code_verifier);
+  });
+
+  it("refuses to store an empty or malformed list", async () => {
+    await expect(createGitHubChooseFlow({ ...input, choices: [] })).rejects.toThrow();
+    await expect(
+      createGitHubChooseFlow({
+        ...input,
+        choices: [{ installationId: 0, targetName: "acme", targetType: "User" }],
+      }),
+    ).rejects.toThrow();
+    expect(rows).toHaveLength(0);
+  });
+
+  it("turns a choose flow into an authorize-phase link flow once, for one of its own choices", async () => {
+    const { flow, state } = await choose();
+    expect(await chooseGitHubLinkInstallation(flow, 99)).toBe(false);
+    expect(await chooseGitHubLinkInstallation({ ...flow, user_id: "user-b" }, 71)).toBe(false);
+    expect(await chooseGitHubLinkInstallation({ ...flow, workspace_id: "workspace-b" }, 71)).toBe(
+      false,
+    );
+    expect(
+      await Promise.all([
+        chooseGitHubLinkInstallation(flow, 71),
+        chooseGitHubLinkInstallation(flow, 88),
+      ]),
+    ).toEqual([true, false]);
+    const authorized = (await loadGitHubInstallFlow(state, input.userId)) as GitHubInstallFlow;
+    expect(authorized).toMatchObject({
+      installation_choices: null,
+      installation_id: 71,
+      kind: "link",
+      phase: "authorize",
+    });
+    // Same verifier: the challenge sent to GitHub is for the choose flow's own secret.
+    expect(authorized.encrypted_code_verifier).toBe(flow.encrypted_code_verifier);
+    expect(await consumeGitHubInstallFlow(authorized)).toBe(true);
+  });
+
+  it("refuses a choice once the choose flow has expired", async () => {
+    const { flow } = await choose();
+    vi.advanceTimersByTime(600_000);
+    expect(await chooseGitHubLinkInstallation(flow, 71)).toBe(false);
+  });
+
+  it("shows only the choices of the choose flow this browser's cookie names", async () => {
+    const { state } = await choose();
+    const other = await createGitHubChooseFlow({
+      ...input,
+      choices: [{ installationId: 5, targetName: "other-browser", targetType: "User" }],
+    });
+    expect(await loadGitHubChooseFlowChoices(state, input.userId, input.workspaceId)).toEqual(
+      choices,
+    );
+    expect(await loadGitHubChooseFlowChoices(other, input.userId, input.workspaceId)).toEqual([
+      { installationId: 5, targetName: "other-browser", targetType: "User" },
+    ]);
+  });
+
+  it("shows nothing to a browser without a cookie or with a stale or mismatched one", async () => {
+    const { state } = await choose();
+    const { state: pickState } = await pick();
+    for (const cookie of [null, undefined, "", "not-a-state", "x".repeat(43), pickState]) {
+      expect(await loadGitHubChooseFlowChoices(cookie, input.userId, input.workspaceId)).toEqual(
+        [],
+      );
+    }
+    expect(await loadGitHubChooseFlowChoices(state, "user-b", input.workspaceId)).toEqual([]);
+    expect(await loadGitHubChooseFlowChoices(state, input.userId, "workspace-b")).toEqual([]);
+    const { state: linkState } = await createGitHubLinkFlow({ ...input, installationId: 71 });
+    expect(await loadGitHubChooseFlowChoices(linkState, input.userId, input.workspaceId)).toEqual(
+      [],
+    );
+    vi.advanceTimersByTime(600_000);
+    expect(await loadGitHubChooseFlowChoices(state, input.userId, input.workspaceId)).toEqual([]);
+  });
+});
+
 describe("browser binding and PKCE", () => {
+  it("reads only a well-formed flow cookie from a Cookie header", () => {
+    const state = "a".repeat(43);
+    expect(readGitHubStateCookie(`other=1; ${githubInstallCookieName}=${state}; x=y`)).toBe(state);
+    expect(readGitHubStateCookie(`${githubInstallCookieName}=${state}`)).toBe(state);
+    expect(readGitHubStateCookie(null)).toBeNull();
+    expect(readGitHubStateCookie("")).toBeNull();
+    expect(readGitHubStateCookie(`x${githubInstallCookieName}=${state}`)).toBeNull();
+    expect(readGitHubStateCookie(`${githubInstallCookieName}=${state}x`)).toBeNull();
+    expect(readGitHubStateCookie(`${githubInstallCookieName}=`)).toBeNull();
+  });
+
   it.each([null, undefined, "", "signed.payload", "x".repeat(42), "x".repeat(44), "!".repeat(43)])(
     "rejects malformed state %s",
     (state) => {
@@ -207,7 +378,7 @@ describe("browser binding and PKCE", () => {
     expect(githubInstallCookieOptions("https://wallie.dev")).toEqual({
       httpOnly: true,
       maxAge: 600,
-      path: "/api/github",
+      path: "/",
       sameSite: "lax",
       secure: true,
     });
