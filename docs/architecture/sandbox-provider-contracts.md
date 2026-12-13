@@ -27,6 +27,13 @@ Every production provider implements:
   need the workspace default: `loadCodexAuthSandboxConnection()` uses the
   active provider when it is connected, otherwise the first connected, enabled
   provider, and `begin_codex_device_auth_flow` accepts any connected provider.
+  The façade bounds both calls: `createDetachedSandbox` gives up after 90
+  seconds (Daytona's own create timeout is 60) and stops a sandbox that arrives
+  later; `attachDetachedSandbox` gives up after 30 seconds and closes a late
+  handle. Device sign-in reports either with a message that says to start
+  again, and `/auth/codex` answers 503 when the sandbox didn't start. Its cleanup stops a flow's sandbox with `stopSandboxById`; when
+  the flow's connection can't be loaded or the stop fails, the flow row stays
+  as the record the reaper retries.
 
 The public façade chooses a driver from `SandboxProvider`, validates that the
 connection discriminator matches, and redacts secrets from surfaced creation
@@ -208,8 +215,9 @@ list reloads when the connection is saved or replaced.
    sandboxes.
 4. The stall detector stops the sandbox for stale activity before retrying or
    terminating the job.
-5. The reaper discovers older Wallie-known resources with no active run, job, or
-   recent capability check.
+5. The reaper discovers older Wallie-known resources with no active run, job,
+   recent capability check, or unexpired Codex sign-in that is still waiting
+   (`starting` or `prompted`).
 6. Workspace deletion stops run, capability-check, and device-auth resources
    before cascading away ownership rows and credentials.
 7. Provider TTLs bound resources missed by best-effort cleanup.

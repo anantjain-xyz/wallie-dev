@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import {
   attachDetachedSandbox,
   createDetachedSandbox,
+  DETACHED_SANDBOX_ACQUIRE_TIMEOUT_MS,
+  DETACHED_SANDBOX_ATTACH_TIMEOUT_MS,
   createSessionSandbox,
   createUtilitySandbox,
   hasRecoverableSandboxSource,
@@ -13,6 +15,7 @@ import {
 import { FakeSandbox } from "./fake";
 import { getSandboxProviderContract } from "./provider-contract";
 import { SandboxCheckpointRecoveryError } from "./checkout";
+import { SandboxProviderDeadlineError } from "./lifecycle";
 import { SANDBOX_PROVIDER_IDS, type SandboxHandle, type SandboxProviderDriver } from "./types";
 
 describe("sandbox provider registry", () => {
@@ -301,12 +304,74 @@ describe("sandbox stop and list outcomes", () => {
     const input = { env: () => ({}), labels: { wallie_workspace_id: "w" }, timeoutMs: 1_000 };
     try {
       await expect(createDetachedSandbox(input, connection)).resolves.toBe(handle);
-      expect(createDetached).toHaveBeenCalledWith(input, connection);
+      expect(createDetached).toHaveBeenCalledWith(
+        { ...input, signal: expect.any(AbortSignal) },
+        connection,
+      );
       await expect(createDetachedSandbox(input, connection)).rejects.toBe(providerError);
       await expect(attachDetachedSandbox("sbx-detached", connection)).resolves.toBe(handle);
       expect(attachDetached).toHaveBeenCalledWith("sbx-detached", connection);
     } finally {
       restore();
+    }
+  });
+
+  it("stops waiting for a detached sandbox that never starts, and stops it if it arrives late", async () => {
+    vi.useFakeTimers();
+    const late = Promise.withResolvers<{ id: string; stop: () => Promise<void> }>();
+    let providerSignal: AbortSignal | undefined;
+    const createDetached = vi.fn((input: { signal?: AbortSignal }) => {
+      providerSignal = input.signal;
+      return late.promise;
+    });
+    const restore = withDriver({ createDetached } as unknown as Partial<SandboxProviderDriver>);
+    try {
+      const pending = createDetachedSandbox(
+        { env: () => ({}), labels: {}, timeoutMs: 660_000 },
+        connection,
+      ).catch((reason: unknown) => reason);
+      await vi.advanceTimersByTimeAsync(DETACHED_SANDBOX_ACQUIRE_TIMEOUT_MS - 1);
+      expect(providerSignal?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+
+      const error = await pending;
+      expect(error).toBeInstanceOf(SandboxProviderDeadlineError);
+      expect(error).toMatchObject({
+        operation: "acquire",
+        provider: "e2b",
+        timeoutMs: DETACHED_SANDBOX_ACQUIRE_TIMEOUT_MS,
+      });
+      expect(providerSignal?.aborted).toBe(true);
+
+      const stop = vi.fn().mockResolvedValue(undefined);
+      late.resolve({ id: "sbx-late", stop });
+      await vi.waitFor(() => expect(stop).toHaveBeenCalledOnce());
+    } finally {
+      restore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops waiting for a detached sandbox reattach, and only closes a late handle", async () => {
+    vi.useFakeTimers();
+    const late = Promise.withResolvers<{ close: () => Promise<void>; stop: () => Promise<void> }>();
+    const attachDetached = vi.fn(() => late.promise);
+    const restore = withDriver({ attachDetached } as unknown as Partial<SandboxProviderDriver>);
+    try {
+      const pending = attachDetachedSandbox("sbx-detached", connection).catch(
+        (reason: unknown) => reason,
+      );
+      await vi.advanceTimersByTimeAsync(DETACHED_SANDBOX_ATTACH_TIMEOUT_MS);
+
+      await expect(pending).resolves.toBeInstanceOf(SandboxProviderDeadlineError);
+
+      const handle = { close: vi.fn().mockResolvedValue(undefined), stop: vi.fn() };
+      late.resolve(handle);
+      await vi.waitFor(() => expect(handle.close).toHaveBeenCalledOnce());
+      expect(handle.stop).not.toHaveBeenCalled();
+    } finally {
+      restore();
+      vi.useRealTimers();
     }
   });
 });

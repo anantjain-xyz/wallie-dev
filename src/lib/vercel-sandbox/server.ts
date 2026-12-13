@@ -9,7 +9,11 @@ import {
   type VercelSandboxCredentials,
 } from "@/lib/vercel-sandbox/contracts";
 import { redactSecrets } from "@/lib/sandbox/command";
-import { formatVercelSandboxError, vercelSandboxFetch } from "@/lib/vercel-sandbox/errors";
+import {
+  formatVercelSandboxError,
+  vercelSandboxErrorStatus,
+  vercelSandboxFetch,
+} from "@/lib/vercel-sandbox/errors";
 import { buildSecretPreview, decryptSecretValue, encryptSecretValue } from "@/lib/secrets/crypto";
 import type { Database, Tables } from "@/lib/supabase/database.types";
 
@@ -51,15 +55,23 @@ export function mapVercelSandboxConnectionPreview(
   };
 }
 
+/**
+ * A failed credential check. `rejected` means Vercel answered and refused the
+ * token, team or project (401, 403, 404); without it the check could not finish
+ * (network error, Vercel 5xx), so the same credentials may pass on a retry.
+ */
+type VercelCredentialFailure = {
+  error: string;
+  ok: false;
+  rejected?: true;
+};
+
 async function fetchVercelProject(input: VercelSandboxCredentials): Promise<
   | {
       ok: true;
       projectName: string | null;
     }
-  | {
-      error: string;
-      ok: false;
-    }
+  | VercelCredentialFailure
 > {
   const url = new URL(`https://api.vercel.com/v9/projects/${encodeURIComponent(input.projectId)}`);
   url.searchParams.set("teamId", input.teamId);
@@ -84,12 +96,14 @@ async function fetchVercelProject(input: VercelSandboxCredentials): Promise<
       return {
         error: "Vercel rejected the token or team access.",
         ok: false,
+        rejected: true,
       };
     }
     if (response.status === 404) {
       return {
         error: "Vercel project not found for that team.",
         ok: false,
+        rejected: true,
       };
     }
     return {
@@ -117,10 +131,7 @@ export async function validateVercelSandboxCredentialsUnbounded(
       ok: true;
       projectName: string | null;
     }
-  | {
-      error: string;
-      ok: false;
-    }
+  | VercelCredentialFailure
 > {
   const project = await fetchVercelProject(credentials);
   if (!project.ok) {
@@ -139,9 +150,11 @@ export async function validateVercelSandboxCredentialsUnbounded(
       token: credentials.token,
     });
   } catch (error) {
+    const status = vercelSandboxErrorStatus(error);
     return {
       error: formatVercelSandboxError(error, [credentials.token]),
       ok: false,
+      ...(status === 401 || status === 403 ? { rejected: true as const } : {}),
     };
   }
 

@@ -26,6 +26,10 @@ type CapabilityCheckSandboxRow = Pick<
   Tables<"sandbox_capability_checks">,
   "checked_at" | "sandbox_id" | "status"
 >;
+type CodexAuthFlowSandboxRow = Pick<
+  Tables<"codex_device_auth_flows">,
+  "expires_at" | "sandbox_id" | "status"
+>;
 
 /** What the reaper observed for one workspace sandbox connection. */
 export type SandboxReapConnectionOutcome =
@@ -81,8 +85,10 @@ const DEFAULT_REAP_GRACE_MS = 5 * 60 * 1000; // 5 minutes
  * The processor's `finally` block handles the happy path; the reaper exists
  * to recover from `process.exit()` mid-stage, when that `finally` never
  * runs. The stall sweep also tries to stop the sandbox when it errors out a
- * stuck run. Unknown provider sandboxes may belong to other consumers, so the
- * reaper only stops IDs Wallie previously recorded for this connection revision.
+ * stuck run. Codex device sign-in leaves its flow row in place when it can't
+ * stop its sandbox, so the reaper retries that stop too. Unknown provider
+ * sandboxes may belong to other consumers, so the reaper only stops IDs Wallie
+ * previously recorded for this connection revision.
  */
 export async function reapOrphanSandboxes(
   admin: AdminClient,
@@ -212,7 +218,7 @@ async function loadKnownConnectionSandboxState(input: {
   known: Set<string>;
   owners: Map<string, SandboxOwner>;
 } | null> {
-  const [runResult, checkResult] = await Promise.all([
+  const [runResult, checkResult, authFlowResult] = await Promise.all([
     input.admin
       .from("agent_runs")
       .select(
@@ -225,6 +231,13 @@ async function loadKnownConnectionSandboxState(input: {
     input.admin
       .from("sandbox_capability_checks")
       .select("sandbox_id, status, checked_at")
+      .eq("workspace_id", input.workspaceId)
+      .eq("sandbox_provider", input.connection.provider)
+      .eq("sandbox_connection_revision", input.connection.revision)
+      .in("sandbox_id", input.candidateIds),
+    input.admin
+      .from("codex_device_auth_flows")
+      .select("sandbox_id, status, expires_at")
       .eq("workspace_id", input.workspaceId)
       .eq("sandbox_provider", input.connection.provider)
       .eq("sandbox_connection_revision", input.connection.revision)
@@ -244,8 +257,16 @@ async function loadKnownConnectionSandboxState(input: {
     return null;
   }
 
+  if (authFlowResult.error) {
+    console.error("[sandbox-reaper] failed to load known Codex sign-in flows", {
+      error: authFlowResult.error.message,
+    });
+    return null;
+  }
+
   const runRows = (runResult.data ?? []) as AgentRunSandboxRow[];
   const checkRows = (checkResult.data ?? []) as CapabilityCheckSandboxRow[];
+  const authFlowRows = (authFlowResult.data ?? []) as CodexAuthFlowSandboxRow[];
   const known = new Set<string>();
   const active = new Set<string>();
   const owners = new Map<string, SandboxOwner>();
@@ -269,6 +290,14 @@ async function loadKnownConnectionSandboxState(input: {
     if (!row.sandbox_id) continue;
     known.add(row.sandbox_id);
     if (isActiveCapabilityCheck(row)) {
+      active.add(row.sandbox_id);
+    }
+  }
+
+  for (const row of authFlowRows) {
+    if (!row.sandbox_id) continue;
+    known.add(row.sandbox_id);
+    if (isActiveCodexAuthFlow(row)) {
       active.add(row.sandbox_id);
     }
   }
@@ -313,6 +342,17 @@ async function loadProtectedJobAttempts(
 
 function isActiveRunStatus(status: Tables<"agent_runs">["status"]) {
   return status === "queued" || status === "started" || status === "running";
+}
+
+/**
+ * A sign-in still waiting on its command, as `begin_sandbox_connection_mutation`
+ * counts it. An authenticated flow has already read its auth cache, so its
+ * sandbox is no longer needed.
+ */
+function isActiveCodexAuthFlow(row: CodexAuthFlowSandboxRow, now = Date.now()) {
+  if (row.status !== "starting" && row.status !== "prompted") return false;
+  const expiresAt = Date.parse(row.expires_at);
+  return Number.isNaN(expiresAt) || expiresAt > now;
 }
 
 function isActiveCapabilityCheck(row: CapabilityCheckSandboxRow, now = Date.now()) {

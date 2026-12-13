@@ -223,6 +223,8 @@ export interface CreateDetachedSandboxInput {
   labels: Record<string, string>;
   /** Sandbox lifetime. The provider destroys the sandbox once it elapses. */
   timeoutMs: number;
+  /** Aborts a provider create call that supports cancellation (Vercel, E2B). */
+  signal?: AbortSignal;
 }
 
 /**

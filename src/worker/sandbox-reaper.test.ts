@@ -26,6 +26,7 @@ interface ClaimedRow {
   agent_job_id?: string | null;
   attempt_count?: number | null;
   checked_at?: string;
+  expires_at?: string;
   id?: string;
   session_id?: string;
   sandbox_id: string;
@@ -48,8 +49,10 @@ function buildAdminMock(
     heartbeats?: Array<{ active_job_ids: string[]; last_heartbeat_at: string }>;
     failHeartbeats?: boolean;
     checks?: ClaimedRow[];
+    authFlows?: ClaimedRow[];
     fail?: boolean;
     failChecks?: boolean;
+    failAuthFlows?: boolean;
   } = {},
 ) {
   const queries: Array<{ filters: Record<string, unknown>; ids: string[] }> = [];
@@ -72,6 +75,7 @@ function buildAdminMock(
         sandbox_vercel_project_id: "prj_123",
         sandbox_vercel_team_id: "team_123",
         checked_at: new Date().toISOString(),
+        expires_at: new Date(Date.now() + 5 * 60_000).toISOString(),
         status: "running",
         workspace_id: "workspace-1",
         ...row,
@@ -131,7 +135,11 @@ function buildAdminMock(
           };
         }
 
-        if (name !== "agent_runs" && name !== "sandbox_capability_checks") {
+        if (
+          name !== "agent_runs" &&
+          name !== "sandbox_capability_checks" &&
+          name !== "codex_device_auth_flows"
+        ) {
           throw new Error(`unexpected table: ${name}`);
         }
         const filters = new Map<string, unknown>();
@@ -153,13 +161,21 @@ function buildAdminMock(
             const sandboxIds = filters.get("sandbox_id");
             const ids = Array.isArray(sandboxIds) ? sandboxIds : [];
             queries.push({ filters: Object.fromEntries(filters), ids });
-            if (opts.fail || (name === "sandbox_capability_checks" && opts.failChecks)) {
+            if (
+              opts.fail ||
+              (name === "sandbox_capability_checks" && opts.failChecks) ||
+              (name === "codex_device_auth_flows" && opts.failAuthFlows)
+            ) {
               resolve({ data: null, error: { message: "db down" } });
               return;
             }
             resolve({
               data: selectProjectRows(
-                name === "agent_runs" ? claimed : (opts.checks ?? []),
+                name === "agent_runs"
+                  ? claimed
+                  : name === "sandbox_capability_checks"
+                    ? (opts.checks ?? [])
+                    : (opts.authFlows ?? []),
                 filters,
               ),
               error: null,
@@ -376,6 +392,109 @@ describe("reapOrphanSandboxes", () => {
 
     expect(result.reapedSandboxIds).toEqual([]);
     expect(mocked.stopSandboxById).not.toHaveBeenCalled();
+  });
+
+  it.each(["canceled", "error", "expired", "authenticated"])(
+    "reaps the sandbox of a %s Codex sign-in flow whose cleanup missed it",
+    async (status) => {
+      mocked.listRunningSandboxes.mockResolvedValueOnce([
+        { id: "codex-auth-sandbox", status: "running", createdAt: Date.now() - TEN_MIN_MS },
+      ]);
+      const { admin, queries } = buildAdminMock([], {
+        authFlows: [{ sandbox_id: "codex-auth-sandbox", status }],
+      });
+
+      const result = await reapOrphanSandboxes(admin as never);
+
+      expect(result.reapedSandboxIds).toEqual(["codex-auth-sandbox"]);
+      expect(mocked.stopSandboxById).toHaveBeenCalledWith("codex-auth-sandbox", {
+        connection: expect.objectContaining({ provider: "vercel", revision: "revision-1" }),
+        throwOnError: true,
+      });
+      expect(queries).toContainEqual({
+        filters: {
+          sandbox_connection_revision: "revision-1",
+          sandbox_id: ["codex-auth-sandbox"],
+          sandbox_provider: "vercel",
+          workspace_id: "workspace-1",
+        },
+        ids: ["codex-auth-sandbox"],
+      });
+    },
+  );
+
+  it("reaps an in-progress Codex sign-in flow's sandbox once the flow has expired", async () => {
+    mocked.listRunningSandboxes.mockResolvedValueOnce([
+      { id: "codex-auth-sandbox", status: "running", createdAt: Date.now() - TEN_MIN_MS },
+    ]);
+    const { admin } = buildAdminMock([], {
+      authFlows: [
+        {
+          expires_at: new Date(Date.now() - ONE_MIN_MS).toISOString(),
+          sandbox_id: "codex-auth-sandbox",
+          status: "prompted",
+        },
+      ],
+    });
+
+    expect((await reapOrphanSandboxes(admin as never)).reapedSandboxIds).toEqual([
+      "codex-auth-sandbox",
+    ]);
+  });
+
+  it.each(["starting", "prompted"])(
+    "keeps the sandbox of an unexpired %s Codex sign-in flow",
+    async (status) => {
+      mocked.listRunningSandboxes.mockResolvedValueOnce([
+        { id: "codex-auth-sandbox", status: "running", createdAt: Date.now() - TEN_MIN_MS },
+      ]);
+      const { admin } = buildAdminMock([], {
+        authFlows: [{ sandbox_id: "codex-auth-sandbox", status }],
+      });
+
+      expect((await reapOrphanSandboxes(admin as never)).reapedSandboxIds).toEqual([]);
+      expect(mocked.stopSandboxById).not.toHaveBeenCalled();
+    },
+  );
+
+  it("leaves a Codex sign-in sandbox recorded for another connection revision", async () => {
+    mocked.listRunningSandboxes.mockResolvedValueOnce([
+      { id: "codex-auth-sandbox", status: "running", createdAt: Date.now() - TEN_MIN_MS },
+    ]);
+    const { admin } = buildAdminMock([], {
+      authFlows: [
+        {
+          sandbox_connection_revision: "revision-0",
+          sandbox_id: "codex-auth-sandbox",
+          status: "canceled",
+        },
+      ],
+    });
+
+    expect((await reapOrphanSandboxes(admin as never)).reapedSandboxIds).toEqual([]);
+    expect(mocked.stopSandboxById).not.toHaveBeenCalled();
+  });
+
+  it("stops nothing when Codex sign-in ownership can't be read", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocked.listRunningSandboxes.mockResolvedValueOnce([
+      { id: "codex-auth-sandbox", status: "running", createdAt: Date.now() - TEN_MIN_MS },
+      { id: "orphan", status: "running", createdAt: Date.now() - TEN_MIN_MS },
+    ]);
+    const { admin } = buildAdminMock([{ sandbox_id: "orphan", status: "error" }], {
+      authFlows: [{ sandbox_id: "codex-auth-sandbox", status: "canceled" }],
+      failAuthFlows: true,
+    });
+
+    try {
+      const result = await reapOrphanSandboxes(admin as never);
+
+      expect(result.incomplete).toBe(true);
+      expect(result.reapedSandboxIds).toEqual([]);
+      expect(mocked.stopSandboxById).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+    }
   });
 
   it("does not reap a sandbox whose agent job is still active after run completion", async () => {

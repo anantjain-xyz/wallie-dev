@@ -49,6 +49,7 @@ vi.mock("@/lib/codex/auth-sandbox-connection", () => ({
   loadCodexAuthSandboxConnection: mocked.loadCodexAuthSandboxConnection,
 }));
 
+import { SANDBOX_TIMEOUT_MESSAGE } from "@/lib/codex/contracts";
 import { GET } from "@/app/auth/codex/route";
 import { CodexAuthSandboxUnavailableError } from "@/lib/codex/auth-sandbox-selection";
 
@@ -93,6 +94,30 @@ describe("GET /auth/codex", () => {
     );
     expect(response.headers.get("set-cookie")).toBeNull();
     expect(mocked.startCodexDeviceAuthFlow).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a sandbox that didn't start in time as a retryable 503", SANDBOX_TIMEOUT_MESSAGE, 503],
+    ["any other start failure as a 500", "Failed to start Codex sign-in.", 500],
+  ])("answers %s", async (_case, error, status) => {
+    mocked.startCodexDeviceAuthFlow.mockResolvedValueOnce({
+      error,
+      expiresAt: "2026-05-19T00:10:00.000Z",
+      flowId: "flow-1",
+      instructions: null,
+      status: "error",
+      userCode: null,
+      verificationUri: null,
+    });
+
+    const response = await GET(
+      new NextRequest("http://localhost:3000/auth/codex?workspaceId=workspace-123", {
+        headers: { accept: "application/json" },
+      }),
+    );
+
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ error, status: "error" });
   });
 
   it("starts a device-code flow for authenticated JSON requests", async () => {

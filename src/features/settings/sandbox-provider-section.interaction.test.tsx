@@ -781,6 +781,26 @@ describe("Vercel connect form", () => {
     expect(connect).not.toHaveAccessibleDescription();
   });
 
+  it("looks up teams for a token shorter than Vercel's legacy 24 characters", async () => {
+    const user = userEvent.setup();
+    const requests = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ teams: [northwind] }))
+      .mockResolvedValueOnce(Response.json({ projects: [{ id: "prj_123", name: "Runner" }] }));
+    renderSection({ variant: "onboarding" });
+    await openVercelForm(user);
+    const shortToken = "vcp_12345678";
+    expect(shortToken.length).toBeLessThan(20);
+    expect(shortToken.length).toBeGreaterThanOrEqual(VERCEL_TOKEN_LOOKUP_MIN_LENGTH);
+
+    await pasteToken(user, shortToken);
+
+    expect(await screen.findByRole("combobox", { name: "Project" })).toHaveTextContent(
+      "Runner · northwind",
+    );
+    expect(JSON.parse(requests.mock.calls[0]![1]!.body as string)).toEqual({ token: shortToken });
+  });
+
   it("opens the manual ID fields when the token can't list teams", async () => {
     const user = userEvent.setup();
     const requests = vi
@@ -853,6 +873,35 @@ describe("Vercel connect form", () => {
 
     await user.type(projectId, "4");
     expect(projectId).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("keeps the team and project pickers when the save couldn't reach Vercel", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ teams: [northwind] }))
+      .mockResolvedValueOnce(Response.json({ projects: [{ id: "prj_123", name: "Runner" }] }))
+      .mockResolvedValueOnce(
+        Response.json(
+          { error: "Vercel project validation failed with status 503." },
+          { status: 400 },
+        ),
+      );
+    const { onSettingsChange } = renderSection({ variant: "onboarding" });
+    await openVercelForm(user);
+    await pasteToken(user);
+    const project = await screen.findByRole("combobox", { name: "Project" });
+
+    await user.click(screen.getByRole("button", { name: "Connect Vercel Sandbox" }));
+
+    expect(
+      await screen.findByText(
+        "Couldn’t save the Vercel Sandbox connection. Check the connection details and try again.",
+      ),
+    ).toBeVisible();
+    expect(project).toBeInTheDocument();
+    expect(screen.queryByLabelText("Project ID")).not.toBeInTheDocument();
+    expect(screen.queryByText(/status 503/)).not.toBeInTheDocument();
+    expect(onSettingsChange).not.toHaveBeenCalled();
   });
 
   it("puts a rejected token's error on the token field", async () => {
