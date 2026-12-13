@@ -19,6 +19,8 @@ import { StepLoading } from "@/features/onboarding/steps/step-loading";
 import { NEW_WORKSPACE_AGENT_PROVIDER } from "@/lib/agent-config/contracts";
 import { WORKSPACE_ONBOARDING_STEPS } from "@/lib/onboarding/contracts";
 
+import { SandboxVercelFixture, type SandboxVercelScenario } from "./sandbox-vercel-fixture";
+
 export default async function OnboardingPreview({
   searchParams,
 }: {
@@ -50,6 +52,10 @@ export default async function OnboardingPreview({
       "github-unsynced",
       "sandbox-new",
       "sandbox-e2b-not-default",
+      "sandbox-vercel",
+      "sandbox-vercel-teams",
+      "sandbox-vercel-manual",
+      "sandbox-vercel-error",
       "runtime-codex-e2b-not-default",
       "runtime-codex-no-sandbox",
       "mid-flow",
@@ -93,6 +99,25 @@ export default async function OnboardingPreview({
   if (state === "sandbox-new" || state === "sandbox-e2b-not-default") {
     const sandboxData = sandboxStepData(state === "sandbox-new" ? null : "e2b");
     return <OnboardingPageClient initialData={sandboxData} initialNow="2026-09-06T19:20:00.000Z" />;
+  }
+  if (state.startsWith("sandbox-vercel")) {
+    // The Vercel form on a fresh Sandbox step; the fixture answers the team and project lookup.
+    const scenario: SandboxVercelScenario =
+      state === "sandbox-vercel-teams"
+        ? "teams"
+        : state === "sandbox-vercel-manual"
+          ? "manual"
+          : state === "sandbox-vercel-error"
+            ? "error"
+            : "empty";
+    return (
+      <SandboxVercelFixture scenario={scenario}>
+        <OnboardingPageClient
+          initialData={sandboxStepData()}
+          initialNow="2026-09-06T19:20:00.000Z"
+        />
+      </SandboxVercelFixture>
+    );
   }
   if (state === "runtime-codex-e2b-not-default" || state === "runtime-codex-no-sandbox") {
     // ChatGPT sign-in runs on any connected sandbox, not only the workspace default.

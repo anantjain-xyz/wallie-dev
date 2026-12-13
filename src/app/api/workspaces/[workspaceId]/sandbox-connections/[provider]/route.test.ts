@@ -402,7 +402,7 @@ describe("/api/workspaces/[workspaceId]/sandbox-connections/[provider]", () => {
     );
 
     await expect(response.json()).resolves.toEqual({ error: "Vercel rejected the token." });
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(422);
     expect(mocked.saveVercelSandboxConnection).not.toHaveBeenCalled();
   });
 
@@ -416,7 +416,7 @@ describe("/api/workspaces/[workspaceId]/sandbox-connections/[provider]", () => {
       context("vercel"),
     );
 
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(422);
     await expect(response.json()).resolves.toEqual({ error: deadline });
     expect(mocked.saveVercelSandboxConnection).not.toHaveBeenCalled();
   });
