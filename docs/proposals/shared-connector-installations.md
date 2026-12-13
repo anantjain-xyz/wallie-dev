@@ -1,6 +1,13 @@
 # Proposal: connector installations shared across workspaces
 
-Status: **awaiting founder decision**. Nothing has been implemented yet.
+Status: **decided: Option A** (2026-12-13). The open questions were settled with these defaults:
+
+- Resources stay exclusive, and an admin of the owning workspace releases one explicitly (`released_at`).
+- Linear linking requires `viewer.admin` on the workspace's own key.
+- Slack linking requires a Slack admin or owner, which adds the `users:read` scope.
+- Workspaces don't show which other workspaces use the same tenant.
+- Disconnecting affects only that workspace.
+- Ship order: GitHub, then Linear, then Slack.
 
 Line numbers marked `init:` refer to `supabase/migrations/20260422000000_init.sql`.
 

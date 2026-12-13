@@ -1,6 +1,12 @@
 # Proposal: live model discovery
 
-Status: **awaiting founder decision**. Nothing has been implemented yet.
+Status: **decided: Option B** (2026-12-13). The open questions were settled with these defaults:
+
+- The OpenRouter foreman gate becomes the `openrouter/<author>/<model>` pattern plus a reviewed denylist. Each attempt is still capped by live prices and by the per-attempt and per-session budgets. There is no separate per-model price ceiling.
+- `gpt-6.3-astra` is pinned to snapshot `gpt-6.3-astra-2026-12-11` at $8 / $40 per million input / output tokens. These are the list prices OpenRouter passes through, and they match the already-pinned GPT-5.5 and GPT-5.4 mini rates. Only astra is added to the Codex foreman.
+- Discovery uses OpenRouter only and refreshes every 12 hours. A model that drops out of the list shows a warning in pickers but doesn't block runs.
+- Recommendations stay manual.
+- Choosing a discovered model saves an explicit `agent_model`, and the picker says that this stops the workspace following recommendation bumps.
 
 ## Current state
 
