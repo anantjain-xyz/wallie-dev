@@ -279,7 +279,7 @@ export function GitHubConnectionPanel({
         )}
         {onboardingDiagnostics}
         {settingsDiagnostics}
-        <div className="flex flex-wrap items-start gap-3 rounded-content border border-border bg-sheet p-3">
+        <div className="flex flex-wrap items-center gap-3 rounded-content border border-border bg-sheet p-3">
           {source === "settings" ? (
             <ConnectionEvidence label="Not connected" state="neutral" />
           ) : null}
@@ -291,7 +291,7 @@ export function GitHubConnectionPanel({
             </p>
           ) : null}
           <button
-            className="ui-button-primary"
+            className="ui-button-primary ml-auto shrink-0"
             disabled={!canManage || !hasGitHubAppConfig || launchInstall.isBusy}
             onClick={() => void launchInstall.run()}
             type="button"

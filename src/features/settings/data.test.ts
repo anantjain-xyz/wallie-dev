@@ -48,7 +48,6 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 vi.mock("@/lib/sandbox-connections/server", () => ({
   loadWorkspaceSandboxOverview: mocked.loadWorkspaceSandboxOverview,
-  providerLabel: () => "E2B",
 }));
 
 import { onboardingData as onboardingFixture } from "@/features/onboarding/fixtures";
@@ -544,7 +543,6 @@ describe("loadSettingsPageData", () => {
     await expect(loader.personalProviderContext).resolves.toEqual({
       model: "auto",
       provider: "cursor",
-      sandboxLabel: "E2B",
       sandboxReady: true,
     });
     await expect(loader.workspaceProfile).resolves.toEqual({
@@ -552,6 +550,60 @@ describe("loadSettingsPageData", () => {
       fullName: "Riley Park",
     });
     await expect(loader.workspaceInvitations).resolves.toEqual({ asOf: 0, invitations: [] });
+  });
+
+  it.each([
+    {
+      enabledProviders: ["vercel", "e2b"],
+      expected: true,
+      name: "a connected provider that is not the workspace default",
+    },
+    {
+      enabledProviders: ["vercel"],
+      expected: false,
+      name: "only a connected provider the deployment disabled",
+    },
+    {
+      connections: {
+        daytona: {
+          lastValidationError: "Daytona API URL is not allowed by this Wallie deployment.",
+          status: "error",
+        },
+        vercel: null,
+      },
+      enabledProviders: ["vercel", "daytona"],
+      expected: false,
+      name: "only a Daytona connection the deployment policy rejects",
+    },
+  ])("reports sandbox readiness for ChatGPT sign-in with $name", async (scenario) => {
+    const { currentMember, supabase } = buildSupabase({
+      member: { id: "member-1", is_active: true, kind: "human", role: "member" },
+      profileResult: Promise.resolve({ data: null, error: null }),
+      usageResult: Promise.resolve({ data: null, error: null }),
+    });
+    const matchKeys = vi.fn().mockResolvedValue({ data: [], error: null });
+    const admin = {
+      from: vi.fn(() => ({ select: vi.fn(() => ({ eq: vi.fn(() => ({ in: matchKeys })) })) })),
+      rpc: vi.fn(),
+    };
+    mocked.loadAuthenticatedWorkspaceContext.mockResolvedValue({
+      currentMember,
+      supabase,
+      user,
+      workspace,
+    });
+    mocked.createSupabaseAdminClient.mockReturnValue(admin);
+    mocked.loadWorkspaceSandboxOverview.mockResolvedValue({
+      activeProvider: "vercel",
+      connections: scenario.connections ?? { e2b: { status: "connected" }, vercel: null },
+      enabledProviders: scenario.enabledProviders,
+    });
+
+    const loader = await loadSettingsPageData("acme", "personal");
+
+    await expect(loader.personalProviderContext).resolves.toMatchObject({
+      sandboxReady: scenario.expected,
+    });
   });
 
   it("observes below-fold failures before the above-fold section resolves", async () => {

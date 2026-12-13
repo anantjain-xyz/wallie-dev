@@ -12,10 +12,10 @@ import { ONBOARDING_GROUPS } from "@/features/onboarding/flow";
 import {
   buildRuntimeReadiness,
   capabilityCheckMatchesCurrentSetup,
-  resolveAgentConfigValue,
   type VerifyChecklistItem,
 } from "@/features/onboarding/runtime-readiness";
 import { SetupCheck } from "@/features/onboarding/setup-check";
+import { describeSetupCheck } from "@/features/onboarding/setup-check-rows";
 import {
   getSetupVerificationChecklist,
   getVerificationRecovery,
@@ -130,36 +130,6 @@ function CurrentSetup({ data }: { data: WorkspaceOnboardingData }) {
   );
 }
 
-function describeCheck(item: VerifyChecklistItem, data: WorkspaceOnboardingData) {
-  const { setupHealth } = data;
-  if (
-    item.id === "repository-setup" &&
-    !item.passed &&
-    setupHealth.repositorySetup.status === "pr_open"
-  ) {
-    return "The repository’s setup pull request is still open. Merge it before verifying.";
-  }
-  if (item.id === "linear") {
-    const connected = setupHealth.linearKey.configured && setupHealth.linearRouting.configured;
-    if (!item.passed) return "Connect and test Linear, or choose Skip Linear to use prompts.";
-    return connected
-      ? "Linear key and status routing are saved."
-      : "Linear isn’t connected. You can start from a prompt.";
-  }
-  if (item.id === "runtime" && item.passed) {
-    const provider = resolveAgentConfigValue("agent_provider", data.agentConfig);
-    const model = resolveAgentConfigValue("agent_model", data.agentConfig);
-    return `${provider} · ${model}${setupHealth.agentConfig.configured ? "" : " (defaults)"}`;
-  }
-  if (item.id === "runtime" && !item.passed)
-    return "Save or skip agent settings. Agent access is checked separately.";
-  if (item.id === "pipeline" && item.passed && setupHealth.defaultPipeline.configured) {
-    const count = setupHealth.defaultPipeline.stageCount;
-    return `${count} saved ${count === 1 ? "stage" : "stages"}.`;
-  }
-  return item.detail;
-}
-
 function checkStatus(item: VerifyChecklistItem, data: WorkspaceOnboardingData) {
   if (
     item.id === "linear" &&
@@ -237,7 +207,7 @@ export default function VerifyStep({
   const statusDetail = verificationNeedsRefresh
     ? "Refresh the checks to see what still needs attention."
     : needsRepair && firstBlocker
-      ? describeCheck(firstBlocker, data)
+      ? describeSetupCheck(firstBlocker, data)
       : checking
         ? "Checking the repository, agent, and sandbox."
         : failed
@@ -425,7 +395,7 @@ export default function VerifyStep({
                         />
                       </dt>
                       <dd className="mt-1 text-[13px] leading-5 text-muted [overflow-wrap:anywhere]">
-                        {describeCheck(item, data)}
+                        {describeSetupCheck(item, data)}
                       </dd>
                     </div>
                   );

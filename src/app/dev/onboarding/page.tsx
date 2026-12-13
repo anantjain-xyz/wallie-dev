@@ -28,9 +28,12 @@ export default async function OnboardingPreview({
     ![
       "ready",
       "stale",
+      "github",
       "member",
       "github-unconfigured",
       "repository",
+      "repository-no-github",
+      "repository-empty",
       "pipeline",
       "pipeline-reviewed",
       "pipeline-editor",
@@ -41,6 +44,8 @@ export default async function OnboardingPreview({
       "github-unsynced",
       "sandbox-new",
       "sandbox-e2b-not-default",
+      "runtime-codex-e2b-not-default",
+      "runtime-codex-no-sandbox",
       "mid-flow",
       "loading",
       "step-loading",
@@ -80,6 +85,20 @@ export default async function OnboardingPreview({
     const sandboxData = sandboxStepData(state === "sandbox-new" ? null : "e2b");
     return <OnboardingPageClient initialData={sandboxData} initialNow="2026-09-06T19:20:00.000Z" />;
   }
+  if (state === "runtime-codex-e2b-not-default" || state === "runtime-codex-no-sandbox") {
+    // ChatGPT sign-in runs on any connected sandbox, not only the workspace default.
+    const runtimeData = sandboxStepData(state === "runtime-codex-no-sandbox" ? null : "e2b");
+    runtimeData.onboarding.currentStep = "runtime";
+    runtimeData.setupHealth.codexConnection = {
+      ...runtimeData.setupHealth.codexConnection,
+      // Fresh, so the panel shows the sign-in controls instead of revalidating.
+      checkedAt: new Date().toISOString(),
+      connected: false,
+      credentialType: null,
+      status: "missing",
+    };
+    return <OnboardingPageClient initialData={runtimeData} initialNow="2026-09-06T19:20:00.000Z" />;
+  }
   if (state === "loading") return <OnboardingLoading />;
   if (state === "step-loading") {
     return (
@@ -92,6 +111,35 @@ export default async function OnboardingPreview({
         ))}
       </main>
     );
+  }
+
+  if (state === "github") {
+    // A fresh workspace on the GitHub step: the install row before the App is installed.
+    const data = onboardingData({ onboarding: { completedSteps: [], currentStep: "github" } });
+    data.setupHealth.githubInstallation = missingGitHubInstallation;
+    return <OnboardingPageClient initialData={data} initialNow="2026-09-06T19:20:00.000Z" />;
+  }
+
+  if (state === "repository-no-github" || state === "repository-empty") {
+    // The Repository step with nothing to prepare: no GitHub App installed yet, or an
+    // installation that has not been given access to any repository.
+    const data = onboardingData({ onboarding: { completedSteps: [], currentStep: "repository" } });
+    if (state === "repository-no-github") {
+      data.setupHealth.githubInstallation = missingGitHubInstallation;
+    } else {
+      data.github.installation = {
+        appId: 123,
+        id: "installation-preview",
+        installationId: 123,
+        installationUrl: "https://github.com/settings/installations/123",
+        permissions: {},
+        suspended: false,
+        targetName: "northwind",
+        targetType: "Organization",
+        updatedAt: "2026-09-06T19:15:00.000Z",
+      };
+    }
+    return <OnboardingPageClient initialData={data} initialNow="2026-09-06T19:20:00.000Z" />;
   }
 
   if (state === "github-unconfigured") {
@@ -196,6 +244,15 @@ export default async function OnboardingPreview({
 
   return <OnboardingPageClient initialData={data} initialNow="2026-09-06T19:20:00.000Z" />;
 }
+
+const missingGitHubInstallation = {
+  connected: false,
+  installationId: null,
+  status: "missing",
+  suspended: null,
+  targetName: null,
+  updatedAt: null,
+} as const;
 
 /** The Pipeline step after the person kept Plan → Build: the read-only stage list. */
 function reviewedPipelineData() {

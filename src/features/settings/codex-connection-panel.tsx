@@ -67,7 +67,6 @@ interface CodexConnectionPanelProps {
   onStatusChange?: (status: CodexConnectionStatus) => void;
   onSandboxConnectionSelect?: () => void;
   sandboxConnectionHref?: string;
-  sandboxConnectionLabel?: string;
   sandboxConnectionReady?: boolean;
   sandboxConnectionUnavailable?: boolean;
   workspaceId?: string;
@@ -114,7 +113,6 @@ export function ChatGptSubscriptionControls({
   onStart,
   pendingAction = null,
   sandboxConnectionHref,
-  sandboxConnectionLabel = "a sandbox provider",
   sandboxConnectionUnavailable,
 }: {
   blocked: boolean;
@@ -125,7 +123,6 @@ export function ChatGptSubscriptionControls({
   onStart: () => void;
   pendingAction?: "cancel" | "save" | "start" | null;
   sandboxConnectionHref?: string;
-  sandboxConnectionLabel?: string;
   sandboxConnectionUnavailable?: boolean;
 }) {
   const active = deviceFlow?.status === "starting" || deviceFlow?.status === "prompted";
@@ -146,14 +143,15 @@ export function ChatGptSubscriptionControls({
                 onSandboxConnectionSelect();
               }}
             >
-              {sandboxConnectionLabel}
+              a sandbox provider
             </a>{" "}
-            for this workspace before signing in with ChatGPT.
+            for this workspace before signing in with ChatGPT. A Codex access token or OpenAI API
+            key doesn’t need a sandbox.
           </p>
         ) : (
           <p className="text-xs leading-5 text-warning">
-            Ask a workspace owner or admin to connect {sandboxConnectionLabel}, or use a Codex
-            access token or OpenAI API key.
+            Ask a workspace owner or admin to connect a sandbox provider, or use a Codex access
+            token or OpenAI API key, which don’t need a sandbox.
           </p>
         )
       ) : null}
@@ -240,7 +238,6 @@ export function CodexConnectionPanel({
   onStatusChange,
   returnTo,
   sandboxConnectionHref,
-  sandboxConnectionLabel,
   sandboxConnectionReady,
   sandboxConnectionUnavailable,
   workspaceId,
@@ -688,7 +685,6 @@ export function CodexConnectionPanel({
               onStart={handleStartChatGptSignIn}
               pendingAction={pendingAction}
               sandboxConnectionHref={sandboxConnectionHref}
-              sandboxConnectionLabel={sandboxConnectionLabel}
               sandboxConnectionUnavailable={sandboxConnectionUnavailable}
             />
           ) : (
