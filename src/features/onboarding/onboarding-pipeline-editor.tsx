@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 
+import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { useOptionalLiveRegion } from "@/components/ui/live-region";
 import {
   pipelineSaveError,
@@ -12,6 +13,7 @@ import { useReportStepDraft } from "@/features/onboarding/use-report-step-draft"
 import {
   appendDraftStage,
   fieldErrorsForStage,
+  focusPipelineField,
   keepKnownApproverIds,
   moveDraftStage,
   OperatingRulesField,
@@ -39,6 +41,8 @@ import { notifySessionRepositoriesChanged } from "@/features/sessions/session-re
 type OnboardingPipelineEditorProps = {
   canManage: boolean;
   navigationPending?: boolean;
+  /** Leaves the editor (after any discard confirmation). Without it, Cancel only discards edits. */
+  onCancel?: () => void;
   onCompleted: (action: string, pipeline: SessionPipeline) => Promise<boolean>;
   onDraftStateChange?: (state: OnboardingStepDraftState) => void;
   onRetryProgress: () => Promise<boolean>;
@@ -50,6 +54,7 @@ type OnboardingPipelineEditorProps = {
 export function OnboardingPipelineEditor({
   canManage,
   navigationPending,
+  onCancel,
   onCompleted,
   onDraftStateChange,
   onRetryProgress,
@@ -68,7 +73,9 @@ export function OnboardingPipelineEditor({
   const [isSaving, setIsSaving] = useState(false);
   const [progressPending, setProgressPending] = useState(false);
   const [removeIndex, setRemoveIndex] = useState<number | null>(null);
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const removeFocusRef = useRef<HTMLElement | null>(null);
+  const cancelFocusRef = useRef<HTMLElement | null>(null);
   const validation: PipelineDraftValidationResult = hasAttemptedSave
     ? validatePipelineDraft({ name, stages })
     : { ok: true };
@@ -135,6 +142,24 @@ export function OnboardingPipelineEditor({
     announce(stage.id ? `${label} will be archived when saved.` : `Discarded unsaved ${label}.`);
   }
 
+  function discardChanges() {
+    if (!pipeline) return;
+    setName(pipeline.name);
+    setOperatingRules(pipeline.operatingRulesMd ?? "");
+    setStages(keepKnownApproverIds(pipeline.stages.map(stageToDraft), workspaceMembers));
+    setHasAttemptedSave(false);
+    setError(null);
+  }
+
+  function handleCancel() {
+    if (dirty) {
+      cancelFocusRef.current = document.activeElement as HTMLElement | null;
+      setConfirmingDiscard(true);
+      return;
+    }
+    onCancel?.();
+  }
+
   async function savePipeline() {
     setError(null);
     const stagesToSave = keepKnownApproverIds(stages, workspaceMembers);
@@ -144,7 +169,7 @@ export function OnboardingPipelineEditor({
       setStages(stagesToSave);
       const targetId = pipelineValidationTargetId(nextValidation.issues[0]!);
       if (targetId) {
-        window.setTimeout(() => document.getElementById(targetId)?.focus(), 0);
+        window.setTimeout(() => focusPipelineField(targetId), 0);
       }
       return;
     }
@@ -266,6 +291,7 @@ export function OnboardingPipelineEditor({
         canManage={canManage}
         isPending={isSaving || Boolean(navigationPending)}
         onAddStage={handleAddStage}
+        onCancel={dirty || onCancel ? handleCancel : undefined}
         onSave={() => void savePipeline()}
         saveDisabled={progressPending && !dirty}
       />
@@ -284,6 +310,31 @@ export function OnboardingPipelineEditor({
           Unsaved changes
         </p>
       ) : null}
+
+      <DestructiveConfirmationDialog
+        actionLabel="Discard changes"
+        cancelLabel="Keep editing"
+        description="Your edits to the pipeline will be lost."
+        onConfirm={() => {
+          setConfirmingDiscard(false);
+          discardChanges();
+          if (onCancel) {
+            cancelFocusRef.current = null;
+            onCancel();
+          } else {
+            // Cancel disappears once the draft is clean; keep focus in the editor.
+            cancelFocusRef.current = document.getElementById("pipeline-add-stage");
+          }
+        }}
+        onOpenChange={(open) => {
+          if (!open) setConfirmingDiscard(false);
+        }}
+        open={confirmingDiscard}
+        pending={false}
+        pendingLabel="Discarding…"
+        restoreFocusRef={cancelFocusRef}
+        title="Discard unsaved changes?"
+      />
 
       <RemoveStageDialog
         onConfirm={() => {
