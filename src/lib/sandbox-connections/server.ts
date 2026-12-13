@@ -83,6 +83,13 @@ export class SandboxConnectionActiveWorkError extends Error {
   }
 }
 
+export class SandboxSettingsStaleError extends Error {
+  constructor() {
+    super("Sandbox provider setting changed. Refresh and try again.");
+    this.name = "SandboxSettingsStaleError";
+  }
+}
+
 export { providerLabel };
 
 export function getEnabledSandboxProviders(): SandboxProvider[] {
@@ -480,8 +487,56 @@ export async function setActiveSandboxProvider(input: {
   if (data === "locked") throw new SandboxConnectionMutationInProgressError();
   if (data === "missing") throw new SandboxConnectionMissingError(input.provider);
   if (data === "invalid") throw new SandboxConnectionInvalidError(input.provider);
-  if (data === "stale") throw new Error("Sandbox provider setting changed. Refresh and try again.");
+  if (data === "stale") throw new SandboxSettingsStaleError();
   throw new Error("Could not update the sandbox provider.");
+}
+
+/**
+ * After a connection is saved, make it the workspace default when the current default has
+ * no saved connection at all (a fresh workspace still points at the seeded provider). A
+ * saved-but-failing default is left alone: switching away from it is the user's call.
+ * Best effort: a concurrent change, active work or a lock keeps the current default.
+ */
+export async function adoptSandboxProviderIfNoDefault(input: {
+  admin: AdminClient;
+  memberId: string;
+  provider: SandboxProvider;
+  workspaceId: string;
+}): Promise<SandboxSettingsResponse> {
+  const overview = await loadWorkspaceSandboxOverview(input.admin, input.workspaceId);
+  if (
+    overview.activeProvider === input.provider ||
+    overview.connections[overview.activeProvider] !== null ||
+    overview.connections[input.provider]?.status !== "connected"
+  ) {
+    return overview;
+  }
+  try {
+    await setActiveSandboxProvider({
+      admin: input.admin,
+      expectedRevision: overview.revision,
+      memberId: input.memberId,
+      provider: input.provider,
+      workspaceId: input.workspaceId,
+    });
+  } catch (error) {
+    if (
+      error instanceof SandboxSettingsStaleError ||
+      error instanceof SandboxConnectionActiveWorkError ||
+      error instanceof SandboxConnectionMutationInProgressError ||
+      error instanceof SandboxConnectionMissingError ||
+      error instanceof SandboxConnectionInvalidError
+    ) {
+      console.warn("[sandbox-connection] kept the workspace default after saving a connection", {
+        error: error.message,
+        provider: input.provider,
+        workspaceId: input.workspaceId,
+      });
+      return loadWorkspaceSandboxOverview(input.admin, input.workspaceId);
+    }
+    throw error;
+  }
+  return loadWorkspaceSandboxOverview(input.admin, input.workspaceId);
 }
 
 export async function stopWorkspaceOwnedSandboxes(input: {

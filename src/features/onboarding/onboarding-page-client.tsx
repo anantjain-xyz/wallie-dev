@@ -348,6 +348,12 @@ export function OnboardingPageClient({
     activeStep.id === "sandbox" &&
     !activeStepAlreadyResolved &&
     !data.setupHealth.sandboxConnection.connected;
+  // Until the shared step footer lands, the Sandbox step explains its own disabled Continue
+  // when the step blocker above it has nothing to say (nothing connected yet).
+  const sandboxContinueHint =
+    sandboxContinueBlocked && !data.setupHealth.sandboxConnection.anyConnected
+      ? "Connect a sandbox provider to continue."
+      : null;
   const runtimeCompletionBlocked =
     activeStep.id === "runtime" &&
     !activeStepAlreadyResolved &&
@@ -369,7 +375,12 @@ export function OnboardingPageClient({
     activeStep.id === "repository"
       ? repositoryStepBlocker(data)
       : activeStep.id === "sandbox" || activeStep.id === "runtime"
-        ? executionStepBlocker(activeStep.id, runtimeCompletionState, verifyChecklist)
+        ? executionStepBlocker(
+            activeStep.id,
+            runtimeCompletionState,
+            verifyChecklist,
+            data.setupHealth.sandboxConnection,
+          )
         : null;
   const skipAllowed = canSkipOnboardingStep(onboarding.currentStep);
 
@@ -1013,23 +1024,31 @@ export function OnboardingPageClient({
               data.canManage &&
               !requiresInlineCompletion &&
               !githubContinueBlocked ? (
-                <button
-                  className={cn("ui-button-primary min-h-11", styles.continue)}
-                  disabled={
-                    navigationDisabled ||
-                    repositoryContinueBlocked ||
-                    sandboxContinueBlocked ||
-                    runtimeCompletionBlocked
-                  }
-                  onClick={() => requestLeave(() => void continueSetup())}
-                  type="button"
-                >
-                  <ActionButtonLabel
-                    idle="Continue"
-                    pending={savingAction === "continue"}
-                    pendingLabel="Saving…"
-                  />
-                </button>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <button
+                    aria-describedby={sandboxContinueHint ? "onboarding-continue-hint" : undefined}
+                    className={cn("ui-button-primary min-h-11", styles.continue)}
+                    disabled={
+                      navigationDisabled ||
+                      repositoryContinueBlocked ||
+                      sandboxContinueBlocked ||
+                      runtimeCompletionBlocked
+                    }
+                    onClick={() => requestLeave(() => void continueSetup())}
+                    type="button"
+                  >
+                    <ActionButtonLabel
+                      idle="Continue"
+                      pending={savingAction === "continue"}
+                      pendingLabel="Saving…"
+                    />
+                  </button>
+                  {sandboxContinueHint ? (
+                    <p className="type-secondary text-muted" id="onboarding-continue-hint">
+                      {sandboxContinueHint}
+                    </p>
+                  ) : null}
+                </div>
               ) : null}
             </section>
 

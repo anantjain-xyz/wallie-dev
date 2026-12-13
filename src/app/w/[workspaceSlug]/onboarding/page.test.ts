@@ -122,7 +122,9 @@ const onboardingData = {
     },
     latestSandboxCapabilityCheck: null,
     sandboxConnection: {
+      anyConnected: true,
       connected: true,
+      connectedProviders: ["vercel"],
       connectionRevision: "revision-vercel-1",
       displayName: "wallie-sandboxes",
       lastValidationError: null,
