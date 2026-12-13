@@ -9,7 +9,7 @@ const stepLoadingLayout = {
   github: { minHeight: "min-h-52 sm:min-h-28", panel: false },
   repository: { minHeight: "min-h-40", panel: false },
   pipeline: { minHeight: "min-h-[480px]", panel: true },
-  linear: { minHeight: "min-h-[480px]", panel: true },
+  linear: { minHeight: "min-h-36", panel: false },
   sandbox: { minHeight: "min-h-[440px]", panel: true },
   runtime: { minHeight: "min-h-[440px]", panel: true },
   verify: { minHeight: "min-h-72", panel: true },

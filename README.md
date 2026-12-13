@@ -233,7 +233,7 @@ workspaces/[workspaceId]/repository-profile/                    <- workspace_rep
 workspaces/[workspaceId]/sandbox-capability-check/              <- probe active sandbox-provider readiness
 workspaces/[workspaceId]/sandbox-settings/                      <- active provider switch (PATCH; RSC reads)
 workspaces/[workspaceId]/sandbox-connections/[provider]/        <- encrypted Vercel/E2B/Daytona connections (PUT/DELETE; RSC reads)
-workspaces/[workspaceId]/linear-routing/                        <- Linear status mappings (PUT; onboarding also sets default-factory stages)
+workspaces/[workspaceId]/linear-routing/                        <- Linear status mappings (PUT)
 workspaces/[workspaceId]/factories/[factoryId]/linear-stage-routing/ <- per-factory rework/landing stages (GET/PUT)
 workspaces/[workspaceId]/onboarding/ + onboarding/complete/     <- per-workspace setup state
 workspaces/[workspaceId]/maintenance/tick/                      <- privileged maintenance trigger
@@ -545,7 +545,7 @@ Wallie verifies ownership before saving a connection. The browser-bound flow is 
 
 Wallie discovers Linear work by polling the mapped project or team.
 
-1. Generate a personal API key at <https://linear.app/settings/api>.
+1. Create a personal API key in Linear under Settings → Account → Security & access (<https://linear.app/settings/account/security>).
 2. After you create a workspace in Wallie, paste the key into **Workspace -> Integrations -> Linear**. Saving the key automatically calls `POST /api/linear/test-connection`.
 3. To publish comments or configured status transitions, grant the key the required write access and enable those actions on the mapped resource. See [linked Linear outcomes](docs/architecture/linear-issue-discovery.md#linked-linear-outcomes).
 

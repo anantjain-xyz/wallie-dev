@@ -11,6 +11,7 @@ import {
   sandboxStepData,
   verificationCheck,
   verificationData,
+  workspaceSecret,
 } from "@/features/onboarding/fixtures";
 import { OnboardingLoading } from "@/features/onboarding/onboarding-loading";
 import { OnboardingPageClient } from "@/features/onboarding/onboarding-page-client";
@@ -42,6 +43,7 @@ export default async function OnboardingPreview({
       "pipeline-editor",
       "linear",
       "linear-new",
+      "linear-saved",
       "runtime",
       "runtime-opencode",
       "finish",
@@ -279,6 +281,18 @@ export default async function OnboardingPreview({
     // Linear before a key is saved: the footer explains why Continue waits and offers Skip.
     data.onboarding.currentStep = "linear";
     data.onboarding.skippedSteps = [];
+    return <OnboardingPageClient initialData={data} initialNow="2026-09-06T19:20:00.000Z" />;
+  }
+  if (state === "linear-saved") {
+    // A key is already saved: Continue is ready and the step points to routing settings.
+    data.onboarding.currentStep = "linear";
+    data.onboarding.skippedSteps = [];
+    data.linearSecret = workspaceSecret("LINEAR_API_KEY", { valuePreview: "lin_api_…4f2c" });
+    data.setupHealth.linearKey = {
+      configured: true,
+      status: "present",
+      updatedAt: data.linearSecret.updatedAt,
+    };
     return <OnboardingPageClient initialData={data} initialNow="2026-09-06T19:20:00.000Z" />;
   }
   if (state === "repository" || state === "linear" || state === "runtime" || state === "finish") {

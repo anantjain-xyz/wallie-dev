@@ -274,9 +274,14 @@ for (const width of [1440, 390]) {
       ).toBeVisible();
       await expect(page.getByText("Provider details must not appear.")).toHaveCount(0);
       await capture(page, info, "linear-key-saved-test-failed");
+      await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
+      await expect(
+        page.getByText("Linear didn’t accept the key. Test it again or replace it to continue."),
+      ).toBeVisible();
       await page.getByRole("button", { name: "Test key", exact: true }).click();
       await expect(page.getByText("Linear accepted the API key.")).toBeVisible();
-      await expect(page.getByLabel("Replace Linear API key")).toHaveValue("");
+      await expect(page.getByRole("button", { name: "Replace key" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Continue" })).toBeEnabled();
       expect(saves).toBe(1);
       expect(tests).toBe(2);
     });
