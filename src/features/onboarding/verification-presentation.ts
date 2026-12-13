@@ -177,6 +177,21 @@ export function getVerificationRecovery(
   return { ...verificationRecovery[blocker.id], step: blocker.step };
 }
 
+/**
+ * The label of the action that runs the sandbox capability check when no recovery step applies
+ * (`getVerificationRecovery` returned null). The Verify step's main button and the setup-check
+ * rows both read it, so they always name the same action.
+ */
+export function getVerificationRunLabel(
+  data: WorkspaceOnboardingData,
+  blocker: VerifyChecklistItem | undefined,
+) {
+  const check = data.setupHealth.latestSandboxCapabilityCheck;
+  if (check?.status === "running") return "Checking…";
+  if (blocker?.statusLabel === "Failed") return "Retry verification";
+  return check ? "Verify again" : "Verify setup";
+}
+
 export function githubSetupBlocker(github: WorkspaceOnboardingData["github"]) {
   if (!github.installation) {
     return github.missingAppKeys.length
