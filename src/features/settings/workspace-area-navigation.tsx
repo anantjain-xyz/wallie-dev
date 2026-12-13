@@ -17,6 +17,9 @@ import { registerSettingsLeaveGuard } from "@/features/settings/settings-leave-g
 
 export const WORKSPACE_AREA_SECTIONS_ID = "workspace-sections";
 
+/** The reader acting on the page ends re-reaching a linked section that was replaced. */
+const RELEASE_EVENTS = ["keydown", "pointerdown", "touchmove", "wheel"] as const;
+
 /**
  * Opens and scrolls to the section a `#hash` names once it has rendered (sections stream in
  * behind Suspense), as the Settings outline does for its anchors. Anchor ids are the ones these
@@ -78,6 +81,10 @@ function WorkspaceAreaGuards() {
   useEffect(() => {
     const sections = document.getElementById(WORKSPACE_AREA_SECTIONS_ID) ?? document.body;
     let pending: { hash: string; origin: Element | null } | null = null;
+    // The section a hash last focused. A lazy island (`settings-islands-lazy.tsx`) can replace
+    // its server-rendered section once its chunk loads, which drops focus to the body; the
+    // replacement is reached again until the reader first acts on the page.
+    let reached: { hash: string; target: HTMLElement } | null = null;
     const reachPending = () => {
       if (!pending) return;
       const { hash, origin } = pending;
@@ -87,18 +94,37 @@ function WorkspaceAreaGuards() {
       // A control inside the section (the factory Manage toggle) moved the hash: keep its focus.
       if (origin && target.contains(origin)) return;
       if (document.activeElement === origin || document.activeElement === document.body) {
-        reachWorkspaceSectionHash(hash, sections);
+        const section = reachWorkspaceSectionHash(hash, sections);
+        reached = section ? { hash, target: section } : null;
       }
     };
+    const reachReplaced = () => {
+      if (!reached || document.activeElement !== document.body) return;
+      if (reached.target.isConnected && !reached.target.closest("[hidden]")) return;
+      const target = workspaceSectionForHash(reached.hash, sections);
+      if (!target || target === reached.target) return;
+      reached = { hash: reached.hash, target };
+      reachWorkspaceSectionHash(reached.hash, sections);
+    };
+    const onMutation = () => {
+      reachPending();
+      reachReplaced();
+    };
     const syncHash = () => {
+      reached = null;
       pending = window.location.hash
         ? { hash: window.location.hash, origin: document.activeElement }
         : null;
       reachPending();
     };
+    const release = () => {
+      reached = null;
+    };
     syncHash();
     window.addEventListener("hashchange", syncHash);
-    const observer = new MutationObserver(reachPending);
+    const releaseOptions = { capture: true, passive: true } as const;
+    for (const type of RELEASE_EVENTS) window.addEventListener(type, release, releaseOptions);
+    const observer = new MutationObserver(onMutation);
     observer.observe(sections, {
       attributes: true,
       attributeFilter: ["hidden"],
@@ -108,6 +134,7 @@ function WorkspaceAreaGuards() {
     return () => {
       observer.disconnect();
       window.removeEventListener("hashchange", syncHash);
+      for (const type of RELEASE_EVENTS) window.removeEventListener(type, release, releaseOptions);
     };
   }, []);
 
