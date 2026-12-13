@@ -19,7 +19,7 @@ import {
   type ForemanReadOnlyInference,
   type ForemanReadOnlyPermit,
 } from "./foreman-issuance";
-import { openRouterForemanModelId } from "./foreman-provider-route";
+import { isForemanModel, openRouterForemanModelId } from "./foreman-provider-route";
 import type { ForemanInferenceProvider, ForemanUsage } from "./foreman-runtime";
 
 const apiBase = "https://openrouter.ai/api/v1";
@@ -119,16 +119,24 @@ function perMillionCeiling(usdPerToken: string) {
   return Number(`${mantissa}e${-scale}`);
 }
 
-/** The worst price any eligible endpoint charges; routing is then capped at it. */
+/**
+ * The worst price any eligible endpoint charges; routing is then capped at it.
+ * Only endpoints that list `max_tokens` are eligible: OpenRouter silently drops
+ * a parameter an endpoint does not support unless `require_parameters` is set,
+ * and without it the per-attempt output cap would not bind the provider.
+ */
 function readPricing(data: unknown): Pricing | null {
   const parsed = endpointsEnvelope.safeParse(data);
   if (!parsed.success) return null;
-  const { endpoints } = parsed.data.data;
-  const structured = endpoints.filter(({ supported_parameters }) =>
+  const capped = parsed.data.data.endpoints.filter(({ supported_parameters }) =>
+    supported_parameters?.includes("max_tokens"),
+  );
+  if (capped.length === 0) return null;
+  const structured = capped.filter(({ supported_parameters }) =>
     supported_parameters?.includes("response_format"),
   );
   const jsonMode = structured.length > 0;
-  const eligible = jsonMode ? structured : endpoints;
+  const eligible = jsonMode ? structured : capped;
   const highest = (read: (pricing: (typeof eligible)[number]["pricing"]) => string) =>
     eligible
       .map(({ pricing }) => read(pricing))
@@ -221,7 +229,8 @@ export function createOpenRouterForemanProvider({
   decrypt?: (ciphertext: string) => string;
 }): ForemanInferenceProvider {
   const parsed = openRouterForemanIssuanceSchema.safeParse(issued);
-  if (!parsed.success) return async () => blocked();
+  if (!parsed.success || !isForemanModel("opencode", parsed.data.model))
+    return async () => blocked();
   return bindIssuedForemanTicket(
     parsed.data,
     pin,
@@ -338,7 +347,8 @@ function createOpenRouterReadOnlyInference({
           stream: false,
           usage: { include: true },
           provider: {
-            require_parameters: pricing.jsonMode,
+            // Route only to endpoints that honour every parameter, `max_tokens` included.
+            require_parameters: true,
             data_collection: "deny",
             max_price: pricing.maxPrice,
           },
