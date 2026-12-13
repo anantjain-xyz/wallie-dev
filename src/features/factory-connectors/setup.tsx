@@ -16,6 +16,7 @@ import { useApiAction } from "@/features/settings/use-api-action";
 import {
   connectorCatalogResponseSchema,
   connectorSetupCommandSchema,
+  connectorSetupErrorCodes,
   connectorSetupResponseSchema,
   type ConnectorCatalogResponse,
   type ConnectorSetupCommand,
@@ -108,6 +109,7 @@ function useConnectorSetup(
     errorText: (_error, [command]) =>
       `Couldn’t ${setupAction[command.action]}. Reload resources and try again.`,
     safeError: {
+      messages: connectorSetupErrorCodes,
       unconfirmed: "Couldn’t confirm the change. Reload connector resources before trying again.",
     },
     onSuccess: (payload, [command]) => {

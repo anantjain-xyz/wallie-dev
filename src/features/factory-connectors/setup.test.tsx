@@ -421,3 +421,39 @@ it("offers release only for a disabled mapping and sends the exact revisions", a
     await screen.findByText("Resource released. Another factory or workspace can map it now."),
   ).toBeVisible();
 });
+
+it("explains when a shared Linear organization needs a Linear admin key", async () => {
+  const request = vi
+    .fn<(url: string, init?: RequestInit) => Promise<Response>>()
+    .mockResolvedValueOnce(catalog("team", teamId, "Fixture team"))
+    .mockResolvedValueOnce(
+      Response.json(
+        { code: "linear_admin_required", error: "Refused by the server." },
+        { status: 403 },
+      ),
+    );
+  vi.stubGlobal("fetch", request);
+  const onChanged = vi.fn();
+  const user = userEvent.setup();
+  render(
+    <ConnectorSetup
+      disabled={false}
+      endpoint={endpoint}
+      installations={[]}
+      onChanged={onChanged}
+      provider="linear"
+      resources={[]}
+      workspaceSlug="acme"
+    />,
+    { wrapper: OverlayProvider },
+  );
+
+  await user.click(screen.getByRole("button", { name: "Check Linear access" }));
+  await user.click(await screen.findByRole("button", { name: "Connect Linear" }));
+  expect(
+    await screen.findByText(
+      "Another workspace already uses this Linear organization. To connect it here too, save an API key from a Linear admin in Linear settings.",
+    ),
+  ).toBeVisible();
+  expect(onChanged).not.toHaveBeenCalled();
+});

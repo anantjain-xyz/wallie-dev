@@ -4,11 +4,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod/v4";
 
 import { configureConnectorInstallation } from "@/lib/connectors/installations";
-import type {
-  ConnectorCatalogResponse,
+import {
+  connectorSetupErrorCodes,
+  type ConnectorCatalogResponse,
   ConnectorSetupCommand,
-  ConnectorSetupResponse,
-  connectorCatalogQuerySchema,
+  type ConnectorSetupResponse,
+  type connectorCatalogQuerySchema,
 } from "@/lib/connectors/setup-contracts";
 import {
   ConnectorProviderUnavailable,
@@ -45,6 +46,7 @@ class ConnectorSetupFailure extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -75,6 +77,12 @@ export async function resolveConnectorSetupContext(params: Promise<unknown>) {
 }
 
 export function connectorSetupErrorResponse(error: unknown) {
+  if (error instanceof ConnectorSetupFailure && error.code) {
+    return Response.json(
+      { error: error.message, code: error.code },
+      { status: error.status, headers },
+    );
+  }
   if (
     error instanceof ConnectorSetupFailure ||
     error instanceof SlackSetupFailure ||
@@ -489,10 +497,12 @@ export async function applyConnectorSetup(
     }
 
     const secret = await linearCredential(admin, scope);
-    const tenant = await linearCatalogProvider(secret.encrypted_value, signal).tenant();
+    const tenant = await linearCatalogProvider(secret.encrypted_value, signal).connectAuthority();
     if (tenant.id !== command.expectedTenantId) {
       throw new ConnectorSetupFailure(409, "Linear organization changed.");
     }
+    // The database refuses a non-admin key only when another workspace already
+    // holds this organization, so the first workspace's setup is unchanged.
     return configureConnectorInstallation(admin, {
       ...expected,
       installation: {
@@ -501,7 +511,17 @@ export async function applyConnectorSetup(
         externalInstallationId: tenant.id,
         secretId: secret.id,
         materialRevision: secret.material_revision,
+        adminVerified: tenant.admin,
       },
+    }).catch((error: unknown) => {
+      if (z.object({ code: z.literal("PT403") }).safeParse(error).success) {
+        throw new ConnectorSetupFailure(
+          403,
+          connectorSetupErrorCodes.linear_admin_required,
+          "linear_admin_required",
+        );
+      }
+      throw error;
     });
   }
 

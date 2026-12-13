@@ -33,6 +33,11 @@ export const connectorFixtureStates = {
       },
     ],
   },
+  /**
+   * No Linear connector yet. Connecting Linear is refused because another
+   * workspace holds the organization and the saved key is not a Linear admin's.
+   */
+  "linear-admin-required": { canConfigure: true, installations: [], resources: [] },
 } satisfies Record<string, ConnectorInventory>;
 
 export type ConnectorFixtureState = keyof typeof connectorFixtureStates;
