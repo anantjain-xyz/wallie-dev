@@ -875,7 +875,55 @@ describe("Vercel connect form", () => {
     expect(projectId).not.toHaveAttribute("aria-invalid");
   });
 
-  it("keeps the team and project pickers when the save couldn't reach Vercel", async () => {
+  it("offers a retry and keeps the team and project pickers when the save couldn't reach Vercel", async () => {
+    const user = userEvent.setup();
+    const saveUrl = `/api/workspaces/${workspaceId}/sandbox-connections/vercel`;
+    const requests = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ teams: [northwind] }))
+      .mockResolvedValueOnce(Response.json({ projects: [{ id: "prj_123", name: "Runner" }] }))
+      .mockResolvedValueOnce(
+        Response.json({ error: "Vercel connection check could not finish." }, { status: 400 }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ error: "Vercel connection check could not finish." }, { status: 400 }),
+      );
+    const { onSettingsChange, setFlashMessage } = renderSection({ variant: "onboarding" });
+    await openVercelForm(user);
+    await pasteToken(user);
+    const team = await screen.findByRole("combobox", { name: "Team" });
+    const project = await screen.findByRole("combobox", { name: "Project" });
+    const connect = screen.getByRole("button", { name: "Connect Vercel Sandbox" });
+
+    await user.click(connect);
+
+    expect(
+      await screen.findByText("Wallie couldn’t reach Vercel to check the connection. Try again."),
+    ).toBeVisible();
+    expect(
+      screen.queryByText(
+        "Couldn’t save the Vercel Sandbox connection. Check the connection details and try again.",
+      ),
+    ).not.toBeInTheDocument();
+    expect(team).toBeInTheDocument();
+    expect(project).toBeInTheDocument();
+    expect(screen.queryByLabelText("Team ID")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Project ID")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Vercel token")).not.toHaveAttribute("aria-invalid");
+    expect(setFlashMessage).not.toHaveBeenCalled();
+    expect(onSettingsChange).not.toHaveBeenCalled();
+
+    // Retrying sends the same target again without re-picking it.
+    await user.click(connect);
+    await waitFor(() => expect(requests).toHaveBeenCalledTimes(4));
+    expect(requests.mock.calls.filter(([url]) => url === saveUrl)).toHaveLength(2);
+    expect(JSON.parse(String(requests.mock.calls[3]?.[1]?.body))).toMatchObject({
+      projectId: "prj_123",
+      teamId: "team_123",
+    });
+  });
+
+  it("keeps generic copy for an unrecognized save failure and never echoes server text", async () => {
     const user = userEvent.setup();
     vi.spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(Response.json({ teams: [northwind] }))

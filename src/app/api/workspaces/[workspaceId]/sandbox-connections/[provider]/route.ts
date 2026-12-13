@@ -30,6 +30,9 @@ import { upsertVercelSandboxConnectionSchema } from "@/lib/vercel-sandbox/contra
 import { saveVercelSandboxConnection } from "@/lib/vercel-sandbox/server";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
+/** Stable code for a Vercel check that couldn't finish; `sandbox-provider-section.tsx` allowlists it. */
+const VERCEL_CHECK_UNFINISHED_ERROR = "Vercel connection check could not finish.";
+
 type RouteContext = { params: Promise<{ provider: string; workspaceId: string }> };
 
 export async function PUT(request: Request, context: RouteContext) {
@@ -96,10 +99,18 @@ export async function PUT(request: Request, context: RouteContext) {
       if (!parsed.success) return invalid(parsed.error.issues[0]?.message);
       const validation = await validateVercelSandboxCredentials(parsed.data);
       // 422 only when Vercel refused well-formed credentials, so the form offers the manual ID
-      // fields. A check that couldn't finish (network, Vercel 5xx, deadline) stays 400.
+      // fields. A check that couldn't finish (network, Vercel 5xx, deadline) is 400 with a fixed
+      // code the form maps to retry copy; its detail can hold provider output, so only the log
+      // sees it.
       if (!validation.ok) {
-        const rejected = "rejected" in validation && validation.rejected === true;
-        return invalid(validation.error, rejected ? 422 : 400);
+        if ("rejected" in validation && validation.rejected === true) {
+          return invalid(validation.error, 422);
+        }
+        console.warn("[sandbox-connection] Vercel credential check could not finish", {
+          error: validation.error,
+          workspaceId: access.context.workspace.id,
+        });
+        return invalid(VERCEL_CHECK_UNFINISHED_ERROR);
       }
       if (existing) {
         // A revoked token cannot retire its sandboxes. A validated replacement
