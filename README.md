@@ -396,10 +396,12 @@ For a managed Linux cloud workspace, follow the [cloud development guide](docs/c
 
 ### Native Supabase for disk-limited Linux environments
 
-Use this path on a single-user Linux x86-64 development machine with a non-root account, Node 24, npm, Python 3.12+, Bash, curl, flock, and access to npm and GHCR. The setup script selects native mode automatically when a running Docker daemon reports the `vfs` storage driver. Set `WALLIE_SUPABASE_MODE=docker` to force the existing Amp Docker path.
+For Codex Cloud, keep `bash scripts/cloud/run.sh setup` as the install command and run `bash scripts/cloud/run.sh dev` to start the app and worker. See [Cloud development](docs/cloud-development.md) for login and backend selection. The following commands cover Amp and standalone development.
+
+Use this path on a single-user Linux x86-64 development machine with a non-root account, Node 24, npm, Python 3.12+, Bash, curl, flock, and access to npm and GHCR. Amp orbs default to native Supabase regardless of the Docker driver. Refresh existing orb snapshots with `.agents/setup`. Use `WALLIE_SUPABASE_MODE=docker .agents/setup` to opt into the Docker CLI workflow. Resume remembers the selected backend.
 
 ```bash
-WALLIE_SUPABASE_MODE=native .agents/setup
+.agents/setup
 .agents/resume
 ```
 

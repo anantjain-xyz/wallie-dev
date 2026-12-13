@@ -28,6 +28,7 @@ storage="$runtime/storage-api"
 pids=()
 cleanup() {
   trap - EXIT INT TERM
+  rm -f "$state/ready"
   for pid in "${pids[@]}"; do kill -TERM "$pid" 2>/dev/null || true; done
   for pid in "${pids[@]}"; do wait "$pid" 2>/dev/null || true; done
   if [[ -n ${db_pid:-} ]]; then kill -INT "$db_pid" 2>/dev/null || true; fi
@@ -111,8 +112,9 @@ start gateway node "$scripts/gateway.mjs"
 ready gateway curl -fsS "$NEXT_PUBLIC_SUPABASE_URL/auth/v1/health"
 if [[ ${1:-} == setup ]]; then
   node "$scripts/smoke.mjs"
-  echo "Verified native Supabase. Run .agents/resume and source .wallie/native/app.env in your app shell."
+  echo "Verified native Supabase."
 else
+  echo "$$" > "$state/ready"
   echo "Native Supabase ready on $NEXT_PUBLIC_SUPABASE_URL"
   wait -n
   exit 1

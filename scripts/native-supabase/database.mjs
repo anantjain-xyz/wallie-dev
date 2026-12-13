@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync } from "node:fs";
-import { Client } from "../../.wallie/native/runtime/node_modules/pg/esm/index.mjs";
+import { Client } from "pg";
 
 async function main() {
   const db = new Client({ connectionString: process.env.DATABASE_URL });
@@ -43,6 +43,14 @@ async function main() {
         .filter((f) => f.endsWith(".sql"))
         .sort()
         .map((f) => "supabase/migrations/" + f);
+      const missing = [...applied].find(
+        (file) => file !== "supabase/seed.sql" && !files.includes(file),
+      );
+      if (missing) {
+        throw Error(
+          `Native database includes ${missing}, which is absent from this checkout. Use the matching branch or move .wallie/native aside and rerun setup for a fresh database.`,
+        );
+      }
       for (const file of [...files, "supabase/seed.sql"]) {
         if (applied.has(file)) continue;
         console.log("Applying", file);

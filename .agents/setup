@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prepare dependencies and verify Supabase, leaving services stopped for the
-# snapshot. Use WALLIE_SUPABASE_MODE=native for a Docker-free Linux setup.
+# snapshot. Set WALLIE_SUPABASE_MODE=docker to opt into CLI containers.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -98,38 +98,26 @@ stop_setup_dockerd() {
   fi
 }
 
-backend=${WALLIE_SUPABASE_MODE:-auto}
-if [[ "$backend" == auto ]]; then
-  backend=docker
-  if [[ "$(docker info --format '{{.Driver}}' 2>/dev/null || true)" == vfs ]]; then
-    backend=native
-  fi
-fi
+source scripts/native-supabase/mode.sh
+backend=$(supabase_mode setup amp)
 if [[ "$backend" == native ]]; then
   umask 077
   state="$PWD/.wallie/native"
   mkdir -p "$state"
   export npm_config_cache="$state/npm-cache" XDG_CACHE_HOME="$state/cache"
   export PATH="$state/tools/node_modules/.bin:$PATH"
-  # Reuse the store for a checkout that already has installed dependencies.
-  if [[ -f node_modules/.modules.yaml ]]; then
-    store=$(sed -n 's/^storeDir: \(.*\)\/v10$/\1/p' node_modules/.modules.yaml)
-    if [[ -n "$store" ]]; then export npm_config_store_dir="$store"; fi
-  fi
   export PNPM_HOME="${PNPM_HOME:-$state/pnpm}"
   if [[ "$(pnpm --version 2>/dev/null || true)" != "$PNPM_VERSION" ]]; then
     step "pnpm $PNPM_VERSION" npm install --prefix "$state/tools" --no-audit --no-fund "pnpm@$PNPM_VERSION"
   fi
-  step "pnpm install" install_node_deps
+  (reuse_pnpm_store; step "pnpm install" install_node_deps)
   if ! command -v chromium >/dev/null; then
     step "Playwright Chromium" pnpm exec playwright-core install chromium
   fi
   step "Native Supabase" bash scripts/native-supabase/run.sh setup
   echo native > .wallie/supabase-mode
+  echo "Run .agents/resume and source .wallie/native/app.env in your app shell."
   exit 0
-elif [[ "$backend" != docker ]]; then
-  echo "Expected WALLIE_SUPABASE_MODE=auto, native or docker" >&2
-  exit 1
 fi
 
 step "pnpm $PNPM_VERSION" ensure_pnpm

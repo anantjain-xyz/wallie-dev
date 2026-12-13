@@ -13,7 +13,7 @@ import urllib.request
 
 root = Path(sys.argv[1]).resolve()
 lock = Path(__file__).with_name("layers.json")
-versions = ["@embedded-postgres/linux-x64@17.6.0-beta.15", "pg@8.23.1"]
+versions = ["@embedded-postgres/linux-x64@17.6.0-beta.15"]
 fingerprint = hashlib.sha256(lock.read_bytes() + Path(__file__).read_bytes()).hexdigest()
 target = root / "runtime"
 marker = target / ".installed"

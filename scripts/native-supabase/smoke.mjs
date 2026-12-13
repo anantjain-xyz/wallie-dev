@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { Client } from "../../.wallie/native/runtime/node_modules/pg/esm/index.mjs";
+import { Client } from "pg";
 import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
 const url = "http://127.0.0.1:54521";
