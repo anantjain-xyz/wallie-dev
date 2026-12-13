@@ -1,6 +1,6 @@
 import type { AgentConfigEntry } from "@/app/api/agent-config/route";
 import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
-import { configuredAgentConfigKeys } from "@/features/onboarding/runtime-readiness";
+import { withSavedAgentConfigKeys } from "@/features/onboarding/runtime-readiness";
 import { deriveActiveSandboxConnectionHealth } from "@/features/onboarding/sandbox-connection-health";
 import type { CursorConnectionStatus } from "@/features/settings/cursor-connection-panel";
 import type { SettingsPageData } from "@/features/settings/data";
@@ -100,7 +100,10 @@ export function updateAgentConfigInSettingsData(
 ): SettingsPageData {
   const agentConfig = { ...currentData.agentConfig };
   for (const entry of entries) agentConfig[entry.key] = entry.value;
-  const configuredKeys = configuredAgentConfigKeys(agentConfig);
+  const configuredKeys = withSavedAgentConfigKeys(
+    currentData.setupHealth.agentConfig.configuredKeys,
+    entries,
+  );
 
   return {
     ...currentData,

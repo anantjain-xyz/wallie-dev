@@ -25,8 +25,8 @@ import { Tooltip } from "@/components/ui/tooltip";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import {
   buildRuntimeReadiness,
-  configuredAgentConfigKeys,
   resolveAgentConfigValue,
+  withSavedAgentConfigKeys,
   type AgentConfigMap,
   type RuntimeReadiness,
 } from "@/features/onboarding/runtime-readiness";
@@ -44,9 +44,11 @@ import {
   ALLOWED_AGENT_CONFIG_KEYS,
   RECOMMENDED_AGENT_CONFIG_DEFAULTS,
   STALL_TIMEOUT_MINUTE_LIMITS,
+  UNSET_AGENT_PROVIDER_FALLBACK,
   agentProviderSupportsEffort,
   getRecommendedAgentConfigDefault,
   getRecommendedAgentModel,
+  modelMatchesProvider,
   normalizeAgentProviderName,
   stallTimeoutMinutesToMs,
   type AgentProvider,
@@ -55,9 +57,11 @@ import {
   type AgentConfigDrafts,
   agentConfigValueToDraft,
   applyAgentConfigDraftChange,
+  draftFollowsRecommendedModel,
   parseAgentConfigDraft,
   pendingAgentProviderPersistValue,
 } from "@/lib/agent-config/drafts";
+import { agentModelCatalogEntries } from "@/lib/agent-config/model-catalog";
 import { discoverCursorModels } from "@/lib/cursor/client";
 import type {
   UpsertWorkspaceSecretResponse,
@@ -222,7 +226,10 @@ function updateAgentConfigInData(
       agentConfig[entry.key as AgentConfigKey] = entry.value;
     }
   }
-  const configuredKeys = configuredAgentConfigKeys(agentConfig);
+  const configuredKeys = withSavedAgentConfigKeys(
+    currentData.setupHealth.agentConfig.configuredKeys,
+    entries,
+  );
 
   return {
     ...currentData,
@@ -460,7 +467,8 @@ export default function RuntimeStep({
       onDataChange((current) => updateOpenCodeConnectionInData(current, status)),
     [onDataChange],
   );
-  const selectedDraftProvider = normalizeAgentProviderName(drafts.agent_provider) ?? "codex";
+  const selectedDraftProvider =
+    normalizeAgentProviderName(drafts.agent_provider) ?? UNSET_AGENT_PROVIDER_FALLBACK;
   const [cursorModels, setCursorModels] = useState<SelectOption[]>([]);
   useEffect(() => {
     if (selectedDraftProvider !== "cursor" || !data.setupHealth.cursorConnection?.connected) return;
@@ -489,12 +497,14 @@ export default function RuntimeStep({
   const fieldStatuses = fields.map((field) => {
     const draft = drafts[field.configKey];
     const validation = parseAgentConfigDraft(field.configKey, field.type, draft);
-    const isDirty = isAgentConfigDraftDirty(
-      field.configKey,
-      field.type,
-      draft,
-      savedDrafts[field.configKey],
-    );
+    // With no saved model, the selected provider's recommendation is not an
+    // edit: saving it would pin today's id instead of following the catalog.
+    const followsRecommendation =
+      field.configKey === "agent_model" &&
+      draftFollowsRecommendedModel(data.agentConfig.agent_model, draft, selectedDraftProvider);
+    const isDirty =
+      !followsRecommendation &&
+      isAgentConfigDraftDirty(field.configKey, field.type, draft, savedDrafts[field.configKey]);
     return {
       draft,
       field,
@@ -554,8 +564,11 @@ export default function RuntimeStep({
     ({ key, value }) => Boolean(key) && Boolean(value.trim()),
   );
   const visibleConfigKeys = new Set(fields.map((field) => field.configKey));
+  // "Save recommended defaults" never pins agent_model: an unset model follows
+  // the model catalog's recommendation.
   const missingDefaultKeys = ALLOWED_AGENT_CONFIG_KEYS.filter(
     (key) =>
+      key !== "agent_model" &&
       visibleConfigKeys.has(key) &&
       data.agentConfig[key] === undefined &&
       drafts[key] === defaultDraftForKey(key),
@@ -628,6 +641,12 @@ export default function RuntimeStep({
       );
       if (pendingProvider !== undefined) {
         config.agent_provider = pendingProvider;
+      }
+      if (Object.keys(config).length === 0) {
+        // Nothing differs from the saved settings: show the saved values.
+        setDrafts(buildAgentConfigDrafts(data.agentConfig));
+        setRuntimeMessage("Agent settings saved.");
+        return;
       }
 
       const response = await fetch("/api/agent-config", {
@@ -908,6 +927,7 @@ export default function RuntimeStep({
                       discoveredModels={selectedDraftProvider === "cursor" ? cursorModels : []}
                       onChange={(value) => handleFieldChange("agent_model", value)}
                       provider={selectedDraftProvider}
+                      savedModel={data.agentConfig.agent_model}
                       value={status.draft}
                     />
                   ) : status.field.type === "select" && status.field.options ? (
@@ -1169,19 +1189,36 @@ function RuntimeModelField({
   discoveredModels,
   onChange,
   provider,
+  savedModel,
   value,
 }: {
   disabled: boolean;
   discoveredModels: SelectOption[];
   onChange: (value: string) => void;
   provider: AgentProvider;
+  savedModel: unknown;
   value: string;
 }) {
   const [custom, setCustom] = useState(false);
   const recommended = getRecommendedAgentModel(provider);
+  const catalogOptions = agentModelCatalogEntries(provider).map(({ id, label }) =>
+    id === recommended
+      ? { label: `Recommended (currently ${id})`, value: id }
+      : { label: `${label} · ${id}`, value: id },
+  );
+  // A saved model that left the catalog stays pickable by name, not as custom text.
+  const savedOption =
+    typeof savedModel === "string" &&
+    modelMatchesProvider(provider, savedModel) &&
+    !catalogOptions.some((option) => option.value === savedModel)
+      ? [{ label: `Saved · ${savedModel}`, value: savedModel }]
+      : [];
+  const listedOptions = [...catalogOptions, ...savedOption];
   const options = [
-    { label: `Recommended · ${recommended}`, value: recommended },
-    ...discoveredModels.filter((option) => option.value !== recommended),
+    ...listedOptions,
+    ...discoveredModels.filter(
+      (option) => !listedOptions.some((listedOption) => listedOption.value === option.value),
+    ),
   ];
   const showCustom = custom || !options.some((option) => option.value === value);
   return (

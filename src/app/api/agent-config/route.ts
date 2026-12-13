@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import {
   ALLOWED_AGENT_CONFIG_KEYS,
-  RECOMMENDED_AGENT_CONFIG_DEFAULTS,
+  UNSET_AGENT_PROVIDER_FALLBACK,
   type AgentConfigKey,
   getRecommendedAgentConfigDefault,
   isAgentConfigKey,
@@ -53,6 +53,13 @@ const defaultsEnvelopeSchema = z.object({
     .optional(),
   workspaceId: z.string().uuid("Workspace id is invalid."),
 });
+
+/**
+ * Keys "Save recommended defaults" writes. `agent_model` is left unset so the
+ * workspace keeps following the recommended model in the model catalog
+ * instead of pinning today's recommendation forever.
+ */
+const RECOMMENDED_DEFAULT_KEYS = ALLOWED_AGENT_CONFIG_KEYS.filter((key) => key !== "agent_model");
 
 export type AgentConfigEntry = {
   key: AgentConfigKey;
@@ -194,8 +201,8 @@ export async function PATCH(request: Request) {
     typeof existingProviderRow?.value_json === "string"
       ? normalizeAgentProviderName(existingProviderRow.value_json)
       : null;
-  const defaultsProvider = configuredProvider ?? RECOMMENDED_AGENT_CONFIG_DEFAULTS.agent_provider;
-  const missingDefaults = ALLOWED_AGENT_CONFIG_KEYS.filter(
+  const defaultsProvider = configuredProvider ?? UNSET_AGENT_PROVIDER_FALLBACK;
+  const missingDefaults = RECOMMENDED_DEFAULT_KEYS.filter(
     (key) => !existingKeys.has(key) && !skippedKeys.has(key),
   );
 

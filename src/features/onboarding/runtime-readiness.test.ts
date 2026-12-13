@@ -5,7 +5,9 @@ import {
   buildVerifyChecklist,
   capabilityCheckMatchesCurrentSetup,
   resolveAgentConfigValue,
+  savedAgentConfigKeys,
   verifyBlockersFromChecklist,
+  withSavedAgentConfigKeys,
 } from "@/features/onboarding/runtime-readiness";
 import type { OnboardingSetupHealth, WorkspaceOnboardingState } from "@/lib/onboarding/contracts";
 
@@ -225,7 +227,45 @@ describe("buildRuntimeReadiness", () => {
         primaryRepositoryId: repositoryId,
         repositorySetup: health().repositorySetup,
       }).model,
-    ).toBe("claude-opus-4-8[1m]");
+    ).toBe("claude-opus-5-5");
+  });
+
+  it("asks a new OpenCode workspace for an OpenRouter key, not an OpenCode Zen key", () => {
+    const zenOnly = buildRuntimeReadiness({
+      agentConfig: { agent_provider: "opencode" },
+      claudeCodeConnection: health().claudeCodeConnection,
+      codexConnection: health().codexConnection,
+      openCodeConnection: { ...health().openCodeConnection, connected: true, providers: [] },
+      primaryRepositoryId: repositoryId,
+      repositorySetup: health().repositorySetup,
+    });
+    expect(zenOnly.model).toBe("openrouter/anthropic/claude-opus-5.5");
+    expect(zenOnly.canComplete).toBe(false);
+    expect(zenOnly.requirements.find((item) => item.id === "opencode-connection")).toBeUndefined();
+    expect(
+      zenOnly.requirements.find((item) => item.id === "opencode-provider-connection"),
+    ).toMatchObject({
+      detail: "Save your OpenRouter API key under provider ID “openrouter”.",
+      label: "OpenRouter API key",
+      passed: false,
+    });
+
+    const ready = buildRuntimeReadiness({
+      agentConfig: { agent_provider: "opencode" },
+      claudeCodeConnection: health().claudeCodeConnection,
+      codexConnection: health().codexConnection,
+      openCodeConnection: {
+        ...health().openCodeConnection,
+        connected: false,
+        providers: [{ providerId: "openrouter", updatedAt: "2026-12-12T00:00:00.000Z" }],
+      },
+      primaryRepositoryId: repositoryId,
+      repositorySetup: health().repositorySetup,
+    });
+    expect(ready.canComplete).toBe(true);
+    expect(
+      ready.requirements.find((item) => item.id === "opencode-provider-connection"),
+    ).toMatchObject({ detail: "Your OpenRouter API key is saved.", passed: true });
   });
 
   it("does not fail the agent-config requirement for Cursor Auto catalog ids", () => {
@@ -722,5 +762,58 @@ describe("buildVerifyChecklist", () => {
         onboarding: onboarding(),
       }).find((item) => item.id === "sandbox"),
     ).toMatchObject({ passed: false, statusLabel: "Stale" });
+  });
+});
+
+describe("saved agent config keys", () => {
+  const seededWorkspaceRows = [{ key: "agent_provider", seeded: true }];
+  const explicitlySavedRows = [
+    { key: "max_retries", seeded: false },
+    { key: "agent_provider", seeded: false },
+    { key: "agent_model", seeded: true },
+  ];
+
+  it("ignores rows Wallie seeded and keeps rows a person saved", () => {
+    expect(savedAgentConfigKeys(seededWorkspaceRows)).toEqual([]);
+    expect(savedAgentConfigKeys(explicitlySavedRows)).toEqual(["max_retries", "agent_provider"]);
+  });
+
+  it("counts every key a save wrote, including the seeded provider", () => {
+    expect(withSavedAgentConfigKeys([], [{ key: "agent_provider" }])).toEqual(["agent_provider"]);
+    expect(withSavedAgentConfigKeys(["max_retries"], [{ key: "agent_effort" }])).toEqual([
+      "max_retries",
+      "agent_effort",
+    ]);
+  });
+
+  it.each([
+    {
+      configuredKeys: savedAgentConfigKeys(seededWorkspaceRows),
+      detail: "Runtime setup was skipped.",
+      name: "a fresh workspace with only the seeded provider",
+    },
+    {
+      configuredKeys: savedAgentConfigKeys(explicitlySavedRows),
+      detail: "Agent runtime configuration is saved.",
+      name: "a workspace whose settings were saved",
+    },
+  ])("reports $name in Settings", ({ configuredKeys, detail }) => {
+    const base = health();
+    const current = health({
+      agentConfig: {
+        ...base.agentConfig,
+        configured: configuredKeys.length > 0,
+        configuredKeys,
+        status: configuredKeys.length > 0 ? "present" : "missing",
+      },
+    });
+    const checklist = buildVerifyChecklist({
+      agentConfig: current.agentConfig.values,
+      health: current,
+      mode: "settings",
+      onboarding: onboarding({ completedSteps: [], skippedSteps: ["runtime"] }),
+    });
+
+    expect(checklist.find((item) => item.id === "runtime")).toMatchObject({ detail, passed: true });
   });
 });

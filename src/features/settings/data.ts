@@ -7,7 +7,11 @@ import {
   type WorkspaceOnboardingData,
 } from "@/features/onboarding/data";
 import { loadAuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
-import { normalizeAgentProviderName, type AgentProvider } from "@/lib/agent-config/contracts";
+import {
+  UNSET_AGENT_PROVIDER_FALLBACK,
+  normalizeAgentProviderName,
+  type AgentProvider,
+} from "@/lib/agent-config/contracts";
 import { DEFAULT_LINEAR_ROUTING_CONFIG } from "@/lib/linear-routing/contracts";
 import { loadWorkspaceSandboxOverview, providerLabel } from "@/lib/sandbox-connections/server";
 import { approximatePayloadSizeBytes, withServerTiming } from "@/lib/server-timing";
@@ -516,7 +520,7 @@ export async function loadSettingsPageData(
                   provider:
                     normalizeAgentProviderName(
                       typeof provider === "string" ? provider : undefined,
-                    ) ?? "codex",
+                    ) ?? UNSET_AGENT_PROVIDER_FALLBACK,
                   sandboxLabel: providerLabel(sandbox.activeProvider),
                   sandboxReady:
                     sandbox.enabledProviders.includes(sandbox.activeProvider) &&

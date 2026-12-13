@@ -156,7 +156,7 @@ describe("ClaudeCodeRunner", () => {
     const [call] = runnerCalls(sandbox);
     expect(call.cmd).toBe("bash");
     expect(call.args[0]).toBe("-lc");
-    expect(call.args[1]).toContain("'--model' 'claude-opus-4-8[1m]'");
+    expect(call.args[1]).toContain("'--model' 'claude-opus-5-5'");
     expect(call.args[1]).toContain("'--effort' 'max'");
     expect(call.args[1]).not.toContain("--max-turns");
     expect(call.args[1]).toContain("'--bare'");

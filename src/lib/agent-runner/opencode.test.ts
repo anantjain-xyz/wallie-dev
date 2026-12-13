@@ -46,6 +46,9 @@ it("keeps the checkout's GitHub credential available through the isolated home",
 });
 
 const credential = { secret: "zen-secret-key-1234567890" };
+// These runs exercise the Zen key path; the recommended default model is an
+// OpenRouter model that needs a provider key instead.
+const ZEN_MODEL = "opencode/gpt-5.6-sol";
 const toolRevisionId = "00000000-0000-4000-8000-000000000001";
 const toolBearer = "opencode-approved-mcp-fixture";
 const approvedMcp = {
@@ -91,7 +94,7 @@ async function collectOpenCodeRecords(records: unknown[], exitCode = 0) {
     { exitCode },
   );
   const events: AgentEvent[] = [];
-  for await (const event of new OpenCodeRunner({ credential }).start({
+  for await (const event of new OpenCodeRunner({ credential, model: ZEN_MODEL }).start({
     sandbox,
     sessionId: "tool-results",
     prompt: "p",
@@ -232,7 +235,7 @@ describe("OpenCodeRunner", () => {
 
   it("removes the MCP config on setup failure before launching OpenCode", async () => {
     const sandbox = new FakeSandbox();
-    const runner = new OpenCodeRunner({ credential });
+    const runner = new OpenCodeRunner({ credential, model: ZEN_MODEL });
     await expect(
       collectOpenCode(runner, {
         sandbox,
@@ -270,7 +273,7 @@ describe("OpenCodeRunner", () => {
     ]);
     const events: AgentEvent[] = [];
     const run = async () => {
-      for await (const event of new OpenCodeRunner({ credential }).start({
+      for await (const event of new OpenCodeRunner({ credential, model: ZEN_MODEL }).start({
         sandbox,
         sessionId: "unverified-mcp",
         prompt: "Read the reference",
@@ -508,7 +511,7 @@ describe("OpenCodeRunner", () => {
       });
       const events: AgentEvent[] = [];
       const run = async () => {
-        for await (const event of new OpenCodeRunner({ credential }).start({
+        for await (const event of new OpenCodeRunner({ credential, model: ZEN_MODEL }).start({
           sandbox,
           sessionId: "interrupted",
           prompt: "p",
@@ -574,7 +577,7 @@ describe("OpenCodeRunner", () => {
         { stream: "stdout", data: records.map((record) => JSON.stringify(record)).join("\n") },
       ]);
       const events = [];
-      for await (const event of new OpenCodeRunner({ credential }).start({
+      for await (const event of new OpenCodeRunner({ credential, model: ZEN_MODEL }).start({
         sandbox,
         sessionId: "final-output",
         prompt: "p",
@@ -619,7 +622,7 @@ describe("OpenCodeRunner", () => {
         { stream: "stdout", data: records.map((record) => JSON.stringify(record)).join("\n") },
       ]);
       const events = [];
-      for await (const event of new OpenCodeRunner({ credential }).start({
+      for await (const event of new OpenCodeRunner({ credential, model: ZEN_MODEL }).start({
         sandbox,
         sessionId: "missing-final",
         prompt: "p",
@@ -655,7 +658,7 @@ describe("OpenCodeRunner", () => {
         { exitCode },
       );
       const events = [];
-      for await (const event of new OpenCodeRunner({ credential }).start({
+      for await (const event of new OpenCodeRunner({ credential, model: ZEN_MODEL }).start({
         sandbox,
         sessionId: "error-final",
         prompt: "p",
@@ -674,7 +677,7 @@ describe("OpenCodeRunner", () => {
   );
 
   it("requires a matching credential for the configured model provider", async () => {
-    expect(() => new OpenCodeRunner({ credential: { secret: "" } })).toThrow(
+    expect(() => new OpenCodeRunner({ credential: { secret: "" }, model: ZEN_MODEL })).toThrow(
       /OpenCode Zen API key/,
     );
     expect(
@@ -688,7 +691,7 @@ describe("OpenCodeRunner", () => {
       /"<provider-id>\/<model-id>"/,
     );
 
-    const runner = new OpenCodeRunner({ credential });
+    const runner = new OpenCodeRunner({ credential, model: ZEN_MODEL });
     expect(runner.provider).toBe("opencode");
     expect(runner.requiresSandbox).toBe(true);
     await expect(
@@ -952,7 +955,7 @@ describe("OpenCodeRunner", () => {
       },
     ]);
 
-    const events = await collectOpenCode(new OpenCodeRunner({ credential }), {
+    const events = await collectOpenCode(new OpenCodeRunner({ credential, model: ZEN_MODEL }), {
       prompt: "Implement it",
       sandbox,
       sessionId: "s",
@@ -1029,7 +1032,7 @@ describe("OpenCodeRunner", () => {
       },
     ]);
 
-    const events = await collectOpenCode(new OpenCodeRunner({ credential }), {
+    const events = await collectOpenCode(new OpenCodeRunner({ credential, model: ZEN_MODEL }), {
       prompt: "Implement it",
       sandbox,
       sessionId: "s",
@@ -1110,7 +1113,7 @@ describe("OpenCodeRunner", () => {
     ]);
 
     const events = [];
-    for await (const event of new OpenCodeRunner({ credential }).start({
+    for await (const event of new OpenCodeRunner({ credential, model: ZEN_MODEL }).start({
       prompt: "p",
       sandbox,
       sessionId: "s",
@@ -1149,7 +1152,7 @@ describe("OpenCodeRunner", () => {
     ]);
 
     const events = [];
-    for await (const event of new OpenCodeRunner({ credential }).start({
+    for await (const event of new OpenCodeRunner({ credential, model: ZEN_MODEL }).start({
       prompt: "p",
       sandbox,
       sessionId: "s",
@@ -1182,7 +1185,7 @@ describe("OpenCodeRunner", () => {
     ]);
 
     const events = [];
-    for await (const event of new OpenCodeRunner({ credential }).start({
+    for await (const event of new OpenCodeRunner({ credential, model: ZEN_MODEL }).start({
       prompt: "p",
       sandbox,
       sessionId: "s",
@@ -1216,7 +1219,7 @@ describe("OpenCodeRunner", () => {
     );
 
     const events = [];
-    for await (const event of new OpenCodeRunner({ credential }).start({
+    for await (const event of new OpenCodeRunner({ credential, model: ZEN_MODEL }).start({
       prompt: "p",
       sandbox,
       sessionId: "s",
@@ -1476,7 +1479,7 @@ describe("OpenCodeRunner", () => {
     async (length) => {
       const sandbox = new FakeSandbox();
       sandbox.scriptExec(isRun, [{ data: "x".repeat(length), stream: "stderr" }], { exitCode: 1 });
-      const runner = new OpenCodeRunner({ credential });
+      const runner = new OpenCodeRunner({ credential, model: ZEN_MODEL });
       const events = [];
       for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" }))
         events.push(event);
@@ -1497,7 +1500,7 @@ describe("OpenCodeRunner", () => {
       [{ data: `${"x".repeat(490)} sk-${"a".repeat(60)} ${"y".repeat(100)}`, stream: "stderr" }],
       { exitCode: 1 },
     );
-    const runner = new OpenCodeRunner({ credential });
+    const runner = new OpenCodeRunner({ credential, model: ZEN_MODEL });
     const events = [];
     for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" }))
       events.push(event);
@@ -1513,7 +1516,7 @@ describe("OpenCodeRunner", () => {
       { exitCode: 9 },
     );
 
-    const runner = new OpenCodeRunner({ credential });
+    const runner = new OpenCodeRunner({ credential, model: ZEN_MODEL });
     const events = [];
     for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" })) {
       events.push(event);
@@ -1536,7 +1539,7 @@ describe("OpenCodeRunner", () => {
       },
     ]);
 
-    const runner = new OpenCodeRunner({ credential });
+    const runner = new OpenCodeRunner({ credential, model: ZEN_MODEL });
     const events = [];
     for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" })) {
       events.push(event);
@@ -1598,7 +1601,7 @@ describe("OpenCodeRunner", () => {
           });
         }
 
-        const events = await collectOpenCode(new OpenCodeRunner({ credential }), {
+        const events = await collectOpenCode(new OpenCodeRunner({ credential, model: ZEN_MODEL }), {
           prompt: "p",
           sandbox,
           sessionId: "s",
@@ -1627,7 +1630,7 @@ describe("OpenCodeRunner", () => {
       });
 
       try {
-        const events = await collectOpenCode(new OpenCodeRunner({ credential }), {
+        const events = await collectOpenCode(new OpenCodeRunner({ credential, model: ZEN_MODEL }), {
           prompt: "p",
           sandbox,
           sessionId: "s",
@@ -1658,7 +1661,7 @@ describe("OpenCodeRunner", () => {
       });
 
       await expect(
-        collectOpenCode(new OpenCodeRunner({ credential }), {
+        collectOpenCode(new OpenCodeRunner({ credential, model: ZEN_MODEL }), {
           prompt: "p",
           sandbox,
           sessionId: "s",
@@ -1782,7 +1785,7 @@ describe("OpenCodeRunner", () => {
     // A catalog that omits the model must not be able to replace the refusal.
     sandbox.scriptExec(isLookup, [{ data: "opencode/other-model\n", stream: "stdout" }]);
 
-    const events = await collectOpenCode(new OpenCodeRunner({ credential }), {
+    const events = await collectOpenCode(new OpenCodeRunner({ credential, model: ZEN_MODEL }), {
       prompt: "p",
       sandbox,
       sessionId: "s",
@@ -1816,7 +1819,7 @@ describe("OpenCodeRunner", () => {
     });
 
     await expect(
-      collectOpenCode(new OpenCodeRunner({ credential }), {
+      collectOpenCode(new OpenCodeRunner({ credential, model: ZEN_MODEL }), {
         prompt: "p",
         sandbox,
         sessionId: "s",
@@ -1841,7 +1844,7 @@ describe("OpenCodeRunner", () => {
       { exitCode: 1 },
     );
 
-    const events = await collectOpenCode(new OpenCodeRunner({ credential }), {
+    const events = await collectOpenCode(new OpenCodeRunner({ credential, model: ZEN_MODEL }), {
       prompt: "p",
       sandbox,
       sessionId: "s",
@@ -1863,7 +1866,7 @@ describe("OpenCodeRunner", () => {
     ]);
 
     const events = [];
-    for await (const event of new OpenCodeRunner({ credential }).start({
+    for await (const event of new OpenCodeRunner({ credential, model: ZEN_MODEL }).start({
       prompt: "p",
       sandbox,
       sessionId: "s",
@@ -1892,7 +1895,7 @@ describe("OpenCodeRunner", () => {
       },
     ]);
 
-    const runner = new OpenCodeRunner({ credential });
+    const runner = new OpenCodeRunner({ credential, model: ZEN_MODEL });
     const events = [];
     for await (const event of runner.start({ prompt: "p", sandbox, sessionId: "s" })) {
       events.push(event);
@@ -1916,7 +1919,7 @@ describe("OpenCodeRunner", () => {
       },
     ]);
 
-    const runner = new OpenCodeRunner({ credential });
+    const runner = new OpenCodeRunner({ credential, model: ZEN_MODEL });
     const events = [];
     for await (const event of runner.start({
       prompt: "p",

@@ -36,7 +36,11 @@ function runnerFor(provider: AgentProvider, secret = providerSecret): AgentRunne
         }),
       });
     case "opencode":
-      return new OpenCodeRunner({ loadAuth: async () => ({ credential: { secret } }) });
+      // A Zen-key run; the recommended OpenRouter model needs a provider key.
+      return new OpenCodeRunner({
+        loadAuth: async () => ({ credential: { secret } }),
+        model: "opencode/gpt-5.6-sol",
+      });
     case "pi":
       return new PiRunner({ loadCredential: async () => ({ secret }) });
   }

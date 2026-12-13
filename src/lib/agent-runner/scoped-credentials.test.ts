@@ -35,7 +35,13 @@ describe("scoped agent credential delivery", () => {
       }),
       "credential.env",
     ],
-    [new OpenCodeRunner({ credential: { secret: fixtureCredential } }), "data/opencode/auth.json"],
+    [
+      new OpenCodeRunner({
+        credential: { secret: fixtureCredential },
+        model: "opencode/gpt-5.6-sol",
+      }),
+      "data/opencode/auth.json",
+    ],
   ])(
     "keeps the $provider credential out of command and trace payloads",
     async (runner, relativePath) => {
@@ -155,7 +161,10 @@ describe("scoped agent credential delivery", () => {
       await writeFile(path, content, options);
       if (path.endsWith("auth.json")) throw new Error(`SDK echoed ${content}`);
     });
-    const runner = new OpenCodeRunner({ credential: { secret: fixtureCredential } });
+    const runner = new OpenCodeRunner({
+      credential: { secret: fixtureCredential },
+      model: "opencode/gpt-5.6-sol",
+    });
 
     await expect(
       collect(
@@ -180,7 +189,10 @@ describe("scoped agent credential delivery", () => {
   it("withholds a successful completion when the sandbox cannot verify secret cleanup", async () => {
     const sandbox = new FakeSandbox();
     sandbox.scriptExec("rm", [], { exitCode: 1 });
-    const runner = new OpenCodeRunner({ credential: { secret: fixtureCredential } });
+    const runner = new OpenCodeRunner({
+      credential: { secret: fixtureCredential },
+      model: "opencode/gpt-5.6-sol",
+    });
     const completed = vi.fn();
     const consume = async () => {
       for await (const event of runner.start({
