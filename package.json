@@ -54,6 +54,7 @@
     "factory:client:build": "tsc --project packages/factory-client/tsconfig.json",
     "check:route-budgets": "tsx scripts/check-route-budgets.ts",
     "check:migrations": "tsx scripts/check-migrations.ts",
+    "check:model-catalog": "tsx scripts/check-model-catalog-review.ts",
     "check:tla": "bash scripts/tla/run-tlc.sh",
     "check:tla-fence": "tsx scripts/tla/check-fence.ts",
     "check:types-drift": "pnpm db:types:check",

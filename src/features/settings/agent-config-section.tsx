@@ -43,6 +43,7 @@ import {
 import {
   agentConfigValueToDraft,
   applyAgentConfigDraftChange,
+  draftFollowsRecommendedModel,
   parseAgentConfigDraft,
   pendingAgentProviderPersistValue,
 } from "@/lib/agent-config/drafts";
@@ -282,7 +283,12 @@ export function AgentConfigSection({
   const fieldStatuses = fields.map((field) => {
     const draft = drafts[field.configKey];
     const currentValue = agentConfigValueToDraft(field.configKey, agentConfig[field.configKey]);
-    const isDirty = draft !== currentValue;
+    // A provider switch fills in that provider's recommended model; with no
+    // saved model that is not an edit, so it is never saved and never pinned.
+    const followsRecommendation =
+      field.configKey === "agent_model" &&
+      draftFollowsRecommendedModel(agentConfig.agent_model, draft, selectedAgentProvider);
+    const isDirty = !followsRecommendation && draft !== currentValue;
     const draftIsEmpty = draft.trim() === "";
     const clearDraftEffort = revision && field.configKey === "agent_effort" && draftIsEmpty;
     const validation = clearDraftEffort

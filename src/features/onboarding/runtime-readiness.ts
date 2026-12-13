@@ -84,8 +84,25 @@ export function agentConfigEntriesToMap(
   return result;
 }
 
-export function configuredAgentConfigKeys(config: AgentConfigMap): AgentConfigKey[] {
-  return ALLOWED_AGENT_CONFIG_KEYS.filter((key) => config[key] !== undefined);
+/**
+ * The agent-config keys a person saved. Seeded rows (the provider a new
+ * workspace starts with and migration backfills) are Wallie's defaults, so a
+ * workspace with only those still reads as "not configured".
+ */
+export function savedAgentConfigKeys(
+  rows: ReadonlyArray<{ key: string; seeded: boolean }>,
+): AgentConfigKey[] {
+  const saved = new Set(rows.filter((row) => !row.seeded).map((row) => row.key));
+  return ALLOWED_AGENT_CONFIG_KEYS.filter((key) => saved.has(key));
+}
+
+/** Saved keys after a save: every key the save wrote is now a person's choice. */
+export function withSavedAgentConfigKeys(
+  savedKeys: readonly string[],
+  justSaved: ReadonlyArray<{ key: string }>,
+): AgentConfigKey[] {
+  const saved = new Set([...savedKeys, ...justSaved.map((entry) => entry.key)]);
+  return ALLOWED_AGENT_CONFIG_KEYS.filter((key) => saved.has(key));
 }
 
 export function resolveAgentConfigValue(key: AgentConfigKey, config: AgentConfigMap) {

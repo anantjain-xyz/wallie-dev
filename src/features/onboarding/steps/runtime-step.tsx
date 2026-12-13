@@ -25,8 +25,8 @@ import { Tooltip } from "@/components/ui/tooltip";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import {
   buildRuntimeReadiness,
-  configuredAgentConfigKeys,
   resolveAgentConfigValue,
+  withSavedAgentConfigKeys,
   type AgentConfigMap,
   type RuntimeReadiness,
 } from "@/features/onboarding/runtime-readiness";
@@ -48,6 +48,7 @@ import {
   agentProviderSupportsEffort,
   getRecommendedAgentConfigDefault,
   getRecommendedAgentModel,
+  modelMatchesProvider,
   normalizeAgentProviderName,
   stallTimeoutMinutesToMs,
   type AgentProvider,
@@ -56,6 +57,7 @@ import {
   type AgentConfigDrafts,
   agentConfigValueToDraft,
   applyAgentConfigDraftChange,
+  draftFollowsRecommendedModel,
   parseAgentConfigDraft,
   pendingAgentProviderPersistValue,
 } from "@/lib/agent-config/drafts";
@@ -224,7 +226,10 @@ function updateAgentConfigInData(
       agentConfig[entry.key as AgentConfigKey] = entry.value;
     }
   }
-  const configuredKeys = configuredAgentConfigKeys(agentConfig);
+  const configuredKeys = withSavedAgentConfigKeys(
+    currentData.setupHealth.agentConfig.configuredKeys,
+    entries,
+  );
 
   return {
     ...currentData,
@@ -492,12 +497,14 @@ export default function RuntimeStep({
   const fieldStatuses = fields.map((field) => {
     const draft = drafts[field.configKey];
     const validation = parseAgentConfigDraft(field.configKey, field.type, draft);
-    const isDirty = isAgentConfigDraftDirty(
-      field.configKey,
-      field.type,
-      draft,
-      savedDrafts[field.configKey],
-    );
+    // With no saved model, the selected provider's recommendation is not an
+    // edit: saving it would pin today's id instead of following the catalog.
+    const followsRecommendation =
+      field.configKey === "agent_model" &&
+      draftFollowsRecommendedModel(data.agentConfig.agent_model, draft, selectedDraftProvider);
+    const isDirty =
+      !followsRecommendation &&
+      isAgentConfigDraftDirty(field.configKey, field.type, draft, savedDrafts[field.configKey]);
     return {
       draft,
       field,
@@ -628,14 +635,6 @@ export default function RuntimeStep({
         if (!status.isDirty || !status.validation.ok) continue;
         config[status.field.configKey] = status.validation.value;
       }
-      if (
-        data.agentConfig.agent_model === undefined &&
-        config.agent_model === getRecommendedAgentModel(selectedDraftProvider)
-      ) {
-        // Keep an unset model unset: the workspace follows the catalog's
-        // recommendation for its provider instead of pinning today's id.
-        delete config.agent_model;
-      }
       const pendingProvider = pendingAgentProviderPersistValue(
         data.agentConfig.agent_provider,
         drafts.agent_provider,
@@ -644,6 +643,8 @@ export default function RuntimeStep({
         config.agent_provider = pendingProvider;
       }
       if (Object.keys(config).length === 0) {
+        // Nothing differs from the saved settings: show the saved values.
+        setDrafts(buildAgentConfigDrafts(data.agentConfig));
         setRuntimeMessage("Agent settings saved.");
         return;
       }
@@ -926,6 +927,7 @@ export default function RuntimeStep({
                       discoveredModels={selectedDraftProvider === "cursor" ? cursorModels : []}
                       onChange={(value) => handleFieldChange("agent_model", value)}
                       provider={selectedDraftProvider}
+                      savedModel={data.agentConfig.agent_model}
                       value={status.draft}
                     />
                   ) : status.field.type === "select" && status.field.options ? (
@@ -1187,12 +1189,14 @@ function RuntimeModelField({
   discoveredModels,
   onChange,
   provider,
+  savedModel,
   value,
 }: {
   disabled: boolean;
   discoveredModels: SelectOption[];
   onChange: (value: string) => void;
   provider: AgentProvider;
+  savedModel: unknown;
   value: string;
 }) {
   const [custom, setCustom] = useState(false);
@@ -1202,10 +1206,18 @@ function RuntimeModelField({
       ? { label: `Recommended (currently ${id})`, value: id }
       : { label: `${label} · ${id}`, value: id },
   );
+  // A saved model that left the catalog stays pickable by name, not as custom text.
+  const savedOption =
+    typeof savedModel === "string" &&
+    modelMatchesProvider(provider, savedModel) &&
+    !catalogOptions.some((option) => option.value === savedModel)
+      ? [{ label: `Saved · ${savedModel}`, value: savedModel }]
+      : [];
+  const listedOptions = [...catalogOptions, ...savedOption];
   const options = [
-    ...catalogOptions,
+    ...listedOptions,
     ...discoveredModels.filter(
-      (option) => !catalogOptions.some((catalogOption) => catalogOption.value === option.value),
+      (option) => !listedOptions.some((listedOption) => listedOption.value === option.value),
     ),
   ];
   const showCustom = custom || !options.some((option) => option.value === value);

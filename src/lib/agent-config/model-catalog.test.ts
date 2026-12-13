@@ -96,21 +96,3 @@ describe("agentModelCatalogReviewIssues", () => {
     ).toEqual(["invalid"]);
   });
 });
-
-describe("model catalog review guard", () => {
-  // Intentionally uses the real clock: once any entry's `reviewedOn` is more
-  // than AGENT_MODEL_REVIEW_MAX_AGE_DAYS old, CI fails on every branch until
-  // someone re-checks the ids against the provider catalogs (for example
-  // https://openrouter.ai/api/v1/models), updates stale ones, and bumps
-  // `reviewedOn` in src/lib/agent-config/model-catalog.ts.
-  it(`has no entry older than ${AGENT_MODEL_REVIEW_MAX_AGE_DAYS} days`, () => {
-    const issues = agentModelCatalogReviewIssues(new Date()).map(
-      ({ ageDays, id, provider, reason, reviewedOn }) =>
-        `${provider} ${id}: ${reason} (reviewedOn ${reviewedOn}, ${ageDays} days old)`,
-    );
-    expect(
-      issues,
-      "Re-check these models, update stale ids, and bump reviewedOn in src/lib/agent-config/model-catalog.ts.",
-    ).toEqual([]);
-  });
-});

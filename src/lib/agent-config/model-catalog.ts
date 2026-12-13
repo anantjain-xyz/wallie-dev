@@ -8,8 +8,9 @@ import type { AgentProvider } from "@/lib/sandbox/types";
  * last sandbox capability check stale until it is re-run).
  *
  * `reviewedOn` is the UTC date (YYYY-MM-DD) someone last confirmed the id is
- * current and accepted by the provider's CLI. `model-catalog.test.ts` fails
- * once any entry is older than `AGENT_MODEL_REVIEW_MAX_AGE_DAYS`, so stale
+ * current and accepted by the provider's CLI. `pnpm check:model-catalog`,
+ * run weekly by .github/workflows/model-catalog-review.yml, fails once any
+ * entry is older than `AGENT_MODEL_REVIEW_MAX_AGE_DAYS`, so stale
  * recommendations surface in CI instead of in a user's first run.
  *
  * Id syntax per provider:

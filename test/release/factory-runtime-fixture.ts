@@ -285,11 +285,15 @@ async function seedWorkspace(admin: Admin, workspaceId: string, actorId: string,
       "select connected sandbox",
     ),
     checked(
-      admin.from("workspace_agent_config").upsert([
-        { workspace_id: workspaceId, key: "agent_provider", value_json: agent },
-        { workspace_id: workspaceId, key: "agent_model", value_json: humanModel },
-        { workspace_id: workspaceId, key: "max_retries", value_json: 0 },
-      ]),
+      admin.from("workspace_agent_config").upsert(
+        [
+          { workspace_id: workspaceId, key: "agent_provider", value_json: agent },
+          { workspace_id: workspaceId, key: "agent_model", value_json: humanModel },
+          { workspace_id: workspaceId, key: "max_retries", value_json: 0 },
+          // The workspace insert trigger already seeded agent_provider.
+        ],
+        { onConflict: "workspace_id,key" },
+      ),
       "configure legacy agent",
     ),
     checked(

@@ -177,6 +177,38 @@ describe("AgentConfigSection batch save", () => {
   });
 });
 
+describe("AgentConfigSection unset model", () => {
+  it("saves a provider switch without pinning the recommended model", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn((input: RequestInfo | URL, request?: RequestInit) => {
+      void input;
+      void request;
+      return Promise.resolve({
+        json: () => Promise.resolve({ entries: [{ key: "agent_provider", value: "claude-code" }] }),
+        ok: true,
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { agent_model: _unsetModel, ...configWithoutModel } = initialAgentConfig;
+    void _unsetModel;
+    renderSection(vi.fn(), true, configWithoutModel);
+
+    await user.click(screen.getByRole("combobox", { name: "Provider" }));
+    await user.click(screen.getByRole("option", { name: "Claude Code" }));
+    expect(screen.getByDisplayValue("claude-opus-5-5")).toBeInTheDocument();
+    const saveButton = screen.getByRole("button", { name: "Save runtime settings" });
+    await user.click(saveButton);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const [, request] = fetchMock.mock.calls[0] ?? [];
+    expect(JSON.parse(String(request?.body))).toEqual({
+      config: { agent_provider: "claude-code" },
+      workspaceId: "00000000-0000-4000-8000-000000000001",
+    });
+    await waitFor(() => expect(saveButton).toBeDisabled());
+  });
+});
+
 describe("AgentConfigSection provider options and copy", () => {
   it("renders Provider, Model, and Effort with the contracted help copy", () => {
     renderSection();

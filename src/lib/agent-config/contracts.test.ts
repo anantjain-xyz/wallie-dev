@@ -227,21 +227,20 @@ describe("provider-specific recommended defaults", () => {
   });
 
   it("seeds new workspaces with NEW_WORKSPACE_AGENT_PROVIDER and backfills the unset fallback", () => {
-    const migrations = readdirSync("supabase/migrations").sort();
-    const latest = migrations
-      .filter((name) =>
-        readFileSync(`supabase/migrations/${name}`, "utf8").includes(
-          "internal.seed_workspace_agent_config()",
-        ),
-      )
+    const migrationsDirectory = new URL("../../../supabase/migrations/", import.meta.url);
+    const definesSeed = /create (or replace )?function internal\.seed_workspace_agent_config\(\)/i;
+    const latest = readdirSync(migrationsDirectory)
+      .filter((name) => name.endsWith(".sql"))
+      .sort()
+      .filter((name) => definesSeed.test(readFileSync(new URL(name, migrationsDirectory), "utf8")))
       .at(-1);
-    expect(latest).toBeDefined();
-    const sql = readFileSync(`supabase/migrations/${latest}`, "utf8");
+    if (!latest) throw new Error("No migration defines internal.seed_workspace_agent_config().");
+    const sql = readFileSync(new URL(latest, migrationsDirectory), "utf8");
     expect(sql).toContain(
-      `values (new.id, 'agent_provider', to_jsonb('${NEW_WORKSPACE_AGENT_PROVIDER}'::text))`,
+      `values (new.id, 'agent_provider', to_jsonb('${NEW_WORKSPACE_AGENT_PROVIDER}'::text), true)`,
     );
     expect(sql).toContain(
-      `select workspace.id, 'agent_provider', to_jsonb('${UNSET_AGENT_PROVIDER_FALLBACK}'::text)`,
+      `select workspace.id, 'agent_provider', to_jsonb('${UNSET_AGENT_PROVIDER_FALLBACK}'::text), true`,
     );
   });
 

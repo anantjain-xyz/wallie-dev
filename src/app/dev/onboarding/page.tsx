@@ -65,13 +65,13 @@ export default async function OnboardingPreview({
       data.onboarding.currentStep = state;
     }
     if (state === "runtime") {
-      // A new workspace: the insert trigger saved only the provider, so the
-      // model follows the catalog's recommendation.
+      // A new workspace: the insert trigger seeded only the provider, so
+      // nothing is saved yet and the model follows the catalog's recommendation.
       data.agentConfig = { agent_provider: NEW_WORKSPACE_AGENT_PROVIDER };
       data.setupHealth.agentConfig = {
-        configured: true,
-        configuredKeys: ["agent_provider"],
-        status: "present",
+        configured: false,
+        configuredKeys: [],
+        status: "missing",
         values: data.agentConfig,
       };
     }

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   agentConfigValueToDraft,
   applyAgentConfigDraftChange,
+  draftFollowsRecommendedModel,
   isMissingOrEmptyAgentProvider,
   parseAgentConfigDraft,
   pendingAgentProviderPersistValue,
@@ -133,5 +134,17 @@ describe("isMissingOrEmptyAgentProvider", () => {
     expect(isMissingOrEmptyAgentProvider("")).toBe(true);
     expect(isMissingOrEmptyAgentProvider("   ")).toBe(false);
     expect(isMissingOrEmptyAgentProvider("codex")).toBe(false);
+  });
+});
+
+describe("draftFollowsRecommendedModel", () => {
+  it("treats the recommended model as unchanged only while no model is saved", () => {
+    expect(
+      draftFollowsRecommendedModel(undefined, "openrouter/anthropic/claude-opus-5.5", "opencode"),
+    ).toBe(true);
+    expect(draftFollowsRecommendedModel(undefined, " gpt-6.3-astra ", "codex")).toBe(true);
+    expect(draftFollowsRecommendedModel("gpt-6.3-astra", "gpt-6.3-astra", "codex")).toBe(false);
+    expect(draftFollowsRecommendedModel(undefined, "gpt-6.2-sol", "codex")).toBe(false);
+    expect(draftFollowsRecommendedModel(undefined, "gpt-6.3-astra", "opencode")).toBe(false);
   });
 });
