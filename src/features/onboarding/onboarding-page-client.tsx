@@ -25,10 +25,8 @@ import {
   ONBOARDING_STEPS,
 } from "@/features/onboarding/flow";
 import { reduceOnboardingMutationData } from "@/features/onboarding/mutation-reducer";
-import {
-  buildRepositorySetupHealth,
-  repositoryZeroState,
-} from "@/features/onboarding/repository-health";
+import { repositoryZeroState } from "@/features/onboarding/github-setup-health";
+import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
 import {
   buildRuntimeReadiness,
   type RuntimeReadiness,

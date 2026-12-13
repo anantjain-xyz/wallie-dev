@@ -3,7 +3,7 @@
 import { Disclosure } from "@/components/ui/disclosure";
 import { GitHubConnectionPanel } from "@/features/github/github-connection-panel";
 import type { WorkspaceGitHubData } from "@/features/github/data";
-import { applyGitHubSetupHealth } from "@/features/onboarding/repository-health";
+import { applyGitHubSetupHealth } from "@/features/onboarding/github-setup-health";
 import { githubSetupBlocker } from "@/features/onboarding/verification-presentation";
 
 import type { OnboardingStepProps } from "./types";

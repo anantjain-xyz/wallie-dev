@@ -3,17 +3,15 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 
 import type { GitHubRepositorySyncResponse } from "@/features/github/contracts";
+import { githubDeploymentSetup } from "@/features/github/deployment-setup-copy";
 import {
-  githubRepositoryRefreshErrorText,
-  githubRepositoryRefreshSafeError,
   mergeRefreshedRepositories,
   primaryProfileForRepositories,
-  requestGitHubRepositoryRefresh,
-} from "@/features/github/repository-refresh";
+} from "@/features/github/github-connection-panel";
 import {
   applyGitHubSetupHealth,
   type RepositoryZeroState,
-} from "@/features/onboarding/repository-health";
+} from "@/features/onboarding/github-setup-health";
 import { notifySessionRepositoriesChanged } from "@/features/sessions/session-repository-cache-events";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { useApiAction } from "@/features/settings/use-api-action";
@@ -52,10 +50,21 @@ export function RepositoryZeroStatePanel({
   const refresh = useApiAction<GitHubRepositorySyncResponse, [RefreshMode]>({
     call: (mode) => {
       refreshModeRef.current = mode;
-      return requestGitHubRepositoryRefresh(workspaceId);
+      // The same sync the GitHub connection panel's Refresh repositories runs.
+      return fetch("/api/github/refresh-repositories", {
+        body: JSON.stringify({ workspaceId }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      });
     },
-    errorText: githubRepositoryRefreshErrorText,
-    safeError: githubRepositoryRefreshSafeError,
+    errorText: "Couldn’t refresh repositories. Check the GitHub installation and try again.",
+    safeError: {
+      messages: {
+        missing_config: githubDeploymentSetup,
+        "Install the GitHub App for this workspace before refreshing repositories.":
+          "Install the GitHub App before refreshing repositories.",
+      },
+    },
     onSuccess: (payload) => {
       onDataChange((currentData) => {
         const repositories = mergeRefreshedRepositories(

@@ -5,10 +5,8 @@ import { useRef, useState } from "react";
 import type { WorkspaceGitHubData, WorkspaceGitHubRepository } from "@/features/github/data";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import styles from "@/features/onboarding/onboarding-worksheet.module.css";
-import {
-  buildRepositorySetupHealth,
-  repositoryZeroState,
-} from "@/features/onboarding/repository-health";
+import { repositoryZeroState } from "@/features/onboarding/github-setup-health";
+import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
 import { useReportStepDraft } from "@/features/onboarding/use-report-step-draft";
 import { onboardingWorkspaceActionError } from "@/features/onboarding/verification-presentation";
 import {
