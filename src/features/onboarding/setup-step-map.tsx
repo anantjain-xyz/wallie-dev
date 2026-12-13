@@ -69,6 +69,8 @@ export function SetupStepMap({
             const label = step.id === "linear" ? "Linear (optional)" : step.shortTitle;
             const stateLabel =
               step.isActive && step.state === "available" ? "" : stepStateLabels[step.state];
+            // Unfinished steps need no visible label; screen readers still hear it.
+            const visibleStateLabel = step.state === "available" ? "" : stateLabel;
             return (
               <li key={step.id}>
                 <button
@@ -92,12 +94,7 @@ export function SetupStepMap({
                     ) : null}
                   </span>
                   <span className="flex flex-wrap items-center justify-end gap-x-2 text-right text-xs text-muted">
-                    {step.isActive ? (
-                      <span aria-hidden="true" className="font-semibold text-accent">
-                        Current step
-                      </span>
-                    ) : null}
-                    {stateLabel}
+                    {visibleStateLabel}
                   </span>
                 </button>
               </li>

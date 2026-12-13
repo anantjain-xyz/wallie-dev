@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 
 import { isProductionDeploy } from "@/env/deploy";
 import {
+  configuredPipeline,
+  onboardingData,
   profile,
   repository,
   sandboxStepData,
@@ -27,6 +29,7 @@ export default async function OnboardingPreview({
       "stale",
       "member",
       "repository",
+      "pipeline",
       "linear",
       "runtime",
       "finish",
@@ -53,6 +56,37 @@ export default async function OnboardingPreview({
           </div>
         ))}
       </main>
+    );
+  }
+
+  if (state === "pipeline") {
+    const [stage] = configuredPipeline.stages;
+    const pipeline = {
+      ...configuredPipeline,
+      stages: [
+        {
+          ...stage!,
+          anyoneCanApprove: true,
+          id: "stage-plan",
+          name: "Plan",
+          position: 1,
+          slug: "plan",
+        },
+        {
+          ...stage!,
+          anyoneCanApprove: true,
+          id: "stage-build",
+          name: "Build",
+          position: 2,
+          slug: "build",
+        },
+      ],
+    };
+    return (
+      <OnboardingPageClient
+        initialData={onboardingData({ pipeline })}
+        initialNow="2026-09-06T19:20:00.000Z"
+      />
     );
   }
 
