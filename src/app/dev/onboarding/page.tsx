@@ -40,6 +40,7 @@ export default async function OnboardingPreview({
       "github-unsynced",
       "sandbox-new",
       "sandbox-e2b-not-default",
+      "mid-flow",
       "loading",
       "step-loading",
     ].includes(state)
@@ -140,6 +141,12 @@ export default async function OnboardingPreview({
   }
 
   const data = verificationData();
+  if (state === "mid-flow") {
+    // Completed, skipped, current and unfinished steps in one step list.
+    data.onboarding.completedSteps = ["github", "repository", "pipeline"];
+    data.onboarding.currentStep = "sandbox";
+    return <OnboardingPageClient initialData={data} initialNow="2026-09-06T19:20:00.000Z" />;
+  }
   if (state === "repository" || state === "linear" || state === "runtime" || state === "finish") {
     if (state === "finish") {
       data.setupHealth.latestSandboxCapabilityCheck = verificationCheck();
