@@ -104,13 +104,14 @@ if [[ "$backend" == native ]]; then
   umask 077
   state="$PWD/.wallie/native"
   mkdir -p "$state"
-  export npm_config_cache="$state/npm-cache" XDG_CACHE_HOME="$state/cache"
+  export npm_config_cache="$state/npm-cache"
   export PATH="$state/tools/node_modules/.bin:$PATH"
   export PNPM_HOME="${PNPM_HOME:-$state/pnpm}"
   if [[ "$(pnpm --version 2>/dev/null || true)" != "$PNPM_VERSION" ]]; then
     step "pnpm $PNPM_VERSION" npm install --prefix "$state/tools" --no-audit --no-fund "pnpm@$PNPM_VERSION"
   fi
-  (reuse_pnpm_store; step "pnpm install" install_node_deps)
+  # Keep Playwright on the same browser cache used by later shells.
+  (export XDG_CACHE_HOME="$state/cache"; reuse_pnpm_store; step "pnpm install" install_node_deps)
   if ! command -v chromium >/dev/null; then
     step "Playwright Chromium" pnpm exec playwright-core install chromium
   fi
