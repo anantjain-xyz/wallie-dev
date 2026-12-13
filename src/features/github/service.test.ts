@@ -24,6 +24,7 @@ vi.mock("@octokit/app", () => ({
 }));
 
 import {
+  disconnectGitHubInstallationForWorkspace,
   syncGitHubRepositoriesForWorkspace,
   upsertGitHubInstallationForWorkspace,
 } from "./service";
@@ -234,7 +235,7 @@ describe("GitHub installation ownership", () => {
 
     await expect(
       upsertGitHubInstallationForWorkspace({ installationId: 42, workspaceId: workspaceA }, {}),
-    ).rejects.toThrow("Disconnect the current GitHub installation");
+    ).rejects.toThrow("Disconnect this workspace from its current GitHub installation");
     await expect(
       upsertGitHubInstallationForWorkspace({ installationId: 42, workspaceId: workspaceA }, {}),
     ).rejects.toMatchObject({ reason: "workspace_has_other_installation" });
@@ -392,5 +393,51 @@ describe("GitHub repository sync", () => {
     ).rejects.toMatchObject({ code: "42501" });
 
     expect(requests.map(({ method }) => method)).toEqual(["GET", "POST"]);
+  });
+});
+
+describe("disconnectGitHubInstallationForWorkspace", () => {
+  function createDeleteAdmin(rows: Tables<"github_installations">[]) {
+    const filters: Array<[string, unknown]> = [];
+    mocked.createSupabaseAdminClient.mockReturnValue({
+      from(table: string) {
+        expect(table).toBe("github_installations");
+        return {
+          delete() {
+            return {
+              eq(column: string, value: unknown) {
+                filters.push([column, value]);
+                return {
+                  async select(columns: string) {
+                    expect(columns).toBe("id");
+                    const removed = rows.filter((row) => row.workspace_id === value);
+                    for (const row of removed) rows.splice(rows.indexOf(row), 1);
+                    return { data: removed.map(({ id }) => ({ id })), error: null };
+                  },
+                };
+              },
+            };
+          },
+        };
+      },
+    });
+    return { filters, rows };
+  }
+
+  it("unlinks only the requesting workspace from a shared installation", async () => {
+    const shared = installationRow(workspaceA, 42);
+    const db = createDeleteAdmin([shared, installationRow(workspaceB, 42)]);
+
+    await expect(disconnectGitHubInstallationForWorkspace(workspaceB, {})).resolves.toBe(true);
+
+    expect(db.filters).toEqual([["workspace_id", workspaceB]]);
+    expect(db.rows).toEqual([shared]);
+  });
+
+  it("reports when the workspace had nothing to unlink", async () => {
+    const db = createDeleteAdmin([installationRow(workspaceA, 42)]);
+
+    await expect(disconnectGitHubInstallationForWorkspace(workspaceB, {})).resolves.toBe(false);
+    expect(db.rows).toHaveLength(1);
   });
 });

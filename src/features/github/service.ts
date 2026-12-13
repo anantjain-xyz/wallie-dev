@@ -198,7 +198,7 @@ export async function upsertGitHubInstallationForWorkspace(
     if ((existingRows ?? []).some((row) => row.installation_id !== values.installationId)) {
       throw new GitHubConnectError(
         "workspace_has_other_installation",
-        "Disconnect the current GitHub installation before connecting a different one.",
+        "Disconnect this workspace from its current GitHub installation before connecting a different one.",
       );
     }
 
@@ -262,6 +262,29 @@ export async function upsertGitHubInstallationForWorkspace(
   }
 
   return mapInstallationSummary(data!);
+}
+
+/**
+ * Unlinks the GitHub installation from one workspace. Only this workspace's
+ * installation row is deleted, with its repository copies (FK cascades on
+ * `github_repositories`); other workspaces linked to the same installation keep
+ * theirs, and the App stays installed on GitHub. Returns whether a row existed.
+ */
+export async function disconnectGitHubInstallationForWorkspace(
+  workspaceId: string,
+  input: Record<string, string | undefined> = process.env,
+) {
+  const { data, error } = await createSupabaseAdminClient(input)
+    .from("github_installations")
+    .delete()
+    .eq("workspace_id", workspaceId)
+    .select("id");
+
+  if (error) {
+    throw error;
+  }
+
+  return (data ?? []).length > 0;
 }
 
 export async function syncGitHubRepositoriesForWorkspace(

@@ -24,6 +24,14 @@ describe("githubReturnFeedback", () => {
     expect(githubReturnFeedback("unexpected", installation, "not_org_admin")).toBeNull();
   });
 
+  it("confirms a disconnect only once this workspace has no installation", () => {
+    expect(githubReturnFeedback("disconnected", null)).toEqual({
+      kind: "success",
+      text: "GitHub is disconnected from this workspace. Other workspaces linked to the same installation keep it.",
+    });
+    expect(githubReturnFeedback("disconnected", installation)).toBeNull();
+  });
+
   it("gives every failure reason its own actionable error", () => {
     const texts = GITHUB_CONNECT_FAILURE_REASONS.map((reason) => {
       const feedback = githubReturnFeedback("failed", null, reason);
@@ -39,7 +47,7 @@ describe("githubReturnFeedback", () => {
     ["not_org_admin", "Only an owner of this GitHub organization can connect its installation."],
     [
       "workspace_has_other_installation",
-      "This workspace already uses a different GitHub installation.",
+      "To switch, use Disconnect in Workspace → Integrations → GitHub",
     ],
     ["github_unavailable", "GitHub didn’t respond in time."],
   ])("explains %s", (reason, text) => {

@@ -155,10 +155,15 @@ create function pg_temp.deliver_shared_pr(p_delivery uuid, p_time timestamptz) r
 $$;
 create temp table shared_receipts as
 select pg_temp.deliver_shared_pr('4c120000-0000-4000-8000-0000000000c1', '2026-12-13T08:00Z') as receipt;
-select ok(jsonb_array_length(receipt->'receipts') = 2
-  and receipt->'receipts' @> '[{"status":"accepted","occurrenceCount":0,"replayed":false}]'::jsonb
-  and not receipt ? 'status',
-  'several linked workspaces return one accepted receipt each') from shared_receipts;
+select results_eq($$
+  select item->>'workspaceId', item->>'status', (item->>'occurrenceCount')::integer, (item->>'replayed')::boolean,
+    item->>'receiptId' is not null
+  from shared_receipts, jsonb_array_elements(receipt->'receipts') item order by 1
+$$, $$values ('4c120000-0000-4000-8000-0000000000a1', 'accepted', 0, false, true),
+  ('4c120000-0000-4000-8000-0000000000b1', 'accepted', 0, false, true)$$,
+  'several linked workspaces return one accepted receipt each, tagged with its workspace');
+select is((select array_agg(key order by key) from shared_receipts, jsonb_object_keys(receipt) key), array['receipts'],
+  'the intake always returns the receipts list');
 select results_eq($$
   select delivery.workspace_id, delivery.repository_id, delivery.disposition from internal.github_automation_pr_deliveries delivery
   where delivery.delivery_id = '4c120000-0000-4000-8000-0000000000c1' order by delivery.workspace_id
@@ -171,17 +176,48 @@ select is(pg_temp.deliver_shared_pr('4c120000-0000-4000-8000-0000000000c1', '202
   'an exact redelivery replays both receipts');
 
 update public.github_installations set suspended = true where id = '4c120000-0000-4000-8000-0000000000b5';
-select ok(pg_temp.deliver_shared_pr('4c120000-0000-4000-8000-0000000000c2', '2026-12-13T08:01Z')
-    @> '{"status":"accepted","replayed":false}'::jsonb,
-  'a single remaining linked workspace still gets the plain receipt shape');
+select ok(jsonb_array_length(pg_temp.deliver_shared_pr('4c120000-0000-4000-8000-0000000000c2', '2026-12-13T08:01Z')
+    ->'receipts') = 1, 'a single remaining linked workspace still gets the receipts list');
 select results_eq($$
   select workspace_id from internal.github_automation_pr_deliveries
   where delivery_id = '4c120000-0000-4000-8000-0000000000c2'
 $$, $$values ('4c120000-0000-4000-8000-0000000000a1'::uuid)$$,
   'a workspace whose link is suspended receives nothing');
 
+-- Installation lifecycle webhooks match on installation_id alone, so a
+-- suspension reaches every linked workspace.
+update public.github_installations set suspended = true where installation_id = 9901200001;
+select is((select count(*) from public.github_installations where installation_id = 9901200001 and suspended), 2::bigint,
+  'a suspension reaches every linked workspace');
+update public.github_installations set suspended = false where installation_id = 9901200001;
+select is((select count(*) from public.github_installations where installation_id = 9901200001 and not suspended), 2::bigint,
+  'an unsuspension reaches every linked workspace');
+
+-- Disconnecting one workspace leaves the other workspace's link, repository
+-- copy and sessions alone.
+delete from public.github_installations where workspace_id = '4c120000-0000-4000-8000-0000000000b1';
+select results_eq($$select workspace_id from public.github_installations where installation_id = 9901200001$$,
+  $$values ('4c120000-0000-4000-8000-0000000000a1'::uuid)$$,
+  'disconnecting workspace B keeps workspace A''s link');
+select results_eq($$select id from public.github_repositories where repo_id = 9901200002$$,
+  $$values ('4c120000-0000-4000-8000-0000000000a6'::uuid)$$,
+  'disconnecting workspace B removes only B''s repository copy');
+select results_eq($$
+  select fixture.label, session.github_repository_id from public.sessions session
+  join shared_fixture fixture on fixture.session_id = session.id order by fixture.label
+$$, $$values ('a', '4c120000-0000-4000-8000-0000000000a6'::uuid), ('b', null::uuid)$$,
+  'disconnecting workspace B detaches only B''s sessions from the repository');
+select lives_ok($$
+  insert into public.github_installations(id, workspace_id, installation_id, installation_url, app_id, target_type,
+    target_name, permissions)
+  values ('4c120000-0000-4000-8000-0000000000b7', '4c120000-0000-4000-8000-0000000000b1', 9901200001,
+    'https://github.com/settings/installations/9901200001', 1, 'Organization', 'shared-org', '{}')
+$$, 'workspace B can link the shared installation again');
+
 -- Uninstalling removes every workspace's link and repository copy.
 delete from public.github_installations where installation_id = 9901200001;
+select is((select count(*) from public.github_installations where installation_id = 9901200001), 0::bigint,
+  'an uninstall removes every linked workspace''s installation row');
 select is((select count(*) from public.github_repositories where repo_id = 9901200002), 0::bigint,
   'an uninstall removes the installation from every linked workspace');
 

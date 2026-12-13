@@ -361,6 +361,27 @@ export function GitHubConnectionPanel({
           >
             Manage on GitHub
           </Link>
+          {source === "settings" && canManage ? (
+            // A plain form keeps this out of the client bundle's logic; the
+            // route unlinks only this workspace and redirects back here.
+            <form
+              action="/api/github/disconnect"
+              method="post"
+              onSubmit={(event) => {
+                if (
+                  !window.confirm(
+                    "Disconnect GitHub from this workspace? Other workspaces keep it.",
+                  )
+                )
+                  event.preventDefault();
+              }}
+            >
+              <input name="workspaceId" type="hidden" value={workspaceId} />
+              <button className={quietConnectionAction} type="submit">
+                Disconnect
+              </button>
+            </form>
+          ) : null}
         </div>
       </div>
       {settingsDiagnostics}
