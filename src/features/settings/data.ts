@@ -12,6 +12,7 @@ import {
   normalizeAgentProviderName,
   type AgentProvider,
 } from "@/lib/agent-config/contracts";
+import { selectCodexAuthSandboxProvider } from "@/lib/codex/auth-sandbox-selection";
 import { DEFAULT_LINEAR_ROUTING_CONFIG } from "@/lib/linear-routing/contracts";
 import { loadWorkspaceSandboxOverview } from "@/lib/sandbox-connections/server";
 import { approximatePayloadSizeBytes, withServerTiming } from "@/lib/server-timing";
@@ -520,10 +521,7 @@ export async function loadSettingsPageData(
                     normalizeAgentProviderName(
                       typeof provider === "string" ? provider : undefined,
                     ) ?? UNSET_AGENT_PROVIDER_FALLBACK,
-                  // ChatGPT sign-in can run on any connected sandbox provider.
-                  sandboxReady: sandbox.enabledProviders.some(
-                    (candidate) => sandbox.connections[candidate]?.status === "connected",
-                  ),
+                  sandboxReady: selectCodexAuthSandboxProvider(sandbox) !== null,
                 };
               },
             ),

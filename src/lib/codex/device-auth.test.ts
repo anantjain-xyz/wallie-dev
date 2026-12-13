@@ -1077,6 +1077,61 @@ describe("Codex device auth", () => {
     });
   });
 
+  it.each([
+    ["was disconnected", () => mocked.loadWorkspaceSandboxConnection.mockResolvedValue(null)],
+    [
+      "can no longer be loaded",
+      () => mocked.loadWorkspaceSandboxConnection.mockRejectedValue(new Error("decrypt failed")),
+    ],
+  ])("cancels a flow whose sandbox connection %s", async (_case, arrange) => {
+    const rows: FlowRow[] = [
+      buildFlowRow({
+        sandbox_connection_revision: "revision-e2b",
+        sandbox_provider: "e2b",
+        status: "prompted",
+        workspace_id: "workspace-1",
+      }),
+    ];
+    mocked.createSupabaseAdminClient.mockReturnValue(buildAdminMock(rows));
+    arrange();
+
+    await expect(
+      cancelCodexDeviceAuthFlow({
+        flowId: "00000000-0000-0000-0000-000000000123",
+        userId: "user-1",
+      }),
+    ).resolves.toBe(true);
+
+    expect(rows[0]).toMatchObject({ status: "canceled" });
+    expect(mocked.loadWorkspaceSandboxConnection).toHaveBeenCalledWith(
+      expect.anything(),
+      "workspace-1",
+      "e2b",
+    );
+    expect(mocked.e2bConnect).not.toHaveBeenCalled();
+  });
+
+  it("explains an 'inactive' reservation from a database that predates any-provider sign-in", async () => {
+    const rows: FlowRow[] = [];
+    const admin = buildAdminMock(rows);
+    admin.rpc.mockImplementationOnce(async () => ({ data: "inactive", error: null }));
+    mocked.createSupabaseAdminClient.mockReturnValue(admin);
+
+    const snapshot = await startCodexDeviceAuthFlow({
+      connection: { credentials: { apiKey: "e2b_key" }, provider: "e2b", revision: "revision-e2b" },
+      userId: "user-1",
+      workspaceId: "workspace-1",
+    });
+
+    expect(snapshot).toMatchObject({
+      error:
+        "E2B isn’t the workspace default sandbox provider yet. Set it as the workspace default to sign in with ChatGPT, or try again shortly.",
+      status: "error",
+    });
+    expect(rows).toHaveLength(0);
+    expect(mocked.e2bCreate).not.toHaveBeenCalled();
+  });
+
   it("refuses to start a provider sign-in without a workspace sandbox connection", async () => {
     const rows: FlowRow[] = [];
     mocked.createSupabaseAdminClient.mockReturnValue(buildAdminMock(rows));

@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { normalizeNextPath, resolveAuthenticatedSettingsPath } from "@/lib/auth";
-import {
-  CodexAuthSandboxUnavailableError,
-  loadCodexAuthSandboxConnection,
-} from "@/lib/codex/auth-sandbox-connection";
+import { loadCodexAuthSandboxConnection } from "@/lib/codex/auth-sandbox-connection";
+import { CodexAuthSandboxUnavailableError } from "@/lib/codex/auth-sandbox-selection";
 import { startCodexDeviceAuthFlow } from "@/lib/codex/device-auth";
 import { loginPath } from "@/lib/routes";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";

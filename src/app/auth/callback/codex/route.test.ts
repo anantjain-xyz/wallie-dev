@@ -10,16 +10,9 @@ const mocked = vi.hoisted(() => ({
   encryptSecretValue: vi.fn((value: string) => `encrypted:${value}`),
   getCodexDeviceAuthFlowSnapshot: vi.fn(),
   getSupabaseUserOrNull: vi.fn(),
-  loadCodexAuthSandboxConnection: vi.fn(),
   requireWorkspaceAccessById: vi.fn(),
   resolveAuthenticatedSettingsPath: vi.fn(),
 }));
-
-const sandboxConnection = {
-  credentials: { apiKey: "e2b_secret" },
-  provider: "e2b" as const,
-  revision: "revision-2",
-};
 
 vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: mocked.createSupabaseServerClient,
@@ -56,11 +49,6 @@ vi.mock("@/lib/workspaces/access", () => ({
   requireWorkspaceAccessById: mocked.requireWorkspaceAccessById,
 }));
 
-vi.mock("@/lib/codex/auth-sandbox-connection", () => ({
-  CodexAuthSandboxUnavailableError: class CodexAuthSandboxUnavailableError extends Error {},
-  loadCodexAuthSandboxConnection: mocked.loadCodexAuthSandboxConnection,
-}));
-
 import { DELETE, GET } from "./route";
 
 beforeEach(() => {
@@ -69,10 +57,6 @@ beforeEach(() => {
   mocked.createSupabaseServerClient.mockResolvedValue({});
   mocked.deleteCodexDeviceAuthFlow.mockResolvedValue(true);
   mocked.getSupabaseUserOrNull.mockResolvedValue({ id: "user-123" });
-  mocked.loadCodexAuthSandboxConnection.mockResolvedValue({
-    connection: sandboxConnection,
-    provider: "e2b",
-  });
   mocked.requireWorkspaceAccessById.mockResolvedValue({
     context: {
       workspace: { id: "workspace-123" },
@@ -109,7 +93,7 @@ describe("GET /auth/callback/codex", () => {
     expect(mocked.consumeAuthenticatedCodexDeviceAuthFlow).not.toHaveBeenCalled();
   });
 
-  it("polls device auth with the active workspace sandbox connection", async () => {
+  it("polls device auth after checking workspace access, without loading a sandbox connection", async () => {
     mocked.getCodexDeviceAuthFlowSnapshot.mockResolvedValue({
       error: null,
       expiresAt: "2026-05-19T00:10:00.000Z",
@@ -131,12 +115,8 @@ describe("GET /auth/callback/codex", () => {
 
     expect(response.status).toBe(200);
     expect(mocked.requireWorkspaceAccessById).toHaveBeenCalledWith("workspace-123");
-    expect(mocked.loadCodexAuthSandboxConnection).toHaveBeenCalledWith(
-      expect.anything(),
-      "workspace-123",
-    );
+    // The flow records its own provider and revision; device-auth reattaches with those.
     expect(mocked.getCodexDeviceAuthFlowSnapshot).toHaveBeenCalledWith({
-      connection: sandboxConnection,
       flowId: "flow-1",
       userId: "user-123",
     });
@@ -270,7 +250,7 @@ describe("DELETE /auth/callback/codex", () => {
     });
   });
 
-  it("cancels device auth with the active workspace sandbox connection", async () => {
+  it("cancels device auth for a workspace without requiring a ready sandbox", async () => {
     mocked.cancelCodexDeviceAuthFlow.mockResolvedValue(true);
 
     const response = await DELETE(
@@ -280,10 +260,28 @@ describe("DELETE /auth/callback/codex", () => {
     );
 
     expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ canceled: true });
+    expect(mocked.requireWorkspaceAccessById).toHaveBeenCalledWith("workspace-123");
     expect(mocked.cancelCodexDeviceAuthFlow).toHaveBeenCalledWith({
-      connection: sandboxConnection,
       flowId: "flow-1",
       userId: "user-123",
     });
+  });
+
+  it("refuses to cancel for a workspace the user can't access", async () => {
+    mocked.requireWorkspaceAccessById.mockResolvedValueOnce({
+      error: "Workspace not found.",
+      ok: false,
+      status: 404,
+    });
+
+    const response = await DELETE(
+      new NextRequest(
+        "http://localhost/auth/callback/codex?flowId=flow-1&workspaceId=workspace-404",
+      ),
+    );
+
+    expect(response.status).toBe(404);
+    expect(mocked.cancelCodexDeviceAuthFlow).not.toHaveBeenCalled();
   });
 });

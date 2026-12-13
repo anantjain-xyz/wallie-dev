@@ -563,6 +563,18 @@ describe("loadSettingsPageData", () => {
       expected: false,
       name: "only a connected provider the deployment disabled",
     },
+    {
+      connections: {
+        daytona: {
+          lastValidationError: "Daytona API URL is not allowed by this Wallie deployment.",
+          status: "error",
+        },
+        vercel: null,
+      },
+      enabledProviders: ["vercel", "daytona"],
+      expected: false,
+      name: "only a Daytona connection the deployment policy rejects",
+    },
   ])("reports sandbox readiness for ChatGPT sign-in with $name", async (scenario) => {
     const { currentMember, supabase } = buildSupabase({
       member: { id: "member-1", is_active: true, kind: "human", role: "member" },
@@ -583,7 +595,7 @@ describe("loadSettingsPageData", () => {
     mocked.createSupabaseAdminClient.mockReturnValue(admin);
     mocked.loadWorkspaceSandboxOverview.mockResolvedValue({
       activeProvider: "vercel",
-      connections: { e2b: { status: "connected" }, vercel: null },
+      connections: scenario.connections ?? { e2b: { status: "connected" }, vercel: null },
       enabledProviders: scenario.enabledProviders,
     });
 

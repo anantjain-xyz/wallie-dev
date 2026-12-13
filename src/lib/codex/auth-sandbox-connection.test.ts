@@ -1,159 +1,126 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({
-  getEnabledSandboxProviders: vi.fn(),
   loadWorkspaceSandboxConnection: vi.fn(),
-  loadWorkspaceSandboxSettings: vi.fn(),
+  loadWorkspaceSandboxOverview: vi.fn(),
   SandboxConnectionInvalidError: class SandboxConnectionInvalidError extends Error {},
 }));
 
 vi.mock("@/lib/sandbox-connections/server", () => ({
-  getEnabledSandboxProviders: mocked.getEnabledSandboxProviders,
   loadWorkspaceSandboxConnection: mocked.loadWorkspaceSandboxConnection,
-  loadWorkspaceSandboxSettings: mocked.loadWorkspaceSandboxSettings,
+  loadWorkspaceSandboxOverview: mocked.loadWorkspaceSandboxOverview,
   SandboxConnectionInvalidError: mocked.SandboxConnectionInvalidError,
 }));
 
 import type { SandboxProvider } from "@/lib/sandbox/types";
 
-import {
-  CodexAuthSandboxUnavailableError,
-  codexAuthSandboxProviderOrder,
-  loadCodexAuthSandboxConnection,
-} from "./auth-sandbox-connection";
+import { loadCodexAuthSandboxConnection } from "./auth-sandbox-connection";
+import { CodexAuthSandboxUnavailableError } from "./auth-sandbox-selection";
 
 const admin = {} as Parameters<typeof loadCodexAuthSandboxConnection>[0];
 
-function record(provider: SandboxProvider, status: "connected" | "error") {
+type Status = "connected" | "error";
+
+function givenOverview(
+  activeProvider: SandboxProvider,
+  statuses: Partial<Record<SandboxProvider, Status>>,
+  lastValidationError: string | null = null,
+) {
+  const preview = (status: Status | undefined) =>
+    status ? { connectionRevision: "revision-1", lastValidationError, status } : null;
+  mocked.loadWorkspaceSandboxOverview.mockResolvedValue({
+    activeProvider,
+    connections: {
+      daytona: preview(statuses.daytona),
+      e2b: preview(statuses.e2b),
+      vercel: preview(statuses.vercel),
+    },
+    enabledProviders: ["vercel", "e2b", "daytona"],
+    revision: 1,
+    updatedAt: null,
+  });
+}
+
+function record(provider: SandboxProvider, status: Status = "connected") {
   return {
     connection: { credentials: {}, provider, revision: `${provider}-revision` },
     preview: { status },
   };
 }
 
-function givenConnections(
-  activeProvider: SandboxProvider,
-  connections: Partial<Record<SandboxProvider, ReturnType<typeof record> | Error | null>>,
-  enabled: SandboxProvider[] = ["vercel", "e2b", "daytona"],
-) {
-  mocked.loadWorkspaceSandboxSettings.mockResolvedValue({ activeProvider, revision: 1 });
-  mocked.getEnabledSandboxProviders.mockReturnValue(enabled);
-  mocked.loadWorkspaceSandboxConnection.mockImplementation(
-    async (_admin: unknown, _workspaceId: string, provider: SandboxProvider) => {
-      const value = connections[provider] ?? null;
-      if (value instanceof Error) throw value;
-      return value;
-    },
-  );
-}
-
 beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe("codexAuthSandboxProviderOrder", () => {
-  it("tries the active provider first, then the other enabled providers in order", () => {
-    expect(codexAuthSandboxProviderOrder("daytona", ["vercel", "e2b", "daytona"])).toEqual([
-      "daytona",
-      "vercel",
-      "e2b",
-    ]);
-    expect(codexAuthSandboxProviderOrder("vercel", ["vercel", "e2b", "daytona"])).toEqual([
-      "vercel",
-      "e2b",
-      "daytona",
-    ]);
-  });
-
-  it("skips an active provider the deployment disabled", () => {
-    expect(codexAuthSandboxProviderOrder("vercel", ["e2b", "daytona"])).toEqual(["e2b", "daytona"]);
-  });
-});
-
 describe("loadCodexAuthSandboxConnection", () => {
   it("uses the active provider when it is connected", async () => {
-    givenConnections("e2b", {
-      daytona: record("daytona", "connected"),
-      e2b: record("e2b", "connected"),
-      vercel: record("vercel", "connected"),
-    });
+    givenOverview("e2b", { daytona: "connected", e2b: "connected", vercel: "connected" });
+    mocked.loadWorkspaceSandboxConnection.mockResolvedValue(record("e2b"));
 
     const result = await loadCodexAuthSandboxConnection(admin, "workspace-1");
 
-    expect(result.provider).toBe("e2b");
-    expect(result.connection.revision).toBe("e2b-revision");
-    expect(mocked.loadWorkspaceSandboxConnection).toHaveBeenCalledTimes(1);
-    expect(mocked.loadWorkspaceSandboxConnection).toHaveBeenCalledWith(admin, "workspace-1", "e2b");
-  });
-
-  it("falls back to the first connected provider when the active one is missing", async () => {
-    givenConnections("vercel", {
-      daytona: record("daytona", "connected"),
-      e2b: record("e2b", "connected"),
-    });
-
-    const result = await loadCodexAuthSandboxConnection(admin, "workspace-1");
-
-    expect(result.provider).toBe("e2b");
-    expect(mocked.loadWorkspaceSandboxConnection.mock.calls.map((call) => call[2])).toEqual([
-      "vercel",
-      "e2b",
-    ]);
-  });
-
-  it("skips providers whose saved connection failed validation", async () => {
-    givenConnections("vercel", {
-      daytona: record("daytona", "connected"),
-      e2b: record("e2b", "error"),
-      vercel: record("vercel", "error"),
-    });
-
-    await expect(loadCodexAuthSandboxConnection(admin, "workspace-1")).resolves.toMatchObject({
-      provider: "daytona",
-    });
-  });
-
-  it("skips connections the deployment policy rejects", async () => {
-    givenConnections("daytona", {
-      daytona: new mocked.SandboxConnectionInvalidError("Daytona API URL is not allowed."),
-      vercel: record("vercel", "connected"),
-    });
-
-    await expect(loadCodexAuthSandboxConnection(admin, "workspace-1")).resolves.toMatchObject({
-      provider: "vercel",
-    });
-  });
-
-  it("ignores connected providers the deployment disabled", async () => {
-    givenConnections(
-      "vercel",
-      { daytona: record("daytona", "connected"), vercel: record("vercel", "connected") },
-      ["e2b", "daytona"],
-    );
-
-    await expect(loadCodexAuthSandboxConnection(admin, "workspace-1")).resolves.toMatchObject({
-      provider: "daytona",
-    });
-    expect(mocked.loadWorkspaceSandboxConnection).not.toHaveBeenCalledWith(
+    expect(result).toMatchObject({ connection: { revision: "e2b-revision" }, provider: "e2b" });
+    expect(mocked.loadWorkspaceSandboxConnection).toHaveBeenCalledExactlyOnceWith(
       admin,
       "workspace-1",
-      "vercel",
+      "e2b",
     );
   });
 
-  it("explains that the other Codex credentials need no sandbox when none is connected", async () => {
-    givenConnections("vercel", { e2b: record("e2b", "error") });
+  it("decrypts only the chosen provider, so a broken non-ready connection can't fail sign-in", async () => {
+    givenOverview("vercel", { daytona: "connected", e2b: "error" });
+    mocked.loadWorkspaceSandboxConnection.mockImplementation(
+      async (_admin: unknown, _workspaceId: string, provider: SandboxProvider) => {
+        if (provider !== "daytona")
+          throw new Error("Unsupported state or unable to authenticate data");
+        return record("daytona");
+      },
+    );
+
+    await expect(loadCodexAuthSandboxConnection(admin, "workspace-1")).resolves.toMatchObject({
+      provider: "daytona",
+    });
+    expect(mocked.loadWorkspaceSandboxConnection).toHaveBeenCalledExactlyOnceWith(
+      admin,
+      "workspace-1",
+      "daytona",
+    );
+  });
+
+  it("explains what is wrong with the default connection when nothing qualifies", async () => {
+    givenOverview("e2b", { e2b: "error" }, "Saved E2B connection is not valid.");
 
     const result = loadCodexAuthSandboxConnection(admin, "workspace-1");
 
     await expect(result).rejects.toBeInstanceOf(CodexAuthSandboxUnavailableError);
     await expect(result).rejects.toThrow(
-      "A Codex access token or OpenAI API key doesn't need a sandbox.",
+      "Saved E2B connection is not valid. Connect a sandbox provider for this workspace before signing in with ChatGPT. A Codex access token or OpenAI API key doesn’t need a sandbox.",
+    );
+    expect(mocked.loadWorkspaceSandboxConnection).not.toHaveBeenCalled();
+  });
+
+  it("rejects a connection that changed after the preview was read", async () => {
+    givenOverview("vercel", { vercel: "connected" });
+    mocked.loadWorkspaceSandboxConnection.mockResolvedValue(record("vercel", "error"));
+
+    await expect(loadCodexAuthSandboxConnection(admin, "workspace-1")).rejects.toBeInstanceOf(
+      CodexAuthSandboxUnavailableError,
+    );
+  });
+
+  it("reports a policy rejection of the chosen connection as unavailable", async () => {
+    givenOverview("daytona", { daytona: "connected" });
+    mocked.loadWorkspaceSandboxConnection.mockRejectedValue(
+      new mocked.SandboxConnectionInvalidError("Daytona API URL is not allowed."),
+    );
+
+    await expect(loadCodexAuthSandboxConnection(admin, "workspace-1")).rejects.toThrow(
+      new CodexAuthSandboxUnavailableError("Daytona API URL is not allowed."),
     );
   });
 
   it("propagates unexpected load failures", async () => {
-    givenConnections("vercel", { vercel: new Error("database unavailable") });
+    mocked.loadWorkspaceSandboxOverview.mockRejectedValue(new Error("database unavailable"));
 
     await expect(loadCodexAuthSandboxConnection(admin, "workspace-1")).rejects.toThrow(
       "database unavailable",

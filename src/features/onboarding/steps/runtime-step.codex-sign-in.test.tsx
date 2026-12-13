@@ -16,8 +16,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderRuntimeStep(connected: "e2b" | null) {
+function renderRuntimeStep(
+  connected: "e2b" | null,
+  adjust?: (data: ReturnType<typeof sandboxStepData>) => void,
+) {
   const data = sandboxStepData(connected);
+  adjust?.(data);
   data.onboarding.currentStep = "runtime";
   data.setupHealth.codexConnection = {
     ...data.setupHealth.codexConnection,
@@ -54,6 +58,36 @@ describe("Agent step ChatGPT sign-in gating", () => {
     expect(
       screen.queryByText(/before signing in with ChatGPT/, { exact: false }),
     ).not.toBeInTheDocument();
+  });
+
+  it("keeps ChatGPT sign-in blocked when the only connection is one the server would reject", async () => {
+    renderRuntimeStep(null, (data) => {
+      // Previews mark a Daytona URL outside the deployment allowlist as an errored connection.
+      data.sandboxSettings.connections.daytona = {
+        apiKeyPreview: "dtn_…1234",
+        apiUrl: "https://daytona.internal.test/api",
+        connectionRevision: "revision-daytona-1",
+        lastValidatedAt: null,
+        lastValidationError: "Daytona API URL is not allowed by this Wallie deployment.",
+        status: "error",
+        target: null,
+        updatedAt: "2026-05-16T18:00:00.000Z",
+        workspaceId: data.workspace.id,
+      };
+      data.sandboxSettings.connections.e2b = {
+        apiKeyPreview: "e2b_…9f3a",
+        connectionRevision: "revision-e2b-1",
+        lastValidatedAt: null,
+        lastValidationError: null,
+        status: "connected",
+        template: null,
+        updatedAt: "2026-05-16T18:00:00.000Z",
+        workspaceId: data.workspace.id,
+      };
+      data.sandboxSettings.enabledProviders = ["vercel", "daytona"];
+    });
+
+    expect(await screen.findByRole("button", { name: "Sign in with ChatGPT" })).toBeDisabled();
   });
 
   it("asks for any sandbox provider when none is connected", async () => {

@@ -9,12 +9,6 @@ const mocked = vi.hoisted(() => ({
   requireWorkspaceAccessById: vi.fn(),
   resolveAuthenticatedSettingsPath: vi.fn(),
   startCodexDeviceAuthFlow: vi.fn(),
-  CodexAuthSandboxUnavailableError: class CodexAuthSandboxUnavailableError extends Error {
-    constructor() {
-      super("Connect a sandbox provider for this workspace before signing in with ChatGPT.");
-      this.name = "CodexAuthSandboxUnavailableError";
-    }
-  },
 }));
 
 const sandboxConnection = {
@@ -52,11 +46,11 @@ vi.mock("@/lib/workspaces/access", () => ({
 }));
 
 vi.mock("@/lib/codex/auth-sandbox-connection", () => ({
-  CodexAuthSandboxUnavailableError: mocked.CodexAuthSandboxUnavailableError,
   loadCodexAuthSandboxConnection: mocked.loadCodexAuthSandboxConnection,
 }));
 
 import { GET } from "@/app/auth/codex/route";
+import { CodexAuthSandboxUnavailableError } from "@/lib/codex/auth-sandbox-selection";
 
 describe("GET /auth/codex", () => {
   beforeEach(() => {
@@ -131,7 +125,7 @@ describe("GET /auth/codex", () => {
 
   it("blocks device-code flow when no sandbox provider is connected", async () => {
     mocked.loadCodexAuthSandboxConnection.mockRejectedValueOnce(
-      new mocked.CodexAuthSandboxUnavailableError(),
+      new CodexAuthSandboxUnavailableError(),
     );
 
     const response = await GET(
@@ -142,7 +136,8 @@ describe("GET /auth/codex", () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({
-      error: "Connect a sandbox provider for this workspace before signing in with ChatGPT.",
+      error:
+        "Connect a sandbox provider for this workspace before signing in with ChatGPT. A Codex access token or OpenAI API key doesn’t need a sandbox.",
     });
     expect(mocked.startCodexDeviceAuthFlow).not.toHaveBeenCalled();
   });
