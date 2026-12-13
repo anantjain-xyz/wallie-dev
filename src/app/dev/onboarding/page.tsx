@@ -46,6 +46,9 @@ export default async function OnboardingPreview({
       "runtime-codex-e2b-not-default",
       "runtime-codex-no-sandbox",
       "mid-flow",
+      "blocked",
+      "checking",
+      "failed",
       "loading",
       "step-loading",
     ].includes(state)
@@ -186,6 +189,32 @@ export default async function OnboardingPreview({
         initialNow="2026-09-06T19:20:00.000Z"
       />
     );
+  }
+
+  if (state === "blocked" || state === "checking" || state === "failed") {
+    // The Verify step before setup is verified: checks that need action and checks waiting on
+    // them, a capability check in flight, and one that failed.
+    const verifyData = state === "blocked" ? sandboxStepData(null) : verificationData();
+    verifyData.onboarding.currentStep = "verify";
+    if (state === "blocked") {
+      verifyData.onboarding.completedSteps = [
+        "github",
+        "repository",
+        "pipeline",
+        "sandbox",
+        "runtime",
+      ];
+      verifyData.setupHealth.githubInstallation = missingGitHubInstallation;
+      verifyData.setupHealth.repositorySetup = {
+        ...verifyData.setupHealth.repositorySetup,
+        status: "pr_open",
+      };
+    } else {
+      verifyData.setupHealth.latestSandboxCapabilityCheck = verificationCheck(
+        state === "checking" ? "running" : "error",
+      );
+    }
+    return <OnboardingPageClient initialData={verifyData} initialNow="2026-09-06T19:20:00.000Z" />;
   }
 
   const data = verificationData();
