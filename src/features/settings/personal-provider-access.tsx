@@ -4,7 +4,12 @@ import { connectionViewLink } from "@/features/settings/connection-evidence";
 import type { PersonalProviderContext } from "@/features/settings/data";
 import { ProviderAccessPanel } from "@/features/settings/provider-access-panel";
 import { Section } from "@/features/settings/settings-ui";
-import { normalizeAgentProviderName, type AgentProvider } from "@/lib/agent-config/contracts";
+import {
+  AGENT_PROVIDER_DISPLAY_ORDER,
+  UNSET_AGENT_PROVIDER_FALLBACK,
+  normalizeAgentProviderName,
+  type AgentProvider,
+} from "@/lib/agent-config/contracts";
 import { personalSettingsPath, workspaceIntegrationsPath } from "@/lib/routes";
 
 const labels = {
@@ -33,7 +38,9 @@ export async function PersonalProviderAccess({
   const providerContext = await context.catch(() => null);
   const provider = codexStatus
     ? "codex"
-    : (normalizeAgentProviderName(requestedProvider) ?? providerContext?.provider ?? "codex");
+    : (normalizeAgentProviderName(requestedProvider) ??
+      providerContext?.provider ??
+      UNSET_AGENT_PROVIDER_FALLBACK);
   const providerHref = (selected: AgentProvider) =>
     personalSettingsPath(workspaceSlug, "provider-access", { provider: selected });
   return (
@@ -54,7 +61,7 @@ export async function PersonalProviderAccess({
         aria-label="Agent providers"
         className="mb-4 flex flex-wrap gap-x-3 border-b border-border"
       >
-        {(Object.keys(labels) as AgentProvider[]).map((name) => (
+        {AGENT_PROVIDER_DISPLAY_ORDER.map((name) => (
           <Link
             aria-current={provider === name ? "page" : undefined}
             className={connectionViewLink}

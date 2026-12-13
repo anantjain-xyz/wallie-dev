@@ -13,6 +13,7 @@ import {
 import { OnboardingLoading } from "@/features/onboarding/onboarding-loading";
 import { OnboardingPageClient } from "@/features/onboarding/onboarding-page-client";
 import { StepLoading } from "@/features/onboarding/steps/step-loading";
+import { NEW_WORKSPACE_AGENT_PROVIDER } from "@/lib/agent-config/contracts";
 import { WORKSPACE_ONBOARDING_STEPS } from "@/lib/onboarding/contracts";
 
 export default async function OnboardingPreview({
@@ -160,6 +161,17 @@ export default async function OnboardingPreview({
       data.setupHealth.latestSandboxCapabilityCheck = verificationCheck();
     } else {
       data.onboarding.currentStep = state;
+    }
+    if (state === "runtime") {
+      // A new workspace: the insert trigger seeded only the provider, so
+      // nothing is saved yet and the model follows the catalog's recommendation.
+      data.agentConfig = { agent_provider: NEW_WORKSPACE_AGENT_PROVIDER };
+      data.setupHealth.agentConfig = {
+        configured: false,
+        configuredKeys: [],
+        status: "missing",
+        values: data.agentConfig,
+      };
     }
     if (state === "repository") {
       const editable = repository("maple-docs", { profile: profile("maple-docs") });

@@ -7,7 +7,7 @@ import { buildRepositorySetupHealth } from "@/features/onboarding/repository-hea
 import {
   agentConfigEntriesToMap,
   buildVerifyChecklist,
-  configuredAgentConfigKeys,
+  savedAgentConfigKeys,
   verifyBlockersFromChecklist,
   type AgentConfigMap,
   type VerifyBlocker,
@@ -122,7 +122,7 @@ type SandboxCapabilityCheckRow = Pick<
   | "status"
 >;
 
-type AgentConfigRow = Pick<Tables<"workspace_agent_config">, "key" | "value_json">;
+type AgentConfigRow = Pick<Tables<"workspace_agent_config">, "key" | "seeded" | "value_json">;
 
 type SecretPreviewRow = Pick<
   Tables<"workspace_secrets">,
@@ -567,7 +567,7 @@ function createOnboardingSnapshot(
       timing.segment("snapshot.agent-config", () =>
         admin
           .from("workspace_agent_config")
-          .select("key, value_json")
+          .select("key, seeded, value_json")
           .eq("workspace_id", workspaceId),
       ),
       timing.segment("snapshot.providers", () =>
@@ -768,7 +768,7 @@ function deriveSetupHealth(
   const agentConfig = agentConfigEntriesToMap(
     snapshot.agentConfigRows.map((row) => ({ key: row.key, value: row.value_json })),
   );
-  const configuredKeys = configuredAgentConfigKeys(agentConfig);
+  const configuredKeys = savedAgentConfigKeys(snapshot.agentConfigRows);
   const secretKeys = [...new Set(snapshot.secretRows.map((row) => row.key))].sort();
   const linearSecret = snapshot.secretRows.find((row) => row.key === "LINEAR_API_KEY") ?? null;
   const linearRoutingUpdatedAt = snapshot.linearRoutingRow?.updated_at ?? null;

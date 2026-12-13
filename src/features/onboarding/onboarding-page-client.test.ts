@@ -1133,6 +1133,8 @@ describe("OnboardingPageClient", () => {
     const html = renderToStaticMarkup(
       createElement(OnboardingPageClient, {
         initialData: onboardingData({
+          // No saved model: the select follows the model catalog's recommendation.
+          agentConfig: { agent_provider: "codex" },
           github: {
             installation: null,
             missingAppKeys: [],
@@ -1156,7 +1158,7 @@ describe("OnboardingPageClient", () => {
     expect(html).toContain("Reasoning effort passed to the selected provider.");
     expect(html).toContain(">Provider</label>");
     expect(html).toContain(">Model</label>");
-    expect(html).toContain("Recommended · gpt-5.6-sol");
+    expect(html).toContain("Recommended (currently gpt-6.3-astra)");
     expect(html).toContain(">Effort</label>");
     expect(html).not.toContain("Agent provider");
     expect(html).not.toContain("Agent model");
@@ -1636,11 +1638,11 @@ describe("OnboardingPageClient", () => {
     expect(
       applyAgentConfigDraftChange(currentDrafts, "agent_provider", "claude-code"),
     ).toMatchObject({
-      agent_model: "claude-opus-4-8[1m]",
+      agent_model: "claude-opus-5-5",
       agent_provider: "claude-code",
     });
     expect(applyAgentConfigDraftChange(currentDrafts, "agent_provider", "codex")).toMatchObject({
-      agent_model: "gpt-5.6-sol",
+      agent_model: "gpt-6.3-astra",
       agent_provider: "codex",
     });
   });

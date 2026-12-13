@@ -17,7 +17,7 @@ This example uses `default` and `team/service` as aliases in the caller's catalo
   "sandboxProvider": "vercel",
   "agent": {
     "provider": "codex",
-    "model": "gpt-5.6-sol",
+    "model": "gpt-6.3-astra",
     "stallTimeoutMs": 900000,
     "maxRetries": 3
   },

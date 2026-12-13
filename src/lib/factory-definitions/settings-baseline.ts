@@ -8,6 +8,7 @@ import {
   getRecommendedAgentModel,
   normalizeAgentProviderName,
   RECOMMENDED_AGENT_CONFIG_DEFAULTS as defaults,
+  UNSET_AGENT_PROVIDER_FALLBACK,
 } from "@/lib/agent-config/contracts";
 import { factoryAgentPromptSnapshotSchema } from "@/lib/factory-agents/contracts";
 import { mapStageRow } from "@/lib/pipeline/stages";
@@ -115,7 +116,8 @@ export async function loadSettingsBaseline(
     ...defaults,
     ...Object.fromEntries(agentConfig.map(({ key, value_json }) => [key, value_json])),
   };
-  const provider = normalizeAgentProviderName(config.agent_provider) ?? defaults.agent_provider;
+  const provider =
+    normalizeAgentProviderName(config.agent_provider) ?? UNSET_AGENT_PROVIDER_FALLBACK;
   return {
     schemaVersion: FACTORY_DEFINITION_SCHEMA_VERSION,
     kind: "serial",

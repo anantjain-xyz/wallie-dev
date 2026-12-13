@@ -35,6 +35,7 @@ import {
   AGENT_CONFIG_LIMITS,
   RECOMMENDED_AGENT_CONFIG_DEFAULTS,
   STALL_TIMEOUT_MINUTE_LIMITS,
+  UNSET_AGENT_PROVIDER_FALLBACK,
   agentProviderSupportsEffort,
   getRecommendedAgentModel,
   normalizeAgentProviderName,
@@ -42,6 +43,7 @@ import {
 import {
   agentConfigValueToDraft,
   applyAgentConfigDraftChange,
+  draftFollowsRecommendedModel,
   parseAgentConfigDraft,
   pendingAgentProviderPersistValue,
 } from "@/lib/agent-config/drafts";
@@ -165,7 +167,7 @@ function toDrafts(config: AgentConfigMap): Record<AgentConfigKey, string> {
   };
 }
 
-/** "Claude Code · claude-opus-4-8", from the saved (not drafted) runtime. */
+/** "Claude Code · claude-opus-5-5", from the saved (not drafted) runtime. */
 function savedRuntimeSummary(config: AgentConfigMap) {
   const saved = toDrafts(config);
   const provider = normalizeAgentProviderName(saved.agent_provider);
@@ -210,7 +212,7 @@ export function AgentConfigSection({
   }
 
   const selectedAgentProvider: AgentProvider =
-    normalizeAgentProviderName(drafts.agent_provider) ?? "codex";
+    normalizeAgentProviderName(drafts.agent_provider) ?? UNSET_AGENT_PROVIDER_FALLBACK;
 
   useEffect(() => {
     if (selectedAgentProvider !== "cursor" || !cursorConnected) return;
@@ -281,7 +283,12 @@ export function AgentConfigSection({
   const fieldStatuses = fields.map((field) => {
     const draft = drafts[field.configKey];
     const currentValue = agentConfigValueToDraft(field.configKey, agentConfig[field.configKey]);
-    const isDirty = draft !== currentValue;
+    // A provider switch fills in that provider's recommended model; with no
+    // saved model that is not an edit, so it is never saved and never pinned.
+    const followsRecommendation =
+      field.configKey === "agent_model" &&
+      draftFollowsRecommendedModel(agentConfig.agent_model, draft, selectedAgentProvider);
+    const isDirty = !followsRecommendation && draft !== currentValue;
     const draftIsEmpty = draft.trim() === "";
     const clearDraftEffort = revision && field.configKey === "agent_effort" && draftIsEmpty;
     const validation = clearDraftEffort

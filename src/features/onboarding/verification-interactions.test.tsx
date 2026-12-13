@@ -66,7 +66,7 @@ describe("onboarding verification", () => {
     data.agentConfig = { agent_effort: "high" };
     render(<OnboardingPageClient initialData={data} />);
     const agentSummary = diagnosticRow("Agent settings");
-    expect(agentSummary).toHaveTextContent("codex · gpt-5.6-sol");
+    expect(agentSummary).toHaveTextContent("codex · gpt-6.3-astra");
     expect(agentSummary).not.toHaveTextContent("undefined");
   });
 
@@ -88,7 +88,9 @@ describe("onboarding verification", () => {
       const agentSummary = diagnosticRow("Agent settings");
       expect(agentSummary).toHaveTextContent(configured ? "Done" : "Defaults");
       expect(agentSummary).not.toHaveTextContent(configured ? "Defaults" : "Done");
-      expect(agentSummary).toHaveTextContent("codex · gpt-5.6-sol");
+      expect(agentSummary).toHaveTextContent(
+        configured ? "codex · gpt-5.6-sol" : "codex · gpt-6.3-astra",
+      );
     },
   );
 
