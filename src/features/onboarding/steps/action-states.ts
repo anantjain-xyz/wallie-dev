@@ -25,12 +25,10 @@ function blocked(reason: string): OnboardingStepActionState {
 }
 
 export function githubStepActionState(data: WorkspaceOnboardingData): OnboardingStepActionState {
-  if (!data.setupHealth.githubInstallation.connected) {
-    return blocked(
-      data.github.installation?.suspended
-        ? "Restore the GitHub App installation to continue."
-        : "Install the GitHub App to continue.",
-    );
+  const { installation } = data.github;
+  if (!installation) return blocked("Install the GitHub App to continue.");
+  if (installation.suspended) {
+    return blocked("Restore the GitHub App installation to continue.");
   }
   if (!hasActiveGithubRepositories(data.github)) {
     return blocked("Give the GitHub App access to a repository to continue.");

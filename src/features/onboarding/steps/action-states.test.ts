@@ -1,0 +1,208 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  onboardingData,
+  profile,
+  repository,
+  sandboxStepData,
+  verificationData,
+  workspaceSecret,
+} from "@/features/onboarding/fixtures";
+import { deriveActiveSandboxConnectionHealth } from "@/features/onboarding/sandbox-connection-health";
+import {
+  githubStepActionState,
+  linearStepActionState,
+  pipelineStepActionState,
+  repositoryStepActionState,
+  runtimeStepActionState,
+  sandboxStepActionState,
+} from "@/features/onboarding/steps/action-states";
+
+const installation = {
+  appId: 123,
+  id: "installation-1",
+  installationId: 456,
+  installationUrl: "https://github.com/settings/installations/456",
+  permissions: {},
+  suspended: false,
+  targetName: "acme",
+  targetType: "Organization",
+  updatedAt: "2026-05-16T18:00:00.000Z",
+};
+
+function reason(state: { continueBlockedReason: string | null }) {
+  return state.continueBlockedReason;
+}
+
+describe("githubStepActionState", () => {
+  it("asks for the GitHub App, a restored installation, then a repository", () => {
+    expect(reason(githubStepActionState(onboardingData()))).toBe(
+      "Install the GitHub App to continue.",
+    );
+
+    const suspended = onboardingData();
+    suspended.github.installation = { ...installation, suspended: true };
+    expect(reason(githubStepActionState(suspended))).toBe(
+      "Restore the GitHub App installation to continue.",
+    );
+
+    const archivedOnly = onboardingData();
+    archivedOnly.github.installation = installation;
+    archivedOnly.github.repositories = [repository("old", { isArchived: true })];
+    expect(reason(githubStepActionState(archivedOnly))).toBe(
+      "Give the GitHub App access to a repository to continue.",
+    );
+
+    archivedOnly.github.repositories.push(repository("repo-a"));
+    expect(githubStepActionState(archivedOnly)).toEqual({ continueBlockedReason: null });
+  });
+});
+
+describe("repositoryStepActionState", () => {
+  function repositoryData() {
+    const data = verificationData();
+    data.onboarding.currentStep = "repository";
+    return data;
+  }
+
+  it("follows the zero states while there is nothing to prepare", () => {
+    const noGitHub = repositoryData();
+    noGitHub.github.installation = null;
+    noGitHub.github.repositories = [];
+    expect(reason(repositoryStepActionState(noGitHub))).toBe("Connect GitHub to continue.");
+
+    const noRepositories = repositoryData();
+    noRepositories.github.installation = installation;
+    noRepositories.github.repositories = [];
+    expect(reason(repositoryStepActionState(noRepositories))).toBe(
+      "Give the GitHub App access to a repository to continue.",
+    );
+  });
+
+  it("asks for a repository, prepared skills, then a saved profile", () => {
+    const unselected = repositoryData();
+    unselected.onboarding.selectedGithubRepositoryId = null;
+    unselected.github.primaryProfile = null;
+    expect(reason(repositoryStepActionState(unselected))).toBe("Choose a repository to continue.");
+
+    const unprepared = repositoryData();
+    unprepared.setupHealth.repositorySetup = {
+      configured: false,
+      repositoryId: "repo-a",
+      status: "not_set_up",
+    };
+    expect(reason(repositoryStepActionState(unprepared))).toBe(
+      "Prepare Wallie skills to continue.",
+    );
+
+    const otherProfile = repositoryData();
+    otherProfile.onboarding.selectedGithubRepositoryId = "repo-b";
+    otherProfile.github.repositories.push(
+      repository("repo-b", { profile: profile("repo-b", { isPrimary: false }) }),
+    );
+    expect(reason(repositoryStepActionState(otherProfile))).toBe(
+      "Save the repository profile to continue.",
+    );
+
+    expect(repositoryStepActionState(repositoryData())).toEqual({ continueBlockedReason: null });
+  });
+});
+
+describe("pipelineStepActionState", () => {
+  it("leaves the first review to the step and opens Continue once reviewed", () => {
+    expect(pipelineStepActionState(onboardingData())).toEqual({
+      continueBlockedReason: null,
+      continueInStep: true,
+    });
+    expect(pipelineStepActionState(onboardingData({ pipeline: null }))).toEqual({
+      continueBlockedReason: null,
+      continueInStep: false,
+    });
+    expect(
+      pipelineStepActionState(
+        onboardingData({ onboarding: { completedSteps: ["github", "repository", "pipeline"] } }),
+      ),
+    ).toEqual({ continueBlockedReason: null, continueInStep: false });
+  });
+});
+
+describe("linearStepActionState", () => {
+  it("waits for a saved key and always offers Skip Linear", () => {
+    const fresh = onboardingData({ onboarding: { currentStep: "linear" } });
+    expect(linearStepActionState(fresh)).toEqual({
+      continueBlockedReason: "Save a Linear API key to continue.",
+      skipLabel: "Skip Linear",
+    });
+    expect(reason(linearStepActionState(fresh, true))).toBeNull();
+    expect(
+      reason(
+        linearStepActionState(onboardingData({ linearSecret: workspaceSecret("LINEAR_API_KEY") })),
+      ),
+    ).toBeNull();
+    expect(
+      reason(linearStepActionState(onboardingData({ onboarding: { skippedSteps: ["linear"] } }))),
+    ).toBeNull();
+  });
+});
+
+describe("sandboxStepActionState", () => {
+  it("explains what is missing until the workspace default is connected", () => {
+    expect(reason(sandboxStepActionState(sandboxStepData()))).toBe(
+      "Connect a sandbox provider to continue.",
+    );
+    expect(reason(sandboxStepActionState(sandboxStepData("e2b")))).toBe(
+      "Make a connected provider the workspace default to continue.",
+    );
+
+    const failing = sandboxStepData();
+    failing.sandboxSettings.connections.vercel = {
+      ...verificationData().sandboxSettings.connections.vercel!,
+      status: "error",
+    };
+    failing.setupHealth.sandboxConnection = deriveActiveSandboxConnectionHealth(
+      failing.sandboxSettings,
+    );
+    expect(reason(sandboxStepActionState(failing))).toBe("Fix the sandbox connection to continue.");
+
+    const resolved = sandboxStepData();
+    resolved.onboarding.completedSteps.push("sandbox");
+    expect(sandboxStepActionState(resolved)).toEqual({ continueBlockedReason: null });
+    expect(sandboxStepActionState(verificationData())).toEqual({ continueBlockedReason: null });
+  });
+});
+
+describe("runtimeStepActionState", () => {
+  const ready = { canComplete: true, hasInvalidDrafts: false, hasUnsavedDrafts: false };
+
+  function runtimeData() {
+    const data = verificationData();
+    data.onboarding.completedSteps = ["github", "repository", "pipeline", "sandbox"];
+    data.onboarding.currentStep = "runtime";
+    return data;
+  }
+
+  it("names the first thing that keeps the agent step from advancing", () => {
+    const noSandbox = runtimeData();
+    noSandbox.setupHealth.sandboxConnection = sandboxStepData().setupHealth.sandboxConnection;
+    expect(reason(runtimeStepActionState(noSandbox, ready))).toBe("Connect a sandbox to continue.");
+    expect(
+      reason(runtimeStepActionState(runtimeData(), { ...ready, hasInvalidDrafts: true })),
+    ).toBe("Fix the highlighted agent settings to continue.");
+    expect(
+      reason(runtimeStepActionState(runtimeData(), { ...ready, hasUnsavedDrafts: true })),
+    ).toBe("Save your agent settings to continue.");
+    expect(reason(runtimeStepActionState(runtimeData(), { ...ready, canComplete: false }))).toBe(
+      "Connect your agent to continue.",
+    );
+    expect(runtimeStepActionState(runtimeData(), ready)).toEqual({
+      continueBlockedReason: null,
+      skipLabel: "Skip agent settings",
+    });
+  });
+
+  it("lets a skipped or completed agent step continue", () => {
+    const skipped = runtimeData();
+    skipped.onboarding.skippedSteps.push("runtime");
+    expect(reason(runtimeStepActionState(skipped, { ...ready, canComplete: false }))).toBeNull();
+  });
+});
