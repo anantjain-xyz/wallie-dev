@@ -17,7 +17,9 @@ vi.mock("@/features/settings/settings-nav", () => ({
   SettingsNav: () => <p>Settings outline island</p>,
 }));
 vi.mock("@/features/settings/islands/integration-islands", () => ({
-  GithubIntegrationIsland: () => <p>GitHub integration island</p>,
+  GithubIntegrationIsland: ({ initialFeedback }: { initialFeedback: { text: string } | null }) => (
+    <p data-github-feedback={initialFeedback?.text}>GitHub integration island</p>
+  ),
   LinearIntegrationIsland: ({ stageRoutingHref }: { stageRoutingHref?: string }) => (
     <p data-stage-routing={stageRoutingHref}>Linear integration island</p>
   ),
@@ -236,6 +238,17 @@ describe("Workspace → Integrations sections", () => {
     // The pipeline is edited in Runtime & Releases; connectors moved to Factory → Connectors.
     expect(markup).not.toContain('id="pipeline"');
     expect(markup).not.toContain('id="connector-resources"');
+  });
+
+  it("renders the GitHub callback message on the server for the island", async () => {
+    const data = { ...(initialData() as object), github: { installation: null } } as never;
+    const html = await renderStream(
+      integrations({ githubReason: "not_org_admin", githubStatus: "failed", initialData: data }),
+    );
+
+    expect(html).toContain(
+      'data-github-feedback="Only an owner of this GitHub organization can connect its installation.',
+    );
   });
 
   it("keeps GitHub available if integration details fail", async () => {

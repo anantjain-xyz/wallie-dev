@@ -263,7 +263,11 @@ export function WorkspaceIntegrationsSections({
       <GithubIntegrationIsland
         canManage={canManage}
         github={github}
-        initialFeedback={githubReturnFeedback(githubStatus, github.installation, githubReason)}
+        initialFeedback={
+          githubStatus
+            ? githubReturnFeedback(githubStatus, github.installation, githubReason)
+            : null
+        }
         workspaceId={workspace.id}
       />
       <Suspense
