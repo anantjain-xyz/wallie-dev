@@ -20,6 +20,7 @@ import { StepLoading } from "@/features/onboarding/steps/step-loading";
 import { NEW_WORKSPACE_AGENT_PROVIDER } from "@/lib/agent-config/contracts";
 import { WORKSPACE_ONBOARDING_STEPS } from "@/lib/onboarding/contracts";
 
+import { FixtureModelCatalog } from "../model-catalog/fixture-catalog";
 import { SandboxVercelFixture, type SandboxVercelScenario } from "./sandbox-vercel-fixture";
 
 export default async function OnboardingPreview({
@@ -160,7 +161,11 @@ export default async function OnboardingPreview({
       status: "missing",
       values: runtimeData.agentConfig,
     };
-    return <OnboardingPageClient initialData={runtimeData} initialNow="2026-09-06T19:20:00.000Z" />;
+    return (
+      <FixtureModelCatalog>
+        <OnboardingPageClient initialData={runtimeData} initialNow="2026-09-06T19:20:00.000Z" />
+      </FixtureModelCatalog>
+    );
   }
   if (state === "loading") return <OnboardingLoading />;
   if (state === "step-loading") {

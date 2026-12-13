@@ -5,6 +5,7 @@ import { AGENT_MODEL_RECOMMENDATIONS } from "@/lib/agent-config/model-recommenda
 
 import {
   FOREMAN_MODELS,
+  FOREMAN_OPENROUTER_DENYLIST,
   foremanProfileBlocker,
   foremanProviderRoute,
   foremanSupportedModelsHelp,
@@ -20,6 +21,8 @@ describe("foreman provider route", () => {
     [{ provider: "codex", model: "gpt-6.3-astra-2026-12-11" }, "openai"],
     [{ provider: "opencode", model: "openrouter/anthropic/claude-opus-5.5" }, "openrouter"],
     [{ provider: "opencode", model: "openrouter/openai/gpt-6.3-astra" }, "openrouter"],
+    // Any exact OpenRouter model: live per-attempt pricing caps the spend.
+    [{ provider: "opencode", model: "openrouter/moonshotai/kimi-k2.5" }, "openrouter"],
   ] as const)("runs the foreman for %o through %s", (agent, route) => {
     expect(foremanProviderRoute(agent)).toBe(route);
   });
@@ -35,8 +38,8 @@ describe("foreman provider route", () => {
     { provider: "claude-code", model: "claude-opus-5.5" },
     { provider: "cursor", model: "composer-2" },
     { provider: "pi", model: "openrouter/anthropic/claude-opus-5.5" },
-    // A well-formed OpenRouter model that is not listed.
-    { provider: "opencode", model: "openrouter/moonshotai/kimi-k2.5" },
+    // `:` variants cannot be priced as one model.
+    { provider: "opencode", model: "openrouter/openai/gpt-6.3-astra:batch" },
     // OpenCode profiles need an OpenRouter key and one exact, priceable model.
     { provider: "opencode", model: "opencode/claude-opus-5.5" },
     { provider: "opencode", model: "anthropic/claude-opus-5.5" },
@@ -59,18 +62,20 @@ describe("foreman provider route", () => {
 });
 
 describe("foreman model registry", () => {
-  it.each(
-    Object.entries(FOREMAN_MODELS).flatMap(([provider, models]) =>
-      models.map((model) => [provider, model] as const),
-    ),
-  )("%s lists %s as a valid, routable profile model", (provider, model) => {
-    expect(modelMatchesProvider(provider as "codex" | "opencode", model)).toBe(true);
-    expect(foremanProviderRoute({ provider, model })).not.toBeNull();
+  it.each(FOREMAN_MODELS.codex)("codex lists %s as a valid, routable profile model", (model) => {
+    expect(modelMatchesProvider("codex", model)).toBe(true);
+    expect(foremanProviderRoute({ provider: "codex", model })).toBe("openai");
   });
 
   it("lists no duplicates", () => {
-    for (const models of Object.values(FOREMAN_MODELS)) {
-      expect(new Set(models).size).toBe(models.length);
+    expect(new Set(FOREMAN_MODELS.codex).size).toBe(FOREMAN_MODELS.codex.length);
+    expect(new Set(FOREMAN_OPENROUTER_DENYLIST).size).toBe(FOREMAN_OPENROUTER_DENYLIST.length);
+  });
+
+  it("denylists only exact OpenRouter model ids", () => {
+    for (const model of FOREMAN_OPENROUTER_DENYLIST) {
+      expect(openRouterForemanModelId(model)).not.toBeNull();
+      expect(isForemanModel("opencode", model)).toBe(false);
     }
   });
 
@@ -108,8 +113,9 @@ describe("foreman profile blocker", () => {
     expect(foremanProfileBlocker(agent)).toBe(reason);
   });
 
-  it("names every listed model in the picker help text", () => {
+  it("names every Codex model and the OpenRouter rule in the picker help text", () => {
     const help = foremanSupportedModelsHelp();
-    for (const model of Object.values(FOREMAN_MODELS).flat()) expect(help).toContain(model);
+    for (const model of FOREMAN_MODELS.codex) expect(help).toContain(model);
+    expect(help).toContain("any openrouter/<author>/<model> model whose endpoints enforce max_tokens");
   });
 });

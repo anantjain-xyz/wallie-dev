@@ -43,6 +43,7 @@ import {
 import { drainCheckpointPublications } from "@/lib/pipeline/checkpoint-publication";
 import { drainAutoApprovedPlanStages } from "@/lib/pipeline/auto-approve-plan";
 import { drainSessionPrMerges } from "@/lib/pipeline/pr-merge";
+import { refreshProviderModelCatalog } from "@/lib/agent-config/provider-model-catalog-refresh";
 import { drainFactoryWorkflowSandboxStops } from "@/lib/factory-workflows/sandbox-stop-drain";
 import { drainCheckpointCleanup } from "@/lib/pipeline/checkpoint-cleanup";
 import { cleanupRunExports, drainRunExports } from "@/lib/run-exports/worker";
@@ -461,6 +462,15 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<Env, { tick: number 
       ["benchmark evaluations", () => reconcileBenchmarkEvaluations(admin)],
       ["checkpoint cleanup", () => drainCheckpointCleanup(admin)],
       ["workflow sandbox stops", () => drainFactoryWorkflowSandboxStops(admin)],
+      [
+        "model catalog refresh",
+        async () => {
+          // Leased in the database: at most one fetch every 12 hours across runners.
+          const result = await refreshProviderModelCatalog(admin);
+          if (result.status !== "skipped")
+            console.log("[cloudflare-maintenance] model catalog refresh", result);
+        },
+      ],
       ["Linear reconciliation", () => reconcileLinearState(admin)],
       [
         "sandbox reaping",

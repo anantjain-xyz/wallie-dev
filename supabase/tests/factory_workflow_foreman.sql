@@ -179,8 +179,10 @@ from (values
   ('{"agent":{"provider":"codex","model":"openrouter/anthropic/claude-opus-5.5"}}'::jsonb, false),
   ('{"agent":{"provider":"opencode","model":"openrouter/anthropic/claude-opus-5.5"}}'::jsonb, true),
   ('{"agent":{"provider":"opencode","model":"openrouter/openai/gpt-6.2-sol"}}'::jsonb, true),
-  -- Well formed, but not a listed foreman model.
-  ('{"agent":{"provider":"opencode","model":"openrouter/moonshotai/kimi-k2.5"}}'::jsonb, false),
+  -- Any well-formed, non-denylisted OpenRouter model: live pricing caps each attempt.
+  ('{"agent":{"provider":"opencode","model":"openrouter/moonshotai/kimi-k2.5"}}'::jsonb, true),
+  ('{"agent":{"provider":"opencode","model":"openrouter/openai/gpt-6.3-astra:batch"}}'::jsonb, false),
+  ('{"agent":{"provider":"opencode","model":"openrouter/Anthropic/claude-opus-5.5"}}'::jsonb, false),
   ('{"agent":{"provider":"opencode","model":"gpt-5.5"}}'::jsonb, false),
   ('{"agent":{"provider":"pi","model":"openrouter/anthropic/claude-opus-5.5"}}'::jsonb, false),
   ('{"agent":{"provider":"opencode","model":"openrouter/~anthropic/claude-opus-latest"}}'::jsonb, false),
@@ -806,14 +808,16 @@ select throws_ok($$select replay.* from root_owner root
   where root.scenario = 'narrow'$$, 'PT409', 'The root session already has a different workflow or input run.',
   'the exact enrollment replay rejects a conflicting input before fresh enrollment');
 
--- The foreman model registry: exact models only, written only by migrations.
+-- The foreman model registry: exact Codex models only, written only by migrations.
 select is((select array_agg(agent_provider || ':' || model order by agent_provider, model)
     from internal.factory_workflow_foreman_models),
   array['codex:gpt-5.4-mini', 'codex:gpt-5.4-mini-2026-03-17', 'codex:gpt-5.5', 'codex:gpt-5.5-2026-04-23',
-    'codex:gpt-6.3-astra', 'codex:gpt-6.3-astra-2026-12-11',
-    'opencode:openrouter/anthropic/claude-opus-5.5', 'opencode:openrouter/anthropic/claude-sonnet-5.5',
-    'opencode:openrouter/openai/gpt-6.2-sol', 'opencode:openrouter/openai/gpt-6.3-astra'],
+    'codex:gpt-6.3-astra', 'codex:gpt-6.3-astra-2026-12-11'],
   'the foreman model registry matches FOREMAN_MODELS in foreman-provider-route.ts');
+-- OpenRouter models are gated by pattern and this denylist instead.
+select is((select coalesce(array_agg(model order by model), '{}') from internal.factory_workflow_foreman_model_denylist),
+  array[]::text[],
+  'the foreman OpenRouter denylist matches FOREMAN_OPENROUTER_DENYLIST in foreman-provider-route.ts');
 select ok(not has_table_privilege(role_name, 'internal.factory_workflow_foreman_models', privilege),
   format('%s has no %s on the foreman model registry', role_name, privilege))
 from unnest(array['anon', 'authenticated', 'service_role']) role_name
@@ -821,16 +825,17 @@ cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) pri
 select ok((select relrowsecurity from pg_class where oid = 'internal.factory_workflow_foreman_models'::regclass),
   'the foreman model registry has row level security');
 
--- Enrollment and issue read the registry, not the model's shape: once its exact
--- model is unlisted, the activated OpenRouter profile no longer backs a route.
+-- Enrollment and issue read the denylist: once its exact model is denied, the
+-- activated OpenRouter profile no longer backs a route.
 create temp table openrouter_route as
 select scope.workspace_id, scope.factory_id, graph.body::jsonb as plan
 from op648_scope scope cross join route_graph graph where graph.scenario = 'openrouter-profile';
 select ok((select internal.is_enrollable_factory_workflow_foreman(workspace_id, factory_id, plan) from openrouter_route),
-  'a listed OpenRouter foreman profile enrolls');
-delete from internal.factory_workflow_foreman_models where model = 'openrouter/anthropic/claude-opus-5.5';
+  'an OpenRouter foreman profile enrolls');
+insert into internal.factory_workflow_foreman_model_denylist (model, reason)
+values ('openrouter/anthropic/claude-opus-5.5', 'Denied by the enrollment test.');
 select ok((select not internal.is_enrollable_factory_workflow_foreman(workspace_id, factory_id, plan) from openrouter_route),
-  'the same activated profile cannot enroll once its model is unlisted');
+  'the same activated profile cannot enroll once its model is denylisted');
 
 select * from finish();
 rollback;

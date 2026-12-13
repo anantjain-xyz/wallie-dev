@@ -7,6 +7,7 @@ import { drainCanonicalPullRequests } from "@/lib/pipeline/canonical-pr-publishe
 import { drainCheckpointCleanup } from "@/lib/pipeline/checkpoint-cleanup";
 import { drainCheckpointPublications } from "@/lib/pipeline/checkpoint-publication";
 import { drainSessionPrMerges } from "@/lib/pipeline/pr-merge";
+import { refreshProviderModelCatalog } from "@/lib/agent-config/provider-model-catalog-refresh";
 import { reconcilePrReadiness } from "@/lib/pipeline/pr-readiness";
 import { reconcileReviewReadyHolds } from "@/lib/pipeline/review-ready-hold";
 import { createReviewRepairDriver, settleReviewRepairs } from "@/lib/pipeline/review-repair";
@@ -86,6 +87,9 @@ export async function runReconciliation(admin: AdminClient): Promise<WorkerStepF
     },
     { name: "checkpoint cleanup", run: () => drainCheckpointCleanup(admin) },
     { name: "workflow sandbox stops", run: () => drainFactoryWorkflowSandboxStops(admin) },
+    // Leased in the database: fetches OpenRouter's public model list at most
+    // every 12 hours across every worker and Cloudflare maintenance runner.
+    { name: "model catalog refresh", run: () => refreshProviderModelCatalog(admin) },
   ]);
 
   // These three are independent and run concurrently, each isolated.
