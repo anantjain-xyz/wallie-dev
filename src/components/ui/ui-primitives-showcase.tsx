@@ -25,6 +25,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Disclosure } from "@/components/ui/disclosure";
 import { useLiveRegion } from "@/components/ui/live-region";
 import { MultiSelectField } from "@/components/ui/multi-select-field";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
@@ -241,6 +242,33 @@ export function UiPrimitivesShowcase() {
           <p className="px-3 py-4 text-sm leading-6 text-muted sm:px-5">
             Phones draw the selected view as a 32px pill inside a 44px tap target.
           </p>
+        </section>
+
+        <section
+          aria-labelledby="disclosure-heading"
+          className="ui-sheet space-y-4 p-5"
+          data-showcase="disclosure"
+        >
+          <h2 className="text-base font-semibold" id="disclosure-heading">
+            Disclosure
+          </h2>
+          <div className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
+            <div className="space-y-1">
+              <h3 className="type-label text-muted">Closed</h3>
+              <Disclosure meta="3" summary="Archived stages">
+                <p className="text-[13px] text-muted">Review, Land, Deploy</p>
+              </Disclosure>
+            </div>
+            <div className="space-y-1">
+              <h3 className="type-label text-muted">Open, with a closed nested disclosure</h3>
+              <Disclosure bodyClassName="space-y-1 pl-5" defaultOpen summary="All checks">
+                <p className="text-[13px] text-muted">GitHub, repository and sandbox are ready.</p>
+                <Disclosure summary="Last check details" summaryClassName="text-xs">
+                  <p className="text-xs text-muted">Checked 5 minutes ago.</p>
+                </Disclosure>
+              </Disclosure>
+            </div>
+          </div>
         </section>
 
         <div className="grid gap-5 md:grid-cols-2">

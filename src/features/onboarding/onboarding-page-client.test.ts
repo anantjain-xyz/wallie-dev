@@ -322,7 +322,7 @@ describe("OnboardingPageClient", () => {
     const html = renderVerifyStep(data);
     const disclosure = html
       .match(/<details[^>]*>[\s\S]*?<\/details>/g)
-      ?.find((details) => details.includes("All checks</summary>"));
+      ?.find((details) => details.includes(">All checks</span></summary>"));
     expect(disclosure).toBeDefined();
     expect(disclosure?.match(/^<details[^>]*>/)?.[0]).not.toMatch(/\sopen(?=[ =>])/);
     expect(disclosure).toContain("Current verification result");
