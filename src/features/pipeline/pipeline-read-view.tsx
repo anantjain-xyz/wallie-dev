@@ -6,15 +6,13 @@ import type { PipelineConfiguration } from "@/features/sessions/types";
 const boundedTextClassName =
   "max-h-80 overflow-auto whitespace-pre-wrap rounded-content border border-border bg-control-muted/40 px-3 py-2 text-xs leading-5 text-muted [overflow-wrap:anywhere]";
 
+/** A pipeline's stages, read-only. Setup has one default pipeline, so its name isn't shown. */
 export function PipelineReadView({
   pipeline,
   members,
-  showName = true,
 }: {
   pipeline: PipelineConfiguration | null;
   members: readonly WorkspaceMemberSummary[];
-  /** Hide the name where a nearby "Open <name> pipeline" link already says it. */
-  showName?: boolean;
 }) {
   if (!pipeline)
     return <p className="type-secondary text-muted">No default pipeline is available.</p>;
@@ -25,9 +23,6 @@ export function PipelineReadView({
 
   return (
     <div className="space-y-3">
-      {showName ? (
-        <p className="type-secondary font-medium [overflow-wrap:anywhere]">{pipeline.name}</p>
-      ) : null}
       {pipeline.operatingRulesMd ? (
         <Disclosure summary="Operating rules">
           <pre

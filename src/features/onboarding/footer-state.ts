@@ -11,10 +11,17 @@ export type OnboardingStepActionState = {
   /** Replaces the "Continue" label, for example "Save and continue". */
   continueLabel?: string;
   /**
-   * The step's own controls complete and advance it, so the footer shows no Continue.
-   * Only the Pipeline step's first-run keep/save flow uses this until it moves into the footer.
+   * Makes Continue the step's own primary action, such as Verify's "Verify setup": pressing it
+   * runs this instead of advancing. The step decides what happens next.
    */
-  continueInStep?: boolean;
+  continueAction?: () => void;
+  /**
+   * Makes Continue submit the step's form with this id instead of advancing, so the form's
+   * submit handler stays the one code path for that action.
+   */
+  continueForm?: string;
+  /** The step's own Continue action is in flight: Continue shows this label and waits. */
+  continuePendingLabel?: string;
   /**
    * Runs when Continue is pressed, before the footer advances; resolve false to stay on
    * the step. A step that saves here owns its draft, so the discard prompt is skipped.
@@ -55,25 +62,60 @@ export type StepFooterInput = {
 
 export type StepFooterButton = { disabled: boolean; pending: boolean };
 
+export type StepFooterContinue = StepFooterButton & {
+  /** Shown next to Continue and linked to it while it can't be used. */
+  blockedReason: string | null;
+  /** Continue submits this form instead of calling the footer's continue handler. */
+  form: string | null;
+  label: string;
+  pendingLabel: string;
+};
+
 export type StepFooterState =
   | { kind: "hidden" }
-  /** Setup finished: revisiting a step offers the verification review and the sessions board. */
-  | { disabled: boolean; kind: "completed" }
+  /**
+   * Setup finished: revisiting a step offers the verification review and the sessions board,
+   * plus the step's own primary action when it reports one.
+   */
+  | {
+      action: StepFooterContinue | null;
+      disabled: boolean;
+      kind: "completed";
+      /** False on the Verify step, which is the review. */
+      review: boolean;
+    }
   | {
       back: StepFooterButton | null;
-      continue:
-        | (StepFooterButton & {
-            /** Shown next to Continue and linked to it while it can't be used. */
-            blockedReason: string | null;
-            label: string;
-          })
-        | null;
+      continue: StepFooterContinue | null;
       kind: "steps";
       skip: (StepFooterButton & { label: string }) | null;
     };
 
 export const CONTINUE_LABEL = "Continue";
+export const CONTINUE_PENDING_LABEL = "Saving…";
 export const SKIP_LABEL = "Skip";
+
+function hasOwnContinueAction(state: OnboardingStepActionState | null) {
+  return state?.continueAction !== undefined || state?.continueForm !== undefined;
+}
+
+function resolveContinue(
+  state: OnboardingStepActionState | null,
+  navigationDisabled: boolean,
+  savingAction: string | null,
+): StepFooterContinue {
+  const blockedReason = state?.continueBlockedReason ?? null;
+  const stepPending = state?.continuePendingLabel;
+  return {
+    blockedReason,
+    // Until the step reports, Continue waits rather than skipping the step's own checks.
+    disabled: navigationDisabled || !state || blockedReason !== null || stepPending !== undefined,
+    form: state?.continueForm ?? null,
+    label: state?.continueLabel ?? CONTINUE_LABEL,
+    pending: stepPending !== undefined || savingAction === "continue",
+    pendingLabel: stepPending ?? CONTINUE_PENDING_LABEL,
+  };
+}
 
 export function resolveStepFooterState({
   activeStep,
@@ -84,16 +126,21 @@ export function resolveStepFooterState({
   report,
   savingAction,
 }: StepFooterInput): StepFooterState {
+  // A report from another step is stale: the active step has not reported yet.
+  const state = report?.step === activeStep ? report : null;
   if (onboardingCompleted) {
-    // On Verify, the step's own actions already lead back to sessions.
-    return activeStep === "verify"
-      ? { kind: "hidden" }
-      : { disabled: navigationDisabled, kind: "completed" };
+    return {
+      action:
+        canManage && hasOwnContinueAction(state)
+          ? resolveContinue(state, navigationDisabled, savingAction)
+          : null,
+      disabled: navigationDisabled,
+      kind: "completed",
+      review: activeStep !== "verify",
+    };
   }
   if (!canManage) return { kind: "hidden" };
 
-  // A report from another step is stale: the active step has not reported yet.
-  const state = report?.step === activeStep ? report : null;
   const back = canGoBack
     ? { disabled: navigationDisabled, pending: savingAction === "back" }
     : null;
@@ -106,21 +153,9 @@ export function resolveStepFooterState({
         }
       : null;
 
-  // Verify's own check and finish actions are its primary actions.
-  if (activeStep === "verify" || state?.continueInStep) {
-    return { back, continue: null, kind: "steps", skip };
-  }
-
-  const blockedReason = state?.continueBlockedReason ?? null;
   return {
     back,
-    continue: {
-      blockedReason,
-      // Until the step reports, Continue waits rather than skipping the step's own checks.
-      disabled: navigationDisabled || !state || blockedReason !== null,
-      label: state?.continueLabel ?? CONTINUE_LABEL,
-      pending: savingAction === "continue",
-    },
+    continue: resolveContinue(state, navigationDisabled, savingAction),
     kind: "steps",
     skip,
   };

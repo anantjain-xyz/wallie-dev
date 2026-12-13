@@ -1,7 +1,12 @@
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
-import type { OnboardingStepActionState } from "@/features/onboarding/footer-state";
+import { CONTINUE_LABEL, type OnboardingStepActionState } from "@/features/onboarding/footer-state";
 import { repositoryZeroState } from "@/features/onboarding/github-setup-health";
-import { hasActiveGithubRepositories } from "@/features/onboarding/verification-presentation";
+import type { VerifyChecklistItem } from "@/features/onboarding/runtime-readiness";
+import {
+  getVerificationRecovery,
+  getVerificationRunLabel,
+  hasActiveGithubRepositories,
+} from "@/features/onboarding/verification-presentation";
 import { repositorySetupCanAdvance } from "@/features/repositories/repository-setup-controls";
 import type { WorkspaceOnboardingStep } from "@/lib/onboarding/contracts";
 
@@ -61,14 +66,34 @@ export function repositoryStepActionState(
   return ready();
 }
 
-export function pipelineStepActionState(data: WorkspaceOnboardingData): OnboardingStepActionState {
-  const { onboarding, pipeline } = data;
-  const reviewed =
+/** The Pipeline step was reviewed before: setup finished once, or the step is done. */
+export function pipelineStepReviewed(data: WorkspaceOnboardingData) {
+  const { onboarding } = data;
+  return (
     onboarding.status === "completed" ||
     Boolean(onboarding.completedAt) ||
-    onboarding.completedSteps.includes("pipeline");
-  // First run: the step's own Keep Plan → Build and Save pipeline actions complete it.
-  return { continueBlockedReason: null, continueInStep: Boolean(pipeline) && !reviewed };
+    onboarding.completedSteps.includes("pipeline")
+  );
+}
+
+/** Names the stages a first-run Continue keeps: "Continue with Plan → Build". */
+export function pipelineContinueLabel(
+  pipeline: { stages: ReadonlyArray<{ name: string }> } | null,
+) {
+  const names = pipeline?.stages.map(({ name }) => name.trim()) ?? [];
+  if (names.length === 0 || names.some((name) => !name)) return CONTINUE_LABEL;
+  return names.length <= 3
+    ? `Continue with ${names.join(" → ")}`
+    : `Continue with ${names.length} stages`;
+}
+
+/**
+ * The Pipeline step outside its stage editor, which reports for itself while open. The first
+ * run's Continue keeps the saved stages and says which.
+ */
+export function pipelineStepActionState(data: WorkspaceOnboardingData): OnboardingStepActionState {
+  if (pipelineStepReviewed(data) || !data.pipeline) return ready();
+  return { continueBlockedReason: null, continueLabel: pipelineContinueLabel(data.pipeline) };
 }
 
 /**
@@ -123,4 +148,77 @@ export function runtimeStepActionState(
             ? "Connect your agent to continue."
             : null;
   return { continueBlockedReason: reason, skipLabel: "Skip agent settings" };
+}
+
+/** What the Verify step's primary action is waiting on, if anything. */
+export type VerifyStepPending = "finishing" | "refreshing" | "starting" | null;
+
+/**
+ * Verify's primary action, in Continue's place: refresh stale results, open the step that
+ * fixes the first unpassed check, run the sandbox capability check by submitting `formId`
+ * (the step's one code path for starting a check), or finish setup. Labels come from
+ * `getVerificationRecovery` and `getVerificationRunLabel`, which the setup-check rows share.
+ */
+export function verifyStepActionState(
+  data: WorkspaceOnboardingData,
+  {
+    checklist,
+    formId,
+    needsRefresh,
+    onFinish,
+    onOpenStep,
+    onRefresh,
+    pending,
+  }: {
+    checklist: VerifyChecklistItem[];
+    formId: string;
+    needsRefresh: boolean;
+    onFinish: () => void;
+    onOpenStep: (step: WorkspaceOnboardingStep) => void;
+    onRefresh: () => void;
+    pending: VerifyStepPending;
+  },
+): OnboardingStepActionState {
+  if (!data.canManage) return ready();
+  if (needsRefresh) {
+    return {
+      continueAction: onRefresh,
+      continueBlockedReason: null,
+      continueLabel: "Refresh checks",
+      ...(pending === "refreshing" ? { continuePendingLabel: "Refreshing…" } : {}),
+    };
+  }
+  const firstBlocker = checklist.find((item) => !item.passed);
+  const recovery = getVerificationRecovery(data, firstBlocker);
+  if (recovery) {
+    return {
+      continueAction: () => onOpenStep(recovery.step),
+      continueBlockedReason: null,
+      continueLabel: recovery.action,
+    };
+  }
+  if (firstBlocker) {
+    const label = getVerificationRunLabel(data, firstBlocker);
+    const running = data.setupHealth.latestSandboxCapabilityCheck?.status === "running";
+    return {
+      continueBlockedReason: null,
+      continueForm: formId,
+      continueLabel: label,
+      ...(pending === "starting"
+        ? { continuePendingLabel: "Starting…" }
+        : running
+          ? { continuePendingLabel: label }
+          : {}),
+    };
+  }
+  // Finished setup with every check passing: the sessions link is the way on.
+  if (data.onboarding.status === "completed") return ready();
+  return {
+    continueAction: onFinish,
+    continueBlockedReason: null,
+    continueLabel: data.onboarding.completedAt
+      ? "Finish setup"
+      : "Finish setup and open a new session",
+    ...(pending === "finishing" ? { continuePendingLabel: "Saving…" } : {}),
+  };
 }

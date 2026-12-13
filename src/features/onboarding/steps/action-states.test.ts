@@ -1,21 +1,27 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
+  configuredPipeline,
   onboardingData,
   profile,
   repository,
   sandboxStepData,
+  verificationCheck,
   verificationData,
   workspaceSecret,
 } from "@/features/onboarding/fixtures";
+import { getSetupVerificationChecklist } from "@/features/onboarding/verification-presentation";
 import { deriveActiveSandboxConnectionHealth } from "@/features/onboarding/sandbox-connection-health";
 import {
   githubStepActionState,
   linearStepActionState,
+  pipelineContinueLabel,
   pipelineStepActionState,
   repositoryStepActionState,
   runtimeStepActionState,
   sandboxStepActionState,
+  verifyStepActionState,
+  type VerifyStepPending,
 } from "@/features/onboarding/steps/action-states";
 
 const installation = {
@@ -109,20 +115,36 @@ describe("repositoryStepActionState", () => {
 });
 
 describe("pipelineStepActionState", () => {
-  it("leaves the first review to the step and opens Continue once reviewed", () => {
+  it("names the kept stages on the first run and plainly continues once reviewed", () => {
     expect(pipelineStepActionState(onboardingData())).toEqual({
       continueBlockedReason: null,
-      continueInStep: true,
+      continueLabel: "Continue with Product",
     });
     expect(pipelineStepActionState(onboardingData({ pipeline: null }))).toEqual({
       continueBlockedReason: null,
-      continueInStep: false,
     });
     expect(
       pipelineStepActionState(
         onboardingData({ onboarding: { completedSteps: ["github", "repository", "pipeline"] } }),
       ),
-    ).toEqual({ continueBlockedReason: null, continueInStep: false });
+    ).toEqual({ continueBlockedReason: null });
+  });
+
+  it("uses the real stage names, and counts long pipelines", () => {
+    const stage = configuredPipeline.stages[0]!;
+    const named = (...names: string[]) => ({
+      stages: names.map((name) => ({ ...stage, name })),
+    });
+    expect(pipelineContinueLabel(named("Plan", "Build"))).toBe("Continue with Plan → Build");
+    expect(pipelineContinueLabel(named("Spec", "Plan", "Build"))).toBe(
+      "Continue with Spec → Plan → Build",
+    );
+    expect(pipelineContinueLabel(named("Spec", "Plan", "Build", "Ship"))).toBe(
+      "Continue with 4 stages",
+    );
+    expect(pipelineContinueLabel(named())).toBe("Continue");
+    expect(pipelineContinueLabel(named("Plan", " "))).toBe("Continue");
+    expect(pipelineContinueLabel(null)).toBe("Continue");
   });
 });
 
@@ -223,5 +245,105 @@ describe("runtimeStepActionState", () => {
     const skipped = runtimeData();
     skipped.onboarding.skippedSteps.push("runtime");
     expect(reason(runtimeStepActionState(skipped, { ...ready, canComplete: false }))).toBeNull();
+  });
+});
+
+describe("verifyStepActionState", () => {
+  function verifyState(
+    data = verificationData(),
+    {
+      needsRefresh = false,
+      pending = null,
+    }: { needsRefresh?: boolean; pending?: VerifyStepPending } = {},
+  ) {
+    const handlers = { onFinish: vi.fn(), onOpenStep: vi.fn(), onRefresh: vi.fn() };
+    const state = verifyStepActionState(data, {
+      ...handlers,
+      checklist: getSetupVerificationChecklist(data),
+      formId: "onboarding-verification",
+      needsRefresh,
+      pending,
+    });
+    return { handlers, state };
+  }
+
+  it("runs the capability check by submitting the step's form, with the shared run label", () => {
+    expect(verifyState().state).toEqual({
+      continueBlockedReason: null,
+      continueForm: "onboarding-verification",
+      continueLabel: "Verify setup",
+    });
+    expect(verifyState(undefined, { pending: "starting" }).state).toMatchObject({
+      continueLabel: "Verify setup",
+      continuePendingLabel: "Starting…",
+    });
+
+    const failed = verificationData();
+    failed.setupHealth.latestSandboxCapabilityCheck = verificationCheck("error");
+    expect(verifyState(failed).state).toMatchObject({ continueLabel: "Retry verification" });
+
+    const stale = verificationData();
+    stale.setupHealth.latestSandboxCapabilityCheck = {
+      ...verificationCheck(),
+      agentModel: "old-model",
+    };
+    expect(verifyState(stale).state).toMatchObject({ continueLabel: "Verify again" });
+
+    const running = verificationData();
+    running.setupHealth.latestSandboxCapabilityCheck = verificationCheck("running");
+    expect(verifyState(running).state).toMatchObject({
+      continueForm: "onboarding-verification",
+      continueLabel: "Checking…",
+      continuePendingLabel: "Checking…",
+    });
+  });
+
+  it("opens the step that fixes the first unpassed check", () => {
+    const data = verificationData();
+    data.setupHealth.codexConnection.connected = false;
+    const { handlers, state } = verifyState(data);
+
+    expect(state).toMatchObject({
+      continueBlockedReason: null,
+      continueLabel: "Review agent access",
+    });
+    expect(state.continueForm).toBeUndefined();
+    state.continueAction?.();
+    expect(handlers.onOpenStep).toHaveBeenCalledWith("runtime");
+  });
+
+  it("refreshes results that need refreshing before anything else", () => {
+    const { handlers, state } = verifyState(undefined, { needsRefresh: true });
+    expect(state).toMatchObject({ continueLabel: "Refresh checks" });
+    state.continueAction?.();
+    expect(handlers.onRefresh).toHaveBeenCalledOnce();
+    expect(
+      verifyState(undefined, { needsRefresh: true, pending: "refreshing" }).state,
+    ).toMatchObject({ continuePendingLabel: "Refreshing…" });
+  });
+
+  it("finishes setup once every check passes", () => {
+    const data = verificationData();
+    data.setupHealth.latestSandboxCapabilityCheck = verificationCheck();
+    const { handlers, state } = verifyState(data);
+    expect(state).toMatchObject({ continueLabel: "Finish setup and open a new session" });
+    state.continueAction?.();
+    expect(handlers.onFinish).toHaveBeenCalledOnce();
+
+    data.onboarding.completedAt = "2026-09-06T19:15:00.000Z";
+    expect(verifyState(data, { pending: "finishing" }).state).toMatchObject({
+      continueLabel: "Finish setup",
+      continuePendingLabel: "Saving…",
+    });
+
+    // Finished and verified: the sessions link is the way on, so Verify adds nothing.
+    data.onboarding.status = "completed";
+    expect(verifyState(data).state).toEqual({ continueBlockedReason: null });
+  });
+
+  it("offers members nothing to run", () => {
+    const data = verificationData();
+    data.canManage = false;
+    expect(verifyState(data).state).toEqual({ continueBlockedReason: null });
   });
 });

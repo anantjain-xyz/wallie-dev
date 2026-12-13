@@ -63,7 +63,8 @@ describe("PipelineReadView", () => {
   it("lists stages as flat rows with approvers and a collapsed, bounded prompt", async () => {
     const { container } = render(<PipelineReadView members={members} pipeline={pipeline} />);
 
-    expect(screen.getByText("Default")).toBeInTheDocument();
+    // Setup has one default pipeline, so its name would only be noise.
+    expect(screen.queryByText("Default")).not.toBeInTheDocument();
 
     const [plan, build] = within(container.querySelector("ol") as HTMLElement).getAllByRole(
       "listitem",
@@ -90,11 +91,6 @@ describe("PipelineReadView", () => {
       "Archived stages, 1",
     );
     expect((await axe.run(container)).violations).toEqual([]);
-  });
-
-  it("leaves the name to a nearby link when asked", () => {
-    render(<PipelineReadView members={members} pipeline={pipeline} showName={false} />);
-    expect(screen.queryByText("Default")).not.toBeInTheDocument();
   });
 
   it("explains a missing pipeline", () => {

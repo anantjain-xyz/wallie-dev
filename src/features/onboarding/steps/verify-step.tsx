@@ -10,6 +10,7 @@ import { capabilityCheckMatchesCurrentSetup } from "@/features/onboarding/runtim
 import { SetupCheck } from "@/features/onboarding/setup-check";
 import { buildSetupCheckRows, describeSetupCheck } from "@/features/onboarding/setup-check-rows";
 import { SetupCheckTable } from "@/features/onboarding/setup-check-table";
+import { useReportStepActionState } from "@/features/onboarding/use-report-step-action-state";
 import {
   getSetupVerificationChecklist,
   getVerificationRecovery,
@@ -21,6 +22,7 @@ import type {
   SandboxCapabilityCheckState,
 } from "@/lib/sandbox-capabilities/contracts";
 
+import { verifyStepActionState, type VerifyStepPending } from "./action-states";
 import type { OnboardingStepProps } from "./types";
 
 export function updateSandboxCapabilityCheckInData(
@@ -50,15 +52,17 @@ export default function VerifyStep({
   initialNow = "1970-01-01T00:00:00.000Z",
   isSaving,
   onDataChange,
+  onFinishSetup,
   onRefresh,
   onSelectStep,
+  onStepActionStateChange,
   onVerificationPendingChange,
-  verificationActions,
   verificationChecklist,
   verificationNeedsRefresh,
 }: OnboardingStepProps) {
   const check = data.setupHealth.latestSandboxCapabilityCheck;
   const [isStarting, setIsStarting] = useState(false);
+  const [primaryPending, setPrimaryPending] = useState<VerifyStepPending>(null);
   const startingRef = useRef(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
   const primaryRepositoryId = data.setupHealth.primaryRepositoryProfile.repositoryId;
@@ -122,14 +126,45 @@ export default function VerifyStep({
               ? "Verify the current repository, agent, and sandbox."
               : "The current repository, agent, and sandbox have passed verification.";
   const rows = buildSetupCheckRows(data, { checklist, verificationStarting: isStarting });
+
+  async function runPrimary(
+    pending: Exclude<VerifyStepPending, "starting" | null>,
+    run: () => Promise<unknown>,
+  ) {
+    setPrimaryPending(pending);
+    try {
+      await run();
+    } finally {
+      setPrimaryPending(null);
+    }
+  }
+
+  function refreshChecks() {
+    void runPrimary("refreshing", () => onRefresh("verify:refresh"));
+  }
+
+  // The footer's Continue carries the step's primary action; it starts a capability check by
+  // submitting this step's form, like the Sandbox check row.
+  useReportStepActionState(
+    onStepActionStateChange,
+    verifyStepActionState(data, {
+      checklist,
+      formId: verificationFormId,
+      needsRefresh: Boolean(verificationNeedsRefresh),
+      onFinish: () => void runPrimary("finishing", () => onFinishSetup?.() ?? Promise.resolve()),
+      onOpenStep: onSelectStep,
+      onRefresh: refreshChecks,
+      pending: isStarting ? "starting" : primaryPending,
+    }),
+  );
   // While the shown results need refreshing, a capability check can't start: the row that would
-  // run one offers the main button's Refresh checks instead, through the same refresh.
+  // run one offers the footer's Refresh checks instead, through the same refresh.
   const runVerification = verificationNeedsRefresh
     ? {
         disabled: isSaving,
         form: verificationFormId,
         label: "Refresh checks",
-        onClick: () => void onRefresh("verify:refresh"),
+        onClick: refreshChecks,
       }
     : { disabled: !canRunCapabilityCheck, form: verificationFormId };
   const adminHandoff =
@@ -247,7 +282,6 @@ export default function VerifyStep({
             {verifyError}
           </p>
         ) : null}
-        {verificationActions}
         {check?.status === "success" &&
         checkIsCurrent &&
         !firstBlocker &&

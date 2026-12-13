@@ -8,7 +8,9 @@ import {
   pipelineSaveError,
   pipelineSaveUnconfirmed,
 } from "@/features/pipeline/pipeline-save-presentation";
+import type { OnboardingStepActionState } from "@/features/onboarding/footer-state";
 import type { OnboardingStepDraftState } from "@/features/onboarding/steps/types";
+import { useReportStepActionState } from "@/features/onboarding/use-report-step-action-state";
 import { useReportStepDraft } from "@/features/onboarding/use-report-step-draft";
 import {
   appendDraftStage,
@@ -40,25 +42,33 @@ import { notifySessionRepositoriesChanged } from "@/features/sessions/session-re
 
 type OnboardingPipelineEditorProps = {
   canManage: boolean;
+  /** The footer's Continue label while nothing is edited, for example "Continue with Plan → Build". */
+  continueLabel?: string;
   navigationPending?: boolean;
   /** Leaves the editor (after any discard confirmation). Without it, Cancel only discards edits. */
   onCancel?: () => void;
-  onCompleted: (action: string, pipeline: SessionPipeline) => Promise<boolean>;
   onDraftStateChange?: (state: OnboardingStepDraftState) => void;
-  onRetryProgress: () => Promise<boolean>;
+  /** Receives the saved pipeline. Saving doesn't complete the step; the footer's Continue does. */
+  onSaved: (pipeline: SessionPipeline) => void;
+  /** Reports the footer's Continue: "Save and continue" saves the draft before setup advances. */
+  onStepActionStateChange?: (state: OnboardingStepActionState | null) => void;
   pipeline: SessionPipeline | null;
+  /** "secondary" when the footer's Continue is the primary action. */
+  saveVariant?: "primary" | "secondary";
   workspaceId: string;
   workspaceMembers: WorkspaceMemberSummary[];
 };
 
 export function OnboardingPipelineEditor({
   canManage,
+  continueLabel,
   navigationPending,
   onCancel,
-  onCompleted,
   onDraftStateChange,
-  onRetryProgress,
+  onSaved,
+  onStepActionStateChange,
   pipeline,
+  saveVariant,
   workspaceId,
   workspaceMembers,
 }: OnboardingPipelineEditorProps) {
@@ -71,7 +81,6 @@ export function OnboardingPipelineEditor({
   const [hasAttemptedSave, setHasAttemptedSave] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const [progressPending, setProgressPending] = useState(false);
   const [removeIndex, setRemoveIndex] = useState<number | null>(null);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const removeFocusRef = useRef<HTMLElement | null>(null);
@@ -80,6 +89,9 @@ export function OnboardingPipelineEditor({
     ? validatePipelineDraft({ name, stages })
     : { ok: true };
   const removeStage = removeIndex === null ? null : stages[removeIndex];
+  const nameError = validation.ok
+    ? undefined
+    : validation.issues.find((issue) => issue.field === "pipeline-name")?.message;
   const editable = canManage && !isSaving && !navigationPending;
   const dirty = Boolean(
     pipeline &&
@@ -95,6 +107,19 @@ export function OnboardingPipelineEditor({
   );
 
   useReportStepDraft(onDraftStateChange, { dirty, pending: isSaving });
+  useReportStepActionState(onStepActionStateChange, {
+    continueBlockedReason: !validation.ok
+      ? "Fix the highlighted pipeline fields to continue."
+      : pipeline && stages.length === 0
+        ? "Add a stage to continue."
+        : null,
+    ...(dirty
+      ? { continueLabel: "Save and continue", onBeforeContinue: savePipeline }
+      : continueLabel !== undefined
+        ? { continueLabel }
+        : {}),
+    ...(isSaving ? { continuePendingLabel: "Saving…" } : {}),
+  });
 
   if (!pipeline) {
     return (
@@ -160,6 +185,7 @@ export function OnboardingPipelineEditor({
     onCancel?.();
   }
 
+  /** Saves the draft; resolves whether it saved. */
   async function savePipeline() {
     setError(null);
     const stagesToSave = keepKnownApproverIds(stages, workspaceMembers);
@@ -171,7 +197,7 @@ export function OnboardingPipelineEditor({
       if (targetId) {
         window.setTimeout(() => focusPipelineField(targetId), 0);
       }
-      return;
+      return false;
     }
 
     setHasAttemptedSave(false);
@@ -186,7 +212,7 @@ export function OnboardingPipelineEditor({
 
       if (!response.ok) {
         setError(pipelineSaveError(response.status, await response.json().catch(() => null)));
-        return;
+        return false;
       }
 
       const { pipeline: saved } = (await response.json()) as { pipeline: SessionPipeline };
@@ -195,9 +221,11 @@ export function OnboardingPipelineEditor({
       setName(saved.name);
       setOperatingRules(saved.operatingRulesMd ?? "");
       setStages(keepKnownApproverIds(saved.stages.map(stageToDraft), workspaceMembers));
-      setProgressPending(!(await onCompleted("pipeline:save", saved)));
+      onSaved(saved);
+      return true;
     } catch {
       setError(pipelineSaveUnconfirmed);
+      return false;
     } finally {
       setIsSaving(false);
     }
@@ -215,21 +243,22 @@ export function OnboardingPipelineEditor({
         </div>
       ) : null}
 
-      <div className="max-w-sm">
-        <PipelineTextField
-          description="Identifies this pipeline throughout the workspace."
-          disabled={!editable}
-          error={
-            !validation.ok && validation.field === "pipeline-name" ? validation.message : undefined
-          }
-          id="pipeline-name"
-          label="Pipeline name"
-          maxLength={80}
-          onChange={setName}
-          placeholder="Default"
-          value={name}
-        />
-      </div>
+      {/* Setup edits the one default pipeline, so its name only shows when it needs fixing. */}
+      {nameError ? (
+        <div className="max-w-sm">
+          <PipelineTextField
+            description="Identifies this pipeline throughout the workspace."
+            disabled={!editable}
+            error={nameError}
+            id="pipeline-name"
+            label="Pipeline name"
+            maxLength={80}
+            onChange={setName}
+            placeholder="Default"
+            value={name}
+          />
+        </div>
+      ) : null}
 
       <OperatingRulesField
         canManage={editable}
@@ -293,18 +322,8 @@ export function OnboardingPipelineEditor({
         onAddStage={handleAddStage}
         onCancel={dirty || onCancel ? handleCancel : undefined}
         onSave={() => void savePipeline()}
-        saveDisabled={progressPending && !dirty}
+        saveVariant={saveVariant}
       />
-      {progressPending && !dirty && canManage ? (
-        <button
-          className="ui-button-primary min-h-11"
-          disabled={!editable}
-          onClick={async () => setProgressPending(!(await onRetryProgress()))}
-          type="button"
-        >
-          {navigationPending ? "Updating progress…" : "Retry updating progress"}
-        </button>
-      ) : null}
       {dirty && !isSaving ? (
         <p className="text-xs text-muted" role="status">
           Unsaved changes

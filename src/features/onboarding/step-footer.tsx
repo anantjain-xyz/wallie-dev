@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 import { ArrowLeftIcon } from "@/components/shared/icons/arrow-left-icon";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
-import type { StepFooterState } from "@/features/onboarding/footer-state";
+import type { StepFooterContinue, StepFooterState } from "@/features/onboarding/footer-state";
 import { cn } from "@/lib/utils";
 
 import styles from "./onboarding-worksheet.module.css";
@@ -24,10 +24,52 @@ type StepFooterProps = {
   state: StepFooterState;
 };
 
+function ContinueReason({ next }: { next: StepFooterContinue | null }) {
+  if (!next?.blockedReason) return null;
+  return (
+    <p
+      className="type-secondary order-first w-full text-right text-muted [overflow-wrap:anywhere] sm:order-none sm:w-auto sm:min-w-0 sm:flex-1"
+      id={CONTINUE_REASON_ID}
+    >
+      {next.blockedReason}
+    </p>
+  );
+}
+
+/**
+ * Continue, or the step's own primary action in its place. A step that names a form gets a
+ * submit button for that form, so the form's submit handler runs rather than `onContinue`.
+ */
+function ContinueButton({
+  next,
+  onContinue,
+}: {
+  next: StepFooterContinue;
+  onContinue: () => void;
+}) {
+  return (
+    <button
+      aria-describedby={next.blockedReason ? CONTINUE_REASON_ID : undefined}
+      className={cn("ui-button-primary min-h-11", styles.continue)}
+      disabled={next.disabled}
+      {...(next.form
+        ? { form: next.form, type: "submit" as const }
+        : { onClick: onContinue, type: "button" as const })}
+    >
+      <ActionButtonLabel
+        idle={next.label}
+        pending={next.pending}
+        pendingLabel={next.pendingLabel}
+      />
+    </button>
+  );
+}
+
 /**
  * The setup flow's sticky action bar: Back on the left; on the right the reason Continue
  * can't be used yet, then Skip when the step allows it, then Continue. Continue stays
- * visible while it can't be used, with the reason linked to it.
+ * visible while it can't be used, with the reason linked to it. A step may put its own
+ * primary action, such as Verify's "Verify setup", in Continue's place.
  */
 export function StepFooter({
   onBack,
@@ -46,22 +88,27 @@ export function StepFooter({
   if (state.kind === "completed") {
     return (
       <footer className={footerClassName} data-onboarding-step-footer>
-        <button
-          className={quietAction}
-          disabled={state.disabled}
-          onClick={onReviewVerification}
-          type="button"
-        >
-          Review verification
-        </button>
-        {sessionsLink}
+        {state.review ? (
+          <button
+            className={cn(quietAction, "-ml-2")}
+            disabled={state.disabled}
+            onClick={onReviewVerification}
+            type="button"
+          >
+            Review verification
+          </button>
+        ) : null}
+        <ContinueReason next={state.action} />
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          {state.action ? <ContinueButton next={state.action} onContinue={onContinue} /> : null}
+          {sessionsLink}
+        </div>
       </footer>
     );
   }
 
   const { back, skip } = state;
   const next = state.continue;
-  const reason = next?.blockedReason ?? null;
 
   return (
     <footer className={footerClassName} data-onboarding-step-footer>
@@ -84,14 +131,7 @@ export function StepFooter({
           />
         </button>
       ) : null}
-      {reason ? (
-        <p
-          className="type-secondary order-first w-full text-right text-muted [overflow-wrap:anywhere] sm:order-none sm:w-auto sm:min-w-0 sm:flex-1"
-          id={CONTINUE_REASON_ID}
-        >
-          {reason}
-        </p>
-      ) : null}
+      <ContinueReason next={next} />
       {skip || next ? (
         <div className="ml-auto flex items-center gap-2">
           {skip ? (
@@ -104,17 +144,7 @@ export function StepFooter({
               <ActionButtonLabel idle={skip.label} pending={skip.pending} pendingLabel="Saving…" />
             </button>
           ) : null}
-          {next ? (
-            <button
-              aria-describedby={reason ? CONTINUE_REASON_ID : undefined}
-              className={cn("ui-button-primary min-h-11", styles.continue)}
-              disabled={next.disabled}
-              onClick={onContinue}
-              type="button"
-            >
-              <ActionButtonLabel idle={next.label} pending={next.pending} pendingLabel="Saving…" />
-            </button>
-          ) : null}
+          {next ? <ContinueButton next={next} onContinue={onContinue} /> : null}
         </div>
       ) : null}
     </footer>
