@@ -115,11 +115,12 @@ function renderVerifyStep(data: WorkspaceOnboardingData) {
   );
 }
 
+/** One row of the Verify step's setup-check table, found by its row header. */
 function checkRow(html: string, label: string) {
   const row = html
-    .match(/<dt[^>]*>.*?<\/dt><dd[^>]*>.*?<\/dd>/g)
-    ?.find((entry) => entry.includes(">" + label + "<"));
-  if (!row) throw new Error("Missing verification check: " + label);
+    .match(/<tr[^>]*data-setup-check=[^>]*>.*?<\/tr>/g)
+    ?.find((entry) => entry.includes(">" + label + "</th>"));
+  if (!row) throw new Error("Missing setup check: " + label);
   return row;
 }
 
@@ -305,28 +306,29 @@ describe("reduceOnboardingMutationData", () => {
 });
 
 describe("OnboardingPageClient", () => {
-  it("uses red for health errors and grey for initial health states", () => {
+  it("uses red for a failed check and amber for one that hasn't run", () => {
     const data = verificationData();
-    const initial = checkRow(renderVerifyStep(data), "Sandbox capability check");
-    expect(initial).toContain('data-tone="neutral"');
-    expect(initial).toContain("Not started");
+    const initial = checkRow(renderVerifyStep(data), "Sandbox check");
+    expect(initial).toContain('data-status="needs-action"');
+    expect(initial).toContain('data-tone="warning"');
+    expect(initial).toContain("Needs action");
 
     data.setupHealth.latestSandboxCapabilityCheck = verificationCheck("error");
-    const failed = checkRow(renderVerifyStep(data), "Sandbox capability check");
+    const failed = checkRow(renderVerifyStep(data), "Sandbox check");
     expect(failed).toContain('data-tone="danger"');
     expect(failed).toContain("Failed");
   });
 
-  it("retains the exact sandbox check timestamp under All checks", () => {
+  it("retains the exact sandbox check timestamp under Last check details", () => {
     const data = verificationData();
     data.setupHealth.latestSandboxCapabilityCheck = verificationCheck();
     const html = renderVerifyStep(data);
     const disclosure = html
       .match(/<details[^>]*>[\s\S]*?<\/details>/g)
-      ?.find((details) => details.includes(">All checks</span></summary>"));
+      ?.find((details) => details.includes(">Last check details</span></summary>"));
     expect(disclosure).toBeDefined();
     expect(disclosure?.match(/^<details[^>]*>/)?.[0]).not.toMatch(/\sopen(?=[ =>])/);
-    expect(disclosure).toContain("Current verification result");
+    expect(disclosure).toContain("The latest sandbox capability check for the current setup.");
     expect(disclosure).toContain('dateTime="2026-09-06T19:00:00.000Z"');
     expect(disclosure).toContain('data-time-display="absolute"');
   });
@@ -1554,8 +1556,8 @@ describe("OnboardingPageClient", () => {
     expect(html.match(/data-step-link=/g)).toHaveLength(1);
     expect(html).toContain('data-step-link="repository"');
     expect(html).toContain("Select a repository before saving a repository profile.");
-    expect(checkRow(html, "Linear (optional)")).toContain("Not finished");
-    expect(checkRow(html, "Agent settings")).toContain("Not finished");
+    expect(checkRow(html, "Linear (optional)")).toContain('data-status="needs-action"');
+    expect(checkRow(html, "Agent settings")).toContain('data-status="needs-action"');
     expect(html).not.toContain('form="onboarding-verification"');
     expect(html).not.toContain("Finish setup and open a new session");
   });
@@ -1682,7 +1684,7 @@ describe("OnboardingPageClient", () => {
     data.setupHealth.latestSandboxCapabilityCheck = verificationCheck("error");
     const failed = renderVerifyStep(data);
     expect(failed).toContain("Verification failed");
-    expect(failed).toContain("Agent CLI didn’t pass. Open All checks for details.");
+    expect(failed).toContain("Agent CLI didn’t pass. Open Last check details for the result.");
   });
 
   it("disables sandbox capability checks for non-managers", () => {
@@ -1761,13 +1763,13 @@ describe("OnboardingPageClient", () => {
   });
 });
 
-describe("All checks Linear routing status", () => {
+describe("Setup check Linear routing status", () => {
   it("does not show a passing status for seeded default routes without a Linear key", () => {
     const data = verificationData();
     data.setupHealth.linearRouting.configured = true;
     const row = checkRow(renderVerifyStep(data), "Linear (optional)");
-    expect(row).toContain("Not connected");
-    expect(row).toContain('data-tone="neutral"');
+    expect(row).toContain("Skipped");
+    expect(row).toContain('data-tone="subdued"');
     expect(row).not.toContain("are saved");
   });
 
@@ -1784,26 +1786,26 @@ describe("All checks Linear routing status", () => {
 
   it("keeps unset Linear routing optional", () => {
     const row = checkRow(renderVerifyStep(verificationData()), "Linear (optional)");
-    expect(row).toContain("Not connected");
+    expect(row).toContain("Skipped");
     expect(row).toContain("You can start from a prompt.");
-    expect(row).toContain('data-tone="neutral"');
+    expect(row).toContain('data-tone="subdued"');
   });
 });
 
-describe("All checks pipeline review status", () => {
+describe("Setup check pipeline review status", () => {
   it("does not check off a seeded default pipeline before onboarding review", () => {
     const data = verificationData();
     data.onboarding.completedSteps = data.onboarding.completedSteps.filter(
       (step) => step !== "pipeline",
     );
-    const row = checkRow(renderVerifyStep(data), "Pipeline review");
-    expect(row).toContain("Not finished");
-    expect(row).toContain('data-tone="neutral"');
+    const row = checkRow(renderVerifyStep(data), "Pipeline");
+    expect(row).toContain("Needs action");
+    expect(row).toContain('data-tone="warning"');
     expect(row).not.toContain("saved stage");
   });
 
   it("checks off the pipeline after it has been reviewed and saved", () => {
-    const row = checkRow(renderVerifyStep(verificationData()), "Pipeline review");
+    const row = checkRow(renderVerifyStep(verificationData()), "Pipeline");
     expect(row).toContain("1 saved stage");
     expect(row).toContain('data-tone="success"');
   });

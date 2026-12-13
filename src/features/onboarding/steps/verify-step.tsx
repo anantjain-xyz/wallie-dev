@@ -2,26 +2,19 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
 import { TimeDisplay } from "@/components/shared/time-display";
 import { Disclosure } from "@/components/ui/disclosure";
-import { Status, configurationStatusFromTone } from "@/components/ui/status";
 import { capabilityNames, sandboxCapabilityDetail } from "@/features/onboarding/check-presentation";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
-import { ONBOARDING_GROUPS } from "@/features/onboarding/flow";
-import {
-  buildRuntimeReadiness,
-  capabilityCheckMatchesCurrentSetup,
-  type VerifyChecklistItem,
-} from "@/features/onboarding/runtime-readiness";
+import { capabilityCheckMatchesCurrentSetup } from "@/features/onboarding/runtime-readiness";
 import { SetupCheck } from "@/features/onboarding/setup-check";
-import { describeSetupCheck } from "@/features/onboarding/setup-check-rows";
+import { buildSetupCheckRows, describeSetupCheck } from "@/features/onboarding/setup-check-rows";
+import { SetupCheckTable } from "@/features/onboarding/setup-check-table";
 import {
   getSetupVerificationChecklist,
   getVerificationRecovery,
   onboardingWorkspaceActionError,
 } from "@/features/onboarding/verification-presentation";
-import { cn } from "@/lib/utils";
 import type {
   SandboxCapabilityCheckLatestResponse,
   SandboxCapabilityCheckResponse,
@@ -43,6 +36,8 @@ export function updateSandboxCapabilityCheckInData(
   };
 }
 
+const verificationFormId = "onboarding-verification";
+
 const sandboxNames = {
   daytona: "Daytona",
   e2b: "E2B",
@@ -50,108 +45,13 @@ const sandboxNames = {
   vercel: "Vercel Sandbox",
 };
 
-function CurrentSetup({ data }: { data: WorkspaceOnboardingData }) {
-  const health = data.setupHealth;
-  const { sandboxConnection, selectedRepository } = health;
-  const agent = buildRuntimeReadiness({
-    agentConfig: health.agentConfig.values,
-    claudeCodeConnection: health.claudeCodeConnection,
-    codexConnection: health.codexConnection,
-    cursorConnection: health.cursorConnection,
-    openCodeConnection: health.openCodeConnection,
-    primaryRepositoryId: health.primaryRepositoryProfile.repositoryId,
-    repositorySetup: health.repositorySetup,
-  });
-  const vercel = data.sandboxSettings.connections.vercel;
-  const daytona = data.sandboxSettings.connections.daytona;
-  const sandboxTarget =
-    sandboxConnection.provider === "vercel" &&
-    vercel?.connectionRevision === sandboxConnection.connectionRevision
-      ? (vercel.projectName ?? vercel.projectId)
-      : sandboxConnection.provider === "daytona" &&
-          daytona?.connectionRevision === sandboxConnection.connectionRevision
-        ? daytona.target
-        : null;
-  const row = "grid min-w-0 grid-cols-[minmax(4.25rem,0.7fr)_minmax(0,1.3fr)] gap-x-2 sm:block";
-
-  return (
-    <section aria-labelledby="onboarding-current-setup" className="border-y border-border py-2.5">
-      <h4 className="mb-1 text-[13px] font-semibold" id="onboarding-current-setup">
-        Current setup
-      </h4>
-      <dl className="grid gap-y-2 sm:grid-cols-3 sm:gap-x-5">
-        <div className={row}>
-          <dt className="type-label text-muted">Repository</dt>
-          <dd className="type-secondary min-w-0 [overflow-wrap:anywhere]">
-            {selectedRepository.fullName ? (
-              <code className="type-code font-medium" translate="no">
-                {selectedRepository.fullName}
-              </code>
-            ) : selectedRepository.configured ? (
-              "Name unavailable"
-            ) : (
-              "Not selected"
-            )}
-          </dd>
-        </div>
-        <div className={row}>
-          <dt className="type-label text-muted">Sandbox</dt>
-          <dd className="type-secondary min-w-0 font-medium [overflow-wrap:anywhere]">
-            {sandboxConnection.status === "missing" && !sandboxConnection.anyConnected ? (
-              "Not connected"
-            ) : !sandboxConnection.connected ? (
-              <>
-                {sandboxConnection.providerLabel}
-                <span className="block text-xs font-normal text-muted">
-                  {sandboxConnection.status === "error" ? "Needs attention" : "Not connected"}
-                </span>
-              </>
-            ) : (
-              sandboxConnection.providerLabel
-            )}
-            {sandboxConnection.connected && sandboxTarget ? (
-              <span className="block text-xs font-normal text-muted" translate="no">
-                {sandboxTarget}
-              </span>
-            ) : null}
-          </dd>
-        </div>
-        <div className={row}>
-          <dt className="type-label text-muted">Agent</dt>
-          <dd className="type-secondary min-w-0 font-medium [overflow-wrap:anywhere]">
-            {AGENT_PROVIDER_LABELS[agent.provider]}
-            <code className="type-code block" translate="no">
-              {agent.model}
-            </code>
-          </dd>
-        </div>
-      </dl>
-    </section>
-  );
-}
-
-function checkStatus(item: VerifyChecklistItem, data: WorkspaceOnboardingData) {
-  if (
-    item.id === "linear" &&
-    item.passed &&
-    (!data.setupHealth.linearKey.configured || !data.setupHealth.linearRouting.configured)
-  ) {
-    return { label: "Not connected", tone: "neutral" } as const;
-  }
-  if (item.id === "runtime" && item.passed && !data.setupHealth.agentConfig.configured) {
-    return { label: "Defaults", tone: "neutral" } as const;
-  }
-  return {
-    label: item.statusLabel ?? (item.passed ? "Ready" : "Blocked"),
-    tone: item.statusTone ?? (item.passed ? "success" : "warning"),
-  } as const;
-}
-
 export default function VerifyStep({
   data,
   initialNow = "1970-01-01T00:00:00.000Z",
   isSaving,
   onDataChange,
+  onRefresh,
+  onSelectStep,
   onVerificationPendingChange,
   verificationActions,
   verificationChecklist,
@@ -212,8 +112,8 @@ export default function VerifyStep({
         ? "Checking the repository, agent, and sandbox."
         : failed
           ? firstFailedCapability
-            ? `${capabilityNames[firstFailedCapability[0] as keyof typeof capabilityNames] ?? "A capability"} didn’t pass. Open All checks for details.`
-            : "Verification didn’t pass. Open All checks to see what failed."
+            ? `${capabilityNames[firstFailedCapability[0] as keyof typeof capabilityNames] ?? "A capability"} didn’t pass. Open Last check details for the result.`
+            : "Verification didn’t pass. Open Last check details to see what failed."
           : stale
             ? isPolling
               ? "The previous check is still running. Verify again when it finishes."
@@ -221,6 +121,17 @@ export default function VerifyStep({
             : firstBlocker
               ? "Verify the current repository, agent, and sandbox."
               : "The current repository, agent, and sandbox have passed verification.";
+  const rows = buildSetupCheckRows(data, { checklist, verificationStarting: isStarting });
+  // While the shown results need refreshing, a capability check can't start: the row that would
+  // run one offers the main button's Refresh checks instead, through the same refresh.
+  const runVerification = verificationNeedsRefresh
+    ? {
+        disabled: isSaving,
+        form: verificationFormId,
+        label: "Refresh checks",
+        onClick: () => void onRefresh("verify:refresh"),
+      }
+    : { disabled: !canRunCapabilityCheck, form: verificationFormId };
   const adminHandoff =
     needsRepair?.handoff ??
     (!firstBlocker
@@ -312,25 +223,14 @@ export default function VerifyStep({
 
   return (
     <form
-      id="onboarding-verification"
-      className="space-y-3 sm:space-y-4"
+      id={verificationFormId}
+      className="space-y-4 sm:space-y-5"
       onSubmit={(event) => {
         event.preventDefault();
         void runCapabilityCheck();
       }}
     >
-      <div
-        className={cn(
-          "space-y-3 border-l-[3px] pl-3 sm:space-y-3.5 sm:pl-4",
-          verificationNeedsRefresh || needsRepair || stale
-            ? "border-warning"
-            : failed
-              ? "border-danger"
-              : firstBlocker
-                ? "border-border"
-                : "border-success",
-        )}
-      >
+      <div className="space-y-3 sm:space-y-3.5">
         <div className="max-w-[68ch] space-y-1" role="status" aria-live="polite">
           <h3 className="type-section-title text-[20px] leading-tight sm:text-[24px]">
             {statusTitle}
@@ -342,7 +242,6 @@ export default function VerifyStep({
             </p>
           ) : null}
         </div>
-        <CurrentSetup data={data} />
         {verifyError ? (
           <p className="type-secondary text-danger [overflow-wrap:anywhere]" role="alert">
             {verifyError}
@@ -370,106 +269,81 @@ export default function VerifyStep({
           </p>
         ) : null}
       </div>
-      <Disclosure
-        bodyClassName="space-y-5 pb-3"
-        className="border-t border-border"
-        defaultOpen={verificationNeedsRefresh}
-        summary="All checks"
-        summaryClassName="min-h-11"
-      >
-        {ONBOARDING_GROUPS.map((group) => (
-          <section key={group.title} className="space-y-1">
-            <h4 className="text-[13px] font-semibold text-foreground">{group.title}</h4>
-            <dl className="divide-y divide-border">
-              {checklist
-                .filter((item) => group.steps.includes(item.step))
-                .map((item) => {
-                  const status = checkStatus(item, data);
-                  return (
-                    <div key={item.id} className="py-2">
-                      <dt className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-medium">
-                        {item.id === "linear" ? "Linear (optional)" : item.label}
-                        <Status
-                          label={status.label}
-                          value={configurationStatusFromTone(status.tone)}
-                        />
-                      </dt>
-                      <dd className="mt-1 text-[13px] leading-5 text-muted [overflow-wrap:anywhere]">
-                        {describeSetupCheck(item, data)}
-                      </dd>
-                    </div>
-                  );
-                })}
-            </dl>
-          </section>
-        ))}
-        {check ? (
-          <section className="space-y-2 border-t border-border pt-4">
-            <h4 className="text-[13px] font-semibold text-foreground">
-              {checkIsCurrent ? "Current verification result" : "Previous verification result"}
-            </h4>
-            {!checkIsCurrent ? (
-              <p className="text-[13px] text-muted">
-                These results don’t verify the current setup.
-              </p>
-            ) : null}
-            <dl className="space-y-1 text-[13px] leading-5 text-muted [overflow-wrap:anywhere]">
-              <div>
-                <dt className="inline font-medium text-foreground">Repository: </dt>
-                <dd className="inline" translate="no">
-                  {checkRepository?.fullName ?? check.githubRepositoryId ?? "Not recorded"}
-                </dd>
-              </div>
-              <div>
-                <dt className="inline font-medium text-foreground">Sandbox: </dt>
-                <dd className="inline" translate="no">
-                  {check.sandboxProvider ? sandboxNames[check.sandboxProvider] : "Not recorded"}
-                  {check.sandboxVercelProjectId ? ` · ${check.sandboxVercelProjectId}` : ""}
-                  {check.sandboxConnectionRevision
-                    ? ` · revision ${check.sandboxConnectionRevision}`
-                    : ""}
-                </dd>
-              </div>
-              <div>
-                <dt className="inline font-medium text-foreground">Agent: </dt>
-                <dd className="inline" translate="no">
-                  {[check.agentProvider, check.agentModel].filter(Boolean).join(" · ") ||
-                    "Not recorded"}
-                </dd>
-              </div>
-              <div>
-                <dt className="inline font-medium text-foreground">Checked: </dt>
-                <dd className="inline">
-                  <TimeDisplay initialNow={initialNow} value={check.checkedAt} />
-                </dd>
-              </div>
-            </dl>
-            {Object.keys(check.capabilities).length ? (
-              <ul className="divide-y divide-border">
-                {Object.entries(check.capabilities).map(([name, result]) => (
-                  <li className="flex items-start gap-3 py-3" key={name}>
-                    {result?.ok ? (
-                      <SetupCheck label="Passed" />
-                    ) : result?.detail ? (
-                      <span className="text-xs text-danger">Failed</span>
-                    ) : (
-                      <span className="text-xs text-muted">Not recorded</span>
-                    )}
-                    <div className="min-w-0">
-                      <p className="text-[13px] font-medium text-foreground">
-                        {capabilityNames[name as keyof typeof capabilityNames] ?? name}
-                      </p>
-                      <p className="text-[13px] leading-5 text-muted [overflow-wrap:anywhere]">
-                        {sandboxCapabilityDetail(result)}
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </section>
-        ) : null}
-      </Disclosure>
+      <SetupCheckTable
+        canManage={data.canManage}
+        disabled={isSaving}
+        onOpenStep={onSelectStep}
+        rows={rows}
+        runVerification={runVerification}
+      />
+      {check ? (
+        <Disclosure
+          bodyClassName="space-y-2 pb-3"
+          className="border-t border-border"
+          summary="Last check details"
+          summaryClassName="min-h-11"
+        >
+          <p className="text-[13px] text-muted">
+            {checkIsCurrent
+              ? "The latest sandbox capability check for the current setup."
+              : "The previous sandbox capability check. It doesn’t verify the current setup."}
+          </p>
+          <dl className="space-y-1 text-[13px] leading-5 text-muted [overflow-wrap:anywhere]">
+            <div>
+              <dt className="inline font-medium text-foreground">Repository: </dt>
+              <dd className="inline" translate="no">
+                {checkRepository?.fullName ?? check.githubRepositoryId ?? "Not recorded"}
+              </dd>
+            </div>
+            <div>
+              <dt className="inline font-medium text-foreground">Sandbox: </dt>
+              <dd className="inline" translate="no">
+                {check.sandboxProvider ? sandboxNames[check.sandboxProvider] : "Not recorded"}
+                {check.sandboxVercelProjectId ? ` · ${check.sandboxVercelProjectId}` : ""}
+                {check.sandboxConnectionRevision
+                  ? ` · revision ${check.sandboxConnectionRevision}`
+                  : ""}
+              </dd>
+            </div>
+            <div>
+              <dt className="inline font-medium text-foreground">Agent: </dt>
+              <dd className="inline" translate="no">
+                {[check.agentProvider, check.agentModel].filter(Boolean).join(" · ") ||
+                  "Not recorded"}
+              </dd>
+            </div>
+            <div>
+              <dt className="inline font-medium text-foreground">Checked: </dt>
+              <dd className="inline">
+                <TimeDisplay initialNow={initialNow} value={check.checkedAt} />
+              </dd>
+            </div>
+          </dl>
+          {Object.keys(check.capabilities).length ? (
+            <ul aria-label="Capability results" className="divide-y divide-border">
+              {Object.entries(check.capabilities).map(([name, result]) => (
+                <li className="flex items-start gap-3 py-3" key={name}>
+                  {result?.ok ? (
+                    <SetupCheck label="Passed" />
+                  ) : result?.detail ? (
+                    <span className="text-xs text-danger">Failed</span>
+                  ) : (
+                    <span className="text-xs text-muted">Not recorded</span>
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-[13px] font-medium text-foreground">
+                      {capabilityNames[name as keyof typeof capabilityNames] ?? name}
+                    </p>
+                    <p className="text-[13px] leading-5 text-muted [overflow-wrap:anywhere]">
+                      {sandboxCapabilityDetail(result)}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </Disclosure>
+      ) : null}
     </form>
   );
 }

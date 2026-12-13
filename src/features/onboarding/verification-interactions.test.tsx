@@ -38,8 +38,25 @@ function verifyPanel() {
   return within(screen.getByRole("region", { name: "Verify setup" }));
 }
 
+/** The Verify step's main button, not a setup-check row action with the same name. */
 function verificationButton(name: string) {
-  return verifyPanel().getByRole("button", { name });
+  const buttons = verifyPanel()
+    .getAllByRole("button", { name })
+    .filter((button) => !button.closest("table"));
+  expect(buttons).toHaveLength(1);
+  return buttons[0]!;
+}
+
+function setupChecks() {
+  return verifyPanel().getByRole("table", { name: "Setup checks" });
+}
+
+function checkRow(label: string) {
+  return within(setupChecks()).getByRole("rowheader", { name: label }).closest("tr")!;
+}
+
+function lastCheckDetails() {
+  return screen.getByText("Last check details", { exact: true }).closest("details")!;
 }
 
 function stepList() {
@@ -56,21 +73,13 @@ function openStepList() {
   return within(stepList());
 }
 
-function allChecks() {
-  return screen.getByText("All checks", { exact: true }).closest("details")!;
-}
-
-function diagnosticRow(label: string) {
-  return within(allChecks()).getByText(label, { exact: true }).closest("div")!;
-}
-
 describe("onboarding verification", () => {
   it("shows recommended agent defaults when provider and model were not explicitly saved", () => {
     const data = verificationData();
     data.agentConfig = { agent_effort: "high" };
     render(<OnboardingPageClient initialData={data} />);
-    const agentSummary = diagnosticRow("Agent settings");
-    expect(agentSummary).toHaveTextContent("codex · gpt-6.3-astra");
+    const agentSummary = checkRow("Agent settings");
+    expect(agentSummary).toHaveTextContent("Codex · gpt-6.3-astra");
     expect(agentSummary).not.toHaveTextContent("undefined");
   });
 
@@ -89,12 +98,12 @@ describe("onboarding verification", () => {
         values: data.agentConfig,
       };
       render(<OnboardingPageClient initialData={data} />);
-      const agentSummary = diagnosticRow("Agent settings");
-      expect(agentSummary).toHaveTextContent(configured ? "Done" : "Defaults");
-      expect(agentSummary).not.toHaveTextContent(configured ? "Defaults" : "Done");
+      const agentSummary = checkRow("Agent settings");
+      expect(agentSummary).toHaveAttribute("data-status", "done");
       expect(agentSummary).toHaveTextContent(
-        configured ? "codex · gpt-5.6-sol" : "codex · gpt-6.3-astra",
+        configured ? "Codex · gpt-5.6-sol" : "Codex · gpt-6.3-astra (defaults)",
       );
+      if (configured) expect(agentSummary).not.toHaveTextContent("(defaults)");
     },
   );
 
@@ -108,9 +117,12 @@ describe("onboarding verification", () => {
       data.setupHealth.linearKey.configured = configured;
       data.setupHealth.linearRouting.configured = configured;
       render(<OnboardingPageClient initialData={data} />);
-      const linearSummary = diagnosticRow("Linear (optional)");
-      expect(linearSummary).toHaveTextContent(configured ? "Done" : "Not connected");
-      expect(linearSummary).not.toHaveTextContent(configured ? "Not connected" : "Done");
+      const linearSummary = checkRow("Linear (optional)");
+      expect(linearSummary).toHaveAttribute("data-status", configured ? "done" : "skipped");
+      expect(linearSummary).toHaveTextContent(configured ? "Done" : "Skipped");
+      expect(linearSummary).toHaveTextContent(
+        configured ? "Linear key and status routing are saved." : "Linear isn’t connected.",
+      );
     },
   );
 
@@ -118,7 +130,8 @@ describe("onboarding verification", () => {
     render(<OnboardingPageClient initialData={verificationData()} />);
     expect(screen.getByText("Setup isn’t verified yet")).toBeVisible();
     expect(screen.queryByText("Setup status")).not.toBeInTheDocument();
-    expect(allChecks()).not.toHaveAttribute("open");
+    expect(setupChecks()).toBeVisible();
+    expect(screen.queryByText("Last check details")).not.toBeInTheDocument();
     expect(verificationButton("Verify setup")).toBeEnabled();
     expect(
       verifyPanel().queryByRole("button", { name: "Finish setup and open a new session" }),
@@ -201,9 +214,14 @@ describe("onboarding verification", () => {
       steps.getByRole("button", { name: "Verify Needs check", current: "step" }),
     ).not.toHaveTextContent("Completed");
     expect(steps.getByText("Needs check")).not.toHaveClass("sr-only");
-    const scope = verifyPanel().getByRole("region", { name: "Current setup" });
-    expect(scope).toHaveTextContent(/acme\/repo-a.*Vercel Sandbox.*Codex.*gpt-5.6-sol/u);
-    expect(scope).not.toHaveTextContent("old-model");
+    expect(verifyPanel().queryByRole("region", { name: "Current setup" })).not.toBeInTheDocument();
+    expect(checkRow("Repository profile")).toHaveTextContent("acme/repo-a");
+    expect(checkRow("Sandbox")).toHaveTextContent("Vercel Sandbox");
+    expect(checkRow("Agent settings")).toHaveTextContent("Codex · gpt-5.6-sol");
+    expect(setupChecks()).not.toHaveTextContent("old-model");
+    expect(checkRow("Sandbox check")).toHaveAttribute("data-status", "needs-action");
+    expect(lastCheckDetails()).not.toHaveAttribute("open");
+    expect(lastCheckDetails()).toHaveTextContent("old-model");
     expect(verifyPanel().queryByText(/^Checked /u)).not.toBeInTheDocument();
     expect(verificationButton("Verify again")).toBeEnabled();
   });
@@ -363,9 +381,7 @@ describe("onboarding verification", () => {
           }}
         />,
       );
-      expect(diagnosticRow("Sandbox capability check")).toHaveTextContent(
-        "Run verification again.",
-      );
+      expect(checkRow("Sandbox check")).toHaveTextContent("Run verification again.");
       await act(async () => fireEvent.click(verificationButton("Retry verification")));
       expect(fetchMock).toHaveBeenCalledWith(
         "/api/workspaces/workspace-1/sandbox-capability-check",
@@ -381,11 +397,16 @@ describe("onboarding verification", () => {
     fetchMock.mockResolvedValueOnce(Response.json({ check: verificationCheck("running") }));
     render(<OnboardingPageClient initialData={data} />);
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Agent CLI didn’t pass. Open All checks for details.",
+      "Agent CLI didn’t pass. Open Last check details for the result.",
     );
+    expect(checkRow("Sandbox check")).toHaveAttribute("data-status", "failed");
+    expect(
+      within(lastCheckDetails()).getByRole("list", { name: "Capability results" }),
+    ).toHaveTextContent(/Agent CLI.*didn’t pass/u);
     await act(async () => fireEvent.click(verificationButton("Retry verification")));
     expect(verificationButton("Checking…")).toBeDisabled();
-    expect(allChecks()).not.toHaveAttribute("open");
+    expect(checkRow("Sandbox check")).toHaveAttribute("data-status", "checking");
+    expect(lastCheckDetails()).not.toHaveAttribute("open");
   });
 
   it.each(["agent", "repository", "sandbox"] as const)(
@@ -402,8 +423,8 @@ describe("onboarding verification", () => {
       };
       render(<OnboardingPageClient initialData={data} />);
       expect(screen.getByText("Setup has changed")).toBeVisible();
-      expect(allChecks()).not.toHaveAttribute("open");
-      expect(within(allChecks()).getByText("Previous verification result")).toBeInTheDocument();
+      expect(lastCheckDetails()).not.toHaveAttribute("open");
+      expect(lastCheckDetails()).toHaveTextContent("It doesn’t verify the current setup.");
       expect(screen.queryByText("Setup is ready")).not.toBeInTheDocument();
       expect(verificationButton("Verify again")).toBeEnabled();
     },
@@ -496,7 +517,12 @@ describe("onboarding verification", () => {
       );
       expect(screen.getByText(/^Last setup completion:/)).toBeVisible();
       expect(screen.queryByText("Setup is ready")).not.toBeInTheDocument();
-      expect(diagnosticRow("Current default pipeline")).toHaveTextContent("Missing");
+      expect(checkRow("Pipeline")).toHaveAttribute("data-status", "needs-action");
+      expect(checkRow("Pipeline")).toHaveTextContent(
+        kind === "missing"
+          ? "This workspace has no default pipeline."
+          : "The current default pipeline has no stages.",
+      );
       expect(verificationButton("Open pipeline step")).toHaveAttribute(
         "data-step-link",
         "pipeline",
@@ -667,5 +693,94 @@ describe("onboarding verification", () => {
       ).not.toBeInTheDocument();
       expect(fetchMock).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("setup check rows on the Verify step", () => {
+  function rowAction(label: string, name: string) {
+    return within(checkRow(label)).getByRole("button", { name });
+  }
+
+  it("starts the capability check from the Sandbox check row through the step's form", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ check: verificationCheck("running") }));
+    render(<OnboardingPageClient initialData={verificationData()} />);
+
+    expect(rowAction("Sandbox check", "Verify setup")).toHaveAttribute(
+      "form",
+      "onboarding-verification",
+    );
+    await act(async () => fireEvent.click(rowAction("Sandbox check", "Verify setup")));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/workspaces/workspace-1/sandbox-capability-check",
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ repositoryId: "repo-a" }) }),
+    );
+    expect(checkRow("Sandbox check")).toHaveAttribute("data-status", "checking");
+    expect(within(checkRow("Sandbox check")).queryByRole("button")).not.toBeInTheDocument();
+    expect(verificationButton("Checking…")).toBeDisabled();
+  });
+
+  it("opens the step that fixes a row, and shows what the others wait on", async () => {
+    const data = verificationData();
+    data.setupHealth.codexConnection.connected = false;
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        kind: "onboarding-mutation",
+        onboarding: { ...data.onboarding, currentStep: "runtime" },
+      }),
+    );
+    render(<OnboardingPageClient initialData={data} />);
+
+    expect(checkRow("Sandbox check")).toHaveTextContent("Waiting on Agent access");
+    expect(within(checkRow("Sandbox check")).queryByRole("button")).not.toBeInTheDocument();
+    await act(async () => fireEvent.click(rowAction("Agent access", "Review agent access")));
+    expect(screen.getByText("Editing runtime")).toBeVisible();
+  });
+
+  it("hides row actions from members but keeps statuses and waiting text", () => {
+    const data = verificationData();
+    data.canManage = false;
+    data.setupHealth.codexConnection.connected = false;
+    render(<OnboardingPageClient initialData={data} />);
+
+    expect(within(setupChecks()).queryByRole("button")).not.toBeInTheDocument();
+    expect(checkRow("Agent access")).toHaveAttribute("data-status", "needs-action");
+    expect(checkRow("Sandbox check")).toHaveTextContent("Waiting on Agent access");
+  });
+
+  it("offers Refresh checks on the Sandbox check row while results need refreshing", async () => {
+    const data = verificationData();
+    data.setupHealth.latestSandboxCapabilityCheck = verificationCheck();
+    fetchMock
+      .mockResolvedValueOnce(
+        Response.json(
+          {
+            blockers: [{ id: "sandbox" }],
+            error: "Setup isn’t ready.",
+            kind: "onboarding-mutation-error",
+          },
+          { status: 409 },
+        ),
+      )
+      .mockResolvedValueOnce(Response.json(data));
+    render(<OnboardingPageClient initialData={data} />);
+
+    await act(async () =>
+      fireEvent.click(verificationButton("Finish setup and open a new session")),
+    );
+    expect(verificationButton("Refresh checks")).toBeEnabled();
+    expect(checkRow("Sandbox check")).toHaveAttribute("data-status", "needs-action");
+    const refresh = rowAction("Sandbox check", "Refresh checks");
+    expect(refresh).toHaveAttribute("type", "button");
+    expect(refresh).not.toHaveAttribute("form");
+
+    await act(async () => fireEvent.click(refresh));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "/api/workspaces/workspace-1/onboarding",
+      expect.objectContaining({ method: "GET" }),
+    );
+    expect(checkRow("Sandbox check")).toHaveAttribute("data-status", "done");
+    expect(verificationButton("Finish setup and open a new session")).toBeEnabled();
   });
 });

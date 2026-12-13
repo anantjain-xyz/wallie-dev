@@ -1,3 +1,4 @@
+import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
 import type { StatusValue } from "@/components/ui/status";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import {
@@ -10,6 +11,7 @@ import {
   getVerificationRecovery,
   getVerificationRunLabel,
 } from "@/features/onboarding/verification-presentation";
+import type { AgentProvider } from "@/lib/agent-config/contracts";
 import type { WorkspaceOnboardingStep } from "@/lib/onboarding/contracts";
 
 /**
@@ -139,9 +141,15 @@ export type SetupCheckRowsOptions = {
   verificationStarting?: boolean;
 };
 
-/** Description copy for a checklist item. Shared with the Verify step's "All checks" list. */
+/**
+ * Description copy for a checklist item. Done rows name the current repository, agent and sandbox,
+ * the facts the Verify step used to show in a separate "Current setup" summary.
+ */
 export function describeSetupCheck(item: VerifyChecklistItem, data: WorkspaceOnboardingData) {
   const { setupHealth } = data;
+  if (item.id === "repository-setup" && item.passed && setupHealth.selectedRepository.fullName) {
+    return `Wallie skills are ready in ${setupHealth.selectedRepository.fullName}.`;
+  }
   if (
     item.id === "repository-setup" &&
     !item.passed &&
@@ -158,7 +166,11 @@ export function describeSetupCheck(item: VerifyChecklistItem, data: WorkspaceOnb
   if (item.id === "runtime" && item.passed) {
     const provider = resolveAgentConfigValue("agent_provider", data.agentConfig);
     const model = resolveAgentConfigValue("agent_model", data.agentConfig);
-    return `${provider} · ${model}${setupHealth.agentConfig.configured ? "" : " (defaults)"}`;
+    const providerLabel =
+      typeof provider === "string" && Object.hasOwn(AGENT_PROVIDER_LABELS, provider)
+        ? AGENT_PROVIDER_LABELS[provider as AgentProvider]
+        : provider;
+    return `${providerLabel} · ${model}${setupHealth.agentConfig.configured ? "" : " (defaults)"}`;
   }
   if (item.id === "runtime" && !item.passed)
     return "Save or skip agent settings. Agent access is checked separately.";
@@ -221,6 +233,17 @@ function rowDescription(
       : "Checking the repository, agent, and sandbox.";
   }
   return describeSetupCheck(item, data);
+}
+
+/** "Waiting on GitHub", "Waiting on GitHub and Sandbox", "Waiting on GitHub, Pipeline, and Sandbox". */
+export function describeSetupCheckWaiting(waitingOn: readonly SetupCheckId[]) {
+  const labels = waitingOn.map((id) => SETUP_CHECK_LABELS[id]);
+  if (labels.length === 0) return null;
+  const list =
+    labels.length <= 2
+      ? labels.join(" and ")
+      : `${labels.slice(0, -1).join(", ")}, and ${labels[labels.length - 1]}`;
+  return `Waiting on ${list}`;
 }
 
 /**

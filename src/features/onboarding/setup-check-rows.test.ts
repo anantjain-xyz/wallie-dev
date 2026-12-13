@@ -10,6 +10,7 @@ import {
   SETUP_CHECK_STATUS_TONES,
   SETUP_CHECK_STATUS_VALUES,
   buildSetupCheckRows,
+  describeSetupCheckWaiting,
   getSetupCheckAction,
   type SetupCheckId,
   type SetupCheckRow,
@@ -172,11 +173,12 @@ describe("setup check row model", () => {
     const rows = rowsById(verifiedData());
     expect(rows.github.description).toBe("Connected to wallie.");
     expect(rows["repository-profile"].description).toBe("acme/repo-a");
+    expect(rows["repository-setup"].description).toBe("Wallie skills are ready in acme/repo-a.");
     expect(rows.pipeline.description).toBe("1 saved stage.");
     expect(rows["sandbox-connection"].description).toBe(
       "Connected to Vercel Sandbox (wallie-sandboxes).",
     );
-    expect(rows.runtime.description).toBe("codex · gpt-5.6-sol");
+    expect(rows.runtime.description).toBe("Codex · gpt-5.6-sol");
     expect(rows.linear.description).toBe("Linear isn’t connected. You can start from a prompt.");
   });
 
@@ -533,7 +535,7 @@ describe("setup check row model", () => {
       skipped.setupHealth.agentConfig = { ...skipped.setupHealth.agentConfig, configured: false };
       expect(rowsById(skipped).runtime).toMatchObject({
         action: null,
-        description: "codex · gpt-5.6-sol (defaults)",
+        description: "Codex · gpt-5.6-sol (defaults)",
         status: "skipped",
         statusLabel: "Skipped",
       });
@@ -630,5 +632,18 @@ describe("setup check row model", () => {
     for (const item of getSetupVerificationChecklist(data)) {
       expect(getSetupCheckAction(data, item), item.id).toBeNull();
     }
+  });
+});
+
+describe("describeSetupCheckWaiting", () => {
+  it("lists the checks a row waits on by their row labels", () => {
+    expect(describeSetupCheckWaiting([])).toBeNull();
+    expect(describeSetupCheckWaiting(["github"])).toBe("Waiting on GitHub");
+    expect(describeSetupCheckWaiting(["github", "sandbox-connection"])).toBe(
+      "Waiting on GitHub and Sandbox",
+    );
+    expect(describeSetupCheckWaiting(["github", "repository-setup", "sandbox-connection"])).toBe(
+      "Waiting on GitHub, Repository setup, and Sandbox",
+    );
   });
 });
