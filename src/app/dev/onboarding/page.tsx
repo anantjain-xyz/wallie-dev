@@ -28,9 +28,12 @@ export default async function OnboardingPreview({
     ![
       "ready",
       "stale",
+      "github",
       "member",
       "github-unconfigured",
       "repository",
+      "repository-no-github",
+      "repository-empty",
       "pipeline",
       "pipeline-reviewed",
       "linear",
@@ -91,6 +94,35 @@ export default async function OnboardingPreview({
         ))}
       </main>
     );
+  }
+
+  if (state === "github") {
+    // A fresh workspace on the GitHub step: the install row before the App is installed.
+    const data = onboardingData({ onboarding: { completedSteps: [], currentStep: "github" } });
+    data.setupHealth.githubInstallation = missingGitHubInstallation;
+    return <OnboardingPageClient initialData={data} initialNow="2026-09-06T19:20:00.000Z" />;
+  }
+
+  if (state === "repository-no-github" || state === "repository-empty") {
+    // The Repository step with nothing to prepare: no GitHub App installed yet, or an
+    // installation that has not been given access to any repository.
+    const data = onboardingData({ onboarding: { completedSteps: [], currentStep: "repository" } });
+    if (state === "repository-no-github") {
+      data.setupHealth.githubInstallation = missingGitHubInstallation;
+    } else {
+      data.github.installation = {
+        appId: 123,
+        id: "installation-preview",
+        installationId: 123,
+        installationUrl: "https://github.com/settings/installations/123",
+        permissions: {},
+        suspended: false,
+        targetName: "northwind",
+        targetType: "Organization",
+        updatedAt: "2026-09-06T19:15:00.000Z",
+      };
+    }
+    return <OnboardingPageClient initialData={data} initialNow="2026-09-06T19:20:00.000Z" />;
   }
 
   if (state === "github-unconfigured") {
@@ -186,6 +218,15 @@ export default async function OnboardingPreview({
 
   return <OnboardingPageClient initialData={data} initialNow="2026-09-06T19:20:00.000Z" />;
 }
+
+const missingGitHubInstallation = {
+  connected: false,
+  installationId: null,
+  status: "missing",
+  suspended: null,
+  targetName: null,
+  updatedAt: null,
+} as const;
 
 /** The Pipeline step after the person kept Plan → Build: the read-only stage list. */
 function reviewedPipelineData() {
