@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  GitHubConnectError,
+  type GitHubConnectFailureReason,
+} from "@/features/github/connect-errors";
+import {
   buildGitHubAuthorizationUrl,
   exchangeGitHubAuthorizationCode,
   verifyGitHubInstallationOwnership,
@@ -22,6 +26,16 @@ const codeChallenge = "b".repeat(43);
 const fetchMock = vi.fn<typeof fetch>();
 const authorizationError = "GitHub authorization could not be completed. Start connecting again.";
 const ownershipError = "GitHub installation ownership could not be verified.";
+
+/** Rejects with only the fixed message and a reason code, never upstream detail. */
+async function expectConnectFailure(
+  promise: Promise<unknown>,
+  message: string,
+  reason: GitHubConnectFailureReason,
+) {
+  await expect(promise).rejects.toThrow(new GitHubConnectError(reason, message));
+  await expect(promise).rejects.toMatchObject({ message, reason });
+}
 
 function json(body: unknown, status = 200) {
   return Response.json(body, { status });
@@ -164,31 +178,42 @@ describe("GitHub OAuth code exchange", () => {
     { error: "bad_verification_code", error_description: "secret provider diagnostic" },
   ])("fails closed on an invalid token response", async (body) => {
     fetchMock.mockResolvedValueOnce(json(body));
-    await expect(
+    await expectConnectFailure(
       exchangeGitHubAuthorizationCode({ code: "code", codeVerifier }, testEnv),
-    ).rejects.toThrow(authorizationError);
+      authorizationError,
+      "authorization_failed",
+    );
   });
 
-  it.each([301, 400, 401, 403, 429, 500])(
-    "rejects HTTP %s without leaking provider details",
-    async (status) => {
-      fetchMock.mockResolvedValueOnce(
-        json({ error: `${token} ${testEnv.GITHUB_APP_CLIENT_SECRET}` }, status),
-      );
-      await expect(
-        exchangeGitHubAuthorizationCode({ code: "code", codeVerifier }, testEnv),
-      ).rejects.toThrow(new Error(authorizationError));
-    },
-  );
+  it.each([
+    [301, "authorization_failed"],
+    [400, "authorization_failed"],
+    [401, "authorization_failed"],
+    [403, "authorization_failed"],
+    [429, "github_unavailable"],
+    [500, "github_unavailable"],
+    [503, "github_unavailable"],
+  ] as const)("rejects HTTP %s without leaking provider details (%s)", async (status, reason) => {
+    fetchMock.mockResolvedValueOnce(
+      json({ error: `${token} ${testEnv.GITHUB_APP_CLIENT_SECRET}` }, status),
+    );
+    await expectConnectFailure(
+      exchangeGitHubAuthorizationCode({ code: "code", codeVerifier }, testEnv),
+      authorizationError,
+      reason,
+    );
+  });
 
   it("does not expose token-bearing fetch exceptions or log them", async () => {
     const log = vi.spyOn(console, "error");
     fetchMock.mockRejectedValueOnce(
       new Error(`request failed: ${testEnv.GITHUB_APP_CLIENT_SECRET} ${token}`),
     );
-    await expect(
+    await expectConnectFailure(
       exchangeGitHubAuthorizationCode({ code: "code", codeVerifier }, testEnv),
-    ).rejects.toThrow(new Error(authorizationError));
+      authorizationError,
+      "github_unavailable",
+    );
     expect(log).not.toHaveBeenCalled();
   });
 
@@ -212,7 +237,7 @@ describe("GitHub OAuth code exchange", () => {
     );
     const result = exchangeGitHubAuthorizationCode({ code: "code", codeVerifier }, testEnv);
     controller.abort();
-    await expect(result).rejects.toThrow(new Error(authorizationError));
+    await expectConnectFailure(result, authorizationError, "github_unavailable");
     expect(timeout).toHaveBeenCalledWith(10_000);
   });
 
@@ -224,8 +249,10 @@ describe("GitHub OAuth code exchange", () => {
     { code: "code", codeVerifier: "a".repeat(129) },
     { code: "code", codeVerifier: "+".repeat(43) },
   ])("rejects invalid exchange inputs before a network request", async (request) => {
-    await expect(exchangeGitHubAuthorizationCode(request, testEnv)).rejects.toThrow(
+    await expectConnectFailure(
+      exchangeGitHubAuthorizationCode(request, testEnv),
       authorizationError,
+      "authorization_failed",
     );
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -258,9 +285,11 @@ describe("GitHub installation ownership", () => {
 
   it("rejects an inaccessible/arbitrary installation even if the user owns another", async () => {
     userThenInstallations([installation()]);
-    await expect(
+    await expectConnectFailure(
       verifyGitHubInstallationOwnership({ installationId: 9999, token }, testEnv),
-    ).rejects.toThrow(ownershipError);
+      ownershipError,
+      "installation_not_visible",
+    );
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -268,22 +297,32 @@ describe("GitHub installation ownership", () => {
     userThenInstallations([
       installation({ account: { id: 99, login: "someone-else", type: "User" } }),
     ]);
-    await expect(
+    await expectConnectFailure(
       verifyGitHubInstallationOwnership({ installationId: 71, token }, testEnv),
-    ).rejects.toThrow(ownershipError);
+      ownershipError,
+      "not_account_owner",
+    );
   });
 
   it.each([
-    { app_id: 999 },
-    { suspended_at: "2026-01-01T00:00:00Z" },
-    { target_type: "Organization" },
-    { target_type: "Enterprise", account: { id: 10, login: "enterprise", type: "Enterprise" } },
-  ])("rejects app mismatch, suspension, and unsupported target types", async (overrides) => {
-    userThenInstallations([installation(overrides)]);
-    await expect(
-      verifyGitHubInstallationOwnership({ installationId: 71, token }, testEnv),
-    ).rejects.toThrow(ownershipError);
-  });
+    [{ app_id: 999 }, "wrong_app"],
+    [{ suspended_at: "2026-01-01T00:00:00Z" }, "installation_suspended"],
+    [{ target_type: "Organization" }, "unsupported_account"],
+    [
+      { target_type: "Enterprise", account: { id: 10, login: "enterprise", type: "Enterprise" } },
+      "unsupported_account",
+    ],
+  ] as const)(
+    "rejects app mismatch, suspension, and unsupported target types (%o: %s)",
+    async (overrides, reason) => {
+      userThenInstallations([installation(overrides)]);
+      await expectConnectFailure(
+        verifyGitHubInstallationOwnership({ installationId: 71, token }, testEnv),
+        ownershipError,
+        reason,
+      );
+    },
+  );
 
   it("accepts an active organization owner and verifies membership identity", async () => {
     userThenInstallations([organizationInstallation()]);
@@ -310,9 +349,11 @@ describe("GitHub installation ownership", () => {
     async (overrides) => {
       userThenInstallations([organizationInstallation()]);
       fetchMock.mockResolvedValueOnce(json(membership(overrides)));
-      await expect(
+      await expectConnectFailure(
         verifyGitHubInstallationOwnership({ installationId: 71, token }, testEnv),
-      ).rejects.toThrow(ownershipError);
+        ownershipError,
+        "not_org_admin",
+      );
     },
   );
 
@@ -356,9 +397,11 @@ describe("GitHub installation ownership", () => {
     fetchMock.mockImplementation(async () =>
       json({ total_count: 10001, installations: firstPage }),
     );
-    await expect(
+    await expectConnectFailure(
       verifyGitHubInstallationOwnership({ installationId: 71, token }, testEnv),
-    ).rejects.toThrow(ownershipError);
+      ownershipError,
+      "installation_not_visible",
+    );
     expect(fetchMock).toHaveBeenCalledTimes(101);
   });
 
@@ -366,9 +409,11 @@ describe("GitHub installation ownership", () => {
     "rejects malformed authenticated user data",
     async (body) => {
       fetchMock.mockResolvedValueOnce(json(body));
-      await expect(
+      await expectConnectFailure(
         verifyGitHubInstallationOwnership({ installationId: 71, token }, testEnv),
-      ).rejects.toThrow(ownershipError);
+        ownershipError,
+        "authorization_failed",
+      );
       expect(fetchMock).toHaveBeenCalledTimes(1);
     },
   );
@@ -390,19 +435,42 @@ describe("GitHub installation ownership", () => {
     ).rejects.toThrow(ownershipError);
   });
 
-  it.each([301, 401, 403, 404, 429, 500])("fails closed on membership HTTP %s", async (status) => {
+  it.each([
+    [301, "not_org_admin"],
+    [401, "not_org_admin"],
+    [403, "not_org_admin"],
+    [404, "not_org_admin"],
+    [429, "github_unavailable"],
+    [500, "github_unavailable"],
+  ] as const)("fails closed on membership HTTP %s (%s)", async (status, reason) => {
     userThenInstallations([organizationInstallation()]);
     fetchMock.mockResolvedValueOnce(json({ message: `provider token: ${token}` }, status));
-    await expect(
+    await expectConnectFailure(
       verifyGitHubInstallationOwnership({ installationId: 71, token }, testEnv),
-    ).rejects.toThrow(new Error(ownershipError));
+      ownershipError,
+      reason,
+    );
+  });
+
+  it.each([
+    [401, "authorization_failed"],
+    [502, "github_unavailable"],
+  ] as const)("classifies HTTP %s from the user endpoint as %s", async (status, reason) => {
+    fetchMock.mockResolvedValueOnce(json({ message: `provider token: ${token}` }, status));
+    await expectConnectFailure(
+      verifyGitHubInstallationOwnership({ installationId: 71, token }, testEnv),
+      ownershipError,
+      reason,
+    );
   });
 
   it("does not expose token-bearing network exceptions", async () => {
     fetchMock.mockRejectedValueOnce(new Error(`Authorization: Bearer ${token}`));
-    await expect(
+    await expectConnectFailure(
       verifyGitHubInstallationOwnership({ installationId: 71, token }, testEnv),
-    ).rejects.toThrow(new Error(ownershipError));
+      ownershipError,
+      "github_unavailable",
+    );
   });
 
   it("applies a total verification deadline as well as a request deadline", async () => {
@@ -416,9 +484,11 @@ describe("GitHub installation ownership", () => {
   it.each([0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])(
     "rejects unsafe installation ID %s before network access",
     async (installationId) => {
-      await expect(
+      await expectConnectFailure(
         verifyGitHubInstallationOwnership({ installationId, token }, testEnv),
-      ).rejects.toThrow(ownershipError);
+        ownershipError,
+        "authorization_failed",
+      );
       expect(fetchMock).not.toHaveBeenCalled();
     },
   );

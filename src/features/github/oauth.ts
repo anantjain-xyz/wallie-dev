@@ -3,6 +3,11 @@ import "server-only";
 import { z } from "zod";
 
 import { parseServerEnv } from "@/env/server";
+import {
+  GitHubConnectError,
+  githubConnectFailureReason,
+  type GitHubConnectFailureReason,
+} from "@/features/github/connect-errors";
 import { buildAppUrl } from "@/lib/app-url";
 
 type EnvInput = Record<string, string | undefined>;
@@ -58,7 +63,7 @@ export function buildGitHubAuthorizationUrl(
     request.state.length > 4096 ||
     !/^[A-Za-z0-9_-]{43}$/.test(request.codeChallenge)
   ) {
-    throw new Error(AUTHORIZATION_ERROR);
+    throw new GitHubConnectError("authorization_failed", AUTHORIZATION_ERROR);
   }
 
   const url = new URL("https://github.com/login/oauth/authorize");
@@ -82,7 +87,7 @@ export async function exchangeGitHubAuthorizationCode(
     request.code.length > 4096 ||
     !/^[A-Za-z0-9._~-]{43,128}$/.test(request.codeVerifier)
   ) {
-    throw new Error(AUTHORIZATION_ERROR);
+    throw new GitHubConnectError("authorization_failed", AUTHORIZATION_ERROR);
   }
 
   try {
@@ -107,14 +112,15 @@ export async function exchangeGitHubAuthorizationCode(
         error: z.undefined(),
       })
       .safeParse(body);
-    if (!result.success) throw new Error(AUTHORIZATION_ERROR);
+    if (!result.success) throw new GitHubConnectError("authorization_failed", AUTHORIZATION_ERROR);
     // Refresh tokens are intentionally discarded. The user token lives only
     // long enough to prove ownership during this callback.
     return result.data.access_token;
-  } catch {
+  } catch (error) {
     // Provider bodies, request details, and thrown fetch errors may contain
-    // the client secret, authorization code, or token. Never propagate them.
-    throw new Error(AUTHORIZATION_ERROR);
+    // the client secret, authorization code, or token. Never propagate them;
+    // keep only the fixed reason code.
+    throw new GitHubConnectError(failureReason(error, "authorization_failed"), AUTHORIZATION_ERROR);
   }
 }
 
@@ -123,10 +129,12 @@ export async function verifyGitHubInstallationOwnership(
   input: EnvInput = process.env,
 ): Promise<void> {
   const { appId } = resolveOAuthConfiguration(input);
-  if (!githubIdSchema.safeParse(request.installationId).success) {
-    throw new Error(OWNERSHIP_ERROR);
+  if (
+    !githubIdSchema.safeParse(request.installationId).success ||
+    !tokenSchema.safeParse(request.token).success
+  ) {
+    throw new GitHubConnectError("authorization_failed", OWNERSHIP_ERROR);
   }
-  if (!tokenSchema.safeParse(request.token).success) throw new Error(OWNERSHIP_ERROR);
 
   const signal = AbortSignal.timeout(OWNERSHIP_TIMEOUT_MS);
   try {
@@ -144,45 +152,72 @@ export async function verifyGitHubInstallationOwnership(
       );
       const installation = result.installations.find((item) => item.id === request.installationId);
       if (installation) {
-        if (
-          installation.app_id !== appId ||
-          installation.suspended_at !== null ||
-          installation.target_type !== installation.account.type
-        ) {
-          throw new Error(OWNERSHIP_ERROR);
+        if (installation.app_id !== appId) throw ownershipError("wrong_app");
+        if (installation.suspended_at !== null) throw ownershipError("installation_suspended");
+        if (installation.target_type !== installation.account.type) {
+          throw ownershipError("unsupported_account");
         }
         const account = installation.account;
         if (account.type === "User") {
-          if (account.id !== user.id) throw new Error(OWNERSHIP_ERROR);
+          if (account.id !== user.id) throw ownershipError("not_account_owner");
           return;
         }
         if (account.type === "Organization") {
           // GET /user/installations also includes installations accessible to
           // repository readers. Only an active organization owner may delegate
           // installation-wide access to a Wallie workspace.
-          const membership = membershipSchema.parse(
-            await githubUserGet(
-              `/user/memberships/orgs/${encodeURIComponent(account.login)}`,
-              request.token,
-              signal,
-            ),
-          );
+          let membership: z.infer<typeof membershipSchema>;
+          try {
+            membership = membershipSchema.parse(
+              await githubUserGet(
+                `/user/memberships/orgs/${encodeURIComponent(account.login)}`,
+                request.token,
+                signal,
+              ),
+            );
+          } catch (error) {
+            // GitHub answers non-members with 403/404 and members with a
+            // non-admin role or pending state, which the schema rejects.
+            throw ownershipError(failureReason(error, "not_org_admin"));
+          }
           if (membership.organization.id !== account.id || membership.user.id !== user.id) {
-            throw new Error(OWNERSHIP_ERROR);
+            throw ownershipError("not_org_admin");
           }
           return;
         }
-        throw new Error(OWNERSHIP_ERROR);
+        throw ownershipError("unsupported_account");
       }
       seen += result.installations.length;
       if (seen >= result.total_count || result.installations.length < INSTALLATIONS_PER_PAGE) {
         break;
       }
     }
-    throw new Error(OWNERSHIP_ERROR);
-  } catch {
-    throw new Error(OWNERSHIP_ERROR);
+    throw ownershipError("installation_not_visible");
+  } catch (error) {
+    // Rebuild the error so no upstream message or token-bearing detail survives.
+    throw ownershipError(failureReason(error, "authorization_failed"));
   }
+}
+
+function ownershipError(reason: GitHubConnectFailureReason) {
+  return new GitHubConnectError(reason, OWNERSHIP_ERROR);
+}
+
+/** GitHub returned a non-success status. Carries only the status code. */
+class GitHubResponseError extends Error {
+  constructor(readonly status: number) {
+    super("GitHub request failed.");
+  }
+}
+
+function failureReason(
+  error: unknown,
+  fallback: GitHubConnectFailureReason,
+): GitHubConnectFailureReason {
+  if (error instanceof GitHubResponseError) {
+    return error.status >= 500 || error.status === 429 ? "github_unavailable" : fallback;
+  }
+  return githubConnectFailureReason(error, fallback);
 }
 
 function resolveOAuthConfiguration(input: EnvInput) {
@@ -221,7 +256,13 @@ async function githubUserGet(path: string, token: string, signal: AbortSignal): 
 async function fetchGitHubJson(url: string, init: RequestInit): Promise<unknown> {
   const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
-  const response = await fetch(url, { ...init, cache: "no-store", redirect: "error", signal });
-  if (!response.ok) throw new Error("GitHub request failed.");
+  let response: Response;
+  try {
+    response = await fetch(url, { ...init, cache: "no-store", redirect: "error", signal });
+  } catch {
+    // Timeouts and network failures. The thrown error may echo request details.
+    throw new GitHubConnectError("github_unavailable");
+  }
+  if (!response.ok) throw new GitHubResponseError(response.status);
   return response.json();
 }

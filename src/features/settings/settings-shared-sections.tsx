@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 
+import { githubReturnFeedback } from "@/features/github/connection-presentation";
 import type {
   SettingsInitialData,
   SettingsPageData,
@@ -245,11 +246,13 @@ async function DefaultFactoryDetails({
  */
 export function WorkspaceIntegrationsSections({
   defaultFactory,
+  githubReason,
   githubStatus,
   initialData,
   setupData,
 }: {
   defaultFactory: Promise<DefaultFactory>;
+  githubReason: string | null;
   githubStatus: string | null;
   initialData: SettingsInitialData;
   setupData: Promise<SettingsSetupData>;
@@ -260,7 +263,11 @@ export function WorkspaceIntegrationsSections({
       <GithubIntegrationIsland
         canManage={canManage}
         github={github}
-        githubStatus={githubStatus}
+        initialFeedback={
+          githubStatus
+            ? githubReturnFeedback(githubStatus, github.installation, githubReason)
+            : null
+        }
         workspaceId={workspace.id}
       />
       <Suspense

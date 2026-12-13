@@ -4,6 +4,7 @@ import { useId, useLayoutEffect, useRef, type RefObject, type TextareaHTMLAttrib
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
+import { Disclosure } from "@/components/ui/disclosure";
 import { MultiSelectField } from "@/components/ui/multi-select-field";
 import type { PipelineStage } from "@/features/sessions/types";
 
@@ -463,9 +464,12 @@ export function PipelineVariableHelp({
 }) {
   const variables = pipelineVariableHelpItems(priorStages);
   return (
-    <details className="text-xs text-muted">
-      <summary className="cursor-pointer text-foreground">Template variables</summary>
-      <ul className="mt-2 space-y-0.5 font-mono">
+    <Disclosure
+      bodyClassName="text-xs text-muted"
+      summary="Template variables"
+      summaryClassName="text-xs"
+    >
+      <ul className="space-y-0.5 font-mono">
         {variables.map((variable) => (
           <li key={variable}>{variable}</li>
         ))}
@@ -477,7 +481,7 @@ export function PipelineVariableHelp({
           ? " Prior-stage artifacts are listed with each earlier stage’s slug."
           : null}
       </p>
-    </details>
+    </Disclosure>
   );
 }
 

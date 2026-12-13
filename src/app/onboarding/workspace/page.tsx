@@ -5,6 +5,7 @@ import { AccountMenu } from "@/components/app-shell/account-menu";
 import { WorkspaceOnboardingForm } from "@/components/onboarding/workspace-onboarding-form";
 import { Wallie } from "@/components/shared/wallie";
 import { PageHeader } from "@/components/ui/page-shell";
+import { parseClientEnv } from "@/env/client";
 import {
   ensureProfileForUser,
   loadOwnProfileDisplay,
@@ -55,7 +56,9 @@ export default async function WorkspaceOnboardingPage() {
         className="mx-auto w-full max-w-[640px] flex-1 px-6 pt-8 pb-[calc(4rem+env(safe-area-inset-bottom))] sm:px-8 sm:pt-16"
       >
         <PageHeader className="mb-6 sm:mb-8" title="Create workspace" />
-        <WorkspaceOnboardingForm />
+        <WorkspaceOnboardingForm
+          appHost={new URL(parseClientEnv(process.env).NEXT_PUBLIC_APP_URL).host}
+        />
       </main>
     </div>
   );

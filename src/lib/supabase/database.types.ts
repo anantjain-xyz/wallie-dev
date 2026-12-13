@@ -16454,6 +16454,10 @@ export type Database = {
         }
         Returns: Json
       }
+      preview_workspace_slug: {
+        Args: { requested_slug: string }
+        Returns: string
+      }
       process_factory_failure_cohorts: {
         Args: { p_batch_size?: number }
         Returns: number

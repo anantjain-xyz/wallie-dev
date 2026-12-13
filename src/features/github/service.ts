@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { App } from "@octokit/app";
 
 import { resolveGitHubAppConfig } from "@/features/github/config";
+import { GitHubConnectError } from "@/features/github/connect-errors";
 import type {
   GitHubInstallationSummary,
   GitHubRepositorySummary,
@@ -196,7 +197,10 @@ export async function upsertGitHubInstallationForWorkspace(
           row.installation_id === values.installationId && row.workspace_id !== values.workspaceId,
       )
     ) {
-      throw new Error("This GitHub installation is already connected to another workspace.");
+      throw new GitHubConnectError(
+        "installation_linked_elsewhere",
+        "This GitHub installation is already connected to another workspace.",
+      );
     }
 
     if (
@@ -205,7 +209,8 @@ export async function upsertGitHubInstallationForWorkspace(
           row.workspace_id === values.workspaceId && row.installation_id !== values.installationId,
       )
     ) {
-      throw new Error(
+      throw new GitHubConnectError(
+        "workspace_has_other_installation",
         "Disconnect the current GitHub installation before connecting a different one.",
       );
     }
@@ -375,24 +380,5 @@ export async function syncGitHubRepositoriesForWorkspace(
   return {
     installation: mapInstallationSummary(installationRow),
     repositories: (syncedRepos ?? []).map(mapRepositorySummary),
-  };
-}
-
-export async function syncGitHubInstallationAndRepositories(
-  values: UpsertGitHubInstallationInput,
-  input: Record<string, string | undefined> = process.env,
-) {
-  const installation = await upsertGitHubInstallationForWorkspace(values, input);
-  const syncResult = await syncGitHubRepositoriesForWorkspace(
-    {
-      installationId: installation.installationId,
-      workspaceId: values.workspaceId,
-    },
-    input,
-  );
-
-  return {
-    installation,
-    repositories: syncResult.repositories,
   };
 }
