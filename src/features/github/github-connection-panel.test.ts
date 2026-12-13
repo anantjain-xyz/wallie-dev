@@ -188,52 +188,34 @@ describe("GitHubConnectionPanel", () => {
     expect(markup).not.toContain("Setup PR open");
   });
 
-  it.each([
-    { canManage: true, source: "settings", shown: true },
-    { canManage: false, source: "settings", shown: false },
-    { canManage: true, source: "onboarding", shown: false },
-  ] as const)(
-    "offers a per-workspace disconnect form only to managers in settings: %j",
-    ({ canManage, source, shown }) => {
-      const markup = renderToStaticMarkup(
-        React.createElement(GitHubConnectionPanel, {
-          canManage,
-          github: {
-            installation: {
-              appId: 123,
-              id: "installation-1",
-              installationId: 456,
-              installationUrl: "https://github.com/settings/installations/456",
-              permissions: {},
-              suspended: false,
-              targetName: "acme",
-              targetType: "Organization",
-              updatedAt: "2026-05-16T18:00:00.000Z",
-            },
-            missingAppKeys: [],
-            missingWebhookKeys: [],
-            primaryProfile: null,
-            repositories: [],
+  it("renders the server-provided disconnect form beside the installation actions", () => {
+    const markup = renderToStaticMarkup(
+      React.createElement(GitHubConnectionPanel, {
+        canManage: true,
+        disconnectForm: React.createElement("form", { "data-disconnect": "slot" }),
+        github: {
+          installation: {
+            appId: 123,
+            id: "installation-1",
+            installationId: 456,
+            installationUrl: "https://github.com/settings/installations/456",
+            permissions: {},
+            suspended: false,
+            targetName: "acme",
+            targetType: "Organization",
+            updatedAt: "2026-05-16T18:00:00.000Z",
           },
-          source,
-          workspaceId: WORKSPACE_ID,
-        }),
-      );
-      if (shown) {
-        expect(markup).toMatch(/<summary[^>]*>Disconnect<\/summary>/);
-        expect(markup).toMatch(/<form[^>]* action="\/api\/github\/disconnect" method="post">/);
-        expect(markup).toContain(
-          `<input type="hidden" name="workspaceId" value="${WORKSPACE_ID}"/>`,
-        );
-        expect(markup).toContain(
-          "Its repository settings are removed. Other workspaces linked to this installation keep their access.",
-        );
-        expect(markup).toContain(">Confirm disconnect</button>");
-      } else {
-        expect(markup).not.toContain("/api/github/disconnect");
-      }
-    },
-  );
+          missingAppKeys: [],
+          missingWebhookKeys: [],
+          primaryProfile: null,
+          repositories: [],
+        },
+        source: "settings",
+        workspaceId: WORKSPACE_ID,
+      }),
+    );
+    expect(markup).toMatch(/>Manage on GitHub<\/a><form data-disconnect="slot"><\/form><\/div>/);
+  });
 
   it("explains the blocked state for self-hosters when GitHub App env vars are unset", () => {
     const github = {

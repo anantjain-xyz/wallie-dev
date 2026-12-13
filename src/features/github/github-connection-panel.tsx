@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type {
   GitHubInstallResponse,
@@ -25,6 +25,8 @@ const GITHUB_APP_SETUP_DOCS_URL =
 
 type GitHubConnectionPanelProps = {
   canManage: boolean;
+  /** Server-rendered Disconnect form, shown beside the installation actions. */
+  disconnectForm?: ReactNode;
   github: WorkspaceGitHubData;
   onChange?: (github: WorkspaceGitHubData) => void;
   setFlashMessage?: (message: FlashMessage) => void;
@@ -85,6 +87,7 @@ export function primaryProfileForRepositories(
 
 export function GitHubConnectionPanel({
   canManage,
+  disconnectForm,
   github,
   onChange,
   setFlashMessage = noopFlashMessage,
@@ -361,25 +364,7 @@ export function GitHubConnectionPanel({
           >
             Manage on GitHub
           </Link>
-          {source === "settings" && canManage ? (
-            // A native disclosure asks for confirmation without client code; the
-            // form posts to a route that unlinks only this workspace.
-            <details>
-              <summary className={`${quietConnectionAction} w-fit cursor-pointer`}>
-                Disconnect
-              </summary>
-              <form action="/api/github/disconnect" className="mt-2 space-y-2" method="post">
-                <p className="text-[13px] leading-6 text-muted">
-                  Disconnect GitHub from this workspace? Its repository settings are removed. Other
-                  workspaces linked to this installation keep their access.
-                </p>
-                <input name="workspaceId" type="hidden" value={workspaceId} />
-                <button className="ui-button" type="submit">
-                  Confirm disconnect
-                </button>
-              </form>
-            </details>
-          ) : null}
+          {disconnectForm}
         </div>
       </div>
       {settingsDiagnostics}
