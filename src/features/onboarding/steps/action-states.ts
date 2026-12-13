@@ -1,5 +1,6 @@
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import type { OnboardingStepActionState } from "@/features/onboarding/footer-state";
+import { repositoryZeroState } from "@/features/onboarding/github-setup-health";
 import { hasActiveGithubRepositories } from "@/features/onboarding/verification-presentation";
 import { repositorySetupCanAdvance } from "@/features/repositories/repository-setup-controls";
 import type { WorkspaceOnboardingStep } from "@/lib/onboarding/contracts";
@@ -40,15 +41,15 @@ export function githubStepActionState(data: WorkspaceOnboardingData): Onboarding
 export function repositoryStepActionState(
   data: WorkspaceOnboardingData,
 ): OnboardingStepActionState {
+  // With nothing to prepare, the step's own actions lead to GitHub.
+  const zeroState = repositoryZeroState(data.github);
+  if (zeroState === "no-github") return blocked("Connect GitHub to continue.");
+  if (zeroState === "no-repositories") {
+    return blocked("Give the GitHub App access to a repository to continue.");
+  }
   const selectedRepositoryId =
     data.onboarding.selectedGithubRepositoryId ?? data.github.primaryProfile?.githubRepositoryId;
-  if (!selectedRepositoryId) {
-    return blocked(
-      hasActiveGithubRepositories(data.github)
-        ? "Choose a repository to continue."
-        : "Connect a GitHub repository to continue.",
-    );
-  }
+  if (!selectedRepositoryId) return blocked("Choose a repository to continue.");
   if (!repositorySetupCanAdvance(data.setupHealth.repositorySetup.status)) {
     return blocked("Prepare Wallie skills to continue.");
   }

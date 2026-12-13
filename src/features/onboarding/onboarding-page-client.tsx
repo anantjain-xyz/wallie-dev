@@ -29,6 +29,7 @@ import {
   type OnboardingStepActionState,
 } from "@/features/onboarding/footer-state";
 import { reduceOnboardingMutationData } from "@/features/onboarding/mutation-reducer";
+import { repositoryZeroState } from "@/features/onboarding/github-setup-health";
 import { buildRepositorySetupHealth } from "@/features/onboarding/repository-health";
 import {
   buildRuntimeReadiness,
@@ -307,6 +308,9 @@ export function OnboardingPageClient({
   const pipelineEditorUnavailable =
     activeStep.id === "pipeline" &&
     (!data.pipeline || (hasCompletedBefore && data.pipeline.stages.length === 0));
+  // With no repository to prepare, the Repository step already leads back to GitHub.
+  const repositoryStepLeadsToGitHub =
+    activeStep.id === "repository" && repositoryZeroState(data.github) !== null;
   const verifyChecklist = getSetupVerificationChecklist(data, serverBlockerIds);
   const firstBlocker = verifyChecklist.find((item) => !item.passed);
   const verifyCompletionBlocked = Boolean(firstBlocker);
@@ -891,7 +895,7 @@ export function OnboardingPageClient({
                   role={githubFeedback.kind === "error" ? "alert" : "status"}
                 >
                   <p>{githubFeedback.text}</p>
-                  {activeStep.id !== "github" ? (
+                  {activeStep.id !== "github" && !repositoryStepLeadsToGitHub ? (
                     <button
                       className="ui-button"
                       disabled={navigationDisabled}
