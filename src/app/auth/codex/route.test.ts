@@ -5,22 +5,10 @@ const mocked = vi.hoisted(() => ({
   createSupabaseServerClient: vi.fn(),
   createSupabaseAdminClient: vi.fn(),
   getSupabaseUserOrNull: vi.fn(),
-  loadRequiredWorkspaceSandboxConnection: vi.fn(),
+  loadCodexAuthSandboxConnection: vi.fn(),
   requireWorkspaceAccessById: vi.fn(),
   resolveAuthenticatedSettingsPath: vi.fn(),
   startCodexDeviceAuthFlow: vi.fn(),
-  SandboxConnectionInvalidError: class SandboxConnectionInvalidError extends Error {
-    constructor(_provider: string, message: string) {
-      super(message);
-      this.name = "SandboxConnectionInvalidError";
-    }
-  },
-  SandboxConnectionMissingError: class SandboxConnectionMissingError extends Error {
-    constructor(provider: string) {
-      super(`Connect ${provider === "e2b" ? "E2B" : provider} before starting Wallie runs.`);
-      this.name = "SandboxConnectionMissingError";
-    }
-  },
 }));
 
 const sandboxConnection = {
@@ -57,13 +45,12 @@ vi.mock("@/lib/workspaces/access", () => ({
   requireWorkspaceAccessById: mocked.requireWorkspaceAccessById,
 }));
 
-vi.mock("@/lib/sandbox-connections/server", () => ({
-  loadRequiredWorkspaceSandboxConnection: mocked.loadRequiredWorkspaceSandboxConnection,
-  SandboxConnectionInvalidError: mocked.SandboxConnectionInvalidError,
-  SandboxConnectionMissingError: mocked.SandboxConnectionMissingError,
+vi.mock("@/lib/codex/auth-sandbox-connection", () => ({
+  loadCodexAuthSandboxConnection: mocked.loadCodexAuthSandboxConnection,
 }));
 
 import { GET } from "@/app/auth/codex/route";
+import { CodexAuthSandboxUnavailableError } from "@/lib/codex/auth-sandbox-selection";
 
 describe("GET /auth/codex", () => {
   beforeEach(() => {
@@ -71,7 +58,7 @@ describe("GET /auth/codex", () => {
     mocked.createSupabaseAdminClient.mockReturnValue({});
     mocked.createSupabaseServerClient.mockResolvedValue({});
     mocked.getSupabaseUserOrNull.mockResolvedValue({ id: "user-123" });
-    mocked.loadRequiredWorkspaceSandboxConnection.mockResolvedValue({
+    mocked.loadCodexAuthSandboxConnection.mockResolvedValue({
       connection: sandboxConnection,
       provider: "e2b",
     });
@@ -125,7 +112,7 @@ describe("GET /auth/codex", () => {
       userCode: "ABCD-EFGH",
     });
     expect(mocked.requireWorkspaceAccessById).toHaveBeenCalledWith("workspace-123");
-    expect(mocked.loadRequiredWorkspaceSandboxConnection).toHaveBeenCalledWith(
+    expect(mocked.loadCodexAuthSandboxConnection).toHaveBeenCalledWith(
       expect.anything(),
       "workspace-123",
     );
@@ -136,9 +123,9 @@ describe("GET /auth/codex", () => {
     });
   });
 
-  it("blocks device-code flow when the active sandbox connection is missing", async () => {
-    mocked.loadRequiredWorkspaceSandboxConnection.mockRejectedValueOnce(
-      new mocked.SandboxConnectionMissingError("e2b"),
+  it("blocks device-code flow when no sandbox provider is connected", async () => {
+    mocked.loadCodexAuthSandboxConnection.mockRejectedValueOnce(
+      new CodexAuthSandboxUnavailableError(),
     );
 
     const response = await GET(
@@ -149,28 +136,8 @@ describe("GET /auth/codex", () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({
-      error: "Connect E2B before starting Wallie runs.",
-    });
-    expect(mocked.startCodexDeviceAuthFlow).not.toHaveBeenCalled();
-  });
-
-  it("blocks device-code flow when the active sandbox connection is invalid", async () => {
-    mocked.loadRequiredWorkspaceSandboxConnection.mockRejectedValueOnce(
-      new mocked.SandboxConnectionInvalidError(
-        "e2b",
-        "Saved E2B connection is not valid. Reconnect it in workspace settings.",
-      ),
-    );
-
-    const response = await GET(
-      new NextRequest("http://localhost:3000/auth/codex?workspaceId=workspace-123", {
-        headers: { accept: "application/json" },
-      }),
-    );
-
-    expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({
-      error: "Saved E2B connection is not valid. Reconnect it in workspace settings.",
+      error:
+        "Connect a sandbox provider for this workspace before signing in with ChatGPT. A Codex access token or OpenAI API key doesn’t need a sandbox.",
     });
     expect(mocked.startCodexDeviceAuthFlow).not.toHaveBeenCalled();
   });
@@ -190,7 +157,7 @@ describe("GET /auth/codex", () => {
 
     expect(response.status).toBe(404);
     expect(await response.json()).toEqual({ error: "Workspace not found." });
-    expect(mocked.loadRequiredWorkspaceSandboxConnection).not.toHaveBeenCalled();
+    expect(mocked.loadCodexAuthSandboxConnection).not.toHaveBeenCalled();
     expect(mocked.startCodexDeviceAuthFlow).not.toHaveBeenCalled();
   });
 

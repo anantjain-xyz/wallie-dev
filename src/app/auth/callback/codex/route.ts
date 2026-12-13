@@ -15,12 +15,6 @@ import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { resolveAuthenticatedSettingsPath } from "@/lib/auth";
 import { loginPath } from "@/lib/routes";
-import {
-  loadRequiredWorkspaceSandboxConnection,
-  SandboxConnectionInvalidError,
-  SandboxConnectionMissingError,
-} from "@/lib/sandbox-connections/server";
-import type { SandboxConnection } from "@/lib/sandbox/types";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
 
 export const runtime = "nodejs";
@@ -46,18 +40,12 @@ export async function GET(request: NextRequest) {
     return respondError(supabase, request, acceptsJson, "state_missing", 400);
   }
 
-  const sandboxConnection = await loadRequestSandboxConnection(request);
-  if ("response" in sandboxConnection) {
-    return sandboxConnection.response;
-  }
-  const authSandboxInput = sandboxConnection.connection
-    ? { connection: sandboxConnection.connection }
-    : {};
+  const denied = await checkRequestWorkspaceAccess(request);
+  if (denied) return denied.response;
 
   const snapshot = await getCodexDeviceAuthFlowSnapshot({
     flowId,
     userId: user.id,
-    ...authSandboxInput,
   });
   if (!snapshot) {
     return respondError(supabase, request, acceptsJson, "state_invalid", 404);
@@ -108,7 +96,6 @@ export async function GET(request: NextRequest) {
   await deleteCodexDeviceAuthFlow({
     flowId,
     userId: user.id,
-    ...authSandboxInput,
   });
 
   if (acceptsJson) {
@@ -137,18 +124,12 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ error: "Missing flowId." }, { status: 400 });
   }
 
-  const sandboxConnection = await loadRequestSandboxConnection(request);
-  if ("response" in sandboxConnection) {
-    return sandboxConnection.response;
-  }
-  const authSandboxInput = sandboxConnection.connection
-    ? { connection: sandboxConnection.connection }
-    : {};
+  const denied = await checkRequestWorkspaceAccess(request);
+  if (denied) return denied.response;
 
   const canceled = await cancelCodexDeviceAuthFlow({
     flowId,
     userId: user.id,
-    ...authSandboxInput,
   });
   return NextResponse.json({ canceled });
 }
@@ -157,18 +138,17 @@ function wantsJson(request: NextRequest): boolean {
   return request.headers.get("accept")?.includes("application/json") ?? false;
 }
 
-async function loadRequestSandboxConnection(request: NextRequest): Promise<
-  | {
-      connection?: SandboxConnection;
-    }
-  | {
-      response: NextResponse;
-    }
-> {
+/**
+ * Polling and cancelling act on an existing flow, which records its own sandbox
+ * provider and connection revision; device-auth reattaches with exactly those.
+ * They must not depend on which providers are ready now: a flow whose provider
+ * stopped validating mid-flow must still be cancellable.
+ */
+async function checkRequestWorkspaceAccess(
+  request: NextRequest,
+): Promise<{ response: NextResponse } | null> {
   const workspaceId = request.nextUrl.searchParams.get("workspaceId");
-  if (!workspaceId) {
-    return {};
-  }
+  if (!workspaceId) return null;
 
   const access = await requireWorkspaceAccessById(workspaceId);
   if (!access.ok) {
@@ -176,24 +156,7 @@ async function loadRequestSandboxConnection(request: NextRequest): Promise<
       response: NextResponse.json({ error: access.error }, { status: access.status }),
     };
   }
-
-  try {
-    const connection = await loadRequiredWorkspaceSandboxConnection(
-      createSupabaseAdminClient(),
-      access.context.workspace.id,
-    );
-    return { connection: connection.connection };
-  } catch (error) {
-    if (
-      error instanceof SandboxConnectionMissingError ||
-      error instanceof SandboxConnectionInvalidError
-    ) {
-      return {
-        response: NextResponse.json({ error: error.message }, { status: 400 }),
-      };
-    }
-    throw error;
-  }
+  return null;
 }
 
 function respondError(

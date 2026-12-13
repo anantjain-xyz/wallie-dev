@@ -1,13 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { normalizeNextPath, resolveAuthenticatedSettingsPath } from "@/lib/auth";
+import { loadCodexAuthSandboxConnection } from "@/lib/codex/auth-sandbox-connection";
+import { CodexAuthSandboxUnavailableError } from "@/lib/codex/auth-sandbox-selection";
 import { startCodexDeviceAuthFlow } from "@/lib/codex/device-auth";
 import { loginPath } from "@/lib/routes";
-import {
-  loadRequiredWorkspaceSandboxConnection,
-  SandboxConnectionInvalidError,
-  SandboxConnectionMissingError,
-} from "@/lib/sandbox-connections/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -46,17 +43,14 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: access.error }, { status: access.status });
   }
 
-  let sandboxConnection: Awaited<ReturnType<typeof loadRequiredWorkspaceSandboxConnection>>;
+  let sandboxConnection: Awaited<ReturnType<typeof loadCodexAuthSandboxConnection>>;
   try {
-    sandboxConnection = await loadRequiredWorkspaceSandboxConnection(
+    sandboxConnection = await loadCodexAuthSandboxConnection(
       createSupabaseAdminClient(),
       access.context.workspace.id,
     );
   } catch (error) {
-    if (
-      error instanceof SandboxConnectionMissingError ||
-      error instanceof SandboxConnectionInvalidError
-    ) {
+    if (error instanceof CodexAuthSandboxUnavailableError) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
     throw error;
