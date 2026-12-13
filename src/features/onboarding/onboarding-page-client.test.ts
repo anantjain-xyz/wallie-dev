@@ -19,7 +19,9 @@ import {
   repositoryStepActionState,
   runtimeStepActionState,
   sandboxStepActionState,
+  verifyStepActionState,
 } from "@/features/onboarding/steps/action-states";
+import { getSetupVerificationChecklist } from "@/features/onboarding/verification-presentation";
 import { isAgentConfigDraftDirty } from "@/features/onboarding/steps/runtime-step";
 import VerifyStep, {
   updateSandboxCapabilityCheckInData,
@@ -95,17 +97,6 @@ import {
   verificationData,
 } from "@/features/onboarding/fixtures";
 
-function primarySetupButton(html: string) {
-  const matches = [
-    ...html.matchAll(/<button[^>]*class="ui-button-primary(?: [^"]*)?"[^>]*>.*?<\/button>/g),
-  ];
-  const footerButton = matches.at(-1)?.[0];
-  if (!footerButton) {
-    throw new Error("Primary setup button was not rendered.");
-  }
-  return footerButton;
-}
-
 function renderSetup(data: WorkspaceOnboardingData) {
   return renderToStaticMarkup(createElement(OnboardingPageClient, { initialData: data }));
 }
@@ -143,7 +134,15 @@ function reportedActionState(data: WorkspaceOnboardingData) {
         hasUnsavedDrafts: false,
       });
     case "verify":
-      return { continueBlockedReason: null };
+      return verifyStepActionState(data, {
+        checklist: getSetupVerificationChecklist(data),
+        formId: "onboarding-verification",
+        needsRefresh: false,
+        onFinish: () => undefined,
+        onOpenStep: () => undefined,
+        onRefresh: () => undefined,
+        pending: null,
+      });
   }
 }
 
@@ -168,8 +167,10 @@ function reportedContinue(data: WorkspaceOnboardingData) {
 const enabledContinue = {
   blockedReason: null,
   disabled: false,
+  form: null,
   label: "Continue",
   pending: false,
+  pendingLabel: "Saving…",
 };
 
 function renderVerifyStep(data: WorkspaceOnboardingData) {
@@ -180,7 +181,6 @@ function renderVerifyStep(data: WorkspaceOnboardingData) {
       isSaving: false,
       onCompleteStep: async () => true,
       onDataChange: () => undefined,
-      onPipelineCompleted: async () => true,
       onRefresh: async () => undefined,
       onRepositoryOnboardingChange: () => undefined,
       onRepositorySetupMessage: () => undefined,
@@ -1189,14 +1189,18 @@ describe("OnboardingPageClient", () => {
     expect(reportedContinue(data)).toEqual(enabledContinue);
   });
 
-  it("leaves the first pipeline review to the step's own save", () => {
+  it("reviews a first pipeline through the footer's Continue, naming its stages", () => {
     const data = onboardingData();
     const html = renderSetup(data);
 
+    // A pipeline other than Plan → Build opens in the editor, whose Save only saves.
     expect(html).toContain("Save pipeline");
     expect(html).not.toContain("Use Plan → Build");
-    // The editor's own save completes the first review; the footer keeps only Back.
-    expect(reportedContinue(data)).toBeNull();
+    expect(html).not.toContain("Pipeline name");
+    expect(reportedContinue(data)).toEqual({
+      ...enabledContinue,
+      label: "Continue with Product",
+    });
   });
 
   it("keeps Linear Continue disabled with a reason until a key is saved", () => {
@@ -1571,36 +1575,36 @@ describe("OnboardingPageClient", () => {
   });
 
   it("renders Verify blockers with links to owning steps and disables completion", () => {
-    const html = renderToStaticMarkup(
-      createElement(OnboardingPageClient, {
-        initialData: onboardingData({
-          github: {
-            installation: connectedInstallation(),
-            missingAppKeys: [],
-            missingWebhookKeys: [],
-            primaryProfile: null,
-            repositories: [repository("repo-a")],
-          },
-          onboarding: {
-            completedAt: null,
-            completedSteps: ["github", "repository", "pipeline"],
-            createdAt: "2026-05-16T18:00:00.000Z",
-            currentStep: "verify",
-            dismissedAt: null,
-            id: "onboarding-1",
-            skippedSteps: [],
-            status: "in_progress",
-            updatedAt: "2026-05-16T18:00:00.000Z",
-            workspaceId: "workspace-1",
-          },
-        }),
-      }),
-    );
+    const data = onboardingData({
+      github: {
+        installation: connectedInstallation(),
+        missingAppKeys: [],
+        missingWebhookKeys: [],
+        primaryProfile: null,
+        repositories: [repository("repo-a")],
+      },
+      onboarding: {
+        completedAt: null,
+        completedSteps: ["github", "repository", "pipeline"],
+        createdAt: "2026-05-16T18:00:00.000Z",
+        currentStep: "verify",
+        dismissedAt: null,
+        id: "onboarding-1",
+        skippedSteps: [],
+        status: "in_progress",
+        updatedAt: "2026-05-16T18:00:00.000Z",
+        workspaceId: "workspace-1",
+      },
+    });
+    const html = renderSetup(data);
 
     expect(html).toContain("Repository profile needed");
     expect(html).not.toContain("Setup status");
-    expect(html.match(/data-step-link=/g)).toHaveLength(1);
-    expect(html).toContain('data-step-link="repository"');
+    // The footer's primary action opens the step that fixes the first blocker.
+    expect(reportedContinue(data)).toEqual({
+      ...enabledContinue,
+      label: "Open repository setup",
+    });
     expect(html).toContain("Select a repository before saving a repository profile.");
     expect(checkRow(html, "Linear (optional)")).toContain('data-status="needs-action"');
     expect(checkRow(html, "Agent settings")).toContain('data-status="needs-action"');
@@ -1645,8 +1649,12 @@ describe("OnboardingPageClient", () => {
     expect(html).toContain("Sandbox connection needed");
     expect(html).not.toContain('href="/w/northwind/settings#vercel"');
     expect(html).not.toContain("Open Vercel");
-    expect(html).toContain('data-step-link="sandbox"');
-    expect(primarySetupButton(html)).toContain("Review sandbox connection");
+    // The footer's primary action and the Sandbox row lead back to the Sandbox step.
+    expect(reportedContinue(data)).toEqual({
+      ...enabledContinue,
+      label: "Review sandbox connection",
+    });
+    expect(checkRow(html, "Sandbox")).toContain("Review sandbox connection");
   });
 
   it("has no Verify blockers when every requirement passes", () => {

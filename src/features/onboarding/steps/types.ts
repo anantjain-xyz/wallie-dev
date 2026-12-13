@@ -23,11 +23,10 @@ export type OnboardingStepProps = {
   initialNow?: string;
   isSaving: boolean;
   onCompleteStep: (action: string, savedMessage?: string) => Promise<boolean>;
-  onKeepPipeline?: () => void;
-  onPipelineCompleted: (
-    action: string,
-    pipeline: NonNullable<WorkspaceOnboardingData["pipeline"]>,
-  ) => Promise<boolean>;
+  /** Finishes setup from the Verify step once every check passes. */
+  onFinishSetup?: () => Promise<void>;
+  /** Puts a pipeline the Pipeline step just saved into the setup data; saving doesn't advance. */
+  onPipelineSaved?: (pipeline: NonNullable<WorkspaceOnboardingData["pipeline"]>) => void;
   onDataChange: OnboardingDataChange;
   onRefresh: (action: string) => Promise<boolean | void>;
   onRepositoryOnboardingChange: (
@@ -41,7 +40,6 @@ export type OnboardingStepProps = {
   onVerificationPendingChange?: (pending: boolean) => void;
   onSelectStep: (step: WorkspaceOnboardingStep) => void;
   onSelectGithubRepository: (repository: WorkspaceGitHubRepository) => Promise<boolean>;
-  verificationActions?: ReactNode;
   verificationChecklist?: VerifyChecklistItem[];
   verificationNeedsRefresh?: boolean;
 };

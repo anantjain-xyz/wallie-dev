@@ -64,7 +64,6 @@ function Harness({ initialData }: { initialData: WorkspaceOnboardingData }) {
       onDataChange={(update) =>
         setData((current) => (typeof update === "function" ? update(current) : update))
       }
-      onPipelineCompleted={vi.fn()}
       onRefresh={vi.fn()}
       onRepositoryOnboardingChange={vi.fn()}
       onRepositorySetupMessage={onMessage}

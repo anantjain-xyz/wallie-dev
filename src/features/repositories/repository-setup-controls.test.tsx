@@ -105,7 +105,6 @@ function cardMarkup(
       isSaving: false,
       onCompleteStep: vi.fn(),
       onDataChange: vi.fn(),
-      onPipelineCompleted: vi.fn(),
       onRefresh: vi.fn(),
       onRepositoryOnboardingChange: vi.fn(),
       onRepositorySetupMessage: vi.fn(),

@@ -153,7 +153,6 @@ describe("StepFooter", () => {
       onBack: vi.fn(),
       onContinue: vi.fn(),
       onReviewVerification: vi.fn(),
-      onSave: vi.fn(),
       onSkip: vi.fn(),
     };
     render(
@@ -172,8 +171,10 @@ describe("StepFooter", () => {
       continue: {
         blockedReason: "Save a Linear API key to continue.",
         disabled: true,
+        form: null,
         label: "Continue",
         pending: false,
+        pendingLabel: "Saving…",
       },
       kind: "steps",
       skip: { disabled: false, label: "Skip Linear", pending: false },
@@ -202,8 +203,10 @@ describe("StepFooter", () => {
       continue: {
         blockedReason: null,
         disabled: false,
+        form: null,
         label: "Save and continue",
         pending: false,
+        pendingLabel: "Saving…",
       },
       kind: "steps",
       skip: null,
@@ -220,43 +223,120 @@ describe("StepFooter", () => {
   it("shows the pending label on the action in flight", () => {
     renderFooter({
       back: { disabled: true, pending: false },
-      continue: { blockedReason: null, disabled: true, label: "Continue", pending: true },
+      continue: {
+        blockedReason: null,
+        disabled: true,
+        form: null,
+        label: "Verify setup",
+        pending: true,
+        pendingLabel: "Starting…",
+      },
       kind: "steps",
       skip: null,
     });
-    expect(footer().getByRole("button", { name: "Saving…" })).toBeDisabled();
+    expect(footer().getByRole("button", { name: "Starting…" })).toBeDisabled();
+  });
+
+  it("submits the step's form in Continue's place instead of continuing", () => {
+    const onSubmit = vi.fn((event: Event) => event.preventDefault());
+    const form = document.createElement("form");
+    form.id = "step-form";
+    form.addEventListener("submit", onSubmit);
+    document.body.append(form);
+    const handlers = renderFooter({
+      back: null,
+      continue: {
+        blockedReason: null,
+        disabled: false,
+        form: "step-form",
+        label: "Verify setup",
+        pending: false,
+        pendingLabel: "Starting…",
+      },
+      kind: "steps",
+      skip: null,
+    });
+
+    const verify = footer().getByRole("button", { name: "Verify setup" });
+    expect(verify).toHaveAttribute("type", "submit");
+    expect(verify).toHaveAttribute("form", "step-form");
+    fireEvent.click(verify);
+    expect(onSubmit).toHaveBeenCalledOnce();
+    expect(handlers.onContinue).not.toHaveBeenCalled();
+    form.remove();
   });
 
   it("offers the verification review and sessions once setup has finished", () => {
-    const handlers = renderFooter({ disabled: false, kind: "completed", save: null });
+    const handlers = renderFooter({
+      action: null,
+      disabled: false,
+      kind: "completed",
+      review: true,
+    });
     fireEvent.click(footer().getByRole("button", { name: "Review verification" }));
     expect(handlers.onReviewVerification).toHaveBeenCalledOnce();
     expect(footer().getByRole("link", { name: "Back to sessions" })).toBeInTheDocument();
     expect(footer().queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
   });
 
-  it("offers Save changes on a finished step with edits, with any reason linked", () => {
+  it("offers Save changes beside the review on a finished step with edits", () => {
+    const save = {
+      blockedReason: null,
+      disabled: false,
+      form: null,
+      label: "Save changes",
+      pending: false,
+      pendingLabel: "Saving…",
+    };
     const handlers = renderFooter({
+      action: save,
       disabled: false,
       kind: "completed",
-      save: { blockedReason: null, disabled: false, pending: false },
+      review: true,
     });
+    expect(footer().getByRole("button", { name: "Review verification" })).toBeInTheDocument();
     fireEvent.click(footer().getByRole("button", { name: "Save changes" }));
-    expect(handlers.onSave).toHaveBeenCalledOnce();
+    expect(handlers.onContinue).toHaveBeenCalledOnce();
     cleanup();
 
     renderFooter({
-      disabled: false,
-      kind: "completed",
-      save: {
+      action: {
+        ...save,
         blockedReason: "Fix the highlighted agent settings to continue.",
         disabled: true,
-        pending: false,
       },
+      disabled: false,
+      kind: "completed",
+      review: true,
     });
-    const save = footer().getByRole("button", { name: "Save changes" });
-    expect(save).toBeDisabled();
-    expect(save).toHaveAccessibleDescription("Fix the highlighted agent settings to continue.");
+    const button = footer().getByRole("button", { name: "Save changes" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription("Fix the highlighted agent settings to continue.");
+  });
+
+  it("puts the reviewed step's own action beside sessions once setup has finished", () => {
+    const handlers = renderFooter({
+      action: {
+        blockedReason: null,
+        disabled: false,
+        form: null,
+        label: "Refresh checks",
+        pending: false,
+        pendingLabel: "Refreshing…",
+      },
+      disabled: false,
+      kind: "completed",
+      review: false,
+    });
+    expect(footer().queryByRole("button", { name: "Review verification" })).toBeNull();
+    expect(
+      footer()
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual([expect.stringContaining("Refresh checks")]);
+    fireEvent.click(footer().getByRole("button", { name: "Refresh checks" }));
+    expect(handlers.onContinue).toHaveBeenCalledOnce();
+    expect(footer().getByRole("link", { name: "Back to sessions" })).toBeInTheDocument();
   });
 
   it("renders nothing when hidden or empty", () => {
@@ -265,7 +345,6 @@ describe("StepFooter", () => {
         onBack={vi.fn()}
         onContinue={vi.fn()}
         onReviewVerification={vi.fn()}
-        onSave={vi.fn()}
         onSkip={vi.fn()}
         sessionsLink={null}
         state={{ kind: "hidden" }}
@@ -364,11 +443,22 @@ describe("Setup shell footer", () => {
     expect(patchBodies()).toEqual([expect.objectContaining({ action: "skip", step: "linear" })]);
   });
 
-  it("drops Continue for a step that advances itself, keeping Back", () => {
-    harness.report = { continueBlockedReason: null, continueInStep: true };
-    renderSetup(stepData("pipeline"));
+  it("runs a step's own primary action in Continue's place without advancing", async () => {
+    const continueAction = vi.fn();
+    harness.dirty = true;
+    harness.report = {
+      continueAction,
+      continueBlockedReason: null,
+      continueLabel: "Finish setup",
+    };
+    renderSetup(stepData("verify"));
 
-    expect(footer().queryByRole("button", { name: "Continue" })).toBeNull();
+    await act(async () => fireEvent.click(footer().getByRole("button", { name: "Finish setup" })));
+
+    expect(continueAction).toHaveBeenCalledOnce();
+    // The step owns what happens next, so there is no discard prompt and no progress update.
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(patchBodies()).toEqual([]);
     expect(footer().getByRole("button", { name: "Back" })).toBeEnabled();
   });
 });

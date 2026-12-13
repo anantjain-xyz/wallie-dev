@@ -21,6 +21,7 @@ function input(overrides: Partial<StepFooterInput> = {}): StepFooterInput {
 }
 
 const idle = { disabled: false, pending: false };
+const continueDefaults = { form: null, pendingLabel: "Saving…" };
 
 describe("applyStepActionStateReport", () => {
   it("keys reports by step", () => {
@@ -52,7 +53,7 @@ describe("resolveStepFooterState", () => {
   it("offers Back and an enabled Continue when the step can advance", () => {
     expect(resolveStepFooterState(input())).toEqual({
       back: idle,
-      continue: { ...idle, blockedReason: null, label: "Continue" },
+      continue: { ...idle, ...continueDefaults, blockedReason: null, label: "Continue" },
       kind: "steps",
       skip: null,
     });
@@ -136,19 +137,52 @@ describe("resolveStepFooterState", () => {
     ).toMatchObject({ skip: null });
   });
 
-  it("leaves Continue to steps that advance themselves, and to Verify", () => {
+  it("puts a step's own primary action in Continue's place, Verify included", () => {
+    const continueAction = () => undefined;
     expect(
       resolveStepFooterState(
         input({
-          activeStep: "pipeline",
-          report: { continueBlockedReason: null, continueInStep: true, step: "pipeline" },
+          activeStep: "verify",
+          report: {
+            continueAction,
+            continueBlockedReason: null,
+            continueLabel: "Finish setup",
+            step: "verify",
+          },
         }),
       ),
-    ).toEqual({ back: idle, continue: null, kind: "steps", skip: null });
-    expect(resolveStepFooterState(input({ activeStep: "verify", report: null }))).toEqual({
+    ).toEqual({
       back: idle,
-      continue: null,
+      continue: { ...idle, ...continueDefaults, blockedReason: null, label: "Finish setup" },
       kind: "steps",
+      skip: null,
+    });
+    // A form action submits the step's form; its in-flight label keeps Continue waiting.
+    expect(
+      resolveStepFooterState(
+        input({
+          activeStep: "verify",
+          report: {
+            continueBlockedReason: null,
+            continueForm: "onboarding-verification",
+            continueLabel: "Verify setup",
+            continuePendingLabel: "Starting…",
+            step: "verify",
+          },
+        }),
+      ),
+    ).toMatchObject({
+      continue: {
+        disabled: true,
+        form: "onboarding-verification",
+        label: "Verify setup",
+        pending: true,
+        pendingLabel: "Starting…",
+      },
+    });
+    // Verify follows the same rule as every step: Continue waits until it reports.
+    expect(resolveStepFooterState(input({ activeStep: "verify", report: null }))).toMatchObject({
+      continue: { disabled: true, label: "Continue" },
       skip: null,
     });
   });
@@ -178,6 +212,7 @@ describe("resolveStepFooterState", () => {
       expect(state).toEqual({
         back: { disabled: true, pending: savingAction === "back" },
         continue: {
+          ...continueDefaults,
           blockedReason: null,
           disabled: true,
           label: "Continue",
@@ -194,21 +229,60 @@ describe("resolveStepFooterState", () => {
   });
 
   it("offers the verification review once setup has finished", () => {
-    expect(resolveStepFooterState(input({ onboardingCompleted: true }))).toEqual({
-      disabled: false,
+    const completed = { action: null, disabled: false, kind: "completed", review: true };
+    expect(resolveStepFooterState(input({ onboardingCompleted: true }))).toEqual(completed);
+    expect(resolveStepFooterState(input({ canManage: false, onboardingCompleted: true }))).toEqual(
+      completed,
+    );
+    // Steps that only advance have nothing to add once setup is finished.
+    expect(
+      resolveStepFooterState(
+        input({
+          onboardingCompleted: true,
+          report: {
+            continueBlockedReason: null,
+            continueLabel: "Save and continue",
+            step: "sandbox",
+          },
+        }),
+      ),
+    ).toEqual(completed);
+  });
+
+  it("keeps Verify's own primary action after setup has finished, for managers only", () => {
+    const report = {
+      continueBlockedReason: null,
+      continueForm: "onboarding-verification",
+      continueLabel: "Verify again",
+      step: "verify" as const,
+    };
+    expect(
+      resolveStepFooterState(
+        input({
+          activeStep: "verify",
+          navigationDisabled: true,
+          onboardingCompleted: true,
+          report,
+        }),
+      ),
+    ).toEqual({
+      action: {
+        blockedReason: null,
+        disabled: true,
+        form: "onboarding-verification",
+        label: "Verify again",
+        pending: false,
+        pendingLabel: "Saving…",
+      },
+      disabled: true,
       kind: "completed",
-      save: null,
-    });
-    expect(resolveStepFooterState(input({ canManage: false, onboardingCompleted: true }))).toEqual({
-      disabled: false,
-      kind: "completed",
-      save: null,
+      review: false,
     });
     expect(
       resolveStepFooterState(
-        input({ activeStep: "verify", navigationDisabled: true, onboardingCompleted: true }),
+        input({ activeStep: "verify", canManage: false, onboardingCompleted: true, report }),
       ),
-    ).toEqual({ kind: "hidden" });
+    ).toEqual({ action: null, disabled: false, kind: "completed", review: false });
   });
 
   it("keeps Save for a finished step that saves its edits through Continue", () => {
@@ -223,24 +297,37 @@ describe("resolveStepFooterState", () => {
         }),
       );
     expect(saving()).toEqual({
+      action: {
+        blockedReason: null,
+        disabled: false,
+        form: null,
+        label: "Save changes",
+        pending: false,
+        pendingLabel: "Saving…",
+      },
       disabled: false,
       kind: "completed",
-      save: { blockedReason: null, disabled: false, pending: false },
+      review: true,
     });
-    expect(saving({ savingAction: "save" })).toMatchObject({ save: { pending: true } });
+    expect(saving({ savingAction: "continue" })).toMatchObject({ action: { pending: true } });
     expect(
       saving({
         report: {
           continueBlockedReason: "Fix the highlighted agent settings to continue.",
+          continueLabel: "Save and continue",
           onBeforeContinue,
           step: "runtime",
         },
       }),
     ).toMatchObject({
-      save: { blockedReason: "Fix the highlighted agent settings to continue.", disabled: true },
+      action: {
+        blockedReason: "Fix the highlighted agent settings to continue.",
+        disabled: true,
+        label: "Save changes",
+      },
     });
     // Members can't save, and a stale report from another step offers nothing.
-    expect(saving({ canManage: false })).toMatchObject({ save: null });
-    expect(saving({ activeStep: "sandbox" })).toMatchObject({ save: null });
+    expect(saving({ canManage: false })).toMatchObject({ action: null });
+    expect(saving({ activeStep: "sandbox" })).toMatchObject({ action: null });
   });
 });

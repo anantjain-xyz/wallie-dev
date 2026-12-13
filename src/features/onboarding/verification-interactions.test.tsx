@@ -38,13 +38,18 @@ function verifyPanel() {
   return within(screen.getByRole("region", { name: "Verify setup" }));
 }
 
-/** The Verify step's main button, not a setup-check row action with the same name. */
+function stepFooter() {
+  const element = document.querySelector<HTMLElement>("[data-onboarding-step-footer]");
+  if (!element) throw new Error("The step footer was not rendered.");
+  return within(element);
+}
+
+/**
+ * The Verify step's primary action. The shared footer carries it in Continue's place, apart
+ * from any setup-check row action with the same name.
+ */
 function verificationButton(name: string) {
-  const buttons = verifyPanel()
-    .getAllByRole("button", { name })
-    .filter((button) => !button.closest("table"));
-  expect(buttons).toHaveLength(1);
-  return buttons[0]!;
+  return stepFooter().getByRole("button", { name });
 }
 
 function setupChecks() {
@@ -134,7 +139,7 @@ describe("onboarding verification", () => {
     expect(screen.queryByText("Last check details")).not.toBeInTheDocument();
     expect(verificationButton("Verify setup")).toBeEnabled();
     expect(
-      verifyPanel().queryByRole("button", { name: "Finish setup and open a new session" }),
+      screen.queryByRole("button", { name: "Finish setup and open a new session" }),
     ).not.toBeInTheDocument();
     const steps = openStepList();
     const linearStep = steps.getByRole("button", { name: /Linear.*optional.*Skipped/ });
@@ -440,7 +445,7 @@ describe("onboarding verification", () => {
       }),
     );
     render(<OnboardingPageClient initialData={data} />);
-    expect(verifyPanel().queryByRole("button", { name: "Verify setup" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Verify setup" })).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Connect Codex for your account.");
     await act(async () => fireEvent.click(verificationButton("Review agent access")));
     expect(screen.getByText("Editing runtime")).toBeVisible();
@@ -486,8 +491,8 @@ describe("onboarding verification", () => {
       render(<OnboardingPageClient initialData={data} />);
 
       expect(verifyPanel().getByRole("status")).toHaveTextContent(blocker);
-      expect(verificationButton(action)).toHaveAttribute("data-step-link", step);
-      expect(verifyPanel().queryByRole("button", { name: "Verify setup" })).not.toBeInTheDocument();
+      expect(verificationButton(action)).not.toHaveAttribute("form");
+      expect(screen.queryByRole("button", { name: "Verify setup" })).not.toBeInTheDocument();
       fireEvent.click(verificationButton(action));
       expect(screen.getByText(`Editing ${step}`)).toBeVisible();
       expect(fetchMock).not.toHaveBeenCalled();
@@ -523,10 +528,7 @@ describe("onboarding verification", () => {
           ? "This workspace has no default pipeline."
           : "The current default pipeline has no stages.",
       );
-      expect(verificationButton("Open pipeline step")).toHaveAttribute(
-        "data-step-link",
-        "pipeline",
-      );
+      expect(verificationButton("Open pipeline step")).not.toHaveAttribute("form");
       fireEvent.submit(document.getElementById("onboarding-verification")!);
       expect(fetchMock).not.toHaveBeenCalled();
     },
@@ -536,7 +538,7 @@ describe("onboarding verification", () => {
     const data = verificationData();
     data.canManage = false;
     render(<OnboardingPageClient initialData={data} />);
-    expect(verifyPanel().queryByRole("button", { name: "Verify setup" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Verify setup" })).not.toBeInTheDocument();
     fireEvent.submit(document.getElementById("onboarding-verification")!);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(
@@ -553,18 +555,53 @@ describe("onboarding verification", () => {
       data.onboarding.status = "completed";
       data.setupHealth.latestSandboxCapabilityCheck = verificationCheck();
       render(<OnboardingPageClient initialData={data} />);
-      expect(verifyPanel().getByRole("link", { name: "Back to sessions" })).toHaveAttribute(
+      expect(stepFooter().getByRole("link", { name: "Back to sessions" })).toHaveAttribute(
         "href",
         "/w/northwind/sessions",
       );
       expect(
-        verifyPanel().queryByRole("button", { name: "Finish setup and open a new session" }),
+        screen.queryByRole("button", { name: "Finish setup and open a new session" }),
       ).not.toBeInTheDocument();
       expect(screen.getByText("Setup is ready")).toBeVisible();
       expect(screen.queryByText(/^Last setup completion:/)).not.toBeInTheDocument();
       expect(fetchMock).not.toHaveBeenCalled();
     },
   );
+
+  it("refreshes stale results from the footer before finishing", async () => {
+    const data = verificationData();
+    data.setupHealth.latestSandboxCapabilityCheck = verificationCheck();
+    let refreshed!: (response: Response) => void;
+    fetchMock
+      .mockResolvedValueOnce(
+        Response.json(
+          { error: "Couldn’t confirm.", kind: "onboarding-mutation-error" },
+          { status: 500 },
+        ),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            refreshed = resolve;
+          }),
+      );
+    render(<OnboardingPageClient initialData={data} />);
+
+    await act(async () =>
+      fireEvent.click(verificationButton("Finish setup and open a new session")),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("refresh checks to try again");
+    await act(async () => fireEvent.click(verificationButton("Refresh checks")));
+    expect(verificationButton("Refreshing…")).toBeDisabled();
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "/api/workspaces/workspace-1/onboarding",
+      expect.objectContaining({ method: "GET" }),
+    );
+
+    await act(async () => refreshed(Response.json(data)));
+    expect(verificationButton("Finish setup and open a new session")).toBeEnabled();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 
   it("returns to Sessions after a previously completed workspace finishes setup again", async () => {
     const data = verificationData();
@@ -589,7 +626,7 @@ describe("onboarding verification", () => {
     data.setupHealth.latestSandboxCapabilityCheck = verificationCheck();
     render(<OnboardingPageClient initialData={data} />);
     expect(
-      verifyPanel().queryByRole("button", { name: "Finish setup and open a new session" }),
+      screen.queryByRole("button", { name: "Finish setup and open a new session" }),
     ).not.toBeInTheDocument();
     expect(screen.getByText("Ask a workspace owner or admin to finish setup.")).toBeVisible();
     fireEvent.submit(document.getElementById("onboarding-verification")!);
@@ -607,7 +644,7 @@ describe("onboarding verification", () => {
       agentModel: "old-model",
     };
     render(<OnboardingPageClient initialData={data} />);
-    expect(verifyPanel().queryByRole("button", { name: "Verify again" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Verify again" })).not.toBeInTheDocument();
     fireEvent.submit(document.getElementById("onboarding-verification")!);
     expect(router.replace).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
@@ -657,11 +694,12 @@ describe("onboarding verification", () => {
                   ? "Review agent access"
                   : "Verify setup";
         if (role === "member") {
-          expect(verifyPanel().queryByRole("button", { name: label })).not.toBeInTheDocument();
+          expect(screen.queryByRole("button", { name: label })).not.toBeInTheDocument();
         } else if (state === "running") {
           expect(verificationButton(label)).toBeDisabled();
         } else if (state === "blocked") {
-          expect(verificationButton(label)).toHaveAttribute("data-step-link", "runtime");
+          // Opening the Agent step is an action, not a form submit.
+          expect(verificationButton(label)).toHaveAttribute("type", "button");
           expect(verificationButton(label)).not.toHaveAttribute("form");
         } else {
           expect(verificationButton(label)).toBeEnabled();

@@ -42,6 +42,7 @@ export default async function OnboardingPreview({
       "repository-empty",
       "pipeline",
       "pipeline-reviewed",
+      "pipeline-revisit",
       "pipeline-editor",
       "linear",
       "linear-new",
@@ -220,10 +221,17 @@ export default async function OnboardingPreview({
     return <OnboardingPageClient initialData={data} initialNow="2026-09-06T19:20:00.000Z" />;
   }
 
-  if (state === "pipeline-reviewed") {
+  if (state === "pipeline-reviewed" || state === "pipeline-revisit") {
+    const reviewed = reviewedPipelineData();
+    if (state === "pipeline-revisit") {
+      // Setup finished earlier; the person came back to the Pipeline step.
+      reviewed.onboarding.status = "completed";
+      reviewed.onboarding.completedAt = "2026-09-06T19:15:00.000Z";
+    }
     return (
       <OnboardingPageClient
-        initialData={reviewedPipelineData()}
+        defaultPipelineHref="/w/northwind/definition?factory=factory-1"
+        initialData={reviewed}
         initialNow="2026-09-06T19:20:00.000Z"
       />
     );

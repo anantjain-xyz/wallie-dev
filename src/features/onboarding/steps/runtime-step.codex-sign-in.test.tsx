@@ -35,7 +35,6 @@ function renderRuntimeStep(
     isSaving: false,
     onCompleteStep: vi.fn(async () => true),
     onDataChange: vi.fn(),
-    onPipelineCompleted: vi.fn(async () => true),
     onRefresh: vi.fn(async () => true),
     onRepositoryOnboardingChange: vi.fn(),
     onRepositorySetupMessage: vi.fn(),
