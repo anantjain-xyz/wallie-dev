@@ -24,7 +24,6 @@ type ProviderAccessPanelProps = {
   provider: AgentProvider;
   returnTo?: string;
   sandboxConnectionHref?: string;
-  sandboxConnectionLabel?: string;
   sandboxConnectionReady?: boolean;
   sandboxConnectionUnavailable?: boolean;
   selectedModel?: string;
@@ -134,7 +133,6 @@ export function ProviderAccessPanel({
   provider,
   returnTo,
   sandboxConnectionHref,
-  sandboxConnectionLabel,
   sandboxConnectionReady,
   sandboxConnectionUnavailable,
   selectedModel,
@@ -157,7 +155,6 @@ export function ProviderAccessPanel({
             onStatusChange={onCodexStatusChange}
             returnTo={returnTo}
             sandboxConnectionHref={sandboxConnectionHref}
-            sandboxConnectionLabel={sandboxConnectionLabel}
             sandboxConnectionReady={sandboxConnectionReady}
             sandboxConnectionUnavailable={sandboxConnectionUnavailable}
             workspaceId={workspaceId}

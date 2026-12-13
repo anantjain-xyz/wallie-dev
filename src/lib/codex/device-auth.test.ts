@@ -690,7 +690,7 @@ describe("Codex device auth", () => {
       userCode: null,
       verificationUri: null,
     });
-    expect(snapshot.error).toContain("active sandbox provider returned 402 Payment Required");
+    expect(snapshot.error).toContain("sandbox provider returned 402 Payment Required");
     expect(snapshot.error).not.toContain("Status code 402 is not ok");
   });
 
@@ -915,7 +915,7 @@ describe("Codex device auth", () => {
     }
 
     expect(snapshot).toMatchObject({ status: "error" });
-    expect(snapshot.error).toContain("active sandbox provider returned 402 Payment Required");
+    expect(snapshot.error).toContain("sandbox provider returned 402 Payment Required");
     expect(snapshot.error).not.toContain("ChatGPT account with Codex access");
     expect(sandbox.stop).toHaveBeenCalled();
   });

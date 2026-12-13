@@ -10,7 +10,7 @@ const mocked = vi.hoisted(() => ({
   encryptSecretValue: vi.fn((value: string) => `encrypted:${value}`),
   getCodexDeviceAuthFlowSnapshot: vi.fn(),
   getSupabaseUserOrNull: vi.fn(),
-  loadRequiredWorkspaceSandboxConnection: vi.fn(),
+  loadCodexAuthSandboxConnection: vi.fn(),
   requireWorkspaceAccessById: vi.fn(),
   resolveAuthenticatedSettingsPath: vi.fn(),
 }));
@@ -56,10 +56,9 @@ vi.mock("@/lib/workspaces/access", () => ({
   requireWorkspaceAccessById: mocked.requireWorkspaceAccessById,
 }));
 
-vi.mock("@/lib/sandbox-connections/server", () => ({
-  loadRequiredWorkspaceSandboxConnection: mocked.loadRequiredWorkspaceSandboxConnection,
-  SandboxConnectionInvalidError: class SandboxConnectionInvalidError extends Error {},
-  SandboxConnectionMissingError: class SandboxConnectionMissingError extends Error {},
+vi.mock("@/lib/codex/auth-sandbox-connection", () => ({
+  CodexAuthSandboxUnavailableError: class CodexAuthSandboxUnavailableError extends Error {},
+  loadCodexAuthSandboxConnection: mocked.loadCodexAuthSandboxConnection,
 }));
 
 import { DELETE, GET } from "./route";
@@ -70,7 +69,7 @@ beforeEach(() => {
   mocked.createSupabaseServerClient.mockResolvedValue({});
   mocked.deleteCodexDeviceAuthFlow.mockResolvedValue(true);
   mocked.getSupabaseUserOrNull.mockResolvedValue({ id: "user-123" });
-  mocked.loadRequiredWorkspaceSandboxConnection.mockResolvedValue({
+  mocked.loadCodexAuthSandboxConnection.mockResolvedValue({
     connection: sandboxConnection,
     provider: "e2b",
   });
@@ -132,7 +131,7 @@ describe("GET /auth/callback/codex", () => {
 
     expect(response.status).toBe(200);
     expect(mocked.requireWorkspaceAccessById).toHaveBeenCalledWith("workspace-123");
-    expect(mocked.loadRequiredWorkspaceSandboxConnection).toHaveBeenCalledWith(
+    expect(mocked.loadCodexAuthSandboxConnection).toHaveBeenCalledWith(
       expect.anything(),
       "workspace-123",
     );

@@ -860,8 +860,7 @@ export default function RuntimeStep({
           returnTo={`/w/${data.workspace.slug}/onboarding?step=runtime`}
           sandboxConnectionHref={sandboxConnectionHref}
           selectedModel={drafts.agent_model}
-          sandboxConnectionLabel={data.setupHealth.sandboxConnection.providerLabel}
-          sandboxConnectionReady={data.setupHealth.sandboxConnection.connected}
+          sandboxConnectionReady={data.setupHealth.sandboxConnection.anyConnected}
           showHeading={false}
           variant="embedded"
           workspaceId={data.workspace.id}

@@ -268,13 +268,10 @@ function codexAuthReservationError(status: string | null, provider: SandboxProvi
   if (status === "locked") {
     return `${providerLabel(provider)} connection update is already in progress. Try again shortly.`;
   }
-  if (status === "inactive") {
-    return `${providerLabel(provider)} is no longer the active sandbox provider. Refresh and try again.`;
-  }
   if (status === "missing" || status === "invalid" || status === "stale") {
     return `${providerLabel(provider)} connection changed before Codex sign-in started. Refresh and try again.`;
   }
-  return "Codex sign-in could not reserve the active sandbox connection.";
+  return "Codex sign-in could not reserve the sandbox connection.";
 }
 
 export async function getCodexDeviceAuthFlowSnapshot(input: {

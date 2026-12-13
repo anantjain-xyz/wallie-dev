@@ -9,7 +9,7 @@ import {
 import { loadAuthenticatedWorkspaceContext } from "@/features/workspaces/authenticated-context";
 import { normalizeAgentProviderName, type AgentProvider } from "@/lib/agent-config/contracts";
 import { DEFAULT_LINEAR_ROUTING_CONFIG } from "@/lib/linear-routing/contracts";
-import { loadWorkspaceSandboxOverview, providerLabel } from "@/lib/sandbox-connections/server";
+import { loadWorkspaceSandboxOverview } from "@/lib/sandbox-connections/server";
 import { approximatePayloadSizeBytes, withServerTiming } from "@/lib/server-timing";
 import { getWorkspaceAvatarUrl } from "@/lib/storage/workspace-avatar";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -93,7 +93,6 @@ export type SettingsWorkspaceProfile = { avatarUrl: string | null; fullName: str
 export type PersonalProviderContext = {
   model?: string;
   provider: AgentProvider;
-  sandboxLabel: string;
   sandboxReady: boolean;
 };
 
@@ -517,10 +516,10 @@ export async function loadSettingsPageData(
                     normalizeAgentProviderName(
                       typeof provider === "string" ? provider : undefined,
                     ) ?? "codex",
-                  sandboxLabel: providerLabel(sandbox.activeProvider),
-                  sandboxReady:
-                    sandbox.enabledProviders.includes(sandbox.activeProvider) &&
-                    sandbox.connections[sandbox.activeProvider]?.status === "connected",
+                  // ChatGPT sign-in can run on any connected sandbox provider.
+                  sandboxReady: sandbox.enabledProviders.some(
+                    (candidate) => sandbox.connections[candidate]?.status === "connected",
+                  ),
                 };
               },
             ),

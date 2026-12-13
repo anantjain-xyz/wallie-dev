@@ -23,7 +23,10 @@ Every production provider implements:
   checkout for one background command that later requests reattach to by
   sandbox and command id. Codex device sign-in uses it. Vercel uses its native
   detached commands; E2B and Daytona track the command's output and exit
-  status in files under `/tmp/wallie-codex-auth`.
+  status in files under `/tmp/wallie-codex-auth`. Device sign-in does not
+  need the workspace default: `loadCodexAuthSandboxConnection()` uses the
+  active provider when it is connected, otherwise the first connected, enabled
+  provider, and `begin_codex_device_auth_flow` accepts any connected provider.
 
 The public façade chooses a driver from `SandboxProvider`, validates that the
 connection discriminator matches, and redacts secrets from surfaced creation

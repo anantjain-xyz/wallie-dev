@@ -73,7 +73,6 @@ export async function PersonalProviderAccess({
         sandboxConnectionHref={
           canManageWorkspace ? workspaceIntegrationsPath(workspaceSlug, "sandbox") : undefined
         }
-        sandboxConnectionLabel={providerContext?.sandboxLabel}
         sandboxConnectionReady={providerContext?.sandboxReady}
         sandboxConnectionUnavailable={providerContext === null}
         selectedModel={providerContext?.provider === provider ? providerContext.model : undefined}
