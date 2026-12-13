@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useId, useState, type ReactNode } from "react";
 
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
-import { MetadataItem, MetadataList, PageSection } from "@/components/ui/page-shell";
+import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { ConnectionEvidence, quietConnectionAction } from "@/features/settings/connection-evidence";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { Section, settingsSubheadingClass } from "@/features/settings/settings-ui";
-import { VercelTargetPicker } from "@/features/settings/vercel-target-picker";
+import type { VercelSaveFailure } from "@/features/settings/vercel-target-picker";
 import { workspaceActionError } from "@/features/settings/workspace-action-error";
 import type {
   DaytonaSandboxConnectionPreview,
@@ -20,6 +20,14 @@ import type {
   VercelSandboxConnectionPreview,
   VercelSandboxCredentials,
 } from "@/lib/vercel-sandbox/contracts";
+
+// Its lookup and form code loads only when someone opens the Vercel form, which keeps it
+// out of the first load of every Workspace and Settings page that renders this section.
+const VercelTargetPicker = lazy(() =>
+  import("@/features/settings/vercel-target-picker").then((module) => ({
+    default: module.VercelTargetPicker,
+  })),
+);
 
 const connectionUpdatedAtFormatter = new Intl.DateTimeFormat("en-US", {
   day: "numeric",
@@ -40,6 +48,22 @@ const sandboxActionMessages: Readonly<Record<string, string>> = {
     "Vercel rejected the token or team access. Check both, then try again.",
   "Vercel project not found for that team.":
     "Vercel couldn’t find the project for that team. Check the IDs.",
+};
+
+/** A failed sandbox request: the HTTP status (0 when unreachable) and the server's known error. */
+class SandboxRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: string | null,
+  ) {
+    super(message);
+  }
+}
+
+const API_KEY_PAGES: Readonly<Record<"daytona" | "e2b", string>> = {
+  daytona: "https://app.daytona.io/dashboard/keys",
+  e2b: "https://e2b.dev/dashboard?tab=keys",
 };
 
 const PROVIDERS: Array<{ description: string; id: SandboxProvider; label: string }> = [
@@ -90,7 +114,6 @@ export function SandboxProviderSection({
   variant = "settings",
   workspaceId,
 }: Props) {
-  const SectionLayout = variant === "settings" ? Section : PageSection;
   const ProviderHeading = "h3";
   const [apiKeys, setApiKeys] = useState<Record<"daytona" | "e2b", string>>({
     daytona: "",
@@ -146,21 +169,23 @@ export function SandboxProviderSection({
       ...init,
       headers: { "Content-Type": "application/json", ...init.headers },
     }).catch(() => {
-      throw new Error(unconfirmed);
+      throw new SandboxRequestError(unconfirmed, 0, null);
     });
     const body = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
     if (!response.ok) {
-      const known =
+      const code =
         typeof body?.error === "string" && Object.hasOwn(sandboxActionMessages, body.error)
-          ? sandboxActionMessages[body.error]
-          : undefined;
-      throw new Error(
+          ? body.error
+          : null;
+      throw new SandboxRequestError(
         workspaceActionError(response.status, body) ??
-          known ??
+          (code ? sandboxActionMessages[code] : undefined) ??
           (response.status >= 500 ? unconfirmed : failure),
+        response.status,
+        code,
       );
     }
-    if (body === null || !confirmed(body)) throw new Error(unconfirmed);
+    if (body === null || !confirmed(body)) throw new SandboxRequestError(unconfirmed, 0, null);
     return body;
   }
 
@@ -184,15 +209,21 @@ export function SandboxProviderSection({
     setReplacingProvider(null);
   }
 
+  /**
+   * Saves a connection and resolves with the failure, or null once it is saved. With `inline`,
+   * the form shows the failure next to its fields instead of in the flash message.
+   */
   async function save(
     provider: SandboxProvider,
     body:
       | VercelSandboxCredentials
       | { apiKey: string; apiUrl?: string; target?: string; template?: string },
-  ) {
+    { inline = false }: { inline?: boolean } = {},
+  ): Promise<VercelSaveFailure | null> {
     if (Object.values(body).some((value) => typeof value === "string" && !value.trim())) {
-      setFlashMessage({ kind: "error", text: `Complete the ${providerLabel(provider)} fields.` });
-      return;
+      const message = `Complete the ${providerLabel(provider)} fields.`;
+      if (!inline) setFlashMessage({ kind: "error", text: message });
+      return { code: null, message, status: 0 };
     }
     setPending(`save:${provider}`);
     try {
@@ -225,11 +256,14 @@ export function SandboxProviderSection({
             ? `${providerLabel(provider)} connected and set as the workspace default.`
             : `${providerLabel(provider)} connection saved.`,
       });
+      return null;
     } catch (error) {
-      setFlashMessage({
-        kind: "error",
-        text: error instanceof Error ? error.message : "Sandbox connection failed.",
-      });
+      const failure =
+        error instanceof SandboxRequestError
+          ? { code: error.code, message: error.message, status: error.status }
+          : { code: null, message: "Sandbox connection failed.", status: 0 };
+      if (!inline) setFlashMessage({ kind: "error", text: failure.message });
+      return failure;
     } finally {
       setPending(null);
     }
@@ -314,18 +348,27 @@ export function SandboxProviderSection({
   function providerForm(provider: SandboxProvider, cancellable: boolean) {
     const onCancel = cancellable ? () => cancelReplace(provider) : undefined;
     return provider === "vercel" ? (
-      <VercelTargetPicker
-        connection={settings.connections.vercel}
-        disabled={isPending}
-        isSaving={pending === "save:vercel"}
-        onCancel={onCancel}
-        onDirtyChange={onDraftStateChange ? setVercelDirty : undefined}
-        onSave={(credentials) => void save("vercel", credentials)}
-        workspaceId={workspaceId}
-      />
+      <Suspense
+        fallback={
+          <p className="text-xs text-muted" role="status">
+            Loading the Vercel form…
+          </p>
+        }
+      >
+        <VercelTargetPicker
+          connection={settings.connections.vercel}
+          disabled={isPending}
+          isSaving={pending === "save:vercel"}
+          onCancel={onCancel}
+          onDirtyChange={onDraftStateChange ? setVercelDirty : undefined}
+          onSave={(credentials) => save("vercel", credentials, { inline: true })}
+          workspaceId={workspaceId}
+        />
+      </Suspense>
     ) : provider === "e2b" ? (
-      <ProviderForm heading={ProviderHeading} title="E2B">
+      <ProviderForm>
         <SecretInput
+          apiKeyPage={API_KEY_PAGES.e2b}
           label="API key"
           onChange={(value) => setApiKeys((current) => ({ ...current, e2b: value }))}
           value={apiKeys.e2b}
@@ -346,8 +389,9 @@ export function SandboxProviderSection({
         />
       </ProviderForm>
     ) : (
-      <ProviderForm heading={ProviderHeading} title="Daytona">
+      <ProviderForm>
         <SecretInput
+          apiKeyPage={API_KEY_PAGES.daytona}
           disabled={isPending}
           label="API key"
           onChange={(value) => setApiKeys((current) => ({ ...current, daytona: value }))}
@@ -386,24 +430,7 @@ export function SandboxProviderSection({
     selectedConfigured && selectedProvider !== null && replacingProvider === selectedProvider;
 
   return (
-    <SectionLayout
-      anchorId="sandbox"
-      disclosure={
-        variant === "settings"
-          ? {
-              attention: dirty ? "Unsaved changes" : undefined,
-              open: dirty,
-              summary: disclosureSummary(settings),
-            }
-          : undefined
-      }
-      tagline={
-        variant === "settings"
-          ? "Manage the workspace’s sandbox connections and default provider."
-          : undefined
-      }
-      title={variant === "settings" ? "Sandbox connections" : "Sandbox"}
-    >
+    <SandboxSectionShell dirty={dirty} settings={settings} variant={variant}>
       <div className="space-y-5">
         <div className="space-y-6">
           {enabledProviders.length ? (
@@ -512,7 +539,9 @@ export function SandboxProviderSection({
                   <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
                     <div className="min-w-0">
                       <ProviderHeading className={settingsSubheadingClass}>
-                        Configure {providerLabel(selectedProvider)}
+                        {selectedReplacing
+                          ? `Replace the ${providerLabel(selectedProvider)} connection`
+                          : `Connect ${providerLabel(selectedProvider)}`}
                       </ProviderHeading>
                     </div>
                     <ProviderActions
@@ -542,7 +571,42 @@ export function SandboxProviderSection({
           ) : null}
         </div>
       </div>
-    </SectionLayout>
+    </SandboxSectionShell>
+  );
+}
+
+/** Settings wraps the section in a disclosure; onboarding's step heading already names it. */
+function SandboxSectionShell({
+  children,
+  dirty,
+  settings,
+  variant,
+}: {
+  children: ReactNode;
+  dirty: boolean;
+  settings: SandboxSettingsResponse;
+  variant: "onboarding" | "settings";
+}) {
+  if (variant === "onboarding") {
+    return (
+      <section aria-label="Sandbox providers" className="scroll-mt-8" id="sandbox">
+        {children}
+      </section>
+    );
+  }
+  return (
+    <Section
+      anchorId="sandbox"
+      disclosure={{
+        attention: dirty ? "Unsaved changes" : undefined,
+        open: dirty,
+        summary: disclosureSummary(settings),
+      }}
+      tagline="Manage the workspace’s sandbox connections and default provider."
+      title="Sandbox connections"
+    >
+      {children}
+    </Section>
   );
 }
 
@@ -772,24 +836,12 @@ function ProviderDisconnectGuidance({ visible }: { visible: boolean }) {
   );
 }
 
-function ProviderForm({
-  children,
-  heading: Heading,
-  title,
-}: {
-  children: ReactNode;
-  heading: "h3";
-  title: string;
-}) {
-  return (
-    <div className="space-y-3">
-      <Heading className={settingsSubheadingClass}>Connect {title}</Heading>
-      {children}
-    </div>
-  );
+function ProviderForm({ children }: { children: ReactNode }) {
+  return <div className="space-y-3">{children}</div>;
 }
 
 function TextInput({
+  apiKeyPage,
   disabled,
   hint,
   label,
@@ -797,6 +849,8 @@ function TextInput({
   type = "text",
   value,
 }: {
+  /** The provider's page for creating an API key, linked under the field. */
+  apiKeyPage?: string;
   disabled?: boolean;
   hint?: string;
   label: string;
@@ -823,6 +877,19 @@ function TextInput({
       {hint ? (
         <p className="text-xs leading-5 text-muted" id={hintId}>
           {hint}
+        </p>
+      ) : null}
+      {apiKeyPage ? (
+        <p className="text-xs leading-5 text-muted">
+          <a
+            className="font-medium underline underline-offset-2 hover:text-foreground"
+            href={apiKeyPage}
+            rel="noreferrer"
+            target="_blank"
+          >
+            Get an API key<span aria-hidden="true"> ↗</span>
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
         </p>
       ) : null}
     </div>

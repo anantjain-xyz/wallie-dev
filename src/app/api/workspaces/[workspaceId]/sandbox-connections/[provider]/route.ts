@@ -95,7 +95,8 @@ export async function PUT(request: Request, context: RouteContext) {
       const parsed = upsertVercelSandboxConnectionSchema.safeParse(body);
       if (!parsed.success) return invalid(parsed.error.issues[0]?.message);
       const validation = await validateVercelSandboxCredentials(parsed.data);
-      if (!validation.ok) return invalid(validation.error);
+      // Well-formed IDs that Vercel refused: 422, so the form can offer the manual ID fields.
+      if (!validation.ok) return invalid(validation.error, 422);
       if (existing) {
         // A revoked token cannot retire its sandboxes. A validated replacement
         // for the same project can do so while retaining the old ownership revision.
@@ -217,10 +218,10 @@ function providerLabel(provider: "daytona" | "e2b" | "vercel") {
   return "Vercel Sandbox";
 }
 
-function invalid(message?: string) {
+function invalid(message?: string, status: 400 | 422 = 400) {
   return NextResponse.json(
     { error: message || "Sandbox connection input is invalid." },
-    { status: 400 },
+    { status },
   );
 }
 
