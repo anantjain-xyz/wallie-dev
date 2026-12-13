@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +10,7 @@ import { OverlayProvider } from "@/components/ui/overlay-provider";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import { onboardingData } from "@/features/onboarding/fixtures";
 import RuntimeStep from "@/features/onboarding/steps/runtime-step";
+import type { OnboardingStepActionState } from "@/features/onboarding/footer-state";
 import type { OnboardingDataUpdate, OnboardingStepProps } from "@/features/onboarding/steps/types";
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -28,6 +29,7 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  footer = null;
   fetchMock.mockReset();
   fetchMock.mockImplementation((input, init) => {
     if (String(input) === "/api/agent-config" && init?.method === "POST") {
@@ -48,6 +50,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+let footer: OnboardingStepActionState | null = null;
+
 function Harness({ initialData }: { initialData: WorkspaceOnboardingData }) {
   const [data, setData] = useState(initialData);
   const props = {
@@ -55,8 +59,10 @@ function Harness({ initialData }: { initialData: WorkspaceOnboardingData }) {
     isSaving: false,
     onDataChange: (update: OnboardingDataUpdate) =>
       setData((current) => (typeof update === "function" ? update(current) : update)),
-    onRuntimeStateChange: () => undefined,
     onSelectStep: () => undefined,
+    onStepActionStateChange: (state: OnboardingStepActionState | null) => {
+      footer = state;
+    },
   } as unknown as OnboardingStepProps;
   return (
     <OverlayProvider>
@@ -78,17 +84,20 @@ describe("Runtime step model selection", () => {
       <Harness initialData={onboardingData({ agentConfig: { agent_provider: "opencode" } })} />,
     );
 
-    await user.click(screen.getByRole("combobox", { name: "Provider" }));
-    await user.click(screen.getByRole("option", { name: "Claude Code" }));
+    expect(screen.getByRole("radio", { name: "OpenCode Recommended" })).toBeChecked();
+    expect(footer?.continueLabel).toBeUndefined();
+    await user.click(screen.getByRole("radio", { name: "Claude Code" }));
     expect(screen.getByRole("combobox", { name: "Model" })).toHaveTextContent(
       "Recommended (currently claude-opus-5-5)",
     );
-    const save = screen.getByRole("button", { name: "Save agent settings" });
-    await user.click(save);
+    expect(screen.getByRole("heading", { name: "Connect Claude Code" })).toBeInTheDocument();
+    expect(footer?.continueLabel).toBe("Save and continue");
+    await act(async () => expect(await footer?.onBeforeContinue?.()).toBe(true));
 
-    await waitFor(() => expect(agentConfigPosts()).toHaveLength(1));
+    expect(agentConfigPosts()).toHaveLength(1);
     expect(agentConfigPosts()[0]?.config).toEqual({ agent_provider: "claude-code" });
-    await waitFor(() => expect(save).toBeDisabled());
+    await waitFor(() => expect(footer?.continueLabel).toBeUndefined());
+    expect(footer?.onBeforeContinue).toBeUndefined();
   });
 
   it("keeps a saved model that left the catalog as a named option", async () => {
@@ -112,6 +121,6 @@ describe("Runtime step model selection", () => {
       "Saved · gpt-5.6-sol",
       "Custom model",
     ]);
-    expect(screen.getByRole("button", { name: "Save agent settings" })).toBeDisabled();
+    expect(footer?.continueLabel).toBeUndefined();
   });
 });

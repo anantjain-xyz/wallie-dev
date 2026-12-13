@@ -5,7 +5,6 @@ import {
   buildVerifyChecklist,
   type VerifyChecklistItem,
 } from "@/features/onboarding/runtime-readiness";
-import type { RuntimeCompletionState } from "@/features/onboarding/steps/types";
 import { workspaceActionError } from "@/features/settings/workspace-action-error";
 
 const noActiveRepositories =
@@ -229,22 +228,18 @@ export function repositoryStepBlocker(data: WorkspaceOnboardingData) {
   return null;
 }
 
-export function executionStepBlocker(
-  step: "sandbox" | "runtime",
-  runtime: RuntimeCompletionState,
+/**
+ * The Sandbox step's warning: only a saved connection that needs attention, or one that is
+ * connected but not the workspace default. A missing connection is what the step itself fixes,
+ * and the Agent step lists the sandbox in its checks table instead.
+ */
+export function sandboxStepBlocker(
   checklist: VerifyChecklistItem[],
   sandboxConnection: WorkspaceOnboardingData["setupHealth"]["sandboxConnection"],
 ) {
   const sandbox = checklist.find((item) => item.id === "sandbox-connection" && !item.passed);
-  // The Sandbox step itself is where a missing connection gets fixed: only call out a saved
-  // connection that needs attention, or one that is connected but not the workspace default.
-  if (step === "sandbox") {
-    return sandbox && (sandboxConnection.status === "error" || sandboxConnection.anyConnected)
-      ? sandbox.detail
-      : null;
-  }
-  if (sandbox) return sandbox.detail;
-  // Unsaved or invalid agent settings are explained next to the footer's Continue.
-  return runtime.readiness.requirements.find((requirement) => !requirement.passed)?.detail ?? null;
+  return sandbox && (sandboxConnection.status === "error" || sandboxConnection.anyConnected)
+    ? sandbox.detail
+    : null;
 }
 import { githubDeploymentSetup } from "@/features/github/deployment-setup-copy";

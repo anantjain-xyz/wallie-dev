@@ -276,6 +276,42 @@ describe("StepFooter", () => {
     fireEvent.click(footer().getByRole("button", { name: "Review verification" }));
     expect(handlers.onReviewVerification).toHaveBeenCalledOnce();
     expect(footer().getByRole("link", { name: "Back to sessions" })).toBeInTheDocument();
+    expect(footer().queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
+  });
+
+  it("offers Save changes beside the review on a finished step with edits", () => {
+    const save = {
+      blockedReason: null,
+      disabled: false,
+      form: null,
+      label: "Save changes",
+      pending: false,
+      pendingLabel: "Saving…",
+    };
+    const handlers = renderFooter({
+      action: save,
+      disabled: false,
+      kind: "completed",
+      review: true,
+    });
+    expect(footer().getByRole("button", { name: "Review verification" })).toBeInTheDocument();
+    fireEvent.click(footer().getByRole("button", { name: "Save changes" }));
+    expect(handlers.onContinue).toHaveBeenCalledOnce();
+    cleanup();
+
+    renderFooter({
+      action: {
+        ...save,
+        blockedReason: "Fix the highlighted agent settings to continue.",
+        disabled: true,
+      },
+      disabled: false,
+      kind: "completed",
+      review: true,
+    });
+    const button = footer().getByRole("button", { name: "Save changes" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription("Fix the highlighted agent settings to continue.");
   });
 
   it("puts the reviewed step's own action beside sessions once setup has finished", () => {

@@ -3,6 +3,7 @@ import type { StatusValue } from "@/components/ui/status";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import {
   resolveAgentConfigValue,
+  type RuntimeReadiness,
   type VerifyChecklistItem,
   type VerifyChecklistStatusTone,
 } from "@/features/onboarding/runtime-readiness";
@@ -133,6 +134,12 @@ export type SetupCheckRow = {
   /** Unpassed checks this row waits on, in checklist order. Empty unless `status` is `waiting`. */
   waitingOn: SetupCheckId[];
 };
+
+/** What `SetupCheckTable` reads from a row. Agent-step rows use runtime requirement ids. */
+export type SetupCheckTableRow = Pick<
+  SetupCheckRow,
+  "action" | "description" | "label" | "status" | "statusLabel" | "statusValue" | "waitingOn"
+> & { id: string };
 
 export type SetupCheckRowsOptions = {
   /** The checklist to read; defaults to `getSetupVerificationChecklist(data)`. */
@@ -294,4 +301,36 @@ export function buildSetupCheckRows(
       waitingOn,
     };
   });
+}
+
+/**
+ * The Agent step's checks: one row per requirement of the agent being configured (read from its
+ * unsaved settings, so the rows follow the provider cards), then the sandbox the agent runs in.
+ * The Agent step is where its own rows get fixed, so only rows owned by another step carry an
+ * action, and that action is the one the Verify table shows for that step.
+ */
+export function buildAgentCheckRows(
+  data: WorkspaceOnboardingData,
+  readiness: Pick<RuntimeReadiness, "requirements">,
+): SetupCheckTableRow[] {
+  const setupRows = buildSetupCheckRows(data);
+  const requirementRows = readiness.requirements.map((requirement): SetupCheckTableRow => {
+    const status: SetupCheckStatus = requirement.passed ? "done" : "needs-action";
+    const action =
+      requirement.passed || requirement.step === "runtime"
+        ? null
+        : (setupRows.find((row) => row.step === requirement.step && row.action)?.action ?? null);
+    return {
+      action,
+      description: requirement.detail,
+      id: requirement.id,
+      label: requirement.label,
+      status,
+      statusLabel: SETUP_CHECK_STATUS_LABELS[status],
+      statusValue: SETUP_CHECK_STATUS_VALUES[status],
+      waitingOn: [],
+    };
+  });
+  const sandboxRow = setupRows.find((row) => row.id === "sandbox-connection");
+  return sandboxRow ? [...requirementRows, sandboxRow] : requirementRows;
 }

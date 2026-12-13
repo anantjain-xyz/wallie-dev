@@ -108,7 +108,6 @@ function cardMarkup(
       onRefresh: vi.fn(),
       onRepositoryOnboardingChange: vi.fn(),
       onRepositorySetupMessage: vi.fn(),
-      onRuntimeStateChange: vi.fn(),
       onSelectGithubRepository: vi.fn(),
       onSelectStep: vi.fn(),
     }),

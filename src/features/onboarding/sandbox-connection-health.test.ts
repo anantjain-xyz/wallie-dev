@@ -4,7 +4,7 @@ import {
   deriveActiveSandboxConnectionHealth,
   sandboxConnectionDetail,
 } from "@/features/onboarding/sandbox-connection-health";
-import { executionStepBlocker } from "@/features/onboarding/verification-presentation";
+import { sandboxStepBlocker } from "@/features/onboarding/verification-presentation";
 import { buildVerifyChecklist } from "@/features/onboarding/runtime-readiness";
 import { sandboxStepData } from "@/features/onboarding/fixtures";
 import type { SandboxSettingsResponse } from "@/lib/sandbox-connections/contracts";
@@ -50,12 +50,6 @@ function settings(overrides: Partial<SandboxSettingsResponse> = {}): SandboxSett
     ...overrides,
   };
 }
-
-const runtime = {
-  hasInvalidDrafts: false,
-  hasUnsavedDrafts: false,
-  readiness: { canComplete: true, requirements: [] } as never,
-};
 
 describe("deriveActiveSandboxConnectionHealth", () => {
   it("lists every connected, enabled provider in display order", () => {
@@ -124,8 +118,8 @@ describe("sandboxConnectionDetail", () => {
   });
 });
 
-describe("executionStepBlocker", () => {
-  function blocker(step: "runtime" | "sandbox", sandboxSettings: SandboxSettingsResponse) {
+describe("sandboxStepBlocker", () => {
+  function blocker(sandboxSettings: SandboxSettingsResponse) {
     const data = sandboxStepData();
     data.sandboxSettings = sandboxSettings;
     data.setupHealth.sandboxConnection = deriveActiveSandboxConnectionHealth(sandboxSettings);
@@ -134,28 +128,22 @@ describe("executionStepBlocker", () => {
       health: data.setupHealth,
       onboarding: data.onboarding,
     });
-    return executionStepBlocker(step, runtime, checklist, data.setupHealth.sandboxConnection);
+    return sandboxStepBlocker(checklist, data.setupHealth.sandboxConnection);
   }
 
   it("stays quiet on the Sandbox step until something is saved", () => {
-    expect(blocker("sandbox", settings())).toBeNull();
-    expect(blocker("runtime", settings())).toBe(
-      "Connect a sandbox provider before running Wallie sessions.",
-    );
+    expect(blocker(settings())).toBeNull();
   });
 
   it("explains a failing default or a connected non-default on the Sandbox step", () => {
     expect(
       blocker(
-        "sandbox",
         settings({
           connections: { daytona: null, e2b: null, vercel: { ...vercel, status: "error" } },
         }),
       ),
     ).toBe("Wallie couldn’t validate the saved Vercel Sandbox connection. Review or replace it.");
-    expect(
-      blocker("sandbox", settings({ connections: { daytona: null, e2b, vercel: null } })),
-    ).toBe(
+    expect(blocker(settings({ connections: { daytona: null, e2b, vercel: null } }))).toBe(
       "E2B is connected but isn’t the workspace default. Set it as the workspace default before running Wallie sessions.",
     );
   });

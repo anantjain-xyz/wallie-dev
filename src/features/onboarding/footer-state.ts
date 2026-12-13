@@ -75,7 +75,8 @@ export type StepFooterState =
   | { kind: "hidden" }
   /**
    * Setup finished: revisiting a step offers the verification review and the sessions board,
-   * plus the step's own primary action when it reports one.
+   * plus the step's own primary action when it reports one, or Save when the step saves its
+   * edits through `onBeforeContinue`.
    */
   | {
       action: StepFooterContinue | null;
@@ -93,6 +94,8 @@ export type StepFooterState =
 
 export const CONTINUE_LABEL = "Continue";
 export const CONTINUE_PENDING_LABEL = "Saving…";
+/** Once setup has finished, a step that saves through Continue saves and stays. */
+export const SAVE_CHANGES_LABEL = "Save changes";
 export const SKIP_LABEL = "Skip";
 
 function hasOwnContinueAction(state: OnboardingStepActionState | null) {
@@ -117,6 +120,20 @@ function resolveContinue(
   };
 }
 
+/**
+ * The completed footer's primary action: the step's own action, or Save for a step that
+ * saves its edits through `onBeforeContinue`, so a finished step's edits can still be saved.
+ */
+function resolveCompletedAction(
+  state: OnboardingStepActionState | null,
+  navigationDisabled: boolean,
+  savingAction: string | null,
+): StepFooterContinue | null {
+  if (hasOwnContinueAction(state)) return resolveContinue(state, navigationDisabled, savingAction);
+  if (!state?.onBeforeContinue) return null;
+  return { ...resolveContinue(state, navigationDisabled, savingAction), label: SAVE_CHANGES_LABEL };
+}
+
 export function resolveStepFooterState({
   activeStep,
   canGoBack,
@@ -130,10 +147,7 @@ export function resolveStepFooterState({
   const state = report?.step === activeStep ? report : null;
   if (onboardingCompleted) {
     return {
-      action:
-        canManage && hasOwnContinueAction(state)
-          ? resolveContinue(state, navigationDisabled, savingAction)
-          : null,
+      action: canManage ? resolveCompletedAction(state, navigationDisabled, savingAction) : null,
       disabled: navigationDisabled,
       kind: "completed",
       review: activeStep !== "verify",

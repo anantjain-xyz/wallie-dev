@@ -284,4 +284,50 @@ describe("resolveStepFooterState", () => {
       ),
     ).toEqual({ action: null, disabled: false, kind: "completed", review: false });
   });
+
+  it("keeps Save for a finished step that saves its edits through Continue", () => {
+    const onBeforeContinue = async () => true;
+    const saving = (overrides: Partial<StepFooterInput> = {}) =>
+      resolveStepFooterState(
+        input({
+          activeStep: "runtime",
+          onboardingCompleted: true,
+          report: { continueBlockedReason: null, onBeforeContinue, step: "runtime" },
+          ...overrides,
+        }),
+      );
+    expect(saving()).toEqual({
+      action: {
+        blockedReason: null,
+        disabled: false,
+        form: null,
+        label: "Save changes",
+        pending: false,
+        pendingLabel: "Saving…",
+      },
+      disabled: false,
+      kind: "completed",
+      review: true,
+    });
+    expect(saving({ savingAction: "continue" })).toMatchObject({ action: { pending: true } });
+    expect(
+      saving({
+        report: {
+          continueBlockedReason: "Fix the highlighted agent settings to continue.",
+          continueLabel: "Save and continue",
+          onBeforeContinue,
+          step: "runtime",
+        },
+      }),
+    ).toMatchObject({
+      action: {
+        blockedReason: "Fix the highlighted agent settings to continue.",
+        disabled: true,
+        label: "Save changes",
+      },
+    });
+    // Members can't save, and a stale report from another step offers nothing.
+    expect(saving({ canManage: false })).toMatchObject({ action: null });
+    expect(saving({ activeStep: "sandbox" })).toMatchObject({ action: null });
+  });
 });

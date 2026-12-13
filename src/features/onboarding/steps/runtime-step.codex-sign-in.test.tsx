@@ -38,7 +38,6 @@ function renderRuntimeStep(
     onRefresh: vi.fn(async () => true),
     onRepositoryOnboardingChange: vi.fn(),
     onRepositorySetupMessage: vi.fn(),
-    onRuntimeStateChange: vi.fn(),
     onSelectGithubRepository: vi.fn(async () => true),
     onSelectStep: vi.fn(),
   };

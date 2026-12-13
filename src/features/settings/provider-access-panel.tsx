@@ -6,7 +6,10 @@ import type { ReactNode } from "react";
 import type { ClaudeCodeConnectionStatus } from "@/features/settings/claude-code-connection-panel";
 import type { CodexConnectionStatus } from "@/features/settings/codex-connection-panel";
 import type { CursorConnectionStatus } from "@/features/settings/cursor-connection-panel";
-import type { OpenCodeConnectionStatus } from "@/features/settings/opencode-connection-panel";
+import type {
+  OpenCodeConnectionStatus,
+  OpenCodeDraftState,
+} from "@/features/settings/opencode-connection-panel";
 import type { AgentProvider } from "@/lib/agent-config/contracts";
 
 type ProviderAccessPanelProps = {
@@ -19,7 +22,7 @@ type ProviderAccessPanelProps = {
   onCodexStatusChange?: (status: CodexConnectionStatus) => void;
   onCursorStatusChange?: (status: CursorConnectionStatus) => void;
   onOpenCodeStatusChange?: (status: OpenCodeConnectionStatus) => void;
-  onOpenCodeDraftStateChange?: (state: { dirty: boolean; pending: boolean }) => void;
+  onOpenCodeDraftStateChange?: (state: OpenCodeDraftState) => void;
   onSandboxConnectionSelect?: () => void;
   provider: AgentProvider;
   returnTo?: string;
