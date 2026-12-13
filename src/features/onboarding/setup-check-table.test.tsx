@@ -5,12 +5,12 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  SETUP_CHECK_LABELS,
   SETUP_CHECK_STATUS_LABELS,
   SETUP_CHECK_STATUS_VALUES,
-  type SetupCheckRow,
   type SetupCheckStatus,
-} from "@/features/onboarding/setup-check-rows";
+} from "@/components/shared/setup-check-table";
+import type { SetupCheckRow } from "@/features/onboarding/setup-check-rows";
+import { SETUP_CHECK_LABELS } from "@/features/onboarding/setup-check-status";
 import {
   SetupCheckTable,
   type SetupCheckRunVerification,

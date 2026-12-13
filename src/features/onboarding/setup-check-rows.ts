@@ -1,12 +1,25 @@
 import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
-import type { StatusValue } from "@/components/ui/status";
+import {
+  SETUP_CHECK_STATUS_LABELS,
+  SETUP_CHECK_STATUS_VALUES,
+  type SetupCheckStatus,
+  type SetupCheckTableBaseRow,
+} from "@/components/shared/setup-check-table";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import {
+  linearConnected,
   resolveAgentConfigValue,
   type RuntimeReadiness,
   type VerifyChecklistItem,
   type VerifyChecklistStatusTone,
 } from "@/features/onboarding/runtime-readiness";
+import {
+  SETUP_CHECK_LABELS,
+  SETUP_CHECK_STATUS_TONES,
+  setupCheckStatus,
+  setupCheckWaitingOn,
+  type SetupCheckId,
+} from "@/features/onboarding/setup-check-status";
 import {
   getSetupVerificationChecklist,
   getVerificationRecovery,
@@ -21,87 +34,6 @@ import type { WorkspaceOnboardingStep } from "@/lib/onboarding/contracts";
  * checks a row is waiting on, and the action that fixes it. It leaves the checklist's own
  * `statusLabel` strings alone: the page client and the step header still branch on them.
  */
-
-export type SetupCheckId = VerifyChecklistItem["id"];
-
-export type SetupCheckStatus =
-  | "checking"
-  | "done"
-  | "failed"
-  | "needs-action"
-  | "skipped"
-  | "waiting";
-
-export const SETUP_CHECK_STATUS_LABELS = {
-  checking: "Checking",
-  done: "Done",
-  failed: "Failed",
-  "needs-action": "Needs action",
-  skipped: "Skipped",
-  waiting: "Waiting",
-} as const satisfies Record<SetupCheckStatus, string>;
-
-export const SETUP_CHECK_STATUS_TONES = {
-  checking: "accent",
-  done: "success",
-  failed: "danger",
-  "needs-action": "warning",
-  skipped: "neutral",
-  waiting: "neutral",
-} as const satisfies Record<SetupCheckStatus, VerifyChecklistStatusTone>;
-
-/** The shared `<Status>` value for each row status; pass `statusLabel` as its label. */
-export const SETUP_CHECK_STATUS_VALUES = {
-  checking: "running",
-  done: "complete",
-  failed: "failed",
-  "needs-action": "needs_attention",
-  skipped: "skipped",
-  waiting: "upcoming",
-} as const satisfies Record<SetupCheckStatus, StatusValue>;
-
-/**
- * Row names. Provider-neutral on purpose: the connected provider is a fact for the description,
- * not part of the check's name.
- */
-export const SETUP_CHECK_LABELS = {
-  github: "GitHub",
-  "repository-profile": "Repository profile",
-  "repository-setup": "Repository setup",
-  pipeline: "Pipeline",
-  linear: "Linear (optional)",
-  runtime: "Agent settings",
-  "provider-credentials": "Agent access",
-  "sandbox-connection": "Sandbox",
-  sandbox: "Sandbox check",
-} as const satisfies Record<SetupCheckId, string>;
-
-const setupChecksBeforeSandboxCheck = [
-  "github",
-  "repository-profile",
-  "repository-setup",
-  "pipeline",
-  "linear",
-  "runtime",
-  "provider-credentials",
-  "sandbox-connection",
-] as const satisfies readonly Exclude<SetupCheckId, "sandbox">[];
-
-/**
- * Which checks must pass before a check can be acted on. Repository rows need GitHub; the sandbox
- * capability check runs against everything else, so it waits on every other check.
- */
-export const SETUP_CHECK_DEPENDENCIES = {
-  github: [],
-  "repository-profile": ["github"],
-  "repository-setup": ["github"],
-  pipeline: [],
-  linear: [],
-  runtime: [],
-  "provider-credentials": [],
-  "sandbox-connection": [],
-  sandbox: setupChecksBeforeSandboxCheck,
-} as const satisfies Record<SetupCheckId, readonly SetupCheckId[]>;
 
 export type SetupCheckAction =
   | {
@@ -128,7 +60,7 @@ export type SetupCheckRow = {
   status: SetupCheckStatus;
   statusLabel: (typeof SETUP_CHECK_STATUS_LABELS)[SetupCheckStatus];
   statusTone: VerifyChecklistStatusTone;
-  statusValue: StatusValue;
+  statusValue: SetupCheckTableBaseRow["statusValue"];
   /** The onboarding step this check belongs to. */
   step: WorkspaceOnboardingStep;
   /** Unpassed checks this row waits on, in checklist order. Empty unless `status` is `waiting`. */
@@ -136,10 +68,8 @@ export type SetupCheckRow = {
 };
 
 /** What `SetupCheckTable` reads from a row. Agent-step rows use runtime requirement ids. */
-export type SetupCheckTableRow = Pick<
-  SetupCheckRow,
-  "action" | "description" | "label" | "status" | "statusLabel" | "statusValue" | "waitingOn"
-> & { id: string };
+export type SetupCheckTableRow = SetupCheckTableBaseRow &
+  Pick<SetupCheckRow, "action" | "waitingOn">;
 
 export type SetupCheckRowsOptions = {
   /** The checklist to read; defaults to `getSetupVerificationChecklist(data)`. */
@@ -166,7 +96,7 @@ export function describeSetupCheck(item: VerifyChecklistItem, data: WorkspaceOnb
   }
   if (item.id === "linear") {
     if (!item.passed) return "Connect and test Linear, or choose Skip Linear to use prompts.";
-    return linearConnected(data)
+    return linearConnected(data.setupHealth)
       ? "Linear key and status routing are saved."
       : "Linear isn’t connected. You can start from a prompt.";
   }
@@ -188,47 +118,6 @@ export function describeSetupCheck(item: VerifyChecklistItem, data: WorkspaceOnb
   return item.detail;
 }
 
-function linearConnected(data: WorkspaceOnboardingData) {
-  // Routing always has the workspace's default row, so the key is what connects Linear.
-  return data.setupHealth.linearKey.configured;
-}
-
-function isSkipped(item: VerifyChecklistItem, data: WorkspaceOnboardingData) {
-  if (item.id === "linear") return !linearConnected(data);
-  if (item.id === "runtime") {
-    const { completedSteps, skippedSteps } = data.onboarding;
-    return skippedSteps.includes("runtime") && !completedSteps.includes("runtime");
-  }
-  return false;
-}
-
-function isFailed(item: VerifyChecklistItem, data: WorkspaceOnboardingData) {
-  if (item.id === "sandbox") return item.statusLabel === "Failed";
-  if (item.id === "sandbox-connection")
-    return data.setupHealth.sandboxConnection.status === "error";
-  if (item.id === "repository-setup") return data.setupHealth.repositorySetup.status === "error";
-  return false;
-}
-
-function rowStatus(
-  item: VerifyChecklistItem,
-  data: WorkspaceOnboardingData,
-  waitingOn: SetupCheckId[],
-  verificationStarting: boolean,
-): SetupCheckStatus {
-  if (item.passed) return isSkipped(item, data) ? "skipped" : "done";
-  if (waitingOn.length) return "waiting";
-  if (
-    item.id === "sandbox" &&
-    (verificationStarting ||
-      item.statusLabel === "Running" ||
-      data.setupHealth.latestSandboxCapabilityCheck?.status === "running")
-  ) {
-    return "checking";
-  }
-  return isFailed(item, data) ? "failed" : "needs-action";
-}
-
 function rowDescription(
   item: VerifyChecklistItem,
   data: WorkspaceOnboardingData,
@@ -241,17 +130,6 @@ function rowDescription(
       : "Checking the repository, agent, and sandbox.";
   }
   return describeSetupCheck(item, data);
-}
-
-/** "Waiting on GitHub", "Waiting on GitHub and Sandbox", "Waiting on GitHub, Pipeline, and Sandbox". */
-export function describeSetupCheckWaiting(waitingOn: readonly SetupCheckId[]) {
-  const labels = waitingOn.map((id) => SETUP_CHECK_LABELS[id]);
-  if (labels.length === 0) return null;
-  const list =
-    labels.length <= 2
-      ? labels.join(" and ")
-      : `${labels.slice(0, -1).join(", ")}, and ${labels[labels.length - 1]}`;
-  return `Waiting on ${list}`;
 }
 
 /**
@@ -275,16 +153,10 @@ export function buildSetupCheckRows(
   options: SetupCheckRowsOptions = {},
 ): SetupCheckRow[] {
   const checklist = options.checklist ?? getSetupVerificationChecklist(data);
-  const unpassed = new Set(checklist.filter((item) => !item.passed).map((item) => item.id));
 
   return checklist.map((item) => {
-    const dependencies: readonly SetupCheckId[] = SETUP_CHECK_DEPENDENCIES[item.id];
-    const waitingOn = item.passed
-      ? []
-      : checklist
-          .filter((other) => dependencies.includes(other.id) && unpassed.has(other.id))
-          .map((other) => other.id);
-    const status = rowStatus(item, data, waitingOn, options.verificationStarting ?? false);
+    const waitingOn = setupCheckWaitingOn(item, checklist);
+    const status = setupCheckStatus(item, data, waitingOn, options.verificationStarting ?? false);
     const actionable = status === "needs-action" || status === "failed";
 
     return {
