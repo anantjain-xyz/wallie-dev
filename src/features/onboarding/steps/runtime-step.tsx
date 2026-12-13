@@ -670,8 +670,7 @@ export default function RuntimeStep({
         bodyClassName="pb-1 pt-2"
         className="border-t border-border pt-2"
         defaultOpen={advancedFieldStatuses.some((status) => status.validationError !== null)}
-        summary="Advanced"
-        summaryClassName="min-h-11"
+        summary="Concurrency, stall timeout and retries"
       >
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {advancedFieldStatuses.map((status) => (

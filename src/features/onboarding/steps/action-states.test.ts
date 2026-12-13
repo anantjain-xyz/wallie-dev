@@ -378,7 +378,7 @@ describe("verifyStepActionState", () => {
     const data = verificationData();
     data.setupHealth.latestSandboxCapabilityCheck = verificationCheck();
     const { handlers, state } = verifyState(data);
-    expect(state).toMatchObject({ continueLabel: "Finish setup and open a new session" });
+    expect(state).toMatchObject({ continueLabel: "Finish and open a session" });
     state.continueAction?.();
     expect(handlers.onFinish).toHaveBeenCalledOnce();
 

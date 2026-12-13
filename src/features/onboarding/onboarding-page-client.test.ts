@@ -1317,7 +1317,7 @@ describe("OnboardingPageClient", () => {
     const choose = html.indexOf(">Choose your coding agent</h3>");
     const connect = html.indexOf(">Connect Codex</h3>");
     const model = html.indexOf(">Model</label>");
-    const advanced = html.indexOf(">Advanced</span>");
+    const advanced = html.indexOf(">Concurrency, stall timeout and retries</span>");
     const checks = html.indexOf(">Agent checks</h3>");
     expect(choose).toBeGreaterThan(-1);
     expect(connect).toBeGreaterThan(choose);
@@ -1334,7 +1334,7 @@ describe("OnboardingPageClient", () => {
     expect(html.indexOf(">Recommended</span>")).toBeLessThan(html.indexOf(">Codex</span>"));
     expect(html).toMatch(/<input[^>]*name="agent-provider" checked="" value="codex"/);
     expect(html).toContain("Recommended (currently gpt-6.3-astra)");
-    // Concurrency, stall timeout and retries sit in the collapsed Advanced disclosure.
+    // Concurrency, stall timeout and retries sit in a collapsed disclosure that names them.
     expect(html).toMatch(/<details class="ui-disclosure[^"]*">(?:(?!<\/details>).)*Concurrency/);
     expect(html).not.toMatch(/<details[^>]*open=""[^>]*>(?:(?!<\/details>).)*Concurrency/);
     expect(html.indexOf("Stall timeout")).toBeGreaterThan(advanced);
@@ -1609,7 +1609,7 @@ describe("OnboardingPageClient", () => {
     expect(checkRow(html, "Linear (optional)")).toContain('data-status="needs-action"');
     expect(checkRow(html, "Agent settings")).toContain('data-status="needs-action"');
     expect(html).not.toContain('form="onboarding-verification"');
-    expect(html).not.toContain("Finish setup and open a new session");
+    expect(html).not.toContain("Finish and open a session");
   });
 
   it("explains a fresh Sandbox step without naming a default provider", () => {
@@ -1750,7 +1750,7 @@ describe("OnboardingPageClient", () => {
     data.currentMember.role = "member";
     const html = renderToStaticMarkup(createElement(OnboardingPageClient, { initialData: data }));
     expect(html).not.toContain('form="onboarding-verification"');
-    expect(html).not.toContain("Finish setup and open a new session");
+    expect(html).not.toContain("Finish and open a session");
     expect(html).toContain("Ask a workspace owner or admin to verify the current setup.");
   });
 

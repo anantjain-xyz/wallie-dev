@@ -1,29 +1,48 @@
 import { describe, expect, it } from "vitest";
 
-import { foremanProviderRoute, openRouterForemanModelId } from "./foreman-provider-route";
+import { modelMatchesProvider } from "@/lib/agent-config/contracts";
+import { AGENT_MODEL_RECOMMENDATIONS } from "@/lib/agent-config/model-recommendations";
+
+import {
+  FOREMAN_MODELS,
+  foremanProviderRoute,
+  isForemanModel,
+  openRouterForemanModelId,
+} from "./foreman-provider-route";
 
 describe("foreman provider route", () => {
   it.each([
     [{ provider: "codex", model: "gpt-5.5" }, "openai"],
+    [{ provider: "codex", model: "gpt-5.4-mini-2026-03-17" }, "openai"],
     [{ provider: "opencode", model: "openrouter/anthropic/claude-opus-5.5" }, "openrouter"],
-    [{ provider: "opencode", model: "openrouter/moonshotai/kimi-k2.5" }, "openrouter"],
+    [{ provider: "opencode", model: "openrouter/openai/gpt-6.3-astra" }, "openrouter"],
   ] as const)("runs the foreman for %o through %s", (agent, route) => {
     expect(foremanProviderRoute(agent)).toBe(route);
   });
 
   it.each([
     { provider: "codex", model: " " },
+    // A Codex model without a pinned foreman snapshot and rates.
+    { provider: "codex", model: "gpt-6.3-astra" },
+    { provider: "codex", model: "gpt-5.3-codex" },
+    { provider: "codex", model: "gpt-5.5-pro" },
+    { provider: "codex", model: "openrouter/anthropic/claude-opus-5.5" },
     { provider: "claude-code", model: "claude-opus-5.5" },
     { provider: "cursor", model: "composer-2" },
     { provider: "pi", model: "openrouter/anthropic/claude-opus-5.5" },
+    // A well-formed OpenRouter model that is not listed.
+    { provider: "opencode", model: "openrouter/moonshotai/kimi-k2.5" },
     // OpenCode profiles need an OpenRouter key and one exact, priceable model.
     { provider: "opencode", model: "opencode/claude-opus-5.5" },
     { provider: "opencode", model: "anthropic/claude-opus-5.5" },
     { provider: "opencode", model: "openrouter/~anthropic/claude-opus-latest" },
     { provider: "opencode", model: "openrouter/anthropic" },
     { provider: "opencode", model: "openrouter/a/b/c" },
+    { provider: "opencode", model: "gpt-5.5" },
+    { provider: "toString", model: "gpt-5.5" },
   ])("cannot run the foreman for %o", (agent) => {
     expect(foremanProviderRoute(agent)).toBeNull();
+    expect(isForemanModel(agent.provider, agent.model)).toBe(false);
   });
 
   it("strips only the OpenCode provider segment", () => {
@@ -31,5 +50,34 @@ describe("foreman provider route", () => {
       "anthropic/claude-opus-5.5",
     );
     expect(openRouterForemanModelId("openrouter/Anthropic/claude")).toBeNull();
+  });
+});
+
+describe("foreman model registry", () => {
+  it.each(
+    Object.entries(FOREMAN_MODELS).flatMap(([provider, models]) =>
+      models.map((model) => [provider, model] as const),
+    ),
+  )("%s lists %s as a valid, routable profile model", (provider, model) => {
+    expect(modelMatchesProvider(provider as "codex" | "opencode", model)).toBe(true);
+    expect(foremanProviderRoute({ provider, model })).not.toBeNull();
+  });
+
+  it("lists no duplicates", () => {
+    for (const models of Object.values(FOREMAN_MODELS)) {
+      expect(new Set(models).size).toBe(models.length);
+    }
+  });
+
+  // New workspaces default to OpenCode on the recommended OpenRouter model, so
+  // their foreman must work out of the box. Bumping the recommendation means
+  // listing the new model here and in `internal.factory_workflow_foreman_models`.
+  it("can run the foreman from the recommended OpenCode model", () => {
+    expect(
+      foremanProviderRoute({
+        provider: "opencode",
+        model: AGENT_MODEL_RECOMMENDATIONS.opencode.id,
+      }),
+    ).toBe("openrouter");
   });
 });
