@@ -83,11 +83,11 @@ for (const width of [1440, 390]) {
     await expect(success).not.toContainText("Failure cause wasn’t recorded");
     await expect(page.locator("body")).not.toContainText("fixture-secret-that-must-stay-private");
     await expect(page.locator("body")).not.toContainText("fixture-api-key-that-must-stay-private");
+    // An Authorization value is redacted up to the end of the header, which also covers the
+    // api_key that follows it on the same line.
     await expect(
       page.locator('[data-failure-scenario="configuration"]').getByText(/Provider request failed/),
-    ).toHaveText(
-      "Provider request failed (403). Authorization: Bearer [redacted]; api_key=[redacted]",
-    );
+    ).toHaveText("Provider request failed (403). Authorization: Bearer [redacted]");
     await expect(page.locator("body")).not.toContainText('"version":1');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,

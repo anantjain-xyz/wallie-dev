@@ -175,14 +175,18 @@ test.describe("Settings heading consistency", () => {
     }
   });
 
-  for (const [fixture, title] of [
-    ["integrations", "No repositories available"],
-    ["members", "No pending invitations"],
-    ["usage", "No runs have started yet"],
+  // Each empty state is looked up inside the section that owns it: the same words can label
+  // other controls, such as the disabled Repository picker in Verify setup.
+  for (const [fixture, section, title] of [
+    ["integrations", "repository", "No repositories available"],
+    ["members", "members", "No pending invitations"],
+    ["usage", "usage", "No runs have started yet"],
   ] as const) {
     test(`uses the centered empty state on ${fixture}`, async ({ page }) => {
       await page.goto(fixturePath(fixture, "&state=empty"));
-      const titleNode = page.getByText(title, { exact: true });
+      const titleNode = page
+        .locator(`${sectionsRoot(fixture)} section#${section}`)
+        .getByText(title, { exact: true });
       await expect(titleNode).toBeVisible();
       const box = titleNode.locator("xpath=..");
       await expect(box).toHaveCSS("text-align", "center");

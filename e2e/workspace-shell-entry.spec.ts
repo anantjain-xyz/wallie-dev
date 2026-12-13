@@ -37,8 +37,10 @@ test("keeps sign-in delivery and a validated return together at 320 px", async (
   await expect(form.locator('input[name="next"]')).toHaveValue(next);
   expect(
     await address.evaluate((input) => {
+      // The delivery note ends the email field group; the send button comes straight after it.
       const fieldset = input.closest("fieldset");
-      return fieldset?.querySelector("#email-delivery")?.nextElementSibling?.textContent;
+      const group = fieldset?.querySelector("#email-delivery")?.parentElement;
+      return group?.parentElement === fieldset ? group?.nextElementSibling?.textContent : undefined;
     }),
   ).toContain("Send sign-in email");
   await address.press("Tab");
