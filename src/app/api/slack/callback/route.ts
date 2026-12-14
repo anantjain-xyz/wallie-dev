@@ -31,7 +31,7 @@ type Destination = { workspaceSlug: string; factoryId: string; purpose: "install
 function redirectResult(
   appUrl: string,
   destination: Destination | null,
-  status: "installed" | "linked" | "error",
+  status: "installed" | "linked" | "admin_required" | "error",
 ) {
   const path = !destination
     ? `/?slackResult=${status}`

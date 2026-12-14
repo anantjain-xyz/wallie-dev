@@ -116,7 +116,7 @@ select throws_ok($$select * from pg_temp.configure_slack(0, p_scopes => array['c
 create temp table slack_installation as select * from pg_temp.configure_slack(0);
 select is((select generation from slack_installation), 1::bigint, 'an installation starts at generation one');
 select throws_ok($$select * from pg_temp.configure_slack(0, p_scope => 'outside')$$,
-  'P0002', null, 'another Wallie workspace cannot claim this exact Slack team and app');
+  'PT403', null, 'another Wallie workspace cannot claim this exact Slack team and app without a Slack admin');
 select throws_ok($$select * from pg_temp.configure_slack(1, p_app_id => 'A67600002')$$,
   'PT409', null, 'an active installation must be disconnected before app replacement');
 select throws_ok($$select pg_temp.start_slack(repeat('e',64), 0)$$,

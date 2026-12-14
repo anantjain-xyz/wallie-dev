@@ -22,6 +22,14 @@ export const slackBotScopes = [
   "groups:history",
 ] as const;
 
+/**
+ * Requested on install but not required: `users:read` lets Wallie check that the
+ * installing Slack user is a workspace admin or owner, which linking a Slack
+ * team that another Wallie workspace already uses requires.
+ */
+export const slackAdminProofScope = "users:read";
+export const slackRequestedScopes = [...slackBotScopes, slackAdminProofScope] as const;
+
 const slackOrigin = "https://slack.com";
 const callbackTimeoutMs = 8_000;
 const catalogPageSize = 25;
@@ -93,9 +101,19 @@ const botTokenResponse = z.object({
   bot_user_id: userId,
   team: z.object({ id: teamId, name: providerName }).nullish(),
   scope: z.string().max(4096),
+  authed_user: z.object({ id: userId }).nullish(),
   is_enterprise_install: z.boolean().optional(),
   expires_in: z.number().optional(),
   refresh_token: opaqueValue.optional(),
+});
+const userInfoResponse = z.object({
+  user: z.object({
+    id: userId,
+    team_id: teamId,
+    deleted: z.boolean().optional(),
+    is_admin: z.boolean().optional(),
+    is_owner: z.boolean().optional(),
+  }),
 });
 const authTestResponse = z.object({ team_id: teamId, user_id: userId, bot_id: botId });
 const channelResponse = z.object({
@@ -196,7 +214,7 @@ export function buildSlackInstallUrl(input: {
   teamId?: string;
 }) {
   const url = authorizationUrl("/oauth/v2/authorize", input);
-  url.searchParams.set("scope", slackBotScopes.join(","));
+  url.searchParams.set("scope", slackRequestedScopes.join(","));
   return url;
 }
 
@@ -270,6 +288,7 @@ type SlackMethod =
   | "conversations.list"
   | "conversations.info"
   | "users.conversations"
+  | "users.info"
   | "openid.connect.token"
   | "openid.connect.userInfo";
 
@@ -390,9 +409,33 @@ export async function exchangeSlackInstallCode(
     teamName: grant.team.name,
     botUserId: grant.bot_user_id,
     botAccessToken: grant.access_token,
+    installerUserId: grant.authed_user?.id ?? null,
     grantedScopes,
     missingScopes: slackBotScopes.filter((scope) => !grantedScopes.includes(scope)),
   };
+}
+
+/**
+ * Whether the Slack user who authorized the install is an admin or owner of the
+ * Slack team, read with the new bot token (`users.info` needs `users:read`).
+ */
+export async function verifySlackInstallerIsAdmin(
+  input: { botAccessToken: string; teamId: string; userId: string },
+  fetcher: typeof fetch = fetch,
+) {
+  const token = parse(opaqueValue, input.botAccessToken, "invalid_request");
+  const expectedTeam = parse(teamId, input.teamId, "invalid_request");
+  const user = parse(userId, input.userId, "invalid_request");
+  const { user: profile } = await slackClient(fetcher).api("users.info", userInfoResponse, {
+    token,
+    query: new URLSearchParams({ user }),
+  });
+  return (
+    profile.id === user &&
+    profile.team_id === expectedTeam &&
+    profile.deleted !== true &&
+    (profile.is_admin === true || profile.is_owner === true)
+  );
 }
 
 function decodeIdentityPart(encoded: string) {

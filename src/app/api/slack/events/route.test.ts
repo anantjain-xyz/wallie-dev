@@ -86,6 +86,40 @@ describe("Slack Events API", () => {
     expect(enqueue).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal));
   });
 
+  it("revokes every Wallie workspace's installation when Slack uninstalls the app", async () => {
+    enqueue.mockResolvedValue({ data: 2, error: null });
+    const uninstall = { ...mention(), event: { type: "app_uninstalled" } };
+    expect((await POST(signed(uninstall))).status).toBe(200);
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("revoke_slack_connector_installations", {
+      p_team_id: "TTEST01",
+      p_app_id: "ATEST01",
+    });
+
+    // The event time travels with the revocation so a retry cannot revoke a later reconnect.
+    rpc.mockClear();
+    expect((await POST(signed({ ...uninstall, event_time: 1783900010 }))).status).toBe(200);
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("revoke_slack_connector_installations", {
+      p_team_id: "TTEST01",
+      p_app_id: "ATEST01",
+      p_event_time: "2026-07-12T23:46:50.000Z",
+    });
+
+    rpc.mockClear();
+    const revoked = {
+      ...mention(),
+      event: { type: "tokens_revoked", tokens: { bot: ["UWALLIE"] } },
+    };
+    expect((await POST(signed(revoked))).status).toBe(200);
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("revoke_slack_connector_installations", {
+      p_team_id: "TTEST01",
+      p_app_id: "ATEST01",
+      p_bot_user_ids: ["UWALLIE"],
+    });
+
+    enqueue.mockResolvedValue({ data: null, error: { code: "55P03", message: "busy" } });
+    expect((await POST(signed(uninstall))).status).toBe(503);
+  });
+
   it("leaves a failed persistence attempt retryable and does not disclose database errors", async () => {
     enqueue.mockResolvedValue({
       data: null,

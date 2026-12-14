@@ -13099,6 +13099,7 @@ export type Database = {
           p_expected_generation: number
           p_factory_id: string
           p_granted_scopes: string[]
+          p_slack_admin_verified?: boolean
           p_team_id: string
           p_team_name: string
           p_workspace_id: string
@@ -18682,6 +18683,15 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      revoke_slack_connector_installations: {
+        Args: {
+          p_app_id: string
+          p_bot_user_ids?: string[]
+          p_event_time?: string
+          p_team_id: string
+        }
+        Returns: number
       }
       rewrite_default_pipeline: {
         Args: {

@@ -105,10 +105,9 @@ select is((select count(*) from pg_temp.subscription('b', (select resource_id fr
 
 reset role;
 select ok(not exists (select 1 from pg_catalog.pg_indexes
-    where schemaname = 'internal' and indexname = 'connector_installations_exclusive_tenant_key')
-  and exists (select 1 from pg_catalog.pg_indexes
-    where schemaname = 'internal' and indexname = 'connector_installations_exclusive_slack_key'),
-  'only Slack keeps a cross-workspace installation key');
+    where schemaname = 'internal' and indexname in
+      ('connector_installations_exclusive_tenant_key', 'connector_installations_exclusive_slack_key')),
+  'no provider keeps a cross-workspace installation key');
 select ok(has_function_privilege('service_role',
     'public.configure_connector_installation(uuid,uuid,uuid,public.connector_provider,text,text,bigint,uuid,bigint,boolean)', 'execute')
   and not has_function_privilege('authenticated',

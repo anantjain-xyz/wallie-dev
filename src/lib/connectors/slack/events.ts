@@ -26,6 +26,8 @@ const eventCallback = z.object({
   team_id: slackTeamIdSchema.nullable(),
   context_team_id: optionalTeam,
   event_id: eventId,
+  /** Unix seconds when Slack sent the event; retries keep the original time. */
+  event_time: z.number().int().positive().optional(),
   event: z.unknown(),
   ...sharedFlags,
 });
@@ -65,6 +67,14 @@ const eventBody = messageScope.extend({
 const editedMessage = messageSnapshot.extend({
   edited: z.object({ user: slackUserIdSchema, ts: timestamp }),
 });
+/** Slack revoked the app (every token) or specific tokens for this team. */
+const lifecycleEvent = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("app_uninstalled") }),
+  z.object({
+    type: z.literal("tokens_revoked"),
+    tokens: z.object({ bot: z.array(slackUserIdSchema).max(64).optional() }),
+  }),
+]);
 const bodyKind = z.object({ type: z.string().min(1) });
 const challengeBody = z.object({
   challenge: z
@@ -85,6 +95,15 @@ type EventScope = {
 export type SlackEventEnvelope =
   | { kind: "challenge"; challenge: string }
   | { kind: "ignored" }
+  | {
+      kind: "revoked";
+      teamId: string;
+      appId: string;
+      /** Null when the app was uninstalled: every token for the team is gone. */
+      botUserIds: string[] | null;
+      /** When Slack sent the event, so a retry cannot revoke a later reconnect. */
+      eventTime: Date | null;
+    }
   | (EventScope & {
       action: "mention" | "created" | "edited";
       messageTs: string;
@@ -292,6 +311,29 @@ export function parseSlackEventBody(
     isShared(envelope)
   ) {
     return ignored;
+  }
+  const lifecycle = lifecycleEvent.safeParse(envelope.event);
+  if (lifecycle.success) {
+    const eventTime = envelope.event_time ? new Date(envelope.event_time * 1000) : null;
+    if (lifecycle.data.type === "app_uninstalled") {
+      return {
+        kind: "revoked",
+        teamId: envelope.team_id,
+        appId: envelope.api_app_id,
+        botUserIds: null,
+        eventTime,
+      };
+    }
+    const bots = [...new Set(lifecycle.data.tokens.bot ?? [])];
+    return bots.length
+      ? {
+          kind: "revoked",
+          teamId: envelope.team_id,
+          appId: envelope.api_app_id,
+          botUserIds: bots,
+          eventTime,
+        }
+      : ignored;
   }
   const event = eventBody.safeParse(envelope.event);
   if (!event.success) return ignored;

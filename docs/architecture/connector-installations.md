@@ -28,9 +28,23 @@ workspace already holds the organization, the function refuses the call
 (`PT403`) unless the key belongs to a Linear admin, and the page asks for an
 admin's key. The first workspace to connect an organization needs no admin
 key. A transaction advisory lock serializes claims of one organization, so
-two concurrent first claims cannot both skip the check. A Slack team and app
-can still be configured by only one workspace; setup in another workspace
-reports the installation as unavailable.
+two concurrent first claims cannot both skip the check.
+
+Several workspaces can also install the Slack app into one Slack team. Each
+runs its own OAuth install and stores its own encrypted bot token. When
+another workspace already holds the team and app, the callback reads the
+installing Slack user with `users.info` and passes `p_slack_admin_verified` to
+`configure_slack_connector_installation`. Without a Slack workspace admin or
+owner, the install is refused (`PT403`), and Connectors explains that an admin
+or owner must install it. The first workspace's install needs no proof.
+`users.info` needs the `users:read` bot scope. Wallie requests it on every
+install but does not list it as missing. Existing installs only need to
+reauthorize to link the team to a second Wallie workspace. Slack's
+`app_uninstalled` event disconnects every workspace's row for the team and
+app. `tokens_revoked` disconnects the rows whose bot user's token was revoked.
+Mappings and history are kept. Slack retries events with their original
+`event_time`, so a revocation skips any row whose token was stored at or after
+that time: a retried or late uninstall cannot disconnect a later reconnect.
 
 A resource (a repository, Linear team or project, or Slack channel) maps to at
 most one factory across all workspaces, even when several workspaces share the
@@ -84,7 +98,9 @@ worker rechecks credential and mapping authority before processing the receipt.
    URL as an OAuth redirect. Set `SLACK_APP_ID`, `SLACK_CLIENT_ID`,
    `SLACK_CLIENT_SECRET`, and `SLACK_SIGNING_SECRET` on the Wallie server.
 2. Add bot scopes `app_mentions:read`, `chat:write`, `channels:read`,
-   `channels:history`, `groups:read`, and `groups:history`. Use a workspace
+   `channels:history`, `groups:read`, `groups:history`, and `users:read`
+   (`users:read` is needed only to link a Slack team to a second Wallie
+   workspace). Use a workspace
    installation with token rotation disabled for this connector. Add `openid`
    under **User Token Scopes** for the separate account-linking flow.
 3. In **Factory → Connectors → Slack**, enter the exact workspace ID from the
@@ -192,7 +208,9 @@ requests** write access. Check the approved installation permissions and the
 ## Slack thread intake
 
 Enable Slack bot events `app_mention`, `message.channels`, and `message.groups`
-with the HTTPS Request URL `/api/slack/events`. Slack signs the raw request
+with the HTTPS Request URL `/api/slack/events`. Also subscribe to
+`app_uninstalled` and `tokens_revoked`, so revoking the app disconnects every
+Wallie workspace that installed it. Slack signs the raw request
 before Wallie accepts it. The app must already belong to a mapped channel.
 A factory needs a published definition with an active session-creation grant.
 Each person who sends a request or follow-up links their Slack identity in

@@ -72,6 +72,11 @@ export function oauthReturnMessage(result: string | null): FlashMessage | null {
       return { kind: "success", text: "Slack workspace connected." };
     case "linked":
       return { kind: "success", text: "Your Slack identity is linked." };
+    case "admin_required":
+      return {
+        kind: "error",
+        text: "Another Wallie workspace already uses this Slack workspace. A Slack workspace admin or owner must install Wallie to connect it here too.",
+      };
     case "error":
       return { kind: "error", text: "Slack authorization could not be completed. Try again." };
     default:

@@ -10,7 +10,7 @@ import { OverlayProvider } from "@/components/ui/overlay-provider";
 
 import { ConnectorResources, type ConnectorInstallation } from "./resources";
 import { ConnectorSetup } from "./setup";
-import { SlackConnectorAccess } from "./slack-access";
+import { oauthReturnMessage, SlackConnectorAccess } from "./slack-access";
 
 const workspaceId = "67600000-0000-4000-8000-000000000001";
 const factoryId = "67600000-0000-4000-8000-000000000002";
@@ -358,4 +358,11 @@ it("maps the selected Slack channel under the exact installed tenant", async () 
     },
   ]);
   await waitFor(() => expect(onChanged).toHaveBeenCalledWith(resourceId));
+});
+
+it("explains a Slack install refused because another workspace holds the team", () => {
+  expect(oauthReturnMessage("admin_required")).toEqual({
+    kind: "error",
+    text: "Another Wallie workspace already uses this Slack workspace. A Slack workspace admin or owner must install Wallie to connect it here too.",
+  });
 });
