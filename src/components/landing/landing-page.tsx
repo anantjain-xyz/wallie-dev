@@ -53,7 +53,6 @@ export function LandingPage() {
             href={repoUrl}
             className={`${styles.button} ${styles.ghost} ${styles.mastAction} ${styles.mastIcon}`}
             aria-label="Wallie on GitHub"
-            title="Star Wallie on GitHub"
           >
             <GitHubIcon />
           </a>
