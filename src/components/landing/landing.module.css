@@ -148,7 +148,7 @@
   transform: skew(-22deg);
 }
 .hero h1 {
-  margin-top: 19px;
+  margin-top: 0;
   font-size: clamp(3.5rem, 6.2vw, 5.69rem);
   font-weight: 760;
   letter-spacing: -0.069em;
@@ -204,6 +204,14 @@
   padding: 8px 14px;
   gap: 10px;
   white-space: nowrap;
+}
+.mastIcon {
+  justify-content: center;
+  padding-inline: 12px;
+}
+.mastIcon svg {
+  width: 20px;
+  height: 20px;
 }
 .hero .button {
   padding-inline: 15px;
@@ -1141,9 +1149,6 @@
   .hero {
     padding-block: 31px 33px;
   }
-  .hero h1 {
-    margin-top: 12px;
-  }
   .heroGrid {
     gap: 13px;
   }
@@ -1255,8 +1260,21 @@
     font-size: 0.765rem;
   }
   .mastAction {
-    padding-inline: 11px;
+    padding-inline: 9px;
     gap: 8px;
+  }
+  .brand {
+    gap: 6px;
+  }
+  .mastActions {
+    gap: 4px;
+  }
+  .mastIcon {
+    padding-inline: 8px;
+  }
+  .mastIcon svg {
+    width: 18px;
+    height: 18px;
   }
   .station {
     font-size: 0.73rem;

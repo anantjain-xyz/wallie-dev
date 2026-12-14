@@ -202,7 +202,6 @@ describe("landing copy guard", () => {
         "Wallie opens a pull request and merges it when you approve the last stage.",
         "Once you adopt it, new runs use the new prompt.",
         "Illustration / not to scale",
-        "The Wallie factory tour",
       ]),
     ).toEqual([]);
   });

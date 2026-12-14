@@ -57,6 +57,12 @@ describe("LandingPage accessibility", () => {
     expect(headerSignUp).toHaveAttribute("href", "/login?mode=signup");
     expect(main).not.toContainElement(headerSignIn);
     expect(main).not.toContainElement(headerSignUp);
+
+    const headerGitHub = banner.getByRole("link", { name: "Wallie on GitHub" });
+    expect(headerGitHub).toHaveAttribute("href", "https://github.com/anantjain-xyz/wallie-dev");
+    expect(headerGitHub.compareDocumentPosition(headerSignIn)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
   });
 
   it("keeps CTA links keyboard-focusable and names their destinations", () => {

@@ -10,6 +10,7 @@ describe("LandingPage", () => {
 
     expect(html.match(/<h1(?:\s|>)/g)).toHaveLength(1);
     expect(html).toContain("Self-improving software factory</h1>");
+    expect(html).not.toContain("The Wallie factory tour");
     expect(html).toContain("Make your own software factory</h2>");
     expect(html).toContain('href="/login"');
     expect(html).toContain('href="/login?mode=signup"');
