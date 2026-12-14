@@ -29,9 +29,10 @@ async function expectPaint(button: Locator, variant: "primary" | "secondary", ho
   const tokens =
     variant === "primary"
       ? {
-          background: hover ? "color-mix(in srgb, var(--accent) 88%, white)" : "var(--accent)",
-          foreground: "var(--accent-foreground)",
-          border: hover ? "color-mix(in srgb, var(--accent) 88%, white)" : "var(--accent)",
+          // The primary action is ink on paper (`.ui-button-primary`).
+          background: hover ? "var(--ink-hover)" : "var(--ink)",
+          foreground: "var(--on-ink)",
+          border: hover ? "var(--ink-hover)" : "var(--ink)",
         }
       : {
           background: hover ? "var(--control-hover)" : "var(--surface-sheet)",
@@ -175,15 +176,20 @@ for (const profile of ["desktop-dark", "desktop-light", "mobile-390"] as const) 
     await expect(save).toBeEnabled();
     await expect(reload).toBeEnabled();
     const metrics = await buttonMetrics(save);
+    // Corners follow the square surface contract (--content-radius). The primary action is
+    // ink at weight 600; secondary buttons share its geometry at weight 500.
     expect(metrics).toMatchObject({
-      radius: "6px",
+      radius: await page.evaluate(() =>
+        getComputedStyle(document.documentElement).getPropertyValue("--content-radius").trim(),
+      ),
       padding: "8px 12px",
       fontSize: "13px",
-      fontWeight: "500",
+      fontWeight: "600",
       fontFamily: await page.locator("body").evaluate((body) => getComputedStyle(body).fontFamily),
     });
-    expect(await buttonMetrics(reload)).toEqual(metrics);
-    expect(await buttonMetrics(policyReload)).toEqual(metrics);
+    const secondary = { ...metrics, fontWeight: "500" };
+    expect(await buttonMetrics(reload)).toEqual(secondary);
+    expect(await buttonMetrics(policyReload)).toEqual(secondary);
     if (mobile) {
       expect(metrics.height).toBeGreaterThanOrEqual(44);
     } else {
@@ -234,7 +240,7 @@ for (const profile of ["desktop-dark", "desktop-light", "mobile-390"] as const) 
     await expect(save).toHaveCount(0);
     await expect(reload).toHaveCount(0);
     await expect(retry).toBeEnabled();
-    expect(await buttonMetrics(retry)).toEqual(metrics);
+    expect(await buttonMetrics(retry)).toEqual(secondary);
     await page.mouse.move(0, 0);
     await expectPaint(retry, "secondary");
     await screenshot(page, testInfo, "load-failure");

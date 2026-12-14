@@ -70,6 +70,8 @@
     "test:e2e:responsive": "pnpm build && playwright test e2e/responsive-polish.spec.ts",
     "test:e2e:session-prefetch": "pnpm build && playwright test e2e/session-detail-prefetch.spec.ts",
     "test:e2e:factory-reference": "pnpm build && playwright test e2e/factory-reference.spec.ts --output=test-results/factory-reference",
+    "test:e2e:fixtures": "pnpm build && pnpm test:e2e:fixtures:run",
+    "test:e2e:fixtures:run": "playwright test e2e/api-docs-navigation.spec.ts e2e/api-docs-reading.spec.ts e2e/browser-screenshot-evidence.spec.ts e2e/browser-video-evidence.spec.ts e2e/comment-access.spec.ts e2e/connector-setup-flow.spec.ts e2e/factory-improvement-loop-qualification.spec.ts e2e/factory-reference.spec.ts e2e/landing-page.spec.ts e2e/run-export-header-layout.spec.ts e2e/run-failure-guidance.spec.ts e2e/sessions-ledger-hydration.spec.ts e2e/settings-heading-consistency.spec.ts e2e/settings-review-ready-hold.spec.ts e2e/settings-scope.spec.ts e2e/settings-workbench.spec.ts e2e/stage-startup.spec.ts e2e/status-filter-label-fit.spec.ts e2e/theme-cycle.spec.ts e2e/view-tabs.spec.ts e2e/workspace-secrets-compact.spec.ts e2e/workspace-shell-entry.spec.ts",
     "test:benchmark:interaction": "pnpm build && playwright test e2e/interaction-rum.benchmark.spec.ts --repeat-each=2",
     "bench:navigation": "node scripts/bench-navigation.mjs",
     "bench:authenticated": "node scripts/bench/authenticated-runtime.mjs",

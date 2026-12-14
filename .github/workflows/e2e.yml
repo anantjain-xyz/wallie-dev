@@ -18,15 +18,17 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # The factory reference suite drives /dev/* fixtures on a production build.
-  # Every request other than the app's own pages is stubbed or aborted by the
-  # spec, so it needs no Supabase, secrets or network services. The Playwright
-  # config supplies placeholder public env vars and the preview deploy env.
-  e2e-factory-reference:
+  # The fixture suite (`pnpm test:e2e:fixtures:run`) drives /dev/* fixtures and
+  # the signed-out pages on a production build. Its specs stub or abort every
+  # request other than the app's own pages, so it needs no Supabase, secrets or
+  # network services. The Playwright config supplies placeholder public env
+  # vars and the preview deploy env. Specs that sign in or seed a database stay
+  # out of this job; those that guard on a local stack skip here.
+  e2e-fixtures:
     runs-on: ubuntu-latest
     # Build (~5 min), browser provisioning (bounded to 11 min by
-    # bounded-retry.sh) and the suite (~2 min).
-    timeout-minutes: 25
+    # bounded-retry.sh) and the suite (~4 min).
+    timeout-minutes: 30
 
     steps:
       - name: Check out repository
@@ -80,22 +82,22 @@ jobs:
       - name: Build production app
         run: pnpm build
 
-      # Same spec and output folder as `pnpm test:e2e:factory-reference`, on the
-      # build above. Traces and screenshots are kept only for failed tests.
-      - name: Run factory reference suite
+      # The specs of `pnpm test:e2e:fixtures`, on the build above. Traces and
+      # screenshots are kept only for failed tests.
+      - name: Run fixture suite
         env:
           PLAYWRIGHT_HTML_OPEN: never
           # Beside --output, not inside it: Playwright clears that folder first.
-          PLAYWRIGHT_HTML_OUTPUT_DIR: test-results/factory-reference-report
-        run: pnpm exec playwright test e2e/factory-reference.spec.ts --output=test-results/factory-reference --reporter=list,html
+          PLAYWRIGHT_HTML_OUTPUT_DIR: test-results/e2e-fixtures-report
+        run: pnpm test:e2e:fixtures:run --output=test-results/e2e-fixtures --reporter=list,html
 
       - name: Upload Playwright report and test results
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-factory-reference
+          name: e2e-fixtures
           path: |
-            test-results/factory-reference/
-            test-results/factory-reference-report/
+            test-results/e2e-fixtures/
+            test-results/e2e-fixtures-report/
           if-no-files-found: ignore
           retention-days: 7

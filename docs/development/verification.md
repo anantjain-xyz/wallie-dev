@@ -615,6 +615,7 @@ command:
 | `pnpm test:e2e:responsive`               | Responsive product behavior                     |
 | `pnpm test:e2e:session-prefetch`         | Session-detail navigation and prefetch behavior |
 | `pnpm test:e2e:factory-reference`        | Current Wallie visual and navigation reference  |
+| `pnpm test:e2e:fixtures`                 | Fixture and signed-out specs that CI runs       |
 | `pnpm test:benchmark:interaction`        | Repeated interaction timing benchmark           |
 | `pnpm test:benchmark:content-visibility` | Content-visibility benchmark                    |
 
@@ -624,6 +625,12 @@ isolated local Supabase stack.
 
 These scripts build first. Other specs in [`e2e/`](../../e2e/) may be run directly
 with Playwright when their journey is affected.
+
+`pnpm test:e2e:fixtures` lists the specs that need no database, sign-in or
+network service. The `e2e-fixtures` job in
+[`.github/workflows/e2e.yml`](../../.github/workflows/e2e.yml) runs them on every
+pull request with `pnpm test:e2e:fixtures:run`, which skips the build. Add a spec
+to that list once it passes on a production build without a local stack.
 
 ### Current design reference
 
