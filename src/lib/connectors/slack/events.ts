@@ -26,6 +26,8 @@ const eventCallback = z.object({
   team_id: slackTeamIdSchema.nullable(),
   context_team_id: optionalTeam,
   event_id: eventId,
+  /** Unix seconds when Slack sent the event; retries keep the original time. */
+  event_time: z.number().int().positive().optional(),
   event: z.unknown(),
   ...sharedFlags,
 });
@@ -99,6 +101,8 @@ export type SlackEventEnvelope =
       appId: string;
       /** Null when the app was uninstalled: every token for the team is gone. */
       botUserIds: string[] | null;
+      /** When Slack sent the event, so a retry cannot revoke a later reconnect. */
+      eventTime: Date | null;
     }
   | (EventScope & {
       action: "mention" | "created" | "edited";
@@ -310,17 +314,25 @@ export function parseSlackEventBody(
   }
   const lifecycle = lifecycleEvent.safeParse(envelope.event);
   if (lifecycle.success) {
+    const eventTime = envelope.event_time ? new Date(envelope.event_time * 1000) : null;
     if (lifecycle.data.type === "app_uninstalled") {
       return {
         kind: "revoked",
         teamId: envelope.team_id,
         appId: envelope.api_app_id,
         botUserIds: null,
+        eventTime,
       };
     }
     const bots = [...new Set(lifecycle.data.tokens.bot ?? [])];
     return bots.length
-      ? { kind: "revoked", teamId: envelope.team_id, appId: envelope.api_app_id, botUserIds: bots }
+      ? {
+          kind: "revoked",
+          teamId: envelope.team_id,
+          appId: envelope.api_app_id,
+          botUserIds: bots,
+          eventTime,
+        }
       : ignored;
   }
   const event = eventBody.safeParse(envelope.event);

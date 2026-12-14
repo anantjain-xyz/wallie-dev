@@ -89,13 +89,21 @@ describe("Slack event envelopes", () => {
       kind: "revoked",
       ...team,
       botUserIds: null,
+      eventTime: null,
+    });
+    // Slack's retries keep the original event_time, which fences later reconnects.
+    expect(callback({ type: "app_uninstalled" }, { event_time: 1783900010 })).toEqual({
+      kind: "revoked",
+      ...team,
+      botUserIds: null,
+      eventTime: new Date(1783900010 * 1000),
     });
     expect(
       callback({
         type: "tokens_revoked",
         tokens: { oauth: [userId], bot: ["U000BOT1234", "U000BOT1234"] },
       }),
-    ).toEqual({ kind: "revoked", ...team, botUserIds: ["U000BOT1234"] });
+    ).toEqual({ kind: "revoked", ...team, botUserIds: ["U000BOT1234"], eventTime: null });
     // Wallie stores no user tokens, so revoking only those changes nothing.
     expect(callback({ type: "tokens_revoked", tokens: { oauth: [userId] } })).toEqual({
       kind: "ignored",

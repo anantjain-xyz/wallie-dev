@@ -95,6 +95,15 @@ describe("Slack Events API", () => {
       p_app_id: "ATEST01",
     });
 
+    // The event time travels with the revocation so a retry cannot revoke a later reconnect.
+    rpc.mockClear();
+    expect((await POST(signed({ ...uninstall, event_time: 1783900010 }))).status).toBe(200);
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("revoke_slack_connector_installations", {
+      p_team_id: "TTEST01",
+      p_app_id: "ATEST01",
+      p_event_time: "2026-07-12T23:46:50.000Z",
+    });
+
     rpc.mockClear();
     const revoked = {
       ...mention(),

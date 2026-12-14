@@ -28,7 +28,11 @@
 --     reports tokens_revoked. Each row is disconnected the way
 --     disconnect_connector_installation does it: the token is cleared, the
 --     credential pointer removed, disconnected_at set and generation advanced,
---     so in-flight work is fenced. Mappings and history are kept.
+--     so in-flight work is fenced. Mappings and history are kept. Slack
+--     retries events, so a revocation carries its event_time and skips any
+--     installation whose credential was configured at or after that time
+--     (slack_connector_credentials.configured_at): a retried or late uninstall
+--     cannot clear a token from a later reconnect.
 --
 -- Unchanged: enqueue_slack_connector_event still resolves the one active
 -- resource for (team, channel) (released_at is null) and then that resource's
@@ -39,6 +43,10 @@
 set lock_timeout = '5s';
 
 drop index internal.connector_installations_exclusive_slack_key;
+
+-- When this workspace's current token was stored; null for tokens stored
+-- before this migration, which any revocation may clear.
+alter table internal.slack_connector_credentials add column configured_at timestamptz;
 
 -- The replacement below takes the same named arguments plus a defaulted flag,
 -- so callers that omit p_slack_admin_verified (the previous app build) still
@@ -110,13 +118,15 @@ begin
     where target.id = installation.id returning target.id, target.generation into installation_id, generation;
   end if;
   insert into internal.slack_connector_credentials (
-    installation_id, credential_id, team_name, bot_user_id, encrypted_token, granted_scopes
+    installation_id, credential_id, team_name, bot_user_id, encrypted_token, granted_scopes, configured_at
   ) values (
-    installation_id, next_credential_id, btrim(p_team_name), p_bot_user_id, p_encrypted_token, granted_scopes
+    installation_id, next_credential_id, btrim(p_team_name), p_bot_user_id, p_encrypted_token, granted_scopes,
+    clock_timestamp()
   )
   on conflict on constraint slack_connector_credentials_pkey do update set
     credential_id = excluded.credential_id, team_name = excluded.team_name, bot_user_id = excluded.bot_user_id,
-    encrypted_token = excluded.encrypted_token, granted_scopes = excluded.granted_scopes;
+    encrypted_token = excluded.encrypted_token, granted_scopes = excluded.granted_scopes,
+    configured_at = excluded.configured_at;
   return next;
 exception when unique_violation then
   raise exception 'Slack connector installation is already claimed.' using errcode = 'PT409';
@@ -131,7 +141,7 @@ grant execute on function public.configure_slack_connector_installation(uuid, uu
   bigint, text, text[], boolean) to service_role;
 
 create function public.revoke_slack_connector_installations(p_team_id text, p_app_id text,
-  p_bot_user_ids text[] default null)
+  p_bot_user_ids text[] default null, p_event_time timestamptz default null)
 returns integer
     language plpgsql security definer
     set search_path to ''
@@ -156,6 +166,11 @@ begin
         select 1 from internal.slack_connector_credentials credential
         where credential.installation_id = target.id and credential.bot_user_id = any(p_bot_user_ids)
       ))
+      -- A retried or late event must not revoke a token stored after it was sent.
+      and (p_event_time is null or not exists (
+        select 1 from internal.slack_connector_credentials credential
+        where credential.installation_id = target.id and credential.configured_at >= p_event_time
+      ))
     order by target.id
     for update of target
   loop
@@ -172,5 +187,5 @@ begin
 end;
 $$;
 
-revoke all on function public.revoke_slack_connector_installations(text, text, text[]) from public, anon, authenticated;
-grant execute on function public.revoke_slack_connector_installations(text, text, text[]) to service_role;
+revoke all on function public.revoke_slack_connector_installations(text, text, text[], timestamptz) from public, anon, authenticated;
+grant execute on function public.revoke_slack_connector_installations(text, text, text[], timestamptz) to service_role;

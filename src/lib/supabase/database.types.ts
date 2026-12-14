@@ -18685,7 +18685,12 @@ export type Database = {
         }
       }
       revoke_slack_connector_installations: {
-        Args: { p_app_id: string; p_bot_user_ids?: string[]; p_team_id: string }
+        Args: {
+          p_app_id: string
+          p_bot_user_ids?: string[]
+          p_event_time?: string
+          p_team_id: string
+        }
         Returns: number
       }
       rewrite_default_pipeline: {

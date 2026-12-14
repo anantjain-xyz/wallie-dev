@@ -42,7 +42,9 @@ install but does not list it as missing. Existing installs only need to
 reauthorize to link the team to a second Wallie workspace. Slack's
 `app_uninstalled` event disconnects every workspace's row for the team and
 app. `tokens_revoked` disconnects the rows whose bot user's token was revoked.
-Mappings and history are kept.
+Mappings and history are kept. Slack retries events with their original
+`event_time`, so a revocation skips any row whose token was stored at or after
+that time: a retried or late uninstall cannot disconnect a later reconnect.
 
 A resource (a repository, Linear team or project, or Slack channel) maps to at
 most one factory across all workspaces, even when several workspaces share the

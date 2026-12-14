@@ -52,6 +52,7 @@ export async function POST(request: Request) {
         p_team_id: parsed.teamId,
         p_app_id: parsed.appId,
         ...(parsed.botUserIds ? { p_bot_user_ids: parsed.botUserIds } : {}),
+        ...(parsed.eventTime ? { p_event_time: parsed.eventTime.toISOString() } : {}),
       })
       .abortSignal(deadline);
     if (error) {

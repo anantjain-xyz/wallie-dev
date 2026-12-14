@@ -118,9 +118,36 @@ select is((select count(*) from public.factory_connector_resources
   where id in ((select resource_id from channel_a), (select resource_id from channel_b))), 2::bigint,
   'revocation keeps mappings and their history');
 
-select ok(has_function_privilege('service_role', 'public.revoke_slack_connector_installations(text,text,text[])', 'execute')
-  and not has_function_privilege('authenticated', 'public.revoke_slack_connector_installations(text,text,text[])', 'execute')
-  and not has_function_privilege('anon', 'public.revoke_slack_connector_installations(text,text,text[])', 'execute')
+-- Slack retries events. A revocation sent before a reconnect must not clear the new token.
+create temp table uninstall_sent as select clock_timestamp() as sent_at;
+grant select on uninstall_sent to service_role;
+set local role service_role;
+select is((select configured.generation from scope
+  cross join lateral public.configure_slack_connector_installation(scope.workspace_id, scope.factory_id,
+    scope.actor_id, 'T99013301', 'Shared Slack', 'A99013301', 'U99013301', 2,
+    'v2.BBBBBBBBBBBBBBBB.QQ.BBBBBBBBBBBBBBBBBBBBBB', array['chat:write', 'users:read'],
+    p_slack_admin_verified => true) configured
+  where scope.label = 'a'), 3::bigint, 'workspace A reconnects Slack after the uninstall');
+select is(public.revoke_slack_connector_installations('T99013301', 'A99013301', null,
+    (select sent_at from uninstall_sent)), 0,
+  'a retried uninstall sent before the reconnect leaves the new token alone');
+select is(public.revoke_slack_connector_installations('T99013301', 'A99013301', array['U99013301'],
+    (select sent_at from uninstall_sent)), 0,
+  'a retried token revocation sent before the reconnect leaves the new token alone');
+reset role;
+select ok((select installation.disconnected_at is null and credential.encrypted_token is not null
+  from internal.connector_installations installation
+  join internal.slack_connector_credentials credential on credential.installation_id = installation.id
+  where installation.id = (select installation_id from slack_rows where label = 'a')),
+  'the reconnected installation keeps its token');
+set local role service_role;
+select is(public.revoke_slack_connector_installations('T99013301', 'A99013301', null, clock_timestamp()), 1,
+  'an uninstall sent after the reconnect still disconnects it');
+reset role;
+
+select ok(has_function_privilege('service_role', 'public.revoke_slack_connector_installations(text,text,text[],timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.revoke_slack_connector_installations(text,text,text[],timestamptz)', 'execute')
+  and not has_function_privilege('anon', 'public.revoke_slack_connector_installations(text,text,text[],timestamptz)', 'execute')
   and has_function_privilege('service_role',
     'public.configure_slack_connector_installation(uuid,uuid,uuid,text,text,text,text,bigint,text,text[],boolean)', 'execute')
   and not has_function_privilege('authenticated',
