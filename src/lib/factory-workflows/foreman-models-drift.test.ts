@@ -3,18 +3,22 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { FOREMAN_MODELS } from "./foreman-provider-route";
+import { FOREMAN_MODELS, FOREMAN_OPENROUTER_DENYLIST } from "./foreman-provider-route";
 
 // `supabase/tests/factory_workflow_foreman.sql` proves that the database rows in
-// `internal.factory_workflow_foreman_models` equal a literal array. This test
-// proves that the same literal equals `FOREMAN_MODELS`, so the TypeScript
-// mirror and the database registry cannot drift apart unnoticed: changing one
-// without the other fails either Vitest or pgTAP.
+// `internal.factory_workflow_foreman_models` and
+// `internal.factory_workflow_foreman_model_denylist` equal literal arrays. This
+// test proves that the same literals equal `FOREMAN_MODELS` and
+// `FOREMAN_OPENROUTER_DENYLIST`, so the TypeScript mirrors and the database
+// cannot drift apart unnoticed: changing one without the other fails either
+// Vitest or pgTAP.
 const pgTapPath = join(process.cwd(), "supabase/tests/factory_workflow_foreman.sql");
-const assertionLabel =
+const registryLabel =
   "'the foreman model registry matches FOREMAN_MODELS in foreman-provider-route.ts'";
+const denylistLabel =
+  "'the foreman OpenRouter denylist matches FOREMAN_OPENROUTER_DENYLIST in foreman-provider-route.ts'";
 
-function pgTapForemanModels(): string[] {
+function pgTapArray(assertionLabel: string): string[] {
   const sql = readFileSync(pgTapPath, "utf8");
   const end = sql.indexOf(assertionLabel);
   expect(end, "the pgTAP registry assertion is missing").toBeGreaterThan(0);
@@ -34,6 +38,10 @@ describe("foreman model registry drift", () => {
     const expected = Object.entries(FOREMAN_MODELS).flatMap(([provider, models]) =>
       models.map((model) => `${provider}:${model}`),
     );
-    expect([...pgTapForemanModels()].sort()).toEqual([...expected].sort());
+    expect([...pgTapArray(registryLabel)].sort()).toEqual([...expected].sort());
+  });
+
+  it("lists exactly FOREMAN_OPENROUTER_DENYLIST in the pgTAP denylist expectation", () => {
+    expect([...pgTapArray(denylistLabel)].sort()).toEqual([...FOREMAN_OPENROUTER_DENYLIST].sort());
   });
 });

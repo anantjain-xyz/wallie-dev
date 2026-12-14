@@ -18,6 +18,7 @@ import {
   AGENT_PROVIDER_SELECT_OPTIONS,
 } from "@/components/shared/agent-provider-options";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Disclosure } from "@/components/ui/disclosure";
 import { SelectField, type SelectOption } from "@/components/ui/select";
 import type { AgentConfigMap } from "@/features/settings/data";
 import {
@@ -26,6 +27,11 @@ import {
 } from "@/features/settings/factory-settings";
 import type { CursorConnectionStatus } from "@/features/settings/cursor-connection-panel";
 import { useReportUnsavedEdits } from "@/features/settings/unsaved-edits-navigation";
+import {
+  ModelCatalogPicker,
+  ModelCatalogWarning,
+  usesOpenRouterCatalog,
+} from "@/features/settings/model-catalog-picker";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { Section } from "@/features/settings/settings-ui";
 import { workspaceActionError } from "@/features/settings/workspace-action-error";
@@ -498,6 +504,18 @@ export function AgentConfigSection({
                   />
                 ))}
               </div>
+              <ModelCatalogWarning provider={selectedAgentProvider} value={drafts.agent_model} />
+              {usesOpenRouterCatalog(selectedAgentProvider) ? (
+                <Disclosure summary="Choose from the model catalog">
+                  <ModelCatalogPicker
+                    provider={selectedAgentProvider}
+                    value={drafts.agent_model}
+                    disabled={editorBusy}
+                    showWarning={false}
+                    onChange={(model) => handleFieldChange("agent_model", model)}
+                  />
+                </Disclosure>
+              ) : null}
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
                 {dirtyFields.length ? (
                   <p className="text-xs text-muted">

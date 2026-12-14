@@ -187,6 +187,7 @@ select set_eq(
   ('public.list_factory_workflow_authoring(uuid,uuid,uuid)'),
   ('public.list_factory_workflow_directory(uuid,uuid,uuid,text)'),
   ('public.list_factory_workflow_intake_options(uuid,uuid)'),
+  ('public.list_provider_model_catalog()'),
   ('public.list_run_artifacts(uuid,uuid,text,uuid,text,uuid,integer)'),
   ('public.list_workspace_run_catalog(uuid,timestamp with time zone,uuid,uuid,public.agent_run_status,text,uuid,uuid,integer,uuid,uuid,uuid)'),
   ('public.preview_workspace_slug(text)'),

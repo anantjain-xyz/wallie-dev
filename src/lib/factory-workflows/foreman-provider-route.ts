@@ -10,22 +10,14 @@
 type ForemanProviderRoute = "openai" | "openrouter";
 
 /**
- * The exact profile models that can run the foreman, by agent provider. A
- * provider or model family is not enough: a profile is Foreman-capable only
- * when its model is listed here.
- *
- * - `codex`: every id has a pinned snapshot and standard rates in
- *   `foreman-openai.ts`; the OpenAI transport refuses any other model.
- * - `opencode`: OpenRouter models from the agent model catalog that serve JSON
- *   mode with a provider-enforced `max_tokens`. Each must be one exact
- *   `openrouter/<author>/<model>` id.
+ * The exact Codex models that can run the foreman. Every id has a pinned
+ * snapshot and standard rates in `foreman-openai.ts`; the OpenAI transport
+ * refuses any other model, because OpenAI publishes no machine-readable prices.
  *
  * Mirrors `internal.factory_workflow_foreman_models`, which gates enrollment
  * and ticket issue in the database: change both together, with a migration.
  * Activated profiles pin their model, so removing an id stops every workflow
- * whose Foreman profile uses it. The OpenCode recommendation in
- * `@/lib/agent-config/model-recommendations` must stay listed, so new
- * workspaces' default profiles can run the foreman.
+ * whose Foreman profile uses it.
  */
 export const FOREMAN_MODELS = {
   codex: [
@@ -36,22 +28,25 @@ export const FOREMAN_MODELS = {
     "gpt-6.3-astra",
     "gpt-6.3-astra-2026-12-11",
   ],
-  opencode: [
-    "openrouter/anthropic/claude-opus-5.5",
-    "openrouter/anthropic/claude-sonnet-5.5",
-    "openrouter/openai/gpt-6.3-astra",
-    "openrouter/openai/gpt-6.2-sol",
-  ],
-} as const satisfies Record<"codex" | "opencode", readonly string[]>;
+} as const satisfies Record<"codex", readonly string[]>;
 
-const foremanModels: Readonly<Record<string, ReadonlySet<string>>> = {
-  codex: new Set(FOREMAN_MODELS.codex),
-  opencode: new Set(FOREMAN_MODELS.opencode),
-};
+/**
+ * OpenCode models that may not run the foreman although they have the exact
+ * `openrouter/<author>/<model>` shape. Every other such model can: the
+ * OpenRouter transport reads live endpoint prices on each attempt, blocks when
+ * no endpoint enforces `max_tokens`, and caps routing with `max_price` and
+ * `require_parameters`. Mirrors `internal.factory_workflow_foreman_model_denylist`;
+ * change both together, with a migration.
+ */
+export const FOREMAN_OPENROUTER_DENYLIST: readonly string[] = [];
+
+const codexForemanModels: ReadonlySet<string> = new Set(FOREMAN_MODELS.codex);
+const openRouterDenylist: ReadonlySet<string> = new Set(FOREMAN_OPENROUTER_DENYLIST);
 
 const segment = "[a-z0-9](?:[a-z0-9._-]{0,98}[a-z0-9])?";
-// Exactly one author and one model slug: moving `~` aliases and nested
-// provider paths cannot be priced or pinned to one model.
+// Exactly one author and one model slug: moving `~` aliases, `:` variants and
+// nested provider paths cannot be priced or pinned to one model. The database
+// gate uses the same pattern.
 const openRouterModel = new RegExp(`^openrouter/(${segment}/${segment})$`);
 
 /** The OpenRouter model id (`<author>/<model>`) for an OpenCode model reference, or null. */
@@ -59,9 +54,17 @@ export function openRouterForemanModelId(model: string): string | null {
   return openRouterModel.exec(model)?.[1] ?? null;
 }
 
-/** Whether `model` is a listed foreman model for the agent provider. */
+/**
+ * Whether `model` can run the foreman for the agent provider: an exact listed
+ * Codex model, or an exact, non-denylisted `openrouter/<author>/<model>`
+ * OpenCode model.
+ */
 export function isForemanModel(provider: string, model: string): boolean {
-  return Object.hasOwn(foremanModels, provider) && foremanModels[provider].has(model);
+  if (provider === "codex") return codexForemanModels.has(model);
+  if (provider === "opencode") {
+    return openRouterForemanModelId(model) !== null && !openRouterDenylist.has(model);
+  }
+  return false;
 }
 
 export function foremanProviderRoute(agent: {
@@ -69,9 +72,7 @@ export function foremanProviderRoute(agent: {
   model: string;
 }): ForemanProviderRoute | null {
   if (!isForemanModel(agent.provider, agent.model)) return null;
-  if (agent.provider === "codex") return "openai";
-  if (agent.provider === "opencode" && openRouterForemanModelId(agent.model)) return "openrouter";
-  return null;
+  return agent.provider === "codex" ? "openai" : "openrouter";
 }
 
 const foremanProviderNames = { codex: "Codex", opencode: "OpenCode + OpenRouter" } as const;
@@ -81,15 +82,19 @@ const foremanProviderNames = { codex: "Codex", opencode: "OpenCode + OpenRouter"
  * Shown beside the profile in the Foreman profile pickers.
  */
 export function foremanProfileBlocker(agent: { provider: string; model: string }): string | null {
-  if (!Object.hasOwn(foremanModels, agent.provider)) {
+  if (agent.provider !== "codex" && agent.provider !== "opencode") {
     return "agent provider not supported by the foreman";
   }
   return foremanProviderRoute(agent) ? null : "model not supported by the foreman";
 }
 
-/** One line per foreman provider naming its supported models, for picker help text. */
+/** The supported foreman models by provider, for picker help text. */
 export function foremanSupportedModelsHelp(): string {
-  return (Object.keys(FOREMAN_MODELS) as (keyof typeof FOREMAN_MODELS)[])
-    .map((provider) => `${foremanProviderNames[provider]}: ${FOREMAN_MODELS[provider].join(", ")}`)
-    .join(". ");
+  return [
+    `${foremanProviderNames.codex}: ${FOREMAN_MODELS.codex.join(", ")}`,
+    `${foremanProviderNames.opencode}: any openrouter/<author>/<model> model whose endpoints enforce max_tokens` +
+      (FOREMAN_OPENROUTER_DENYLIST.length
+        ? `, except ${FOREMAN_OPENROUTER_DENYLIST.join(", ")}`
+        : ""),
+  ].join(". ");
 }

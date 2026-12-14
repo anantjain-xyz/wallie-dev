@@ -14,10 +14,11 @@ import type { AgentProvider } from "@/lib/sandbox/types";
  * recommendations surface in CI instead of in a user's first run.
  *
  * New workspaces run the workflow foreman from their OpenCode profile, so the
- * `opencode` recommendation must also be a listed foreman model: add a new id to
- * `FOREMAN_MODELS` in `src/lib/factory-workflows/foreman-provider-route.ts` and,
- * with a migration, to `internal.factory_workflow_foreman_models`
- * (`foreman-provider-route.test.ts` fails otherwise).
+ * `opencode` recommendation must stay an exact `openrouter/<author>/<model>` id
+ * that is not in `FOREMAN_OPENROUTER_DENYLIST`
+ * (`src/lib/factory-workflows/foreman-provider-route.ts`;
+ * `foreman-provider-route.test.ts` fails otherwise). A Codex recommendation can
+ * run the foreman only when it is in `FOREMAN_MODELS.codex` with a pinned rate.
  *
  * Id syntax per provider:
  * - `codex`: bare OpenAI ids (no `openai/` prefix).

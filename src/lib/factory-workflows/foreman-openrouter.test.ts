@@ -6,7 +6,6 @@ import { decryptSecretValue, encryptSecretValue } from "@/lib/secrets/crypto";
 
 import type { WorkflowOccurrencePin } from "./deterministic-command";
 import { createOpenRouterForemanProvider } from "./foreman-openrouter";
-import { FOREMAN_MODELS } from "./foreman-provider-route";
 import type { ForemanInferenceProvider } from "./foreman-runtime";
 
 type ProviderRequest = Parameters<ForemanInferenceProvider>[0];
@@ -352,7 +351,12 @@ describe("issued foreman OpenRouter transport", () => {
     expect(infer).not.toHaveBeenCalled();
   });
 
-  it.each(FOREMAN_MODELS.opencode)("runs the listed foreman model %s", async (model) => {
+  it.each([
+    "openrouter/anthropic/claude-opus-5.5",
+    "openrouter/openai/gpt-6.3-astra",
+    // Any exact OpenRouter model can run; live endpoint pricing caps each attempt.
+    "openrouter/moonshotai/kimi-k2.5",
+  ])("runs the OpenRouter foreman model %s", async (model) => {
     const { issue, request, infer, prices, bind } = setup();
     const listed = model.replace(/^openrouter\//, "");
     prices.mockResolvedValueOnce(Response.json({ data: { id: listed, endpoints } }));

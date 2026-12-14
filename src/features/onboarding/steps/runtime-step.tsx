@@ -31,6 +31,11 @@ import { useReportStepDraft } from "@/features/onboarding/use-report-step-draft"
 import type { ClaudeCodeConnectionStatus } from "@/features/settings/claude-code-connection-panel";
 import type { CodexConnectionStatus } from "@/features/settings/codex-connection-panel";
 import type { CursorConnectionStatus } from "@/features/settings/cursor-connection-panel";
+import {
+  ModelCatalogPicker,
+  ModelCatalogWarning,
+  usesOpenRouterCatalog,
+} from "@/features/settings/model-catalog-picker";
 import type {
   OpenCodeConnectionStatus,
   OpenCodeDraftState,
@@ -816,13 +821,18 @@ function RuntimeModelField({
       ? [{ label: `Saved · ${savedModel}`, value: savedModel }]
       : [];
   const listedOptions = [...catalogOptions, ...savedOption];
-  const options = [
-    ...listedOptions,
-    ...discoveredModels.filter(
-      (option) => !listedOptions.some((listedOption) => listedOption.value === option.value),
-    ),
-  ];
-  const showCustom = custom || !options.some((option) => option.value === value);
+  const discoveredOptions = discoveredModels.filter(
+    (option) => !listedOptions.some((listedOption) => listedOption.value === option.value),
+  );
+  const options = [...listedOptions, ...discoveredOptions];
+  // A model chosen from the OpenRouter list below shows as itself, not as custom text.
+  const openRouterCatalog = usesOpenRouterCatalog(provider);
+  const pickedOption =
+    openRouterCatalog && value && !options.some((option) => option.value === value)
+      ? [{ label: `OpenRouter · ${value}`, value }]
+      : [];
+  const showCustom =
+    custom || (!pickedOption.length && !options.some((option) => option.value === value));
   return (
     <div className="space-y-2">
       <SelectField
@@ -832,7 +842,7 @@ function RuntimeModelField({
           setCustom(next === "__custom");
           if (next !== "__custom") onChange(next);
         }}
-        options={[...options, { label: "Custom model", value: "__custom" }]}
+        options={[...options, ...pickedOption, { label: "Custom model", value: "__custom" }]}
         value={showCustom ? "__custom" : value}
       />
       {showCustom ? (
@@ -850,6 +860,22 @@ function RuntimeModelField({
             value={value}
           />
         </label>
+      ) : null}
+      <ModelCatalogWarning provider={provider} value={value} />
+      {openRouterCatalog ? (
+        <Disclosure summary="Browse all OpenRouter models">
+          <ModelCatalogPicker
+            provider={provider}
+            value={value}
+            disabled={disabled}
+            showCurated={false}
+            showWarning={false}
+            onChange={(next) => {
+              setCustom(false);
+              onChange(next);
+            }}
+          />
+        </Disclosure>
       ) : null}
     </div>
   );

@@ -52,6 +52,9 @@ vi.mock("@/lib/pipeline/checkpoint-cleanup", () => ({
 vi.mock("@/lib/factory-workflows/sandbox-stop-drain", () => ({
   drainFactoryWorkflowSandboxStops: mocked.step("workflow sandbox stops"),
 }));
+vi.mock("@/lib/agent-config/provider-model-catalog-refresh", () => ({
+  refreshProviderModelCatalog: mocked.step("model catalog refresh"),
+}));
 vi.mock("./reconciler", () => ({
   reconcileLinearState: mocked.step("Linear reconciliation", {
     canceled: 1,
@@ -84,6 +87,7 @@ const ALL_STEPS = [
   "review-ready holds",
   "checkpoint cleanup",
   "workflow sandbox stops",
+  "model catalog refresh",
   "Linear reconciliation",
   "attachment cleanup",
   "workspace cleanup",

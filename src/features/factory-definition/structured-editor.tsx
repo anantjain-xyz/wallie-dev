@@ -8,6 +8,7 @@ import {
   AGENT_EFFORT_SELECT_OPTIONS,
   AGENT_PROVIDER_LABELS,
 } from "@/components/shared/agent-provider-options";
+import { Disclosure } from "@/components/ui/disclosure";
 import { MultiSelectField } from "@/components/ui/multi-select-field";
 import { SelectField } from "@/components/ui/select";
 import { ContextDocumentsEditor } from "@/features/factory-definition/context-documents-editor";
@@ -20,6 +21,11 @@ import {
 import { FactoryRepositoryBindingsEditor } from "@/features/factory-definition/repository-bindings-editor";
 import { ModelRoutingEditor } from "@/features/factory-definition/model-routing-editor";
 import { PipelineTextField, PipelineVariableHelp } from "@/features/pipeline/editor-primitives";
+import {
+  ModelCatalogPicker,
+  ModelCatalogWarning,
+  usesOpenRouterCatalog,
+} from "@/features/settings/model-catalog-picker";
 import {
   AGENT_CONFIG_LIMITS,
   AGENT_PROVIDER_DISPLAY_ORDER,
@@ -219,6 +225,18 @@ function AgentRuntimeFields({
           value={value.model}
         />
         <FieldError id={errorId("model")} message={errors.model} />
+        <ModelCatalogWarning provider={value.provider} value={value.model} />
+        {usesOpenRouterCatalog(value.provider) && !disabled ? (
+          <Disclosure summary="Choose from the model catalog">
+            <ModelCatalogPicker
+              provider={value.provider}
+              value={value.model}
+              showWarning={false}
+              pinNote="Choosing a model pins it in this definition. Activated revisions keep the model they were published with."
+              onChange={(model) => onChange({ model })}
+            />
+          </Disclosure>
+        ) : null}
       </div>
       {hideUnsupportedEffort && !effortSupported && value.effort === null ? null : (
         <div className="min-w-0 space-y-1.5">
