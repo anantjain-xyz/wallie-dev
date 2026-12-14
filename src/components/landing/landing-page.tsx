@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { GitHubIcon } from "@/components/shared/icons/github-icon";
 import { Wallie } from "@/components/shared/wallie";
 import { signupPath } from "@/lib/routes";
 
@@ -11,7 +12,8 @@ import { SessionTour } from "./session-tour";
 
 export const factoryTourHeading = "Self-improving software factory";
 
-const docsUrl = "https://github.com/anantjain-xyz/wallie-dev#readme";
+const repoUrl = "https://github.com/anantjain-xyz/wallie-dev";
+const docsUrl = `${repoUrl}#readme`;
 const selfHostingUrl =
   "https://github.com/anantjain-xyz/wallie-dev/blob/main/docs/deployment/self-hosting.md";
 const licenseUrl = "https://github.com/anantjain-xyz/wallie-dev/blob/main/LICENSE";
@@ -47,6 +49,14 @@ export function LandingPage() {
           </a>
         </nav>
         <div className={styles.mastActions}>
+          <a
+            href={repoUrl}
+            className={`${styles.button} ${styles.ghost} ${styles.mastAction} ${styles.mastIcon}`}
+            aria-label="Wallie on GitHub"
+            title="Star Wallie on GitHub"
+          >
+            <GitHubIcon />
+          </a>
           <Link
             href="/login"
             prefetch={false}
@@ -68,9 +78,6 @@ export function LandingPage() {
         <section className={`${styles.hero} ${styles.shell}`} aria-labelledby="hero-title">
           <div className={styles.heroGrid}>
             <div>
-              <p className={`${styles.technical} ${styles.tourLabel}`}>
-                <span className={styles.railMark} aria-hidden="true" /> The Wallie factory tour
-              </p>
               <h1 id="hero-title">{factoryTourHeading}</h1>
               <p className={styles.heroDeck}>
                 Set up a factory for your coding agents. Review their work, then use recurring
