@@ -25,7 +25,7 @@ for (const mobile of [false, true]) {
     await page.getByRole("link", { name: "Open session 1" }).click();
     const stages = page.getByRole("navigation", { name: "Pipeline stages" });
     await expect(
-      stages.getByRole("button", { name: "Plan: Not running", exact: true }),
+      stages.getByRole("button", { name: "Plan: Run stopped", exact: true }),
     ).toBeVisible();
     await capture(page, `stopped-${viewport}`);
     await page.getByRole("button", { name: "Queue Plan rerun", exact: true }).click();
@@ -40,6 +40,7 @@ for (const mobile of [false, true]) {
       await expect(current).toBeVisible();
       await expect(current).toHaveAttribute("aria-current", "step");
       await expect(current.locator('span[aria-hidden="true"]').first()).toHaveText("1");
+      await expect(stages.getByText("Run stopped", { exact: true })).toHaveCount(0);
       await expect(stages.getByText("Not running", { exact: true })).toHaveCount(0);
       await expect(stages.getByText("Failed", { exact: true })).toHaveCount(0);
       await capture(page, `${name}-${viewport}`);
@@ -74,6 +75,7 @@ for (const mobile of [false, true]) {
     const html = await response.text();
     expect(html).toContain('aria-label="Plan: Queued"');
     expect(html).not.toContain('aria-label="Plan: Not running"');
+    expect(html).not.toContain('aria-label="Plan: Run stopped"');
     await page.goto(url);
     const current = page.getByRole("button", { name: "Plan: Queued", exact: true });
     await expect(current).toBeVisible();
