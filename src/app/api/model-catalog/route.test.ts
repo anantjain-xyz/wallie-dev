@@ -86,6 +86,39 @@ describe("GET /api/model-catalog", () => {
     });
   });
 
+  it("returns more models than PostgREST's 1000-row cap from the single JSON value", async () => {
+    signedIn();
+    const rows = Array.from({ length: 1500 }, (_, index) => ({
+      provider: "openrouter",
+      model_id: `openrouter/bulk/model-${index}`,
+      canonical_slug: null,
+      name: `Bulk ${index}`,
+      context_length: 128_000,
+      max_completion_tokens: null,
+      pricing: { prompt: "0.000001", completion: "0.000002" },
+      foreman_capable: true,
+      delisted: false,
+      last_seen_at: "2026-12-13T00:00:00Z",
+    }));
+    mocked.rpc.mockResolvedValue({ data: rows, error: null });
+
+    const response = await GET();
+
+    expect(response.status).toBe(200);
+    const { models } = await response.json();
+    expect(models).toHaveLength(1500);
+    expect(models[1499]).toMatchObject({ id: "openrouter/bulk/model-1499", inputPerMillion: 1 });
+  });
+
+  it("refuses an answer that is not the catalog array", async () => {
+    signedIn();
+    mocked.rpc.mockResolvedValue({ data: { models: [] }, error: null });
+
+    const response = await GET();
+
+    expect(response.status).toBe(500);
+  });
+
   it("requires a signed-in user", async () => {
     mocked.createSupabaseServerClient.mockResolvedValue({ rpc: mocked.rpc });
     mocked.getSupabaseUserOrNull.mockResolvedValue(null);

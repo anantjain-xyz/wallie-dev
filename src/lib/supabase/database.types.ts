@@ -15920,21 +15920,7 @@ export type Database = {
           workspace_id: string
         }[]
       }
-      list_provider_model_catalog: {
-        Args: never
-        Returns: {
-          canonical_slug: string
-          context_length: number
-          delisted: boolean
-          foreman_capable: boolean
-          last_seen_at: string
-          max_completion_tokens: number
-          model_id: string
-          name: string
-          pricing: Json
-          provider: string
-        }[]
-      }
+      list_provider_model_catalog: { Args: never; Returns: Json }
       list_run_artifacts: {
         Args: {
           p_after_id?: string

@@ -36,12 +36,29 @@ function perMillion(usdPerToken: string | undefined) {
   return Number.isFinite(value) && value >= 0 ? Math.round(value * 1e6) / 1e6 : null;
 }
 
+/**
+ * The `list_provider_model_catalog` RPC answer: one JSON array, so PostgREST's
+ * `api.max_rows` cap on row sets cannot truncate the catalog.
+ */
+export const providerModelCatalogRowsSchema = z
+  .array(
+    z.object({
+      model_id: z.string().min(1).max(220),
+      name: z.string().max(200).nullable(),
+      context_length: z.number().int().positive().nullable(),
+      pricing: z.unknown(),
+      foreman_capable: z.boolean(),
+      delisted: z.boolean(),
+    }),
+  )
+  .max(5000);
+
 /** Map one `list_provider_model_catalog` row to a picker entry. */
 export function toProviderModelCatalogEntry(row: {
   model_id: string;
   name: string | null;
   context_length: number | null;
-  pricing: unknown;
+  pricing?: unknown;
   foreman_capable: boolean;
   delisted: boolean;
 }): ProviderModelCatalogEntry {

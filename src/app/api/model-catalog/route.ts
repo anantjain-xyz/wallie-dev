@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import {
   providerModelCatalogResponseSchema,
+  providerModelCatalogRowsSchema,
   toProviderModelCatalogEntry,
 } from "@/lib/agent-config/provider-model-catalog";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
@@ -13,7 +14,8 @@ const noStore = { "Cache-Control": "private, no-store" };
 /**
  * The global OpenRouter model catalog for the model pickers. Public provider
  * data, read with the signed-in user's client through the
- * `list_provider_model_catalog` RPC; no workspace data passes through it.
+ * `list_provider_model_catalog` RPC; no workspace data passes through it. The
+ * RPC returns one JSON array, so `api.max_rows` cannot truncate the list.
  */
 export async function GET() {
   const supabase = await createSupabaseServerClient();
@@ -26,7 +28,8 @@ export async function GET() {
   }
 
   const { data, error } = await supabase.rpc("list_provider_model_catalog");
-  if (error || !Array.isArray(data)) {
+  const rows = error ? null : providerModelCatalogRowsSchema.safeParse(data).data;
+  if (!rows) {
     return NextResponse.json(
       { error: "Wallie could not load the model catalog right now." },
       { headers: noStore, status: 500 },
@@ -34,7 +37,7 @@ export async function GET() {
   }
 
   const body = providerModelCatalogResponseSchema.parse({
-    models: data.map(toProviderModelCatalogEntry),
+    models: rows.map(toProviderModelCatalogEntry),
   });
   return NextResponse.json(body, { headers: privateCache });
 }

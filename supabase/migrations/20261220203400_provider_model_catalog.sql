@@ -256,36 +256,40 @@ revoke all on table internal.factory_workflow_foreman_model_denylist from public
 -- the cached endpoints accept `max_tokens`, prompt and completion prices are
 -- present, and the model is not denylisted; the foreman still re-checks live
 -- endpoint pricing on every attempt.
-create function public.list_provider_model_catalog()
-returns table (
-  provider text,
-  model_id text,
-  canonical_slug text,
-  name text,
-  context_length integer,
-  max_completion_tokens integer,
-  pricing jsonb,
-  foreman_capable boolean,
-  delisted boolean,
-  last_seen_at timestamptz
-)
+-- Returns one JSON array rather than a set of rows: PostgREST caps row sets at
+-- `api.max_rows` (1000), and OpenRouter lists more models than that.
+create function public.list_provider_model_catalog() returns jsonb
     language sql stable security definer
     set search_path to ''
     as $$
-  select catalog.provider, catalog.model_id, catalog.canonical_slug, catalog.name,
-    catalog.context_length, catalog.max_completion_tokens, catalog.pricing,
-    'max_tokens' = any(catalog.supported_parameters)
-      and coalesce(catalog.pricing ? 'prompt' and catalog.pricing ? 'completion', false)
-      and not exists (
-        select 1 from internal.factory_workflow_foreman_model_denylist denied
-        where denied.model = catalog.model_id
-      ),
-    catalog.delisted_at is not null,
-    catalog.last_seen_at
-  from internal.provider_model_catalog catalog
-  where auth.uid() is not null
-  order by catalog.provider, catalog.model_id
-  limit 5000;
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'provider', listed.provider,
+      'model_id', listed.model_id,
+      'canonical_slug', listed.canonical_slug,
+      'name', listed.name,
+      'context_length', listed.context_length,
+      'max_completion_tokens', listed.max_completion_tokens,
+      'pricing', listed.pricing,
+      'foreman_capable', listed.foreman_capable,
+      'delisted', listed.delisted,
+      'last_seen_at', listed.last_seen_at
+    ) order by listed.provider, listed.model_id), '[]'::jsonb)
+  from (
+    select catalog.provider, catalog.model_id, catalog.canonical_slug, catalog.name,
+      catalog.context_length, catalog.max_completion_tokens, catalog.pricing,
+      'max_tokens' = any(catalog.supported_parameters)
+        and coalesce(catalog.pricing ? 'prompt' and catalog.pricing ? 'completion', false)
+        and not exists (
+          select 1 from internal.factory_workflow_foreman_model_denylist denied
+          where denied.model = catalog.model_id
+        ) as foreman_capable,
+      catalog.delisted_at is not null as delisted,
+      catalog.last_seen_at
+    from internal.provider_model_catalog catalog
+    where auth.uid() is not null
+    order by catalog.provider, catalog.model_id
+    limit 5000
+  ) listed;
 $$;
 
 revoke all on function public.list_provider_model_catalog() from public, anon, authenticated;

@@ -108,16 +108,18 @@ reset role;
 insert into internal.factory_workflow_foreman_model_denylist (model, reason)
 values ('openrouter/acme/no-cap', 'Test denial.');
 set local role authenticated;
-select is((select count(*)::integer from public.list_provider_model_catalog()), 0,
+select is(public.list_provider_model_catalog(), '[]'::jsonb,
   'the RPC returns nothing without a signed-in user');
 set local request.jwt.claim.sub = '6e0c1a5e-0000-4000-8000-000000000099';
-select is((select array_agg(model_id || ':' || foreman_capable || ':' || delisted order by model_id)
-    from public.list_provider_model_catalog()),
+select is((select array_agg(model ->> 'model_id' || ':' || (model ->> 'foreman_capable') || ':'
+      || (model ->> 'delisted') order by model ->> 'model_id')
+    from jsonb_array_elements(public.list_provider_model_catalog()) model),
   array['openrouter/acme/no-cap:false:false', 'openrouter/acme/retiring:true:true',
     'openrouter/acme/unpriced:false:false', 'openrouter/anthropic/claude-opus-5.5:true:false'],
   'the RPC marks foreman-capable and delisted models');
-select is((select pricing ->> 'completion' from public.list_provider_model_catalog()
-    where model_id = 'openrouter/anthropic/claude-opus-5.5'), '0.000025',
+select is((select model #>> '{pricing,completion}'
+    from jsonb_array_elements(public.list_provider_model_catalog()) model
+    where model ->> 'model_id' = 'openrouter/anthropic/claude-opus-5.5'), '0.000025',
   'the RPC returns display pricing');
 select throws_ok($$select * from internal.provider_model_catalog$$, '42501', null,
   'authenticated cannot select the catalog table');
@@ -127,8 +129,19 @@ select throws_ok($$select public.claim_provider_model_catalog_refresh('openroute
   'authenticated cannot claim a refresh');
 reset role;
 set local role anon;
-select throws_ok($$select * from public.list_provider_model_catalog()$$, '42501', null,
+select throws_ok($$select public.list_provider_model_catalog()$$, '42501', null,
   'anon cannot call the catalog RPC');
+reset role;
+
+-- PostgREST caps row sets at api.max_rows (1000); the RPC returns one JSON
+-- array, so a catalog larger than that reaches the pickers whole.
+insert into internal.provider_model_catalog (provider, model_id, name)
+select 'openrouter', format('openrouter/bulk/model-%s', n), format('Bulk %s', n)
+from generate_series(1, 1200) n;
+set local role authenticated;
+select is((select jsonb_typeof(catalog) || ':' || jsonb_array_length(catalog)
+    from (select public.list_provider_model_catalog() as catalog) result), 'array:1204',
+  'the RPC returns every model in one JSON array, beyond the API row cap');
 reset role;
 
 select * from finish();
