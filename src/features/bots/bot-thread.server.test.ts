@@ -1,0 +1,125 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { readBotThread, serializeBotMessage } from "./bot-thread.server";
+
+const row = (overrides: Record<string, unknown>) =>
+  ({
+    id: "m",
+    sequence: 1,
+    request_id: "r",
+    author: "bot",
+    kind: "message",
+    body_md: "",
+    payload: {},
+    turn_id: "t",
+    created_at: "2026-12-19T10:00:00.000Z",
+    ...overrides,
+  }) as Parameters<typeof serializeBotMessage>[0];
+
+describe("bot thread serialization", () => {
+  it("renders only the bot's own messages as sanitized Markdown", () => {
+    const message = serializeBotMessage(
+      row({
+        body_md:
+          "**Done** <script>alert(1)</script> [x](javascript:alert(1)) [docs](https://wallie.dev) ![i](https://e.test/i.png)",
+      }),
+    );
+    expect(message.view).toBe("bot");
+    const html = message.view === "bot" ? message.html : "";
+    expect(html).toContain("<strong>Done</strong>");
+    expect(html).not.toMatch(/<script|javascript:|<img/u);
+    expect(html).toContain('href="https://wallie.dev"');
+    expect(html).toContain('rel="noopener noreferrer nofollow"');
+  });
+
+  it("keeps user, notice and card bodies as text and parses tool payloads", () => {
+    expect(serializeBotMessage(row({ author: "user", body_md: "**x**" }))).toMatchObject({
+      view: "user",
+      text: "**x**",
+    });
+    expect(
+      serializeBotMessage(
+        row({ author: "system", kind: "notice", payload: { code: "openrouter_key_missing" } }),
+      ),
+    ).toMatchObject({ view: "notice", notice: { missingModelKey: true } });
+    expect(
+      serializeBotMessage(row({ kind: "tool_step", payload: { tool: "t", status: "ok" } })),
+    ).toMatchObject({ view: "tool_step", step: { tool: "t", status: "succeeded" } });
+    expect(serializeBotMessage(row({ kind: "card", body_md: "<i>c</i>" }))).toMatchObject({
+      view: "card",
+      text: "<i>c</i>",
+    });
+  });
+});
+
+type Call = [string, ...unknown[]];
+
+function fakeClient(tables: Record<string, unknown[]>) {
+  const calls: Record<string, Call[]> = {};
+  const from = vi.fn((table: string) => {
+    calls[table] ??= [];
+    const builder: Record<string, unknown> = {};
+    for (const method of ["select", "eq", "order", "limit", "lt", "gt", "in"]) {
+      builder[method] = (...args: unknown[]) => {
+        calls[table].push([method, ...args]);
+        return builder;
+      };
+    }
+    builder.maybeSingle = async () => ({ data: tables[table][0] ?? null, error: null });
+    builder.then = (resolve: (value: unknown) => void) =>
+      resolve({ data: tables[table], error: null });
+    return builder;
+  });
+  return { client: { from } as never, calls };
+}
+
+describe("readBotThread", () => {
+  const bot = { id: "b", name: "Wallie", status: "active" };
+  const messages = (sequences: number[]) =>
+    sequences.map((sequence) => row({ sequence, author: "user", turn_id: null }));
+
+  it("reads the newest page oldest first, names turn columns, and reports older history", async () => {
+    const { client, calls } = fakeClient({
+      bots: [bot],
+      bot_messages: messages([60, 59, 58]),
+      bot_turns: [],
+    });
+    const page = await readBotThread({
+      supabase: client,
+      botId: "b",
+      window: { direction: "latest" },
+    });
+    expect(page?.messages.map(({ sequence }) => sequence)).toEqual([58, 59, 60]);
+    expect(page?.hasOlder).toBe(false);
+    expect(calls.bot_messages).toContainEqual(["order", "sequence", { ascending: false }]);
+    expect(calls.bot_messages).toContainEqual(["limit", 51]);
+    const turnSelect = calls.bot_turns.find(([method]) => method === "select");
+    expect(turnSelect?.[1]).not.toContain("*");
+    expect(turnSelect?.[1]).not.toMatch(/attempt_id|lease_id/u);
+  });
+
+  it("reads forward after a sequence for catch-up and flags another page", async () => {
+    const { client, calls } = fakeClient({
+      bots: [bot],
+      bot_messages: messages(Array.from({ length: 101 }, (_, index) => 11 + index)),
+      bot_turns: [],
+    });
+    const page = await readBotThread({
+      supabase: client,
+      botId: "b",
+      window: { direction: "after", sequence: 10 },
+    });
+    expect(page?.messages).toHaveLength(100);
+    expect(page?.messages[0].sequence).toBe(11);
+    expect(page?.hasMoreNewer).toBe(true);
+    expect(calls.bot_messages).toContainEqual(["gt", "sequence", 10]);
+    expect(calls.bot_messages).toContainEqual(["order", "sequence", { ascending: true }]);
+  });
+
+  it("returns null when RLS hides the bot", async () => {
+    const { client } = fakeClient({ bots: [], bot_messages: [], bot_turns: [] });
+    expect(
+      await readBotThread({ supabase: client, botId: "b", window: { direction: "latest" } }),
+    ).toBeNull();
+  });
+});

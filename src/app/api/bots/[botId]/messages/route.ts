@@ -1,0 +1,98 @@
+import { z } from "zod";
+
+import {
+  BOT_SEND_ERROR_STATUS,
+  botSendErrorFromDatabase,
+  type BotSendErrorCode,
+} from "@/features/bots/bot-send-errors";
+import {
+  BOT_MESSAGE_MAX_CHARACTERS,
+  type BotThreadWindow,
+} from "@/features/bots/bot-thread-contracts";
+import { readBotThread, serializeBotMessage } from "@/features/bots/bot-thread.server";
+import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
+import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+
+export const preferredRegion = "home";
+
+type Params = { params: Promise<{ botId: string }> };
+
+const headers = { "Cache-Control": "private, no-store" };
+const botIdSchema = z.string().uuid();
+const sequenceSchema = z.coerce.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+// A message is at most 16,000 code points; four UTF-8 bytes each, plus JSON escaping headroom.
+const MAX_BODY_BYTES = BOT_MESSAGE_MAX_CHARACTERS * 6 + 1024;
+const postSchema = z
+  .object({
+    body: z.string().refine((value) => Array.from(value).length <= BOT_MESSAGE_MAX_CHARACTERS),
+    requestId: z.string().uuid(),
+  })
+  .strict();
+
+function failure(code: BotSendErrorCode | "not_found" | "invalid_cursor", error: string) {
+  const status =
+    code === "not_found" ? 404 : code === "invalid_cursor" ? 400 : BOT_SEND_ERROR_STATUS[code];
+  return Response.json({ code, error }, { status, headers });
+}
+
+function readWindow(search: URLSearchParams): BotThreadWindow | null {
+  const before = search.getAll("before");
+  const after = search.getAll("after");
+  if (before.length + after.length === 0) return { direction: "latest" };
+  if (before.length + after.length > 1) return null;
+  const direction = before.length ? "before" : "after";
+  const sequence = sequenceSchema.safeParse(before[0] ?? after[0]);
+  return sequence.success ? { direction, sequence: sequence.data } : null;
+}
+
+/** A window of the viewer's own bot thread: latest, `?before=<sequence>`, or `?after=<sequence>`. */
+export async function GET(request: Request, { params }: Params) {
+  const botId = botIdSchema.safeParse((await params).botId);
+  if (!botId.success) return failure("not_found", "Bot not found.");
+  const window = readWindow(new URL(request.url).searchParams);
+  if (!window) return failure("invalid_cursor", "Invalid message cursor.");
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    if (!(await getSupabaseUserOrNull(supabase))) {
+      return failure("unauthenticated", "Unauthorized.");
+    }
+    const page = await readBotThread({ supabase, botId: botId.data, window });
+    if (!page) return failure("not_found", "Bot not found.");
+    return Response.json(page, { headers });
+  } catch {
+    return failure("server", "Could not load the conversation.");
+  }
+}
+
+/** Posts the viewer's message; repeating a request id with the same body returns the stored message. */
+export async function POST(request: Request, { params }: Params) {
+  const botId = botIdSchema.safeParse((await params).botId);
+  if (!botId.success) return failure("unavailable", "Bot not found.");
+  const raw = await readBoundedJsonBody(request, MAX_BODY_BYTES);
+  if (!raw.ok) {
+    return raw.code === "request_too_large"
+      ? failure("invalid_body", "The message is too long.")
+      : failure("invalid_request", "Invalid request.");
+  }
+  const input = postSchema.safeParse(raw.body);
+  if (!input.success) {
+    return input.error.issues.some(({ path }) => path[0] === "body")
+      ? failure("invalid_body", "The message is too long.")
+      : failure("invalid_request", "Invalid request.");
+  }
+
+  const supabase = await createSupabaseServerClient();
+  if (!(await getSupabaseUserOrNull(supabase))) return failure("unauthenticated", "Unauthorized.");
+  const { data, error } = await supabase.rpc("post_bot_message", {
+    p_bot_id: botId.data,
+    p_body_md: input.data.body,
+    p_request_id: input.data.requestId,
+  });
+  if (error || !data) {
+    const code = botSendErrorFromDatabase(error?.code);
+    return failure(code, code === "server" ? "Could not send the message." : error!.message);
+  }
+  return Response.json({ message: serializeBotMessage(data) }, { headers });
+}
