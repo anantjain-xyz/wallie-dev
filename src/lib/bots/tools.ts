@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
+import { parseRunFailure } from "@/lib/pipeline/run-failure";
 import type { Database } from "@/lib/supabase/database.types";
 
 import { BOT_TURN_LIMITS } from "./contracts";
@@ -19,6 +20,13 @@ const sessionStatuses = [
   "rejected",
   "failed",
 ] as const;
+
+const inboxKinds = ["review", "clarification"] as const;
+
+const sessionTargetProperties = {
+  number: { type: "integer", minimum: 1, description: "The session number, as in #12." },
+  session_id: { type: "string", description: "The session id (UUID)." },
+} as const;
 
 /** The read tools of this version. Each reads as the bot's owner. */
 export const BOT_TOOL_DEFINITIONS: readonly BotToolDefinition[] = [
@@ -71,6 +79,90 @@ export const BOT_TOOL_DEFINITIONS: readonly BotToolDefinition[] = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "list_inbox",
+      description:
+        "What waits on the member, exactly as their Inbox shows it: artifacts awaiting their review or approval (kind review) and clarification questions awaiting an answer (kind clarification), newest first, with counts. Failed sessions are not in the Inbox; use list_sessions with status failed for those.",
+      parameters: {
+        type: "object",
+        properties: {
+          kind: { type: "string", enum: [...inboxKinds], description: "Only this kind of item." },
+          factory: {
+            type: "string",
+            maxLength: 60,
+            description: "Only items of the factory with this slug.",
+          },
+          limit: { type: "integer", minimum: 1, maximum: 25, description: "Default 10." },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "read_artifact",
+      description:
+        "Read a session's stage artifact (the Markdown a stage produced) with its version, review decision and creation time. Without stage and version: the latest version of the session's current stage. The result also lists the stages with artifacts and the versions of the returned stage. A long body is cut and marked truncated.",
+      parameters: {
+        type: "object",
+        properties: {
+          ...sessionTargetProperties,
+          stage: {
+            type: "string",
+            maxLength: 60,
+            description: "Stage slug, such as plan or build. Default: the current stage.",
+          },
+          version: {
+            type: "integer",
+            minimum: 1,
+            description: "Artifact version of that stage. Default: the latest.",
+          },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "list_runs",
+      description:
+        "List a session's agent runs, newest first: stage, status, timing, whether it was a repair or a retry, the recorded failure reason, and token and cost usage (null when not recorded), plus totals over all runs. Use it to answer why a session failed or what it cost.",
+      parameters: {
+        type: "object",
+        properties: {
+          ...sessionTargetProperties,
+          stage: { type: "string", maxLength: 60, description: "Only runs of this stage slug." },
+          limit: { type: "integer", minimum: 1, maximum: 12, description: "Default 10." },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "read_conversation",
+      description:
+        "Read a session's conversation as the session page shows it, oldest to newest: the initial prompt, the member's follow-ups and review feedback, review-ready notices and system events, plus its clarification questions and answers. Long messages are cut. To read further back, pass before with the oldest sequence you have.",
+      parameters: {
+        type: "object",
+        properties: {
+          ...sessionTargetProperties,
+          limit: { type: "integer", minimum: 1, maximum: 25, description: "Default 15." },
+          before: {
+            type: "integer",
+            minimum: 1,
+            description: "Only messages with a lower sequence.",
+          },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
 ];
 
 const listArguments = z
@@ -82,15 +174,59 @@ const listArguments = z
     limit: z.number().int().min(1).max(25).optional(),
   })
   .strict();
-const getArguments = z
+const sessionTarget = {
+  number: z.number().int().min(1).max(2_147_483_647).optional(),
+  session_id: z.string().uuid().optional(),
+};
+const oneSession = <T extends { number?: number; session_id?: string }>(value: T) =>
+  (value.number === undefined) !== (value.session_id === undefined);
+const oneSessionMessage = { message: "Give exactly one of number or session_id." };
+const stageSlug = z.string().trim().min(1).max(60);
+
+const getArguments = z.object(sessionTarget).strict().refine(oneSession, oneSessionMessage);
+const inboxArguments = z
   .object({
-    number: z.number().int().min(1).max(2_147_483_647).optional(),
-    session_id: z.string().uuid().optional(),
+    kind: z.enum(inboxKinds).optional(),
+    factory: z.string().max(60).optional(),
+    limit: z.number().int().min(1).max(25).optional(),
+  })
+  .strict();
+const artifactArguments = z
+  .object({
+    ...sessionTarget,
+    stage: stageSlug.optional(),
+    version: z.number().int().min(1).max(2_147_483_647).optional(),
   })
   .strict()
-  .refine((value) => (value.number === undefined) !== (value.session_id === undefined), {
-    message: "Give exactly one of number or session_id.",
-  });
+  .refine(oneSession, oneSessionMessage);
+const runsArguments = z
+  .object({
+    ...sessionTarget,
+    stage: stageSlug.optional(),
+    limit: z.number().int().min(1).max(12).optional(),
+  })
+  .strict()
+  .refine(oneSession, oneSessionMessage);
+const conversationArguments = z
+  .object({
+    ...sessionTarget,
+    limit: z.number().int().min(1).max(25).optional(),
+    before: z.number().int().min(1).max(2_147_483_647).optional(),
+  })
+  .strict()
+  .refine(oneSession, oneSessionMessage);
+
+/** The RPC arguments that name a session; the schemas guarantee exactly one. */
+function sessionRpcTarget(args: { number?: number; session_id?: string }) {
+  return args.number !== undefined
+    ? { p_session_number: args.number }
+    : { p_session_id: args.session_id! };
+}
+
+/** "#12" when named by number, otherwise "a session". */
+function sessionLabel(args: { number?: number }) {
+  return args.number !== undefined ? `#${args.number}` : "a session";
+}
 
 export type BotToolOutcome =
   | {
@@ -121,41 +257,89 @@ function failure(
   };
 }
 
-/** Fits a list result by dropping trailing sessions, a session by shortening its prompt excerpt. */
-function boundedJson(data: unknown): string {
+type JsonRecord = Record<string, unknown>;
+const isRecord = (value: unknown): value is JsonRecord =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * List fields a result may shorten, and from which end. Conversations drop
+ * their oldest messages (they are newest last); other lists drop their tail.
+ */
+const trimmableLists: ReadonlyArray<{ key: string; dropOldest: boolean }> = [
+  { key: "sessions", dropOldest: false },
+  { key: "items", dropOldest: false },
+  { key: "runs", dropOldest: false },
+  { key: "messages", dropOldest: true },
+];
+
+/** Cuts a text field of `record` (at `path`) by the overflow and marks it truncated. */
+function shortenText(data: JsonRecord, path: readonly string[], limit: number): string | null {
+  const parents: JsonRecord[] = [data];
+  for (const key of path.slice(0, -1)) {
+    const next = parents.at(-1)![key];
+    if (!isRecord(next)) return null;
+    parents.push(next);
+  }
+  const field = path.at(-1)!;
+  const value = parents.at(-1)![field];
+  if (typeof value !== "string") return null;
+  const overflow = JSON.stringify(data).length - limit + 32;
+  let rebuilt: JsonRecord = {
+    ...parents.at(-1)!,
+    [field]: value.slice(0, Math.max(0, value.length - overflow)),
+    truncated: true,
+  };
+  for (let index = path.length - 2; index >= 0; index--) {
+    rebuilt = { ...parents[index]!, [path[index]!]: rebuilt };
+  }
+  const text = JSON.stringify(rebuilt);
+  return text.length <= limit ? text : null;
+}
+
+/**
+ * Fits a result into maxToolResultChars. The RPCs already bound their output;
+ * this is the backstop: a list loses entries (and reports has_more), a single
+ * record has its long text shortened.
+ */
+export function boundedJson(data: unknown): string {
   const limit = BOT_TURN_LIMITS.maxToolResultChars;
   let text = JSON.stringify(data);
   if (text.length <= limit) return text;
-  if (
-    data &&
-    typeof data === "object" &&
-    Array.isArray((data as { sessions?: unknown }).sessions)
-  ) {
-    const sessions = [...(data as { sessions: unknown[] }).sessions];
-    while (sessions.length > 0 && text.length > limit) {
-      sessions.pop();
-      text = JSON.stringify({ sessions, has_more: true, truncated: true });
+  if (!isRecord(data)) return JSON.stringify({ error: "result_too_large" });
+  for (const { key, dropOldest } of trimmableLists) {
+    const list = data[key];
+    if (!Array.isArray(list)) continue;
+    const kept = [...list];
+    while (kept.length > 0 && text.length > limit) {
+      if (dropOldest) kept.shift();
+      else kept.pop();
+      text = JSON.stringify({ ...data, [key]: kept, has_more: true, truncated: true });
     }
-    return text;
-  }
-  if (
-    data &&
-    typeof data === "object" &&
-    typeof (data as { prompt_excerpt?: unknown }).prompt_excerpt === "string"
-  ) {
-    const record = data as { prompt_excerpt: string };
-    const overflow = text.length - limit + 32;
-    text = JSON.stringify({
-      ...record,
-      prompt_excerpt: record.prompt_excerpt.slice(
-        0,
-        Math.max(0, record.prompt_excerpt.length - overflow),
-      ),
-      truncated: true,
-    });
     if (text.length <= limit) return text;
   }
+  for (const path of [["prompt_excerpt"], ["artifact", "body_md"]]) {
+    const shortened = shortenText(data, path, limit);
+    if (shortened) return shortened;
+  }
   return JSON.stringify({ error: "result_too_large" });
+}
+
+/** Adds the member-facing cause of each recorded run failure. */
+function withFailureCauses(data: unknown): unknown {
+  if (!isRecord(data) || !Array.isArray(data.runs)) return data;
+  return {
+    ...data,
+    runs: data.runs.map((run: unknown) => {
+      if (!isRecord(run) || !isRecord(run.failure)) return run;
+      const failure = parseRunFailure(JSON.stringify({ version: 1, ...run.failure }));
+      return failure
+        ? {
+            ...run,
+            failure: { code: failure.code, category: failure.category, cause: failure.cause },
+          }
+        : { ...run, failure: null };
+    }),
+  };
 }
 
 function readArguments(raw: string): unknown {
@@ -216,49 +400,111 @@ export async function runBotTool(
       arguments: args,
     };
   };
+  const invalid = (summary: string, error: z.ZodError) =>
+    failure("invalid_arguments", summary, {}, error.issues[0]?.message.slice(0, 200));
 
-  if (call.function.name === "list_sessions") {
-    const parsed = listArguments.safeParse(raw);
-    if (!parsed.success)
-      return failure(
-        "invalid_arguments",
-        "Listed sessions",
-        {},
-        parsed.error.issues[0]?.message.slice(0, 200),
+  switch (call.function.name) {
+    case "list_sessions": {
+      const parsed = listArguments.safeParse(raw);
+      if (!parsed.success) return invalid("Listed sessions", parsed.error);
+      const args = parsed.data;
+      const { data, error } = await admin
+        .rpc("list_bot_owner_sessions", {
+          ...identity,
+          ...(args.status ? { p_status: args.status } : {}),
+          ...(args.search?.trim() ? { p_search: args.search } : {}),
+          ...(args.factory ? { p_factory_slug: args.factory } : {}),
+          ...(args.include_archived ? { p_include_archived: true } : {}),
+          p_limit: args.limit ?? 10,
+        })
+        .abortSignal(rpcSignal);
+      return settle(error, data, "Listed sessions", loggedArguments(args));
+    }
+    case "get_session": {
+      const parsed = getArguments.safeParse(raw);
+      if (!parsed.success) return invalid("Read a session", parsed.error);
+      const args = parsed.data;
+      const { data, error } = await admin
+        .rpc("get_bot_owner_session", { ...identity, ...sessionRpcTarget(args) })
+        .abortSignal(rpcSignal);
+      const summary = args.number !== undefined ? `Read session #${args.number}` : "Read a session";
+      return settle(error, data, summary, loggedArguments(args));
+    }
+    case "list_inbox": {
+      const parsed = inboxArguments.safeParse(raw);
+      if (!parsed.success) return invalid("Checked the inbox", parsed.error);
+      const args = parsed.data;
+      const { data, error } = await admin
+        .rpc("list_bot_owner_inbox", {
+          ...identity,
+          ...(args.kind ? { p_kind: args.kind } : {}),
+          ...(args.factory ? { p_factory_slug: args.factory } : {}),
+          p_limit: args.limit ?? 10,
+        })
+        .abortSignal(rpcSignal);
+      const summary =
+        args.kind === "review"
+          ? "Checked the inbox for reviews"
+          : args.kind === "clarification"
+            ? "Checked the inbox for clarifications"
+            : "Checked the inbox";
+      return settle(error, data, summary, loggedArguments(args));
+    }
+    case "read_artifact": {
+      const parsed = artifactArguments.safeParse(raw);
+      if (!parsed.success) return invalid("Read an artifact", parsed.error);
+      const args = parsed.data;
+      const { data, error } = await admin
+        .rpc("get_bot_owner_artifact", {
+          ...identity,
+          ...sessionRpcTarget(args),
+          ...(args.stage ? { p_stage_slug: args.stage } : {}),
+          ...(args.version !== undefined ? { p_version: args.version } : {}),
+        })
+        .abortSignal(rpcSignal);
+      const artifact = `${args.stage ? `the ${args.stage.slice(0, 60)}` : "the latest"} artifact`;
+      const summary = `Read ${args.version !== undefined ? `version ${args.version} of ` : ""}${artifact} of ${sessionLabel(args)}`;
+      return settle(error, data, summary, loggedArguments(args));
+    }
+    case "list_runs": {
+      const parsed = runsArguments.safeParse(raw);
+      if (!parsed.success) return invalid("Listed runs", parsed.error);
+      const args = parsed.data;
+      const { data, error } = await admin
+        .rpc("list_bot_owner_session_runs", {
+          ...identity,
+          ...sessionRpcTarget(args),
+          ...(args.stage ? { p_stage_slug: args.stage } : {}),
+          p_limit: args.limit ?? 10,
+        })
+        .abortSignal(rpcSignal);
+      return settle(
+        error,
+        withFailureCauses(data),
+        `Listed the runs of ${sessionLabel(args)}`,
+        loggedArguments(args),
       );
-    const args = parsed.data;
-    const { data, error } = await admin
-      .rpc("list_bot_owner_sessions", {
-        ...identity,
-        ...(args.status ? { p_status: args.status } : {}),
-        ...(args.search?.trim() ? { p_search: args.search } : {}),
-        ...(args.factory ? { p_factory_slug: args.factory } : {}),
-        ...(args.include_archived ? { p_include_archived: true } : {}),
-        p_limit: args.limit ?? 10,
-      })
-      .abortSignal(rpcSignal);
-    return settle(error, data, "Listed sessions", loggedArguments(args));
-  }
-  if (call.function.name === "get_session") {
-    const parsed = getArguments.safeParse(raw);
-    if (!parsed.success)
-      return failure(
-        "invalid_arguments",
-        "Read a session",
-        {},
-        parsed.error.issues[0]?.message.slice(0, 200),
+    }
+    case "read_conversation": {
+      const parsed = conversationArguments.safeParse(raw);
+      if (!parsed.success) return invalid("Read a conversation", parsed.error);
+      const args = parsed.data;
+      const { data, error } = await admin
+        .rpc("get_bot_owner_session_conversation", {
+          ...identity,
+          ...sessionRpcTarget(args),
+          p_limit: args.limit ?? 15,
+          ...(args.before !== undefined ? { p_before_sequence: args.before } : {}),
+        })
+        .abortSignal(rpcSignal);
+      return settle(
+        error,
+        data,
+        `Read the conversation of ${sessionLabel(args)}`,
+        loggedArguments(args),
       );
-    const args = parsed.data;
-    const summary = args.number !== undefined ? `Read session #${args.number}` : "Read a session";
-    const { data, error } = await admin
-      .rpc("get_bot_owner_session", {
-        ...identity,
-        ...(args.number !== undefined
-          ? { p_session_number: args.number }
-          : { p_session_id: args.session_id! }),
-      })
-      .abortSignal(rpcSignal);
-    return settle(error, data, summary, loggedArguments(args));
+    }
+    default:
+      return failure("unknown_tool", "Used an unknown tool");
   }
-  return failure("unknown_tool", "Used an unknown tool");
 }
