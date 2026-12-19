@@ -239,6 +239,13 @@ stored row. If an append's outcome is unknown, the step index still advances.
 `P0005` (same request id, different input) should be impossible; if it
 happens the turn finishes `failed` with `message_conflict` and no notice.
 
+A turn has one final message. Once an attempt has sent one (the answer or a
+failure notice), it never appends another: if that append's outcome is unknown,
+or `finish_bot_turn` then fails, the attempt reads the turn's messages back and
+finishes as the stored final message says. If the message is not stored, or the
+turn still cannot be finished, the attempt stops and leaves the turn running;
+lease recovery requeues it and the next attempt resumes from what is stored.
+
 ### Usage
 
 `finish_bot_turn` gets the sum over this attempt's model calls. If any call's

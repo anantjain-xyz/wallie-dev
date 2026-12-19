@@ -41,7 +41,11 @@ export type BotTurnDependencies = {
   model?: string;
 };
 
-/** How an attempt ended. `lost`: the lease or the owner's authority went away and nothing more was written. */
+/**
+ * How an attempt ended. `lost`: nothing more was written, because the lease or
+ * the owner's authority went away, or because a stored outcome could not be
+ * recorded on the turn. Lease recovery picks the turn up again.
+ */
 export type BotTurnResult = "succeeded" | "failed" | "lost";
 
 const completionFailures: Record<
@@ -154,6 +158,8 @@ export async function runClaimedBotTurn(
 
   let step = 0;
   let usage: BotUsage = zeroUsage;
+  // Set before a final message is sent: from then on it may be stored, whatever the response says.
+  let terminalAttempted = false;
 
   const append = async (
     author: "bot" | "system",
@@ -162,6 +168,7 @@ export async function runClaimedBotTurn(
     payload: Record<string, Json>,
   ) => {
     assertLease();
+    if (payload.final === true) terminalAttempted = true;
     const current = step;
     const input = {
       ...identity,
@@ -214,6 +221,30 @@ export async function runClaimedBotTurn(
     throw new Error("Could not finish the bot turn.");
   };
 
+  const readOwnMessages = async () => {
+    const own = await admin
+      .from("bot_messages")
+      .select("sequence, author, kind, body_md, payload, turn_id")
+      .eq("bot_id", claim.bot_id)
+      .eq("turn_id", claim.turn_id)
+      .in("author", ["bot", "system"])
+      .order("sequence", { ascending: true })
+      .limit(64)
+      .abortSignal(rpcSignal());
+    if (own.error) throw new Error("Could not read the bot turn's messages.");
+    return own.data.map((row) => botLogMessageSchema.parse(row));
+  };
+
+  /** Finishes the turn the way its stored final message says it ended. */
+  const finishAsStored = (terminal: BotLogMessage) => {
+    const code = terminal.payload.error_code;
+    return typeof code === "string" && code in BOT_TURN_ERROR_DETAILS
+      ? finish("failed", code as BotTurnErrorCode)
+      : finish("succeeded");
+  };
+  const storedTerminal = (stored: BotLogMessage[]) =>
+    stored.find((message) => message.payload.final === true);
+
   const fail = async (code: BotTurnErrorCode) => {
     await append("system", "notice", BOT_TURN_ERROR_DETAILS[code], {
       code: botNoticeCode(code),
@@ -237,31 +268,16 @@ export async function runClaimedBotTurn(
     if (!context.success) throw new Error("The bot turn context was invalid.");
 
     // Resume after the steps earlier attempts of this turn already stored.
-    const own = await admin
-      .from("bot_messages")
-      .select("sequence, author, kind, body_md, payload, turn_id")
-      .eq("bot_id", claim.bot_id)
-      .eq("turn_id", claim.turn_id)
-      .in("author", ["bot", "system"])
-      .order("sequence", { ascending: true })
-      .limit(64)
-      .abortSignal(rpcSignal());
-    if (own.error) throw new Error("Could not read the bot turn's messages.");
-    const stored = own.data.map((row) => botLogMessageSchema.parse(row));
+    const stored = await readOwnMessages();
     let priorToolSteps = 0;
     for (const message of stored) {
       const storedStep = Number(message.payload.step);
       if (Number.isSafeInteger(storedStep) && storedStep >= step) step = storedStep + 1;
       if (message.kind === "tool_step") priorToolSteps++;
     }
-    const terminal = stored.find((message) => message.payload.final === true);
-    if (terminal) {
-      // An earlier attempt already answered: finish as it would have.
-      const code = terminal.payload.error_code;
-      return typeof code === "string" && code in BOT_TURN_ERROR_DETAILS
-        ? await finish("failed", code as BotTurnErrorCode)
-        : await finish("succeeded");
-    }
+    // An earlier attempt already answered: finish as it would have.
+    const terminal = storedTerminal(stored);
+    if (terminal) return await finishAsStored(terminal);
 
     const conversation = await loadConversation(admin, claim, rpcSignal());
     if (conversation.length === 0) return await finish("succeeded");
@@ -352,6 +368,14 @@ export async function runClaimedBotTurn(
     }
     log("internal_error", claim, { runtime, code: errorCode(error) });
     try {
+      if (terminalAttempted) {
+        // A final message was sent and may be stored, so a failure notice now
+        // would be a second, contradictory outcome. Finish as the stored one
+        // says; if it is not there or still cannot be recorded, leave the turn
+        // to lease recovery, whose next attempt resumes from what is stored.
+        const terminal = storedTerminal(await readOwnMessages());
+        return terminal ? await finishAsStored(terminal) : "lost";
+      }
       return await fail("internal_error");
     } catch {
       return "lost";

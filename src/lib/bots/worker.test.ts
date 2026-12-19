@@ -33,6 +33,7 @@ type Options = {
     count: number,
   ) => { status: number; code: string } | null;
   finishResult?: boolean;
+  finishError?: (count: number) => { status: number; code: string } | null;
   tools?: Record<string, (body: Record<string, unknown>) => Response>;
   prior?: StoredMessage[];
   claimed?: boolean;
@@ -84,6 +85,7 @@ function fakeDatabase(options: Options = {}) {
   ];
   const calls: Array<{ name: string; body: Record<string, unknown> }> = [];
   let appendCount = 0;
+  let finishCount = 0;
 
   const admin = createClient<Database>("https://bots.fixture.test", "service-fixture", {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -147,8 +149,15 @@ function fakeDatabase(options: Options = {}) {
                 );
               return Response.json({});
             }
-            case "finish_bot_turn":
+            case "finish_bot_turn": {
+              const failure = options.finishError?.(finishCount++);
+              if (failure)
+                return Response.json(
+                  { code: failure.code, message: "fixture" },
+                  { status: failure.status },
+                );
               return Response.json(options.finishResult ?? true);
+            }
             default: {
               const tool = options.tools?.[name];
               if (tool) return tool(body);
@@ -675,6 +684,68 @@ describe("runClaimedBotTurn", () => {
       "lost",
     );
     expect(db.finished()).toHaveLength(1);
+  });
+
+  it("finishes from the stored answer when the final append's responses were lost", async () => {
+    const db = fakeDatabase({ appendError: () => ({ status: 503, code: "XX000" }) });
+    const { fetcher } = provider(completion({ content: "Hello." }));
+
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "succeeded",
+    );
+    expect(db.appended()).toEqual([
+      expect.objectContaining({ author: "bot", kind: "message", body_md: "Hello." }),
+    ]);
+    expect(db.finished()).toEqual([
+      expect.objectContaining({ p_status: "succeeded", p_input_tokens: 100 }),
+    ]);
+  });
+
+  it("leaves an answered turn to recovery, without a failure notice, when finish keeps failing", async () => {
+    const db = fakeDatabase({ finishError: () => ({ status: 503, code: "XX000" }) });
+    const { fetcher } = provider(completion({ content: "Hello." }));
+
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "lost",
+    );
+    expect(db.appended()).toEqual([
+      expect.objectContaining({ author: "bot", kind: "message", body_md: "Hello." }),
+    ]);
+    expect(db.finished().every((body) => body.p_status === "succeeded")).toBe(true);
+  });
+
+  it("records an answered turn as succeeded once finish works again", async () => {
+    const db = fakeDatabase({
+      finishError: (count) => (count < 2 ? { status: 503, code: "XX000" } : null),
+    });
+    const { fetcher } = provider(completion({ content: "Hello." }));
+
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "succeeded",
+    );
+    expect(db.appended()).toHaveLength(1);
+    expect(db.finished()).toHaveLength(3);
+  });
+
+  it("keeps one failure notice when the failed turn cannot be finished", async () => {
+    const db = fakeDatabase({
+      cipher: null,
+      finishError: () => ({ status: 503, code: "XX000" }),
+    });
+    const fetcher = vi.fn<typeof fetch>();
+
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "lost",
+    );
+    expect(db.appended()).toEqual([
+      expect.objectContaining({
+        kind: "notice",
+        payload: expect.objectContaining({ error_code: "openrouter_key_missing", final: true }),
+      }),
+    ]);
+    expect(db.finished().every((body) => body.p_error_code === "openrouter_key_missing")).toBe(
+      true,
+    );
   });
 });
 
