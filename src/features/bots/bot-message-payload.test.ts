@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { BOT_TURN_ERROR_CODES, botNoticeCode } from "@/lib/bots/contracts";
 
-import { botNoticeKindForError, parseBotNotice, parseBotToolStep } from "./bot-message-payload";
+import {
+  botNoticeKindForError,
+  parseBotCard,
+  parseBotCardResolution,
+  parseBotNotice,
+  parseBotToolStep,
+} from "./bot-message-payload";
 
 describe("bot message payloads", () => {
   it("reads the runner's tool steps, with the summary from body_md", () => {
@@ -150,5 +156,148 @@ describe("bot message payloads", () => {
     }
     expect(botNoticeKindForError("authorization_revoked")).toBe("bot_turn_failed");
     expect(botNoticeKindForError(null)).toBe("generic");
+  });
+});
+
+const cardPayload = () => ({
+  card: "session_action",
+  version: 1,
+  action: "approve",
+  step: 2,
+  request_id: "b0730000-0000-4000-8000-0000000000c1",
+  resolution_request_id: "b0730000-0000-4000-8000-0000000000c2",
+  expires_at: "2026-12-20T10:00:00.123456+00:00",
+  session: {
+    id: "b0730000-0000-4000-8000-0000000000c3",
+    number: 12,
+    title: "Fix   the\nflaky test",
+    path: "/w/acme/sessions/12",
+    workspace_id: "b0730000-0000-4000-8000-0000000000c4",
+    factory_id: "b0730000-0000-4000-8000-0000000000c5",
+  },
+  expected: {
+    stage_id: "b0730000-0000-4000-8000-0000000000c6",
+    stage_slug: "plan",
+    stage_name: "Plan",
+    artifact_id: "b0730000-0000-4000-8000-0000000000c7",
+    artifact_version: 2,
+    review_revision: 4,
+  },
+});
+
+describe("bot action cards", () => {
+  const sentence = "Approve the Plan stage (version 2) of #12 “Fix the flaky test”.";
+
+  it("reads a session action card, ignoring fields it does not know", () => {
+    expect(parseBotCard({ ...cardPayload(), later: { input: "x" } }, sentence)).toEqual({
+      kind: "session_action",
+      action: "approve",
+      sentence,
+      requestId: "b0730000-0000-4000-8000-0000000000c1",
+      resolutionRequestId: "b0730000-0000-4000-8000-0000000000c2",
+      expiresAt: "2026-12-20T10:00:00.123456+00:00",
+      session: {
+        id: "b0730000-0000-4000-8000-0000000000c3",
+        number: 12,
+        title: "Fix the flaky test",
+        path: "/w/acme/sessions/12",
+        workspaceId: "b0730000-0000-4000-8000-0000000000c4",
+      },
+      expected: {
+        stageId: "b0730000-0000-4000-8000-0000000000c6",
+        stageName: "Plan",
+        artifactId: "b0730000-0000-4000-8000-0000000000c7",
+        artifactVersion: 2,
+        reviewRevision: 4,
+        runId: null,
+        runStatus: null,
+        cancelVia: null,
+        archivedAt: null,
+      },
+    });
+  });
+
+  it.each([
+    ["a newer card kind", { card: "session_input" }],
+    ["a newer version", { version: 2 }],
+    ["an unknown action", { action: "delete" }],
+    ["a missing request id", { request_id: "nope" }],
+    ["a bad expiry", { expires_at: "soon" }],
+    ["an off-site session path", { session: { ...cardPayload().session, path: "//evil.test/x" } }],
+    [
+      "a session path with a query",
+      { session: { ...cardPayload().session, path: "/w/a/sessions/1?x" } },
+    ],
+    [
+      "an approval without its review revision",
+      { expected: { ...cardPayload().expected, review_revision: "4" } },
+    ],
+    [
+      "a cancel without its route",
+      { action: "cancel", expected: { run_id: cardPayload().session.id } },
+    ],
+    [
+      "an unarchive without its archive time",
+      { action: "unarchive", expected: { archived_at: null } },
+    ],
+  ])("shows %s as an unknown card without buttons", (_label, change) => {
+    expect(parseBotCard({ ...cardPayload(), ...change }, sentence)).toEqual({
+      kind: "unknown",
+      sentence,
+    });
+  });
+
+  it("never throws on junk", () => {
+    for (const payload of [null, 7, "card", [], { card: "session_action", version: 1 }]) {
+      expect(parseBotCard(payload, null)).toEqual({ kind: "unknown", sentence: null });
+    }
+  });
+
+  it("reads each action's identities", () => {
+    expect(
+      parseBotCard(
+        {
+          ...cardPayload(),
+          action: "cancel",
+          expected: { run_id: "b0730000-0000-4000-8000-0000000000d1", cancel_via: "run" },
+        },
+        "Stop it.",
+      ),
+    ).toMatchObject({
+      action: "cancel",
+      expected: { runId: "b0730000-0000-4000-8000-0000000000d1", cancelVia: "run" },
+    });
+    expect(
+      parseBotCard(
+        {
+          ...cardPayload(),
+          action: "unarchive",
+          expected: { archived_at: "2026-12-18T10:00:00.123456+00:00" },
+        },
+        "Unarchive it.",
+      ),
+    ).toMatchObject({ expected: { archivedAt: "2026-12-18T10:00:00.123456+00:00" } });
+    expect(
+      parseBotCard({ ...cardPayload(), action: "archive", expected: {} }, "Archive it."),
+    ).toMatchObject({ kind: "session_action", action: "archive" });
+  });
+
+  it("reads card_resolved notices and nothing else", () => {
+    const id = "b0730000-0000-4000-8000-0000000000c9";
+    expect(
+      parseBotCardResolution({ code: "card_resolved", card_message_id: id, outcome: "dismissed" }),
+    ).toEqual({ cardMessageId: id, outcome: "dismissed", resultCode: null });
+    expect(
+      parseBotCardResolution({
+        code: "card_resolved",
+        card_message_id: id,
+        outcome: "failed",
+        result_code: "stale_version",
+      }),
+    ).toEqual({ cardMessageId: id, outcome: "failed", resultCode: "stale_version" });
+    expect(parseBotCardResolution({ code: "card_resolved", card_message_id: id })).toBeNull();
+    expect(parseBotCardResolution({ code: "card_resolved", outcome: "confirmed" })).toBeNull();
+    expect(parseBotCardResolution({ code: "bot_turn_failed" })).toBeNull();
+    expect(parseBotCardResolution(null)).toBeNull();
   });
 });

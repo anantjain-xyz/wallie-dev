@@ -37,6 +37,8 @@ export const RATE_LIMITS = {
   improvementProposals: { windowMs: 60_000, max: 10 },
   /** POST /api/bots/:id/messages — each message queues a model turn. */
   botMessages: { windowMs: 60_000, max: 20 },
+  /** POST /api/bots/:id/cards/:messageId/resolution — records how a card ended. */
+  botCards: { windowMs: 60_000, max: 30 },
   /** POST /api/workspaces/:id/maintenance/tick — manual worker recovery. */
   maintenance: { windowMs: 60_000, max: 3 },
   /** POST /api/sessions/:id/phase-action — approve/reject. */
@@ -177,6 +179,12 @@ export function describeRateLimits(): Array<{
       description:
         "Per signed-in user — caps messages to their bots, each of which queues a model turn.",
       ...RATE_LIMITS.botMessages,
+    },
+    {
+      endpoint: "POST /api/bots/:id/cards/:messageId/resolution",
+      scope: "botCards",
+      description: "Per signed-in user — caps recording how bot action cards ended.",
+      ...RATE_LIMITS.botCards,
     },
     {
       endpoint: "POST /api/workspaces/:id/maintenance/tick",

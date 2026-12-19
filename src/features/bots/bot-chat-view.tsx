@@ -25,8 +25,18 @@ import { workspaceIntegrationsPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 import {
+  BOT_CARD_BUTTON,
+  botCardActionName,
+  botCardDone,
+  botCardEffect,
+  botCardFailureCopy,
+  botCardInProgress,
+} from "./bot-card-copy";
+import {
   botNoticeKindForError,
+  type BotCardResolution,
   type BotNoticeKind,
+  type BotSessionCard,
   type BotToolStepStatus,
 } from "./bot-message-payload";
 import { botSendErrorCopy } from "./bot-send-errors";
@@ -36,16 +46,22 @@ import {
   type BotTurnView,
 } from "./bot-thread-contracts";
 import {
+  botCardStatus,
   botMessageLength,
   botWorkingState,
   buildBotThreadRows,
   sendableBotMessage,
+  type BotCardLocalState,
+  type BotCardStatus,
   type BotThreadRow,
   type BotThreadState,
   type PendingBotMessage,
 } from "./bot-thread-state";
 
-/** Starter prompts for a new thread. Wallie can only read in this version; keep them honest. */
+/**
+ * Starter prompts for a new thread. Wallie reads sessions and can propose a few
+ * session actions as cards the member confirms; keep the prompts honest.
+ */
 export const BOT_STARTER_PROMPTS = [
   "Which of my sessions are waiting on me?",
   "Summarize what my sessions did today.",
@@ -58,6 +74,8 @@ const COUNTER_FROM = BOT_MESSAGE_MAX_CHARACTERS - 1_000;
 
 export type BotOlderStatus = "idle" | "loading" | "error";
 
+type CardMessage = Extract<BotThreadMessage, { view: "card" }>;
+
 export type BotChatViewProps = {
   canManageWorkspace: boolean;
   className?: string;
@@ -66,6 +84,11 @@ export type BotChatViewProps = {
   initialNow: string;
   olderStatus: BotOlderStatus;
   onDismissPending: (requestId: string) => void;
+  /** Runs a card's action through the member's own route, then records the outcome. */
+  onConfirmCard: (message: CardMessage, card: BotSessionCard) => void;
+  onDismissCard: (message: CardMessage, card: BotSessionCard) => void;
+  /** Records an outcome again after recording failed; never repeats the action. */
+  onRetryCardRecord: (message: CardMessage) => void;
   onLoadOlder: () => void;
   /** Sends text; a retry passes the failed message's request id so it stays idempotent. */
   onSend: (text: string, requestId?: string) => void;
@@ -120,8 +143,11 @@ export function BotChatView({
   initialDraft = "",
   initialNow,
   olderStatus,
+  onConfirmCard,
+  onDismissCard,
   onDismissPending,
   onLoadOlder,
+  onRetryCardRecord,
   onSend,
   state,
   toolStepsOpen = false,
@@ -153,6 +179,17 @@ export function BotChatView({
   const integrationsHref = workspaceIntegrationsPath(workspaceSlug, "workspace-secrets");
   const notice = connectionNotice(connection);
   const firstSequence = state.messages[0]?.sequence ?? null;
+  // Cards expire on their own clock; start from the server's time so the first render matches.
+  const [now, setNow] = useState(() => Date.parse(initialNow));
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const first = window.setTimeout(tick, 0);
+    const timer = window.setInterval(tick, 30_000);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+    };
+  }, []);
 
   // Keep the reader's place when older history lands above it; otherwise follow
   // new messages only while the reader is at the bottom (or just sent one).
@@ -347,11 +384,17 @@ export function BotChatView({
                   <BotThreadRowView
                     botName={botName}
                     canManageWorkspace={canManageWorkspace}
+                    cardsClosed={composerDisabled}
+                    cardStates={state.cards}
                     disabled={composerDisabled}
                     initialNow={initialNow}
                     integrationsHref={integrationsHref}
+                    now={now}
+                    onConfirmCard={onConfirmCard}
+                    onDismissCard={onDismissCard}
                     onEdit={editPending}
                     onRetry={retryPending}
+                    onRetryCardRecord={onRetryCardRecord}
                     row={row}
                     toolStepsOpen={toolStepsOpen}
                   />
@@ -465,8 +508,8 @@ function BotEmptyState({
         <h2 className="type-section-title">Ask {botName} about your sessions</h2>
         <p className="text-sm text-muted">
           {botName} can read your sessions in this workspace and answer questions about them: what’s
-          running, what’s waiting on you, and what happened. For now it only reads. It won’t start,
-          approve or change anything.
+          running, what’s waiting on you, and what happened. Ask it to approve, retry, stop, archive
+          or unarchive a session and it shows you a card to confirm. Nothing changes until you do.
         </p>
       </div>
       <ul
@@ -493,11 +536,18 @@ function BotEmptyState({
 type RowProps = {
   botName: string;
   canManageWorkspace: boolean;
+  /** The bot is archived or unreachable: cards can no longer be resolved. */
+  cardsClosed: boolean;
+  cardStates: Record<string, BotCardLocalState>;
   disabled: boolean;
   initialNow: string;
   integrationsHref: string;
+  now: number;
+  onConfirmCard: BotChatViewProps["onConfirmCard"];
+  onDismissCard: BotChatViewProps["onDismissCard"];
   onEdit: (pending: PendingBotMessage) => void;
   onRetry: (pending: PendingBotMessage) => void;
+  onRetryCardRecord: BotChatViewProps["onRetryCardRecord"];
   row: BotThreadRow;
   toolStepsOpen: boolean;
 };
@@ -509,6 +559,8 @@ function BotThreadRowView(props: RowProps) {
       return <BotMessageView {...props} message={row.message} />;
     case "tools":
       return <BotToolSteps active={row.active} open={props.toolStepsOpen} steps={row.steps} />;
+    case "card":
+      return <BotCardView {...props} message={row.message} resolution={row.resolution} />;
     case "turn-outcome":
       return <BotTurnOutcome {...props} turn={row.turn} />;
     case "pending":
@@ -590,20 +642,229 @@ function BotMessageView({
           secretName={message.notice.secretName}
         />
       );
+    // Cards are rows of their own; a resolution only settles its card.
     case "card":
-      return (
-        <div className="rounded-content border border-border bg-canvas px-3 py-2 text-sm">
-          <p className="text-muted">{botName} shared something this page can’t show yet.</p>
-          {message.text ? (
-            <p className="mt-1 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
-              {message.text}
-            </p>
-          ) : null}
-        </div>
-      );
+    case "card_resolution":
+      return null;
     case "tool_step":
       return <BotToolSteps active={false} open={false} steps={[message]} />;
   }
+}
+
+function statusAnnouncement(card: BotSessionCard, status: BotCardStatus) {
+  const name = botCardActionName(card);
+  switch (status.state) {
+    case "confirmed":
+      return `${name}: ${botCardDone(card)}`;
+    case "dismissed":
+      return `${name}: dismissed. Nothing was changed.`;
+    case "failed":
+      return status.resultCode === "unconfirmed"
+        ? `${name}: not confirmed. ${botCardFailureCopy(status.resultCode)}`
+        : `${name} didn’t go through. ${botCardFailureCopy(status.resultCode)}`;
+    default:
+      return null;
+  }
+}
+
+/**
+ * A session action the bot proposed. Nothing happens until the member presses
+ * the confirm button, which calls the member's own route; Dismiss only records
+ * the dismissal. A resolved card keeps focus on its status line so a keyboard
+ * user does not lose their place when the buttons go.
+ */
+function BotCardView({
+  botName,
+  cardsClosed,
+  cardStates,
+  initialNow,
+  message,
+  now,
+  onConfirmCard,
+  onDismissCard,
+  onRetryCardRecord,
+  resolution,
+}: RowProps & { message: CardMessage; resolution: BotCardResolution | null }) {
+  const { announce } = useOptionalLiveRegion();
+  const statusRef = useRef<HTMLParagraphElement | null>(null);
+  const cardRef = useRef<HTMLElement | null>(null);
+  const titleId = useId();
+  const card = message.card.kind === "session_action" ? message.card : null;
+  const status: BotCardStatus | null = card
+    ? botCardStatus({ card, closed: cardsClosed, local: cardStates[message.id], now, resolution })
+    : null;
+  const busy = status?.state === "confirming" || status?.state === "dismissing";
+  const wasBusyRef = useRef(false);
+  const settledText = card && status ? statusAnnouncement(card, status) : null;
+
+  // Announce and keep focus only for a resolution this tab was waiting for.
+  useEffect(() => {
+    if (busy) {
+      wasBusyRef.current = true;
+      return;
+    }
+    if (!wasBusyRef.current || !settledText) return;
+    wasBusyRef.current = false;
+    announce(settledText);
+    const active = document.activeElement;
+    if (!active || active === document.body || cardRef.current?.contains(active)) {
+      statusRef.current?.focus();
+    }
+  }, [announce, busy, settledText]);
+
+  if (!card || !status) {
+    return (
+      <div className="rounded-content border border-border bg-canvas px-3 py-2 text-sm">
+        <MessageMeta author={botName} createdAt={message.createdAt} initialNow={initialNow} />
+        {message.card.sentence ? (
+          <p className="whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
+            {message.card.sentence}
+          </p>
+        ) : null}
+        <p className="mt-1 text-muted">This page can’t act on this request. Nothing was changed.</p>
+      </div>
+    );
+  }
+
+  const name = botCardActionName(card);
+  const sessionLink = (
+    <Link
+      className="text-accent underline underline-offset-2 [overflow-wrap:anywhere]"
+      href={card.session.path}
+    >
+      #{card.session.number} {card.session.title}
+    </Link>
+  );
+  const openSession = (
+    <Link className="text-accent underline underline-offset-2" href={card.session.path}>
+      Open #{card.session.number}
+    </Link>
+  );
+  const resolved =
+    status.state === "confirmed" || status.state === "dismissed" || status.state === "failed";
+  // The route's answer was lost or unreadable: whether it happened is unknown.
+  const unconfirmed = status.state === "failed" && status.resultCode === "unconfirmed";
+
+  return (
+    <article
+      aria-labelledby={titleId}
+      className={cn(
+        "rounded-content border px-3 py-3 text-sm",
+        status.state === "pending" || busy
+          ? "border-border-strong bg-sheet"
+          : status.state === "failed"
+            ? unconfirmed
+              ? "border-warning bg-warning-soft"
+              : "border-danger bg-danger-soft"
+            : "border-border bg-canvas",
+      )}
+      data-bot-card={status.state}
+      ref={cardRef}
+    >
+      <MessageMeta author={botName} createdAt={message.createdAt} initialNow={initialNow} />
+      <p className="font-medium text-foreground [overflow-wrap:anywhere]" id={titleId}>
+        {card.sentence}
+      </p>
+      <p className="mt-1 text-muted">Session {sessionLink}</p>
+      {status.state === "pending" || busy ? (
+        <p className="mt-2 text-foreground">
+          {botCardEffect(card)} Nothing changes until you confirm.
+        </p>
+      ) : null}
+
+      <p
+        className={cn(
+          "mt-2 outline-none",
+          status.state === "failed" ? "text-foreground" : "text-muted",
+          (status.state === "pending" || status.state === "closed") && "sr-only",
+        )}
+        ref={statusRef}
+        role="status"
+        tabIndex={-1}
+      >
+        {status.state === "pending" ? (
+          "Waiting for you to confirm or dismiss."
+        ) : busy ? (
+          status.state === "confirming" ? (
+            botCardInProgress(card)
+          ) : (
+            "Dismissing…"
+          )
+        ) : status.state === "confirmed" ? (
+          <>
+            <span className="font-medium text-foreground">{botCardDone(card)}</span> You confirmed
+            this.
+          </>
+        ) : status.state === "dismissed" ? (
+          "Dismissed. Nothing was changed."
+        ) : status.state === "failed" ? (
+          <>
+            <span className="font-medium">
+              {unconfirmed ? "Not confirmed." : "Didn’t go through."}
+            </span>{" "}
+            {botCardFailureCopy(status.resultCode)} {openSession}
+          </>
+        ) : status.state === "expired" ? (
+          <>This request expired. Nothing was changed. {openSession} to do it yourself.</>
+        ) : null}
+      </p>
+      {status.state === "closed" ? (
+        <p className="mt-2 text-muted">
+          {botName} is unavailable, so this request can’t be confirmed here. Nothing was changed.{" "}
+          {openSession} to do it yourself.
+        </p>
+      ) : null}
+
+      {resolved && status.saving ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+          {status.saving === "recording" ? (
+            <p className="text-muted">Saving the result…</p>
+          ) : (
+            <>
+              <p className="text-danger" role="alert">
+                Couldn’t save this result to the conversation. Nothing will be done again.
+              </p>
+              <button
+                aria-label={`Save the result of “${name}”`}
+                className="ui-button min-h-9 text-xs"
+                onClick={() => onRetryCardRecord(message)}
+                type="button"
+              >
+                Save result
+              </button>
+            </>
+          )}
+        </div>
+      ) : null}
+
+      {status.state === "pending" || busy ? (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            aria-label={name}
+            className={cn(
+              "inline-flex min-h-9 items-center gap-2",
+              card.action === "approve" ? "ui-button-primary" : "ui-button",
+            )}
+            disabled={busy}
+            onClick={() => onConfirmCard(message, card)}
+            type="button"
+          >
+            {status.state === "confirming" ? <Spinner /> : null}
+            {BOT_CARD_BUTTON[card.action]}
+          </button>
+          <button
+            aria-label={`Dismiss “${name}”`}
+            className="ui-button min-h-9"
+            disabled={busy}
+            onClick={() => onDismissCard(message, card)}
+            type="button"
+          >
+            Dismiss
+          </button>
+        </div>
+      ) : null}
+    </article>
+  );
 }
 
 const STEP_STATUS_LABEL: Record<BotToolStepStatus, string> = {

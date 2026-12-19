@@ -1,3 +1,6 @@
+import type { BotCardOutcome } from "@/lib/bots/contracts";
+
+import type { BotCardResolution, BotSessionCard } from "./bot-message-payload";
 import { BOT_MESSAGE_MAX_CHARACTERS } from "./bot-thread-contracts";
 import type {
   BotSummary,
@@ -15,6 +18,18 @@ export type PendingBotMessage = {
   error: BotSendErrorCode | null;
 };
 
+/**
+ * What this tab knows about a card the server has not recorded a resolution
+ * for yet. Once the action ran, its outcome is kept here (and in
+ * `localStorage`, see `bot-card-actions.ts`) so only the recording is retried,
+ * never the action.
+ */
+export type BotCardLocalState =
+  | { phase: "confirming" }
+  | { phase: "dismissing" }
+  | { phase: "recording"; outcome: BotCardOutcome; resultCode: string | null }
+  | { phase: "record_failed"; outcome: BotCardOutcome; resultCode: string | null };
+
 export type BotThreadState = {
   bot: BotSummary;
   /** Confirmed messages, unique and ascending by `sequence`. */
@@ -30,6 +45,8 @@ export type BotThreadState = {
   hasOlder: boolean;
   /** The viewer lost access (or the bot is gone); the thread stops updating. */
   unavailable: boolean;
+  /** Cards this tab is resolving, by card message id. */
+  cards: Record<string, BotCardLocalState>;
 };
 
 export type BotThreadAction =
@@ -39,6 +56,8 @@ export type BotThreadAction =
   | { type: "send-succeeded"; message: BotThreadMessage }
   | { type: "send-failed"; requestId: string; error: BotSendErrorCode }
   | { type: "pending-dismissed"; requestId: string }
+  | { type: "card-local"; messageId: string; local: BotCardLocalState | null }
+  | { type: "card-recorded"; messageId: string; message: BotThreadMessage }
   | { type: "unavailable" };
 
 export function initialBotThreadState(page: BotThreadPage): BotThreadState {
@@ -50,6 +69,7 @@ export function initialBotThreadState(page: BotThreadPage): BotThreadState {
     syncFloor: Math.max(0, (page.messages[0]?.sequence ?? 1) - 1),
     hasOlder: page.hasOlder,
     unavailable: false,
+    cards: {},
   };
 }
 
@@ -141,6 +161,17 @@ export function botThreadReducer(state: BotThreadState, action: BotThreadAction)
         ...state,
         pending: state.pending.filter(({ requestId }) => requestId !== action.requestId),
       };
+    case "card-local": {
+      const cards = { ...state.cards };
+      if (action.local) cards[action.messageId] = action.local;
+      else delete cards[action.messageId];
+      return { ...state, cards };
+    }
+    case "card-recorded": {
+      const cards = { ...state.cards };
+      delete cards[action.messageId];
+      return { ...state, cards, messages: mergeMessages(state.messages, [action.message]) };
+    }
     case "unavailable":
       return { ...state, unavailable: true };
   }
@@ -191,6 +222,13 @@ export type BotThreadRow =
       active: boolean;
       steps: Extract<BotThreadMessage, { view: "tool_step" }>[];
     }
+  | {
+      type: "card";
+      key: string;
+      message: Extract<BotThreadMessage, { view: "card" }>;
+      /** The `card_resolved` notice for this card, once one is loaded. */
+      resolution: BotCardResolution | null;
+    }
   | { type: "turn-outcome"; key: string; turn: BotTurnView }
   | { type: "pending"; key: string; pending: PendingBotMessage };
 
@@ -217,7 +255,15 @@ export function buildBotThreadRows(
 ): BotThreadRow[] {
   const lastIndexByTurn = new Map<string, number>();
   const turnsWithNotice = new Set<string>();
+  const resolutions = new Map<string, BotCardResolution>();
   state.messages.forEach((message, index) => {
+    if (message.view === "card_resolution") {
+      // The first notice wins; `resolve_bot_card` stores at most one per card.
+      if (!resolutions.has(message.resolution.cardMessageId)) {
+        resolutions.set(message.resolution.cardMessageId, message.resolution);
+      }
+      return;
+    }
     if (!message.turnId) return;
     lastIndexByTurn.set(message.turnId, index);
     if (message.view === "notice") turnsWithNotice.add(message.turnId);
@@ -225,6 +271,7 @@ export function buildBotThreadRows(
 
   const rows: BotThreadRow[] = [];
   state.messages.forEach((message, index) => {
+    if (message.view === "card_resolution") return;
     const previous = rows.at(-1);
     const turn = message.turnId ? state.turns[message.turnId] : undefined;
     const lastOfTurn = Boolean(message.turnId && lastIndexByTurn.get(message.turnId) === index);
@@ -242,6 +289,13 @@ export function buildBotThreadRows(
           steps: [message],
         });
       }
+    } else if (message.view === "card") {
+      rows.push({
+        type: "card",
+        key: `card-${message.sequence}`,
+        message,
+        resolution: resolutions.get(message.id) ?? null,
+      });
     } else {
       rows.push({ type: "message", key: `message-${message.sequence}`, message });
     }
@@ -272,4 +326,60 @@ export function sendableBotMessage(text: string): string | null {
   if (BLANK.test(text)) return null;
   const trimmed = text.replace(/^[ \t\r\n]+|[ \t\r\n]+$/gu, "");
   return botMessageLength(trimmed) <= BOT_MESSAGE_MAX_CHARACTERS ? trimmed : null;
+}
+
+export type BotCardStatus =
+  | { state: "pending" }
+  | { state: "confirming" | "dismissing" }
+  | {
+      state: "confirmed" | "dismissed" | "failed";
+      resultCode: string | null;
+      /** The action ran here but the outcome is not recorded yet. */
+      saving: "recording" | "record_failed" | null;
+    }
+  | { state: "expired" }
+  /** The bot is archived or unreachable: the card can no longer be resolved. */
+  | { state: "closed" };
+
+const OUTCOME_STATE = {
+  confirmed: "confirmed",
+  dismissed: "dismissed",
+  failed: "failed",
+} as const satisfies Record<BotCardOutcome, string>;
+
+/**
+ * How a card shows now. A recorded resolution always wins; then what this tab
+ * did; then expiry, judged on the card's own `expires_at`.
+ */
+export function botCardStatus({
+  card,
+  closed,
+  local,
+  now,
+  resolution,
+}: {
+  card: BotSessionCard;
+  closed: boolean;
+  local: BotCardLocalState | undefined;
+  now: number;
+  resolution: BotCardResolution | null;
+}): BotCardStatus {
+  if (resolution) {
+    return {
+      state: OUTCOME_STATE[resolution.outcome],
+      resultCode: resolution.resultCode,
+      saving: null,
+    };
+  }
+  if (local?.phase === "confirming" || local?.phase === "dismissing") return { state: local.phase };
+  if (local) {
+    return {
+      state: OUTCOME_STATE[local.outcome],
+      resultCode: local.resultCode,
+      saving: local.phase,
+    };
+  }
+  if (Date.parse(card.expiresAt) <= now) return { state: "expired" };
+  if (closed) return { state: "closed" };
+  return { state: "pending" };
 }

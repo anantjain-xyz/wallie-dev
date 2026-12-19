@@ -5,9 +5,14 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { testCard, testCardMessage, testResolution } from "./bot-card.fixtures";
 import { BotChatView, BOT_STARTER_PROMPTS } from "./bot-chat-view";
 import type { BotThreadMessage, BotThreadPage } from "./bot-thread-contracts";
-import { initialBotThreadState, type BotThreadState } from "./bot-thread-state";
+import {
+  initialBotThreadState,
+  type BotCardLocalState,
+  type BotThreadState,
+} from "./bot-thread-state";
 
 afterEach(cleanup);
 
@@ -38,6 +43,9 @@ function renderView(state: BotThreadState, props: { canManageWorkspace?: boolean
       initialNow="2026-12-19T10:00:00.000Z"
       olderStatus="idle"
       onDismissPending={vi.fn()}
+      onConfirmCard={vi.fn()}
+      onDismissCard={vi.fn()}
+      onRetryCardRecord={vi.fn()}
       onLoadOlder={vi.fn()}
       onSend={onSend}
       state={state}
@@ -236,6 +244,9 @@ describe("BotChatView", () => {
         initialNow="2026-12-19T10:00:00.000Z"
         olderStatus="idle"
         onDismissPending={vi.fn()}
+        onConfirmCard={vi.fn()}
+        onDismissCard={vi.fn()}
+        onRetryCardRecord={vi.fn()}
         onLoadOlder={vi.fn()}
         onSend={onSend}
         state={state}
@@ -260,6 +271,9 @@ describe("BotChatView", () => {
         initialNow="2026-12-19T10:00:00.000Z"
         olderStatus="idle"
         onDismissPending={onDismissPending}
+        onConfirmCard={vi.fn()}
+        onDismissCard={vi.fn()}
+        onRetryCardRecord={vi.fn()}
         onLoadOlder={vi.fn()}
         onSend={vi.fn()}
         state={state}
@@ -279,5 +293,143 @@ describe("BotChatView", () => {
     );
     expect(composer).toBeDisabled();
     expect(screen.getByText(/Wallie is archived/u)).toBeInTheDocument();
+  });
+});
+
+describe("BotChatView action cards", () => {
+  const approve = testCardMessage(testCard("approve"), 2);
+  const archive = testCardMessage(
+    testCard("archive", { session: { ...testCard("archive").session, number: 31 } }),
+    3,
+  );
+
+  function renderCards(
+    messages: BotThreadMessage[],
+    {
+      cards = {},
+      archived = false,
+    }: { cards?: Record<string, BotCardLocalState>; archived?: boolean } = {},
+  ) {
+    const handlers = {
+      onConfirmCard: vi.fn(),
+      onDismissCard: vi.fn(),
+      onRetryCardRecord: vi.fn(),
+    };
+    const base = initialBotThreadState(
+      page([user, ...messages], archived ? { bot: { ...bot, status: "archived" } } : {}),
+    );
+    const view = render(
+      <BotChatView
+        canManageWorkspace
+        initialNow="2026-12-19T10:00:00.000Z"
+        olderStatus="idle"
+        onDismissPending={vi.fn()}
+        onLoadOlder={vi.fn()}
+        onSend={vi.fn()}
+        state={{ ...base, cards }}
+        workspaceSlug="acme"
+        {...handlers}
+      />,
+    );
+    return { ...handlers, view };
+  }
+
+  it("names each button after its action and target, and confirms through the handler", () => {
+    const { onConfirmCard, onDismissCard } = renderCards([approve, archive]);
+    const confirm = screen.getByRole("button", { name: "Approve Plan v2 of #12" });
+    expect(confirm).toHaveTextContent("Approve");
+    expect(screen.getByRole("link", { name: "#12 Fix the flaky test" })).toHaveAttribute(
+      "href",
+      "/w/acme/sessions/12",
+    );
+    expect(screen.getAllByText(/Nothing changes until you confirm\./u)).toHaveLength(2);
+    fireEvent.click(confirm);
+    expect(onConfirmCard).toHaveBeenCalledWith(approve, approve.card);
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss “Archive #31”" }));
+    expect(onDismissCard).toHaveBeenCalledWith(archive, archive.card);
+  });
+
+  it("disables both buttons while confirming", () => {
+    renderCards([approve], { cards: { [approve.id]: { phase: "confirming" } } });
+    expect(screen.getByRole("button", { name: "Approve Plan v2 of #12" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Dismiss “Approve Plan v2 of #12”" })).toBeDisabled();
+    expect(screen.getByText("Approving…")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["confirmed", null, /Approved\./u],
+    ["dismissed", null, /Dismissed\. Nothing was changed\./u],
+    ["failed", "stale_version", /The session changed since this was proposed/u],
+    ["failed", "unconfirmed", /couldn’t confirm whether it went through/u],
+  ] as const)("shows a %s card without buttons", (outcome, code, text) => {
+    renderCards([approve, testResolution(approve.id, outcome, 4, code)]);
+    expect(screen.queryByRole("button", { name: /Approve Plan/u })).not.toBeInTheDocument();
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.queryByText("Confirmed.")).not.toBeInTheDocument();
+    if (outcome === "failed") {
+      expect(screen.getByRole("link", { name: "Open #12" })).toHaveAttribute(
+        "href",
+        "/w/acme/sessions/12",
+      );
+    }
+  });
+
+  it("shows an expired card without buttons", () => {
+    renderCards([testCardMessage(testCard("approve", { expiresAt: "2026-12-19T09:00:00.000Z" }))]);
+    expect(screen.queryByRole("button", { name: /Approve Plan/u })).not.toBeInTheDocument();
+    expect(screen.getByText(/This request expired\. Nothing was changed\./u)).toBeInTheDocument();
+  });
+
+  it("closes cards on an archived bot", () => {
+    renderCards([approve], { archived: true });
+    expect(screen.queryByRole("button", { name: /Approve Plan/u })).not.toBeInTheDocument();
+    expect(screen.getByText(/can’t be confirmed here/u)).toBeInTheDocument();
+  });
+
+  it("offers to save a result again without repeating the action", () => {
+    const { onRetryCardRecord, onConfirmCard } = renderCards([approve], {
+      cards: { [approve.id]: { phase: "record_failed", outcome: "confirmed", resultCode: null } },
+    });
+    expect(
+      screen.queryByRole("button", { name: "Approve Plan v2 of #12" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Save the result of “Approve Plan v2 of #12”" }),
+    );
+    expect(onRetryCardRecord).toHaveBeenCalledWith(approve);
+    expect(onConfirmCard).not.toHaveBeenCalled();
+  });
+
+  it("keeps focus on the card when it settles", () => {
+    const { view } = renderCards([approve], { cards: { [approve.id]: { phase: "confirming" } } });
+    screen.getByRole("button", { name: "Approve Plan v2 of #12" }).focus();
+    const base = initialBotThreadState(
+      page([user, approve, testResolution(approve.id, "confirmed", 4)]),
+    );
+    view.rerender(
+      <BotChatView
+        canManageWorkspace
+        initialNow="2026-12-19T10:00:00.000Z"
+        olderStatus="idle"
+        onConfirmCard={vi.fn()}
+        onDismissCard={vi.fn()}
+        onDismissPending={vi.fn()}
+        onLoadOlder={vi.fn()}
+        onRetryCardRecord={vi.fn()}
+        onSend={vi.fn()}
+        state={base}
+        workspaceSlug="acme"
+      />,
+    );
+    expect(document.activeElement).toHaveTextContent(/Approved\./u);
+  });
+
+  it("shows a card it cannot act on as text", () => {
+    renderCards([
+      { ...approve, card: { kind: "unknown", sentence: "Answer the clarification on #12." } },
+    ]);
+    expect(screen.getByText("Answer the clarification on #12.")).toBeInTheDocument();
+    expect(screen.getByText(/can’t act on this request/u)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Dismiss/u })).not.toBeInTheDocument();
   });
 });

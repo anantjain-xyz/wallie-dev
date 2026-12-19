@@ -9,7 +9,14 @@ import {
 } from "@/lib/supabase/deferred-browser";
 import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
 
+import {
+  botCardOutcomeStore,
+  performBotCardAction,
+  recordBotCardResolution,
+  type BotCardStoredOutcome,
+} from "./bot-card-actions";
 import { BotChatView, type BotOlderStatus } from "./bot-chat-view";
+import type { BotSessionCard } from "./bot-message-payload";
 import { botSendErrorFromResponse } from "./bot-send-errors";
 import {
   BOT_THREAD_MAX_REFRESHED_TURNS,
@@ -21,8 +28,16 @@ import {
 import {
   botThreadReducer,
   botThreadSyncedThrough,
+  buildBotThreadRows,
   initialBotThreadState,
 } from "./bot-thread-state";
+
+type CardMessage = Extract<BotThreadMessage, { view: "card" }>;
+
+/** Waits before each automatic retry of a failed recording; then the card offers a button. */
+const RECORD_RETRY_DELAYS_MS = [1_000, 4_000];
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 class BotThreadFetchError extends Error {
   constructor(readonly status: number) {
@@ -165,6 +180,113 @@ export function BotChat({
     }
   }
 
+  const cardsInFlight = useRef(new Set<string>());
+
+  /** Records a card's outcome, retrying the recording (never the action) a few times. */
+  async function recordCard(messageId: string, result: BotCardStoredOutcome) {
+    dispatch({ type: "card-local", messageId, local: { phase: "recording", ...result } });
+    for (let attempt = 0; ; attempt++) {
+      const recorded = await recordBotCardResolution(
+        botId,
+        messageId,
+        result.outcome,
+        result.resultCode,
+      );
+      if (recorded.ok) {
+        botCardOutcomeStore.clear(messageId);
+        dispatch({ type: "card-recorded", messageId, message: recorded.message });
+        return;
+      }
+      if (recorded.error === "conflict") {
+        // Another tab resolved it first; its notice wins once the thread catches up.
+        botCardOutcomeStore.clear(messageId);
+        recovery.invalidate(`bot-thread:${botId}`);
+        return;
+      }
+      const delay = RECORD_RETRY_DELAYS_MS[attempt];
+      if (recorded.error === "unavailable" || delay === undefined) {
+        dispatch({ type: "card-local", messageId, local: { phase: "record_failed", ...result } });
+        return;
+      }
+      await wait(delay);
+    }
+  }
+
+  async function settleCard(messageId: string, run: () => Promise<BotCardStoredOutcome>) {
+    if (cardsInFlight.current.has(messageId)) return;
+    cardsInFlight.current.add(messageId);
+    try {
+      // An outcome stored by an earlier attempt means the action already ran.
+      const result = botCardOutcomeStore.read(messageId) ?? (await run());
+      botCardOutcomeStore.write(messageId, result);
+      await recordCard(messageId, result);
+    } finally {
+      cardsInFlight.current.delete(messageId);
+    }
+  }
+
+  function confirmCard(message: CardMessage, card: BotSessionCard) {
+    if (stateRef.current.cards[message.id]) return;
+    void settleCard(message.id, async () => {
+      dispatch({ type: "card-local", messageId: message.id, local: { phase: "confirming" } });
+      // The button may have been pressed just as the card expired: never act on it.
+      if (Date.parse(card.expiresAt) <= Date.now()) {
+        return { outcome: "failed", resultCode: "expired" };
+      }
+      return performBotCardAction(card, { latestRun });
+    });
+  }
+
+  function dismissCard(message: CardMessage) {
+    if (stateRef.current.cards[message.id]) return;
+    void settleCard(message.id, async () => {
+      dispatch({ type: "card-local", messageId: message.id, local: { phase: "dismissing" } });
+      return { outcome: "dismissed", resultCode: null };
+    });
+  }
+
+  function retryCardRecord(message: CardMessage) {
+    const local = stateRef.current.cards[message.id];
+    if (local?.phase !== "record_failed" || cardsInFlight.current.has(message.id)) return;
+    cardsInFlight.current.add(message.id);
+    void recordCard(message.id, { outcome: local.outcome, resultCode: local.resultCode }).finally(
+      () => cardsInFlight.current.delete(message.id),
+    );
+  }
+
+  /** The session's newest run through RLS, so a stale retry card is refused. */
+  async function latestRun(sessionId: string) {
+    if (!config) throw new Error("Supabase is not configured.");
+    const supabase = await loadSupabaseBrowserClient(config);
+    const { data, error } = await supabase
+      .from("agent_runs")
+      .select("id, status")
+      .eq("session_id", sessionId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) throw error;
+    return data;
+  }
+
+  // A reload between an action and its recording: finish the recording only.
+  const recordOutstanding = useRef<(messageId: string) => void>(() => {});
+  useLayoutEffect(() => {
+    recordOutstanding.current = (messageId) => {
+      const stored = botCardOutcomeStore.read(messageId);
+      if (stored) void settleCard(messageId, async () => stored);
+    };
+  });
+  const unresolvedCards = buildBotThreadRows(state)
+    .flatMap((row) => (row.type === "card" && !row.resolution ? [row.message.id] : []))
+    .join(",");
+  useEffect(() => {
+    if (!unresolvedCards) return;
+    for (const messageId of unresolvedCards.split(",")) {
+      if (!stateRef.current.cards[messageId]) recordOutstanding.current(messageId);
+    }
+  }, [unresolvedCards]);
+
   async function loadOlder() {
     const first = state.messages[0]?.sequence;
     if (first === undefined || olderStatus === "loading") return;
@@ -185,8 +307,11 @@ export function BotChat({
       connection={connection}
       initialNow={initialNow}
       olderStatus={olderStatus}
+      onConfirmCard={confirmCard}
+      onDismissCard={dismissCard}
       onDismissPending={(requestId) => dispatch({ type: "pending-dismissed", requestId })}
       onLoadOlder={() => void loadOlder()}
+      onRetryCardRecord={retryCardRecord}
       onSend={(text, requestId) => void send(text, requestId)}
       state={state}
       workspaceSlug={workspaceSlug}

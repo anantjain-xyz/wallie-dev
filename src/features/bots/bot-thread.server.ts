@@ -4,7 +4,12 @@ import { renderConversationMarkdown } from "@/components/shared/markdown-content
 import type { Tables } from "@/lib/supabase/database.types";
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
 
-import { parseBotNotice, parseBotToolStep } from "./bot-message-payload";
+import {
+  parseBotCard,
+  parseBotCardResolution,
+  parseBotNotice,
+  parseBotToolStep,
+} from "./bot-message-payload";
 import {
   BOT_THREAD_NEWER_PAGE_SIZE,
   BOT_THREAD_PAGE_SIZE,
@@ -61,10 +66,13 @@ export function serializeBotMessage(row: BotMessageRow): BotThreadMessage {
     case "tool_step":
       return { ...base, view: "tool_step", step: parseBotToolStep(row.payload, row.body_md) };
     case "card":
-      return { ...base, view: "card", text: row.body_md };
+      return { ...base, view: "card", card: parseBotCard(row.payload, row.body_md) };
     case "notice":
-    default:
+    default: {
+      const resolution = row.author === "system" ? parseBotCardResolution(row.payload) : null;
+      if (resolution) return { ...base, view: "card_resolution", resolution };
       return { ...base, view: "notice", notice: parseBotNotice(row.payload), text: row.body_md };
+    }
   }
 }
 

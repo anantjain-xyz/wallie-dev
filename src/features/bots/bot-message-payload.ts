@@ -1,10 +1,14 @@
 import { z } from "zod";
 
 import {
+  BOT_CARD_OUTCOMES,
   BOT_OPENROUTER_SECRET_NAME,
+  BOT_SESSION_ACTIONS,
   BOT_TURN_ERROR_CODES,
   botNoticeCode,
+  type BotCardOutcome,
   type BotNoticeCode,
+  type BotSessionAction,
   type BotTurnErrorCode,
 } from "@/lib/bots/contracts";
 
@@ -22,6 +26,10 @@ import {
  *   `BOT_TURN_ERROR_DETAILS[error_code]`; payload `{ code: BotNoticeCode,
  *   error_code: BotTurnErrorCode, final: true, step }`, plus `secret_name` and
  *   `settings` for `openrouter_key_required`.
+ * - `card` (author bot, written by `propose_bot_session_action`): see `parseBotCard`.
+ * - `notice` (author system, turn null, written by `resolve_bot_card`): payload
+ *   `{ code: "card_resolved", card_message_id, outcome, result_code }`; see
+ *   `parseBotCardResolution`.
  */
 
 const TEXT_LIMIT = 300;
@@ -146,5 +154,170 @@ export function parseBotNotice(payload: unknown): BotNotice {
       kind === "openrouter_key_required"
         ? (secretNameSchema.parse(raw.secret_name) ?? BOT_OPENROUTER_SECRET_NAME)
         : null,
+  };
+}
+
+/**
+ * A `card` message (author bot). Version 1 is `session_action`
+ * (`BotSessionActionCardPayload`): a session action the bot proposed and the
+ * member confirms or dismisses. A card this build cannot act on (a newer kind
+ * or version, or a payload missing what its action needs) parses as `unknown`
+ * and shows its sentence without buttons, so it can never call a route with
+ * guessed identities.
+ */
+export type BotSessionCard = {
+  kind: "session_action";
+  action: BotSessionAction;
+  /** The proposal as one sentence (`body_md`), written in SQL from database values. */
+  sentence: string;
+  /** Command idempotency key for routes that take one (session cancel). */
+  requestId: string;
+  /** Keys the card's single `card_resolved` notice. */
+  resolutionRequestId: string;
+  /** After this the card only offers to open the session. */
+  expiresAt: string;
+  session: {
+    id: string;
+    number: number;
+    title: string;
+    /** Same-origin path to the session page. */
+    path: string;
+    workspaceId: string;
+  };
+  expected: BotSessionCardExpected;
+};
+
+export type BotSessionCardExpected = {
+  stageId: string | null;
+  stageName: string | null;
+  artifactId: string | null;
+  artifactVersion: number | null;
+  reviewRevision: number | null;
+  runId: string | null;
+  runStatus: string | null;
+  cancelVia: "session" | "run" | null;
+  archivedAt: string | null;
+};
+
+export type BotCard = BotSessionCard | { kind: "unknown"; sentence: string | null };
+
+/** The `card_resolved` notice `resolve_bot_card` appends; it resolves a card and is not a row. */
+export type BotCardResolution = {
+  cardMessageId: string;
+  outcome: BotCardOutcome;
+  resultCode: string | null;
+};
+
+const uuidSchema = z.string().uuid().optional().catch(undefined);
+const integerSchema = z.number().int().safe().optional().catch(undefined);
+const timestampSchema = z
+  .string()
+  .refine((value) => Number.isFinite(Date.parse(value)))
+  .optional()
+  .catch(undefined);
+const SESSION_PATH = /^\/w\/[A-Za-z0-9][A-Za-z0-9_-]*\/sessions\/-?[0-9]+$/u;
+const SESSION_ACTIONS: ReadonlySet<string> = new Set(BOT_SESSION_ACTIONS);
+const CARD_OUTCOMES: ReadonlySet<string> = new Set(BOT_CARD_OUTCOMES);
+
+function parseExpected(value: unknown): BotSessionCardExpected {
+  const raw = looseObject.parse(value);
+  const cancelVia =
+    raw.cancel_via === "session" || raw.cancel_via === "run" ? raw.cancel_via : null;
+  return {
+    stageId: uuidSchema.parse(raw.stage_id) ?? null,
+    stageName: text.parse(raw.stage_name) ?? text.parse(raw.stage_slug) ?? null,
+    artifactId: uuidSchema.parse(raw.artifact_id) ?? null,
+    artifactVersion: integerSchema.parse(raw.artifact_version) ?? null,
+    reviewRevision: integerSchema.parse(raw.review_revision) ?? null,
+    runId: uuidSchema.parse(raw.run_id) ?? null,
+    runStatus: codeSchema.parse(raw.run_status) ?? null,
+    cancelVia,
+    archivedAt: timestampSchema.parse(raw.archived_at) ?? null,
+  };
+}
+
+/** Whether `expected` holds every identity the action's route needs. */
+function actionable(action: BotSessionAction, expected: BotSessionCardExpected) {
+  switch (action) {
+    case "approve":
+      return Boolean(
+        expected.stageId &&
+        expected.artifactId &&
+        expected.artifactVersion !== null &&
+        expected.reviewRevision !== null,
+      );
+    case "retry":
+      return Boolean(expected.runId);
+    case "cancel":
+      return Boolean(expected.runId && expected.cancelVia);
+    case "archive":
+      return true;
+    case "unarchive":
+      return Boolean(expected.archivedAt);
+  }
+}
+
+export function parseBotCard(payload: unknown, bodyMd?: string | null): BotCard {
+  const raw = looseObject.parse(payload);
+  const sentence = text.parse(bodyMd) ?? null;
+  const unknown: BotCard = { kind: "unknown", sentence };
+  if (raw.card !== "session_action" || raw.version !== 1) return unknown;
+  const action =
+    typeof raw.action === "string" && SESSION_ACTIONS.has(raw.action) ? raw.action : null;
+  const session = looseObject.parse(raw.session);
+  const requestId = uuidSchema.parse(raw.request_id);
+  const resolutionRequestId = uuidSchema.parse(raw.resolution_request_id);
+  const expiresAt = timestampSchema.parse(raw.expires_at);
+  const sessionId = uuidSchema.parse(session.id);
+  const workspaceId = uuidSchema.parse(session.workspace_id);
+  const number = integerSchema.parse(session.number);
+  const path =
+    typeof session.path === "string" && SESSION_PATH.test(session.path) ? session.path : null;
+  if (
+    !action ||
+    !sentence ||
+    !requestId ||
+    !resolutionRequestId ||
+    !expiresAt ||
+    !sessionId ||
+    !workspaceId ||
+    number === undefined ||
+    !path
+  ) {
+    return unknown;
+  }
+  const expected = parseExpected(raw.expected);
+  const typedAction = action as BotSessionAction;
+  if (!actionable(typedAction, expected)) return unknown;
+  return {
+    kind: "session_action",
+    action: typedAction,
+    sentence,
+    requestId,
+    resolutionRequestId,
+    expiresAt,
+    session: {
+      id: sessionId,
+      number,
+      title: text.parse(session.title) ?? `Session #${number}`,
+      path,
+      workspaceId,
+    },
+    expected,
+  };
+}
+
+/** The resolution a system notice records, or null when the notice is anything else. */
+export function parseBotCardResolution(payload: unknown): BotCardResolution | null {
+  const raw = looseObject.parse(payload);
+  if (raw.code !== "card_resolved") return null;
+  const cardMessageId = uuidSchema.parse(raw.card_message_id);
+  const outcome =
+    typeof raw.outcome === "string" && CARD_OUTCOMES.has(raw.outcome) ? raw.outcome : null;
+  if (!cardMessageId || !outcome) return null;
+  return {
+    cardMessageId,
+    outcome: outcome as BotCardOutcome,
+    resultCode: codeSchema.parse(raw.result_code) ?? null,
   };
 }

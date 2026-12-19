@@ -65,8 +65,32 @@ describe("bot thread serialization", () => {
     });
     expect(serializeBotMessage(row({ kind: "card", body_md: "<i>c</i>" }))).toMatchObject({
       view: "card",
-      text: "<i>c</i>",
+      card: { kind: "unknown", sentence: "<i>c</i>" },
     });
+  });
+
+  it("turns a card_resolved notice into a resolution, and only from the system", () => {
+    const payload = {
+      code: "card_resolved",
+      card_message_id: "b0730000-0000-4000-8000-000000000001",
+      outcome: "failed",
+      result_code: "stale",
+    };
+    expect(
+      serializeBotMessage(
+        row({ author: "system", kind: "notice", body_md: "Failed.", turn_id: null, payload }),
+      ),
+    ).toMatchObject({
+      view: "card_resolution",
+      resolution: {
+        cardMessageId: "b0730000-0000-4000-8000-000000000001",
+        outcome: "failed",
+        resultCode: "stale",
+      },
+    });
+    expect(
+      serializeBotMessage(row({ author: "bot", kind: "notice", body_md: "Failed.", payload })),
+    ).toMatchObject({ view: "notice" });
   });
 });
 
