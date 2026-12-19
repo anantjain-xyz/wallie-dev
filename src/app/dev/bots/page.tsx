@@ -108,7 +108,7 @@ Link without breaks: ${longUrl}`;
 
 function Scenario({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section aria-label={title} className="grid gap-2">
+    <section aria-label={title} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
       <h2 className="type-section-title">{title}</h2>
       <div className="h-[36rem] rounded-content border border-border bg-sheet px-4">{children}</div>
     </section>
@@ -119,7 +119,7 @@ export default function BotsFixturePage() {
   if (isProductionDeploy()) notFound();
 
   return (
-    <main className="mx-auto grid w-full max-w-3xl gap-10 px-4 py-8">
+    <main className="mx-auto grid w-full max-w-3xl grid-cols-[minmax(0,1fr)] gap-10 px-4 py-8">
       <header className="grid gap-1">
         <h1 className="type-title">Bot chat fixtures</h1>
         <p className="text-sm text-muted">
@@ -195,7 +195,6 @@ export default function BotsFixturePage() {
       </Scenario>
       <Scenario title="Long content">
         <FixtureChat
-          initialDraft={"A draft that is far too long. ".repeat(560)}
           page={page(
             [
               user(
@@ -214,6 +213,12 @@ export default function BotsFixturePage() {
             ],
             [turn(turnA, "succeeded")],
           )}
+        />
+      </Scenario>
+      <Scenario title="A draft over the limit">
+        <FixtureChat
+          initialDraft={"A draft that is far too long. ".repeat(560)}
+          page={page(conversation, [turn(turnA, "succeeded")])}
         />
       </Scenario>
       <Scenario title="Archived bot">

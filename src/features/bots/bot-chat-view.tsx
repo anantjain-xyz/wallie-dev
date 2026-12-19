@@ -155,12 +155,14 @@ export function BotChatView({
       olderAnchorRef.current = null;
       return;
     }
+    // A new thread's introduction reads from its top.
+    if (empty) return;
     if (scrollToEndRef.current || pinnedRef.current) {
       element.scrollTop = element.scrollHeight;
       scrollToEndRef.current = false;
       pinnedRef.current = true;
     }
-  }, [firstSequence, rows.length, state.messages, state.pending, working]);
+  }, [empty, firstSequence, rows.length, state.messages, state.pending, working]);
 
   useEffect(() => {
     if (olderStatus === "error") olderAnchorRef.current = null;
@@ -260,7 +262,7 @@ export function BotChatView({
 
   const describedBy = [
     draftError ? errorId : null,
-    hintId,
+    composerDisabled ? null : hintId,
     length >= COUNTER_FROM ? counterId : null,
   ]
     .filter(Boolean)
@@ -281,7 +283,7 @@ export function BotChatView({
       </header>
 
       <div
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-4"
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain py-4"
         data-bot-thread-scroller=""
         onScroll={(event) => {
           const element = event.currentTarget;
@@ -290,64 +292,67 @@ export function BotChatView({
         }}
         ref={scrollRef}
       >
-        {state.hasOlder ? (
-          <div className="mb-4 flex flex-wrap items-center justify-center gap-2">
-            <button
-              className="ui-button min-h-9 text-xs"
-              disabled={olderStatus === "loading"}
-              onClick={loadOlder}
-              type="button"
+        {/* Short threads sit just above the composer, like the end of a long one. */}
+        <div className={cn("mt-auto", empty && "mb-auto")}>
+          {state.hasOlder ? (
+            <div className="mb-4 flex flex-wrap items-center justify-center gap-2">
+              <button
+                className="ui-button min-h-9 text-xs"
+                disabled={olderStatus === "loading"}
+                onClick={loadOlder}
+                type="button"
+              >
+                {olderStatus === "loading" ? "Loading earlier messages…" : "Load earlier messages"}
+              </button>
+              {olderStatus === "error" ? (
+                <p className="text-xs text-danger" role="alert">
+                  Couldn’t load earlier messages.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {empty ? (
+            <BotEmptyState
+              botName={botName}
+              disabled={composerDisabled}
+              onPick={(prompt) => {
+                updateDraft(prompt);
+                focusComposer();
+              }}
+            />
+          ) : (
+            <ol
+              aria-label={`Conversation with ${botName}`}
+              aria-live="off"
+              className="flex flex-col gap-4"
+              role="log"
             >
-              {olderStatus === "loading" ? "Loading earlier messages…" : "Load earlier messages"}
-            </button>
-            {olderStatus === "error" ? (
-              <p className="text-xs text-danger" role="alert">
-                Couldn’t load earlier messages.
-              </p>
-            ) : null}
-          </div>
-        ) : null}
+              {rows.map((row) => (
+                <li className="min-w-0" key={row.key}>
+                  <BotThreadRowView
+                    botName={botName}
+                    canManageWorkspace={canManageWorkspace}
+                    disabled={composerDisabled}
+                    initialNow={initialNow}
+                    integrationsHref={integrationsHref}
+                    onEdit={editPending}
+                    onRetry={retryPending}
+                    row={row}
+                    toolStepsOpen={toolStepsOpen}
+                  />
+                </li>
+              ))}
+            </ol>
+          )}
 
-        {empty ? (
-          <BotEmptyState
-            botName={botName}
-            disabled={composerDisabled}
-            onPick={(prompt) => {
-              updateDraft(prompt);
-              focusComposer();
-            }}
-          />
-        ) : (
-          <ol
-            aria-label={`Conversation with ${botName}`}
-            aria-live="off"
-            className="flex flex-col gap-4"
-            role="log"
-          >
-            {rows.map((row) => (
-              <li className="min-w-0" key={row.key}>
-                <BotThreadRowView
-                  botName={botName}
-                  canManageWorkspace={canManageWorkspace}
-                  disabled={composerDisabled}
-                  initialNow={initialNow}
-                  integrationsHref={integrationsHref}
-                  onEdit={editPending}
-                  onRetry={retryPending}
-                  row={row}
-                  toolStepsOpen={toolStepsOpen}
-                />
-              </li>
-            ))}
-          </ol>
-        )}
-
-        {working ? (
-          <p className="mt-4 flex items-center gap-2 text-sm text-muted" role="status">
-            <Spinner />
-            {working === "running" ? `${botName} is working…` : `${botName} will reply shortly…`}
-          </p>
-        ) : null}
+          {working ? (
+            <p className="mt-4 flex items-center gap-2 text-sm text-muted" role="status">
+              <Spinner />
+              {working === "running" ? `${botName} is working…` : `${botName} will reply shortly…`}
+            </p>
+          ) : null}
+        </div>
       </div>
 
       <div className="shrink-0 border-t border-border pt-3 pb-3 sm:pb-6">
@@ -372,7 +377,7 @@ export function BotChatView({
               aria-invalid={overLimit || Boolean(draftError)}
               aria-label={`Message ${botName}`}
               autoComplete="off"
-              className="max-h-[40dvh] min-h-12 text-[15px] leading-6 [field-sizing:content] max-sm:text-base"
+              className="max-h-[30dvh] min-h-12 text-[15px] leading-6 [field-sizing:content] max-sm:text-base"
               disabled={composerDisabled}
               enterKeyHint="send"
               name="message"
@@ -389,12 +394,17 @@ export function BotChatView({
                 onBusyChange={setDictationBusy}
                 onTranscript={handleDictation}
               />
-              <p className="me-auto text-xs text-muted max-sm:sr-only" id={hintId}>
-                Enter to send, Shift+Enter for a new line.
-              </p>
+              {composerDisabled ? null : (
+                <p className="text-xs text-muted max-sm:sr-only" id={hintId}>
+                  Enter to send, Shift+Enter for a new line.
+                </p>
+              )}
               {length >= COUNTER_FROM ? (
                 <p
-                  className={cn("text-xs tabular-nums", overLimit ? "text-danger" : "text-muted")}
+                  className={cn(
+                    "ms-auto text-xs tabular-nums",
+                    overLimit ? "text-danger" : "text-muted",
+                  )}
                   id={counterId}
                 >
                   {length.toLocaleString("en-US")} /{" "}
@@ -402,7 +412,7 @@ export function BotChatView({
                 </p>
               ) : null}
               <button
-                className="ui-button-primary min-h-9"
+                className={cn("ui-button-primary min-h-9", length < COUNTER_FROM && "ms-auto")}
                 disabled={composerDisabled || dictationBusy || !sendableBotMessage(draft)}
                 type="submit"
               >
@@ -601,12 +611,7 @@ function BotToolSteps({
       className="text-xs text-muted"
       defaultOpen={open}
       meta={failed ? <span className="text-danger">{failed} failed</span> : null}
-      summary={
-        <span className="inline-flex items-center gap-2">
-          {running ? <Spinner /> : null}
-          {summary}
-        </span>
-      }
+      summary={summary}
     >
       <ul aria-label="Activity" className="mt-1 flex flex-col gap-1.5 border-s border-border ps-3">
         {steps.map(({ sequence, step }) => (
