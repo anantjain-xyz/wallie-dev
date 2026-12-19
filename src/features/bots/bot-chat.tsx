@@ -12,6 +12,7 @@ import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
 import { BotChatView, type BotOlderStatus } from "./bot-chat-view";
 import { botSendErrorFromResponse } from "./bot-send-errors";
 import {
+  BOT_THREAD_MAX_REFRESHED_TURNS,
   botMessagesApiPath,
   type BotThreadMessage,
   type BotThreadPage,
@@ -72,10 +73,20 @@ export function BotChat({
       required: true,
       async refresh(signal) {
         let after = botThreadSyncedThrough(stateRef.current);
+        // A turn this tab still holds as unfinished may have ended while it was
+        // away, with no new message pointing at it: ask for it by id.
+        const turnIds = Object.values(stateRef.current.turns)
+          .filter(({ status }) => status === "queued" || status === "running")
+          .map(({ id }) => id)
+          .slice(0, BOT_THREAD_MAX_REFRESHED_TURNS);
         for (;;) {
           let page: BotThreadPage;
           try {
-            page = await fetchBotThread(botId, { direction: "after", sequence: after }, signal);
+            page = await fetchBotThread(
+              botId,
+              { direction: "after", sequence: after, turnIds },
+              signal,
+            );
           } catch (error) {
             if (
               active &&

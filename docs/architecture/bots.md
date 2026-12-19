@@ -305,7 +305,10 @@ RLS client and the two authenticated RPCs only.
 - **Reading.** `GET /api/bots/<botId>/messages` returns one keyset window by
   `sequence`: the latest 50 messages, 50 `?before=<sequence>`, or 100
   `?after=<sequence>` with `hasMoreNewer`. Every window carries the bot's 20
-  most recent turns plus any older turn its messages point at.
+  most recent turns plus any older turn its messages point at. An `after` read
+  may add `&turns=<id,…>` (at most 8): the chat names the turns it still holds
+  as queued or running, so one that ended while the tab was away is refreshed
+  even when no returned message points at it.
 - **Rendering.** Only the bot's own `message` becomes HTML, through the
   server's sanitizing Markdown renderer (images become text, links open in a
   new tab with `nofollow`). User messages, notices, cards, tool summaries, and

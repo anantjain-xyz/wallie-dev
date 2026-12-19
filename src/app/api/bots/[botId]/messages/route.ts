@@ -7,6 +7,7 @@ import {
 } from "@/features/bots/bot-send-errors";
 import {
   BOT_MESSAGE_MAX_CHARACTERS,
+  BOT_THREAD_MAX_REFRESHED_TURNS,
   type BotThreadWindow,
 } from "@/features/bots/bot-thread-contracts";
 import { readBotThread, serializeBotMessage } from "@/features/bots/bot-thread.server";
@@ -23,6 +24,7 @@ type Params = { params: Promise<{ botId: string }> };
 const headers = { "Cache-Control": "private, no-store" };
 const botIdSchema = z.string().uuid();
 const sequenceSchema = z.coerce.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+const turnIdsSchema = z.array(z.string().uuid()).min(1).max(BOT_THREAD_MAX_REFRESHED_TURNS);
 // A message is at most 16,000 code points; four UTF-8 bytes each, plus JSON escaping headroom.
 const MAX_BODY_BYTES = BOT_MESSAGE_MAX_CHARACTERS * 6 + 1024;
 const postSchema = z
@@ -41,14 +43,25 @@ function failure(code: BotSendErrorCode | "not_found" | "invalid_cursor", error:
 function readWindow(search: URLSearchParams): BotThreadWindow | null {
   const before = search.getAll("before");
   const after = search.getAll("after");
+  const turns = search.getAll("turns");
+  // Only a catch-up read refreshes turns by id.
+  if (turns.length > (after.length ? 1 : 0)) return null;
   if (before.length + after.length === 0) return { direction: "latest" };
   if (before.length + after.length > 1) return null;
-  const direction = before.length ? "before" : "after";
   const sequence = sequenceSchema.safeParse(before[0] ?? after[0]);
-  return sequence.success ? { direction, sequence: sequence.data } : null;
+  if (!sequence.success) return null;
+  if (before.length) return { direction: "before", sequence: sequence.data };
+  if (!turns.length) return { direction: "after", sequence: sequence.data };
+  const turnIds = turnIdsSchema.safeParse(turns[0].split(","));
+  return turnIds.success
+    ? { direction: "after", sequence: sequence.data, turnIds: turnIds.data }
+    : null;
 }
 
-/** A window of the viewer's own bot thread: latest, `?before=<sequence>`, or `?after=<sequence>`. */
+/**
+ * A window of the viewer's own bot thread: latest, `?before=<sequence>`, or
+ * `?after=<sequence>`, which may add `&turns=<id,…>` to refresh those turns.
+ */
 export async function GET(request: Request, { params }: Params) {
   const botId = botIdSchema.safeParse((await params).botId);
   if (!botId.success) return failure("not_found", "Bot not found.");

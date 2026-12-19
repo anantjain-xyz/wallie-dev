@@ -63,6 +63,10 @@ describe("bot messages route", () => {
     ["", { direction: "latest" }],
     ["?before=51", { direction: "before", sequence: 51 }],
     ["?after=0", { direction: "after", sequence: 0 }],
+    [
+      `?after=7&turns=${botId},${botId}`,
+      { direction: "after", sequence: 7, turnIds: [botId, botId] },
+    ],
   ])("reads the %s window privately", async (query, window) => {
     const response = await GET(
       new Request(`https://wallie.test/api/bots/${botId}/messages${query}`),
@@ -73,17 +77,24 @@ describe("bot messages route", () => {
     expect(mocks.readBotThread).toHaveBeenCalledWith(expect.objectContaining({ botId, window }));
   });
 
-  it.each(["?before=1&after=2", "?after=-1", "?before=x", "?after=1&after=2"])(
-    "refuses the cursor %s",
-    async (query) => {
-      const response = await GET(
-        new Request(`https://wallie.test/api/bots/${botId}/messages${query}`),
-        params(),
-      );
-      expect(response.status).toBe(400);
-      expect(mocks.readBotThread).not.toHaveBeenCalled();
-    },
-  );
+  it.each([
+    "?before=1&after=2",
+    "?after=-1",
+    "?before=x",
+    "?after=1&after=2",
+    "?after=1&turns=nope",
+    "?after=1&turns=",
+    `?before=9&turns=${botId}`,
+    `?turns=${botId}`,
+    `?after=1&turns=${Array.from({ length: 9 }, () => botId).join(",")}`,
+  ])("refuses the cursor %s", async (query) => {
+    const response = await GET(
+      new Request(`https://wallie.test/api/bots/${botId}/messages${query}`),
+      params(),
+    );
+    expect(response.status).toBe(400);
+    expect(mocks.readBotThread).not.toHaveBeenCalled();
+  });
 
   it("answers 404 for a malformed id or a bot the viewer cannot read, 401 when signed out", async () => {
     expect((await GET(new Request("https://wallie.test/x"), params("nope"))).status).toBe(404);

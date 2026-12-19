@@ -134,6 +134,28 @@ describe("readBotThread", () => {
     expect(calls.bot_messages).toContainEqual(["order", "sequence", { ascending: true }]);
   });
 
+  it("refreshes the turns a catch-up read names, even when no returned message points at them", async () => {
+    const { client, calls } = fakeClient({
+      bots: [bot],
+      bot_messages: [],
+      bot_turns: [
+        {
+          id: "recent",
+          status: "succeeded",
+          error_code: null,
+          error_detail: null,
+          updated_at: "2026-12-19T10:00:00.000Z",
+        },
+      ],
+    });
+    await readBotThread({
+      supabase: client,
+      botId: "b",
+      window: { direction: "after", sequence: 10, turnIds: ["stale", "recent"] },
+    });
+    expect(calls.bot_turns).toContainEqual(["in", "id", ["stale"]]);
+  });
+
   it("returns null when RLS hides the bot", async () => {
     const { client } = fakeClient({ bots: [], bot_messages: [], bot_turns: [] });
     expect(

@@ -121,9 +121,13 @@ export async function readBotThread({
   const rows = messages.data.slice(0, limit);
   if (!newer) rows.reverse();
   const known = new Set(recentTurns.data.map(({ id }) => id));
-  const missing = [
-    ...new Set(rows.flatMap(({ turn_id }) => (turn_id && !known.has(turn_id) ? [turn_id] : []))),
+  // Turns the page's messages point at, and turns the reader asked to have
+  // refreshed: one it still holds as running may have ended long ago.
+  const wanted = [
+    ...rows.flatMap(({ turn_id }) => (turn_id ? [turn_id] : [])),
+    ...(window.direction === "after" ? (window.turnIds ?? []) : []),
   ];
+  const missing = [...new Set(wanted.filter((id) => !known.has(id)))];
   let turns = recentTurns.data;
   if (missing.length) {
     const older = await supabase

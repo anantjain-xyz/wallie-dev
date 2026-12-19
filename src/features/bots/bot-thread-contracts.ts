@@ -8,6 +8,8 @@ export const BOT_MESSAGE_MAX_CHARACTERS = 16_000;
 export const BOT_THREAD_PAGE_SIZE = 50;
 /** Messages per catch-up read; the client keeps reading while more are newer. */
 export const BOT_THREAD_NEWER_PAGE_SIZE = 100;
+/** Turns a catch-up read may ask to have refreshed by id. */
+export const BOT_THREAD_MAX_REFRESHED_TURNS = 8;
 
 export type BotSummary = {
   id: string;
@@ -59,16 +61,24 @@ export type BotThreadPage = {
   hasMoreNewer: boolean;
 };
 
+/**
+ * `after` reads may name turns the reader still holds as queued or running, so
+ * their current state comes back even when no returned message points at them.
+ */
 export type BotThreadWindow =
   | { direction: "latest" }
-  | { direction: "before" | "after"; sequence: number };
+  | { direction: "before"; sequence: number }
+  | { direction: "after"; sequence: number; turnIds?: readonly string[] };
 
 export function botMessagesApiPath(
   botId: string,
   window: BotThreadWindow = { direction: "latest" },
 ) {
   const path = `/api/bots/${encodeURIComponent(botId)}/messages`;
-  return window.direction === "latest"
-    ? path
-    : `${path}?${new URLSearchParams({ [window.direction]: String(window.sequence) })}`;
+  if (window.direction === "latest") return path;
+  const search = new URLSearchParams({ [window.direction]: String(window.sequence) });
+  if (window.direction === "after" && window.turnIds?.length) {
+    search.set("turns", window.turnIds.slice(0, BOT_THREAD_MAX_REFRESHED_TURNS).join(","));
+  }
+  return `${path}?${search}`;
 }
