@@ -4,7 +4,13 @@ import { describe, expect, it } from "vitest";
 import type { Database } from "@/lib/supabase/database.types";
 
 import { BOT_TURN_LIMITS } from "./contracts";
-import { BOT_TOOL_DEFINITIONS, boundedJson, runBotTool, type BotToolOutcome } from "./tools";
+import {
+  BOT_TOOL_DEFINITIONS,
+  botToolDefinitions,
+  boundedJson,
+  runBotTool,
+  type BotToolOutcome,
+} from "./tools";
 
 const id = (slot: number) => "7b800000-0000-4000-8000-" + String(slot).padStart(12, "0");
 const fence = { turnId: id(1), attemptId: id(2), leaseId: id(3) };
@@ -256,5 +262,104 @@ describe("boundedJson", () => {
 
   it("refuses a result it cannot fit", () => {
     expect(boundedJson({ blob: "x".repeat(limit) })).toBe('{"error":"result_too_large"}');
+  });
+});
+
+describe("propose_session_action", () => {
+  const step = { writesAllowed: true, step: 3, messageRequestId: id(9) };
+  const propose = async (args: unknown, reply: () => Response, writesAllowed = true) => {
+    const db = fakeAdmin(reply);
+    const outcome = await runBotTool(
+      db.admin,
+      fence,
+      call("propose_session_action", args),
+      new AbortController().signal,
+      { ...step, writesAllowed },
+    );
+    return { outcome, calls: db.calls };
+  };
+
+  it("is offered only on turns that may write, with a closed argument object", () => {
+    expect(botToolDefinitions(false)).toBe(BOT_TOOL_DEFINITIONS);
+    const write = botToolDefinitions(true).at(-1)!;
+    expect(write.function.name).toBe("propose_session_action");
+    expect(write.function.parameters).toMatchObject({
+      required: ["action", "number"],
+      additionalProperties: false,
+    });
+  });
+
+  it("is an unknown tool on a turn that may not write", async () => {
+    const { outcome, calls } = await propose(
+      { action: "archive", number: 4 },
+      () => Response.json({}),
+      false,
+    );
+    expect(result(outcome).errorCode).toBe("unknown_tool");
+    expect(calls).toEqual([]);
+  });
+
+  it.each([
+    [{ action: "delete", number: 4 }],
+    [{ action: "archive" }],
+    [{ action: "archive", number: 0 }],
+    [{ action: "archive", number: 4, feedback: "x" }],
+  ])("rejects invalid arguments %j without calling the RPC", async (args) => {
+    const { outcome, calls } = await propose(args, () => Response.json({}));
+    expect(result(outcome)).toMatchObject({ status: "failed", errorCode: "invalid_arguments" });
+    expect(result(outcome).stored).toBeUndefined();
+    expect(calls).toEqual([]);
+  });
+
+  it("passes the step and its message request id", async () => {
+    const { outcome, calls } = await propose({ action: "cancel", number: 4 }, () =>
+      Response.json({
+        status: "confirmation_requested",
+        card: { message_id: id(10) },
+        session: { number: 4, title: "T", path: "/w/acme/sessions/4" },
+      }),
+    );
+    expect(calls[0]!.body).toEqual({
+      ...identity,
+      p_step: 3,
+      p_message_request_id: id(9),
+      p_action: "cancel",
+      p_session_number: 4,
+    });
+    expect(result(outcome)).toMatchObject({
+      status: "succeeded",
+      stored: "card",
+      summary: "Proposed stopping #4",
+      arguments: { action: "cancel", number: 4 },
+    });
+  });
+
+  it.each([
+    "not_found",
+    "invalid_state",
+    "not_allowed",
+    "budget_exhausted",
+    "limit_reached",
+    "not_allowed_on_this_turn",
+  ])("maps the refusal %s to a failed result with that code", async (code) => {
+    const { outcome } = await propose({ action: "retry", number: 4 }, () =>
+      Response.json({ status: "refused", code, reason: "why" }),
+    );
+    expect(result(outcome)).toMatchObject({ status: "failed", errorCode: code });
+    expect(result(outcome).stored).toBeUndefined();
+    expect(JSON.parse(result(outcome).content)).toEqual({ status: "refused", code, reason: "why" });
+  });
+
+  it("maps fence errors and conflicts to stops", async () => {
+    for (const [code, reason] of [
+      ["PT409", "lease_lost"],
+      ["42501", "authorization_revoked"],
+      ["P0005", "message_conflict"],
+    ] as const) {
+      const { outcome } = await propose({ action: "archive", number: 4 }, () =>
+        Response.json({ code, message: "x" }, { status: 400 }),
+      );
+      expect(outcome).toEqual({ kind: "stop", reason });
+    }
   });
 });

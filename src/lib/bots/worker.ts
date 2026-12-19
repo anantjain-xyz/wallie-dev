@@ -25,9 +25,14 @@ import {
   type BotChatMessage,
   type BotCompletionOutcome,
 } from "./openrouter";
-import { botToolResultContent, buildBotMessages, selectContextWindow } from "./prompt";
+import {
+  botToolResultContent,
+  buildBotMessages,
+  selectContextWindow,
+  turnProposals,
+} from "./prompt";
 import { botTurnRequestId } from "./request-id";
-import { BOT_TOOL_DEFINITIONS, runBotTool, type BotTurnFence } from "./tools";
+import { botToolDefinitions, runBotTool, type BotTurnFence } from "./tools";
 
 type Admin = SupabaseClient<Database>;
 export type BotWorkerRuntime = "node" | "workerd";
@@ -267,13 +272,14 @@ export async function runClaimedBotTurn(
     const context = botTurnContextSchema.safeParse(begun.data);
     if (!context.success) throw new Error("The bot turn context was invalid.");
 
-    // Resume after the steps earlier attempts of this turn already stored.
+    // Resume after the steps earlier attempts of this turn already stored. A
+    // card is the message of the step that proposed it, so it counts as a step.
     const stored = await readOwnMessages();
     let priorToolSteps = 0;
     for (const message of stored) {
       const storedStep = Number(message.payload.step);
       if (Number.isSafeInteger(storedStep) && storedStep >= step) step = storedStep + 1;
-      if (message.kind === "tool_step") priorToolSteps++;
+      if (message.kind === "tool_step" || message.kind === "card") priorToolSteps++;
     }
     // An earlier attempt already answered: finish as it would have.
     const terminal = storedTerminal(stored);
@@ -292,7 +298,14 @@ export async function runClaimedBotTurn(
     }
     if (!/^[\x21-\x7e]{1,4096}$/.test(apiKey)) return await fail("openrouter_key_unreadable");
 
-    const messages: BotChatMessage[] = buildBotMessages(context.data, conversation);
+    const writesAllowed = context.data.writes_allowed;
+    const tools = botToolDefinitions(writesAllowed);
+    const messages: BotChatMessage[] = buildBotMessages(
+      context.data,
+      conversation,
+      new Date(),
+      turnProposals(stored),
+    );
     let toolBudget = Math.max(0, limits.maxToolSteps - priorToolSteps);
     for (;;) {
       assertLease();
@@ -303,7 +316,7 @@ export async function runClaimedBotTurn(
         apiKey,
         model,
         messages,
-        tools: BOT_TOOL_DEFINITIONS,
+        tools,
         toolChoice: toolBudget > 0 ? "auto" : "none",
         maxTokens: limits.maxOutputTokens,
         maxResponseBytes: limits.maxResponseBytes,
@@ -337,19 +350,29 @@ export async function runClaimedBotTurn(
         }
         toolBudget--;
         assertLease();
-        const result = await runBotTool(admin, fence, call, lost.signal);
+        const result = await runBotTool(admin, fence, call, lost.signal, {
+          writesAllowed,
+          step,
+          messageRequestId: botTurnRequestId(fence.turnId, step),
+        });
         if (result.kind === "stop") {
+          if (result.reason === "message_conflict") throw new MessageConflict();
           // Heartbeat cancels a revoked turn; a lost lease needs nothing more.
           if (result.reason === "authorization_revoked") await heartbeat();
           lost.abort();
           return "lost";
         }
-        await append("bot", "tool_step", result.summary, {
-          tool: call.function.name.slice(0, 64),
-          arguments: result.arguments,
-          status: result.status,
-          ...(result.errorCode ? { error_code: result.errorCode } : {}),
-        });
+        if (result.stored) {
+          // The card is this step's message (or may be): never reuse its id.
+          step++;
+        } else {
+          await append("bot", "tool_step", result.summary, {
+            tool: call.function.name.slice(0, 64),
+            arguments: result.arguments,
+            status: result.status,
+            ...(result.errorCode ? { error_code: result.errorCode } : {}),
+          });
+        }
         messages.push({
           role: "tool",
           tool_call_id: call.id,

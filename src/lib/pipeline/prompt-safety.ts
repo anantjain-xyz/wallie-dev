@@ -36,6 +36,7 @@ export type UntrustedPromptSource =
   | "attempt.feedback"
   | "bot.ownerInstructions"
   | "bot.toolResult"
+  | "bot.turnProposals"
   | "bot.workspaceContext"
   | "ci.failureEvidence"
   | "review.automatedRepairEvidence"

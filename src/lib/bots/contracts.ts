@@ -123,6 +123,8 @@ export const botTurnContextSchema = z.object({
   encrypted_openrouter_api_key: z.string().min(1).max(65_536).nullable(),
   lease_expires_at: instant,
   deadline_at: instant,
+  /** The turn answers a member message, so it may propose actions. Absent means no. */
+  writes_allowed: z.boolean().default(false),
 });
 export type BotTurnContext = z.infer<typeof botTurnContextSchema>;
 
@@ -141,4 +143,78 @@ export type BotUsage = {
   inputTokens: number | null;
   outputTokens: number | null;
   costUsd: number | null;
+};
+
+/**
+ * Actions the bot may propose on an existing session. The bot never performs
+ * one: it appends a card, and the member's own route runs it on Confirm.
+ */
+export const BOT_SESSION_ACTIONS = ["approve", "retry", "cancel", "archive", "unarchive"] as const;
+export type BotSessionAction = (typeof BOT_SESSION_ACTIONS)[number];
+
+/** Why `propose_bot_session_action` appended no card. */
+export const BOT_CARD_REFUSAL_CODES = [
+  "not_found",
+  "invalid_state",
+  "not_allowed",
+  "budget_exhausted",
+  "limit_reached",
+  "not_allowed_on_this_turn",
+] as const;
+export type BotCardRefusalCode = (typeof BOT_CARD_REFUSAL_CODES)[number];
+
+/** How the member resolved a card (`resolve_bot_card`). */
+export const BOT_CARD_OUTCOMES = ["confirmed", "dismissed", "failed"] as const;
+export type BotCardOutcome = (typeof BOT_CARD_OUTCOMES)[number];
+
+/**
+ * `payload` of a `card` message (author bot) as `propose_bot_session_action`
+ * writes it, version 1. `body_md` is one plain sentence built in SQL from
+ * database values. `request_id` is the command idempotency key for routes that
+ * take one; `resolution_request_id` keys the card's single `card_resolved`
+ * notice. Both derive from (turn, step). `expected` holds only the fields the
+ * action uses: approve has the stage, artifact, version and review revision;
+ * retry the failed run; cancel the active run and `cancel_via` (`session` for a
+ * generating session, `run` for a re-run queued after a rejection); archive
+ * `archived_at: null` and the active run it would stop, if any; unarchive the
+ * exact `archived_at`. Later card kinds add fields (for example `input` for
+ * text the bot wrote) under a new `action` or `version`; readers ignore what
+ * they do not know.
+ */
+export type BotSessionActionCardPayload = {
+  card: "session_action";
+  version: 1;
+  action: BotSessionAction;
+  step: number;
+  request_id: string;
+  resolution_request_id: string;
+  expires_at: string;
+  session: {
+    id: string;
+    number: number;
+    title: string;
+    path: string;
+    workspace_id: string;
+    factory_id: string;
+  };
+  expected: {
+    stage_id?: string;
+    stage_slug?: string | null;
+    stage_name?: string | null;
+    artifact_id?: string;
+    artifact_version?: number;
+    review_revision?: number;
+    run_id?: string | null;
+    run_status?: string;
+    cancel_via?: "session" | "run";
+    archived_at?: string | null;
+  };
+};
+
+/** `payload` of the system notice `resolve_bot_card` appends (turn_id null). */
+export type BotCardResolutionPayload = {
+  code: "card_resolved";
+  card_message_id: string;
+  outcome: BotCardOutcome;
+  result_code: string | null;
 };
