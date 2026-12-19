@@ -36,6 +36,42 @@ describe("bot message payloads", () => {
     });
   });
 
+  it("reads the steps of every read tool the runner logs", () => {
+    expect(
+      parseBotToolStep(
+        { tool: "list_inbox", arguments: {}, status: "succeeded", step: 0 },
+        "Checked the inbox",
+      ),
+    ).toEqual({
+      tool: "list_inbox",
+      status: "succeeded",
+      summary: "Checked the inbox",
+      arguments: null,
+      errorCode: null,
+    });
+    expect(
+      parseBotToolStep(
+        {
+          tool: "read_artifact",
+          arguments: { number: 142, stage: "build", version: 2 },
+          status: "succeeded",
+          step: 1,
+        },
+        "Read version 2 of the build artifact of #142",
+      ),
+    ).toMatchObject({
+      tool: "read_artifact",
+      summary: "Read version 2 of the build artifact of #142",
+      arguments: "number: 142, stage: build, version: 2",
+    });
+    expect(
+      parseBotToolStep(
+        { tool: "list_runs", arguments: { number: 7 }, status: "failed", error_code: "not_found" },
+        "Listed the runs of #7",
+      ),
+    ).toMatchObject({ tool: "list_runs", status: "failed", errorCode: "not_found" });
+  });
+
   it("tolerates unknown or malformed tool steps", () => {
     for (const payload of [null, "x", 42, [], { tool: 7, status: {}, arguments: "nope" }]) {
       expect(parseBotToolStep(payload)).toEqual({

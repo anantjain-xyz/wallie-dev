@@ -129,8 +129,15 @@ Everything else is running normally. The [session list](https://wallie.dev/w/acm
 
 const conversation = [
   user(1, turnA, "Which of my sessions are waiting on me?"),
-  tool(2, turnA, "list_sessions", "Listed sessions waiting on you", { waiting_on_me: true }, 0),
-  tool(3, turnA, "get_session", "Read session #142", { number: 142 }, 1),
+  tool(2, turnA, "list_inbox", "Checked the inbox", {}, 0),
+  tool(
+    3,
+    turnA,
+    "read_artifact",
+    "Read the build artifact of #142",
+    { number: 142, stage: "build" },
+    1,
+  ),
   tool(4, turnA, "get_session", "Read session #1390", { number: 1390 }, 2, "not_found"),
   reply(5, turnA, answer, 3),
 ];
@@ -187,8 +194,16 @@ export default function BotsFixturePage() {
           page={page(
             [
               ...conversation,
-              user(6, turnB, "Why did #139 time out?"),
-              tool(7, turnB, "get_session", "Read session #139", { number: 139 }, 0),
+              user(6, turnB, "Why did #139 time out, and what did it cost?"),
+              tool(7, turnB, "list_runs", "Listed the runs of #139", { number: 139 }, 0),
+              tool(
+                8,
+                turnB,
+                "read_conversation",
+                "Read the conversation of #139",
+                { number: 139, before: 41 },
+                1,
+              ),
             ],
             [turn(turnA, "succeeded"), turn(turnB, "running")],
           )}
@@ -246,14 +261,7 @@ export default function BotsFixturePage() {
           page={page(
             [
               user(1, turnA, "Which of my sessions are waiting on me?"),
-              tool(
-                2,
-                turnA,
-                "list_sessions",
-                "Listed sessions waiting on you",
-                { waiting_on_me: true },
-                0,
-              ),
+              tool(2, turnA, "list_inbox", "Checked the inbox", {}, 0),
               failureNotice(3, turnA, "openrouter_payment_required", 1),
             ],
             [failedTurn(turnA, "openrouter_payment_required")],
