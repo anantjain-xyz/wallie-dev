@@ -26,11 +26,18 @@ describe("bot send errors", () => {
     expect(botSendErrorFromResponse(401, null)).toBe("unauthenticated");
     expect(botSendErrorFromResponse(404, { code: "something-else" })).toBe("unavailable");
     expect(botSendErrorFromResponse(502, "<html>")).toBe("server");
+    expect(
+      botSendErrorFromResponse(429, { error: "Rate limit exceeded.", retryAfterSeconds: 12 }),
+    ).toBe("rate_limited");
   });
 
   it("offers a retry only where the same request id can still succeed", () => {
     const codes = Object.keys(BOT_SEND_ERROR_STATUS) as BotSendErrorCode[];
-    expect(codes.filter((code) => botSendErrorCopy(code).retryable)).toEqual(["network", "server"]);
+    expect(codes.filter((code) => botSendErrorCopy(code).retryable)).toEqual([
+      "rate_limited",
+      "network",
+      "server",
+    ]);
     for (const code of codes) expect(botSendErrorCopy(code).message).not.toBe("");
   });
 });

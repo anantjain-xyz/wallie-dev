@@ -176,6 +176,8 @@ export type BotThreadRow =
       type: "tools";
       key: string;
       turnId: string | null;
+      /** The turn is still running and nothing has followed these steps yet. */
+      active: boolean;
       steps: Extract<BotThreadMessage, { view: "tool_step" }>[];
     }
   | { type: "turn-outcome"; key: string; turn: BotTurnView }
@@ -213,24 +215,28 @@ export function buildBotThreadRows(
   const rows: BotThreadRow[] = [];
   state.messages.forEach((message, index) => {
     const previous = rows.at(-1);
+    const turn = message.turnId ? state.turns[message.turnId] : undefined;
+    const lastOfTurn = Boolean(message.turnId && lastIndexByTurn.get(message.turnId) === index);
     if (message.view === "tool_step") {
+      const active = lastOfTurn && turn?.status === "running";
       if (previous?.type === "tools" && previous.turnId === message.turnId) {
         previous.steps.push(message);
+        previous.active = active;
       } else {
         rows.push({
           type: "tools",
           key: `tools-${message.sequence}`,
           turnId: message.turnId,
+          active,
           steps: [message],
         });
       }
     } else {
       rows.push({ type: "message", key: `message-${message.sequence}`, message });
     }
-    const turn = message.turnId ? state.turns[message.turnId] : undefined;
     if (
       message.turnId &&
-      lastIndexByTurn.get(message.turnId) === index &&
+      lastOfTurn &&
       !turnsWithNotice.has(message.turnId) &&
       outcomeShown(turn)
     ) {

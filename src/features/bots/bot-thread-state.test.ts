@@ -37,14 +37,24 @@ const tool = (sequence: number, turnId = "t1") =>
   ({
     ...meta(sequence, turnId),
     view: "tool_step",
-    step: { tool: "list_sessions", status: "succeeded", summary: null },
+    step: {
+      tool: "list_sessions",
+      status: "succeeded",
+      summary: "Listed sessions",
+      arguments: null,
+      errorCode: null,
+    },
   }) as BotThreadMessage;
 const notice = (sequence: number, turnId: string | null = "t1") =>
   ({
     ...meta(sequence, turnId),
     view: "notice",
-    notice: { code: "openrouter_key_missing", missingModelKey: true },
-    text: "",
+    notice: {
+      kind: "openrouter_key_required",
+      errorCode: "openrouter_key_missing",
+      secretName: "OPENROUTER_API_KEY",
+    },
+    text: "This workspace has no OpenRouter API key.",
   }) as BotThreadMessage;
 const turn = (
   id: string,
@@ -159,7 +169,10 @@ describe("bot thread state", () => {
   it("folds consecutive tool steps of a turn and places a failed turn after its last message", () => {
     const rows = buildBotThreadRows({
       messages: [user(1), tool(2), tool(3), reply(4), user(5, "t2"), tool(6, "t2")],
-      turns: { t1: turn("t1", "succeeded"), t2: turn("t2", "failed", undefined, "model_error") },
+      turns: {
+        t1: turn("t1", "succeeded"),
+        t2: turn("t2", "failed", undefined, "message_conflict"),
+      },
       pending: [],
     });
     expect(rows.map((row) => [row.type, row.key])).toEqual([
@@ -173,9 +186,25 @@ describe("bot thread state", () => {
     expect(rows[1].type === "tools" && rows[1].steps.map(({ sequence }) => sequence)).toEqual([
       2, 3,
     ]);
+    expect(rows[1].type === "tools" && rows[1].active).toBe(false);
   });
 
-  it("says nothing for a superseded turn or one that already posted a notice", () => {
+  it("marks only the running turn's latest tool steps as active", () => {
+    const running = buildBotThreadRows({
+      messages: [user(1), tool(2), tool(3)],
+      turns: { t1: turn("t1", "running") },
+      pending: [],
+    });
+    expect(running[1].type === "tools" && running[1].active).toBe(true);
+    const answered = buildBotThreadRows({
+      messages: [user(1), tool(2), reply(3)],
+      turns: { t1: turn("t1", "running") },
+      pending: [],
+    });
+    expect(answered[1].type === "tools" && answered[1].active).toBe(false);
+  });
+
+  it("reports a failed turn once: by its notice when the runner posted one", () => {
     const superseded = buildBotThreadRows({
       messages: [user(1)],
       turns: { t1: turn("t1", "canceled", undefined, "superseded") },

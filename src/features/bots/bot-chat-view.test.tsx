@@ -90,7 +90,7 @@ describe("BotChatView", () => {
             {
               id: "t1",
               status: "failed",
-              errorCode: "model_error",
+              errorCode: "message_conflict",
               errorDetail: "<img src=x onerror=alert(1)>",
               updatedAt: "2026-12-19T10:00:00.000Z",
             },
@@ -104,33 +104,122 @@ describe("BotChatView", () => {
     expect(screen.queryByRole("button", { name: /try again/iu })).toBeNull();
   });
 
+  const failedTurn = (errorCode: string, errorDetail: string | null = null) => ({
+    id: "t1",
+    status: "failed" as const,
+    errorCode,
+    errorDetail,
+    updatedAt: "2026-12-19T10:00:00.000Z",
+  });
+  const notice = (
+    kind: "openrouter_key_required" | "openrouter_payment_required" | "bot_turn_failed",
+    errorCode: string,
+    text: string,
+  ): BotThreadMessage => ({
+    id: "m2",
+    sequence: 2,
+    requestId: "r2",
+    turnId: "t1",
+    createdAt: "2026-12-19T10:00:05.000Z",
+    view: "notice",
+    notice: {
+      kind,
+      errorCode,
+      secretName: kind === "openrouter_key_required" ? "OPENROUTER_API_KEY" : null,
+    },
+    text,
+  });
+
   it.each([
     [true, "link"],
     [false, "text"],
   ])("tells a viewer who can manage the workspace (%s) how to add the key", (canManage, kind) => {
     renderView(
+      initialBotThreadState(page([user], { turns: [failedTurn("openrouter_key_missing")] })),
+      {
+        canManageWorkspace: canManage,
+      },
+    );
+    expect(screen.getByText("Wallie needs an OpenRouter API key to reply.")).toBeInTheDocument();
+    expect(screen.getByText("OPENROUTER_API_KEY")).toBeInTheDocument();
+    const link = screen.queryByRole("link", {
+      name: "Workspace → Integrations → Workspace secrets",
+    });
+    if (kind === "link") {
+      expect(link).toHaveAttribute("href", "/w/acme/workspace/integrations#workspace-secrets");
+    } else {
+      expect(link).toBeNull();
+      expect(screen.getByText(/Ask a workspace owner or admin/u)).toBeInTheDocument();
+    }
+  });
+
+  it("reports a failed turn once when the runner already posted its notice", () => {
+    renderView(
       initialBotThreadState(
-        page([user], {
-          turns: [
-            {
-              id: "t1",
-              status: "failed",
-              errorCode: "openrouter_key_missing",
-              errorDetail: null,
-              updatedAt: "2026-12-19T10:00:00.000Z",
-            },
+        page(
+          [
+            user,
+            notice(
+              "openrouter_key_required",
+              "openrouter_key_rejected",
+              "OpenRouter rejected this workspace's API key.",
+            ),
           ],
-        }),
+          { turns: [failedTurn("openrouter_key_rejected", "OpenRouter rejected the key.")] },
+        ),
+      ),
+    );
+    expect(screen.getAllByText("OpenRouter rejected this workspace’s API key.")).toHaveLength(1);
+    expect(document.querySelectorAll("[data-bot-notice]")).toHaveLength(1);
+    expect(document.querySelector("[data-bot-turn-outcome]")).toBeNull();
+    expect(screen.getByText(/Save a workspace secret named/u)).toBeInTheDocument();
+  });
+
+  it.each([
+    [true, /Add credit to the OpenRouter account/u],
+    [false, /Ask a workspace owner or admin to add credit/u],
+  ])("gives a payment-required notice its own copy (manager: %s)", (canManage, copy) => {
+    renderView(
+      initialBotThreadState(
+        page(
+          [
+            user,
+            notice(
+              "openrouter_payment_required",
+              "openrouter_payment_required",
+              "OpenRouter declined the request for lack of credits on this workspace's key.",
+            ),
+          ],
+          { turns: [failedTurn("openrouter_payment_required")] },
+        ),
       ),
       { canManageWorkspace: canManage },
     );
-    expect(screen.getByText("Wallie needs an OpenRouter API key to reply.")).toBeInTheDocument();
-    const link = screen.queryByRole("link", { name: "Workspace → Integrations" });
-    if (kind === "link") expect(link).toHaveAttribute("href", "/w/acme/workspace/integrations");
-    else {
-      expect(link).toBeNull();
-      expect(screen.getByText(/Ask a workspace owner/u)).toBeInTheDocument();
-    }
+    expect(
+      screen.getByText("Wallie can’t reply until this workspace’s OpenRouter account has credit."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(copy)).toBeInTheDocument();
+    expect(screen.queryByText("Wallie couldn’t finish this reply.")).toBeNull();
+    expect(document.querySelectorAll("[data-bot-notice]")).toHaveLength(1);
+  });
+
+  it("shows other runner failures with their fixed detail and code", () => {
+    renderView(
+      initialBotThreadState(
+        page(
+          [
+            user,
+            notice("bot_turn_failed", "turn_timeout", "The reply took too long and was stopped."),
+          ],
+          {
+            turns: [failedTurn("turn_timeout", "The reply took too long and was stopped.")],
+          },
+        ),
+      ),
+    );
+    expect(screen.getByText("Wallie couldn’t finish this reply.")).toBeInTheDocument();
+    expect(screen.getAllByText("The reply took too long and was stopped.")).toHaveLength(1);
+    expect(screen.getByText("turn_timeout")).toBeInTheDocument();
   });
 
   it("offers Retry only for a send that can be retried with the same request", () => {

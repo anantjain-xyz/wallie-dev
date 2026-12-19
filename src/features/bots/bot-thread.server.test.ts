@@ -39,12 +39,30 @@ describe("bot thread serialization", () => {
     });
     expect(
       serializeBotMessage(
-        row({ author: "system", kind: "notice", payload: { code: "openrouter_key_missing" } }),
+        row({
+          author: "system",
+          kind: "notice",
+          body_md: "No key <b>here</b>.",
+          payload: { code: "openrouter_key_required", error_code: "openrouter_key_missing" },
+        }),
       ),
-    ).toMatchObject({ view: "notice", notice: { missingModelKey: true } });
+    ).toMatchObject({
+      view: "notice",
+      text: "No key <b>here</b>.",
+      notice: { kind: "openrouter_key_required", secretName: "OPENROUTER_API_KEY" },
+    });
     expect(
-      serializeBotMessage(row({ kind: "tool_step", payload: { tool: "t", status: "ok" } })),
-    ).toMatchObject({ view: "tool_step", step: { tool: "t", status: "succeeded" } });
+      serializeBotMessage(
+        row({
+          kind: "tool_step",
+          body_md: "Read session #12",
+          payload: { tool: "get_session", arguments: { number: 12 }, status: "succeeded" },
+        }),
+      ),
+    ).toMatchObject({
+      view: "tool_step",
+      step: { tool: "get_session", status: "succeeded", summary: "Read session #12" },
+    });
     expect(serializeBotMessage(row({ kind: "card", body_md: "<i>c</i>" }))).toMatchObject({
       view: "card",
       text: "<i>c</i>",

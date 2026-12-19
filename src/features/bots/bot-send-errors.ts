@@ -9,6 +9,7 @@ export type BotSendErrorCode =
   | "workspace_deleting"
   | "unauthenticated"
   | "invalid_request"
+  | "rate_limited"
   | "network"
   | "server";
 
@@ -33,6 +34,7 @@ export const BOT_SEND_ERROR_STATUS = {
   workspace_deleting: 409,
   unauthenticated: 401,
   invalid_request: 400,
+  rate_limited: 429,
   network: 503,
   server: 500,
 } as const satisfies Record<BotSendErrorCode, number>;
@@ -47,6 +49,8 @@ export function botSendErrorFromResponse(status: number, body: unknown): BotSend
       : null;
   if (code && KNOWN.has(code)) return code as BotSendErrorCode;
   if (status === 401) return "unauthenticated";
+  // `enforceRateLimit` answers 429 without a code.
+  if (status === 429) return "rate_limited";
   if (status === 404 || status === 403) return "unavailable";
   return "server";
 }
@@ -85,6 +89,11 @@ export function botSendErrorCopy(code: BotSendErrorCode): BotSendErrorCopy {
       };
     case "invalid_request":
       return { message: "That message couldn’t be sent. Edit it and try again.", retryable: false };
+    case "rate_limited":
+      return {
+        message: "Not sent. You’re sending messages quickly; wait a moment, then retry.",
+        retryable: true,
+      };
     case "network":
       return { message: "Not sent. Check your connection and retry.", retryable: true };
     case "server":

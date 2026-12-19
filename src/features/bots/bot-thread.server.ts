@@ -23,7 +23,8 @@ const TURN_COLUMNS = "id, status, error_code, error_detail, updated_at";
 /** Recent turns ride along with every read so a turn that ended without a message still shows. */
 const RECENT_TURNS = 20;
 
-type MessageRow = Pick<
+/** The `bot_messages` columns the chat reads. */
+export type BotMessageRow = Pick<
   Tables<"bot_messages">,
   | "id"
   | "sequence"
@@ -43,7 +44,7 @@ type TurnRow = Pick<
 export class BotThreadReadError extends Error {}
 
 /** Server-side view of one message; the bot's Markdown is rendered and sanitized here. */
-export function serializeBotMessage(row: MessageRow): BotThreadMessage {
+export function serializeBotMessage(row: BotMessageRow): BotThreadMessage {
   const base = {
     id: row.id,
     sequence: row.sequence,
@@ -58,9 +59,10 @@ export function serializeBotMessage(row: MessageRow): BotThreadMessage {
         ? { ...base, view: "bot", html: renderConversationMarkdown(row.body_md) }
         : { ...base, view: "notice", notice: parseBotNotice(row.payload), text: row.body_md };
     case "tool_step":
-      return { ...base, view: "tool_step", step: parseBotToolStep(row.payload) };
+      return { ...base, view: "tool_step", step: parseBotToolStep(row.payload, row.body_md) };
     case "card":
       return { ...base, view: "card", text: row.body_md };
+    case "notice":
     default:
       return { ...base, view: "notice", notice: parseBotNotice(row.payload), text: row.body_md };
   }

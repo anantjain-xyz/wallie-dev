@@ -20,10 +20,15 @@ import { useOptionalLiveRegion } from "@/components/ui/live-region";
 import { DictationButton } from "@/features/dictation/dictation-button";
 import { insertDictatedText } from "@/features/dictation/text-insertion";
 import type { WallieRealtimeConnectionState } from "@/features/wallie/activity-summary";
+import { BOT_OPENROUTER_SECRET_NAME } from "@/lib/bots/contracts";
 import { workspaceIntegrationsPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
-import { isMissingModelKeyCode, type BotToolStepStatus } from "./bot-message-payload";
+import {
+  botNoticeKindForError,
+  type BotNoticeKind,
+  type BotToolStepStatus,
+} from "./bot-message-payload";
 import { botSendErrorCopy } from "./bot-send-errors";
 import {
   BOT_MESSAGE_MAX_CHARACTERS,
@@ -96,9 +101,14 @@ function announcementFor(message: BotThreadMessage, botName: string) {
     return `${botName}: ${Array.from(text).length > 240 ? `${Array.from(text).slice(0, 239).join("")}…` : text}`;
   }
   if (message.view === "notice") {
-    return message.notice.missingModelKey
-      ? `${botName} needs an OpenRouter API key before it can reply.`
-      : `${botName}: ${message.text || "Notice"}`;
+    switch (message.notice.kind) {
+      case "openrouter_key_required":
+        return `${botName} needs a working OpenRouter API key before it can reply.`;
+      case "openrouter_payment_required":
+        return `${botName} can’t reply until the workspace’s OpenRouter account has credit.`;
+      default:
+        return `${botName}: ${message.text || "Notice"}`;
+    }
   }
   return null;
 }
@@ -140,7 +150,7 @@ export function BotChatView({
   const empty = !state.messages.length && !state.pending.length && !state.hasOlder;
   const length = botMessageLength(draft);
   const overLimit = length > BOT_MESSAGE_MAX_CHARACTERS;
-  const integrationsHref = workspaceIntegrationsPath(workspaceSlug);
+  const integrationsHref = workspaceIntegrationsPath(workspaceSlug, "workspace-secrets");
   const notice = connectionNotice(connection);
   const firstSequence = state.messages[0]?.sequence ?? null;
 
@@ -494,7 +504,7 @@ function BotThreadRowView(props: RowProps) {
     case "message":
       return <BotMessageView {...props} message={row.message} />;
     case "tools":
-      return <BotToolSteps open={props.toolStepsOpen} steps={row.steps} />;
+      return <BotToolSteps active={row.active} open={props.toolStepsOpen} steps={row.steps} />;
     case "turn-outcome":
       return <BotTurnOutcome {...props} turn={row.turn} />;
     case "pending":
@@ -558,18 +568,22 @@ function BotMessageView({
         </div>
       );
     case "notice":
-      return message.notice.missingModelKey ? (
-        <BotMissingKeyNotice
-          botName={botName}
-          canManageWorkspace={canManageWorkspace}
-          integrationsHref={integrationsHref}
-        />
-      ) : (
+      return message.notice.kind === "generic" ? (
         <div className="rounded-content border border-border bg-canvas px-3 py-2 text-sm text-muted">
           <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
             {message.text || `${botName} posted a notice this page can’t show yet.`}
           </p>
         </div>
+      ) : (
+        <BotProblemNotice
+          botName={botName}
+          canManageWorkspace={canManageWorkspace}
+          detail={message.text}
+          errorCode={message.notice.errorCode}
+          integrationsHref={integrationsHref}
+          kind={message.notice.kind}
+          secretName={message.notice.secretName}
+        />
       );
     case "card":
       return (
@@ -583,35 +597,34 @@ function BotMessageView({
         </div>
       );
     case "tool_step":
-      return <BotToolSteps open={false} steps={[message]} />;
+      return <BotToolSteps active={false} open={false} steps={[message]} />;
   }
 }
 
 const STEP_STATUS_LABEL: Record<BotToolStepStatus, string> = {
-  running: "Running",
   succeeded: "Done",
   failed: "Failed",
   unknown: "Step",
 };
 
 function BotToolSteps({
+  active,
   open,
   steps,
 }: {
+  /** The turn is still working after these steps. */
+  active: boolean;
   open: boolean;
   steps: Extract<BotThreadMessage, { view: "tool_step" }>[];
 }) {
-  const running = steps.some(({ step }) => step.status === "running");
   const failed = steps.filter(({ step }) => step.status === "failed").length;
-  const summary = running
-    ? "Using tools…"
-    : `Used ${steps.length === 1 ? "1 tool" : `${steps.length} tools`}`;
+  const count = steps.length === 1 ? "1 tool" : `${steps.length} tools`;
   return (
     <Disclosure
       className="text-xs text-muted"
       defaultOpen={open}
       meta={failed ? <span className="text-danger">{failed} failed</span> : null}
-      summary={summary}
+      summary={active ? `Using tools… (${count} so far)` : `Used ${count}`}
     >
       <ul aria-label="Activity" className="mt-1 flex flex-col gap-1.5 border-s border-border ps-3">
         {steps.map(({ sequence, step }) => (
@@ -624,11 +637,19 @@ function BotToolSteps({
             >
               {STEP_STATUS_LABEL[step.status]}
             </span>
-            <code className="font-mono text-foreground [overflow-wrap:anywhere]">
-              {step.tool ?? "tool"}
-            </code>
-            {step.summary ? (
-              <span className="ms-2 [overflow-wrap:anywhere]">{step.summary}</span>
+            <span className="text-foreground [overflow-wrap:anywhere]">
+              {step.summary ?? step.tool ?? "Tool step"}
+            </span>
+            {step.tool || step.arguments ? (
+              <span className="ms-2 [overflow-wrap:anywhere]">
+                {step.tool ? <code className="font-mono">{step.tool}</code> : null}
+                {step.arguments ? ` (${step.arguments})` : null}
+              </span>
+            ) : null}
+            {step.status === "failed" && step.errorCode ? (
+              <span className="ms-2 text-danger">
+                <code className="font-mono">{step.errorCode}</code>
+              </span>
             ) : null}
           </li>
         ))}
@@ -637,73 +658,137 @@ function BotToolSteps({
   );
 }
 
-export function BotMissingKeyNotice({
-  botName,
-  canManageWorkspace,
-  integrationsHref,
-}: {
+type BotProblemNoticeProps = {
   botName: string;
   canManageWorkspace: boolean;
+  /** The runner's fixed explanation (`BOT_TURN_ERROR_DETAILS`), shown as plain text. */
+  detail?: string | null;
+  errorCode: string | null;
   integrationsHref: string;
-}) {
+  kind: Exclude<BotNoticeKind, "generic">;
+  secretName?: string | null;
+  /** A canceled turn, as opposed to a failed one. */
+  stopped?: boolean;
+};
+
+function keyProblemTitle(botName: string, errorCode: string | null) {
+  switch (errorCode) {
+    case "openrouter_key_unreadable":
+      return `${botName} couldn’t read this workspace’s OpenRouter API key.`;
+    case "openrouter_key_rejected":
+      return `OpenRouter rejected this workspace’s API key.`;
+    default:
+      return `${botName} needs an OpenRouter API key to reply.`;
+  }
+}
+
+function SecretName({ name }: { name: string }) {
+  return <code className="font-mono text-[13px] [overflow-wrap:anywhere]">{name}</code>;
+}
+
+/**
+ * One failed reply, whether the runner posted a notice or only the turn row says so.
+ * The two credential problems get a call to action; other failures show the runner's
+ * detail and code.
+ */
+export function BotProblemNotice({
+  botName,
+  canManageWorkspace,
+  detail,
+  errorCode,
+  integrationsHref,
+  kind,
+  secretName,
+  stopped = false,
+}: BotProblemNoticeProps) {
+  const secret = secretName ?? BOT_OPENROUTER_SECRET_NAME;
+  if (kind === "openrouter_key_required") {
+    const verb = errorCode === "openrouter_key_missing" || !errorCode ? "Add" : "Save";
+    return (
+      <div
+        className="rounded-content border border-warning bg-warning-soft px-3 py-2.5 text-sm text-foreground"
+        data-bot-notice={kind}
+      >
+        <p className="font-medium">{keyProblemTitle(botName, errorCode)}</p>
+        {canManageWorkspace ? (
+          <p className="mt-1">
+            {verb} a workspace secret named <SecretName name={secret} /> in{" "}
+            <Link className="text-accent underline underline-offset-2" href={integrationsHref}>
+              Workspace → Integrations → Workspace secrets
+            </Link>
+            , then send your message again.
+          </p>
+        ) : (
+          <p className="mt-1">
+            Ask a workspace owner or admin to {verb.toLowerCase()} the <SecretName name={secret} />{" "}
+            workspace secret in Workspace → Integrations, then send your message again.
+          </p>
+        )}
+      </div>
+    );
+  }
+  if (kind === "openrouter_payment_required") {
+    return (
+      <div
+        className="rounded-content border border-warning bg-warning-soft px-3 py-2.5 text-sm text-foreground"
+        data-bot-notice={kind}
+      >
+        <p className="font-medium">
+          {botName} can’t reply until this workspace’s OpenRouter account has credit.
+        </p>
+        <p className="mt-1">
+          {canManageWorkspace
+            ? "OpenRouter declined the request for lack of credits. Add credit to the OpenRouter account that owns the "
+            : "OpenRouter declined the request for lack of credits. Ask a workspace owner or admin to add credit to the OpenRouter account that owns the "}
+          <SecretName name={secret} /> workspace secret, then send your message again.
+        </p>
+      </div>
+    );
+  }
   return (
-    <div className="rounded-content border border-warning bg-warning-soft px-3 py-2.5 text-sm text-foreground">
-      <p className="font-medium">{botName} needs an OpenRouter API key to reply.</p>
-      {canManageWorkspace ? (
-        <p className="mt-1">
-          Add one in{" "}
-          <Link className="text-accent underline underline-offset-2" href={integrationsHref}>
-            Workspace → Integrations
-          </Link>
-          , then send your message again.
-        </p>
-      ) : (
-        <p className="mt-1">
-          Ask a workspace owner to add one in Workspace → Integrations, then send your message
-          again.
-        </p>
+    <div
+      className={cn(
+        "rounded-content border px-3 py-2.5 text-sm",
+        stopped ? "border-border bg-canvas" : "border-danger bg-danger-soft",
       )}
+      data-bot-notice={kind}
+    >
+      <p className="font-medium text-foreground">
+        {stopped ? "This reply was stopped." : `${botName} couldn’t finish this reply.`}
+      </p>
+      {detail ? (
+        <p className="mt-1 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
+          {detail}
+        </p>
+      ) : null}
+      {errorCode ? (
+        <p className="mt-1 text-xs text-muted">
+          Code <code className="font-mono [overflow-wrap:anywhere]">{errorCode}</code>
+        </p>
+      ) : null}
     </div>
   );
 }
 
+/** A failed or stopped turn that posted no notice of its own (`message_conflict`, a cancel). */
 function BotTurnOutcome({
   botName,
   canManageWorkspace,
   integrationsHref,
   turn,
 }: RowProps & { turn: BotTurnView }) {
-  if (isMissingModelKeyCode(turn.errorCode)) {
-    return (
-      <BotMissingKeyNotice
+  const kind = botNoticeKindForError(turn.errorCode);
+  return (
+    <div data-bot-turn-outcome={turn.status}>
+      <BotProblemNotice
         botName={botName}
         canManageWorkspace={canManageWorkspace}
+        detail={turn.errorDetail}
+        errorCode={turn.errorCode}
         integrationsHref={integrationsHref}
+        kind={kind === "generic" ? "bot_turn_failed" : kind}
+        stopped={turn.status !== "failed"}
       />
-    );
-  }
-  const failed = turn.status === "failed";
-  return (
-    <div
-      className={cn(
-        "rounded-content border px-3 py-2.5 text-sm",
-        failed ? "border-danger bg-danger-soft" : "border-border bg-canvas",
-      )}
-      data-bot-turn-outcome={turn.status}
-    >
-      <p className="font-medium text-foreground">
-        {failed ? `${botName} couldn’t finish this reply.` : "This reply was stopped."}
-      </p>
-      {turn.errorDetail ? (
-        <p className="mt-1 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
-          {turn.errorDetail}
-        </p>
-      ) : null}
-      {turn.errorCode ? (
-        <p className="mt-1 text-xs text-muted">
-          Code <code className="font-mono [overflow-wrap:anywhere]">{turn.errorCode}</code>
-        </p>
-      ) : null}
     </div>
   );
 }

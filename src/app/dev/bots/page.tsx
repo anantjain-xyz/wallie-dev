@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { renderConversationMarkdown } from "@/components/shared/markdown-content.server";
 import { isProductionDeploy } from "@/env/deploy";
 import type {
   BotSummary,
@@ -9,6 +8,14 @@ import type {
   BotThreadPage,
   BotTurnView,
 } from "@/features/bots/bot-thread-contracts";
+import { serializeBotMessage, type BotMessageRow } from "@/features/bots/bot-thread.server";
+import {
+  BOT_OPENROUTER_SECRET_NAME,
+  BOT_TURN_ERROR_DETAILS,
+  botNoticeCode,
+  type BotTurnErrorCode,
+} from "@/lib/bots/contracts";
+import type { Json } from "@/lib/supabase/database.types";
 
 import { FixtureChat } from "./fixture-chat";
 
@@ -21,38 +28,74 @@ const turnA = "00000000-0000-4000-8000-00000000000a";
 const turnB = "00000000-0000-4000-8000-00000000000b";
 
 let clock = Date.parse("2026-12-19T15:30:00.000Z");
-function base(sequence: number, turnId: string | null) {
+/**
+ * Fixture messages go through the same serializer as the real thread, from rows
+ * shaped like the ones the turn runner (`src/lib/bots/worker.ts`) writes.
+ */
+function row(
+  sequence: number,
+  turnId: string | null,
+  fields: Pick<BotMessageRow, "author" | "kind" | "body_md"> & { payload?: Json },
+): BotThreadMessage {
   clock += 45_000;
-  return {
+  return serializeBotMessage({
     id: `00000000-0000-4000-9000-${String(sequence).padStart(12, "0")}`,
     sequence,
-    requestId: `00000000-0000-4000-a000-${String(sequence).padStart(12, "0")}`,
-    turnId,
-    createdAt: new Date(clock).toISOString(),
-  };
+    request_id: `00000000-0000-4000-a000-${String(sequence).padStart(12, "0")}`,
+    turn_id: turnId,
+    created_at: new Date(clock).toISOString(),
+    payload: {},
+    ...fields,
+  });
 }
 
-const user = (sequence: number, turnId: string | null, text: string): BotThreadMessage => ({
-  ...base(sequence, turnId),
-  view: "user",
-  text,
-});
-const reply = (sequence: number, turnId: string, markdown: string): BotThreadMessage => ({
-  ...base(sequence, turnId),
-  view: "bot",
-  html: renderConversationMarkdown(markdown),
-});
+const user = (sequence: number, turnId: string | null, text: string) =>
+  row(sequence, turnId, { author: "user", kind: "message", body_md: text });
+const reply = (sequence: number, turnId: string, markdown: string, step = 0) =>
+  row(sequence, turnId, {
+    author: "bot",
+    kind: "message",
+    body_md: markdown,
+    payload: { final: true, model: "openrouter/auto", step },
+  });
 const tool = (
   sequence: number,
   turnId: string,
   name: string,
-  status: "running" | "succeeded" | "failed",
-  summary: string | null,
-): BotThreadMessage => ({
-  ...base(sequence, turnId),
-  view: "tool_step",
-  step: { tool: name, status, summary },
-});
+  summary: string,
+  args: Record<string, string | number | boolean>,
+  step: number,
+  errorCode?: "invalid_arguments" | "unknown_tool" | "not_found" | "unavailable",
+) =>
+  row(sequence, turnId, {
+    author: "bot",
+    kind: "tool_step",
+    body_md: summary,
+    payload: {
+      tool: name,
+      arguments: args,
+      status: errorCode ? "failed" : "succeeded",
+      ...(errorCode ? { error_code: errorCode } : {}),
+      step,
+    },
+  });
+const failureNotice = (sequence: number, turnId: string, code: BotTurnErrorCode, step = 0) =>
+  row(sequence, turnId, {
+    author: "system",
+    kind: "notice",
+    body_md: BOT_TURN_ERROR_DETAILS[code],
+    payload: {
+      code: botNoticeCode(code),
+      error_code: code,
+      final: true,
+      step,
+      ...(botNoticeCode(code) === "openrouter_key_required"
+        ? { secret_name: BOT_OPENROUTER_SECRET_NAME, settings: "workspace_integrations" }
+        : {}),
+    },
+  });
+const failedTurn = (id: string, code: BotTurnErrorCode) =>
+  turn(id, "failed", [code, BOT_TURN_ERROR_DETAILS[code]]);
 const turn = (
   id: string,
   status: BotTurnView["status"],
@@ -86,10 +129,10 @@ Everything else is running normally. The [session list](https://wallie.dev/w/acm
 
 const conversation = [
   user(1, turnA, "Which of my sessions are waiting on me?"),
-  tool(2, turnA, "list_sessions", "succeeded", "status: awaiting_review, owner: me"),
-  tool(3, turnA, "get_session", "succeeded", "session 142"),
-  tool(4, turnA, "get_session", "failed", "session 139: timed out"),
-  reply(5, turnA, answer),
+  tool(2, turnA, "list_sessions", "Listed sessions waiting on you", { waiting_on_me: true }, 0),
+  tool(3, turnA, "get_session", "Read session #142", { number: 142 }, 1),
+  tool(4, turnA, "get_session", "Read session #1390", { number: 1390 }, 2, "not_found"),
+  reply(5, turnA, answer, 3),
 ];
 
 const longUrl = `https://example.com/${"very-long-path-segment-".repeat(12)}end`;
@@ -141,7 +184,7 @@ export default function BotsFixturePage() {
             [
               ...conversation,
               user(6, turnB, "Why did #139 time out?"),
-              tool(7, turnB, "get_run", "running", "latest run of session 139"),
+              tool(7, turnB, "get_session", "Read session #139", { number: 139 }, 0),
             ],
             [turn(turnA, "succeeded"), turn(turnB, "running")],
           )}
@@ -150,12 +193,15 @@ export default function BotsFixturePage() {
       <Scenario title="Failed turn and a send that did not go through">
         <FixtureChat
           page={page(
-            [user(1, turnA, "Summarize what my sessions did today.")],
             [
-              turn(turnA, "failed", [
-                "model_error",
-                "The model provider returned an error (HTTP 502). <b>Not HTML</b> — shown as text.",
-              ]),
+              user(1, turnA, "Summarize what my sessions did today."),
+              failureNotice(2, turnA, "provider_unavailable"),
+              user(3, turnB, "And yesterday?"),
+            ],
+            [
+              failedTurn(turnA, "provider_unavailable"),
+              // `message_conflict` posts no notice, so the turn row explains it.
+              failedTurn(turnB, "message_conflict"),
             ],
           )}
           pending={[
@@ -173,23 +219,52 @@ export default function BotsFixturePage() {
           page={page(
             [
               user(1, turnA, "What can you help me with?"),
-              {
-                ...base(2, turnA),
-                view: "notice",
-                notice: { code: "openrouter_key_missing", missingModelKey: true },
-                text: "",
-              },
+              failureNotice(2, turnA, "openrouter_key_missing"),
             ],
-            [turn(turnA, "failed", ["openrouter_key_missing", "No OpenRouter API key."])],
+            [failedTurn(turnA, "openrouter_key_missing")],
           )}
         />
       </Scenario>
-      <Scenario title="Missing OpenRouter key, member">
+      <Scenario title="Rejected OpenRouter key, member">
         <FixtureChat
           canManageWorkspace={false}
           page={page(
-            [user(1, turnA, "What can you help me with?")],
-            [turn(turnA, "failed", ["openrouter_key_missing", "No OpenRouter API key."])],
+            [
+              user(1, turnA, "What can you help me with?"),
+              failureNotice(2, turnA, "openrouter_key_rejected"),
+            ],
+            [failedTurn(turnA, "openrouter_key_rejected")],
+          )}
+        />
+      </Scenario>
+      <Scenario title="OpenRouter account out of credit, workspace owner">
+        <FixtureChat
+          page={page(
+            [
+              user(1, turnA, "Which of my sessions are waiting on me?"),
+              tool(
+                2,
+                turnA,
+                "list_sessions",
+                "Listed sessions waiting on you",
+                { waiting_on_me: true },
+                0,
+              ),
+              failureNotice(3, turnA, "openrouter_payment_required", 1),
+            ],
+            [failedTurn(turnA, "openrouter_payment_required")],
+          )}
+        />
+      </Scenario>
+      <Scenario title="OpenRouter account out of credit, member">
+        <FixtureChat
+          canManageWorkspace={false}
+          page={page(
+            [
+              user(1, turnA, "Which of my sessions are waiting on me?"),
+              failureNotice(2, turnA, "openrouter_payment_required"),
+            ],
+            [failedTurn(turnA, "openrouter_payment_required")],
           )}
         />
       </Scenario>
@@ -203,13 +278,14 @@ export default function BotsFixturePage() {
                 `Can you check this? ${longUrl}\n\n${"A long question that keeps going. ".repeat(18)}`,
               ),
               reply(2, turnA, longMarkdown),
-              {
-                ...base(3, null),
-                view: "notice",
-                notice: { code: "budget_paused", missingModelKey: false },
-                text: "Wallie paused because this workspace reached its monthly model budget.",
-              },
-              { ...base(4, null), view: "card", text: "" },
+              // A notice and a card this build does not know: the tolerant fallbacks.
+              row(3, null, {
+                author: "system",
+                kind: "notice",
+                body_md: "Wallie paused because this workspace reached its monthly model budget.",
+                payload: { code: "budget_paused" },
+              }),
+              row(4, null, { author: "bot", kind: "card", body_md: "" }),
             ],
             [turn(turnA, "succeeded")],
           )}
