@@ -5,6 +5,9 @@ export const MAX_CONCURRENT_BOT_TURNS = 4;
  * Runs up to `maxConcurrent` bot turns at once. `fill()` starts one claim
  * probe; each probe that claims a turn starts the next probe right away, so a
  * burst of messages from several members runs in parallel instead of in turn.
+ * A finished turn probes again too: it frees a slot, and it may be what the
+ * same bot's next queued turn was waiting for. A probe that claims nothing
+ * ends the chain, so an idle queue is not polled.
  * `track` receives every run so the runtime can wait for it on shutdown.
  */
 export function createBotTurnPool({
@@ -43,6 +46,7 @@ export function createBotTurnPool({
         if (claimed) running--;
         else probing = false;
         active--;
+        if (claimed) fill();
       }
     });
   }

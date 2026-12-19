@@ -33,15 +33,37 @@ describe("createBotTurnPool", () => {
     pool.fill();
     expect(claims).toBe(2);
 
+    // A finished turn frees its slot and the pool claims the waiting turn
+    // without another fill().
     turns[0]!.resolve();
-    await vi.waitFor(() => expect(pool.active()).toBe(1));
-    pool.fill();
-    await Promise.resolve();
-    expect(claims).toBe(3);
+    await vi.waitFor(() => expect(claims).toBe(3));
+    expect(pool.active()).toBe(2);
     turns[1]!.resolve();
     turns[2]!.resolve();
+    await vi.waitFor(() => expect(pool.active()).toBe(0));
     await Promise.all(runs);
-    expect(pool.active()).toBe(0);
+    expect(pool.busy(0)).toBe(false);
+  });
+
+  it("stops probing once a finished turn finds nothing more to claim", async () => {
+    const runs: Array<Promise<void>> = [];
+    let probes = 0;
+    const pool = createBotTurnPool({
+      track: (run) => void runs.push(run()),
+      drain: async ({ onClaimed }) => {
+        if (probes++ > 0) return false;
+        onClaimed();
+        return true;
+      },
+    });
+
+    pool.fill();
+    await vi.waitFor(() => expect(pool.active()).toBe(0));
+    await Promise.all(runs);
+    // The claim, the probe it started alongside it, and one probe after it
+    // finished; nothing after that.
+    expect(probes).toBe(3);
+    expect(runs).toHaveLength(3);
   });
 
   it("starts nothing while stopping and frees the slot when nothing is ready", async () => {

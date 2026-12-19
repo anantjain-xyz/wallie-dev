@@ -268,8 +268,10 @@ carries provider bodies or key material. Revoked authority ends the turn as
 ### Scheduling and latency
 
 - Node worker: a bot turn pool (`src/lib/bots/pool.ts`, at most 4 concurrent
-  turns) probes `claim_bot_turn` on the 2-second poll interval and probes again
-  as soon as a turn is claimed. A queued turn starts within about 2 seconds.
+  turns) probes `claim_bot_turn` on the 2-second poll interval, probes again as
+  soon as a turn is claimed, and probes once more when a turn finishes (it
+  frees a slot and may unblock the same bot's next queued turn). A queued turn
+  starts within about 2 seconds.
 - Cloudflare: the dispatcher Durable Object fills the same pool on every
   dispatch that finds bot turn work (`findBotTurnWork`): a queued turn, or a
   running turn whose lease expired. The second case matters because the claim
