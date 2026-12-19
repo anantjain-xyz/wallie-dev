@@ -132,6 +132,7 @@ select set_eq(
   ('public.create_factory_analytics_export(uuid,uuid,timestamp with time zone,timestamp with time zone,uuid,text,text,boolean)'),
   ('public.dry_run_factory_automation(uuid,uuid,uuid,uuid,jsonb)'),
   ('public.enqueue_factory_flow_rebuild(uuid,uuid,uuid,integer)'),
+  ('public.ensure_my_bot(uuid)'),
   ('public.ensure_own_profile(text,text,text)'),
   ('public.erase_session_retained_content(uuid,uuid,uuid,timestamp with time zone)'),
   ('public.forget_factory_memory(uuid,uuid,uuid,uuid,uuid)'),
@@ -190,6 +191,7 @@ select set_eq(
   ('public.list_provider_model_catalog()'),
   ('public.list_run_artifacts(uuid,uuid,text,uuid,text,uuid,integer)'),
   ('public.list_workspace_run_catalog(uuid,timestamp with time zone,uuid,uuid,public.agent_run_status,text,uuid,uuid,integer,uuid,uuid,uuid)'),
+  ('public.post_bot_message(uuid,text,uuid)'),
   ('public.preview_workspace_slug(text)'),
   ('public.propose_factory_memory(uuid,uuid,uuid,integer,text,timestamp with time zone)'),
   ('public.read_factory_analytics_export(uuid,uuid,uuid)'),
@@ -282,7 +284,9 @@ insert into membership_helpers values
   ('internal.can_access_session(uuid)'),
   ('internal.can_access_agent_run(uuid)'),
   ('internal.can_read_agent_run_events(uuid,uuid)'),
-  ('internal.can_read_factory_oauth_client(uuid,uuid)');
+  ('internal.can_read_factory_oauth_client(uuid,uuid)'),
+  -- The bot's owner only: an active human member whose row is bots.owner_member_id.
+  ('internal.can_access_bot(uuid)');
 
 select set_eq(
   $$select pg_temp.signature(to_regprocedure(signature)) from membership_helpers$$,

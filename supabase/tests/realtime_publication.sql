@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(7);
+select plan(9);
 set local "request.jwt.claim.role" = 'service_role';
 
 select ok(
@@ -74,6 +74,27 @@ select ok(
       and tablename = 'session_pull_requests'
   ),
   'session_pull_requests is in supabase_realtime'
+);
+
+select ok(
+  exists (
+    select 1
+    from pg_catalog.pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'bot_messages'
+  ),
+  'bot_messages is in supabase_realtime'
+);
+select ok(
+  exists (
+    select 1
+    from pg_catalog.pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'bot_turns'
+  ),
+  'bot_turns is in supabase_realtime'
 );
 
 select * from finish();
