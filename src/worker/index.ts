@@ -17,6 +17,8 @@ import { drainRunRetention } from "@/lib/run-retention/maintenance";
 import { pruneFactoryOAuthCredentials } from "@/lib/factory-oauth/maintenance";
 import { pruneFactoryCommandAdmissions } from "@/lib/factory-command-authorization/maintenance";
 import { drainFactoryDiagnoses } from "@/lib/factory-diagnosis/worker";
+import { createBotTurnPool } from "@/lib/bots/pool";
+import { drainBotTurns, resolveBotModel } from "@/lib/bots/worker";
 import { drainFactoryJudges } from "@/lib/factory-evaluations/judge-worker";
 import { maintainFactoryEvaluationQueue } from "@/lib/factory-evaluations/maintenance";
 import { drainFactoryAutomationOccurrences } from "@/lib/factory-automations/admission-service";
@@ -73,6 +75,8 @@ import { sweepStalledRuns } from "./stall-detector";
 async function main() {
   const config = parseWorkerConfig();
   const admin = createSupabaseAdminClient();
+  // Fails startup on an invalid WALLIE_BOT_MODEL instead of on every bot turn.
+  const botModel = resolveBotModel();
 
   console.log("[worker] starting", {
     defaultConcurrencyLimit: config.defaultConcurrencyLimit,
@@ -235,6 +239,16 @@ async function main() {
         Math.min(config.reconcileIntervalMs, 15_000),
       ),
     );
+
+    // A member is waiting for a bot's reply, so bot turns poll at the job
+    // cadence instead of the 60-second maintenance sweep. Up to four run at
+    // once; shutdown waits for running turns like other timer tasks.
+    const botTurns = createBotTurnPool({
+      drain: (options) => drainBotTurns(admin, "node", { ...options, model: botModel }),
+      track: (run) => timerTasks.run("bot turn", run),
+      isStopping: () => draining,
+    });
+    maintenanceTimers.push(setInterval(botTurns.fill, config.pollIntervalMs));
 
     // --- Reconciliation interval ---
     const drainSlackInbox = createSlackInboxMaintenance({

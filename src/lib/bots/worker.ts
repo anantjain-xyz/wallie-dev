@@ -1,0 +1,471 @@
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import { botEnvSchema } from "@/env/worker";
+import { decryptSecretValue } from "@/lib/secrets/crypto";
+import type { Database, Json } from "@/lib/supabase/database.types";
+
+import {
+  BOT_OPENROUTER_SECRET_NAME,
+  BOT_TURN_ERROR_DETAILS,
+  BOT_TURN_LIMITS,
+  botLogMessageSchema,
+  botNoticeCode,
+  botTurnClaimSchema,
+  botTurnContextSchema,
+  type BotLogMessage,
+  type BotTurnClaim,
+  type BotTurnErrorCode,
+  type BotUsage,
+} from "./contracts";
+import {
+  addBotUsage,
+  requestBotCompletion,
+  type BotChatMessage,
+  type BotCompletionOutcome,
+} from "./openrouter";
+import { botToolResultContent, buildBotMessages, selectContextWindow } from "./prompt";
+import { botTurnRequestId } from "./request-id";
+import { BOT_TOOL_DEFINITIONS, runBotTool, type BotTurnFence } from "./tools";
+
+type Admin = SupabaseClient<Database>;
+export type BotWorkerRuntime = "node" | "workerd";
+
+export type BotTurnDependencies = {
+  /** OpenRouter transport; tests pass a fake. */
+  fetcher?: typeof fetch;
+  decrypt?: (ciphertext: string) => string;
+  /** Overrides for tests. */
+  limits?: Partial<Record<keyof typeof BOT_TURN_LIMITS, number>>;
+  model?: string;
+};
+
+/**
+ * How an attempt ended. `lost`: nothing more was written, because the lease or
+ * the owner's authority went away, or because a stored outcome could not be
+ * recorded on the turn. Lease recovery picks the turn up again.
+ */
+export type BotTurnResult = "succeeded" | "failed" | "lost";
+
+const completionFailures: Record<
+  Exclude<BotCompletionOutcome["status"], "completed">,
+  BotTurnErrorCode
+> = {
+  unauthorized: "openrouter_key_rejected",
+  payment_required: "openrouter_payment_required",
+  timeout: "turn_timeout",
+  unavailable: "provider_unavailable",
+  invalid_response: "provider_invalid_response",
+};
+
+const zeroUsage: BotUsage = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
+
+class LeaseLost extends Error {
+  constructor() {
+    super("The bot turn lease is no longer held.");
+  }
+}
+class MessageConflict extends Error {
+  constructor() {
+    super("A bot turn message request id was reused for different input.");
+  }
+}
+
+/** The model a bot turn runs on, from WALLIE_BOT_MODEL. Throws on an invalid value. */
+export function resolveBotModel(input: Record<string, string | undefined> = process.env) {
+  return botEnvSchema.parse({ WALLIE_BOT_MODEL: input.WALLIE_BOT_MODEL }).WALLIE_BOT_MODEL;
+}
+
+function errorCode(error: unknown) {
+  return typeof error === "object" && error !== null && "code" in error
+    ? String((error as { code: unknown }).code)
+    : undefined;
+}
+
+function log(event: string, claim: BotTurnClaim, detail: Record<string, unknown> = {}) {
+  // Ids and codes only: never message text, tool output or key material.
+  console.info("[bot-turn]", {
+    event,
+    turnId: claim.turn_id,
+    attempt: claim.attempt_count,
+    ...detail,
+  });
+}
+
+/**
+ * Runs one claimed attempt of a bot turn: begin, read context, run the tool
+ * loop against OpenRouter with the workspace's own key, append tool steps and
+ * the answer, finish with this attempt's usage. Stops writing as soon as the
+ * lease is lost (heartbeat null, append PT409, finish false) or the owner's
+ * access is revoked.
+ */
+export async function runClaimedBotTurn(
+  admin: Admin,
+  claim: BotTurnClaim,
+  runtime: BotWorkerRuntime,
+  dependencies: BotTurnDependencies = {},
+): Promise<BotTurnResult> {
+  const limits = { ...BOT_TURN_LIMITS, ...dependencies.limits };
+  const decrypt = dependencies.decrypt ?? decryptSecretValue;
+  const model = dependencies.model ?? resolveBotModel();
+  const fence: BotTurnFence = {
+    turnId: claim.turn_id,
+    attemptId: claim.attempt_id,
+    leaseId: claim.lease_id,
+  };
+  const identity = {
+    p_turn_id: fence.turnId,
+    p_attempt_id: fence.attemptId,
+    p_lease_id: fence.leaseId,
+  };
+  const startedAt = Date.now();
+  const deadlineMs = Date.parse(claim.deadline_at);
+  // The attempt's own budget, inside the deadline with room to finish.
+  const budgetEndsAt = Math.min(startedAt + limits.maxTurnMs, deadlineMs - limits.safetyMarginMs);
+
+  const lost = new AbortController();
+  let leaseExpiresAt = Date.parse(claim.lease_expires_at);
+  const rpcSignal = () => AbortSignal.any([lost.signal, AbortSignal.timeout(limits.rpcTimeoutMs)]);
+  const assertLease = () => {
+    if (Date.now() >= leaseExpiresAt - limits.safetyMarginMs / 3) lost.abort();
+    if (lost.signal.aborted) throw new LeaseLost();
+  };
+
+  let heartbeating = false;
+  const heartbeat = async () => {
+    if (heartbeating || lost.signal.aborted) return;
+    heartbeating = true;
+    try {
+      const { data, error } = await admin
+        .rpc("heartbeat_bot_turn", identity)
+        .abortSignal(AbortSignal.timeout(limits.rpcTimeoutMs));
+      if (error) {
+        // Transient: the local lease bound still stops the attempt in time.
+        if (Date.now() >= leaseExpiresAt - limits.safetyMarginMs / 3) lost.abort();
+      } else if (data === null) {
+        lost.abort();
+      } else {
+        leaseExpiresAt = Date.parse(data);
+      }
+    } catch {
+      if (Date.now() >= leaseExpiresAt - limits.safetyMarginMs / 3) lost.abort();
+    } finally {
+      heartbeating = false;
+    }
+  };
+  const timer = setInterval(() => void heartbeat(), limits.heartbeatIntervalMs);
+
+  let step = 0;
+  let usage: BotUsage = zeroUsage;
+  // Set before a final message is sent: from then on it may be stored, whatever the response says.
+  let terminalAttempted = false;
+
+  const append = async (
+    author: "bot" | "system",
+    kind: "message" | "tool_step" | "notice",
+    body: string,
+    payload: Record<string, Json>,
+  ) => {
+    assertLease();
+    if (payload.final === true) terminalAttempted = true;
+    const current = step;
+    const input = {
+      ...identity,
+      p_request_id: botTurnRequestId(fence.turnId, current),
+      p_author: author,
+      p_kind: kind,
+      p_body_md: body,
+      p_payload: { ...payload, step: current },
+    };
+    for (let attempt = 0; ; attempt++) {
+      const { error } = await admin.rpc("append_bot_turn_message", input).abortSignal(rpcSignal());
+      if (!error) break;
+      if (error.code === "PT409") {
+        lost.abort();
+        throw new LeaseLost();
+      }
+      if (error.code === "P0005") throw new MessageConflict();
+      // Same request id and input: a retry returns the stored row if the first call landed.
+      if (attempt >= 1 || lost.signal.aborted) {
+        // The step may have landed; never reuse its request id for other input.
+        step = current + 1;
+        throw new Error("Could not append a bot turn message.");
+      }
+    }
+    step = current + 1;
+  };
+
+  const finish = async (status: "succeeded" | "failed", code?: BotTurnErrorCode) => {
+    if (lost.signal.aborted) return "lost" as const;
+    const input = {
+      ...identity,
+      p_status: status,
+      ...(usage.inputTokens === null ? {} : { p_input_tokens: usage.inputTokens }),
+      ...(usage.outputTokens === null ? {} : { p_output_tokens: usage.outputTokens }),
+      ...(usage.costUsd === null ? {} : { p_cost_usd: usage.costUsd }),
+      ...(code ? { p_error_code: code, p_error_detail: BOT_TURN_ERROR_DETAILS[code] } : {}),
+    };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const { data, error } = await admin.rpc("finish_bot_turn", input).abortSignal(rpcSignal());
+      if (!error) {
+        if (data !== true) {
+          lost.abort();
+          return "lost" as const;
+        }
+        log("finished", claim, { status, errorCode: code, runtime });
+        return status;
+      }
+    }
+    // Unfinished: the lease expires and recovery retries the turn.
+    throw new Error("Could not finish the bot turn.");
+  };
+
+  const readOwnMessages = async () => {
+    const own = await admin
+      .from("bot_messages")
+      .select("sequence, author, kind, body_md, payload, turn_id")
+      .eq("bot_id", claim.bot_id)
+      .eq("turn_id", claim.turn_id)
+      .in("author", ["bot", "system"])
+      .order("sequence", { ascending: true })
+      .limit(64)
+      .abortSignal(rpcSignal());
+    if (own.error) throw new Error("Could not read the bot turn's messages.");
+    return own.data.map((row) => botLogMessageSchema.parse(row));
+  };
+
+  /** Finishes the turn the way its stored final message says it ended. */
+  const finishAsStored = (terminal: BotLogMessage) => {
+    const code = terminal.payload.error_code;
+    return typeof code === "string" && code in BOT_TURN_ERROR_DETAILS
+      ? finish("failed", code as BotTurnErrorCode)
+      : finish("succeeded");
+  };
+  const storedTerminal = (stored: BotLogMessage[]) =>
+    stored.find((message) => message.payload.final === true);
+
+  const fail = async (code: BotTurnErrorCode) => {
+    await append("system", "notice", BOT_TURN_ERROR_DETAILS[code], {
+      code: botNoticeCode(code),
+      error_code: code,
+      final: true,
+      ...(botNoticeCode(code) === "openrouter_key_required"
+        ? { secret_name: BOT_OPENROUTER_SECRET_NAME, settings: "workspace_integrations" }
+        : {}),
+    });
+    return finish("failed", code);
+  };
+
+  try {
+    const begun = await admin.rpc("begin_bot_turn", identity).abortSignal(rpcSignal());
+    if (begun.error) throw new Error("Could not begin the bot turn.");
+    if (begun.data === null) {
+      lost.abort();
+      return "lost";
+    }
+    const context = botTurnContextSchema.safeParse(begun.data);
+    if (!context.success) throw new Error("The bot turn context was invalid.");
+
+    // Resume after the steps earlier attempts of this turn already stored.
+    const stored = await readOwnMessages();
+    let priorToolSteps = 0;
+    for (const message of stored) {
+      const storedStep = Number(message.payload.step);
+      if (Number.isSafeInteger(storedStep) && storedStep >= step) step = storedStep + 1;
+      if (message.kind === "tool_step") priorToolSteps++;
+    }
+    // An earlier attempt already answered: finish as it would have.
+    const terminal = storedTerminal(stored);
+    if (terminal) return await finishAsStored(terminal);
+
+    const conversation = await loadConversation(admin, claim, rpcSignal());
+    if (conversation.length === 0) return await finish("succeeded");
+
+    const cipher = context.data.encrypted_openrouter_api_key;
+    if (cipher === null) return await fail("openrouter_key_missing");
+    let apiKey: string;
+    try {
+      apiKey = decrypt(cipher).trim();
+    } catch {
+      return await fail("openrouter_key_unreadable");
+    }
+    if (!/^[\x21-\x7e]{1,4096}$/.test(apiKey)) return await fail("openrouter_key_unreadable");
+
+    const messages: BotChatMessage[] = buildBotMessages(context.data, conversation);
+    let toolBudget = Math.max(0, limits.maxToolSteps - priorToolSteps);
+    for (;;) {
+      assertLease();
+      const remainingMs = budgetEndsAt - Date.now();
+      if (remainingMs <= 0) return await fail("turn_timeout");
+      const callTimedOut = AbortSignal.timeout(Math.min(limits.requestTimeoutMs, remainingMs));
+      const outcome: BotCompletionOutcome = await requestBotCompletion({
+        apiKey,
+        model,
+        messages,
+        tools: BOT_TOOL_DEFINITIONS,
+        toolChoice: toolBudget > 0 ? "auto" : "none",
+        maxTokens: limits.maxOutputTokens,
+        maxResponseBytes: limits.maxResponseBytes,
+        signal: AbortSignal.any([lost.signal, callTimedOut]),
+        fetcher: dependencies.fetcher,
+      });
+      usage = addBotUsage(usage, outcome.usage);
+      assertLease();
+      log("model_call", claim, { outcome: outcome.status, runtime });
+
+      if (outcome.status !== "completed") return await fail(completionFailures[outcome.status]);
+
+      if (outcome.toolCalls.length === 0) {
+        let answer = outcome.content!.replaceAll(apiKey, "[REDACTED]");
+        if (answer.length > limits.maxAnswerChars || outcome.truncated)
+          answer = `${answer.slice(0, limits.maxAnswerChars).trimEnd()}\n\n…`;
+        await append("bot", "message", answer, { final: true, model });
+        return await finish("succeeded");
+      }
+      if (toolBudget <= 0) return await fail("max_steps_exhausted");
+
+      messages.push({ role: "assistant", content: outcome.content, tool_calls: outcome.toolCalls });
+      for (const call of outcome.toolCalls) {
+        if (toolBudget <= 0) {
+          messages.push({
+            role: "tool",
+            tool_call_id: call.id,
+            content: botToolResultContent(JSON.stringify({ error: "step_limit_reached" })),
+          });
+          continue;
+        }
+        toolBudget--;
+        assertLease();
+        const result = await runBotTool(admin, fence, call, lost.signal);
+        if (result.kind === "stop") {
+          // Heartbeat cancels a revoked turn; a lost lease needs nothing more.
+          if (result.reason === "authorization_revoked") await heartbeat();
+          lost.abort();
+          return "lost";
+        }
+        await append("bot", "tool_step", result.summary, {
+          tool: call.function.name.slice(0, 64),
+          arguments: result.arguments,
+          status: result.status,
+          ...(result.errorCode ? { error_code: result.errorCode } : {}),
+        });
+        messages.push({
+          role: "tool",
+          tool_call_id: call.id,
+          content: botToolResultContent(result.content),
+        });
+      }
+    }
+  } catch (error) {
+    if (error instanceof LeaseLost || lost.signal.aborted) {
+      log("lease_lost", claim, { runtime });
+      return "lost";
+    }
+    if (error instanceof MessageConflict) {
+      log("message_conflict", claim, { runtime });
+      return await finish("failed", "message_conflict").catch(() => "lost" as const);
+    }
+    log("internal_error", claim, { runtime, code: errorCode(error) });
+    try {
+      if (terminalAttempted) {
+        // A final message was sent and may be stored, so a failure notice now
+        // would be a second, contradictory outcome. Finish as the stored one
+        // says; if it is not there or still cannot be recorded, leave the turn
+        // to lease recovery, whose next attempt resumes from what is stored.
+        const terminal = storedTerminal(await readOwnMessages());
+        return terminal ? await finishAsStored(terminal) : "lost";
+      }
+      return await fail("internal_error");
+    } catch {
+      return "lost";
+    }
+  } finally {
+    clearInterval(timer);
+  }
+}
+
+/**
+ * The turn's conversation: user and bot messages up to the newest user
+ * message this turn answers. Messages posted later belong to the bot's next
+ * queued turn. A turn with no user message of its own reads to the end.
+ */
+async function loadConversation(
+  admin: Admin,
+  claim: BotTurnClaim,
+  signal: AbortSignal,
+): Promise<BotChatMessage[]> {
+  const cutoff = await admin
+    .from("bot_messages")
+    .select("sequence")
+    .eq("bot_id", claim.bot_id)
+    .eq("turn_id", claim.turn_id)
+    .eq("author", "user")
+    .order("sequence", { ascending: false })
+    .limit(1)
+    .abortSignal(signal);
+  if (cutoff.error) throw new Error("Could not read the bot conversation.");
+  let query = admin
+    .from("bot_messages")
+    .select("sequence, author, kind, body_md, payload, turn_id")
+    .eq("bot_id", claim.bot_id)
+    .eq("kind", "message")
+    .in("author", ["user", "bot"]);
+  const last = cutoff.data[0]?.sequence;
+  if (last !== undefined) query = query.lte("sequence", last);
+  const window = await query
+    .order("sequence", { ascending: false })
+    .limit(BOT_TURN_LIMITS.maxContextMessages)
+    .abortSignal(signal);
+  if (window.error) throw new Error("Could not read the bot conversation.");
+  const rows: BotLogMessage[] = window.data.map((row) => botLogMessageSchema.parse(row));
+  return selectContextWindow(rows);
+}
+
+/**
+ * Whether a claim probe has work: a queued turn, or a running turn whose lease
+ * expired. `claim_bot_turn` recovers expired leases before it claims and is the
+ * only caller of that recovery, so a runtime that probes only while a turn is
+ * queued must also probe for an abandoned running turn. `error` is set when
+ * either read failed.
+ */
+export async function findBotTurnWork(admin: Admin, now: Date = new Date()) {
+  const [queued, expired] = await Promise.all([
+    admin.from("bot_turns").select("id").eq("status", "queued").limit(1),
+    admin
+      .from("bot_turns")
+      .select("id")
+      .eq("status", "running")
+      .lte("lease_expires_at", now.toISOString())
+      .limit(1),
+  ]);
+  return {
+    queued: Boolean(queued.data?.length),
+    expired: Boolean(expired.data?.length),
+    error: queued.error ?? expired.error ?? null,
+  };
+}
+
+/**
+ * Claims the oldest ready bot turn and runs it. Returns false when nothing was
+ * ready. `onClaimed` runs right after a claim, so a caller can look for more
+ * work while this turn runs.
+ */
+export async function drainBotTurns(
+  admin: Admin,
+  runtime: BotWorkerRuntime,
+  options: BotTurnDependencies & { onClaimed?: () => void } = {},
+): Promise<boolean> {
+  const model = options.model ?? resolveBotModel();
+  const { data, error } = await admin
+    .rpc("claim_bot_turn")
+    .abortSignal(AbortSignal.timeout(BOT_TURN_LIMITS.rpcTimeoutMs));
+  if (error) throw new Error("Could not claim a bot turn.");
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) return false;
+  const claim = botTurnClaimSchema.safeParse(row);
+  if (!claim.success) throw new Error("The bot turn claim was invalid.");
+  options.onClaimed?.();
+  await runClaimedBotTurn(admin, claim.data, runtime, { ...options, model });
+  return true;
+}

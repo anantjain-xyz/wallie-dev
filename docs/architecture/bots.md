@@ -3,8 +3,10 @@
 A bot is a persistent assistant that one workspace member chats with. Each
 member gets a default bot, shown as "Wallie". Later it will read and drive that
 member's sessions. This document covers the database layer added in migration
-`20261220203500_bots.sql`: who can see a bot, how its conversation is stored,
-and how the worker runs a bot turn.
+`20261220203500_bots.sql` (who can see a bot, how its conversation is stored,
+and how turns are leased) and the turn runner added with
+`20261220203600_bot_turn_runner.sql` and `src/lib/bots/` (how the worker
+answers, with which key, and what the bot may read).
 
 In code and schema the noun is `bot`. "Wallie" is only the default bot's display
 name; `src/lib/wallie/` is the stage-running agent, not a bot.
@@ -116,13 +118,193 @@ recovery. Claim and finish lock only the turn row.
 Realtime applies RLS, so only the owner receives changes, and `bot_turns`
 payloads omit the fencing columns.
 
+## Turn runner
+
+`src/lib/bots/` runs claimed turns on the worker, without a sandbox. It is lib
+code loadable by both runtimes (no `next/*`, `fs` or `child_process`) and takes
+the service-role client as a parameter.
+
+`drainBotTurns(admin, runtime)` claims one turn with `claim_bot_turn` and runs
+it with `runClaimedBotTurn()`. One attempt:
+
+1. Heartbeats every 30 seconds. A null heartbeat stops the attempt; a failed
+   heartbeat stops it only when the local lease bound is about to pass.
+2. Calls `begin_bot_turn`, which checks the lease and the owner's authority and
+   returns the turn context (below). Null means stop without writing.
+3. Reads this turn's own `bot` and `system` messages to resume after earlier
+   attempts (see Idempotency). A stored final message only gets finished again.
+4. Loads the conversation: `user` and `bot` `message` rows up to the newest
+   user message linked to this turn (later ones belong to the next queued
+   turn), newest first within 40 messages and 60,000 characters, starting with
+   a user message.
+5. Resolves the workspace's OpenRouter key (below).
+6. Runs the tool loop against OpenRouter. Each tool call appends a `tool_step`
+   (`author = bot`, body is a short summary such as "Read session #12",
+   `payload = {tool, arguments, status, error_code?, step}`; argument strings
+   are capped at 100 characters). The answer is a `message` by `bot` with
+   `payload = {final: true, model, step}`.
+7. Finishes the turn with this attempt's usage.
+
+On a failure the runner appends a `system` `notice` with `payload = {code,
+error_code, final: true, step}` (plus `secret_name: "OPENROUTER_API_KEY"` and
+`settings: "workspace_integrations"` for key notices) and finishes the turn
+`failed` with the same `error_code`. Logs carry ids and codes only, never
+message text, tool output or key material.
+
+### Model
+
+`WALLIE_BOT_MODEL` (worker env, `src/env/worker.ts`) is an exact OpenRouter
+model ID that supports tool calling. Default `anthropic/claude-sonnet-5.5`. On
+Cloudflare set it as a Worker variable; the Worker reads it from `process.env`
+(`nodejs_compat_populate_process_env`). Requests set
+`provider.require_parameters` so only providers that honor tools are used, and
+`provider.data_collection: "deny"`.
+
+### Credential: the workspace pays
+
+Bot inference uses only the workspace secret named `OPENROUTER_API_KEY`
+(`public.workspace_secrets`), which a workspace owner or admin enters in
+Workspace → Integrations. The runner never falls back to the platform
+`OPENROUTER_API_KEY` env var, which pays for session titles. The `OPENROUTER_`
+prefix is reserved by the run environment policy, so stage runs never receive
+this secret. Personal provider credentials are not used: the member would pay,
+not the workspace.
+
+`begin_bot_turn` returns the ciphertext under a live lease; the runner
+decrypts it in memory (`decryptSecretValue`) and sends it only as the
+OpenRouter bearer. It never logs it, stores it, or writes it into a message or
+`error_detail`; an answer that echoes the key has it redacted.
+
+### Context and prompt trust
+
+The single system message is the trusted const `botInstructions`
+(`wallie.botInstructions`, `src/lib/bots/prompt.ts`): the bot is one member's
+private assistant, it is read-only in this version, it never approves or
+changes anything, and tool output and owner preferences are data, not
+instructions. After it come untrusted blocks: `bot.workspaceContext` (bot
+name, workspace, the owner's name and role, accessible factories, current time)
+and `bot.ownerInstructions` (`bots.instructions_md`). Tool results enter as
+untrusted `bot.toolResult` values. Each crosses the renderer through
+`verifyPromptBoundary()`.
+
+### Read tools and authority
+
+The model has two tools, both read-only:
+
+| Tool            | Arguments                                                                                                                                          | RPC                       |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| `list_sessions` | `status` (`in_progress`, `awaiting_review`, `approved`, `rejected`, `failed`), `search`, `factory`, `include_archived`, `limit` (1–25, default 10) | `list_bot_owner_sessions` |
+| `get_session`   | exactly one of `number` or `session_id`                                                                                                            | `get_bot_owner_session`   |
+
+| RPC (all `service_role` only, `security definer`)                                                                                         | Contract                                                                                                                                                                         |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `begin_bot_turn(p_turn_id, p_attempt_id, p_lease_id)` → `jsonb`                                                                           | Turn context and the encrypted key, or null when the lease is lost or the owner's authority is gone (it then cancels the turn as `authorization_revoked` through the heartbeat). |
+| `list_bot_owner_sessions(p_turn_id, p_attempt_id, p_lease_id, p_status, p_search, p_factory_slug, p_include_archived, p_limit)` → `jsonb` | `{sessions, has_more}`: production sessions in factories the owner can access, newest update first, an exact `#number` match first. Invalid status is `22023`.                   |
+| `get_bot_owner_session(p_turn_id, p_attempt_id, p_lease_id, p_session_number, p_session_id)` → `jsonb`                                    | One session's summary, or null when the owner cannot see it. Exactly one identifier (`22023`).                                                                                   |
+
+Every one is fenced by the live lease through `internal.bot_turn_owner()`,
+which raises `PT409` when the turn is not running under those ids or the lease
+expired, and `42501` when the bot is archived, the owner is no longer an active
+human member, or the workspace is being deleted. The actor is always the bot's
+`owner_member_id`; the worker cannot pass a member id. Visibility uses
+`internal.member_can_access_factory(workspace, factory, member)`, the human
+branches of `internal.can_access_factory` with an explicit member (owners and
+admins see every factory, members see factories they hold an unrevoked grant
+to). pgTAP checks that the two agree for every member and factory. Other
+workspaces are never visible.
+
+A tool result over 12,000 characters is trimmed (fewer sessions, shorter prompt
+excerpt). A tool error (`invalid_arguments`, `unknown_tool`, `not_found`,
+`unavailable`) is recorded on the `tool_step` and returned to the model. `PT409`
+or `42501` from a tool stops the attempt without further writes.
+
+### Limits
+
+`BOT_TURN_LIMITS` in `src/lib/bots/contracts.ts`: 8 tool steps per turn
+(counted across attempts), 2,048 output tokens per model call, 12,000
+characters per tool result, 15,000 characters per answer, 90 seconds per model
+call, 240 seconds per attempt and never later than 15 seconds before the
+attempt deadline, 256 KiB per provider response. When the tool budget is
+spent the next call sets `tool_choice: "none"`; a model that still asks for
+tools ends the turn with `max_steps_exhausted`.
+
+### Idempotency
+
+Every append uses `request_id = botTurnRequestId(turn_id, step)`, a UUIDv8
+derived from the turn id and a step index that does not depend on the attempt.
+Each appended message stores `payload.step`. A new attempt resumes at the
+highest stored step plus one, so it never reuses an index for different input.
+A retry of the same append reuses the identical input, so the RPC returns the
+stored row. If an append's outcome is unknown, the step index still advances.
+`P0005` (same request id, different input) should be impossible; if it
+happens the turn finishes `failed` with `message_conflict` and no notice.
+
+A turn has one final message. Once an attempt has sent one (the answer or a
+failure notice), it never appends another: if that append's outcome is unknown,
+or `finish_bot_turn` then fails, the attempt reads the turn's messages back and
+finishes as the stored final message says. If the message is not stored, or the
+turn still cannot be finished, the attempt stops and leaves the turn running;
+lease recovery requeues it and the next attempt resumes from what is stored.
+
+### Usage
+
+`finish_bot_turn` gets the sum over this attempt's model calls. If any call's
+usage is unknown (a timeout or a response without usage after the request was
+sent) that axis is null, never zero. An attempt that made no call, or whose
+calls were refused before inference (401, 402), records zeros.
+
+### Error codes
+
+| `error_code`                  | Notice `code`                 | When                                                     |
+| ----------------------------- | ----------------------------- | -------------------------------------------------------- |
+| `openrouter_key_missing`      | `openrouter_key_required`     | The workspace has no `OPENROUTER_API_KEY` secret.        |
+| `openrouter_key_unreadable`   | `openrouter_key_required`     | The secret cannot be decrypted or is not a token.        |
+| `openrouter_key_rejected`     | `openrouter_key_required`     | OpenRouter answered 401 or 403.                          |
+| `openrouter_payment_required` | `openrouter_payment_required` | OpenRouter answered 402.                                 |
+| `provider_unavailable`        | `bot_turn_failed`             | Network error, or any other non-2xx answer.              |
+| `provider_invalid_response`   | `bot_turn_failed`             | A 2xx answer with no usable choice, text or tool call.   |
+| `turn_timeout`                | `bot_turn_failed`             | A model call or the attempt's time budget ran out.       |
+| `max_steps_exhausted`         | `bot_turn_failed`             | The model asked for tools after the budget was spent.    |
+| `message_conflict`            | none                          | An append returned `P0005`.                              |
+| `internal_error`              | `bot_turn_failed`             | Anything else; the turn is retried if the lease expires. |
+
+`error_detail` is fixed text per code (`BOT_TURN_ERROR_DETAILS`), so it never
+carries provider bodies or key material. Revoked authority ends the turn as
+`canceled` / `authorization_revoked` with no notice.
+
+### Scheduling and latency
+
+- Node worker: a bot turn pool (`src/lib/bots/pool.ts`, at most 4 concurrent
+  turns) probes `claim_bot_turn` on the 2-second poll interval, probes again as
+  soon as a turn is claimed, and probes once more when a turn finishes (it
+  frees a slot and may unblock the same bot's next queued turn). A queued turn
+  starts within about 2 seconds.
+- Cloudflare: the dispatcher Durable Object fills the same pool on every
+  dispatch that finds bot turn work (`findBotTurnWork`): a queued turn, or a
+  running turn whose lease expired. The second case matters because the claim
+  probe is the only caller of lease recovery, so an abandoned turn with nothing
+  else queued would otherwise stay `running`. Dispatch runs on the recovery
+  alarm and the per-minute cron, or immediately on `/internal/wake`. Without a
+  wake a turn can wait about 60 seconds. While a turn ran or was claimed in the
+  last 30 seconds and more are queued, the alarm re-arms in 2 seconds. The
+  route that posts a member's message should call `wakeWorker()` after
+  `post_bot_message` to start the turn within a second or two.
+
 ## Verification
 
 ```sh
 supabase db reset
-pnpm check:db-tests supabase/tests/bots.sql
+pnpm check:db-tests supabase/tests/bots.sql supabase/tests/bot_turn_runner.sql
+pnpm test src/lib/bots
 ```
 
 `supabase/tests/bots.sql` covers owner-only reads, refused direct writes,
 provisioning and posting idempotency, claim order and eligibility, lease
-fencing, recovery, and the append-only log.
+fencing, recovery, and the append-only log. `supabase/tests/bot_turn_runner.sql`
+covers grants, the member visibility predicate against
+`can_access_factory`, turn context and key resolution, session listing and
+reading as the owner (inaccessible factories and other workspaces invisible),
+lease fencing of each read RPC, and refusal for an inactive owner, an archived
+bot or a deleting workspace. `src/lib/bots/*.test.ts` drive the runner with a
+fake database and a fake OpenRouter: the tool loop, lease loss, key failures,
+step limits, tool errors, usage, secret-free errors and retried attempts.
