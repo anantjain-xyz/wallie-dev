@@ -16864,6 +16864,18 @@ export type Database = {
           sampled_count: number
         }[]
       }
+      propose_bot_session_action: {
+        Args: {
+          p_action: string
+          p_attempt_id: string
+          p_lease_id: string
+          p_message_request_id: string
+          p_session_number: number
+          p_step: number
+          p_turn_id: string
+        }
+        Returns: Json
+      }
       propose_factory_memory: {
         Args: {
           p_artifact_id: string
@@ -18494,6 +18506,33 @@ export type Database = {
           p_workspace_id: string
         }
         Returns: string
+      }
+      resolve_bot_card: {
+        Args: {
+          p_bot_id: string
+          p_card_message_id: string
+          p_outcome: string
+          p_result_code?: string
+        }
+        Returns: {
+          author: Database["public"]["Enums"]["bot_message_author"]
+          body_md: string
+          bot_id: string
+          created_at: string
+          id: string
+          kind: Database["public"]["Enums"]["bot_message_kind"]
+          payload: Json
+          request_id: string
+          sequence: number
+          turn_id: string | null
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "bot_messages"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       resolve_connector_event_authority: {
         Args: {
