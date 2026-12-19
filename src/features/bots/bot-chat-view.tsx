@@ -561,8 +561,9 @@ function BotMessageView({
       return (
         <div className="min-w-0">
           <MessageMeta author={botName} createdAt={message.createdAt} initialNow={initialNow} />
+          {/* The shared 1.25rem list indent clips two-digit markers ("10.") at 15px. */}
           <MarkdownContent
-            className="min-w-0 text-[15px] leading-6 [overflow-wrap:anywhere]"
+            className="min-w-0 text-[15px] leading-6 [overflow-wrap:anywhere] [&_ol]:pl-7"
             html={message.html}
           />
         </div>

@@ -147,6 +147,10 @@ ${"ERROR checkout.spec.ts:42 expected element to be visible but it was detached 
 | #142 | build | awaiting review | 2 hours | The reviewer asked for a smaller diff before approving the change |
 | #139 | plan | clarification | 35 minutes | Column order question |
 
+Every session that changed today:
+
+${Array.from({ length: 11 }, (_, index) => `${index + 1}. [#${140 - index}](/w/acme/sessions/${140 - index}) moved to review.`).join("\n")}
+
 Link without breaks: ${longUrl}`;
 
 function Scenario({ title, children }: { title: string; children: ReactNode }) {
