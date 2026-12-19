@@ -76,6 +76,8 @@ describe("buildBotMessages", () => {
     );
     expect(text).toMatch(/Source: bot\.ownerInstructions\n[\s\S]*\nAlways answer in French\.\n/);
     expect(text).not.toContain("ciphertext");
+    expect(text).toContain('"session_link_example":"[#7](/w/acme/sessions/7)"');
+    expect(text).toContain("never add https://, a host or a domain");
     expect(rest).toEqual([{ role: "user", content: "hi" }]);
     const withoutInstructions = buildBotMessages({ ...context, instructions_md: " " }, []);
     expect(withoutInstructions[0]!.content).not.toContain("bot.ownerInstructions");
