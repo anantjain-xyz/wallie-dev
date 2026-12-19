@@ -12189,6 +12189,10 @@ export type Database = {
           sampled_count: number
         }[]
       }
+      begin_bot_turn: {
+        Args: { p_attempt_id: string; p_lease_id: string; p_turn_id: string }
+        Returns: Json
+      }
       begin_codex_device_auth_flow: {
         Args: {
           flow_id: string
@@ -14998,6 +15002,16 @@ export type Database = {
         }
         Returns: Json
       }
+      get_bot_owner_session: {
+        Args: {
+          p_attempt_id: string
+          p_lease_id: string
+          p_session_id?: string
+          p_session_number?: number
+          p_turn_id: string
+        }
+        Returns: Json
+      }
       get_factory_cost_summary: {
         Args: {
           p_factory_id: string
@@ -15740,6 +15754,19 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      list_bot_owner_sessions: {
+        Args: {
+          p_attempt_id: string
+          p_factory_slug?: string
+          p_include_archived?: boolean
+          p_lease_id: string
+          p_limit?: number
+          p_search?: string
+          p_status?: string
+          p_turn_id: string
+        }
+        Returns: Json
       }
       list_due_factory_automation_schedules: { Args: never; Returns: Json }
       list_factory_actions_dispatches: { Args: never; Returns: Json }
