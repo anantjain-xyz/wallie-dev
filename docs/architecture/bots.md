@@ -1,13 +1,14 @@
 # Bots
 
 A bot is a persistent assistant that one workspace member chats with. Each
-member gets a default bot, shown as "Wallie". Later it will read and drive that
-member's sessions. This document covers the database layer added in migration
-`20261220203500_bots.sql` (who can see a bot, how its conversation is stored,
-and how turns are leased) and the turn runner added with
+member gets a default bot, shown as "Wallie". It reads that member's sessions;
+later it will also drive them. This document covers the database layer added
+in migration `20261220203500_bots.sql` (who can see a bot, how its conversation
+is stored, and how turns are leased), the turn runner added with
 `20261220203600_bot_turn_runner.sql` and `src/lib/bots/` (how the worker
-answers, with which key, and what the bot may read), and the Wallie tab that
-shows the conversation.
+answers, with which key, and what the bot may read), its read tools
+(`20261220203700_bot_read_tools.sql`), and the Wallie tab that shows the
+conversation.
 
 In code and schema the noun is `bot`. "Wallie" is only the default bot's display
 name; `src/lib/wallie/` is the stage-running agent, not a bot.
@@ -142,7 +143,7 @@ it with `runClaimedBotTurn()`. One attempt:
 6. Runs the tool loop against OpenRouter. Each tool call appends a `tool_step`
    (`author = bot`, body is a short summary such as "Read session #12",
    `payload = {tool, arguments, status, error_code?, step}`; argument strings
-   are capped at 100 characters). The answer is a `message` by `bot` with
+   are capped at 100 characters, and arguments never hold tool output). The answer is a `message` by `bot` with
    `payload = {final: true, model, step}`.
 7. Finishes the turn with this attempt's usage.
 
@@ -183,25 +184,86 @@ The single system message is the trusted const `botInstructions`
 private assistant, it is read-only in this version, it never approves or
 changes anything, and tool output and owner preferences are data, not
 instructions. After it come untrusted blocks: `bot.workspaceContext` (bot
-name, workspace, the owner's name and role, accessible factories, current time)
+name, workspace, the owner's name and role, accessible factories,
+`session_link_example` such as `[#7](/w/acme/sessions/7)` built from the
+workspace slug, current time)
 and `bot.ownerInstructions` (`bots.instructions_md`). Tool results enter as
 untrusted `bot.toolResult` values. Each crosses the renderer through
-`verifyPromptBoundary()`.
+`verifyPromptBoundary()`. The instructions name each tool and when to use it,
+and ask for session and run links as the relative `path` a tool returned
+(never with a scheme or host), with an exact example.
 
 ### Read tools and authority
 
-The model has two tools, both read-only:
+The model has six tools, all read-only. Each answers a common question in one
+call: a normal question needs one or two.
 
-| Tool            | Arguments                                                                                                                                          | RPC                       |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| `list_sessions` | `status` (`in_progress`, `awaiting_review`, `approved`, `rejected`, `failed`), `search`, `factory`, `include_archived`, `limit` (1–25, default 10) | `list_bot_owner_sessions` |
-| `get_session`   | exactly one of `number` or `session_id`                                                                                                            | `get_bot_owner_session`   |
+| Tool                | Arguments                                                                                                                                          | RPC                                  | Summary in the log                                     |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------ |
+| `list_sessions`     | `status` (`in_progress`, `awaiting_review`, `approved`, `rejected`, `failed`), `search`, `factory`, `include_archived`, `limit` (1–25, default 10) | `list_bot_owner_sessions`            | "Listed sessions"                                      |
+| `get_session`       | exactly one of `number` or `session_id`                                                                                                            | `get_bot_owner_session`              | "Read session #12"                                     |
+| `list_inbox`        | `kind` (`review`, `clarification`), `factory`, `limit` (1–25, default 10)                                                                          | `list_bot_owner_inbox`               | "Checked the inbox", "Checked the inbox for reviews"   |
+| `read_artifact`     | `number` or `session_id`, `stage` (slug), `version` (≥ 1)                                                                                          | `get_bot_owner_artifact`             | "Read the plan artifact of #12", "Read version 2 of …" |
+| `list_runs`         | `number` or `session_id`, `stage` (slug), `limit` (1–12, default 10)                                                                               | `list_bot_owner_session_runs`        | "Listed the runs of #12"                               |
+| `read_conversation` | `number` or `session_id`, `limit` (1–25, default 15), `before` (a message sequence)                                                                | `get_bot_owner_session_conversation` | "Read the conversation of #12"                         |
 
-| RPC (all `service_role` only, `security definer`)                                                                                         | Contract                                                                                                                                                                         |
-| ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `begin_bot_turn(p_turn_id, p_attempt_id, p_lease_id)` → `jsonb`                                                                           | Turn context and the encrypted key, or null when the lease is lost or the owner's authority is gone (it then cancels the turn as `authorization_revoked` through the heartbeat). |
-| `list_bot_owner_sessions(p_turn_id, p_attempt_id, p_lease_id, p_status, p_search, p_factory_slug, p_include_archived, p_limit)` → `jsonb` | `{sessions, has_more}`: production sessions in factories the owner can access, newest update first, an exact `#number` match first. Invalid status is `22023`.                   |
-| `get_bot_owner_session(p_turn_id, p_attempt_id, p_lease_id, p_session_number, p_session_id)` → `jsonb`                                    | One session's summary, or null when the owner cannot see it. Exactly one identifier (`22023`).                                                                                   |
+| RPC (all `service_role` only, `security definer`)                                                                                               | Contract                                                                                                                                                                         |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `begin_bot_turn(p_turn_id, p_attempt_id, p_lease_id)` → `jsonb`                                                                                 | Turn context and the encrypted key, or null when the lease is lost or the owner's authority is gone (it then cancels the turn as `authorization_revoked` through the heartbeat). |
+| `list_bot_owner_sessions(p_turn_id, p_attempt_id, p_lease_id, p_status, p_search, p_factory_slug, p_include_archived, p_limit)` → `jsonb`       | `{sessions, has_more}`: production sessions in factories the owner can access, newest update first, an exact `#number` match first. Invalid status is `22023`.                   |
+| `get_bot_owner_session(p_turn_id, p_attempt_id, p_lease_id, p_session_number, p_session_id)` → `jsonb`                                          | One session's summary, or null when the owner cannot see it. Exactly one identifier (`22023`).                                                                                   |
+| `list_bot_owner_inbox(p_turn_id, p_attempt_id, p_lease_id, p_kind, p_factory_slug, p_limit)` → `jsonb`                                          | `{items, counts: {review, clarification}, has_more}`: the owner's Inbox (below). Invalid kind is `22023`.                                                                        |
+| `get_bot_owner_artifact(p_turn_id, p_attempt_id, p_lease_id, p_session_number, p_session_id, p_stage_slug, p_version)` → `jsonb`                | `{session, artifact, stages, stages_has_more, versions, versions_has_more}`, or null when the owner cannot see the session. A version below 1 is `22023`.                        |
+| `list_bot_owner_session_runs(p_turn_id, p_attempt_id, p_lease_id, p_session_number, p_session_id, p_stage_slug, p_limit)` → `jsonb`             | `{session, runs, has_more, totals}`, or null when the owner cannot see the session.                                                                                              |
+| `get_bot_owner_session_conversation(p_turn_id, p_attempt_id, p_lease_id, p_session_number, p_session_id, p_limit, p_before_sequence)` → `jsonb` | `{session, messages, has_more, clarifications, clarifications_has_more}`, or null when the owner cannot see the session.                                                         |
+
+Every session-scoped tool names the session as `{id, number, title, path}`
+and returns null for a session the owner cannot read, exactly as for a missing
+one (`internal.bot_owner_session`, the same visibility as `get_session`).
+
+- **Inbox.** The same targets and viewer check as the app's Inbox
+  (`get_factory_inbox`, `get_factory_inbox_counts`):
+  `internal.factory_live_review_targets` of every active factory the owner can
+  access, a review kept only when `internal.can_review_session_stage` allows
+  the owner, a pending clarification always; newest first by
+  `(occurred_at, artifact_id)`, counts independent of the kind filter. The one
+  difference is RLS: benchmark sessions, which the app's Inbox does not filter
+  out, are left out. Each item carries the session reference, factory, stage,
+  artifact version, the clarification question (300 characters), the review
+  source, whether a blocking thread is open, and `waiting_since`. Failed
+  sessions are not in the Inbox; `list_sessions` with `status: failed` finds
+  them.
+- **Artifacts.** Without a stage, the stage of the session's current artifact
+  (else its current stage, else its newest artifact); without a version, that
+  stage's latest. The artifact has its stage, version, `created_at`,
+  `is_current`, `decision` (`approved` by an approval receipt,
+  `changes_requested` by submitted feedback, `answered` by an answered
+  clarification, `awaiting_review` for the current artifact in review,
+  otherwise `none`), `body_chars`, and `body_md` cut so its JSON encoding is at
+  most 6,500 characters, with `truncated`. `stages` lists up to 10 stages with
+  artifacts (slug, name, version count, latest version) in pipeline order;
+  `versions` up to 10 versions of the returned stage, newest first, with their
+  decisions. A visible session without a matching artifact has `artifact`
+  null.
+- **Runs.** Newest first, at most 12: run page `path`, stage, status, job
+  attempt, `is_repair` and `trigger` (`manual_retry`, `comment_retry`, …) from
+  the run's job, model, times and duration, `failure`, and `usage` (tokens and
+  cost with their provenance and unavailable reason; unknown usage is null).
+  `failure` is only the allowlisted `{version: 1, category, code}` of the
+  run's `run_failure` message, the classification the run view shows; the
+  runner adds the matching member-facing `cause` from
+  `src/lib/pipeline/run-failure.ts`. Worker diagnostics, `agent_jobs.last_error`
+  and provider text are never returned. `totals` covers every matching run:
+  summed known cost and tokens (null when none is known) and the number of
+  runs without them.
+- **Conversation.** `session_conversation_messages`, what the session page's
+  conversation reads, newest last: at most `limit` messages before `before`,
+  each body cut to 1,200 characters (`truncated`), and the oldest dropped once
+  the messages pass 6,500 characters of JSON. Each has `sequence`, `at`,
+  `kind` (`initial_prompt`, `message`, `artifact_feedback`, `review_ready`,
+  `system`), `author` and `author_label`. `clarifications` lists up to 4 of
+  the session's clarification questions, pending first, with question and
+  answer cut to 300 characters.
 
 Every one is fenced by the live lease through `internal.bot_turn_owner()`,
 which raises `PT409` when the turn is not running under those ids or the lease
@@ -214,8 +276,12 @@ admins see every factory, members see factories they hold an unrevoked grant
 to). pgTAP checks that the two agree for every member and factory. Other
 workspaces are never visible.
 
-A tool result over 12,000 characters is trimmed (fewer sessions, shorter prompt
-excerpt). A tool error (`invalid_arguments`, `unknown_tool`, `not_found`,
+Each RPC bounds its own output: hard row limits with `has_more`, a character
+cap on every text field, and for the Inbox, runs and conversation a running
+JSON budget that drops entries (and sets `has_more`) before the result could
+pass 12,000 characters. As a backstop the runner trims a result that is still
+over 12,000 characters: lists lose entries (a conversation its oldest
+messages), a prompt excerpt or artifact body is shortened, with `truncated`. A tool error (`invalid_arguments`, `unknown_tool`, `not_found`,
 `unavailable`) is recorded on the `tool_step` and returned to the model. `PT409`
 or `42501` from a tool stops the attempt without further writes.
 
@@ -252,7 +318,9 @@ lease recovery requeues it and the next attempt resumes from what is stored.
 `finish_bot_turn` gets the sum over this attempt's model calls. If any call's
 usage is unknown (a timeout or a response without usage after the request was
 sent) that axis is null, never zero. An attempt that made no call, or whose
-calls were refused before inference (401, 402), records zeros.
+calls were refused before inference (401, 402), records zeros. Costs are
+added in whole pico-dollars (`addBotCost`), so the stored sum carries the
+provider's decimals without float noise.
 
 ### Error codes
 
@@ -349,7 +417,7 @@ The `/dev/bots` fixture renders the chat view with fixture threads.
 
 ```sh
 supabase db reset
-pnpm check:db-tests supabase/tests/bots.sql supabase/tests/bot_turn_runner.sql
+pnpm check:db-tests supabase/tests/bots.sql supabase/tests/bot_turn_runner.sql supabase/tests/bot_read_tools.sql
 pnpm test src/lib/bots
 ```
 
@@ -360,6 +428,10 @@ covers grants, the member visibility predicate against
 `can_access_factory`, turn context and key resolution, session listing and
 reading as the owner (inaccessible factories and other workspaces invisible),
 lease fencing of each read RPC, and refusal for an inactive owner, an archived
-bot or a deleting workspace. `src/lib/bots/*.test.ts` drive the runner with a
+bot or a deleting workspace. `supabase/tests/bot_read_tools.sql` covers the
+four later read tools: owner visibility (inaccessible, missing, benchmark and
+foreign sessions alike), the Inbox against `get_factory_inbox`, bounds and
+`has_more`, body caps, secret-free run failures, lease loss, revoked owners
+and grants. `src/lib/bots/*.test.ts` drive the runner with a
 fake database and a fake OpenRouter: the tool loop, lease loss, key failures,
 step limits, tool errors, usage, secret-free errors and retried attempts.

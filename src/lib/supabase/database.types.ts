@@ -15002,10 +15002,34 @@ export type Database = {
         }
         Returns: Json
       }
+      get_bot_owner_artifact: {
+        Args: {
+          p_attempt_id: string
+          p_lease_id: string
+          p_session_id?: string
+          p_session_number?: number
+          p_stage_slug?: string
+          p_turn_id: string
+          p_version?: number
+        }
+        Returns: Json
+      }
       get_bot_owner_session: {
         Args: {
           p_attempt_id: string
           p_lease_id: string
+          p_session_id?: string
+          p_session_number?: number
+          p_turn_id: string
+        }
+        Returns: Json
+      }
+      get_bot_owner_session_conversation: {
+        Args: {
+          p_attempt_id: string
+          p_before_sequence?: number
+          p_lease_id: string
+          p_limit?: number
           p_session_id?: string
           p_session_number?: number
           p_turn_id: string
@@ -15754,6 +15778,29 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      list_bot_owner_inbox: {
+        Args: {
+          p_attempt_id: string
+          p_factory_slug?: string
+          p_kind?: string
+          p_lease_id: string
+          p_limit?: number
+          p_turn_id: string
+        }
+        Returns: Json
+      }
+      list_bot_owner_session_runs: {
+        Args: {
+          p_attempt_id: string
+          p_lease_id: string
+          p_limit?: number
+          p_session_id?: string
+          p_session_number?: number
+          p_stage_slug?: string
+          p_turn_id: string
+        }
+        Returns: Json
       }
       list_bot_owner_sessions: {
         Args: {

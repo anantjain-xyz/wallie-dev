@@ -35,6 +35,20 @@ export const unavailableBotUsage: BotUsage = {
   costUsd: null,
 };
 
+/** Cost is summed in whole pico-dollars (10^-12 USD): 12 decimal places, finer than OpenRouter reports. */
+const picoDollarsPerUsd = 1e12;
+
+/**
+ * Adds two costs without float noise: 0.0000001 + 0.0007103 is 0.0007104, not
+ * 0.0007103999999999999, so `bot_turns.cost_usd` (unscaled numeric) stores the
+ * value the provider reported. Unavailable stays unavailable.
+ */
+export function addBotCost(left: number | null, right: number | null): number | null {
+  if (left === null || right === null) return null;
+  const sum = Math.round(left * picoDollarsPerUsd) + Math.round(right * picoDollarsPerUsd);
+  return Number.isSafeInteger(sum) ? sum / picoDollarsPerUsd : left + right;
+}
+
 /** Sum per axis; an axis unavailable in either side stays unavailable. */
 export function addBotUsage(total: BotUsage, next: BotUsage): BotUsage {
   const add = (left: number | null, right: number | null) =>
@@ -42,7 +56,7 @@ export function addBotUsage(total: BotUsage, next: BotUsage): BotUsage {
   return {
     inputTokens: add(total.inputTokens, next.inputTokens),
     outputTokens: add(total.outputTokens, next.outputTokens),
-    costUsd: add(total.costUsd, next.costUsd),
+    costUsd: addBotCost(total.costUsd, next.costUsd),
   };
 }
 
