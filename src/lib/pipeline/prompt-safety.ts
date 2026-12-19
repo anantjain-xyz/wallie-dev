@@ -11,6 +11,7 @@ export type TrustedPromptSource =
   | "stage.promptTemplate"
   | "stage.slug"
   | "wallie.titleInstructions"
+  | "wallie.botInstructions"
   | "wallie.evaluationJudgeInstructions"
   | "wallie.failureDiagnosisInstructions"
   | "wallie.foremanInstructions"
@@ -33,6 +34,9 @@ export type TrustedPromptSource =
 
 export type UntrustedPromptSource =
   | "attempt.feedback"
+  | "bot.ownerInstructions"
+  | "bot.toolResult"
+  | "bot.workspaceContext"
   | "ci.failureEvidence"
   | "review.automatedRepairEvidence"
   | `conversation.message.${number}`

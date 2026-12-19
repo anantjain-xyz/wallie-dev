@@ -59,3 +59,26 @@ export const workerControlEnvSchema = workerRunCaptureEnvSchema.extend({
       .optional(),
   ),
 });
+
+/**
+ * The OpenRouter model a bot turn runs on. It must support tool calling. The
+ * default is the Claude Sonnet entry of the agent model catalog
+ * (`src/lib/agent-config/model-catalog.ts`, as `openrouter/<id>`); the
+ * workspace's own OpenRouter key pays for it.
+ */
+export const DEFAULT_BOT_MODEL = "anthropic/claude-sonnet-5.5";
+
+/** Read by both worker runtimes. Blank means the default. */
+export const botEnvSchema = z.object({
+  WALLIE_BOT_MODEL: z.preprocess(
+    (value) => (typeof value === "string" ? value.trim() || undefined : value),
+    z
+      .string()
+      .max(160)
+      .regex(
+        /^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*$/,
+        "Use an exact OpenRouter model ID (<author>/<model>) that supports tool calling.",
+      )
+      .default(DEFAULT_BOT_MODEL),
+  ),
+});
