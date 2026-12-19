@@ -123,6 +123,24 @@ describe("workspace location contract", () => {
     expect(workspaceScopeHref("workspace", slug, chosen(mobile))).toBe(`/w/${slug}/workspace`);
   });
 
+  it("serves Wallie as one global page with no factory scope and no sub-pages", () => {
+    const location = matchWorkspaceLocation(`/w/${slug}/wallie/`, slug);
+    expect(location).toMatchObject({
+      destination: "bots",
+      detail: false,
+      indexPath: `/w/${slug}/wallie`,
+      mode: "global",
+      route: "bots",
+    });
+    expect(resolveWorkspaceScope(location, factories, mobile.id)).toEqual({ kind: "global" });
+    expect(workspaceScopeHref("bots", slug, chosen(mobile), true)).toBe(`/w/${slug}/wallie`);
+    expect(workspaceScopeHref("bots", slug, { kind: "remembered", value: forbidden }, true)).toBe(
+      `/w/${slug}/wallie`,
+    );
+    expect(matchWorkspaceLocation(`/w/${slug}/wallie/history`, slug)).toBeUndefined();
+    expect(matchWorkspaceLocation(`/w/${slug}/wallies`, slug)).toBeUndefined();
+  });
+
   it("does not match neighbouring paths as the Workspace area", () => {
     expect(matchWorkspaceLocation(`/w/${slug}/workspaces`, slug)).toBeUndefined();
     expect(matchWorkspaceLocation(`/w/tandem-old/workspace`, slug)).toBeUndefined();

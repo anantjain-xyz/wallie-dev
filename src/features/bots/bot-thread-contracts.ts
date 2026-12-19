@@ -1,0 +1,84 @@
+import type { SanitizedMarkdownHtml } from "@/components/shared/markdown-content";
+
+import type { BotNotice, BotToolStep } from "./bot-message-payload";
+
+/** `post_bot_message` accepts 1–16,000 characters (Postgres `length`, so code points). */
+export const BOT_MESSAGE_MAX_CHARACTERS = 16_000;
+/** Messages per page when opening the thread or loading older history. */
+export const BOT_THREAD_PAGE_SIZE = 50;
+/** Messages per catch-up read; the client keeps reading while more are newer. */
+export const BOT_THREAD_NEWER_PAGE_SIZE = 100;
+/** Turns a catch-up read may ask to have refreshed by id. */
+export const BOT_THREAD_MAX_REFRESHED_TURNS = 8;
+
+export type BotSummary = {
+  id: string;
+  name: string;
+  status: "active" | "archived";
+};
+
+type BotThreadMessageBase = {
+  id: string;
+  sequence: number;
+  requestId: string;
+  turnId: string | null;
+  createdAt: string;
+};
+
+/**
+ * One `bot_messages` row as the chat shows it. Only the bot's own `message`
+ * carries HTML, from the server's canonical Markdown renderer; everything else
+ * is plain text the browser renders as text.
+ */
+export type BotThreadMessage = BotThreadMessageBase &
+  (
+    | { view: "user"; text: string }
+    | { view: "bot"; html: SanitizedMarkdownHtml }
+    | { view: "tool_step"; step: BotToolStep }
+    | { view: "notice"; notice: BotNotice; text: string }
+    | { view: "card"; text: string }
+  );
+
+export type BotTurnStatus = "queued" | "running" | "succeeded" | "failed" | "canceled";
+
+export type BotTurnView = {
+  id: string;
+  status: BotTurnStatus;
+  errorCode: string | null;
+  errorDetail: string | null;
+  updatedAt: string;
+};
+
+/**
+ * A window of the thread. `latest` and `before` reads set `hasOlder`; `after`
+ * reads set `hasMoreNewer` while another catch-up page is waiting.
+ */
+export type BotThreadPage = {
+  bot: BotSummary;
+  messages: BotThreadMessage[];
+  turns: BotTurnView[];
+  hasOlder: boolean;
+  hasMoreNewer: boolean;
+};
+
+/**
+ * `after` reads may name turns the reader still holds as queued or running, so
+ * their current state comes back even when no returned message points at them.
+ */
+export type BotThreadWindow =
+  | { direction: "latest" }
+  | { direction: "before"; sequence: number }
+  | { direction: "after"; sequence: number; turnIds?: readonly string[] };
+
+export function botMessagesApiPath(
+  botId: string,
+  window: BotThreadWindow = { direction: "latest" },
+) {
+  const path = `/api/bots/${encodeURIComponent(botId)}/messages`;
+  if (window.direction === "latest") return path;
+  const search = new URLSearchParams({ [window.direction]: String(window.sequence) });
+  if (window.direction === "after" && window.turnIds?.length) {
+    search.set("turns", window.turnIds.slice(0, BOT_THREAD_MAX_REFRESHED_TURNS).join(","));
+  }
+  return `${path}?${search}`;
+}

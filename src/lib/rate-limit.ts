@@ -35,6 +35,8 @@ export const RATE_LIMITS = {
   agentRuns: { windowMs: 60_000, max: 10 },
   /** POST /api/workspaces/:id/factories/:factoryId/improvement-proposals — compile or revise. */
   improvementProposals: { windowMs: 60_000, max: 10 },
+  /** POST /api/bots/:id/messages — each message queues a model turn. */
+  botMessages: { windowMs: 60_000, max: 20 },
   /** POST /api/workspaces/:id/maintenance/tick — manual worker recovery. */
   maintenance: { windowMs: 60_000, max: 3 },
   /** POST /api/sessions/:id/phase-action — approve/reject. */
@@ -168,6 +170,13 @@ export function describeRateLimits(): Array<{
       scope: "improvementProposals",
       description: "Per workspace member — caps proposal compilation requests.",
       ...RATE_LIMITS.improvementProposals,
+    },
+    {
+      endpoint: "POST /api/bots/:id/messages",
+      scope: "botMessages",
+      description:
+        "Per signed-in user — caps messages to their bots, each of which queues a model turn.",
+      ...RATE_LIMITS.botMessages,
     },
     {
       endpoint: "POST /api/workspaces/:id/maintenance/tick",

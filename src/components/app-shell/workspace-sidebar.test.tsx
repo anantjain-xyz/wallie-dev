@@ -117,7 +117,7 @@ describe("WorkspaceSidebar groups", () => {
         .getByRole("navigation", { name: "Workspace navigation" })
         .querySelectorAll("a, button"),
     ).map((element) => element.textContent);
-    expect(focusable.slice(3, 5)).toEqual(["Factory", "Overview"]);
+    expect(focusable.slice(4, 6)).toEqual(["Factory", "Overview"]);
   });
 
   it("shows no disclosure buttons, so every destination is a full-width row", () => {

@@ -1216,7 +1216,8 @@ describe("ShellHeader", () => {
   it("keeps workspace identity in the top bar", () => {
     const html = renderShell();
 
-    expect(html).not.toContain("Wallie");
+    // The bar names the workspace, not the product; "Wallie" appears only as the bot's nav entry.
+    expect(html.slice(0, html.indexOf("</header>"))).not.toContain("Wallie");
     expect(html).toContain("Acme Corp");
     expect(html).toContain("data-shell-rail");
     expect(html).toContain(">A<");
@@ -1261,6 +1262,7 @@ describe("ShellHeader", () => {
     ["/w/acme-corp", "Sessions"],
     ["/w/acme-corp/sessions", "Sessions"],
     ["/w/acme-corp/inbox", "Inbox"],
+    ["/w/acme-corp/wallie", "Wallie"],
     ["/w/acme-corp/analytics", "Analytics"],
     ["/w/acme-corp/settings/profile", "Settings"],
     ["/w/acme-corp/runs", "Analytics"],
@@ -1351,6 +1353,7 @@ describe("ShellHeader", () => {
     for (const [name, href] of [
       ["Sessions", "/w/acme-corp?factory=all"],
       ["Inbox", "/w/acme-corp/inbox?factory=all"],
+      ["Wallie", "/w/acme-corp/wallie"],
       ["Settings", "/w/acme-corp/settings"],
       ["Analytics", "/w/acme-corp/analytics?factory=all"],
     ])
@@ -1780,7 +1783,7 @@ describe("shellNavLinkPrefetch", () => {
   it("prefetches every destination's loading state and only light pages in full", () => {
     // `undefined` is the default prefetch, which loads the route down to its
     // loading.tsx; `false` would make Inbox and Insights wait on the server.
-    for (const id of ["inbox", "sessions", "insights", "factory", "settings"] as const) {
+    for (const id of ["bots", "inbox", "sessions", "insights", "factory", "settings"] as const) {
       expect(shellNavLinkPrefetch(id, false)).toBeUndefined();
     }
     expect(shellNavLinkPrefetch("sessions", true)).toBe(true);
@@ -1788,6 +1791,9 @@ describe("shellNavLinkPrefetch", () => {
     expect(shellNavLinkPrefetch("insights", true)).toBeUndefined();
     expect(shellNavFullPrefetch("inbox")).toBe(false);
     expect(shellNavFullPrefetch("insights")).toBe(false);
+    // Opening Wallie provisions the viewer's bot, so it waits for a click.
+    expect(shellNavLinkPrefetch("bots", true)).toBeUndefined();
+    expect(shellNavFullPrefetch("bots")).toBe(false);
     expect(shellNavFullPrefetch("factory")).toBe(true);
   });
 });

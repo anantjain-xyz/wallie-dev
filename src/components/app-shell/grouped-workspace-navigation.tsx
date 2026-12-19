@@ -14,7 +14,9 @@ import {
 import { workspaceAreaPath, type WorkspaceAreaPage } from "@/lib/routes";
 import { parseSessionBrowseReturn } from "@/lib/sessions/browse-return";
 
+// Wallie leads: talking to your bot is meant to be the primary surface.
 const destinations = [
+  { id: "bots", label: "Wallie", entry: "bots" },
   { id: "inbox", label: "Inbox", entry: "inbox" },
   { id: "sessions", label: "Sessions", entry: "sessions" },
   { id: "insights", label: "Analytics", entry: "analytics" },
