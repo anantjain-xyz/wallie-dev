@@ -21,6 +21,12 @@ export type BotThreadState = {
   messages: BotThreadMessage[];
   turns: Record<string, BotTurnView>;
   pending: PendingBotMessage[];
+  /**
+   * The sequence just before the first message of the opening read; 0 for a
+   * thread that opened empty. Catch-up reads count gaplessness from here, so a
+   * send confirmation can never stand in for messages no read has returned.
+   */
+  syncFloor: number;
   hasOlder: boolean;
   /** The viewer lost access (or the bot is gone); the thread stops updating. */
   unavailable: boolean;
@@ -41,6 +47,7 @@ export function initialBotThreadState(page: BotThreadPage): BotThreadState {
     messages: mergeMessages([], page.messages),
     turns: mergeTurns({}, page.turns),
     pending: [],
+    syncFloor: Math.max(0, (page.messages[0]?.sequence ?? 1) - 1),
     hasOlder: page.hasOlder,
     unavailable: false,
   };
@@ -140,14 +147,18 @@ export function botThreadReducer(state: BotThreadState, action: BotThreadAction)
 }
 
 /**
- * The highest sequence up to which the loaded thread has no gaps. Sequences are
- * gapless per bot, so a catch-up read after this point misses nothing, even
- * when a send confirmation landed a newer message before the ones between.
+ * The highest sequence up to which the thread has no gaps, counted from where
+ * the opening read began. Sequences are gapless per bot, so a catch-up read
+ * after this point misses nothing, even when a send confirmation landed a newer
+ * message before the ones between, or was the first message this tab held.
  */
-export function botThreadSyncedThrough(messages: readonly BotThreadMessage[]) {
-  if (!messages.length) return 0;
-  let through = messages[0].sequence;
-  for (const message of messages.slice(1)) {
+export function botThreadSyncedThrough({
+  messages,
+  syncFloor,
+}: Pick<BotThreadState, "messages" | "syncFloor">) {
+  let through = syncFloor;
+  for (const message of messages) {
+    if (message.sequence <= through) continue;
     if (message.sequence !== through + 1) break;
     through = message.sequence;
   }

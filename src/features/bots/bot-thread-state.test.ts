@@ -125,17 +125,33 @@ describe("bot thread state", () => {
   });
 
   it("catches up from the last gapless sequence, not from a confirmed send that skipped ahead", () => {
-    expect(botThreadSyncedThrough([])).toBe(0);
+    expect(botThreadSyncedThrough(initialBotThreadState(page([])))).toBe(0);
     let state = initialBotThreadState(page([user(41), reply(42)]));
-    expect(botThreadSyncedThrough(state.messages)).toBe(42);
+    expect(botThreadSyncedThrough(state)).toBe(42);
     // The bot wrote 43-44 while this send was in flight; its confirmation is 45.
     state = botThreadReducer(state, { type: "send-succeeded", message: user(45, "t2") });
-    expect(botThreadSyncedThrough(state.messages)).toBe(42);
+    expect(botThreadSyncedThrough(state)).toBe(42);
     state = botThreadReducer(state, {
       type: "newer-loaded",
       page: page([tool(43), reply(44), user(45, "t2")]),
     });
-    expect(botThreadSyncedThrough(state.messages)).toBe(45);
+    expect(botThreadSyncedThrough(state)).toBe(45);
+    // Older history loading above the opening read does not move the cursor back.
+    state = botThreadReducer(state, { type: "older-loaded", page: page([user(39), reply(40)]) });
+    expect(botThreadSyncedThrough(state)).toBe(45);
+  });
+
+  it("catches up from the start when a send confirmation is the first message of a thread that opened empty", () => {
+    // Another tab posted 1-2 after this one opened; this tab's send confirms as 3.
+    let state = initialBotThreadState(page([]));
+    state = botThreadReducer(state, { type: "send-succeeded", message: user(3, "t2") });
+    expect(botThreadSyncedThrough(state)).toBe(0);
+    state = botThreadReducer(state, {
+      type: "newer-loaded",
+      page: page([user(1), reply(2), user(3, "t2")]),
+    });
+    expect(state.messages.map(({ sequence }) => sequence)).toEqual([1, 2, 3]);
+    expect(botThreadSyncedThrough(state)).toBe(3);
   });
 
   it("keeps the most recently updated copy of a turn whatever order reads land in", () => {

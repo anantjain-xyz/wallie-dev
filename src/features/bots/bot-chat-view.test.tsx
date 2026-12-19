@@ -246,6 +246,33 @@ describe("BotChatView", () => {
     expect(onSend).toHaveBeenCalledWith("again", "req");
   });
 
+  it("keeps a failed message's text when Edit is used while another draft is being written", () => {
+    const onDismissPending = vi.fn();
+    const state = {
+      ...initialBotThreadState(page([user])),
+      pending: [
+        { requestId: "req", text: "first", status: "failed" as const, error: "network" as const },
+      ],
+    };
+    render(
+      <BotChatView
+        canManageWorkspace
+        initialNow="2026-12-19T10:00:00.000Z"
+        olderStatus="idle"
+        onDismissPending={onDismissPending}
+        onLoadOlder={vi.fn()}
+        onSend={vi.fn()}
+        state={state}
+        workspaceSlug="acme"
+      />,
+    );
+    const composer = screen.getByRole("textbox", { name: "Message Wallie" });
+    fireEvent.change(composer, { target: { value: "second \n" } });
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(composer).toHaveValue("second\n\nfirst");
+    expect(onDismissPending).toHaveBeenCalledWith("req");
+  });
+
   it("disables the composer for an archived bot", () => {
     const { composer } = renderView(
       initialBotThreadState({ ...page([user]), bot: { ...bot, status: "archived" } }),

@@ -248,9 +248,13 @@ export function BotChatView({
   }
 
   function editPending(pending: PendingBotMessage) {
+    // A disabled composer offers "Dismiss": there is nowhere to edit the text.
+    if (!composerDisabled) {
+      // Keep both texts when a draft is already being written.
+      updateDraft(draft.trim() ? `${draft.replace(/\s+$/u, "")}\n\n${pending.text}` : pending.text);
+      focusComposer();
+    }
     onDismissPending(pending.requestId);
-    if (!draft.trim()) updateDraft(pending.text);
-    focusComposer();
   }
 
   function retryPending(pending: PendingBotMessage) {

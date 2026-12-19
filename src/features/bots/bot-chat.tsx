@@ -58,10 +58,10 @@ export function BotChat({
   const config = useSupabasePublicConfig();
   const { recovery, connection } = useRealtimeRecovery();
   const botId = state.bot.id;
-  const messagesRef = useRef<readonly BotThreadMessage[]>(state.messages);
+  const stateRef = useRef(state);
   useLayoutEffect(() => {
-    messagesRef.current = state.messages;
-  }, [state.messages]);
+    stateRef.current = state;
+  }, [state]);
 
   useEffect(() => {
     const key = `bot-thread:${botId}`;
@@ -71,7 +71,7 @@ export function BotChat({
       role: "page",
       required: true,
       async refresh(signal) {
-        let after = botThreadSyncedThrough(messagesRef.current);
+        let after = botThreadSyncedThrough(stateRef.current);
         for (;;) {
           let page: BotThreadPage;
           try {
