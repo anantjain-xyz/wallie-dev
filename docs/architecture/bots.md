@@ -6,7 +6,8 @@ member's sessions. This document covers the database layer added in migration
 `20261220203500_bots.sql` (who can see a bot, how its conversation is stored,
 and how turns are leased) and the turn runner added with
 `20261220203600_bot_turn_runner.sql` and `src/lib/bots/` (how the worker
-answers, with which key, and what the bot may read).
+answers, with which key, and what the bot may read), and the Wallie tab that
+shows the conversation.
 
 In code and schema the noun is `bot`. "Wallie" is only the default bot's display
 name; `src/lib/wallie/` is the stage-running agent, not a bot.
@@ -289,6 +290,46 @@ carries provider bodies or key material. Revoked authority ends the turn as
   last 30 seconds and more are queued, the alarm re-arms in 2 seconds. The
   route that posts a member's message should call `wakeWorker()` after
   `post_bot_message` to start the turn within a second or two.
+
+## The Wallie tab
+
+Each member talks to their default bot at `/w/<slug>/wallie`, the first
+sidebar destination. It is a workspace page, never scoped to a factory. The
+code is in `src/features/bots/`; the page and the messages endpoint use the
+RLS client and the two authenticated RPCs only.
+
+- **Opening.** The page calls `ensure_my_bot`, then reads the latest page of
+  messages and the bot's recent turns. Because opening provisions the bot, the
+  sidebar never prefetches the full page.
+- **Reading.** `GET /api/bots/<botId>/messages` returns one keyset window by
+  `sequence`: the latest 50 messages, 50 `?before=<sequence>`, or 100
+  `?after=<sequence>` with `hasMoreNewer`. Every window carries the bot's 20
+  most recent turns plus any older turn its messages point at.
+- **Rendering.** Only the bot's own `message` becomes HTML, through the
+  server's sanitizing Markdown renderer (images become text, links open in a
+  new tab with `nofollow`). User messages, notices, cards, tool summaries, and
+  turn errors are plain text. `bot-message-payload.ts` is the one module that
+  reads `payload`; it tolerates unknown shapes and falls back to a generic row.
+- **Posting.** `POST /api/bots/<botId>/messages` takes `{ body, requestId }`
+  and calls `post_bot_message`. The client generates the request id, shows the
+  message at once, and resends the same id on Retry, so a retry after a lost
+  response cannot post twice. SQLSTATEs map to stable codes (`unavailable`,
+  `archived`, `invalid_body`, `request_conflict`, `workspace_deleting`).
+- **Live updates.** Realtime inserts on `bot_messages` and changes on
+  `bot_turns` only trigger a read: the shared realtime recovery reads every
+  message after the last gapless `sequence`, on each signal and after every
+  reconnect. Optimistic messages are settled by `request_id`.
+- **Turn state.** Wallie shows as working while a turn is queued or running,
+  or while the turn of the member's newest message has not been read yet. A failed turn, or
+  a turn canceled for any reason but `superseded`, shows its `error_code` and
+  `error_detail` as text after its last message, unless the turn posted a
+  notice. The `openrouter_key_missing` notice or error code shows how to add
+  the key: owners and admins get a link to Workspace → Integrations, other
+  members are told to ask an owner.
+- **No retry for failed turns.** Re-posting the text would add a second user
+  message. Retrying a failed turn needs an RPC that requeues it.
+
+The `/dev/bots` fixture renders the chat view with fixture threads.
 
 ## Verification
 
