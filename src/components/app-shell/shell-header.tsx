@@ -151,11 +151,12 @@ export function prefetchShellNavHrefOnIntent(
 
 /**
  * Inbox and Insights render heavy queries, so they never load their full page
- * ahead of a click. Every destination has a loading.tsx, so the default
+ * ahead of a click. Wallie's page provisions the viewer's bot on first visit,
+ * so only a click opens it. Every destination has a loading.tsx, so the default
  * prefetch still fetches its skeleton and the click paints with no server wait.
  */
 export function shellNavFullPrefetch(id: ShellNavItem["id"]): boolean {
-  return id !== "inbox" && id !== "insights";
+  return id !== "inbox" && id !== "insights" && id !== "bots";
 }
 
 /**

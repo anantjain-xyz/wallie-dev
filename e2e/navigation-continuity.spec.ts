@@ -152,6 +152,7 @@ test("mobile keyboard navigation reaches every destination and header action", a
     const drawer = page.getByRole("dialog", { name: "Workspace pages" });
     await expect(drawer).toBeVisible();
     await expect(drawer.getByRole("link")).toHaveText([
+      "Wallie",
       "Inbox",
       "Sessions",
       "Analytics",
@@ -235,6 +236,7 @@ test("desktop sidebar stays expanded and retains existing workbench, run and Set
   await expect(page.getByRole("button", { name: "Expand sidebar" })).toHaveCount(0);
   await expect(sessions).toHaveAttribute("aria-current", "page");
   await expect(navigation.getByRole("link")).toHaveText([
+    "Wallie",
     "Inbox",
     "Sessions",
     "Analytics",

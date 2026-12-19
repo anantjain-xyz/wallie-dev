@@ -12,6 +12,7 @@ import {
   workspaceAutomationPreviewPath,
   workspaceBasePath,
   workspaceBenchmarksPath,
+  workspaceBotPath,
   workspaceConnectorsPath,
   workspaceContextPath,
   workspaceFactoryDefinitionPath,
@@ -31,6 +32,7 @@ import {
 import { SESSION_SEARCH_RESUME_PARAM } from "@/lib/workspace-list-return-path";
 
 export type WorkspaceDestination =
+  | "bots"
   | "inbox"
   | "sessions"
   | "insights"
@@ -51,6 +53,8 @@ type LocationRule = {
 };
 
 const routes = {
+  // The member's own bot: one private conversation, never scoped to a factory.
+  bots: { destination: "bots", path: workspaceBotPath, mode: "global" },
   inbox: { destination: "inbox", path: workspaceInboxPath, mode: "aggregate", defaultToAll: true },
   board: { destination: "sessions", path: workspaceBasePath, mode: "aggregate", tab: "Board" },
   sessions: {

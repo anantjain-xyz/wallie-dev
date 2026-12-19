@@ -25,6 +25,7 @@ export type ShellNavItem = {
 };
 
 const DESTINATION_SHORTCUTS: Record<WorkspaceDestination, readonly string[]> = {
+  bots: ["G", "T"],
   inbox: ["G", "I"],
   sessions: ["G", "S"],
   insights: ["G", "A"],
@@ -34,6 +35,7 @@ const DESTINATION_SHORTCUTS: Record<WorkspaceDestination, readonly string[]> = {
 };
 
 export const navIconPaths = {
+  bots: "M4 5.5h8a1.5 1.5 0 0 1 1.5 1.5v4A1.5 1.5 0 0 1 12 12.5H4A1.5 1.5 0 0 1 2.5 11V7A1.5 1.5 0 0 1 4 5.5zM8 5.5V3m-2 5.5h.1m3.9 0h.1M6.5 10.5h3",
   sessions: "M5 4h8M5 8h8m-8 4h8M2.5 4h.1m-.1 4h.1m-.1 4h.1",
   inbox: "M2.5 8.5 4.5 3.5h7l2 5v4h-11zM2.5 8.5h3l1 1.5h3l1-1.5h3",
   insights: "M3 3.5v9h10.5M5.5 10l2.3-3 2 1.5 3.2-4",

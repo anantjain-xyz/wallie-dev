@@ -25,8 +25,9 @@ const nav = (partial: Partial<Parameters<typeof getGroupedWorkspaceNavigation>[0
   });
 
 describe("grouped workspace navigation", () => {
-  it("has six destinations, lands Factory on Overview, and leaves Workspace and Settings global", () => {
+  it("has seven destinations led by Wallie, lands Factory on Overview, and leaves Wallie, Workspace and Settings global", () => {
     expect(nav().sidebar.map(({ label }) => label)).toEqual([
+      "Wallie",
       "Inbox",
       "Sessions",
       "Analytics",
@@ -35,6 +36,7 @@ describe("grouped workspace navigation", () => {
       "Settings",
     ]);
     expect(nav().sidebar.map(({ href }) => href)).toEqual([
+      "/w/tandem/wallie",
       "/w/tandem/inbox?factory=mobile",
       "/w/tandem?factory=mobile",
       "/w/tandem/analytics?factory=mobile",
@@ -170,6 +172,18 @@ describe("grouped workspace navigation", () => {
         (route) => `/w/tandem/${route}${query}`,
       ),
     );
+  });
+
+  it("marks Wallie current on its page without a rail group or factory scope", () => {
+    const wallie = nav({ pathname: "/w/tandem/wallie" });
+    expect(wallie.activeItem).toEqual({
+      active: true,
+      href: "/w/tandem/wallie",
+      id: "bots",
+      label: "Wallie",
+    });
+    expect(wallie.groups).toEqual([]);
+    expect(wallie.rail.bots).toBeUndefined();
   });
 
   it("recognizes Inbox as the origin of a review without carrying the inbox filter as the resource owner", () => {
