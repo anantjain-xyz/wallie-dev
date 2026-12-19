@@ -934,6 +934,194 @@ export type Database = {
           },
         ]
       }
+      bot_messages: {
+        Row: {
+          author: Database["public"]["Enums"]["bot_message_author"]
+          body_md: string
+          bot_id: string
+          created_at: string
+          id: string
+          kind: Database["public"]["Enums"]["bot_message_kind"]
+          payload: Json
+          request_id: string
+          sequence: number
+          turn_id: string | null
+          workspace_id: string
+        }
+        Insert: {
+          author: Database["public"]["Enums"]["bot_message_author"]
+          body_md: string
+          bot_id: string
+          created_at?: string
+          id?: string
+          kind: Database["public"]["Enums"]["bot_message_kind"]
+          payload?: Json
+          request_id: string
+          sequence: number
+          turn_id?: string | null
+          workspace_id: string
+        }
+        Update: {
+          author?: Database["public"]["Enums"]["bot_message_author"]
+          body_md?: string
+          bot_id?: string
+          created_at?: string
+          id?: string
+          kind?: Database["public"]["Enums"]["bot_message_kind"]
+          payload?: Json
+          request_id?: string
+          sequence?: number
+          turn_id?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bot_messages_bot_id_workspace_id_fkey"
+            columns: ["bot_id", "workspace_id"]
+            isOneToOne: false
+            referencedRelation: "bots"
+            referencedColumns: ["id", "workspace_id"]
+          },
+          {
+            foreignKeyName: "bot_messages_turn_id_bot_id_fkey"
+            columns: ["turn_id", "bot_id"]
+            isOneToOne: false
+            referencedRelation: "bot_turns"
+            referencedColumns: ["id", "bot_id"]
+          },
+        ]
+      }
+      bot_turns: {
+        Row: {
+          attempt_count: number
+          attempt_id: string | null
+          bot_id: string
+          cost_usd: number | null
+          created_at: string
+          deadline_at: string | null
+          error_code: string | null
+          error_detail: string | null
+          finished_at: string | null
+          id: string
+          input_tokens: number | null
+          lease_expires_at: string | null
+          lease_id: string | null
+          output_tokens: number | null
+          queued_at: string
+          started_at: string | null
+          status: Database["public"]["Enums"]["bot_turn_status"]
+          updated_at: string
+          wake_reason: Database["public"]["Enums"]["bot_turn_wake_reason"]
+          workspace_id: string
+        }
+        Insert: {
+          attempt_count?: number
+          attempt_id?: string | null
+          bot_id: string
+          cost_usd?: number | null
+          created_at?: string
+          deadline_at?: string | null
+          error_code?: string | null
+          error_detail?: string | null
+          finished_at?: string | null
+          id?: string
+          input_tokens?: number | null
+          lease_expires_at?: string | null
+          lease_id?: string | null
+          output_tokens?: number | null
+          queued_at?: string
+          started_at?: string | null
+          status?: Database["public"]["Enums"]["bot_turn_status"]
+          updated_at?: string
+          wake_reason: Database["public"]["Enums"]["bot_turn_wake_reason"]
+          workspace_id: string
+        }
+        Update: {
+          attempt_count?: number
+          attempt_id?: string | null
+          bot_id?: string
+          cost_usd?: number | null
+          created_at?: string
+          deadline_at?: string | null
+          error_code?: string | null
+          error_detail?: string | null
+          finished_at?: string | null
+          id?: string
+          input_tokens?: number | null
+          lease_expires_at?: string | null
+          lease_id?: string | null
+          output_tokens?: number | null
+          queued_at?: string
+          started_at?: string | null
+          status?: Database["public"]["Enums"]["bot_turn_status"]
+          updated_at?: string
+          wake_reason?: Database["public"]["Enums"]["bot_turn_wake_reason"]
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bot_turns_bot_id_workspace_id_fkey"
+            columns: ["bot_id", "workspace_id"]
+            isOneToOne: false
+            referencedRelation: "bots"
+            referencedColumns: ["id", "workspace_id"]
+          },
+        ]
+      }
+      bots: {
+        Row: {
+          created_at: string
+          id: string
+          instructions_md: string
+          is_default: boolean
+          last_message_sequence: number
+          name: string
+          owner_member_id: string
+          status: Database["public"]["Enums"]["bot_status"]
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          instructions_md?: string
+          is_default?: boolean
+          last_message_sequence?: number
+          name?: string
+          owner_member_id: string
+          status?: Database["public"]["Enums"]["bot_status"]
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          instructions_md?: string
+          is_default?: boolean
+          last_message_sequence?: number
+          name?: string
+          owner_member_id?: string
+          status?: Database["public"]["Enums"]["bot_status"]
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bots_owner_member_id_fkey"
+            columns: ["owner_member_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bots_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       codex_device_auth_flows: {
         Row: {
           account_email: string | null
@@ -11650,6 +11838,37 @@ export type Database = {
         }
         Returns: boolean
       }
+      append_bot_turn_message: {
+        Args: {
+          p_attempt_id: string
+          p_author: Database["public"]["Enums"]["bot_message_author"]
+          p_body_md: string
+          p_kind: Database["public"]["Enums"]["bot_message_kind"]
+          p_lease_id: string
+          p_payload?: Json
+          p_request_id: string
+          p_turn_id: string
+        }
+        Returns: {
+          author: Database["public"]["Enums"]["bot_message_author"]
+          body_md: string
+          bot_id: string
+          created_at: string
+          id: string
+          kind: Database["public"]["Enums"]["bot_message_kind"]
+          payload: Json
+          request_id: string
+          sequence: number
+          turn_id: string | null
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "bot_messages"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       apply_github_pull_request_event: {
         Args: {
           source_head_repository_matches?: boolean
@@ -12360,6 +12579,21 @@ export type Database = {
           p_workspace_id: string
         }
         Returns: string
+      }
+      claim_bot_turn: {
+        Args: never
+        Returns: {
+          attempt_count: number
+          attempt_id: string
+          bot_id: string
+          deadline_at: string
+          lease_expires_at: string
+          lease_id: string
+          owner_member_id: string
+          turn_id: string
+          wake_reason: Database["public"]["Enums"]["bot_turn_wake_reason"]
+          workspace_id: string
+        }[]
       }
       claim_connector_outbound_delivery: {
         Args: { p_provider: Database["public"]["Enums"]["connector_provider"] }
@@ -14137,6 +14371,27 @@ export type Database = {
         }
         Returns: string
       }
+      ensure_my_bot: {
+        Args: { p_workspace_id: string }
+        Returns: {
+          created_at: string
+          id: string
+          instructions_md: string
+          is_default: boolean
+          last_message_sequence: number
+          name: string
+          owner_member_id: string
+          status: Database["public"]["Enums"]["bot_status"]
+          updated_at: string
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "bots"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       ensure_own_profile: {
         Args: {
           actor_avatar_url?: string
@@ -14394,6 +14649,20 @@ export type Database = {
           session_number: number
           workspace_slug: string
         }[]
+      }
+      finish_bot_turn: {
+        Args: {
+          p_attempt_id: string
+          p_cost_usd?: number
+          p_error_code?: string
+          p_error_detail?: string
+          p_input_tokens?: number
+          p_lease_id: string
+          p_output_tokens?: number
+          p_status: Database["public"]["Enums"]["bot_turn_status"]
+          p_turn_id: string
+        }
+        Returns: boolean
       }
       finish_factory_benchmark_inference_request: {
         Args: {
@@ -15187,6 +15456,10 @@ export type Database = {
           p_workspace_id: string
         }
         Returns: boolean
+      }
+      heartbeat_bot_turn: {
+        Args: { p_attempt_id: string; p_lease_id: string; p_turn_id: string }
+        Returns: string
       }
       ingest_factory_github_automation_pr: {
         Args: {
@@ -16339,6 +16612,28 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "session_validation_plans"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      post_bot_message: {
+        Args: { p_body_md: string; p_bot_id: string; p_request_id: string }
+        Returns: {
+          author: Database["public"]["Enums"]["bot_message_author"]
+          body_md: string
+          bot_id: string
+          created_at: string
+          id: string
+          kind: Database["public"]["Enums"]["bot_message_kind"]
+          payload: Json
+          request_id: string
+          sequence: number
+          turn_id: string | null
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "bot_messages"
           isOneToOne: true
           isSetofReturn: false
         }
@@ -17839,6 +18134,7 @@ export type Database = {
         Args: { p_operation_id: string; p_sandbox_id: string }
         Returns: boolean
       }
+      recover_expired_bot_turns: { Args: { p_limit?: number }; Returns: number }
       refresh_provider_model_catalog: {
         Args: { p_lease_token: string; p_models: Json; p_provider: string }
         Returns: Json
@@ -20218,6 +20514,16 @@ export type Database = {
         | "blocked"
         | "recorded_fixtures"
         | "isolated_test"
+      bot_message_author: "user" | "bot" | "system"
+      bot_message_kind: "message" | "tool_step" | "card" | "notice"
+      bot_status: "active" | "archived"
+      bot_turn_status:
+        | "queued"
+        | "running"
+        | "succeeded"
+        | "failed"
+        | "canceled"
+      bot_turn_wake_reason: "user_message" | "session_event"
       connector_actor_kind: "human" | "service"
       connector_outbound_operation: "reply" | "edit" | "linear_status"
       connector_outbound_result:
@@ -20485,6 +20791,11 @@ export const Constants = {
         "recorded_fixtures",
         "isolated_test",
       ],
+      bot_message_author: ["user", "bot", "system"],
+      bot_message_kind: ["message", "tool_step", "card", "notice"],
+      bot_status: ["active", "archived"],
+      bot_turn_status: ["queued", "running", "succeeded", "failed", "canceled"],
+      bot_turn_wake_reason: ["user_message", "session_event"],
       connector_actor_kind: ["human", "service"],
       connector_outbound_operation: ["reply", "edit", "linear_status"],
       connector_outbound_result: [
