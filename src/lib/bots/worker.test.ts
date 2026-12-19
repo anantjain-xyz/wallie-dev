@@ -7,7 +7,7 @@ import type { Database } from "@/lib/supabase/database.types";
 
 import { BOT_TURN_ERROR_DETAILS, type BotTurnClaim } from "./contracts";
 import { botTurnRequestId } from "./request-id";
-import { drainBotTurns, resolveBotModel, runClaimedBotTurn } from "./worker";
+import { drainBotTurns, findBotTurnWork, resolveBotModel, runClaimedBotTurn } from "./worker";
 
 const apiKey = "sk-or-v1-synthetic0123456789abcdef0123456789";
 const id = (slot: number) => "6a700000-0000-4000-8000-" + String(slot).padStart(12, "0");
@@ -695,6 +695,60 @@ describe("drainBotTurns", () => {
     ).resolves.toBe(true);
     expect(onClaimed).toHaveBeenCalledOnce();
     expect(db.finished()).toEqual([expect.objectContaining({ p_status: "succeeded" })]);
+  });
+});
+
+describe("findBotTurnWork", () => {
+  const now = new Date("2026-12-19T12:00:00.000Z");
+
+  function probe(rows: { queued: unknown[] | null; expired: unknown[] | null }) {
+    const queries: string[] = [];
+    const admin = createClient<Database>("https://bots.fixture.test", "service-fixture", {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: {
+        fetch: async (input, init) => {
+          const url = new URL(new Request(input, init).url);
+          queries.push(url.search);
+          const status = url.searchParams.get("status");
+          const result = status === "eq.queued" ? rows.queued : rows.expired;
+          return result === null
+            ? Response.json({ message: "unavailable" }, { status: 503 })
+            : Response.json(result);
+        },
+      },
+    });
+    return { admin, queries };
+  }
+
+  it("reports a queued turn", async () => {
+    const { admin } = probe({ queued: [{ id: turnId }], expired: [] });
+    await expect(findBotTurnWork(admin, now)).resolves.toEqual({
+      queued: true,
+      expired: false,
+      error: null,
+    });
+  });
+
+  it("reports a running turn whose lease expired when nothing is queued", async () => {
+    const { admin, queries } = probe({ queued: [], expired: [{ id: turnId }] });
+    await expect(findBotTurnWork(admin, now)).resolves.toEqual({
+      queued: false,
+      expired: true,
+      error: null,
+    });
+    const expired = new URLSearchParams(queries.find((query) => query.includes("eq.running")));
+    expect(expired.get("lease_expires_at")).toBe("lte.2026-12-19T12:00:00.000Z");
+  });
+
+  it("reports no work, and surfaces a failed read", async () => {
+    await expect(findBotTurnWork(probe({ queued: [], expired: [] }).admin, now)).resolves.toEqual({
+      queued: false,
+      expired: false,
+      error: null,
+    });
+    const failed = await findBotTurnWork(probe({ queued: [], expired: null }).admin, now);
+    expect(failed).toMatchObject({ queued: false, expired: false });
+    expect(failed.error).not.toBeNull();
   });
 });
 

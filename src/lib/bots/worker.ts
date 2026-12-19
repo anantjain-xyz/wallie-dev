@@ -399,6 +399,30 @@ async function loadConversation(
 }
 
 /**
+ * Whether a claim probe has work: a queued turn, or a running turn whose lease
+ * expired. `claim_bot_turn` recovers expired leases before it claims and is the
+ * only caller of that recovery, so a runtime that probes only while a turn is
+ * queued must also probe for an abandoned running turn. `error` is set when
+ * either read failed.
+ */
+export async function findBotTurnWork(admin: Admin, now: Date = new Date()) {
+  const [queued, expired] = await Promise.all([
+    admin.from("bot_turns").select("id").eq("status", "queued").limit(1),
+    admin
+      .from("bot_turns")
+      .select("id")
+      .eq("status", "running")
+      .lte("lease_expires_at", now.toISOString())
+      .limit(1),
+  ]);
+  return {
+    queued: Boolean(queued.data?.length),
+    expired: Boolean(expired.data?.length),
+    error: queued.error ?? expired.error ?? null,
+  };
+}
+
+/**
  * Claims the oldest ready bot turn and runs it. Returns false when nothing was
  * ready. `onClaimed` runs right after a claim, so a caller can look for more
  * work while this turn runs.

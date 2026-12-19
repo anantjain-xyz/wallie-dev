@@ -271,7 +271,10 @@ carries provider bodies or key material. Revoked authority ends the turn as
   turns) probes `claim_bot_turn` on the 2-second poll interval and probes again
   as soon as a turn is claimed. A queued turn starts within about 2 seconds.
 - Cloudflare: the dispatcher Durable Object fills the same pool on every
-  dispatch and counts queued bot turns as work. Dispatch runs on the recovery
+  dispatch that finds bot turn work (`findBotTurnWork`): a queued turn, or a
+  running turn whose lease expired. The second case matters because the claim
+  probe is the only caller of lease recovery, so an abandoned turn with nothing
+  else queued would otherwise stay `running`. Dispatch runs on the recovery
   alarm and the per-minute cron, or immediately on `/internal/wake`. Without a
   wake a turn can wait about 60 seconds. While a turn ran or was claimed in the
   last 30 seconds and more are queued, the alarm re-arms in 2 seconds. The

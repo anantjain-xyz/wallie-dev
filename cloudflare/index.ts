@@ -53,7 +53,7 @@ import { pruneFactoryOAuthCredentials } from "@/lib/factory-oauth/maintenance";
 import { pruneFactoryCommandAdmissions } from "@/lib/factory-command-authorization/maintenance";
 import { drainFactoryDiagnoses } from "@/lib/factory-diagnosis/worker";
 import { createBotTurnPool } from "@/lib/bots/pool";
-import { drainBotTurns } from "@/lib/bots/worker";
+import { drainBotTurns, findBotTurnWork } from "@/lib/bots/worker";
 import { drainFactoryJudges } from "@/lib/factory-evaluations/judge-worker";
 import { maintainFactoryEvaluationQueue } from "@/lib/factory-evaluations/maintenance";
 import { drainFactoryAutomationOccurrences } from "@/lib/factory-automations/admission-service";
@@ -184,20 +184,19 @@ export class Dispatcher extends DurableObject<Env> {
             .lte("next_attempt_at", new Date().toISOString())
             .limit(1)
         : undefined;
-    // A member is waiting for a bot's reply: run queued bot turns from the
-    // dispatcher, not the 60-second maintenance workflow, and re-arm soon while
-    // any remain queued. Dispatch-only, like the PR drain.
-    const queuedBotTurns =
-      config.WALLIE_WORKER_DISPATCH_ENABLED === "true"
-        ? await admin.from("bot_turns").select("id").eq("status", "queued").limit(1)
-        : undefined;
+    // A member is waiting for a bot's reply: run bot turns from the dispatcher,
+    // not the 60-second maintenance workflow, and re-arm soon while any remain
+    // queued. A running turn whose lease expired counts as work too: the claim
+    // probe is what recovers it. Dispatch-only, like the PR drain.
+    const botTurnWork =
+      config.WALLIE_WORKER_DISPATCH_ENABLED === "true" ? await findBotTurnWork(admin) : undefined;
     // A failed read must not pass for idle work. The recovery alarm armed above
     // still fires; only the faster re-arm and the immediate PR drain are lost.
     for (const [read, result] of [
       ["active jobs", active],
       ["Cursor sign-ins", auth],
       ["due canonical PRs", duePrSync],
-      ["queued bot turns", queuedBotTurns],
+      ["bot turns", botTurnWork],
     ] as const) {
       if (result?.error)
         console.warn("[cloudflare-dispatch] wake-up check failed; recovery alarm armed", {
@@ -210,12 +209,12 @@ export class Dispatcher extends DurableObject<Env> {
     // queued turn whose bot is archived or whose owner left is never claimable
     // and must not keep the dispatcher on a 2-second loop.
     const botTurnsBusy = this.botTurns?.busy() ?? false;
-    if (queuedBotTurns?.data?.length) this.runQueuedBotTurns(admin);
+    if (botTurnWork?.queued || botTurnWork?.expired) this.runBotTurns(admin);
     if (
       (config.WALLIE_WORKER_DISPATCH_ENABLED === "true" && active.data?.length) ||
       auth.data?.length ||
       duePrSync?.data?.length ||
-      (queuedBotTurns?.data?.length && botTurnsBusy)
+      (botTurnWork?.queued && botTurnsBusy)
     )
       await this.ctx.storage.setAlarm(Date.now() + 2000);
   }
@@ -239,7 +238,7 @@ export class Dispatcher extends DurableObject<Env> {
     return drain;
   }
 
-  private runQueuedBotTurns(admin: ReturnType<typeof createSupabaseAdminClient>) {
+  private runBotTurns(admin: ReturnType<typeof createSupabaseAdminClient>) {
     this.botTurns ??= createBotTurnPool({
       drain: (options) => drainBotTurns(admin, "workerd", options),
       track: (run) =>
