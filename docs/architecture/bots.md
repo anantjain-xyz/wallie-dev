@@ -288,8 +288,9 @@ carries provider bodies or key material. Revoked authority ends the turn as
   alarm and the per-minute cron, or immediately on `/internal/wake`. Without a
   wake a turn can wait about 60 seconds. While a turn ran or was claimed in the
   last 30 seconds and more are queued, the alarm re-arms in 2 seconds. The
-  route that posts a member's message should call `wakeWorker()` after
-  `post_bot_message` to start the turn within a second or two.
+  route that posts a member's message (`POST /api/bots/<botId>/messages`)
+  calls `wakeWorker()` after `post_bot_message` to start the turn within a
+  second or two; a failed wake does not fail the post.
 
 ## The Wallie tab
 
@@ -309,23 +310,33 @@ RLS client and the two authenticated RPCs only.
   server's sanitizing Markdown renderer (images become text, links open in a
   new tab with `nofollow`). User messages, notices, cards, tool summaries, and
   turn errors are plain text. `bot-message-payload.ts` is the one module that
-  reads `payload`; it tolerates unknown shapes and falls back to a generic row.
+  reads `payload`. It reads the runner's shapes with the codes from
+  `src/lib/bots/contracts.ts`: a tool step shows its `body_md` summary, tool
+  name, arguments and, when it failed, its `error_code`. It tolerates unknown
+  shapes and falls back to a generic row.
 - **Posting.** `POST /api/bots/<botId>/messages` takes `{ body, requestId }`
   and calls `post_bot_message`. The client generates the request id, shows the
   message at once, and resends the same id on Retry, so a retry after a lost
   response cannot post twice. SQLSTATEs map to stable codes (`unavailable`,
-  `archived`, `invalid_body`, `request_conflict`, `workspace_deleting`).
+  `archived`, `invalid_body`, `request_conflict`, `workspace_deleting`). Each
+  signed-in user may post 20 messages a minute (`RATE_LIMITS.botMessages`);
+  past that the route answers 429 and the message offers Retry.
 - **Live updates.** Realtime inserts on `bot_messages` and changes on
   `bot_turns` only trigger a read: the shared realtime recovery reads every
   message after the last gapless `sequence`, on each signal and after every
   reconnect. Optimistic messages are settled by `request_id`.
 - **Turn state.** Wallie shows as working while a turn is queued or running,
-  or while the turn of the member's newest message has not been read yet. A failed turn, or
-  a turn canceled for any reason but `superseded`, shows its `error_code` and
-  `error_detail` as text after its last message, unless the turn posted a
-  notice. The `openrouter_key_missing` notice or error code shows how to add
-  the key: owners and admins get a link to Workspace → Integrations, other
-  members are told to ask an owner.
+  or while the turn of the member's newest message has not been read yet.
+- **Failures, reported once.** The runner's failure notice is the turn's
+  final message, so a failed turn with a notice shows only the notice. A turn
+  that failed without one (`message_conflict`), or was canceled for any reason
+  but `superseded`, shows its `error_code` and `error_detail` as text after
+  its last message. Both go through the same view, keyed by `botNoticeCode`:
+  `openrouter_key_required` names the `OPENROUTER_API_KEY` workspace secret,
+  with a link to Workspace → Integrations → Workspace secrets for owners and
+  admins, and tells other members to ask one;
+  `openrouter_payment_required` says the workspace's OpenRouter account needs
+  credit; every other code shows the runner's fixed detail and the code.
 - **No retry for failed turns.** Re-posting the text would add a second user
   message. Retrying a failed turn needs an RPC that requeues it.
 

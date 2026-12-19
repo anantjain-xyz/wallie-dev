@@ -1,12 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { clearRateLimitsForTesting, RATE_LIMITS } from "@/lib/rate-limit";
+
 import { GET, POST } from "./route";
 
 const mocks = vi.hoisted(() => ({
   readBotThread: vi.fn(),
   rpc: vi.fn(),
   user: vi.fn(),
+  wakeWorker: vi.fn(),
 }));
+vi.mock("@/lib/worker/wake", () => ({ wakeWorker: mocks.wakeWorker }));
 vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: async () => ({ rpc: mocks.rpc }),
 }));
@@ -41,6 +45,8 @@ function post(body: unknown, contentType = "application/json") {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  clearRateLimitsForTesting();
+  mocks.wakeWorker.mockResolvedValue(undefined);
   mocks.user.mockResolvedValue({ id: "user" });
   mocks.rpc.mockResolvedValue({ data: stored, error: null });
   mocks.readBotThread.mockResolvedValue({
@@ -98,6 +104,39 @@ describe("bot messages route", () => {
     expect(await response.json()).toEqual({
       message: expect.objectContaining({ view: "user", text: "<b>hi</b>", requestId, sequence: 7 }),
     });
+    expect(mocks.wakeWorker).toHaveBeenCalledTimes(1);
+    expect(mocks.wakeWorker.mock.invocationCallOrder[0]).toBeGreaterThan(
+      mocks.rpc.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("still returns the posted message when waking the worker fails", async () => {
+    mocks.wakeWorker.mockRejectedValue(new Error("wake failed"));
+    const response = await POST(post({ body: "hi", requestId }), params());
+    expect(response.status).toBe(200);
+    expect((await response.json()).message.sequence).toBe(7);
+  });
+
+  it("wakes the worker only after a message was posted", async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { code: "P0003", message: "archived" } });
+    expect((await POST(post({ body: "hi", requestId }), params())).status).toBe(409);
+    await POST(post({ body: "", requestId: "x" }), params());
+    expect(mocks.wakeWorker).not.toHaveBeenCalled();
+  });
+
+  it("limits each signed-in user to the botMessages bucket", async () => {
+    const { max } = RATE_LIMITS.botMessages;
+    for (let index = 0; index < max; index++) {
+      expect((await POST(post({ body: `m${index}`, requestId }), params())).status).toBe(200);
+    }
+    const limited = await POST(post({ body: "one more", requestId }), params());
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("Retry-After")).toMatch(/^\d+$/u);
+    expect(limited.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(mocks.rpc).toHaveBeenCalledTimes(max);
+    expect(mocks.wakeWorker).toHaveBeenCalledTimes(max);
+    mocks.user.mockResolvedValue({ id: "someone-else" });
+    expect((await POST(post({ body: "hi", requestId }), params())).status).toBe(200);
   });
 
   it.each([
