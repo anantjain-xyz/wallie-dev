@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { BOT_TURN_ERROR_CODES, botNoticeCode } from "@/lib/bots/contracts";
+import {
+  BOT_TURN_ERROR_CODES,
+  botNoticeCode,
+  type BotCardResolutionPayload,
+  type BotSessionActionCardPayload,
+} from "@/lib/bots/contracts";
 
 import {
   botNoticeKindForError,
@@ -159,7 +164,7 @@ describe("bot message payloads", () => {
   });
 });
 
-const cardPayload = () => ({
+const cardPayload = (): BotSessionActionCardPayload => ({
   card: "session_action",
   version: 1,
   action: "approve",
@@ -284,9 +289,17 @@ describe("bot action cards", () => {
 
   it("reads card_resolved notices and nothing else", () => {
     const id = "b0730000-0000-4000-8000-0000000000c9";
-    expect(
-      parseBotCardResolution({ code: "card_resolved", card_message_id: id, outcome: "dismissed" }),
-    ).toEqual({ cardMessageId: id, outcome: "dismissed", resultCode: null });
+    const dismissed: BotCardResolutionPayload = {
+      code: "card_resolved",
+      card_message_id: id,
+      outcome: "dismissed",
+      result_code: null,
+    };
+    expect(parseBotCardResolution(dismissed)).toEqual({
+      cardMessageId: id,
+      outcome: "dismissed",
+      resultCode: null,
+    });
     expect(
       parseBotCardResolution({
         code: "card_resolved",
