@@ -74,11 +74,25 @@ const sentBody = (call: number) =>
   JSON.parse(fetchMock.mock.calls[call]![1].body as string) as Record<string, string>;
 
 describe("BotCreateDialog", () => {
-  it("creates the bot and opens its conversation", async () => {
+  it("opens on the first template with its name ready to replace", async () => {
+    renderDialog();
+    expect(screen.getByRole("dialog", { name: "New bot" })).toBeVisible();
+    const name = screen.getByLabelText("Name");
+    await waitFor(() => expect(name).toHaveFocus());
+    expect(name).toHaveValue("Review buddy");
+    expect((name as HTMLInputElement).selectionStart).toBe(0);
+    expect((name as HTMLInputElement).selectionEnd).toBe("Review buddy".length);
+  });
+
+  it("creates the bot with its job, look and colour, and opens its conversation", async () => {
     fetchMock.mockResolvedValue(created());
     const { onCreated, onOpenChange } = renderDialog();
-    expect(screen.getByRole("dialog", { name: "New bot" })).toBeVisible();
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: " Research " } });
+    fireEvent.change(screen.getByLabelText("Job (optional)"), {
+      target: { value: "Finds prior art" },
+    });
+    fireEvent.click(screen.getByRole("radio", { name: "Dot" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Teal" }));
     fireEvent.change(screen.getByLabelText("Instructions (optional)"), {
       target: { value: "Be brief." },
     });
@@ -91,20 +105,31 @@ describe("BotCreateDialog", () => {
     expect(sentBody(0)).toMatchObject({
       workspaceId: "00000000-0000-4000-8000-0000000000aa",
       name: " Research ",
+      job: "Finds prior art",
+      look: "dot",
+      color: "teal",
       instructions: "Be brief.",
     });
     expect(onCreated).toHaveBeenCalledOnce();
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("does not send an invalid name", () => {
+  it("does not send an invalid name or job", () => {
     renderDialog();
+    fireEvent.click(screen.getByRole("button", { name: "Blank" }));
     fireEvent.click(screen.getByRole("button", { name: "Create bot" }));
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.getByText("Give the bot a name.")).toBeVisible();
+    expect(screen.getByLabelText("Name")).toHaveFocus();
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Research" } });
+    fireEvent.change(screen.getByLabelText("Job (optional)"), {
+      target: { value: "j".repeat(601) },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create bot" }));
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("resends the same request id after a lost answer, and a new one after an edit", async () => {
+  it("resends the same request id after a lost answer, and a new one after any edit", async () => {
     fetchMock.mockRejectedValueOnce(new TypeError("offline"));
     renderDialog();
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Research" } });
@@ -116,11 +141,14 @@ describe("BotCreateDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create bot" }));
     expect(await screen.findByText(/You already have a bot/)).toHaveAttribute("role", "alert");
     expect(sentBody(1).requestId).toBe(sentBody(0).requestId);
+    await waitFor(() => expect(screen.getByLabelText("Name")).toHaveFocus());
 
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Scout" } });
+    // A new colour is a new request too: it is part of what the request creates.
+    fireEvent.click(screen.getByRole("radio", { name: "Amber" }));
     fetchMock.mockResolvedValueOnce(created());
     fireEvent.click(screen.getByRole("button", { name: "Create bot" }));
     await waitFor(() => expect(push).toHaveBeenCalled());
     expect(sentBody(2).requestId).not.toBe(sentBody(0).requestId);
+    expect(sentBody(2).color).toBe("amber");
   });
 });

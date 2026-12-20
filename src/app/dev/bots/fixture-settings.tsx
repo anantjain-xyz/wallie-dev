@@ -11,9 +11,10 @@ import {
 } from "@/features/bots/bot-settings-state";
 
 /**
- * The settings dialog's body over fixture data, laid out as the dialog shows
- * it. `then` replays actions after loading (an edit, a save that failed…);
- * Save stays "Saving…": there is no server behind the fixture.
+ * The Details panel's Instructions and Usage tabs over fixture data, side by
+ * side as the panel shows each. `then` replays actions after loading (an
+ * edit, a save that failed…); Save stays "Saving…": there is no server
+ * behind the fixture.
  */
 export function FixtureSettings({
   archived = false,
@@ -31,25 +32,28 @@ export function FixtureSettings({
       initialBotSettingsState,
     ),
   );
+  const props = {
+    archived,
+    botName: "Wallie",
+    onCancel: () => dispatch({ type: "cancelled" }),
+    onChange: (text: string) => dispatch({ type: "edited", text }),
+    onReload: () => dispatch({ type: "load-started" }),
+    onSave: () => dispatch({ type: "save-started" }),
+    state,
+  };
   return (
-    <div className="mx-auto w-full max-w-[40rem] rounded-content border border-border bg-sheet p-5 shadow-sm">
-      <header className="space-y-1.5">
-        <h3 className="text-base font-semibold text-foreground">Wallie settings</h3>
-        <p className="text-sm leading-6 text-muted">
-          Only you can see or change Wallie’s settings.
-        </p>
-      </header>
-      <div className="mt-5">
-        <BotSettingsPanel
-          archived={archived}
-          botName="Wallie"
-          onCancel={() => dispatch({ type: "cancelled" })}
-          onChange={(text) => dispatch({ type: "edited", text })}
-          onReload={() => dispatch({ type: "load-started" })}
-          onSave={() => dispatch({ type: "save-started" })}
-          state={state}
-        />
-      </div>
+    <div className="grid gap-4 lg:grid-cols-2">
+      {(["instructions", "usage"] as const).map((part) => (
+        <div
+          className="w-full min-w-0 rounded-content border border-border bg-overlay p-5 shadow-sm"
+          key={part}
+        >
+          <p className="mb-4 text-xs font-semibold tracking-wide text-muted uppercase">
+            {part === "instructions" ? "Instructions tab" : "Usage tab"}
+          </p>
+          <BotSettingsPanel {...props} part={part} />
+        </div>
+      ))}
     </div>
   );
 }

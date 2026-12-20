@@ -37,19 +37,22 @@ type BotSettingsPanelProps = {
   /** Loads the settings again: after a failed load, or to take the saved text after a stale save. */
   onReload: () => void;
   onSave: () => void;
+  /** The Details panel shows the instructions and the usage on separate tabs. */
+  part: "instructions" | "usage";
   state: BotSettingsState;
 };
 
 /**
- * The body of the bot settings dialog: the owner's instructions and what the
- * bot used. Pure: the dialog owns the requests.
+ * The owner's instructions or what the bot used, as the Details panel's
+ * Instructions and Usage tabs show them; one read loads both. Pure: the panel
+ * owns the requests.
  */
 export function BotSettingsPanel(props: BotSettingsPanelProps) {
-  const { botName, onReload, state } = props;
+  const { botName, onReload, part, state } = props;
   if (state.load === "loading") {
     return (
       <p aria-busy="true" className="text-sm text-muted" role="status">
-        Loading settings…
+        {part === "instructions" ? "Loading instructions…" : "Loading usage…"}
       </p>
     );
   }
@@ -65,14 +68,10 @@ export function BotSettingsPanel(props: BotSettingsPanelProps) {
       </div>
     );
   }
-  return (
-    <div className="space-y-8">
-      <BotInstructionsForm {...props} />
-      {state.usage ? (
-        <BotUsageBlock botName={botName} spend={state.spend} usage={state.usage} />
-      ) : null}
-    </div>
-  );
+  if (part === "instructions") return <BotInstructionsForm {...props} />;
+  return state.usage ? (
+    <BotUsageBlock botName={botName} spend={state.spend} usage={state.usage} />
+  ) : null;
 }
 
 function BotInstructionsForm({

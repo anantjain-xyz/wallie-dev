@@ -76,7 +76,13 @@ function renderPanel(state: BotSettingsState, archived = false) {
     onReload: vi.fn(),
     onSave: vi.fn(),
   };
-  render(<BotSettingsPanel archived={archived} botName="Wallie" state={state} {...handlers} />);
+  const props = { archived, botName: "Wallie", state, ...handlers };
+  render(
+    <>
+      <BotSettingsPanel {...props} part="instructions" />
+      <BotSettingsPanel {...props} part="usage" />
+    </>,
+  );
   return handlers;
 }
 
@@ -152,16 +158,36 @@ describe("BotSettingsPanel", () => {
     expect(screen.getByText(/archived, so its instructions can’t change/u)).toBeInTheDocument();
   });
 
-  it("shows loading and a load failure with a way to try again", () => {
+  it("shows loading and a load failure with a way to try again, on both tabs", () => {
     renderPanel(initialBotSettingsState);
-    expect(screen.getByRole("status")).toHaveTextContent("Loading settings…");
+    expect(screen.getAllByRole("status").map((node) => node.textContent)).toEqual([
+      "Loading instructions…",
+      "Loading usage…",
+    ]);
     cleanup();
     const handlers = renderPanel(
       botSettingsReducer(initialBotSettingsState, { type: "load-failed", error: "network" }),
     );
-    expect(screen.getByRole("alert")).toHaveTextContent(/Check your connection/u);
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(screen.getAllByRole("alert")[0]).toHaveTextContent(/Check your connection/u);
+    fireEvent.click(screen.getAllByRole("button", { name: "Try again" })[0]!);
     expect(handlers.onReload).toHaveBeenCalled();
+  });
+
+  it("shows only its own part", () => {
+    render(
+      <BotSettingsPanel
+        archived={false}
+        botName="Wallie"
+        onCancel={vi.fn()}
+        onChange={vi.fn()}
+        onReload={vi.fn()}
+        onSave={vi.fn()}
+        part="usage"
+        state={ready()}
+      />,
+    );
+    expect(screen.queryByRole("textbox", { name: "Instructions" })).toBeNull();
+    expect(document.querySelector("[data-bot-usage]")).not.toBeNull();
   });
 
   it("shows usage with what each figure covers and never a made-up zero", () => {

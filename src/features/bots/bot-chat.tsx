@@ -19,10 +19,12 @@ import {
 } from "./bot-card-actions";
 import { BotChatView, type BotOlderStatus } from "./bot-chat-view";
 import { deleteBotNote } from "./bot-memory-contracts";
+import type { BotDetailsChange } from "./bot-details-panel";
+import { BotDetailsPanel } from "./bot-details-panel-lazy";
+import { useBotThreadPinnedOnResize } from "./bot-details-pin";
 import { takeComposerFocus } from "./bot-focus-intent";
 import { setBotArchivedFromClient } from "./bot-management-client";
 import { botManagementErrorCopy } from "./bot-management-contracts";
-import { BotSettingsDialog } from "./bot-settings-dialog-lazy";
 import { createBotReadMarker, type BotReadMarker } from "./bot-read-marker";
 import { botSendErrorFromResponse } from "./bot-send-errors";
 import { botRetryErrorFromResponse, botTurnRetryApiPath } from "./bot-settings-contracts";
@@ -86,6 +88,8 @@ export function BotChat({
   const [olderStatus, setOlderStatus] = useState<BotOlderStatus>("idle");
   // Mounted on first open only, so its code loads when it is wanted.
   const [settings, setSettings] = useState<"closed" | "open" | "unmounted">("unmounted");
+  const chatRef = useRef<HTMLDivElement>(null);
+  useBotThreadPinnedOnResize(chatRef);
   const config = useSupabasePublicConfig();
   const { recovery, connection } = useRealtimeRecovery();
   const botId = state.bot.id;
@@ -414,14 +418,21 @@ export function BotChat({
     }
   }
 
-  function botChanged(change: { name?: string; status?: "active" | "archived" }) {
-    dispatch({ type: "bot-updated", bot: change });
+  // Changes saved from Details go into the thread's summary, so a later read
+  // (an edit made in another tab) replaces them rather than being masked.
+  const currentBot = state.bot;
+
+  function botChanged(change: BotDetailsChange) {
+    const bot = Object.fromEntries(
+      Object.entries(change).filter(([, value]) => value !== undefined),
+    ) as BotDetailsChange;
+    dispatch({ type: "bot-updated", bot });
+    if (bot.name !== undefined || bot.status !== undefined) router.refresh();
     void unread?.refresh();
-    router.refresh();
   }
 
   return (
-    <>
+    <div className="contents" ref={chatRef}>
       <BotChatView
         canManageWorkspace={canManageWorkspace}
         className="h-full"
@@ -450,16 +461,13 @@ export function BotChat({
         workspaceSlug={workspaceSlug}
       />
       {settings === "unmounted" ? null : (
-        <BotSettingsDialog
-          archived={state.bot.status !== "active"}
-          botId={botId}
-          botName={state.bot.name}
-          isDefault={state.bot.isDefault}
+        <BotDetailsPanel
+          bot={currentBot}
           onBotChanged={botChanged}
           onOpenChange={(open) => setSettings(open ? "open" : "closed")}
           open={settings === "open"}
         />
       )}
-    </>
+    </div>
   );
 }
