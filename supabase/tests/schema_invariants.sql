@@ -220,7 +220,7 @@ select set_eq(
   ('public.read_factory_workflow_join_conflict_digest(uuid,uuid,uuid,uuid)'),
   ('public.read_linear_issue_discovery_config(uuid,uuid,uuid)'),
   ('public.rename_bot(uuid,text)'),
-  ('public.resolve_bot_card(uuid,uuid,text,text)'),
+  ('public.resolve_bot_card(uuid,uuid,text,text,text)'),
   ('public.retry_bot_turn(uuid,uuid,uuid)'),
   ('public.review_factory_failure_cohort(uuid,uuid,uuid,integer,uuid,text,text,uuid[],text)'),
   ('public.review_factory_memory(uuid,uuid,uuid,text,uuid,uuid)'),

@@ -10,6 +10,7 @@ import {
   BOT_SESSION_EVENTS,
   BOT_SESSION_TEXT_ACTIONS,
   BOT_TURN_ERROR_CODES,
+  botCardTextProblem,
   botNoteProblem,
   botNoticeCode,
   codePointLength,
@@ -40,8 +41,8 @@ import {
  *   `bot_spend_limit`.
  * - `card` (author bot, written by `propose_bot_session_action`): see `parseBotCard`.
  * - `notice` (author system, turn null, written by `resolve_bot_card`): payload
- *   `{ code: "card_resolved", card_message_id, outcome, result_code }`; see
- *   `parseBotCardResolution`.
+ *   `{ code: "card_resolved", card_message_id, outcome, result_code, sent_text? }`;
+ *   see `parseBotCardResolution`.
  * - `notice` (author system, turn null, written by the session-event drain): payload
  *   `{ code: "session_event", event, session: { id, number, title, path }, ... }`;
  *   see `parseBotSessionEventNotice`.
@@ -263,6 +264,12 @@ export type BotCardResolution = {
   cardMessageId: string;
   outcome: BotCardOutcome;
   resultCode: string | null;
+  /**
+   * What the member sent for a text card when they edited the drafted text
+   * before confirming; null when the drafted text was sent unchanged, nothing
+   * was sent, or the notice predates edits.
+   */
+  sentText: string | null;
 };
 
 const uuidSchema = z.string().uuid().optional().catch(undefined);
@@ -289,15 +296,9 @@ const DIGEST = /^[0-9a-f]{64}$/u;
  * a card with such text loses its buttons instead of being repaired.
  */
 function exactText(value: unknown, limit: number, singleLine = false): string | undefined {
-  if (typeof value !== "string") return undefined;
-  if (value.length === 0 || value.trim() !== value) return undefined;
-  if (codePointLength(value) > limit) return undefined;
-  const controls = singleLine
-    ? /[\u0000-\u001f\u007f-\u009f]/u
-    : /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/u;
-  if (controls.test(value)) return undefined;
-  if (/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/u.test(value)) return undefined;
-  return value;
+  return typeof value === "string" && botCardTextProblem(value, limit, singleLine) === null
+    ? value
+    : undefined;
 }
 const CARD_OUTCOMES: ReadonlySet<string> = new Set(BOT_CARD_OUTCOMES);
 
@@ -497,6 +498,8 @@ export function parseBotCardResolution(payload: unknown): BotCardResolution | nu
     cardMessageId,
     outcome: outcome as BotCardOutcome,
     resultCode: codeSchema.parse(raw.result_code) ?? null,
+    // `resolve_bot_card` checked it against the card's own limit; the longest is the prompt's.
+    sentText: exactText(raw.sent_text, BOT_CARD_INPUT_LIMITS.prompt) ?? null,
   };
 }
 

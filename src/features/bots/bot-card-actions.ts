@@ -9,7 +9,13 @@ import {
 } from "@/features/sessions/write-outcome";
 import type { SessionPhaseMutationResult } from "@/features/sessions/mutation-contracts";
 import type { AgentRunActionResponse, AgentRunCancelResponse } from "@/features/wallie/contracts";
-import { BOT_CARD_OUTCOMES, type BotCardOutcome } from "@/lib/bots/contracts";
+import {
+  BOT_CARD_INPUT_LIMITS,
+  BOT_CARD_OUTCOMES,
+  botCardTextProblem,
+  type BotCardOutcome,
+  type BotNoteProblem,
+} from "@/lib/bots/contracts";
 import { workspaceSessionDetailPath } from "@/lib/routes";
 import { specificationAnswerReceiptSchema } from "@/lib/sessions/specification-contracts";
 
@@ -25,7 +31,11 @@ import type { BotThreadMessage } from "./bot-thread-contracts";
  * is retried on its own; the action is never sent twice.
  *
  * Text cards send the drafted text exactly as stored on the card and shown to
- * the member: no trimming, rewording or shortening here.
+ * the member, unless the member edited it: then the edited text, checked with
+ * `checkBotCardDraft` (line endings normalized, ends trimmed, the card's own
+ * limit and character rules), is sent instead and recorded with the outcome
+ * as `sentText`, so the thread and the bot's later turns know what really
+ * went out. Nothing else rewords or shortens the text.
  */
 
 export type BotCardActionResult = {
@@ -34,10 +44,55 @@ export type BotCardActionResult = {
   resultCode: string | null;
   /** A confirmed new-session card: the new session's page, as the route answered it. */
   sessionPath?: string;
+  /** The member's edited text, when that (not the draft) is what the route was sent. */
+  sentText?: string;
 };
 
 /** Cards whose Confirm this build can run. */
 export type BotActionCard = BotSessionCard | BotNewSessionCard;
+
+/**
+ * The drafted text a card sends and the member may edit, with its limit in
+ * code points: request changes' feedback, a clarification's answer or a new
+ * session's prompt. Null for a card without text.
+ */
+export function botCardDraft(card: BotActionCard): { text: string; limit: number } | null {
+  if (card.kind === "new_session")
+    return { text: card.input.prompt, limit: BOT_CARD_INPUT_LIMITS.prompt };
+  if (card.text === null) return null;
+  return {
+    text: card.text,
+    limit:
+      card.action === "answer_clarification"
+        ? BOT_CARD_INPUT_LIMITS.answer
+        : BOT_CARD_INPUT_LIMITS.feedback,
+  };
+}
+
+/** Why an edited draft cannot be sent (`internal.bot_card_input_problem`, after trimming). */
+export type BotCardDraftProblem = Exclude<BotNoteProblem, "untrimmed">;
+
+export type BotCardDraftCheck =
+  /** `text` is what Confirm sends; `edited` is false when it equals the draft. */
+  | { ok: true; text: string; edited: boolean }
+  | { ok: false; problem: BotCardDraftProblem; limit: number };
+
+/**
+ * Checks a member's edit of a card's drafted text by the rules the server
+ * applies to the draft and to `sentText`: line endings become `\n` and the
+ * ends are trimmed (as the routes trim), then it must not be blank, must fit
+ * the card's limit, and must not hold control characters other than newline
+ * and tab or invisible formatting characters. Null for a card without text.
+ */
+export function checkBotCardDraft(card: BotActionCard, value: string): BotCardDraftCheck | null {
+  const draft = botCardDraft(card);
+  if (!draft) return null;
+  const text = value.replace(/\r\n?/gu, "\n").trim();
+  const problem = botCardTextProblem(text, draft.limit) as BotCardDraftProblem | null;
+  return problem
+    ? { ok: false, problem, limit: draft.limit }
+    : { ok: true, text, edited: text !== draft.text };
+}
 
 export type BotLatestRun = { id: string; status: string };
 
@@ -202,7 +257,7 @@ function isFeedbackReceipt(body: PhaseFeedbackAnswer | null) {
  * request id as the feedback submission's idempotency key (a second send with
  * the same text returns the stored receipt; different text is a conflict).
  */
-async function requestChanges(card: BotSessionCard) {
+async function requestChanges(card: BotSessionCard, text: string) {
   const { artifactId, artifactVersion, reviewRevision, stageId } = card.expected;
   const body = (await postJson(
     `/api/sessions/${encodeURIComponent(card.session.id)}/phase-action`,
@@ -214,7 +269,7 @@ async function requestChanges(card: BotSessionCard) {
         requestId: card.requestId,
         selectedThreadIds: [],
       },
-      feedbackText: card.text,
+      feedbackText: text,
       stageId,
       version: artifactVersion,
     },
@@ -230,12 +285,12 @@ async function requestChanges(card: BotSessionCard) {
  * Answer a clarification: the session page's answer form, with the card's
  * request id (a second send of the same answer replays its receipt).
  */
-async function answerClarification(card: BotSessionCard) {
+async function answerClarification(card: BotSessionCard, text: string) {
   const { artifactId, artifactVersion, clarificationId, reviewRevision } = card.expected;
   const body = await postJson(
     `/api/sessions/${encodeURIComponent(card.session.id)}/specification`,
     {
-      answer: card.text,
+      answer: text,
       artifactId,
       artifactVersion,
       clarificationId,
@@ -258,7 +313,10 @@ async function answerClarification(card: BotSessionCard) {
  * published since makes the route refuse (`session_options_changed`). The
  * card's request id makes a second send return the same session.
  */
-async function createSession(card: BotNewSessionCard): Promise<BotCardActionResult> {
+async function createSession(
+  card: BotNewSessionCard,
+  prompt: string,
+): Promise<BotCardActionResult> {
   const pinned = card.expected.scope === "factory";
   const body = (await postJson("/api/sessions", {
     attachmentIds: [],
@@ -267,7 +325,7 @@ async function createSession(card: BotNewSessionCard): Promise<BotCardActionResu
       : {}),
     githubRepositoryId: null,
     linearIssueUrl: null,
-    promptMd: card.input.prompt,
+    promptMd: prompt,
     requestId: card.requestId,
     title: card.input.title,
     workspaceId: card.workspace.id,
@@ -281,13 +339,35 @@ async function createSession(card: BotNewSessionCard): Promise<BotCardActionResu
   return { ...confirmed, sessionPath: body.canonicalUrl };
 }
 
-/** Runs the card's action. Never throws: an unknown answer is `failed` / `unconfirmed`. */
+/**
+ * Runs the card's action. Never throws: an unknown answer is `failed` /
+ * `unconfirmed`. `editedText`, the member's edit of a text card's draft, is
+ * sent instead of the draft; an edit `checkBotCardDraft` refuses sends
+ * nothing and fails as `invalid_text` (the card should not offer Confirm).
+ */
 export async function performBotCardAction(
   card: BotActionCard,
   deps: BotCardActionDeps,
+  editedText?: string,
+): Promise<BotCardActionResult> {
+  let sentText: string | undefined;
+  if (editedText !== undefined) {
+    const check = checkBotCardDraft(card, editedText);
+    if (!check?.ok) return failed("invalid_text");
+    if (check.edited) sentText = check.text;
+  }
+  const result = await runBotCardAction(card, deps, sentText);
+  return sentText === undefined ? result : { ...result, sentText };
+}
+
+async function runBotCardAction(
+  card: BotActionCard,
+  deps: BotCardActionDeps,
+  sentText: string | undefined,
 ): Promise<BotCardActionResult> {
   try {
-    if (card.kind === "new_session") return await createSession(card);
+    if (card.kind === "new_session")
+      return await createSession(card, sentText ?? card.input.prompt);
     switch (card.action) {
       case "approve":
         return await approve(card);
@@ -300,9 +380,9 @@ export async function performBotCardAction(
       case "unarchive":
         return await unarchive(card);
       case "request_changes":
-        return await requestChanges(card);
+        return await requestChanges(card, sentText ?? card.text!);
       case "answer_clarification":
-        return await answerClarification(card);
+        return await answerClarification(card, sentText ?? card.text!);
     }
   } catch (error) {
     if (error instanceof UnconfirmedAnswer) return failed("unconfirmed");
@@ -314,16 +394,27 @@ export async function performBotCardAction(
  * Confirm: runs the card's action at most once in this browser. The card is
  * marked as started before the request goes out, so a reload or a second tab
  * that finds the mark without an outcome reports `failed` / `unconfirmed`
- * instead of sending the action again.
+ * instead of sending the action again. `editedText` is the member's edit of a
+ * text card's draft (see `performBotCardAction`); it is kept with the mark, so
+ * that report still says which text may have gone out.
  */
 export async function confirmBotCardOnce(
   messageId: string,
   card: BotActionCard,
   deps: BotCardActionDeps,
+  editedText?: string,
 ): Promise<BotCardActionResult> {
-  if (botCardOutcomeStore.started(messageId)) return failed("unconfirmed");
-  botCardOutcomeStore.start(messageId);
-  return performBotCardAction(card, deps);
+  if (botCardOutcomeStore.started(messageId)) {
+    // What the earlier attempt may have sent, so the record does not claim the draft went out.
+    const kept = botCardOutcomeStore.startedText(messageId);
+    const check = kept === null ? null : checkBotCardDraft(card, kept);
+    return check?.ok && check.edited
+      ? { ...failed("unconfirmed"), sentText: check.text }
+      : failed("unconfirmed");
+  }
+  const check = editedText === undefined ? null : checkBotCardDraft(card, editedText);
+  botCardOutcomeStore.start(messageId, check?.ok && check.edited ? check.text : undefined);
+  return performBotCardAction(card, deps, editedText);
 }
 
 export function botCardResolutionPath(botId: string, messageId: string) {
@@ -335,16 +426,21 @@ export type BotCardRecordResult =
   /** `conflict`: the card was already resolved differently (another tab); re-read the thread. */
   | { ok: false; error: "conflict" | "unavailable" | "retryable" };
 
-/** Records how the card ended. Safe to repeat: the same outcome returns the stored notice. */
+/**
+ * Records how the card ended, with the member's edited text when that is what
+ * was sent. Safe to repeat: the same outcome, code and text return the stored
+ * notice.
+ */
 export async function recordBotCardResolution(
   botId: string,
   messageId: string,
   outcome: BotCardOutcome,
   resultCode: string | null,
+  sentText?: string,
 ): Promise<BotCardRecordResult> {
   try {
     const response = await fetch(botCardResolutionPath(botId, messageId), {
-      body: JSON.stringify({ outcome, resultCode }),
+      body: JSON.stringify({ outcome, resultCode, ...(sentText ? { sentText } : {}) }),
       cache: "no-store",
       headers: { "Content-Type": "application/json" },
       method: "POST",
@@ -369,6 +465,8 @@ export type BotCardStoredOutcome = {
   resultCode: string | null;
   /** A confirmed new-session card's session page, kept until the outcome is recorded. */
   sessionPath?: string;
+  /** The member's edited text that was sent, kept so a retried recording records it too. */
+  sentText?: string;
   /**
    * The newest message the thread showed when the action finished. Until the
    * outcome is recorded it has no place in the thread, and this says which
@@ -392,14 +490,28 @@ export const botCardOutcomeStore = {
   /** The action's request went out (or is about to) and no outcome is stored yet. */
   started(messageId: string): boolean {
     try {
-      return window.localStorage.getItem(`${STORAGE_PREFIX}${messageId}`) === STARTED;
+      const value = window.localStorage.getItem(`${STORAGE_PREFIX}${messageId}`);
+      return value === STARTED || Boolean(value?.startsWith(`${STARTED}\n`));
     } catch {
       return false;
     }
   },
-  start(messageId: string) {
+  /** The member's edited text the started action was sending, or null for the draft. */
+  startedText(messageId: string): string | null {
     try {
-      window.localStorage.setItem(`${STORAGE_PREFIX}${messageId}`, STARTED);
+      const value = window.localStorage.getItem(`${STORAGE_PREFIX}${messageId}`);
+      return value?.startsWith(`${STARTED}\n`) ? value.slice(STARTED.length + 1) : null;
+    } catch {
+      return null;
+    }
+  },
+  /** `sentText`: the member's edited text, when that is what the action sends. */
+  start(messageId: string, sentText?: string) {
+    try {
+      window.localStorage.setItem(
+        `${STORAGE_PREFIX}${messageId}`,
+        sentText === undefined ? STARTED : `${STARTED}\n${sentText}`,
+      );
     } catch {
       // The in-memory state still prevents a second action in this tab.
     }
@@ -420,6 +532,11 @@ export const botCardOutcomeStore = {
         typeof value.sessionPath === "string" && SESSION_PAGE.test(value.sessionPath)
           ? value.sessionPath
           : undefined;
+      const sentText =
+        typeof value.sentText === "string" &&
+        botCardTextProblem(value.sentText, BOT_CARD_INPUT_LIMITS.prompt) === null
+          ? value.sentText
+          : undefined;
       const afterSequence = Number.isSafeInteger(value.afterSequence)
         ? value.afterSequence
         : undefined;
@@ -427,6 +544,7 @@ export const botCardOutcomeStore = {
         outcome: value.outcome,
         resultCode,
         ...(sessionPath ? { sessionPath } : {}),
+        ...(sentText ? { sentText } : {}),
         ...(afterSequence === undefined ? {} : { afterSequence }),
       };
     } catch {

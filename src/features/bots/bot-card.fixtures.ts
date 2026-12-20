@@ -138,6 +138,7 @@ export function testResolution(
   outcome: BotCardResolution["outcome"],
   sequence: number,
   resultCode: string | null = null,
+  sentText: string | null = null,
 ): Extract<BotThreadMessage, { view: "card_resolution" }> {
   return {
     id: `b0730000-0000-4000-a000-${String(sequence).padStart(12, "0")}`,
@@ -146,6 +147,6 @@ export function testResolution(
     turnId: null,
     createdAt: "2026-12-19T10:05:00.000Z",
     view: "card_resolution",
-    resolution: { cardMessageId, outcome, resultCode },
+    resolution: { cardMessageId, outcome, resultCode, sentText },
   };
 }

@@ -215,6 +215,57 @@ describe("thread records", () => {
     expect(record!.text_start).toMatch(/^Export as CSV\.\n\nx+… \(336 more characters\)$/u);
   });
 
+  it("shows the text the member sent when they edited the draft, not the draft alone", () => {
+    const textCard = (sequence: number) =>
+      sessionCard(
+        sequence,
+        {
+          action: "request_changes",
+          expected: {
+            stage_id: uuid(410),
+            artifact_id: uuid(411),
+            artifact_version: 2,
+            review_revision: 3,
+          },
+          input: { feedback: "Add a test." },
+        },
+        "Request changes.",
+      );
+    const edited = textCard(1);
+    const unedited = textCard(2);
+    const sent = `Add two tests.\n${"y".repeat(400)}`;
+    const editedResolution = resolution(5, edited, "confirmed");
+    editedResolution.payload.sent_text = sent;
+    const rows = [edited, unedited, editedResolution, resolution(6, unedited, "confirmed")];
+    const [editedCard, uneditedCard, editedOutcome, uneditedOutcome] = records(rows, rows.slice(2));
+    expect(editedCard).toMatchObject({
+      outcome: "confirmed",
+      text_start: "Add a test.",
+      edited_by_member: true,
+      sent_text_start: clipRecordText(sent, BOT_CONTEXT_RECORD_LIMITS.maxDraftedTextChars),
+    });
+    expect(editedCard!.sent_text_start).toMatch(/^Add two tests\.\ny+… \(135 more characters\)$/u);
+    // The outcome where it happened says the text was edited, without repeating it.
+    expect(editedOutcome).toEqual({
+      sequence: 5,
+      type: "card_outcome",
+      action: "request_changes",
+      session: { number: 12 },
+      outcome: "confirmed",
+      edited_by_member: true,
+      at: "2026-12-20T10:15Z",
+    });
+    expect(uneditedCard).not.toHaveProperty("edited_by_member");
+    expect(uneditedCard).not.toHaveProperty("sent_text_start");
+    expect(uneditedOutcome).not.toHaveProperty("edited_by_member");
+
+    // A sent text on a card without drafted text is ignored.
+    const cancel = sessionCard(7);
+    const forged = resolution(8, cancel, "confirmed");
+    forged.payload.sent_text = "Stop it.";
+    expect(records([cancel], [forged])[0]).not.toHaveProperty("edited_by_member");
+  });
+
   it("keeps a card this build cannot act on as its sentence, never confirmable", () => {
     expect(
       records([

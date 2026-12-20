@@ -39,6 +39,11 @@ export type BotCardLocalState =
       resultCode: string | null;
       /** A confirmed new-session card: the page of the session the route created. */
       sessionPath?: string;
+      /**
+       * The member's edited text that the route was sent, kept until it is
+       * recorded so a retried recording records what really went out.
+       */
+      sentText?: string;
       /** The newest message in the thread when the action finished (see `BotCardStoredOutcome`). */
       afterSequence?: number;
     };
@@ -700,6 +705,8 @@ export type BotCardStatus =
   | {
       state: "confirmed" | "dismissed" | "failed";
       resultCode: string | null;
+      /** The member's edited text that was sent instead of the draft; null when unedited. */
+      sentText: string | null;
       /** The action ran here but the outcome is not recorded yet. */
       saving: "recording" | "record_failed" | null;
     }
@@ -734,6 +741,7 @@ export function botCardStatus({
     return {
       state: OUTCOME_STATE[resolution.outcome],
       resultCode: resolution.resultCode,
+      sentText: resolution.sentText,
       saving: null,
     };
   }
@@ -742,6 +750,7 @@ export function botCardStatus({
     return {
       state: OUTCOME_STATE[local.outcome],
       resultCode: local.resultCode,
+      sentText: local.sentText ?? null,
       saving: local.phase,
     };
   }

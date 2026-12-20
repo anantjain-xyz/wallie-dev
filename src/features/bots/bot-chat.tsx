@@ -281,6 +281,7 @@ export function BotChat({
         messageId,
         result.outcome,
         result.resultCode,
+        result.sentText,
       );
       if (recorded.ok) {
         botCardOutcomeStore.clear(messageId);
@@ -319,7 +320,7 @@ export function BotChat({
     }
   }
 
-  function confirmCard(message: CardMessage, card: BotActionCard) {
+  function confirmCard(message: CardMessage, card: BotActionCard, editedText?: string) {
     if (stateRef.current.cards[message.id]) return;
     void settleCard(message.id, async () => {
       dispatch({ type: "card-local", messageId: message.id, local: { phase: "confirming" } });
@@ -327,7 +328,7 @@ export function BotChat({
       if (Date.parse(card.expiresAt) <= Date.now()) {
         return { outcome: "failed", resultCode: "expired" };
       }
-      return confirmBotCardOnce(message.id, card, { latestRun });
+      return confirmBotCardOnce(message.id, card, { latestRun }, editedText);
     });
   }
 
@@ -343,11 +344,10 @@ export function BotChat({
     const local = stateRef.current.cards[message.id];
     if (local?.phase !== "record_failed" || cardsInFlight.current.has(message.id)) return;
     cardsInFlight.current.add(message.id);
-    void recordCard(message.id, {
-      outcome: local.outcome,
-      resultCode: local.resultCode,
-      afterSequence: local.afterSequence,
-    }).finally(() => cardsInFlight.current.delete(message.id));
+    const { outcome, resultCode, sentText, afterSequence } = local;
+    void recordCard(message.id, { outcome, resultCode, sentText, afterSequence }).finally(() =>
+      cardsInFlight.current.delete(message.id),
+    );
   }
 
   /** The session's newest run through RLS, so a stale retry card is refused. */

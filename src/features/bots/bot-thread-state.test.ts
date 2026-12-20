@@ -326,6 +326,7 @@ describe("action cards in the thread", () => {
       cardMessageId: approve.id,
       outcome: "failed" as const,
       resultCode: "stale",
+      sentText: null,
     };
     expect(
       botCardStatus({
@@ -335,7 +336,7 @@ describe("action cards in the thread", () => {
         now: Date.parse("2027-01-01T00:00:00.000Z"),
         resolution,
       }),
-    ).toEqual({ state: "failed", resultCode: "stale", saving: null });
+    ).toEqual({ state: "failed", resultCode: "stale", sentText: null, saving: null });
     expect(
       botCardStatus({ card, closed: false, local: { phase: "dismissing" }, now, resolution: null }),
     ).toEqual({ state: "dismissing" });
@@ -347,7 +348,31 @@ describe("action cards in the thread", () => {
         now,
         resolution: null,
       }),
-    ).toEqual({ state: "confirmed", resultCode: null, saving: "record_failed" });
+    ).toEqual({ state: "confirmed", resultCode: null, sentText: null, saving: "record_failed" });
+    // The edited text that went out shows while it is recorded, and once it is.
+    expect(
+      botCardStatus({
+        card,
+        closed: false,
+        local: {
+          phase: "record_failed",
+          outcome: "confirmed",
+          resultCode: null,
+          sentText: "Mine.",
+        },
+        now,
+        resolution: null,
+      }),
+    ).toMatchObject({ state: "confirmed", sentText: "Mine.", saving: "record_failed" });
+    expect(
+      botCardStatus({
+        card,
+        closed: false,
+        local: undefined,
+        now,
+        resolution: { ...resolution, outcome: "confirmed", resultCode: null, sentText: "Mine." },
+      }),
+    ).toEqual({ state: "confirmed", resultCode: null, sentText: "Mine.", saving: null });
     expect(
       botCardStatus({
         card,
