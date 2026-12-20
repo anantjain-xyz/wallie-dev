@@ -495,8 +495,9 @@ a compact system notice: no model call, no turn. Four events:
   drain at a time (`pg_try_advisory_xact_lock`; a second caller gets
   `busy: true`), claims a batch with `for update skip locked`, delivers each
   event in its own subtransaction, and deletes the batch in the same
-  transaction. An event whose bot rows are locked (`lock_not_available`,
-  deadlock) stays queued and ends the batch with `has_more`; any other error
+  transaction. An event whose bot rows stay locked for 2 seconds (the
+  function's own `lock_timeout`; `lock_not_available`, or a deadlock) stays
+  queued and ends the batch with `has_more`; any other error
   drops that event and counts it as `failed`. It returns
   `{events, notices, failed, has_more}`.
 - **Current at delivery.** Recipients are computed when the event is

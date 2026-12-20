@@ -48,7 +48,8 @@ select is((select count(*)::integer from internal.bot_session_events
     where session_id = 'b0750000-0000-4000-8000-000000000301' and event = 'review_ready'), 1,
   'and records its event');
 
-set local lock_timeout = '200ms';
+-- The drain sets its own 2-second lock timeout; nothing here shortens it.
+set local statement_timeout = '10s';
 select is(public.drain_bot_session_events(10), '{"events":0,"notices":0,"failed":0,"has_more":true}'::jsonb,
   'the drain gives up on the locked bot and reports more work');
 select is((select count(*)::integer from internal.bot_session_events

@@ -409,11 +409,13 @@ revoke all on function internal.deliver_bot_session_event(internal.bot_session_e
 -- or {busy: true} while another drain holds the drain lock. An event whose
 -- delivery raises is dropped and counted in `failed`, so one bad row cannot
 -- block the queue; a lock timeout or deadlock instead ends the batch and
--- leaves that event for the next drain.
+-- leaves that event for the next drain. The function sets its own lock
+-- timeout, so a held bot row defers the event whatever the caller's setting.
 create function public.drain_bot_session_events(p_limit integer default 25)
 returns jsonb
     language plpgsql security definer
     set search_path to ''
+    set lock_timeout to '2s'
     as $$
 declare
   batch_limit integer;
