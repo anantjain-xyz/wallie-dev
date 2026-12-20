@@ -32,7 +32,7 @@ export const BOT_QUIET_BUTTON =
 
 /** What the tray focuses: a card or an event row, with a ring only for keyboard focus. */
 export const BOT_WAITING_TARGET =
-  "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--focus-ring)";
+  "outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--focus-ring)";
 
 function statusAnnouncement(card: BotActionCard, status: BotCardStatus) {
   const name = botCardActionName(card);
