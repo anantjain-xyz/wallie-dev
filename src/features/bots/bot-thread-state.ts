@@ -1,4 +1,8 @@
-import { botTurnErrorIsRetryable, type BotCardOutcome } from "@/lib/bots/contracts";
+import {
+  botTurnErrorIsRetryable,
+  botTurnWasStopped,
+  type BotCardOutcome,
+} from "@/lib/bots/contracts";
 
 import type { BotCardResolution } from "@/lib/bots/message-payload";
 import { BOT_MESSAGE_MAX_CHARACTERS } from "./bot-thread-contracts";
@@ -10,7 +14,7 @@ import type {
 } from "./bot-thread-contracts";
 import type { BotNotesErrorCode } from "./bot-memory-contracts";
 import type { BotSendErrorCode } from "./bot-send-errors";
-import type { BotRetryErrorCode } from "./bot-settings-contracts";
+import type { BotRetryErrorCode, BotStopErrorCode } from "./bot-settings-contracts";
 
 /** A message the viewer sent that the server has not confirmed yet. */
 export type PendingBotMessage = {
@@ -45,6 +49,12 @@ export type BotCardLocalState =
 export type BotTurnRetryLocal =
   | { phase: "pending"; requestId: string }
   | { phase: "failed"; requestId: string; error: BotRetryErrorCode };
+
+/**
+ * Stop on a working turn, while this tab asks for it or after it failed. Once
+ * the route answers, the stopped turns replace this (see `stop-succeeded`).
+ */
+export type BotTurnStopLocal = { phase: "pending" } | { phase: "failed"; error: BotStopErrorCode };
 
 /**
  * Forget on a saved-note notice, while this tab asks for it, after it failed,
@@ -84,6 +94,8 @@ export type BotThreadState = {
   retries: Record<string, BotTurnRetryLocal>;
   /** Forget requests this tab made from saved-note notices, by note id. */
   notes: Record<string, BotNoteLocal>;
+  /** Stop requests this tab made, by the turn Stop was pressed on. */
+  stops: Record<string, BotTurnStopLocal>;
 };
 
 export type BotThreadAction =
@@ -98,6 +110,14 @@ export type BotThreadAction =
   | { type: "retry-started"; turnId: string; requestId: string }
   | { type: "retry-succeeded"; turnId: string; turn: BotTurnView }
   | { type: "retry-failed"; turnId: string; requestId: string; error: BotRetryErrorCode }
+  | { type: "stop-started"; turnId: string }
+  /**
+   * The stop route answered: the turns it stopped (or, when the turn had
+   * already ended, that turn as it ended). Merged at once, so the thread stops
+   * showing the bot as working without waiting for Realtime.
+   */
+  | { type: "stop-succeeded"; turnId: string; turns: BotTurnView[] }
+  | { type: "stop-failed"; turnId: string; error: BotStopErrorCode }
   | { type: "note-local"; noteId: string; local: BotNoteLocal | null }
   /** The delete route answered: its notice, or null when the note was already gone. */
   | { type: "note-forgotten"; noteId: string; message: BotThreadMessage | null }
@@ -118,6 +138,7 @@ export function initialBotThreadState(page: BotThreadPage): BotThreadState {
     createdSessions: {},
     retries: {},
     notes: {},
+    stops: {},
   };
 }
 
@@ -254,6 +275,18 @@ export function botThreadReducer(state: BotThreadState, action: BotThreadAction)
           [action.turnId]: { phase: "failed", requestId: action.requestId, error: action.error },
         },
       };
+    case "stop-started":
+      return { ...state, stops: { ...state.stops, [action.turnId]: { phase: "pending" } } };
+    case "stop-succeeded": {
+      const stops = { ...state.stops };
+      delete stops[action.turnId];
+      return { ...state, stops, turns: mergeTurns(state.turns, action.turns) };
+    }
+    case "stop-failed":
+      return {
+        ...state,
+        stops: { ...state.stops, [action.turnId]: { phase: "failed", error: action.error } },
+      };
     case "note-local": {
       const notes = { ...state.notes };
       if (action.local) notes[action.noteId] = action.local;
@@ -330,6 +363,50 @@ export function botRetryableTurnId(
 }
 
 /**
+ * The turn Stop applies to right now, or null: the newest queued or running
+ * turn of the bot (brief and retry turns included), by the order turns run.
+ * `stop_bot_turn` stops it and every queued or running turn before it, so one
+ * press ends whatever the bot is doing in the thread; a message sent after the
+ * press queues a newer turn, which it leaves alone. A turn whose answer is
+ * already here is only finishing up (`botWorkingState`) and is not offered;
+ * nor is anything while a stop of this tab is in flight, or once the thread
+ * is unavailable. The turn of the member's newest message counts before any
+ * read returned it, as `botWorkingState` counts it: posting always queues one.
+ */
+export function botStoppableTurnId(
+  state: Pick<BotThreadState, "messages" | "turns" | "unavailable" | "stops">,
+): string | null {
+  if (state.unavailable || botStopPending(state)) return null;
+  const newestUser = state.messages.findLast((message) => message.view === "user");
+  if (newestUser?.turnId && !state.turns[newestUser.turnId]) return newestUser.turnId;
+  const answered = answeredTurnIds(state.messages);
+  const active = Object.values(state.turns)
+    .filter(({ id, status }) => status === "queued" || (status === "running" && !answered.has(id)))
+    .sort(turnOrder);
+  return active.at(-1)?.id ?? null;
+}
+
+/** Whether this tab is waiting for a stop it asked for. */
+export function botStopPending(state: Pick<BotThreadState, "stops">) {
+  return Object.values(state.stops).some(({ phase }) => phase === "pending");
+}
+
+/**
+ * How a finished turn's outcome row reads: `stopped` when the owner stopped
+ * it (a quiet marker: not a failure, no error code, no Try again), `failed`,
+ * or `canceled` for any other cancel the thread explains (archived, revoked,
+ * workspace deleting).
+ */
+export type BotTurnOutcomeKind = "stopped" | "failed" | "canceled";
+
+export function botTurnOutcomeKind(
+  turn: Pick<BotTurnView, "status" | "errorCode">,
+): BotTurnOutcomeKind {
+  if (botTurnWasStopped(turn)) return "stopped";
+  return turn.status === "failed" ? "failed" : "canceled";
+}
+
+/**
  * The highest sequence up to which the thread has no gaps, counted from where
  * the opening read began. Sequences are gapless per bot, so a catch-up read
  * after this point misses nothing, even when a send confirmation landed a newer
@@ -350,6 +427,17 @@ export function botThreadSyncedThrough({
 
 export type BotWorkingState = "queued" | "running" | "briefing" | null;
 
+/** Turns whose answer or failure notice is loaded: the reply is done. */
+function answeredTurnIds(messages: readonly BotThreadMessage[]) {
+  return new Set(
+    messages.flatMap((message) =>
+      message.turnId && (message.view === "bot" || message.view === "notice")
+        ? [message.turnId]
+        : [],
+    ),
+  );
+}
+
 /**
  * Whether Wallie is answering. A turn the viewer's newest message points at but
  * no read has returned yet counts as queued: posting always enqueues one.
@@ -363,13 +451,7 @@ export function botWorkingState(
   const turns = all.filter((turn) => !botTurnIsBrief(turn));
   // A running turn whose answer (or failure notice) is already here is only
   // finishing up, such as updating its thread summary: the reply is done.
-  const answered = new Set(
-    state.messages.flatMap((message) =>
-      message.turnId && (message.view === "bot" || message.view === "notice")
-        ? [message.turnId]
-        : [],
-    ),
-  );
+  const answered = answeredTurnIds(state.messages);
   if (turns.some(({ id, status }) => status === "running" && !answered.has(id))) return "running";
   if (turns.some(({ status }) => status === "queued")) return "queued";
   const newestUser = state.messages.findLast((message) => message.view === "user");
@@ -398,7 +480,13 @@ export type BotThreadRow =
       /** The `card_resolved` notice for this card, once one is loaded. */
       resolution: BotCardResolution | null;
     }
-  | { type: "turn-outcome"; key: string; turn: BotTurnView }
+  | {
+      type: "turn-outcome";
+      key: string;
+      turn: BotTurnView;
+      /** `stopped` should read as a quiet "Stopped" marker, not an error (`botTurnOutcomeKind`). */
+      outcome: BotTurnOutcomeKind;
+    }
   | { type: "pending"; key: string; pending: PendingBotMessage };
 
 /**
@@ -512,10 +600,20 @@ export function buildBotThreadRows(
       !turnsWithNotice.has(message.turnId) &&
       outcomeShown(turn)
     ) {
-      rows.push({ type: "turn-outcome", key: `turn-${turn.id}`, turn });
+      rows.push({
+        type: "turn-outcome",
+        key: `turn-${turn.id}`,
+        turn,
+        outcome: botTurnOutcomeKind(turn),
+      });
     }
     for (const retry of outcomesAfter.get(index) ?? []) {
-      rows.push({ type: "turn-outcome", key: `turn-${retry.id}`, turn: retry });
+      rows.push({
+        type: "turn-outcome",
+        key: `turn-${retry.id}`,
+        turn: retry,
+        outcome: botTurnOutcomeKind(retry),
+      });
     }
   });
   for (const pending of state.pending) {
