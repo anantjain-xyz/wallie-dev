@@ -115,7 +115,7 @@ export function FixtureChat({
           turnId: null,
           createdAt: new Date().toISOString(),
           view: "card_resolution",
-          resolution: { cardMessageId: messageId, outcome, resultCode: null },
+          resolution: { cardMessageId: messageId, outcome, resultCode: null, sentText: null },
         },
       });
     }, FIXTURE_LATENCY_MS);
