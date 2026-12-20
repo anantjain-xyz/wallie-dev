@@ -22,6 +22,7 @@ import {
 import { renameBotFromClient, setBotArchivedFromClient } from "./bot-management-client";
 import { botManagementErrorCopy } from "./bot-management-contracts";
 import { BotSettingsPanel } from "./bot-settings-panel";
+import { BotSummarySection } from "./bot-summary-section";
 import {
   botSettingsDirty,
   botSettingsReducer,
@@ -210,6 +211,7 @@ export function BotSettingsDialog({
             state={state}
           />
           <BotMemorySection botId={botId} botName={botName} className="mt-8" />
+          <BotSummarySection botId={botId} botName={botName} className="mt-8" />
         </DialogContent>
       </Dialog>
       {discardDialog}

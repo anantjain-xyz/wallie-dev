@@ -2081,9 +2081,9 @@ describe("runClaimedBotTurn thread summary", () => {
   });
 
   it.each([
-    ["a provider error", () => Response.json({ error: "boom" }, { status: 500 })],
-    ["an unusable answer", () => completion({ content: "\u200b\u200b" })],
-    ["a tool call", () => completion(toolCall("list_sessions", {}))],
+    ["a provider error", async () => Response.json({ error: "boom" }, { status: 500 })],
+    ["an unusable answer", async () => completion({ content: "\u200b\u200b" })],
+    ["a tool call", async () => completion(toolCall("list_sessions", {}))],
     [
       "a timeout",
       () =>

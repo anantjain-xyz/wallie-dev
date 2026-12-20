@@ -23,10 +23,12 @@ import type { Json } from "@/lib/supabase/database.types";
 import { BotUnreadCount } from "@/features/bots/bot-nav-badge";
 
 import type { BotNotesPayload } from "@/features/bots/bot-memory-contracts";
+import type { BotThreadSummaryPayload } from "@/features/bots/bot-summary-contracts";
 import type { BotSettingsPayload, BotUsageWindow } from "@/features/bots/bot-settings-contracts";
 
 import { FixtureChat } from "./fixture-chat";
 import { FixtureMemory } from "./fixture-memory";
+import { FixtureSummary } from "./fixture-summary";
 import { FixtureSettings } from "./fixture-settings";
 
 const bot: BotSummary = {
@@ -703,6 +705,21 @@ const filledInstructions = `Answer in short bullet points.
 Lead with anything that is failing or waiting on me.
 Use plain words; skip pleasantries.`;
 
+/** A thread summary as `GET /api/bots/:id/summary` answers it. */
+const threadSummary: BotThreadSummaryPayload = {
+  summary: {
+    text: [
+      "- The member reviews the payments factory each morning and wants short answers.",
+      "- Asked why #142 Fix flaky checkout test failed; the latest run timed out in the build stage.",
+      "- Proposed archiving #97; the member dismissed the card.",
+      "- Open question: whether #150 should wait for the new billing API.",
+    ].join("\n"),
+    coversThroughSequence: 48,
+    coversThroughAt: "2026-12-17T15:42:00.000Z",
+    writtenAt: "2026-12-19T09:05:00.000Z",
+  },
+};
+
 const memoryThread = [
   user(1, turnA, "Remember that I review sessions in the morning, so keep summaries short."),
   memory(2, turnA, "saved", noteId(1), "Reviews sessions in the morning; wants short summaries."),
@@ -1107,6 +1124,40 @@ export default function BotsFixturePage() {
       </SettingsScenario>
       <SettingsScenario title="Memory section: could not load">
         <FixtureMemory payload={null} then={[{ type: "load-failed", error: "network" }]} />
+      </SettingsScenario>
+      <SettingsScenario title="Summary section: loading">
+        <FixtureSummary payload={null} />
+      </SettingsScenario>
+      <SettingsScenario title="Summary section: no summary yet">
+        <FixtureSummary payload={{ summary: null }} />
+      </SettingsScenario>
+      <SettingsScenario title="Summary section: a summary">
+        <FixtureSummary payload={threadSummary} />
+      </SettingsScenario>
+      <SettingsScenario title="Summary section: asking to clear (another bot)">
+        <FixtureSummary
+          botName="Research"
+          payload={threadSummary}
+          then={[{ type: "clear-asked" }]}
+        />
+      </SettingsScenario>
+      <SettingsScenario title="Summary section: clearing">
+        <FixtureSummary payload={threadSummary} then={[{ type: "clear-started" }]} />
+      </SettingsScenario>
+      <SettingsScenario title="Summary section: cleared">
+        <FixtureSummary
+          payload={threadSummary}
+          then={[{ type: "clear-started" }, { type: "clear-succeeded" }]}
+        />
+      </SettingsScenario>
+      <SettingsScenario title="Summary section: clear failed">
+        <FixtureSummary
+          payload={threadSummary}
+          then={[{ type: "clear-started" }, { type: "clear-failed", error: "network" }]}
+        />
+      </SettingsScenario>
+      <SettingsScenario title="Summary section: could not load">
+        <FixtureSummary payload={null} then={[{ type: "load-failed", error: "network" }]} />
       </SettingsScenario>
       <SettingsScenario title="Settings: loading">
         <FixtureSettings payload={null} />
