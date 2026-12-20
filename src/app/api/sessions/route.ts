@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { createSessionPayloadSchema } from "@/features/sessions/create";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { workspaceSessionDetailPath } from "@/lib/routes";
 import { browserSessionSetupHref } from "@/lib/sessions/browser-factory";
 import { createSessionCommand } from "@/lib/sessions/creation-command";
@@ -34,7 +35,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: access.error }, { status: access.status });
   }
 
-  const { currentMember, supabase, workspace } = access.context;
+  const { currentMember, supabase, user, workspace } = access.context;
+  // Every attempt counts, including a replayed request id and a request the
+  // command later refuses: the limiter runs before any lookup or setup check.
+  const gated = await enforceRateLimit("sessionCreate", `${workspace.id}:${user.id}`);
+  if (gated.response) {
+    return gated.response;
+  }
+
   const setupHref = (code: string | undefined) =>
     payload.factoryId
       ? browserSessionSetupHref(code, {

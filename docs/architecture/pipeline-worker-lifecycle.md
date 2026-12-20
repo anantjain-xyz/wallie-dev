@@ -297,6 +297,16 @@ Browser adapters authenticate and rate-limit the caller. Shared commands receive
 that actor or an authorized reader. Database mutations recheck current factory
 access before honoring a scoped request, including receipt replays.
 
+`POST /api/sessions` allows each member 10 requests a minute per workspace
+(`RATE_LIMITS.sessionCreate`), counted after workspace access is confirmed and
+before the create command runs. A replayed `requestId` and a request the
+command later refuses both count. Past the limit the route answers 429 with
+`Retry-After` and creates nothing; the New session dialog keeps the draft and
+a bot card reports `rate_limited`. Rate-limited routes that act on an existing
+session, such as approve or reject, cancel and archive, share
+`RATE_LIMITS.phaseAction` (30 a minute). The factory API and MCP create
+sessions through `/api/v1` and do not use this budget.
+
 | Command           | Durable result                                                                                                                                                                                                                                                         |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Create or restart | The existing actor and workspace request key resolves to the original session, first job, and first run. The receipt inherits the session's factory and any restart source. The fingerprint covers normalized input before defaults, generated titles, or Linear data. |

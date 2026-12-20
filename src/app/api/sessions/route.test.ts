@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { clearRateLimitsForTesting, RATE_LIMITS } from "@/lib/rate-limit";
 import { WallieActionError } from "@/lib/wallie/service";
 
 const mocked = vi.hoisted(() => ({
@@ -264,9 +265,29 @@ function setupAccess(...args: Parameters<typeof buildSupabaseMock>) {
   });
 }
 
+function setupAccessAs(caller: { memberId: string; userId: string; workspaceId?: string }) {
+  mocked.requireWorkspaceAccessById.mockResolvedValue({
+    context: {
+      currentMember: { id: caller.memberId, is_active: true, kind: "human", role: "member" },
+      supabase: buildSupabaseMock(),
+      user: { id: caller.userId },
+      workspace: { id: caller.workspaceId ?? WORKSPACE_ID, name: "Acme", slug: "acme" },
+    },
+    ok: true,
+  });
+}
+
+async function createUpToTheLimit() {
+  for (let count = 0; count < RATE_LIMITS.sessionCreate.max; count += 1) {
+    const response = await POST(makeRequest({ promptMd: "Add SSO", workspaceId: WORKSPACE_ID }));
+    expect(response.status).toBe(201);
+  }
+}
+
 describe("POST /api/sessions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearRateLimitsForTesting();
     mocked.assertSessionFactoryCredentialReady.mockReset().mockResolvedValue(undefined);
     mocked.generateSessionTitle.mockResolvedValue(null);
     mocked.findSessionCreationRequest.mockResolvedValue(null);
@@ -312,6 +333,94 @@ describe("POST /api/sessions", () => {
       title: "Linear issue title",
       url: "https://linear.app/acme/issue/TEAM-42/canonical-title",
     });
+  });
+
+  it("creates sessions up to the member's limit, then answers 429 without creating", async () => {
+    const { max } = RATE_LIMITS.sessionCreate;
+    await createUpToTheLimit();
+    expect(mocked.createSessionWithFirstJob).toHaveBeenCalledTimes(max);
+    vi.clearAllMocks();
+
+    const blocked = await POST(
+      makeRequest({
+        linearIssueUrl: "https://linear.app/team/issue/TEAM-42/some-slug",
+        promptMd: "Add SSO",
+        requestId: ATTACHMENT_ID,
+        workspaceId: WORKSPACE_ID,
+      }),
+    );
+
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get("X-RateLimit-Limit")).toBe(String(max));
+    expect(blocked.headers.get("X-RateLimit-Remaining")).toBe("0");
+    const retryAfter = Number(blocked.headers.get("Retry-After"));
+    expect(retryAfter).toBeGreaterThan(0);
+    expect(retryAfter).toBeLessThanOrEqual(RATE_LIMITS.sessionCreate.windowMs / 1000);
+    await expect(blocked.json()).resolves.toEqual({
+      error: "Rate limit exceeded. Please retry later.",
+      retryAfterSeconds: retryAfter,
+    });
+    expect(mocked.findSessionCreationRequest).not.toHaveBeenCalled();
+    expect(mocked.loadSessionFirstRunPrerequisites).not.toHaveBeenCalled();
+    expect(mocked.fetchLinearIssue).not.toHaveBeenCalled();
+    expect(mocked.generateSessionTitle).not.toHaveBeenCalled();
+    expect(mocked.createSessionWithFirstJob).not.toHaveBeenCalled();
+  });
+
+  it("frees the member's budget once the window has passed", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+      await createUpToTheLimit();
+      const request = { promptMd: "Add SSO", workspaceId: WORKSPACE_ID };
+      expect((await POST(makeRequest(request))).status).toBe(429);
+
+      vi.advanceTimersByTime(RATE_LIMITS.sessionCreate.windowMs + 1);
+      expect((await POST(makeRequest(request))).status).toBe(201);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    { name: "another member of the workspace", caller: { memberId: STAGE_ID, userId: "user-2" } },
+    {
+      name: "the same user in another workspace",
+      caller: { memberId: STAGE_ID, userId: "user-1", workspaceId: FACTORY_ID },
+    },
+  ])("keeps a separate budget for $name", async ({ caller }) => {
+    await createUpToTheLimit();
+    mocked.createSessionWithFirstJob.mockClear();
+
+    setupAccessAs(caller);
+    const other = await POST(makeRequest({ promptMd: "Add SSO", workspaceId: WORKSPACE_ID }));
+    expect(other.status).toBe(201);
+    expect(mocked.createSessionWithFirstJob).toHaveBeenCalledTimes(1);
+
+    setupAccess();
+    const original = await POST(makeRequest({ promptMd: "Add SSO", workspaceId: WORKSPACE_ID }));
+    expect(original.status).toBe(429);
+    expect(mocked.createSessionWithFirstJob).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not spend the budget on invalid or unauthorized requests", async () => {
+    const { max } = RATE_LIMITS.sessionCreate;
+    for (let count = 0; count < max; count += 1) {
+      const invalid = await POST(makeRequest({ promptMd: " ", workspaceId: WORKSPACE_ID }));
+      expect(invalid.status).toBe(400);
+    }
+    mocked.requireWorkspaceAccessById.mockResolvedValue({
+      ok: false,
+      status: 403,
+      error: "Forbidden",
+    });
+    for (let count = 0; count < max; count += 1) {
+      const denied = await POST(makeRequest({ promptMd: "Add SSO", workspaceId: WORKSPACE_ID }));
+      expect(denied.status).toBe(403);
+    }
+
+    setupAccess();
+    await createUpToTheLimit();
   });
 
   it("replays a committed request before setup checks or external calls", async () => {
