@@ -52,6 +52,13 @@ export const RATE_LIMITS = {
   maintenance: { windowMs: 60_000, max: 3 },
   /** POST /api/sessions/:id/phase-action — approve/reject. */
   phaseAction: { windowMs: 60_000, max: 30 },
+  /**
+   * POST /api/sessions — each new session enqueues an agent job that spends
+   * sandbox time and model budget. Only the New session dialog and bot cards
+   * call this route, one session per click; the factory API and MCP create
+   * sessions through their own routes and are not counted here.
+   */
+  sessionCreate: { windowMs: 60_000, max: 10 },
   /** POST /api/workspaces/:id/dictation/transcribe — speech-to-text. */
   dictation: { windowMs: 60_000, max: 20 },
   /** POST /api/workspaces/:id/session-attachments — private image storage. */
@@ -224,6 +231,12 @@ export function describeRateLimits(): Array<{
       scope: "phaseAction",
       description: "Per workspace member — caps approve/reject churn.",
       ...RATE_LIMITS.phaseAction,
+    },
+    {
+      endpoint: "POST /api/sessions",
+      scope: "sessionCreate",
+      description: "Per workspace member — caps new sessions, each of which queues an agent job.",
+      ...RATE_LIMITS.sessionCreate,
     },
     {
       endpoint: "POST /api/workspaces/:id/dictation/transcribe",
