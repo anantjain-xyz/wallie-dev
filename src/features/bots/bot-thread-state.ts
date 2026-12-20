@@ -350,7 +350,8 @@ function outcomeShown(turn: BotTurnView | undefined): turn is BotTurnView {
  * The thread as rows, oldest first: consecutive tool steps of one turn fold
  * into one activity row, and a failed or canceled turn's outcome follows its
  * last loaded message unless the turn already posted a notice explaining it.
- * Unconfirmed sends come last.
+ * A retry that ended with no message of its own is reported after the turn it
+ * retried. Unconfirmed sends come last.
  */
 export function buildBotThreadRows(
   state: Pick<BotThreadState, "messages" | "turns" | "pending">,
@@ -370,6 +371,23 @@ export function buildBotThreadRows(
     lastIndexByTurn.set(message.turnId, index);
     if (message.view === "notice") turnsWithNotice.add(message.turnId);
   });
+
+  // A retry answers the failed turn's messages and can end with none of its
+  // own (lease recovery writes no notice). Its outcome then follows the last
+  // message of the nearest turn it retries that has one.
+  const outcomesAfter = new Map<number, BotTurnView[]>();
+  for (const turn of Object.values(state.turns).sort(turnOrder)) {
+    if (lastIndexByTurn.has(turn.id) || !outcomeShown(turn)) continue;
+    const walked = new Set([turn.id]);
+    let anchor = turn.retryOfTurnId;
+    while (anchor && !lastIndexByTurn.has(anchor) && !walked.has(anchor)) {
+      walked.add(anchor);
+      anchor = state.turns[anchor]?.retryOfTurnId ?? null;
+    }
+    const index = anchor ? lastIndexByTurn.get(anchor) : undefined;
+    if (index === undefined) continue;
+    outcomesAfter.set(index, [...(outcomesAfter.get(index) ?? []), turn]);
+  }
 
   const rows: BotThreadRow[] = [];
   state.messages.forEach((message, index) => {
@@ -408,6 +426,9 @@ export function buildBotThreadRows(
       outcomeShown(turn)
     ) {
       rows.push({ type: "turn-outcome", key: `turn-${turn.id}`, turn });
+    }
+    for (const retry of outcomesAfter.get(index) ?? []) {
+      rows.push({ type: "turn-outcome", key: `turn-${retry.id}`, turn: retry });
     }
   });
   for (const pending of state.pending) {

@@ -519,4 +519,35 @@ describe("Try again", () => {
   it("is not offered once the thread is unavailable", () => {
     expect(botRetryableTurnId(botThreadReducer(opened([t1]), { type: "unavailable" }))).toBeNull();
   });
+
+  it("reports a retry that ended with no message of its own after the turn it retried", () => {
+    // Lease recovery fails a turn without a notice, and a retry has no member message linked.
+    const t2 = failed("t2", "lease_expired", "2026-12-19T10:01:00.000Z", "t1");
+    const t3 = failed("t3", "lease_expired", "2026-12-19T10:02:00.000Z", "t2");
+    const state = opened(
+      [t3, t2, t1],
+      [user(1, "t1"), failureNotice(2, "t1"), user(3, "t9"), reply(4, "t9")],
+    );
+    expect(buildBotThreadRows(state).map((row) => row.key)).toEqual([
+      "message-1",
+      "message-2",
+      "turn-t2",
+      "turn-t3",
+      "message-3",
+      "message-4",
+    ]);
+    // The newest failure is the one that offers Try again, and now it has a row to offer it on.
+    const lone = opened([t2, t1]);
+    expect(botRetryableTurnId(lone)).toBe("t2");
+    expect(buildBotThreadRows(lone).at(-1)).toMatchObject({ type: "turn-outcome", key: "turn-t2" });
+  });
+
+  it("reports no outcome for a message-less turn whose retried turn is not loaded", () => {
+    const orphan = failed("t2", "lease_expired", "2026-12-19T10:01:00.000Z", "t0");
+    const queued = { ...orphan, id: "t3", status: "queued" as const, retryOfTurnId: "t1" };
+    expect(buildBotThreadRows(opened([orphan, queued, t1])).map((row) => row.key)).toEqual([
+      "message-1",
+      "message-2",
+    ]);
+  });
 });

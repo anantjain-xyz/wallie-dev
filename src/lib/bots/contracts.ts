@@ -137,7 +137,11 @@ export type BotTurnClaim = z.infer<typeof botTurnClaimSchema>;
 export const botTurnContextSchema = z.object({
   bot_id: id,
   bot_name: z.string().min(1).max(80),
-  instructions_md: z.string().max(BOT_INSTRUCTIONS_MAX_CHARACTERS),
+  // Code points, as the column's check and the settings form count them:
+  // `.max()` counts UTF-16 units and would refuse text the database accepted.
+  instructions_md: z
+    .string()
+    .refine((text) => Array.from(text).length <= BOT_INSTRUCTIONS_MAX_CHARACTERS),
   workspace_id: id,
   workspace_slug: z.string().min(1).max(200),
   workspace_name: z.string().max(200),

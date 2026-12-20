@@ -4,6 +4,7 @@ import {
   BOT_INSTRUCTIONS_MAX_CHARACTERS,
   BOT_TURN_ERROR_CODES,
   BOT_TURN_RETRYABLE_ERROR_CODES,
+  botTurnContextSchema,
   botTurnErrorIsRetryable,
 } from "./contracts";
 
@@ -49,5 +50,33 @@ describe("bot settings contracts", () => {
       expect(botTurnErrorIsRetryable(code)).toBe(false);
     }
     expect(botTurnErrorIsRetryable("lease_expired")).toBe(true);
+  });
+
+  it("counts the turn's instructions in code points, as the column and the settings form do", () => {
+    const context = {
+      bot_id: "6a700000-0000-4000-8000-000000000001",
+      bot_name: "Wallie",
+      workspace_id: "6a700000-0000-4000-8000-000000000002",
+      workspace_slug: "acme",
+      workspace_name: "Acme",
+      owner_member_id: "6a700000-0000-4000-8000-000000000003",
+      owner_name: null,
+      owner_role: "admin",
+      factories: [],
+      encrypted_openrouter_api_key: null,
+      lease_expires_at: "2026-12-19T00:01:30.000Z",
+      deadline_at: "2026-12-19T00:15:00.000Z",
+    };
+    // Each emoji is one code point and two UTF-16 units.
+    const emoji = "\u{1F600}";
+    const accepted = emoji.repeat(BOT_INSTRUCTIONS_MAX_CHARACTERS);
+    expect(accepted.length).toBe(2 * BOT_INSTRUCTIONS_MAX_CHARACTERS);
+    expect(botTurnContextSchema.safeParse({ ...context, instructions_md: accepted }).success).toBe(
+      true,
+    );
+    expect(
+      botTurnContextSchema.safeParse({ ...context, instructions_md: `${accepted}${emoji}` })
+        .success,
+    ).toBe(false);
   });
 });

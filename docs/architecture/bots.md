@@ -823,6 +823,11 @@ mirrored by `BOT_TURN_RETRYABLE_ERROR_CODES`; pgTAP pins both):
 Canceled turns (`authorization_revoked`, `superseded`, `workspace_deleting`)
 did not fail and are never retried.
 
+A retry has no member message of its own, and lease recovery fails a turn
+without a notice, so a retry can end with no message at all. The thread then
+shows its outcome, with Try again when it is the newest failure, after the
+last message of the turn it retried.
+
 ## The Wallie tab
 
 Each member talks to their default bot at `/w/<slug>/wallie`, the first
