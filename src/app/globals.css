@@ -578,7 +578,7 @@
   }
 
   .ui-bot-row {
-    @apply grid min-h-13 w-full grid-cols-[2.25rem_minmax(0,1fr)_auto] gap-x-2.5 py-1.5 ps-2 pe-2.5 leading-[1.125rem];
+    @apply grid min-h-13 w-full grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-2.5 py-1.5 ps-2 pe-2.5 leading-[1.125rem];
   }
 
   .ui-bot-row[aria-current="page"] {
@@ -586,7 +586,7 @@
   }
 
   .ui-bot-av {
-    @apply flex h-7 items-center;
+    @apply flex size-10 items-center justify-center;
   }
 
   .ui-bot-tx {
@@ -606,7 +606,7 @@
   }
 
   .ui-bot-skeleton {
-    @apply my-1 block h-2.5 w-20 rounded-full bg-border;
+    @apply my-1 block h-2.5 w-20 rounded-full bg-border-strong;
   }
 
   .ui-shell-nav {

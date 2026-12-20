@@ -281,7 +281,7 @@ export function WorkspaceSidebar({
   return (
     <aside
       className={cn(
-        "sticky top-[var(--shell-scroll-padding)] hidden h-[calc(100svh-var(--shell-scroll-padding))] w-60 shrink-0 self-start border-r border-border bg-canvas",
+        "sticky top-[var(--shell-scroll-padding)] hidden h-[calc(100svh-var(--shell-scroll-padding))] w-66 shrink-0 self-start border-r border-border bg-canvas",
         wideContent ? "xl:block" : "lg:block",
       )}
       data-shell-rail=""

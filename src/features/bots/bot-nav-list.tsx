@@ -121,7 +121,7 @@ export function BotNavView({
                   look={bot.look}
                   mood={working ? "working" : "idle"}
                   motionKey={`bot-${bot.id}`}
-                  size={36}
+                  size={40}
                 />
               }
               current={isCurrentBot(bot, key)}
@@ -154,7 +154,7 @@ export function BotNavView({
               color={DEFAULT_BOT_COLOR}
               look={DEFAULT_BOT_LOOK}
               motionKey="bot-default"
-              size={36}
+              size={40}
             />
           }
           current={key === "default"}
