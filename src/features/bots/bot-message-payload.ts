@@ -386,20 +386,4 @@ export function parseBotSessionEventNotice(
   };
 }
 
-/**
- * Whether a stored message counts toward the owner's unread badge. Keep in step
- * with `internal.bot_unread_count`: anything the owner did not write that ends
- * a reply or asks for attention (a final answer or failure notice, a card, a
- * session-event notice); never tool steps or card resolutions.
- */
-export function botMessageCountsAsUnread(row: {
-  author: string;
-  kind: string;
-  payload: unknown;
-}): boolean {
-  if (row.author === "user") return false;
-  if (row.kind === "card") return true;
-  const payload = looseObject.parse(row.payload);
-  if ((row.kind === "message" || row.kind === "notice") && payload.final === true) return true;
-  return row.kind === "notice" && payload.code === "session_event";
-}
+export { botMessageCountsAsUnread } from "./bot-unread";

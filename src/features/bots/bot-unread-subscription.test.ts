@@ -7,6 +7,7 @@ import type { SupabasePublicConfig } from "@/lib/supabase/config";
 import {
   BOT_UNREAD_RECHECK_MS,
   createBotUnreadSubscription,
+  parseBotUnreadRows,
   type BotUnread,
 } from "./bot-unread-subscription";
 
@@ -183,5 +184,26 @@ describe("bot unread subscription", () => {
     const subscription = createBotUnreadSubscription({ config: null, memberId, workspaceId });
     stop = subscription.start();
     expect(subscription.getSnapshot()).toMatchObject({ status: "unavailable" });
+  });
+
+  it("reads my_bot_unread's one row and refuses anything else", () => {
+    expect(parseBotUnreadRows([{ bot_id: botId, last_read_sequence: 4, unread: 2 }])).toEqual({
+      botId,
+      unread: 2,
+    });
+    expect(parseBotUnreadRows([])).toBeNull();
+    expect(parseBotUnreadRows(null)).toBeNull();
+    for (const bad of [
+      [{ bot_id: "x", unread: 1 }],
+      [{ bot_id: botId, unread: -1 }],
+      [{ bot_id: botId, unread: 1.5 }],
+      [
+        { bot_id: botId, unread: 1 },
+        { bot_id: botId, unread: 1 },
+      ],
+      { bot_id: botId, unread: 1 },
+    ]) {
+      expect(() => parseBotUnreadRows(bad)).toThrow("The unread count was invalid.");
+    }
   });
 });

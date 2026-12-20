@@ -1,7 +1,6 @@
 "use client";
 
-import { formatFaviconBadgeCount } from "@/features/factory-inbox/inbox-favicon";
-
+import { formatBotUnreadCount } from "./bot-unread";
 import { useOptionalBotUnread } from "./bot-unread-context";
 
 /**
@@ -21,7 +20,7 @@ export function BotUnreadCount({ count }: { count: number }) {
       className="type-annotation ms-auto inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 font-semibold tabular-nums text-primary-foreground"
       data-bot-unread-badge=""
     >
-      {formatFaviconBadgeCount(count)}
+      {formatBotUnreadCount(count)}
     </span>
   );
 }

@@ -1,7 +1,5 @@
 "use client";
 
-import { z } from "zod";
-
 import { createRealtimeRecovery } from "@/features/wallie/realtime-recovery";
 import type { SupabasePublicConfig } from "@/lib/supabase/config";
 import {
@@ -9,7 +7,7 @@ import {
   subscribeDeferredAuthenticatedChannel,
 } from "@/lib/supabase/deferred-browser";
 
-import { botMessageCountsAsUnread } from "./bot-message-payload";
+import { botMessageCountsAsUnread } from "./bot-unread";
 
 export const BOT_UNREAD_RECHECK_MS = 30_000;
 
@@ -33,17 +31,21 @@ const HIDDEN = {
 
 const INITIAL_SNAPSHOT: BotUnreadSnapshot = HIDDEN.loading;
 
-const unreadRowsSchema = z
-  .array(
-    z.object({
-      bot_id: z.string().uuid(),
-      last_read_sequence: z.number().int().nonnegative(),
-      unread: z.number().int().nonnegative(),
-    }),
-  )
-  .max(1);
-
 export class BotUnreadFetchError extends Error {}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+
+/** The one row `my_bot_unread` returns, or null for none; throws on anything else. */
+export function parseBotUnreadRows(data: unknown): BotUnread | null {
+  if (data === null || (Array.isArray(data) && data.length === 0)) return null;
+  const row: unknown = Array.isArray(data) && data.length === 1 ? data[0] : undefined;
+  const { bot_id: botId, unread } = (row ?? {}) as { bot_id?: unknown; unread?: unknown };
+  if (typeof botId !== "string" || !UUID.test(botId) || !Number.isSafeInteger(unread)) {
+    throw new BotUnreadFetchError("The unread count was invalid.");
+  }
+  if ((unread as number) < 0) throw new BotUnreadFetchError("The unread count was invalid.");
+  return { botId, unread: unread as number };
+}
 
 function defaultOnline() {
   return typeof navigator === "undefined" || navigator.onLine;
@@ -64,9 +66,7 @@ async function fetchBotUnread(
     .rpc("my_bot_unread", { p_workspace_id: workspaceId })
     .abortSignal(signal);
   if (error) throw new BotUnreadFetchError(error.message);
-  const rows = unreadRowsSchema.parse(data ?? []);
-  const row = rows[0];
-  return row ? { botId: row.bot_id, unread: row.unread } : null;
+  return parseBotUnreadRows(data);
 }
 
 export type BotUnreadSubscriptionOptions = {

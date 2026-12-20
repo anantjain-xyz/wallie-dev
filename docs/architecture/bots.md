@@ -546,7 +546,7 @@ path}, ...}` plus the event's identity (`stage`, `artifact`,
 owner did not write and that end a reply or ask for attention: final answers
 and failure notices (`payload.final`), cards, and session-event notices; never
 tool steps or card resolutions. `botMessageCountsAsUnread` in
-`bot-message-payload.ts` is the same predicate for realtime inserts.
+`src/features/bots/bot-unread.ts` is the same predicate for realtime inserts.
 
 - `mark_bot_read(p_bot_id, p_sequence)` moves the marker forward only, clamped
   to `last_message_sequence`, and returns `{last_read_sequence, unread}`. Owner

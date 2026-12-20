@@ -473,7 +473,7 @@ where last_read_sequence < last_message_sequence;
 -- has not seen. Final answers and failure notices (payload.final), cards, and
 -- session-event notices; never tool steps, card resolutions or the owner's
 -- own messages. Counted up to 100; the UI shows 99+ past 99. Keep in step
--- with botMessageCountsAsUnread in src/features/bots/bot-message-payload.ts.
+-- with botMessageCountsAsUnread in src/features/bots/bot-unread.ts.
 create function internal.bot_unread_count(p_bot_id uuid, p_after_sequence integer)
 returns integer
     language sql stable

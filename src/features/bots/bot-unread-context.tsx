@@ -4,18 +4,14 @@ import {
   createContext,
   useContext,
   useEffect,
-  useMemo,
+  useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
 
 import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
 
-import {
-  createBotUnreadSubscription,
-  type BotUnreadSnapshot,
-  type BotUnreadSubscription,
-} from "./bot-unread-subscription";
+import type { BotUnreadSnapshot, BotUnreadSubscription } from "./bot-unread-subscription";
 
 const BotUnreadContext = createContext<BotUnreadSubscription | null>(null);
 const noSubscriptionSnapshot = {
@@ -36,11 +32,24 @@ export function BotUnreadProvider({
   workspaceId: string;
 }) {
   const config = useSupabasePublicConfig();
-  const subscription = useMemo(
-    () => createBotUnreadSubscription({ config, memberId, workspaceId }),
-    [config, memberId, workspaceId],
-  );
-  useEffect(() => subscription.start(), [subscription]);
+  const [subscription, setSubscription] = useState<BotUnreadSubscription | null>(null);
+  // Loaded after the page: every workspace route renders this provider, and the
+  // badge is never needed for first paint.
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    void import("./bot-unread-subscription").then(({ createBotUnreadSubscription }) => {
+      if (cancelled) return;
+      const next = createBotUnreadSubscription({ config, memberId, workspaceId });
+      stop = next.start();
+      setSubscription(next);
+    });
+    return () => {
+      cancelled = true;
+      stop?.();
+      setSubscription(null);
+    };
+  }, [config, memberId, workspaceId]);
   return <BotUnreadContext.Provider value={subscription}>{children}</BotUnreadContext.Provider>;
 }
 
