@@ -86,6 +86,12 @@ export function resolveBotModel(input: Record<string, string | undefined> = proc
   return botEnvSchema.parse({ WALLIE_BOT_MODEL: input.WALLIE_BOT_MODEL }).WALLIE_BOT_MODEL;
 }
 
+/** A note this turn saved or forgot: its notice is the step's message, like a card. */
+function isMemoryNotice(message: BotLogMessage) {
+  const code = message.payload.code;
+  return message.kind === "notice" && (code === "memory_saved" || code === "memory_forgotten");
+}
+
 function errorCode(error: unknown) {
   return typeof error === "object" && error !== null && "code" in error
     ? String((error as { code: unknown }).code)
@@ -283,7 +289,8 @@ export async function runClaimedBotTurn(
     for (const message of stored) {
       const storedStep = Number(message.payload.step);
       if (Number.isSafeInteger(storedStep) && storedStep >= step) step = storedStep + 1;
-      if (message.kind === "tool_step" || message.kind === "card") priorToolSteps++;
+      if (message.kind === "tool_step" || message.kind === "card" || isMemoryNotice(message))
+        priorToolSteps++;
     }
     // An earlier attempt already answered: finish as it would have.
     const terminal = storedTerminal(stored);
@@ -295,6 +302,7 @@ export async function runClaimedBotTurn(
       context.data.member_message_sequence,
       rpcSignal,
       new Date(),
+      new Set(context.data.notes.map((note) => note.id.toLowerCase())),
     );
     if (conversation.messages.length === 0) return await finish("succeeded");
 
@@ -461,6 +469,7 @@ async function loadConversation(
   memberMessageSequence: number | null | undefined,
   signal: () => AbortSignal,
   now: Date,
+  currentNoteIds: ReadonlySet<string>,
 ): Promise<BotTurnConversation> {
   const last =
     memberMessageSequence === undefined
@@ -521,6 +530,7 @@ async function loadConversation(
     cardResolutionsById(resolutionRows),
     claim.turn_id,
     now,
+    currentNoteIds,
   );
   const conversation = selectContextWindow(rows, records);
 

@@ -43,6 +43,8 @@ type Options = {
   writes?: boolean;
   /** begin_bot_turn's member_message_sequence; absent leaves it out, as an older database would. */
   memberSequence?: number | null;
+  /** begin_bot_turn's notes; absent leaves them out, as an older database would. */
+  notes?: unknown[];
   /**
    * propose_bot_session_action: `card` stores a card under the step's request id
    * (a stored one is returned again), a refusal code answers refused, an object
@@ -137,6 +139,7 @@ function fakeDatabase(options: Options = {}) {
                 ...(options.memberSequence === undefined
                   ? {}
                   : { member_message_sequence: options.memberSequence }),
+                ...(options.notes === undefined ? {} : { notes: options.notes }),
               });
             case "propose_bot_session_action": {
               const outcome = options.propose?.(body, proposeCount++) ?? "card";
@@ -1427,5 +1430,138 @@ describe("bot model and request ids", () => {
     expect(botTurnRequestId("B0730000-0000-4000-8000-000000000001", 4)).toBe(
       "e2b0defd-ba73-8d7a-a733-cf44857d3dea",
     );
+  });
+});
+
+describe("runClaimedBotTurn with memory", () => {
+  type Body = {
+    messages: Array<{ role: string; content: string | null }>;
+    tools: Array<{ function: { name: string } }>;
+  };
+  const note = {
+    id: id(60),
+    note: "The member only reviews the payments factory.",
+    saved_at: "2026-12-19T08:30:00.000000+00:00",
+  };
+
+  /** save_bot_note as SQL does it: the notice is the step's message. */
+  const saveInto = (messages: StoredMessage[]) => (body: Record<string, unknown>) => {
+    if (!messages.some((message) => message.request_id === body.p_message_request_id))
+      messages.push({
+        sequence: messages.length + 1,
+        request_id: body.p_message_request_id as string,
+        author: "system",
+        kind: "notice",
+        body_md: `Saved to memory: ${String(body.p_note)}`,
+        payload: { code: "memory_saved", note_id: id(61), note: body.p_note, step: body.p_step },
+        turn_id: turnId,
+      });
+    return Response.json({ status: "saved", note: { id: id(61), note: body.p_note } });
+  };
+
+  it("offers remember and forget only on a turn that may write, and shows notes either way", async () => {
+    for (const writes of [false, true]) {
+      const db = fakeDatabase({ writes, notes: [note] });
+      const { fetcher, bodies } = provider(completion({ content: "Hi." }));
+      await runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt });
+      const body = bodies[0] as Body;
+      const names = body.tools.map(({ function: { name } }) => name);
+      expect(names.includes("remember")).toBe(writes);
+      expect(names.includes("forget")).toBe(writes);
+      expect(body.messages[0]!.content).toContain(
+        '"note":"The member only reviews the payments factory."',
+      );
+      for (const turn of body.messages.slice(1))
+        expect(String(turn.content)).not.toContain("payments factory");
+    }
+  });
+
+  it("saves a note as the step's message, with no tool step, and logs no note text", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const db: ReturnType<typeof fakeDatabase> = fakeDatabase({
+      writes: true,
+      tools: { save_bot_note: (body) => saveInto(db.messages)(body) },
+    });
+    const { fetcher, bodies } = provider(
+      completion(toolCall("remember", { note: "Release sessions get a changelog check." })),
+      completion({ content: "Saved: release sessions get a changelog check." }),
+    );
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "succeeded",
+    );
+    const save = db.calls.find(({ name }) => name === "save_bot_note")!;
+    expect(save.body).toEqual({
+      p_turn_id: turnId,
+      p_attempt_id: db.claim.attempt_id,
+      p_lease_id: db.claim.lease_id,
+      p_step: 0,
+      p_message_request_id: botTurnRequestId(turnId, 0),
+      p_note: "Release sessions get a changelog check.",
+    });
+    expect(db.appended().map(({ kind, request_id }) => [kind, request_id])).toEqual([
+      ["notice", botTurnRequestId(turnId, 0)],
+      ["message", botTurnRequestId(turnId, 1)],
+    ]);
+    expect((bodies[1] as Body).messages.at(-1)!.content).toContain("Tell them what you saved");
+    expect(JSON.stringify(info.mock.calls)).not.toContain("changelog");
+  });
+
+  it("resumes after a stored memory notice: it counts as a step and is listed by id", async () => {
+    const saved: StoredMessage = {
+      sequence: 4,
+      request_id: botTurnRequestId(turnId, 0),
+      author: "system",
+      kind: "notice",
+      body_md: "Saved to memory: Call me Sam.",
+      payload: { code: "memory_saved", note_id: id(61), note: "Call me Sam.", step: 0 },
+      turn_id: turnId,
+    };
+    const db = fakeDatabase({ writes: true, prior: [saved], notes: [note] });
+    const { fetcher, bodies } = provider(
+      completion(toolCall("list_sessions", {})),
+      completion({ content: "Saved it." }),
+    );
+    await expect(
+      runClaimedBotTurn(db.admin, db.claim, "node", {
+        fetcher,
+        decrypt,
+        limits: { maxToolSteps: 2 },
+      }),
+    ).resolves.toBe("succeeded");
+    expect(bodies.map((body) => body.tool_choice)).toEqual(["auto", "none"]);
+    const system = (bodies[0] as Body).messages[0]!.content!;
+    expect(system).toContain(`"action":"remember","note_id":"${id(61)}"`);
+    expect(db.appended().map(({ kind, request_id }) => [kind, request_id])).toEqual([
+      ["tool_step", botTurnRequestId(turnId, 1)],
+      ["message", botTurnRequestId(turnId, 2)],
+    ]);
+  });
+
+  it("shows an earlier turn's memory notice as a record without its text", async () => {
+    const db = fakeDatabase({ writes: true, notes: [note] });
+    db.messages.splice(2, 0, {
+      sequence: 3,
+      request_id: id(97),
+      author: "system",
+      kind: "notice",
+      body_md: `Saved to memory: ${note.note}`,
+      payload: { code: "memory_saved", note_id: note.id, note: note.note, step: 0 },
+      turn_id: id(90),
+    });
+    db.messages[3]!.sequence = 4;
+    const { fetcher, bodies } = provider(completion({ content: "Hi." }));
+    await runClaimedBotTurn(db.admin, db.claim, "node", {
+      fetcher,
+      decrypt,
+      model: DEFAULT_BOT_MODEL,
+    });
+    const sent = (bodies[0] as Body).messages;
+    const system = sent[0]!.content!;
+    expect(system).toContain(
+      `{"type":"memory","change":"saved","note_id":"${note.id}","still_remembered":true`,
+    );
+    // The note's text is in the notes block once, and nowhere else.
+    expect(system.split(note.note)).toHaveLength(2);
+    expect(JSON.stringify(sent.slice(1))).not.toContain(note.note);
   });
 });

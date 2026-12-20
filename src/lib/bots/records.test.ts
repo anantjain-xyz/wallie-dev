@@ -376,3 +376,83 @@ describe("thread records", () => {
     ).toBeNull();
   });
 });
+
+describe("memory records", () => {
+  const memory = (sequence: number, payload: Record<string, unknown>, body: string) =>
+    row(sequence, { author: "system", kind: "notice", turn_id: uuid(2), body_md: body, payload });
+
+  it("says a note was saved or forgotten, by id, and never repeats its text", () => {
+    const records = buildBotContextRecords(
+      [
+        memory(
+          3,
+          { code: "memory_saved", note_id: uuid(50), note: "Call me Sam.", step: 0 },
+          "Saved to memory: Call me Sam.",
+        ),
+        memory(
+          4,
+          { code: "memory_saved", note_id: uuid(51), note: "Secret thing.", step: 1 },
+          "Saved to memory: Secret thing.",
+        ),
+        memory(
+          5,
+          { code: "memory_forgotten", note_id: uuid(51), note: "Secret thing.", by: "member" },
+          "Forgot: Secret thing.",
+        ),
+        memory(
+          6,
+          { code: "memory_forgotten", note_id: uuid(52), note: "Old.", by: "wallie" },
+          "Forgot: Old.",
+        ),
+      ],
+      new Map(),
+      turnId,
+      now,
+      new Set([uuid(50)]),
+    );
+    expect(records.map(({ json }) => JSON.parse(json))).toEqual([
+      {
+        type: "memory",
+        change: "saved",
+        note_id: uuid(50),
+        still_remembered: true,
+        at: "2026-12-20T10:15Z",
+      },
+      {
+        type: "memory",
+        change: "saved",
+        note_id: uuid(51),
+        still_remembered: false,
+        at: "2026-12-20T10:15Z",
+      },
+      {
+        type: "memory",
+        change: "forgotten",
+        note_id: uuid(51),
+        by: "member",
+        at: "2026-12-20T10:15Z",
+      },
+      {
+        type: "memory",
+        change: "forgotten",
+        note_id: uuid(52),
+        by: "you",
+        at: "2026-12-20T10:15Z",
+      },
+    ]);
+    const all = records.map(({ json }) => json).join("");
+    expect(all).not.toContain("Sam");
+    expect(all).not.toContain("Secret");
+  });
+
+  it("drops a malformed memory notice instead of showing its sentence", () => {
+    expect(
+      buildBotContextRecords(
+        [memory(3, { code: "memory_saved", note: "Leaky." }, "Saved to memory: Leaky.")],
+        new Map(),
+        turnId,
+        now,
+      ),
+    ).toEqual([]);
+  });
+});
