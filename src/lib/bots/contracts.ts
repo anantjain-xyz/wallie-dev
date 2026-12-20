@@ -107,23 +107,6 @@ export const BOT_NOTE_REFUSAL_CODES = [
 ] as const;
 export type BotNoteRefusalCode = (typeof BOT_NOTE_REFUSAL_CODES)[number];
 
-/**
- * `payload` of a memory notice (author system, kind notice).
- * `save_bot_note` writes `memory_saved` on the turn (with `step`);
- * `forget_bot_note` writes `memory_forgotten` with `by: "wallie"` on the turn,
- * and `delete_bot_note` with `by: "member"` and no turn. `note` is the text as
- * it was saved, exactly.
- */
-export type BotMemoryNoticePayload =
-  | { code: "memory_saved"; note_id: string; note: string; step: number }
-  | {
-      code: "memory_forgotten";
-      note_id: string;
-      note: string;
-      by: "wallie" | "member";
-      step?: number;
-    };
-
 /** The workspace secret that holds the workspace's OpenRouter key. */
 export const BOT_OPENROUTER_SECRET_NAME = "OPENROUTER_API_KEY";
 
@@ -232,7 +215,6 @@ export const botTurnNoteSchema = z.object({
   note: z.string().refine((text) => botNoteProblem(text) === null),
   saved_at: instant,
 });
-export type BotTurnNote = z.infer<typeof botTurnNoteSchema>;
 
 export const botTurnContextSchema = z.object({
   bot_id: id,

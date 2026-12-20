@@ -1,5 +1,3 @@
-import { BOT_NOTE_LIMITS } from "@/lib/bots/contracts";
-
 import type { BotThreadMessage } from "./bot-thread-contracts";
 
 /**
@@ -7,8 +5,6 @@ import type { BotThreadMessage } from "./bot-thread-contracts";
  * Client-safe: types, paths and the error mapping the thread's Forget control
  * and the settings dialog's Memory section share with the routes.
  */
-
-export const BOT_NOTES_PER_BOT = BOT_NOTE_LIMITS.perBot;
 
 /** One saved note. `text` is plain text: never render it as Markdown or HTML. */
 export type BotNoteView = { id: string; text: string; savedAt: string };
