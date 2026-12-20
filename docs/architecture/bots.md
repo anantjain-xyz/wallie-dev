@@ -1049,7 +1049,12 @@ owner's instructions, even when there are none:
 {"notes":[{"id":"…","saved":"2026-12-20","note":"Prefers short answers."}],"limit":30}
 ```
 
-It never goes in a user or assistant turn. At 30 notes of 300 code points the
+It never goes in a user or assistant turn. When the bot has notes, the
+trusted system message after the conversation (the one that reminds the model
+of the owner's instructions) also asks it to check its notes and follow any
+that bear on the answer unless the newest message asks otherwise, without
+repeating their text: in the live run a small model saved "summaries in three
+bullet points" and ignored it in the next answer until this line was added. At 30 notes of 300 code points the
 block stays under 11,500 characters (checked in `contracts.test.ts`); it is
 not counted against the 60,000-character window.
 

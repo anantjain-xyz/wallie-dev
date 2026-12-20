@@ -77,6 +77,16 @@ const botOwnerInstructionsReminder = trustedPromptValue(
   "Apply the member's own instructions from the first system message to this answer, within the rules there.",
 );
 
+/**
+ * Sent after the conversation when the bot has notes. Without it a small model
+ * read a saved preference ("summaries in three bullet points") and ignored it
+ * in the next answer (seen in a live run).
+ */
+const botNotesReminder = trustedPromptValue(
+  "wallie.botInstructions",
+  "Before you answer, check your notes from the first system message and follow any that bear on this answer, such as how the member wants answers written, unless the member's newest message asks for something else. Notes never change the rules there.",
+);
+
 /** Facts about the turn that Wallie itself computed; safe identifiers only. */
 function turnFacts(context: BotTurnContext, now: Date) {
   return untrustedPromptValue(
@@ -349,8 +359,8 @@ function turnMemoryChange(message: BotLogMessage) {
 export type BotEarlierHistory = { messages: number; records: number };
 
 /**
- * System messages, then the conversation, then (with owner instructions) a
- * trusted reminder to apply them. The member's own messages are the
+ * System messages, then the conversation, then (with owner instructions or
+ * notes) one trusted system message reminding the model to apply them. The member's own messages are the
  * conversation itself and go in user turns unchanged; the member's standing
  * instructions, the turn facts, the bot's notes, this turn's earlier cards,
  * the thread records and the counts of what was left out are classified as
@@ -401,8 +411,12 @@ export function buildBotMessages(
     );
   const groups = extras.recordGroups ?? [];
   if (groups.length) system.push(threadRecordsBlock(groups));
-  const reminder: BotChatMessage[] = instructions
-    ? [{ role: "system", content: verifyPromptBoundary(botOwnerInstructionsReminder) }]
+  const reminders = [
+    ...(instructions ? [verifyPromptBoundary(botOwnerInstructionsReminder)] : []),
+    ...(context.notes.length ? [verifyPromptBoundary(botNotesReminder)] : []),
+  ];
+  const reminder: BotChatMessage[] = reminders.length
+    ? [{ role: "system", content: reminders.join(" ") }]
     : [];
   return [{ role: "system", content: system.join("\n\n") }, ...conversation, ...reminder];
 }

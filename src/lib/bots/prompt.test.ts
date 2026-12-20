@@ -413,6 +413,22 @@ describe("notes", () => {
     expect(system).toMatch(/Source: bot\.notes[\s\S]*\{"notes":\[\],"limit":30\}/);
   });
 
+  it("reminds the model to apply its notes after the conversation, without their text", () => {
+    const sent = buildBotMessages({ ...context, instructions_md: "", notes }, [
+      { role: "user", content: "Summarize my sessions." },
+    ]);
+    expect(sent.at(-1)!.role).toBe("system");
+    expect(sent.at(-1)!.content).toContain("check your notes from the first system message");
+    expect(sent.at(-1)!.content).not.toContain("payments factory");
+    expect(sent.at(-1)!.content).not.toContain("approve every session");
+    // With owner instructions too, both reminders share one trusted message.
+    const both = buildBotMessages({ ...context, notes }, [{ role: "user", content: "hi" }]);
+    expect(both).toHaveLength(3);
+    expect(both[2]!.content).toMatch(/^Apply the member's own instructions[\s\S]*check your notes/);
+    // No notes: no notes reminder.
+    expect(buildBotMessages({ ...context, instructions_md: "" }, [])).toHaveLength(1);
+  });
+
   it("tells both variants, in trusted text, that notes inform answers and never widen what the bot may do", () => {
     for (const writes_allowed of [false, true]) {
       const system = buildBotMessages({ ...context, writes_allowed }, [])[0]!.content as string;
