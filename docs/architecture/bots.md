@@ -78,7 +78,7 @@ not even `service_role`, can insert, update, or delete these tables directly.
 | `append_bot_turn_message(p_turn_id, p_attempt_id, p_lease_id, p_request_id, author, kind, body, payload)`                    | `service_role`  | Appends a `bot` or `system` message under a live lease, idempotent on the request id. `PT409` when the lease is lost.                                                        |
 | `finish_bot_turn(p_turn_id, p_attempt_id, p_lease_id, p_status, tokens, cost, error)` → `boolean`                            | `service_role`  | Finishes the attempt as `succeeded` or `failed`. False when the lease is lost.                                                                                               |
 | `recover_expired_bot_turns(p_limit)` → `integer`                                                                             | `service_role`  | Requeues, supersedes, or fails running turns whose lease expired. `claim_bot_turn` runs it too.                                                                              |
-| `resolve_bot_card(p_bot_id, p_card_message_id, p_outcome, p_result_code)` → `bot_messages`                                   | `authenticated` | Owner only. Records how a card ended as a `card_resolved` notice; see [Action cards](#action-cards).                                                                         |
+| `resolve_bot_card(p_bot_id, p_card_message_id, p_outcome, p_result_code, p_sent_text)` → `bot_messages`                      | `authenticated` | Owner only. Records how a card ended, and a text card's edited text, as a `card_resolved` notice; see [Action cards](#action-cards).                                         |
 | `drain_bot_session_events(p_limit)` → `jsonb`                                                                                | `service_role`  | Turns queued session events into notices; see [Session-event notices](#session-event-notices).                                                                               |
 | `mark_bot_read(p_bot_id, p_sequence)` → `jsonb`                                                                              | `authenticated` | Owner only (`42501`). Moves `last_read_sequence` forward; see [Unread](#unread).                                                                                             |
 | `my_bot_unread(p_workspace_id)` → `(bot_id, last_read_sequence, unread)`                                                     | `authenticated` | The caller's own default bot in the workspace, if they have one and are an active human member. At most one row. Kept for clients from before `list_my_bots`.                |
@@ -362,14 +362,14 @@ data:
 parsers (`src/lib/bots/message-payload.ts`, moved down from
 `src/features/bots` so both sides share it), as compact JSON:
 
-| `type`          | From                        | Fields                                                                                                                                                           |
-| --------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `card`          | a `card` of an earlier turn | `action`; `session {number, title}` or `factory` (slug); `proposed` (the sentence); `text_start` for drafted text; `title` of a new session; `outcome`, `reason` |
-| `card_outcome`  | a `card_resolved` notice    | the card's `action` and `session.number` or `factory`, `outcome`, `reason`, placed where the member resolved it                                                  |
-| `session_event` | a session-event notice      | `event`, `session {number, title}`, `notice` (the sentence)                                                                                                      |
-| `reply_failed`  | a failed turn's notice      | `error_code`, `notice` (the runner's fixed text)                                                                                                                 |
-| `memory`        | a memory notice             | `change` (`saved` or `forgotten`), `note_id`; `still_remembered` for a save, `by` (`member` or `you`) for a forget. Never the note's text                        |
-| `notice`        | any other system notice     | `notice`                                                                                                                                                         |
+| `type`          | From                        | Fields                                                                                                                                                                                                                                  |
+| --------------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `card`          | a `card` of an earlier turn | `action`; `session {number, title}` or `factory` (slug); `proposed` (the sentence); `text_start` for drafted text; `title` of a new session; `outcome`, `reason`; `edited_by_member`, `sent_text_start` when the member edited the text |
+| `card_outcome`  | a `card_resolved` notice    | the card's `action` and `session.number` or `factory`, `outcome`, `reason`, `edited_by_member`, placed where the member resolved it                                                                                                     |
+| `session_event` | a session-event notice      | `event`, `session {number, title}`, `notice` (the sentence)                                                                                                                                                                             |
+| `reply_failed`  | a failed turn's notice      | `error_code`, `notice` (the runner's fixed text)                                                                                                                                                                                        |
+| `memory`        | a memory notice             | `change` (`saved` or `forgotten`), `note_id`; `still_remembered` for a save, `by` (`member` or `you`) for a forget. Never the note's text                                                                                               |
+| `notice`        | any other system notice     | `notice`                                                                                                                                                                                                                                |
 
 Each has `at` (UTC, to the minute). `outcome` is `waiting` (no resolution
 and not past `expires_at`: the member can still confirm it), `confirmed`,
@@ -387,8 +387,8 @@ act on, shown without buttons). Tool steps are not records. A
   was proposed. Sentences and notices keep 300, titles 120, the anchor
   quote of a member message 80, each with the same marker.
 - A record is at most 1,200 characters of JSON. One that escaping still
-  makes longer loses `text_start`, then `title`, `proposed` and `notice`,
-  and says `cut: true`.
+  makes longer loses `text_start`, then `title`, `proposed`, `notice` and
+  `sent_text_start`, and says `cut: true`.
 - At most 20 records, newest first; older ones are left out and counted.
 - Records share `maxContextChars` (60,000) with the messages. The newest
   member message's characters are reserved before anything else is
@@ -628,14 +628,17 @@ Readers ignore fields they do not know, and show a card whose kind, version
 or action they do not know as its sentence without buttons.
 
 **Resolving.** `resolve_bot_card(p_bot_id, p_card_message_id, p_outcome,
-p_result_code default null)` → `bot_messages` (`authenticated` only) is
+p_result_code default null, p_sent_text default null)` → `bot_messages`
+(`authenticated` only) is
 modelled on `post_bot_message`: owner only (`42501`), a card of that bot
 (`P0002`), outcome `confirmed`, `dismissed` or `failed`, and a result code of
 `^[a-z][a-z0-9_]{0,63}$` (`22023`). It appends a `system` `notice` with
 `turn_id` null under the card's `resolution_request_id`, payload `{code:
-"card_resolved", card_message_id, outcome, result_code}`. Repeating the same
-outcome returns the stored notice, even for an archived bot; a different
-outcome is `P0005`. It resolves `session_action` and `new_session` cards. A new resolution is refused for an archived bot (`P0003`)
+"card_resolved", card_message_id, outcome, result_code}`, plus `sent_text`
+when the member edited a text card's draft (see
+[Text cards](#text-cards)). Repeating the same outcome, code and sent text
+returns the stored notice, even for an archived bot; a different outcome,
+code or sent text is `P0005`. It resolves `session_action` and `new_session` cards. A new resolution is refused for an archived bot (`P0003`)
 or a deleting workspace (`P0010`). It never enqueues a turn. Later turns see
 the outcome as part of the card's thread record (see
 [What the model sees](#what-the-model-sees)).
@@ -653,9 +656,10 @@ again. `P0005` ends the turn with `message_conflict`.
 
 Three cards carry text the bot drafted for the member (migration
 `20261220204000_bot_text_cards`). The rule does not change: the worker only
-stores the card; the member reads the whole text on it, clicks Confirm, and
-their own browser sends that exact text to their own existing route. Dismiss
-only records the dismissal. No new RPC writes a session.
+stores the card; the member reads the whole text on it, may edit it, clicks
+Confirm, and their own browser sends the text they confirmed to their own
+existing route. Dismiss only records the dismissal. No new RPC writes a
+session.
 
 `propose_bot_session_action` takes an eighth argument, `p_input jsonb default
 null` (the seven-argument signature is dropped; `p_session_number` now
@@ -729,13 +733,60 @@ factory slug and sentence, never the text.
 **Confirm.** The chat shows the text as plain text in a focusable, scrollable
 region (`Feedback Wallie drafted`, `Answer Wallie drafted`, `Prompt Wallie
 drafted`, and the question) with its length, and sends the stored string
-unchanged. All three routes are idempotent by the card's `request_id`, and
+unchanged unless the member edited it (below). All three routes are
+idempotent by the card's `request_id`, and
 `confirmBotCardOnce` still marks the card started before the request, so a
 lost answer reports `unconfirmed` and is never resent by the browser. After a
 confirmed new-session card the chat links to the new session from the route's
 answer (`canonicalUrl`, checked against the workspace slug and number). That
 link lives only in the tab (and in `localStorage` until the outcome is
 recorded); after a reload the card links to the sessions list.
+
+**Edited drafts** (migration `20261220214400_bot_card_sent_text`). The
+member may edit the drafted text before Confirm: the feedback, the answer,
+or a new session's prompt (the title is sent as drafted). What they confirm
+is what is sent, and what is recorded:
+
+- **Browser.** `checkBotCardDraft(card, text)` (`bot-card-actions.ts`)
+  normalizes line endings to `\n`, trims the ends as the routes do, and
+  applies the drafted text's rules (`botCardTextProblem`, the mirror of
+  `internal.bot_card_input_problem`) with the card's own limit (`botCardDraft`:
+  feedback 4,000, answer 2,000, prompt 6,000). It answers `{ok: true, text,
+edited}` or `{ok: false, problem, limit}` (`empty`, `too_long`,
+  `control_characters`, `invisible_characters`), so the card can refuse
+  Confirm while the text is not sendable. `confirmBotCardOnce(messageId,
+card, deps, editedText)` sends the checked text in place of the draft and
+  returns it as `sentText` with the outcome; an edit it refuses sends nothing
+  and fails as `invalid_text`. An edit equal to the draft is not an edit. The
+  `sentText` is kept with the outcome in `localStorage` and in the card's
+  local state, so a retried recording (automatic, or Save result after a
+  reload) records the text that really went out.
+- **Recording.** `POST …/resolution` takes `sentText` (a string that passes
+  the shared rules within the longest limit, 6,000; the body limit is 1 KiB
+  plus 4 bytes for each of those code points, 25,024 bytes).
+  `resolve_bot_card` accepts it only for a text card (`22023` for any other)
+  and only with `confirmed` or `failed` (a failed send may have gone out;
+  `dismissed` with a text is `22023`), checks it with
+  `internal.bot_card_input_problem` and the card's own limit (`22023`, never
+  repaired), and stores it in the notice as `sent_text` only when it differs
+  from the draft. Notices without `sent_text`, including every older one,
+  mean the draft was sent unchanged. A repeat must carry the same text after
+  that comparison: another text, or none after an edit, is `P0005` and never
+  overwrites the stored one, exactly as a different outcome or code.
+- **Serving.** `parseBotCardResolution` returns `sentText` (null when
+  unedited or unreadable) on the `card_resolution` view, and `botCardStatus`
+  carries it for a resolved card and for one whose outcome is still being
+  recorded, so the card can show what was sent when it differs from the
+  draft.
+- **The model.** A card record whose resolution has `sent_text` adds
+  `edited_by_member: true` and `sent_text_start` (the first 280 code points
+  of what was sent, with the same cut marker); its `card_outcome` record adds
+  `edited_by_member: true`. Both stay inside the untrusted
+  `bot.threadRecords` block. When a record is too long, `sent_text_start` is
+  dropped last, after the draft's `text_start`. The trusted thread-records
+  rule says that `edited_by_member` means the member changed the draft and
+  that `sent_text_start`, not `text_start`, is what was sent, so the bot
+  never takes its own draft for what went out.
 
 **Older clients.** A build from before these cards parses `request_changes`
 and `answer_clarification` as unknown actions and `new_session` as an unknown
@@ -2083,7 +2134,7 @@ RLS client and the two authenticated RPCs only.
   (`bot-card-actions.ts`, reusing `archiveSessionFromClient` and
   `unarchiveSessionFromClient`), then records the outcome with
   `POST /api/bots/<botId>/cards/<messageId>/resolution` `{outcome,
-resultCode?}`, which calls `resolve_bot_card` with the RLS client
+resultCode?, sentText?}`, which calls `resolve_bot_card` with the RLS client
   (30 a minute per user, `RATE_LIMITS.botCards`). An answer the browser
   cannot read is recorded as `failed` / `unconfirmed`, never sent again. The
   card is marked as started in `localStorage` before its request goes out,
@@ -2277,7 +2328,10 @@ foreign sessions alike), the Inbox against `get_factory_inbox`, bounds and
 and grants. `supabase/tests/bot_action_cards.sql` covers `writes_allowed`,
 proposals for each action and every refusal, visibility, the caps, replay and
 `P0005`, lease loss and revoked owners, and `resolve_bot_card` (owner only,
-idempotent, a different outcome refused, archived bots, no turn enqueued).
+idempotent, a different outcome refused, archived bots, no turn enqueued);
+`bot_text_cards.sql` covers a sent text: stored when edited, nothing when
+equal to the draft, each card's limit, blank, untrimmed and invisible text,
+cards without text, dismissals, and repeats.
 `supabase/tests/bot_session_events.sql` covers the triggers and grants, each
 event's recipients and sentence, staleness, dedupe, the 24-hour cap, the real
 RPC paths (`publish`, `approve_session_stage`, `fail_session_job_attempt`)
