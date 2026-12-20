@@ -24,7 +24,8 @@ import type { BotDetailsChange } from "./bot-details-panel";
 import { BotDetailsPanel } from "./bot-details-panel-lazy";
 import { useBotThreadPinnedOnResize } from "./bot-details-pin";
 import { takeComposerFocus } from "./bot-focus-intent";
-import type { BotListEntry } from "./bot-management-contracts";
+import { setBotArchivedFromClient } from "./bot-management-client";
+import { botManagementErrorCopy, type BotListEntry } from "./bot-management-contracts";
 import { createBotReadMarker, type BotReadMarker } from "./bot-read-marker";
 import { botSendErrorFromResponse } from "./bot-send-errors";
 import { botRetryErrorFromResponse, botTurnRetryApiPath } from "./bot-settings-contracts";
@@ -39,11 +40,13 @@ import {
   type BotTurnView,
 } from "./bot-thread-contracts";
 import {
+  botStoppableTurnId,
   botThreadReducer,
   botThreadSyncedThrough,
   buildBotThreadRows,
   initialBotThreadState,
 } from "./bot-thread-state";
+import { botStopResultTurns, stopBotTurnFromClient } from "./bot-turn-stop-client";
 
 type CardMessage = Extract<BotThreadMessage, { view: "card" }>;
 
@@ -261,6 +264,25 @@ export function BotChat({
     }
   }
 
+  /**
+   * Stop on the reply in progress: stops that turn and every queued or running
+   * turn before it. The route's answer is merged at once, so working ends
+   * without waiting for Realtime; a failure shows under the composer.
+   */
+  async function stopTurn() {
+    const turnId = botStoppableTurnId(stateRef.current);
+    if (!turnId) return;
+    dispatch({ type: "stop-started", turnId });
+    const result = await stopBotTurnFromClient(botId, turnId);
+    if (!result.ok) {
+      dispatch({ type: "stop-failed", turnId, error: result.error });
+      if (result.error === "unavailable") dispatch({ type: "unavailable" });
+      return;
+    }
+    dispatch({ type: "stop-succeeded", turnId, turns: botStopResultTurns(result.value) });
+    recovery.invalidate(`bot-thread:${botId}`);
+  }
+
   const cardsInFlight = useRef(new Set<string>());
 
   /** Records a card's outcome, retrying the recording (never the action) a few times. */
@@ -457,6 +479,13 @@ export function BotChat({
         onRetryTurn={(turnId) => void retryTurn(turnId)}
         onSeen={markSeen}
         onSend={(text, requestId) => void send(text, requestId)}
+        onStop={() => void stopTurn()}
+        onUnarchive={async () => {
+          const result = await setBotArchivedFromClient(botId, false);
+          if (!result.ok) return botManagementErrorCopy(result.error);
+          botChanged({ status: result.value });
+          return null;
+        }}
         state={state}
         takeComposerFocus={() => takeComposerFocus(botId)}
         workspaceSlug={workspaceSlug}

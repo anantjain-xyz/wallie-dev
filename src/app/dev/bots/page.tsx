@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
@@ -859,7 +860,12 @@ export default function BotsFixturePage() {
       <header className="grid gap-1">
         <h1 className="type-title">Bot chat fixtures</h1>
         <p className="text-sm text-muted">
-          The Wallie tab&apos;s chat view with fixture threads. No sign-in or database.
+          The Wallie tab&apos;s chat view with fixture threads. No sign-in or database. Each
+          conversation state at full page size, with Stop and a reply arriving, is at{" "}
+          <Link className="text-accent underline underline-offset-2" href="/dev/bots/thread">
+            /dev/bots/thread
+          </Link>
+          .
         </p>
         <p className="text-sm text-muted">
           New bot and a bot&apos;s Details panel run live at <code>/dev/bots/create</code> (

@@ -10,6 +10,7 @@ import {
   botThreadReducer,
   botThreadSyncedThrough,
   botRetryableTurnId,
+  botActiveTurnId,
   botStopPending,
   botStoppableTurnId,
   botTurnOutcomeKind,
@@ -799,6 +800,8 @@ describe("Stop", () => {
     const pending = botThreadReducer(running, { type: "stop-started", turnId: "t1" });
     expect(botStopPending(pending)).toBe(true);
     expect(botStoppableTurnId(pending)).toBeNull();
+    // The working row keeps its turn while the stop is in flight.
+    expect(botActiveTurnId(pending)).toBe("t1");
     // Still working until the route or Realtime says the turn ended.
     expect(botWorkingState(pending)).toBe("running");
   });
