@@ -181,17 +181,10 @@ export function describeRateLimits(): Array<{
       ...RATE_LIMITS.improvementProposals,
     },
     {
-      endpoint: "POST /api/bots/:id/messages",
+      endpoint: "POST /api/bots/:id/messages, POST /api/bots/:id/turns/:turnId/retry",
       scope: "botMessages",
       description:
-        "Per signed-in user — caps messages to their bots, each of which queues a model turn.",
-      ...RATE_LIMITS.botMessages,
-    },
-    {
-      endpoint: "POST /api/bots/:id/turns/:turnId/retry",
-      scope: "botMessages",
-      description:
-        "Per signed-in user — shares the message budget: a retry queues a model turn too.",
+        "Per signed-in user — one budget for messages to their bots and Try again, each of which queues a model turn.",
       ...RATE_LIMITS.botMessages,
     },
     {

@@ -4,7 +4,12 @@ import { z } from "zod";
 
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
 
-import type { BotSettingsPayload, BotUsageAxis, BotUsageSummary } from "./bot-settings-contracts";
+import {
+  BOT_RETRY_REFUSALS,
+  type BotSettingsPayload,
+  type BotUsageAxis,
+  type BotUsageSummary,
+} from "./bot-settings-contracts";
 import type { BotTurnView } from "./bot-thread-contracts";
 
 type RlsClient = Awaited<ReturnType<typeof createSupabaseServerClient>>;
@@ -65,11 +70,6 @@ const usageSchema = z
     }),
   );
 
-/** Reads `get_bot_usage`'s answer; throws on a shape this build does not know. */
-export function parseBotUsage(raw: unknown): BotUsageSummary {
-  return usageSchema.parse(raw);
-}
-
 export class BotSettingsReadError extends Error {}
 
 /**
@@ -112,16 +112,7 @@ export const botRetryResultSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("queued"), replayed: z.boolean(), turn: retryTurnSchema }),
   z.object({
     status: z.literal("refused"),
-    reason: z.enum([
-      "not_found",
-      "not_failed",
-      "not_retryable",
-      "already_retried",
-      "not_newest",
-      "nothing_to_answer",
-      "newer_message",
-      "turn_active",
-    ]),
+    reason: z.enum(BOT_RETRY_REFUSALS),
   }),
 ]);
 

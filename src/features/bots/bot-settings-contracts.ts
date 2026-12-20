@@ -107,18 +107,8 @@ export const BOT_SETTINGS_ERROR_STATUS = {
   server: 500,
 } as const satisfies Record<BotSettingsErrorCode, number>;
 
-/** Why Try again did not queue a turn: a refusal of `retry_bot_turn`, or a request error. */
-export type BotRetryRefusal =
-  | "not_found"
-  | "not_failed"
-  | "not_retryable"
-  | "already_retried"
-  | "not_newest"
-  | "nothing_to_answer"
-  | "newer_message"
-  | "turn_active";
-
-export const BOT_RETRY_REFUSALS: readonly BotRetryRefusal[] = [
+/** Why Try again did not queue a turn: a refusal of `retry_bot_turn`, as it names them. */
+export const BOT_RETRY_REFUSALS = [
   "not_found",
   "not_failed",
   "not_retryable",
@@ -127,7 +117,9 @@ export const BOT_RETRY_REFUSALS: readonly BotRetryRefusal[] = [
   "nothing_to_answer",
   "newer_message",
   "turn_active",
-];
+] as const;
+
+export type BotRetryRefusal = (typeof BOT_RETRY_REFUSALS)[number];
 
 export type BotRetryErrorCode =
   | BotRetryRefusal
