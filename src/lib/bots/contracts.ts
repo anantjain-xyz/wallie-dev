@@ -96,6 +96,74 @@ export function botNoteProblem(text: string): BotNoteProblem | null {
   return null;
 }
 
+/**
+ * Bounds for the bot's rolling thread summary (docs/architecture/bots.md,
+ * "Thread summary"). `maxChars` mirrors `internal.bot_thread_summary_limits()`;
+ * supabase/tests/bot_thread_summary.sql and contracts.test.ts pin both. The
+ * rest is the runner's: when a turn summarizes, how much one summary call
+ * reads, and how long it may take.
+ */
+export const BOT_THREAD_SUMMARY_LIMITS = {
+  /** Code points of the stored summary. */
+  maxChars: 2_000,
+  /** Messages older than the window and not yet covered before a turn summarizes. */
+  minUncoveredMessages: 10,
+  /** Oldest uncovered messages one summary call reads. */
+  maxInputMessages: 40,
+  /** Characters of message text one summary call reads (each message is clipped first). */
+  maxInputChars: 24_000,
+  /** Code points kept of one message before "… (N more characters)". */
+  maxMessageChars: 2_000,
+  /** Thread records of the summarized range one summary call reads. */
+  maxRecords: 20,
+  /** `max_tokens` for the summary call. */
+  maxOutputTokens: 800,
+  /** The summary call, inside the attempt's remaining budget. */
+  requestTimeoutMs: 20_000,
+  /** Less attempt budget than this left after the answer, and the summary waits for a later turn. */
+  minRemainingMs: 8_000,
+} as const;
+
+/**
+ * Why a text cannot be a summary, or null: `internal.bot_thread_summary_problem`,
+ * the card-text rules with newlines and tabs allowed.
+ */
+export function botThreadSummaryProblem(text: string): BotNoteProblem | null {
+  if (NOTE_BLANK.test(text)) return "empty";
+  if (codePointLength(text) > BOT_THREAD_SUMMARY_LIMITS.maxChars) return "too_long";
+  if (NOTE_EDGE_SPACE.test(text)) return "untrimmed";
+  if (/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/u.test(text)) return "control_characters";
+  if (/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/u.test(text))
+    return "invisible_characters";
+  return null;
+}
+
+/** `get_bot_thread_summary`: the bot's summary as a turn reads it. */
+export const botThreadSummaryStateSchema = z.object({
+  summary: z.string().nullable(),
+  covers_through_sequence: z.number().int().nonnegative(),
+  revision: z.number().int().nonnegative(),
+  written_at: z.string().datetime({ offset: true }).nullable(),
+});
+export type BotThreadSummaryState = z.infer<typeof botThreadSummaryStateSchema>;
+
+/** Why `save_bot_thread_summary` stored nothing. */
+export const BOT_THREAD_SUMMARY_REFUSAL_CODES = [
+  "invalid_summary",
+  "stale",
+  "not_forward",
+] as const;
+
+export const botThreadSummarySavedSchema = z.union([
+  z.object({
+    status: z.literal("saved"),
+    replayed: z.boolean(),
+    revision: z.number().int().positive(),
+    covers_through_sequence: z.number().int().positive(),
+  }),
+  z.object({ status: z.literal("refused"), code: z.enum(BOT_THREAD_SUMMARY_REFUSAL_CODES) }),
+]);
+
 /** Why `save_bot_note` or `forget_bot_note` changed nothing. */
 export const BOT_NOTE_REFUSAL_CODES = [
   "not_allowed_on_this_turn",

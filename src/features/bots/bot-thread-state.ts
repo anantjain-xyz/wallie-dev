@@ -343,7 +343,16 @@ export function botWorkingState(
   state: Pick<BotThreadState, "messages" | "turns">,
 ): BotWorkingState {
   const turns = Object.values(state.turns);
-  if (turns.some(({ status }) => status === "running")) return "running";
+  // A running turn whose answer (or failure notice) is already here is only
+  // finishing up, such as updating its thread summary: the reply is done.
+  const answered = new Set(
+    state.messages.flatMap((message) =>
+      message.turnId && (message.view === "bot" || message.view === "notice")
+        ? [message.turnId]
+        : [],
+    ),
+  );
+  if (turns.some(({ id, status }) => status === "running" && !answered.has(id))) return "running";
   if (turns.some(({ status }) => status === "queued")) return "queued";
   const newestUser = state.messages.findLast((message) => message.view === "user");
   return newestUser?.turnId && !state.turns[newestUser.turnId] ? "queued" : null;

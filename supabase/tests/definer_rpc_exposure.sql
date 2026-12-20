@@ -43,6 +43,7 @@ select set_eq(
       and has_function_privilege('authenticated', oid, 'EXECUTE')$$,
   $$values
   ('archive_bot(p_bot_id uuid)'),
+  ('clear_bot_thread_summary(p_bot_id uuid)'),
   ('control_factory_flow_projection(p_workspace_id uuid, p_factory_id uuid, p_action text)'),
   ('correct_factory_memory(p_workspace_id uuid, p_factory_id uuid, p_memory_id uuid, p_body_md text, p_expected_current_revision_id uuid, p_expected_pending_revision_id uuid, p_expires_at timestamp with time zone)'),
   ('create_bot(p_workspace_id uuid, p_name text, p_instructions_md text, p_request_id uuid)'),

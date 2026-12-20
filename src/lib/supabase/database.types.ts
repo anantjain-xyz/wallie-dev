@@ -1086,6 +1086,50 @@ export type Database = {
           },
         ]
       }
+      bot_thread_summaries: {
+        Row: {
+          body: string | null
+          bot_id: string
+          cleared_at: string | null
+          covers_through_sequence: number
+          revision: number
+          step: number | null
+          turn_id: string | null
+          workspace_id: string
+          written_at: string | null
+        }
+        Insert: {
+          body?: string | null
+          bot_id: string
+          cleared_at?: string | null
+          covers_through_sequence?: number
+          revision?: number
+          step?: number | null
+          turn_id?: string | null
+          workspace_id: string
+          written_at?: string | null
+        }
+        Update: {
+          body?: string | null
+          bot_id?: string
+          cleared_at?: string | null
+          covers_through_sequence?: number
+          revision?: number
+          step?: number | null
+          turn_id?: string | null
+          workspace_id?: string
+          written_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bot_thread_summaries_bot_id_workspace_id_fkey"
+            columns: ["bot_id", "workspace_id"]
+            isOneToOne: false
+            referencedRelation: "bots"
+            referencedColumns: ["id", "workspace_id"]
+          },
+        ]
+      }
       bot_turns: {
         Row: {
           attempt_count: number
@@ -13194,6 +13238,7 @@ export type Database = {
           storage_path: string
         }[]
       }
+      clear_bot_thread_summary: { Args: { p_bot_id: string }; Returns: Json }
       close_factory_benchmark_live_inference: {
         Args: {
           p_attempt_count: number
@@ -15257,6 +15302,10 @@ export type Database = {
           p_session_number?: number
           p_turn_id: string
         }
+        Returns: Json
+      }
+      get_bot_thread_summary: {
+        Args: { p_attempt_id: string; p_lease_id: string; p_turn_id: string }
         Returns: Json
       }
       get_bot_usage: { Args: { p_bot_id: string }; Returns: Json }
@@ -19540,6 +19589,18 @@ export type Database = {
           p_message_request_id: string
           p_note: string
           p_step: number
+          p_turn_id: string
+        }
+        Returns: Json
+      }
+      save_bot_thread_summary: {
+        Args: {
+          p_attempt_id: string
+          p_covers_through_sequence: number
+          p_expected_revision: number
+          p_lease_id: string
+          p_step: number
+          p_summary: string
           p_turn_id: string
         }
         Returns: Json

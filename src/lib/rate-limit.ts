@@ -48,6 +48,8 @@ export const RATE_LIMITS = {
   botReads: { windowMs: 60_000, max: 60 },
   /** GET /api/bots/:id/notes and DELETE /api/bots/:id/notes/:noteId — the bot's memory. */
   botNotes: { windowMs: 60_000, max: 30 },
+  /** GET and DELETE /api/bots/:id/summary — the bot's thread summary. */
+  botSummary: { windowMs: 60_000, max: 30 },
   /**
    * GET and POST /api/bots, PATCH /api/bots/:id, POST and DELETE
    * /api/bots/:id/archive — lists, creates, renames, archives and unarchives
@@ -220,6 +222,12 @@ export function describeRateLimits(): Array<{
       scope: "botNotes",
       description: "Per signed-in user — caps reading and deleting their bots' notes.",
       ...RATE_LIMITS.botNotes,
+    },
+    {
+      endpoint: "GET, DELETE /api/bots/:id/summary",
+      scope: "botSummary",
+      description: "Per signed-in user — caps reading and clearing their bots' thread summaries.",
+      ...RATE_LIMITS.botSummary,
     },
     {
       endpoint: "GET, POST /api/bots, PATCH /api/bots/:id, POST, DELETE /api/bots/:id/archive",
