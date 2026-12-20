@@ -88,7 +88,7 @@ export function FixtureSidebar() {
 export function FixtureDrawer() {
   return (
     <FixtureBotsProvider>
-      <div className="flex h-[40rem] w-[min(20rem,calc(100vw-3.5rem))] flex-col rounded-content border border-border bg-surface-overlay p-4 shadow-sm">
+      <div className="flex h-[46rem] w-[min(20rem,calc(100vw-3.5rem))] flex-col rounded-content border border-border bg-surface-overlay p-4 shadow-sm">
         <WorkspaceDrawerNavigation
           getLinkProps={linkProps}
           items={ITEMS.map((item) => ({ ...item, active: item.id === "bots" }))}

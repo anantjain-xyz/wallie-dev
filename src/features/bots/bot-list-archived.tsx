@@ -56,7 +56,7 @@ export function ArchivedBotsView({
   }
   if (!bots) {
     return (
-      <div aria-busy="true" className="border-y border-border py-2.5" role="status">
+      <div aria-busy="true" className="border-b border-border py-2.5" role="status">
         <span className="sr-only">Loading archived bots…</span>
         <div aria-hidden="true" className="flex items-center gap-3">
           <SkeletonBlock className="h-8 w-11" />
@@ -71,15 +71,15 @@ export function ArchivedBotsView({
   const rows = archivedBots(bots);
   if (!rows.length) return <p className="text-sm text-muted">No archived bots.</p>;
   return (
-    <ul aria-label="Archived bots" className="border-t border-border">
+    <ul aria-label="Archived bots">
       {rows.map((bot) => {
         const action = actions[bot.id];
         return (
           <li
+            key={bot.id}
             {...WALLIE_POKE_HOST}
             className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border py-2.5"
             data-archived-bot={bot.id}
-            key={bot.id}
           >
             <WallieAvatar
               color={bot.color}
@@ -89,7 +89,7 @@ export function ArchivedBotsView({
               motionKey={`bot-${bot.id}`}
               size={44}
             />
-            <div className="grid min-w-0 flex-[1_1_12rem] leading-[1.125rem]">
+            <div className="grid min-w-0 flex-[1_1_8rem] leading-[1.125rem]">
               <span className="truncate text-[13.5px] font-semibold text-foreground">
                 {bot.name}
               </span>

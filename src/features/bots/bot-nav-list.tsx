@@ -110,6 +110,7 @@ export function BotNavView({
               : botPreviewLine(bot, verified);
           return (
             <BotNavRow
+              key={bot.id}
               {...WALLIE_POKE_HOST}
               aria-description={line}
               aria-label={botRowLabel(bot, verified)}
@@ -125,7 +126,6 @@ export function BotNavView({
               }
               current={isCurrentBot(bot, key)}
               end={<RowEnd bot={bot} verified={verified} />}
-              key={bot.id}
               link={linkProps(botHref(href, bot))}
               name={bot.name}
               preview={

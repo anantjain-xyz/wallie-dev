@@ -11,6 +11,6 @@ export const ArchivedBotsPanel = dynamic(
   () => import("./bot-list-archived").then((module) => module.ArchivedBotsPanel),
   {
     ssr: false,
-    loading: () => <div aria-hidden="true" className="h-[3.75rem] border-y border-border" />,
+    loading: () => <div aria-hidden="true" className="h-[3.3125rem] border-b border-border" />,
   },
 );

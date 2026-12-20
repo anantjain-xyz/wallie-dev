@@ -606,7 +606,7 @@
   }
 
   .ui-bot-skeleton {
-    @apply my-1 block h-2.5 w-20 rounded-full bg-control-muted;
+    @apply my-1 block h-2.5 w-20 rounded-full bg-border;
   }
 
   .ui-shell-nav {
