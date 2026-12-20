@@ -114,6 +114,27 @@ describe("createBotSessionEventDrainer", () => {
     hasMore,
   });
 
+  it("asks for a bot turn probe only after a drain that appended notices", async () => {
+    const onNotices = vi.fn();
+    const results: BotSessionEventDrainResult[] = [
+      { events: 1, notices: 0, failed: 0, hasMore: false },
+      { events: 1, notices: 2, failed: 0, hasMore: false },
+    ];
+    const drain = vi.fn(async () => results.shift()!);
+    const runs: Array<Promise<void>> = [];
+    const drainer = createBotSessionEventDrainer({
+      drain,
+      track: (run) => void runs.push(run()),
+      onNotices,
+    });
+    drainer.run();
+    await Promise.all(runs);
+    expect(onNotices).not.toHaveBeenCalled();
+    drainer.run();
+    await Promise.all(runs);
+    expect(onNotices).toHaveBeenCalledOnce();
+  });
+
   it("runs one drain at a time, as the Node timer calls it", async () => {
     let release!: (result: BotSessionEventDrainResult) => void;
     const drain = vi.fn(

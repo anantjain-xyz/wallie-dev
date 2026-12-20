@@ -227,6 +227,7 @@ select set_eq(
   ('public.save_pipeline_merge_on_approval(uuid,uuid,bigint,boolean)'),
   ('public.save_workspace_repository_profile(uuid,uuid,text,text[],text[],text,text,text,text[],text,text,jsonb)'),
   ('public.session_pr_merge_status(uuid)'),
+  ('public.set_bot_briefs(uuid,boolean,integer)'),
   ('public.set_bot_instructions(uuid,text,integer)'),
   ('public.set_workspace_bot_spend_limits(uuid,numeric,integer,integer)'),
   ('public.transition_artifact_review_thread_once(uuid,uuid,uuid,integer,text,text)'),

@@ -5,6 +5,7 @@ import {
   type BotTurnErrorCode,
 } from "./contracts";
 import {
+  parseBotBrief,
   parseBotCard,
   parseBotCardResolution,
   parseBotMemoryNotice,
@@ -30,6 +31,9 @@ import {
  * - A memory notice says a note was saved or forgotten, by its id, and never
  *   its text: the notes block has the text of every note still kept, and a
  *   forgotten note's text must not come back.
+ * - A brief (a bot message written on a session-event turn) says its event,
+ *   session and how it starts. It is a record, not an assistant turn: it
+ *   answered no member message, and it was written from session data.
  */
 
 /**
@@ -164,6 +168,21 @@ function cardRecord(row: BotLogMessage, resolution: BotCardResolution | undefine
   };
 }
 
+function briefRecord(row: BotLogMessage) {
+  const brief = parseBotBrief(row.payload);
+  if (!brief) return null;
+  const limits = BOT_CONTEXT_RECORD_LIMITS;
+  return {
+    type: "brief",
+    event: brief.event,
+    session: {
+      number: brief.session.number,
+      title: clipLine(brief.session.title, limits.maxTitleChars),
+    },
+    text_start: clipRecordText(row.body_md.trim(), limits.maxDraftedTextChars),
+  };
+}
+
 function memoryRecord(row: BotLogMessage, currentNoteIds: ReadonlySet<string>) {
   const memory = parseBotMemoryNotice(row.payload);
   if (!memory) return null;
@@ -249,7 +268,8 @@ function cardTarget(record: Record<string, unknown>) {
  * (seen in a live run: a small model otherwise trusted its own earlier "waiting
  * for you to confirm"). Cards of `turnId` are left out: `turnProposals`
  * already lists this turn's own cards, and so are resolutions of cards not
- * among `rows`. Anything that is neither a bot card nor a system notice is
+ * among `rows`. A bot message becomes a record only when it is a brief.
+ * Anything that is neither a bot card, a brief nor a system notice is
  * ignored. `currentNoteIds` are the bot's notes now (lowercase ids), so a
  * memory record can say whether a saved note is still kept.
  */
@@ -268,6 +288,8 @@ export function buildBotContextRecords(
       if (row.turn_id === turnId) continue;
       record = cardRecord(row, row.id ? resolutions.get(row.id.toLowerCase()) : undefined, now);
       if (row.id) cards.set(row.id.toLowerCase(), record);
+    } else if (row.kind === "message" && row.author === "bot") {
+      record = briefRecord(row);
     } else if (row.kind === "notice" && row.author === "system") {
       const resolution = parseBotCardResolution(row.payload);
       if (resolution) {

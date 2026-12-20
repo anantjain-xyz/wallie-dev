@@ -63,6 +63,41 @@ describe("selectSummaryInput", () => {
     expect(input.records[0]).toBe('{"n":11}');
   });
 
+  it("marks a brief the bot wrote on a session event", () => {
+    const brief: BotLogMessage = {
+      ...row(6, "bot", "[#7](/w/acme/sessions/7) needs a review."),
+      payload: {
+        final: true,
+        brief: {
+          notice_message_id: "22222222-2222-4222-8222-222222222222",
+          event: "review_ready",
+          session: {
+            id: "11111111-1111-4111-8111-111111111111",
+            number: 7,
+            title: "Fix checkout",
+            path: "/w/acme/sessions/7",
+          },
+        },
+      },
+    };
+    const input = selectSummaryInput([row(5, "bot", "answer"), brief], [])!;
+    expect(input.messages).toEqual([
+      { author: "you", at: "2026-12-01T10:15Z", text: "answer" },
+      {
+        author: "you",
+        at: "2026-12-01T10:15Z",
+        text: "[#7](/w/acme/sessions/7) needs a review.",
+        brief: true,
+      },
+    ]);
+    expect(input.coversThroughSequence).toBe(6);
+    const system = buildBotSummaryMessages(null, input)[0]!.content as string;
+    expect(system).toContain(
+      "A message marked brief is a short brief the assistant wrote by itself",
+    );
+    expect(system).toContain('"brief":true');
+  });
+
   it("is null when there is nothing to read", () => {
     expect(selectSummaryInput([], [])).toBeNull();
     expect(selectSummaryInput([row(3, "bot", "step", "tool_step")], [])).toBeNull();

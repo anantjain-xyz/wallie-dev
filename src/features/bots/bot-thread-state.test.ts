@@ -577,3 +577,101 @@ describe("Try again", () => {
     ]);
   });
 });
+
+describe("briefs in the thread", () => {
+  const briefTurn = (
+    id: string,
+    status: BotTurnView["status"],
+    queuedAt: string,
+    errorCode: string | null = null,
+  ): BotTurnView => ({
+    ...turn(id, status, queuedAt, errorCode),
+    briefOfMessageId: `notice-${id}`,
+  });
+  const sessionEvent = (sequence: number) =>
+    ({
+      ...meta(sequence, null),
+      view: "session_event",
+      event: {
+        event: "review_ready",
+        sentence: "Session #7 is ready for your review.",
+        session: { id: "s7", number: 7, title: "Seven", path: "/w/acme/sessions/7" },
+        stageName: null,
+        reason: null,
+      },
+    }) as BotThreadMessage;
+  const failedMember = {
+    ...turn("t1", "failed", "2026-12-19T10:00:00.000Z", "provider_unavailable"),
+  };
+  const memberNotice = (sequence: number) =>
+    ({
+      ...meta(sequence, "t1"),
+      view: "notice",
+      notice: { kind: "bot_turn_failed", errorCode: "provider_unavailable", secretName: null },
+      text: "The model provider did not answer.",
+    }) as BotThreadMessage;
+
+  it("never shows a failed or canceled brief turn's outcome, even after its tool steps", () => {
+    const state = initialBotThreadState(
+      page([sessionEvent(1), tool(2, "b1")], {
+        turns: [
+          briefTurn("b1", "failed", "2026-12-19T10:01:00.000Z", "provider_unavailable"),
+          briefTurn("b2", "canceled", "2026-12-19T10:02:00.000Z", "briefs_off"),
+        ],
+      }),
+    );
+    expect(buildBotThreadRows(state).map(({ type }) => type)).toEqual(["message", "tools"]);
+  });
+
+  it("keeps Try again on the member's failed turn when a brief failed after it", () => {
+    const state = initialBotThreadState(
+      page([user(1, "t1"), memberNotice(2), sessionEvent(3)], {
+        turns: [
+          failedMember,
+          briefTurn("b1", "failed", "2026-12-19T10:05:00.000Z", "provider_unavailable"),
+        ],
+      }),
+    );
+    expect(botRetryableTurnId(state)).toBe("t1");
+  });
+
+  it("offers Try again while briefs wait, not while one runs, as retry_bot_turn decides", () => {
+    const base = [user(1, "t1"), memberNotice(2), sessionEvent(3)];
+    const queued = initialBotThreadState(
+      page(base, {
+        turns: [failedMember, briefTurn("b1", "queued", "2026-12-19T10:05:00.000Z")],
+      }),
+    );
+    expect(botRetryableTurnId(queued)).toBe("t1");
+    const running = initialBotThreadState(
+      page(base, {
+        turns: [failedMember, briefTurn("b1", "running", "2026-12-19T10:05:00.000Z")],
+      }),
+    );
+    expect(botRetryableTurnId(running)).toBeNull();
+  });
+
+  it("says the bot is writing a brief only when no member turn waits", () => {
+    const briefing = initialBotThreadState(
+      page([sessionEvent(1)], {
+        turns: [briefTurn("b1", "running", "2026-12-19T10:05:00.000Z")],
+      }),
+    );
+    expect(botWorkingState(briefing)).toBe("briefing");
+    const answering = initialBotThreadState(
+      page([sessionEvent(1), user(2, "t2")], {
+        turns: [
+          briefTurn("b1", "running", "2026-12-19T10:05:00.000Z"),
+          turn("t2", "queued", "2026-12-19T10:06:00.000Z"),
+        ],
+      }),
+    );
+    expect(botWorkingState(answering)).toBe("queued");
+    const idle = initialBotThreadState(
+      page([sessionEvent(1)], {
+        turns: [briefTurn("b1", "succeeded", "2026-12-19T10:05:00.000Z")],
+      }),
+    );
+    expect(botWorkingState(idle)).toBeNull();
+  });
+});

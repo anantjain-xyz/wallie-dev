@@ -117,6 +117,7 @@ select set_eq(
   ('review_factory_memory(p_workspace_id uuid, p_factory_id uuid, p_memory_id uuid, p_decision text, p_expected_current_revision_id uuid, p_expected_pending_revision_id uuid)'),
   ('save_pipeline_merge_on_approval(p_workspace_id uuid, p_pipeline_id uuid, p_expected_revision bigint, p_merge_on_approval boolean)'),
   ('session_pr_merge_status(p_session_id uuid)'),
+  ('set_bot_briefs(p_bot_id uuid, p_enabled boolean, p_expected_revision integer)'),
   ('set_bot_instructions(p_bot_id uuid, p_instructions_md text, p_expected_revision integer)'),
   ('set_workspace_bot_spend_limits(p_workspace_id uuid, p_daily_limit_usd numeric, p_daily_model_calls integer, p_expected_revision integer)'),
   ('transition_artifact_review_thread_once(p_request_id uuid, p_workspace_id uuid, p_thread_id uuid, p_expected_revision integer, p_status text, p_reason text)'),

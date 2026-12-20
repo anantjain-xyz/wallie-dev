@@ -13,6 +13,7 @@ import {
   type BotInstructionsSaved,
   type BotSettingsPayload,
 } from "./bot-settings-contracts";
+import { BotBriefsSection } from "./bot-briefs-section";
 import { BotMemorySection } from "./bot-memory-section";
 import {
   BotIdentityPanel,
@@ -34,7 +35,8 @@ import {
  * The bot's settings, opened from the chat header: its name and archive state
  * (`rename_bot`, `archive_bot`, `unarchive_bot`; not for the default bot), the
  * owner's instructions (`set_bot_instructions`, guarded by the revision it
- * read) and usage (`get_bot_usage`). Closing with unsaved text asks first.
+ * read) and usage (`get_bot_usage`), briefs on the default bot
+ * (`set_bot_briefs`) and memory. Closing with unsaved text asks first.
  */
 export function BotSettingsDialog({
   archived,
@@ -210,6 +212,8 @@ export function BotSettingsDialog({
             onSave={() => void save()}
             state={state}
           />
+          {/* Only the default bot writes briefs; other bots do not show the switch. */}
+          {isDefault ? <BotBriefsSection botId={botId} botName={botName} className="mt-8" /> : null}
           <BotMemorySection botId={botId} botName={botName} className="mt-8" />
           <BotSummarySection botId={botId} botName={botName} className="mt-8" />
         </DialogContent>

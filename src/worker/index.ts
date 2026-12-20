@@ -257,6 +257,8 @@ async function main() {
       drain: () => drainBotSessionEvents(admin, "node"),
       track: (run) => timerTasks.run("bot session events", run),
       isStopping: () => draining,
+      // A notice may have queued a brief turn: start it without waiting a tick.
+      onNotices: botTurns.fill,
     });
     maintenanceTimers.push(setInterval(botSessionEvents.run, config.pollIntervalMs));
 

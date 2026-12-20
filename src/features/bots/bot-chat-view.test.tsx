@@ -389,6 +389,53 @@ describe("BotChatView", () => {
   });
 });
 
+describe("BotChatView briefs", () => {
+  const session = { id: "s7", number: 7, title: "Ship the importer", path: "/w/acme/sessions/7" };
+  const brief: BotThreadMessage = {
+    id: "m2",
+    sequence: 2,
+    requestId: "r2",
+    turnId: "b1",
+    createdAt: "2026-12-19T10:00:00.000Z",
+    view: "bot",
+    html: "<p>Ready for review.</p>" as Extract<BotThreadMessage, { view: "bot" }>["html"],
+    brief: { event: "review_ready", session },
+  };
+  const briefTurn = (status: BotTurnView["status"], errorCode: string | null = null) => ({
+    id: "b1",
+    status,
+    errorCode,
+    errorDetail: errorCode ? "The model provider did not answer." : null,
+    queuedAt: "2026-12-19T10:00:00.000Z",
+    retryOfTurnId: null,
+    briefOfMessageId: "m1",
+    updatedAt: "2026-12-19T10:00:00.000Z",
+  });
+
+  it("labels a brief and links the session it is about", () => {
+    renderView(initialBotThreadState(page([brief], { turns: [briefTurn("succeeded")] })));
+    const row = document.querySelector("[data-bot-brief='review_ready']") as HTMLElement;
+    expect(within(row).getByText("Brief")).toBeInTheDocument();
+    expect(
+      within(row).getByRole("link", { name: "Brief about session #7: Ship the importer" }),
+    ).toHaveAttribute("href", "/w/acme/sessions/7");
+    expect(within(row).getByText("Ready for review.")).toBeInTheDocument();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("says a brief is being written, and shows no failure or Try again when one fails", () => {
+    renderView(initialBotThreadState(page([], { turns: [briefTurn("running")] })));
+    expect(screen.getByRole("status")).toHaveTextContent("Wallie is writing a brief…");
+    cleanup();
+    renderView(
+      initialBotThreadState(page([], { turns: [briefTurn("failed", "provider_unavailable")] })),
+      { onRetryTurn: vi.fn() },
+    );
+    expect(screen.queryByText(/did not answer/u)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Try again/u })).toBeNull();
+  });
+});
+
 describe("BotChatView action cards", () => {
   const approve = testCardMessage(testCard("approve"), 2);
   const archive = testCardMessage(

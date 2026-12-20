@@ -101,8 +101,10 @@ test.describe("Settings workbench", () => {
     await page.goto("/dev/settings?page=usage&role=member&state=missing-usage");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Usage & retention");
+    // Bot spending loads after the page (a lazy section), so wait for its heading too.
     await expect(page.locator("#workspace-sections h2[data-settings-heading]")).toHaveText([
       "Usage",
+      "Bot spending",
     ]);
     await expect(page.locator("#run-exports, #maintenance, #rate-limits")).toHaveCount(0);
     await expect(page.getByText("No reliable usage data", { exact: true }).first()).toBeVisible();

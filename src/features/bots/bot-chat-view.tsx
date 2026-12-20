@@ -42,6 +42,7 @@ import {
 } from "./bot-card-copy";
 import {
   botNoticeKindForError,
+  type BotBrief,
   type BotCardResolution,
   type BotNoticeKind,
   type BotSessionEventNotice,
@@ -156,7 +157,10 @@ function plainTextOf(html: string) {
 function announcementFor(message: BotThreadMessage, botName: string) {
   if (message.view === "bot") {
     const text = plainTextOf(message.html);
-    return `${botName}: ${Array.from(text).length > 240 ? `${Array.from(text).slice(0, 239).join("")}…` : text}`;
+    const who = message.brief
+      ? `${botName}, brief on session #${message.brief.session.number}`
+      : botName;
+    return `${who}: ${Array.from(text).length > 240 ? `${Array.from(text).slice(0, 239).join("")}…` : text}`;
   }
   if (message.view === "session_event") return `${botName}: ${message.event.sentence}`;
   if (message.view === "memory") return botMemoryAnnouncement(message.memory, botName);
@@ -518,7 +522,11 @@ export function BotChatView({
           {working ? (
             <p className="mt-4 flex items-center gap-2 text-sm text-muted" role="status">
               <Spinner />
-              {working === "running" ? `${botName} is working…` : `${botName} will reply shortly…`}
+              {working === "running"
+                ? `${botName} is working…`
+                : working === "briefing"
+                  ? `${botName} is writing a brief…`
+                  : `${botName} will reply shortly…`}
             </p>
           ) : null}
         </div>
@@ -716,6 +724,39 @@ function MessageMeta({
   );
 }
 
+/**
+ * The heading of a brief: the bot wrote it on its own when a session needed
+ * the member, so it says "Brief" and links the session it is about.
+ */
+function BotBriefMeta({
+  botName,
+  brief,
+  createdAt,
+  initialNow,
+}: {
+  botName: string;
+  brief: BotBrief;
+  createdAt: string;
+  initialNow: string;
+}) {
+  return (
+    <p className="mb-1 flex flex-wrap items-baseline gap-x-2 text-xs text-muted">
+      <span className="font-medium text-foreground">{botName}</span>
+      <span className="type-annotation rounded-full border border-border px-1.5 py-px font-medium text-muted">
+        Brief
+      </span>
+      <Link
+        aria-label={`Brief about session #${brief.session.number}: ${brief.session.title}`}
+        className="text-accent underline underline-offset-2"
+        href={brief.session.path}
+      >
+        #{brief.session.number}
+      </Link>
+      <TimeDisplay absoluteStyle="short" initialNow={initialNow} value={createdAt} />
+    </p>
+  );
+}
+
 function UserBubble({ children, className }: { children: string; className?: string }) {
   return (
     <p
@@ -741,8 +782,17 @@ function BotMessageView({ message, ...props }: RowProps & { message: BotThreadMe
       );
     case "bot":
       return (
-        <div className="min-w-0">
-          <MessageMeta author={botName} createdAt={message.createdAt} initialNow={initialNow} />
+        <div className="min-w-0" data-bot-brief={message.brief ? message.brief.event : undefined}>
+          {message.brief ? (
+            <BotBriefMeta
+              botName={botName}
+              brief={message.brief}
+              createdAt={message.createdAt}
+              initialNow={initialNow}
+            />
+          ) : (
+            <MessageMeta author={botName} createdAt={message.createdAt} initialNow={initialNow} />
+          )}
           {/* The shared 1.25rem list indent clips two-digit markers ("10.") at 15px. */}
           <MarkdownContent
             className="min-w-0 text-[15px] leading-6 [overflow-wrap:anywhere] [&_ol]:pl-7"
