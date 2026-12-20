@@ -52,6 +52,7 @@ import { drainRunRetention } from "@/lib/run-retention/maintenance";
 import { pruneFactoryOAuthCredentials } from "@/lib/factory-oauth/maintenance";
 import { pruneFactoryCommandAdmissions } from "@/lib/factory-command-authorization/maintenance";
 import { drainFactoryDiagnoses } from "@/lib/factory-diagnosis/worker";
+import { createBotSessionEventDrainer, drainBotSessionEvents } from "@/lib/bots/events";
 import { createBotTurnPool } from "@/lib/bots/pool";
 import { drainBotTurns, findBotTurnWork } from "@/lib/bots/worker";
 import { drainFactoryJudges } from "@/lib/factory-evaluations/judge-worker";
@@ -110,6 +111,7 @@ export class Dispatcher extends DurableObject<Env> {
   private activeDispatch?: Promise<void>;
   private activePrDrain?: Promise<void>;
   private botTurns?: ReturnType<typeof createBotTurnPool>;
+  private botSessionEvents?: ReturnType<typeof createBotSessionEventDrainer>;
 
   async kick() {
     if (!enabled(this.env)) return;
@@ -210,11 +212,17 @@ export class Dispatcher extends DurableObject<Env> {
     // and must not keep the dispatcher on a 2-second loop.
     const botTurnsBusy = this.botTurns?.busy() ?? false;
     if (botTurnWork?.queued || botTurnWork?.expired) this.runBotTurns(admin);
+    // Session-event notices (no model call) drain on every dispatch, so they
+    // follow job activity within seconds and otherwise the per-minute alarm.
+    // Re-arm fast while the last drain left events behind. Dispatch-only.
+    const botEventsPending = this.botSessionEvents?.hasMore() ?? false;
+    if (config.WALLIE_WORKER_DISPATCH_ENABLED === "true") this.drainBotSessionEvents(admin);
     if (
       (config.WALLIE_WORKER_DISPATCH_ENABLED === "true" && active.data?.length) ||
       auth.data?.length ||
       duePrSync?.data?.length ||
-      (botTurnWork?.queued && botTurnsBusy)
+      (botTurnWork?.queued && botTurnsBusy) ||
+      botEventsPending
     )
       await this.ctx.storage.setAlarm(Date.now() + 2000);
   }
@@ -251,6 +259,21 @@ export class Dispatcher extends DurableObject<Env> {
         ),
     });
     this.botTurns.fill();
+  }
+
+  private drainBotSessionEvents(admin: ReturnType<typeof createSupabaseAdminClient>) {
+    this.botSessionEvents ??= createBotSessionEventDrainer({
+      drain: () => drainBotSessionEvents(admin, "workerd"),
+      track: (run) =>
+        this.ctx.waitUntil(
+          run().catch((error: unknown) => {
+            console.warn("[cloudflare-dispatch] bot session events deferred", {
+              error: redactedLogError(error),
+            });
+          }),
+        ),
+    });
+    this.botSessionEvents.run();
   }
 
   private async maintain() {
