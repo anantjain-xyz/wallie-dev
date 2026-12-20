@@ -3,8 +3,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  botCardDraft,
   botCardOutcomeStore,
   botCardResolutionPath,
+  checkBotCardDraft,
   confirmBotCardOnce,
   performBotCardAction,
   recordBotCardResolution,
@@ -568,5 +570,160 @@ describe("text cards", () => {
       JSON.stringify({ outcome: "confirmed", resultCode: null, sessionPath: "https://evil.test/" }),
     );
     expect(botCardOutcomeStore.read("card-3")).toEqual({ outcome: "confirmed", resultCode: null });
+  });
+});
+
+describe("edited drafts", () => {
+  const receipt = {
+    feedbackBatchId: "b0730000-0000-4000-8000-0000000000e1",
+    revisionJobId: "b0730000-0000-4000-8000-0000000000e2",
+    revisionRunId: "b0730000-0000-4000-8000-0000000000e3",
+    revisionGeneration: "b0730000-0000-4000-8000-0000000000e2",
+  };
+
+  it("names each text card's draft and limit, and none for other cards", () => {
+    expect(botCardDraft(testCard("request_changes"))).toEqual({ text: TEST_FEEDBACK, limit: 4000 });
+    expect(botCardDraft(testCard("answer_clarification"))).toEqual({
+      text: TEST_ANSWER,
+      limit: 2000,
+    });
+    expect(botCardDraft(testNewSessionCard())).toEqual({ text: TEST_PROMPT, limit: 6000 });
+    expect(botCardDraft(testCard("approve"))).toBeNull();
+    expect(checkBotCardDraft(testCard("approve"), "Anything")).toBeNull();
+  });
+
+  it("checks an edit by the server's rules after normalizing line ends and trimming", () => {
+    const answer = testCard("answer_clarification");
+    expect(checkBotCardDraft(answer, "  The primary.\r\nIt is fine.\n\n")).toEqual({
+      ok: true,
+      text: "The primary.\nIt is fine.",
+      edited: true,
+    });
+    expect(checkBotCardDraft(answer, `${TEST_ANSWER}\n`)).toEqual({
+      ok: true,
+      text: TEST_ANSWER,
+      edited: false,
+    });
+    expect(checkBotCardDraft(answer, "é".repeat(2000))).toMatchObject({ ok: true });
+    expect(checkBotCardDraft(answer, "é".repeat(2001))).toEqual({
+      ok: false,
+      problem: "too_long",
+      limit: 2000,
+    });
+    // The same length is fine as feedback, whose limit is 4,000.
+    expect(checkBotCardDraft(testCard("request_changes"), "é".repeat(2001))).toMatchObject({
+      ok: true,
+    });
+    expect(checkBotCardDraft(answer, " \n\t\u3000 ")).toEqual({
+      ok: false,
+      problem: "empty",
+      limit: 2000,
+    });
+    expect(checkBotCardDraft(answer, "bell\u0007")).toMatchObject({
+      problem: "control_characters",
+    });
+    expect(checkBotCardDraft(answer, "zero\u200bwidth")).toMatchObject({
+      problem: "invisible_characters",
+    });
+  });
+
+  it("sends the edited feedback instead of the draft and reports it", async () => {
+    fetchMock.mockReturnValueOnce(
+      json(200, { ...phaseResult({ phaseStatus: "rejected" }), ...receipt }),
+    );
+    await expect(
+      performBotCardAction(testCard("request_changes"), deps, "Only split it.\r\n"),
+    ).resolves.toEqual({ outcome: "confirmed", resultCode: null, sentText: "Only split it." });
+    expect(sent()[0]!.body).toMatchObject({ feedbackText: "Only split it." });
+  });
+
+  it("sends an edited answer and prompt, and reports a failed send with its text", async () => {
+    fetchMock.mockReturnValueOnce(json(409, { error: "Changed." }));
+    await expect(
+      performBotCardAction(testCard("answer_clarification"), deps, "The primary."),
+    ).resolves.toEqual({ outcome: "failed", resultCode: "stale", sentText: "The primary." });
+    expect(sent()[0]!.body).toMatchObject({ answer: "The primary." });
+
+    fetchMock.mockReturnValueOnce(json(201, { canonicalUrl: "/w/acme/sessions/41", number: 41 }));
+    await expect(
+      performBotCardAction(testNewSessionCard(), deps, "Export as CSV, no headers."),
+    ).resolves.toEqual({
+      outcome: "confirmed",
+      resultCode: null,
+      sessionPath: "/w/acme/sessions/41",
+      sentText: "Export as CSV, no headers.",
+    });
+    // Only the prompt is editable; the drafted title is sent as it was.
+    expect(sent()[1]!.body).toMatchObject({
+      promptMd: "Export as CSV, no headers.",
+      title: "CSV export",
+    });
+  });
+
+  it("treats an edit equal to the draft as unedited", async () => {
+    fetchMock.mockReturnValueOnce(json(201, { canonicalUrl: "/w/acme/sessions/41", number: 41 }));
+    const result = await performBotCardAction(testNewSessionCard(), deps, ` ${TEST_PROMPT}\n`);
+    expect(result).not.toHaveProperty("sentText");
+    expect(sent()[0]!.body).toMatchObject({ promptMd: TEST_PROMPT });
+  });
+
+  it("sends nothing for an edit the server would refuse", async () => {
+    await expect(performBotCardAction(testCard("request_changes"), deps, "   ")).resolves.toEqual({
+      outcome: "failed",
+      resultCode: "invalid_text",
+    });
+    await expect(performBotCardAction(testCard("approve"), deps, "Approve it.")).resolves.toEqual({
+      outcome: "failed",
+      resultCode: "invalid_text",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("confirms once with the edited text", async () => {
+    fetchMock.mockReturnValueOnce(
+      json(200, { ...phaseResult({ phaseStatus: "rejected" }), ...receipt }),
+    );
+    await expect(
+      confirmBotCardOnce("edited-1", testCard("request_changes"), deps, "Only split it."),
+    ).resolves.toMatchObject({ outcome: "confirmed", sentText: "Only split it." });
+    await expect(
+      confirmBotCardOnce("edited-1", testCard("request_changes"), deps, "Only split it."),
+    ).resolves.toEqual({ outcome: "failed", resultCode: "unconfirmed" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("records the edited text with the outcome, and nothing extra without one", async () => {
+    const botId = "b0730000-0000-4000-8000-0000000000e1";
+    const messageId = "b0730000-0000-4000-8000-0000000000e2";
+    const message = { id: "n", view: "card_resolution" };
+    fetchMock.mockReturnValue(json(200, { message }));
+    await recordBotCardResolution(botId, messageId, "confirmed", null, "Only split it.");
+    fetchMock.mockReturnValue(json(200, { message }));
+    await recordBotCardResolution(botId, messageId, "confirmed", null);
+    expect(sent().map(({ body }) => body)).toEqual([
+      { outcome: "confirmed", resultCode: null, sentText: "Only split it." },
+      { outcome: "confirmed", resultCode: null },
+    ]);
+  });
+
+  it("keeps the edited text with a stored outcome, so a retried recording sends it", () => {
+    botCardOutcomeStore.write("edited-2", {
+      outcome: "failed",
+      resultCode: "unconfirmed",
+      sentText: "Only split it.",
+    });
+    expect(botCardOutcomeStore.read("edited-2")).toEqual({
+      outcome: "failed",
+      resultCode: "unconfirmed",
+      sentText: "Only split it.",
+    });
+    window.localStorage.setItem(
+      "wallie.bot-card-outcome:edited-3",
+      JSON.stringify({ outcome: "confirmed", resultCode: null, sentText: " untrimmed" }),
+    );
+    expect(botCardOutcomeStore.read("edited-3")).toEqual({
+      outcome: "confirmed",
+      resultCode: null,
+    });
   });
 });
