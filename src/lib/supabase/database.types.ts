@@ -1135,6 +1135,7 @@ export type Database = {
           attempt_count: number
           attempt_id: string | null
           bot_id: string
+          brief_of_message_id: string | null
           cost_usd: number | null
           created_at: string
           deadline_at: string | null
@@ -1159,6 +1160,7 @@ export type Database = {
           attempt_count?: number
           attempt_id?: string | null
           bot_id: string
+          brief_of_message_id?: string | null
           cost_usd?: number | null
           created_at?: string
           deadline_at?: string | null
@@ -1183,6 +1185,7 @@ export type Database = {
           attempt_count?: number
           attempt_id?: string | null
           bot_id?: string
+          brief_of_message_id?: string | null
           cost_usd?: number | null
           created_at?: string
           deadline_at?: string | null
@@ -1212,6 +1215,13 @@ export type Database = {
             referencedColumns: ["id", "workspace_id"]
           },
           {
+            foreignKeyName: "bot_turns_brief_of_message_fk"
+            columns: ["brief_of_message_id", "bot_id"]
+            isOneToOne: false
+            referencedRelation: "bot_messages"
+            referencedColumns: ["id", "bot_id"]
+          },
+          {
             foreignKeyName: "bot_turns_retry_of_turn_fk"
             columns: ["retry_of_turn_id", "bot_id"]
             isOneToOne: false
@@ -1222,6 +1232,8 @@ export type Database = {
       }
       bots: {
         Row: {
+          briefs_enabled: boolean
+          briefs_revision: number
           create_request_digest: string | null
           create_request_id: string | null
           created_at: string
@@ -1238,6 +1250,8 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
+          briefs_enabled?: boolean
+          briefs_revision?: number
           create_request_digest?: string | null
           create_request_id?: string | null
           created_at?: string
@@ -1254,6 +1268,8 @@ export type Database = {
           workspace_id: string
         }
         Update: {
+          briefs_enabled?: boolean
+          briefs_revision?: number
           create_request_digest?: string | null
           create_request_id?: string | null
           created_at?: string
@@ -13754,6 +13770,8 @@ export type Database = {
           p_workspace_id: string
         }
         Returns: {
+          briefs_enabled: boolean
+          briefs_revision: number
           create_request_digest: string | null
           create_request_id: string | null
           created_at: string
@@ -14631,6 +14649,8 @@ export type Database = {
       ensure_my_bot: {
         Args: { p_workspace_id: string }
         Returns: {
+          briefs_enabled: boolean
+          briefs_revision: number
           create_request_digest: string | null
           create_request_id: string | null
           created_at: string
@@ -18722,6 +18742,8 @@ export type Database = {
       rename_bot: {
         Args: { p_bot_id: string; p_name: string }
         Returns: {
+          briefs_enabled: boolean
+          briefs_revision: number
           create_request_digest: string | null
           create_request_id: string | null
           created_at: string
@@ -20257,6 +20279,14 @@ export type Database = {
           target_workspace_id: string
         }
         Returns: string
+      }
+      set_bot_briefs: {
+        Args: {
+          p_bot_id: string
+          p_enabled: boolean
+          p_expected_revision: number
+        }
+        Returns: Json
       }
       set_bot_instructions: {
         Args: {
