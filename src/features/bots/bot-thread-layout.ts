@@ -285,19 +285,42 @@ function cardStatesOf({ rows, cards, closed, now }: BotWaitingInput) {
   return states;
 }
 
-/** A card about this session, in one of `states`, anywhere or after `after`. */
-function hasCardFor(
+/** The session-action card on this row, when it is about this session. */
+function cardAbout(row: BotThreadRow, sessionId: string) {
+  if (row.type !== "card") return null;
+  const card = actionCardOf(row);
+  return card?.kind === "session_action" && card.session.id === sessionId ? row : null;
+}
+
+/** A card about this session that is waiting or being answered, anywhere in the thread. */
+function hasWaitingCardFor(
   rows: readonly BotThreadRow[],
   cardStates: ReadonlyMap<CardRow, string>,
   sessionId: string,
-  states: readonly string[],
-  after = -1,
 ) {
-  return rows.some((row, index) => {
-    if (index <= after || row.type !== "card") return false;
-    const card = actionCardOf(row);
-    if (!card || card.kind !== "session_action" || card.session.id !== sessionId) return false;
-    return states.includes(cardStates.get(row) ?? "");
+  return rows.some((row) => {
+    const card = cardAbout(row, sessionId);
+    return card && ["pending", "confirming", "dismissing"].includes(cardStates.get(card) ?? "");
+  });
+}
+
+/**
+ * A card about this session confirmed after the message at `sequence`. When
+ * the card was proposed does not matter: one proposed before a failed run and
+ * confirmed after it answered that run. A confirmation this tab made and the
+ * server has not recorded yet has no place in the thread; it counts as the
+ * newest thing in it.
+ */
+function hasCardConfirmedSince(
+  rows: readonly BotThreadRow[],
+  cardStates: ReadonlyMap<CardRow, string>,
+  sessionId: string,
+  sequence: number,
+) {
+  return rows.some((row) => {
+    const card = cardAbout(row, sessionId);
+    if (!card || cardStates.get(card) !== "confirmed") return false;
+    return card.resolvedSequence === null || card.resolvedSequence > sequence;
   });
 }
 
@@ -323,7 +346,7 @@ function eventIsOpen(
     (other, otherIndex) =>
       otherIndex > index && isEventRow(other) && other.message.event.session.id === sessionId,
   );
-  return !later && !hasCardFor(rows, cardStates, sessionId, ["confirmed"], index);
+  return !later && !hasCardConfirmedSince(rows, cardStates, sessionId, row.message.sequence);
 }
 
 /** Session-event rows that still ask something of the member: they keep their questions. */
@@ -362,9 +385,7 @@ export function botWaitingItems(input: BotWaitingInput): BotWaitingItem[] {
     }
     if (!isEventRow(row) || !eventIsOpen(rows, index, cardStates, now)) return;
     const { event } = row.message;
-    if (hasCardFor(rows, cardStates, event.session.id, ["pending", "confirming", "dismissing"])) {
-      return;
-    }
+    if (hasWaitingCardFor(rows, cardStates, event.session.id)) return;
     const label = botSessionEventLabel(event);
     items.push({
       key: row.key,

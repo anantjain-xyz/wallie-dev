@@ -256,6 +256,39 @@ describe("botWaitingItems", () => {
     expect(waiting([cardAt(testCard("approve"), 915)], { closed: true })).toEqual([]);
   });
 
+  it("goes by when a card was confirmed, not when it was proposed", () => {
+    const eventAt = (seq: number) => ({
+      ...sessionEvent("run_failed", at(20, 9), CARD_SESSION, "run_error"),
+      sequence: seq,
+    });
+    // Proposed before the run failed, confirmed after it: the archive answered it.
+    const archive = cardAt(testCard("archive"), 930);
+    const answered = [archive, eventAt(931), testResolution(archive.id, "confirmed", 932)];
+    expect(waiting(answered)).toEqual([]);
+    expect([
+      ...botOpenEventKeys({
+        rows: buildBotThreadRows({ messages: answered, turns: {}, pending: [] }),
+        cards: {},
+        closed: false,
+        now,
+      }),
+    ]).toEqual([]);
+    // Confirmed before the run failed: the failure is news.
+    const retry = cardAt(testCard("retry"), 933);
+    expect(
+      waiting([retry, testResolution(retry.id, "confirmed", 934), eventAt(935)]).map(
+        ({ kind }) => kind,
+      ),
+    ).toEqual(["event"]);
+    // Confirmed in this tab and not recorded yet: it is the newest thing here.
+    const local = cardAt(testCard("archive"), 936);
+    expect(
+      waiting([local, eventAt(937)], {
+        cards: { [local.id]: { phase: "recording", outcome: "confirmed", resultCode: null } },
+      }),
+    ).toEqual([]);
+  });
+
   it("drops an event that the thread answered", () => {
     const later = sessionEvent("session_done", at(20, 10));
     // A later event about the same session.

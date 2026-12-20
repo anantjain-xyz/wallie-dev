@@ -506,6 +506,8 @@ export type BotThreadRow =
       message: Extract<BotThreadMessage, { view: "card" }>;
       /** The `card_resolved` notice for this card, once one is loaded. */
       resolution: BotCardResolution | null;
+      /** That notice's sequence: the card was resolved after every message below it. */
+      resolvedSequence: number | null;
     }
   | {
       type: "turn-outcome";
@@ -560,12 +562,15 @@ export function buildBotThreadRows(
 ): BotThreadRow[] {
   const lastIndexByTurn = new Map<string, number>();
   const turnsWithNotice = new Set<string>();
-  const resolutions = new Map<string, BotCardResolution>();
+  const resolutions = new Map<string, { resolution: BotCardResolution; sequence: number }>();
   state.messages.forEach((message, index) => {
     if (message.view === "card_resolution") {
       // The first notice wins; `resolve_bot_card` stores at most one per card.
       if (!resolutions.has(message.resolution.cardMessageId)) {
-        resolutions.set(message.resolution.cardMessageId, message.resolution);
+        resolutions.set(message.resolution.cardMessageId, {
+          resolution: message.resolution,
+          sequence: message.sequence,
+        });
       }
       return;
     }
@@ -616,7 +621,8 @@ export function buildBotThreadRows(
         type: "card",
         key: `card-${message.sequence}`,
         message,
-        resolution: resolutions.get(message.id) ?? null,
+        resolution: resolutions.get(message.id)?.resolution ?? null,
+        resolvedSequence: resolutions.get(message.id)?.sequence ?? null,
       });
     } else {
       rows.push({ type: "message", key: `message-${message.sequence}`, message });
