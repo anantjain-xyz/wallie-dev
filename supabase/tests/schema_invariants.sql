@@ -127,6 +127,7 @@ select set_eq(
     where schema_name = 'public' and has_function_privilege('authenticated', oid, 'EXECUTE')$$,
   $$values
   ('public.archive_bot(uuid)'),
+  ('public.clear_bot_thread_summary(uuid)'),
   ('public.control_factory_flow_projection(uuid,uuid,text)'),
   ('public.correct_factory_memory(uuid,uuid,uuid,text,uuid,uuid,timestamp with time zone)'),
   ('public.create_bot(uuid,text,text,uuid)'),
