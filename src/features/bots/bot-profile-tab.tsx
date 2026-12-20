@@ -102,7 +102,8 @@ export function BotProfileTab({
   const jobProblem = botJobProblem(state.job);
   const jobCounter = botJobCounter(state.job);
   const nameEditable = !bot.isDefault && !archived;
-  const motionKey = `bot-details-${bot.id}`;
+  // The bot's own motion key, shared with its other avatars on the page.
+  const motionKey = `bot-${bot.id}`;
 
   // The question takes focus when it appears, and Cancel gives it back to Archive bot.
   const askRef = useRef<HTMLButtonElement>(null);
@@ -329,7 +330,7 @@ export function BotProfileTab({
               </p>
               <p className="text-sm leading-6 text-muted">
                 It stops any reply it is writing and can’t take new messages. Its conversation and
-                usage stay, and you can unarchive it from the Bots menu.
+                usage stay, and you can unarchive it from Archived bots in Settings.
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <button

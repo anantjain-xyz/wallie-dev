@@ -146,8 +146,8 @@ export function BotCreatePanel({
         <BotCreateStage draft={{ ...draft, name: "", job: "" }} mood="sleeping" />
         <div className="flex flex-col justify-center gap-4 sm:p-6">
           <p className="text-sm leading-6 text-foreground" role="status">
-            You have {activeCount} active bots, the most a workspace allows. Archive one in its
-            Settings to make room; archived bots keep their conversations.
+            You have {activeCount} active bots, the most a workspace allows. Archive one from its
+            Details to make room; archived bots keep their conversations.
           </p>
           <DialogFooter className="mt-0">
             <button className="ui-button min-h-9 text-sm" onClick={onCancel} type="button">
