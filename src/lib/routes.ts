@@ -68,9 +68,13 @@ export function workspaceInboxPath(workspaceSlug: string, query?: Record<string,
   return withSearchParams(`${workspaceBasePath(workspaceSlug)}/inbox`, query);
 }
 
-/** The member's own bot ("Wallie"). The segment is `/wallie`; in code the noun is `bot`. */
-export function workspaceBotPath(workspaceSlug: string) {
-  return `${workspaceBasePath(workspaceSlug)}/wallie`;
+/**
+ * The member's own bots. The default bot ("Wallie") is `/wallie`; another of
+ * their bots is `/wallie/<botId>`. In code the noun is `bot`.
+ */
+export function workspaceBotPath(workspaceSlug: string, botId?: string | null) {
+  const base = `${workspaceBasePath(workspaceSlug)}/wallie`;
+  return botId ? `${base}/${encodeURIComponent(botId)}` : base;
 }
 
 export function workspaceRunDetailPath(

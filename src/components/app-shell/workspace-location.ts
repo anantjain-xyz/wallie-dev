@@ -53,8 +53,14 @@ type LocationRule = {
 };
 
 const routes = {
-  // The member's own bot: one private conversation, never scoped to a factory.
-  bots: { destination: "bots", path: workspaceBotPath, mode: "global" },
+  // The member's own bots: private conversations, never scoped to a factory.
+  // `/wallie` is the default bot; `/wallie/<botId>` another of theirs.
+  bots: {
+    destination: "bots",
+    path: (slug) => workspaceBotPath(slug),
+    mode: "global",
+    details: true,
+  },
   inbox: { destination: "inbox", path: workspaceInboxPath, mode: "aggregate", defaultToAll: true },
   board: { destination: "sessions", path: workspaceBasePath, mode: "aggregate", tab: "Board" },
   sessions: {
