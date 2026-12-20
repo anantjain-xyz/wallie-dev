@@ -736,7 +736,9 @@ drafted`, and the question) with its length, and sends the stored string
 unchanged unless the member edited it (below). All three routes are
 idempotent by the card's `request_id`, and
 `confirmBotCardOnce` still marks the card started before the request, so a
-lost answer reports `unconfirmed` and is never resent by the browser. After a
+lost answer reports `unconfirmed` and is never resent by the browser. An
+edited text is kept with that mark, so the `unconfirmed` outcome still
+records the text that may have gone out. After a
 confirmed new-session card the chat links to the new session from the route's
 answer (`canonicalUrl`, checked against the workspace slug and number). That
 link lives only in the tab (and in `localStorage` until the outcome is

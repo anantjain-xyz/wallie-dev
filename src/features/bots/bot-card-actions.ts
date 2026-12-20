@@ -395,7 +395,8 @@ async function runBotCardAction(
  * marked as started before the request goes out, so a reload or a second tab
  * that finds the mark without an outcome reports `failed` / `unconfirmed`
  * instead of sending the action again. `editedText` is the member's edit of a
- * text card's draft (see `performBotCardAction`).
+ * text card's draft (see `performBotCardAction`); it is kept with the mark, so
+ * that report still says which text may have gone out.
  */
 export async function confirmBotCardOnce(
   messageId: string,
@@ -403,8 +404,16 @@ export async function confirmBotCardOnce(
   deps: BotCardActionDeps,
   editedText?: string,
 ): Promise<BotCardActionResult> {
-  if (botCardOutcomeStore.started(messageId)) return failed("unconfirmed");
-  botCardOutcomeStore.start(messageId);
+  if (botCardOutcomeStore.started(messageId)) {
+    // What the earlier attempt may have sent, so the record does not claim the draft went out.
+    const kept = botCardOutcomeStore.startedText(messageId);
+    const check = kept === null ? null : checkBotCardDraft(card, kept);
+    return check?.ok && check.edited
+      ? { ...failed("unconfirmed"), sentText: check.text }
+      : failed("unconfirmed");
+  }
+  const check = editedText === undefined ? null : checkBotCardDraft(card, editedText);
+  botCardOutcomeStore.start(messageId, check?.ok && check.edited ? check.text : undefined);
   return performBotCardAction(card, deps, editedText);
 }
 
@@ -475,14 +484,28 @@ export const botCardOutcomeStore = {
   /** The action's request went out (or is about to) and no outcome is stored yet. */
   started(messageId: string): boolean {
     try {
-      return window.localStorage.getItem(`${STORAGE_PREFIX}${messageId}`) === STARTED;
+      const value = window.localStorage.getItem(`${STORAGE_PREFIX}${messageId}`);
+      return value === STARTED || Boolean(value?.startsWith(`${STARTED}\n`));
     } catch {
       return false;
     }
   },
-  start(messageId: string) {
+  /** The member's edited text the started action was sending, or null for the draft. */
+  startedText(messageId: string): string | null {
     try {
-      window.localStorage.setItem(`${STORAGE_PREFIX}${messageId}`, STARTED);
+      const value = window.localStorage.getItem(`${STORAGE_PREFIX}${messageId}`);
+      return value?.startsWith(`${STARTED}\n`) ? value.slice(STARTED.length + 1) : null;
+    } catch {
+      return null;
+    }
+  },
+  /** `sentText`: the member's edited text, when that is what the action sends. */
+  start(messageId: string, sentText?: string) {
+    try {
+      window.localStorage.setItem(
+        `${STORAGE_PREFIX}${messageId}`,
+        sentText === undefined ? STARTED : `${STARTED}\n${sentText}`,
+      );
     } catch {
       // The in-memory state still prevents a second action in this tab.
     }

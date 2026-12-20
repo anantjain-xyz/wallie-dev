@@ -312,6 +312,35 @@ describe("confirmBotCardOnce", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps an edited text with the started mark, so an unconfirmed send still names it", async () => {
+    const card = testCard("request_changes");
+    const edited = "Please cover the empty state too.";
+    // The request goes out and the page reloads before any answer is stored.
+    fetchMock.mockReturnValueOnce(new Promise(() => {}));
+    void confirmBotCardOnce("m", card, deps, `  ${edited}\r\n`);
+    expect(botCardOutcomeStore.started("m")).toBe(true);
+    expect(botCardOutcomeStore.read("m")).toBeNull();
+
+    await expect(confirmBotCardOnce("m", card, deps)).resolves.toEqual({
+      outcome: "failed",
+      resultCode: "unconfirmed",
+      sentText: edited,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // The draft unchanged, or a kept text the card would not send, names nothing.
+    botCardOutcomeStore.start("n", card.text!);
+    await expect(confirmBotCardOnce("n", card, deps)).resolves.toEqual({
+      outcome: "failed",
+      resultCode: "unconfirmed",
+    });
+    botCardOutcomeStore.start("o", "");
+    await expect(confirmBotCardOnce("o", card, deps)).resolves.toEqual({
+      outcome: "failed",
+      resultCode: "unconfirmed",
+    });
+  });
+
   it("does not treat a stored outcome as a started action", () => {
     botCardOutcomeStore.start("m");
     expect(botCardOutcomeStore.read("m")).toBeNull();
@@ -688,7 +717,11 @@ describe("edited drafts", () => {
     ).resolves.toMatchObject({ outcome: "confirmed", sentText: "Only split it." });
     await expect(
       confirmBotCardOnce("edited-1", testCard("request_changes"), deps, "Only split it."),
-    ).resolves.toEqual({ outcome: "failed", resultCode: "unconfirmed" });
+    ).resolves.toEqual({
+      outcome: "failed",
+      resultCode: "unconfirmed",
+      sentText: "Only split it.",
+    });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
