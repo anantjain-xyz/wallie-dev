@@ -11,7 +11,9 @@ answers, with which key, and what the bot may read), its read tools
 (`20261220203700_bot_read_tools.sql`), its action cards
 (`20261220203800_bot_action_cards.sql`), session-event notices and the unread
 marker (`20261220203900_bot_session_events.sql`, `src/lib/bots/events.ts`),
-and the Wallie tab that shows the conversation.
+the owner's instructions, usage and Try again
+(`20261220204100_bot_settings.sql`), and the Wallie tab that shows the
+conversation.
 
 **The worker never changes a session.** The bot can only append a card that
 describes one action. The action runs when the member presses Confirm: their
@@ -37,13 +39,16 @@ name; `src/lib/wallie/` is the stage-running agent, not a bot.
   by the schema for later.
 - `name` is 1–80 trimmed characters with no control characters, `instructions_md`
   at most 20,000 characters, `status` is `active` or `archived`.
+  `instructions_revision` counts the saves that changed `instructions_md`; see
+  [Instructions](#instructions).
 
 ## Access surface
 
 All three tables have RLS on. `authenticated` has `SELECT` only, through owner
 policies (`bots_owner_read`, `bot_messages_owner_read`, `bot_turns_owner_read`).
 On `bot_turns`, members read every column except `attempt_id` and `lease_id`,
-the worker's fencing tokens; an RLS-client read must name its columns. No role,
+the worker's fencing tokens, and `retry_request_id`; an RLS-client read must
+name its columns. No role,
 not even `service_role`, can insert, update, or delete these tables directly.
 
 | RPC                                                                                                       | Caller          | Contract                                                                                                                                                                     |
@@ -59,6 +64,9 @@ not even `service_role`, can insert, update, or delete these tables directly.
 | `drain_bot_session_events(p_limit)` → `jsonb`                                                             | `service_role`  | Turns queued session events into notices; see [Session-event notices](#session-event-notices).                                                                               |
 | `mark_bot_read(p_bot_id, p_sequence)` → `jsonb`                                                           | `authenticated` | Owner only (`42501`). Moves `last_read_sequence` forward; see [Unread](#unread).                                                                                             |
 | `my_bot_unread(p_workspace_id)` → `(bot_id, last_read_sequence, unread)`                                  | `authenticated` | The caller's own default bot in the workspace, if they have one and are an active human member. At most one row.                                                             |
+| `set_bot_instructions(p_bot_id, p_instructions_md, p_expected_revision)` → `jsonb`                        | `authenticated` | Owner only. Replaces the instructions if the revision matches (`PT409` otherwise); see [Instructions](#instructions).                                                        |
+| `get_bot_usage(p_bot_id)` → `jsonb`                                                                       | `authenticated` | Owner only. Usage over the last 24 hours, 7 and 30 days; see [Usage report](#usage-report).                                                                                  |
+| `retry_bot_turn(p_bot_id, p_turn_id, p_request_id)` → `jsonb`                                             | `authenticated` | Owner only. Queues a new turn that answers a failed turn's messages, or says why not; see [Try again](#try-again).                                                           |
 
 ## Messages
 
@@ -85,7 +93,9 @@ itself is gone.
 context from the log, run the model's tool loop, append messages, finish. It
 runs on the worker, not in a sandbox. `wake_reason` records why the turn was
 created (`user_message` or `session_event`); a turn reads the whole log, so
-messages that arrive while it is queued join it.
+messages that arrive while it is queued join it. A retry turn
+(`retry_of_turn_id` set, see [Try again](#try-again)) reads the log up to the
+newest member message it answers.
 
 ```text
 queued ──claim──▶ running ──finish──▶ succeeded | failed
@@ -212,7 +222,13 @@ and `bot.ownerInstructions` (`bots.instructions_md`), and on a writing turn
 number, sentence), so a resumed attempt does not propose them again. Tool
 results enter as
 untrusted `bot.toolResult` values. Each crosses the renderer through
-`verifyPromptBoundary()`. The instructions name each tool and when to use it,
+`verifyPromptBoundary()`. Both rule sets say to follow the owner's
+instructions for tone, format, length and what to point out, unless a message
+asks for something else or they conflict with the rules, and that they never
+give more access or let the bot act without a card. When the owner has
+instructions, a trusted one-line system message after the conversation asks
+the model to apply them to this answer: without it a small model copied the
+length of earlier answers in the thread (seen in a live run). The instructions name each tool and when to use it,
 and ask for session and run links as the relative `path` a tool returned
 (never with a scheme or host), with an exact example.
 
@@ -660,6 +676,158 @@ tool steps or card resolutions. `botMessageCountsAsUnread` in
   the read route's answer replaces it at once. Bots rows are not in the
   realtime publication, so a read in another tab shows within 30 seconds.
 
+## Instructions, usage and Try again
+
+Three owner-only RPCs from `20261220204100_bot_settings.sql`. Each checks
+`internal.can_access_bot` first (`42501`), so a workspace owner or admin gets
+nothing they would not get for another member's bot, and a deactivated owner
+gets nothing.
+
+### Instructions
+
+`set_bot_instructions(p_bot_id, p_instructions_md, p_expected_revision)`
+replaces `bots.instructions_md` and answers
+`{instructions_md, instructions_revision}`.
+
+- **Normalized, then checked.** `\r\n` and `\r` become `\n`; spaces, tabs
+  and line breaks are trimmed from both ends. Empty text clears the
+  instructions. The column's own check (20,000 characters, counted after
+  trimming) stays the one SQL limit; past it the RPC answers `22023`.
+- **Control characters are refused, not stripped** (`22023`): every C0
+  control but tab and newline, DEL, and C1. Stripping would store text the
+  owner never saw; the form flags them before saving instead.
+- **Concurrency.** The caller names the revision they read. A different
+  stored revision answers `PT409`, as `save_pipeline_merge_on_approval` does,
+  and the form offers to load the saved text. Text equal to what is stored
+  succeeds without a new revision, whatever the revision, so a replayed save
+  is harmless. `updated_at` is not the marker: every message append moves it.
+- **Errors** follow `post_bot_message`: `P0003` on an archived bot, `P0010`
+  for a deleting workspace, `22023` for null input or a negative revision.
+- **Effect.** `begin_bot_turn` reads the instructions when an attempt starts,
+  so they apply from the next reply that starts, including one already
+  queued. They enter the prompt as the untrusted `bot.ownerInstructions`
+  block: they shape tone, format and focus, and cannot give the bot more
+  access than its owner, let it skip a card, or change the trusted system
+  message.
+
+### Usage report
+
+`get_bot_usage(p_bot_id)` answers, by the database clock:
+
+```json
+{
+  "as_of": "…",
+  "windows": [
+    {
+      "window": "24h",
+      "since": "…",
+      "turns": { "finished": 4, "succeeded": 3, "failed": 1, "canceled": 0 },
+      "input_tokens": { "sum": 18420, "recorded_turns": 3, "not_recorded_turns": 1 },
+      "output_tokens": { "sum": 1312, "recorded_turns": 3, "not_recorded_turns": 1 },
+      "cost_usd": { "sum": 0.0071, "recorded_turns": 3, "not_recorded_turns": 1 }
+    }
+  ],
+  "active_turns": 1,
+  "latest_answer": { "at": "…", "model": "…" }
+}
+```
+
+- Windows are rolling: the last 24 hours, 7 days and 30 days. "Today" would
+  need the member's time zone, which the database does not have.
+- A turn counts in a window when it finished in it. Queued and running turns
+  have no usage yet; `active_turns` counts them separately.
+- Each axis sums only the turns that recorded it, and says how many those
+  are. A turn with a null value is `not_recorded_turns`, never zero; `sum` is
+  null when no turn recorded the axis. Canceled turns record nothing, so they
+  count as not recorded. `cost_usd` is the exact `numeric` sum.
+- **Not included:** an attempt that lost its lease records nothing (see
+  [Turns](#turns)), so its tokens and cost are missing here although
+  OpenRouter may have billed them. There is no per-attempt usage table; adding
+  one is a follow-up if these totals need to match the bill.
+- **Model.** The worker picks the model from its environment
+  (`resolveBotModel`), which members cannot read. `latest_answer.model` is the
+  `payload.model` string of the newest final answer (at most 200 characters,
+  null when absent), so the report names the model that actually answered
+  last without exposing configuration.
+- No spend caps.
+- It answers for an archived bot and a deleting workspace: reading usage
+  changes nothing.
+
+### Try again
+
+`retry_bot_turn(p_bot_id, p_turn_id, p_request_id)` queues a new turn that
+answers the member messages of a failed turn. It answers
+`{status: "queued", replayed, turn: {id, status, retry_of_turn_id, queued_at,
+updated_at}}`, or `{status: "refused", reason}` when the turn cannot be
+retried.
+
+**Mechanism.** The new turn has `retry_of_turn_id` set to the failed turn
+(`bot_turns_retry_of_turn_fk`, same bot). Messages are not moved and the
+failed turn is not changed, so the log and the failure notice stay as they
+were. `internal.bot_turn_member_message_sequence(turn)` follows the link: it
+is the newest user message linked to the turn or to any turn it retries,
+directly or through a retry of a retry. From it:
+
+- `internal.bot_turn_has_member_message` (the card gate) is true for the
+  retry exactly when it was true for the failed turn, or when a member
+  message posted while the retry was queued joined it. A retry of a turn that
+  answered only session events cannot propose cards.
+- `begin_bot_turn` returns `member_message_sequence`, and the worker reads the
+  log up to that message (`loadConversation`). The retry therefore reads the
+  same conversation the failed turn should have answered, with nothing after
+  it: not the failure notice, which the model never sees as a member message,
+  and not a message posted while the retry was running (that one queued its
+  own turn). A worker on an older database without the field reads up to the
+  turn's own member message.
+
+**Rules**, checked under the bot row lock in this order:
+
+| Refusal / error     | When                                                                                      |
+| ------------------- | ----------------------------------------------------------------------------------------- |
+| `42501`             | Not the owner, or not signed in.                                                          |
+| `22023`             | A null id.                                                                                |
+| replay              | The request id was used: the same turn answers `replayed: true`; another turn `P0005`.    |
+| `P0003` / `P0010`   | Archived bot / deleting workspace (after the replay check, so a replay still answers).    |
+| `not_found`         | No such turn on this bot.                                                                 |
+| `not_failed`        | The turn is queued, running, succeeded or canceled.                                       |
+| `not_retryable`     | Its `error_code` is not in the table below.                                               |
+| `already_retried`   | A turn already retries it (`bot_turns_one_retry_per_turn`): each failure is retried once. |
+| `not_newest`        | A later turn of the bot (by `queued_at`, then id) also failed.                            |
+| `nothing_to_answer` | It answered no member message.                                                            |
+| `newer_message`     | The member posted a message after the one it answers.                                     |
+| `turn_active`       | The bot has a queued or running turn. Refused rather than merged into it.                 |
+
+The new turn is queued with `wake_reason = 'user_message'`, so the
+one-queued-and-one-running invariant holds. A member message posted while the
+retry is queued joins it as usual. A retry that fails can itself be retried
+once, under the same rules.
+
+**Which failures can be retried** (`internal.bot_turn_retryable_error_codes()`,
+mirrored by `BOT_TURN_RETRYABLE_ERROR_CODES`; pgTAP pins both):
+
+| `error_code`                  | Try again | Why                                                                 |
+| ----------------------------- | --------- | ------------------------------------------------------------------- |
+| `provider_unavailable`        | Yes       | Network errors and other non-2xx answers often pass.                |
+| `provider_invalid_response`   | Yes       | The next call may return a usable answer.                           |
+| `turn_timeout`                | Yes       | The new turn has a fresh time budget.                               |
+| `max_steps_exhausted`         | Yes       | The new turn has a fresh step budget.                               |
+| `message_conflict`            | Yes       | The new turn derives new request ids.                               |
+| `internal_error`              | Yes       | Unknown; often passes.                                              |
+| `lease_expired`               | Yes       | The worker died three times; a new turn starts over.                |
+| `openrouter_key_missing`      | No        | Fails the same way until someone saves the secret; then send again. |
+| `openrouter_key_unreadable`   | No        | As above.                                                           |
+| `openrouter_key_rejected`     | No        | As above.                                                           |
+| `openrouter_payment_required` | No        | Fails until the account has credit.                                 |
+| any other code                | No        | Unknown codes are not retried.                                      |
+
+Canceled turns (`authorization_revoked`, `superseded`, `workspace_deleting`)
+did not fail and are never retried.
+
+A retry has no member message of its own, and lease recovery fails a turn
+without a notice, so a retry can end with no message at all. The thread then
+shows its outcome, with Try again when it is the newest failure, after the
+last message of the turn it retried.
+
 ## The Wallie tab
 
 Each member talks to their default bot at `/w/<slug>/wallie`, the first
@@ -738,17 +906,47 @@ resultCode?}`, which calls `resolve_bot_card` with the RLS client
   admins, and tells other members to ask one;
   `openrouter_payment_required` says the workspace's OpenRouter account needs
   credit; every other code shows the runner's fixed detail and the code.
-- **No retry for failed turns.** Re-posting the text would add a second user
-  message. Retrying a failed turn needs an RPC that requeues it.
+- **Try again.** The failure notice (or the turn row of a turn without one)
+  of the newest failed turn shows Try again when `botRetryableTurnId`
+  (`bot-thread-state.ts`) allows it: a retryable code, not already retried,
+  the member's newest message is one it answers, no message being sent, and
+  Wallie not working. It mirrors the RPC's rules; the RPC decides.
+  `POST /api/bots/<botId>/turns/<turnId>/retry` `{requestId}` calls
+  `retry_bot_turn`, answers a refusal as 409 with the reason as `code`, and
+  calls `wakeWorker()` for a new turn. It shares `RATE_LIMITS.botMessages`
+  with posting, because both queue paid model turns. The button shows
+  "Trying again…" while pending. A request that failed for a passing reason
+  (network, server, rate limit) keeps its request id, so pressing again
+  cannot queue two turns; a refusal explains itself and drops the button.
+  Once a turn retries it, the notice says "You asked Wallie to try again" and
+  Wallie shows as working. Sending a new message removes the button.
+- **Settings.** The header's Settings button opens a dialog (loaded on first
+  open, `bot-settings-dialog-lazy.tsx`). `GET /api/bots/<botId>/settings`
+  returns the instructions, their revision and `get_bot_usage`;
+  `PUT` `{instructions, expectedRevision}` calls `set_bot_instructions` and
+  maps `PT409` to 409 `stale`, `22023` to 422 `invalid_instructions`, `P0003`
+  and `P0010` to 409. Both share `RATE_LIMITS.botSettings` (30 a minute per
+  user). The form explains what instructions do and cannot do, counts
+  characters from 16,000, refuses control characters and overlong text before
+  sending, and has Save, Cancel, saving, saved and error states; closing with
+  unsaved text asks first. Each opening reloads in the background; a draft
+  stays tied to the revision it was written from, so when the reload finds
+  newer instructions the form reports `stale` and offers the saved version
+  instead of saving over them. The usage block shows each window's replies by
+  outcome, tokens and cost with how many replies each figure covers, "Not
+  recorded" where no reply recorded it, the model of the newest answer, and
+  what is not included.
 
 The `/dev/bots` fixture renders the chat view with fixture threads, including
-every card state, every session event, and the unread badge.
+every card state, every session event, the unread badge, each Try again state,
+and the settings dialog's body (loading, empty, filled, saving, saved, stale,
+over the limit, archived, failed to load; usage recorded and not recorded).
 
 ## Verification
 
 ```sh
 supabase db reset
-pnpm check:db-tests supabase/tests/bots.sql supabase/tests/bot_turn_runner.sql supabase/tests/bot_read_tools.sql supabase/tests/bot_action_cards.sql supabase/tests/bot_session_events.sql supabase/tests/bot_session_events_concurrency.sql
+pnpm check:db-tests supabase/tests/bots.sql supabase/tests/bot_turn_runner.sql supabase/tests/bot_read_tools.sql supabase/tests/bot_action_cards.sql supabase/tests/bot_session_events.sql supabase/tests/bot_session_events_concurrency.sql supabase/tests/bot_settings.sql
 pnpm test src/lib/bots src/features/bots src/app/api/bots
 ```
 
@@ -773,6 +971,12 @@ RPC paths (`publish`, `approve_session_stage`, `fail_session_job_attempt`)
 and the unread RPCs; `bot_session_events_concurrency.sql` holds a bot row
 from a second connection and shows that the session update still commits and
 the drain defers the event until the lock is gone.
+`supabase/tests/bot_settings.sql` covers the three settings RPCs: grants,
+normalization, control characters, the limit, the revision guard, owner-only
+access, archived bots and deleting workspaces; exact usage sums per window
+with not-recorded turns and the database clock; and every Try again rule
+above, the retryable codes, the card gate and `member_message_sequence`
+through a retry, and replay.
 `src/lib/bots/*.test.ts` drive the runner with a fake database and a fake
 OpenRouter: the tool loop, lease loss, key failures, step limits, tool errors,
 usage, secret-free errors, retried attempts, and cards (offered only on

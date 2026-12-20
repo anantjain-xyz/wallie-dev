@@ -1,0 +1,272 @@
+"use client";
+
+import { useId, type FormEvent } from "react";
+
+import { TimeDisplay } from "@/components/shared/time-display";
+import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { cn } from "@/lib/utils";
+
+import {
+  BOT_INSTRUCTIONS_MAX_CHARACTERS,
+  botInstructionsProblem,
+  type BotUsageSummary,
+  type BotUsageWindow,
+} from "./bot-settings-contracts";
+import {
+  BOT_USAGE_WINDOW_LABEL,
+  botInstructionsCounter,
+  botInstructionsProblemCopy,
+  botSettingsDirty,
+  botSettingsLoadErrorCopy,
+  botSettingsSaveErrorCopy,
+  botUsageCell,
+  botUsageRepliesSummary,
+  botUsageWindowCoverage,
+  formatBotCost,
+  formatBotTokens,
+  type BotSettingsState,
+} from "./bot-settings-state";
+
+type BotSettingsPanelProps = {
+  archived: boolean;
+  botName: string;
+  onCancel: () => void;
+  onChange: (text: string) => void;
+  /** Loads the settings again: after a failed load, or to take the saved text after a stale save. */
+  onReload: () => void;
+  onSave: () => void;
+  state: BotSettingsState;
+};
+
+/**
+ * The body of the bot settings dialog: the owner's instructions and what the
+ * bot used. Pure: the dialog owns the requests.
+ */
+export function BotSettingsPanel(props: BotSettingsPanelProps) {
+  const { botName, onReload, state } = props;
+  if (state.load === "loading") {
+    return (
+      <p aria-busy="true" className="text-sm text-muted" role="status">
+        Loading settings…
+      </p>
+    );
+  }
+  if (state.load === "failed") {
+    return (
+      <div className="space-y-3" data-bot-settings-load-error="">
+        <p className="text-sm text-foreground" role="alert">
+          {botSettingsLoadErrorCopy(state.loadError ?? "server", botName)}
+        </p>
+        <button className="ui-button min-h-9 text-sm" onClick={onReload} type="button">
+          Try again
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-8">
+      <BotInstructionsForm {...props} />
+      {state.usage ? <BotUsageBlock botName={botName} usage={state.usage} /> : null}
+    </div>
+  );
+}
+
+function BotInstructionsForm({
+  archived,
+  botName,
+  onCancel,
+  onChange,
+  onReload,
+  onSave,
+  state,
+}: BotSettingsPanelProps) {
+  const id = useId();
+  const dirty = botSettingsDirty(state);
+  const counter = botInstructionsCounter(state.draft);
+  const problem = botInstructionsProblem(state.draft);
+  const describedBy = [`${id}-purpose`, problem || state.saveError ? `${id}-problem` : null]
+    .filter(Boolean)
+    .join(" ");
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!dirty || problem || state.saving || archived) return;
+    onSave();
+  }
+
+  return (
+    <form className="space-y-3" data-bot-instructions-form="" noValidate onSubmit={submit}>
+      <div className="space-y-1.5">
+        <label className="ui-label block text-foreground" htmlFor={`${id}-text`}>
+          Instructions
+        </label>
+        <p className="text-sm leading-6 text-muted" id={`${id}-purpose`}>
+          Tell {botName} how to answer you: tone, format, or what to watch for. They apply from your
+          next message. They can’t give {botName} more access than you have, and it still asks
+          before acting, with a card you confirm.
+        </p>
+      </div>
+      <textarea
+        aria-describedby={describedBy}
+        aria-invalid={problem ? true : undefined}
+        className="ui-textarea w-full resize-y text-sm"
+        disabled={state.saving}
+        id={`${id}-text`}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={
+          archived
+            ? undefined
+            : "For example: Answer in short bullet points. Flag failing checks first."
+        }
+        readOnly={archived}
+        // Rows, not a min-height class: the phone-width target rule overrides min-height.
+        rows={7}
+        value={state.draft}
+      />
+      <div className="flex min-h-5 flex-wrap items-start justify-between gap-x-4 gap-y-1">
+        <div className="min-w-0 flex-1 text-sm" id={`${id}-problem`}>
+          {problem ? (
+            <p className="text-danger">{botInstructionsProblemCopy(problem, state.draft)}</p>
+          ) : state.saveError ? (
+            <p className="text-danger" role="alert">
+              {botSettingsSaveErrorCopy(state.saveError, botName)}
+            </p>
+          ) : state.justSaved && !dirty ? (
+            <p className="text-muted" data-bot-instructions-saved="" role="status">
+              Saved. {botName} uses these from your next message.
+            </p>
+          ) : archived ? (
+            <p className="text-muted">{botName} is archived, so its instructions can’t change.</p>
+          ) : null}
+        </div>
+        {counter ? (
+          <p
+            className={cn(
+              "shrink-0 text-xs tabular-nums",
+              counter.over ? "text-danger" : "text-muted",
+            )}
+            data-bot-instructions-counter=""
+          >
+            <span className="sr-only">Characters used: </span>
+            {counter.text}
+          </p>
+        ) : null}
+      </div>
+      {archived ? null : (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {state.saveError === "stale" ? (
+            <button className="ui-button min-h-9 text-sm" onClick={onReload} type="button">
+              Load saved version
+            </button>
+          ) : null}
+          <button
+            className="ui-button min-h-9 text-sm"
+            disabled={!dirty || state.saving}
+            onClick={onCancel}
+            type="button"
+          >
+            Cancel
+          </button>
+          <button
+            aria-disabled={problem ? true : undefined}
+            className="ui-button-primary min-h-9 text-sm"
+            disabled={!dirty || state.saving}
+            type="submit"
+          >
+            <ActionButtonLabel idle="Save" pending={state.saving} pendingLabel="Saving…" />
+          </button>
+        </div>
+      )}
+      <p className="sr-only">
+        At most {BOT_INSTRUCTIONS_MAX_CHARACTERS.toLocaleString("en-US")} characters.
+      </p>
+    </form>
+  );
+}
+
+export function BotUsageBlock({ botName, usage }: { botName: string; usage: BotUsageSummary }) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className="space-y-3" data-bot-usage="">
+      <div className="space-y-1">
+        <h3 className="text-sm font-semibold text-foreground" id={headingId}>
+          Usage
+        </h3>
+        <p className="text-sm leading-6 text-muted">
+          What {botName}’s finished replies used, paid from this workspace’s OpenRouter key.
+        </p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {usage.windows.map((window) => (
+          <BotUsageWindowView key={window.window} window={window} />
+        ))}
+      </div>
+      <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+        <dt className="text-muted">Model of the newest answer</dt>
+        <dd className="min-w-0 font-mono text-xs leading-5 [overflow-wrap:anywhere]">
+          {usage.latestAnswer?.model ?? (usage.latestAnswer ? "Not recorded" : "No answer yet")}
+        </dd>
+        {usage.activeTurns > 0 ? (
+          <>
+            <dt className="text-muted">In progress</dt>
+            <dd>
+              {usage.activeTurns === 1
+                ? "1 reply, not counted until it finishes"
+                : `${usage.activeTurns} replies, not counted until they finish`}
+            </dd>
+          </>
+        ) : null}
+      </dl>
+      <p className="text-xs leading-5 text-muted">
+        Replies count in the window they finished in, as of{" "}
+        <TimeDisplay initialNow={usage.asOf} value={usage.asOf} />. Tokens and cost come from the
+        attempt that finished each reply: an earlier attempt that lost its lease and was picked up
+        again isn’t included, so OpenRouter may bill a little more. “Not recorded” means the
+        provider didn’t report it, not zero.
+      </p>
+    </section>
+  );
+}
+
+function BotUsageWindowView({ window }: { window: BotUsageWindow }) {
+  const headingId = useId();
+  const rows = [
+    ["Tokens in", botUsageCell(window.inputTokens, formatBotTokens)],
+    ["Tokens out", botUsageCell(window.outputTokens, formatBotTokens)],
+    ["Cost", botUsageCell(window.costUsd, formatBotCost)],
+  ] as const;
+  const shared = botUsageWindowCoverage(window);
+  return (
+    <section
+      aria-labelledby={headingId}
+      className="rounded-md border border-border p-3"
+      data-bot-usage-window={window.window}
+    >
+      <h4 className="text-xs font-semibold uppercase tracking-wide text-muted" id={headingId}>
+        {BOT_USAGE_WINDOW_LABEL[window.window]}
+      </h4>
+      <p className="mt-1 text-sm text-foreground">{botUsageRepliesSummary(window.turns)}</p>
+      <dl className="mt-2 space-y-1.5 text-sm">
+        {rows.map(([label, cell]) => (
+          <div key={label}>
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="whitespace-nowrap text-muted">{label}</dt>
+              <dd
+                className={cn(
+                  "text-right tabular-nums",
+                  cell.value === "Not recorded" ? "text-xs text-muted italic" : "text-foreground",
+                )}
+              >
+                {cell.value}
+              </dd>
+            </div>
+            {cell.coverage && !shared ? (
+              <p className="text-right text-xs text-muted">{cell.coverage}</p>
+            ) : null}
+          </div>
+        ))}
+      </dl>
+      {shared ? <p className="mt-2 text-xs leading-5 text-muted">{shared}</p> : null}
+    </section>
+  );
+}

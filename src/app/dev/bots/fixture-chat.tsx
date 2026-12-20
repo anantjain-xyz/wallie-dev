@@ -8,13 +8,14 @@ import {
   botThreadReducer,
   initialBotThreadState,
   type BotCardLocalState,
+  type BotTurnRetryLocal,
   type PendingBotMessage,
 } from "@/features/bots/bot-thread-state";
 
 /**
  * The real chat view over fixture data. Sending appends an optimistic message
  * that stays "Sending…", and pressing a card's buttons leaves it confirming or
- * dismissing: there is no server behind the fixture.
+ * dismissing, and Try again stays pending: there is no server behind the fixture.
  */
 export function FixtureChat({
   canManageWorkspace = true,
@@ -23,6 +24,7 @@ export function FixtureChat({
   initialDraft,
   page,
   pending = [],
+  retries = {},
   toolStepsOpen,
 }: {
   canManageWorkspace?: boolean;
@@ -33,6 +35,8 @@ export function FixtureChat({
   initialDraft?: string;
   page: BotThreadPage;
   pending?: PendingBotMessage[];
+  /** This tab's Try again requests, by failed turn id. */
+  retries?: Record<string, BotTurnRetryLocal>;
   toolStepsOpen?: boolean;
 }) {
   const [state, dispatch] = useReducer(botThreadReducer, page, (initial) => ({
@@ -40,6 +44,7 @@ export function FixtureChat({
     pending,
     cards,
     createdSessions,
+    retries,
   }));
   return (
     <BotChatView
@@ -66,6 +71,10 @@ export function FixtureChat({
           });
         }
       }}
+      onOpenSettings={() => undefined}
+      onRetryTurn={(turnId) =>
+        dispatch({ type: "retry-started", turnId, requestId: crypto.randomUUID() })
+      }
       onSend={(text, requestId) =>
         dispatch({ type: "send-started", requestId: requestId ?? crypto.randomUUID(), text })
       }

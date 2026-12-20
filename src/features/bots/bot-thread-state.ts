@@ -1,4 +1,4 @@
-import type { BotCardOutcome } from "@/lib/bots/contracts";
+import { botTurnErrorIsRetryable, type BotCardOutcome } from "@/lib/bots/contracts";
 
 import type { BotCardResolution } from "./bot-message-payload";
 import { BOT_MESSAGE_MAX_CHARACTERS } from "./bot-thread-contracts";
@@ -9,6 +9,7 @@ import type {
   BotTurnView,
 } from "./bot-thread-contracts";
 import type { BotSendErrorCode } from "./bot-send-errors";
+import type { BotRetryErrorCode } from "./bot-settings-contracts";
 
 /** A message the viewer sent that the server has not confirmed yet. */
 export type PendingBotMessage = {
@@ -35,6 +36,15 @@ export type BotCardLocalState =
       sessionPath?: string;
     };
 
+/**
+ * Try again on a failed turn, while this tab asks for it or after it failed.
+ * The request id is kept so pressing Try again after a lost answer repeats
+ * the same request, which `retry_bot_turn` answers idempotently.
+ */
+export type BotTurnRetryLocal =
+  | { phase: "pending"; requestId: string }
+  | { phase: "failed"; requestId: string; error: BotRetryErrorCode };
+
 export type BotThreadState = {
   bot: BotSummary;
   /** Confirmed messages, unique and ascending by `sequence`. */
@@ -59,6 +69,8 @@ export type BotThreadState = {
    * sessions list instead.
    */
   createdSessions: Record<string, string>;
+  /** Try again requests this tab made, by the failed turn's id. */
+  retries: Record<string, BotTurnRetryLocal>;
 };
 
 export type BotThreadAction =
@@ -70,6 +82,9 @@ export type BotThreadAction =
   | { type: "pending-dismissed"; requestId: string }
   | { type: "card-local"; messageId: string; local: BotCardLocalState | null }
   | { type: "card-recorded"; messageId: string; message: BotThreadMessage }
+  | { type: "retry-started"; turnId: string; requestId: string }
+  | { type: "retry-succeeded"; turnId: string; turn: BotTurnView }
+  | { type: "retry-failed"; turnId: string; requestId: string; error: BotRetryErrorCode }
   | { type: "unavailable" };
 
 export function initialBotThreadState(page: BotThreadPage): BotThreadState {
@@ -83,6 +98,7 @@ export function initialBotThreadState(page: BotThreadPage): BotThreadState {
     unavailable: false,
     cards: {},
     createdSessions: {},
+    retries: {},
   };
 }
 
@@ -151,6 +167,10 @@ export function botThreadReducer(state: BotThreadState, action: BotThreadAction)
               pending.requestId === action.requestId ? entry : pending,
             )
           : [...state.pending, entry],
+        // Sending something new ends every Try again that did not go through.
+        retries: Object.fromEntries(
+          Object.entries(state.retries).filter(([, local]) => local.phase === "pending"),
+        ),
       };
     }
     case "send-succeeded":
@@ -193,9 +213,70 @@ export function botThreadReducer(state: BotThreadState, action: BotThreadAction)
       delete cards[action.messageId];
       return { ...state, cards, messages: mergeMessages(state.messages, [action.message]) };
     }
+    case "retry-started":
+      return {
+        ...state,
+        retries: {
+          ...state.retries,
+          [action.turnId]: { phase: "pending", requestId: action.requestId },
+        },
+      };
+    case "retry-succeeded": {
+      const retries = { ...state.retries };
+      delete retries[action.turnId];
+      return { ...state, retries, turns: mergeTurns(state.turns, [action.turn]) };
+    }
+    case "retry-failed":
+      return {
+        ...state,
+        bot: action.error === "archived" ? { ...state.bot, status: "archived" } : state.bot,
+        retries: {
+          ...state.retries,
+          [action.turnId]: { phase: "failed", requestId: action.requestId, error: action.error },
+        },
+      };
     case "unavailable":
       return { ...state, unavailable: true };
   }
+}
+
+function turnOrder(left: BotTurnView, right: BotTurnView) {
+  const byTime = Date.parse(left.queuedAt) - Date.parse(right.queuedAt);
+  return byTime || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
+}
+
+/**
+ * The failed turn this tab may offer Try again on, or null. The same rules as
+ * `retry_bot_turn`, judged on what the tab holds: the newest failed turn, with
+ * a failure retrying can fix, not retried yet, nothing queued or running, the
+ * member's newest message is one it answers (directly or through the turns it
+ * retried), nothing is being sent, and the bot can still take work. The server
+ * decides; this only keeps the button off where it would be refused.
+ */
+export function botRetryableTurnId(
+  state: Pick<BotThreadState, "bot" | "messages" | "turns" | "pending" | "unavailable">,
+): string | null {
+  if (state.unavailable || state.bot.status !== "active") return null;
+  if (state.pending.some(({ status }) => status === "sending")) return null;
+  if (botWorkingState(state)) return null;
+  const turns = Object.values(state.turns);
+  const newestFailed = turns
+    .filter(({ status }) => status === "failed")
+    .sort(turnOrder)
+    .at(-1);
+  if (!newestFailed || !botTurnErrorIsRetryable(newestFailed.errorCode)) return null;
+  if (turns.some(({ retryOfTurnId }) => retryOfTurnId === newestFailed.id)) return null;
+
+  const answers = new Set<string>();
+  for (
+    let turn: BotTurnView | undefined = newestFailed;
+    turn && !answers.has(turn.id);
+    turn = turn.retryOfTurnId ? state.turns[turn.retryOfTurnId] : undefined
+  ) {
+    answers.add(turn.id);
+  }
+  const newestUser = state.messages.findLast((message) => message.view === "user");
+  return newestUser?.turnId && answers.has(newestUser.turnId) ? newestFailed.id : null;
 }
 
 /**
@@ -269,7 +350,8 @@ function outcomeShown(turn: BotTurnView | undefined): turn is BotTurnView {
  * The thread as rows, oldest first: consecutive tool steps of one turn fold
  * into one activity row, and a failed or canceled turn's outcome follows its
  * last loaded message unless the turn already posted a notice explaining it.
- * Unconfirmed sends come last.
+ * A retry that ended with no message of its own is reported after the turn it
+ * retried. Unconfirmed sends come last.
  */
 export function buildBotThreadRows(
   state: Pick<BotThreadState, "messages" | "turns" | "pending">,
@@ -289,6 +371,23 @@ export function buildBotThreadRows(
     lastIndexByTurn.set(message.turnId, index);
     if (message.view === "notice") turnsWithNotice.add(message.turnId);
   });
+
+  // A retry answers the failed turn's messages and can end with none of its
+  // own (lease recovery writes no notice). Its outcome then follows the last
+  // message of the nearest turn it retries that has one.
+  const outcomesAfter = new Map<number, BotTurnView[]>();
+  for (const turn of Object.values(state.turns).sort(turnOrder)) {
+    if (lastIndexByTurn.has(turn.id) || !outcomeShown(turn)) continue;
+    const walked = new Set([turn.id]);
+    let anchor = turn.retryOfTurnId;
+    while (anchor && !lastIndexByTurn.has(anchor) && !walked.has(anchor)) {
+      walked.add(anchor);
+      anchor = state.turns[anchor]?.retryOfTurnId ?? null;
+    }
+    const index = anchor ? lastIndexByTurn.get(anchor) : undefined;
+    if (index === undefined) continue;
+    outcomesAfter.set(index, [...(outcomesAfter.get(index) ?? []), turn]);
+  }
 
   const rows: BotThreadRow[] = [];
   state.messages.forEach((message, index) => {
@@ -327,6 +426,9 @@ export function buildBotThreadRows(
       outcomeShown(turn)
     ) {
       rows.push({ type: "turn-outcome", key: `turn-${turn.id}`, turn });
+    }
+    for (const retry of outcomesAfter.get(index) ?? []) {
+      rows.push({ type: "turn-outcome", key: `turn-${retry.id}`, turn: retry });
     }
   });
   for (const pending of state.pending) {

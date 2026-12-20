@@ -56,6 +56,10 @@ export type BotTurnView = {
   status: BotTurnStatus;
   errorCode: string | null;
   errorDetail: string | null;
+  /** Turns of a bot run in this order; the newest failed turn is the one Try again offers. */
+  queuedAt: string;
+  /** The failed turn this turn retries (Try again), or null. */
+  retryOfTurnId: string | null;
   updatedAt: string;
 };
 

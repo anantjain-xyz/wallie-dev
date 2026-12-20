@@ -186,7 +186,10 @@ describe("readBotThread", () => {
     expect(calls.bot_messages).toContainEqual(["limit", 51]);
     const turnSelect = calls.bot_turns.find(([method]) => method === "select");
     expect(turnSelect?.[1]).not.toContain("*");
-    expect(turnSelect?.[1]).not.toMatch(/attempt_id|lease_id/u);
+    expect(turnSelect?.[1]).not.toMatch(/attempt_id|lease_id|retry_request_id/u);
+    // Try again needs the turn order and which turn retries which.
+    expect(turnSelect?.[1]).toContain("queued_at");
+    expect(turnSelect?.[1]).toContain("retry_of_turn_id");
   });
 
   it("reads forward after a sequence for catch-up and flags another page", async () => {

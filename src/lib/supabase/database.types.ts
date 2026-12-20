@@ -1008,6 +1008,8 @@ export type Database = {
           lease_id: string | null
           output_tokens: number | null
           queued_at: string
+          retry_of_turn_id: string | null
+          retry_request_id: string | null
           started_at: string | null
           status: Database["public"]["Enums"]["bot_turn_status"]
           updated_at: string
@@ -1030,6 +1032,8 @@ export type Database = {
           lease_id?: string | null
           output_tokens?: number | null
           queued_at?: string
+          retry_of_turn_id?: string | null
+          retry_request_id?: string | null
           started_at?: string | null
           status?: Database["public"]["Enums"]["bot_turn_status"]
           updated_at?: string
@@ -1052,6 +1056,8 @@ export type Database = {
           lease_id?: string | null
           output_tokens?: number | null
           queued_at?: string
+          retry_of_turn_id?: string | null
+          retry_request_id?: string | null
           started_at?: string | null
           status?: Database["public"]["Enums"]["bot_turn_status"]
           updated_at?: string
@@ -1066,6 +1072,13 @@ export type Database = {
             referencedRelation: "bots"
             referencedColumns: ["id", "workspace_id"]
           },
+          {
+            foreignKeyName: "bot_turns_retry_of_turn_fk"
+            columns: ["retry_of_turn_id", "bot_id"]
+            isOneToOne: false
+            referencedRelation: "bot_turns"
+            referencedColumns: ["id", "bot_id"]
+          },
         ]
       }
       bots: {
@@ -1073,6 +1086,7 @@ export type Database = {
           created_at: string
           id: string
           instructions_md: string
+          instructions_revision: number
           is_default: boolean
           last_message_sequence: number
           last_read_sequence: number
@@ -1086,6 +1100,7 @@ export type Database = {
           created_at?: string
           id?: string
           instructions_md?: string
+          instructions_revision?: number
           is_default?: boolean
           last_message_sequence?: number
           last_read_sequence?: number
@@ -1099,6 +1114,7 @@ export type Database = {
           created_at?: string
           id?: string
           instructions_md?: string
+          instructions_revision?: number
           is_default?: boolean
           last_message_sequence?: number
           last_read_sequence?: number
@@ -14385,6 +14401,7 @@ export type Database = {
           created_at: string
           id: string
           instructions_md: string
+          instructions_revision: number
           is_default: boolean
           last_message_sequence: number
           last_read_sequence: number
@@ -15041,6 +15058,7 @@ export type Database = {
         }
         Returns: Json
       }
+      get_bot_usage: { Args: { p_bot_id: string }; Returns: Json }
       get_factory_cost_summary: {
         Args: {
           p_factory_id: string
@@ -18717,6 +18735,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      retry_bot_turn: {
+        Args: { p_bot_id: string; p_request_id: string; p_turn_id: string }
+        Returns: Json
+      }
       retry_factory_connector_delivery: {
         Args: {
           p_actor_user_id: string
@@ -19902,6 +19924,14 @@ export type Database = {
           target_workspace_id: string
         }
         Returns: string
+      }
+      set_bot_instructions: {
+        Args: {
+          p_bot_id: string
+          p_expected_revision: number
+          p_instructions_md: string
+        }
+        Returns: Json
       }
       set_factory_improvement_publication_target: {
         Args: {

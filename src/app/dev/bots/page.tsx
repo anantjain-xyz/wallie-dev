@@ -21,7 +21,10 @@ import type { Json } from "@/lib/supabase/database.types";
 
 import { BotUnreadCount } from "@/features/bots/bot-nav-badge";
 
+import type { BotSettingsPayload, BotUsageWindow } from "@/features/bots/bot-settings-contracts";
+
 import { FixtureChat } from "./fixture-chat";
+import { FixtureSettings } from "./fixture-settings";
 
 const bot: BotSummary = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -421,6 +424,8 @@ const turn = (
   status,
   errorCode: error?.[0] ?? null,
   errorDetail: error?.[1] ?? null,
+  queuedAt: "2026-12-19T15:58:00.000Z",
+  retryOfTurnId: null,
   updatedAt: "2026-12-19T15:59:00.000Z",
 });
 const page = (
@@ -547,11 +552,94 @@ ${Array.from({ length: 11 }, (_, index) => `${index + 1}. [#${140 - index}](/w/a
 
 Link without breaks: ${longUrl}`;
 
+const turnC = "00000000-0000-4000-8000-00000000000c";
+const failedOnce = [
+  user(1, turnA, "Summarize what my sessions did today."),
+  failureNotice(2, turnA, "provider_unavailable"),
+];
+
+const usageWindow = (
+  window: BotUsageWindow["window"],
+  since: string,
+  fields: Partial<BotUsageWindow> = {},
+): BotUsageWindow => ({
+  window,
+  since,
+  turns: { finished: 0, succeeded: 0, failed: 0, canceled: 0 },
+  inputTokens: { sum: null, recordedTurns: 0, notRecordedTurns: 0 },
+  outputTokens: { sum: null, recordedTurns: 0, notRecordedTurns: 0 },
+  costUsd: { sum: null, recordedTurns: 0, notRecordedTurns: 0 },
+  ...fields,
+});
+const recordedUsage: BotSettingsPayload["usage"] = {
+  asOf: "2026-12-19T16:00:00.000Z",
+  windows: [
+    usageWindow("24h", "2026-12-18T16:00:00.000Z", {
+      turns: { finished: 4, succeeded: 3, failed: 1, canceled: 0 },
+      inputTokens: { sum: 18_420, recordedTurns: 3, notRecordedTurns: 1 },
+      outputTokens: { sum: 1_312, recordedTurns: 3, notRecordedTurns: 1 },
+      costUsd: { sum: 0.0071, recordedTurns: 3, notRecordedTurns: 1 },
+    }),
+    usageWindow("7d", "2026-12-12T16:00:00.000Z", {
+      turns: { finished: 27, succeeded: 24, failed: 2, canceled: 1 },
+      inputTokens: { sum: 412_903, recordedTurns: 24, notRecordedTurns: 3 },
+      outputTokens: { sum: 20_114, recordedTurns: 24, notRecordedTurns: 3 },
+      costUsd: { sum: 0.1834, recordedTurns: 24, notRecordedTurns: 3 },
+    }),
+    usageWindow("30d", "2026-11-19T16:00:00.000Z", {
+      turns: { finished: 96, succeeded: 90, failed: 4, canceled: 2 },
+      inputTokens: { sum: 1_604_250, recordedTurns: 90, notRecordedTurns: 6 },
+      outputTokens: { sum: 81_377, recordedTurns: 90, notRecordedTurns: 6 },
+      costUsd: { sum: 1.27, recordedTurns: 90, notRecordedTurns: 6 },
+    }),
+  ],
+  activeTurns: 1,
+  latestAnswer: { at: "2026-12-19T15:58:00.000Z", model: "openrouter/auto" },
+};
+/** Replies that finished without the provider reporting usage (and one stopped). */
+const unrecordedUsage: BotSettingsPayload["usage"] = {
+  asOf: "2026-12-19T16:00:00.000Z",
+  windows: [
+    usageWindow("24h", "2026-12-18T16:00:00.000Z"),
+    usageWindow("7d", "2026-12-12T16:00:00.000Z", {
+      turns: { finished: 2, succeeded: 1, failed: 0, canceled: 1 },
+      inputTokens: { sum: null, recordedTurns: 0, notRecordedTurns: 2 },
+      outputTokens: { sum: null, recordedTurns: 0, notRecordedTurns: 2 },
+      costUsd: { sum: null, recordedTurns: 0, notRecordedTurns: 2 },
+    }),
+    usageWindow("30d", "2026-11-19T16:00:00.000Z", {
+      turns: { finished: 2, succeeded: 1, failed: 0, canceled: 1 },
+      inputTokens: { sum: null, recordedTurns: 0, notRecordedTurns: 2 },
+      outputTokens: { sum: null, recordedTurns: 0, notRecordedTurns: 2 },
+      costUsd: { sum: null, recordedTurns: 0, notRecordedTurns: 2 },
+    }),
+  ],
+  activeTurns: 0,
+  latestAnswer: { at: "2026-12-14T11:00:00.000Z", model: null },
+};
+const settings = (instructions: string, usage = recordedUsage): BotSettingsPayload => ({
+  instructions,
+  instructionsRevision: 3,
+  usage,
+});
+const filledInstructions = `Answer in short bullet points.
+Lead with anything that is failing or waiting on me.
+Use plain words; skip pleasantries.`;
+
 function Scenario({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section aria-label={title} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
       <h2 className="type-section-title">{title}</h2>
       <div className="h-[36rem] rounded-content border border-border bg-sheet px-4">{children}</div>
+    </section>
+  );
+}
+
+function SettingsScenario({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
+      <h2 className="type-section-title">{title}</h2>
+      {children}
     </section>
   );
 }
@@ -618,6 +706,71 @@ export default function BotsFixturePage() {
               error: "network",
             },
           ]}
+        />
+      </Scenario>
+      <Scenario title="Try again offered">
+        <FixtureChat page={page(failedOnce, [failedTurn(turnA, "provider_unavailable")])} />
+      </Scenario>
+      <Scenario title="Try again pending">
+        <FixtureChat
+          page={page(failedOnce, [failedTurn(turnA, "provider_unavailable")])}
+          retries={{
+            [turnA]: { phase: "pending", requestId: "00000000-0000-4000-c000-000000000001" },
+          }}
+        />
+      </Scenario>
+      <Scenario title="Try again did not go through">
+        <FixtureChat
+          page={page(failedOnce, [failedTurn(turnA, "provider_unavailable")])}
+          retries={{
+            [turnA]: {
+              phase: "failed",
+              requestId: "00000000-0000-4000-c000-000000000001",
+              error: "network",
+            },
+          }}
+        />
+      </Scenario>
+      <Scenario title="Try again refused">
+        <FixtureChat
+          page={page(failedOnce, [failedTurn(turnA, "provider_unavailable")])}
+          retries={{
+            [turnA]: {
+              phase: "failed",
+              requestId: "00000000-0000-4000-c000-000000000001",
+              error: "turn_active",
+            },
+          }}
+        />
+      </Scenario>
+      <Scenario title="Tried again: the retry is answering">
+        <FixtureChat
+          page={page(failedOnce, [
+            failedTurn(turnA, "provider_unavailable"),
+            { ...turn(turnC, "running"), retryOfTurnId: turnA },
+          ])}
+        />
+      </Scenario>
+      <Scenario title="Tried again and answered">
+        <FixtureChat
+          page={page(
+            [
+              ...failedOnce,
+              reply(3, turnC, "Three sessions moved today: **#139** is waiting for your review."),
+            ],
+            [
+              failedTurn(turnA, "provider_unavailable"),
+              { ...turn(turnC, "succeeded"), retryOfTurnId: turnA },
+            ],
+          )}
+        />
+      </Scenario>
+      <Scenario title="Failure that Try again can't fix">
+        <FixtureChat
+          page={page(
+            [user(1, turnA, "Status?"), failureNotice(2, turnA, "openrouter_key_rejected")],
+            [failedTurn(turnA, "openrouter_key_rejected")],
+          )}
         />
       </Scenario>
       <Scenario title="Missing OpenRouter key, workspace owner">
@@ -751,6 +904,58 @@ export default function BotsFixturePage() {
       <Scenario title="Session events">
         <FixtureChat page={page(sessionEvents, [turn(turnA, "succeeded")])} />
       </Scenario>
+      <SettingsScenario title="Settings: loading">
+        <FixtureSettings payload={null} />
+      </SettingsScenario>
+      <SettingsScenario title="Settings: no instructions, usage not recorded">
+        <FixtureSettings payload={settings("", unrecordedUsage)} />
+      </SettingsScenario>
+      <SettingsScenario title="Settings: instructions and usage">
+        <FixtureSettings payload={settings(filledInstructions)} />
+      </SettingsScenario>
+      <SettingsScenario title="Settings: edited, then saved">
+        <FixtureSettings
+          payload={settings(filledInstructions)}
+          then={[
+            { type: "edited", text: "Answer in one short sentence." },
+            { type: "save-started" },
+            {
+              type: "save-succeeded",
+              saved: { instructions: "Answer in one short sentence.", instructionsRevision: 4 },
+            },
+          ]}
+        />
+      </SettingsScenario>
+      <SettingsScenario title="Settings: saving">
+        <FixtureSettings
+          payload={settings(filledInstructions)}
+          then={[
+            { type: "edited", text: "Answer in one short sentence." },
+            { type: "save-started" },
+          ]}
+        />
+      </SettingsScenario>
+      <SettingsScenario title="Settings: changed in another tab">
+        <FixtureSettings
+          payload={settings(filledInstructions)}
+          then={[
+            { type: "edited", text: "Answer in one short sentence." },
+            { type: "save-failed", error: "stale" },
+          ]}
+        />
+      </SettingsScenario>
+      <SettingsScenario title="Settings: over the limit">
+        <FixtureSettings
+          payload={settings(filledInstructions)}
+          then={[{ type: "edited", text: "Keep it short. ".repeat(1_334) }]}
+        />
+      </SettingsScenario>
+      <SettingsScenario title="Settings: archived bot">
+        <FixtureSettings archived payload={settings(filledInstructions, unrecordedUsage)} />
+      </SettingsScenario>
+      <SettingsScenario title="Settings: could not load">
+        <FixtureSettings payload={null} then={[{ type: "load-failed", error: "network" }]} />
+      </SettingsScenario>
       <section aria-label="Unread badge" className="grid gap-2">
         <h2 className="type-section-title">Unread badge</h2>
         <ul className="flex w-56 flex-col gap-1 rounded-content border border-border bg-sheet p-2">
