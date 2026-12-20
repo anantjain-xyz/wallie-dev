@@ -26,6 +26,7 @@ import type { BotNotesPayload } from "@/features/bots/bot-memory-contracts";
 import type { BotThreadSummaryPayload } from "@/features/bots/bot-summary-contracts";
 import type { BotSettingsPayload, BotUsageWindow } from "@/features/bots/bot-settings-contracts";
 
+import { FixtureBriefs } from "./fixture-briefs";
 import { FixtureChat } from "./fixture-chat";
 import { FixtureMemory } from "./fixture-memory";
 import { FixtureSummary } from "./fixture-summary";
@@ -565,6 +566,75 @@ const sessionEvents = [
   }),
 ];
 
+/** A brief as the runner writes it on a session-event turn: its notice, then the brief. */
+const briefTurnA = "00000000-0000-4000-8000-0000000000ba";
+const briefTurnB = "00000000-0000-4000-8000-0000000000bb";
+const briefTurn = (id: string, status: BotTurnView["status"], notice: number) => ({
+  ...turn(id, status),
+  briefOfMessageId: messageId(notice),
+});
+const brief = (
+  sequence: number,
+  turnId: string,
+  event: "review_ready" | "run_failed",
+  session: { number: number; title: string },
+  markdown: string,
+  step = 0,
+) =>
+  row(sequence, turnId, {
+    author: "bot",
+    kind: "message",
+    body_md: markdown,
+    payload: {
+      final: true,
+      model: "openrouter/auto",
+      step,
+      brief: {
+        notice_message_id: messageId(sequence - 1 - step),
+        event,
+        session: {
+          id: `00000000-0000-4000-b300-${String(session.number).padStart(12, "0")}`,
+          number: session.number,
+          title: session.title,
+          path: `/w/acme/sessions/${session.number}`,
+        },
+      },
+    },
+  });
+const billingSession = { number: 131, title: "Migrate billing webhooks" };
+const briefThread = [
+  sessionEvent(
+    1,
+    "review_ready",
+    'The Plan stage (version 2) of #142 "Fix flaky checkout test" is ready for review.',
+    checkoutSession,
+    { stage: { slug: "plan", name: "Plan" }, artifact: { version: 2 } },
+  ),
+  tool(2, briefTurnA, "get_session", "Read session #142", { number: 142 }, 0),
+  tool(3, briefTurnA, "read_artifact", "Read the Plan artifact of #142", { number: 142 }, 1),
+  brief(
+    4,
+    briefTurnA,
+    "review_ready",
+    checkoutSession,
+    `[#142 Fix flaky checkout test](/w/acme/sessions/142) has a Plan ready (version 2).
+
+- It retries the payment step only when the gateway times out, and adds a test for it.
+- Version 1 was rejected for retrying every failure; this version addresses that.
+- Check the new timeout of 8 seconds before you decide.
+
+**Your call:** approve the Plan or request changes on the session page.`,
+    2,
+  ),
+  sessionEvent(
+    5,
+    "run_failed",
+    'The Build run of #131 "Migrate billing webhooks" failed and will not be retried automatically.',
+    billingSession,
+    { reason: "run_error", stage: { slug: "build", name: "Build" } },
+  ),
+];
+
 const longUrl = `https://example.com/${"very-long-path-segment-".repeat(12)}end`;
 const longMarkdown = `Here is the full log line you asked about:
 
@@ -1079,6 +1149,25 @@ export default function BotsFixturePage() {
       <Scenario title="Session events">
         <FixtureChat page={page(sessionEvents, [turn(turnA, "succeeded")])} />
       </Scenario>
+      <Scenario title="Briefs: a brief after its notice, another being written">
+        <FixtureChat
+          page={page(briefThread, [
+            briefTurn(briefTurnA, "succeeded", 1),
+            briefTurn(briefTurnB, "running", 5),
+          ])}
+        />
+      </Scenario>
+      <Scenario title="Briefs: a brief that failed shows only its notice">
+        <FixtureChat
+          page={page(briefThread.slice(0, 1), [
+            {
+              ...briefTurn(briefTurnA, "failed", 1),
+              errorCode: "provider_unavailable",
+              errorDetail: BOT_TURN_ERROR_DETAILS.provider_unavailable,
+            },
+          ])}
+        />
+      </Scenario>
       <Scenario title="Memory: saved and forgotten notes">
         <FixtureChat
           page={page(memoryThread, [
@@ -1158,6 +1247,35 @@ export default function BotsFixturePage() {
       </SettingsScenario>
       <SettingsScenario title="Summary section: could not load">
         <FixtureSummary payload={null} then={[{ type: "load-failed", error: "network" }]} />
+      </SettingsScenario>
+      <SettingsScenario title="Briefs section: off (default)">
+        <FixtureBriefs
+          loaded={{
+            phase: "ready",
+            briefs: { enabled: false, revision: 0, lastDay: { queued: 0, cap: 20 } },
+          }}
+        />
+      </SettingsScenario>
+      <SettingsScenario title="Briefs section: on, saving">
+        <FixtureBriefs
+          loaded={{
+            phase: "ready",
+            briefs: { enabled: true, revision: 3, lastDay: { queued: 7, cap: 20 } },
+          }}
+          saving
+        />
+      </SettingsScenario>
+      <SettingsScenario title="Briefs section: a change from another tab">
+        <FixtureBriefs
+          loaded={{
+            phase: "ready",
+            briefs: { enabled: true, revision: 4, lastDay: { queued: 20, cap: 20 } },
+          }}
+          saveError="stale"
+        />
+      </SettingsScenario>
+      <SettingsScenario title="Briefs section: could not load">
+        <FixtureBriefs loaded={{ phase: "failed", error: "network" }} />
       </SettingsScenario>
       <SettingsScenario title="Settings: loading">
         <FixtureSettings payload={null} />
