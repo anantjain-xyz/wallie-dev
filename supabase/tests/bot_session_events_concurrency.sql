@@ -11,7 +11,7 @@ set local "request.jwt.claim.role" = 'service_role';
 
 -- Committed fixture in the seeded workspace: the seeded owner's default bot
 -- (session-event notices go to default bots only, migration
--- 20261220204200_bot_management), created here unless it already exists, and
+-- 20261220204300_bot_management), created here unless it already exists, and
 -- a plan-stage session with an artifact ready for review.
 insert into public.bots(id, workspace_id, owner_member_id, is_default, name)
 select 'b0750000-0000-4000-8000-000000000701', 'b1b2c3d4-0001-4000-8000-000000000001',

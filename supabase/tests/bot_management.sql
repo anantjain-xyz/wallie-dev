@@ -1,4 +1,4 @@
--- Bot management (migration 20261220204200_bot_management, docs/architecture/bots.md,
+-- Bot management (migration 20261220204300_bot_management, docs/architecture/bots.md,
 -- "Several bots"): create_bot (owner, name and instruction rules, idempotency,
 -- caps, the default bot first, unique names), rename_bot, archive_bot and
 -- unarchive_bot (the default bot refused, turns canceled, the cap on
