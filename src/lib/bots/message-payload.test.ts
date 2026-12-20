@@ -138,6 +138,36 @@ describe("bot message payloads", () => {
     ).toEqual({ kind: "bot_turn_failed", errorCode: "turn_timeout", secretName: null });
   });
 
+  it("reads a spend limit notice with when the oldest spend ages out", () => {
+    const notice = parseBotNotice({
+      code: "bot_spend_limit",
+      error_code: "bot_spend_limit_reached",
+      final: true,
+      retry_at: "2026-12-21T09:30:00+00:00",
+      settings: "workspace_bot_spend",
+      step: 0,
+    });
+    expect(notice).toEqual({
+      kind: "bot_spend_limit",
+      errorCode: "bot_spend_limit_reached",
+      secretName: null,
+      retryAt: "2026-12-21T09:30:00+00:00",
+    });
+    expect("retryAt" in notice).toBe(true);
+    // A malformed time is unknown, never guessed; an older runner's turn reads alike.
+    expect(
+      parseBotNotice({
+        code: "bot_spend_limit",
+        error_code: "bot_call_limit_reached",
+        retry_at: "soon",
+      }).retryAt,
+    ).toBeNull();
+    expect(botNoticeKindForError("bot_call_limit_reached")).toBe("bot_spend_limit");
+    expect(
+      "retryAt" in parseBotNotice({ code: "bot_turn_failed", error_code: "turn_timeout" }),
+    ).toBe(false);
+  });
+
   it("falls back for unknown notices and keeps a safe secret name", () => {
     expect(parseBotNotice({ code: "budget_paused" })).toEqual({
       kind: "generic",

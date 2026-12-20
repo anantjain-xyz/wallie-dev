@@ -23,7 +23,11 @@ import { DictationButton } from "@/features/dictation/dictation-button";
 import { insertDictatedText } from "@/features/dictation/text-insertion";
 import type { WallieRealtimeConnectionState } from "@/features/wallie/activity-summary";
 import { BOT_OPENROUTER_SECRET_NAME } from "@/lib/bots/contracts";
-import { workspaceIntegrationsPath, workspaceSessionsPath } from "@/lib/routes";
+import {
+  workspaceIntegrationsPath,
+  workspaceSessionsPath,
+  workspaceUsageAndRetentionPath,
+} from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 import type { BotActionCard } from "./bot-card-actions";
@@ -45,6 +49,7 @@ import {
 } from "@/lib/bots/message-payload";
 import { BotMemoryNoticeView, botMemoryAnnouncement, botSavedNoteState } from "./bot-memory-notice";
 import { botSendErrorCopy } from "./bot-send-errors";
+import { BotSpendNotice, botSpendNoticeTitle } from "./bot-spend-notice";
 import { botRetryErrorCopy, botRetryErrorIsTransient } from "./bot-settings-contracts";
 import {
   BOT_MESSAGE_MAX_CHARACTERS,
@@ -161,6 +166,8 @@ function announcementFor(message: BotThreadMessage, botName: string) {
         return `${botName} needs a working OpenRouter API key before it can reply.`;
       case "openrouter_payment_required":
         return `${botName} can’t reply until the workspace’s OpenRouter account has credit.`;
+      case "bot_spend_limit":
+        return botSpendNoticeTitle(botName, message.notice.errorCode);
       default:
         return `${botName}: ${message.text || "Notice"}`;
     }
@@ -228,6 +235,7 @@ export function BotChatView({
   const length = botMessageLength(draft);
   const overLimit = length > BOT_MESSAGE_MAX_CHARACTERS;
   const integrationsHref = workspaceIntegrationsPath(workspaceSlug, "workspace-secrets");
+  const spendSettingsHref = workspaceUsageAndRetentionPath(workspaceSlug, "bot-spending");
   const notice = connectionNotice(connection);
   const firstSequence = state.messages[0]?.sequence ?? null;
   // Cards expire on their own clock; start from the server's time so the first render matches.
@@ -486,6 +494,7 @@ export function BotChatView({
                     forgottenNoteIds={forgottenNoteIds}
                     initialNow={initialNow}
                     integrationsHref={integrationsHref}
+                    spendSettingsHref={spendSettingsHref}
                     noteStates={state.notes}
                     now={now}
                     onConfirmCard={onConfirmCard}
@@ -652,6 +661,8 @@ type RowProps = {
   forgottenNoteIds: ReadonlySet<string>;
   initialNow: string;
   integrationsHref: string;
+  /** Workspace → Usage & retention → Bot spending, for the spend limit notice. */
+  spendSettingsHref: string;
   /** Forget requests this tab made, by note id. */
   noteStates: Record<string, BotNoteLocal>;
   now: number;
@@ -719,7 +730,7 @@ function UserBubble({ children, className }: { children: string; className?: str
 }
 
 function BotMessageView({ message, ...props }: RowProps & { message: BotThreadMessage }) {
-  const { botName, canManageWorkspace, initialNow, integrationsHref } = props;
+  const { botName, canManageWorkspace, initialNow, integrationsHref, spendSettingsHref } = props;
   switch (message.view) {
     case "user":
       return (
@@ -752,9 +763,12 @@ function BotMessageView({ message, ...props }: RowProps & { message: BotThreadMe
           canManageWorkspace={canManageWorkspace}
           detail={message.text}
           errorCode={message.notice.errorCode}
+          initialNow={initialNow}
           integrationsHref={integrationsHref}
           kind={message.notice.kind}
+          retryAt={message.notice.retryAt}
           secretName={message.notice.secretName}
+          spendSettingsHref={spendSettingsHref}
         >
           {message.turnId ? <BotTurnRetry {...props} turnId={message.turnId} /> : null}
         </BotProblemNotice>
@@ -1276,9 +1290,13 @@ type BotProblemNoticeProps = {
   /** The runner's fixed explanation (`BOT_TURN_ERROR_DETAILS`), shown as plain text. */
   detail?: string | null;
   errorCode: string | null;
+  initialNow: string;
   integrationsHref: string;
   kind: Exclude<BotNoticeKind, "generic">;
+  /** For `bot_spend_limit`: when the member's oldest spend ages out. */
+  retryAt?: string | null;
   secretName?: string | null;
+  spendSettingsHref: string;
   /** A canceled turn, as opposed to a failed one. */
   stopped?: boolean;
 };
@@ -1309,12 +1327,29 @@ export function BotProblemNotice({
   canManageWorkspace,
   detail,
   errorCode,
+  initialNow,
   integrationsHref,
   kind,
+  retryAt = null,
   secretName,
+  spendSettingsHref,
   stopped = false,
 }: BotProblemNoticeProps) {
   const secret = secretName ?? BOT_OPENROUTER_SECRET_NAME;
+  if (kind === "bot_spend_limit" && !stopped) {
+    return (
+      <BotSpendNotice
+        botName={botName}
+        canManageWorkspace={canManageWorkspace}
+        errorCode={errorCode}
+        initialNow={initialNow}
+        retryAt={retryAt}
+        settingsHref={spendSettingsHref}
+      >
+        {children}
+      </BotSpendNotice>
+    );
+  }
   if (kind === "openrouter_key_required") {
     const verb = errorCode === "openrouter_key_missing" || !errorCode ? "Add" : "Save";
     return (
@@ -1388,7 +1423,7 @@ export function BotProblemNotice({
 
 /** A failed or stopped turn that posted no notice of its own (`message_conflict`, a cancel). */
 function BotTurnOutcome({ turn, ...props }: RowProps & { turn: BotTurnView }) {
-  const { botName, canManageWorkspace, integrationsHref } = props;
+  const { botName, canManageWorkspace, initialNow, integrationsHref, spendSettingsHref } = props;
   const kind = botNoticeKindForError(turn.errorCode);
   return (
     <div data-bot-turn-outcome={turn.status}>
@@ -1397,8 +1432,10 @@ function BotTurnOutcome({ turn, ...props }: RowProps & { turn: BotTurnView }) {
         canManageWorkspace={canManageWorkspace}
         detail={turn.errorDetail}
         errorCode={turn.errorCode}
+        initialNow={initialNow}
         integrationsHref={integrationsHref}
         kind={kind === "generic" ? "bot_turn_failed" : kind}
+        spendSettingsHref={spendSettingsHref}
         stopped={turn.status !== "failed"}
       >
         <BotTurnRetry {...props} turnId={turn.id} />

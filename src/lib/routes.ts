@@ -392,7 +392,7 @@ export function workspaceGitHubCallbackReturnPath(
   return workspaceAreaPath(workspaceSlug, "integrations", { github: status, reason });
 }
 
-export type WorkspaceUsageSection = "usage" | "run-exports" | "maintenance";
+export type WorkspaceUsageSection = "usage" | "bot-spending" | "run-exports" | "maintenance";
 
 /** Workspace usage, run exports, and maintenance. Run retention is per factory, on Policies. */
 export function workspaceUsageAndRetentionPath(

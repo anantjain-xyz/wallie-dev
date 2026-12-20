@@ -239,6 +239,71 @@ describe("BotChatView", () => {
     expect(document.querySelectorAll("[data-bot-notice]")).toHaveLength(1);
   });
 
+  it.each([
+    [true, "bot_spend_limit_reached", /daily spending limit/u],
+    [false, "bot_spend_limit_reached", /daily spending limit/u],
+    [true, "bot_call_limit_reached", /daily limit on model calls/u],
+    [false, "bot_call_limit_reached", /daily limit on model calls/u],
+  ] as const)(
+    "says when a spend limit lifts and who can change it (manager: %s, %s)",
+    (canManage, errorCode, title) => {
+      const onRetryTurn = vi.fn();
+      renderView(
+        initialBotThreadState(
+          page(
+            [
+              user,
+              {
+                id: "m2",
+                sequence: 2,
+                requestId: "r2",
+                turnId: "t1",
+                createdAt: "2026-12-19T10:00:05.000Z",
+                view: "notice",
+                notice: {
+                  kind: "bot_spend_limit",
+                  errorCode,
+                  secretName: null,
+                  retryAt: "2026-12-20T09:30:00.000Z",
+                },
+                text: "Your bots reached a limit.",
+              },
+            ],
+            { turns: [failedTurn(errorCode)] },
+          ),
+        ),
+        { canManageWorkspace: canManage, onRetryTurn },
+      );
+      const shown = document.querySelector('[data-bot-notice="bot_spend_limit"]') as HTMLElement;
+      expect(document.querySelectorAll("[data-bot-notice]")).toHaveLength(1);
+      expect(within(shown).getByText(title)).toBeInTheDocument();
+      expect(within(shown).getByText(/You can send your message again after/u)).toBeInTheDocument();
+      expect(shown.querySelector('time[datetime="2026-12-20T09:30:00.000Z"]')).not.toBeNull();
+      const link = within(shown).queryByRole("link", {
+        name: "Workspace → Usage & retention → Bot spending",
+      });
+      if (canManage) {
+        expect(link).toHaveAttribute("href", "/w/acme/workspace/usage#bot-spending");
+      } else {
+        expect(link).toBeNull();
+        expect(
+          within(shown).getByText(/A workspace owner or admin can change the limit/u),
+        ).toBeInTheDocument();
+      }
+      // Not retryable: trying again would meet the same limit.
+      expect(screen.queryByRole("button", { name: /try again/iu })).toBeNull();
+    },
+  );
+
+  it("reads a spend limit failure from the turn alone, without a time it was not given", () => {
+    renderView(
+      initialBotThreadState(page([user], { turns: [failedTurn("bot_call_limit_reached")] })),
+    );
+    const shown = document.querySelector('[data-bot-notice="bot_spend_limit"]') as HTMLElement;
+    expect(within(shown).getByText(/daily limit on model calls/u)).toBeInTheDocument();
+    expect(within(shown).getByText(/once your oldest use ages out/u)).toBeInTheDocument();
+  });
+
   it("shows other runner failures with their fixed detail and code", () => {
     renderView(
       initialBotThreadState(

@@ -128,6 +128,8 @@ export const BOT_TURN_ERROR_CODES = [
   "max_steps_exhausted",
   "message_conflict",
   "internal_error",
+  "bot_spend_limit_reached",
+  "bot_call_limit_reached",
 ] as const;
 export type BotTurnErrorCode = (typeof BOT_TURN_ERROR_CODES)[number];
 
@@ -135,6 +137,10 @@ export type BotTurnErrorCode = (typeof BOT_TURN_ERROR_CODES)[number];
  * Failed turns the owner may retry with Try again: the failure may not happen
  * again. Missing, unreadable or rejected keys and missing credit need someone
  * to act first, and the notice says who; a canceled turn did not fail.
+ * `bot_spend_limit_reached` and `bot_call_limit_reached` are not retryable
+ * either: Try again would meet the same check until the member's oldest
+ * spend ages out or an owner or admin changes the limit, so the notice says
+ * when and who, and the member sends the message again.
  * `lease_expired` is written by lease recovery, not the runner. Mirrors
  * `internal.bot_turn_retryable_error_codes()`; pgTAP pins both lists.
  */
@@ -161,6 +167,7 @@ export function botTurnErrorIsRetryable(code: string | null | undefined) {
 export type BotNoticeCode =
   | "openrouter_key_required"
   | "openrouter_payment_required"
+  | "bot_spend_limit"
   | "bot_turn_failed";
 
 /** Shown to the owner; fixed text only, so it can never carry key material. */
@@ -179,6 +186,10 @@ export const BOT_TURN_ERROR_DETAILS: Record<BotTurnErrorCode, string> = {
   max_steps_exhausted: "The reply needed more tool steps than one turn allows.",
   message_conflict: "The reply could not be recorded consistently.",
   internal_error: "Something went wrong while preparing the reply.",
+  bot_spend_limit_reached:
+    "Your bots reached this workspace's spending limit for the last 24 hours. A workspace owner or admin can change the limit in Workspace → Usage & retention.",
+  bot_call_limit_reached:
+    "Your bots reached this workspace's limit on model calls for the last 24 hours. A workspace owner or admin can change the limit in Workspace → Usage & retention.",
 };
 
 export function botNoticeCode(code: BotTurnErrorCode): BotNoticeCode {
@@ -189,6 +200,8 @@ export function botNoticeCode(code: BotTurnErrorCode): BotNoticeCode {
   )
     return "openrouter_key_required";
   if (code === "openrouter_payment_required") return "openrouter_payment_required";
+  if (code === "bot_spend_limit_reached" || code === "bot_call_limit_reached")
+    return "bot_spend_limit";
   return "bot_turn_failed";
 }
 
