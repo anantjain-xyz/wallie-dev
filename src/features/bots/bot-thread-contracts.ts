@@ -3,6 +3,7 @@ import type { SanitizedMarkdownHtml } from "@/components/shared/markdown-content
 import type {
   BotCard,
   BotCardResolution,
+  BotMemoryNotice,
   BotNotice,
   BotSessionEventNotice,
   BotToolStep,
@@ -45,6 +46,11 @@ export type BotThreadMessage = BotThreadMessageBase &
     | { view: "card"; card: BotCard }
     /** A session-event notice: a session the owner can act on changed. */
     | { view: "session_event"; event: BotSessionEventNotice }
+    /**
+     * A note saved to or forgotten from the bot's memory. `memory.note` is
+     * plain text: never render it as Markdown or HTML.
+     */
+    | { view: "memory"; memory: BotMemoryNotice }
     /** A `card_resolved` notice: it settles its card and is never a row of its own. */
     | { view: "card_resolution"; resolution: BotCardResolution }
   );
