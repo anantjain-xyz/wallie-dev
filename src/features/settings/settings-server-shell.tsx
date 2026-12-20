@@ -13,6 +13,7 @@ import { WorkspacePersonalProfile } from "@/features/settings/workspace-member-s
 export { SettingsSectionError, SettingsSectionFallback };
 
 type SettingsSectionsProps = {
+  archivedBots?: ReactNode;
   leaveWorkspace?: ReactNode;
   personalConnections?: ReactNode;
   personalProviderAccess?: ReactNode;
@@ -21,13 +22,14 @@ type SettingsSectionsProps = {
 };
 
 /**
- * The Settings sections: the viewer's profile, provider access, Slack account, connected apps,
- * and leaving the workspace. The route renders the frame around them from its layout, outside the loading boundary.
+ * The Settings sections: the viewer's profile, provider access, archived bots, Slack account,
+ * connected apps, and leaving the workspace. The route renders the frame around them from its layout, outside the loading boundary.
  */
 export function SettingsSections(props: SettingsSectionsProps) {
   const omitted = [
     ...(props.workspaceProfile ? [] : ["profile"]),
     ...(props.personalProviderAccess ? [] : ["provider-access"]),
+    ...(props.archivedBots ? [] : ["archived-bots"]),
     ...(props.personalSlack ? [] : ["slack-account"]),
     ...(props.personalConnections ? [] : ["connected-clients"]),
     ...(props.leaveWorkspace ? [] : ["leave-workspace"]),
@@ -47,6 +49,7 @@ export function SettingsSections(props: SettingsSectionsProps) {
           {props.personalProviderAccess}
         </Suspense>
       ) : null}
+      {props.archivedBots}
       {props.personalSlack ? (
         <Suspense
           fallback={<SettingsSectionFallback anchors={["slack-account"]} label="Slack account" />}

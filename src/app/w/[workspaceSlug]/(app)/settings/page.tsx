@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
+import { ArchivedBotsPanel } from "@/features/bots/bot-list-archived-lazy";
 import { LeaveWorkspaceSection } from "@/features/settings/leave-workspace-section";
 import { PersonalOAuthConnections } from "@/features/settings/personal-oauth-connections";
 import { PersonalProviderAccess } from "@/features/settings/personal-provider-access";
@@ -9,6 +10,7 @@ import { PersonalSlackAccount } from "@/features/settings/personal-slack-account
 import { loadSettingsPageData } from "@/features/settings/data";
 import { legacySettingsQueryHome } from "@/features/settings/settings-section-homes";
 import { SettingsSections } from "@/features/settings/settings-server-shell";
+import { Section } from "@/features/settings/settings-ui";
 import { workspaceConnectorsPath } from "@/lib/routes";
 
 type SettingsSearchParams = Record<string, string | string[] | undefined>;
@@ -35,7 +37,7 @@ function searchParamsOf(query: SettingsSearchParams) {
 }
 
 /**
- * Settings: the signed-in member's own profile, provider access, Slack account, connected apps,
+ * Settings: the signed-in member's own profile, provider access, archived bots, Slack account, connected apps,
  * and leaving the workspace. Old Settings URLs for sections that moved to the Workspace area or under Factory are
  * forwarded by `settings-section-homes.ts`: here when the query alone decides it, otherwise
  * by the outline rail once the hash is known.
@@ -67,6 +69,15 @@ export default async function SettingsPage({ params, searchParams }: SettingsPag
 
   return (
     <SettingsSections
+      archivedBots={
+        <Section
+          anchorId="archived-bots"
+          tagline="Archived bots keep their conversation and usage. Open one to read it, or unarchive it to talk to it again."
+          title="Archived bots"
+        >
+          <ArchivedBotsPanel workspaceSlug={workspaceSlug} />
+        </Section>
+      }
       leaveWorkspace={
         <LeaveWorkspaceSection
           isOwner={initialData.currentMember.role === "owner"}

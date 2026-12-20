@@ -28,6 +28,7 @@ const SECTION_BODY_HEIGHTS: Readonly<Record<string, string>> = {
   maintenance: "h-48",
   profile: "h-40",
   "provider-access": "h-80",
+  "archived-bots": "h-24",
   "slack-account": "h-40",
   "connected-clients": "h-48",
   "leave-workspace": "h-40",

@@ -12,7 +12,10 @@ import { registerSettingsLeaveGuard } from "@/features/settings/settings-leave-g
 const navigate = vi.fn();
 const push = vi.fn();
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/w/acme/sessions",
+  useRouter: () => ({ push }),
+}));
 
 vi.mock("next/link", () => ({
   useLinkStatus: () => ({ pending: false }),

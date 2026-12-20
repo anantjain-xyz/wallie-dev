@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 
 import { FIXTURE_BOTS_AT_CAP } from "../fixture-bot-list";
-import { FixtureCreate, FixtureIdentity, FixtureSwitcherChat } from "../fixture-management";
+import { FixtureChat } from "../fixture-chat";
+import { FixtureCreate, FixtureIdentity } from "../fixture-management";
 import { researchThread } from "../fixture-threads";
 
 const instructions = `Watch sessions whose title starts with “Release”.
@@ -31,10 +32,10 @@ function Scenario({
 }
 
 /**
- * Several bots per member: the switcher in the chat header, New bot, and the
- * settings' name and archive section. The open menu and the archive
- * confirmation have their own routes (`/dev/bots/switcher`,
- * `/dev/bots/archive-confirm`), since each covers the page.
+ * Several bots per member: a second bot's chat, New bot, and the settings'
+ * name and archive section. The sidebar's bot list is `/dev/bots/sidebar`,
+ * Settings' archived bots `/dev/bots/archived`, and the archive confirmation
+ * `/dev/bots/archive-confirm`, since it covers the page.
  */
 export default function BotManagementFixturePage() {
   return (
@@ -42,14 +43,14 @@ export default function BotManagementFixturePage() {
       <header className="grid gap-1">
         <h1 className="type-title">Bot management fixtures</h1>
         <p className="text-sm text-muted">
-          The bot switcher, New bot, rename and archive with fixture data. No sign-in or database.
+          A second bot, New bot, rename and archive with fixture data. No sign-in or database.
         </p>
       </header>
-      <Scenario chat title="Another bot, with the switcher next to Settings">
-        <FixtureSwitcherChat page={researchThread("active")} />
+      <Scenario chat title="Another bot">
+        <FixtureChat page={researchThread("active")} />
       </Scenario>
       <Scenario chat title="An archived bot: read-only">
-        <FixtureSwitcherChat page={researchThread("archived")} />
+        <FixtureChat page={researchThread("archived")} />
       </Scenario>
       <Scenario title="New bot: empty">
         <FixtureCreate />
