@@ -21,6 +21,7 @@ import {
   botSettingsSaveErrorCopy,
   botUsageCell,
   botUsageRepliesSummary,
+  botUsageWindowCoverage,
   formatBotCost,
   formatBotTokens,
   type BotSettingsState,
@@ -108,7 +109,7 @@ function BotInstructionsForm({
       <textarea
         aria-describedby={describedBy}
         aria-invalid={problem ? true : undefined}
-        className="ui-textarea min-h-40 w-full resize-y text-sm"
+        className="ui-textarea w-full resize-y text-sm"
         disabled={state.saving}
         id={`${id}-text`}
         onChange={(event) => onChange(event.target.value)}
@@ -118,6 +119,8 @@ function BotInstructionsForm({
             : "For example: Answer in short bullet points. Flag failing checks first."
         }
         readOnly={archived}
+        // Rows, not a min-height class: the phone-width target rule overrides min-height.
+        rows={7}
         value={state.draft}
       />
       <div className="flex min-h-5 flex-wrap items-start justify-between gap-x-4 gap-y-1">
@@ -165,9 +168,9 @@ function BotInstructionsForm({
             Cancel
           </button>
           <button
-            aria-disabled={!dirty || Boolean(problem) || undefined}
+            aria-disabled={problem ? true : undefined}
             className="ui-button-primary min-h-9 text-sm"
-            disabled={state.saving}
+            disabled={!dirty || state.saving}
             type="submit"
           >
             <ActionButtonLabel idle="Save" pending={state.saving} pendingLabel="Saving…" />
@@ -207,8 +210,9 @@ export function BotUsageBlock({ botName, usage }: { botName: string; usage: BotU
           <>
             <dt className="text-muted">In progress</dt>
             <dd>
-              {usage.activeTurns === 1 ? "1 reply" : `${usage.activeTurns} replies`}, not counted
-              until they finish
+              {usage.activeTurns === 1
+                ? "1 reply, not counted until it finishes"
+                : `${usage.activeTurns} replies, not counted until they finish`}
             </dd>
           </>
         ) : null}
@@ -227,10 +231,11 @@ export function BotUsageBlock({ botName, usage }: { botName: string; usage: BotU
 function BotUsageWindowView({ window }: { window: BotUsageWindow }) {
   const headingId = useId();
   const rows = [
-    ["Input tokens", botUsageCell(window.inputTokens, formatBotTokens)],
-    ["Output tokens", botUsageCell(window.outputTokens, formatBotTokens)],
+    ["Tokens in", botUsageCell(window.inputTokens, formatBotTokens)],
+    ["Tokens out", botUsageCell(window.outputTokens, formatBotTokens)],
     ["Cost", botUsageCell(window.costUsd, formatBotCost)],
   ] as const;
+  const shared = botUsageWindowCoverage(window);
   return (
     <section
       aria-labelledby={headingId}
@@ -245,22 +250,23 @@ function BotUsageWindowView({ window }: { window: BotUsageWindow }) {
         {rows.map(([label, cell]) => (
           <div key={label}>
             <div className="flex items-baseline justify-between gap-3">
-              <dt className="text-muted">{label}</dt>
+              <dt className="whitespace-nowrap text-muted">{label}</dt>
               <dd
                 className={cn(
-                  "tabular-nums",
-                  cell.value === "Not recorded" ? "text-muted italic" : "text-foreground",
+                  "text-right tabular-nums",
+                  cell.value === "Not recorded" ? "text-xs text-muted italic" : "text-foreground",
                 )}
               >
                 {cell.value}
               </dd>
             </div>
-            {cell.coverage ? (
+            {cell.coverage && !shared ? (
               <p className="text-right text-xs text-muted">{cell.coverage}</p>
             ) : null}
           </div>
         ))}
       </dl>
+      {shared ? <p className="mt-2 text-xs leading-5 text-muted">{shared}</p> : null}
     </section>
   );
 }

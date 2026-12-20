@@ -9,6 +9,7 @@ import {
   botSettingsReducer,
   botUsageCell,
   botUsageRepliesSummary,
+  botUsageWindowCoverage,
   formatBotCost,
   formatBotTokens,
   initialBotSettingsState,
@@ -134,6 +135,18 @@ describe("bot usage formatting", () => {
       value: "0",
       coverage: "From 1 of 2 replies; 1 not recorded",
     });
+  });
+
+  it("states one coverage line for a window when every figure covers the same replies", () => {
+    const same = {
+      ...window("24h"),
+      inputTokens: axis(10, 2, 1),
+      outputTokens: axis(5, 2, 1),
+      costUsd: axis(0.01, 2, 1),
+    };
+    expect(botUsageWindowCoverage(same)).toBe("From 2 of 3 replies; 1 not recorded");
+    expect(botUsageWindowCoverage({ ...same, costUsd: axis(null, 0, 3) })).toBeNull();
+    expect(botUsageWindowCoverage(window("7d"))).toBeNull();
   });
 
   it("formats cost without rounding a fraction of a cent to zero", () => {

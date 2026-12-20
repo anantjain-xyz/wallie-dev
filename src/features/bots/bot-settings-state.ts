@@ -207,6 +207,28 @@ export function botUsageCell(axis: BotUsageAxis, format: (value: number) => stri
   };
 }
 
+/**
+ * The one coverage line a window shows when every figure covers the same
+ * replies (the usual case: a provider reports all three or none); null when
+ * each figure has to say it itself, or when there is nothing to qualify.
+ */
+export function botUsageWindowCoverage(window: BotUsageWindow): string | null {
+  const axes = [window.inputTokens, window.outputTokens, window.costUsd];
+  const [first] = axes;
+  if (
+    !first ||
+    !axes.every(
+      (axis) =>
+        axis.recordedTurns === first.recordedTurns &&
+        axis.notRecordedTurns === first.notRecordedTurns &&
+        (axis.sum === null) === (first.sum === null),
+    )
+  ) {
+    return null;
+  }
+  return botUsageCell(first, String).coverage;
+}
+
 export function formatBotTokens(value: number) {
   return value.toLocaleString("en-US");
 }

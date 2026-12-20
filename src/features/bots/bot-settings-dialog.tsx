@@ -132,7 +132,7 @@ export function BotSettingsDialog({
     <>
       <Dialog onOpenChange={requestOpenChange} open={open}>
         <DialogContent
-          className="sm:max-w-2xl"
+          className="sm:w-[min(40rem,calc(100vw_-_2rem))]"
           description={`Only you can see or change ${botName}’s settings.`}
           title={`${botName} settings`}
           variant="sheet"

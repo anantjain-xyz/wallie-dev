@@ -67,7 +67,8 @@ describe("BotSettingsPanel", () => {
 
   it("does not save a clean form and saves an edited one", () => {
     const clean = renderPanel(ready());
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    fireEvent.submit(screen.getByRole("textbox", { name: "Instructions" }).closest("form")!);
     expect(clean.onSave).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
     cleanup();
@@ -144,13 +145,15 @@ describe("BotSettingsPanel", () => {
     const day = document.querySelector('[data-bot-usage-window="24h"]') as HTMLElement;
     expect(within(day).getByText("3 replies: 2 answered, 1 failed")).toBeInTheDocument();
     expect(within(day).getByText("1,200")).toBeInTheDocument();
+    // Tokens share one coverage line; cost, recorded by none, says so itself.
     expect(within(day).getAllByText("From 2 of 3 replies; 1 not recorded")).toHaveLength(2);
+    expect(within(day).getByText("None of 3 replies recorded it")).toBeInTheDocument();
     expect(within(day).getByText("Not recorded")).toBeInTheDocument();
     expect(within(day).queryByText("$0.00")).toBeNull();
     const week = document.querySelector('[data-bot-usage-window="7d"]') as HTMLElement;
     expect(within(week).getByText("No replies")).toBeInTheDocument();
     expect(screen.getByText("vendor/small-model")).toBeInTheDocument();
-    expect(screen.getByText(/1 reply, not counted until they finish/u)).toBeInTheDocument();
+    expect(screen.getByText(/1 reply, not counted until it finishes/u)).toBeInTheDocument();
     expect(screen.getByText(/lost its lease/u)).toBeInTheDocument();
   });
 });
