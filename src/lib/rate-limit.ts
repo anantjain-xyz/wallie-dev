@@ -46,6 +46,8 @@ export const RATE_LIMITS = {
   botCards: { windowMs: 60_000, max: 30 },
   /** POST /api/bots/:id/read — moves the owner's read marker forward. */
   botReads: { windowMs: 60_000, max: 60 },
+  /** GET /api/bots/:id/notes and DELETE /api/bots/:id/notes/:noteId — the bot's memory. */
+  botNotes: { windowMs: 60_000, max: 30 },
   /** POST /api/workspaces/:id/maintenance/tick — manual worker recovery. */
   maintenance: { windowMs: 60_000, max: 3 },
   /** POST /api/sessions/:id/phase-action — approve/reject. */
@@ -204,6 +206,12 @@ export function describeRateLimits(): Array<{
       scope: "botReads",
       description: "Per signed-in user — caps marking their bot conversations read.",
       ...RATE_LIMITS.botReads,
+    },
+    {
+      endpoint: "GET /api/bots/:id/notes, DELETE /api/bots/:id/notes/:noteId",
+      scope: "botNotes",
+      description: "Per signed-in user — caps reading and deleting their bots' notes.",
+      ...RATE_LIMITS.botNotes,
     },
     {
       endpoint: "POST /api/workspaces/:id/maintenance/tick",

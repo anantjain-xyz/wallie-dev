@@ -130,6 +130,7 @@ select set_eq(
   ('public.correct_factory_memory(uuid,uuid,uuid,text,uuid,uuid,timestamp with time zone)'),
   ('public.create_artifact_review_thread_once(uuid,uuid,uuid,uuid,uuid,integer,jsonb,text,text)'),
   ('public.create_factory_analytics_export(uuid,uuid,timestamp with time zone,timestamp with time zone,uuid,text,text,boolean)'),
+  ('public.delete_bot_note(uuid,uuid)'),
   ('public.dry_run_factory_automation(uuid,uuid,uuid,uuid,jsonb)'),
   ('public.enqueue_factory_flow_rebuild(uuid,uuid,uuid,integer)'),
   ('public.ensure_my_bot(uuid)'),

@@ -7,6 +7,7 @@ import {
 import {
   parseBotCard,
   parseBotCardResolution,
+  parseBotMemoryNotice,
   parseBotSessionEventNotice,
   type BotCardResolution,
 } from "./message-payload";
@@ -26,6 +27,9 @@ import {
  * - A failed reply says its error code and the runner's fixed text.
  * - A `card_resolved` notice is the card's outcome, and also a short
  *   `card_outcome` record where it happened. Tool steps are not records.
+ * - A memory notice says a note was saved or forgotten, by its id, and never
+ *   its text: the notes block has the text of every note still kept, and a
+ *   forgotten note's text must not come back.
  */
 
 /**
@@ -160,6 +164,26 @@ function cardRecord(row: BotLogMessage, resolution: BotCardResolution | undefine
   };
 }
 
+function memoryRecord(row: BotLogMessage, currentNoteIds: ReadonlySet<string>) {
+  const memory = parseBotMemoryNotice(row.payload);
+  if (!memory) return null;
+  return memory.change === "saved"
+    ? {
+        type: "memory",
+        change: "saved",
+        note_id: memory.noteId,
+        still_remembered: currentNoteIds.has(memory.noteId),
+      }
+    : {
+        type: "memory",
+        change: "forgotten",
+        note_id: memory.noteId,
+        ...(memory.by ? { by: memory.by === "member" ? "member" : "you" } : {}),
+      };
+}
+
+const MEMORY_CODES: ReadonlySet<unknown> = new Set(["memory_saved", "memory_forgotten"]);
+
 function noticeRecord(row: BotLogMessage) {
   const limits = BOT_CONTEXT_RECORD_LIMITS;
   const event = parseBotSessionEventNotice(row.payload, row.body_md);
@@ -226,13 +250,15 @@ function cardTarget(record: Record<string, unknown>) {
  * for you to confirm"). Cards of `turnId` are left out: `turnProposals`
  * already lists this turn's own cards, and so are resolutions of cards not
  * among `rows`. Anything that is neither a bot card nor a system notice is
- * ignored.
+ * ignored. `currentNoteIds` are the bot's notes now (lowercase ids), so a
+ * memory record can say whether a saved note is still kept.
  */
 export function buildBotContextRecords(
   rows: readonly BotLogMessage[],
   resolutions: ReadonlyMap<string, BotCardResolution>,
   turnId: string,
   now: Date,
+  currentNoteIds: ReadonlySet<string> = new Set(),
 ): BotContextRecord[] {
   const records: BotContextRecord[] = [];
   const cards = new Map<string, Record<string, unknown>>();
@@ -253,6 +279,9 @@ export function buildBotContextRecords(
               ...cardOutcome(resolution, null, now),
             }
           : null;
+      } else if (MEMORY_CODES.has(row.payload.code)) {
+        // Never the generic notice: its sentence carries the note's text.
+        record = memoryRecord(row, currentNoteIds);
       } else {
         record = noticeRecord(row);
       }

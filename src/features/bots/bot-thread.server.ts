@@ -7,6 +7,7 @@ import type { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
   parseBotCard,
   parseBotCardResolution,
+  parseBotMemoryNotice,
   parseBotNotice,
   parseBotSessionEventNotice,
   parseBotToolStep,
@@ -76,6 +77,8 @@ export function serializeBotMessage(row: BotMessageRow): BotThreadMessage {
         if (resolution) return { ...base, view: "card_resolution", resolution };
         const event = parseBotSessionEventNotice(row.payload, row.body_md);
         if (event) return { ...base, view: "session_event", event };
+        const memory = parseBotMemoryNotice(row.payload);
+        if (memory) return { ...base, view: "memory", memory };
       }
       return { ...base, view: "notice", notice: parseBotNotice(row.payload), text: row.body_md };
     }

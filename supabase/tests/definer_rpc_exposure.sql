@@ -46,6 +46,7 @@ select set_eq(
   ('correct_factory_memory(p_workspace_id uuid, p_factory_id uuid, p_memory_id uuid, p_body_md text, p_expected_current_revision_id uuid, p_expected_pending_revision_id uuid, p_expires_at timestamp with time zone)'),
   ('create_artifact_review_thread_once(p_request_id uuid, p_workspace_id uuid, p_session_id uuid, p_stage_id uuid, p_artifact_id uuid, p_artifact_version integer, p_anchor jsonb, p_kind text, p_body text)'),
   ('create_factory_analytics_export(p_workspace_id uuid, p_factory_id uuid, p_from timestamp with time zone, p_to timestamp with time zone, p_request_id uuid, p_dimension text, p_environment text, p_compare_previous boolean)'),
+  ('delete_bot_note(p_bot_id uuid, p_note_id uuid)'),
   ('dry_run_factory_automation(p_workspace_id uuid, p_factory_id uuid, p_automation_id uuid, p_revision_id uuid, p_event jsonb)'),
   ('enqueue_factory_flow_rebuild(p_workspace_id uuid, p_factory_id uuid, p_after_session_id uuid, p_limit integer)'),
   ('ensure_my_bot(p_workspace_id uuid)'),

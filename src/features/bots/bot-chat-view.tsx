@@ -43,6 +43,7 @@ import {
   type BotSessionEventNotice,
   type BotToolStepStatus,
 } from "@/lib/bots/message-payload";
+import { BotMemoryNoticeView, botMemoryAnnouncement, botSavedNoteState } from "./bot-memory-notice";
 import { botSendErrorCopy } from "./bot-send-errors";
 import { botRetryErrorCopy, botRetryErrorIsTransient } from "./bot-settings-contracts";
 import {
@@ -52,6 +53,7 @@ import {
 } from "./bot-thread-contracts";
 import {
   botCardStatus,
+  botForgottenNoteIds,
   botMessageLength,
   botRetryableTurnId,
   botWorkingState,
@@ -59,6 +61,7 @@ import {
   sendableBotMessage,
   type BotCardLocalState,
   type BotCardStatus,
+  type BotNoteLocal,
   type BotThreadRow,
   type BotThreadState,
   type BotTurnRetryLocal,
@@ -92,6 +95,8 @@ export type BotChatViewProps = {
   initialNow: string;
   olderStatus: BotOlderStatus;
   onDismissPending: (requestId: string) => void;
+  /** Forget on a saved-note notice (`delete_bot_note`); no control without it. */
+  onForgetNote?: (noteId: string) => void;
   /** Runs a card's action through the member's own route, then records the outcome. */
   onConfirmCard: (message: CardMessage, card: BotActionCard) => void;
   onDismissCard: (message: CardMessage, card: BotActionCard) => void;
@@ -145,6 +150,7 @@ function announcementFor(message: BotThreadMessage, botName: string) {
     return `${botName}: ${Array.from(text).length > 240 ? `${Array.from(text).slice(0, 239).join("")}…` : text}`;
   }
   if (message.view === "session_event") return `${botName}: ${message.event.sentence}`;
+  if (message.view === "memory") return botMemoryAnnouncement(message.memory, botName);
   if (message.view === "notice") {
     switch (message.notice.kind) {
       case "openrouter_key_required":
@@ -168,6 +174,7 @@ export function BotChatView({
   onConfirmCard,
   onDismissCard,
   onDismissPending,
+  onForgetNote,
   onLoadOlder,
   onOpenSettings,
   onRetryCardRecord,
@@ -202,6 +209,9 @@ export function BotChatView({
       retryOfTurnId ? [retryOfTurnId] : [],
     ),
   );
+  const forgottenNoteIds = botForgottenNoteIds(state.messages);
+  // Deleting a note works on an archived bot too, not once it is unreachable.
+  const notesClosed = state.unavailable;
   const archived = state.bot.status === "archived";
   const composerDisabled = archived || state.unavailable;
   const empty = !state.messages.length && !state.pending.length && !state.hasOlder;
@@ -457,12 +467,15 @@ export function BotChatView({
                     cardStates={state.cards}
                     createdSessions={state.createdSessions}
                     disabled={composerDisabled}
+                    forgottenNoteIds={forgottenNoteIds}
                     initialNow={initialNow}
                     integrationsHref={integrationsHref}
+                    noteStates={state.notes}
                     now={now}
                     onConfirmCard={onConfirmCard}
                     onDismissCard={onDismissCard}
                     onEdit={editPending}
+                    onForgetNote={notesClosed ? undefined : onForgetNote}
                     onRetry={retryPending}
                     onRetryCardRecord={onRetryCardRecord}
                     onRetryTurn={onRetryTurn}
@@ -618,12 +631,17 @@ type RowProps = {
   /** Sessions this tab started from new-session cards, by card message id. */
   createdSessions: Record<string, string>;
   disabled: boolean;
+  /** Notes a loaded notice says were forgotten. */
+  forgottenNoteIds: ReadonlySet<string>;
   initialNow: string;
   integrationsHref: string;
+  /** Forget requests this tab made, by note id. */
+  noteStates: Record<string, BotNoteLocal>;
   now: number;
   onConfirmCard: BotChatViewProps["onConfirmCard"];
   onDismissCard: BotChatViewProps["onDismissCard"];
   onEdit: (pending: PendingBotMessage) => void;
+  onForgetNote: BotChatViewProps["onForgetNote"];
   onRetry: (pending: PendingBotMessage) => void;
   onRetryCardRecord: BotChatViewProps["onRetryCardRecord"];
   onRetryTurn: BotChatViewProps["onRetryTurn"];
@@ -730,6 +748,21 @@ function BotMessageView({ message, ...props }: RowProps & { message: BotThreadMe
           event={message.event}
           createdAt={message.createdAt}
           initialNow={initialNow}
+        />
+      );
+    case "memory":
+      return (
+        <BotMemoryNoticeView
+          botName={botName}
+          createdAt={message.createdAt}
+          initialNow={initialNow}
+          memory={message.memory}
+          onForget={props.onForgetNote}
+          saved={botSavedNoteState(
+            message.memory.noteId,
+            props.forgottenNoteIds,
+            props.noteStates[message.memory.noteId],
+          )}
         />
       );
     // Cards are rows of their own; a resolution only settles its card.

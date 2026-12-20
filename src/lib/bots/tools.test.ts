@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Database } from "@/lib/supabase/database.types";
 
-import { BOT_CARD_INPUT_LIMITS, BOT_TURN_LIMITS } from "./contracts";
+import { BOT_CARD_INPUT_LIMITS, BOT_NOTE_LIMITS, BOT_TURN_LIMITS } from "./contracts";
 import {
   BOT_TOOL_DEFINITIONS,
   botToolDefinitions,
@@ -393,7 +393,7 @@ describe("text card tools", () => {
 
   it("offers three more tools on writing turns only, each with one bounded text field", () => {
     const names = botToolDefinitions(true).map(({ function: { name } }) => name);
-    expect(names.slice(-4)).toEqual([
+    expect(names.slice(-6, -2)).toEqual([
       "propose_session_action",
       "propose_request_changes",
       "propose_clarification_answer",
@@ -578,6 +578,158 @@ describe("text card tools", () => {
         "propose_new_session",
         { factory: "default", prompt: "Fix it." },
         () => Response.json({ code, message: "x" }, { status: 400 }),
+      );
+      expect(outcome).toEqual({ kind: "stop", reason });
+    }
+  });
+});
+
+describe("memory tools", () => {
+  const step = { writesAllowed: true, step: 3, messageRequestId: id(9) };
+  const runMemory = async (
+    name: string,
+    args: unknown,
+    reply: (count: number) => Response = () => Response.json({}),
+    writesAllowed = true,
+  ) => {
+    let count = 0;
+    const db = fakeAdmin(() => reply(count++));
+    const outcome = await runBotTool(
+      db.admin,
+      fence,
+      call(name, args),
+      new AbortController().signal,
+      { ...step, writesAllowed },
+    );
+    return { outcome, calls: db.calls };
+  };
+  const note = "The member only reviews the payments factory.";
+  const saved = () => Response.json({ status: "saved", note: { id: id(20), note } });
+
+  it("offers remember and forget on writing turns only, with a bounded one-line note", () => {
+    const names = botToolDefinitions(true).map(({ function: { name } }) => name);
+    expect(names.slice(-2)).toEqual(["remember", "forget"]);
+    const readOnly = botToolDefinitions(false).map(({ function: { name } }) => name);
+    expect(readOnly).not.toContain("remember");
+    expect(readOnly).not.toContain("forget");
+    const parameters = (name: string) =>
+      botToolDefinitions(true).find((tool) => tool.function.name === name)!.function.parameters;
+    expect(parameters("remember")).toMatchObject({
+      required: ["note"],
+      additionalProperties: false,
+      properties: { note: { type: "string", maxLength: BOT_NOTE_LIMITS.maxChars } },
+    });
+    expect(parameters("forget")).toMatchObject({
+      required: ["note_id"],
+      additionalProperties: false,
+    });
+  });
+
+  it("refuses both on a turn that may not write, without calling an RPC", async () => {
+    for (const [name, args] of [
+      ["remember", { note }],
+      ["forget", { note_id: id(20) }],
+    ] as const) {
+      const { outcome, calls } = await runMemory(name, args, saved, false);
+      expect(result(outcome)).toMatchObject({ status: "failed", errorCode: "unknown_tool" });
+      expect(calls).toEqual([]);
+    }
+  });
+
+  it("saves through save_bot_note as the step's message, logging the length and never the text", async () => {
+    const { outcome, calls } = await runMemory("remember", { note: `  ${note} ` }, saved);
+    expect(calls).toEqual([
+      {
+        name: "save_bot_note",
+        body: { ...identity, p_step: 3, p_message_request_id: id(9), p_note: note },
+      },
+    ]);
+    const done = result(outcome);
+    expect(done).toMatchObject({
+      status: "succeeded",
+      stored: "notice",
+      summary: "Saved a note",
+      arguments: { note_chars: note.length },
+    });
+    expect(JSON.stringify([done.summary, done.arguments])).not.toContain("payments");
+    expect(JSON.parse(done.content)).toMatchObject({
+      status: "saved",
+      note: { id: id(20), note },
+    });
+  });
+
+  it("forgets through forget_bot_note by id", async () => {
+    const { outcome, calls } = await runMemory("forget", { note_id: id(20).toUpperCase() }, () =>
+      Response.json({ status: "forgotten", note: { id: id(20), note } }),
+    );
+    expect(calls).toEqual([
+      {
+        name: "forget_bot_note",
+        body: { ...identity, p_step: 3, p_message_request_id: id(9), p_note_id: id(20) },
+      },
+    ]);
+    expect(result(outcome)).toMatchObject({
+      status: "succeeded",
+      stored: "notice",
+      summary: "Forgot a note",
+      arguments: { note_id: id(20) },
+    });
+  });
+
+  it("rejects bad arguments before any RPC", async () => {
+    for (const [name, args] of [
+      ["remember", { note: "   " }],
+      ["remember", { note: "x".repeat(BOT_NOTE_LIMITS.maxChars + 1) }],
+      ["remember", { note, extra: true }],
+      ["forget", { note_id: "note-3" }],
+      ["forget", {}],
+    ] as const) {
+      const { outcome, calls } = await runMemory(name, args, saved);
+      expect(result(outcome)).toMatchObject({ status: "failed", errorCode: "invalid_arguments" });
+      expect(calls).toEqual([]);
+    }
+  });
+
+  it.each(["duplicate", "limit_reached", "memory_full", "invalid_arguments", "not_found"])(
+    "maps the refusal %s to a failed result with that code, writing nothing",
+    async (code) => {
+      const { outcome } = await runMemory("remember", { note }, () =>
+        Response.json({ status: "refused", code, note_id: id(21) }),
+      );
+      const failed = result(outcome);
+      expect(failed).toMatchObject({
+        status: "failed",
+        errorCode: code,
+        summary: "Could not save a note",
+      });
+      expect(failed.stored).toBeUndefined();
+      expect(JSON.parse(failed.content)).toEqual({ status: "refused", code, note_id: id(21) });
+    },
+  );
+
+  it("retries an unknown outcome once with the same inputs, then burns the step", async () => {
+    const retried = await runMemory("remember", { note }, (count) =>
+      count === 0 ? Response.json({ message: "x" }, { status: 503 }) : saved(),
+    );
+    expect(retried.calls).toHaveLength(2);
+    expect(retried.calls[0]).toEqual(retried.calls[1]);
+    expect(result(retried.outcome).stored).toBe("notice");
+
+    const unknown = await runMemory("remember", { note }, () =>
+      Response.json({ message: "x" }, { status: 503 }),
+    );
+    expect(result(unknown.outcome)).toMatchObject({ stored: "unknown", errorCode: "unavailable" });
+    expect(result(unknown.outcome).content).toContain("Do not try this again in this turn");
+  });
+
+  it("maps fence errors and conflicts to stops", async () => {
+    for (const [code, reason] of [
+      ["PT409", "lease_lost"],
+      ["42501", "authorization_revoked"],
+      ["P0005", "message_conflict"],
+    ] as const) {
+      const { outcome } = await runMemory("forget", { note_id: id(20) }, () =>
+        Response.json({ code, message: "x" }, { status: 400 }),
       );
       expect(outcome).toEqual({ kind: "stop", reason });
     }

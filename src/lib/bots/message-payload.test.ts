@@ -13,6 +13,7 @@ import {
   parseBotCard,
   parseBotCardResolution,
   parseBotNotice,
+  parseBotMemoryNotice,
   parseBotSessionEventNotice,
   parseBotToolStep,
 } from "./message-payload";
@@ -552,5 +553,62 @@ describe("bot text cards", () => {
       kind: "unknown",
       sentence: "Start.",
     });
+  });
+});
+
+describe("parseBotMemoryNotice", () => {
+  const noteId = "6a700000-0000-4000-8000-000000000010";
+
+  it("reads saved and forgotten notes exactly", () => {
+    expect(
+      parseBotMemoryNotice({
+        code: "memory_saved",
+        note_id: noteId,
+        note: "Call me *Sam*.",
+        step: 2,
+      }),
+    ).toEqual({ change: "saved", noteId, note: "Call me *Sam*.", by: null });
+    expect(
+      parseBotMemoryNotice({
+        code: "memory_forgotten",
+        note_id: noteId.toUpperCase(),
+        note: "Old.",
+        by: "member",
+      }),
+    ).toEqual({ change: "forgotten", noteId, note: "Old.", by: "member" });
+    expect(
+      parseBotMemoryNotice({
+        code: "memory_forgotten",
+        note_id: noteId,
+        note: "Old.",
+        by: "wallie",
+      })?.by,
+    ).toBe("wallie");
+    expect(
+      parseBotMemoryNotice({ code: "memory_forgotten", note_id: noteId, note: "Old.", by: "bob" })
+        ?.by,
+    ).toBeNull();
+  });
+
+  it("shows text that breaks the note rules on one clipped line", () => {
+    expect(
+      parseBotMemoryNotice({ code: "memory_saved", note_id: noteId, note: "two\nlines " })?.note,
+    ).toBe("two lines");
+    expect(
+      parseBotMemoryNotice({ code: "memory_saved", note_id: noteId, note: "x".repeat(400) })?.note,
+    ).toHaveLength(300);
+  });
+
+  it("is null for anything else", () => {
+    for (const payload of [
+      { code: "card_resolved" },
+      { code: "memory_saved", note: "No id" },
+      { code: "memory_saved", note_id: "nope", note: "x" },
+      { code: "memory_saved", note_id: noteId },
+      { code: "memory_saved", note_id: noteId, note: "   " },
+      null,
+      "memory_saved",
+    ])
+      expect(parseBotMemoryNotice(payload)).toBeNull();
   });
 });

@@ -10,6 +10,7 @@ import {
   BOT_SESSION_EVENTS,
   BOT_SESSION_TEXT_ACTIONS,
   BOT_TURN_ERROR_CODES,
+  botNoteProblem,
   botNoticeCode,
   codePointLength,
   type BotCardOutcome,
@@ -42,6 +43,9 @@ import {
  * - `notice` (author system, turn null, written by the session-event drain): payload
  *   `{ code: "session_event", event, session: { id, number, title, path }, ... }`;
  *   see `parseBotSessionEventNotice`.
+ * - `notice` (author system, written by the memory RPCs): payload `{ code:
+ *   "memory_saved" | "memory_forgotten", note_id, note, by?, step? }`; see
+ *   `parseBotMemoryNotice`.
  */
 
 const TEXT_LIMIT = 300;
@@ -539,4 +543,38 @@ export function parseBotSessionEventNotice(
     stageName: text.parse(stage.name) ?? text.parse(stage.slug) ?? null,
     reason,
   };
+}
+
+/**
+ * A memory notice (docs/architecture/bots.md, "Memory"): a note saved by the
+ * bot (`memory_saved`) or forgotten by the bot or the member
+ * (`memory_forgotten`). `note` is the text as it was saved; a notice whose
+ * text breaks the note rules (`botNoteProblem`) shows that text clipped to one
+ * line instead, never as Markdown. Null for any other notice.
+ */
+export type BotMemoryNotice = {
+  change: "saved" | "forgotten";
+  noteId: string;
+  note: string;
+  /** Who forgot it; null for a saved note. */
+  by: "wallie" | "member" | null;
+};
+
+export function parseBotMemoryNotice(payload: unknown): BotMemoryNotice | null {
+  const raw = looseObject.parse(payload);
+  const change =
+    raw.code === "memory_saved" ? "saved" : raw.code === "memory_forgotten" ? "forgotten" : null;
+  const noteId = uuidSchema.parse(raw.note_id);
+  if (!change || !noteId || typeof raw.note !== "string") return null;
+  const note = botNoteProblem(raw.note) === null ? raw.note : text.parse(raw.note);
+  if (!note) return null;
+  const by =
+    change === "forgotten"
+      ? raw.by === "member"
+        ? "member"
+        : raw.by === "wallie"
+          ? "wallie"
+          : null
+      : null;
+  return { change, noteId: noteId.toLowerCase(), note, by };
 }

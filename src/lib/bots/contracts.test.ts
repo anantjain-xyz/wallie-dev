@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   BOT_CONTEXT_RECORD_LIMITS,
   BOT_INSTRUCTIONS_MAX_CHARACTERS,
+  BOT_NOTE_LIMITS,
+  botNoteProblem,
   BOT_TURN_LIMITS,
   BOT_TURN_ERROR_CODES,
   BOT_TURN_RETRYABLE_ERROR_CODES,
@@ -108,5 +110,77 @@ describe("bot context bounds", () => {
     expect(BOT_CONTEXT_RECORD_LIMITS.maxRowsRead).toBeGreaterThanOrEqual(
       2 * BOT_CONTEXT_RECORD_LIMITS.maxRecords,
     );
+  });
+});
+
+describe("bot note bounds", () => {
+  it("matches internal.bot_note_limits() (pinned in supabase/tests/bot_memory.sql)", () => {
+    expect(BOT_NOTE_LIMITS).toEqual({ maxChars: 300, perBot: 30, savesPerTurn: 3 });
+  });
+
+  it("applies internal.bot_note_problem's rules, case for case with bot_memory.sql", () => {
+    const cases: Array<[string, ReturnType<typeof botNoteProblem>]> = [
+      ["I only review the payments factory.", null],
+      ["é".repeat(300), null],
+      ["é".repeat(301), "too_long"],
+      ["\u{1F600}".repeat(300), null],
+      ["", "empty"],
+      [" \u00a0 ", "empty"],
+      [" padded", "untrimmed"],
+      ["padded\u00a0", "untrimmed"],
+      ["two\nlines", "control_characters"],
+      ["a\ttab", "control_characters"],
+      ["bell\u0007", "control_characters"],
+      ["zero\u200bwidth", "invisible_characters"],
+      ["bidi\u202eoverride", "invisible_characters"],
+    ];
+    for (const [text, problem] of cases) expect(botNoteProblem(text)).toBe(problem);
+  });
+
+  it("keeps a full memory near 10,000 characters of prompt", () => {
+    // The notes block: {"id":"<uuid>","saved":"YYYY-MM-DD","note":"…"} per note.
+    const entry = JSON.stringify({
+      id: "6a700000-0000-4000-8000-000000000001",
+      saved: "2026-12-20",
+      note: "x".repeat(BOT_NOTE_LIMITS.maxChars),
+    });
+    const block = BOT_NOTE_LIMITS.perBot * (entry.length + 1);
+    expect(block).toBeLessThanOrEqual(11_500);
+  });
+
+  it("reads the turn's notes, absent on an older database, dropping one that breaks the rules", () => {
+    const base = {
+      bot_id: "6a700000-0000-4000-8000-000000000001",
+      bot_name: "Wallie",
+      instructions_md: "",
+      workspace_id: "6a700000-0000-4000-8000-000000000002",
+      workspace_slug: "acme",
+      workspace_name: "Acme",
+      owner_member_id: "6a700000-0000-4000-8000-000000000003",
+      owner_name: null,
+      owner_role: "member",
+      factories: [],
+      encrypted_openrouter_api_key: null,
+      lease_expires_at: "2026-12-19T00:01:30.000Z",
+      deadline_at: "2026-12-19T00:15:00.000Z",
+    };
+    expect(botTurnContextSchema.parse(base).notes).toEqual([]);
+    const good = {
+      id: "6a700000-0000-4000-8000-000000000010",
+      note: "Call me Sam.",
+      saved_at: "2026-12-20T10:00:00.123456+00:00",
+    };
+    expect(
+      botTurnContextSchema.parse({
+        ...base,
+        notes: [good, { ...good, note: "two\nlines" }, { id: "nope" }],
+      }).notes,
+    ).toEqual([good]);
+    expect(
+      botTurnContextSchema.safeParse({
+        ...base,
+        notes: Array.from({ length: BOT_NOTE_LIMITS.perBot + 1 }, () => good),
+      }).success,
+    ).toBe(false);
   });
 });

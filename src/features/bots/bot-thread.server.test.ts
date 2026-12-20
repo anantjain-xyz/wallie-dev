@@ -141,6 +141,52 @@ describe("bot thread serialization", () => {
       serializeBotMessage(row({ author: "bot", kind: "notice", body_md: "Failed.", payload })),
     ).toMatchObject({ view: "notice" });
   });
+
+  it("reads memory notices from the system as plain text, and nothing else as one", () => {
+    const noteId = "B0730000-0000-4000-8000-00000000000A";
+    const payload = {
+      code: "memory_saved",
+      note_id: noteId,
+      note: "Likes **bold** <i>tags</i>",
+      step: 1,
+    };
+    const saved = serializeBotMessage(
+      row({ author: "system", kind: "notice", body_md: "Saved to memory: x", payload }),
+    );
+    expect(saved).toMatchObject({
+      view: "memory",
+      memory: {
+        change: "saved",
+        noteId: noteId.toLowerCase(),
+        note: "Likes **bold** <i>tags</i>",
+        by: null,
+      },
+    });
+    expect(
+      serializeBotMessage(
+        row({
+          author: "system",
+          kind: "notice",
+          turn_id: null,
+          payload: { code: "memory_forgotten", note_id: noteId, note: "x", by: "member" },
+        }),
+      ),
+    ).toMatchObject({ view: "memory", memory: { change: "forgotten", by: "member" } });
+    // Only the system writes memory notices; a malformed one falls back to text.
+    expect(serializeBotMessage(row({ author: "bot", kind: "notice", payload }))).toMatchObject({
+      view: "notice",
+    });
+    expect(
+      serializeBotMessage(
+        row({
+          author: "system",
+          kind: "notice",
+          body_md: "Saved",
+          payload: { ...payload, note_id: "x" },
+        }),
+      ),
+    ).toMatchObject({ view: "notice", text: "Saved" });
+  });
 });
 
 type Call = [string, ...unknown[]];
