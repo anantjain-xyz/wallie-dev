@@ -18920,6 +18920,7 @@ export type Database = {
           p_card_message_id: string
           p_outcome: string
           p_result_code?: string
+          p_sent_text?: string
         }
         Returns: {
           author: Database["public"]["Enums"]["bot_message_author"]

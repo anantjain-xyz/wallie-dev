@@ -23,7 +23,10 @@ import {
  *
  * - A card says what it proposes (action, session number and title or the
  *   factory, the start of any drafted text) and its current outcome, joined
- *   from its `card_resolved` notice.
+ *   from its `card_resolved` notice. When the member edited the drafted text
+ *   before confirming, it says so (`edited_by_member`) and how the text they
+ *   actually sent starts (`sent_text_start`), so the model never takes its
+ *   own draft for what was sent.
  * - A session-event notice says its event, session and sentence.
  * - A failed reply says its error code and the runner's fixed text.
  * - A `card_resolved` notice is the card's outcome, and also a short
@@ -121,6 +124,22 @@ function cardOutcome(
   return Date.parse(expiresAt) <= now.getTime() ? { outcome: "expired" } : { outcome: "waiting" };
 }
 
+/** What a record says about an edited text card: the text the member sent, not the draft. */
+function sentTextFields(resolution: BotCardResolution | undefined, withText: boolean) {
+  if (!resolution?.sentText) return {};
+  return {
+    edited_by_member: true,
+    ...(withText
+      ? {
+          sent_text_start: clipRecordText(
+            resolution.sentText,
+            BOT_CONTEXT_RECORD_LIMITS.maxDraftedTextChars,
+          ),
+        }
+      : {}),
+  };
+}
+
 function cardRecord(row: BotLogMessage, resolution: BotCardResolution | undefined, now: Date) {
   const limits = BOT_CONTEXT_RECORD_LIMITS;
   const card = parseBotCard(row.payload, row.body_md);
@@ -138,6 +157,7 @@ function cardRecord(row: BotLogMessage, resolution: BotCardResolution | undefine
         ? {}
         : { text_start: clipRecordText(card.text, limits.maxDraftedTextChars) }),
       ...cardOutcome(resolution, card.expiresAt, now),
+      ...(card.text === null ? {} : sentTextFields(resolution, true)),
     };
   }
   if (card.kind === "new_session") {
@@ -151,6 +171,7 @@ function cardRecord(row: BotLogMessage, resolution: BotCardResolution | undefine
         : { title: clipLine(card.input.title, limits.maxTitleChars) }),
       text_start: clipRecordText(card.input.prompt, limits.maxDraftedTextChars),
       ...cardOutcome(resolution, card.expiresAt, now),
+      ...sentTextFields(resolution, true),
     };
   }
   const action = row.payload.action;
@@ -231,8 +252,12 @@ function noticeRecord(row: BotLogMessage) {
   return body ? { type: "notice", notice: clipLine(body, limits.maxSentenceChars) } : null;
 }
 
-/** Fields dropped, in order, from a record that is still too long. */
-const OPTIONAL_FIELDS = ["text_start", "title", "proposed", "notice"] as const;
+/**
+ * Fields dropped, in order, from a record that is still too long. The sent
+ * text goes last: the draft matters less than what the member really sent,
+ * and `edited_by_member` always stays.
+ */
+const OPTIONAL_FIELDS = ["text_start", "title", "proposed", "notice", "sent_text_start"] as const;
 
 function bounded(record: Record<string, unknown>) {
   let json = JSON.stringify(record);
@@ -299,6 +324,7 @@ export function buildBotContextRecords(
               type: "card_outcome",
               ...cardTarget(card),
               ...cardOutcome(resolution, null, now),
+              ...("text_start" in card ? sentTextFields(resolution, false) : {}),
             }
           : null;
       } else if (MEMORY_CODES.has(row.payload.code)) {

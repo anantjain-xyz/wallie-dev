@@ -60,7 +60,12 @@ describe("bot card resolution route", () => {
     await expect(response.json()).resolves.toMatchObject({
       message: {
         view: "card_resolution",
-        resolution: { cardMessageId: messageId, outcome: "confirmed", resultCode: null },
+        resolution: {
+          cardMessageId: messageId,
+          outcome: "confirmed",
+          resultCode: null,
+          sentText: null,
+        },
       },
     });
   });
@@ -73,6 +78,45 @@ describe("bot card resolution route", () => {
       p_outcome: "failed",
       p_result_code: "stale_version",
     });
+  });
+
+  it("passes the text the member sent and returns it on the resolution", async () => {
+    const sentText = "Keep the old column.\n\tAnd add a test.";
+    mocks.rpc.mockResolvedValue({
+      data: { ...notice, payload: { ...notice.payload, sent_text: sentText } },
+      error: null,
+    });
+    const response = await POST(post({ outcome: "confirmed", sentText }), params());
+    expect(response.status).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledWith("resolve_bot_card", {
+      p_bot_id: botId,
+      p_card_message_id: messageId,
+      p_outcome: "confirmed",
+      p_sent_text: sentText,
+    });
+    await expect(response.json()).resolves.toMatchObject({
+      message: { resolution: { sentText } },
+    });
+  });
+
+  it("accepts the longest sent text in the widest characters, and nothing longer", async () => {
+    // 6,000 code points of 4 UTF-8 bytes: 24,000 bytes of text.
+    const widest = "\u{1F600}".repeat(6000);
+    expect((await POST(post({ outcome: "confirmed", sentText: widest }), params())).status).toBe(
+      200,
+    );
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "resolve_bot_card",
+      expect.objectContaining({ p_sent_text: widest }),
+    );
+    mocks.rpc.mockClear();
+    const tooLong = `${widest}\u{1F600}`;
+    expect((await POST(post({ outcome: "confirmed", sentText: tooLong }), params())).status).toBe(
+      400,
+    );
+    const tooLarge = JSON.stringify({ outcome: "confirmed", sentText: "x".repeat(25_024) });
+    expect((await POST(post(tooLarge), params())).status).toBe(400);
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
   it("requires a signed-in user", async () => {
@@ -88,6 +132,15 @@ describe("bot card resolution route", () => {
     ["an unknown outcome", params(), { outcome: "approved" }, 400],
     ["a malformed result code", params(), { outcome: "failed", resultCode: "Bad Code" }, 400],
     ["an extra field", params(), { outcome: "confirmed", action: "approve" }, 400],
+    ["an empty sent text", params(), { outcome: "confirmed", sentText: "" }, 400],
+    ["an untrimmed sent text", params(), { outcome: "confirmed", sentText: "Edited.\n" }, 400],
+    [
+      "a sent text with a carriage return",
+      params(),
+      { outcome: "confirmed", sentText: "a\r\nb" },
+      400,
+    ],
+    ["a sent text that is not text", params(), { outcome: "confirmed", sentText: 42 }, 400],
     ["invalid JSON", params(), "{", 400],
   ])("refuses %s before calling the database", async (_label, routeParams, body, status) => {
     const response = await POST(post(body), routeParams);

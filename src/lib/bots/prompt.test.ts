@@ -385,6 +385,10 @@ describe("thread records in the window", () => {
       expect(rules).toContain(
         "A card whose outcome is not waiting cannot be confirmed any more, so never send the member back to it",
       );
+      // An edited card: the text the member sent, not the draft, is what went out.
+      expect(rules).toContain(
+        "When a card has edited_by_member, the member changed the drafted text before sending it: sent_text_start is how the text they actually sent starts, and text_start is only your draft",
+      );
     }
     const writes = buildBotMessages({ ...context, writes_allowed: true }, [])[0]!.content as string;
     expect(writes).toContain("propose a new card");

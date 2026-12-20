@@ -569,5 +569,115 @@ select is((public.resolve_bot_card((select bot_id from bot_ids where label = 'me
   'a request-changes card is dismissed');
 reset role;
 
+-- ===========================================================================
+-- resolve_bot_card records the text the member sent (migration
+-- 20261220214400_bot_card_sent_text)
+-- ===========================================================================
+select ok(has_function_privilege('authenticated', 'public.resolve_bot_card(uuid,uuid,text,text,text)', 'EXECUTE')
+    and not has_function_privilege('service_role', 'public.resolve_bot_card(uuid,uuid,text,text,text)', 'EXECUTE')
+    and not has_function_privilege('anon', 'public.resolve_bot_card(uuid,uuid,text,text,text)', 'EXECUTE')
+    and not exists (select 1 from pg_proc proc join pg_namespace ns on ns.oid = proc.pronamespace
+      where ns.nspname = 'public' and proc.proname = 'resolve_bot_card' and proc.pronargs <> 5)
+    and (select proc.prosecdef and proc.proconfig @> array['search_path=""'] from pg_proc proc
+      where proc.oid = 'public.resolve_bot_card(uuid,uuid,text,text,text)'::regprocedure),
+  'resolve_bot_card has one 5-argument signature, members only, security definer with an empty search_path');
+
+-- Fresh copies of stored cards, each with its own resolution request id.
+create function pg_temp.copy_card(source uuid, n integer) returns uuid language sql as $$
+  select (internal.append_bot_message(b, m.turn_id, pg_temp.id(9000 + n), 'bot', 'card', m.body_md,
+    m.payload || jsonb_build_object('resolution_request_id', pg_temp.id(9500 + n)))).id
+  from public.bot_messages m join public.bots b on b.id = m.bot_id where m.id = source
+$$;
+create temp table sent_cards as select * from (values
+  ('feedback_edited', pg_temp.copy_card((select id from card_ids where label = 'member' and step = 0), 1)),
+  ('feedback_unedited', pg_temp.copy_card((select id from card_ids where label = 'member' and step = 0), 2)),
+  ('answer', pg_temp.copy_card((select id from card_ids where label = 'member' and step = 1), 3)),
+  ('approve', pg_temp.copy_card((select id from card_ids where label = 'owner' and step = 2), 4)),
+  ('prompt', pg_temp.copy_card((select id from card_ids where label = 'owner' and step = 1), 5))
+) card(name, id);
+grant select on sent_cards to authenticated;
+create function pg_temp.resolve(bot text, card text, outcome text, code text, sent text)
+returns public.bot_messages language sql as $$
+  select public.resolve_bot_card((select bot_id from bot_ids where label = bot),
+    (select id from sent_cards where name = card), outcome, code, sent)
+$$;
+create function pg_temp.resolve_sql(bot text, card text, outcome text, code text, sent text) returns text
+language sql as $$ select format('select pg_temp.resolve(%L, %L, %L, %L, %L)', bot, card, outcome, code, sent) $$;
+create function pg_temp.notices() returns integer language sql as $$
+  select count(*)::integer from public.bot_messages m where m.kind = 'notice'
+    and m.payload->>'code' = 'card_resolved'
+$$;
+
+select pg_temp.login(3);
+set local role authenticated;
+select throws_ok(pg_temp.resolve_sql('member', 'feedback_edited', 'dismissed', null, 'Edited.'),
+  '22023', 'A dismissed card sent no text.', 'a dismissal carries no sent text');
+select throws_ok(pg_temp.resolve_sql('member', 'feedback_edited', 'confirmed', null, ''),
+  '22023', 'The sent text is not text a card may send.', 'an empty sent text is refused');
+select throws_ok(pg_temp.resolve_sql('member', 'feedback_edited', 'confirmed', null, E' \n\t '),
+  '22023', 'The sent text is not text a card may send.', 'a blank sent text is refused');
+select throws_ok(pg_temp.resolve_sql('member', 'feedback_edited', 'confirmed', null, ' Edited.'),
+  '22023', 'The sent text is not text a card may send.', 'an untrimmed sent text is refused, never repaired');
+select throws_ok(pg_temp.resolve_sql('member', 'feedback_edited', 'confirmed', null, E'Edi\u200bted.'),
+  '22023', 'The sent text is not text a card may send.', 'a sent text with invisible characters is refused');
+select throws_ok(pg_temp.resolve_sql('member', 'feedback_edited', 'confirmed', null, repeat('é', 4001)),
+  '22023', 'The sent text is not text a card may send.', 'feedback over 4,000 code points is refused');
+select is(pg_temp.notices(), 1, 'a refused sent text writes nothing (the member sees one resolution so far)');
+
+select ok((select r.payload = jsonb_build_object('code', 'card_resolved',
+      'card_message_id', (select id from sent_cards where name = 'feedback_edited'),
+      'outcome', 'confirmed', 'result_code', null, 'sent_text', E'Edited:\n\tkeep "both" steps.')
+    and r.body_md = 'Confirmed.' and r.author = 'system' and r.turn_id is null
+    from pg_temp.resolve('member', 'feedback_edited', 'confirmed', null, E'Edited:\n\tkeep "both" steps.') r),
+  'an edited text is stored with the confirmation, exactly as sent');
+select is((pg_temp.resolve('member', 'feedback_edited', 'confirmed', null, E'Edited:\n\tkeep "both" steps.')).payload->>'sent_text',
+  E'Edited:\n\tkeep "both" steps.', 'repeating the same edited text returns the stored notice');
+select is(pg_temp.notices(), 2, 'a repeat writes nothing');
+select throws_ok(pg_temp.resolve_sql('member', 'feedback_edited', 'confirmed', null, 'Another edit.'),
+  'P0005', 'This card was already resolved differently.', 'a different sent text never overwrites the stored one');
+select throws_ok(pg_temp.resolve_sql('member', 'feedback_edited', 'confirmed', null, null),
+  'P0005', 'This card was already resolved differently.', 'nor does a repeat that claims the draft was sent');
+select throws_ok(pg_temp.resolve_sql('member', 'feedback_edited', 'confirmed', null,
+    (select payload->'input'->>'feedback' from public.bot_messages where id = (select id from sent_cards where name = 'feedback_edited'))),
+  'P0005', 'This card was already resolved differently.', 'nor does a repeat with the drafted text');
+
+select ok((select r.payload = jsonb_build_object('code', 'card_resolved',
+      'card_message_id', (select id from sent_cards where name = 'feedback_unedited'),
+      'outcome', 'confirmed', 'result_code', null)
+    from pg_temp.resolve('member', 'feedback_unedited', 'confirmed', null,
+      (select payload->'input'->>'feedback' from public.bot_messages where id = (select id from sent_cards where name = 'feedback_unedited'))) r),
+  'a sent text equal to the draft (4,000 code points) is not an edit and stores nothing');
+select is((pg_temp.resolve('member', 'feedback_unedited', 'confirmed', null, null)).payload ? 'sent_text', false,
+  'so a repeat without a sent text returns the same notice');
+select throws_ok(pg_temp.resolve_sql('member', 'feedback_unedited', 'confirmed', null, 'Edited later.'),
+  'P0005', 'This card was already resolved differently.', 'and an edit after the fact is refused');
+
+select throws_ok(pg_temp.resolve_sql('member', 'answer', 'failed', 'unconfirmed', repeat('b', 2001)),
+  '22023', 'The sent text is not text a card may send.', 'an answer is held to its own limit of 2,000');
+select is((select row(r.payload->>'outcome', r.payload->>'result_code', char_length(r.payload->>'sent_text'))::text
+    from pg_temp.resolve('member', 'answer', 'failed', 'unconfirmed', repeat('b', 2000)) r),
+  '(failed,unconfirmed,2000)', 'a failed send records the text that may have gone out');
+reset role;
+
+select pg_temp.login(1);
+set local role authenticated;
+select throws_ok(pg_temp.resolve_sql('owner', 'approve', 'confirmed', null, 'Approve it.'),
+  '22023', 'This card has no text to send.', 'a card without drafted text refuses a sent text');
+select ok((pg_temp.resolve('owner', 'approve', 'confirmed', null, null)).payload->>'outcome' = 'confirmed',
+  'and resolves without one');
+select throws_ok(pg_temp.resolve_sql('owner', 'prompt', 'confirmed', null, repeat('p', 6001)),
+  '22023', 'The sent text is not text a card may send.', 'a prompt over 6,000 code points is refused');
+reset role;
+select pg_temp.login(3);
+set local role authenticated;
+select throws_ok(pg_temp.resolve_sql('owner', 'prompt', 'confirmed', null, 'Mine now.'),
+  '42501', 'Bot is unavailable.', 'another member cannot resolve the owner''s card, with or without text');
+reset role;
+select pg_temp.login(1);
+set local role authenticated;
+select is(char_length((pg_temp.resolve('owner', 'prompt', 'confirmed', null, repeat('p', 6000))).payload->>'sent_text'),
+  6000, 'an edited prompt at the limit is stored');
+reset role;
+
 select * from finish();
 rollback;
