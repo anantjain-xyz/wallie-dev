@@ -41,6 +41,7 @@ export const THREAD_STATES = [
   "custom",
   "cards",
   "text-cards",
+  "drafts",
   "confirming",
   "resolved",
   "expired",
@@ -59,6 +60,8 @@ export type ThreadFixture = {
   cards?: Record<string, BotCardLocalState>;
   /** Sessions this tab started from new-session cards, by card message id. */
   createdSessions?: Record<string, string>;
+  /** The member's edits of cards' drafted text, by card message id. */
+  cardEdits?: Record<string, string>;
 };
 
 const wallie: BotSummary = {
@@ -222,6 +225,8 @@ function thread(now: number) {
       card: BotThreadMessage,
       outcome: BotCardOutcome,
       resultCode: string | null = null,
+      /** The member's edit, when that is what was sent instead of the draft. */
+      sentText: string | null = null,
     ) =>
       add(minutesAgo, null, {
         author: "system",
@@ -232,6 +237,7 @@ function thread(now: number) {
           card_message_id: card.id,
           outcome,
           result_code: resultCode,
+          ...(sentText === null ? {} : { sent_text: sentText }),
         },
       }),
     /** A session-event notice as `internal.deliver_bot_session_event` writes it. */
@@ -342,6 +348,24 @@ const PROMPT = `Add a CSV export to the weekly report.
 
 - One row per session, columns in the order the report shows them.
 - Add a download button next to “Share”.`;
+
+/** A long but sendable draft: the box stops growing and scrolls inside. */
+const LONG_FEEDBACK = [
+  "The plan covers the happy path, but the rollout needs more care.",
+  ...Array.from(
+    { length: 14 },
+    (_, index) =>
+      `${index + 1}. Step ${index + 1} of the migration should be its own commit, with a test that proves the old and new handlers agree on the same webhook.`,
+  ),
+  "Everything else looks right to me.",
+].join("\n");
+/** The member's edit of the answer: changed, still sendable. */
+const EDITED_ANSWER =
+  "Use the report order, so the export matches what people see on screen. Put the session number first, then the title.";
+/** The member's edit of the prompt: past the 6,000-character limit. */
+const OVER_LIMIT_PROMPT = `${PROMPT}\n\n${"Keep the export streaming so a large workspace never times out. ".repeat(95).trim()}`;
+/** What the member sent instead of the bot's feedback. */
+const SENT_FEEDBACK = `${FEEDBACK}\n- Name the setting PAYMENT_GATEWAY_TIMEOUT_MS.`;
 
 function turn(
   id: string,
@@ -595,6 +619,80 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
       return {
         page: page(wallie, t.messages, [...turns, turn(c, "succeeded", t.at(6))]),
         arrival: null,
+      };
+    }
+    case "drafts": {
+      const turns = history(t);
+      t.user(
+        9,
+        c,
+        "Draft feedback for #142, an answer for #139, and a session for the CSV export.",
+      );
+      const sent = t.card(
+        8.8,
+        c,
+        "request_changes",
+        "Request changes to the Plan stage (version 2) of #142 “Fix flaky checkout test”.",
+        CHECKOUT,
+        PLAN_REVIEW,
+        { feedback: FEEDBACK },
+      );
+      t.resolved(8.5, sent, "confirmed", null, SENT_FEEDBACK);
+      const d = turnId(4);
+      t.user(6, d, "Draft them again for the other sessions.");
+      t.card(
+        5.8,
+        d,
+        "request_changes",
+        "Request changes to the Plan stage (version 2) of #131 “Migrate billing webhooks”.",
+        BILLING,
+        PLAN_REVIEW,
+        { feedback: FEEDBACK },
+      );
+      const answer = t.card(
+        5.7,
+        d,
+        "answer_clarification",
+        "Answer the question on #139 “Add CSV export”.",
+        CSV,
+        SPEC_QUESTION,
+        { answer: ANSWER_TEXT },
+      );
+      const prompt = t.newSessionCard(5.6, d, {
+        title: "Weekly report CSV export",
+        prompt: PROMPT,
+      });
+      const empty = t.card(
+        5.5,
+        d,
+        "request_changes",
+        "Request changes to the Plan stage (version 2) of #150 “Ship the new onboarding”.",
+        ONBOARDING,
+        PLAN_REVIEW,
+        { feedback: FEEDBACK },
+      );
+      t.card(
+        5.4,
+        d,
+        "request_changes",
+        "Request changes to the Plan stage (version 2) of #128 “Rewrite the importer”.",
+        IMPORTER,
+        PLAN_REVIEW,
+        { feedback: LONG_FEEDBACK },
+      );
+      t.reply(5, d, "Five drafts above. Change any of them before you confirm.");
+      return {
+        page: page(wallie, t.messages, [
+          ...turns,
+          turn(c, "succeeded", t.at(9)),
+          turn(d, "succeeded", t.at(6)),
+        ]),
+        arrival: null,
+        cardEdits: {
+          [answer.id]: EDITED_ANSWER,
+          [prompt.id]: OVER_LIMIT_PROMPT,
+          [empty.id]: "",
+        },
       };
     }
     case "resolved": {

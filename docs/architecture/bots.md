@@ -775,6 +775,22 @@ card, deps, editedText)` sends the checked text in place of the draft and
   mean the draft was sent unchanged. A repeat must carry the same text after
   that comparison: another text, or none after an edit, is `P0005` and never
   overwrites the stored one, exactly as a different outcome or code.
+- **Card.** On a pending text card the drafted text is a labelled
+  `<textarea>` with no edit mode to switch into (`CardDraftField` in
+  `bot-card.tsx`). It grows with its text up to the read-only box's height
+  and scrolls inside past it; the count line counts what is typed against
+  the draft's limit; a quiet Reset, shown only while the text differs from
+  the draft, brings the draft back. The edit lives in `BotChatView` state by
+  card message id, so Realtime merges, newer messages and regrouped rows
+  never reset it, and nothing from props overwrites it. Confirm passes the
+  checked text as `onConfirmCard(message, card, editedText)` only when
+  `checkBotCardDraft` says it is `edited`; an edit equal to the draft once
+  normalized sends the draft. While the text is not sendable Confirm is
+  disabled and one line under the box, tied with `aria-describedby` and
+  `aria-invalid`, says why (`botCardDraftProblemCopy`). Enter adds a line;
+  Cmd/Ctrl+Enter confirms when Confirm is enabled. The box is disabled while
+  the card is confirming or dismissing; every other state shows the text
+  read-only.
 - **Serving.** `parseBotCardResolution` returns `sentText` (null when
   unedited or unreadable) on the `card_resolution` view, and `botCardStatus`
   carries it for a resolved card and for one whose outcome is still being
@@ -2137,8 +2153,7 @@ RLS client and the two authenticated RPCs only.
   a title saying what will happen ("Approve Plan v2", `botCardTitle`), the
   session as one compact linked line (number, title, stage; a new-session
   card shows its drafted title, or that it has none, and the factory), the
-  question and drafted text read-only in the box an editable draft would use,
-  what confirming does, and one button named for the action (its accessible
+  question, the drafted text as an editable box (below), what confirming does, and one button named for the action (its accessible
   name names the target, "Approve Plan v2 of #12") beside a quiet Dismiss.
   While in flight the pressed button shows a spinner and "Approving…". Once
   resolved the card collapses to one result line: done ("Approved Plan v2 of
@@ -2146,8 +2161,10 @@ RLS client and the two authenticated RPCs only.
   not confirmed (the reason in plain words and a link to the session, where
   the member can try again themselves), expired after `expires_at`, or, on an
   archived bot, no longer confirmable. A text card's line has "What was sent"
-  (or "Show the draft") to reopen the exact text. The card's text is not
-  editable: the browser sends the stored text unchanged. The `card_resolved` notice settles its card and is
+  (or "Show the draft") to reopen the exact text: what was sent when the
+  member edited it (`sentText` of the resolution, or of the local outcome
+  while it is being recorded), headed as the member's own ("Your feedback",
+  "Edited from Wallie's draft"), otherwise the stored draft. The `card_resolved` notice settles its card and is
   never a row of its own. Confirm calls the action's route from the browser
   (`bot-card-actions.ts`, reusing `archiveSessionFromClient` and
   `unarchiveSessionFromClient`), then records the outcome with

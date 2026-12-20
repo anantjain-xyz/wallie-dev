@@ -101,13 +101,19 @@ export type BotChatViewProps = {
   /** Shown before Settings in the header: the bot switcher. */
   headerActions?: ReactNode;
   initialDraft?: string;
+  /** Edits of cards' drafted text to start with, by card message id (fixtures). */
+  initialCardEdits?: Record<string, string>;
   initialNow: string;
   olderStatus: BotOlderStatus;
   onDismissPending: (requestId: string) => void;
   /** Forget on a saved-note notice (`delete_bot_note`); no control without it. */
   onForgetNote?: (noteId: string) => void;
-  /** Runs a card's action through the member's own route, then records the outcome. */
-  onConfirmCard: (message: CardMessage, card: BotActionCard) => void;
+  /**
+   * Runs a card's action through the member's own route, then records the
+   * outcome. `editedText` is the member's checked edit of a text card's
+   * draft, passed only when it differs from the draft.
+   */
+  onConfirmCard: (message: CardMessage, card: BotActionCard, editedText?: string) => void;
   onDismissCard: (message: CardMessage, card: BotActionCard) => void;
   /** Records an outcome again after recording failed; never repeats the action. */
   onRetryCardRecord: (message: CardMessage) => void;
@@ -209,6 +215,7 @@ export function BotChatView({
   connection,
   headerActions,
   initialDraft = "",
+  initialCardEdits,
   initialNow,
   olderStatus,
   onConfirmCard,
@@ -230,6 +237,18 @@ export function BotChatView({
 }: BotChatViewProps) {
   const botName = state.bot.name;
   const [draft, setDraft] = useState(initialDraft);
+  // The member's edits of cards' drafted text, by card message id: kept here,
+  // not in the card, so thread updates and regrouped rows never lose them.
+  const [cardEdits, setCardEdits] = useState<Record<string, string>>(() => initialCardEdits ?? {});
+  const editCard = useCallback((messageId: string, value: string | null) => {
+    setCardEdits((current) => {
+      if (value !== null) return { ...current, [messageId]: value };
+      if (!(messageId in current)) return current;
+      const next = { ...current };
+      delete next[messageId];
+      return next;
+    });
+  }, []);
   const [draftError, setDraftError] = useState<string | null>(null);
   const [dictationBusy, setDictationBusy] = useState(false);
   const [unarchive, setUnarchive] = useState<{ pending: boolean; error: string | null }>({
@@ -538,6 +557,7 @@ export function BotChatView({
     botName,
     canManageWorkspace,
     cardsClosed: composerDisabled,
+    cardEdits,
     cardStates: state.cards,
     createdSessions: state.createdSessions,
     disabled: composerDisabled,
@@ -549,6 +569,7 @@ export function BotChatView({
     now,
     onConfirmCard,
     onDismissCard,
+    onEditCard: editCard,
     onForgetNote: notesClosed ? undefined : onForgetNote,
     onRetryCardRecord,
     onRetryTurn,
@@ -798,6 +819,8 @@ type RowProps = {
   canManageWorkspace: boolean;
   /** The bot is archived or unreachable: cards can no longer be resolved. */
   cardsClosed: boolean;
+  /** The member's edits of cards' drafted text, by card message id. */
+  cardEdits: Record<string, string>;
   cardStates: Record<string, BotCardLocalState>;
   /** Sessions this tab started from new-session cards, by card message id. */
   createdSessions: Record<string, string>;
@@ -813,6 +836,7 @@ type RowProps = {
   now: number;
   onConfirmCard: BotChatViewProps["onConfirmCard"];
   onDismissCard: BotChatViewProps["onDismissCard"];
+  onEditCard: (messageId: string, value: string | null) => void;
   onForgetNote: BotChatViewProps["onForgetNote"];
   onRetryCardRecord: BotChatViewProps["onRetryCardRecord"];
   onRetryTurn: BotChatViewProps["onRetryTurn"];
@@ -839,11 +863,13 @@ function BotThreadRowView(props: RowProps) {
           botName={props.botName}
           closed={props.cardsClosed}
           createdPath={props.createdSessions[row.message.id] ?? null}
+          edit={props.cardEdits[row.message.id]}
           local={props.cardStates[row.message.id]}
           message={row.message}
           now={props.now}
           onConfirm={props.onConfirmCard}
           onDismiss={props.onDismissCard}
+          onEdit={props.onEditCard}
           onRetryRecord={props.onRetryCardRecord}
           resolution={row.resolution}
           rowKey={row.key}

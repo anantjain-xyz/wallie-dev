@@ -220,6 +220,8 @@ const resolved = (
   cardSequence: number,
   outcome: BotCardOutcome,
   resultCode: string | null = null,
+  /** The member's edit, when that is what was sent instead of the draft. */
+  sentText: string | null = null,
 ) =>
   row(sequence, null, {
     author: "system",
@@ -231,6 +233,7 @@ const resolved = (
       card_message_id: messageId(cardSequence),
       outcome,
       result_code: resultCode,
+      ...(sentText === null ? {} : { sent_text: sentText }),
     },
   });
 const planReview = {
@@ -440,7 +443,13 @@ const resolvedTextTurn = [
     prompt: "Rotate the payment API keys and update the vault entries.",
   }),
   reply(7, turnA, "Five cards above.", 5),
-  resolved(8, 2, "confirmed"),
+  resolved(
+    8,
+    2,
+    "confirmed",
+    null,
+    "Split the migration into two steps, keep the old handler, and add a retry test.",
+  ),
   resolved(9, 3, "failed", "stale"),
   resolved(10, 4, "confirmed"),
   resolved(11, 5, "dismissed"),
@@ -1130,6 +1139,16 @@ export default function BotsFixturePage() {
       </Scenario>
       <Scenario title="Text cards waiting for the member">
         <FixtureChat page={page(textCardTurn, [turn(turnA, "succeeded")])} />
+      </Scenario>
+      <Scenario title="Text cards edited: changed, empty, past the limit">
+        <FixtureChat
+          cardEdits={{
+            [messageId(3)]: `${draftedFeedback}\n4. Name the new setting in the changelog.`,
+            [messageId(4)]: "",
+            [messageId(5)]: `${draftedPrompt}\n\n${"Stream the rows. ".repeat(380).trim()}`,
+          }}
+          page={page(textCardTurn, [turn(turnA, "succeeded")])}
+        />
       </Scenario>
       <Scenario title="Text cards confirming and saving">
         <FixtureChat
