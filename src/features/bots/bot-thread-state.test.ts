@@ -9,6 +9,7 @@ import {
   botMessageLength,
   botThreadReducer,
   botThreadSyncedThrough,
+  botRetryableTurnId,
   botWorkingState,
   buildBotThreadRows,
   initialBotThreadState,
@@ -369,5 +370,137 @@ describe("action cards in the thread", () => {
     });
     expect(state.cards).toEqual({});
     expect(state.createdSessions).toEqual({ [card.id]: "/w/acme/sessions/41" });
+  });
+});
+
+describe("Try again", () => {
+  const failed = (
+    id: string,
+    errorCode: string,
+    queuedAt: string,
+    retryOfTurnId: string | null = null,
+  ): BotTurnView => ({
+    id,
+    status: "failed",
+    errorCode,
+    errorDetail: "Detail.",
+    queuedAt,
+    retryOfTurnId,
+    updatedAt: queuedAt,
+  });
+  const failureNotice = (sequence: number, turnId: string) =>
+    ({
+      ...meta(sequence, turnId),
+      view: "notice",
+      notice: { kind: "bot_turn_failed", errorCode: "provider_unavailable", secretName: null },
+      text: "The model provider did not answer.",
+    }) as BotThreadMessage;
+  const opened = (turns: BotTurnView[], messages = [user(1, "t1"), failureNotice(2, "t1")]) =>
+    initialBotThreadState(page(messages, { turns }));
+  const t1 = failed("t1", "provider_unavailable", "2026-12-19T10:00:00.000Z");
+
+  it("is offered on the newest failed turn that answered the member's newest message", () => {
+    expect(botRetryableTurnId(opened([t1]))).toBe("t1");
+  });
+
+  it("is offered for every retryable code and never for key, credit or unknown failures", () => {
+    for (const code of ["turn_timeout", "internal_error", "lease_expired", "message_conflict"])
+      expect(botRetryableTurnId(opened([{ ...t1, errorCode: code }]))).toBe("t1");
+    for (const code of [
+      "openrouter_key_missing",
+      "openrouter_key_unreadable",
+      "openrouter_key_rejected",
+      "openrouter_payment_required",
+      "brand_new_code",
+    ])
+      expect(botRetryableTurnId(opened([{ ...t1, errorCode: code }]))).toBeNull();
+  });
+
+  it("is not offered on a canceled or succeeded turn", () => {
+    expect(botRetryableTurnId(opened([{ ...t1, status: "canceled" }]))).toBeNull();
+    expect(botRetryableTurnId(opened([{ ...t1, status: "succeeded", errorCode: null }]))).toBeNull();
+  });
+
+  it("goes once the member sends something else, or while a message is being sent", () => {
+    const moved = opened([t1, turn("t2", "succeeded", "2026-12-19T10:05:00.000Z")], [
+      user(1, "t1"),
+      failureNotice(2, "t1"),
+      user(3, "t2"),
+      reply(4, "t2"),
+    ]);
+    expect(botRetryableTurnId(moved)).toBeNull();
+    const sending = botThreadReducer(opened([t1]), {
+      type: "send-started",
+      requestId: "r9",
+      text: "Next question",
+    });
+    expect(botRetryableTurnId(sending)).toBeNull();
+    // A send that failed was never posted: the member has not moved on.
+    const unsent = botThreadReducer(sending, { type: "send-failed", requestId: "r9", error: "network" });
+    expect(botRetryableTurnId(unsent)).toBe("t1");
+  });
+
+  it("is not offered on an older failed turn, nor while a turn is queued or running", () => {
+    const older = failed("t0", "provider_unavailable", "2026-12-19T09:00:00.000Z");
+    expect(botRetryableTurnId(opened([older, t1]))).toBe("t1");
+    const t2 = failed("t2", "openrouter_key_missing", "2026-12-19T10:05:00.000Z");
+    expect(botRetryableTurnId(opened([t1, t2]))).toBeNull();
+    expect(
+      botRetryableTurnId(opened([t1, turn("t9", "queued", "2026-12-19T10:06:00.000Z")])),
+    ).toBeNull();
+  });
+
+  it("goes once retried, and comes to a failed retry, which answers the same message", () => {
+    let state = botThreadReducer(opened([t1]), {
+      type: "retry-started",
+      turnId: "t1",
+      requestId: "q1",
+    });
+    expect(state.retries).toEqual({ t1: { phase: "pending", requestId: "q1" } });
+    const queued: BotTurnView = {
+      ...turn("r1", "queued", "2026-12-19T10:01:00.000Z"),
+      retryOfTurnId: "t1",
+    };
+    state = botThreadReducer(state, { type: "retry-succeeded", turnId: "t1", turn: queued });
+    expect(state.retries).toEqual({});
+    expect(botWorkingState(state)).toBe("queued");
+    expect(botRetryableTurnId(state)).toBeNull();
+
+    // The retry fails as well: Try again moves to it.
+    state = botThreadReducer(state, {
+      type: "newer-loaded",
+      page: page([failureNotice(3, "r1")], {
+        turns: [
+          {
+            ...failed("r1", "turn_timeout", "2026-12-19T10:01:00.000Z", "t1"),
+            updatedAt: "2026-12-19T10:02:00.000Z",
+          },
+        ],
+      }),
+    });
+    expect(botRetryableTurnId(state)).toBe("r1");
+  });
+
+  it("keeps the request id of a failed attempt and marks an archived bot", () => {
+    let state = botThreadReducer(opened([t1]), {
+      type: "retry-failed",
+      turnId: "t1",
+      requestId: "q1",
+      error: "network",
+    });
+    expect(state.retries.t1).toEqual({ phase: "failed", requestId: "q1", error: "network" });
+    expect(botRetryableTurnId(state)).toBe("t1");
+    state = botThreadReducer(state, {
+      type: "retry-failed",
+      turnId: "t1",
+      requestId: "q1",
+      error: "archived",
+    });
+    expect(state.bot.status).toBe("archived");
+    expect(botRetryableTurnId(state)).toBeNull();
+  });
+
+  it("is not offered once the thread is unavailable", () => {
+    expect(botRetryableTurnId(botThreadReducer(opened([t1]), { type: "unavailable" }))).toBeNull();
   });
 });
