@@ -101,7 +101,9 @@ export type BotThreadAction =
   | { type: "note-local"; noteId: string; local: BotNoteLocal | null }
   /** The delete route answered: its notice, or null when the note was already gone. */
   | { type: "note-forgotten"; noteId: string; message: BotThreadMessage | null }
-  | { type: "unavailable" };
+  | { type: "unavailable" }
+  /** The owner renamed, archived or unarchived the bot; the next read confirms it. */
+  | { type: "bot-updated"; bot: Partial<Pick<BotSummary, "name" | "status">> };
 
 export function initialBotThreadState(page: BotThreadPage): BotThreadState {
   return {
@@ -268,6 +270,8 @@ export function botThreadReducer(state: BotThreadState, action: BotThreadAction)
     }
     case "unavailable":
       return { ...state, unavailable: true };
+    case "bot-updated":
+      return { ...state, bot: { ...state.bot, ...action.bot } };
   }
 }
 

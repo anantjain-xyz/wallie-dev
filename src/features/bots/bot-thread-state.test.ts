@@ -16,7 +16,7 @@ import {
   sendableBotMessage,
 } from "./bot-thread-state";
 
-const bot = { id: "bot", name: "Wallie", status: "active" } as const;
+const bot = { id: "bot", name: "Wallie", status: "active", isDefault: true } as const;
 const meta = (sequence: number, turnId: string | null = "t1", requestId = `r${sequence}`) => ({
   id: `m${sequence}`,
   sequence,
@@ -126,6 +126,16 @@ describe("bot thread state", () => {
     ]);
     state = botThreadReducer(state, { type: "pending-dismissed", requestId: "req-1" });
     expect(state.pending).toEqual([]);
+  });
+
+  it("takes the owner's rename and archive at once, keeping the rest of the bot", () => {
+    let state = initialBotThreadState(page([]));
+    state = botThreadReducer(state, { type: "bot-updated", bot: { name: "Research" } });
+    expect(state.bot).toEqual({ ...bot, name: "Research" });
+    state = botThreadReducer(state, { type: "bot-updated", bot: { status: "archived" } });
+    expect(state.bot).toEqual({ ...bot, name: "Research", status: "archived" });
+    state = botThreadReducer(state, { type: "bot-updated", bot: { status: "active" } });
+    expect(state.bot.status).toBe("active");
   });
 
   it("marks the bot archived when a send is refused for that reason", () => {

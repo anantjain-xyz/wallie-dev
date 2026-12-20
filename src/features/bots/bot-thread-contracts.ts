@@ -22,6 +22,8 @@ export type BotSummary = {
   id: string;
   name: string;
   status: "active" | "archived";
+  /** The member's default bot, "Wallie": it keeps its name and cannot be archived. */
+  isDefault: boolean;
 };
 
 type BotThreadMessageBase = {

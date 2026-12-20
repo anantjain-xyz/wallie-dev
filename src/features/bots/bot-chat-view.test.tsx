@@ -26,7 +26,7 @@ import {
 
 afterEach(cleanup);
 
-const bot = { id: "bot", name: "Wallie", status: "active" } as const;
+const bot = { id: "bot", name: "Wallie", status: "active", isDefault: true } as const;
 const user: BotThreadMessage = {
   id: "m1",
   sequence: 1,
@@ -844,7 +844,7 @@ describe("BotChatView Try again", () => {
     const onOpenSettings = vi.fn();
     renderView(failedState(), { onOpenSettings });
     fireEvent.click(
-      screen.getByRole("button", { name: "Wallie settings: instructions and usage" }),
+      screen.getByRole("button", { name: "Wallie settings: name, instructions and usage" }),
     );
     expect(onOpenSettings).toHaveBeenCalled();
   });

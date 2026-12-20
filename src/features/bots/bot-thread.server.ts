@@ -123,7 +123,7 @@ export async function readBotThread({
   if (window.direction === "after") messageQuery = messageQuery.gt("sequence", window.sequence);
 
   const [bot, messages, recentTurns] = await Promise.all([
-    supabase.from("bots").select("id, name, status").eq("id", botId).maybeSingle(),
+    supabase.from("bots").select("id, name, status, is_default").eq("id", botId).maybeSingle(),
     messageQuery,
     supabase
       .from("bot_turns")
@@ -159,7 +159,12 @@ export async function readBotThread({
   }
 
   return {
-    bot: bot.data,
+    bot: {
+      id: bot.data.id,
+      name: bot.data.name,
+      status: bot.data.status,
+      isDefault: bot.data.is_default,
+    },
     messages: rows.map(serializeBotMessage),
     turns: turns.map(serializeTurn),
     hasOlder: !newer && messages.data.length > limit,
