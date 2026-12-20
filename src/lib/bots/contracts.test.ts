@@ -4,7 +4,9 @@ import {
   BOT_CONTEXT_RECORD_LIMITS,
   BOT_INSTRUCTIONS_MAX_CHARACTERS,
   BOT_NOTE_LIMITS,
+  BOT_THREAD_SUMMARY_LIMITS,
   botNoteProblem,
+  botThreadSummaryProblem,
   BOT_TURN_LIMITS,
   BOT_TURN_ERROR_CODES,
   BOT_TURN_RETRYABLE_ERROR_CODES,
@@ -195,5 +197,36 @@ describe("bot note bounds", () => {
         notes: Array.from({ length: BOT_NOTE_LIMITS.perBot + 1 }, () => good),
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("thread summary contracts", () => {
+  it("matches internal.bot_thread_summary_limits() (pinned in supabase/tests/bot_thread_summary.sql)", () => {
+    expect(BOT_THREAD_SUMMARY_LIMITS.maxChars).toBe(2_000);
+  });
+
+  it("applies the card-text rules with line breaks allowed, as internal.bot_thread_summary_problem does", () => {
+    expect(botThreadSummaryProblem("- Wants short answers.\n- Asked about #12.")).toBeNull();
+    expect(botThreadSummaryProblem("Tabbed\tline")).toBeNull();
+    expect(botThreadSummaryProblem("é".repeat(2_000))).toBeNull();
+    expect(botThreadSummaryProblem("é".repeat(2_001))).toBe("too_long");
+    expect(botThreadSummaryProblem(" \n ")).toBe("empty");
+    expect(botThreadSummaryProblem(" Leading")).toBe("untrimmed");
+    expect(botThreadSummaryProblem("Trailing\n")).toBe("untrimmed");
+    expect(botThreadSummaryProblem("Carriage\rreturn")).toBe("control_characters");
+    expect(botThreadSummaryProblem("Bell\u0007")).toBe("control_characters");
+    expect(botThreadSummaryProblem("Zero\u200bwidth")).toBe("invisible_characters");
+  });
+
+  it("reads at most a bounded slice of older conversation per summary call", () => {
+    const { maxInputMessages, maxMessageChars, maxInputChars, maxRecords } =
+      BOT_THREAD_SUMMARY_LIMITS;
+    expect(maxInputMessages).toBe(40);
+    // A clipped message plus its marker always fits the budget on its own.
+    expect(maxMessageChars + 40).toBeLessThan(maxInputChars);
+    // Records are at most 1,200 characters each, so the input stays within 50,000 characters.
+    expect(
+      maxInputChars + maxRecords * 1_200 + BOT_THREAD_SUMMARY_LIMITS.maxChars,
+    ).toBeLessThanOrEqual(50_000);
   });
 });

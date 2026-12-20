@@ -141,8 +141,9 @@ export async function requestBotCompletion({
   const body = JSON.stringify({
     model,
     messages,
-    tools,
-    tool_choice: toolChoice,
+    // A call without tools (the thread summary) sends neither field: some
+    // providers refuse an empty tool list.
+    ...(tools.length ? { tools, tool_choice: toolChoice } : {}),
     max_tokens: maxTokens,
     stream: false,
     usage: { include: true },

@@ -9,13 +9,18 @@ import type { Database, Json } from "@/lib/supabase/database.types";
 import {
   BOT_CONTEXT_RECORD_LIMITS,
   BOT_OPENROUTER_SECRET_NAME,
+  BOT_THREAD_SUMMARY_LIMITS,
   BOT_TURN_ERROR_DETAILS,
   BOT_TURN_LIMITS,
   botLogMessageSchema,
   botNoticeCode,
+  botThreadSummaryProblem,
+  botThreadSummarySavedSchema,
+  botThreadSummaryStateSchema,
   botTurnClaimSchema,
   botTurnContextSchema,
   type BotLogMessage,
+  type BotThreadSummaryState,
   type BotTurnClaim,
   type BotTurnErrorCode,
   type BotUsage,
@@ -34,9 +39,20 @@ import {
   type BotConversation,
   type BotEarlierHistory,
 } from "./prompt";
-import { buildBotContextRecords, cardResolutionRequestId, cardResolutionsById } from "./records";
+import {
+  buildBotContextRecords,
+  cardResolutionRequestId,
+  cardResolutionsById,
+  type BotContextRecord,
+} from "./records";
 import { botTurnRequestId } from "./request-id";
 import { botModelCallBeginSchema, type BotSpendRefusalCode } from "./spend-contracts";
+import {
+  buildBotSummaryMessages,
+  sanitizeBotThreadSummary,
+  selectSummaryInput,
+  type BotThreadSummaryLimits,
+} from "./summary";
 import { botToolDefinitions, runBotTool, type BotTurnFence } from "./tools";
 
 type Admin = SupabaseClient<Database>;
@@ -48,6 +64,8 @@ export type BotTurnDependencies = {
   decrypt?: (ciphertext: string) => string;
   /** Overrides for tests. */
   limits?: Partial<Record<keyof typeof BOT_TURN_LIMITS, number>>;
+  /** Overrides of BOT_THREAD_SUMMARY_LIMITS for tests. */
+  summaryLimits?: Partial<Record<keyof BotThreadSummaryLimits, number>>;
   model?: string;
 };
 
@@ -123,6 +141,10 @@ export async function runClaimedBotTurn(
   dependencies: BotTurnDependencies = {},
 ): Promise<BotTurnResult> {
   const limits = { ...BOT_TURN_LIMITS, ...dependencies.limits };
+  const summaryLimits: BotThreadSummaryLimits = {
+    ...BOT_THREAD_SUMMARY_LIMITS,
+    ...dependencies.summaryLimits,
+  } as BotThreadSummaryLimits;
   const decrypt = dependencies.decrypt ?? decryptSecretValue;
   const model = dependencies.model ?? resolveBotModel();
   const fence: BotTurnFence = {
@@ -344,6 +366,161 @@ export async function runClaimedBotTurn(
     log("model_call_not_recorded", claim, { step, runtime });
   };
 
+  /**
+   * The bot's thread summary for this turn (`get_bot_thread_summary`), or
+   * null when it cannot be read: a turn never fails for want of its summary.
+   * A lost lease or revoked owner stops the attempt like any other read.
+   */
+  const readThreadSummary = async (): Promise<BotThreadSummaryState | null> => {
+    assertLease();
+    let result: Awaited<ReturnType<typeof readSummaryRpc>>;
+    try {
+      result = await readSummaryRpc();
+    } catch {
+      log("thread_summary_unavailable", claim, { runtime });
+      return null;
+    }
+    if (result.error) {
+      if (result.error.code === "PT409") {
+        lost.abort();
+        throw new LeaseLost();
+      }
+      if (result.error.code === "42501") {
+        await heartbeat();
+        lost.abort();
+        throw new LeaseLost();
+      }
+      log("thread_summary_unavailable", claim, { code: result.error.code, runtime });
+      return null;
+    }
+    const parsed = botThreadSummaryStateSchema.safeParse(result.data);
+    if (!parsed.success) {
+      log("thread_summary_unavailable", claim, { code: "invalid", runtime });
+      return null;
+    }
+    const state = parsed.data;
+    // The table's check keeps a stored summary valid; anything else is not shown.
+    return state.summary !== null && botThreadSummaryProblem(state.summary) !== null
+      ? { ...state, summary: null }
+      : state;
+  };
+  const readSummaryRpc = () =>
+    admin.rpc("get_bot_thread_summary", identity).abortSignal(rpcSignal());
+
+  /**
+   * Updates the thread summary after the answer is stored, with one model
+   * call without tools, when enough older messages are not covered yet. Under
+   * the lease and through the ledger like every model call. It never fails the
+   * turn and never writes a message: a skip, a refusal, a timeout or an
+   * unusable answer leaves the summary as it was for a later turn.
+   */
+  const updateThreadSummary = async (
+    apiKey: string,
+    state: BotThreadSummaryState | null,
+    conversation: BotTurnConversation,
+    noteIds: ReadonlySet<string>,
+  ) => {
+    const skip = (reason: string, detail: Record<string, unknown> = {}) =>
+      log("thread_summary_skipped", claim, { reason, ...detail, runtime });
+    try {
+      const shown = conversation.firstSequence;
+      if (!state || shown === null) return;
+      if (conversation.uncoveredOlder < summaryLimits.minUncoveredMessages) return;
+      if (budgetEndsAt - Date.now() < summaryLimits.minRemainingMs) return skip("budget");
+      assertLease();
+      // The member already sent another message: let its turn start now.
+      const queued = await admin
+        .from("bot_turns")
+        .select("id")
+        .eq("bot_id", claim.bot_id)
+        .eq("status", "queued")
+        .limit(1)
+        .abortSignal(rpcSignal());
+      if (queued.error) return skip("unavailable");
+      if (queued.data.length) return skip("turn_queued");
+
+      const input = await readSummaryInput(
+        admin,
+        claim,
+        state.summary === null ? 0 : state.covers_through_sequence,
+        shown,
+        rpcSignal,
+        new Date(),
+        noteIds,
+        summaryLimits,
+      );
+      if (!input) return skip("nothing_to_read");
+      const remainingMs = budgetEndsAt - Date.now();
+      if (remainingMs < summaryLimits.minRemainingMs) return skip("budget");
+      const admission = await beginModelCall();
+      if (!admission.allowed) return skip(admission.code);
+      const callStep = step;
+      const outcome = await requestBotCompletion({
+        apiKey,
+        model,
+        messages: buildBotSummaryMessages(state.summary, input),
+        tools: [],
+        toolChoice: "none",
+        maxTokens: summaryLimits.maxOutputTokens,
+        maxResponseBytes: limits.maxResponseBytes,
+        signal: AbortSignal.any([
+          lost.signal,
+          AbortSignal.timeout(
+            Math.min(summaryLimits.requestTimeoutMs, Math.max(1, budgetEndsAt - Date.now())),
+          ),
+        ]),
+        fetcher: dependencies.fetcher,
+      });
+      usage = addBotUsage(usage, outcome.usage);
+      await recordModelCall(outcome.usage);
+      // Nothing else uses this step: the call's ledger row is its only trace.
+      step = callStep + 1;
+      log("thread_summary_call", claim, {
+        step: callStep,
+        outcome: outcome.status,
+        inputTokens: outcome.usage.inputTokens,
+        outputTokens: outcome.usage.outputTokens,
+        costUsd: outcome.usage.costUsd,
+        messages: input.messages.length,
+        records: input.records.length,
+        runtime,
+      });
+      if (outcome.status !== "completed" || outcome.toolCalls.length > 0 || !outcome.content)
+        return skip("no_summary");
+      const text = sanitizeBotThreadSummary(outcome.content, apiKey);
+      if (!text) return skip("invalid_summary");
+      assertLease();
+      const saved = await admin
+        .rpc("save_bot_thread_summary", {
+          ...identity,
+          p_step: callStep,
+          p_expected_revision: state.revision,
+          p_covers_through_sequence: input.coversThroughSequence,
+          p_summary: text,
+        })
+        .abortSignal(rpcSignal());
+      if (saved.error) {
+        if (saved.error.code === "PT409") lost.abort();
+        return skip("not_saved", { code: saved.error.code });
+      }
+      const result = botThreadSummarySavedSchema.safeParse(saved.data);
+      if (!result.success) return skip("not_saved", { code: "invalid" });
+      if (result.data.status === "refused") return skip("refused", { code: result.data.code });
+      log("thread_summary_saved", claim, {
+        step: callStep,
+        revision: result.data.revision,
+        coversThroughSequence: result.data.covers_through_sequence,
+        summaryChars: text.length,
+        runtime,
+      });
+    } catch (error) {
+      // A lost lease is seen by finish; anything else only skips the summary.
+      skip(error instanceof LeaseLost || lost.signal.aborted ? "lease_lost" : "error", {
+        code: errorCode(error),
+      });
+    }
+  };
+
   try {
     const begun = await admin.rpc("begin_bot_turn", identity).abortSignal(rpcSignal());
     if (begun.error) throw new Error("Could not begin the bot turn.");
@@ -368,13 +545,16 @@ export async function runClaimedBotTurn(
     const terminal = storedTerminal(stored);
     if (terminal) return await finishAsStored(terminal);
 
+    const summaryState = await readThreadSummary();
+    const noteIds = new Set(context.data.notes.map((note) => note.id.toLowerCase()));
     const conversation = await loadConversation(
       admin,
       claim,
       context.data.member_message_sequence,
       rpcSignal,
       new Date(),
-      new Set(context.data.notes.map((note) => note.id.toLowerCase())),
+      noteIds,
+      summaryState?.summary ? summaryState.covers_through_sequence : 0,
     );
     if (conversation.messages.length === 0) return await finish("succeeded");
 
@@ -398,6 +578,9 @@ export async function runClaimedBotTurn(
         proposals: turnProposals(stored),
         earlier: conversation.earlier,
         recordGroups: conversation.recordGroups,
+        summary: summaryState?.summary
+          ? { text: summaryState.summary, writtenAt: summaryState.written_at }
+          : null,
       },
     );
     let toolBudget = Math.max(0, limits.maxToolSteps - priorToolSteps);
@@ -445,6 +628,8 @@ export async function runClaimedBotTurn(
         if (answer.length > limits.maxAnswerChars || outcome.truncated)
           answer = `${answer.slice(0, limits.maxAnswerChars).trimEnd()}\n\n…`;
         await append("bot", "message", answer, { final: true, model });
+        // The answer is stored and shown; the summary only delays finishing.
+        await updateThreadSummary(apiKey, summaryState, conversation, noteIds);
         return await finish("succeeded");
       }
       if (toolBudget <= 0) return await fail("max_steps_exhausted");
@@ -539,7 +724,11 @@ async function ownMemberMessageSequence(admin: Admin, claim: BotTurnClaim, signa
 
 const LOG_COLUMNS = "id, sequence, author, kind, body_md, payload, turn_id, created_at";
 
-export type BotTurnConversation = BotConversation & { earlier: BotEarlierHistory };
+export type BotTurnConversation = BotConversation & {
+  earlier: BotEarlierHistory;
+  /** Messages before the window that the thread summary does not cover. */
+  uncoveredOlder: number;
+};
 
 /**
  * The turn's conversation: user and bot messages up to the newest member
@@ -559,6 +748,7 @@ async function loadConversation(
   signal: () => AbortSignal,
   now: Date,
   currentNoteIds: ReadonlySet<string>,
+  summaryCovers = 0,
 ): Promise<BotTurnConversation> {
   const last =
     memberMessageSequence === undefined
@@ -578,7 +768,8 @@ async function loadConversation(
   if (window.error) throw new Error("Could not read the bot conversation.");
   const rows: BotLogMessage[] = window.data.map((row) => botLogMessageSchema.parse(row));
   const empty = { messages: [], recordGroups: [], firstSequence: null, recordsLeftOut: 0 };
-  if (rows.length === 0) return { ...empty, earlier: { messages: 0, records: 0 } };
+  if (rows.length === 0)
+    return { ...empty, earlier: { messages: 0, records: 0, summarized: 0 }, uncoveredOlder: 0 };
 
   // Cards and notices from the oldest message read up to the cutoff, newest first.
   const oldest = Math.min(...rows.map((row) => row.sequence));
@@ -596,31 +787,7 @@ async function loadConversation(
   if (recordRows.error) throw new Error("Could not read the bot conversation.");
   const logRecords = recordRows.data.map((row) => botLogMessageSchema.parse(row));
 
-  // Each card's outcome: its card_resolved notice, keyed by the card's resolution request id.
-  const resolutionIds = logRecords.flatMap((row) =>
-    row.turn_id === claim.turn_id ? [] : (cardResolutionRequestId(row) ?? []),
-  );
-  let resolutionRows: BotLogMessage[] = [];
-  if (resolutionIds.length) {
-    const resolved = await admin
-      .from("bot_messages")
-      .select(LOG_COLUMNS)
-      .eq("bot_id", claim.bot_id)
-      .eq("author", "system")
-      .eq("kind", "notice")
-      .in("request_id", resolutionIds)
-      .limit(resolutionIds.length)
-      .abortSignal(signal());
-    if (resolved.error) throw new Error("Could not read the bot conversation.");
-    resolutionRows = resolved.data.map((row) => botLogMessageSchema.parse(row));
-  }
-  const records = buildBotContextRecords(
-    logRecords,
-    cardResolutionsById(resolutionRows),
-    claim.turn_id,
-    now,
-    currentNoteIds,
-  );
+  const records = await contextRecords(admin, claim, logRecords, signal, now, currentNoteIds);
   const conversation = selectContextWindow(rows, records);
 
   // How many older messages the model cannot see; counted only when some may exist.
@@ -639,10 +806,127 @@ async function loadConversation(
       throw new Error("Could not read the bot conversation.");
     earlierMessages = counted.count;
   }
+  // Of those, the ones the thread summary does not cover yet.
+  let uncoveredOlder = earlierMessages;
+  if (shown !== null && earlierMessages > 0 && summaryCovers > 0) {
+    if (summaryCovers >= shown - 1) {
+      uncoveredOlder = 0;
+    } else {
+      const uncovered = await admin
+        .from("bot_messages")
+        .select("id", { count: "exact", head: true })
+        .eq("bot_id", claim.bot_id)
+        .eq("kind", "message")
+        .in("author", ["user", "bot"])
+        .gt("sequence", summaryCovers)
+        .lt("sequence", shown)
+        .abortSignal(signal());
+      if (uncovered.error || uncovered.count === null)
+        throw new Error("Could not read the bot conversation.");
+      uncoveredOlder = Math.min(uncovered.count, earlierMessages);
+    }
+  }
   return {
     ...conversation,
-    earlier: { messages: earlierMessages, records: conversation.recordsLeftOut },
+    earlier: {
+      messages: earlierMessages,
+      records: conversation.recordsLeftOut,
+      summarized: earlierMessages - uncoveredOlder,
+    },
+    uncoveredOlder,
   };
+}
+
+/**
+ * Thread records from card and notice rows: each card's outcome is its
+ * `card_resolved` notice, read by the card's resolution request id without
+ * a cutoff (it is the card's current state).
+ */
+async function contextRecords(
+  admin: Admin,
+  claim: BotTurnClaim,
+  logRecords: readonly BotLogMessage[],
+  signal: () => AbortSignal,
+  now: Date,
+  currentNoteIds: ReadonlySet<string>,
+): Promise<BotContextRecord[]> {
+  const resolutionIds = logRecords.flatMap((row) =>
+    row.turn_id === claim.turn_id ? [] : (cardResolutionRequestId(row) ?? []),
+  );
+  let resolutionRows: BotLogMessage[] = [];
+  if (resolutionIds.length) {
+    const resolved = await admin
+      .from("bot_messages")
+      .select(LOG_COLUMNS)
+      .eq("bot_id", claim.bot_id)
+      .eq("author", "system")
+      .eq("kind", "notice")
+      .in("request_id", resolutionIds)
+      .limit(resolutionIds.length)
+      .abortSignal(signal());
+    if (resolved.error) throw new Error("Could not read the bot conversation.");
+    resolutionRows = resolved.data.map((row) => botLogMessageSchema.parse(row));
+  }
+  return buildBotContextRecords(
+    logRecords,
+    cardResolutionsById(resolutionRows),
+    claim.turn_id,
+    now,
+    currentNoteIds,
+  );
+}
+
+/**
+ * What the next summary call reads: the oldest messages after what the
+ * summary covers (`covers`) and before the turn's window (`shown`), within
+ * the call's bounds, and the thread records of that range. Null when there
+ * is nothing to read. All reads are the bot's own log by `bot_id`.
+ */
+async function readSummaryInput(
+  admin: Admin,
+  claim: BotTurnClaim,
+  covers: number,
+  shown: number,
+  signal: () => AbortSignal,
+  now: Date,
+  currentNoteIds: ReadonlySet<string>,
+  limits: BotThreadSummaryLimits,
+) {
+  const older = await admin
+    .from("bot_messages")
+    .select(LOG_COLUMNS)
+    .eq("bot_id", claim.bot_id)
+    .eq("kind", "message")
+    .in("author", ["user", "bot"])
+    .gt("sequence", covers)
+    .lt("sequence", shown)
+    .order("sequence", { ascending: true })
+    .limit(limits.maxInputMessages)
+    .abortSignal(signal());
+  if (older.error) throw new Error("Could not read the bot conversation.");
+  const rows = older.data.map((row) => botLogMessageSchema.parse(row));
+  const range = selectSummaryInput(rows, [], limits);
+  if (!range) return null;
+  const recordRows = await admin
+    .from("bot_messages")
+    .select(LOG_COLUMNS)
+    .eq("bot_id", claim.bot_id)
+    .in("kind", ["card", "notice"])
+    .gt("sequence", covers)
+    .lte("sequence", range.coversThroughSequence)
+    .order("sequence", { ascending: false })
+    .limit(BOT_CONTEXT_RECORD_LIMITS.maxRowsRead)
+    .abortSignal(signal());
+  if (recordRows.error) throw new Error("Could not read the bot conversation.");
+  const records = await contextRecords(
+    admin,
+    claim,
+    recordRows.data.map((row) => botLogMessageSchema.parse(row)),
+    signal,
+    now,
+    currentNoteIds,
+  );
+  return selectSummaryInput(rows, records, limits);
 }
 
 /**

@@ -203,6 +203,22 @@ describe("bot thread state", () => {
     expect(botWorkingState({ messages: [], turns: {} })).toBeNull();
   });
 
+  it("does not show a running turn as working once its answer is here (it is updating its summary)", () => {
+    expect(
+      botWorkingState({ messages: [user(1), reply(2)], turns: { t1: turn("t1", "running") } }),
+    ).toBeNull();
+    expect(
+      botWorkingState({ messages: [user(1), tool(2)], turns: { t1: turn("t1", "running") } }),
+    ).toBe("running");
+    // The answered turn is finishing while the member's next message waits.
+    expect(
+      botWorkingState({
+        messages: [user(1), reply(2), user(3, "t2")],
+        turns: { t1: turn("t1", "running"), t2: turn("t2", "queued") },
+      }),
+    ).toBe("queued");
+  });
+
   it("folds consecutive tool steps of a turn and places a failed turn after its last message", () => {
     const rows = buildBotThreadRows({
       messages: [user(1), tool(2), tool(3), reply(4), user(5, "t2"), tool(6, "t2")],
