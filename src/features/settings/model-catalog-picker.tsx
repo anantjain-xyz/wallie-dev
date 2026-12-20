@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 const resultLimit = 50;
 const catalogProviders: ReadonlySet<AgentProvider> = new Set(["opencode", "pi"]);
 
-type CatalogState =
+export type ProviderModelCatalogState =
   | { status: "loading" }
   | { status: "ready"; models: ProviderModelCatalogEntry[] }
   | { status: "unavailable" };
@@ -41,8 +41,9 @@ export function primeProviderModelCatalogFixture(models: ProviderModelCatalogEnt
   catalogRequest = Promise.resolve(models);
 }
 
-function useProviderModelCatalog(enabled: boolean): CatalogState {
-  const [state, setState] = useState<CatalogState>({ status: "loading" });
+/** The global OpenRouter catalog, fetched once per page when `enabled`. */
+export function useProviderModelCatalog(enabled: boolean): ProviderModelCatalogState {
+  const [state, setState] = useState<ProviderModelCatalogState>({ status: "loading" });
   useEffect(() => {
     if (!enabled) return;
     let active = true;
@@ -71,7 +72,7 @@ function matches(entry: ProviderModelCatalogEntry, terms: string[]) {
 }
 
 /** A soft warning when an OpenRouter model id is missing from, or dropped by, the catalog. */
-function catalogWarning(catalog: CatalogState, model: string) {
+function catalogWarning(catalog: ProviderModelCatalogState, model: string) {
   if (catalog.status !== "ready" || !model.startsWith("openrouter/")) return null;
   if (!catalog.models.some(({ delisted }) => !delisted)) return null;
   const entry = catalog.models.find(({ id }) => id === model);

@@ -61,7 +61,8 @@ export const workerControlEnvSchema = workerRunCaptureEnvSchema.extend({
 });
 
 /**
- * The OpenRouter model a bot turn runs on. It must support tool calling. The
+ * The OpenRouter model a bot turn runs on when the bot's owner chose none
+ * (`bots.model`, see docs/architecture/bots.md). It must support tool calling. The
  * default is the Claude Sonnet entry of the agent model catalog
  * (`src/lib/agent-config/model-catalog.ts`, as `openrouter/<id>`); the
  * workspace's own OpenRouter key pays for it.

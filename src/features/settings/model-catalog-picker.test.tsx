@@ -20,6 +20,7 @@ const entry = (id: string, overrides: Partial<ProviderModelCatalogEntry> = {}) =
   inputPerMillion: 3,
   outputPerMillion: 15,
   foremanCapable: true,
+  toolCalling: true,
   delisted: false,
   ...overrides,
 });

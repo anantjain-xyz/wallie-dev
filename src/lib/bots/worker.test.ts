@@ -47,6 +47,8 @@ type Options = {
   notes?: unknown[];
   /** begin_bot_turn's brief (a session-event turn); absent leaves it out. */
   brief?: unknown;
+  /** begin_bot_turn's model (the owner's choice); absent leaves it out, as an older database would. */
+  model?: string | null;
   /**
    * propose_bot_session_action: `card` stores a card under the step's request id
    * (a stored one is returned again), a refusal code answers refused, an object
@@ -192,6 +194,7 @@ function fakeDatabase(options: Options = {}) {
                   : { member_message_sequence: options.memberSequence }),
                 ...(options.notes === undefined ? {} : { notes: options.notes }),
                 ...(options.brief === undefined ? {} : { brief: options.brief }),
+                ...(options.model === undefined ? {} : { model: options.model }),
               });
             case "propose_bot_session_action": {
               const outcome = options.propose?.(body, proposeCount++) ?? "card";
@@ -1956,6 +1959,61 @@ describe("findBotTurnWork", () => {
 });
 
 describe("bot model and request ids", () => {
+  it("runs a turn on the model the owner chose, in the request, the ledger and the answer", async () => {
+    const db = fakeDatabase({ model: "openai/gpt-6.2-sol" });
+    const { fetcher, bodies } = provider(completion({ content: "On the chosen model." }));
+
+    await expect(
+      runClaimedBotTurn(db.admin, db.claim, "node", {
+        fetcher,
+        decrypt,
+        model: DEFAULT_BOT_MODEL,
+      }),
+    ).resolves.toBe("succeeded");
+
+    expect(bodies.map(({ model }) => model)).toEqual(["openai/gpt-6.2-sol"]);
+    expect(
+      db.calls
+        .filter(({ name }) => name === "begin_bot_model_call")
+        .map(({ body }) => body.p_model),
+    ).toEqual(["openai/gpt-6.2-sol"]);
+    expect(db.appended().at(-1)?.payload).toEqual({
+      final: true,
+      model: "openai/gpt-6.2-sol",
+      step: 0,
+    });
+  });
+
+  it.each([[null], [undefined]])(
+    "runs a bot whose model is %s on the worker's default",
+    async (model) => {
+      const db = fakeDatabase({ model });
+      const { fetcher, bodies } = provider(completion({ content: "On the default." }));
+
+      await expect(
+        runClaimedBotTurn(db.admin, db.claim, "node", {
+          fetcher,
+          decrypt,
+          model: "acme/worker-default",
+        }),
+      ).resolves.toBe("succeeded");
+
+      expect(bodies.map((body) => body.model)).toEqual(["acme/worker-default"]);
+    },
+  );
+
+  it("fails a turn whose stored model is not an OpenRouter model id without calling the provider", async () => {
+    const db = fakeDatabase({ model: "Not A Model" });
+    const { fetcher, bodies } = provider();
+
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "failed",
+    );
+
+    expect(bodies).toEqual([]);
+    expect(db.finished()).toEqual([expect.objectContaining({ p_error_code: "internal_error" })]);
+  });
+
   it("defaults to a catalog Claude model and rejects malformed ids", () => {
     expect(resolveBotModel({})).toBe(DEFAULT_BOT_MODEL);
     expect(resolveBotModel({ WALLIE_BOT_MODEL: "  " })).toBe(DEFAULT_BOT_MODEL);

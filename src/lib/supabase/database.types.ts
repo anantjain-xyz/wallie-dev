@@ -1243,6 +1243,8 @@ export type Database = {
           is_default: boolean
           last_message_sequence: number
           last_read_sequence: number
+          model: string | null
+          model_revision: number
           name: string
           owner_member_id: string
           status: Database["public"]["Enums"]["bot_status"]
@@ -1261,6 +1263,8 @@ export type Database = {
           is_default?: boolean
           last_message_sequence?: number
           last_read_sequence?: number
+          model?: string | null
+          model_revision?: number
           name?: string
           owner_member_id: string
           status?: Database["public"]["Enums"]["bot_status"]
@@ -1279,6 +1283,8 @@ export type Database = {
           is_default?: boolean
           last_message_sequence?: number
           last_read_sequence?: number
+          model?: string | null
+          model_revision?: number
           name?: string
           owner_member_id?: string
           status?: Database["public"]["Enums"]["bot_status"]
@@ -13781,6 +13787,8 @@ export type Database = {
           is_default: boolean
           last_message_sequence: number
           last_read_sequence: number
+          model: string | null
+          model_revision: number
           name: string
           owner_member_id: string
           status: Database["public"]["Enums"]["bot_status"]
@@ -14660,6 +14668,8 @@ export type Database = {
           is_default: boolean
           last_message_sequence: number
           last_read_sequence: number
+          model: string | null
+          model_revision: number
           name: string
           owner_member_id: string
           status: Database["public"]["Enums"]["bot_status"]
@@ -18753,6 +18763,8 @@ export type Database = {
           is_default: boolean
           last_message_sequence: number
           last_read_sequence: number
+          model: string | null
+          model_revision: number
           name: string
           owner_member_id: string
           status: Database["public"]["Enums"]["bot_status"]
@@ -20294,6 +20306,10 @@ export type Database = {
           p_expected_revision: number
           p_instructions_md: string
         }
+        Returns: Json
+      }
+      set_bot_model: {
+        Args: { p_bot_id: string; p_expected_revision: number; p_model: string }
         Returns: Json
       }
       set_factory_improvement_publication_target: {

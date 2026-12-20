@@ -39,6 +39,7 @@ describe("GET /api/model-catalog", () => {
           max_completion_tokens: 128_000,
           pricing: { prompt: "0.000005", completion: "0.000025" },
           foreman_capable: true,
+          tool_calling: true,
           delisted: false,
           last_seen_at: "2026-12-13T00:00:00Z",
         },
@@ -71,6 +72,7 @@ describe("GET /api/model-catalog", () => {
           inputPerMillion: 5,
           outputPerMillion: 25,
           foremanCapable: true,
+          toolCalling: true,
           delisted: false,
         },
         {
@@ -80,6 +82,8 @@ describe("GET /api/model-catalog", () => {
           inputPerMillion: null,
           outputPerMillion: null,
           foremanCapable: false,
+          // The row had no `tool_calling` (a database before the bot model migration).
+          toolCalling: false,
           delisted: true,
         },
       ],

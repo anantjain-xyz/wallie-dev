@@ -297,9 +297,24 @@ export const botTurnNoteSchema = z.object({
   saved_at: instant,
 });
 
+/**
+ * An exact OpenRouter model id, `<author>/<model>`, as `bots.model` stores it
+ * (`bots_model_check`) and bot requests send it. The agent model catalog names
+ * the same model `openrouter/<author>/<model>`.
+ */
+export const BOT_MODEL_ID_PATTERN =
+  /^[a-z0-9](?:[a-z0-9._-]{0,98}[a-z0-9])?\/[a-z0-9](?:[a-z0-9._-]{0,98}[a-z0-9])?$/;
+export const BOT_MODEL_ID_MAX_LENGTH = 160;
+
 export const botTurnContextSchema = z.object({
   bot_id: id,
   bot_name: z.string().min(1).max(80),
+  /**
+   * The OpenRouter model the owner chose for the bot (`set_bot_model`); null
+   * or absent (a database before the model migration) means the worker's
+   * default.
+   */
+  model: z.string().max(BOT_MODEL_ID_MAX_LENGTH).regex(BOT_MODEL_ID_PATTERN).nullable().optional(),
   // Code points, as the column's check and the settings form count them:
   // `.max()` counts UTF-16 units and would refuse text the database accepted.
   instructions_md: z
