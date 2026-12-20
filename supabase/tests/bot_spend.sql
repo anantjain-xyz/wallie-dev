@@ -1,4 +1,4 @@
--- Bot spend (migration 20261220204300_bot_spend, docs/architecture/bots.md,
+-- Bot spend (migration 20261220204400_bot_spend, docs/architecture/bots.md,
 -- "Spend"): the usage ledger (begin_bot_model_call and record_bot_model_call
 -- under the lease fence, idempotency, rows that survive a lost lease), the
 -- workspace's limits (owner/admin only, expected revision, bounds, deleting

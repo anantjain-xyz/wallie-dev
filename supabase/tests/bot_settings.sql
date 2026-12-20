@@ -200,7 +200,7 @@ values
   (pg_temp.bot_of(2), pg_temp.id(101), 3, pg_temp.id(703), 'system', 'notice', 'Failed', '{"final": true, "code": "bot_turn_failed"}',
     pg_temp.id(603));
 update public.bots set last_message_sequence = 3 where id = pg_temp.bot_of(2);
--- Since 20261220204300_bot_spend, tokens and cost come from the model-call
+-- Since 20261220204400_bot_spend, tokens and cost come from the model-call
 -- ledger, one row per call: 601 made one call, 602 two, 603 two whose answers
 -- never arrived, 604 one refused before inference (recorded zeros), 605 one
 -- that was lost, 606 one without output tokens, 607 one 40 days ago.
