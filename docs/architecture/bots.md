@@ -1408,11 +1408,14 @@ outcomes; plain text, at most 1,500 characters), then the previous summary
 as untrusted `bot.threadSummary` data and the messages and records as
 untrusted `bot.summarySource` data
 (`{older_messages:[{author: member | you, at, text}], thread_records}`).
-The user turn is one trusted sentence asking for the summary. The answer is
+The user turn is one trusted sentence asking for the updated summary. The answer is
 cleaned like an answer (`sanitizeBotThreadSummary`): the workspace key is
 redacted, invisible characters removed, other control characters made
-spaces, blank lines collapsed, cut at 2,000 code points on a word boundary,
-and checked against the text rules.
+spaces, blank lines collapsed, cut at 2,000 code points at the last whole
+line (or word, marked `…`), and checked against the text rules. The rules
+ask the model to keep every fact of the previous summary unless a newer
+message changes it: in the live run, the first wording ("keep what still
+matters") let a small model drop a code-freeze date on the second update.
 
 **Reading it**: the summary goes in the **first system message** as one
 untrusted `bot.threadSummary` block after the notes,

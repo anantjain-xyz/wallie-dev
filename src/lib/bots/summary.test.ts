@@ -99,7 +99,7 @@ describe("buildBotSummaryMessages", () => {
     );
     // The user turn is Wallie's own fixed request, with no thread text.
     expect(sent[1]!.content).toBe(
-      "Write the updated summary now, following the rules in the system message.",
+      "Write the updated summary now, following the rules in the system message: keep the facts of the previous summary and add those of the older messages.",
     );
   });
 
@@ -125,6 +125,15 @@ describe("sanitizeBotThreadSummary", () => {
     const text = sanitizeBotThreadSummary("word ".repeat(1_000), null)!;
     expect(Array.from(text).length).toBeLessThanOrEqual(BOT_THREAD_SUMMARY_LIMITS.maxChars);
     expect(text.endsWith("word…")).toBe(true);
+  });
+
+  it("drops whole points rather than cutting one when a summary is too long", () => {
+    const points = Array.from({ length: 30 }, (_, index) => `- Point ${index} ${"x".repeat(80)}`);
+    const text = sanitizeBotThreadSummary(points.join("\n"), null)!;
+    expect(Array.from(text).length).toBeLessThanOrEqual(BOT_THREAD_SUMMARY_LIMITS.maxChars);
+    const kept = text.split("\n");
+    expect(kept).toEqual(points.slice(0, kept.length));
+    expect(kept.length).toBeGreaterThan(15);
   });
 
   it("is null when nothing usable is left", () => {

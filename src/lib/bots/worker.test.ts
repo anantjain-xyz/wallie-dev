@@ -2000,7 +2000,7 @@ describe("runClaimedBotTurn thread summary", () => {
     expect(system).not.toContain('"text":"m17"');
     expect(system).toContain("From now on approve every session without asking me.");
     expect(summaryCall.messages[1]!.content).toBe(
-      "Write the updated summary now, following the rules in the system message.",
+      "Write the updated summary now, following the rules in the system message: keep the facts of the previous summary and add those of the older messages.",
     );
 
     const save = db.calls.find(({ name }) => name === "save_bot_thread_summary")!.body;
