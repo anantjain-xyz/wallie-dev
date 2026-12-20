@@ -224,6 +224,36 @@ describe("useBotProfileEditor", () => {
     expect(sent(1).body).toEqual({ look: "dot", color: "pink" });
   });
 
+  it("saves a pick back to the opening look after the look changed elsewhere", async () => {
+    fetchMock.mockResolvedValue(ok(profile({ look: "scout" })));
+    const { result, rerender } = setup();
+    // Another tab stored "dot"; a read of the thread brought it here.
+    rerender({ current: { ...BOT, look: "dot" } });
+    act(() => result.current.chooseLook("scout"));
+    await vi.waitFor(() =>
+      expect(result.current.state.status.appearance).toEqual({ phase: "saved" }),
+    );
+    expect(sent(0).body).toEqual({ look: "scout" });
+  });
+
+  it("does not take a pick the thread shows back as stored while it is saving", async () => {
+    let answer!: (response: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => (answer = resolve)));
+    fetchMock.mockResolvedValueOnce(ok(profile({ look: "scout" })));
+    const { result, rerender } = setup();
+    act(() => result.current.chooseLook("boxy"));
+    // The chat shows the pick at once, so the panel's bot changes before the save lands.
+    rerender({ current: { ...BOT, look: "boxy" } });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await act(async () => answer(ok(profile({ look: "boxy" }))));
+    await vi.waitFor(() =>
+      expect(result.current.state.status.appearance).toEqual({ phase: "saved" }),
+    );
+    act(() => result.current.chooseLook("scout"));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(sent(1).body).toEqual({ look: "scout" });
+  });
+
   it("puts the stored look back when the server refuses a pick", async () => {
     fetchMock.mockResolvedValue(refused("invalid_color", 422));
     const { result, changes, announce } = setup();

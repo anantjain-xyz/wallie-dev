@@ -154,6 +154,21 @@ export function useBotProfileEditor({
   // The look and colour the server last confirmed, and what the member wants now.
   const confirmed = useRef({ look: bot.look, color: bot.color });
   const wanted = useRef({ look: bot.look, color: bot.color });
+  // Appearance saves queued or running. While there are none, a look or colour
+  // that arrives with the bot was stored somewhere else: both follow it, so a
+  // pick back to what this panel opened with is still sent.
+  const appearanceSaves = useRef(0);
+  useEffect(() => {
+    if (appearanceSaves.current > 0) return;
+    confirmed.current = { look: bot.look, color: bot.color };
+    wanted.current = { look: bot.look, color: bot.color };
+  }, [bot.look, bot.color]);
+  const queueAppearanceSave = () => {
+    appearanceSaves.current += 1;
+    void enqueue("appearance", saveAppearance).finally(() => {
+      appearanceSaves.current -= 1;
+    });
+  };
 
   async function saveName() {
     const draft = stateRef.current.name;
@@ -233,7 +248,7 @@ export function useBotProfileEditor({
     }
     confirmed.current = { look: result.value.look, color: result.value.color };
     const changedSince = wanted.current.look !== want.look || wanted.current.color !== want.color;
-    if (changedSince) return void enqueue("appearance", saveAppearance);
+    if (changedSince) return queueAppearanceSave();
     // Said again once stored: a read of the thread that landed mid-save showed the old look.
     changedRef.current({ ...confirmed.current });
     dispatch({ type: "save-succeeded", field: "appearance" });
@@ -245,7 +260,7 @@ export function useBotProfileEditor({
     wanted.current = { ...wanted.current, ...patch };
     changedRef.current(patch);
     dispatch({ type: "appearance-chosen" });
-    void enqueue("appearance", saveAppearance);
+    queueAppearanceSave();
   }
 
   return {
