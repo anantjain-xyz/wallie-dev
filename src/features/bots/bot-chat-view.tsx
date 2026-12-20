@@ -12,37 +12,20 @@ import {
 } from "react";
 
 import { Spinner } from "@/components/shared/spinner";
-import { TimeDisplay } from "@/components/shared/time-display";
 import { WallieMark } from "@/components/shared/wallie-mark";
 import { useOptionalLiveRegion } from "@/components/ui/live-region";
 import { allowsMotion } from "@/components/ui/motion";
 import { insertDictatedText } from "@/features/dictation/text-insertion";
 import type { WallieRealtimeConnectionState } from "@/features/wallie/activity-summary";
 import { BOT_OPENROUTER_SECRET_NAME } from "@/lib/bots/contracts";
-import {
-  workspaceIntegrationsPath,
-  workspaceSessionsPath,
-  workspaceUsageAndRetentionPath,
-} from "@/lib/routes";
+import { workspaceIntegrationsPath, workspaceUsageAndRetentionPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 import type { BotActionCard } from "./bot-card-actions";
-import {
-  BOT_CARD_BUTTON,
-  botCardTextLabel,
-  botCardActionName,
-  botCardDone,
-  botCardEffect,
-  botCardFailureCopy,
-  botCardInProgress,
-} from "./bot-card-copy";
-import {
-  botNoticeKindForError,
-  type BotCardResolution,
-  type BotNoticeKind,
-  type BotSessionEventNotice,
-} from "@/lib/bots/message-payload";
+import { botNoticeKindForError, type BotNoticeKind } from "@/lib/bots/message-payload";
+import { BotCardView } from "./bot-card";
 import { BotComposer } from "./bot-composer";
+import { BotSessionEventRow } from "./bot-event-row";
 import { BotMemoryNoticeView, botMemoryAnnouncement, botSavedNoteState } from "./bot-memory-notice";
 import {
   BOT_ROW_GRID,
@@ -63,10 +46,14 @@ import {
   type BotTurnView,
 } from "./bot-thread-contracts";
 import { BotThreadEmpty } from "./bot-thread-empty";
-import { botNewBelowCount, buildBotThreadLayout } from "./bot-thread-layout";
+import {
+  botNewBelowCount,
+  botOpenEventKeys,
+  botWaitingItems,
+  buildBotThreadLayout,
+} from "./bot-thread-layout";
 import {
   botActiveTurnId,
-  botCardStatus,
   botForgottenNoteIds,
   botMessageLength,
   botRetryableTurnId,
@@ -76,7 +63,6 @@ import {
   buildBotThreadRows,
   sendableBotMessage,
   type BotCardLocalState,
-  type BotCardStatus,
   type BotNoteLocal,
   type BotThreadRow,
   type BotThreadState,
@@ -85,6 +71,7 @@ import {
   type PendingBotMessage,
 } from "./bot-thread-state";
 import { botDayOf } from "./bot-thread-time";
+import { BotWaitingTray } from "./bot-waiting-tray";
 
 /**
  * Starter prompts for a new thread. Wallie reads sessions and can propose
@@ -320,6 +307,12 @@ export function BotChatView({
     dayOf: (iso) => botDayOf(iso, hydrated),
   });
 
+  // What still waits for the member: the tray above the composer, and which
+  // event rows still offer their questions.
+  const waitingInput = { rows, cards: state.cards, closed: composerDisabled, now };
+  const waiting = botWaitingItems(waitingInput);
+  const openEventKeys = botOpenEventKeys(waitingInput);
+
   // Jump to latest: shown while the reader is scrolled up, counting what arrived below.
   const [pinned, setPinned] = useState(true);
   const [seenThrough, setSeenThrough] = useState(newestSequence);
@@ -492,6 +485,29 @@ export function BotChatView({
     onLoadOlder();
   }
 
+  /** A tray chip: bring its card or event into view and put focus on it. */
+  function goToWaiting(key: string) {
+    const target = Array.from(
+      scrollRef.current?.querySelectorAll<HTMLElement>("[data-bot-waiting-target]") ?? [],
+    ).find((element) => element.dataset.botWaitingTarget === key);
+    if (!target) return;
+    const motion = typeof window.matchMedia === "function" && allowsMotion();
+    target.scrollIntoView({ block: "center", behavior: motion ? "smooth" : "auto" });
+    target.focus({ preventScroll: true });
+    if (motion && typeof target.animate === "function") {
+      target.animate(
+        [
+          { boxShadow: "0 0 0 3px var(--accent-soft), 0 0 0 4px var(--accent)", offset: 0 },
+          { boxShadow: "0 0 0 3px var(--accent-soft), 0 0 0 4px var(--accent)", offset: 0.4 },
+          { boxShadow: "0 0 0 0 transparent", offset: 1 },
+        ],
+        // `MOTION_EASING.out`, written out: importing the token would add an
+        // export to the motion module every route's shared chunk carries.
+        { duration: 1100, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
+      );
+    }
+  }
+
   function jumpToLatest() {
     const element = scrollRef.current;
     if (!element) return;
@@ -634,7 +650,9 @@ export function BotChatView({
                         : item.kind === "day"
                           ? "mt-7"
                           : item.kind === "event"
-                            ? "mt-2.5"
+                            ? items[index - 1]?.kind === "event"
+                              ? "mt-1"
+                              : "mt-2.5"
                             : "mt-[18px]",
                     )}
                     key={item.key}
@@ -658,6 +676,16 @@ export function BotChatView({
                         renderRow={renderRow}
                         stopping={stopPending}
                         toolStepsOpen={toolStepsOpen}
+                      />
+                    ) : item.row.type === "message" && item.row.message.view === "session_event" ? (
+                      <BotSessionEventRow
+                        at={item.row.message.createdAt}
+                        botName={botName}
+                        event={item.row.message.event}
+                        hydrated={hydrated}
+                        onAsk={composerDisabled ? undefined : send}
+                        rowKey={item.key}
+                        waiting={openEventKeys.has(item.key)}
                       />
                     ) : (
                       <div className={BOT_ROW_GRID}>
@@ -732,30 +760,33 @@ export function BotChatView({
             ) : null}
           </div>
         ) : (
-          <BotComposer
-            botName={botName}
-            counterId={counterId}
-            describedBy={describedBy}
-            dictationBusy={dictationBusy}
-            disabled={composerDisabled}
-            draft={draft}
-            error={draftError}
-            errorId={errorId}
-            hintId={hintId}
-            length={length}
-            onDictationBusyChange={setDictationBusy}
-            onDictationTranscript={handleDictation}
-            onDraftChange={updateDraft}
-            onSubmit={submit}
-            sendable={Boolean(sendableBotMessage(draft))}
-            stop={{
-              offered: Boolean(stoppableTurnId),
-              pending: stopPending && Boolean(onStop),
-              error: stopError,
-              onStop: () => onStop?.(),
-            }}
-            textareaRef={textareaRef}
-          />
+          <>
+            <BotWaitingTray items={waiting} onGo={goToWaiting} />
+            <BotComposer
+              botName={botName}
+              counterId={counterId}
+              describedBy={describedBy}
+              dictationBusy={dictationBusy}
+              disabled={composerDisabled}
+              draft={draft}
+              error={draftError}
+              errorId={errorId}
+              hintId={hintId}
+              length={length}
+              onDictationBusyChange={setDictationBusy}
+              onDictationTranscript={handleDictation}
+              onDraftChange={updateDraft}
+              onSubmit={submit}
+              sendable={Boolean(sendableBotMessage(draft))}
+              stop={{
+                offered: Boolean(stoppableTurnId),
+                pending: stopPending && Boolean(onStop),
+                error: stopError,
+                onStop: () => onStop?.(),
+              }}
+              textareaRef={textareaRef}
+            />
+          </>
         )}
       </div>
     </section>
@@ -803,30 +834,27 @@ function BotThreadRowView(props: RowProps) {
     case "tools":
       return <BotActivity defaultOpen={props.toolStepsOpen} steps={row.steps} />;
     case "card":
-      return <BotCardView {...props} message={row.message} resolution={row.resolution} />;
+      return (
+        <BotCardView
+          botName={props.botName}
+          closed={props.cardsClosed}
+          createdPath={props.createdSessions[row.message.id] ?? null}
+          local={props.cardStates[row.message.id]}
+          message={row.message}
+          now={props.now}
+          onConfirm={props.onConfirmCard}
+          onDismiss={props.onDismissCard}
+          onRetryRecord={props.onRetryCardRecord}
+          resolution={row.resolution}
+          rowKey={row.key}
+        />
+      );
     case "turn-outcome":
       return <BotTurnOutcome {...props} outcome={row.outcome} turn={row.turn} />;
     // The member's messages, sent or not, are `BotMemberRow`s.
     case "pending":
       return null;
   }
-}
-
-function MessageMeta({
-  author,
-  createdAt,
-  initialNow,
-}: {
-  author: string;
-  createdAt: string;
-  initialNow: string;
-}) {
-  return (
-    <p className="mb-1 flex flex-wrap items-baseline gap-x-2 text-xs text-muted">
-      <span className="font-medium text-foreground">{author}</span>
-      <TimeDisplay absoluteStyle="short" initialNow={initialNow} value={createdAt} />
-    </p>
-  );
 }
 
 function BotMessageView({ message, ...props }: RowProps & { message: BotThreadMessage }) {
@@ -860,14 +888,9 @@ function BotMessageView({ message, ...props }: RowProps & { message: BotThreadMe
           {message.turnId ? <BotTurnRetry {...props} turnId={message.turnId} /> : null}
         </BotProblemNotice>
       );
+    // Session events are rows of their own (`BotSessionEventRow`).
     case "session_event":
-      return (
-        <BotSessionEventView
-          event={message.event}
-          createdAt={message.createdAt}
-          initialNow={initialNow}
-        />
-      );
+      return null;
     case "memory":
       return (
         <BotMemoryNoticeView
@@ -890,426 +913,6 @@ function BotMessageView({ message, ...props }: RowProps & { message: BotThreadMe
     case "tool_step":
       return <BotActivity defaultOpen={false} steps={[message]} />;
   }
-}
-
-function sessionEventLabel(event: BotSessionEventNotice) {
-  switch (event.event) {
-    case "review_ready":
-      return "Ready for review";
-    case "clarification_asked":
-      return "Question waiting";
-    case "run_failed":
-      return event.reason === "budget_exhausted" ? "Budget exhausted" : "Run failed";
-    case "session_done":
-      return "Done";
-  }
-}
-
-function sessionEventLink(event: BotSessionEventNotice) {
-  switch (event.event) {
-    case "review_ready":
-      return `Review #${event.session.number}`;
-    case "clarification_asked":
-      return `Answer #${event.session.number}`;
-    default:
-      return `Open #${event.session.number}`;
-  }
-}
-
-const SESSION_EVENT_DOT: Record<BotSessionEventNotice["event"], string> = {
-  review_ready: "bg-accent",
-  clarification_asked: "bg-accent",
-  run_failed: "bg-danger",
-  session_done: "bg-success",
-};
-
-/**
- * Wallie telling the owner that a session they can act on changed. Only the
- * sentence and a link to the session: acting on it happens on the session page.
- */
-function BotSessionEventView({
-  createdAt,
-  event,
-  initialNow,
-}: {
-  createdAt: string;
-  event: BotSessionEventNotice;
-  initialNow: string;
-}) {
-  return (
-    <div
-      className="rounded-content border border-border bg-canvas px-3 py-2.5 text-sm"
-      data-bot-session-event={event.event}
-    >
-      <p className="mb-1 flex flex-wrap items-center gap-x-2 text-xs text-muted">
-        <span
-          aria-hidden="true"
-          className={cn("size-2 shrink-0 rounded-full", SESSION_EVENT_DOT[event.event])}
-        />
-        <span className="font-medium text-foreground">{sessionEventLabel(event)}</span>
-        <TimeDisplay absoluteStyle="short" initialNow={initialNow} value={createdAt} />
-      </p>
-      <p className="text-foreground [overflow-wrap:anywhere]">{event.sentence}</p>
-      <p className="mt-1">
-        <Link
-          aria-label={`${sessionEventLink(event)}: ${event.session.title}`}
-          className="text-accent underline underline-offset-2"
-          href={event.session.path}
-        >
-          {sessionEventLink(event)}
-        </Link>
-      </p>
-    </div>
-  );
-}
-
-function statusAnnouncement(card: BotActionCard, status: BotCardStatus) {
-  const name = botCardActionName(card);
-  const failure = botCardFailureCopy(
-    status.state === "failed" ? status.resultCode : null,
-    card.kind,
-  );
-  switch (status.state) {
-    case "confirmed":
-      return `${name}: ${botCardDone(card)}`;
-    case "dismissed":
-      return `${name}: dismissed. ${
-        card.kind === "new_session" || card.text !== null
-          ? "Nothing was sent or changed."
-          : "Nothing was changed."
-      }`;
-    case "failed":
-      return status.resultCode === "unconfirmed"
-        ? `${name}: not confirmed. ${failure}`
-        : `${name} didn’t go through. ${failure}`;
-    default:
-      return null;
-  }
-}
-
-/**
- * Text a card shows exactly as stored: plain text (never Markdown or HTML),
- * whitespace and line breaks kept, never shortened. A long text scrolls inside
- * a focusable region, so keyboard users can scroll it too.
- */
-function CardText({ label, text }: { label: string; text: string }) {
-  const labelId = useId();
-  const length = Array.from(text).length;
-  return (
-    <div className="mt-2 min-w-0">
-      <p className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs text-muted">
-        <span className="font-medium text-foreground" id={labelId}>
-          {label}
-        </span>
-        <span>
-          {length.toLocaleString("en-US")} {length === 1 ? "character" : "characters"}, shown in
-          full
-        </span>
-      </p>
-      <div
-        aria-labelledby={labelId}
-        className="mt-1 max-h-64 overflow-y-auto rounded-control border border-border bg-canvas px-2.5 py-2 text-foreground whitespace-pre-wrap [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        data-bot-card-text=""
-        role="region"
-        tabIndex={0}
-      >
-        {text}
-      </div>
-    </div>
-  );
-}
-
-/** The question and drafted text a text card carries, or nothing for other cards. */
-function CardTexts({ botName, card }: { botName: string; card: BotActionCard }) {
-  if (card.kind === "new_session") {
-    return (
-      <>
-        <p className="mt-2 text-xs text-muted">
-          {card.input.title === null ? (
-            "No title: Wallie names the session from the prompt."
-          ) : (
-            <>
-              <span className="font-medium text-foreground">
-                {botCardTextLabel("session_title", botName)}:
-              </span>{" "}
-              <span className="whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
-                {card.input.title}
-              </span>
-            </>
-          )}
-        </p>
-        <CardText label={botCardTextLabel("create_session", botName)} text={card.input.prompt} />
-      </>
-    );
-  }
-  if (card.text === null) return null;
-  if (card.action === "answer_clarification") {
-    return (
-      <>
-        {card.expected.question ? (
-          <CardText label="Question" text={card.expected.question} />
-        ) : null}
-        <CardText label={botCardTextLabel("answer_clarification", botName)} text={card.text} />
-      </>
-    );
-  }
-  if (card.action === "request_changes") {
-    return <CardText label={botCardTextLabel("request_changes", botName)} text={card.text} />;
-  }
-  return null;
-}
-
-/**
- * A session action the bot proposed. Nothing happens until the member presses
- * the confirm button, which calls the member's own route; Dismiss only records
- * the dismissal. A resolved card keeps focus on its status line so a keyboard
- * user does not lose their place when the buttons go.
- */
-function BotCardView({
-  botName,
-  cardsClosed,
-  cardStates,
-  createdSessions,
-  initialNow,
-  message,
-  now,
-  onConfirmCard,
-  onDismissCard,
-  onRetryCardRecord,
-  resolution,
-}: RowProps & { message: CardMessage; resolution: BotCardResolution | null }) {
-  const { announce } = useOptionalLiveRegion();
-  const statusRef = useRef<HTMLParagraphElement | null>(null);
-  const cardRef = useRef<HTMLElement | null>(null);
-  const titleId = useId();
-  const card =
-    message.card.kind === "session_action" || message.card.kind === "new_session"
-      ? message.card
-      : null;
-  const status: BotCardStatus | null = card
-    ? botCardStatus({ card, closed: cardsClosed, local: cardStates[message.id], now, resolution })
-    : null;
-  const busy = status?.state === "confirming" || status?.state === "dismissing";
-  const wasBusyRef = useRef(false);
-  const settledText = card && status ? statusAnnouncement(card, status) : null;
-
-  // Announce and keep focus only for a resolution this tab was waiting for.
-  useEffect(() => {
-    if (busy) {
-      wasBusyRef.current = true;
-      return;
-    }
-    if (!wasBusyRef.current || !settledText) return;
-    wasBusyRef.current = false;
-    announce(settledText);
-    const active = document.activeElement;
-    if (!active || active === document.body || cardRef.current?.contains(active)) {
-      statusRef.current?.focus();
-    }
-  }, [announce, busy, settledText]);
-
-  if (!card || !status) {
-    return (
-      <div className="rounded-content border border-border bg-canvas px-3 py-2 text-sm">
-        <MessageMeta author={botName} createdAt={message.createdAt} initialNow={initialNow} />
-        {message.card.sentence ? (
-          <p className="whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
-            {message.card.sentence}
-          </p>
-        ) : null}
-        <p className="mt-1 text-muted">This page can’t act on this request. Nothing was changed.</p>
-      </div>
-    );
-  }
-
-  const name = botCardActionName(card);
-  const newSession = card.kind === "new_session";
-  const sessionsPath = newSession ? workspaceSessionsPath(card.workspace.slug) : null;
-  const createdPath = newSession ? (createdSessions[message.id] ?? null) : null;
-  const target = newSession ? (
-    <>Factory {card.factory.name}</>
-  ) : (
-    <>
-      Session{" "}
-      <Link
-        className="text-accent underline underline-offset-2 [overflow-wrap:anywhere]"
-        href={card.session.path}
-      >
-        #{card.session.number} {card.session.title}
-      </Link>
-    </>
-  );
-  const openSession = newSession ? (
-    <Link className="text-accent underline underline-offset-2" href={sessionsPath!}>
-      Open Sessions
-    </Link>
-  ) : (
-    <Link className="text-accent underline underline-offset-2" href={card.session.path}>
-      Open #{card.session.number}
-    </Link>
-  );
-  // Text cards send something; the other cards only change state.
-  const carriesText = newSession || card.text !== null;
-  const nothingDone = carriesText ? "Nothing was sent or changed." : "Nothing was changed.";
-  const doItYourself = newSession ? (
-    <>{openSession} to start one yourself.</>
-  ) : (
-    <>{openSession} to do it yourself.</>
-  );
-  const resolved =
-    status.state === "confirmed" || status.state === "dismissed" || status.state === "failed";
-  // The route's answer was lost or unreadable: whether it happened is unknown.
-  const unconfirmed = status.state === "failed" && status.resultCode === "unconfirmed";
-
-  return (
-    <article
-      aria-labelledby={titleId}
-      className={cn(
-        "rounded-content border px-3 py-3 text-sm",
-        status.state === "pending" || busy
-          ? "border-border-strong bg-sheet"
-          : status.state === "failed"
-            ? unconfirmed
-              ? "border-warning bg-warning-soft"
-              : "border-danger bg-danger-soft"
-            : "border-border bg-canvas",
-      )}
-      data-bot-card={status.state}
-      ref={cardRef}
-    >
-      <MessageMeta author={botName} createdAt={message.createdAt} initialNow={initialNow} />
-      <p className="font-medium text-foreground [overflow-wrap:anywhere]" id={titleId}>
-        {card.sentence}
-      </p>
-      <p className="mt-1 text-muted [overflow-wrap:anywhere]">{target}</p>
-      <CardTexts botName={botName} card={card} />
-      {status.state === "pending" || busy ? (
-        <p className="mt-2 text-foreground">
-          {botCardEffect(card)}{" "}
-          {carriesText
-            ? "Nothing is sent until you confirm."
-            : "Nothing changes until you confirm."}
-        </p>
-      ) : null}
-
-      <p
-        className={cn(
-          "mt-2 outline-none",
-          status.state === "failed" ? "text-foreground" : "text-muted",
-          (status.state === "pending" || status.state === "closed") && "sr-only",
-        )}
-        ref={statusRef}
-        role="status"
-        tabIndex={-1}
-      >
-        {status.state === "pending" ? (
-          "Waiting for you to confirm or dismiss."
-        ) : busy ? (
-          status.state === "confirming" ? (
-            botCardInProgress(card)
-          ) : (
-            "Dismissing…"
-          )
-        ) : status.state === "confirmed" ? (
-          <>
-            <span className="font-medium text-foreground">{botCardDone(card)}</span> You confirmed
-            this.
-            {newSession ? (
-              createdPath ? (
-                <>
-                  {" "}
-                  <Link className="text-accent underline underline-offset-2" href={createdPath}>
-                    Open the new session
-                  </Link>
-                </>
-              ) : (
-                <>
-                  {" "}
-                  Find it in{" "}
-                  <Link className="text-accent underline underline-offset-2" href={sessionsPath!}>
-                    Sessions
-                  </Link>
-                  .
-                </>
-              )
-            ) : null}
-          </>
-        ) : status.state === "dismissed" ? (
-          `Dismissed. ${nothingDone}`
-        ) : status.state === "failed" ? (
-          <>
-            <span className="font-medium">
-              {unconfirmed ? "Not confirmed." : "Didn’t go through."}
-            </span>{" "}
-            {botCardFailureCopy(status.resultCode, card.kind)} {openSession}
-          </>
-        ) : status.state === "expired" ? (
-          <>
-            This request expired. {nothingDone} {doItYourself}
-          </>
-        ) : null}
-      </p>
-      {status.state === "closed" ? (
-        <p className="mt-2 text-muted">
-          {botName} is unavailable, so this request can’t be confirmed here. {nothingDone}{" "}
-          {doItYourself}
-        </p>
-      ) : null}
-
-      {resolved && status.saving ? (
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-          {status.saving === "recording" ? (
-            <p className="text-muted">Saving the result…</p>
-          ) : (
-            <>
-              <p className="text-danger" role="alert">
-                Couldn’t save this result to the conversation. Nothing will be done again.
-              </p>
-              <button
-                aria-label={`Save the result of “${name}”`}
-                className="ui-button min-h-9 text-xs"
-                onClick={() => onRetryCardRecord(message)}
-                type="button"
-              >
-                Save result
-              </button>
-            </>
-          )}
-        </div>
-      ) : null}
-
-      {status.state === "pending" || busy ? (
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button
-            aria-label={name}
-            className={cn(
-              "inline-flex min-h-9 items-center gap-2",
-              card.action === "approve" ||
-                card.action === "answer_clarification" ||
-                card.action === "create_session"
-                ? "ui-button-primary"
-                : "ui-button",
-            )}
-            disabled={busy}
-            onClick={() => onConfirmCard(message, card)}
-            type="button"
-          >
-            {status.state === "confirming" ? <Spinner /> : null}
-            {BOT_CARD_BUTTON[card.action]}
-          </button>
-          <button
-            aria-label={`Dismiss “${name}”`}
-            className="ui-button min-h-9"
-            disabled={busy}
-            onClick={() => onDismissCard(message, card)}
-            type="button"
-          >
-            Dismiss
-          </button>
-        </div>
-      ) : null}
-    </article>
-  );
 }
 
 type BotProblemNoticeProps = {

@@ -311,7 +311,11 @@ export function BotChat({
     cardsInFlight.current.add(messageId);
     try {
       // An outcome stored by an earlier attempt means the action already ran.
-      const result = botCardOutcomeStore.read(messageId) ?? (await run());
+      const result = botCardOutcomeStore.read(messageId) ?? {
+        ...(await run()),
+        // Where the thread stood when the action finished: a later session event is news.
+        afterSequence: stateRef.current.messages.at(-1)?.sequence,
+      };
       botCardOutcomeStore.write(messageId, result);
       await recordCard(messageId, result);
     } finally {
@@ -343,9 +347,11 @@ export function BotChat({
     const local = stateRef.current.cards[message.id];
     if (local?.phase !== "record_failed" || cardsInFlight.current.has(message.id)) return;
     cardsInFlight.current.add(message.id);
-    void recordCard(message.id, { outcome: local.outcome, resultCode: local.resultCode }).finally(
-      () => cardsInFlight.current.delete(message.id),
-    );
+    void recordCard(message.id, {
+      outcome: local.outcome,
+      resultCode: local.resultCode,
+      afterSequence: local.afterSequence,
+    }).finally(() => cardsInFlight.current.delete(message.id));
   }
 
   /** The session's newest run through RLS, so a stale retry card is refused. */

@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 
+import { testCard, testCardMessage, testNewSessionCard, testResolution } from "./bot-card.fixtures";
 import type { BotThreadMessage, BotTurnView } from "./bot-thread-contracts";
-import { botNewBelowCount, buildBotThreadLayout } from "./bot-thread-layout";
+import {
+  BOT_EVENT_WAITING_MS,
+  botNewBelowCount,
+  botOpenEventKeys,
+  botWaitingItems,
+  buildBotThreadLayout,
+} from "./bot-thread-layout";
 import { buildBotThreadRows, type PendingBotMessage } from "./bot-thread-state";
 import { botClockTime, botDayLabel, botDayOf } from "./bot-thread-time";
 
@@ -159,6 +166,202 @@ describe("buildBotThreadLayout", () => {
         1,
       ),
     ).toBe(1);
+  });
+});
+
+describe("botWaitingItems", () => {
+  const CARD_SESSION = testCard("approve").session;
+  const now = Date.parse(at(20, 12));
+  const sessionEvent = (
+    kind: "review_ready" | "clarification_asked" | "run_failed" | "session_done",
+    createdAt: string,
+    session: { id: string; number: number } = CARD_SESSION,
+    reason: "run_error" | "budget_exhausted" | null = null,
+  ): BotThreadMessage =>
+    ({
+      ...base(null, createdAt),
+      view: "session_event",
+      event: {
+        event: kind,
+        sentence: "Something changed.",
+        session: {
+          ...session,
+          title: "Fix the flaky test",
+          path: `/w/acme/sessions/${session.number}`,
+        },
+        stageName: "Plan",
+        reason,
+      },
+    }) as BotThreadMessage;
+  const other = { id: "b0730000-0000-4000-8000-0000000000e1", number: 31 };
+  const cardAt = (card: Parameters<typeof testCardMessage>[0], seq: number) => ({
+    ...testCardMessage(card, seq),
+    id: `card-message-${seq}`,
+  });
+  function waiting(
+    messages: BotThreadMessage[],
+    options: {
+      closed?: boolean;
+      cards?: Parameters<typeof botWaitingItems>[0]["cards"];
+      cardBoundaries?: Record<string, number>;
+    } = {},
+  ) {
+    const rows = buildBotThreadRows({
+      messages,
+      turns: {},
+      pending: [],
+      cardBoundaries: options.cardBoundaries,
+    });
+    return botWaitingItems({
+      rows,
+      cards: options.cards ?? {},
+      closed: options.closed ?? false,
+      now,
+    });
+  }
+
+  it("lists pending cards and events that ask something, in thread order", () => {
+    const approve = cardAt(testCard("approve"), 900);
+    const start = cardAt(testNewSessionCard(), 901);
+    const items = waiting([
+      sessionEvent("run_failed", at(20, 9), other, "run_error"),
+      approve,
+      start,
+      sessionEvent("session_done", at(20, 10), { id: "s-done", number: 40 }),
+    ]);
+    expect(items.map(({ kind, label, name, tone }) => ({ kind, label, name, tone }))).toEqual([
+      {
+        kind: "event",
+        label: "Run failed · #31",
+        name: "Run failed: #31 Fix the flaky test",
+        tone: "danger",
+      },
+      { kind: "card", label: "Approve · #12", name: "Approve Plan v2 of #12", tone: "accent" },
+      {
+        kind: "card",
+        label: "Start session · Platform",
+        name: "Start a session in Platform",
+        tone: "accent",
+      },
+    ]);
+  });
+
+  it("leaves out cards that are resolved, in flight, expired, closed or unknown", () => {
+    const approve = cardAt(testCard("approve"), 910);
+    const retry = cardAt(testCard("retry"), 911);
+    const expired = cardAt(testCard("archive", { expiresAt: at(20, 11) }), 912);
+    const unknown = {
+      ...cardAt(testCard("cancel"), 913),
+      card: { kind: "unknown", sentence: "?" },
+    };
+    const messages = [
+      approve,
+      retry,
+      expired,
+      unknown as BotThreadMessage,
+      testResolution(approve.id, "dismissed", 914),
+    ];
+    expect(waiting(messages, { cards: { [retry.id]: { phase: "confirming" } } })).toEqual([]);
+    expect(waiting([cardAt(testCard("approve"), 915)], { closed: true })).toEqual([]);
+  });
+
+  it("goes by when a card was confirmed, not when it was proposed", () => {
+    const eventAt = (seq: number) => ({
+      ...sessionEvent("run_failed", at(20, 9), CARD_SESSION, "run_error"),
+      sequence: seq,
+    });
+    // Proposed before the run failed, confirmed after it: the archive answered it.
+    const archive = cardAt(testCard("archive"), 930);
+    const answered = [archive, eventAt(931), testResolution(archive.id, "confirmed", 932)];
+    expect(waiting(answered)).toEqual([]);
+    expect([
+      ...botOpenEventKeys({
+        rows: buildBotThreadRows({ messages: answered, turns: {}, pending: [] }),
+        cards: {},
+        closed: false,
+        now,
+      }),
+    ]).toEqual([]);
+    // Confirmed before the run failed: the failure is news.
+    const retry = cardAt(testCard("retry"), 933);
+    expect(
+      waiting([retry, testResolution(retry.id, "confirmed", 934), eventAt(935)]).map(
+        ({ kind }) => kind,
+      ),
+    ).toEqual(["event"]);
+    // Confirmed in this tab and not recorded yet: it answers what the thread
+    // showed when its action finished, and a later event is news.
+    const local = cardAt(testCard("retry"), 936);
+    const unrecorded = (afterSequence?: number) => ({
+      cards: {
+        [local.id]: {
+          phase: "record_failed" as const,
+          outcome: "confirmed" as const,
+          resultCode: null,
+        },
+      },
+      cardBoundaries: afterSequence === undefined ? {} : { [local.id]: afterSequence },
+    });
+    expect(waiting([local, eventAt(937)], unrecorded(937))).toEqual([]);
+    const failedAgain = [local, eventAt(937), eventAt(938)];
+    expect(waiting(failedAgain, unrecorded(937)).map(({ kind }) => kind)).toEqual(["event"]);
+    // Saving that outcome later does not make it answer the newer failure.
+    expect(
+      waiting([...failedAgain, testResolution(local.id, "confirmed", 939)], {
+        cardBoundaries: { [local.id]: 937 },
+      }).map(({ kind }) => kind),
+    ).toEqual(["event"]);
+    // An outcome kept from before this was noted: only what came before the card.
+    expect(waiting([local, eventAt(937)], unrecorded()).map(({ kind }) => kind)).toEqual(["event"]);
+  });
+
+  it("drops an event that the thread answered", () => {
+    const later = sessionEvent("session_done", at(20, 10));
+    // A later event about the same session.
+    expect(waiting([sessionEvent("review_ready", at(20, 9)), later])).toEqual([]);
+    // A waiting card about the same session stands for it in the tray, wherever
+    // it is, while the event row keeps its questions.
+    const pendingCard = cardAt(testCard("approve"), 920);
+    const review = sessionEvent("review_ready", at(20, 9));
+    expect(waiting([pendingCard, review]).map(({ kind }) => kind)).toEqual(["card"]);
+    expect([
+      ...botOpenEventKeys({
+        rows: buildBotThreadRows({ messages: [pendingCard, review], turns: {}, pending: [] }),
+        cards: {},
+        closed: false,
+        now,
+      }),
+    ]).toEqual([`message-${review.sequence}`]);
+    // A card about it confirmed after the event; a dismissed one answers nothing.
+    const confirmed = cardAt(testCard("approve"), 921);
+    expect(
+      waiting([
+        sessionEvent("review_ready", at(20, 9)),
+        confirmed,
+        testResolution(confirmed.id, "confirmed", 922),
+      ]),
+    ).toEqual([]);
+    const dismissed = cardAt(testCard("approve"), 923);
+    expect(
+      waiting([
+        sessionEvent("review_ready", at(20, 9)),
+        dismissed,
+        testResolution(dismissed.id, "dismissed", 924),
+      ]).map(({ kind }) => kind),
+    ).toEqual(["event"]);
+    // An event about another session stays.
+    expect(
+      waiting([sessionEvent("clarification_asked", at(20, 9), other), later]).map(
+        ({ label }) => label,
+      ),
+    ).toEqual(["Question waiting · #31"]);
+  });
+
+  it("stops counting an event after a day", () => {
+    const old = new Date(now - BOT_EVENT_WAITING_MS).toISOString();
+    const recent = new Date(now - BOT_EVENT_WAITING_MS + 60_000).toISOString();
+    expect(waiting([sessionEvent("review_ready", old)])).toEqual([]);
+    expect(waiting([sessionEvent("review_ready", recent)])).toHaveLength(1);
   });
 });
 
