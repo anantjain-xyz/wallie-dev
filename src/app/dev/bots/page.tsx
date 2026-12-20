@@ -19,6 +19,8 @@ import {
 } from "@/lib/bots/contracts";
 import type { Json } from "@/lib/supabase/database.types";
 
+import { BotUnreadCount } from "@/features/bots/bot-nav-badge";
+
 import { FixtureChat } from "./fixture-chat";
 
 const bot: BotSummary = {
@@ -307,6 +309,77 @@ const conversation = [
   reply(5, turnA, answer, 3),
 ];
 
+/** A session-event notice as `internal.deliver_bot_session_event` writes it. */
+const sessionEvent = (
+  sequence: number,
+  event: "review_ready" | "clarification_asked" | "run_failed" | "session_done",
+  sentence: string,
+  session: { number: number; title: string },
+  extra: Record<string, Json> = {},
+) =>
+  row(sequence, null, {
+    author: "system",
+    kind: "notice",
+    body_md: sentence,
+    payload: {
+      code: "session_event",
+      event,
+      session: {
+        id: `00000000-0000-4000-b300-${String(session.number).padStart(12, "0")}`,
+        number: session.number,
+        title: session.title,
+        path: `/w/acme/sessions/${session.number}`,
+      },
+      ...extra,
+    },
+  });
+const checkoutSession = { number: 142, title: "Fix flaky checkout test" };
+const sessionEvents = [
+  user(1, turnA, "Which of my sessions are waiting on me?"),
+  reply(2, turnA, "Nothing is waiting on you right now. I'll post here when that changes."),
+  sessionEvent(
+    3,
+    "review_ready",
+    'The Plan stage (version 2) of #142 "Fix flaky checkout test" is ready for review.',
+    checkoutSession,
+    { stage: { slug: "plan", name: "Plan" }, artifact: { version: 2 } },
+  ),
+  sessionEvent(
+    4,
+    "clarification_asked",
+    'The Plan stage (version 1) of #139 "Reorder the export columns" has a question waiting for an answer.',
+    { number: 139, title: "Reorder the export columns" },
+    { stage: { slug: "plan", name: "Plan" } },
+  ),
+  sessionEvent(
+    5,
+    "run_failed",
+    'The Build run of #131 "Migrate billing webhooks" failed and will not be retried automatically.',
+    { number: 131, title: "Migrate billing webhooks" },
+    { reason: "run_error", stage: { slug: "build", name: "Build" } },
+  ),
+  sessionEvent(
+    6,
+    "run_failed",
+    '#128 "Rewrite the importer" stopped: its execution budget is exhausted, so nothing is retried automatically.',
+    { number: 128, title: "Rewrite the importer" },
+    { reason: "budget_exhausted" },
+  ),
+  sessionEvent(
+    7,
+    "session_done",
+    '#142 "Fix flaky checkout test" was approved at its last stage and is done.',
+    checkoutSession,
+  ),
+  // A notice from a newer build this page cannot read shows its sentence only.
+  row(8, null, {
+    author: "system",
+    kind: "notice",
+    body_md: '#150 "Ship the new onboarding" was paused by a workspace admin.',
+    payload: { code: "session_event", event: "session_paused", session: { number: 150 } },
+  }),
+];
+
 const longUrl = `https://example.com/${"very-long-path-segment-".repeat(12)}end`;
 const longMarkdown = `Here is the full log line you asked about:
 
@@ -502,6 +575,22 @@ export default function BotsFixturePage() {
           }}
         />
       </Scenario>
+      <Scenario title="Session events">
+        <FixtureChat page={page(sessionEvents, [turn(turnA, "succeeded")])} />
+      </Scenario>
+      <section aria-label="Unread badge" className="grid gap-2">
+        <h2 className="type-section-title">Unread badge</h2>
+        <ul className="flex w-56 flex-col gap-1 rounded-content border border-border bg-sheet p-2">
+          {[0, 3, 120].map((count) => (
+            <li key={count}>
+              <span className="ui-shell-nav-link w-full min-w-0 gap-2.5">
+                Wallie
+                {count > 0 ? <BotUnreadCount count={count} /> : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
       <Scenario title="A draft over the limit">
         <FixtureChat
           initialDraft={"A draft that is far too long. ".repeat(560)}
