@@ -54,6 +54,28 @@ export function botCardTextLabel(kind: keyof typeof TEXT_LABEL_NOUN, botName: st
   return `${TEXT_LABEL_NOUN[kind]} ${botName} drafted`;
 }
 
+/**
+ * Why the member's edit of a drafted text can't be sent, as one short line
+ * under the box. `over` is how many characters too long it is.
+ */
+export function botCardDraftProblemCopy(
+  problem: "empty" | "too_long" | "control_characters" | "invisible_characters",
+  kind: "request_changes" | "answer_clarification" | "create_session",
+  over: number,
+) {
+  const noun = TEXT_LABEL_NOUN[kind].toLowerCase();
+  switch (problem) {
+    case "empty":
+      return `The ${noun} is empty. Write one, or reset to the draft.`;
+    case "too_long":
+      return `Shorten the ${noun} by ${over.toLocaleString("en-US")} character${over === 1 ? "" : "s"}.`;
+    case "control_characters":
+      return "Remove the hidden control characters (often pasted from another app). Tabs and line breaks are fine.";
+    case "invisible_characters":
+      return "Remove the invisible formatting characters (often pasted from another app).";
+  }
+}
+
 /** What confirming does, in the member's terms. */
 const EFFECT: Record<CardAction, string> = {
   approve:

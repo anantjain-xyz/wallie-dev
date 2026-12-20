@@ -1,7 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 
 import { Spinner } from "@/components/shared/spinner";
 import { useOptionalLiveRegion } from "@/components/ui/live-region";
@@ -9,12 +17,13 @@ import type { BotCardResolution } from "@/lib/bots/message-payload";
 import { workspaceSessionsPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
-import type { BotActionCard } from "./bot-card-actions";
+import { botCardDraft, checkBotCardDraft, type BotActionCard } from "./bot-card-actions";
 import {
   BOT_CARD_BUTTON,
   botCardActionName,
   botCardDone,
   botCardDoneLine,
+  botCardDraftProblemCopy,
   botCardEffect,
   botCardFailureCopy,
   botCardInProgress,
@@ -61,18 +70,34 @@ function statusAnnouncement(card: BotActionCard, status: BotCardStatus) {
 /**
  * Text a card shows exactly as stored: plain text (never Markdown or HTML),
  * whitespace and line breaks kept, never shortened. A long text scrolls inside
- * a focusable region, so keyboard users can scroll it too. It sits in the box
- * an editable draft would use, so the box can become a text field later
- * without changing the card around it.
+ * a focusable region, so keyboard users can scroll it too. It is the same box
+ * as the editable draft on a pending card. `edited` is a quiet note that the
+ * member changed the bot's draft before it was sent.
  */
-function CardText({ label, text }: { label: string; text: string }) {
+function CardText({
+  edited = null,
+  label,
+  text,
+}: {
+  edited?: string | null;
+  label: string;
+  text: string;
+}) {
   const labelId = useId();
   const length = Array.from(text).length;
   return (
     <div className="mt-2.5 min-w-0">
       <p className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2 text-xs leading-5 text-muted">
-        <span className="font-medium text-foreground" id={labelId}>
-          {label}
+        <span>
+          <span className="font-medium text-foreground" id={labelId}>
+            {label}
+          </span>
+          {edited ? (
+            <span data-bot-card-edited="">
+              <span aria-hidden="true"> · </span>
+              {edited}
+            </span>
+          ) : null}
         </span>
         <span>
           {length.toLocaleString("en-US")} {length === 1 ? "character" : "characters"}, shown in
@@ -106,26 +131,131 @@ function CardQuestion({ text }: { text: string }) {
   );
 }
 
-/** The question and drafted text a text card carries, or nothing for other cards. */
-function CardTexts({ botName, card }: { botName: string; card: BotActionCard }) {
-  if (card.kind === "new_session") {
-    return (
-      <CardText label={botCardTextLabel("create_session", botName)} text={card.input.prompt} />
-    );
+/** The heading over a text card's drafted text ("Feedback Wallie drafted"). */
+function textLabel(card: BotActionCard, botName: string) {
+  return card.kind === "new_session"
+    ? botCardTextLabel("create_session", botName)
+    : card.action === "answer_clarification"
+      ? botCardTextLabel("answer_clarification", botName)
+      : botCardTextLabel("request_changes", botName);
+}
+
+/** The draft box's edge, as in the read-only box, with the composer's focus ring. */
+const DRAFT_BOX =
+  "block max-h-64 w-full resize-none overflow-y-auto rounded-control border border-border-strong bg-sheet px-2.5 py-2 text-sm leading-[22px] text-foreground outline-hidden transition-[border-color,box-shadow] duration-150 [field-sizing:content] [overflow-wrap:anywhere] hover:border-border-control focus-visible:border-accent focus-visible:shadow-[inset_0_0_0_1px_var(--color-accent)] disabled:cursor-not-allowed disabled:bg-canvas disabled:text-muted aria-invalid:border-danger motion-reduce:transition-none max-sm:text-base max-sm:leading-6";
+
+/** The box's tallest size: `max-h-64`, past which the text scrolls inside it. */
+const DRAFT_BOX_MAX_PX = 256;
+
+/**
+ * The drafted text of a pending card, as a box the member can simply type in:
+ * no edit mode. It grows with its text up to the read-only box's height and
+ * scrolls past it. The count follows what is typed; Reset brings back the
+ * bot's draft and shows only once the text differs from it.
+ */
+function CardDraftField({
+  disabled,
+  draftText,
+  label,
+  limit,
+  onChange,
+  onConfirm,
+  problem,
+  value,
+}: {
+  disabled: boolean;
+  draftText: string;
+  label: string;
+  limit: number;
+  onChange: (value: string | null) => void;
+  /** Cmd/Ctrl+Enter; null while Confirm is unavailable. */
+  onConfirm: (() => void) | null;
+  /** Why the text can't be sent, in plain words, or null. */
+  problem: string | null;
+  value: string;
+}) {
+  const fieldId = useId();
+  const problemId = useId();
+  const hintId = useId();
+  const ref = useRef<HTMLTextAreaElement | null>(null);
+  const length = Array.from(value.trim()).length;
+  const changed = value !== draftText;
+
+  // Browsers without `field-sizing` grow the box here.
+  useLayoutEffect(() => {
+    const textarea = ref.current;
+    if (!textarea || typeof CSS === "undefined" || CSS.supports?.("field-sizing", "content")) {
+      return;
+    }
+    textarea.style.height = "auto";
+    textarea.style.height = `${Math.min(textarea.scrollHeight + 2, DRAFT_BOX_MAX_PX)}px`;
+  }, [value]);
+
+  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
+    if (event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    onConfirm?.();
   }
-  if (card.text === null) return null;
-  if (card.action === "answer_clarification") {
-    return (
-      <>
-        {card.expected.question ? <CardQuestion text={card.expected.question} /> : null}
-        <CardText label={botCardTextLabel("answer_clarification", botName)} text={card.text} />
-      </>
-    );
-  }
-  if (card.action === "request_changes") {
-    return <CardText label={botCardTextLabel("request_changes", botName)} text={card.text} />;
-  }
-  return null;
+
+  return (
+    <div className="mt-2.5 min-w-0">
+      <p className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2 text-xs leading-5 text-muted">
+        <label className="font-medium text-foreground" htmlFor={fieldId}>
+          {label}
+        </label>
+        <span className="flex items-baseline gap-2">
+          {changed && !disabled ? (
+            <button
+              aria-label="Reset to the draft"
+              // The 44px touch target overhangs the line instead of growing it.
+              className="cursor-pointer rounded-[3px] font-medium max-md:-my-3 pointer-coarse:-my-3 text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--focus-ring)"
+              data-bot-card-reset=""
+              onClick={() => {
+                onChange(null);
+                ref.current?.focus();
+              }}
+              type="button"
+            >
+              Reset
+            </button>
+          ) : null}
+          {/* Short on a phone, so Reset appearing does not wrap the line. */}
+          <span className={cn("tabular-nums", length > limit && "text-danger")}>
+            <span className="max-sm:sr-only">
+              {length.toLocaleString("en-US")} of {limit.toLocaleString("en-US")} characters
+            </span>
+            <span aria-hidden="true" className="sm:hidden">
+              {length.toLocaleString("en-US")}/{limit.toLocaleString("en-US")}
+            </span>
+          </span>
+        </span>
+      </p>
+      <textarea
+        aria-describedby={problem ? `${problemId} ${hintId}` : hintId}
+        aria-invalid={problem ? true : undefined}
+        autoComplete="off"
+        className={DRAFT_BOX}
+        data-bot-card-draft=""
+        disabled={disabled}
+        id={fieldId}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={handleKeyDown}
+        ref={ref}
+        rows={1}
+        spellCheck
+        value={value}
+      />
+      <span className="sr-only" id={hintId}>
+        Command or Control and Enter confirms.
+      </span>
+      {problem ? (
+        <p className="mt-1 text-xs leading-5 text-danger" data-bot-card-problem="" id={problemId}>
+          {problem}
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 const SESSION_LINE =
@@ -263,12 +393,20 @@ export type BotCardViewProps = {
   closed: boolean;
   /** The session this tab started from this card, when it is a new-session card. */
   createdPath: string | null;
+  /**
+   * The member's edit of the card's drafted text, kept by the thread so it
+   * survives re-renders; undefined while the draft is untouched.
+   */
+  edit: string | undefined;
   /** This tab's state for the card, if it confirmed or dismissed it. */
   local: BotCardLocalState | undefined;
   message: CardMessage;
   now: number;
-  onConfirm: (message: CardMessage, card: BotActionCard) => void;
+  /** `editedText`: the member's checked edit, only when it differs from the draft. */
+  onConfirm: (message: CardMessage, card: BotActionCard, editedText?: string) => void;
   onDismiss: (message: CardMessage, card: BotActionCard) => void;
+  /** Keeps the member's edit of the draft; null goes back to the draft. */
+  onEdit: (messageId: string, value: string | null) => void;
   /** Records an outcome again after recording failed; never repeats the action. */
   onRetryRecord: (message: CardMessage) => void;
   resolution: BotCardResolution | null;
@@ -287,11 +425,13 @@ export function BotCardView({
   botName,
   closed,
   createdPath,
+  edit,
   local,
   message,
   now,
   onConfirm,
   onDismiss,
+  onEdit,
   onRetryRecord,
   resolution,
   rowKey,
@@ -372,6 +512,24 @@ export function BotCardView({
     card.action === "create_session";
 
   if (open) {
+    const draft = botCardDraft(card);
+    const value = draft ? (edit ?? draft.text) : "";
+    const check = draft ? checkBotCardDraft(card, value) : null;
+    const problem =
+      check && !check.ok
+        ? botCardDraftProblemCopy(
+            check.problem,
+            // Only text cards carry a draft.
+            card.action as "request_changes" | "answer_clarification" | "create_session",
+            Array.from(value.trim()).length - check.limit,
+          )
+        : null;
+    const canConfirm = !busy && problem === null;
+    const confirm = () => {
+      if (!canConfirm) return;
+      if (check?.ok && check.edited) onConfirm(message, card, check.text);
+      else onConfirm(message, card);
+    };
     return (
       <div className="max-w-[34rem]" data-bot-card={status.state} ref={cardRef}>
         <article
@@ -396,7 +554,23 @@ export function BotCardView({
               {botCardTitle(card)}
             </h3>
             <CardTarget botName={botName} card={card} />
-            <CardTexts botName={botName} card={card} />
+            {draft ? (
+              <>
+                {!newSession && card.action === "answer_clarification" && card.expected.question ? (
+                  <CardQuestion text={card.expected.question} />
+                ) : null}
+                <CardDraftField
+                  disabled={busy}
+                  draftText={draft.text}
+                  label={textLabel(card, botName)}
+                  limit={draft.limit}
+                  onChange={(next) => onEdit(message.id, next)}
+                  onConfirm={canConfirm ? confirm : null}
+                  problem={problem}
+                  value={value}
+                />
+              </>
+            ) : null}
             <p className="mt-2.5 text-[13px] leading-5 text-muted" id={effectId}>
               {botCardEffect(card)}{" "}
               {carriesText
@@ -411,8 +585,8 @@ export function BotCardView({
                   primary ? "ui-button-primary" : "ui-button",
                 )}
                 data-bot-card-confirm=""
-                disabled={busy}
-                onClick={() => onConfirm(message, card)}
+                disabled={!canConfirm}
+                onClick={confirm}
                 type="button"
               >
                 {status.state === "confirming" ? <Spinner /> : null}
@@ -446,12 +620,9 @@ export function BotCardView({
 
   const resolved =
     status.state === "confirmed" || status.state === "dismissed" || status.state === "failed";
-  const text = newSession ? card.input.prompt : card.text;
-  const textLabel = newSession
-    ? botCardTextLabel("create_session", botName)
-    : card.action === "answer_clarification"
-      ? botCardTextLabel("answer_clarification", botName)
-      : botCardTextLabel("request_changes", botName);
+  // What really went out: the member's edit when they changed the draft.
+  const sentText = resolved ? status.sentText : null;
+  const text = sentText ?? (newSession ? card.input.prompt : card.text);
 
   let mark: Mark = "quiet";
   let line: ReactNode = null;
@@ -579,7 +750,17 @@ export function BotCardView({
               {!newSession && card.action === "answer_clarification" && card.expected.question ? (
                 <CardQuestion text={card.expected.question} />
               ) : null}
-              <CardText label={textLabel} text={text} />
+              <CardText
+                edited={
+                  sentText === null
+                    ? null
+                    : status.state === "confirmed"
+                      ? "Edited before sending"
+                      : "Edited by you"
+                }
+                label={textLabel(card, botName)}
+                text={text}
+              />
             </div>
           ) : null}
         </div>

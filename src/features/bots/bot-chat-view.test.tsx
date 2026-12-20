@@ -604,18 +604,22 @@ describe("BotChatView action cards", () => {
     const newSession = testCardMessage(testNewSessionCard(), 7);
     const region = (name: string) => screen.getByRole("region", { name });
 
-    it("shows the drafted feedback in full, as plain text in a focusable region", () => {
+    const field = (name: string) => screen.getByRole("textbox", { name }) as HTMLTextAreaElement;
+
+    it("shows the drafted feedback in full, as plain text in an editable box", () => {
       const { onConfirmCard } = renderCards([requestChanges]);
-      const text = region("Feedback Wallie drafted");
+      const text = field("Feedback Wallie drafted");
       // Exactly the stored text: whitespace kept, nothing rendered as Markdown or HTML.
-      expect(text.textContent).toBe(TEST_FEEDBACK);
-      expect(text).toHaveAttribute("tabindex", "0");
-      expect(text.className).toMatch(/whitespace-pre-wrap/u);
+      expect(text.value).toBe(TEST_FEEDBACK);
+      expect(text.tagName).toBe("TEXTAREA");
+      expect(text).toBeEnabled();
+      expect(text).not.toHaveAttribute("aria-invalid");
       expect(text.className).toMatch(/overflow-y-auto/u);
-      expect(text.querySelector("b, strong, ol, li")).toBeNull();
+      expect(text.className).toMatch(/max-h-64/u);
       expect(
-        screen.getByText(`${Array.from(TEST_FEEDBACK).length} characters, shown in full`),
+        screen.getByText(`${Array.from(TEST_FEEDBACK).length} of 4,000 characters`),
       ).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Reset to the draft" })).toBeNull();
       expect(screen.getByText(/Nothing is sent until you confirm\./u)).toBeInTheDocument();
       const confirm = screen.getByRole("button", { name: "Request changes to Plan v2 of #12" });
       expect(confirm).toHaveTextContent("Request changes");
@@ -626,7 +630,10 @@ describe("BotChatView action cards", () => {
     it("shows the question and the drafted answer", () => {
       renderCards([answer]);
       expect(region("Question").textContent).toBe(TEST_QUESTION);
-      expect(region("Answer Wallie drafted").textContent).toBe(TEST_ANSWER);
+      expect(field("Answer Wallie drafted").value).toBe(TEST_ANSWER);
+      expect(
+        screen.getByText(`${Array.from(TEST_ANSWER).length} of 2,000 characters`),
+      ).toBeInTheDocument();
       expect(
         screen.getByRole("button", { name: "Send the answer to the question on #12" }),
       ).toHaveTextContent("Send answer");
@@ -637,7 +644,7 @@ describe("BotChatView action cards", () => {
       expect(screen.getByText("Platform")).toBeInTheDocument();
       expect(screen.getByText("CSV export")).toBeInTheDocument();
       expect(screen.getByRole("heading", { name: "Start a session in Platform" })).toBeVisible();
-      expect(region("Prompt Wallie drafted").textContent).toBe(TEST_PROMPT);
+      expect(field("Prompt Wallie drafted").value).toBe(TEST_PROMPT);
       fireEvent.click(screen.getByRole("button", { name: "Start a session in Platform" }));
       expect(onConfirmCard).toHaveBeenCalledWith(newSession, newSession.card);
       fireEvent.click(
@@ -703,7 +710,8 @@ describe("BotChatView action cards", () => {
       expect(
         screen.getByRole("button", { name: "Request changes to Plan v2 of #12" }),
       ).toHaveTextContent("Sending feedback…");
-      expect(region("Feedback Wallie drafted").textContent).toBe(TEST_FEEDBACK);
+      expect(field("Feedback Wallie drafted").value).toBe(TEST_FEEDBACK);
+      expect(field("Feedback Wallie drafted")).toBeDisabled();
       cleanup();
       renderCards([requestChanges, testResolution(requestChanges.id, "confirmed", 8)]);
       expect(
@@ -711,6 +719,167 @@ describe("BotChatView action cards", () => {
       ).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "What was sent" }));
       expect(region("Feedback Wallie drafted").textContent).toBe(TEST_FEEDBACK);
+      expect(screen.queryByText("Edited before sending")).toBeNull();
+    });
+
+    describe("editing the draft", () => {
+      const confirmButton = () =>
+        screen.getByRole("button", { name: "Request changes to Plan v2 of #12" });
+      const type = (value: string) =>
+        fireEvent.change(field("Feedback Wallie drafted"), { target: { value } });
+
+      it("confirms untouched text without an edit", () => {
+        const { onConfirmCard } = renderCards([requestChanges]);
+        fireEvent.click(confirmButton());
+        expect(onConfirmCard).toHaveBeenCalledTimes(1);
+        expect(onConfirmCard.mock.calls[0]).toEqual([requestChanges, requestChanges.card]);
+      });
+
+      it("confirms an edit as the normalized text, and counts what is typed", () => {
+        const { onConfirmCard } = renderCards([requestChanges]);
+        type("  Keep the old handler.\n\nAdd a retry test.\n ");
+        expect(screen.getByText("40 of 4,000 characters")).toBeInTheDocument();
+        fireEvent.click(confirmButton());
+        expect(onConfirmCard).toHaveBeenCalledWith(
+          requestChanges,
+          requestChanges.card,
+          "Keep the old handler.\n\nAdd a retry test.",
+        );
+      });
+
+      it("treats an edit equal to the draft once normalized as untouched", () => {
+        const { onConfirmCard } = renderCards([requestChanges]);
+        type(`\n${TEST_FEEDBACK}  \n`);
+        // The box differs from the draft, so Reset is offered…
+        expect(screen.getByRole("button", { name: "Reset to the draft" })).toBeInTheDocument();
+        fireEvent.click(confirmButton());
+        // …but what would be sent is the draft itself.
+        expect(onConfirmCard.mock.calls[0]).toEqual([requestChanges, requestChanges.card]);
+      });
+
+      it.each([
+        ["", "The feedback is empty. Write one, or reset to the draft."],
+        ["   \n\t ", "The feedback is empty. Write one, or reset to the draft."],
+        ["x".repeat(4_001), "Shorten the feedback by 1 character."],
+        ["x".repeat(4_010), "Shorten the feedback by 10 characters."],
+        ["Keep\u0007it", "Remove the hidden control characters"],
+        ["Keep\u200bit", "Remove the invisible formatting characters"],
+      ])("refuses an edit it can't send: %j", (value, copy) => {
+        const { onConfirmCard } = renderCards([requestChanges]);
+        type(value);
+        const text = field("Feedback Wallie drafted");
+        expect(text).toHaveAttribute("aria-invalid", "true");
+        const problem = document.querySelector("[data-bot-card-problem]") as HTMLElement;
+        expect(problem.textContent).toContain(copy);
+        expect(text.getAttribute("aria-describedby")?.split(" ")).toContain(problem.id);
+        expect(confirmButton()).toBeDisabled();
+        fireEvent.click(confirmButton());
+        fireEvent.keyDown(text, { key: "Enter", metaKey: true });
+        expect(onConfirmCard).not.toHaveBeenCalled();
+        // Fixing it clears the problem.
+        type("Better feedback.");
+        expect(text).not.toHaveAttribute("aria-invalid");
+        expect(document.querySelector("[data-bot-card-problem]")).toBeNull();
+        expect(confirmButton()).toBeEnabled();
+      });
+
+      it("resets to the bot's draft", () => {
+        renderCards([requestChanges]);
+        type("Something else.");
+        fireEvent.click(screen.getByRole("button", { name: "Reset to the draft" }));
+        expect(field("Feedback Wallie drafted").value).toBe(TEST_FEEDBACK);
+        expect(document.activeElement).toBe(field("Feedback Wallie drafted"));
+        expect(screen.queryByRole("button", { name: "Reset to the draft" })).toBeNull();
+      });
+
+      it("keeps the edit when the thread updates", () => {
+        const { view, ...handlers } = renderCards([requestChanges]);
+        type("My own feedback.");
+        const later: BotThreadMessage = {
+          id: "m9",
+          sequence: 9,
+          requestId: "r9",
+          turnId: "t9",
+          createdAt: "2026-12-19T10:06:00.000Z",
+          view: "user",
+          text: "And another thing",
+        };
+        view.rerender(
+          <BotChatView
+            canManageWorkspace
+            initialNow="2026-12-19T10:00:00.000Z"
+            olderStatus="idle"
+            onDismissPending={vi.fn()}
+            onLoadOlder={vi.fn()}
+            onSend={vi.fn()}
+            // A fresh state object with the same card and a newer message, as a merge makes.
+            state={initialBotThreadState(page([user, { ...requestChanges }, later]))}
+            workspaceSlug="acme"
+            {...handlers}
+          />,
+        );
+        expect(screen.getByText("And another thing")).toBeInTheDocument();
+        expect(field("Feedback Wallie drafted").value).toBe("My own feedback.");
+        fireEvent.click(confirmButton());
+        expect(handlers.onConfirmCard).toHaveBeenCalledWith(
+          requestChanges,
+          requestChanges.card,
+          "My own feedback.",
+        );
+      });
+
+      it("confirms with Cmd or Ctrl+Enter, and Enter alone adds a line", () => {
+        const { onConfirmCard } = renderCards([requestChanges]);
+        const text = field("Feedback Wallie drafted");
+        expect(fireEvent.keyDown(text, { key: "Enter" })).toBe(true);
+        expect(fireEvent.keyDown(text, { key: "Enter", shiftKey: true })).toBe(true);
+        expect(onConfirmCard).not.toHaveBeenCalled();
+        type("Edited.");
+        expect(fireEvent.keyDown(text, { key: "Enter", metaKey: true })).toBe(false);
+        expect(onConfirmCard).toHaveBeenLastCalledWith(
+          requestChanges,
+          requestChanges.card,
+          "Edited.",
+        );
+        fireEvent.keyDown(text, { key: "Enter", ctrlKey: true });
+        expect(onConfirmCard).toHaveBeenCalledTimes(2);
+      });
+
+      it("comes before the buttons in tab order", () => {
+        renderCards([requestChanges]);
+        const text = field("Feedback Wallie drafted");
+        expect(
+          text.compareDocumentPosition(confirmButton()) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        expect(text).not.toHaveAttribute("tabindex");
+      });
+
+      it("shows the edited text that was sent, marked as edited", () => {
+        renderCards([
+          requestChanges,
+          testResolution(requestChanges.id, "confirmed", 8, null, "What I really sent."),
+        ]);
+        expect(screen.queryByRole("textbox", { name: "Feedback Wallie drafted" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "What was sent" }));
+        expect(region("Feedback Wallie drafted").textContent).toBe("What I really sent.");
+        expect(screen.getByText("Edited before sending")).toBeInTheDocument();
+      });
+
+      it("shows the edited text while the outcome is being saved", () => {
+        renderCards([requestChanges], {
+          cards: {
+            [requestChanges.id]: {
+              phase: "record_failed",
+              outcome: "confirmed",
+              resultCode: null,
+              sentText: "Sent, not saved yet.",
+            },
+          },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "What was sent" }));
+        expect(region("Feedback Wallie drafted").textContent).toBe("Sent, not saved yet.");
+        expect(screen.getByText("Edited before sending")).toBeInTheDocument();
+      });
     });
 
     it("shows an expired or closed text card without buttons", () => {
