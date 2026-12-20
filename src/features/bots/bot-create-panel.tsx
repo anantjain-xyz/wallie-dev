@@ -201,7 +201,7 @@ export function BotCreatePanel({
     <div className="sm:grid sm:grid-cols-[17.5rem_minmax(0,1fr)]">
       <BotCreateStage draft={draft} mood="hello" />
       <form
-        className="min-w-0 space-y-5 sm:max-h-[min(44rem,calc(var(--wallie-visual-viewport-height)-6rem))] sm:overflow-y-auto sm:px-6 sm:pt-6 sm:pb-5"
+        className="min-w-0 space-y-5 sm:max-h-[min(44rem,calc(var(--wallie-visual-viewport-height)-6rem))] sm:overflow-y-auto sm:px-6 sm:pt-6"
         data-bot-create-form=""
         noValidate
         onKeyDown={shortcut}
@@ -402,7 +402,7 @@ export function BotCreatePanel({
             {botManagementErrorCopy(error)}
           </p>
         ) : null}
-        <DialogFooter className="mt-0 items-center">
+        <DialogFooter className="mt-0 items-center sm:sticky sm:bottom-0 sm:z-[1] sm:-mx-6 sm:border-t sm:border-border sm:bg-overlay sm:px-6 sm:py-4">
           <button
             className="ui-button min-h-9 text-sm"
             disabled={pending}

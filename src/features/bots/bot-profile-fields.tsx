@@ -69,7 +69,7 @@ export function BotAutoGrowTextarea({
   return (
     <textarea
       {...props}
-      className={cn("ui-textarea w-full resize-none [field-sizing:content]", className)}
+      className={cn("ui-textarea block w-full resize-none [field-sizing:content]", className)}
       ref={ref}
       // Inline: the phone target rule would otherwise override a min-height class.
       style={{
