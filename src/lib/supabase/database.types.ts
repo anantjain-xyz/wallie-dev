@@ -1234,6 +1234,7 @@ export type Database = {
         Row: {
           briefs_enabled: boolean
           briefs_revision: number
+          color: string
           create_request_digest: string | null
           create_request_id: string | null
           created_at: string
@@ -1241,8 +1242,10 @@ export type Database = {
           instructions_md: string
           instructions_revision: number
           is_default: boolean
+          job: string
           last_message_sequence: number
           last_read_sequence: number
+          look: string
           name: string
           owner_member_id: string
           status: Database["public"]["Enums"]["bot_status"]
@@ -1252,6 +1255,7 @@ export type Database = {
         Insert: {
           briefs_enabled?: boolean
           briefs_revision?: number
+          color?: string
           create_request_digest?: string | null
           create_request_id?: string | null
           created_at?: string
@@ -1259,8 +1263,10 @@ export type Database = {
           instructions_md?: string
           instructions_revision?: number
           is_default?: boolean
+          job?: string
           last_message_sequence?: number
           last_read_sequence?: number
+          look?: string
           name?: string
           owner_member_id: string
           status?: Database["public"]["Enums"]["bot_status"]
@@ -1270,6 +1276,7 @@ export type Database = {
         Update: {
           briefs_enabled?: boolean
           briefs_revision?: number
+          color?: string
           create_request_digest?: string | null
           create_request_id?: string | null
           created_at?: string
@@ -1277,8 +1284,10 @@ export type Database = {
           instructions_md?: string
           instructions_revision?: number
           is_default?: boolean
+          job?: string
           last_message_sequence?: number
           last_read_sequence?: number
+          look?: string
           name?: string
           owner_member_id?: string
           status?: Database["public"]["Enums"]["bot_status"]
@@ -13764,7 +13773,10 @@ export type Database = {
       }
       create_bot: {
         Args: {
+          p_color?: string
           p_instructions_md: string
+          p_job?: string
+          p_look?: string
           p_name: string
           p_request_id: string
           p_workspace_id: string
@@ -13772,6 +13784,7 @@ export type Database = {
         Returns: {
           briefs_enabled: boolean
           briefs_revision: number
+          color: string
           create_request_digest: string | null
           create_request_id: string | null
           created_at: string
@@ -13779,8 +13792,10 @@ export type Database = {
           instructions_md: string
           instructions_revision: number
           is_default: boolean
+          job: string
           last_message_sequence: number
           last_read_sequence: number
+          look: string
           name: string
           owner_member_id: string
           status: Database["public"]["Enums"]["bot_status"]
@@ -14651,6 +14666,7 @@ export type Database = {
         Returns: {
           briefs_enabled: boolean
           briefs_revision: number
+          color: string
           create_request_digest: string | null
           create_request_id: string | null
           created_at: string
@@ -14658,8 +14674,10 @@ export type Database = {
           instructions_md: string
           instructions_revision: number
           is_default: boolean
+          job: string
           last_message_sequence: number
           last_read_sequence: number
+          look: string
           name: string
           owner_member_id: string
           status: Database["public"]["Enums"]["bot_status"]
@@ -16574,12 +16592,18 @@ export type Database = {
         Args: { p_workspace_id: string }
         Returns: {
           bot_id: string
+          color: string
           created_at: string
+          has_active_turn: boolean
           is_default: boolean
+          job: string
           last_activity_at: string
           last_message_sequence: number
           last_read_sequence: number
+          look: string
           name: string
+          preview_author: string
+          preview_text: string
           status: Database["public"]["Enums"]["bot_status"]
           unread: number
         }[]
@@ -18744,6 +18768,7 @@ export type Database = {
         Returns: {
           briefs_enabled: boolean
           briefs_revision: number
+          color: string
           create_request_digest: string | null
           create_request_id: string | null
           created_at: string
@@ -18751,8 +18776,10 @@ export type Database = {
           instructions_md: string
           instructions_revision: number
           is_default: boolean
+          job: string
           last_message_sequence: number
           last_read_sequence: number
+          look: string
           name: string
           owner_member_id: string
           status: Database["public"]["Enums"]["bot_status"]
@@ -20295,6 +20322,42 @@ export type Database = {
           p_instructions_md: string
         }
         Returns: Json
+      }
+      set_bot_profile: {
+        Args: {
+          p_bot_id: string
+          p_color?: string
+          p_job?: string
+          p_look?: string
+          p_name?: string
+        }
+        Returns: {
+          briefs_enabled: boolean
+          briefs_revision: number
+          color: string
+          create_request_digest: string | null
+          create_request_id: string | null
+          created_at: string
+          id: string
+          instructions_md: string
+          instructions_revision: number
+          is_default: boolean
+          job: string
+          last_message_sequence: number
+          last_read_sequence: number
+          look: string
+          name: string
+          owner_member_id: string
+          status: Database["public"]["Enums"]["bot_status"]
+          updated_at: string
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "bots"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       set_factory_improvement_publication_target: {
         Args: {
