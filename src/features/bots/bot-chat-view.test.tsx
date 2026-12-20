@@ -4,6 +4,7 @@ import "@testing-library/jest-dom/vitest";
 
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
 
 import {
   TEST_ANSWER,
@@ -49,14 +50,17 @@ function renderView(
   state: BotThreadState,
   props: {
     canManageWorkspace?: boolean;
+    headerActions?: ReactNode;
     onOpenSettings?: () => void;
     onRetryTurn?: (turnId: string) => void;
+    takeComposerFocus?: () => boolean;
   } = {},
 ) {
   const onSend = vi.fn();
   render(
     <BotChatView
       canManageWorkspace={props.canManageWorkspace ?? true}
+      headerActions={props.headerActions}
       initialNow="2026-12-19T10:00:00.000Z"
       olderStatus="idle"
       onDismissPending={vi.fn()}
@@ -68,6 +72,7 @@ function renderView(
       onRetryTurn={props.onRetryTurn}
       onSend={onSend}
       state={state}
+      takeComposerFocus={props.takeComposerFocus}
       workspaceSlug="acme"
     />,
   );
@@ -838,6 +843,22 @@ describe("BotChatView Try again", () => {
     expect(
       within(notices[1] as HTMLElement).getByRole("button", { name: "Try again" }),
     ).toBeInTheDocument();
+  });
+
+  it("focuses the composer when the chat is a bot just created", () => {
+    const take = vi.fn(() => true);
+    renderView(failedState(), { takeComposerFocus: take });
+    expect(take).toHaveBeenCalledOnce();
+    expect(screen.getByRole("textbox", { name: /Message Wallie/ })).toHaveFocus();
+  });
+
+  it("shows header actions before Settings", () => {
+    renderView(failedState(), {
+      headerActions: <button type="button">Bots</button>,
+      onOpenSettings: () => undefined,
+    });
+    const buttons = screen.getAllByRole("button").map((button) => button.textContent);
+    expect(buttons.indexOf("Bots")).toBe(buttons.indexOf("Settings") - 1);
   });
 
   it("opens settings from the header", () => {

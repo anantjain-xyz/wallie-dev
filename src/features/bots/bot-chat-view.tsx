@@ -91,6 +91,8 @@ export type BotChatViewProps = {
   canManageWorkspace: boolean;
   className?: string;
   connection?: WallieRealtimeConnectionState;
+  /** Asked once on mount whether to focus the composer (a bot just created from New bot). */
+  takeComposerFocus?: () => boolean;
   /** Shown before Settings in the header: the bot switcher. */
   headerActions?: ReactNode;
   initialDraft?: string;
@@ -185,6 +187,7 @@ export function BotChatView({
   onSeen,
   onSend,
   state,
+  takeComposerFocus,
   toolStepsOpen = false,
   workspaceSlug,
 }: BotChatViewProps) {
@@ -194,6 +197,10 @@ export function BotChatView({
   const [dictationBusy, setDictationBusy] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const takeComposerFocusRef = useRef(takeComposerFocus);
+  useEffect(() => {
+    if (takeComposerFocusRef.current?.()) textareaRef.current?.focus();
+  }, []);
   const pinnedRef = useRef(true);
   const scrollToEndRef = useRef(true);
   const olderAnchorRef = useRef<{ height: number; top: number; first: number } | null>(null);

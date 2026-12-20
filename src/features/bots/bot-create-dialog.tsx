@@ -8,6 +8,7 @@ import { useOptionalLiveRegion } from "@/components/ui/live-region";
 import { workspaceBotPath } from "@/lib/routes";
 
 import { BotCreatePanel, type BotCreateDraft } from "./bot-create-panel";
+import { requestComposerFocus } from "./bot-focus-intent";
 import { createBotFromClient } from "./bot-management-client";
 import { botNameProblem, type BotManagementErrorCode } from "./bot-management-contracts";
 import { botInstructionsProblem } from "./bot-settings-contracts";
@@ -75,6 +76,7 @@ export function BotCreateDialog({
     setDraft(EMPTY);
     setAttempted(false);
     requestId.current = null;
+    requestComposerFocus(result.value.id);
     onOpenChange(false);
     router.push(workspaceBotPath(workspaceSlug, result.value.id));
   }

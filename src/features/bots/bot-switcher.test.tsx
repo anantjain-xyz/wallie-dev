@@ -136,6 +136,30 @@ describe("BotSwitcher", () => {
     ).toHaveAttribute("aria-current", "page");
   });
 
+  it("opens the archived group once the current bot is archived", async () => {
+    const user = userEvent.setup();
+    const props = { currentBotId: id(2), onNewBot: vi.fn(), workspaceSlug: "acme" };
+    const { rerender } = render(
+      <OverlayProvider>
+        <BotSwitcher bots={bots} {...props} />
+      </OverlayProvider>,
+    );
+    rerender(
+      <OverlayProvider>
+        <BotSwitcher
+          bots={bots.map((bot) => (bot.id === id(2) ? { ...bot, status: "archived" } : bot))}
+          {...props}
+        />
+      </OverlayProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: /Your bots/ }));
+    const group = await screen.findByRole("group", { name: "Archived bots" });
+    expect(within(group).getByRole("menuitem", { name: /Research/ })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
   it("hides the archived toggle when nothing is archived", async () => {
     const { user } = renderSwitcher({ bots: bots.slice(0, 3) });
     await user.click(screen.getByRole("button", { name: /Your bots/ }));

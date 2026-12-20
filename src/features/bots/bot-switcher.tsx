@@ -103,7 +103,10 @@ export function BotSwitcher({
   const active = bots.filter((bot) => bot.status === "active");
   const archived = bots.filter((bot) => bot.status === "archived");
   const currentArchived = archived.some((bot) => bot.id === currentBotId);
-  const [showArchived, setShowArchived] = useState(defaultShowArchived ?? currentArchived);
+  // Until the member toggles it, the archived group is open exactly when the
+  // current bot is archived (including right after archiving it here).
+  const [archivedToggle, setArchivedToggle] = useState<boolean | null>(defaultShowArchived ?? null);
+  const showArchived = archivedToggle ?? currentArchived;
   const otherUnread = botUnreadTotal(active.filter((bot) => bot.id !== currentBotId));
   const atCap = active.length >= BOT_LIMITS.activePerMember;
 
@@ -163,7 +166,7 @@ export function BotSwitcher({
               onSelect={(event) => {
                 // Keep the menu open: this only shows or hides the archived group.
                 event.preventDefault();
-                setShowArchived((shown) => !shown);
+                setArchivedToggle(!showArchived);
               }}
             >
               <span className="flex size-4 shrink-0 justify-center max-sm:size-5">

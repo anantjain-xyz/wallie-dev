@@ -20,6 +20,7 @@ import {
 import { BotChatView, type BotOlderStatus } from "./bot-chat-view";
 import { deleteBotNote } from "./bot-memory-contracts";
 import { BotCreateDialog } from "./bot-create-dialog-lazy";
+import { takeComposerFocus } from "./bot-focus-intent";
 import type { BotListEntry } from "./bot-management-contracts";
 import { BotSettingsDialog } from "./bot-settings-dialog-lazy";
 import { createBotReadMarker, type BotReadMarker } from "./bot-read-marker";
@@ -438,6 +439,7 @@ export function BotChat({
         onSeen={markSeen}
         onSend={(text, requestId) => void send(text, requestId)}
         state={state}
+        takeComposerFocus={() => takeComposerFocus(botId)}
         workspaceSlug={workspaceSlug}
       />
       {settings === "unmounted" ? null : (
