@@ -7,10 +7,12 @@
 -- 1. `public.bot_model_calls`, a usage ledger with one row per model call.
 --    The runner opens the row before it sends the request
 --    (`begin_bot_model_call`, which is also the spend check) and fills in the
---    usage after the response (`record_bot_model_call`), both fenced by the
---    turn's live lease. A row stays when its attempt loses the lease, so a
---    call whose answer never arrived still counts, with its usage not
---    recorded. Usage is nullable per axis: null means not recorded, never
+--    usage after the response (`record_bot_model_call`). Opening is fenced
+--    by the turn's live lease; recording is fenced by the attempt and lease
+--    ids the row was opened with, so usage that arrives after the turn was
+--    canceled, archived or lost its lease is still recorded, however the turn
+--    ends. A row stays when its attempt loses the lease, so a call whose
+--    answer never arrived still counts, with its usage not recorded. Usage is nullable per axis: null means not recorded, never
 --    zero. `bot_turns.input_tokens/output_tokens/cost_usd` stay what the
 --    finishing attempt measured (finish_bot_turn is unchanged); reports read
 --    the ledger.
@@ -44,6 +46,9 @@ create table public.bot_model_calls (
   turn_id uuid not null,
   -- The attempt that made the call. With step, it makes begin and record idempotent.
   attempt_id uuid not null,
+  -- The lease the call was begun under: record_bot_model_call's fencing token.
+  -- Null only for rows carried over from before this table, which are recorded already.
+  lease_id uuid,
   -- The runner's step index when the call was sent (botTurnRequestId's step).
   step integer not null check (step >= 0),
   -- The model id the runner requested; null only for rows carried over from before this table.
@@ -59,7 +64,8 @@ create table public.bot_model_calls (
   unique (turn_id, attempt_id, step),
   foreign key (bot_id, workspace_id) references public.bots(id, workspace_id) on delete cascade,
   foreign key (turn_id, bot_id) references public.bot_turns(id, bot_id) on delete cascade,
-  check (usage_recorded_at is not null or num_nonnulls(input_tokens, output_tokens, cost_usd) = 0)
+  check (usage_recorded_at is not null or num_nonnulls(input_tokens, output_tokens, cost_usd) = 0),
+  check (lease_id is not null or usage_recorded_at is not null)
 );
 
 comment on table public.bot_model_calls is
@@ -91,8 +97,8 @@ alter table public.workspace_bot_spend_limits enable row level security;
 revoke all on table public.bot_model_calls from public, anon, authenticated, service_role;
 revoke all on table public.workspace_bot_spend_limits from public, anon, authenticated, service_role;
 
--- The owner may read their own bot's ledger, except the attempt id (a fencing
--- token, as on bot_turns). Owners and admins read only aggregates, through
+-- The owner may read their own bot's ledger, except the attempt and lease ids
+-- (fencing tokens, as on bot_turns). Owners and admins read only aggregates, through
 -- get_workspace_bot_spend.
 grant select (
   id, bot_id, workspace_id, turn_id, step, model, input_tokens, output_tokens, cost_usd, created_at,
@@ -411,8 +417,8 @@ begin
       'spend', report);
   end if;
 
-  insert into public.bot_model_calls (bot_id, workspace_id, turn_id, attempt_id, step, model)
-  values (turn.bot_id, turn.workspace_id, turn.id, p_attempt_id, p_step, p_model)
+  insert into public.bot_model_calls (bot_id, workspace_id, turn_id, attempt_id, lease_id, step, model)
+  values (turn.bot_id, turn.workspace_id, turn.id, p_attempt_id, p_lease_id, p_step, p_model)
   returning * into opened;
   return jsonb_build_object('status', 'allowed', 'replayed', false, 'call_id', opened.id);
 end;
@@ -429,9 +435,11 @@ grant execute on function public.begin_bot_model_call(uuid, uuid, uuid, integer,
 -- replay; different values for a call already recorded are P0005; a call
 -- that was never begun is P0002; a negative value is 22023.
 --
--- Fenced by the live lease (PT409), not by the owner's authority: a call that
--- was made is accounted for even if the owner lost access during it. Lock
--- order: the turn row (share), then the ledger row.
+-- Fenced by the attempt and lease ids the row was begun under (PT409 for
+-- another lease), not by the turn's live lease or the owner's authority: a
+-- call that was made is accounted for even if, before its answer arrived, the
+-- turn finished, was canceled (an archived bot), lost its lease or the owner
+-- lost access. Each row is recorded at most once. Locks only the ledger row.
 create function public.record_bot_model_call(
   p_turn_id uuid,
   p_attempt_id uuid,
@@ -450,19 +458,16 @@ begin
   if p_step is null or p_step < 0 or p_input_tokens < 0 or p_output_tokens < 0 or p_cost_usd < 0 then
     raise exception 'A non-negative step and non-negative usage are required.' using errcode = '22023';
   end if;
-  perform 1 from public.bot_turns t
-  where (t.id, t.attempt_id, t.lease_id) = (p_turn_id, p_attempt_id, p_lease_id)
-    and t.status = 'running' and t.lease_expires_at > clock_timestamp()
-  for share;
-  if not found then
-    raise exception 'Bot turn lease is no longer held.' using errcode = 'PT409';
-  end if;
-
   select c.* into call from public.bot_model_calls c
   where (c.turn_id, c.attempt_id, c.step) = (p_turn_id, p_attempt_id, p_step)
   for update;
   if not found then
     raise exception 'No model call was begun for this step.' using errcode = 'P0002';
+  end if;
+  -- The row's own lease, not the turn's: the call was made and billed even if
+  -- the turn has since finished, been canceled or lost its lease.
+  if call.lease_id is distinct from p_lease_id then
+    raise exception 'This model call was begun under another lease.' using errcode = 'PT409';
   end if;
   if call.usage_recorded_at is not null then
     if (call.input_tokens, call.output_tokens, call.cost_usd)

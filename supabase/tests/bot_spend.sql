@@ -1,6 +1,7 @@
 -- Bot spend (migration 20261220204400_bot_spend, docs/architecture/bots.md,
 -- "Spend"): the usage ledger (begin_bot_model_call and record_bot_model_call
--- under the lease fence, idempotency, rows that survive a lost lease), the
+-- under the lease fence, idempotency, rows that survive a lost lease and
+-- usage recorded after it), the
 -- workspace's limits (owner/admin only, expected revision, bounds, deleting
 -- workspace), enforcement in begin_bot_model_call (sums across a member's
 -- bots, the rolling window's edges, unset/set/exceeded, null cost, the call
@@ -160,9 +161,10 @@ from unnest(array['authenticated', 'anon', 'service_role']) role
 cross join unnest(array['INSERT', 'UPDATE', 'DELETE']) privilege;
 select ok(has_column_privilege('authenticated', 'public.bot_model_calls', 'cost_usd', 'SELECT')
   and not has_column_privilege('authenticated', 'public.bot_model_calls', 'attempt_id', 'SELECT')
+  and not has_column_privilege('authenticated', 'public.bot_model_calls', 'lease_id', 'SELECT')
   and not has_table_privilege('authenticated', 'public.workspace_bot_spend_limits', 'SELECT')
   and not has_table_privilege('anon', 'public.bot_model_calls', 'SELECT'),
-  'members may read their ledger without the attempt id; limits are read through RPCs');
+  'members may read their ledger without the attempt and lease ids; limits are read through RPCs');
 -- Spend failures are not retried with Try again: the same check would refuse again.
 select ok(not ('bot_spend_limit_reached' = any(internal.bot_turn_retryable_error_codes()))
   and not ('bot_call_limit_reached' = any(internal.bot_turn_retryable_error_codes())),
@@ -221,14 +223,12 @@ select is(pg_temp.begin_call('five', 0) ->> 'status', 'allowed', 'fixture: membe
 update public.bot_turns set lease_expires_at = clock_timestamp() - interval '1 second'
 where id = (select turn_id from claims where label = 'five');
 select throws_ok($$select pg_temp.begin_call('five', 1)$$, 'PT409', null, 'an expired lease cannot begin a call');
-select throws_ok($$select pg_temp.record_call('five', 0, 1, 1, 0.01)$$, 'PT409', null,
-  'an expired lease cannot record usage');
 select pg_temp.as_service();
 select ok(public.recover_expired_bot_turns(10) >= 1, 'fixture: recovery requeues the expired turn');
 select is((select status::text from public.bot_turns where id = (select turn_id from claims where label = 'five')),
   'queued', 'fixture: the turn is queued again');
 select is(pg_temp.calls_of('five'), 1, 'the lost attempt''s call is still in the ledger');
-delete from claims where label = 'five';
+update claims set label = 'five_lost' where label = 'five';
 set local role service_role;
 insert into claims select 'five', * from public.claim_bot_turn();
 reset role;
@@ -239,6 +239,16 @@ select is(pg_temp.calls_of('five'), 2, 'both attempts'' calls count');
 select is((select count(*)::integer from public.bot_model_calls call join claims c on c.turn_id = call.turn_id
   where c.label = 'five' and call.usage_recorded_at is null), 2,
   'calls whose usage never arrived stay not recorded');
+select throws_ok($$select pg_temp.record_call('five', 1, 1, 1, 0.01)$$, 'P0002', null,
+  'an attempt cannot record a step another attempt began');
+select throws_ok($$select public.record_bot_model_call(c.turn_id, c.attempt_id, (select lease_id from claims
+  where label = 'five'), 0, 1, 1, 0.01) from claims c where c.label = 'five_lost'$$, 'PT409', null,
+  'the new lease cannot record the lost attempt''s call');
+select is(pg_temp.record_call('five_lost', 0, 7, 3, null) ->> 'status', 'recorded',
+  'the lost attempt still records the usage of the call it made, with its own ids');
+select is((select row(call.input_tokens, call.output_tokens, call.cost_usd)::text from public.bot_model_calls call
+  join claims c on (c.turn_id, c.attempt_id) = (call.turn_id, call.attempt_id) where c.label = 'five_lost'),
+  '(7,3,)', 'fixture: its cost was not reported, so it stays not recorded');
 
 -- A revoked owner cannot begin a call (heartbeat then cancels the turn).
 update public.workspace_members set is_active = false where id = pg_temp.id(5);
@@ -473,8 +483,8 @@ select is((select jsonb_agg(w->'window') from workspace_view, jsonb_array_elemen
   '["24h", "7d", "30d"]'::jsonb, 'the view has the 24-hour, 7-day and 30-day windows');
 select is((select v->'windows'->0->'totals' from workspace_view), jsonb_build_object(
   'members', 3, 'bots', 4, 'model_calls', 16,
-  'input_tokens', jsonb_build_object('sum', 2000215, 'recorded_calls', 9, 'not_recorded_calls', 7),
-  'output_tokens', jsonb_build_object('sum', 2000043, 'recorded_calls', 8, 'not_recorded_calls', 8),
+  'input_tokens', jsonb_build_object('sum', 2000222, 'recorded_calls', 10, 'not_recorded_calls', 6),
+  'output_tokens', jsonb_build_object('sum', 2000046, 'recorded_calls', 9, 'not_recorded_calls', 7),
   'cost_usd', jsonb_build_object('sum', 0.0521234, 'recorded_calls', 6, 'not_recorded_calls', 10)),
   'totals over the last 24 hours, with what was not recorded');
 select is((select jsonb_agg(m.value - 'member_id' order by m.ordinality) from workspace_view,
@@ -485,8 +495,8 @@ select is((select jsonb_agg(m.value - 'member_id' order by m.ordinality) from wo
       'output_tokens', jsonb_build_object('sum', 2000008, 'recorded_calls', 6, 'not_recorded_calls', 4),
       'cost_usd', jsonb_build_object('sum', 0.05, 'recorded_calls', 4, 'not_recorded_calls', 6)),
     jsonb_build_object('name', 'Member Five', 'active', true, 'bots', 1, 'model_calls', 2,
-      'input_tokens', jsonb_build_object('sum', 5, 'recorded_calls', 1, 'not_recorded_calls', 1),
-      'output_tokens', jsonb_build_object('sum', 5, 'recorded_calls', 1, 'not_recorded_calls', 1),
+      'input_tokens', jsonb_build_object('sum', 12, 'recorded_calls', 2, 'not_recorded_calls', 0),
+      'output_tokens', jsonb_build_object('sum', 8, 'recorded_calls', 2, 'not_recorded_calls', 0),
       'cost_usd', jsonb_build_object('sum', 0.002, 'recorded_calls', 1, 'not_recorded_calls', 1)),
     jsonb_build_object('name', 'Owner One', 'active', true, 'bots', 1, 'model_calls', 4,
       'input_tokens', jsonb_build_object('sum', 170, 'recorded_calls', 2, 'not_recorded_calls', 2),

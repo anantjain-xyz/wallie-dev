@@ -999,6 +999,7 @@ export type Database = {
           created_at: string
           id: string
           input_tokens: number | null
+          lease_id: string | null
           model: string | null
           output_tokens: number | null
           step: number
@@ -1013,6 +1014,7 @@ export type Database = {
           created_at?: string
           id?: string
           input_tokens?: number | null
+          lease_id?: string | null
           model?: string | null
           output_tokens?: number | null
           step: number
@@ -1027,6 +1029,7 @@ export type Database = {
           created_at?: string
           id?: string
           input_tokens?: number | null
+          lease_id?: string | null
           model?: string | null
           output_tokens?: number | null
           step?: number

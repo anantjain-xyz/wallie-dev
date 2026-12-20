@@ -204,9 +204,10 @@ update public.bots set last_message_sequence = 3 where id = pg_temp.bot_of(2);
 -- ledger, one row per call: 601 made one call, 602 two, 603 two whose answers
 -- never arrived, 604 one refused before inference (recorded zeros), 605 one
 -- that was lost, 606 one without output tokens, 607 one 40 days ago.
-insert into public.bot_model_calls(bot_id, workspace_id, turn_id, attempt_id, step, model, input_tokens,
-  output_tokens, cost_usd, created_at, usage_recorded_at)
-select pg_temp.bot_of(2), pg_temp.id(101), pg_temp.id(turn), gen_random_uuid(), step, 'vendor/small-model',
+insert into public.bot_model_calls(bot_id, workspace_id, turn_id, attempt_id, lease_id, step, model,
+  input_tokens, output_tokens, cost_usd, created_at, usage_recorded_at)
+select pg_temp.bot_of(2), pg_temp.id(101), pg_temp.id(turn), gen_random_uuid(), gen_random_uuid(), step,
+  'vendor/small-model',
   input, output, cost, now() - age, case when input is null and output is null and cost is null then null
     else now() - age end
 from (values
