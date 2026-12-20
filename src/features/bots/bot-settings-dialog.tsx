@@ -12,6 +12,7 @@ import {
   type BotInstructionsSaved,
   type BotSettingsPayload,
 } from "./bot-settings-contracts";
+import { BotMemorySection } from "./bot-memory-section";
 import { BotSettingsPanel } from "./bot-settings-panel";
 import {
   botSettingsDirty,
@@ -146,6 +147,7 @@ export function BotSettingsDialog({
             onSave={() => void save()}
             state={state}
           />
+          <BotMemorySection botId={botId} botName={botName} className="mt-8" />
         </DialogContent>
       </Dialog>
       {discardDialog}

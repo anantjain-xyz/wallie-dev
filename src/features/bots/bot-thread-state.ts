@@ -8,6 +8,7 @@ import type {
   BotThreadPage,
   BotTurnView,
 } from "./bot-thread-contracts";
+import type { BotNotesErrorCode } from "./bot-memory-contracts";
 import type { BotSendErrorCode } from "./bot-send-errors";
 import type { BotRetryErrorCode } from "./bot-settings-contracts";
 
@@ -45,6 +46,16 @@ export type BotTurnRetryLocal =
   | { phase: "pending"; requestId: string }
   | { phase: "failed"; requestId: string; error: BotRetryErrorCode };
 
+/**
+ * Forget on a saved-note notice, while this tab asks for it, after it failed,
+ * or once the route said the note was already gone and no notice of that is
+ * loaded.
+ */
+export type BotNoteLocal =
+  | { phase: "forgetting" }
+  | { phase: "failed"; error: BotNotesErrorCode }
+  | { phase: "gone" };
+
 export type BotThreadState = {
   bot: BotSummary;
   /** Confirmed messages, unique and ascending by `sequence`. */
@@ -71,6 +82,8 @@ export type BotThreadState = {
   createdSessions: Record<string, string>;
   /** Try again requests this tab made, by the failed turn's id. */
   retries: Record<string, BotTurnRetryLocal>;
+  /** Forget requests this tab made from saved-note notices, by note id. */
+  notes: Record<string, BotNoteLocal>;
 };
 
 export type BotThreadAction =
@@ -85,6 +98,9 @@ export type BotThreadAction =
   | { type: "retry-started"; turnId: string; requestId: string }
   | { type: "retry-succeeded"; turnId: string; turn: BotTurnView }
   | { type: "retry-failed"; turnId: string; requestId: string; error: BotRetryErrorCode }
+  | { type: "note-local"; noteId: string; local: BotNoteLocal | null }
+  /** The delete route answered: its notice, or null when the note was already gone. */
+  | { type: "note-forgotten"; noteId: string; message: BotThreadMessage | null }
   | { type: "unavailable" };
 
 export function initialBotThreadState(page: BotThreadPage): BotThreadState {
@@ -99,6 +115,7 @@ export function initialBotThreadState(page: BotThreadPage): BotThreadState {
     cards: {},
     createdSessions: {},
     retries: {},
+    notes: {},
   };
 }
 
@@ -235,6 +252,20 @@ export function botThreadReducer(state: BotThreadState, action: BotThreadAction)
           [action.turnId]: { phase: "failed", requestId: action.requestId, error: action.error },
         },
       };
+    case "note-local": {
+      const notes = { ...state.notes };
+      if (action.local) notes[action.noteId] = action.local;
+      else delete notes[action.noteId];
+      return { ...state, notes };
+    }
+    case "note-forgotten": {
+      const notes = { ...state.notes };
+      if (action.message) delete notes[action.noteId];
+      else notes[action.noteId] = { phase: "gone" };
+      return action.message
+        ? { ...state, notes, messages: mergeMessages(state.messages, [action.message]) }
+        : { ...state, notes };
+    }
     case "unavailable":
       return { ...state, unavailable: true };
   }
@@ -344,6 +375,21 @@ function outcomeShown(turn: BotTurnView | undefined): turn is BotTurnView {
   if (!turn) return false;
   if (turn.status === "failed") return true;
   return turn.status === "canceled" && !SILENT_CANCEL_CODES.has(turn.errorCode ?? "");
+}
+
+/**
+ * Notes a loaded notice says were forgotten, by Wallie or by the member. A
+ * forgotten notice is always newer than the saved one, so once the thread has
+ * caught up, every loaded saved-note notice whose note is gone is covered.
+ */
+export function botForgottenNoteIds(messages: readonly BotThreadMessage[]): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const message of messages) {
+    if (message.view === "memory" && message.memory.change === "forgotten") {
+      ids.add(message.memory.noteId);
+    }
+  }
+  return ids;
 }
 
 /**

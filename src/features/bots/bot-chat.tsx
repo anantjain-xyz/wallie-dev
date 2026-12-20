@@ -17,6 +17,7 @@ import {
   type BotCardStoredOutcome,
 } from "./bot-card-actions";
 import { BotChatView, type BotOlderStatus } from "./bot-chat-view";
+import { deleteBotNote } from "./bot-memory-contracts";
 import { BotSettingsDialog } from "./bot-settings-dialog-lazy";
 import { createBotReadMarker, type BotReadMarker } from "./bot-read-marker";
 import { botSendErrorFromResponse } from "./bot-send-errors";
@@ -350,6 +351,24 @@ export function BotChat({
     }
   }, [unresolvedCards]);
 
+  /**
+   * Forget on a saved-note notice: deletes the note through the member's own
+   * route. A repeat or a note already gone is harmless; the thread then
+   * catches up with the notice.
+   */
+  async function forgetNote(noteId: string) {
+    if (stateRef.current.notes[noteId]?.phase === "forgetting") return;
+    dispatch({ type: "note-local", noteId, local: { phase: "forgetting" } });
+    const deleted = await deleteBotNote(botId, noteId);
+    if (!deleted.ok) {
+      dispatch({ type: "note-local", noteId, local: { phase: "failed", error: deleted.error } });
+      if (deleted.error === "not_found") dispatch({ type: "unavailable" });
+      return;
+    }
+    dispatch({ type: "note-forgotten", noteId, message: deleted.result.message });
+    recovery.invalidate(`bot-thread:${botId}`);
+  }
+
   async function loadOlder() {
     const first = state.messages[0]?.sequence;
     if (first === undefined || olderStatus === "loading") return;
@@ -374,6 +393,7 @@ export function BotChat({
         onConfirmCard={confirmCard}
         onDismissCard={dismissCard}
         onDismissPending={(requestId) => dispatch({ type: "pending-dismissed", requestId })}
+        onForgetNote={(noteId) => void forgetNote(noteId)}
         onLoadOlder={() => void loadOlder()}
         onOpenSettings={state.unavailable ? undefined : () => setSettings("open")}
         onRetryCardRecord={retryCardRecord}
