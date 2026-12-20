@@ -465,6 +465,10 @@ alter table public.bots
 comment on column public.bots.last_read_sequence is
   'The highest message sequence the owner has seen in the chat. Moved forward only, by mark_bot_read.';
 
+-- Existing conversations start read, so the new badge does not count history.
+update public.bots set last_read_sequence = last_message_sequence
+where last_read_sequence < last_message_sequence;
+
 -- What counts as unread after a sequence: what the owner did not write and
 -- has not seen. Final answers and failure notices (payload.final), cards, and
 -- session-event notices; never tool steps, card resolutions or the owner's

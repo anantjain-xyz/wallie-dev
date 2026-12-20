@@ -42,7 +42,7 @@ export type BotSessionEventDrainResult = {
 export async function drainBotSessionEvents(
   admin: Admin,
   runtime: BotWorkerRuntime,
-  options: Partial<typeof BOT_SESSION_EVENT_DRAIN> = {},
+  options: Partial<Record<keyof typeof BOT_SESSION_EVENT_DRAIN, number>> = {},
 ): Promise<BotSessionEventDrainResult> {
   const { batchSize, maxBatches, rpcTimeoutMs } = { ...BOT_SESSION_EVENT_DRAIN, ...options };
   const total: BotSessionEventDrainResult = { events: 0, notices: 0, failed: 0, hasMore: false };
