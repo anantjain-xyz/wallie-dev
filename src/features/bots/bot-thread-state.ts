@@ -394,6 +394,16 @@ export function botStoppableTurnId(
   state: Pick<BotThreadState, "messages" | "turns" | "unavailable" | "stops">,
 ): string | null {
   if (state.unavailable || botStopPending(state)) return null;
+  return botActiveTurnId(state);
+}
+
+/**
+ * The turn the thread shows as working, or null: the newest queued or running
+ * turn whose answer is not here yet (or the newest message's turn before a read
+ * returned it). The same turn Stop applies to, whether or not a stop is in
+ * flight, so the working row keeps its place while one is.
+ */
+export function botActiveTurnId(state: Pick<BotThreadState, "messages" | "turns">): string | null {
   const newestUser = state.messages.findLast((message) => message.view === "user");
   if (newestUser?.turnId && !state.turns[newestUser.turnId]) return newestUser.turnId;
   const answered = answeredTurnIds(state.messages);
@@ -646,9 +656,14 @@ export function botMessageLength(text: string) {
   return Array.from(text).length;
 }
 
+/** Nothing to send, by the server's test for blank input (a no-break space is text). */
+export function blankBotMessage(text: string) {
+  return BLANK.test(text);
+}
+
 /** The text to send, trimmed the way the server tests for blank input; null when unsendable. */
 export function sendableBotMessage(text: string): string | null {
-  if (BLANK.test(text)) return null;
+  if (blankBotMessage(text)) return null;
   const trimmed = text.replace(/^[ \t\r\n]+|[ \t\r\n]+$/gu, "");
   return botMessageLength(trimmed) <= BOT_MESSAGE_MAX_CHARACTERS ? trimmed : null;
 }

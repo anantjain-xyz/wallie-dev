@@ -2091,8 +2091,46 @@ resultCode?}`, which calls `resolve_bot_card` with the RLS client
   `bot_turns` only trigger a read: the shared realtime recovery reads every
   message after the last gapless `sequence`, on each signal and after every
   reconnect. Optimistic messages are settled by `request_id`.
+- **Conversation layout.** `buildBotThreadLayout` (`bot-thread-layout.ts`)
+  turns the rows into items: a day line when the day changes (Today,
+  Yesterday, then the weekday and date; times are UTC until the page has
+  hydrated, then local), a member message, a bot group, or a thread-level
+  event (a session-event notice, a note, a notice with no turn). A bot group
+  is every row of one turn (tool steps, cards, notices, the answer and the
+  turn's outcome) under one avatar with the bot's name and time, so a bot's
+  look and colour are shown once per turn (`bot-message-group.tsx`). Its
+  tool steps are one line ("Listed the runs of #131 · Read the conversation
+  of #131 · +2 more", with "· 1 failed") that opens to the full list. A
+  member message shows its time beside the bubble on hover or focus, in
+  space that is always reserved, so nothing moves. The avatar's mood follows
+  the turn: thinking before the first tool step, working after, idle once it
+  ends. Finished groups share one resting animation (`motionKey`); the
+  live group uses `bot-<id>`, the key the bot's avatar uses elsewhere on the
+  page, so they move together. The shared loop pauses avatars off screen.
 - **Turn state.** Wallie shows as working while a turn is queued or running,
   or while the turn of the member's newest message has not been read yet.
+  The working turn is a bot group whose line reads "Thinking it through"
+  (or "Writing a brief"), then the newest tool step's label, with a shimmer
+  that reduced motion replaces with plain text (`activity-shimmer`). The
+  group keeps its key when the answer arrives, so the avatar is not
+  remounted and the answer replaces the line in place. Nothing is streamed:
+  the answer appears whole.
+- **Following the thread.** The scroller stays pinned to the bottom while the
+  member is there, also when a row grows. Scrolled up, a round button in the
+  scroller's corner jumps to the latest message and counts messages that
+  arrived below (`botNewBelowCount`; card resolutions and tool steps do not
+  count). The unread marker is unchanged.
+- **Composer.** `bot-composer.tsx`: the textarea grows with its text up to
+  30% of the viewport, Enter sends, Shift+Enter adds a line, and keycap hints
+  show while it has focus on a pointer device. It takes focus when the tab
+  opens on a pointer device. While a turn can be stopped and the draft is
+  empty, the send button is Stop; typing turns it back into Send, so a
+  member can still queue a message. Errors stay below the composer.
+- **New and archived.** A thread with no messages and no working turn shows
+  the bot waving, its name, its job, and starter prompts that send as soon
+  as they are pressed (`bot-thread-empty.tsx`). An archived bot's thread
+  keeps its history and replaces the composer with a note and Unarchive
+  (`setBotArchivedFromClient`); with no messages, the mascot is asleep.
 - **Stop.** `botStoppableTurnId` (`bot-thread-state.ts`) names the turn Stop
   applies to: the newest queued or running turn, brief and retry turns
   included (or the newest message's turn before a read returned it); none
@@ -2102,16 +2140,20 @@ resultCode?}`, which calls `resolve_bot_card` with the RLS client
   `stop-failed` track it, and the stopped turns are merged as soon as the
   route answers, so working ends then or when Realtime brings the canceled
   turn, whichever is first. A stopped turn's row is `turn-outcome` with
-  `outcome: "stopped"` (`botTurnOutcomeKind`): a quiet marker, not a
-  failure; `botRetryableTurnId` never offers Try again on it.
+  `outcome: "stopped"` (`botTurnOutcomeKind`): the view shows it as
+  "· Stopped" beside the group's time, not as a notice;
+  `botRetryableTurnId` never offers Try again on it. Escape in the composer
+  stops too. While the stop is in flight the button and the live line read
+  "Stopping…"; if the route fails, `botStopErrorCopy` explains it in a line
+  under the composer (no toast) and Stop is offered again.
 - **Failures, reported once.** The runner's failure notice is the turn's
   final message, so a failed turn with a notice shows only the notice. A turn
   that failed without one (`message_conflict`), or was canceled for any reason
   but `superseded`, shows its `error_code` and `error_detail` as text after
   its last message (`outcomeShown` and `buildBotThreadRows` in
   `bot-thread-state.ts` decide the row; `BotTurnOutcome` in
-  `bot-chat-view.tsx` renders it, today as a problem notice even for
-  `outcome: "stopped"`). Both go through the same view, keyed by `botNoticeCode`:
+  `bot-chat-view.tsx` renders it as a problem notice, except a stopped turn,
+  which is the marker above). Both go through the same view, keyed by `botNoticeCode`:
   `openrouter_key_required` names the `OPENROUTER_API_KEY` workspace secret,
   with a link to Workspace → Integrations → Workspace secrets for owners and
   admins, and tells other members to ask one;
@@ -2175,7 +2217,13 @@ every card state, every session event, the unread badge, each Try again state,
 the settings dialog's body (loading, empty, filled, saving, saved, stale,
 over the limit, archived, failed to load; usage recorded and not recorded;
 spend under, near and over a limit, no limit, call cap reached), and the two
-spend limit notices for a member and an owner. `/dev/settings?page=usage&botSpend=1`
+spend limit notices for a member and an owner. `/dev/bots/thread?state=…`
+renders one conversation full height: a normal thread, a reply in progress
+with Stop (and a button that delivers the reply), thinking before any tool
+step, a stopped reply, a Stop that failed, a failed reply with Try again, a
+long thread across days, a new thread for the default bot and for a bot with
+a custom look and colour, and an archived bot with and without messages.
+`/dev/settings?page=usage&botSpend=1`
 renders Bot spending in every form state, read-only for a member, and the
 owners' table with not-recorded values and an empty workspace.
 `/dev/bots/management` shows a second bot with the switcher, New bot (empty,

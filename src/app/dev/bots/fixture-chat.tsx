@@ -1,35 +1,49 @@
 "use client";
 
-import { useReducer, type ReactNode } from "react";
+import { useLayoutEffect, useReducer, useRef, type ReactNode } from "react";
 
 import { BotChatView } from "@/features/bots/bot-chat-view";
-import type { BotThreadPage } from "@/features/bots/bot-thread-contracts";
+import type { BotThreadPage, BotTurnView } from "@/features/bots/bot-thread-contracts";
 import {
+  botStoppableTurnId,
   botThreadReducer,
   initialBotThreadState,
   type BotCardLocalState,
   type BotNoteLocal,
+  type BotThreadState,
   type BotTurnRetryLocal,
+  type BotTurnStopLocal,
   type PendingBotMessage,
 } from "@/features/bots/bot-thread-state";
+import { BOT_TURN_STOPPED_ERROR_CODE } from "@/lib/bots/contracts";
+
+/** How long the fixture's Stop and Unarchive take to "answer". */
+const FIXTURE_LATENCY_MS = 600;
 
 /**
  * The real chat view over fixture data. Sending appends an optimistic message
  * that stays "Sending…", and pressing a card's buttons leaves it confirming or
  * dismissing, Try again stays pending, and Forget stays forgetting: there is no server behind the fixture.
+ * Stop and Unarchive answer after a moment as the routes would. With `arrival`,
+ * a fixture control delivers that page as a catch-up read would.
  */
 export function FixtureChat({
+  arrival,
   canManageWorkspace = true,
   cards = {},
   createdSessions = {},
   headerActions,
   initialDraft,
+  initialNow = "2026-12-19T16:00:00.000Z",
   notes = {},
   page,
   pending = [],
   retries = {},
+  stops = {},
   toolStepsOpen,
 }: {
+  /** Messages and turns a "Deliver the reply" control merges in. */
+  arrival?: BotThreadPage | null;
   canManageWorkspace?: boolean;
   /** This tab's card states, by card message id. */
   cards?: Record<string, BotCardLocalState>;
@@ -38,12 +52,15 @@ export function FixtureChat({
   /** Shown before Settings: the bot switcher. */
   headerActions?: ReactNode;
   initialDraft?: string;
+  initialNow?: string;
   /** This tab's Forget requests, by note id. */
   notes?: Record<string, BotNoteLocal>;
   page: BotThreadPage;
   pending?: PendingBotMessage[];
   /** This tab's Try again requests, by failed turn id. */
   retries?: Record<string, BotTurnRetryLocal>;
+  /** This tab's Stop requests, by turn id. */
+  stops?: Record<string, BotTurnStopLocal>;
   toolStepsOpen?: boolean;
 }) {
   const [state, dispatch] = useReducer(botThreadReducer, page, (initial) => ({
@@ -53,14 +70,40 @@ export function FixtureChat({
     createdSessions,
     retries,
     notes,
+    stops,
   }));
-  return (
+  const stateRef = useRef<BotThreadState>(state);
+  useLayoutEffect(() => {
+    stateRef.current = state;
+  });
+
+  function stop() {
+    const turnId = botStoppableTurnId(stateRef.current);
+    if (!turnId) return;
+    dispatch({ type: "stop-started", turnId });
+    window.setTimeout(() => {
+      const at = new Date().toISOString();
+      const known = stateRef.current.turns[turnId];
+      const stopped: BotTurnView = {
+        id: turnId,
+        queuedAt: known?.queuedAt ?? at,
+        retryOfTurnId: known?.retryOfTurnId ?? null,
+        status: "canceled",
+        errorCode: BOT_TURN_STOPPED_ERROR_CODE,
+        errorDetail: "You stopped this reply.",
+        updatedAt: at,
+      };
+      dispatch({ type: "stop-succeeded", turnId, turns: [stopped] });
+    }, FIXTURE_LATENCY_MS);
+  }
+
+  const view = (
     <BotChatView
       canManageWorkspace={canManageWorkspace}
-      className="h-full"
+      className="h-full min-h-0 flex-1"
       headerActions={headerActions}
       initialDraft={initialDraft}
-      initialNow="2026-12-19T16:00:00.000Z"
+      initialNow={initialNow}
       olderStatus="idle"
       onConfirmCard={(message) =>
         dispatch({ type: "card-local", messageId: message.id, local: { phase: "confirming" } })
@@ -90,9 +133,35 @@ export function FixtureChat({
       onSend={(text, requestId) =>
         dispatch({ type: "send-started", requestId: requestId ?? crypto.randomUUID(), text })
       }
+      onStop={stop}
+      onUnarchive={() =>
+        new Promise((resolve) =>
+          window.setTimeout(() => {
+            dispatch({ type: "bot-updated", bot: { status: "active" } });
+            resolve(null);
+          }, FIXTURE_LATENCY_MS),
+        )
+      }
       state={state}
       toolStepsOpen={toolStepsOpen}
       workspaceSlug="acme"
     />
+  );
+  if (!arrival) return view;
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-dashed border-border-strong py-1.5 type-annotation font-mono tracking-[0.04em] text-muted uppercase">
+        Fixture
+        <button
+          className="ui-button min-h-7 px-2 py-0.5 text-xs normal-case"
+          data-fixture-arrive=""
+          onClick={() => dispatch({ type: "newer-loaded", page: arrival })}
+          type="button"
+        >
+          Deliver the reply
+        </button>
+      </div>
+      {view}
+    </div>
   );
 }
