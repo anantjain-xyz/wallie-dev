@@ -1075,6 +1075,7 @@ export type Database = {
           instructions_md: string
           is_default: boolean
           last_message_sequence: number
+          last_read_sequence: number
           name: string
           owner_member_id: string
           status: Database["public"]["Enums"]["bot_status"]
@@ -1087,6 +1088,7 @@ export type Database = {
           instructions_md?: string
           is_default?: boolean
           last_message_sequence?: number
+          last_read_sequence?: number
           name?: string
           owner_member_id: string
           status?: Database["public"]["Enums"]["bot_status"]
@@ -1099,6 +1101,7 @@ export type Database = {
           instructions_md?: string
           is_default?: boolean
           last_message_sequence?: number
+          last_read_sequence?: number
           name?: string
           owner_member_id?: string
           status?: Database["public"]["Enums"]["bot_status"]
@@ -14260,6 +14263,7 @@ export type Database = {
         Args: never
         Returns: boolean
       }
+      drain_bot_session_events: { Args: { p_limit?: number }; Returns: Json }
       drain_github_connector_comment_retries: { Args: never; Returns: number }
       dry_run_factory_automation: {
         Args: {
@@ -14383,6 +14387,7 @@ export type Database = {
           instructions_md: string
           is_default: boolean
           last_message_sequence: number
+          last_read_sequence: number
           name: string
           owner_member_id: string
           status: Database["public"]["Enums"]["bot_status"]
@@ -16493,6 +16498,10 @@ export type Database = {
           receipts_processed: number
         }[]
       }
+      mark_bot_read: {
+        Args: { p_bot_id: string; p_sequence: number }
+        Returns: Json
+      }
       mark_codex_auth_reconnect_required: {
         Args: {
           previous_credential_generation: string
@@ -16511,6 +16520,14 @@ export type Database = {
         Returns: {
           evidence_expired: number
           transcripts_expired: number
+        }[]
+      }
+      my_bot_unread: {
+        Args: { p_workspace_id: string }
+        Returns: {
+          bot_id: string
+          last_read_sequence: number
+          unread: number
         }[]
       }
       open_factory_benchmark_replay_execution: {

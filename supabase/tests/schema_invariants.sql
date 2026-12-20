@@ -191,6 +191,8 @@ select set_eq(
   ('public.list_provider_model_catalog()'),
   ('public.list_run_artifacts(uuid,uuid,text,uuid,text,uuid,integer)'),
   ('public.list_workspace_run_catalog(uuid,timestamp with time zone,uuid,uuid,public.agent_run_status,text,uuid,uuid,integer,uuid,uuid,uuid)'),
+  ('public.mark_bot_read(uuid,integer)'),
+  ('public.my_bot_unread(uuid)'),
   ('public.post_bot_message(uuid,text,uuid)'),
   ('public.preview_workspace_slug(text)'),
   ('public.propose_factory_memory(uuid,uuid,uuid,integer,text,timestamp with time zone)'),
