@@ -61,6 +61,8 @@ function renderView(
     headerActions?: ReactNode;
     onOpenSettings?: () => void;
     onRetryTurn?: (turnId: string) => void;
+    onStop?: () => void;
+    onUnarchive?: () => Promise<string | null>;
     takeComposerFocus?: () => boolean;
   } = {},
 ) {
@@ -79,19 +81,28 @@ function renderView(
       onOpenSettings={props.onOpenSettings}
       onRetryTurn={props.onRetryTurn}
       onSend={onSend}
+      onStop={props.onStop}
+      onUnarchive={props.onUnarchive}
       state={state}
       takeComposerFocus={props.takeComposerFocus}
       workspaceSlug="acme"
     />,
   );
-  return { onSend, composer: screen.getByRole("textbox", { name: "Message Wallie" }) };
+  return {
+    onSend,
+    get composer() {
+      return screen.getByRole("textbox", { name: "Message Wallie" });
+    },
+  };
 }
 
 describe("BotChatView", () => {
-  it("fills the composer from a starter prompt on a new thread", () => {
-    const { composer } = renderView(initialBotThreadState(page([])));
+  it("sends a starter prompt from a new thread's hello", () => {
+    const { onSend } = renderView(initialBotThreadState(page([])));
+    expect(screen.getByRole("heading", { level: 2, name: "Wallie" })).toBeInTheDocument();
+    expect(document.querySelector("[data-wallie-mood='hello']")).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: BOT_STARTER_PROMPTS[0] }));
-    expect(composer).toHaveValue(BOT_STARTER_PROMPTS[0]);
+    expect(onSend).toHaveBeenCalledWith(BOT_STARTER_PROMPTS[0]);
   });
 
   it("sends on Enter, keeps Shift+Enter for a new line, and clears the draft", () => {
@@ -107,7 +118,7 @@ describe("BotChatView", () => {
   it("refuses an over-long draft before submitting and says by how much", () => {
     const { composer, onSend } = renderView(initialBotThreadState(page([])));
     fireEvent.change(composer, { target: { value: "a".repeat(16_005) } });
-    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
     expect(screen.getByText("16,005 / 16,000")).toBeInTheDocument();
     fireEvent.keyDown(composer, { key: "Enter" });
     expect(onSend).not.toHaveBeenCalled();
@@ -119,7 +130,7 @@ describe("BotChatView", () => {
     const log = screen.getByRole("log", { name: "Conversation with Wallie" });
     expect(within(log).getByText("<b>hello</b>")).toBeInTheDocument();
     expect(log.querySelector("b")).toBeNull();
-    expect(screen.getByRole("status")).toHaveTextContent("Wallie will reply shortly…");
+    expect(screen.getByRole("status")).toHaveTextContent("Wallie: Thinking it through");
   });
 
   it("shows a failed turn's detail as plain text", () => {
@@ -388,11 +399,9 @@ describe("BotChatView", () => {
     expect(onDismissPending).toHaveBeenCalledWith("req");
   });
 
-  it("disables the composer for an archived bot", () => {
-    const { composer } = renderView(
-      initialBotThreadState({ ...page([user]), bot: { ...bot, status: "archived" } }),
-    );
-    expect(composer).toBeDisabled();
+  it("replaces the composer with the archived note for an archived bot", () => {
+    renderView(initialBotThreadState({ ...page([user]), bot: { ...bot, status: "archived" } }));
+    expect(screen.queryByRole("textbox", { name: "Message Wallie" })).toBeNull();
     expect(screen.getByText(/Wallie is archived/u)).toBeInTheDocument();
   });
 });
@@ -433,7 +442,7 @@ describe("BotChatView briefs", () => {
 
   it("says a brief is being written, and shows no failure or Try again when one fails", () => {
     renderView(initialBotThreadState(page([], { turns: [briefTurn("running")] })));
-    expect(screen.getByRole("status")).toHaveTextContent("Wallie is writing a brief…");
+    expect(screen.getByRole("status")).toHaveTextContent("Wallie: Writing a brief");
     cleanup();
     renderView(
       initialBotThreadState(page([], { turns: [briefTurn("failed", "provider_unavailable")] })),
@@ -936,7 +945,7 @@ describe("BotChatView Try again", () => {
     renderView(state, { onRetryTurn: vi.fn() });
     expect(screen.queryByRole("button", { name: /try again/iu })).toBeNull();
     expect(screen.getByText("You asked Wallie to try again.")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Wallie will reply shortly…");
+    expect(screen.getByRole("status")).toHaveTextContent("Wallie: Thinking it through");
   });
 
   it("offers it only on the newest failed turn", () => {
@@ -988,5 +997,243 @@ describe("BotChatView Try again", () => {
       screen.getByRole("button", { name: "Wallie settings: name, instructions and usage" }),
     );
     expect(onOpenSettings).toHaveBeenCalled();
+  });
+});
+
+describe("BotChatView conversation layout", () => {
+  const turn = (id: string, status: BotTurnView["status"], extra: Partial<BotTurnView> = {}) => ({
+    id,
+    status,
+    errorCode: null,
+    errorDetail: null,
+    queuedAt: "2026-12-19T10:00:00.000Z",
+    retryOfTurnId: null,
+    updatedAt: "2026-12-19T10:00:00.000Z",
+    ...extra,
+  });
+  const step = (sequence: number, turnId: string, summary: string): BotThreadMessage => ({
+    id: `s${sequence}`,
+    sequence,
+    requestId: `rs${sequence}`,
+    turnId,
+    createdAt: "2026-12-19T10:00:10.000Z",
+    view: "tool_step",
+    step: {
+      tool: "list_runs",
+      arguments: "number: 131",
+      status: "succeeded",
+      summary,
+      errorCode: null,
+    } as Extract<BotThreadMessage, { view: "tool_step" }>["step"],
+  });
+  const answer = (sequence: number, turnId: string): BotThreadMessage => ({
+    id: `a${sequence}`,
+    sequence,
+    requestId: `ra${sequence}`,
+    turnId,
+    createdAt: "2026-12-19T10:00:20.000Z",
+    view: "bot",
+    html: "<p>It timed out.</p>" as Extract<BotThreadMessage, { view: "bot" }>["html"],
+  });
+
+  it("gathers a turn's activity and answer under one avatar, name and time", () => {
+    renderView(
+      initialBotThreadState(
+        page([user, step(2, "t1", "Listed the runs of #131"), answer(3, "t1")], {
+          turns: [turn("t1", "succeeded")],
+        }),
+      ),
+    );
+    const groups = document.querySelectorAll("[data-bot-group]");
+    expect(groups).toHaveLength(1);
+    const group = groups[0] as HTMLElement;
+    expect(group.querySelectorAll("[data-wallie]")).toHaveLength(1);
+    expect(within(group).getByText("Wallie")).toBeInTheDocument();
+    expect(within(group).getByRole("button", { name: /Listed the runs of #131/u })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(within(group).getByText("It timed out.")).toBeInTheDocument();
+    expect(document.querySelector("[data-bot-day]")).not.toBeNull();
+  });
+
+  it("shows the latest step as the working line, with a thinking or working avatar", () => {
+    renderView(initialBotThreadState(page([user], { turns: [turn("t1", "queued")] })));
+    expect(screen.getByRole("status")).toHaveTextContent("Thinking it through");
+    expect(
+      document.querySelector("[data-bot-group='live'] [data-wallie-mood='thinking']"),
+    ).not.toBeNull();
+    cleanup();
+    renderView(
+      initialBotThreadState(
+        page(
+          [user, step(2, "t1", "Listed the runs of #131"), step(3, "t1", "Read the conversation")],
+          {
+            turns: [turn("t1", "running")],
+          },
+        ),
+      ),
+    );
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("Read the conversation");
+    expect(status.querySelector(".activity-shimmer")).not.toBeNull();
+    expect(
+      document.querySelector("[data-bot-group='live'] [data-wallie-mood='working']"),
+    ).not.toBeNull();
+    // The steps so far open from the working line; nothing is repeated beside it.
+    expect(screen.queryByText("Listed the runs of #131")).toBeNull();
+    fireEvent.click(within(status).getByRole("button"));
+    expect(screen.getByText("Listed the runs of #131")).toBeInTheDocument();
+  });
+
+  it("keeps the time beside a member's message in reserved space", () => {
+    renderView(initialBotThreadState(page([user])));
+    const row = document.querySelector("[data-bot-member='sent']") as HTMLElement;
+    const time = row.querySelector("[data-bot-member-time]") as HTMLElement;
+    expect(time.className).toMatch(/opacity-0/u);
+    expect(time.className).toMatch(/group-hover\/member:opacity-100/u);
+    expect(time.querySelector("time")).toHaveAttribute("dateTime", user.createdAt);
+  });
+
+  it("shows a stopped turn as a quiet marker beside the time, not a problem", () => {
+    renderView(
+      initialBotThreadState(
+        page([user, step(2, "t1", "Listed the runs of #131")], {
+          turns: [
+            turn("t1", "canceled", {
+              errorCode: "stopped_by_member",
+              errorDetail: "You stopped this reply.",
+            }),
+          ],
+        }),
+      ),
+      { onRetryTurn: vi.fn() },
+    );
+    const group = document.querySelector("[data-bot-group='stopped']") as HTMLElement;
+    expect(within(group).getByText("· Stopped")).toBeInTheDocument();
+    expect(document.querySelector("[data-bot-notice]")).toBeNull();
+    expect(screen.queryByText(/stopped this reply/u)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("puts the jump button in the corner once the reader scrolls up, counting new messages", () => {
+    const props = {
+      canManageWorkspace: true,
+      initialNow: "2026-12-19T10:00:00.000Z",
+      olderStatus: "idle" as const,
+      onConfirmCard: vi.fn(),
+      onDismissCard: vi.fn(),
+      onDismissPending: vi.fn(),
+      onLoadOlder: vi.fn(),
+      onRetryCardRecord: vi.fn(),
+      onSend: vi.fn(),
+      workspaceSlug: "acme",
+    };
+    const first = initialBotThreadState(
+      page([user, answer(2, "t1")], { turns: [turn("t1", "succeeded")] }),
+    );
+    const view = render(<BotChatView {...props} state={first} />);
+    expect(document.querySelector("[data-bot-jump]")).toBeNull();
+    const scroller = document.querySelector<HTMLElement>("[data-bot-thread-scroller]")!;
+    Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: 2_000 });
+    Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 500 });
+    scroller.scrollTo = vi.fn();
+    scroller.scrollTop = 100;
+    fireEvent.scroll(scroller);
+    expect(screen.getByRole("button", { name: "Jump to latest" })).toBeInTheDocument();
+    const next = initialBotThreadState(
+      page([user, answer(2, "t1"), { ...user, id: "m3", sequence: 3 }, answer(4, "t2")], {
+        turns: [turn("t1", "succeeded"), turn("t2", "succeeded")],
+      }),
+    );
+    view.rerender(<BotChatView {...props} state={next} />);
+    fireEvent.click(screen.getByRole("button", { name: "2 new, jump to latest" }));
+    expect(scroller.scrollTo).toHaveBeenCalled();
+  });
+});
+
+describe("BotChatView Stop", () => {
+  const running = () =>
+    initialBotThreadState(
+      page([user], {
+        turns: [
+          {
+            id: "t1",
+            status: "running",
+            errorCode: null,
+            errorDetail: null,
+            queuedAt: "2026-12-19T10:00:00.000Z",
+            retryOfTurnId: null,
+            updatedAt: "2026-12-19T10:00:00.000Z",
+          },
+        ],
+      }),
+    );
+
+  it("turns Send into Stop while a reply is in progress and nothing is typed", () => {
+    const onStop = vi.fn();
+    const { composer } = renderView(running(), { onStop });
+    fireEvent.click(screen.getByRole("button", { name: "Stop replying" }));
+    expect(onStop).toHaveBeenCalledTimes(1);
+    fireEvent.change(composer, { target: { value: "one more thing" } });
+    expect(screen.queryByRole("button", { name: "Stop replying" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
+  });
+
+  it("stops on Escape in the composer", () => {
+    const onStop = vi.fn();
+    const { composer } = renderView(running(), { onStop });
+    fireEvent.keyDown(composer, { key: "Escape" });
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers no Stop without a handler or once the reply is done", () => {
+    renderView(running());
+    expect(screen.queryByRole("button", { name: "Stop replying" })).toBeNull();
+    cleanup();
+    renderView(initialBotThreadState(page([user], { turns: [] })), { onStop: vi.fn() });
+    // The newest message's turn before any read: still stoppable.
+    expect(screen.getByRole("button", { name: "Stop replying" })).toBeInTheDocument();
+  });
+
+  it("keeps Stop while its request is out and says it is stopping", () => {
+    const pending = botThreadReducer(running(), { type: "stop-started", turnId: "t1" });
+    const onStop = vi.fn();
+    renderView(pending, { onStop });
+    const button = screen.getByRole("button", { name: "Stopping the reply" });
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(button);
+    expect(onStop).not.toHaveBeenCalled();
+    expect(screen.getByRole("status")).toHaveTextContent("Stopping…");
+  });
+
+  it("says inline, not in a toast, when Stop did not go through", () => {
+    const failed = botThreadReducer(running(), {
+      type: "stop-failed",
+      turnId: "t1",
+      error: "network",
+    });
+    renderView(failed, { onStop: vi.fn() });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Wallie wasn’t stopped. Check your connection and try again.",
+    );
+    expect(screen.getByRole("button", { name: "Stop replying" })).toBeInTheDocument();
+  });
+});
+
+describe("BotChatView archived", () => {
+  const archivedBot = { ...bot, isDefault: false, name: "Old triage", status: "archived" } as const;
+
+  it("lets the bot sleep on an empty thread and unarchives from the note", async () => {
+    let resolve: (value: string | null) => void = () => undefined;
+    const onUnarchive = vi.fn(() => new Promise<string | null>((done) => (resolve = done)));
+    renderView(initialBotThreadState({ ...page([]), bot: archivedBot }), { onUnarchive });
+    expect(document.querySelector("[data-wallie-mood='sleeping']")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: BOT_STARTER_PROMPTS[0] })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Unarchive" }));
+    expect(onUnarchive).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Unarchiving…" })).toBeDisabled();
+    resolve("This bot isn’t available any more. Reload the page.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("isn’t available any more");
   });
 });
