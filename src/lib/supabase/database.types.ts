@@ -991,6 +991,66 @@ export type Database = {
           },
         ]
       }
+      bot_model_calls: {
+        Row: {
+          attempt_id: string
+          bot_id: string
+          cost_usd: number | null
+          created_at: string
+          id: string
+          input_tokens: number | null
+          model: string | null
+          output_tokens: number | null
+          step: number
+          turn_id: string
+          usage_recorded_at: string | null
+          workspace_id: string
+        }
+        Insert: {
+          attempt_id: string
+          bot_id: string
+          cost_usd?: number | null
+          created_at?: string
+          id?: string
+          input_tokens?: number | null
+          model?: string | null
+          output_tokens?: number | null
+          step: number
+          turn_id: string
+          usage_recorded_at?: string | null
+          workspace_id: string
+        }
+        Update: {
+          attempt_id?: string
+          bot_id?: string
+          cost_usd?: number | null
+          created_at?: string
+          id?: string
+          input_tokens?: number | null
+          model?: string | null
+          output_tokens?: number | null
+          step?: number
+          turn_id?: string
+          usage_recorded_at?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bot_model_calls_bot_id_workspace_id_fkey"
+            columns: ["bot_id", "workspace_id"]
+            isOneToOne: false
+            referencedRelation: "bots"
+            referencedColumns: ["id", "workspace_id"]
+          },
+          {
+            foreignKeyName: "bot_model_calls_turn_id_bot_id_fkey"
+            columns: ["turn_id", "bot_id"]
+            isOneToOne: false
+            referencedRelation: "bot_turns"
+            referencedColumns: ["id", "bot_id"]
+          },
+        ]
+      }
       bot_notes: {
         Row: {
           body: string
@@ -10664,6 +10724,48 @@ export type Database = {
           },
         ]
       }
+      workspace_bot_spend_limits: {
+        Row: {
+          member_daily_limit_usd: number | null
+          member_daily_model_calls: number
+          revision: number
+          updated_at: string
+          updated_by_member_id: string | null
+          workspace_id: string
+        }
+        Insert: {
+          member_daily_limit_usd?: number | null
+          member_daily_model_calls: number
+          revision: number
+          updated_at?: string
+          updated_by_member_id?: string | null
+          workspace_id: string
+        }
+        Update: {
+          member_daily_limit_usd?: number | null
+          member_daily_model_calls?: number
+          revision?: number
+          updated_at?: string
+          updated_by_member_id?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspace_bot_spend_limits_updated_by_member_id_fkey"
+            columns: ["updated_by_member_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspace_bot_spend_limits_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: true
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       workspace_daytona_sandbox_connections: {
         Row: {
           api_key_preview: string | null
@@ -12246,6 +12348,16 @@ export type Database = {
           next_run_id: string
           sampled_count: number
         }[]
+      }
+      begin_bot_model_call: {
+        Args: {
+          p_attempt_id: string
+          p_lease_id: string
+          p_model: string
+          p_step: number
+          p_turn_id: string
+        }
+        Returns: Json
       }
       begin_bot_turn: {
         Args: { p_attempt_id: string; p_lease_id: string; p_turn_id: string }
@@ -15388,6 +15500,7 @@ export type Database = {
           updated_at: string
         }[]
       }
+      get_my_bot_spend: { Args: { p_bot_id: string }; Returns: Json }
       get_run_context_inputs: {
         Args: {
           target_attempt_count: number
@@ -15554,6 +15667,14 @@ export type Database = {
           source_attempt_count: number
           source_run_id: string
         }[]
+      }
+      get_workspace_bot_spend: {
+        Args: { p_workspace_id: string }
+        Returns: Json
+      }
+      get_workspace_bot_spend_limits: {
+        Args: { p_workspace_id: string }
+        Returns: Json
       }
       get_workspace_usage: {
         Args: { target_workspace_id: string }
@@ -17892,6 +18013,18 @@ export type Database = {
         }
         Returns: boolean
       }
+      record_bot_model_call: {
+        Args: {
+          p_attempt_id: string
+          p_cost_usd?: number
+          p_input_tokens?: number
+          p_lease_id: string
+          p_output_tokens?: number
+          p_step: number
+          p_turn_id: string
+        }
+        Returns: Json
+      }
       record_factory_automation_occurrence: {
         Args: {
           p_automation_id: string
@@ -20119,6 +20252,15 @@ export type Database = {
           revision: number
           updated_at: string
         }[]
+      }
+      set_workspace_bot_spend_limits: {
+        Args: {
+          p_daily_limit_usd: number
+          p_daily_model_calls: number
+          p_expected_revision: number
+          p_workspace_id: string
+        }
+        Returns: Json
       }
       settle_connector_outbound_delivery: {
         Args: {

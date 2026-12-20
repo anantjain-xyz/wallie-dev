@@ -200,6 +200,26 @@ values
   (pg_temp.bot_of(2), pg_temp.id(101), 3, pg_temp.id(703), 'system', 'notice', 'Failed', '{"final": true, "code": "bot_turn_failed"}',
     pg_temp.id(603));
 update public.bots set last_message_sequence = 3 where id = pg_temp.bot_of(2);
+-- Since 20261220204300_bot_spend, tokens and cost come from the model-call
+-- ledger, one row per call: 601 made one call, 602 two, 603 two whose answers
+-- never arrived, 604 one refused before inference (recorded zeros), 605 one
+-- that was lost, 606 one without output tokens, 607 one 40 days ago.
+insert into public.bot_model_calls(bot_id, workspace_id, turn_id, attempt_id, step, model, input_tokens,
+  output_tokens, cost_usd, created_at, usage_recorded_at)
+select pg_temp.bot_of(2), pg_temp.id(101), pg_temp.id(turn), gen_random_uuid(), step, 'vendor/small-model',
+  input, output, cost, now() - age, case when input is null and output is null and cost is null then null
+    else now() - age end
+from (values
+  (601, 0, 10, 5, 0.0000001, interval '61 minutes'),
+  (602, 0, 12, 4, 0.0007, interval '122 minutes'),
+  (602, 1, 8, 3, 0.0000103, interval '121 minutes'),
+  (603, 0, null, null, null, interval '200 minutes'),
+  (603, 1, null, null, null, interval '199 minutes'),
+  (604, 0, 0, 0, 0, interval '2 days'),
+  (605, 0, null, null, null, interval '5 days'),
+  (606, 0, 100, null, 0.01, interval '10 days'),
+  (607, 0, 1000, 1000, 1, interval '40 days')
+) as call(turn, step, input, output, cost, age);
 
 select pg_temp.login(2);
 set local role authenticated;
@@ -210,24 +230,27 @@ select is((select jsonb_agg(w->'window') from usage_result, jsonb_array_elements
 select is((select (usage->'windows'->0) - 'since' from usage_result), jsonb_build_object(
   'window', '24h',
   'turns', jsonb_build_object('finished', 3, 'succeeded', 2, 'failed', 1, 'canceled', 0),
-  'input_tokens', jsonb_build_object('sum', 30, 'recorded_turns', 2, 'not_recorded_turns', 1),
-  'output_tokens', jsonb_build_object('sum', 12, 'recorded_turns', 2, 'not_recorded_turns', 1),
-  'cost_usd', jsonb_build_object('sum', 0.0007104, 'recorded_turns', 2, 'not_recorded_turns', 1)),
-  'the last 24 hours: counts by outcome, exact sums, and the turn that recorded nothing counted separately');
+  'model_calls', 5,
+  'input_tokens', jsonb_build_object('sum', 30, 'recorded_calls', 3, 'not_recorded_calls', 2),
+  'output_tokens', jsonb_build_object('sum', 12, 'recorded_calls', 3, 'not_recorded_calls', 2),
+  'cost_usd', jsonb_build_object('sum', 0.0007104, 'recorded_calls', 3, 'not_recorded_calls', 2)),
+  'the last 24 hours: turns by outcome, exact sums over calls, and the calls that recorded nothing counted separately');
 select is((select (usage->'windows'->1) - 'since' from usage_result), jsonb_build_object(
   'window', '7d',
   'turns', jsonb_build_object('finished', 5, 'succeeded', 2, 'failed', 2, 'canceled', 1),
-  'input_tokens', jsonb_build_object('sum', 30, 'recorded_turns', 3, 'not_recorded_turns', 2),
-  'output_tokens', jsonb_build_object('sum', 12, 'recorded_turns', 3, 'not_recorded_turns', 2),
-  'cost_usd', jsonb_build_object('sum', 0.0007104, 'recorded_turns', 3, 'not_recorded_turns', 2)),
-  'the last 7 days: a recorded zero counts as recorded, a canceled turn as not recorded');
+  'model_calls', 7,
+  'input_tokens', jsonb_build_object('sum', 30, 'recorded_calls', 4, 'not_recorded_calls', 3),
+  'output_tokens', jsonb_build_object('sum', 12, 'recorded_calls', 4, 'not_recorded_calls', 3),
+  'cost_usd', jsonb_build_object('sum', 0.0007104, 'recorded_calls', 4, 'not_recorded_calls', 3)),
+  'the last 7 days: a recorded zero counts as recorded, the canceled turn''s lost call as not recorded');
 select is((select (usage->'windows'->2) - 'since' from usage_result), jsonb_build_object(
   'window', '30d',
   'turns', jsonb_build_object('finished', 6, 'succeeded', 3, 'failed', 2, 'canceled', 1),
-  'input_tokens', jsonb_build_object('sum', 130, 'recorded_turns', 4, 'not_recorded_turns', 2),
-  'output_tokens', jsonb_build_object('sum', 12, 'recorded_turns', 3, 'not_recorded_turns', 3),
-  'cost_usd', jsonb_build_object('sum', 0.0107104, 'recorded_turns', 4, 'not_recorded_turns', 2)),
-  'the last 30 days: axes are counted independently and older turns are left out');
+  'model_calls', 8,
+  'input_tokens', jsonb_build_object('sum', 130, 'recorded_calls', 5, 'not_recorded_calls', 3),
+  'output_tokens', jsonb_build_object('sum', 12, 'recorded_calls', 4, 'not_recorded_calls', 4),
+  'cost_usd', jsonb_build_object('sum', 0.0107104, 'recorded_calls', 5, 'not_recorded_calls', 3)),
+  'the last 30 days: axes are counted independently and older calls are left out');
 select ok((select (usage->>'as_of')::timestamptz = now()
     and ((usage->'windows'->0->>'since')::timestamptz) = now() - interval '24 hours'
     and ((usage->'windows'->2->>'since')::timestamptz) = now() - interval '30 days' from usage_result),
@@ -240,8 +263,8 @@ select is((select usage->'latest_answer'->>'model' from usage_result), 'vendor/s
 select pg_temp.login(1);
 set local role authenticated;
 select is(public.get_bot_usage(pg_temp.bot_of(1))->'windows'->0->'cost_usd',
-  jsonb_build_object('sum', null, 'recorded_turns', 0, 'not_recorded_turns', 0),
-  'with no finished turns the sum is null, not zero');
+  jsonb_build_object('sum', null, 'recorded_calls', 0, 'not_recorded_calls', 0),
+  'with no model calls the sum is null, not zero');
 select is(public.get_bot_usage(pg_temp.bot_of(1))->'latest_answer', 'null'::jsonb, 'no answer yet');
 select throws_ok($$select public.get_bot_usage(pg_temp.bot_of(2))$$, '42501', 'Bot is unavailable.',
   'a workspace owner cannot read a member''s usage');
