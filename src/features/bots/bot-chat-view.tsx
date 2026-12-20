@@ -389,9 +389,10 @@ export function BotChatView({
 
   return (
     <section aria-labelledby={titleId} className={cn("flex min-h-0 flex-col", className)}>
-      <header className="flex shrink-0 items-start gap-3 border-b border-border pt-4 pb-3 sm:pt-8">
+      <header className="flex shrink-0 flex-wrap items-start gap-x-3 gap-y-2 border-b border-border pt-4 pb-3 sm:pt-8">
         <WallieMark className="mt-1 size-7 shrink-0 text-foreground" />
-        <div className="min-w-0 flex-1">
+        {/* On a phone the actions wrap under the title rather than squeezing it. */}
+        <div className="min-w-0 flex-1 basis-56">
           <h1 className="type-page-title break-words" id={titleId}>
             {botName}
           </h1>
@@ -400,7 +401,7 @@ export function BotChatView({
           </p>
         </div>
         {headerActions || onOpenSettings ? (
-          <div className="mt-1 flex shrink-0 items-center gap-2">
+          <div className="mt-1 flex shrink-0 items-center gap-2 max-sm:ms-10">
             {headerActions}
             {onOpenSettings ? (
               <button
