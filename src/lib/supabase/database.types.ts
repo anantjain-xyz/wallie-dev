@@ -991,6 +991,38 @@ export type Database = {
           },
         ]
       }
+      bot_notes: {
+        Row: {
+          body: string
+          bot_id: string
+          created_at: string
+          id: string
+          workspace_id: string
+        }
+        Insert: {
+          body: string
+          bot_id: string
+          created_at?: string
+          id?: string
+          workspace_id: string
+        }
+        Update: {
+          body?: string
+          bot_id?: string
+          created_at?: string
+          id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bot_notes_bot_id_workspace_id_fkey"
+            columns: ["bot_id", "workspace_id"]
+            isOneToOne: false
+            referencedRelation: "bots"
+            referencedColumns: ["id", "workspace_id"]
+          },
+        ]
+      }
       bot_turns: {
         Row: {
           attempt_count: number
@@ -14177,6 +14209,10 @@ export type Database = {
         Args: { p_lease_id: string; p_queue_id: string }
         Returns: string
       }
+      delete_bot_note: {
+        Args: { p_bot_id: string; p_note_id: string }
+        Returns: Json
+      }
       delete_factory_context_source: {
         Args: {
           p_actor_user_id: string
@@ -14928,6 +14964,17 @@ export type Database = {
       finish_workspace_deletion: {
         Args: { p_workspace_id: string }
         Returns: boolean
+      }
+      forget_bot_note: {
+        Args: {
+          p_attempt_id: string
+          p_lease_id: string
+          p_message_request_id: string
+          p_note_id: string
+          p_step: number
+          p_turn_id: string
+        }
+        Returns: Json
       }
       forget_factory_memory: {
         Args: {
@@ -19271,6 +19318,17 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      save_bot_note: {
+        Args: {
+          p_attempt_id: string
+          p_lease_id: string
+          p_message_request_id: string
+          p_note: string
+          p_step: number
+          p_turn_id: string
+        }
+        Returns: Json
       }
       save_delivery_policy: {
         Args: {
