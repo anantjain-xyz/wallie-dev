@@ -1114,7 +1114,7 @@ last message of the turn it retried.
 ### Stop
 
 The composer's Stop (and Esc) ends whatever the bot is doing in the thread.
-`20261220204800_bot_turn_stop.sql` adds `stop_bot_turn(p_bot_id, p_turn_id)`
+`20261220204900_bot_turn_stop.sql` adds `stop_bot_turn(p_bot_id, p_turn_id)`
 (authenticated, owner only), which answers:
 
 - `{status: "stopped", stopped_turns, turn, turns}`: the turn was queued or

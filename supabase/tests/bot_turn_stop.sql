@@ -1,4 +1,4 @@
--- Stop (migration 20261220204800_bot_turn_stop, docs/architecture/bots.md,
+-- Stop (migration 20261220204900_bot_turn_stop, docs/architecture/bots.md,
 -- "Stop"): stop_bot_turn's grants and authority (other members, admins,
 -- inactive members, anon, service_role, missing and foreign bots and turns
 -- alike), stopping queued and running turns, turns that already ended
