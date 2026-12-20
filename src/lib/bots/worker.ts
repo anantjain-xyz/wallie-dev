@@ -36,6 +36,7 @@ import {
 } from "./prompt";
 import { buildBotContextRecords, cardResolutionRequestId, cardResolutionsById } from "./records";
 import { botTurnRequestId } from "./request-id";
+import { botModelCallBeginSchema, type BotSpendRefusalCode } from "./spend-contracts";
 import { botToolDefinitions, runBotTool, type BotTurnFence } from "./tools";
 
 type Admin = SupabaseClient<Database>;
@@ -260,8 +261,9 @@ export async function runClaimedBotTurn(
   const storedTerminal = (stored: BotLogMessage[]) =>
     stored.find((message) => message.payload.final === true);
 
-  const fail = async (code: BotTurnErrorCode) => {
+  const fail = async (code: BotTurnErrorCode, details: Record<string, Json> = {}) => {
     await append("system", "notice", BOT_TURN_ERROR_DETAILS[code], {
+      ...details,
       code: botNoticeCode(code),
       error_code: code,
       final: true,
@@ -270,6 +272,76 @@ export async function runClaimedBotTurn(
         : {}),
     });
     return finish("failed", code);
+  };
+
+  /**
+   * Opens this step's row in the usage ledger before its model call, or
+   * learns that the member is over a spend limit (`begin_bot_model_call`
+   * checks under the lease). Idempotent per attempt and step, so a call whose
+   * outcome is unknown is asked once more.
+   */
+  const beginModelCall = async (): Promise<
+    { allowed: true } | { allowed: false; code: BotSpendRefusalCode; retryAt: string | null }
+  > => {
+    assertLease();
+    const input = { ...identity, p_step: step, p_model: model };
+    for (let attempt = 0; ; attempt++) {
+      const { data, error } = await admin
+        .rpc("begin_bot_model_call", input)
+        .abortSignal(rpcSignal());
+      if (!error) {
+        const begun = botModelCallBeginSchema.safeParse(data);
+        if (!begun.success) throw new Error("The model call admission was invalid.");
+        if (begun.data.status === "allowed") return { allowed: true };
+        return { allowed: false, code: begun.data.code, retryAt: begun.data.retry_at };
+      }
+      if (error.code === "PT409") {
+        lost.abort();
+        throw new LeaseLost();
+      }
+      if (error.code === "42501") {
+        // The owner lost access: heartbeat cancels the turn.
+        await heartbeat();
+        lost.abort();
+        throw new LeaseLost();
+      }
+      if (error.code === "P0005") throw new MessageConflict();
+      if (attempt >= 1 || lost.signal.aborted) throw new Error("Could not begin a model call.");
+    }
+  };
+
+  /**
+   * Completes this step's ledger row with what the response reported. Usage
+   * the response did not report stays unknown: nothing is written for it.
+   * Fenced by the ids the row was begun under, not by the turn's live lease,
+   * so a response that arrived is accounted for however the turn ends (lost
+   * lease, canceled, owner revoked). Failing to record never fails the turn.
+   */
+  const recordModelCall = async (callUsage: BotUsage) => {
+    if (
+      callUsage.inputTokens === null &&
+      callUsage.outputTokens === null &&
+      callUsage.costUsd === null
+    )
+      return;
+    const input = {
+      ...identity,
+      p_step: step,
+      ...(callUsage.inputTokens === null ? {} : { p_input_tokens: callUsage.inputTokens }),
+      ...(callUsage.outputTokens === null ? {} : { p_output_tokens: callUsage.outputTokens }),
+      ...(callUsage.costUsd === null ? {} : { p_cost_usd: callUsage.costUsd }),
+    };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const { error } = await admin
+        .rpc("record_bot_model_call", input)
+        .abortSignal(AbortSignal.timeout(limits.rpcTimeoutMs));
+      if (!error) return;
+      if (["PT409", "P0002", "P0005", "22023"].includes(error.code)) {
+        log("model_call_not_recorded", claim, { step, code: error.code, runtime });
+        return;
+      }
+    }
+    log("model_call_not_recorded", claim, { step, runtime });
   };
 
   try {
@@ -331,6 +403,15 @@ export async function runClaimedBotTurn(
     let toolBudget = Math.max(0, limits.maxToolSteps - priorToolSteps);
     for (;;) {
       assertLease();
+      if (budgetEndsAt - Date.now() <= 0) return await fail("turn_timeout");
+      const admission = await beginModelCall();
+      if (!admission.allowed) {
+        log("model_call_refused", claim, { step, code: admission.code, runtime });
+        return await fail(admission.code, {
+          retry_at: admission.retryAt,
+          settings: "workspace_bot_spend",
+        });
+      }
       const remainingMs = budgetEndsAt - Date.now();
       if (remainingMs <= 0) return await fail("turn_timeout");
       const callTimedOut = AbortSignal.timeout(Math.min(limits.requestTimeoutMs, remainingMs));
@@ -346,8 +427,16 @@ export async function runClaimedBotTurn(
         fetcher: dependencies.fetcher,
       });
       usage = addBotUsage(usage, outcome.usage);
+      await recordModelCall(outcome.usage);
       assertLease();
-      log("model_call", claim, { outcome: outcome.status, runtime });
+      log("model_call", claim, {
+        step,
+        outcome: outcome.status,
+        inputTokens: outcome.usage.inputTokens,
+        outputTokens: outcome.usage.outputTokens,
+        costUsd: outcome.usage.costUsd,
+        runtime,
+      });
 
       if (outcome.status !== "completed") return await fail(completionFailures[outcome.status]);
 

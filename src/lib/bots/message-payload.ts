@@ -35,7 +35,9 @@ import {
  * - `notice` (author system, the turn's final message when it fails): `body_md` is
  *   `BOT_TURN_ERROR_DETAILS[error_code]`; payload `{ code: BotNoticeCode,
  *   error_code: BotTurnErrorCode, final: true, step }`, plus `secret_name` and
- *   `settings` for `openrouter_key_required`.
+ *   `settings` for `openrouter_key_required`, and `retry_at` (when the member's
+ *   oldest counted spend ages out; null if unknown) and `settings` for
+ *   `bot_spend_limit`.
  * - `card` (author bot, written by `propose_bot_session_action`): see `parseBotCard`.
  * - `notice` (author system, turn null, written by `resolve_bot_card`): payload
  *   `{ code: "card_resolved", card_message_id, outcome, result_code }`; see
@@ -76,6 +78,8 @@ const secretNameSchema = z
   .optional()
   .catch(undefined);
 
+const instantSchema = z.string().datetime({ offset: true }).optional().catch(undefined);
+
 const looseObject = z.record(z.string(), z.unknown()).catch({});
 
 export type BotToolStepStatus = "succeeded" | "failed" | "unknown";
@@ -104,11 +108,18 @@ export type BotNotice = {
   errorCode: string | null;
   /** The workspace secret to add, for `openrouter_key_required`. */
   secretName: string | null;
+  /**
+   * For `bot_spend_limit`: when enough of the member's last 24 hours of spend
+   * ages out to allow a model call again, if nothing more is spent. Null when
+   * the runner did not say. Absent for every other kind.
+   */
+  retryAt?: string | null;
 };
 
 const NOTICE_KINDS: ReadonlySet<string> = new Set<BotNoticeCode>([
   "openrouter_key_required",
   "openrouter_payment_required",
+  "bot_spend_limit",
   "bot_turn_failed",
 ]);
 const TURN_ERROR_CODES: ReadonlySet<string> = new Set(BOT_TURN_ERROR_CODES);
@@ -170,6 +181,7 @@ export function parseBotNotice(payload: unknown): BotNotice {
       kind === "openrouter_key_required"
         ? (secretNameSchema.parse(raw.secret_name) ?? BOT_OPENROUTER_SECRET_NAME)
         : null,
+    ...(kind === "bot_spend_limit" ? { retryAt: instantSchema.parse(raw.retry_at) ?? null } : {}),
   };
 }
 

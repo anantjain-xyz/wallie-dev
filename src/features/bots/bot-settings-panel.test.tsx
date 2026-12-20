@@ -5,6 +5,8 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { BotMemberSpend } from "@/lib/bots/spend-contracts";
+
 import type { BotUsageSummary } from "./bot-settings-contracts";
 import { BotSettingsPanel } from "./bot-settings-panel";
 import {
@@ -22,27 +24,49 @@ const usage: BotUsageSummary = {
       window: "24h",
       since: "2026-12-19T10:00:00.000Z",
       turns: { finished: 3, succeeded: 2, failed: 1, canceled: 0 },
-      inputTokens: { sum: 1200, recordedTurns: 2, notRecordedTurns: 1 },
-      outputTokens: { sum: 80, recordedTurns: 2, notRecordedTurns: 1 },
-      costUsd: { sum: null, recordedTurns: 0, notRecordedTurns: 3 },
+      modelCalls: 3,
+      inputTokens: { sum: 1200, recordedCalls: 2, notRecordedCalls: 1 },
+      outputTokens: { sum: 80, recordedCalls: 2, notRecordedCalls: 1 },
+      costUsd: { sum: null, recordedCalls: 0, notRecordedCalls: 3 },
     },
     {
       window: "7d",
       since: "2026-12-13T10:00:00.000Z",
       turns: { finished: 0, succeeded: 0, failed: 0, canceled: 0 },
-      inputTokens: { sum: null, recordedTurns: 0, notRecordedTurns: 0 },
-      outputTokens: { sum: null, recordedTurns: 0, notRecordedTurns: 0 },
-      costUsd: { sum: null, recordedTurns: 0, notRecordedTurns: 0 },
+      modelCalls: 0,
+      inputTokens: { sum: null, recordedCalls: 0, notRecordedCalls: 0 },
+      outputTokens: { sum: null, recordedCalls: 0, notRecordedCalls: 0 },
+      costUsd: { sum: null, recordedCalls: 0, notRecordedCalls: 0 },
     },
   ],
   activeTurns: 1,
   latestAnswer: { at: "2026-12-20T09:00:00.000Z", model: "vendor/small-model" },
 };
 
-const ready = (instructions = "Be brief.") =>
+const axis = (sum: number | null, recordedCalls: number, notRecordedCalls: number) => ({
+  sum,
+  recordedCalls,
+  notRecordedCalls,
+});
+const spend: BotMemberSpend = {
+  asOf: "2026-12-20T10:00:00.000Z",
+  since: "2026-12-19T10:00:00.000Z",
+  limits: { dailyLimitUsd: 5, dailyModelCalls: 2000, defaultDailyModelCalls: 2000 },
+  bots: 2,
+  modelCalls: 40,
+  inputTokens: axis(5000, 40, 0),
+  outputTokens: axis(800, 40, 0),
+  costUsd: axis(1.25, 38, 2),
+  spendLimitReached: false,
+  callLimitReached: false,
+  spendRetryAt: null,
+  callsRetryAt: null,
+};
+
+const ready = (instructions = "Be brief.", memberSpend: BotMemberSpend = spend) =>
   botSettingsReducer(initialBotSettingsState, {
     type: "loaded",
-    payload: { instructions, instructionsRevision: 1, usage },
+    payload: { instructions, instructionsRevision: 1, usage, spend: memberSpend },
   });
 
 function renderPanel(state: BotSettingsState, archived = false) {
@@ -146,14 +170,59 @@ describe("BotSettingsPanel", () => {
     expect(within(day).getByText("3 replies: 2 answered, 1 failed")).toBeInTheDocument();
     expect(within(day).getByText("1,200")).toBeInTheDocument();
     // Tokens share one coverage line; cost, recorded by none, says so itself.
-    expect(within(day).getAllByText("From 2 of 3 replies; 1 not recorded")).toHaveLength(2);
-    expect(within(day).getByText("None of 3 replies recorded it")).toBeInTheDocument();
+    expect(within(day).getByText("3 model calls")).toBeInTheDocument();
+    expect(within(day).getAllByText("From 2 of 3 model calls; 1 not recorded")).toHaveLength(2);
+    expect(within(day).getByText("None of 3 model calls recorded it")).toBeInTheDocument();
     expect(within(day).getByText("Not recorded")).toBeInTheDocument();
     expect(within(day).queryByText("$0.00")).toBeNull();
     const week = document.querySelector('[data-bot-usage-window="7d"]') as HTMLElement;
     expect(within(week).getByText("No replies")).toBeInTheDocument();
     expect(screen.getByText("vendor/small-model")).toBeInTheDocument();
     expect(screen.getByText(/1 reply, not counted until it finishes/u)).toBeInTheDocument();
-    expect(screen.getByText(/lost its lease/u)).toBeInTheDocument();
+    expect(
+      screen.getByText(/including calls of an attempt that lost its lease/u),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/can’t count toward a dollar limit/u)).toBeInTheDocument();
+  });
+
+  it("shows the member's own spend against the limits, across all their bots", () => {
+    renderPanel(ready());
+    const allowance = document.querySelector("[data-bot-spend-allowance]") as HTMLElement;
+    expect(allowance).toHaveAttribute("data-bot-spend-allowance", "under");
+    expect(within(allowance).getByText("Your last 24 hours, all your bots")).toBeInTheDocument();
+    expect(within(allowance).getByText("$1.25 of $5.00")).toBeInTheDocument();
+    expect(within(allowance).getByText("40 of 2,000")).toBeInTheDocument();
+    expect(
+      within(allowance).getByText(/2 model calls didn’t report their cost/u),
+    ).toBeInTheDocument();
+  });
+
+  it("says when no dollar limit is set and keeps the call cap", () => {
+    renderPanel(ready("Be brief.", { ...spend, limits: { ...spend.limits, dailyLimitUsd: null } }));
+    const allowance = document.querySelector("[data-bot-spend-allowance]") as HTMLElement;
+    expect(allowance).toHaveAttribute("data-bot-spend-allowance", "no-limit");
+    expect(within(allowance).getByText(/No limit set/u)).toBeInTheDocument();
+    expect(within(allowance).getByText("40 of 2,000")).toBeInTheDocument();
+  });
+
+  it("says when a limit is near or reached, and when the bots can reply again", () => {
+    renderPanel(ready("Be brief.", { ...spend, costUsd: axis(4.2, 40, 0) }));
+    expect(document.querySelector("[data-bot-spend-allowance]")).toHaveAttribute(
+      "data-bot-spend-allowance",
+      "near",
+    );
+    expect(screen.getByText("Near the limit.")).toBeInTheDocument();
+    cleanup();
+    renderPanel(
+      ready("Be brief.", {
+        ...spend,
+        modelCalls: 2000,
+        callLimitReached: true,
+        callsRetryAt: "2026-12-20T15:00:00.000Z",
+      }),
+    );
+    const calls = document.querySelector('[data-bot-spend-row="reached"]') as HTMLElement;
+    expect(within(calls).getByText(/Limit reached/u)).toBeInTheDocument();
+    expect(calls.querySelector('time[datetime="2026-12-20T15:00:00.000Z"]')).not.toBeNull();
   });
 });

@@ -28,8 +28,8 @@ const botId = "b0750000-0000-4000-8000-000000000001";
 const params = (id = botId) => ({ params: Promise.resolve({ botId: id }) });
 const axis = (sum: number | null, recorded: number, notRecorded: number) => ({
   sum,
-  recorded_turns: recorded,
-  not_recorded_turns: notRecorded,
+  recorded_calls: recorded,
+  not_recorded_calls: notRecorded,
 });
 const usage = {
   as_of: "2026-12-20T10:00:00.000Z",
@@ -38,6 +38,7 @@ const usage = {
       window: "24h",
       since: "2026-12-19T10:00:00.000Z",
       turns: { finished: 3, succeeded: 2, failed: 1, canceled: 0 },
+      model_calls: 3,
       input_tokens: axis(30, 2, 1),
       output_tokens: axis(12, 2, 1),
       cost_usd: axis(0.0007104, 2, 1),
@@ -46,6 +47,30 @@ const usage = {
   active_turns: 0,
   latest_answer: { at: "2026-12-20T09:00:00.000Z", model: "vendor/small-model" },
 };
+const spend = {
+  as_of: "2026-12-20T10:00:00.000Z",
+  since: "2026-12-19T10:00:00.000Z",
+  limits: { daily_limit_usd: 5, daily_model_calls: 2000, default_daily_model_calls: 2000 },
+  bots: 2,
+  model_calls: 7,
+  input_tokens: axis(300, 6, 1),
+  output_tokens: axis(40, 6, 1),
+  cost_usd: axis(0.0123, 5, 2),
+  spend_limit_reached: false,
+  call_limit_reached: false,
+  spend_retry_at: null,
+  calls_retry_at: null,
+};
+const reads = (overrides: Record<string, unknown> = {}) =>
+  mocks.rpc.mockImplementation(async (name: string) =>
+    name in overrides
+      ? overrides[name]
+      : name === "get_bot_usage"
+        ? { data: usage, error: null }
+        : name === "get_my_bot_spend"
+          ? { data: spend, error: null }
+          : { data: { instructions_md: "Be brief.", instructions_revision: 4 }, error: null },
+  );
 
 function put(body: unknown) {
   return new Request(`https://wallie.test/api/bots/${botId}/settings`, {
@@ -64,11 +89,7 @@ beforeEach(() => {
     data: { id: botId, instructions_md: "Be brief.", instructions_revision: 3 },
     error: null,
   });
-  mocks.rpc.mockImplementation(async (name: string) =>
-    name === "get_bot_usage"
-      ? { data: usage, error: null }
-      : { data: { instructions_md: "Be brief.", instructions_revision: 4 }, error: null },
-  );
+  reads();
 });
 
 describe("bot settings route: GET", () => {
@@ -77,6 +98,7 @@ describe("bot settings route: GET", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     expect(mocks.rpc).toHaveBeenCalledWith("get_bot_usage", { p_bot_id: botId });
+    expect(mocks.rpc).toHaveBeenCalledWith("get_my_bot_spend", { p_bot_id: botId });
     await expect(response.json()).resolves.toEqual({
       instructions: "Be brief.",
       instructionsRevision: 3,
@@ -87,33 +109,60 @@ describe("bot settings route: GET", () => {
             window: "24h",
             since: "2026-12-19T10:00:00.000Z",
             turns: { finished: 3, succeeded: 2, failed: 1, canceled: 0 },
-            inputTokens: { sum: 30, recordedTurns: 2, notRecordedTurns: 1 },
-            outputTokens: { sum: 12, recordedTurns: 2, notRecordedTurns: 1 },
-            costUsd: { sum: 0.0007104, recordedTurns: 2, notRecordedTurns: 1 },
+            modelCalls: 3,
+            inputTokens: { sum: 30, recordedCalls: 2, notRecordedCalls: 1 },
+            outputTokens: { sum: 12, recordedCalls: 2, notRecordedCalls: 1 },
+            costUsd: { sum: 0.0007104, recordedCalls: 2, notRecordedCalls: 1 },
           },
         ],
         activeTurns: 0,
         latestAnswer: { at: "2026-12-20T09:00:00.000Z", model: "vendor/small-model" },
       },
+      spend: {
+        asOf: spend.as_of,
+        since: spend.since,
+        limits: { dailyLimitUsd: 5, dailyModelCalls: 2000, defaultDailyModelCalls: 2000 },
+        bots: 2,
+        modelCalls: 7,
+        inputTokens: { sum: 300, recordedCalls: 6, notRecordedCalls: 1 },
+        outputTokens: { sum: 40, recordedCalls: 6, notRecordedCalls: 1 },
+        costUsd: { sum: 0.0123, recordedCalls: 5, notRecordedCalls: 2 },
+        spendLimitReached: false,
+        callLimitReached: false,
+        spendRetryAt: null,
+        callsRetryAt: null,
+      },
     });
   });
 
   it("keeps unrecorded sums null", async () => {
-    mocks.rpc.mockResolvedValue({
-      data: {
-        ...usage,
-        windows: [{ ...usage.windows[0], cost_usd: axis(null, 0, 3) }],
-        latest_answer: null,
+    reads({
+      get_bot_usage: {
+        data: {
+          ...usage,
+          windows: [{ ...usage.windows[0], cost_usd: axis(null, 0, 3) }],
+          latest_answer: null,
+        },
+        error: null,
       },
-      error: null,
+      get_my_bot_spend: {
+        data: {
+          ...spend,
+          limits: { ...spend.limits, daily_limit_usd: null },
+          cost_usd: axis(null, 0, 7),
+        },
+        error: null,
+      },
     });
     const body = await (await GET(get(), params())).json();
     expect(body.usage.windows[0].costUsd).toEqual({
       sum: null,
-      recordedTurns: 0,
-      notRecordedTurns: 3,
+      recordedCalls: 0,
+      notRecordedCalls: 3,
     });
     expect(body.usage.latestAnswer).toBeNull();
+    expect(body.spend.limits.dailyLimitUsd).toBeNull();
+    expect(body.spend.costUsd).toEqual({ sum: null, recordedCalls: 0, notRecordedCalls: 7 });
   });
 
   it("answers 404 for a bot the viewer cannot read", async () => {
@@ -125,6 +174,10 @@ describe("bot settings route: GET", () => {
 
   it("answers 500 for a usage shape it does not know, and 401 when signed out", async () => {
     mocks.rpc.mockResolvedValue({ data: { windows: "nope" }, error: null });
+    expect((await GET(get(), params())).status).toBe(500);
+    reads({ get_my_bot_spend: { data: { ...spend, model_calls: -1 }, error: null } });
+    expect((await GET(get(), params())).status).toBe(500);
+    reads({ get_my_bot_spend: { data: null, error: { code: "XX000", message: "no" } } });
     expect((await GET(get(), params())).status).toBe(500);
     mocks.user.mockResolvedValue(null);
     expect((await GET(get(), params())).status).toBe(401);

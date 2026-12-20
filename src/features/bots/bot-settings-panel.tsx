@@ -4,6 +4,7 @@ import { useId, type FormEvent } from "react";
 
 import { TimeDisplay } from "@/components/shared/time-display";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import type { BotMemberSpend } from "@/lib/bots/spend-contracts";
 import { cn } from "@/lib/utils";
 
 import {
@@ -26,6 +27,7 @@ import {
   formatBotTokens,
   type BotSettingsState,
 } from "./bot-settings-state";
+import { BotSpendAllowance } from "./bot-spend-allowance";
 
 type BotSettingsPanelProps = {
   archived: boolean;
@@ -66,7 +68,9 @@ export function BotSettingsPanel(props: BotSettingsPanelProps) {
   return (
     <div className="space-y-8">
       <BotInstructionsForm {...props} />
-      {state.usage ? <BotUsageBlock botName={botName} usage={state.usage} /> : null}
+      {state.usage ? (
+        <BotUsageBlock botName={botName} spend={state.spend} usage={state.usage} />
+      ) : null}
     </div>
   );
 }
@@ -184,7 +188,15 @@ function BotInstructionsForm({
   );
 }
 
-export function BotUsageBlock({ botName, usage }: { botName: string; usage: BotUsageSummary }) {
+export function BotUsageBlock({
+  botName,
+  spend = null,
+  usage,
+}: {
+  botName: string;
+  spend?: BotMemberSpend | null;
+  usage: BotUsageSummary;
+}) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="space-y-3" data-bot-usage="">
@@ -193,9 +205,10 @@ export function BotUsageBlock({ botName, usage }: { botName: string; usage: BotU
           Usage
         </h3>
         <p className="text-sm leading-6 text-muted">
-          What {botName}’s finished replies used, paid from this workspace’s OpenRouter key.
+          What {botName} used, paid from this workspace’s OpenRouter key.
         </p>
       </div>
+      {spend ? <BotSpendAllowance spend={spend} /> : null}
       <div className="grid gap-3 sm:grid-cols-3">
         {usage.windows.map((window) => (
           <BotUsageWindowView key={window.window} window={window} />
@@ -218,11 +231,11 @@ export function BotUsageBlock({ botName, usage }: { botName: string; usage: BotU
         ) : null}
       </dl>
       <p className="text-xs leading-5 text-muted">
-        Replies count in the window they finished in, as of{" "}
-        <TimeDisplay initialNow={usage.asOf} value={usage.asOf} />. Tokens and cost come from the
-        attempt that finished each reply: an earlier attempt that lost its lease and was picked up
-        again isn’t included, so OpenRouter may bill a little more. “Not recorded” means the
-        provider didn’t report it, not zero.
+        As of <TimeDisplay initialNow={usage.asOf} value={usage.asOf} />. Replies count in the
+        window they finished in; tokens and cost count every model call in the window it started in,
+        including calls of an attempt that lost its lease and was picked up again. “Not recorded”
+        means the provider didn’t report it, not zero, and a call whose cost wasn’t recorded can’t
+        count toward a dollar limit.
       </p>
     </section>
   );
@@ -246,6 +259,11 @@ function BotUsageWindowView({ window }: { window: BotUsageWindow }) {
         {BOT_USAGE_WINDOW_LABEL[window.window]}
       </h4>
       <p className="mt-1 text-sm text-foreground">{botUsageRepliesSummary(window.turns)}</p>
+      <p className="text-xs text-muted" data-bot-usage-calls="">
+        {window.modelCalls === 1
+          ? "1 model call"
+          : `${window.modelCalls.toLocaleString("en-US")} model calls`}
+      </p>
       <dl className="mt-2 space-y-1.5 text-sm">
         {rows.map(([label, cell]) => (
           <div key={label}>

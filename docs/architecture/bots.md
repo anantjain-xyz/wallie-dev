@@ -15,8 +15,9 @@ the owner's instructions, usage and Try again
 (`20261220204100_bot_settings.sql`), the bot's notes
 (`20261220204200_bot_memory.sql`, see [Memory](#memory)), several bots per
 member (`20261220204300_bot_management.sql`; see
-[Several bots](#several-bots)), and the Wallie tab that shows the
-conversation.
+[Several bots](#several-bots)), the usage ledger and spend limits
+(`20261220204400_bot_spend.sql`, see [Spend](#spend)), and the Wallie tab
+that shows the conversation.
 
 **The worker never changes a session.** The bot can only append a card that
 describes one action. The action runs when the member presses Confirm: their
@@ -54,29 +55,35 @@ the worker's fencing tokens, and `retry_request_id`; an RLS-client read must
 name its columns. No role,
 not even `service_role`, can insert, update, or delete these tables directly.
 
-| RPC                                                                                                       | Caller          | Contract                                                                                                                                                                     |
-| --------------------------------------------------------------------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ensure_my_bot(p_workspace_id)` → `bots`                                                                  | `authenticated` | Returns the caller's default bot whatever its status, creating it on first use. Requires active human membership (`42501`).                                                  |
-| `post_bot_message(p_bot_id, p_body_md, p_request_id)` → `bot_messages`                                    | `authenticated` | Owner only (`42501` otherwise). Appends a user message, idempotent on the request id (`P0005` for different input). Refuses archived bots (`P0003`) and deleting workspaces. |
-| `claim_bot_turn()` → turn, attempt and lease ids                                                          | `service_role`  | Recovers expired leases, then claims the oldest ready queued turn. No row when nothing is ready.                                                                             |
-| `heartbeat_bot_turn(p_turn_id, p_attempt_id, p_lease_id)` → `timestamptz`                                 | `service_role`  | Extends the lease by 90 seconds, capped at the attempt deadline. Null means stop.                                                                                            |
-| `append_bot_turn_message(p_turn_id, p_attempt_id, p_lease_id, p_request_id, author, kind, body, payload)` | `service_role`  | Appends a `bot` or `system` message under a live lease, idempotent on the request id. `PT409` when the lease is lost.                                                        |
-| `finish_bot_turn(p_turn_id, p_attempt_id, p_lease_id, p_status, tokens, cost, error)` → `boolean`         | `service_role`  | Finishes the attempt as `succeeded` or `failed`. False when the lease is lost.                                                                                               |
-| `recover_expired_bot_turns(p_limit)` → `integer`                                                          | `service_role`  | Requeues, supersedes, or fails running turns whose lease expired. `claim_bot_turn` runs it too.                                                                              |
-| `resolve_bot_card(p_bot_id, p_card_message_id, p_outcome, p_result_code)` → `bot_messages`                | `authenticated` | Owner only. Records how a card ended as a `card_resolved` notice; see [Action cards](#action-cards).                                                                         |
-| `drain_bot_session_events(p_limit)` → `jsonb`                                                             | `service_role`  | Turns queued session events into notices; see [Session-event notices](#session-event-notices).                                                                               |
-| `mark_bot_read(p_bot_id, p_sequence)` → `jsonb`                                                           | `authenticated` | Owner only (`42501`). Moves `last_read_sequence` forward; see [Unread](#unread).                                                                                             |
-| `my_bot_unread(p_workspace_id)` → `(bot_id, last_read_sequence, unread)`                                  | `authenticated` | The caller's own default bot in the workspace, if they have one and are an active human member. At most one row. Kept for clients from before `list_my_bots`.                |
-| `list_my_bots(p_workspace_id)` → `(bot_id, name, is_default, status, unread, …)`                          | `authenticated` | The caller's own bots in the workspace, default first; see [Several bots](#several-bots).                                                                                    |
-| `create_bot(p_workspace_id, p_name, p_instructions_md, p_request_id)` → `bots`                            | `authenticated` | Active human members only. A new non-default bot, idempotent on the request id; see [Several bots](#several-bots).                                                           |
-| `rename_bot(p_bot_id, p_name)` → `bots`                                                                   | `authenticated` | Owner only. Not the default bot (`PT403`) or an archived one (`P0003`).                                                                                                      |
-| `archive_bot(p_bot_id)` / `unarchive_bot(p_bot_id)` → `jsonb`                                             | `authenticated` | Owner only. Not the default bot (`PT403`). Archiving cancels the bot's queued and running turns.                                                                             |
-| `set_bot_instructions(p_bot_id, p_instructions_md, p_expected_revision)` → `jsonb`                        | `authenticated` | Owner only. Replaces the instructions if the revision matches (`PT409` otherwise); see [Instructions](#instructions).                                                        |
-| `get_bot_usage(p_bot_id)` → `jsonb`                                                                       | `authenticated` | Owner only. Usage over the last 24 hours, 7 and 30 days; see [Usage report](#usage-report).                                                                                  |
-| `retry_bot_turn(p_bot_id, p_turn_id, p_request_id)` → `jsonb`                                             | `authenticated` | Owner only. Queues a new turn that answers a failed turn's messages, or says why not; see [Try again](#try-again).                                                           |
-| `save_bot_note(turn, attempt, lease, p_step, p_message_request_id, p_note)` → `jsonb`                     | `service_role`  | Saves a note and its thread notice on a turn answering a member message, or says why not; see [Memory](#memory).                                                             |
-| `forget_bot_note(turn, attempt, lease, p_step, p_message_request_id, p_note_id)` → `jsonb`                | `service_role`  | Deletes a note and appends its notice, or says why not; see [Memory](#memory).                                                                                               |
-| `delete_bot_note(p_bot_id, p_note_id)` → `jsonb`                                                          | `authenticated` | Owner only (`42501`). The Forget control and the Memory section; see [Memory](#memory).                                                                                      |
+| RPC                                                                                                                     | Caller          | Contract                                                                                                                                                                     |
+| ----------------------------------------------------------------------------------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ensure_my_bot(p_workspace_id)` → `bots`                                                                                | `authenticated` | Returns the caller's default bot whatever its status, creating it on first use. Requires active human membership (`42501`).                                                  |
+| `post_bot_message(p_bot_id, p_body_md, p_request_id)` → `bot_messages`                                                  | `authenticated` | Owner only (`42501` otherwise). Appends a user message, idempotent on the request id (`P0005` for different input). Refuses archived bots (`P0003`) and deleting workspaces. |
+| `claim_bot_turn()` → turn, attempt and lease ids                                                                        | `service_role`  | Recovers expired leases, then claims the oldest ready queued turn. No row when nothing is ready.                                                                             |
+| `heartbeat_bot_turn(p_turn_id, p_attempt_id, p_lease_id)` → `timestamptz`                                               | `service_role`  | Extends the lease by 90 seconds, capped at the attempt deadline. Null means stop.                                                                                            |
+| `append_bot_turn_message(p_turn_id, p_attempt_id, p_lease_id, p_request_id, author, kind, body, payload)`               | `service_role`  | Appends a `bot` or `system` message under a live lease, idempotent on the request id. `PT409` when the lease is lost.                                                        |
+| `finish_bot_turn(p_turn_id, p_attempt_id, p_lease_id, p_status, tokens, cost, error)` → `boolean`                       | `service_role`  | Finishes the attempt as `succeeded` or `failed`. False when the lease is lost.                                                                                               |
+| `recover_expired_bot_turns(p_limit)` → `integer`                                                                        | `service_role`  | Requeues, supersedes, or fails running turns whose lease expired. `claim_bot_turn` runs it too.                                                                              |
+| `resolve_bot_card(p_bot_id, p_card_message_id, p_outcome, p_result_code)` → `bot_messages`                              | `authenticated` | Owner only. Records how a card ended as a `card_resolved` notice; see [Action cards](#action-cards).                                                                         |
+| `drain_bot_session_events(p_limit)` → `jsonb`                                                                           | `service_role`  | Turns queued session events into notices; see [Session-event notices](#session-event-notices).                                                                               |
+| `mark_bot_read(p_bot_id, p_sequence)` → `jsonb`                                                                         | `authenticated` | Owner only (`42501`). Moves `last_read_sequence` forward; see [Unread](#unread).                                                                                             |
+| `my_bot_unread(p_workspace_id)` → `(bot_id, last_read_sequence, unread)`                                                | `authenticated` | The caller's own default bot in the workspace, if they have one and are an active human member. At most one row. Kept for clients from before `list_my_bots`.                |
+| `list_my_bots(p_workspace_id)` → `(bot_id, name, is_default, status, unread, …)`                                        | `authenticated` | The caller's own bots in the workspace, default first; see [Several bots](#several-bots).                                                                                    |
+| `create_bot(p_workspace_id, p_name, p_instructions_md, p_request_id)` → `bots`                                          | `authenticated` | Active human members only. A new non-default bot, idempotent on the request id; see [Several bots](#several-bots).                                                           |
+| `rename_bot(p_bot_id, p_name)` → `bots`                                                                                 | `authenticated` | Owner only. Not the default bot (`PT403`) or an archived one (`P0003`).                                                                                                      |
+| `archive_bot(p_bot_id)` / `unarchive_bot(p_bot_id)` → `jsonb`                                                           | `authenticated` | Owner only. Not the default bot (`PT403`). Archiving cancels the bot's queued and running turns.                                                                             |
+| `set_bot_instructions(p_bot_id, p_instructions_md, p_expected_revision)` → `jsonb`                                      | `authenticated` | Owner only. Replaces the instructions if the revision matches (`PT409` otherwise); see [Instructions](#instructions).                                                        |
+| `get_bot_usage(p_bot_id)` → `jsonb`                                                                                     | `authenticated` | Owner only. Usage over the last 24 hours, 7 and 30 days; see [Usage report](#usage-report).                                                                                  |
+| `retry_bot_turn(p_bot_id, p_turn_id, p_request_id)` → `jsonb`                                                           | `authenticated` | Owner only. Queues a new turn that answers a failed turn's messages, or says why not; see [Try again](#try-again).                                                           |
+| `begin_bot_model_call(turn, attempt, lease, p_step, p_model)` → `jsonb`                                                 | `service_role`  | Checks the owner's spend limits and opens the call's ledger row, or refuses; see [Spend](#spend).                                                                            |
+| `record_bot_model_call(turn, attempt, lease, p_step, input, output, cost)` → `jsonb`                                    | `service_role`  | Stores a call's usage on the row it began, once; see [Spend](#spend).                                                                                                        |
+| `get_my_bot_spend(p_bot_id)` → `jsonb`                                                                                  | `authenticated` | Owner only. The owner's last 24 hours across all their bots in the workspace, against the limits.                                                                            |
+| `get_workspace_bot_spend_limits(p_workspace_id)` → `jsonb`                                                              | `authenticated` | Any active human member. The workspace's spend limits and whether the caller can change them.                                                                                |
+| `set_workspace_bot_spend_limits(p_workspace_id, p_daily_limit_usd, p_daily_model_calls, p_expected_revision)` → `jsonb` | `authenticated` | Owners and admins (`42501`). Sets the limits if the revision matches (`PT409` otherwise).                                                                                    |
+| `get_workspace_bot_spend(p_workspace_id)` → `jsonb`                                                                     | `authenticated` | Owners and admins (`42501`). Amounts per member over 24 hours, 7 and 30 days; nothing else from anyone's bot.                                                                |
+| `save_bot_note(turn, attempt, lease, p_step, p_message_request_id, p_note)` → `jsonb`                                   | `service_role`  | Saves a note and its thread notice on a turn answering a member message, or says why not; see [Memory](#memory).                                                             |
+| `forget_bot_note(turn, attempt, lease, p_step, p_message_request_id, p_note_id)` → `jsonb`                              | `service_role`  | Deletes a note and appends its notice, or says why not; see [Memory](#memory).                                                                                               |
+| `delete_bot_note(p_bot_id, p_note_id)` → `jsonb`                                                                        | `authenticated` | Owner only (`42501`). The Forget control and the Memory section; see [Memory](#memory).                                                                                      |
 
 ## Messages
 
@@ -140,8 +147,9 @@ Invariants, enforced by constraints and unique indexes:
   it.
 - `input_tokens`, `output_tokens` and `cost_usd` are what the finishing attempt
   measured. Null means unavailable, never zero, as in
-  [Execution budgets](execution-budgets.md). Usage of attempts that lost their
-  lease is not recorded.
+  [Execution budgets](execution-budgets.md). They leave out attempts that lost
+  their lease; every model call of every attempt is in the usage ledger
+  (`bot_model_calls`, see [Spend](#spend)), which the reports read.
 
 Lock order is the bot row, then the turn row, for posting, appending and
 recovery. Claim and finish lock only the turn row.
@@ -681,12 +689,22 @@ lease recovery requeues it and the next attempt resumes from what is stored.
 
 ### Usage
 
-`finish_bot_turn` gets the sum over this attempt's model calls. If any call's
-usage is unknown (a timeout or a response without usage after the request was
-sent) that axis is null, never zero. An attempt that made no call, or whose
-calls were refused before inference (401, 402), records zeros. Costs are
-added in whole pico-dollars (`addBotCost`), so the stored sum carries the
-provider's decimals without float noise.
+Before every model call the runner calls `begin_bot_model_call` with the step
+it is at and the model id, which checks the owner's limits and opens the
+call's row in the usage ledger; a refusal fails the turn (see [Spend](#spend)).
+After the response it calls `record_bot_model_call` with that call's usage.
+A response that reported nothing records nothing: the row stays "not
+recorded". A call whose response never arrived (network error, timeout, lost
+lease) keeps its row with no usage; nothing is invented for it. Recording
+retries once and never fails the turn.
+
+`finish_bot_turn` still gets the sum over this attempt's model calls. If any
+call's usage is unknown (a timeout or a response without usage after the
+request was sent) that axis is null, never zero. An attempt that made no
+call, or whose calls were refused before inference (401, 402), records zeros.
+Costs are added in whole pico-dollars (`addBotCost`), so the stored sum
+carries the provider's decimals without float noise. Logs carry ids, codes,
+step numbers and usage numbers only.
 
 ### Error codes
 
@@ -701,11 +719,15 @@ provider's decimals without float noise.
 | `turn_timeout`                | `bot_turn_failed`             | A model call or the attempt's time budget ran out.       |
 | `max_steps_exhausted`         | `bot_turn_failed`             | The model asked for tools after the budget was spent.    |
 | `message_conflict`            | none                          | An append returned `P0005`.                              |
+| `bot_spend_limit_reached`     | `bot_spend_limit`             | The owner's bots reached the workspace's dollar limit.   |
+| `bot_call_limit_reached`      | `bot_spend_limit`             | The owner's bots reached the workspace's model call cap. |
 | `internal_error`              | `bot_turn_failed`             | Anything else; the turn is retried if the lease expires. |
 
 `error_detail` is fixed text per code (`BOT_TURN_ERROR_DETAILS`), so it never
 carries provider bodies or key material. Revoked authority ends the turn as
-`canceled` / `authorization_revoked` with no notice.
+`canceled` / `authorization_revoked` with no notice. A `bot_spend_limit`
+notice also carries `retry_at` (when enough of the owner's spend ages out of
+the rolling 24 hours, or null) and `settings: "workspace_bot_spend"`.
 
 ### Scheduling and latency
 
@@ -872,9 +894,10 @@ replaces `bots.instructions_md` and answers
       "window": "24h",
       "since": "…",
       "turns": { "finished": 4, "succeeded": 3, "failed": 1, "canceled": 0 },
-      "input_tokens": { "sum": 18420, "recorded_turns": 3, "not_recorded_turns": 1 },
-      "output_tokens": { "sum": 1312, "recorded_turns": 3, "not_recorded_turns": 1 },
-      "cost_usd": { "sum": 0.0071, "recorded_turns": 3, "not_recorded_turns": 1 }
+      "model_calls": 9,
+      "input_tokens": { "sum": 18420, "recorded_calls": 8, "not_recorded_calls": 1 },
+      "output_tokens": { "sum": 1312, "recorded_calls": 8, "not_recorded_calls": 1 },
+      "cost_usd": { "sum": 0.0071, "recorded_calls": 8, "not_recorded_calls": 1 }
     }
   ],
   "active_turns": 1,
@@ -884,22 +907,22 @@ replaces `bots.instructions_md` and answers
 
 - Windows are rolling: the last 24 hours, 7 days and 30 days. "Today" would
   need the member's time zone, which the database does not have.
-- A turn counts in a window when it finished in it. Queued and running turns
-  have no usage yet; `active_turns` counts them separately.
-- Each axis sums only the turns that recorded it, and says how many those
-  are. A turn with a null value is `not_recorded_turns`, never zero; `sum` is
-  null when no turn recorded the axis. Canceled turns record nothing, so they
-  count as not recorded. `cost_usd` is the exact `numeric` sum.
-- **Not included:** an attempt that lost its lease records nothing (see
-  [Turns](#turns)), so its tokens and cost are missing here although
-  OpenRouter may have billed them. There is no per-attempt usage table; adding
-  one is a follow-up if these totals need to match the bill.
+- `turns` counts the turns that finished in the window; `active_turns` counts
+  queued and running turns separately.
+- Tokens and cost come from the usage ledger (since
+  `20261220204400_bot_spend.sql`; only `internal.bot_usage_window` changed): a
+  model call counts in the window it began in, from every attempt, including
+  attempts that lost their lease and calls of a turn still running.
+  `model_calls` counts them. Each axis sums only the calls that recorded it,
+  and says how many those are; a call with a null value is
+  `not_recorded_calls`, never zero, and `sum` is null when no call recorded
+  the axis. `cost_usd` is the exact `numeric` sum.
 - **Model.** The worker picks the model from its environment
   (`resolveBotModel`), which members cannot read. `latest_answer.model` is the
   `payload.model` string of the newest final answer (at most 200 characters,
   null when absent), so the report names the model that actually answered
   last without exposing configuration.
-- No spend caps.
+- Spend limits are in [Spend](#spend).
 - It answers for an archived bot and a deleting workspace: reading usage
   changes nothing.
 
@@ -968,6 +991,8 @@ mirrored by `BOT_TURN_RETRYABLE_ERROR_CODES`; pgTAP pins both):
 | `openrouter_key_unreadable`   | No        | As above.                                                           |
 | `openrouter_key_rejected`     | No        | As above.                                                           |
 | `openrouter_payment_required` | No        | Fails until the account has credit.                                 |
+| `bot_spend_limit_reached`     | No        | Meets the same limit until spend ages out or the limit changes.     |
+| `bot_call_limit_reached`      | No        | As above.                                                           |
 | any other code                | No        | Unknown codes are not retried.                                      |
 
 Canceled turns (`authorization_revoked`, `superseded`, `workspace_deleting`)
@@ -977,6 +1002,125 @@ A retry has no member message of its own, and lease recovery fails a turn
 without a notice, so a retry can end with no message at all. The thread then
 shows its outcome, with Try again when it is the newest failure, after the
 last message of the turn it retried.
+
+## Spend
+
+Bots answer on the workspace's own OpenRouter key, so the workspace pays.
+`20261220204400_bot_spend.sql` records every model call and lets owners and
+admins limit what each member's bots use.
+
+### Ledger
+
+`public.bot_model_calls` has one row per model call: bot, workspace, turn,
+attempt, step, the model id requested, `input_tokens`, `output_tokens`,
+`cost_usd` (each nullable: null is not recorded, never zero), `created_at`
+(when the call was begun) and `usage_recorded_at`. `(turn_id, attempt_id,
+step)` is unique, so beginning and recording are idempotent per attempt and
+step. The owner can read their own bots' rows through RLS except `attempt_id`
+and `lease_id`; nobody writes the table directly.
+
+- `begin_bot_model_call(turn, attempt, lease, p_step, p_model)` is fenced
+  like the other turn RPCs (`internal.bot_turn_owner`: `PT409` when the lease
+  is lost, `42501` when the owner lost access). It takes a per-member
+  advisory lock, checks the limits below and, if the member is under both,
+  inserts the row and answers `{status: "allowed", replayed, call_id}`. The
+  same step again answers the row it began (`replayed: true`) without
+  checking again; a different model for it is `P0005`. Over a limit it
+  answers `{status: "refused", code, retry_at, spend}` and writes nothing.
+- `record_bot_model_call(turn, attempt, lease, p_step, input, output, cost)`
+  stores the usage once on the row that attempt began. It is fenced by the
+  attempt and lease ids stored on the row (`PT409` for another lease,
+  `P0002` when no row was begun), not by the turn's live lease, so usage that
+  arrives after the turn finished, was canceled (an archived bot) or lost its
+  lease is still recorded, independent of how the turn ends. The same values
+  again are a replay; different values are `P0005`.
+- **Rows survive a lost lease**, and a later attempt opens its own rows. A
+  call begun but never answered stays not recorded and still counts toward
+  the call cap.
+- **Relation to the turn columns.** `bot_turns.input_tokens/output_tokens/cost_usd`
+  stay the finishing attempt's totals (`finish_bot_turn` is unchanged), so
+  the turn row keeps its meaning and older readers keep working. The ledger
+  is the complete record and the only source for reports and limits.
+- **Before the ledger.** The migration carries over each succeeded or failed
+  turn of the last 30 days with usage as one recorded row (step 0, the
+  finishing attempt's totals, at `finished_at`), so the windows and limits do
+  not drop them. Its call count is a lower bound; canceled turns are left out.
+- Ledger rows are not pruned yet.
+
+### Limits
+
+`public.workspace_bot_spend_limits`, one optional row per workspace:
+
+- `member_daily_limit_usd`: US dollars per member per rolling 24 hours, whole
+  cents from $0.01 to $10,000, or null for no limit (the default).
+- `member_daily_model_calls`: model calls per member per rolling 24 hours, 1
+  to 100,000, always on, default 2,000. It covers models that report no cost.
+- `revision`, `updated_by_member_id`, `updated_at`.
+
+`internal.bot_spend_bounds()` holds the default and the bounds; it is mirrored
+by `BOT_SPEND_LIMITS` in `src/lib/bots/spend-contracts.ts`, and
+`supabase/tests/bot_spend.sql` and `spend-contracts.test.ts` pin both.
+
+`get_workspace_bot_spend_limits(ws)` answers any active human member;
+`set_workspace_bot_spend_limits(ws, usd, calls, expected_revision)` is for
+owners and admins (`42501`), checks the bounds (`22023`) and the revision
+(`PT409` unless the values are already in force), and refuses a deleting
+workspace (`P0010`). A save applies from every member's next model call.
+
+### Enforcement
+
+Under the turn's lease, before a turn's first and every later model call,
+`begin_bot_model_call` sums the ledger over the last 24 hours across all of
+the turn owner's bots in the workspace, archived ones included:
+
+- **Call cap.** Refused with `bot_call_limit_reached` when the member's calls
+  in the window are at the cap. The advisory lock serializes the checks of
+  one member, so the cap is exact.
+- **Dollar limit.** Refused with `bot_spend_limit_reached` when the recorded
+  cost in the window is at or over the limit. A call's cost is known only
+  after it answers, so **a limit can be overshot by at most one model call
+  per reply running when it is reached** (one call for a member with one
+  bot). **Cost that was not recorded cannot count toward dollars**; the call
+  cap covers those calls.
+- When both are reached the code is the one that clears later.
+- `retry_at` is when the member could call again if nothing more were spent:
+  24 hours after the call whose ageing out brings the window under the limit.
+
+The runner fails the turn with that code and a `bot_spend_limit` notice that
+says what happened, when the oldest spend ages out, and who can change the
+limit; owners and admins get a link to the setting. The codes are not
+retryable (see [Try again](#try-again)): the same check would refuse again.
+The member sends the message again after `retry_at`.
+
+### Reports
+
+- `get_my_bot_spend(p_bot_id)` (owner of the bot only): the owner's last 24
+  hours across all their bots in the workspace: `limits`, `bots`,
+  `model_calls`, tokens and cost axes as in the usage report,
+  `spend_limit_reached`, `call_limit_reached`, `spend_retry_at`,
+  `calls_retry_at`.
+- `get_workspace_bot_spend(ws)` (owners and admins only, `42501` for
+  everyone else, including the members whose spend it is): for 24 hours, 7
+  days and 30 days, totals and per member (at most 100, by cost) the member
+  id, name, whether active, how many of their bots made calls, model calls,
+  tokens and cost with not-recorded counts. **Amounts only**: no bot names or
+  ids, instructions, notes or messages. pgTAP proves a member gets nothing
+  and an admin gets no content.
+
+### Where members and owners see it
+
+- **Member.** The Settings dialog's usage block shows the member's own last 24
+  hours across all their bots against the limits (dollars against the limit
+  or "No limit set", calls against the cap, and how many calls did not report
+  cost), above the per-bot windows (`bot-spend-allowance.tsx`).
+- **Owner and admin.** Workspace → Usage & retention → Bot spending
+  (`bot-spend-section.tsx`, loaded lazily). `GET /api/workspaces/<id>/bot-spend`
+  returns the limits for any member and, for owners and admins, the
+  workspace view; `PUT {dailyLimitUsd, dailyModelCalls, expectedRevision}`
+  saves. The route uses the member's RLS client, strict Zod, `Cache-Control:
+private, no-store` and `RATE_LIMITS.workspaceBotSpend`; it maps `42501` to
+  404 on read and 403 on save, `PT409` to 409 `stale`, `22023` to 422 and
+  `P0010` to 409. Members see the limits read-only.
 
 ## Memory
 
@@ -1325,7 +1469,10 @@ resultCode?}`, which calls `resolve_bot_card` with the RLS client
   with a link to Workspace → Integrations → Workspace secrets for owners and
   admins, and tells other members to ask one;
   `openrouter_payment_required` says the workspace's OpenRouter account needs
-  credit; every other code shows the runner's fixed detail and the code.
+  credit; `bot_spend_limit` (`bot-spend-notice.tsx`) says which limit was
+  reached, when the member can send again, and who can change it, with a
+  link to Workspace → Usage & retention → Bot spending for owners and admins;
+  every other code shows the runner's fixed detail and the code.
 - **Try again.** The failure notice (or the turn row of a turn without one)
   of the newest failed turn shows Try again when `botRetryableTurnId`
   (`bot-thread-state.ts`) allows it: a retryable code, not already retried,
@@ -1342,7 +1489,8 @@ resultCode?}`, which calls `resolve_bot_card` with the RLS client
   Wallie shows as working. Sending a new message removes the button.
 - **Settings.** The header's Settings button opens a dialog (loaded on first
   open, `bot-settings-dialog-lazy.tsx`). `GET /api/bots/<botId>/settings`
-  returns the instructions, their revision and `get_bot_usage`;
+  returns the instructions, their revision, `get_bot_usage` and
+  `get_my_bot_spend`;
   `PUT` `{instructions, expectedRevision}` calls `set_bot_instructions` and
   maps `PT409` to 409 `stale`, `22023` to 422 `invalid_instructions`, `P0003`
   and `P0010` to 409. Both share `RATE_LIMITS.botSettings` (30 a minute per
@@ -1352,18 +1500,23 @@ resultCode?}`, which calls `resolve_bot_card` with the RLS client
   unsaved text asks first. Each opening reloads in the background; a draft
   stays tied to the revision it was written from, so when the reload finds
   newer instructions the form reports `stale` and offers the saved version
-  instead of saving over them. The usage block shows each window's replies by
-  outcome, tokens and cost with how many replies each figure covers, "Not
-  recorded" where no reply recorded it, the model of the newest answer, and
-  what is not included. Above the instructions, a bot other than the
-  default has its name (rename) and Archive, which asks first; an archived
-  bot shows Unarchive. The default bot's settings explain why it has
-  neither.
+  instead of saving over them. The usage block shows the member's own spend
+  against the workspace's limits (see [Spend](#spend)), then each window's
+  replies by outcome, model calls, tokens and cost with how many calls each
+  figure covers, "Not recorded" where no call recorded it, the model of the
+  newest answer, and that unrecorded cost cannot count toward a dollar limit.
+  Above the instructions, a bot other than the default has its name (rename)
+  and Archive, which asks first; an archived bot shows Unarchive. The default
+  bot's settings explain why it has neither.
 
 The `/dev/bots` fixture renders the chat view with fixture threads, including
 every card state, every session event, the unread badge, each Try again state,
-and the settings dialog's body (loading, empty, filled, saving, saved, stale,
-over the limit, archived, failed to load; usage recorded and not recorded).
+the settings dialog's body (loading, empty, filled, saving, saved, stale,
+over the limit, archived, failed to load; usage recorded and not recorded;
+spend under, near and over a limit, no limit, call cap reached), and the two
+spend limit notices for a member and an owner. `/dev/settings?page=usage&botSpend=1`
+renders Bot spending in every form state, read-only for a member, and the
+owners' table with not-recorded values and an empty workspace.
 `/dev/bots/management` shows a second bot with the switcher, New bot (empty,
 filled, each refusal, creating, at the cap) and the name and archive section;
 `/dev/bots/switcher` the open menu with unread counts and the archived group;
@@ -1373,8 +1526,8 @@ filled, each refusal, creating, at the cap) and the name and archive section;
 
 ```sh
 supabase db reset
-pnpm check:db-tests supabase/tests/bots.sql supabase/tests/bot_turn_runner.sql supabase/tests/bot_read_tools.sql supabase/tests/bot_action_cards.sql supabase/tests/bot_session_events.sql supabase/tests/bot_session_events_concurrency.sql supabase/tests/bot_settings.sql supabase/tests/bot_memory.sql supabase/tests/bot_management.sql
-pnpm test src/lib/bots src/features/bots src/app/api/bots
+pnpm check:db-tests supabase/tests/bots.sql supabase/tests/bot_turn_runner.sql supabase/tests/bot_read_tools.sql supabase/tests/bot_action_cards.sql supabase/tests/bot_session_events.sql supabase/tests/bot_session_events_concurrency.sql supabase/tests/bot_settings.sql supabase/tests/bot_memory.sql supabase/tests/bot_management.sql supabase/tests/bot_spend.sql
+pnpm test src/lib/bots src/features/bots src/app/api/bots src/app/api/workspaces src/features/settings/bot-spend-section.test.tsx
 ```
 
 `supabase/tests/bots.sql` covers owner-only reads, refused direct writes,
@@ -1401,9 +1554,21 @@ the drain defers the event until the lock is gone.
 `supabase/tests/bot_settings.sql` covers the three settings RPCs: grants,
 normalization, control characters, the limit, the revision guard, owner-only
 access, archived bots and deleting workspaces; exact usage sums per window
-with not-recorded turns and the database clock; and every Try again rule
+with not-recorded calls from the ledger and the database clock; and every Try again rule
 above, the retryable codes, the card gate and `member_message_sequence`
 through a retry, and replay.
+`supabase/tests/bot_spend.sql` covers the ledger and limits: grants and the
+pinned bounds, the spend codes not retryable, begin and record under the
+fence (idempotency, `P0005`, `P0002`, another lease, an expired lease, a
+revoked owner), rows that survive a lost lease and a lost attempt recording
+its usage afterwards, reading and setting the limits (members refused,
+bounds, revision, deleting workspace), the window's edges, sums across a
+member's bots, the dollar limit unset, set, reached and raised, null cost not
+counting, the call cap, both reached and `retry_at`, other members and
+workspaces unaffected, `get_my_bot_spend` and `get_bot_usage` from the
+ledger, and the workspace view (members refused, admins get amounts and no
+bot names, ids, instructions or messages, other workspaces, an empty
+workspace).
 `supabase/tests/bot_memory.sql` covers the table's grants, RLS and check,
 the limits and text rules, `begin_bot_turn`'s notes, every save and forget
 path (fencing, request id, turns without a member message, invalid text,

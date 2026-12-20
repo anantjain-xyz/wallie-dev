@@ -9,6 +9,7 @@ import type {
   SettingsSetupData,
   WorkspaceUsageData,
 } from "@/features/settings/data";
+import { BotSpendSection } from "@/features/settings/bot-spend-section-lazy";
 import { DefaultDeliveryPolicy } from "@/features/settings/default-delivery-policy";
 import {
   FactorySettingsPanel,
@@ -348,6 +349,7 @@ export function WorkspaceUsageSections(props: {
       <Suspense fallback={<SettingsSectionFallback anchors={["usage"]} label="usage" />}>
         <UsageSection usage={props.usage} workspaceSlug={workspace.slug} />
       </Suspense>
+      <BotSpendSection workspaceId={workspace.id} />
       {canManage ? (
         <>
           <Section

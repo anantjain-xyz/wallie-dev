@@ -54,7 +54,35 @@ type Options = {
     body: Record<string, unknown>,
     count: number,
   ) => "card" | string | { status: number; code?: string };
+  /**
+   * begin_bot_model_call: `allowed` opens the step's ledger row, a refusal code
+   * answers refused, an object is an HTTP error (no code: the outcome is unknown).
+   */
+  beginCall?: (
+    body: Record<string, unknown>,
+    count: number,
+  ) =>
+    | "allowed"
+    | "bot_spend_limit_reached"
+    | "bot_call_limit_reached"
+    | { status: number; code?: string };
+  /** record_bot_model_call: an object is an HTTP error; otherwise the row is completed. */
+  recordCall?: (
+    body: Record<string, unknown>,
+    count: number,
+  ) => { status: number; code?: string } | null;
 };
+
+type LedgerRow = {
+  step: number;
+  model: string;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  cost_usd: number | null;
+  recorded: boolean;
+};
+
+const retryAt = "2026-12-21T09:30:00.000Z";
 
 function fakeDatabase(options: Options = {}) {
   const now = Date.now();
@@ -105,6 +133,9 @@ function fakeDatabase(options: Options = {}) {
   let appendCount = 0;
   let finishCount = 0;
   let proposeCount = 0;
+  let beginCount = 0;
+  let recordCount = 0;
+  const ledger: LedgerRow[] = [];
 
   const admin = createClient<Database>("https://bots.fixture.test", "service-fixture", {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -180,6 +211,73 @@ function fakeDatabase(options: Options = {}) {
                   path: `/w/acme/sessions/${String(body.p_session_number)}`,
                 },
               });
+            }
+            case "begin_bot_model_call": {
+              const outcome = options.beginCall?.(body, beginCount++) ?? "allowed";
+              if (typeof outcome === "object")
+                return Response.json(
+                  { ...(outcome.code ? { code: outcome.code } : {}), message: "fixture" },
+                  { status: outcome.status },
+                );
+              if (outcome !== "allowed")
+                return Response.json({
+                  status: "refused",
+                  code: outcome,
+                  retry_at: retryAt,
+                  spend: {
+                    as_of: new Date().toISOString(),
+                    since: new Date(Date.now() - 86_400_000).toISOString(),
+                    limits: {
+                      daily_limit_usd: 0.05,
+                      daily_model_calls: 10,
+                      default_daily_model_calls: 2000,
+                    },
+                    bots: 1,
+                    model_calls: 10,
+                    input_tokens: { sum: 100, recorded_calls: 10, not_recorded_calls: 0 },
+                    output_tokens: { sum: 20, recorded_calls: 10, not_recorded_calls: 0 },
+                    cost_usd: { sum: 0.05, recorded_calls: 10, not_recorded_calls: 0 },
+                    spend_limit_reached: outcome === "bot_spend_limit_reached",
+                    call_limit_reached: outcome === "bot_call_limit_reached",
+                    spend_retry_at: outcome === "bot_spend_limit_reached" ? retryAt : null,
+                    calls_retry_at: outcome === "bot_call_limit_reached" ? retryAt : null,
+                  },
+                });
+              const step = body.p_step as number;
+              const prior = ledger.find((row) => row.step === step);
+              if (prior && prior.model !== body.p_model)
+                return Response.json({ code: "P0005", message: "reused" }, { status: 400 });
+              if (!prior)
+                ledger.push({
+                  step,
+                  model: body.p_model as string,
+                  input_tokens: null,
+                  output_tokens: null,
+                  cost_usd: null,
+                  recorded: false,
+                });
+              return Response.json({
+                status: "allowed",
+                replayed: Boolean(prior),
+                call_id: id(500 + step),
+              });
+            }
+            case "record_bot_model_call": {
+              const failure = options.recordCall?.(body, recordCount++);
+              if (failure)
+                return Response.json(
+                  { ...(failure.code ? { code: failure.code } : {}), message: "fixture" },
+                  { status: failure.status },
+                );
+              const row = ledger.find((entry) => entry.step === body.p_step);
+              if (!row) return Response.json({ code: "P0002", message: "none" }, { status: 404 });
+              Object.assign(row, {
+                input_tokens: (body.p_input_tokens as number | undefined) ?? null,
+                output_tokens: (body.p_output_tokens as number | undefined) ?? null,
+                cost_usd: (body.p_cost_usd as number | undefined) ?? null,
+                recorded: true,
+              });
+              return Response.json({ status: "recorded", replayed: false });
             }
             case "heartbeat_bot_turn":
               return Response.json(
@@ -267,7 +365,7 @@ function fakeDatabase(options: Options = {}) {
     calls.filter(({ name }) => name === "finish_bot_turn").map(({ body }) => body);
   const appended = () =>
     messages.filter((message) => message.sequence > 3 + (options.prior?.length ?? 0));
-  return { admin, claim, calls, restReads, messages, finished, appended };
+  return { admin, claim, calls, restReads, messages, finished, appended, ledger };
 }
 
 type Usage = { prompt_tokens?: number; completion_tokens?: number; cost?: number } | null;
@@ -741,6 +839,207 @@ describe("runClaimedBotTurn", () => {
     const [finish] = db.finished();
     expect(finish).toMatchObject({ p_error_code: "provider_unavailable" });
     expect(finish).not.toHaveProperty("p_cost_usd");
+  });
+
+  it("opens a ledger row before every model call and completes it with that call's usage", async () => {
+    const db = fakeDatabase({
+      tools: { list_bot_owner_sessions: () => Response.json({ sessions: [], has_more: false }) },
+    });
+    const { fetcher } = provider(
+      completion(toolCall("list_sessions", {}), {
+        prompt_tokens: 100,
+        completion_tokens: 10,
+        cost: 0.001,
+      }),
+      completion({ content: "Done." }, { prompt_tokens: 140, completion_tokens: 6 }),
+    );
+
+    await expect(
+      runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt, model: "fixture/model" }),
+    ).resolves.toBe("succeeded");
+    expect(db.ledger).toEqual([
+      {
+        step: 0,
+        model: "fixture/model",
+        input_tokens: 100,
+        output_tokens: 10,
+        cost_usd: 0.001,
+        recorded: true,
+      },
+      // The second response reported no cost: unknown, never zero.
+      {
+        step: 1,
+        model: "fixture/model",
+        input_tokens: 140,
+        output_tokens: 6,
+        cost_usd: null,
+        recorded: true,
+      },
+    ]);
+    const names = db.calls.map(({ name }) => name);
+    expect(names.indexOf("begin_bot_model_call")).toBeLessThan(
+      names.indexOf("record_bot_model_call"),
+    );
+    const record = db.calls.find(({ name }) => name === "record_bot_model_call")!.body;
+    expect(record).toEqual({
+      p_turn_id: turnId,
+      p_attempt_id: db.claim.attempt_id,
+      p_lease_id: db.claim.lease_id,
+      p_step: 0,
+      p_input_tokens: 100,
+      p_output_tokens: 10,
+      p_cost_usd: 0.001,
+    });
+    // The per-turn columns still carry the attempt's totals.
+    expect(db.finished()[0]).toMatchObject({ p_input_tokens: 240, p_output_tokens: 16 });
+    expect(db.finished()[0]).not.toHaveProperty("p_cost_usd");
+  });
+
+  it("leaves a call whose response never arrived unrecorded in the ledger", async () => {
+    const db = fakeDatabase();
+    const { fetcher } = provider(() => Promise.reject(new TypeError("fetch failed")));
+
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "failed",
+    );
+    expect(db.ledger).toEqual([
+      expect.objectContaining({ step: 0, recorded: false, input_tokens: null, cost_usd: null }),
+    ]);
+    expect(db.calls.map(({ name }) => name)).not.toContain("record_bot_model_call");
+    expect(db.finished()[0]).toMatchObject({ p_error_code: "provider_unavailable" });
+  });
+
+  it.each([
+    ["bot_spend_limit_reached", "spending limit"],
+    ["bot_call_limit_reached", "limit on model calls"],
+  ] as const)(
+    "fails the turn without a model call when %s, with a notice saying when and who",
+    async (code, words) => {
+      const db = fakeDatabase({ beginCall: () => code });
+      const { fetcher } = provider();
+
+      await expect(
+        runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt }),
+      ).resolves.toBe("failed");
+      expect(fetcher).not.toHaveBeenCalled();
+      expect(db.ledger).toEqual([]);
+      expect(db.appended()).toEqual([
+        expect.objectContaining({
+          author: "system",
+          kind: "notice",
+          body_md: BOT_TURN_ERROR_DETAILS[code],
+          payload: {
+            code: "bot_spend_limit",
+            error_code: code,
+            final: true,
+            retry_at: retryAt,
+            settings: "workspace_bot_spend",
+            step: 0,
+          },
+        }),
+      ]);
+      expect(BOT_TURN_ERROR_DETAILS[code]).toContain(words);
+      expect(db.finished()).toEqual([
+        {
+          p_turn_id: turnId,
+          p_attempt_id: db.claim.attempt_id,
+          p_lease_id: db.claim.lease_id,
+          p_status: "failed",
+          p_input_tokens: 0,
+          p_output_tokens: 0,
+          p_cost_usd: 0,
+          p_error_code: code,
+          p_error_detail: BOT_TURN_ERROR_DETAILS[code],
+        },
+      ]);
+    },
+  );
+
+  it("checks the limits again before every later model call of the turn", async () => {
+    const db = fakeDatabase({
+      beginCall: (_body, count) => (count === 0 ? "allowed" : "bot_spend_limit_reached"),
+      tools: { list_bot_owner_sessions: () => Response.json({ sessions: [], has_more: false }) },
+    });
+    const { fetcher } = provider(completion(toolCall("list_sessions", {})));
+
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "failed",
+    );
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(
+      db.calls.filter(({ name }) => name === "begin_bot_model_call").map(({ body }) => body.p_step),
+    ).toEqual([0, 1]);
+    expect(
+      db.appended().map(({ kind, payload }) => [kind, payload.step, payload.error_code]),
+    ).toEqual([
+      ["tool_step", 0, undefined],
+      ["notice", 1, "bot_spend_limit_reached"],
+    ]);
+    expect(db.ledger).toEqual([
+      expect.objectContaining({ step: 0, recorded: true, cost_usd: 0.001 }),
+    ]);
+  });
+
+  it("asks once more when the admission's outcome is unknown, with the same step", async () => {
+    const db = fakeDatabase({
+      beginCall: (_body, count) => (count === 0 ? { status: 503 } : "allowed"),
+    });
+    const { fetcher } = provider(completion({ content: "Hi." }));
+
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "succeeded",
+    );
+    const begins = db.calls.filter(({ name }) => name === "begin_bot_model_call");
+    expect(begins).toHaveLength(2);
+    expect(begins[0]!.body).toEqual(begins[1]!.body);
+    expect(db.ledger).toHaveLength(1);
+  });
+
+  it("writes nothing more when the admission finds the lease lost or the owner revoked", async () => {
+    for (const [code, status] of [
+      ["PT409", 409],
+      ["42501", 403],
+    ] as const) {
+      const db = fakeDatabase({ beginCall: () => ({ status, code }) });
+      const { fetcher } = provider();
+
+      await expect(
+        runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt }),
+      ).resolves.toBe("lost");
+      expect(fetcher).not.toHaveBeenCalled();
+      expect(db.appended()).toEqual([]);
+      expect(db.finished()).toEqual([]);
+      if (code === "42501")
+        expect(db.calls.map(({ name }) => name).slice(-1)).toEqual(["heartbeat_bot_turn"]);
+    }
+  });
+
+  it("answers anyway when the ledger refuses the usage", async () => {
+    const db = fakeDatabase({ recordCall: () => ({ status: 409, code: "PT409" }) });
+    const { fetcher } = provider(completion({ content: "Hi." }));
+
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "succeeded",
+    );
+    expect(db.calls.filter(({ name }) => name === "record_bot_model_call")).toHaveLength(1);
+    expect(db.ledger).toEqual([expect.objectContaining({ step: 0, recorded: false })]);
+  });
+
+  it("answers anyway when usage could not be recorded, and logs numbers only", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const db = fakeDatabase({ recordCall: () => ({ status: 503 }) });
+    const { fetcher } = provider(completion({ content: "Your secret plan is safe." }));
+
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "succeeded",
+    );
+    expect(db.calls.filter(({ name }) => name === "record_bot_model_call")).toHaveLength(2);
+    expect(db.ledger).toEqual([expect.objectContaining({ recorded: false })]);
+    const logged = JSON.stringify(info.mock.calls);
+    expect(logged).toContain("model_call_not_recorded");
+    expect(logged).toContain('"costUsd":0.001');
+    expect(logged).not.toContain("secret plan");
+    expect(logged).not.toContain(apiKey);
   });
 
   it("continues after the steps an earlier attempt stored, without reusing their request ids", async () => {

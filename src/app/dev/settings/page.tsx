@@ -29,6 +29,8 @@ import { WorkspaceFactoriesSection } from "@/features/settings/workspace-factori
 import { WorkspaceMemberSettings } from "@/features/settings/workspace-member-settings";
 import { PersonalProviderAccess } from "@/features/settings/personal-provider-access";
 
+import { BotSpendFixtures } from "./bot-spend-fixtures";
+
 const workspaceId = "11111111-1111-4111-8111-111111111111";
 const pipelineId = "55555555-5555-4555-8555-555555555555";
 const defaultFactory = {
@@ -80,6 +82,7 @@ export default async function SettingsPreviewPage({
   searchParams,
 }: {
   searchParams: Promise<{
+    botSpend?: string;
     category?: string;
     state?: string;
     role?: string;
@@ -92,7 +95,8 @@ export default async function SettingsPreviewPage({
 }) {
   if (isProductionDeploy()) notFound();
 
-  const { category, factory, github, page, provider, reason, role, state } = await searchParams;
+  const { botSpend, category, factory, github, page, provider, reason, role, state } =
+    await searchParams;
   const selectedPage = previewPage(page, category);
   const memberRole = role === "admin" || role === "member" ? role : "owner";
   const canManage = memberRole !== "member";
@@ -339,7 +343,10 @@ export default async function SettingsPreviewPage({
           role={currentMember.role}
           workspaceId={workspaceId}
         >
-          {selectedPage === "usage" ? (
+          {selectedPage === "usage" && botSpend ? (
+            // `?page=usage&botSpend=1`: Bot spending in each state, over fixture data.
+            <BotSpendFixtures />
+          ) : selectedPage === "usage" ? (
             <WorkspaceUsageSections initialData={data} usage={Promise.resolve(data.usage)} />
           ) : selectedPage === "integrations" ? (
             <WorkspaceIntegrationsSections

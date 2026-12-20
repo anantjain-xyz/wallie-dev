@@ -8,6 +8,8 @@ import {
   BOT_TURN_LIMITS,
   BOT_TURN_ERROR_CODES,
   BOT_TURN_RETRYABLE_ERROR_CODES,
+  BOT_TURN_ERROR_DETAILS,
+  botNoticeCode,
   botTurnContextSchema,
   botTurnErrorIsRetryable,
 } from "./contracts";
@@ -44,6 +46,8 @@ describe("bot settings contracts", () => {
       "openrouter_key_unreadable",
       "openrouter_key_rejected",
       "openrouter_payment_required",
+      "bot_spend_limit_reached",
+      "bot_call_limit_reached",
       "authorization_revoked",
       "superseded",
       "workspace_deleting",
@@ -54,6 +58,15 @@ describe("bot settings contracts", () => {
       expect(botTurnErrorIsRetryable(code)).toBe(false);
     }
     expect(botTurnErrorIsRetryable("lease_expired")).toBe(true);
+  });
+
+  it("fails a turn over a spend limit with a notice that names who can change it", () => {
+    for (const code of ["bot_spend_limit_reached", "bot_call_limit_reached"] as const) {
+      expect(BOT_TURN_ERROR_CODES).toContain(code);
+      expect(botNoticeCode(code)).toBe("bot_spend_limit");
+      expect(BOT_TURN_ERROR_DETAILS[code]).toContain("owner or admin");
+      expect(BOT_TURN_ERROR_DETAILS[code]).toContain("24 hours");
+    }
   });
 
   it("counts the turn's instructions in code points, as the column and the settings form do", () => {
