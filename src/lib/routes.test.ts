@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  workspaceBotPath,
   factoryCredentialSetupPath,
   factorySettingsApiPath,
   factorySettingsPath,
@@ -36,6 +37,10 @@ import {
 } from "@/lib/routes";
 
 describe("workspace route helpers", () => {
+  it("puts the default bot at /wallie", () => {
+    expect(workspaceBotPath("acme")).toBe("/w/acme/wallie");
+  });
+
   it("builds the workspace home path (pipeline board)", () => {
     expect(workspaceBasePath("northwind-labs")).toBe("/w/northwind-labs");
   });

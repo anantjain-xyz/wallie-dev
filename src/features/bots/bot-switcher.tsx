@@ -13,10 +13,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { workspaceBotPath } from "@/lib/routes";
+
 import { cn } from "@/lib/utils";
 
-import { BOT_LIMITS, botUnreadTotal, type BotListEntry } from "./bot-management-contracts";
+import {
+  BOT_LIMITS,
+  botUnreadTotal,
+  workspaceBotDetailPath,
+  type BotListEntry,
+} from "./bot-management-contracts";
 import { BotUnreadCount } from "./bot-nav-badge";
 import { formatBotUnreadCount } from "./bot-unread";
 
@@ -48,7 +53,7 @@ function BotMenuLink({
         aria-label={detail ? `${bot.name} (${detail})` : bot.name}
         className="whitespace-normal"
         data-bot-switcher-item={bot.id}
-        href={workspaceBotPath(workspaceSlug, bot.isDefault ? null : bot.id)}
+        href={workspaceBotDetailPath(workspaceSlug, bot.isDefault ? null : bot.id)}
         prefetch={false}
       >
         <span className="flex size-4 shrink-0 items-center justify-center max-sm:size-5">

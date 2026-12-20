@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  workspaceBotDetailPath,
   BOT_LIMITS,
   BOT_NAME_MAX_CHARACTERS,
   botManagementErrorFromDatabase,
@@ -91,5 +92,14 @@ describe("bot management contracts", () => {
     expect(botManagementErrorFromResponse(404, { code: "surprise" })).toBe("not_found");
     expect(botManagementErrorFromResponse(401, null)).toBe("unauthenticated");
     expect(botManagementErrorFromResponse(502, "nope")).toBe("server");
+  });
+});
+
+describe("workspaceBotDetailPath", () => {
+  it("keeps the default bot at /wallie and puts other bots under it", () => {
+    expect(workspaceBotDetailPath("acme", null)).toBe("/w/acme/wallie");
+    expect(workspaceBotDetailPath("acme", "00000000-0000-4000-8000-000000000002")).toBe(
+      "/w/acme/wallie/00000000-0000-4000-8000-000000000002",
+    );
   });
 });

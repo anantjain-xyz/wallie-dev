@@ -5,12 +5,15 @@ import { useRef, useState, type RefObject } from "react";
 
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useOptionalLiveRegion } from "@/components/ui/live-region";
-import { workspaceBotPath } from "@/lib/routes";
 
 import { BotCreatePanel, type BotCreateDraft } from "./bot-create-panel";
 import { requestComposerFocus } from "./bot-focus-intent";
 import { createBotFromClient } from "./bot-management-client";
-import { botNameProblem, type BotManagementErrorCode } from "./bot-management-contracts";
+import {
+  botNameProblem,
+  workspaceBotDetailPath,
+  type BotManagementErrorCode,
+} from "./bot-management-contracts";
 import { botInstructionsProblem } from "./bot-settings-contracts";
 
 const EMPTY: BotCreateDraft = { name: "", instructions: "" };
@@ -78,7 +81,7 @@ export function BotCreateDialog({
     requestId.current = null;
     requestComposerFocus(result.value.id);
     onOpenChange(false);
-    router.push(workspaceBotPath(workspaceSlug, result.value.id));
+    router.push(workspaceBotDetailPath(workspaceSlug, result.value.id));
   }
 
   return (

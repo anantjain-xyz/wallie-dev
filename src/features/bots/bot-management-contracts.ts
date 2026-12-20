@@ -1,7 +1,9 @@
+import { workspaceBotPath } from "@/lib/routes";
+
 /**
  * Several bots per member (docs/architecture/bots.md, "Several bots"): the
  * switcher's bot summary, the routes' paths and error codes, and the name
- * rules `create_bot` and `rename_bot` apply. Client-safe and dependency-free.
+ * rules `create_bot` and `rename_bot` apply. Client-safe.
  */
 
 /**
@@ -26,6 +28,16 @@ export type BotListEntry = {
   /** When the newest message was written; null for an empty conversation. */
   lastActivityAt: string | null;
 };
+
+/**
+ * A bot's page: the default bot stays at `/wallie`, another bot is
+ * `/wallie/<botId>`. Here rather than in `src/lib/routes.ts`, which the
+ * shared shell loads on every page.
+ */
+export function workspaceBotDetailPath(workspaceSlug: string, botId: string | null) {
+  const base = workspaceBotPath(workspaceSlug);
+  return botId ? `${base}/${encodeURIComponent(botId)}` : base;
+}
 
 export function botsApiPath(workspaceId?: string) {
   return workspaceId ? `/api/bots?${new URLSearchParams({ workspaceId })}` : "/api/bots";

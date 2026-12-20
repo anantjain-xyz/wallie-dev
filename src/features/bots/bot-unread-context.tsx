@@ -53,10 +53,8 @@ export function BotUnreadProvider({
   return <BotUnreadContext.Provider value={subscription}>{children}</BotUnreadContext.Provider>;
 }
 
-export type BotUnreadState = BotUnreadSnapshot & {
-  reportVerifiedUnread: BotUnreadSubscription["reportVerifiedUnread"];
-  refresh: BotUnreadSubscription["refresh"];
-};
+export type BotUnreadState = BotUnreadSnapshot &
+  Pick<BotUnreadSubscription, "reportVerifiedUnread" | "refresh">;
 
 /** The badge's and switcher's state, or null outside a workspace (fixtures, tests). */
 export function useOptionalBotUnread(): BotUnreadState | null {
@@ -67,9 +65,6 @@ export function useOptionalBotUnread(): BotUnreadState | null {
     subscription?.getServerSnapshot ?? getNoSubscriptionSnapshot,
   );
   if (!subscription) return null;
-  return {
-    ...snapshot,
-    reportVerifiedUnread: subscription.reportVerifiedUnread,
-    refresh: subscription.refresh,
-  };
+  // The subscription's methods are closures, so spreading them is safe.
+  return { ...subscription, ...snapshot };
 }
