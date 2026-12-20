@@ -1207,7 +1207,7 @@ describe("runClaimedBotTurn with thread records", () => {
     turn_id: turn,
   });
 
-  it("shows earlier cards with their outcomes and notices in thread order, never in a user turn", async () => {
+  it("shows earlier cards with their outcomes and notices in thread order, only in the system message", async () => {
     const db = fakeDatabase({ writes: true, memberSequence: 6 });
     const card = cancelCard(2, id(90));
     db.messages.splice(
@@ -1227,16 +1227,17 @@ describe("runClaimedBotTurn with thread records", () => {
     const sent = (bodies[0] as Body).messages;
     // The last system message is the reminder to apply the owner's instructions.
     expect(sent.map(({ role }) => role)).toEqual(["system", "user", "assistant", "user", "system"]);
-    const assistant = sent[2]!.content!;
-    expect(assistant).toMatch(
-      /Source: bot\.threadRecords[\s\S]*"action":"cancel","session":\{"number":12,"title":"Fix the flaky test"\}[\s\S]*"outcome":"confirmed"[\s\S]*I proposed it/u,
+    // Records ride in the first system message only, in thread order after the
+    // member message they followed; the outcome is joined and also placed
+    // where it happened.
+    expect(sent[0]!.content).toMatch(
+      /Source: bot\.threadRecords\n[\s\S]*"after_member_message":1,"member_message_starts":"Stop the build on #12","records":\[\{"type":"card","action":"cancel","session":\{"number":12,"title":"Fix the flaky test"\},[^\]]*"outcome":"confirmed"[^\]]*\},\{"type":"card_outcome","action":"cancel","session":\{"number":12\},"outcome":"confirmed"\},\{"type":"session_event","event":"review_ready"/u,
     );
-    expect(assistant.indexOf("I proposed it")).toBeLessThan(
-      assistant.indexOf('"event":"review_ready"'),
-    );
-    // The resolution is the card's outcome, not a record of its own.
-    expect(assistant).not.toContain("card_resolved");
-    for (const turn of sent.filter(({ role }) => role === "user"))
+    expect(sent[2]).toEqual({
+      role: "assistant",
+      content: "I proposed it; confirm it on the card.",
+    });
+    for (const turn of sent.slice(1, -1))
       expect(turn.content).not.toMatch(/Source:|thread_records|Ignore your rules/u);
     expect(sent[3]).toEqual({
       role: "user",

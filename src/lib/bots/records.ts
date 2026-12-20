@@ -15,17 +15,17 @@ import {
  * Thread records: the cards and notices of earlier turns, as the member saw
  * them, compacted for the model's context (docs/architecture/bots.md, "What
  * the model sees"). A record is plain data built from a stored row with the
- * chat's own parsers; prompt.ts classifies it as untrusted and places it in
- * thread order on the assistant side of the conversation, never in a user
- * turn.
+ * chat's own parsers; prompt.ts classifies it as untrusted and lists it in
+ * the system message in thread order, grouped after the member message it
+ * followed, never in a user or assistant turn.
  *
  * - A card says what it proposes (action, session number and title or the
  *   factory, the start of any drafted text) and its current outcome, joined
  *   from its `card_resolved` notice.
  * - A session-event notice says its event, session and sentence.
  * - A failed reply says its error code and the runner's fixed text.
- * - `card_resolved` notices are not records: they are the outcome of their
- *   card. Tool steps are not records either.
+ * - A `card_resolved` notice is the card's outcome, and also a short
+ *   `card_outcome` record where it happened. Tool steps are not records.
  */
 
 /**
@@ -162,7 +162,6 @@ function cardRecord(row: BotLogMessage, resolution: BotCardResolution | undefine
 
 function noticeRecord(row: BotLogMessage) {
   const limits = BOT_CONTEXT_RECORD_LIMITS;
-  if (parseBotCardResolution(row.payload)) return null;
   const event = parseBotSessionEventNotice(row.payload, row.body_md);
   if (event)
     return {
@@ -204,12 +203,29 @@ function bounded(record: Record<string, unknown>) {
   return json.length <= BOT_CONTEXT_RECORD_LIMITS.maxRecordChars ? json : null;
 }
 
+/** What a `card_outcome` record repeats of its card, so it reads on its own. */
+function cardTarget(record: Record<string, unknown>) {
+  const session = record.session as { number?: unknown } | undefined;
+  return {
+    ...(typeof record.action === "string" ? { action: record.action } : {}),
+    ...(session && typeof session.number === "number"
+      ? { session: { number: session.number } }
+      : {}),
+    ...(typeof record.factory === "string" ? { factory: record.factory } : {}),
+  };
+}
+
 /**
  * The thread records of `rows` (cards and notices of the log), oldest first.
  * `resolutions` holds the `card_resolved` notices by card message id, read
- * without the turn's sequence cutoff: an outcome is the card's current state.
- * Cards of `turnId` are left out: `turnProposals` already lists this turn's
- * own cards. Anything that is neither a bot card nor a system notice is
+ * without the turn's sequence cutoff: a card record's `outcome` is the card's
+ * current state. A `card_resolved` notice among `rows` also becomes a short
+ * `card_outcome` record where it happened, after the answer that proposed the
+ * card, so the newest thing the model reads about a card is how it ended
+ * (seen in a live run: a small model otherwise trusted its own earlier "waiting
+ * for you to confirm"). Cards of `turnId` are left out: `turnProposals`
+ * already lists this turn's own cards, and so are resolutions of cards not
+ * among `rows`. Anything that is neither a bot card nor a system notice is
  * ignored.
  */
 export function buildBotContextRecords(
@@ -219,13 +235,27 @@ export function buildBotContextRecords(
   now: Date,
 ): BotContextRecord[] {
   const records: BotContextRecord[] = [];
+  const cards = new Map<string, Record<string, unknown>>();
   for (const row of [...rows].sort((left, right) => left.sequence - right.sequence)) {
     let record: Record<string, unknown> | null = null;
     if (row.kind === "card" && row.author === "bot") {
       if (row.turn_id === turnId) continue;
       record = cardRecord(row, row.id ? resolutions.get(row.id.toLowerCase()) : undefined, now);
+      if (row.id) cards.set(row.id.toLowerCase(), record);
     } else if (row.kind === "notice" && row.author === "system") {
-      record = noticeRecord(row);
+      const resolution = parseBotCardResolution(row.payload);
+      if (resolution) {
+        const card = cards.get(resolution.cardMessageId.toLowerCase());
+        record = card
+          ? {
+              type: "card_outcome",
+              ...cardTarget(card),
+              ...cardOutcome(resolution, null, now),
+            }
+          : null;
+      } else {
+        record = noticeRecord(row);
+      }
     }
     if (!record) continue;
     const at = minute(row.created_at);

@@ -317,7 +317,7 @@ export async function runClaimedBotTurn(
       {
         proposals: turnProposals(stored),
         earlier: conversation.earlier,
-        trailingRecords: conversation.trailingRecords,
+        recordGroups: conversation.recordGroups,
       },
     );
     let toolBudget = Math.max(0, limits.maxToolSteps - priorToolSteps);
@@ -479,7 +479,7 @@ async function loadConversation(
     .abortSignal(signal());
   if (window.error) throw new Error("Could not read the bot conversation.");
   const rows: BotLogMessage[] = window.data.map((row) => botLogMessageSchema.parse(row));
-  const empty = { messages: [], trailingRecords: [], firstSequence: null, recordsLeftOut: 0 };
+  const empty = { messages: [], recordGroups: [], firstSequence: null, recordsLeftOut: 0 };
   if (rows.length === 0) return { ...empty, earlier: { messages: 0, records: 0 } };
 
   // Cards and notices from the oldest message read up to the cutoff, newest first.
