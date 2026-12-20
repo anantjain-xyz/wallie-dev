@@ -1,24 +1,23 @@
 /**
  * Wallie's animation rig: poses, spring physics and SVG geometry, with no DOM access.
- * `wallie.tsx` drives it with requestAnimationFrame; the server renders `settledWallie()`.
+ * `wallie-loop.ts` steps it once per frame; the server renders `settledWallie()`. Bot-only
+ * additions live in `wallie-bot-rig.ts` so routes that only show Wallie do not ship them.
  */
 
 import { MOTION_SPRING } from "@/components/ui/motion";
 
-export const WALLIE_MOODS = [
-  "idle",
-  "hello",
-  "thinking",
-  "working",
-  "review",
-  "happy",
-  "concerned",
-  "sleeping",
-] as const;
+/** The list lives in `wallie-looks.ts` (`WALLIE_MOODS`) so this module ships no copy of it. */
+export type WallieMood =
+  | "idle"
+  | "hello"
+  | "thinking"
+  | "working"
+  | "review"
+  | "happy"
+  | "concerned"
+  | "sleeping";
 
-export type WallieMood = (typeof WALLIE_MOODS)[number];
-
-type Pose = {
+export type WalliePose = {
   neck: number;
   hx: number;
   hy: number;
@@ -39,9 +38,10 @@ type Pose = {
   open: number;
 };
 
-type Channel = keyof Pose;
+type Channel = keyof WalliePose;
 
-const BASE: Pose = {
+/** Keep the order: `stepWallie` gives every channel from `ew` on the quick spring. */
+const BASE: WalliePose = {
   neck: 26,
   hx: 0,
   hy: 0,
@@ -64,7 +64,7 @@ const BASE: Pose = {
 
 const CHANNELS = Object.keys(BASE) as Channel[];
 
-const POSES: Record<WallieMood, Partial<Pose>> = {
+const POSES: Record<WallieMood, Partial<WalliePose>> = {
   idle: {},
   hello: { neck: 34, lidB: 0.62, curve: 1.1, mw: 15, open: 0.25 },
   thinking: {
@@ -105,25 +105,10 @@ const HOPS: Partial<Record<WallieMood, readonly [number, number]>> = {
   hello: [3.2, 240],
 };
 
-const FAST_CHANNELS = new Set<Channel>([
-  "ew",
-  "eh",
-  "lookX",
-  "lookY",
-  "lidTL",
-  "lidTR",
-  "lidAL",
-  "lidAR",
-  "lidB",
-  "curve",
-  "mw",
-  "open",
-]);
-
 export type WallieSim = {
   mood: WallieMood;
-  x: Pose;
-  v: Pose;
+  x: WalliePose;
+  v: WalliePose;
   t: number;
   jump: number;
   jumpV: number;
@@ -138,9 +123,11 @@ export type WallieSim = {
   pendingHop: number;
   hopAt: number;
   random: () => number;
+  /** Last word on each frame's target pose; bot avatars use it for looks and attention. */
+  adjust?: (sim: WallieSim, target: WalliePose) => void;
 };
 
-function poseFor(mood: WallieMood): Pose {
+function poseFor(mood: WallieMood): WalliePose {
   return { ...BASE, ...POSES[mood] };
 }
 
@@ -178,7 +165,7 @@ export function setWallieMood(sim: WallieSim, mood: WallieMood) {
   sim.nextHop = sim.t + 0.5;
 }
 
-function targets(sim: WallieSim): Pose {
+function targets(sim: WallieSim): WalliePose {
   const { t, mood } = sim;
   const target = poseFor(mood);
   if (mood !== "sleeping") {
@@ -197,6 +184,7 @@ function targets(sim: WallieSim): Pose {
     target.turn = Math.sin(t * 2.6) * 0.25;
   }
   if (mood === "concerned") target.turn += Math.sin(t * 0.7) * 0.3;
+  sim.adjust?.(sim, target);
   target.sq = 1 + Math.min(0.14, Math.abs(sim.jumpV) * 0.00028);
   return target;
 }
@@ -207,8 +195,9 @@ export function stepWallie(sim: WallieSim, dt: number) {
   sim.t += dt;
   const { t, mood } = sim;
   const target = targets(sim);
-  for (const channel of CHANNELS) {
-    const fast = FAST_CHANNELS.has(channel);
+  CHANNELS.forEach((channel, index) => {
+    // Everything from `ew` on (eyes, lids, mouth) is quick; head and body are slow.
+    const fast = index > 5;
     // Squash keeps its own stiffer, bouncier spring; the rest share the app's motion springs.
     const spring = fast ? MOTION_SPRING.snappy : MOTION_SPRING.soft;
     const stiffness = channel === "sq" ? 300 : spring.stiffness;
@@ -216,7 +205,7 @@ export function stepWallie(sim: WallieSim, dt: number) {
     sim.v[channel] +=
       (stiffness * (target[channel] - sim.x[channel]) - damping * sim.v[channel]) * dt;
     sim.x[channel] += sim.v[channel] * dt;
-  }
+  });
   if (sim.jump < 0 || sim.jumpV < 0) {
     sim.jumpV += 2000 * dt;
     sim.jump += sim.jumpV * dt;

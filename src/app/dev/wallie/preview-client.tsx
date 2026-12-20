@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Wallie, type WallieMood } from "@/components/shared/wallie";
-import { WALLIE_MOODS } from "@/components/shared/wallie-rig";
+import { WALLIE_MOODS } from "@/components/shared/wallie-looks";
 
 const LABELS: Record<WallieMood, string> = {
   idle: "Idle: nothing running",
