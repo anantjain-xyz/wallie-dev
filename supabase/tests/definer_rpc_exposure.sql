@@ -122,6 +122,7 @@ select set_eq(
   ('set_bot_model(p_bot_id uuid, p_model text, p_expected_revision integer)'),
   ('set_bot_profile(p_bot_id uuid, p_name text, p_job text, p_look text, p_color text)'),
   ('set_workspace_bot_spend_limits(p_workspace_id uuid, p_daily_limit_usd numeric, p_daily_model_calls integer, p_expected_revision integer)'),
+  ('stop_bot_turn(p_bot_id uuid, p_turn_id uuid)'),
   ('transition_artifact_review_thread_once(p_request_id uuid, p_workspace_id uuid, p_thread_id uuid, p_expected_revision integer, p_status text, p_reason text)'),
   ('unarchive_bot(p_bot_id uuid)'),
   ('write_artifact_review_comment_once(p_request_id uuid, p_workspace_id uuid, p_thread_id uuid, p_body text, p_comment_id uuid, p_expected_revision integer)')$$,

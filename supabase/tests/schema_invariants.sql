@@ -232,6 +232,7 @@ select set_eq(
   ('public.set_bot_model(uuid,text,integer)'),
   ('public.set_bot_profile(uuid,text,text,text,text)'),
   ('public.set_workspace_bot_spend_limits(uuid,numeric,integer,integer)'),
+  ('public.stop_bot_turn(uuid,uuid)'),
   ('public.transition_artifact_review_thread_once(uuid,uuid,uuid,integer,text,text)'),
   ('public.unarchive_bot(uuid)'),
   ('public.write_artifact_review_comment_once(uuid,uuid,uuid,text,uuid,integer)')$$,

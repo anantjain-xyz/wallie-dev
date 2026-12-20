@@ -20889,6 +20889,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      stop_bot_turn: {
+        Args: { p_bot_id: string; p_turn_id: string }
+        Returns: Json
+      }
       submit_artifact_feedback_batch: {
         Args: {
           p_agent_model_name?: string
