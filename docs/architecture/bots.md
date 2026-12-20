@@ -2155,8 +2155,8 @@ RLS client and the two authenticated RPCs only.
   archived bot, no longer confirmable. A text card's line has "What was sent"
   (or "Show the draft") to reopen the exact text: what was sent when the
   member edited it (`sentText` of the resolution, or of the local outcome
-  while it is being recorded), marked "Edited before sending", otherwise the
-  stored draft. The `card_resolved` notice settles its card and is
+  while it is being recorded), headed as the member's own ("Your feedback",
+  "Edited from Wallie's draft"), otherwise the stored draft. The `card_resolved` notice settles its card and is
   never a row of its own. Confirm calls the action's route from the browser
   (`bot-card-actions.ts`, reusing `archiveSessionFromClient` and
   `unarchiveSessionFromClient`), then records the outcome with

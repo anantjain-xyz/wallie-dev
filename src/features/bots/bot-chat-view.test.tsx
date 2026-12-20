@@ -719,7 +719,7 @@ describe("BotChatView action cards", () => {
       ).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "What was sent" }));
       expect(region("Feedback Wallie drafted").textContent).toBe(TEST_FEEDBACK);
-      expect(screen.queryByText("Edited before sending")).toBeNull();
+      expect(screen.queryByText("Edited from Wallie’s draft")).toBeNull();
     });
 
     describe("editing the draft", () => {
@@ -861,8 +861,8 @@ describe("BotChatView action cards", () => {
         ]);
         expect(screen.queryByRole("textbox", { name: "Feedback Wallie drafted" })).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "What was sent" }));
-        expect(region("Feedback Wallie drafted").textContent).toBe("What I really sent.");
-        expect(screen.getByText("Edited before sending")).toBeInTheDocument();
+        expect(region("Your feedback").textContent).toBe("What I really sent.");
+        expect(screen.getByText("Edited from Wallie’s draft")).toBeInTheDocument();
       });
 
       it("shows the edited text while the outcome is being saved", () => {
@@ -877,8 +877,8 @@ describe("BotChatView action cards", () => {
           },
         });
         fireEvent.click(screen.getByRole("button", { name: "What was sent" }));
-        expect(region("Feedback Wallie drafted").textContent).toBe("Sent, not saved yet.");
-        expect(screen.getByText("Edited before sending")).toBeInTheDocument();
+        expect(region("Your feedback").textContent).toBe("Sent, not saved yet.");
+        expect(screen.getByText("Edited from Wallie’s draft")).toBeInTheDocument();
       });
     });
 

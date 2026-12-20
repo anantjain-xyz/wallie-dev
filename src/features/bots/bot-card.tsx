@@ -24,6 +24,7 @@ import {
   botCardDone,
   botCardDoneLine,
   botCardDraftProblemCopy,
+  botCardEditedTextLabel,
   botCardEffect,
   botCardFailureCopy,
   botCardInProgress,
@@ -132,12 +133,16 @@ function CardQuestion({ text }: { text: string }) {
 }
 
 /** The heading over a text card's drafted text ("Feedback Wallie drafted"). */
-function textLabel(card: BotActionCard, botName: string) {
+function textKind(card: BotActionCard) {
   return card.kind === "new_session"
-    ? botCardTextLabel("create_session", botName)
+    ? "create_session"
     : card.action === "answer_clarification"
-      ? botCardTextLabel("answer_clarification", botName)
-      : botCardTextLabel("request_changes", botName);
+      ? "answer_clarification"
+      : "request_changes";
+}
+
+function textLabel(card: BotActionCard, botName: string) {
+  return botCardTextLabel(textKind(card), botName);
 }
 
 /** The draft box's edge, as in the read-only box, with the composer's focus ring. */
@@ -751,14 +756,12 @@ export function BotCardView({
                 <CardQuestion text={card.expected.question} />
               ) : null}
               <CardText
-                edited={
+                edited={sentText === null ? null : `Edited from ${botName}’s draft`}
+                label={
                   sentText === null
-                    ? null
-                    : status.state === "confirmed"
-                      ? "Edited before sending"
-                      : "Edited by you"
+                    ? textLabel(card, botName)
+                    : botCardEditedTextLabel(textKind(card))
                 }
-                label={textLabel(card, botName)}
                 text={text}
               />
             </div>

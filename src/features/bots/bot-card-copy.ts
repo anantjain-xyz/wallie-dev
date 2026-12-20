@@ -55,6 +55,14 @@ export function botCardTextLabel(kind: keyof typeof TEXT_LABEL_NOUN, botName: st
 }
 
 /**
+ * The heading over a text the member changed before it was sent ("Your
+ * feedback"): the words are theirs, so the bot is not credited with them.
+ */
+export function botCardEditedTextLabel(kind: keyof typeof TEXT_LABEL_NOUN) {
+  return `Your ${TEXT_LABEL_NOUN[kind].toLowerCase()}`;
+}
+
+/**
  * Why the member's edit of a drafted text can't be sent, as one short line
  * under the box. `over` is how many characters too long it is.
  */
