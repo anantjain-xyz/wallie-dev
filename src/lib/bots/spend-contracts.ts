@@ -21,9 +21,6 @@ export const BOT_SPEND_LIMITS = {
   maxDailyLimitUsd: 10_000,
 } as const;
 
-/** The ledger's rolling window for both limits, in milliseconds. */
-export const BOT_SPEND_WINDOW_MS = 24 * 60 * 60 * 1000;
-
 const count = z.number().int().nonnegative();
 const instant = z.string().datetime({ offset: true });
 // A sum is a JSON number from Postgres numeric; null when no call recorded it.

@@ -13,6 +13,7 @@ import {
   workspaceBotSpendErrorFromResponse,
   type BotSpendDraft,
   type WorkspaceBotSpendPayload,
+  type WorkspaceBotSpendUpdate,
 } from "@/features/settings/bot-spend-contracts";
 import { WorkspaceBotSpendTable } from "@/features/settings/bot-spend-table";
 import type { FlashMessage } from "@/features/settings/settings-types";
@@ -273,7 +274,7 @@ export function BotSpendSection({ workspaceId }: { workspaceId: string }) {
           dailyLimitUsd: parsed.dailyLimitUsd,
           dailyModelCalls: parsed.dailyModelCalls,
           expectedRevision: payload.limits.revision,
-        }),
+        } satisfies WorkspaceBotSpendUpdate),
       });
       const body = await readJson(response);
       if (!response.ok) {
