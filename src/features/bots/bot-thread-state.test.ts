@@ -696,6 +696,37 @@ describe("Stop", () => {
   });
   const at = (second: number) => `2026-12-19T10:00:${String(second).padStart(2, "0")}.000Z`;
 
+  it("orders turns queued in the same millisecond as the database does", () => {
+    // Ids sort against the time order, so only the microseconds can decide.
+    const briefs = (earlier: string, later: string) =>
+      initialBotThreadState(
+        page([user(1, "t1"), reply(2, "t1")], {
+          turns: [
+            turn("t1", "succeeded", at(1)),
+            { ...turn("b2", "queued", earlier), briefOfMessageId: "n1" },
+            { ...turn("b1", "queued", later), briefOfMessageId: "n2" },
+          ],
+        }),
+      );
+    expect(
+      botStoppableTurnId(
+        briefs("2026-12-19T10:00:05.1231+00:00", "2026-12-19T10:00:05.1239+00:00"),
+      ),
+    ).toBe("b1");
+    // Trailing zeros are not printed: .123 is .123000, before .123004.
+    expect(
+      botStoppableTurnId(
+        briefs("2026-12-19T10:00:05.123+00:00", "2026-12-19T10:00:05.123004+00:00"),
+      ),
+    ).toBe("b1");
+    // The same instant falls back to the id, as `(queued_at, id)` does.
+    expect(
+      botStoppableTurnId(
+        briefs("2026-12-19T10:00:05.1231+00:00", "2026-12-19T10:00:05.1231+00:00"),
+      ),
+    ).toBe("b2");
+  });
+
   it("applies to the newest queued or running turn, brief and retry turns included", () => {
     const state = initialBotThreadState(
       page([user(1, "t1"), tool(2, "t1"), user(3, "t2")], {

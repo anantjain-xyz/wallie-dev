@@ -313,8 +313,25 @@ export function botTurnIsBrief(turn: BotTurnView | undefined) {
   return Boolean(turn?.briefOfMessageId);
 }
 
+/**
+ * The microseconds of an instant below its millisecond. PostgreSQL keeps six
+ * fractional digits and prints them without trailing zeros; `Date.parse`
+ * keeps three.
+ */
+function microsecondsBelowMillisecond(instant: string) {
+  const fraction = /\.(\d+)/.exec(instant)?.[1] ?? "";
+  return Number(fraction.slice(3, 6).padEnd(3, "0"));
+}
+
+/**
+ * The order turns run in, as SQL orders them: `(queued_at, id)` at the
+ * database's microsecond precision, so two turns queued in one millisecond
+ * sort here as `stop_bot_turn` and `retry_bot_turn` see them.
+ */
 function turnOrder(left: BotTurnView, right: BotTurnView) {
-  const byTime = Date.parse(left.queuedAt) - Date.parse(right.queuedAt);
+  const byTime =
+    Date.parse(left.queuedAt) - Date.parse(right.queuedAt) ||
+    microsecondsBelowMillisecond(left.queuedAt) - microsecondsBelowMillisecond(right.queuedAt);
   return byTime || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
 }
 
