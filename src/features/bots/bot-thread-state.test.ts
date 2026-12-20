@@ -409,6 +409,26 @@ describe("action cards in the thread", () => {
     expect(state.cards).toEqual({});
     expect(state.createdSessions).toEqual({ [card.id]: "/w/acme/sessions/41" });
   });
+
+  it("keeps where the thread stood when a card's action finished, after its resolution is stored", () => {
+    const card = testCardMessage(testCard("retry"), 4);
+    let state = initialBotThreadState(page([user(1), card]));
+    state = botThreadReducer(state, {
+      type: "card-local",
+      messageId: card.id,
+      local: { phase: "recording", outcome: "confirmed", resultCode: null, afterSequence: 4 },
+    });
+    state = botThreadReducer(state, {
+      type: "card-recorded",
+      messageId: card.id,
+      message: testResolution(card.id, "confirmed", 9),
+    });
+    expect(state.cards).toEqual({});
+    expect(buildBotThreadRows(state).find((row) => row.type === "card")).toMatchObject({
+      resolvedSequence: 9,
+      actedAfter: 4,
+    });
+  });
 });
 
 describe("Try again", () => {

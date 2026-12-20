@@ -92,6 +92,12 @@ export type BotThreadState = {
    * sessions list instead.
    */
   createdSessions: Record<string, string>;
+  /**
+   * The newest message the thread showed when this tab's action on a card
+   * finished, by card message id. Kept after the outcome is recorded: the
+   * notice can land much later, and it must not answer events from in between.
+   */
+  cardBoundaries: Record<string, number>;
   /** Try again requests this tab made, by the failed turn's id. */
   retries: Record<string, BotTurnRetryLocal>;
   /** Forget requests this tab made from saved-note notices, by note id. */
@@ -138,6 +144,7 @@ export function initialBotThreadState(page: BotThreadPage): BotThreadState {
     unavailable: false,
     cards: {},
     createdSessions: {},
+    cardBoundaries: {},
     retries: {},
     notes: {},
     stops: {},
@@ -242,13 +249,20 @@ export function botThreadReducer(state: BotThreadState, action: BotThreadAction)
       else delete cards[action.messageId];
       const sessionPath =
         action.local && "sessionPath" in action.local ? action.local.sessionPath : undefined;
+      const boundary =
+        action.local && "afterSequence" in action.local ? action.local.afterSequence : undefined;
+      const cardBoundaries =
+        boundary === undefined || state.cardBoundaries[action.messageId] === boundary
+          ? state.cardBoundaries
+          : { ...state.cardBoundaries, [action.messageId]: boundary };
       return sessionPath && state.createdSessions[action.messageId] !== sessionPath
         ? {
             ...state,
             cards,
+            cardBoundaries,
             createdSessions: { ...state.createdSessions, [action.messageId]: sessionPath },
           }
-        : { ...state, cards };
+        : { ...state, cards, cardBoundaries };
     }
     case "card-recorded": {
       const cards = { ...state.cards };
@@ -510,6 +524,8 @@ export type BotThreadRow =
       resolution: BotCardResolution | null;
       /** That notice's sequence: the card was resolved after every message below it. */
       resolvedSequence: number | null;
+      /** This tab's action on the card finished after this message (`cardBoundaries`). */
+      actedAfter: number | null;
     }
   | {
       type: "turn-outcome";
@@ -560,7 +576,8 @@ export function botForgottenNoteIds(messages: readonly BotThreadMessage[]): Read
  * retried. Unconfirmed sends come last.
  */
 export function buildBotThreadRows(
-  state: Pick<BotThreadState, "messages" | "turns" | "pending">,
+  state: Pick<BotThreadState, "messages" | "turns" | "pending"> &
+    Partial<Pick<BotThreadState, "cardBoundaries">>,
 ): BotThreadRow[] {
   const lastIndexByTurn = new Map<string, number>();
   const turnsWithNotice = new Set<string>();
@@ -625,6 +642,7 @@ export function buildBotThreadRows(
         message,
         resolution: resolutions.get(message.id)?.resolution ?? null,
         resolvedSequence: resolutions.get(message.id)?.sequence ?? null,
+        actedAfter: state.cardBoundaries?.[message.id] ?? null,
       });
     } else {
       rows.push({ type: "message", key: `message-${message.sequence}`, message });

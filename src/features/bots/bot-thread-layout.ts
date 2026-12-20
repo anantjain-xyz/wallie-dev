@@ -273,13 +273,23 @@ function isEventRow(row: BotThreadRow): row is EventRow {
 type CardState = {
   state: ReturnType<typeof botCardStatus>["state"];
   /**
-   * The newest message the card's resolution came after: its notice's place in
-   * the thread, else what this tab noted when its action finished, else the
-   * card itself (it was resolved after it was proposed, at least).
+   * The newest message the card's resolution came after. The notice's place in
+   * the thread says so, unless this tab noted where the thread stood when its
+   * action finished: a notice saved late must not answer events from in
+   * between. With neither, the card itself (it was resolved after it was
+   * proposed, at least).
    */
   resolvedAfter: number;
 };
 type CardStates = ReadonlyMap<CardRow, CardState>;
+
+function resolvedAfter(row: CardRow) {
+  const acted = Math.max(row.actedAfter ?? 0, row.message.sequence);
+  if (row.resolvedSequence === null) return acted;
+  return row.actedAfter === null
+    ? row.resolvedSequence - 1
+    : Math.min(row.resolvedSequence - 1, acted);
+}
 
 function cardStatesOf({ rows, cards, closed, now }: BotWaitingInput): CardStates {
   const states = new Map<CardRow, CardState>();
@@ -288,13 +298,9 @@ function cardStatesOf({ rows, cards, closed, now }: BotWaitingInput): CardStates
     const card = actionCardOf(row);
     if (!card) continue;
     const local = cards[row.message.id];
-    const noted = local && "afterSequence" in local ? local.afterSequence : undefined;
     states.set(row, {
       state: botCardStatus({ card, closed, local, now, resolution: row.resolution }).state,
-      resolvedAfter:
-        row.resolvedSequence === null
-          ? Math.max(noted ?? 0, row.message.sequence)
-          : row.resolvedSequence - 1,
+      resolvedAfter: resolvedAfter(row),
     });
   }
   return states;
@@ -324,8 +330,8 @@ function hasWaitingCardFor(
  * A card about this session confirmed after the message at `sequence`. When
  * the card was proposed does not matter: one proposed before a failed run and
  * confirmed after it answered that run. A confirmation this tab made and the
- * server has not recorded yet answers only what the thread already showed
- * when its action finished, never an event that arrives later.
+ * server recorded late or not yet answers only what the thread already
+ * showed when its action finished, never an event that arrived later.
  */
 function hasCardConfirmedSince(
   rows: readonly BotThreadRow[],

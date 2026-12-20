@@ -200,9 +200,18 @@ describe("botWaitingItems", () => {
   });
   function waiting(
     messages: BotThreadMessage[],
-    options: { closed?: boolean; cards?: Parameters<typeof botWaitingItems>[0]["cards"] } = {},
+    options: {
+      closed?: boolean;
+      cards?: Parameters<typeof botWaitingItems>[0]["cards"];
+      cardBoundaries?: Record<string, number>;
+    } = {},
   ) {
-    const rows = buildBotThreadRows({ messages, turns: {}, pending: [] });
+    const rows = buildBotThreadRows({
+      messages,
+      turns: {},
+      pending: [],
+      cardBoundaries: options.cardBoundaries,
+    });
     return botWaitingItems({
       rows,
       cards: options.cards ?? {},
@@ -289,13 +298,18 @@ describe("botWaitingItems", () => {
           phase: "record_failed" as const,
           outcome: "confirmed" as const,
           resultCode: null,
-          afterSequence,
         },
       },
+      cardBoundaries: afterSequence === undefined ? {} : { [local.id]: afterSequence },
     });
     expect(waiting([local, eventAt(937)], unrecorded(937))).toEqual([]);
+    const failedAgain = [local, eventAt(937), eventAt(938)];
+    expect(waiting(failedAgain, unrecorded(937)).map(({ kind }) => kind)).toEqual(["event"]);
+    // Saving that outcome later does not make it answer the newer failure.
     expect(
-      waiting([local, eventAt(937), eventAt(938)], unrecorded(937)).map(({ kind }) => kind),
+      waiting([...failedAgain, testResolution(local.id, "confirmed", 939)], {
+        cardBoundaries: { [local.id]: 937 },
+      }).map(({ kind }) => kind),
     ).toEqual(["event"]);
     // An outcome kept from before this was noted: only what came before the card.
     expect(waiting([local, eventAt(937)], unrecorded()).map(({ kind }) => kind)).toEqual(["event"]);
