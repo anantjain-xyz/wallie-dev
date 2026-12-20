@@ -940,16 +940,20 @@ tool steps or card resolutions. `botMessageCountsAsUnread` in
   in a visible tab (on load, on new messages while at the bottom, on scrolling
   back down, on returning to the tab). It sends the last gapless sequence,
   debounced, one request at a time, never the same sequence twice.
-- The Wallie tab's badge (`BotNavBadge`, "99+" from 100) reads `list_my_bots`
-  through the browser client and shows the sum over the member's active bots;
-  archived bots never count. The same list feeds the switcher's per-bot
-  counts. Realtime inserts that count as unread in any of the member's bots
-  (the channel listens to the workspace's `bot_messages` inserts, which RLS
-  limits to the member's own bots), a change to the member's row, focus,
-  reconnect and a 30-second recheck read it again; the read route's answer
-  replaces that bot's count at once, and an answer for a bot the list does
-  not hold yet reads the list again. Bots rows are not in the
-  realtime publication, so a read in another tab shows within 30 seconds.
+- The sidebar's bot list (`BotNav`, see [The Wallie tab](#the-wallie-tab))
+  reads `list_my_bots` through the browser client (`bot-unread-subscription.ts`,
+  one subscription per workspace page, shared with Settings' archived bots)
+  and shows each active bot's count ("99+" from 100); archived bots never
+  count. Realtime inserts that count as unread or that the member wrote (the
+  preview), a turn that is queued or ends (the working pulse; a running
+  turn's lease renewals do not), a change to the member's row, focus,
+  reconnect and a 30-second recheck read it again. The channel listens to the
+  workspace's `bot_messages` inserts and `bot_turns` changes, which RLS limits
+  to the member's own bots. The read route's answer replaces that bot's count
+  at once, and an answer for a bot the list does not hold yet reads the list
+  again. Bots rows are not in the realtime publication, so a read in another
+  tab, a rename or a new look shows within 30 seconds unless this tab made
+  the change (it reads the list again itself).
 
 ## Instructions, usage and Try again
 
@@ -1881,7 +1885,7 @@ p_request_id, p_job, p_look, p_color)` needs an active human member of a
   no control or invisible formatting characters (the same
   `internal.bot_card_input_problem` rules cards use). Unique per owner and
   workspace ignoring case, archived bots included
-  (`bots_owner_name_unique`): the switcher lists bots by name, so two
+  (`bots_owner_name_unique`): the sidebar lists bots by name, so two
   "Research" entries could not be told apart, and an archived bot keeps its
   name so unarchiving never collides. Different members may use the same
   name. A taken name is `23505`.
@@ -2015,23 +2019,36 @@ code is in `src/features/bots/`; the page and the messages endpoint use the
 RLS client and the two authenticated RPCs only.
 
 - **Opening.** `/w/<slug>/wallie` calls `ensure_my_bot`, then reads the latest
-  page of messages and the bot's recent turns, and `list_my_bots` for the
-  switcher. Because opening provisions the bot, the sidebar never prefetches
-  the full page. Another bot opens at `/w/<slug>/wallie/<botId>`
+  page of messages and the bot's recent turns. Because opening provisions the
+  bot, the sidebar never prefetches the full page. Another bot opens at `/w/<slug>/wallie/<botId>`
   (`BotPageContent` in `bot-page.server.tsx`): a malformed id, someone else's
   bot or a missing one is a 404 (RLS hides it, so the page cannot tell them
   apart), and so is the viewer's own bot in another workspace (the page reads
   the bot with this workspace's id), so a bot never opens under another
-  workspace's links. The default bot's id redirects to `/wallie`. The sidebar
-  keeps "Wallie" and stays current on either URL.
-- **Switcher.** "Bots" sits before Settings in the header, with the unread
-  count of the member's other active bots. Its menu lists the active bots
-  (each with its unread count, the current one checked and
-  `aria-current="page"`), New bot, and "Show archived (n)", which opens the
-  archived group without closing the menu. On a phone it is a sheet. New bot
-  opens a dialog (loaded on first use) that asks for a name and optional
-  instructions, keeps one request id per draft, then opens the new bot; at
-  the cap it explains instead of asking. Focus returns to the Bots button.
+  workspace's links. The default bot's id redirects to `/wallie`.
+- **Sidebar.** The first sidebar entry is "Bots": the member's active bots,
+  like contacts in a messaging app (`bot-nav.tsx`, `bot-nav-list.tsx`). Each
+  row is a link with the bot's animated head (its look and colour; working
+  while a turn runs, otherwise idle; hovering the row pokes it), its name, a
+  one-line preview ("Working…" while a turn runs, else the newest message,
+  "You: " for the member's own, else the job's first line) and, on the right,
+  the unread count or a working pulse. The default bot comes first, then the
+  most recently active. The open bot's row is `aria-current="page"`; its
+  accessible name says the count or "working", and the preview is its
+  description. "+" next to the heading opens New bot: a dialog (loaded on
+  first use) that asks for a name and optional instructions, keeps one
+  request id per draft, then opens the new bot; at the cap it explains
+  instead of asking. Focus returns to "+". The shell ships only the heading
+  and the default bot's row (`BotNav`), which is always known and holds the
+  place; the list, the avatars and New bot load after the page. While a
+  re-read is pending or failed the last list stays, without counts or
+  pulses. The phone drawer shows the same list with taller rows.
+- **Archived bots** leave the sidebar. They are in Settings, "Archived bots"
+  (`bot-list-archived.tsx`, the member's personal Settings page, since bots
+  are private to their owner): each asleep, with its job, View (its
+  read-only conversation) and Unarchive, which hides the row at once and
+  reads the shared list again, or explains a refusal (the active cap) on the
+  row.
   For a bot other than the default, the header, placeholder, author labels,
   card headings ("Prompt Research drafted") and announcements use its name;
   "Wallie" remains only where it names the product.
@@ -2171,17 +2188,21 @@ resultCode?}`, which calls `resolve_bot_card` with the RLS client
   lost tool calling, gets a warning (`botModelWarning`).
 
 The `/dev/bots` fixture renders the chat view with fixture threads, including
-every card state, every session event, the unread badge, each Try again state,
+every card state, every session event, each Try again state,
 the settings dialog's body (loading, empty, filled, saving, saved, stale,
 over the limit, archived, failed to load; usage recorded and not recorded;
 spend under, near and over a limit, no limit, call cap reached), and the two
 spend limit notices for a member and an owner. `/dev/settings?page=usage&botSpend=1`
 renders Bot spending in every form state, read-only for a member, and the
 owners' table with not-recorded values and an empty workspace.
-`/dev/bots/management` shows a second bot with the switcher, New bot (empty,
-filled, each refusal, creating, at the cap) and the name and archive section;
-`/dev/bots/switcher` the open menu with unread counts and the archived group;
-`/dev/bots/archive-confirm` the archive confirmation; `/dev/bots/model` the
+`/dev/bots/management` shows a second bot, New bot (empty, filled, each
+refusal, creating, at the cap) and the name and archive section;
+`/dev/bots/sidebar` the real sidebar over fixture bots (one working, unread
+counts, a long name and preview; rows open `/dev/bots/sidebar/<botId>`, so
+the current row follows the URL), the phone drawer, the list before it
+loads, with no bot yet and kept after a failed read; `/dev/bots/archived`
+Settings' archived bots (listed, a refused Unarchive, none, loading,
+failed); `/dev/bots/archive-confirm` the archive confirmation; `/dev/bots/model` the
 Model section (the default, a chosen model, the picker, saving, a refused
 save, a stale save, a dropped model, no model list, archived, loading, failed
 to load).
@@ -2300,8 +2321,9 @@ that a turn never fails for it, and that the next turn reads the summary only
 in the first system message.
 `src/features/bots/*.test.ts*` and the resolution and read routes' tests
 cover card and session-event parsing, card states, which route Confirm calls,
-read marking, the unread badge, and the routes' auth, rate limits and error
-mapping. `src/lib/bots/events.test.ts` and `cloudflare/tests/bot-events.test.ts`
+read marking, the sidebar bot list (order, current row, counts, pulse, the
+kept list), Settings' archived bots, and the routes' auth, rate limits and
+error mapping. `src/lib/bots/events.test.ts` and `cloudflare/tests/bot-events.test.ts`
 cover the drain loop and its scheduling. `brief.test.ts` and the brief
 cases of `worker.test.ts` cover the brief prompt (read-only rules, the
 trusted rule, the event as untrusted data, no history), the stored mark,

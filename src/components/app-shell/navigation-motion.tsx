@@ -21,8 +21,9 @@ export function WorkspaceNavigation({
     let frame = 0;
     const measure = (resize = false) => {
       // The deepest visible current link: the open page under a destination, else the destination.
+      // A bot row marks itself: the list reorders as messages arrive, which this does not observe.
       const active = Array.from(
-        nav.querySelectorAll<HTMLElement>('[aria-current="page"]'),
+        nav.querySelectorAll<HTMLElement>('[aria-current="page"]:not([data-bot-row])'),
       ).findLast((link) => link.offsetWidth > 0);
       if (!active) {
         delete nav.dataset.indicatorReady;

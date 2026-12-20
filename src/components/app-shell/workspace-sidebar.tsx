@@ -14,7 +14,7 @@ import { ArrowUpRightIcon } from "@/components/shared/icons/arrow-up-right-icon"
 import { LinkPendingHint } from "@/components/ui/link-pending-hint";
 import { ShortcutHint, shortcutSequenceDescription } from "@/components/ui/shortcut-hint";
 import { Tooltip } from "@/components/ui/tooltip";
-import { BotNavBadge } from "@/features/bots/bot-nav-badge";
+import { BotNav } from "@/features/bots/bot-nav";
 import { InboxNavBadge } from "@/features/factory-inbox/inbox-nav-badge";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +35,7 @@ const DESTINATION_SHORTCUTS: Record<WorkspaceDestination, readonly string[]> = {
   settings: ["G", ","],
 };
 
-export const navIconPaths = {
+const navIconPaths = {
   bots: "M4 5.5h8a1.5 1.5 0 0 1 1.5 1.5v4A1.5 1.5 0 0 1 12 12.5H4A1.5 1.5 0 0 1 2.5 11V7A1.5 1.5 0 0 1 4 5.5zM8 5.5V3m-2 5.5h.1m3.9 0h.1M6.5 10.5h3",
   sessions: "M5 4h8M5 8h8m-8 4h8M2.5 4h.1m-.1 4h.1m-.1 4h.1",
   inbox: "M2.5 8.5 4.5 3.5h7l2 5v4h-11zM2.5 8.5h3l1 1.5h3l1-1.5h3",
@@ -45,7 +45,7 @@ export const navIconPaths = {
   settings: "M3 4.5h10m-10 7h10M6 3v3m4 4v3",
 } satisfies Record<ShellNavItem["id"], string>;
 
-export function NavigationIcon({ children }: { children: ReactNode }) {
+function NavigationIcon({ children }: { children: ReactNode }) {
   return (
     <svg
       aria-hidden="true"
@@ -59,6 +59,14 @@ export function NavigationIcon({ children }: { children: ReactNode }) {
     >
       {children}
     </svg>
+  );
+}
+
+export function ShellNavIcon({ id }: { id: ShellNavItem["id"] }) {
+  return (
+    <NavigationIcon>
+      <path d={navIconPaths[id]} />
+    </NavigationIcon>
   );
 }
 
@@ -147,6 +155,18 @@ export function WorkspaceNavLinks({
   return (
     <ul className="flex flex-1 flex-col gap-1">
       {items.map((item) => {
+        // The member's bots, like contacts in a messaging app, in place of one link.
+        if (item.id === "bots") {
+          return (
+            <li key={item.id}>
+              <BotNav
+                href={item.href}
+                icon={<ShellNavIcon id={item.id} />}
+                linkProps={(href) => getLinkProps({ ...item, href })}
+              />
+            </li>
+          );
+        }
         const keys = DESTINATION_SHORTCUTS[item.id];
         // Only the destination you are in lists its pages, which keeps the
         // others' pages out of every page's HTML.
@@ -177,12 +197,9 @@ export function WorkspaceNavLinks({
               )}
             >
               <LinkPendingHint />
-              <NavigationIcon>
-                <path d={navIconPaths[item.id]} />
-              </NavigationIcon>
+              <ShellNavIcon id={item.id} />
               {item.label}
               {item.id === "inbox" ? <InboxNavBadge /> : null}
-              {item.id === "bots" ? <BotNavBadge /> : null}
             </Link>
           </Tooltip>
         );
@@ -264,7 +281,7 @@ export function WorkspaceSidebar({
   return (
     <aside
       className={cn(
-        "sticky top-[var(--shell-scroll-padding)] hidden h-[calc(100svh-var(--shell-scroll-padding))] w-52 shrink-0 self-start border-r border-border bg-canvas",
+        "sticky top-[var(--shell-scroll-padding)] hidden h-[calc(100svh-var(--shell-scroll-padding))] w-60 shrink-0 self-start border-r border-border bg-canvas",
         wideContent ? "xl:block" : "lg:block",
       )}
       data-shell-rail=""

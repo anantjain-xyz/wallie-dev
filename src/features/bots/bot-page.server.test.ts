@@ -25,17 +25,6 @@ import { BotPageContent } from "./bot-page.server";
 
 const DEFAULT_ID = "00000000-0000-4000-8000-000000000001";
 const OTHER_ID = "00000000-0000-4000-8000-000000000002";
-const listRow = (id: string, name: string, isDefault: boolean) => ({
-  bot_id: id,
-  name,
-  is_default: isDefault,
-  status: "active",
-  unread: 0,
-  last_read_sequence: 0,
-  last_message_sequence: 0,
-  last_activity_at: null,
-  created_at: "2026-12-20T00:00:00.000Z",
-});
 
 function page(id: string, isDefault: boolean) {
   return {
@@ -54,10 +43,7 @@ beforeEach(() => {
   rpc = vi.fn(async (name: string) =>
     name === "ensure_my_bot"
       ? { data: { id: DEFAULT_ID }, error: null }
-      : {
-          data: [listRow(DEFAULT_ID, "Wallie", true), listRow(OTHER_ID, "Research", false)],
-          error: null,
-        },
+      : { data: null, error: { code: "XX000", message: `unexpected ${name}` } },
   );
   mocks.context.mockResolvedValue({
     currentMember: { is_active: true, kind: "human" },
@@ -74,18 +60,16 @@ function chatProps(element: unknown) {
 }
 
 describe("BotPageContent", () => {
-  it("opens the default bot at /wallie through ensure_my_bot, with the bot list", async () => {
+  it("opens the default bot at /wallie through ensure_my_bot; the sidebar lists the bots", async () => {
     mocks.readBotThread.mockResolvedValue(page(DEFAULT_ID, true));
     const props = chatProps(await BotPageContent({ workspaceSlug: "acme" }));
     expect(rpc).toHaveBeenCalledWith("ensure_my_bot", { p_workspace_id: "w1" });
+    expect(rpc).toHaveBeenCalledTimes(1);
     expect(mocks.readBotThread).toHaveBeenCalledWith(
       expect.objectContaining({ botId: DEFAULT_ID }),
     );
-    expect(props.workspaceId).toBe("w1");
-    expect((props.initialBots as { name: string }[]).map(({ name }) => name)).toEqual([
-      "Wallie",
-      "Research",
-    ]);
+    expect(props.workspaceSlug).toBe("acme");
+    expect(props).not.toHaveProperty("initialBots");
   });
 
   it("opens another bot by id without provisioning anything", async () => {
@@ -127,16 +111,5 @@ describe("BotPageContent", () => {
       workspace: { id: "w1", slug: "acme" },
     });
     await expect(BotPageContent({ workspaceSlug: "acme" })).rejects.toThrow("NEXT_NOT_FOUND");
-  });
-
-  it("still opens the thread without a switcher when the list fails", async () => {
-    mocks.readBotThread.mockResolvedValue(page(DEFAULT_ID, true));
-    rpc.mockImplementation(async (name: string) =>
-      name === "ensure_my_bot"
-        ? { data: { id: DEFAULT_ID }, error: null }
-        : { data: null, error: { code: "XX000", message: "boom" } },
-    );
-    const props = chatProps(await BotPageContent({ workspaceSlug: "acme" }));
-    expect(props.initialBots).toBeNull();
   });
 });
