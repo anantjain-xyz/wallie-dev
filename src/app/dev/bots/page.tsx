@@ -861,6 +861,13 @@ export default function BotsFixturePage() {
         <p className="text-sm text-muted">
           The Wallie tab&apos;s chat view with fixture threads. No sign-in or database.
         </p>
+        <p className="text-sm text-muted">
+          New bot and a bot&apos;s Details panel run live at <code>/dev/bots/create</code> (
+          <code>?cap=1</code> at the cap) and <code>/dev/bots/details</code> (
+          <code>?bot=default|archived</code>, <code>?tab=instructions|memory|usage</code>); their
+          states one at a time are at <code>/dev/bots/management</code>,{" "}
+          <code>/dev/bots/archive-confirm</code> and <code>/dev/bots/model</code>.
+        </p>
       </header>
       <Scenario title="New bot">
         <FixtureChat page={page([])} />

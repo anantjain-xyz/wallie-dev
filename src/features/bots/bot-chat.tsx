@@ -20,9 +20,11 @@ import {
 import { BotChatView, type BotOlderStatus } from "./bot-chat-view";
 import { deleteBotNote } from "./bot-memory-contracts";
 import { BotCreateDialog } from "./bot-create-dialog-lazy";
+import type { BotDetailsChange } from "./bot-details-panel";
+import { BotDetailsPanel } from "./bot-details-panel-lazy";
+import { useBotThreadPinnedOnResize } from "./bot-details-pin";
 import { takeComposerFocus } from "./bot-focus-intent";
 import type { BotListEntry } from "./bot-management-contracts";
-import { BotSettingsDialog } from "./bot-settings-dialog-lazy";
 import { createBotReadMarker, type BotReadMarker } from "./bot-read-marker";
 import { botSendErrorFromResponse } from "./bot-send-errors";
 import { botRetryErrorFromResponse, botTurnRetryApiPath } from "./bot-settings-contracts";
@@ -92,6 +94,10 @@ export function BotChat({
   const [settings, setSettings] = useState<"closed" | "open" | "unmounted">("unmounted");
   const [creating, setCreating] = useState<"closed" | "open" | "unmounted">("unmounted");
   const switcherRef = useRef<HTMLButtonElement>(null);
+  // The job, look and colour saved from Details; the thread's summary holds the name and status.
+  const [profile, setProfile] = useState<Pick<BotDetailsChange, "job" | "look" | "color">>({});
+  const chatRef = useRef<HTMLDivElement>(null);
+  useBotThreadPinnedOnResize(chatRef);
   const config = useSupabasePublicConfig();
   const { recovery, connection } = useRealtimeRecovery();
   const botId = state.bot.id;
@@ -398,19 +404,35 @@ export function BotChat({
   // The live list once the unread subscription has one, else the server's;
   // this bot's own name and status come from the thread, which sees edits first.
   const listedBots = unread?.status === "ready" ? unread.bots : initialBots;
+  const currentBot = { ...state.bot, ...profile };
   const bots = listedBots?.map((bot) =>
-    bot.id === botId ? { ...bot, name: state.bot.name, status: state.bot.status } : bot,
+    bot.id === botId
+      ? {
+          ...bot,
+          name: currentBot.name,
+          status: currentBot.status,
+          job: currentBot.job,
+          look: currentBot.look,
+          color: currentBot.color,
+        }
+      : bot,
   );
   const activeBotCount = bots?.filter((bot) => bot.status === "active").length ?? 0;
 
-  function botChanged(change: { name?: string; status?: "active" | "archived" }) {
-    dispatch({ type: "bot-updated", bot: change });
+  function botChanged({ name, status, ...appearance }: BotDetailsChange) {
+    if (Object.keys(appearance).length) setProfile((current) => ({ ...current, ...appearance }));
+    if (name !== undefined || status !== undefined) {
+      dispatch({
+        type: "bot-updated",
+        bot: { ...(name === undefined ? {} : { name }), ...(status ? { status } : {}) },
+      });
+      router.refresh();
+    }
     void unread?.refresh();
-    router.refresh();
   }
 
   return (
-    <>
+    <div className="contents" ref={chatRef}>
       <BotChatView
         canManageWorkspace={canManageWorkspace}
         className="h-full"
@@ -443,11 +465,8 @@ export function BotChat({
         workspaceSlug={workspaceSlug}
       />
       {settings === "unmounted" ? null : (
-        <BotSettingsDialog
-          archived={state.bot.status !== "active"}
-          botId={botId}
-          botName={state.bot.name}
-          isDefault={state.bot.isDefault}
+        <BotDetailsPanel
+          bot={currentBot}
           onBotChanged={botChanged}
           onOpenChange={(open) => setSettings(open ? "open" : "closed")}
           open={settings === "open"}
@@ -464,6 +483,6 @@ export function BotChat({
           workspaceSlug={workspaceSlug}
         />
       )}
-    </>
+    </div>
   );
 }
