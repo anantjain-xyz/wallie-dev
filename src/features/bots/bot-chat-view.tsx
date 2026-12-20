@@ -22,11 +22,13 @@ import { DictationButton } from "@/features/dictation/dictation-button";
 import { insertDictatedText } from "@/features/dictation/text-insertion";
 import type { WallieRealtimeConnectionState } from "@/features/wallie/activity-summary";
 import { BOT_OPENROUTER_SECRET_NAME } from "@/lib/bots/contracts";
-import { workspaceIntegrationsPath } from "@/lib/routes";
+import { workspaceIntegrationsPath, workspaceSessionsPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
+import type { BotActionCard } from "./bot-card-actions";
 import {
   BOT_CARD_BUTTON,
+  BOT_CARD_TEXT_LABEL,
   botCardActionName,
   botCardDone,
   botCardEffect,
@@ -37,7 +39,6 @@ import {
   botNoticeKindForError,
   type BotCardResolution,
   type BotNoticeKind,
-  type BotSessionCard,
   type BotSessionEventNotice,
   type BotToolStepStatus,
 } from "./bot-message-payload";
@@ -61,8 +62,9 @@ import {
 } from "./bot-thread-state";
 
 /**
- * Starter prompts for a new thread. Wallie reads sessions and can propose a few
- * session actions as cards the member confirms; keep the prompts honest.
+ * Starter prompts for a new thread. Wallie reads sessions and can propose
+ * session actions and drafted text as cards the member confirms; keep the
+ * prompts honest.
  */
 export const BOT_STARTER_PROMPTS = [
   "Which of my sessions are waiting on me?",
@@ -87,8 +89,8 @@ export type BotChatViewProps = {
   olderStatus: BotOlderStatus;
   onDismissPending: (requestId: string) => void;
   /** Runs a card's action through the member's own route, then records the outcome. */
-  onConfirmCard: (message: CardMessage, card: BotSessionCard) => void;
-  onDismissCard: (message: CardMessage, card: BotSessionCard) => void;
+  onConfirmCard: (message: CardMessage, card: BotActionCard) => void;
+  onDismissCard: (message: CardMessage, card: BotActionCard) => void;
   /** Records an outcome again after recording failed; never repeats the action. */
   onRetryCardRecord: (message: CardMessage) => void;
   onLoadOlder: () => void;
@@ -422,6 +424,7 @@ export function BotChatView({
                     canManageWorkspace={canManageWorkspace}
                     cardsClosed={composerDisabled}
                     cardStates={state.cards}
+                    createdSessions={state.createdSessions}
                     disabled={composerDisabled}
                     initialNow={initialNow}
                     integrationsHref={integrationsHref}
@@ -545,7 +548,9 @@ function BotEmptyState({
         <p className="text-sm text-muted">
           {botName} can read your sessions in this workspace and answer questions about them: what’s
           running, what’s waiting on you, and what happened. Ask it to approve, retry, stop, archive
-          or unarchive a session and it shows you a card to confirm. Nothing changes until you do.
+          or unarchive a session, or to draft feedback, an answer to a question or a new session,
+          and it shows you a card with exactly what it would do. Nothing is sent or changed until
+          you confirm.
         </p>
       </div>
       <ul
@@ -575,6 +580,8 @@ type RowProps = {
   /** The bot is archived or unreachable: cards can no longer be resolved. */
   cardsClosed: boolean;
   cardStates: Record<string, BotCardLocalState>;
+  /** Sessions this tab started from new-session cards, by card message id. */
+  createdSessions: Record<string, string>;
   disabled: boolean;
   initialNow: string;
   integrationsHref: string;
@@ -766,20 +773,98 @@ function BotSessionEventView({
   );
 }
 
-function statusAnnouncement(card: BotSessionCard, status: BotCardStatus) {
+function statusAnnouncement(card: BotActionCard, status: BotCardStatus) {
   const name = botCardActionName(card);
+  const failure = botCardFailureCopy(
+    status.state === "failed" ? status.resultCode : null,
+    card.kind,
+  );
   switch (status.state) {
     case "confirmed":
       return `${name}: ${botCardDone(card)}`;
     case "dismissed":
-      return `${name}: dismissed. Nothing was changed.`;
+      return `${name}: dismissed. ${
+        card.kind === "new_session" || card.text !== null
+          ? "Nothing was sent or changed."
+          : "Nothing was changed."
+      }`;
     case "failed":
       return status.resultCode === "unconfirmed"
-        ? `${name}: not confirmed. ${botCardFailureCopy(status.resultCode)}`
-        : `${name} didn’t go through. ${botCardFailureCopy(status.resultCode)}`;
+        ? `${name}: not confirmed. ${failure}`
+        : `${name} didn’t go through. ${failure}`;
     default:
       return null;
   }
+}
+
+/**
+ * Text a card shows exactly as stored: plain text (never Markdown or HTML),
+ * whitespace and line breaks kept, never shortened. A long text scrolls inside
+ * a focusable region, so keyboard users can scroll it too.
+ */
+function CardText({ label, text }: { label: string; text: string }) {
+  const labelId = useId();
+  const length = Array.from(text).length;
+  return (
+    <div className="mt-2 min-w-0">
+      <p className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs text-muted">
+        <span className="font-medium text-foreground" id={labelId}>
+          {label}
+        </span>
+        <span>
+          {length.toLocaleString("en-US")} {length === 1 ? "character" : "characters"}, shown in
+          full
+        </span>
+      </p>
+      <div
+        aria-labelledby={labelId}
+        className="mt-1 max-h-64 overflow-y-auto rounded-control border border-border bg-canvas px-2.5 py-2 text-foreground whitespace-pre-wrap [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        data-bot-card-text=""
+        role="region"
+        tabIndex={0}
+      >
+        {text}
+      </div>
+    </div>
+  );
+}
+
+/** The question and drafted text a text card carries, or nothing for other cards. */
+function CardTexts({ card }: { card: BotActionCard }) {
+  if (card.kind === "new_session") {
+    return (
+      <>
+        <p className="mt-2 text-xs text-muted">
+          {card.input.title === null ? (
+            "No title: Wallie names the session from the prompt."
+          ) : (
+            <>
+              <span className="font-medium text-foreground">Title Wallie drafted:</span>{" "}
+              <span className="whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
+                {card.input.title}
+              </span>
+            </>
+          )}
+        </p>
+        <CardText label={BOT_CARD_TEXT_LABEL.create_session} text={card.input.prompt} />
+      </>
+    );
+  }
+  if (card.text === null) return null;
+  if (card.action === "answer_clarification") {
+    return (
+      <>
+        {card.expected.question ? (
+          <CardText label="Question" text={card.expected.question} />
+        ) : null}
+        <CardText label={BOT_CARD_TEXT_LABEL.answer_clarification} text={card.text} />
+      </>
+    );
+  }
+  if (card.action === "request_changes") {
+    return <CardText label={BOT_CARD_TEXT_LABEL.request_changes} text={card.text} />;
+  }
+  return null;
 }
 
 /**
@@ -792,6 +877,7 @@ function BotCardView({
   botName,
   cardsClosed,
   cardStates,
+  createdSessions,
   initialNow,
   message,
   now,
@@ -804,7 +890,10 @@ function BotCardView({
   const statusRef = useRef<HTMLParagraphElement | null>(null);
   const cardRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
-  const card = message.card.kind === "session_action" ? message.card : null;
+  const card =
+    message.card.kind === "session_action" || message.card.kind === "new_session"
+      ? message.card
+      : null;
   const status: BotCardStatus | null = card
     ? botCardStatus({ card, closed: cardsClosed, local: cardStates[message.id], now, resolution })
     : null;
@@ -842,18 +931,38 @@ function BotCardView({
   }
 
   const name = botCardActionName(card);
-  const sessionLink = (
-    <Link
-      className="text-accent underline underline-offset-2 [overflow-wrap:anywhere]"
-      href={card.session.path}
-    >
-      #{card.session.number} {card.session.title}
-    </Link>
+  const newSession = card.kind === "new_session";
+  const sessionsPath = newSession ? workspaceSessionsPath(card.workspace.slug) : null;
+  const createdPath = newSession ? (createdSessions[message.id] ?? null) : null;
+  const target = newSession ? (
+    <>Factory {card.factory.name}</>
+  ) : (
+    <>
+      Session{" "}
+      <Link
+        className="text-accent underline underline-offset-2 [overflow-wrap:anywhere]"
+        href={card.session.path}
+      >
+        #{card.session.number} {card.session.title}
+      </Link>
+    </>
   );
-  const openSession = (
+  const openSession = newSession ? (
+    <Link className="text-accent underline underline-offset-2" href={sessionsPath!}>
+      Open Sessions
+    </Link>
+  ) : (
     <Link className="text-accent underline underline-offset-2" href={card.session.path}>
       Open #{card.session.number}
     </Link>
+  );
+  // Text cards send something; the other cards only change state.
+  const carriesText = newSession || card.text !== null;
+  const nothingDone = carriesText ? "Nothing was sent or changed." : "Nothing was changed.";
+  const doItYourself = newSession ? (
+    <>{openSession} to start one yourself.</>
+  ) : (
+    <>{openSession} to do it yourself.</>
   );
   const resolved =
     status.state === "confirmed" || status.state === "dismissed" || status.state === "failed";
@@ -880,10 +989,14 @@ function BotCardView({
       <p className="font-medium text-foreground [overflow-wrap:anywhere]" id={titleId}>
         {card.sentence}
       </p>
-      <p className="mt-1 text-muted">Session {sessionLink}</p>
+      <p className="mt-1 text-muted [overflow-wrap:anywhere]">{target}</p>
+      <CardTexts card={card} />
       {status.state === "pending" || busy ? (
         <p className="mt-2 text-foreground">
-          {botCardEffect(card)} Nothing changes until you confirm.
+          {botCardEffect(card)}{" "}
+          {carriesText
+            ? "Nothing is sent until you confirm."
+            : "Nothing changes until you confirm."}
         </p>
       ) : null}
 
@@ -909,24 +1022,45 @@ function BotCardView({
           <>
             <span className="font-medium text-foreground">{botCardDone(card)}</span> You confirmed
             this.
+            {newSession ? (
+              createdPath ? (
+                <>
+                  {" "}
+                  <Link className="text-accent underline underline-offset-2" href={createdPath}>
+                    Open the new session
+                  </Link>
+                </>
+              ) : (
+                <>
+                  {" "}
+                  Find it in{" "}
+                  <Link className="text-accent underline underline-offset-2" href={sessionsPath!}>
+                    Sessions
+                  </Link>
+                  .
+                </>
+              )
+            ) : null}
           </>
         ) : status.state === "dismissed" ? (
-          "Dismissed. Nothing was changed."
+          `Dismissed. ${nothingDone}`
         ) : status.state === "failed" ? (
           <>
             <span className="font-medium">
               {unconfirmed ? "Not confirmed." : "Didn’t go through."}
             </span>{" "}
-            {botCardFailureCopy(status.resultCode)} {openSession}
+            {botCardFailureCopy(status.resultCode, card.kind)} {openSession}
           </>
         ) : status.state === "expired" ? (
-          <>This request expired. Nothing was changed. {openSession} to do it yourself.</>
+          <>
+            This request expired. {nothingDone} {doItYourself}
+          </>
         ) : null}
       </p>
       {status.state === "closed" ? (
         <p className="mt-2 text-muted">
-          {botName} is unavailable, so this request can’t be confirmed here. Nothing was changed.{" "}
-          {openSession} to do it yourself.
+          {botName} is unavailable, so this request can’t be confirmed here. {nothingDone}{" "}
+          {doItYourself}
         </p>
       ) : null}
 
@@ -958,7 +1092,11 @@ function BotCardView({
             aria-label={name}
             className={cn(
               "inline-flex min-h-9 items-center gap-2",
-              card.action === "approve" ? "ui-button-primary" : "ui-button",
+              card.action === "approve" ||
+                card.action === "answer_clarification" ||
+                card.action === "create_session"
+                ? "ui-button-primary"
+                : "ui-button",
             )}
             disabled={busy}
             onClick={() => onConfirmCard(message, card)}

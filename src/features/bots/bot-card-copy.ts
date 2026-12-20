@@ -1,34 +1,53 @@
-import type { BotSessionAction } from "@/lib/bots/contracts";
+import type { BotSessionCardAction } from "@/lib/bots/contracts";
 
-import type { BotSessionCard } from "./bot-message-payload";
+import type { BotNewSessionCard, BotSessionCard } from "./bot-message-payload";
+
+type CardAction = BotSessionCardAction | "create_session";
+type ActionCard = BotSessionCard | BotNewSessionCard;
 
 /** The confirm button's visible text. */
-export const BOT_CARD_BUTTON: Record<BotSessionAction, string> = {
+export const BOT_CARD_BUTTON: Record<CardAction, string> = {
   approve: "Approve",
   retry: "Retry",
   cancel: "Stop",
   archive: "Archive",
   unarchive: "Unarchive",
+  request_changes: "Request changes",
+  answer_clarification: "Send answer",
+  create_session: "Start session",
 };
 
-const IN_PROGRESS: Record<BotSessionAction, string> = {
+const IN_PROGRESS: Record<CardAction, string> = {
   approve: "Approving…",
   retry: "Queueing a retry…",
   cancel: "Stopping…",
   archive: "Archiving…",
   unarchive: "Unarchiving…",
+  request_changes: "Sending feedback…",
+  answer_clarification: "Sending answer…",
+  create_session: "Starting session…",
 };
 
-const DONE: Record<BotSessionAction, string> = {
+const DONE: Record<CardAction, string> = {
   approve: "Approved.",
   retry: "Retry queued.",
   cancel: "Stopped.",
   archive: "Archived.",
   unarchive: "Unarchived.",
+  request_changes: "Feedback sent. The stage runs again.",
+  answer_clarification: "Answer sent.",
+  create_session: "Session started.",
 };
 
+/** The heading over the text a card will send, exactly as sent. */
+export const BOT_CARD_TEXT_LABEL = {
+  request_changes: "Feedback Wallie drafted",
+  answer_clarification: "Answer Wallie drafted",
+  create_session: "Prompt Wallie drafted",
+} as const;
+
 /** What confirming does, in the member's terms. */
-const EFFECT: Record<BotSessionAction, string> = {
+const EFFECT: Record<CardAction, string> = {
   approve:
     "Approving records your review of this version and moves the session to its next stage. On the last stage it also queues the pull request merge.",
   retry: "Retrying starts a new run of this stage, which counts against the session’s budget.",
@@ -36,6 +55,12 @@ const EFFECT: Record<BotSessionAction, string> = {
   archive:
     "Archiving hides the session from active lists and stops any running work. You can unarchive it later.",
   unarchive: "Unarchiving returns the session to active lists. It doesn’t restart any work.",
+  request_changes:
+    "Requesting changes sends this feedback as your review, exactly as shown, and runs the stage again. The new run counts against the session’s budget.",
+  answer_clarification:
+    "Sending posts this answer as yours, exactly as shown, and the stage continues with it.",
+  create_session:
+    "Starting creates a session with this prompt, exactly as shown, using the factory’s default repository and all of its stages. It starts running right away.",
 };
 
 function stageName(card: BotSessionCard) {
@@ -43,7 +68,8 @@ function stageName(card: BotSessionCard) {
 }
 
 /** The action and its target, as a button's accessible name: "Approve Plan v2 of #12". */
-export function botCardActionName(card: BotSessionCard) {
+export function botCardActionName(card: ActionCard) {
+  if (card.kind === "new_session") return `Start a session in ${card.factory.name}`;
   const number = `#${card.session.number}`;
   switch (card.action) {
     case "approve":
@@ -56,26 +82,60 @@ export function botCardActionName(card: BotSessionCard) {
       return `Archive ${number}`;
     case "unarchive":
       return `Unarchive ${number}`;
+    case "request_changes":
+      return `Request changes to ${stageName(card)} v${card.expected.artifactVersion} of ${number}`;
+    case "answer_clarification":
+      return `Send the answer to the question on ${number}`;
   }
 }
 
-export function botCardEffect(card: BotSessionCard) {
+export function botCardEffect(card: ActionCard) {
   return EFFECT[card.action];
 }
 
-export function botCardInProgress(card: BotSessionCard) {
+export function botCardInProgress(card: ActionCard) {
   return IN_PROGRESS[card.action];
 }
 
-export function botCardDone(card: BotSessionCard) {
+export function botCardDone(card: ActionCard) {
   return DONE[card.action];
 }
 
-/** Why a confirmed card failed, from its `result_code`, in plain words. */
-export function botCardFailureCopy(code: string | null) {
+/**
+ * Why a confirmed card failed, from its `result_code`, in plain words. A
+ * new-session card has no session to open, so its advice points at Sessions.
+ */
+export function botCardFailureCopy(
+  code: string | null,
+  target: "session_action" | "new_session" = "session_action",
+) {
+  if (target === "new_session") {
+    switch (code) {
+      case "unconfirmed":
+        return "This page couldn’t confirm whether the session was started. Check Sessions before trying again.";
+      case "session_options_changed":
+      case "factory_definition_required":
+        return "The factory’s published definition changed since this was proposed, so no session was started.";
+      case "factory_archived":
+        return "The factory is archived, so no session was started.";
+      case "forbidden":
+      case "not_found":
+        return "You can’t start sessions in this factory, so nothing was done.";
+      case "session_request_conflict":
+        return "A different session was already started with this request, so nothing new was started.";
+      case "expired":
+      case "rate_limited":
+      case "unauthenticated":
+        break;
+      default:
+        return "No session was started. Use New session in Wallie to try again.";
+    }
+  }
   switch (code) {
     case "unconfirmed":
       return "This page couldn’t confirm whether it went through. Open the session to check before trying again.";
+    case "mutation_conflict":
+      return "Different feedback was already sent for this review, so nothing more was sent.";
     case "check_failed":
       return "The session couldn’t be checked first, so nothing was done.";
     case "expired":
@@ -112,9 +172,13 @@ export function botCardFailureCopy(code: string | null) {
     case "retained_content_erased":
       return "This session can’t be unarchived because its retained content was erased.";
     case "rate_limited":
-      return "Too many requests. Wait a moment, then open the session to try again.";
+      return target === "new_session"
+        ? "Too many requests, so no session was started. Wait a moment, then try again from New session."
+        : "Too many requests. Wait a moment, then open the session to try again.";
     case "unauthenticated":
-      return "Sign in again, then open the session to try again.";
+      return target === "new_session"
+        ? "Sign in again, then start the session from New session."
+        : "Sign in again, then open the session to try again.";
     default:
       return "It didn’t go through. Open the session to check.";
   }

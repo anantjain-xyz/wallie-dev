@@ -4,6 +4,7 @@ import {
   BOT_TURN_ERROR_CODES,
   botNoticeCode,
   type BotCardResolutionPayload,
+  type BotNewSessionCardPayload,
   type BotSessionActionCardPayload,
 } from "@/lib/bots/contracts";
 
@@ -220,7 +221,10 @@ describe("bot action cards", () => {
         runStatus: null,
         cancelVia: null,
         archivedAt: null,
+        clarificationId: null,
+        question: null,
       },
+      text: null,
     });
   });
 
@@ -404,5 +408,165 @@ describe("bot action cards", () => {
     expect(counts("bot", "tool_step", { final: true })).toBe(false);
     expect(counts("system", "notice", { code: "card_resolved" })).toBe(false);
     expect(counts("system", "notice", null)).toBe(false);
+  });
+});
+
+describe("bot text cards", () => {
+  const feedback =
+    "Split it in two:\n\n\t1. add the column\n\t2. backfill\n\n**Keep** <b>this</b> & “quotes”.";
+  const requestChanges = (input: unknown = { feedback }): Record<string, unknown> => ({
+    ...cardPayload(),
+    action: "request_changes",
+    input,
+  });
+  const answerClarification = (overrides: Record<string, unknown> = {}) => ({
+    ...cardPayload(),
+    action: "answer_clarification",
+    expected: {
+      ...cardPayload().expected,
+      clarification_id: "b0730000-0000-4000-8000-0000000000d9",
+      question: "Which database?\n  Postgres or the   replica?",
+    },
+    input: { answer: "The replica." },
+    ...overrides,
+  });
+  const newSession = (
+    overrides: Partial<Record<keyof BotNewSessionCardPayload, unknown>> = {},
+  ): Record<string, unknown> => ({
+    card: "new_session",
+    version: 1,
+    action: "create_session",
+    step: 1,
+    request_id: "b0730000-0000-4000-8000-0000000000e1",
+    resolution_request_id: "b0730000-0000-4000-8000-0000000000e2",
+    expires_at: "2026-12-20T10:00:00.123456+00:00",
+    workspace: { id: "b0730000-0000-4000-8000-0000000000c4", slug: "acme" },
+    factory: {
+      id: "b0730000-0000-4000-8000-0000000000e3",
+      slug: "platform",
+      name: "Platform",
+      is_default: false,
+    },
+    expected: { scope: "factory", definition_digest: "a".repeat(64) },
+    input: { title: "CSV export", prompt: "# Export\n\nAs CSV." },
+    ...overrides,
+  });
+
+  it("keeps drafted feedback exactly, without collapsing or shortening it", () => {
+    const card = parseBotCard(requestChanges(), "Request changes.");
+    expect(card).toMatchObject({
+      kind: "session_action",
+      action: "request_changes",
+      text: feedback,
+    });
+    const long = "é".repeat(3_999) + "x";
+    expect(parseBotCard(requestChanges({ feedback: long }), "Request changes.")).toMatchObject({
+      text: long,
+    });
+  });
+
+  it("keeps the whole clarification question and the drafted answer", () => {
+    expect(parseBotCard(answerClarification(), "Answer it.")).toMatchObject({
+      kind: "session_action",
+      action: "answer_clarification",
+      text: "The replica.",
+      expected: {
+        clarificationId: "b0730000-0000-4000-8000-0000000000d9",
+        question: "Which database?\n  Postgres or the   replica?",
+      },
+    });
+  });
+
+  it.each([
+    ["feedback over the limit", requestChanges({ feedback: "x".repeat(4_001) })],
+    ["missing feedback", requestChanges({})],
+    ["feedback under another name", requestChanges({ answer: "x" })],
+    ["untrimmed feedback", requestChanges({ feedback: " x" })],
+    ["feedback with a no-break space at the end", requestChanges({ feedback: "x\u00a0" })],
+    ["feedback with a carriage return", requestChanges({ feedback: "a\r\nb" })],
+    ["feedback with a bell", requestChanges({ feedback: "a\u0007b" })],
+    ["feedback with a zero-width space", requestChanges({ feedback: "a\u200bb" })],
+    ["feedback with a bidi override", requestChanges({ feedback: "a\u202eb" })],
+    ["an answer over the limit", answerClarification({ input: { answer: "a".repeat(2_001) } })],
+    [
+      "an answer without its clarification",
+      answerClarification({ expected: { ...cardPayload().expected } }),
+    ],
+    [
+      "a question over 800 characters",
+      answerClarification({
+        expected: {
+          ...answerClarification().expected,
+          question: "q".repeat(801),
+        },
+      }),
+    ],
+    ["a request without its review identities", { ...requestChanges(), expected: {} }],
+  ])("shows %s as an unknown card without buttons", (_label, payload) => {
+    expect(parseBotCard(payload, "A request.")).toEqual({
+      kind: "unknown",
+      sentence: "A request.",
+    });
+  });
+
+  it("reads a new-session card with its exact title and prompt", () => {
+    expect(parseBotCard(newSession(), "Start a new session in Platform.")).toEqual({
+      kind: "new_session",
+      action: "create_session",
+      sentence: "Start a new session in Platform.",
+      requestId: "b0730000-0000-4000-8000-0000000000e1",
+      resolutionRequestId: "b0730000-0000-4000-8000-0000000000e2",
+      expiresAt: "2026-12-20T10:00:00.123456+00:00",
+      workspace: { id: "b0730000-0000-4000-8000-0000000000c4", slug: "acme" },
+      factory: {
+        id: "b0730000-0000-4000-8000-0000000000e3",
+        slug: "platform",
+        name: "Platform",
+        isDefault: false,
+      },
+      expected: { scope: "factory", definitionDigest: "a".repeat(64) },
+      input: { title: "CSV export", prompt: "# Export\n\nAs CSV." },
+    });
+    expect(
+      parseBotCard(
+        newSession({
+          factory: { ...(newSession().factory as object), is_default: true },
+          expected: { scope: "workspace_default", definition_digest: null },
+          input: { title: null, prompt: "Fix it." },
+        }),
+        "Start.",
+      ),
+    ).toMatchObject({
+      expected: { scope: "workspace_default", definitionDigest: null },
+      input: { title: null, prompt: "Fix it." },
+    });
+  });
+
+  it.each([
+    ["a newer version", { version: 2 }],
+    ["another action", { action: "approve" }],
+    ["a prompt over the limit", { input: { title: null, prompt: "p".repeat(6_001) } }],
+    ["a missing prompt", { input: { title: "T" } }],
+    ["a title on two lines", { input: { title: "a\nb", prompt: "p" } }],
+    ["a title over 200", { input: { title: "t".repeat(201), prompt: "p" } }],
+    [
+      "a factory scope without a digest",
+      { expected: { scope: "factory", definition_digest: null } },
+    ],
+    [
+      "a workspace-default scope on a non-default factory",
+      { expected: { scope: "workspace_default", definition_digest: null } },
+    ],
+    ["a digest that is not one", { expected: { scope: "factory", definition_digest: "abc" } }],
+    [
+      "a workspace slug that is not one",
+      { workspace: { id: "b0730000-0000-4000-8000-0000000000c4", slug: "../x" } },
+    ],
+    ["a bad factory id", { factory: { id: "x", slug: "platform", name: "P", is_default: false } }],
+  ])("shows a new-session card with %s as unknown", (_label, change) => {
+    expect(parseBotCard(newSession(change), "Start.")).toEqual({
+      kind: "unknown",
+      sentence: "Start.",
+    });
   });
 });

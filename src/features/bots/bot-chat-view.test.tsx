@@ -5,7 +5,16 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { testCard, testCardMessage, testResolution } from "./bot-card.fixtures";
+import {
+  TEST_ANSWER,
+  TEST_FEEDBACK,
+  TEST_PROMPT,
+  TEST_QUESTION,
+  testCard,
+  testCardMessage,
+  testNewSessionCard,
+  testResolution,
+} from "./bot-card.fixtures";
 import { BotChatView, BOT_STARTER_PROMPTS } from "./bot-chat-view";
 import type { BotThreadMessage, BotThreadPage } from "./bot-thread-contracts";
 import {
@@ -308,7 +317,12 @@ describe("BotChatView action cards", () => {
     {
       cards = {},
       archived = false,
-    }: { cards?: Record<string, BotCardLocalState>; archived?: boolean } = {},
+      createdSessions = {},
+    }: {
+      cards?: Record<string, BotCardLocalState>;
+      archived?: boolean;
+      createdSessions?: Record<string, string>;
+    } = {},
   ) {
     const handlers = {
       onConfirmCard: vi.fn(),
@@ -326,7 +340,7 @@ describe("BotChatView action cards", () => {
         onDismissPending={vi.fn()}
         onLoadOlder={vi.fn()}
         onSend={vi.fn()}
-        state={{ ...base, cards }}
+        state={{ ...base, cards, createdSessions }}
         workspaceSlug="acme"
         {...handlers}
       />,
@@ -431,6 +445,121 @@ describe("BotChatView action cards", () => {
     expect(screen.getByText("Answer the clarification on #12.")).toBeInTheDocument();
     expect(screen.getByText(/can’t act on this request/u)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Dismiss/u })).not.toBeInTheDocument();
+  });
+
+  describe("text cards", () => {
+    const requestChanges = testCardMessage(testCard("request_changes"), 5);
+    const answer = testCardMessage(testCard("answer_clarification"), 6);
+    const newSession = testCardMessage(testNewSessionCard(), 7);
+    const region = (name: string) => screen.getByRole("region", { name });
+
+    it("shows the drafted feedback in full, as plain text in a focusable region", () => {
+      const { onConfirmCard } = renderCards([requestChanges]);
+      const text = region("Feedback Wallie drafted");
+      // Exactly the stored text: whitespace kept, nothing rendered as Markdown or HTML.
+      expect(text.textContent).toBe(TEST_FEEDBACK);
+      expect(text).toHaveAttribute("tabindex", "0");
+      expect(text.className).toMatch(/whitespace-pre-wrap/u);
+      expect(text.className).toMatch(/overflow-y-auto/u);
+      expect(text.querySelector("b, strong, ol, li")).toBeNull();
+      expect(
+        screen.getByText(`${Array.from(TEST_FEEDBACK).length} characters, shown in full`),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/Nothing is sent until you confirm\./u)).toBeInTheDocument();
+      const confirm = screen.getByRole("button", { name: "Request changes to Plan v2 of #12" });
+      expect(confirm).toHaveTextContent("Request changes");
+      fireEvent.click(confirm);
+      expect(onConfirmCard).toHaveBeenCalledWith(requestChanges, requestChanges.card);
+    });
+
+    it("shows the question and the drafted answer", () => {
+      renderCards([answer]);
+      expect(region("Question").textContent).toBe(TEST_QUESTION);
+      expect(region("Answer Wallie drafted").textContent).toBe(TEST_ANSWER);
+      expect(
+        screen.getByRole("button", { name: "Send the answer to the question on #12" }),
+      ).toHaveTextContent("Send answer");
+    });
+
+    it("shows a new session's factory, title and prompt, and confirms it", () => {
+      const { onConfirmCard, onDismissCard } = renderCards([newSession]);
+      expect(screen.getByText("Factory Platform")).toBeInTheDocument();
+      expect(screen.getByText("CSV export")).toBeInTheDocument();
+      expect(region("Prompt Wallie drafted").textContent).toBe(TEST_PROMPT);
+      fireEvent.click(screen.getByRole("button", { name: "Start a session in Platform" }));
+      expect(onConfirmCard).toHaveBeenCalledWith(newSession, newSession.card);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Dismiss “Start a session in Platform”" }),
+      );
+      expect(onDismissCard).toHaveBeenCalledWith(newSession, newSession.card);
+    });
+
+    it("says when a new session has no drafted title", () => {
+      renderCards([
+        testCardMessage(testNewSessionCard({ input: { title: null, prompt: "Fix it." } }), 7),
+      ]);
+      expect(
+        screen.getByText(/No title: Wallie names the session from the prompt\./u),
+      ).toBeInTheDocument();
+    });
+
+    it("links the session this tab started, and the sessions list after a reload", () => {
+      renderCards([newSession, testResolution(newSession.id, "confirmed", 8)], {
+        createdSessions: { [newSession.id]: "/w/acme/sessions/41" },
+      });
+      expect(screen.getByRole("link", { name: "Open the new session" })).toHaveAttribute(
+        "href",
+        "/w/acme/sessions/41",
+      );
+      cleanup();
+      renderCards([newSession, testResolution(newSession.id, "confirmed", 8)]);
+      expect(screen.queryByRole("link", { name: "Open the new session" })).not.toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Sessions" })).toHaveAttribute(
+        "href",
+        "/w/acme/sessions",
+      );
+    });
+
+    it.each([
+      ["dismissed", null, /Dismissed\. Nothing was sent or changed\./u],
+      ["failed", "session_options_changed", /definition changed since this was proposed/u],
+      ["failed", "unconfirmed", /couldn’t confirm whether the session was started/u],
+    ] as const)(
+      "shows a %s new-session card without buttons, text still shown",
+      (outcome, code, copy) => {
+        renderCards([newSession, testResolution(newSession.id, outcome, 8, code)]);
+        expect(screen.queryByRole("button", { name: /Start a session/u })).not.toBeInTheDocument();
+        expect(screen.getByText(copy)).toBeInTheDocument();
+        expect(region("Prompt Wallie drafted").textContent).toBe(TEST_PROMPT);
+      },
+    );
+
+    it("keeps the text visible while confirming and after it was sent", () => {
+      renderCards([requestChanges], { cards: { [requestChanges.id]: { phase: "confirming" } } });
+      expect(screen.getByText("Sending feedback…")).toBeInTheDocument();
+      expect(region("Feedback Wallie drafted").textContent).toBe(TEST_FEEDBACK);
+      cleanup();
+      renderCards([requestChanges, testResolution(requestChanges.id, "confirmed", 8)]);
+      expect(screen.getByText("Feedback sent. The stage runs again.")).toBeInTheDocument();
+      expect(region("Feedback Wallie drafted").textContent).toBe(TEST_FEEDBACK);
+    });
+
+    it("shows an expired or closed text card without buttons", () => {
+      renderCards([
+        testCardMessage(testNewSessionCard({ expiresAt: "2026-12-19T09:00:00.000Z" }), 7),
+      ]);
+      expect(
+        screen.getByText(/This request expired\. Nothing was sent or changed\./u),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Open Sessions" })).toHaveAttribute(
+        "href",
+        "/w/acme/sessions",
+      );
+      cleanup();
+      renderCards([answer], { archived: true });
+      expect(screen.queryByRole("button", { name: /Send the answer/u })).not.toBeInTheDocument();
+      expect(screen.getByText(/can’t be confirmed here/u)).toBeInTheDocument();
+    });
   });
 
   describe("session events", () => {

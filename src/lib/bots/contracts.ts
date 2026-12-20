@@ -181,9 +181,7 @@ export const BOT_CARD_QUESTION_MAX_CHARS = 800;
 
 /** Code points, as the routes and `char_length` count them. */
 export function codePointLength(text: string) {
-  let length = 0;
-  for (const _ of text) length++;
-  return length;
+  return Array.from(text).length;
 }
 
 /** Why `propose_bot_session_action` appended no card. */

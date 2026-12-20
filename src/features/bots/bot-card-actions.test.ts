@@ -9,7 +9,13 @@ import {
   performBotCardAction,
   recordBotCardResolution,
 } from "./bot-card-actions";
-import { testCard } from "./bot-card.fixtures";
+import {
+  TEST_ANSWER,
+  TEST_FEEDBACK,
+  TEST_PROMPT,
+  testCard,
+  testNewSessionCard,
+} from "./bot-card.fixtures";
 
 const sessionId = testCard("approve").session.id;
 const workspaceId = testCard("approve").session.workspaceId;
@@ -324,5 +330,243 @@ describe("botCardOutcomeStore", () => {
     expect(botCardOutcomeStore.read("x")).toBeNull();
     window.localStorage.setItem("wallie.bot-card-outcome:y", "not json");
     expect(botCardOutcomeStore.read("y")).toBeNull();
+  });
+});
+
+describe("text cards", () => {
+  const receipt = {
+    feedbackBatchId: "b0730000-0000-4000-8000-0000000000e1",
+    revisionJobId: "b0730000-0000-4000-8000-0000000000e2",
+    revisionRunId: "b0730000-0000-4000-8000-0000000000e3",
+    revisionGeneration: "b0730000-0000-4000-8000-0000000000e2",
+  };
+
+  it("requests changes with the exact feedback and the card's request id", async () => {
+    const card = testCard("request_changes");
+    fetchMock.mockReturnValueOnce(
+      json(200, { ...phaseResult({ phaseStatus: "rejected" }), ...receipt }),
+    );
+    await expect(performBotCardAction(card, deps)).resolves.toEqual({
+      outcome: "confirmed",
+      resultCode: null,
+    });
+    expect(sent()).toEqual([
+      {
+        url: `/api/sessions/${sessionId}/phase-action`,
+        method: "POST",
+        body: {
+          action: "reject",
+          artifactId: card.expected.artifactId,
+          feedbackSubmission: {
+            expectedReviewRevision: 4,
+            requestId: card.requestId,
+            selectedThreadIds: [],
+          },
+          feedbackText: TEST_FEEDBACK,
+          stageId: card.expected.stageId,
+          version: 2,
+        },
+      },
+    ]);
+    // Byte for byte: tabs, blank lines, Markdown and markup are sent as shown.
+    const body = String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body);
+    expect((JSON.parse(body) as { feedbackText: string }).feedbackText).toBe(TEST_FEEDBACK);
+  });
+
+  it("accepts the 202 receipt of feedback still being reconciled", async () => {
+    fetchMock.mockReturnValueOnce(json(202, { ...receipt, reconciliationRequired: true }));
+    await expect(performBotCardAction(testCard("request_changes"), deps)).resolves.toEqual({
+      outcome: "confirmed",
+      resultCode: null,
+    });
+  });
+
+  it.each([
+    ["a phase result without a feedback receipt", () => json(200, phaseResult())],
+    [
+      "a receipt for another session",
+      () => json(200, { ...phaseResult({ id: "other" }), ...receipt }),
+    ],
+    [
+      "a mismatched revision generation",
+      () => json(200, { ...phaseResult(), ...receipt, revisionGeneration: "x" }),
+    ],
+    ["a lost answer", () => Promise.reject(new TypeError("offline"))],
+  ])("reports %s as unconfirmed", async (_label, reply) => {
+    fetchMock.mockImplementationOnce(reply);
+    await expect(performBotCardAction(testCard("request_changes"), deps)).resolves.toEqual({
+      outcome: "failed",
+      resultCode: "unconfirmed",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("maps a request-changes refusal to the route's reason or code", async () => {
+    fetchMock.mockReturnValueOnce(json(409, { code: "stale_version", error: "Stale." }));
+    await expect(performBotCardAction(testCard("request_changes"), deps)).resolves.toEqual({
+      outcome: "failed",
+      resultCode: "stale_version",
+    });
+    fetchMock.mockReturnValueOnce(json(409, { code: "mutation_conflict", error: "Conflict." }));
+    await expect(performBotCardAction(testCard("request_changes"), deps)).resolves.toMatchObject({
+      resultCode: "mutation_conflict",
+    });
+  });
+
+  it("answers the clarification with the exact answer and the card's identities", async () => {
+    const card = testCard("answer_clarification");
+    fetchMock.mockReturnValueOnce(
+      json(200, {
+        clarificationId: card.expected.clarificationId,
+        feedbackBatchId: null,
+        jobId: null,
+        runId: null,
+        executionExhausted: false,
+        replayed: false,
+      }),
+    );
+    await expect(performBotCardAction(card, deps)).resolves.toEqual({
+      outcome: "confirmed",
+      resultCode: null,
+    });
+    expect(sent()).toEqual([
+      {
+        url: `/api/sessions/${sessionId}/specification`,
+        method: "POST",
+        body: {
+          answer: TEST_ANSWER,
+          artifactId: card.expected.artifactId,
+          artifactVersion: 1,
+          clarificationId: card.expected.clarificationId,
+          requestId: card.requestId,
+          reviewRevision: 3,
+        },
+      },
+    ]);
+  });
+
+  it("treats an answer receipt for another clarification as unconfirmed", async () => {
+    fetchMock.mockReturnValueOnce(
+      json(200, {
+        clarificationId: "b0730000-0000-4000-8000-0000000000ff",
+        feedbackBatchId: null,
+        jobId: null,
+        runId: null,
+        executionExhausted: false,
+        replayed: true,
+      }),
+    );
+    await expect(performBotCardAction(testCard("answer_clarification"), deps)).resolves.toEqual({
+      outcome: "failed",
+      resultCode: "unconfirmed",
+    });
+  });
+
+  it("maps a changed clarification (409 without a code) to stale", async () => {
+    fetchMock.mockReturnValueOnce(json(409, { error: "Changed." }));
+    await expect(performBotCardAction(testCard("answer_clarification"), deps)).resolves.toEqual({
+      outcome: "failed",
+      resultCode: "stale",
+    });
+  });
+
+  it("starts a session in a factory with its definition digest and returns the new page", async () => {
+    const card = testNewSessionCard();
+    fetchMock.mockReturnValueOnce(
+      json(201, { canonicalUrl: "/w/acme/sessions/41", number: 41, processScheduled: true }),
+    );
+    await expect(performBotCardAction(card, deps)).resolves.toEqual({
+      outcome: "confirmed",
+      resultCode: null,
+      sessionPath: "/w/acme/sessions/41",
+    });
+    expect(sent()).toEqual([
+      {
+        url: "/api/sessions",
+        method: "POST",
+        body: {
+          attachmentIds: [],
+          factoryDefinitionDigest: "d".repeat(64),
+          factoryId: card.factory.id,
+          githubRepositoryId: null,
+          linearIssueUrl: null,
+          promptMd: TEST_PROMPT,
+          requestId: card.requestId,
+          title: "CSV export",
+          workspaceId,
+        },
+      },
+    ]);
+  });
+
+  it("starts a workspace-default session without naming the factory, as the dialog does", async () => {
+    const card = testNewSessionCard({
+      expected: { scope: "workspace_default", definitionDigest: null },
+      factory: { ...testNewSessionCard().factory, isDefault: true },
+      input: { title: null, prompt: "Fix it." },
+    });
+    fetchMock.mockReturnValueOnce(json(201, { canonicalUrl: "/w/acme/sessions/42", number: 42 }));
+    await performBotCardAction(card, deps);
+    expect(sent()[0]!.body).toEqual({
+      attachmentIds: [],
+      githubRepositoryId: null,
+      linearIssueUrl: null,
+      promptMd: "Fix it.",
+      requestId: card.requestId,
+      title: null,
+      workspaceId,
+    });
+  });
+
+  it.each([
+    ["no number", { canonicalUrl: "/w/acme/sessions/41" }],
+    ["another workspace's page", { canonicalUrl: "/w/other/sessions/41", number: 41 }],
+    ["a page for another number", { canonicalUrl: "/w/acme/sessions/40", number: 41 }],
+    ["an off-site link", { canonicalUrl: "https://evil.test/w/acme/sessions/41", number: 41 }],
+  ])("reports a creation answer with %s as unconfirmed", async (_label, body) => {
+    fetchMock.mockReturnValueOnce(json(201, body));
+    await expect(performBotCardAction(testNewSessionCard(), deps)).resolves.toEqual({
+      outcome: "failed",
+      resultCode: "unconfirmed",
+    });
+  });
+
+  it("maps a changed definition to session_options_changed", async () => {
+    fetchMock.mockReturnValueOnce(
+      json(409, { code: "session_options_changed", error: "Changed.", setupHref: null }),
+    );
+    await expect(performBotCardAction(testNewSessionCard(), deps)).resolves.toEqual({
+      outcome: "failed",
+      resultCode: "session_options_changed",
+    });
+  });
+
+  it("never sends a text card twice from this browser", async () => {
+    const card = testNewSessionCard();
+    fetchMock.mockReturnValueOnce(json(201, { canonicalUrl: "/w/acme/sessions/41", number: 41 }));
+    await confirmBotCardOnce("card-1", card, deps);
+    await expect(confirmBotCardOnce("card-1", card, deps)).resolves.toEqual({
+      outcome: "failed",
+      resultCode: "unconfirmed",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a created session's page with its stored outcome until it is recorded", () => {
+    botCardOutcomeStore.write("card-2", {
+      outcome: "confirmed",
+      resultCode: null,
+      sessionPath: "/w/acme/sessions/41",
+    });
+    expect(botCardOutcomeStore.read("card-2")).toEqual({
+      outcome: "confirmed",
+      resultCode: null,
+      sessionPath: "/w/acme/sessions/41",
+    });
+    window.localStorage.setItem(
+      "wallie.bot-card-outcome:card-3",
+      JSON.stringify({ outcome: "confirmed", resultCode: null, sessionPath: "https://evil.test/" }),
+    );
+    expect(botCardOutcomeStore.read("card-3")).toEqual({ outcome: "confirmed", resultCode: null });
   });
 });
