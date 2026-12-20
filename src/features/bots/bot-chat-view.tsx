@@ -8,18 +8,14 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type FormEvent,
-  type KeyboardEvent,
   type ReactNode,
 } from "react";
 
-import { MarkdownContent } from "@/components/shared/markdown-content";
 import { Spinner } from "@/components/shared/spinner";
 import { TimeDisplay } from "@/components/shared/time-display";
 import { WallieMark } from "@/components/shared/wallie-mark";
-import { Disclosure } from "@/components/ui/disclosure";
 import { useOptionalLiveRegion } from "@/components/ui/live-region";
-import { DictationButton } from "@/features/dictation/dictation-button";
+import { allowsMotion } from "@/components/ui/motion";
 import { insertDictatedText } from "@/features/dictation/text-insertion";
 import type { WallieRealtimeConnectionState } from "@/features/wallie/activity-summary";
 import { BOT_OPENROUTER_SECRET_NAME } from "@/lib/bots/contracts";
@@ -42,26 +38,40 @@ import {
 } from "./bot-card-copy";
 import {
   botNoticeKindForError,
-  type BotBrief,
   type BotCardResolution,
   type BotNoticeKind,
   type BotSessionEventNotice,
-  type BotToolStepStatus,
 } from "@/lib/bots/message-payload";
+import { BotComposer } from "./bot-composer";
 import { BotMemoryNoticeView, botMemoryAnnouncement, botSavedNoteState } from "./bot-memory-notice";
-import { botSendErrorCopy } from "./bot-send-errors";
+import {
+  BOT_ROW_GRID,
+  BotActivity,
+  BotDayLine,
+  BotMemberRow,
+  BotMessageGroup,
+} from "./bot-message-group";
 import { BotSpendNotice, botSpendNoticeTitle } from "./bot-spend-notice";
-import { botRetryErrorCopy, botRetryErrorIsTransient } from "./bot-settings-contracts";
+import {
+  botRetryErrorCopy,
+  botRetryErrorIsTransient,
+  botStopErrorCopy,
+} from "./bot-settings-contracts";
 import {
   BOT_MESSAGE_MAX_CHARACTERS,
   type BotThreadMessage,
   type BotTurnView,
 } from "./bot-thread-contracts";
+import { BotThreadEmpty } from "./bot-thread-empty";
+import { botNewBelowCount, buildBotThreadLayout } from "./bot-thread-layout";
 import {
+  botActiveTurnId,
   botCardStatus,
   botForgottenNoteIds,
   botMessageLength,
   botRetryableTurnId,
+  botStopPending,
+  botStoppableTurnId,
   botWorkingState,
   buildBotThreadRows,
   sendableBotMessage,
@@ -70,9 +80,11 @@ import {
   type BotNoteLocal,
   type BotThreadRow,
   type BotThreadState,
+  type BotTurnOutcomeKind,
   type BotTurnRetryLocal,
   type PendingBotMessage,
 } from "./bot-thread-state";
+import { botDayOf } from "./bot-thread-time";
 
 /**
  * Starter prompts for a new thread. Wallie reads sessions and can propose
@@ -122,6 +134,17 @@ export type BotChatViewProps = {
   onRetryTurn?: (turnId: string) => void;
   /** Sends text; a retry passes the failed message's request id so it stays idempotent. */
   onSend: (text: string, requestId?: string) => void;
+  /**
+   * Stop on the reply in progress (`stop_bot_turn` on `botStoppableTurnId`).
+   * Without it the composer offers no Stop.
+   */
+  onStop?: () => void;
+  /**
+   * Unarchive from the archived note under the thread. Resolves to an error
+   * to show beside the button, or null once the bot is active again. Without
+   * it the note points to Settings.
+   */
+  onUnarchive?: () => Promise<string | null>;
   /**
    * The newest loaded message is on screen in a visible tab: on load, when
    * messages arrive while the reader is at the bottom, when they scroll back
@@ -179,6 +202,20 @@ function announcementFor(message: BotThreadMessage, botName: string) {
   return null;
 }
 
+function ArrowDownIcon() {
+  return (
+    <svg aria-hidden="true" className="size-4" fill="none" viewBox="0 0 16 16">
+      <path
+        d="M8 3.5v9m0 0L4.5 9M8 12.5 11.5 9"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.5"
+      />
+    </svg>
+  );
+}
+
 export function BotChatView({
   canManageWorkspace,
   className,
@@ -197,6 +234,8 @@ export function BotChatView({
   onRetryTurn,
   onSeen,
   onSend,
+  onStop,
+  onUnarchive,
   state,
   takeComposerFocus,
   toolStepsOpen = false,
@@ -206,12 +245,13 @@ export function BotChatView({
   const [draft, setDraft] = useState(initialDraft);
   const [draftError, setDraftError] = useState<string | null>(null);
   const [dictationBusy, setDictationBusy] = useState(false);
+  const [unarchive, setUnarchive] = useState<{ pending: boolean; error: string | null }>({
+    pending: false,
+    error: null,
+  });
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const takeComposerFocusRef = useRef(takeComposerFocus);
-  useEffect(() => {
-    if (takeComposerFocusRef.current?.()) textareaRef.current?.focus();
-  }, []);
   const pinnedRef = useRef(true);
   const scrollToEndRef = useRef(true);
   const olderAnchorRef = useRef<{ height: number; top: number; first: number } | null>(null);
@@ -223,7 +263,6 @@ export function BotChatView({
   const errorId = useId();
 
   const rows = buildBotThreadRows(state);
-  const working = botWorkingState(state);
   const retryableTurnId = onRetryTurn ? botRetryableTurnId(state) : null;
   const retriedTurnIds = new Set(
     Object.values(state.turns).flatMap(({ retryOfTurnId }) =>
@@ -235,23 +274,72 @@ export function BotChatView({
   const notesClosed = state.unavailable;
   const archived = state.bot.status === "archived";
   const composerDisabled = archived || state.unavailable;
-  const empty = !state.messages.length && !state.pending.length && !state.hasOlder;
+  const working = botWorkingState(state);
+  const empty = !state.messages.length && !state.pending.length && !state.hasOlder && !working;
   const length = botMessageLength(draft);
   const overLimit = length > BOT_MESSAGE_MAX_CHARACTERS;
   const integrationsHref = workspaceIntegrationsPath(workspaceSlug, "workspace-secrets");
   const spendSettingsHref = workspaceUsageAndRetentionPath(workspaceSlug, "bot-spending");
   const notice = connectionNotice(connection);
   const firstSequence = state.messages[0]?.sequence ?? null;
+  const newestSequence = state.messages.at(-1)?.sequence ?? 0;
+
+  // Stop: offered on the reply in progress, kept (disabled) while its request is out.
+  const stoppableTurnId = onStop && !composerDisabled ? botStoppableTurnId(state) : null;
+  const stopPending = botStopPending(state);
+  const stopFailure = stoppableTurnId ? state.stops[stoppableTurnId] : undefined;
+  const stopError =
+    stopFailure?.phase === "failed" ? botStopErrorCopy(stopFailure.error, botName) : null;
+
+  // The working row: the turn the thread shows as working, with what it is doing.
+  const liveTurnId = working ? botActiveTurnId(state) : null;
+  const liveTurn = liveTurnId ? state.turns[liveTurnId] : undefined;
+  const liveLabel = working === "briefing" ? "Writing a brief" : "Thinking it through";
+
   // Cards expire on their own clock; start from the server's time so the first render matches.
+  // Times and days show in UTC until hydrated, then in the reader's own zone.
   const [now, setNow] = useState(() => Date.parse(initialNow));
+  const [hydrated, setHydrated] = useState(false);
   useEffect(() => {
-    const tick = () => setNow(Date.now());
+    const tick = () => {
+      setNow(Date.now());
+      setHydrated(true);
+    };
     const first = window.setTimeout(tick, 0);
     const timer = window.setInterval(tick, 30_000);
     return () => {
       window.clearTimeout(first);
       window.clearInterval(timer);
     };
+  }, []);
+
+  const items = buildBotThreadLayout({
+    rows,
+    liveTurnId,
+    liveAt: liveTurn?.queuedAt ?? null,
+    dayOf: (iso) => botDayOf(iso, hydrated),
+  });
+
+  // Jump to latest: shown while the reader is scrolled up, counting what arrived below.
+  const [pinned, setPinned] = useState(true);
+  const [seenThrough, setSeenThrough] = useState(newestSequence);
+  if (pinned && seenThrough !== newestSequence) setSeenThrough(newestSequence);
+  const newBelow = pinned ? 0 : botNewBelowCount(state.messages, seenThrough);
+
+  const takeComposerFocusRef = useRef(takeComposerFocus);
+  useEffect(() => {
+    const textarea = textareaRef.current;
+    if (!textarea || textarea.disabled) return;
+    // A bot just created always takes focus; otherwise only where typing needs no tap.
+    const fine =
+      typeof window.matchMedia === "function" && window.matchMedia("(pointer: fine)").matches;
+    if (takeComposerFocusRef.current?.() || fine) textarea.focus({ preventScroll: true });
+  }, []);
+
+  const scrollToEnd = useCallback((element: HTMLElement) => {
+    element.scrollTop = element.scrollHeight;
+    pinnedRef.current = true;
+    setPinned(true);
   }, []);
 
   // Keep the reader's place when older history lands above it; otherwise follow
@@ -268,11 +356,24 @@ export function BotChatView({
     // A new thread's introduction reads from its top.
     if (empty) return;
     if (scrollToEndRef.current || pinnedRef.current) {
-      element.scrollTop = element.scrollHeight;
       scrollToEndRef.current = false;
-      pinnedRef.current = true;
+      scrollToEnd(element);
     }
-  }, [empty, firstSequence, rows.length, state.messages, state.pending, working]);
+  }, [empty, firstSequence, rows.length, scrollToEnd, state.messages, state.pending, working]);
+
+  // Stay at the latest message when the layout changes under the reader: the
+  // composer growing, fonts, an activity line opening, a narrower window.
+  useEffect(() => {
+    const element = scrollRef.current;
+    const content = contentRef.current;
+    if (!element || !content || typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(() => {
+      if (pinnedRef.current && !empty) element.scrollTop = element.scrollHeight;
+    });
+    observer.observe(element);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [empty]);
 
   useEffect(() => {
     if (olderStatus === "error") olderAnchorRef.current = null;
@@ -330,6 +431,11 @@ export function BotChatView({
     });
   }
 
+  function send(text: string) {
+    scrollToEndRef.current = true;
+    onSend(text);
+  }
+
   function submit() {
     if (composerDisabled || dictationBusy) return;
     if (overLimit) {
@@ -340,22 +446,10 @@ export function BotChatView({
     }
     const text = sendableBotMessage(draft);
     if (!text) return;
-    scrollToEndRef.current = true;
-    onSend(text);
+    send(text);
     setDraft("");
     setDraftError(null);
     focusComposer(0);
-  }
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    submit();
-  }
-
-  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-    event.preventDefault();
-    submit();
   }
 
   function handleDictation(transcript: string) {
@@ -398,6 +492,24 @@ export function BotChatView({
     onLoadOlder();
   }
 
+  function jumpToLatest() {
+    const element = scrollRef.current;
+    if (!element) return;
+    const smooth = typeof window.matchMedia === "function" && allowsMotion();
+    element.scrollTo({ top: element.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+    // The button goes once the reader is at the bottom; keep focus somewhere useful.
+    const textarea = textareaRef.current;
+    if (textarea && !textarea.disabled) textarea.focus({ preventScroll: true });
+    else element.focus({ preventScroll: true });
+  }
+
+  async function unarchiveBot() {
+    if (!onUnarchive || unarchive.pending) return;
+    setUnarchive({ pending: true, error: null });
+    const error = await onUnarchive();
+    setUnarchive({ pending: false, error });
+  }
+
   const describedBy = [
     draftError ? errorId : null,
     composerDisabled ? null : hintId,
@@ -405,6 +517,31 @@ export function BotChatView({
   ]
     .filter(Boolean)
     .join(" ");
+
+  const rowProps: Omit<RowProps, "row"> = {
+    botName,
+    canManageWorkspace,
+    cardsClosed: composerDisabled,
+    cardStates: state.cards,
+    createdSessions: state.createdSessions,
+    disabled: composerDisabled,
+    forgottenNoteIds,
+    initialNow,
+    integrationsHref,
+    spendSettingsHref,
+    noteStates: state.notes,
+    now,
+    onConfirmCard,
+    onDismissCard,
+    onForgetNote: notesClosed ? undefined : onForgetNote,
+    onRetryCardRecord,
+    onRetryTurn,
+    retries: state.retries,
+    retriedTurnIds,
+    retryableTurnId,
+    toolStepsOpen,
+  };
+  const renderRow = (row: BotThreadRow) => <BotThreadRowView {...rowProps} row={row} />;
 
   return (
     <section aria-labelledby={titleId} className={cn("flex min-h-0 flex-col", className)}>
@@ -438,101 +575,124 @@ export function BotChatView({
         ) : null}
       </header>
 
-      <div
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain py-4"
-        data-bot-thread-scroller=""
-        onScroll={(event) => {
-          const element = event.currentTarget;
-          const pinned =
-            element.scrollHeight - element.scrollTop - element.clientHeight < PINNED_THRESHOLD_PX;
-          pinnedRef.current = pinned;
-          if (pinned) reportSeen();
-        }}
-        ref={scrollRef}
-      >
-        {/* Short threads sit just above the composer, like the end of a long one. */}
-        <div className={cn("mt-auto", empty && "mb-auto")}>
-          {state.hasOlder ? (
-            <div className="mb-4 flex flex-wrap items-center justify-center gap-2">
-              <button
-                className="ui-button min-h-9 text-xs"
-                disabled={olderStatus === "loading"}
-                onClick={loadOlder}
-                type="button"
-              >
-                {olderStatus === "loading" ? "Loading earlier messages…" : "Load earlier messages"}
-              </button>
-              {olderStatus === "error" ? (
-                <p className="text-xs text-danger" role="alert">
-                  Couldn’t load earlier messages.
-                </p>
-              ) : null}
-            </div>
-          ) : null}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        {/* A tab stop: the keyboard scrolls the conversation from here, and
+            while focus is in it each of the member's messages shows its time. */}
+        <div
+          aria-label={`${botName} conversation`}
+          className="group/thread flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pt-6 pb-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+          data-bot-thread-scroller=""
+          onScroll={(event) => {
+            const element = event.currentTarget;
+            const atEnd =
+              element.scrollHeight - element.scrollTop - element.clientHeight < PINNED_THRESHOLD_PX;
+            pinnedRef.current = atEnd;
+            if (atEnd !== pinned) setPinned(atEnd);
+            if (atEnd) reportSeen();
+          }}
+          ref={scrollRef}
+          role="region"
+          tabIndex={0}
+        >
+          {/* Short threads sit just above the composer, like the end of a long one. */}
+          <div className={cn("mt-auto", empty && "mb-auto")} ref={contentRef}>
+            {state.hasOlder ? (
+              <div className="mb-4 flex flex-wrap items-center justify-center gap-2">
+                <button
+                  className="ui-button min-h-9 text-xs"
+                  disabled={olderStatus === "loading"}
+                  onClick={loadOlder}
+                  type="button"
+                >
+                  {olderStatus === "loading"
+                    ? "Loading earlier messages…"
+                    : "Load earlier messages"}
+                </button>
+                {olderStatus === "error" ? (
+                  <p className="text-xs text-danger" role="alert">
+                    Couldn’t load earlier messages.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
 
-          {empty ? (
-            <BotEmptyState
-              botName={botName}
-              disabled={composerDisabled}
-              onPick={(prompt) => {
-                updateDraft(prompt);
-                focusComposer();
-              }}
-            />
-          ) : (
-            <ol
-              aria-label={`Conversation with ${botName}`}
-              aria-live="off"
-              className="flex flex-col gap-4"
-              role="log"
-            >
-              {rows.map((row) => (
-                <li className="min-w-0" key={row.key}>
-                  <BotThreadRowView
-                    botName={botName}
-                    canManageWorkspace={canManageWorkspace}
-                    cardsClosed={composerDisabled}
-                    cardStates={state.cards}
-                    createdSessions={state.createdSessions}
-                    disabled={composerDisabled}
-                    forgottenNoteIds={forgottenNoteIds}
-                    initialNow={initialNow}
-                    integrationsHref={integrationsHref}
-                    spendSettingsHref={spendSettingsHref}
-                    noteStates={state.notes}
-                    now={now}
-                    onConfirmCard={onConfirmCard}
-                    onDismissCard={onDismissCard}
-                    onEdit={editPending}
-                    onForgetNote={notesClosed ? undefined : onForgetNote}
-                    onRetry={retryPending}
-                    onRetryCardRecord={onRetryCardRecord}
-                    onRetryTurn={onRetryTurn}
-                    retries={state.retries}
-                    retriedTurnIds={retriedTurnIds}
-                    retryableTurnId={retryableTurnId}
-                    row={row}
-                    toolStepsOpen={toolStepsOpen}
-                  />
-                </li>
-              ))}
-            </ol>
-          )}
-
-          {working ? (
-            <p className="mt-4 flex items-center gap-2 text-sm text-muted" role="status">
-              <Spinner />
-              {working === "running"
-                ? `${botName} is working…`
-                : working === "briefing"
-                  ? `${botName} is writing a brief…`
-                  : `${botName} will reply shortly…`}
-            </p>
-          ) : null}
+            {empty ? (
+              <BotThreadEmpty
+                bot={state.bot}
+                disabled={composerDisabled}
+                onAsk={(prompt) => send(prompt)}
+                prompts={BOT_STARTER_PROMPTS}
+              />
+            ) : (
+              <ol aria-label={`Conversation with ${botName}`} aria-live="off" role="log">
+                {items.map((item, index) => (
+                  <li
+                    className={cn(
+                      "min-w-0",
+                      index === 0
+                        ? null
+                        : item.kind === "day"
+                          ? "mt-7"
+                          : item.kind === "event"
+                            ? "mt-2.5"
+                            : "mt-[18px]",
+                    )}
+                    key={item.key}
+                  >
+                    {item.kind === "day" ? (
+                      <BotDayLine at={item.at} hydrated={hydrated} now={now} />
+                    ) : item.kind === "member" ? (
+                      <BotMemberRow
+                        disabled={composerDisabled}
+                        hydrated={hydrated}
+                        onEdit={editPending}
+                        onRetry={retryPending}
+                        row={item.row}
+                      />
+                    ) : item.kind === "bot" ? (
+                      <BotMessageGroup
+                        bot={state.bot}
+                        hydrated={hydrated}
+                        item={item}
+                        liveLabel={liveLabel}
+                        renderRow={renderRow}
+                        stopping={stopPending}
+                        toolStepsOpen={toolStepsOpen}
+                      />
+                    ) : (
+                      <div className={BOT_ROW_GRID}>
+                        <span aria-hidden="true" />
+                        <div className="min-w-0">{renderRow(item.row)}</div>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
         </div>
+        {pinned || empty ? null : (
+          <button
+            aria-label={newBelow ? `${newBelow} new, jump to latest` : "Jump to latest"}
+            className="ui-button absolute end-0 bottom-3 z-10 size-8 p-0 shadow-[var(--shadow-elevated)] motion-safe:animate-[wallie-popover-enter_160ms_cubic-bezier(.16,1,.3,1)_both] max-sm:end-1"
+            data-bot-jump=""
+            onClick={jumpToLatest}
+            type="button"
+          >
+            <ArrowDownIcon />
+            {newBelow ? (
+              <span
+                aria-hidden="true"
+                className="absolute -top-2 -end-2 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-accent type-annotation px-[5px] leading-none font-semibold text-sheet tabular-nums"
+              >
+                {newBelow}
+              </span>
+            ) : null}
+          </button>
+        )}
       </div>
 
-      <div className="shrink-0 border-t border-border pt-3 pb-3 sm:pb-6">
+      <div className="shrink-0 pb-3 sm:pb-6">
         {notice ? (
           <p className="mb-2 text-xs text-muted" role="status">
             {notice}
@@ -542,117 +702,63 @@ export function BotChatView({
           <p className="mb-2 text-sm text-danger" role="alert">
             This conversation isn’t available anymore. Reload the page to check your access.
           </p>
-        ) : archived ? (
-          <p className="mb-2 text-sm text-muted" role="status">
-            {botName} is archived. You can read this conversation, but not send new messages.
-            Unarchive it in Settings to talk again.
-          </p>
         ) : null}
-        <form aria-label={`Message ${botName}`} onSubmit={handleSubmit}>
-          <div className="ui-composer">
-            <textarea
-              aria-describedby={describedBy || undefined}
-              aria-invalid={overLimit || Boolean(draftError)}
-              aria-label={`Message ${botName}`}
-              autoComplete="off"
-              className="max-h-[30dvh] min-h-12 text-[15px] leading-6 [field-sizing:content] max-sm:text-base"
-              disabled={composerDisabled}
-              enterKeyHint="send"
-              name="message"
-              onChange={(event) => updateDraft(event.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder={composerDisabled ? undefined : `Message ${botName}…`}
-              ref={textareaRef}
-              rows={1}
-              value={draft}
-            />
-            <div className="flex flex-wrap items-center gap-2 px-2 pb-2">
-              <DictationButton
-                disabled={composerDisabled}
-                onBusyChange={setDictationBusy}
-                onTranscript={handleDictation}
-              />
-              {composerDisabled ? null : (
-                <p className="text-xs text-muted max-sm:sr-only" id={hintId}>
-                  Enter to send, Shift+Enter for a new line.
-                </p>
-              )}
-              {length >= COUNTER_FROM ? (
-                <p
-                  className={cn(
-                    "ms-auto text-xs tabular-nums",
-                    overLimit ? "text-danger" : "text-muted",
-                  )}
-                  id={counterId}
-                >
-                  {length.toLocaleString("en-US")} /{" "}
-                  {BOT_MESSAGE_MAX_CHARACTERS.toLocaleString("en-US")}
-                </p>
-              ) : null}
+        {archived && !state.unavailable ? (
+          <div
+            className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border py-2.5 text-[13px] text-muted"
+            data-bot-archived-note=""
+            role="status"
+          >
+            <p className="min-w-0 flex-1">
+              {onUnarchive
+                ? `${botName} is archived. You can read this conversation; unarchive it to talk again.`
+                : `${botName} is archived. You can read this conversation, but not send new messages. Unarchive it in Settings to talk again.`}
+            </p>
+            {onUnarchive ? (
               <button
-                className={cn("ui-button-primary min-h-9", length < COUNTER_FROM && "ms-auto")}
-                disabled={composerDisabled || dictationBusy || !sendableBotMessage(draft)}
-                type="submit"
+                className="ui-button inline-flex min-h-9 items-center gap-2"
+                disabled={unarchive.pending}
+                onClick={() => void unarchiveBot()}
+                type="button"
               >
-                Send
+                {unarchive.pending ? <Spinner /> : null}
+                {unarchive.pending ? "Unarchiving…" : "Unarchive"}
               </button>
-            </div>
+            ) : null}
+            {unarchive.error ? (
+              <p className="w-full text-xs text-danger" role="alert">
+                {unarchive.error}
+              </p>
+            ) : null}
           </div>
-          {draftError ? (
-            <p className="mt-2 text-xs text-danger" id={errorId} role="alert">
-              {draftError}
-            </p>
-          ) : overLimit ? (
-            <p className="mt-2 text-xs text-danger" role="alert">
-              {`Messages can be up to ${BOT_MESSAGE_MAX_CHARACTERS.toLocaleString("en-US")} characters. Shorten this one by ${(length - BOT_MESSAGE_MAX_CHARACTERS).toLocaleString("en-US")}.`}
-            </p>
-          ) : null}
-        </form>
+        ) : (
+          <BotComposer
+            botName={botName}
+            counterId={counterId}
+            describedBy={describedBy}
+            dictationBusy={dictationBusy}
+            disabled={composerDisabled}
+            draft={draft}
+            error={draftError}
+            errorId={errorId}
+            hintId={hintId}
+            length={length}
+            onDictationBusyChange={setDictationBusy}
+            onDictationTranscript={handleDictation}
+            onDraftChange={updateDraft}
+            onSubmit={submit}
+            sendable={Boolean(sendableBotMessage(draft))}
+            stop={{
+              offered: Boolean(stoppableTurnId),
+              pending: stopPending && Boolean(onStop),
+              error: stopError,
+              onStop: () => onStop?.(),
+            }}
+            textareaRef={textareaRef}
+          />
+        )}
       </div>
     </section>
-  );
-}
-
-function BotEmptyState({
-  botName,
-  disabled,
-  onPick,
-}: {
-  botName: string;
-  disabled: boolean;
-  onPick: (prompt: string) => void;
-}) {
-  return (
-    <div className="mx-auto flex max-w-xl flex-col items-center gap-4 py-8 text-center">
-      <WallieMark className="size-10 text-foreground" />
-      <div className="space-y-2">
-        <h2 className="type-section-title">Ask {botName} about your sessions</h2>
-        <p className="text-sm text-muted">
-          {botName} can read your sessions in this workspace and answer questions about them: what’s
-          running, what’s waiting on you, and what happened. Ask it to approve, retry, stop, archive
-          or unarchive a session, or to draft feedback, an answer to a question or a new session,
-          and it shows you a card with exactly what it would do. Nothing is sent or changed until
-          you confirm.
-        </p>
-      </div>
-      <ul
-        aria-label="Starter prompts"
-        className="flex w-full flex-col gap-2 sm:grid sm:grid-cols-2"
-      >
-        {BOT_STARTER_PROMPTS.map((prompt) => (
-          <li key={prompt}>
-            <button
-              className="ui-button min-h-11 w-full justify-start text-start text-sm"
-              disabled={disabled}
-              onClick={() => onPick(prompt)}
-              type="button"
-            >
-              {prompt}
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }
 
@@ -676,9 +782,7 @@ type RowProps = {
   now: number;
   onConfirmCard: BotChatViewProps["onConfirmCard"];
   onDismissCard: BotChatViewProps["onDismissCard"];
-  onEdit: (pending: PendingBotMessage) => void;
   onForgetNote: BotChatViewProps["onForgetNote"];
-  onRetry: (pending: PendingBotMessage) => void;
   onRetryCardRecord: BotChatViewProps["onRetryCardRecord"];
   onRetryTurn: BotChatViewProps["onRetryTurn"];
   /** Try again requests this tab made, by failed turn id. */
@@ -697,13 +801,14 @@ function BotThreadRowView(props: RowProps) {
     case "message":
       return <BotMessageView {...props} message={row.message} />;
     case "tools":
-      return <BotToolSteps active={row.active} open={props.toolStepsOpen} steps={row.steps} />;
+      return <BotActivity defaultOpen={props.toolStepsOpen} steps={row.steps} />;
     case "card":
       return <BotCardView {...props} message={row.message} resolution={row.resolution} />;
     case "turn-outcome":
-      return <BotTurnOutcome {...props} turn={row.turn} />;
+      return <BotTurnOutcome {...props} outcome={row.outcome} turn={row.turn} />;
+    // The member's messages, sent or not, are `BotMemberRow`s.
     case "pending":
-      return <BotPendingMessage {...props} pending={row.pending} />;
+      return null;
   }
 }
 
@@ -724,82 +829,14 @@ function MessageMeta({
   );
 }
 
-/**
- * The heading of a brief: the bot wrote it on its own when a session needed
- * the member, so it says "Brief" and links the session it is about.
- */
-function BotBriefMeta({
-  botName,
-  brief,
-  createdAt,
-  initialNow,
-}: {
-  botName: string;
-  brief: BotBrief;
-  createdAt: string;
-  initialNow: string;
-}) {
-  return (
-    <p className="mb-1 flex flex-wrap items-baseline gap-x-2 text-xs text-muted">
-      <span className="font-medium text-foreground">{botName}</span>
-      <span className="type-annotation rounded-full border border-border px-1.5 py-px font-medium text-muted">
-        Brief
-      </span>
-      <Link
-        aria-label={`Brief about session #${brief.session.number}: ${brief.session.title}`}
-        className="text-accent underline underline-offset-2"
-        href={brief.session.path}
-      >
-        #{brief.session.number}
-      </Link>
-      <TimeDisplay absoluteStyle="short" initialNow={initialNow} value={createdAt} />
-    </p>
-  );
-}
-
-function UserBubble({ children, className }: { children: string; className?: string }) {
-  return (
-    <p
-      className={cn(
-        "rounded-content bg-control-muted px-3 py-2 text-[15px] leading-6 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]",
-        className,
-      )}
-    >
-      {children}
-    </p>
-  );
-}
-
 function BotMessageView({ message, ...props }: RowProps & { message: BotThreadMessage }) {
   const { botName, canManageWorkspace, initialNow, integrationsHref, spendSettingsHref } = props;
   switch (message.view) {
+    // `BotMemberRow` draws the member's messages and `BotMessageGroup` the bot's
+    // answers, under its avatar.
     case "user":
-      return (
-        <div className="ms-auto flex max-w-[85%] flex-col items-end sm:max-w-[75%]">
-          <MessageMeta author="You" createdAt={message.createdAt} initialNow={initialNow} />
-          <UserBubble>{message.text}</UserBubble>
-        </div>
-      );
     case "bot":
-      return (
-        <div className="min-w-0" data-bot-brief={message.brief ? message.brief.event : undefined}>
-          {message.brief ? (
-            <BotBriefMeta
-              botName={botName}
-              brief={message.brief}
-              createdAt={message.createdAt}
-              initialNow={initialNow}
-            />
-          ) : (
-            <MessageMeta author={botName} createdAt={message.createdAt} initialNow={initialNow} />
-          )}
-          {/* The shared 1.25rem list indent clips two-digit markers ("10.") at 15px. */}
-          <MarkdownContent
-            className="min-w-0 text-[15px] leading-6 [overflow-wrap:anywhere] [&_ol]:pl-7"
-            html={message.html}
-          />
-        </div>
-      );
+      return null;
     case "notice":
       return message.notice.kind === "generic" ? (
         <div className="rounded-content border border-border bg-canvas px-3 py-2 text-sm text-muted">
@@ -851,7 +888,7 @@ function BotMessageView({ message, ...props }: RowProps & { message: BotThreadMe
     case "card_resolution":
       return null;
     case "tool_step":
-      return <BotToolSteps active={false} open={false} steps={[message]} />;
+      return <BotActivity defaultOpen={false} steps={[message]} />;
   }
 }
 
@@ -1275,63 +1312,6 @@ function BotCardView({
   );
 }
 
-const STEP_STATUS_LABEL: Record<BotToolStepStatus, string> = {
-  succeeded: "Done",
-  failed: "Failed",
-  unknown: "Step",
-};
-
-function BotToolSteps({
-  active,
-  open,
-  steps,
-}: {
-  /** The turn is still working after these steps. */
-  active: boolean;
-  open: boolean;
-  steps: Extract<BotThreadMessage, { view: "tool_step" }>[];
-}) {
-  const failed = steps.filter(({ step }) => step.status === "failed").length;
-  const count = steps.length === 1 ? "1 tool" : `${steps.length} tools`;
-  return (
-    <Disclosure
-      className="text-xs text-muted"
-      defaultOpen={open}
-      meta={failed ? <span className="text-danger">{failed} failed</span> : null}
-      summary={active ? `Using tools… (${count} so far)` : `Used ${count}`}
-    >
-      <ul aria-label="Activity" className="mt-1 flex flex-col gap-1.5 border-s border-border ps-3">
-        {steps.map(({ sequence, step }) => (
-          <li className="min-w-0" key={sequence}>
-            <span
-              className={cn(
-                "me-2 font-medium",
-                step.status === "failed" ? "text-danger" : "text-foreground",
-              )}
-            >
-              {STEP_STATUS_LABEL[step.status]}
-            </span>
-            <span className="text-foreground [overflow-wrap:anywhere]">
-              {step.summary ?? step.tool ?? "Tool step"}
-            </span>
-            {step.tool || step.arguments ? (
-              <span className="ms-2 [overflow-wrap:anywhere]">
-                {step.tool ? <code className="font-mono">{step.tool}</code> : null}
-                {step.arguments ? ` (${step.arguments})` : null}
-              </span>
-            ) : null}
-            {step.status === "failed" && step.errorCode ? (
-              <span className="ms-2 text-danger">
-                <code className="font-mono">{step.errorCode}</code>
-              </span>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-    </Disclosure>
-  );
-}
-
 type BotProblemNoticeProps = {
   botName: string;
   /** Shown at the end of the notice: Try again, when the turn offers it. */
@@ -1471,9 +1451,18 @@ export function BotProblemNotice({
   );
 }
 
-/** A failed or stopped turn that posted no notice of its own (`message_conflict`, a cancel). */
-function BotTurnOutcome({ turn, ...props }: RowProps & { turn: BotTurnView }) {
+/**
+ * A failed or canceled turn that posted no notice of its own (`message_conflict`,
+ * an archive). A turn the member stopped is not a problem: its group says
+ * "Stopped" beside the time, and this row shows nothing.
+ */
+function BotTurnOutcome({
+  outcome,
+  turn,
+  ...props
+}: RowProps & { outcome: BotTurnOutcomeKind; turn: BotTurnView }) {
   const { botName, canManageWorkspace, initialNow, integrationsHref, spendSettingsHref } = props;
+  if (outcome === "stopped") return null;
   const kind = botNoticeKindForError(turn.errorCode);
   return (
     <div data-bot-turn-outcome={turn.status}>
@@ -1486,7 +1475,7 @@ function BotTurnOutcome({ turn, ...props }: RowProps & { turn: BotTurnView }) {
         integrationsHref={integrationsHref}
         kind={kind === "generic" ? "bot_turn_failed" : kind}
         spendSettingsHref={spendSettingsHref}
-        stopped={turn.status !== "failed"}
+        stopped={outcome === "canceled"}
       >
         <BotTurnRetry {...props} turnId={turn.id} />
       </BotProblemNotice>
@@ -1575,48 +1564,6 @@ function BotTurnRetry({
         <p className="text-xs text-muted">
           {botName} answers your last message again. Nothing is sent twice.
         </p>
-      )}
-    </div>
-  );
-}
-
-function BotPendingMessage({
-  disabled,
-  onEdit,
-  onRetry,
-  pending,
-}: RowProps & { pending: PendingBotMessage }) {
-  const copy = pending.error ? botSendErrorCopy(pending.error) : null;
-  return (
-    <div className="ms-auto flex max-w-[85%] flex-col items-end sm:max-w-[75%]">
-      <p className="mb-1 text-xs font-medium text-foreground">You</p>
-      <UserBubble className={cn(pending.status === "sending" && "opacity-70")}>
-        {pending.text}
-      </UserBubble>
-      {pending.status === "sending" ? (
-        <p className="mt-1 text-xs text-muted">Sending…</p>
-      ) : (
-        <div className="mt-1 flex flex-wrap items-center justify-end gap-2">
-          <p className="text-xs text-danger" role="alert">
-            {copy?.message}
-          </p>
-          {copy?.retryable && !disabled ? (
-            <button
-              className="ui-button min-h-9 text-xs"
-              onClick={() => onRetry(pending)}
-              type="button"
-            >
-              Retry
-            </button>
-          ) : null}
-          <button
-            className="ui-button min-h-9 text-xs"
-            onClick={() => onEdit(pending)}
-            type="button"
-          >
-            {disabled ? "Dismiss" : "Edit"}
-          </button>
-        </div>
       )}
     </div>
   );

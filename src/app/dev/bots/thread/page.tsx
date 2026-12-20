@@ -1,0 +1,67 @@
+import Link from "next/link";
+
+import { FixtureChat } from "../fixture-chat";
+import { THREAD_STATES, threadFixture, type ThreadState } from "../fixture-thread-states";
+
+const LABELS: Record<ThreadState, string> = {
+  conversation: "Conversation",
+  working: "Reply in progress, Stop offered",
+  thinking: "Thinking, no step yet",
+  stopped: "Stopped reply",
+  "stop-failed": "Stop did not go through",
+  failed: "Failed reply with Try again",
+  long: "Long thread",
+  empty: "Empty, Wallie",
+  "empty-custom": "Empty, custom look and colour",
+  archived: "Archived bot",
+  "archived-empty": "Archived, no messages",
+  custom: "Custom look and colour",
+};
+
+function isThreadState(value: string | undefined): value is ThreadState {
+  return (THREAD_STATES as readonly string[]).includes(value ?? "");
+}
+
+/**
+ * One conversation state at the real page's size, for screenshots and
+ * interaction checks: `?state=working`, `?state=long`, … (see `THREAD_STATES`).
+ */
+export default async function BotThreadFixturePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ state?: string }>;
+}) {
+  const { state: requested } = await searchParams;
+  const state = isThreadState(requested) ? requested : "conversation";
+  // Relative to the real clock so the day lines read Today and Yesterday.
+  const now = new Date().getTime();
+  const fixture = threadFixture(state, now);
+  return (
+    <main className="mx-auto flex h-dvh w-full max-w-3xl flex-col px-4 sm:px-8">
+      <nav
+        aria-label="Thread fixtures"
+        className="flex shrink-0 gap-x-3 overflow-x-auto py-1.5 text-xs whitespace-nowrap text-muted [scrollbar-width:none]"
+      >
+        {THREAD_STATES.map((name) => (
+          <Link
+            aria-current={name === state ? "page" : undefined}
+            className="hover:text-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
+            href={`/dev/bots/thread?state=${name}`}
+            key={name}
+          >
+            {LABELS[name]}
+          </Link>
+        ))}
+      </nav>
+      <div className="flex min-h-0 flex-1 flex-col">
+        <FixtureChat
+          arrival={fixture.arrival}
+          initialNow={new Date(now).toISOString()}
+          key={state}
+          page={fixture.page}
+          stops={fixture.stops}
+        />
+      </div>
+    </main>
+  );
+}
