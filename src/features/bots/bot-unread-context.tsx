@@ -16,7 +16,7 @@ import type { BotUnreadSnapshot, BotUnreadSubscription } from "./bot-unread-subs
 const BotUnreadContext = createContext<BotUnreadSubscription | null>(null);
 const noSubscriptionSnapshot = {
   status: "loading",
-  botId: null,
+  bots: null,
   unread: null,
 } as const satisfies BotUnreadSnapshot;
 const subscribeNothing = () => () => {};
@@ -55,9 +55,10 @@ export function BotUnreadProvider({
 
 export type BotUnreadState = BotUnreadSnapshot & {
   reportVerifiedUnread: BotUnreadSubscription["reportVerifiedUnread"];
+  refresh: BotUnreadSubscription["refresh"];
 };
 
-/** The badge's state, or null outside a workspace (fixtures, tests). */
+/** The badge's and switcher's state, or null outside a workspace (fixtures, tests). */
 export function useOptionalBotUnread(): BotUnreadState | null {
   const subscription = useContext(BotUnreadContext);
   const snapshot = useSyncExternalStore(
@@ -66,5 +67,9 @@ export function useOptionalBotUnread(): BotUnreadState | null {
     subscription?.getServerSnapshot ?? getNoSubscriptionSnapshot,
   );
   if (!subscription) return null;
-  return { ...snapshot, reportVerifiedUnread: subscription.reportVerifiedUnread };
+  return {
+    ...snapshot,
+    reportVerifiedUnread: subscription.reportVerifiedUnread,
+    refresh: subscription.refresh,
+  };
 }

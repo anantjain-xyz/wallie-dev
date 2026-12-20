@@ -17,10 +17,11 @@ afterEach(() => {
 });
 
 const report = vi.fn();
+const refresh = vi.fn();
 
 describe("BotNavBadge", () => {
   it("shows a verified unread count, hidden from the link's name", () => {
-    state.value = { status: "ready", botId: "b", unread: 3, reportVerifiedUnread: report };
+    state.value = { status: "ready", bots: [], unread: 3, reportVerifiedUnread: report, refresh };
     const { container } = render(
       <span role="link">
         Wallie
@@ -35,13 +36,19 @@ describe("BotNavBadge", () => {
 
   it.each([
     ["no provider", null],
-    ["nothing unread", { status: "ready", botId: "b", unread: 0, reportVerifiedUnread: report }],
+    [
+      "nothing unread",
+      { status: "ready", bots: [], unread: 0, reportVerifiedUnread: report, refresh },
+    ],
     [
       "a count being read",
-      { status: "loading", botId: null, unread: null, reportVerifiedUnread: report },
+      { status: "loading", bots: null, unread: null, reportVerifiedUnread: report, refresh },
     ],
-    ["no bot", { status: "none", botId: null, unread: null, reportVerifiedUnread: report }],
-    ["a failed read", { status: "error", botId: null, unread: null, reportVerifiedUnread: report }],
+    ["no bot", { status: "none", bots: null, unread: null, reportVerifiedUnread: report, refresh }],
+    [
+      "a failed read",
+      { status: "error", bots: null, unread: null, reportVerifiedUnread: report, refresh },
+    ],
   ] as const)("shows nothing for %s", (_label, value) => {
     state.value = value as BotUnreadState | null;
     const { container } = render(<BotNavBadge />);

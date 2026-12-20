@@ -16,7 +16,7 @@ export const BOT_NAME_MAX_CHARACTERS = 80;
 export type BotStatus = "active" | "archived";
 
 /** One of the viewer's bots, as the switcher and the nav badge read it. */
-export type BotSummary = {
+export type BotListEntry = {
   id: string;
   name: string;
   isDefault: boolean;
@@ -53,9 +53,9 @@ function isIsoTime(value: unknown): value is string {
  * The rows of `list_my_bots`, in order, or null when any row is not one; a
  * caller treats null as a failed read rather than showing part of the list.
  */
-export function parseBotSummaryRows(data: unknown): BotSummary[] | null {
+export function parseBotSummaryRows(data: unknown): BotListEntry[] | null {
   if (!Array.isArray(data)) return null;
-  const bots: BotSummary[] = [];
+  const bots: BotListEntry[] = [];
   for (const row of data as unknown[]) {
     if (!row || typeof row !== "object") return null;
     const value = row as Record<string, unknown>;
@@ -84,7 +84,7 @@ export function parseBotSummaryRows(data: unknown): BotSummary[] | null {
 }
 
 /** What the nav badge shows: unread across the member's active bots. */
-export function botUnreadTotal(bots: readonly Pick<BotSummary, "status" | "unread">[]) {
+export function botUnreadTotal(bots: readonly Pick<BotListEntry, "status" | "unread">[]) {
   return bots.reduce((total, bot) => (bot.status === "active" ? total + bot.unread : total), 0);
 }
 
@@ -242,7 +242,7 @@ export function botManagementErrorCopy(code: BotManagementErrorCode) {
     case "rate_limited":
       return "Too many changes in a short time. Wait a minute and try again.";
     case "network":
-      return "Couldn’t reach Wallie. Check your connection and try again.";
+      return "Couldn’t reach the server. Check your connection and try again.";
     case "server":
       return "Something went wrong. Try again.";
   }

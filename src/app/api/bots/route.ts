@@ -6,7 +6,7 @@ import {
   botManagementErrorFromDatabase,
   parseBotSummaryRows,
   type BotManagementErrorCode,
-  type BotSummary,
+  type BotListEntry,
 } from "@/features/bots/bot-management-contracts";
 import { BOT_INSTRUCTIONS_MAX_CHARACTERS } from "@/features/bots/bot-settings-contracts";
 import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
@@ -114,7 +114,7 @@ export async function POST(request: Request): Promise<Response> {
   if (!data || data.workspace_id !== input.data.workspaceId || data.is_default) {
     return failure("server");
   }
-  const bot: BotSummary = {
+  const bot: BotListEntry = {
     id: data.id,
     name: data.name,
     isDefault: false,

@@ -122,7 +122,8 @@ describe("POST /api/bots", () => {
 
   it("sends empty instructions when none are given", async () => {
     mocks.rpc.mockResolvedValue({ data: created, error: null });
-    const { instructions: _omitted, ...withoutInstructions } = valid;
+    const withoutInstructions: Record<string, unknown> = { ...valid };
+    delete withoutInstructions.instructions;
     expect((await POST(create(withoutInstructions))).status).toBe(200);
     expect(mocks.rpc).toHaveBeenCalledWith(
       "create_bot",
