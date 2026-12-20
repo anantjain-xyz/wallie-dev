@@ -10,7 +10,7 @@ import {
   parseBotNotice,
   parseBotSessionEventNotice,
   parseBotToolStep,
-} from "./bot-message-payload";
+} from "@/lib/bots/message-payload";
 import {
   BOT_THREAD_NEWER_PAGE_SIZE,
   BOT_THREAD_PAGE_SIZE,

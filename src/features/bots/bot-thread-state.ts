@@ -1,6 +1,6 @@
 import { botTurnErrorIsRetryable, type BotCardOutcome } from "@/lib/bots/contracts";
 
-import type { BotCardResolution } from "./bot-message-payload";
+import type { BotCardResolution } from "@/lib/bots/message-payload";
 import { BOT_MESSAGE_MAX_CHARACTERS } from "./bot-thread-contracts";
 import type {
   BotSummary,

@@ -7,6 +7,7 @@ import { decryptSecretValue } from "@/lib/secrets/crypto";
 import type { Database, Json } from "@/lib/supabase/database.types";
 
 import {
+  BOT_CONTEXT_RECORD_LIMITS,
   BOT_OPENROUTER_SECRET_NAME,
   BOT_TURN_ERROR_DETAILS,
   BOT_TURN_LIMITS,
@@ -30,7 +31,10 @@ import {
   buildBotMessages,
   selectContextWindow,
   turnProposals,
+  type BotConversation,
+  type BotEarlierHistory,
 } from "./prompt";
+import { buildBotContextRecords, cardResolutionRequestId, cardResolutionsById } from "./records";
 import { botTurnRequestId } from "./request-id";
 import { botToolDefinitions, runBotTool, type BotTurnFence } from "./tools";
 
@@ -289,9 +293,10 @@ export async function runClaimedBotTurn(
       admin,
       claim,
       context.data.member_message_sequence,
-      rpcSignal(),
+      rpcSignal,
+      new Date(),
     );
-    if (conversation.length === 0) return await finish("succeeded");
+    if (conversation.messages.length === 0) return await finish("succeeded");
 
     const cipher = context.data.encrypted_openrouter_api_key;
     if (cipher === null) return await fail("openrouter_key_missing");
@@ -307,9 +312,13 @@ export async function runClaimedBotTurn(
     const tools = botToolDefinitions(writesAllowed);
     const messages: BotChatMessage[] = buildBotMessages(
       context.data,
-      conversation,
+      conversation.messages,
       new Date(),
-      turnProposals(stored),
+      {
+        proposals: turnProposals(stored),
+        earlier: conversation.earlier,
+        recordGroups: conversation.recordGroups,
+      },
     );
     let toolBudget = Math.max(0, limits.maxToolSteps - priorToolSteps);
     for (;;) {
@@ -431,26 +440,35 @@ async function ownMemberMessageSequence(admin: Admin, claim: BotTurnClaim, signa
   return cutoff.data[0]?.sequence ?? null;
 }
 
+const LOG_COLUMNS = "id, sequence, author, kind, body_md, payload, turn_id, created_at";
+
+export type BotTurnConversation = BotConversation & { earlier: BotEarlierHistory };
+
 /**
  * The turn's conversation: user and bot messages up to the newest member
  * message this turn answers (`begin_bot_turn`'s `member_message_sequence`,
- * which follows a retry to the failed turn's messages). Messages posted later
- * belong to the bot's next queued turn. A turn that answers no member message
- * reads to the end.
+ * which follows a retry to the failed turn's messages), and the cards and
+ * notices between them as thread records. Messages, cards and notices posted
+ * later belong to the bot's next queued turn; this turn's own cards are
+ * `turnProposals`. A card's outcome is read without the cutoff: it is the
+ * card's current state, and a resolution never queues a turn of its own. A
+ * turn that answers no member message reads to the end. All reads are the
+ * bot's own log by `bot_id`; nothing here reads session data.
  */
 async function loadConversation(
   admin: Admin,
   claim: BotTurnClaim,
   memberMessageSequence: number | null | undefined,
-  signal: AbortSignal,
-): Promise<BotChatMessage[]> {
+  signal: () => AbortSignal,
+  now: Date,
+): Promise<BotTurnConversation> {
   const last =
     memberMessageSequence === undefined
-      ? await ownMemberMessageSequence(admin, claim, signal)
+      ? await ownMemberMessageSequence(admin, claim, signal())
       : memberMessageSequence;
   let query = admin
     .from("bot_messages")
-    .select("sequence, author, kind, body_md, payload, turn_id")
+    .select(LOG_COLUMNS)
     .eq("bot_id", claim.bot_id)
     .eq("kind", "message")
     .in("author", ["user", "bot"]);
@@ -458,10 +476,74 @@ async function loadConversation(
   const window = await query
     .order("sequence", { ascending: false })
     .limit(BOT_TURN_LIMITS.maxContextMessages)
-    .abortSignal(signal);
+    .abortSignal(signal());
   if (window.error) throw new Error("Could not read the bot conversation.");
   const rows: BotLogMessage[] = window.data.map((row) => botLogMessageSchema.parse(row));
-  return selectContextWindow(rows);
+  const empty = { messages: [], recordGroups: [], firstSequence: null, recordsLeftOut: 0 };
+  if (rows.length === 0) return { ...empty, earlier: { messages: 0, records: 0 } };
+
+  // Cards and notices from the oldest message read up to the cutoff, newest first.
+  const oldest = Math.min(...rows.map((row) => row.sequence));
+  let recordQuery = admin
+    .from("bot_messages")
+    .select(LOG_COLUMNS)
+    .eq("bot_id", claim.bot_id)
+    .in("kind", ["card", "notice"])
+    .gte("sequence", oldest);
+  if (last !== null) recordQuery = recordQuery.lte("sequence", last);
+  const recordRows = await recordQuery
+    .order("sequence", { ascending: false })
+    .limit(BOT_CONTEXT_RECORD_LIMITS.maxRowsRead)
+    .abortSignal(signal());
+  if (recordRows.error) throw new Error("Could not read the bot conversation.");
+  const logRecords = recordRows.data.map((row) => botLogMessageSchema.parse(row));
+
+  // Each card's outcome: its card_resolved notice, keyed by the card's resolution request id.
+  const resolutionIds = logRecords.flatMap((row) =>
+    row.turn_id === claim.turn_id ? [] : (cardResolutionRequestId(row) ?? []),
+  );
+  let resolutionRows: BotLogMessage[] = [];
+  if (resolutionIds.length) {
+    const resolved = await admin
+      .from("bot_messages")
+      .select(LOG_COLUMNS)
+      .eq("bot_id", claim.bot_id)
+      .eq("author", "system")
+      .eq("kind", "notice")
+      .in("request_id", resolutionIds)
+      .limit(resolutionIds.length)
+      .abortSignal(signal());
+    if (resolved.error) throw new Error("Could not read the bot conversation.");
+    resolutionRows = resolved.data.map((row) => botLogMessageSchema.parse(row));
+  }
+  const records = buildBotContextRecords(
+    logRecords,
+    cardResolutionsById(resolutionRows),
+    claim.turn_id,
+    now,
+  );
+  const conversation = selectContextWindow(rows, records);
+
+  // How many older messages the model cannot see; counted only when some may exist.
+  let earlierMessages = 0;
+  const shown = conversation.firstSequence;
+  if (shown !== null && (rows.length >= BOT_TURN_LIMITS.maxContextMessages || shown > oldest)) {
+    const counted = await admin
+      .from("bot_messages")
+      .select("id", { count: "exact", head: true })
+      .eq("bot_id", claim.bot_id)
+      .eq("kind", "message")
+      .in("author", ["user", "bot"])
+      .lt("sequence", shown)
+      .abortSignal(signal());
+    if (counted.error || counted.count === null)
+      throw new Error("Could not read the bot conversation.");
+    earlierMessages = counted.count;
+  }
+  return {
+    ...conversation,
+    earlier: { messages: earlierMessages, records: conversation.recordsLeftOut },
+  };
 }
 
 /**

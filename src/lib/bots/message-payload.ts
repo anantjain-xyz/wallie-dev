@@ -18,12 +18,13 @@ import {
   type BotSessionCardAction,
   type BotSessionEvent,
   type BotTurnErrorCode,
-} from "@/lib/bots/contracts";
+} from "./contracts";
 
 /**
- * The one place the chat reads `bot_messages.payload`. The turn runner
- * (`src/lib/bots/worker.ts`) writes the shapes and `@/lib/bots/contracts` owns
- * their codes. Parsing stays tolerant: unknown fields are ignored and an
+ * The one place `bot_messages.payload` is read: the chat renders it and the
+ * turn runner turns earlier cards and notices into context records
+ * (`./records.ts`). The runner (`./worker.ts`) and the SQL RPCs write the
+ * shapes and `./contracts` owns their codes. Parsing stays tolerant: unknown fields are ignored and an
  * unrecognised shape becomes a generic view, never an error, so an older or
  * newer runner cannot break the thread.
  *
@@ -539,5 +540,3 @@ export function parseBotSessionEventNotice(
     reason,
   };
 }
-
-export { botMessageCountsAsUnread } from "./bot-unread";

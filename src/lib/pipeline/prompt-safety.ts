@@ -34,7 +34,9 @@ export type TrustedPromptSource =
 
 export type UntrustedPromptSource =
   | "attempt.feedback"
+  | "bot.earlierHistory"
   | "bot.ownerInstructions"
+  | "bot.threadRecords"
   | "bot.toolResult"
   | "bot.turnProposals"
   | "bot.workspaceContext"

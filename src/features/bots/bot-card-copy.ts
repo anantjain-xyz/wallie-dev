@@ -1,6 +1,6 @@
 import type { BotSessionCardAction } from "@/lib/bots/contracts";
 
-import type { BotNewSessionCard, BotSessionCard } from "./bot-message-payload";
+import type { BotNewSessionCard, BotSessionCard } from "@/lib/bots/message-payload";
 
 type CardAction = BotSessionCardAction | "create_session";
 type ActionCard = BotSessionCard | BotNewSessionCard;
