@@ -20,7 +20,9 @@
 --    under `internal.bot_brief_limits()` (20 brief turns per rolling 24 hours).
 --    Over the cap the notice still arrives and no turn is queued.
 -- 4. `claim_bot_turn` claims turns that answer a member (member messages and
---    Try again) before brief turns, oldest first within each group.
+--    Try again) before brief turns, oldest first within each group. Because a
+--    bot may now hold several queued turns, it claims under the bot row lock,
+--    so two workers never start two turns of one bot.
 -- 5. Recovery, Try again and `begin_bot_turn` know about brief turns:
 --    `begin_bot_turn` returns `brief` (the notice the turn answers).
 --
@@ -220,12 +222,22 @@ revoke all on function internal.recover_expired_bot_turns(integer) from public, 
 -- Claim order: the member first
 -- ---------------------------------------------------------------------------
 
--- Unchanged from 20261220203500_bots.sql except for the order: a ready turn
--- that answers the member (a message or Try again) is claimed before any
--- brief turn, so a member's message never waits behind a backlog of briefs.
--- Within each group the oldest ready turn goes first, and a requeued turn
--- keeps its place. A bot still runs one turn at a time, so a member turn can
--- wait for at most the one brief already running for its bot.
+-- Changed from 20261220203500_bots.sql in two ways.
+--
+-- The order: a ready turn that answers the member (a message or Try again) is
+-- claimed before any brief turn, so a member's message never waits behind a
+-- backlog of briefs. Within each group the oldest ready turn goes first, and
+-- a requeued turn keeps its place. A bot still runs one turn at a time, so a
+-- member turn can wait for at most the one brief already running for its bot.
+--
+-- Per-bot serialization: a bot may now hold several queued turns (briefs
+-- beside its one member turn), so two workers claiming at once could each pick
+-- a different turn of the same bot, and the second would fail on
+-- bot_turns_one_running_per_bot. Each candidate is therefore claimed under its
+-- bot row lock (the lock every other bot writer takes first), skipping a bot
+-- another transaction holds, and the turn is read again under that lock: a
+-- turn of that bot that started meanwhile is seen and the candidate is passed
+-- over. A skipped candidate is claimed by a later call.
 create or replace function public.claim_bot_turn() returns table (
   turn_id uuid,
   bot_id uuid,
@@ -242,6 +254,7 @@ create or replace function public.claim_bot_turn() returns table (
     set search_path to ''
     as $$
 declare
+  candidate record;
   claimed public.bot_turns;
   owner_id uuid;
   opened_at timestamptz;
@@ -251,24 +264,36 @@ begin
     return;
   end if;
 
-  select turn.* into claimed from public.bot_turns turn
-  join public.bots bot on bot.id = turn.bot_id and bot.status = 'active'
-  join public.workspace_members member on member.id = bot.owner_member_id
-    and member.workspace_id = bot.workspace_id and member.kind = 'human' and member.is_active
-  join public.workspaces workspace on workspace.id = turn.workspace_id and workspace.deletion_requested_at is null
-  where turn.status = 'queued'
-    and turn.attempt_count < 3
-    and not exists (select 1 from public.bot_turns running
-      where running.bot_id = turn.bot_id and running.status = 'running')
-  order by (turn.brief_of_message_id is not null), turn.queued_at, turn.id
-  limit 1
-  for update of turn skip locked;
-  if not found then return; end if;
+  for candidate in
+    select turn.id, turn.bot_id from public.bot_turns turn
+    join public.bots bot on bot.id = turn.bot_id and bot.status = 'active'
+    join public.workspace_members member on member.id = bot.owner_member_id
+      and member.workspace_id = bot.workspace_id and member.kind = 'human' and member.is_active
+    join public.workspaces workspace on workspace.id = turn.workspace_id and workspace.deletion_requested_at is null
+    where turn.status = 'queued'
+      and turn.attempt_count < 3
+      and not exists (select 1 from public.bot_turns running
+        where running.bot_id = turn.bot_id and running.status = 'running')
+    order by (turn.brief_of_message_id is not null), turn.queued_at, turn.id
+    limit 32
+  loop
+    perform 1 from public.bots bot
+    where bot.id = candidate.bot_id and bot.status = 'active' for no key update skip locked;
+    if not found then continue; end if;
+    select turn.* into claimed from public.bot_turns turn
+    where turn.id = candidate.id and turn.status = 'queued' and turn.attempt_count < 3
+      and not exists (select 1 from public.bot_turns running
+        where running.bot_id = turn.bot_id and running.status = 'running')
+    for update of turn skip locked;
+    if not found then continue; end if;
 
-  -- Hold the deletion fence until commit; skip a workspace whose fence is busy.
-  perform 1 from public.workspaces workspace
-  where workspace.id = claimed.workspace_id and workspace.deletion_requested_at is null for share skip locked;
-  if not found then return; end if;
+    -- Hold the deletion fence until commit; skip a workspace whose fence is busy.
+    perform 1 from public.workspaces workspace
+    where workspace.id = claimed.workspace_id and workspace.deletion_requested_at is null for share skip locked;
+    if found then exit; end if;
+    claimed := null;
+  end loop;
+  if claimed.id is null then return; end if;
 
   opened_at := clock_timestamp();
   update public.bot_turns turn set status = 'running', attempt_count = turn.attempt_count + 1,

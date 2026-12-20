@@ -144,6 +144,12 @@ Invariants, enforced by constraints and unique indexes:
   turns stay queued.
 - Turns are claimed member turns first, then brief turns, each in `queued_at`
   order. A requeued turn keeps its place.
+- A bot may hold several queued turns (briefs beside its one member turn), so
+  claim takes each candidate's bot row lock, skipping a bot another
+  transaction holds, and reads the turn again under it. Two workers claiming
+  at once never start two turns of one bot, and neither fails on
+  `bot_turns_one_running_per_bot`; a skipped turn is claimed by a later call
+  (`supabase/tests/bot_turn_concurrency.sql`).
 - A running turn has an attempt id, a lease id, a lease expiry, and a deadline.
   Each claim starts a new attempt: fresh ids, a 90-second lease, a 15-minute
   deadline. Heartbeats cannot extend past the deadline.
