@@ -582,16 +582,21 @@ describe("runClaimedBotTurn", () => {
     expect(db.calls.map(({ name }) => name)).not.toContain("finish_bot_turn");
   });
 
-  it("aborts the model call and writes nothing when heartbeat reports the lease lost", async () => {
+  it("lets a model call in flight answer when heartbeat reports the lease lost (a Stop), records its usage, and writes nothing more", async () => {
+    // The member stops the turn while the call is out: the next heartbeat
+    // answers null. The request is not aborted (OpenRouter bills a
+    // non-streaming call either way), so its cost reaches the ledger.
     const db = fakeDatabase({ heartbeat: () => null });
-    const fetcher = vi.fn<typeof fetch>(
-      (_input, init) =>
-        new Promise<Response>((_resolve, reject) => {
-          init!.signal!.addEventListener("abort", () =>
-            reject(new DOMException("aborted", "AbortError")),
-          );
-        }),
-    );
+    let signal: AbortSignal | undefined;
+    const fetcher = vi.fn<typeof fetch>(async (_input, init) => {
+      signal = init!.signal ?? undefined;
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      return completion(toolCall("list_sessions", {}), {
+        prompt_tokens: 900,
+        completion_tokens: 40,
+        cost: 0.02,
+      });
+    });
 
     await expect(
       runClaimedBotTurn(db.admin, db.claim, "node", {
@@ -600,7 +605,39 @@ describe("runClaimedBotTurn", () => {
         limits: { heartbeatIntervalMs: 10 },
       }),
     ).resolves.toBe("lost");
+    expect(db.calls.map(({ name }) => name)).toContain("heartbeat_bot_turn");
+    expect(signal?.aborted).toBe(false);
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(db.ledger).toEqual([
+      expect.objectContaining({
+        step: 0,
+        input_tokens: 900,
+        output_tokens: 40,
+        cost_usd: 0.02,
+        recorded: true,
+      }),
+    ]);
+    // No tool step, no answer, no second call, no finish.
+    expect(db.calls.map(({ name }) => name)).not.toContain("list_bot_owner_sessions");
     expect(db.appended()).toEqual([]);
+    expect(db.finished()).toEqual([]);
+  });
+
+  it("stops before the next model call when the turn was stopped between heartbeats", async () => {
+    // The stop lands after the first call: no heartbeat has seen it yet, but
+    // begin_bot_model_call is fenced by the lease and refuses the next call.
+    const db = fakeDatabase({
+      beginCall: (_body, count) => (count === 0 ? "allowed" : { status: 409, code: "PT409" }),
+      tools: { list_bot_owner_sessions: () => Response.json({ sessions: [], has_more: false }) },
+    });
+    const { fetcher } = provider(completion(toolCall("list_sessions", {})));
+
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "lost",
+    );
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(db.ledger).toEqual([expect.objectContaining({ step: 0, recorded: true })]);
+    expect(db.appended().map(({ kind }) => kind)).toEqual(["tool_step"]);
     expect(db.finished()).toEqual([]);
   });
 

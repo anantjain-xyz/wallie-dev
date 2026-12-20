@@ -175,6 +175,17 @@ export async function runClaimedBotTurn(
   // The attempt's own budget, inside the deadline with room to finish.
   const budgetEndsAt = Math.min(startedAt + limits.maxTurnMs, deadlineMs - limits.safetyMarginMs);
 
+  // Aborted once the lease is gone (heartbeat null, an append or another
+  // fenced RPC refused, or the local lease bound passed): RPCs stop at once and
+  // nothing more is written. A model call already sent is the exception: it is
+  // never aborted for a lost lease (stopped, archived, revoked or expired).
+  // The request is non-streaming, so OpenRouter finishes and bills it whether
+  // or not the connection stays open; waiting for the answer is what lets
+  // record_bot_model_call (fenced by the ledger row's own ids, not the live
+  // lease) record its cost, so a Stop can never hide spend from the dollar
+  // limit. The call stays bounded by its own timeout. After it, assertLease
+  // and the fenced RPCs (begin_bot_model_call before any further call, every
+  // read tool, append) stop the attempt before it spends again.
   const lost = new AbortController();
   let leaseExpiresAt = Date.parse(claim.lease_expires_at);
   const rpcSignal = () => AbortSignal.any([lost.signal, AbortSignal.timeout(limits.rpcTimeoutMs)]);
@@ -480,12 +491,10 @@ export async function runClaimedBotTurn(
         toolChoice: "none",
         maxTokens: summaryLimits.maxOutputTokens,
         maxResponseBytes: limits.maxResponseBytes,
-        signal: AbortSignal.any([
-          lost.signal,
-          AbortSignal.timeout(
-            Math.min(summaryLimits.requestTimeoutMs, Math.max(1, budgetEndsAt - Date.now())),
-          ),
-        ]),
+        // Not aborted when the lease is lost: see `lost`.
+        signal: AbortSignal.timeout(
+          Math.min(summaryLimits.requestTimeoutMs, Math.max(1, budgetEndsAt - Date.now())),
+        ),
         fetcher: dependencies.fetcher,
       });
       usage = addBotUsage(usage, outcome.usage);
@@ -631,6 +640,7 @@ export async function runClaimedBotTurn(
       }
       const remainingMs = budgetEndsAt - Date.now();
       if (remainingMs <= 0) return await fail("turn_timeout");
+      // Bounded by its own timeout only, never by the lease (see `lost`).
       const callTimedOut = AbortSignal.timeout(Math.min(limits.requestTimeoutMs, remainingMs));
       const outcome: BotCompletionOutcome = await requestBotCompletion({
         apiKey,
@@ -640,7 +650,7 @@ export async function runClaimedBotTurn(
         toolChoice: toolBudget > 0 ? "auto" : "none",
         maxTokens: limits.maxOutputTokens,
         maxResponseBytes: limits.maxResponseBytes,
-        signal: AbortSignal.any([lost.signal, callTimedOut]),
+        signal: callTimedOut,
         fetcher: dependencies.fetcher,
       });
       usage = addBotUsage(usage, outcome.usage);
