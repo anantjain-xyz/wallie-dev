@@ -124,7 +124,13 @@ function bots(defaultUnread: number, other?: { unread: number; status?: "active"
 type Fetch = (signal: AbortSignal) => Promise<readonly BotListEntry[]>;
 
 function setup(fetchUnread: Fetch) {
-  const subscription = createBotUnreadSubscription({ config, fetchUnread, memberId, workspaceId });
+  const subscription = createBotUnreadSubscription({
+    config,
+    fetchUnread,
+    memberId,
+    workspaceId,
+    workspaceSlug: "acme",
+  });
   stop = subscription.start();
   return subscription;
 }
@@ -156,7 +162,7 @@ describe("bot unread subscription", () => {
     expect(archived.getSnapshot()).toMatchObject({ status: "ready", unread: 2 });
   });
 
-  it("reads again only for inserted messages that count as unread, from any of the bots", async () => {
+  it("reads again for inserted messages that count as unread or that the member wrote, from any of the bots", async () => {
     const fetchUnread = vi
       .fn<Fetch>()
       .mockResolvedValueOnce(bots(0, { unread: 0 }))
@@ -165,19 +171,44 @@ describe("bot unread subscription", () => {
     await settle();
 
     trigger(messageKey, { new: { author: "bot", kind: "tool_step", payload: { step: 1 } } });
-    trigger(messageKey, { new: { author: "user", kind: "message", payload: {} } });
     trigger(messageKey, {
       new: { author: "system", kind: "notice", payload: { code: "card_resolved" } },
     });
     await settle();
     expect(fetchUnread).toHaveBeenCalledTimes(1);
 
+    // The member's own message changes the sidebar's preview, not the count.
+    trigger(messageKey, { new: { author: "user", kind: "message", payload: {} } });
+    await settle();
+    expect(fetchUnread).toHaveBeenCalledTimes(2);
+
     trigger(messageKey, {
       new: { author: "bot", kind: "message", bot_id: otherBotId, payload: { final: true } },
     });
     await settle();
-    expect(fetchUnread).toHaveBeenCalledTimes(2);
+    expect(fetchUnread).toHaveBeenCalledTimes(3);
     expect(subscription.getSnapshot()).toMatchObject({ status: "ready", unread: 1 });
+  });
+
+  it("reads again when a turn is queued or ends, not while it runs", async () => {
+    const fetchUnread = vi.fn(async () => bots(0));
+    const subscription = setup(fetchUnread);
+    await settle();
+    const turnKey = `bot_turns:*:workspace_id=eq.${workspaceId}`;
+
+    trigger(turnKey, { eventType: "INSERT", new: { status: "queued" } });
+    await settle();
+    expect(fetchUnread).toHaveBeenCalledTimes(2);
+
+    trigger(turnKey, { eventType: "UPDATE", new: { status: "running" } });
+    trigger(turnKey, { eventType: "UPDATE", new: { status: "running" } });
+    await settle();
+    expect(fetchUnread).toHaveBeenCalledTimes(2);
+
+    trigger(turnKey, { eventType: "UPDATE", new: { status: "succeeded" } });
+    await settle();
+    expect(fetchUnread).toHaveBeenCalledTimes(3);
+    expect(subscription).toMatchObject({ workspaceId, workspaceSlug: "acme" });
   });
 
   it("reads again when the member record changes and on the periodic recheck", async () => {
@@ -239,7 +270,12 @@ describe("bot unread subscription", () => {
   });
 
   it("is unavailable without Supabase configuration", () => {
-    const subscription = createBotUnreadSubscription({ config: null, memberId, workspaceId });
+    const subscription = createBotUnreadSubscription({
+      config: null,
+      memberId,
+      workspaceId,
+      workspaceSlug: "acme",
+    });
     stop = subscription.start();
     expect(subscription.getSnapshot()).toMatchObject({ status: "unavailable" });
   });

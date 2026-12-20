@@ -11,13 +11,12 @@ import type {
 } from "@/components/app-shell/grouped-workspace-navigation";
 import { LinkPendingHint } from "@/components/ui/link-pending-hint";
 import {
-  NavigationIcon,
-  navIconPaths,
+  ShellNavIcon,
   type ShellNavItem,
   type WorkspaceNavLinksProps,
   WorkspaceUtilityLinks,
 } from "@/components/app-shell/workspace-sidebar";
-import { BotNavBadge } from "@/features/bots/bot-nav-badge";
+import { BotNav } from "@/features/bots/bot-nav";
 import { InboxNavBadge } from "@/features/factory-inbox/inbox-nav-badge";
 import { allowWorkspacePageLeave } from "@/features/settings/settings-leave-guard";
 import { cn } from "@/lib/utils";
@@ -152,6 +151,17 @@ export function WorkspaceDrawerNavigation({
       >
         <ul className="flex flex-col gap-1">
           {items.map((item) => {
+            if (item.id === "bots") {
+              return (
+                <li key={item.id}>
+                  <BotNav
+                    href={item.href}
+                    icon={<ShellNavIcon id={item.id} />}
+                    linkProps={(href) => getLinkProps({ ...item, href })}
+                  />
+                </li>
+              );
+            }
             // Only the destination you are in lists its pages.
             const groups = (item.active && sections[item.id]) || [];
             const childActive = groups.some((group) => group.items.some(({ active }) => active));
@@ -176,12 +186,9 @@ export function WorkspaceDrawerNavigation({
                 )}
               >
                 <LinkPendingHint />
-                <NavigationIcon>
-                  <path d={navIconPaths[item.id]} />
-                </NavigationIcon>
+                <ShellNavIcon id={item.id} />
                 {item.label}
                 {item.id === "inbox" ? <InboxNavBadge /> : null}
-                {item.id === "bots" ? <BotNavBadge /> : null}
               </Link>
             );
             return (

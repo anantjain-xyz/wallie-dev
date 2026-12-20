@@ -41,7 +41,7 @@ describe("BotUnreadProvider", () => {
       dispose: vi.fn(),
     });
     const view = render(
-      <BotUnreadProvider memberId="m" workspaceId="w">
+      <BotUnreadProvider memberId="m" workspaceId="w" workspaceSlug="acme">
         <Probe />
       </BotUnreadProvider>,
     );

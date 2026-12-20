@@ -9,7 +9,7 @@ import {
 import { workspaceBotPath } from "@/lib/routes";
 
 import { BotChat } from "./bot-chat";
-import { isBotId, parseBotSummaryRows } from "./bot-management-contracts";
+import { isBotId } from "./bot-management-contracts";
 import { readBotThread } from "./bot-thread.server";
 
 /**
@@ -43,29 +43,22 @@ export async function BotPageContent({
     targetId = bot.id;
   }
 
-  const [page, list] = await Promise.all([
-    readBotThread({
-      supabase,
-      botId: targetId,
-      window: { direction: "latest" },
-      workspaceId: workspace.id,
-    }),
-    supabase.rpc("list_my_bots", { p_workspace_id: workspace.id }),
-  ]);
+  const page = await readBotThread({
+    supabase,
+    botId: targetId,
+    window: { direction: "latest" },
+    workspaceId: workspace.id,
+  });
   if (!page) notFound();
   if (botId !== undefined && page.bot.isDefault) redirect(workspaceBotPath(workspace.slug));
-  // The switcher is a convenience: without the list the thread still opens.
-  const bots = list.error ? null : parseBotSummaryRows(list.data);
 
   return (
     <div className="mx-auto flex h-[calc(var(--wallie-visual-viewport-height)-var(--shell-scroll-padding,0px)-env(safe-area-inset-bottom))] w-full max-w-3xl flex-col px-4 sm:px-8">
       <BotChat
         key={targetId}
         canManageWorkspace={isWorkspaceOperator(currentMember)}
-        initialBots={bots}
         initialNow={new Date().toISOString()}
         initialPage={page}
-        workspaceId={workspace.id}
         workspaceSlug={workspace.slug}
       />
     </div>

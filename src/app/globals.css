@@ -559,6 +559,56 @@
     @apply bg-control-muted text-foreground;
   }
 
+  /* The sidebar's bot list (src/features/bots/bot-nav-row.tsx). In CSS rather
+     than class strings: every workspace page ships the list's first row. */
+  .ui-bot-nav {
+    @apply mb-1 border-b border-border pb-2;
+  }
+
+  .ui-bot-nav > ul {
+    @apply flex flex-col gap-px;
+  }
+
+  .ui-bot-nav-head {
+    @apply flex min-h-9 items-center justify-between ps-3 pe-1 text-[13px] font-semibold text-foreground;
+  }
+
+  .ui-bot-nav-head > span {
+    @apply flex items-center gap-2.5;
+  }
+
+  .ui-bot-row {
+    @apply grid min-h-13 w-full grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-2.5 py-1.5 ps-2 pe-2.5 leading-[1.125rem];
+  }
+
+  .ui-bot-row[aria-current="page"] {
+    @apply bg-control-muted;
+  }
+
+  .ui-bot-av {
+    @apply flex size-10 items-center justify-center;
+  }
+
+  .ui-bot-tx {
+    @apply grid min-w-0;
+  }
+
+  .ui-bot-tx > * {
+    @apply truncate;
+  }
+
+  .ui-bot-tx > :first-child {
+    @apply font-semibold text-foreground;
+  }
+
+  .ui-bot-tx > :last-child {
+    @apply text-xs font-normal;
+  }
+
+  .ui-bot-skeleton {
+    @apply my-1 block h-2.5 w-20 rounded-full bg-border-strong;
+  }
+
   .ui-shell-nav {
     position: relative;
     isolation: isolate;
