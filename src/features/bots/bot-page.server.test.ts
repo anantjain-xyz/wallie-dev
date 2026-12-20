@@ -92,6 +92,10 @@ describe("BotPageContent", () => {
     mocks.readBotThread.mockResolvedValue(page(OTHER_ID, false));
     const props = chatProps(await BotPageContent({ botId: OTHER_ID, workspaceSlug: "acme" }));
     expect(rpc).not.toHaveBeenCalledWith("ensure_my_bot", expect.anything());
+    // The viewer's own bot in another workspace must not open under this one.
+    expect(mocks.readBotThread).toHaveBeenCalledWith(
+      expect.objectContaining({ botId: OTHER_ID, workspaceId: "w1" }),
+    );
     expect((props.initialPage as { bot: { id: string } }).bot.id).toBe(OTHER_ID);
   });
 

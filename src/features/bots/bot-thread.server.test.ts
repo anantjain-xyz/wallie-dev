@@ -293,6 +293,29 @@ describe("readBotThread", () => {
     expect(calls.bots).toContainEqual(["select", "id, name, status, is_default"]);
   });
 
+  it("scopes the bot to a workspace only when one is given", async () => {
+    const tables = { bots: [bot], bot_messages: [], bot_turns: [] };
+    const scoped = fakeClient(tables);
+    await readBotThread({
+      supabase: scoped.client,
+      botId: "b",
+      window: { direction: "latest" },
+      workspaceId: "w1",
+    });
+    expect(scoped.calls.bots).toContainEqual(["eq", "workspace_id", "w1"]);
+
+    const unscoped = fakeClient(tables);
+    await readBotThread({
+      supabase: unscoped.client,
+      botId: "b",
+      window: { direction: "latest" },
+    });
+    expect(unscoped.calls.bots).toEqual([
+      ["select", "id, name, status, is_default"],
+      ["eq", "id", "b"],
+    ]);
+  });
+
   it("returns null when RLS hides the bot", async () => {
     const { client } = fakeClient({ bots: [], bot_messages: [], bot_turns: [] });
     expect(

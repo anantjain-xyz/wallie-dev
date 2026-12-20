@@ -15,8 +15,9 @@ import { readBotThread } from "./bot-thread.server";
 /**
  * One of the viewer's bots on the Wallie tab. Without `botId` it is the
  * default bot, provisioned on the first visit through `ensure_my_bot`; with
- * one it is another bot the viewer owns, and anything else (a malformed id,
- * someone else's bot, a bot that never existed) is a 404. The default bot's
+ * one it is another bot the viewer owns in this workspace, and anything else
+ * (a malformed id, someone else's bot, the viewer's bot in another workspace,
+ * a bot that never existed) is a 404. The default bot's
  * id redirects to `/wallie`, its one address. Every read goes through RLS as
  * the viewer.
  */
@@ -43,7 +44,12 @@ export async function BotPageContent({
   }
 
   const [page, list] = await Promise.all([
-    readBotThread({ supabase, botId: targetId, window: { direction: "latest" } }),
+    readBotThread({
+      supabase,
+      botId: targetId,
+      window: { direction: "latest" },
+      workspaceId: workspace.id,
+    }),
     supabase.rpc("list_my_bots", { p_workspace_id: workspace.id }),
   ]);
   if (!page) notFound();

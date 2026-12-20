@@ -1243,8 +1243,10 @@ RLS client and the two authenticated RPCs only.
   the full page. Another bot opens at `/w/<slug>/wallie/<botId>`
   (`BotPageContent` in `bot-page.server.tsx`): a malformed id, someone else's
   bot or a missing one is a 404 (RLS hides it, so the page cannot tell them
-  apart), and the default bot's id redirects to `/wallie`. The sidebar keeps
-  "Wallie" and stays current on either URL.
+  apart), and so is the viewer's own bot in another workspace (the page reads
+  the bot with this workspace's id), so a bot never opens under another
+  workspace's links. The default bot's id redirects to `/wallie`. The sidebar
+  keeps "Wallie" and stays current on either URL.
 - **Switcher.** "Bots" sits before Settings in the header, with the unread
   count of the member's other active bots. Its menu lists the active bots
   (each with its unread count, the current one checked and
