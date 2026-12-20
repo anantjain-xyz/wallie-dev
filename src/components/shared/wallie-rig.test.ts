@@ -4,9 +4,9 @@ import {
   settledWallie,
   setWallieMood,
   stepWallie,
-  WALLIE_MOODS,
   wallieGeometry,
 } from "./wallie-rig";
+import { WALLIE_MOODS } from "./wallie-looks";
 
 function seeded(seed = 7) {
   return () => {
@@ -59,5 +59,14 @@ describe("wallie rig", () => {
     expect(settledWallie("idle").closedOpacity).toBe(0);
     expect(settledWallie("happy").sparks).toEqual([]);
     expect(settledWallie("idle")).toEqual(settledWallie("idle"));
+  });
+
+  it("lets a caller adjust each frame's target pose", () => {
+    const sim = createWallieSim("idle", seeded());
+    sim.adjust = (_, target) => {
+      target.tilt = 12;
+    };
+    for (let frame = 0; frame < 180; frame++) stepWallie(sim, 1 / 60);
+    expect(sim.x.tilt).toBeCloseTo(12, 0);
   });
 });

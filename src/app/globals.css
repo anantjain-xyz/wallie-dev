@@ -225,6 +225,16 @@
   --viz-bad: #d9483b;
   --viz-idle: #b4b3ae;
 
+  /* Bot colours (src/components/shared/wallie-looks.ts); indigo is --accent. Dark values are
+     lighter so the body stands apart from the dark face screen and the dark surfaces. */
+  --wallie-orange: #e2571c;
+  --wallie-teal: #00806a;
+  --wallie-amber: #b97a00;
+  --wallie-pink: #c0457f;
+  --wallie-green: #16782a;
+  --wallie-sky: #0b7fc2;
+  --wallie-slate: #5b6472;
+
   --content-radius: 0px;
   --overlay-radius: 0px;
   --foreground: var(--text-primary);
@@ -321,6 +331,14 @@
   --viz-warn: #e0a23a;
   --viz-bad: #ec6a5e;
   --viz-idle: #65645f;
+
+  --wallie-orange: #f2875a;
+  --wallie-teal: #35bfa2;
+  --wallie-amber: #dda53a;
+  --wallie-pink: #ec82b2;
+  --wallie-green: #5ec16f;
+  --wallie-sky: #5cb1ea;
+  --wallie-slate: #a2abb9;
 
   --foreground: var(--text-primary);
   --muted: var(--text-secondary);
