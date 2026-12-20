@@ -19,6 +19,7 @@ const id = (slot: number) => "6a700000-0000-4000-8000-" + String(slot).padStart(
 const context: BotTurnContext = {
   bot_id: id(1),
   bot_name: "Wallie",
+  bot_job: "",
   instructions_md: "Always answer in French.",
   workspace_id: id(2),
   workspace_slug: "acme",

@@ -15,6 +15,7 @@ import {
   botTurnContextSchema,
   botTurnErrorIsRetryable,
 } from "./contracts";
+import { BOT_JOB_MAX_CHARACTERS } from "./appearance";
 
 describe("bot settings contracts", () => {
   it("matches the instructions column's limit (pinned in supabase/tests/bot_settings.sql)", () => {
@@ -161,6 +162,34 @@ describe("bot note bounds", () => {
     });
     const block = BOT_NOTE_LIMITS.perBot * (entry.length + 1);
     expect(block).toBeLessThanOrEqual(11_500);
+  });
+
+  it("reads the bot's job, empty when an older database sends none, in code points", () => {
+    const base = {
+      bot_id: "6a700000-0000-4000-8000-000000000001",
+      bot_name: "Wallie",
+      instructions_md: "",
+      workspace_id: "6a700000-0000-4000-8000-000000000002",
+      workspace_slug: "acme",
+      workspace_name: "Acme",
+      owner_member_id: "6a700000-0000-4000-8000-000000000003",
+      owner_name: null,
+      owner_role: "member",
+      factories: [],
+      encrypted_openrouter_api_key: null,
+      lease_expires_at: "2026-12-19T00:01:30.000Z",
+      deadline_at: "2026-12-19T00:15:00.000Z",
+    };
+    expect(botTurnContextSchema.parse(base).bot_job).toBe("");
+    expect(botTurnContextSchema.parse({ ...base, bot_job: "Track releases." }).bot_job).toBe(
+      "Track releases.",
+    );
+    const emoji = "\u{1F600}";
+    const longest = emoji.repeat(BOT_JOB_MAX_CHARACTERS);
+    expect(botTurnContextSchema.safeParse({ ...base, bot_job: longest }).success).toBe(true);
+    expect(botTurnContextSchema.safeParse({ ...base, bot_job: longest + emoji }).success).toBe(
+      false,
+    );
   });
 
   it("reads the turn's notes, absent on an older database, dropping one that breaks the rules", () => {

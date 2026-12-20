@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { BOT_JOB_MAX_CHARACTERS } from "./appearance";
+
 /**
  * Bounds for one bot turn (docs/architecture/bots.md). A turn's attempt has a
  * 90-second lease renewed by heartbeat up to a 15-minute deadline; the runner
@@ -300,6 +302,14 @@ export const botTurnNoteSchema = z.object({
 export const botTurnContextSchema = z.object({
   bot_id: id,
   bot_name: z.string().min(1).max(80),
+  /**
+   * What the owner set the bot up for; empty when they said nothing. Absent
+   * from a database before the profile migration. Code points, as the column.
+   */
+  bot_job: z
+    .string()
+    .refine((text) => Array.from(text).length <= BOT_JOB_MAX_CHARACTERS)
+    .default(""),
   // Code points, as the column's check and the settings form count them:
   // `.max()` counts UTF-16 units and would refuse text the database accepted.
   instructions_md: z
