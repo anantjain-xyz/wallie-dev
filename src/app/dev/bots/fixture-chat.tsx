@@ -7,21 +7,26 @@ import type { BotThreadPage } from "@/features/bots/bot-thread-contracts";
 import {
   botThreadReducer,
   initialBotThreadState,
+  type BotCardLocalState,
   type PendingBotMessage,
 } from "@/features/bots/bot-thread-state";
 
 /**
  * The real chat view over fixture data. Sending appends an optimistic message
- * that stays "Sending…": there is no server behind the fixture.
+ * that stays "Sending…", and pressing a card's buttons leaves it confirming or
+ * dismissing: there is no server behind the fixture.
  */
 export function FixtureChat({
   canManageWorkspace = true,
+  cards = {},
   initialDraft,
   page,
   pending = [],
   toolStepsOpen,
 }: {
   canManageWorkspace?: boolean;
+  /** This tab's card states, by card message id. */
+  cards?: Record<string, BotCardLocalState>;
   initialDraft?: string;
   page: BotThreadPage;
   pending?: PendingBotMessage[];
@@ -30,6 +35,7 @@ export function FixtureChat({
   const [state, dispatch] = useReducer(botThreadReducer, page, (initial) => ({
     ...initialBotThreadState(initial),
     pending,
+    cards,
   }));
   return (
     <BotChatView
@@ -38,8 +44,24 @@ export function FixtureChat({
       initialDraft={initialDraft}
       initialNow="2026-12-19T16:00:00.000Z"
       olderStatus="idle"
+      onConfirmCard={(message) =>
+        dispatch({ type: "card-local", messageId: message.id, local: { phase: "confirming" } })
+      }
+      onDismissCard={(message) =>
+        dispatch({ type: "card-local", messageId: message.id, local: { phase: "dismissing" } })
+      }
       onDismissPending={(requestId) => dispatch({ type: "pending-dismissed", requestId })}
       onLoadOlder={() => undefined}
+      onRetryCardRecord={(message) => {
+        const local = state.cards[message.id];
+        if (local?.phase === "record_failed") {
+          dispatch({
+            type: "card-local",
+            messageId: message.id,
+            local: { ...local, phase: "recording" },
+          });
+        }
+      }}
       onSend={(text, requestId) =>
         dispatch({ type: "send-started", requestId: requestId ?? crypto.randomUUID(), text })
       }

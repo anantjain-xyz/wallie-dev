@@ -13,6 +13,8 @@ import {
   BOT_OPENROUTER_SECRET_NAME,
   BOT_TURN_ERROR_DETAILS,
   botNoticeCode,
+  type BotCardOutcome,
+  type BotSessionAction,
   type BotTurnErrorCode,
 } from "@/lib/bots/contracts";
 import type { Json } from "@/lib/supabase/database.types";
@@ -27,6 +29,9 @@ const bot: BotSummary = {
 const turnA = "00000000-0000-4000-8000-00000000000a";
 const turnB = "00000000-0000-4000-8000-00000000000b";
 
+const messageId = (sequence: number) =>
+  `00000000-0000-4000-9000-${String(sequence).padStart(12, "0")}`;
+
 let clock = Date.parse("2026-12-19T15:30:00.000Z");
 /**
  * Fixture messages go through the same serializer as the real thread, from rows
@@ -39,7 +44,7 @@ function row(
 ): BotThreadMessage {
   clock += 45_000;
   return serializeBotMessage({
-    id: `00000000-0000-4000-9000-${String(sequence).padStart(12, "0")}`,
+    id: messageId(sequence),
     sequence,
     request_id: `00000000-0000-4000-a000-${String(sequence).padStart(12, "0")}`,
     turn_id: turnId,
@@ -94,6 +99,166 @@ const failureNotice = (sequence: number, turnId: string, code: BotTurnErrorCode,
         : {}),
     },
   });
+const workspaceId = "00000000-0000-4000-8000-0000000000ac";
+const OPEN = "2099-01-01T00:00:00.000Z";
+const EXPIRED = "2026-12-18T15:00:00.000Z";
+/** A card as `propose_bot_session_action` writes it. */
+const card = (
+  sequence: number,
+  turnId: string,
+  action: BotSessionAction,
+  sentence: string,
+  session: { number: number; title: string },
+  expected: Record<string, string | number | null>,
+  expiresAt = OPEN,
+) =>
+  row(sequence, turnId, {
+    author: "bot",
+    kind: "card",
+    body_md: sentence,
+    payload: {
+      card: "session_action",
+      version: 1,
+      action,
+      step: sequence,
+      request_id: `00000000-0000-4000-b100-${String(sequence).padStart(12, "0")}`,
+      resolution_request_id: `00000000-0000-4000-b200-${String(sequence).padStart(12, "0")}`,
+      expires_at: expiresAt,
+      session: {
+        id: `00000000-0000-4000-b300-${String(session.number).padStart(12, "0")}`,
+        number: session.number,
+        title: session.title,
+        path: `/w/acme/sessions/${session.number}`,
+        workspace_id: workspaceId,
+        factory_id: "00000000-0000-4000-8000-0000000000fa",
+      },
+      expected,
+    },
+  });
+/** The notice `resolve_bot_card` appends; it settles its card and is not shown as a row. */
+const resolved = (
+  sequence: number,
+  cardSequence: number,
+  outcome: BotCardOutcome,
+  resultCode: string | null = null,
+) =>
+  row(sequence, null, {
+    author: "system",
+    kind: "notice",
+    body_md:
+      outcome === "confirmed" ? "Confirmed." : outcome === "dismissed" ? "Dismissed." : "Failed.",
+    payload: {
+      code: "card_resolved",
+      card_message_id: messageId(cardSequence),
+      outcome,
+      result_code: resultCode,
+    },
+  });
+const planReview = {
+  stage_id: "00000000-0000-4000-8000-0000000000b1",
+  stage_slug: "plan",
+  stage_name: "Plan",
+  artifact_id: "00000000-0000-4000-8000-0000000000b2",
+  artifact_version: 2,
+  review_revision: 4,
+};
+const failedBuild = {
+  run_id: "00000000-0000-4000-8000-0000000000b3",
+  run_status: "error",
+  stage_slug: "build",
+  stage_name: "Build",
+};
+const runningBuild = {
+  run_id: "00000000-0000-4000-8000-0000000000b4",
+  cancel_via: "session",
+  stage_slug: "build",
+  stage_name: "Build",
+};
+const cardTurn = [
+  user(1, turnA, "Approve the plan for #142, archive #131 and retry #139."),
+  tool(2, turnA, "list_inbox", "Checked the inbox", {}, 0),
+  card(
+    3,
+    turnA,
+    "approve",
+    "Approve the Plan stage (version 2) of #142 “Fix flaky checkout test”.",
+    { number: 142, title: "Fix flaky checkout test" },
+    planReview,
+  ),
+  card(
+    4,
+    turnA,
+    "archive",
+    "Archive #131 “Old spike on payments”. This also stops its running work.",
+    { number: 131, title: "Old spike on payments" },
+    { archived_at: null, run_id: "00000000-0000-4000-8000-0000000000b5" },
+  ),
+  card(
+    5,
+    turnA,
+    "retry",
+    "Retry the failed Build run of #139 “Add CSV export”.",
+    { number: 139, title: "Add CSV export" },
+    failedBuild,
+  ),
+  reply(6, turnA, "I’ve put three cards above. Nothing changes until you confirm each one.", 4),
+];
+const resolvedTurn = [
+  user(1, turnA, "Clean up: approve #142, retry #139, stop #150, unarchive #120 and archive #131."),
+  card(
+    2,
+    turnA,
+    "approve",
+    "Approve the Plan stage (version 2) of #142 “Fix flaky checkout test”.",
+    { number: 142, title: "Fix flaky checkout test" },
+    planReview,
+  ),
+  card(
+    3,
+    turnA,
+    "retry",
+    "Retry the failed Build run of #139 “Add CSV export”.",
+    { number: 139, title: "Add CSV export" },
+    failedBuild,
+  ),
+  card(
+    4,
+    turnA,
+    "cancel",
+    "Stop the running Build work of #150 “Migrate billing webhooks”.",
+    { number: 150, title: "Migrate billing webhooks" },
+    runningBuild,
+    EXPIRED,
+  ),
+  card(
+    5,
+    turnA,
+    "unarchive",
+    "Unarchive #120 “Spike: search indexing”.",
+    { number: 120, title: "Spike: search indexing" },
+    { archived_at: "2026-12-18T10:00:00.123456+00:00" },
+  ),
+  card(
+    6,
+    turnA,
+    "archive",
+    "Archive #131 “Old spike on payments”.",
+    { number: 131, title: "Old spike on payments" },
+    { archived_at: null, run_id: null },
+  ),
+  // A card kind this build does not know: shown without buttons.
+  row(7, turnA, {
+    author: "bot",
+    kind: "card",
+    body_md: "Answer the clarification on #139 with “CSV columns in report order”.",
+    payload: { card: "session_input", version: 2 },
+  }),
+  reply(8, turnA, "Five cards above, plus one this page can’t act on yet.", 6),
+  resolved(9, 2, "confirmed"),
+  resolved(10, 3, "failed", "stale"),
+  resolved(11, 5, "dismissed"),
+];
+
 const failedTurn = (id: string, code: BotTurnErrorCode) =>
   turn(id, "failed", [code, BOT_TURN_ERROR_DETAILS[code]]);
 const turn = (
@@ -297,10 +462,44 @@ export default function BotsFixturePage() {
                 body_md: "Wallie paused because this workspace reached its monthly model budget.",
                 payload: { code: "budget_paused" },
               }),
-              row(4, null, { author: "bot", kind: "card", body_md: "" }),
+              row(4, null, {
+                author: "bot",
+                kind: "card",
+                body_md: "",
+                payload: { card: "future_kind" },
+              }),
             ],
             [turn(turnA, "succeeded")],
           )}
+        />
+      </Scenario>
+      <Scenario title="Action cards waiting for the member">
+        <FixtureChat page={page(cardTurn, [turn(turnA, "succeeded")])} />
+      </Scenario>
+      <Scenario title="Action cards confirming, dismissing and saving">
+        <FixtureChat
+          cards={{
+            [messageId(3)]: { phase: "confirming" },
+            [messageId(4)]: { phase: "dismissing" },
+            [messageId(5)]: { phase: "record_failed", outcome: "confirmed", resultCode: null },
+          }}
+          page={page(cardTurn, [turn(turnA, "succeeded")])}
+        />
+      </Scenario>
+      <Scenario title="Action cards confirmed, failed, expired, dismissed, unknown">
+        <FixtureChat
+          cards={{
+            [messageId(6)]: { phase: "recording", outcome: "failed", resultCode: "unconfirmed" },
+          }}
+          page={page(resolvedTurn, [turn(turnA, "succeeded")])}
+        />
+      </Scenario>
+      <Scenario title="Action card on an archived bot">
+        <FixtureChat
+          page={{
+            ...page(cardTurn.slice(0, 3), [turn(turnA, "succeeded")]),
+            bot: { ...bot, status: "archived" },
+          }}
         />
       </Scenario>
       <Scenario title="A draft over the limit">

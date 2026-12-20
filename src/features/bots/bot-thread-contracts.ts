@@ -1,6 +1,6 @@
 import type { SanitizedMarkdownHtml } from "@/components/shared/markdown-content";
 
-import type { BotNotice, BotToolStep } from "./bot-message-payload";
+import type { BotCard, BotCardResolution, BotNotice, BotToolStep } from "./bot-message-payload";
 
 /** `post_bot_message` accepts 1–16,000 characters (Postgres `length`, so code points). */
 export const BOT_MESSAGE_MAX_CHARACTERS = 16_000;
@@ -36,7 +36,9 @@ export type BotThreadMessage = BotThreadMessageBase &
     | { view: "bot"; html: SanitizedMarkdownHtml }
     | { view: "tool_step"; step: BotToolStep }
     | { view: "notice"; notice: BotNotice; text: string }
-    | { view: "card"; text: string }
+    | { view: "card"; card: BotCard }
+    /** A `card_resolved` notice: it settles its card and is never a row of its own. */
+    | { view: "card_resolution"; resolution: BotCardResolution }
   );
 
 export type BotTurnStatus = "queued" | "running" | "succeeded" | "failed" | "canceled";

@@ -37,6 +37,17 @@ type Options = {
   tools?: Record<string, (body: Record<string, unknown>) => Response>;
   prior?: StoredMessage[];
   claimed?: boolean;
+  /** begin_bot_turn's writes_allowed; absent leaves it out, as an older database would. */
+  writes?: boolean;
+  /**
+   * propose_bot_session_action: `card` stores a card under the step's request id
+   * (a stored one is returned again), a refusal code answers refused, an object
+   * is an HTTP error (no code: the outcome is unknown).
+   */
+  propose?: (
+    body: Record<string, unknown>,
+    count: number,
+  ) => "card" | string | { status: number; code?: string };
 };
 
 function fakeDatabase(options: Options = {}) {
@@ -86,6 +97,7 @@ function fakeDatabase(options: Options = {}) {
   const calls: Array<{ name: string; body: Record<string, unknown> }> = [];
   let appendCount = 0;
   let finishCount = 0;
+  let proposeCount = 0;
 
   const admin = createClient<Database>("https://bots.fixture.test", "service-fixture", {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -116,7 +128,48 @@ function fakeDatabase(options: Options = {}) {
                   options.cipher === undefined ? "ciphertext" : options.cipher,
                 lease_expires_at: claim.lease_expires_at,
                 deadline_at: claim.deadline_at,
+                ...(options.writes === undefined ? {} : { writes_allowed: options.writes }),
               });
+            case "propose_bot_session_action": {
+              const outcome = options.propose?.(body, proposeCount++) ?? "card";
+              if (typeof outcome === "object")
+                return Response.json(
+                  { ...(outcome.code ? { code: outcome.code } : {}), message: "fixture" },
+                  { status: outcome.status },
+                );
+              if (outcome !== "card")
+                return Response.json({ status: "refused", code: outcome, reason: "fixture" });
+              let card = messages.find(
+                (message) => message.request_id === body.p_message_request_id,
+              );
+              if (!card) {
+                card = {
+                  sequence: messages.length + 1,
+                  request_id: body.p_message_request_id as string,
+                  author: "bot",
+                  kind: "card",
+                  body_md: `Archive #${String(body.p_session_number)} "Fixture".`,
+                  payload: {
+                    card: "session_action",
+                    action: body.p_action,
+                    step: body.p_step,
+                    session: { number: body.p_session_number },
+                  },
+                  turn_id: turnId,
+                };
+                messages.push(card);
+              }
+              return Response.json({
+                status: "confirmation_requested",
+                card: { message_id: id(700 + card.sequence) },
+                session: {
+                  id: id(800),
+                  number: body.p_session_number,
+                  title: "Fixture",
+                  path: `/w/acme/sessions/${String(body.p_session_number)}`,
+                },
+              });
+            }
             case "heartbeat_bot_turn":
               return Response.json(
                 options.heartbeat
@@ -815,6 +868,196 @@ describe("runClaimedBotTurn", () => {
   });
 });
 
+describe("runClaimedBotTurn with action cards", () => {
+  type Body = {
+    messages: Array<{ role: string; content: string | null }>;
+    tools: Array<{ function: { name: string } }>;
+  };
+  const proposeCall = (action: string, number: number, callId = "call_1") =>
+    toolCall("propose_session_action", { action, number }, callId);
+
+  it("offers the propose tool and its instructions only on a turn that may write", async () => {
+    for (const writes of [undefined, false, true]) {
+      const db = fakeDatabase({ writes });
+      const { fetcher, bodies } = provider(completion({ content: "Hi." }));
+      await runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt });
+      const body = bodies[0] as Body;
+      const names = body.tools.map(({ function: { name } }) => name);
+      const system = body.messages[0]!.content!;
+      if (writes) {
+        expect(names).toContain("propose_session_action");
+        expect(system).toContain("You cannot change anything yourself.");
+        expect(system).not.toContain("can only read");
+      } else {
+        expect(names).not.toContain("propose_session_action");
+        expect(system).toContain("In this turn you can only read.");
+      }
+    }
+  });
+
+  it("refuses the propose tool on a turn that may not write, without calling the RPC", async () => {
+    const db = fakeDatabase({ writes: false });
+    const { fetcher } = provider(
+      completion(proposeCall("archive", 12)),
+      completion({ content: "I can't." }),
+    );
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "succeeded",
+    );
+    expect(db.calls.map(({ name }) => name)).not.toContain("propose_bot_session_action");
+    expect(db.appended()[0]).toMatchObject({
+      kind: "tool_step",
+      payload: { status: "failed", error_code: "unknown_tool" },
+    });
+  });
+
+  it("stores the card as the step's message, with no tool step, and moves to the next step", async () => {
+    const db = fakeDatabase({ writes: true });
+    const { fetcher, bodies } = provider(
+      completion(proposeCall("archive", 12)),
+      completion({ content: "I proposed archiving #12. Confirm it on the card." }),
+    );
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "succeeded",
+    );
+    const propose = db.calls.find(({ name }) => name === "propose_bot_session_action")!;
+    expect(propose.body).toEqual({
+      p_turn_id: turnId,
+      p_attempt_id: db.claim.attempt_id,
+      p_lease_id: db.claim.lease_id,
+      p_step: 0,
+      p_message_request_id: botTurnRequestId(turnId, 0),
+      p_action: "archive",
+      p_session_number: 12,
+    });
+    expect(db.appended().map(({ kind, request_id }) => [kind, request_id])).toEqual([
+      ["card", botTurnRequestId(turnId, 0)],
+      ["message", botTurnRequestId(turnId, 1)],
+    ]);
+    const toolResult = (bodies[1] as Body).messages.at(-1)!.content!;
+    expect(toolResult).toContain('"status":"confirmation_requested"');
+    expect(toolResult).toContain("Nothing has changed");
+  });
+
+  it("records a refusal as a failed tool step the model explains, and keeps the turn going", async () => {
+    const db = fakeDatabase({ writes: true, propose: () => "not_allowed" });
+    const { fetcher, bodies } = provider(
+      completion(proposeCall("approve", 12)),
+      completion({ content: "Only an approver of that stage can approve it." }),
+    );
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "succeeded",
+    );
+    expect(db.appended()[0]).toMatchObject({
+      kind: "tool_step",
+      request_id: botTurnRequestId(turnId, 0),
+      body_md: "Could not propose approving #12",
+      payload: {
+        tool: "propose_session_action",
+        arguments: { action: "approve", number: 12 },
+        status: "failed",
+        error_code: "not_allowed",
+        step: 0,
+      },
+    });
+    expect((bodies[1] as Body).messages.at(-1)!.content).toContain('"code":"not_allowed"');
+  });
+
+  it("retries a propose call whose outcome is unknown once with the same inputs", async () => {
+    const db = fakeDatabase({
+      writes: true,
+      propose: (_body, count) => (count === 0 ? { status: 503 } : "card"),
+    });
+    const { fetcher } = provider(
+      completion(proposeCall("archive", 12)),
+      completion({ content: "Proposed." }),
+    );
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "succeeded",
+    );
+    const calls = db.calls.filter(({ name }) => name === "propose_bot_session_action");
+    expect(calls).toHaveLength(2);
+    expect(calls[0]!.body).toEqual(calls[1]!.body);
+    expect(db.appended().map(({ kind }) => kind)).toEqual(["card", "message"]);
+  });
+
+  it("after a second unknown outcome, burns the step without a tool step and tells the model", async () => {
+    const db = fakeDatabase({ writes: true, propose: () => ({ status: 503 }) });
+    const { fetcher, bodies } = provider(
+      completion(proposeCall("archive", 12)),
+      completion({ content: "Check the conversation for the card." }),
+    );
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "succeeded",
+    );
+    expect(db.appended().map(({ kind, request_id }) => [kind, request_id])).toEqual([
+      ["message", botTurnRequestId(turnId, 1)],
+    ]);
+    expect((bodies[1] as Body).messages.at(-1)!.content).toContain("Do not propose this again");
+  });
+
+  it("fails the turn with message_conflict when the step's request id holds another message", async () => {
+    const db = fakeDatabase({
+      writes: true,
+      propose: () => ({ status: 400, code: "P0005" }),
+    });
+    const { fetcher } = provider(completion(proposeCall("archive", 12)));
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "failed",
+    );
+    expect(db.finished()).toEqual([expect.objectContaining({ p_error_code: "message_conflict" })]);
+    expect(db.appended()).toEqual([]);
+  });
+
+  it.each([
+    ["PT409", 409],
+    ["42501", 403],
+  ] as const)("stops without writing when propose answers %s", async (code, status) => {
+    const db = fakeDatabase({ writes: true, propose: () => ({ status, code }) });
+    const { fetcher } = provider(completion(proposeCall("archive", 12)));
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "lost",
+    );
+    expect(db.calls.filter(({ name }) => name === "propose_bot_session_action")).toHaveLength(1);
+    expect(db.appended()).toEqual([]);
+    expect(db.finished()).toEqual([]);
+    if (code === "42501")
+      expect(db.calls.map(({ name }) => name).slice(-1)).toEqual(["heartbeat_bot_turn"]);
+  });
+
+  it("resumes after a stored card: it counts as a step, its index is not reused, and the model sees it", async () => {
+    const card: StoredMessage = {
+      sequence: 4,
+      request_id: botTurnRequestId(turnId, 0),
+      author: "bot",
+      kind: "card",
+      body_md: 'Archive #12 "Fixture".',
+      payload: { card: "session_action", action: "archive", step: 0, session: { number: 12 } },
+      turn_id: turnId,
+    };
+    const db = fakeDatabase({ writes: true, prior: [card] });
+    const { fetcher, bodies } = provider(
+      completion(proposeCall("retry", 7)),
+      completion({ content: "Proposed both." }),
+    );
+    await expect(
+      runClaimedBotTurn(db.admin, db.claim, "node", {
+        fetcher,
+        decrypt,
+        limits: { maxToolSteps: 2 },
+      }),
+    ).resolves.toBe("succeeded");
+    expect(bodies.map((body) => body.tool_choice)).toEqual(["auto", "none"]);
+    const system = (bodies[0] as Body).messages[0]!.content!;
+    expect(system).toContain("Source: bot.turnProposals");
+    expect(system).toContain('"action":"archive","session_number":12');
+    expect(db.appended().map(({ kind, request_id }) => [kind, request_id])).toEqual([
+      ["card", botTurnRequestId(turnId, 1)],
+      ["message", botTurnRequestId(turnId, 2)],
+    ]);
+  });
+});
+
 describe("drainBotTurns", () => {
   it("returns false when no turn is ready", async () => {
     const db = fakeDatabase({ claimed: false });
@@ -908,5 +1151,11 @@ describe("bot model and request ids", () => {
       /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
     );
     expect(() => botTurnRequestId(turnId, -1)).toThrow();
+  });
+
+  it("matches internal.bot_step_uuid in SQL (pinned in supabase/tests/bot_action_cards.sql)", () => {
+    expect(botTurnRequestId("B0730000-0000-4000-8000-000000000001", 4)).toBe(
+      "e2b0defd-ba73-8d7a-a733-cf44857d3dea",
+    );
   });
 });

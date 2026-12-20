@@ -6,7 +6,13 @@ import { z } from "zod";
 import { parseRunFailure } from "@/lib/pipeline/run-failure";
 import type { Database } from "@/lib/supabase/database.types";
 
-import { BOT_TURN_LIMITS } from "./contracts";
+import {
+  BOT_CARD_REFUSAL_CODES,
+  BOT_SESSION_ACTIONS,
+  BOT_TURN_LIMITS,
+  type BotCardRefusalCode,
+  type BotSessionAction,
+} from "./contracts";
 import type { BotToolCall, BotToolDefinition } from "./openrouter";
 
 type Admin = SupabaseClient<Database>;
@@ -165,6 +171,33 @@ export const BOT_TOOL_DEFINITIONS: readonly BotToolDefinition[] = [
   },
 ];
 
+/**
+ * The one write tool, offered only on turns that answer a member message. It
+ * changes nothing: it appends a card the member confirms in the chat.
+ */
+const PROPOSE_SESSION_ACTION: BotToolDefinition = {
+  type: "function",
+  function: {
+    name: "propose_session_action",
+    description:
+      "Propose an action on one of the member's sessions as a card in this conversation. Nothing happens until the member clicks Confirm on the card, which runs the action as them. approve: approve the artifact awaiting their review. retry: run a session again whose latest run failed or was canceled. cancel: stop a session's running work. archive / unarchive: archive or restore the session. The card checks the session's current state; a refusal says why (not_found, invalid_state with a reason, not_allowed, budget_exhausted, limit_reached).",
+    parameters: {
+      type: "object",
+      properties: {
+        action: { type: "string", enum: [...BOT_SESSION_ACTIONS] },
+        number: { type: "integer", minimum: 1, description: "The session number, as in #12." },
+      },
+      required: ["action", "number"],
+      additionalProperties: false,
+    },
+  },
+};
+
+/** The tools a turn offers: the read tools, plus the propose tool when the turn may write. */
+export function botToolDefinitions(writesAllowed: boolean): readonly BotToolDefinition[] {
+  return writesAllowed ? [...BOT_TOOL_DEFINITIONS, PROPOSE_SESSION_ACTION] : BOT_TOOL_DEFINITIONS;
+}
+
 const listArguments = z
   .object({
     status: z.enum(sessionStatuses).optional(),
@@ -216,6 +249,33 @@ const conversationArguments = z
   .strict()
   .refine(oneSession, oneSessionMessage);
 
+const proposeArguments = z
+  .object({
+    action: z.enum(BOT_SESSION_ACTIONS),
+    number: z.number().int().min(1).max(2_147_483_647),
+  })
+  .strict();
+
+const proposedCard = z.object({
+  status: z.literal("confirmation_requested"),
+  card: z.object({ message_id: z.string().uuid() }),
+  session: z.object({ number: z.number(), title: z.string(), path: z.string() }).passthrough(),
+});
+const refusedCard = z.object({
+  status: z.literal("refused"),
+  code: z.enum(BOT_CARD_REFUSAL_CODES),
+  reason: z.string().max(64).optional(),
+  limit: z.number().optional(),
+});
+
+const ACTION_VERBS: Record<BotSessionAction, string> = {
+  approve: "approving",
+  retry: "retrying",
+  cancel: "stopping",
+  archive: "archiving",
+  unarchive: "unarchiving",
+};
+
 /** The RPC arguments that name a session; the schemas guarantee exactly one. */
 function sessionRpcTarget(args: { number?: number; session_id?: string }) {
   return args.number !== undefined
@@ -228,6 +288,13 @@ function sessionLabel(args: { number?: number }) {
   return args.number !== undefined ? `#${args.number}` : "a session";
 }
 
+export type BotToolErrorCode =
+  | "invalid_arguments"
+  | "unknown_tool"
+  | "not_found"
+  | "unavailable"
+  | BotCardRefusalCode;
+
 export type BotToolOutcome =
   | {
       kind: "result";
@@ -237,12 +304,27 @@ export type BotToolOutcome =
       /** Shown in the log: no tool output, only what was asked. */
       summary: string;
       arguments: Record<string, string | number | boolean>;
-      errorCode?: "invalid_arguments" | "unknown_tool" | "not_found" | "unavailable";
+      errorCode?: BotToolErrorCode;
+      /**
+       * The step already has its message, or may have: `card` when the RPC
+       * stored the card as the step's message, `unknown` when its outcome is
+       * unknown after a retry. Either way the runner appends no tool step and
+       * moves to the next step.
+       */
+      stored?: "card" | "unknown";
     }
-  | { kind: "stop"; reason: "lease_lost" | "authorization_revoked" };
+  | { kind: "stop"; reason: "lease_lost" | "authorization_revoked" | "message_conflict" };
+
+/** What a write tool needs beyond the fence: the step it runs as. */
+export type BotToolStep = {
+  writesAllowed: boolean;
+  step: number;
+  /** botTurnRequestId(turn, step): the id of the step's message. */
+  messageRequestId: string;
+};
 
 function failure(
-  code: NonNullable<Extract<BotToolOutcome, { kind: "result" }>["errorCode"]>,
+  code: BotToolErrorCode,
   summary: string,
   args: Record<string, string | number | boolean> = {},
   message?: string,
@@ -371,6 +453,7 @@ export async function runBotTool(
   fence: BotTurnFence,
   call: BotToolCall,
   signal: AbortSignal,
+  turnStep: BotToolStep = { writesAllowed: false, step: 0, messageRequestId: "" },
 ): Promise<BotToolOutcome> {
   const raw = readArguments(call.function.arguments);
   const identity = {
@@ -504,7 +587,89 @@ export async function runBotTool(
         loggedArguments(args),
       );
     }
+    case "propose_session_action": {
+      if (!turnStep.writesAllowed) return failure("unknown_tool", "Used an unknown tool");
+      const parsed = proposeArguments.safeParse(raw);
+      if (!parsed.success) return invalid("Proposed an action", parsed.error);
+      return proposeSessionAction(admin, identity, parsed.data, turnStep, rpcSignal);
+    }
     default:
       return failure("unknown_tool", "Used an unknown tool");
   }
+}
+
+/**
+ * Appends a card through propose_bot_session_action. The card is the step's
+ * message, so a stored card means no tool step. A call whose outcome is unknown
+ * is retried once with the same inputs (a stored card comes back unchanged);
+ * after that the step counts as used, because the card may exist.
+ */
+async function proposeSessionAction(
+  admin: Admin,
+  identity: { p_turn_id: string; p_attempt_id: string; p_lease_id: string },
+  args: z.infer<typeof proposeArguments>,
+  turnStep: BotToolStep,
+  rpcSignal: AbortSignal,
+): Promise<BotToolOutcome> {
+  const verb = ACTION_VERBS[args.action];
+  const logged = { action: args.action, number: args.number };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const { data, error } = await admin
+      .rpc("propose_bot_session_action", {
+        ...identity,
+        p_step: turnStep.step,
+        p_message_request_id: turnStep.messageRequestId,
+        p_action: args.action,
+        p_session_number: args.number,
+      })
+      .abortSignal(rpcSignal);
+    if (error?.code === "PT409") return { kind: "stop", reason: "lease_lost" };
+    if (error?.code === "42501") return { kind: "stop", reason: "authorization_revoked" };
+    if (error?.code === "P0005") return { kind: "stop", reason: "message_conflict" };
+    if (error?.code === "22023")
+      return failure("invalid_arguments", `Could not propose ${verb} #${args.number}`, logged);
+    if (error || rpcSignal.aborted) continue;
+
+    const proposed = proposedCard.safeParse(data);
+    if (proposed.success) {
+      return {
+        kind: "result",
+        status: "succeeded",
+        stored: "card",
+        content: JSON.stringify({
+          status: "confirmation_requested",
+          card: proposed.data.card,
+          session: proposed.data.session,
+          note: "A card is in the conversation. Nothing has changed: the member must click Confirm on it.",
+        }),
+        summary: `Proposed ${verb} #${args.number}`,
+        arguments: logged,
+      };
+    }
+    const refused = refusedCard.safeParse(data);
+    if (refused.success) {
+      return {
+        kind: "result",
+        status: "failed",
+        content: JSON.stringify(refused.data),
+        summary: `Could not propose ${verb} #${args.number}`,
+        arguments: logged,
+        errorCode: refused.data.code,
+      };
+    }
+    break;
+  }
+  return {
+    kind: "result",
+    status: "failed",
+    stored: "unknown",
+    content: JSON.stringify({
+      error: "unavailable",
+      message:
+        "Wallie could not confirm whether the card was added. Do not propose this again in this turn; tell the member to look for the card in the conversation.",
+    }),
+    summary: `Could not propose ${verb} #${args.number}`,
+    arguments: logged,
+    errorCode: "unavailable",
+  };
 }

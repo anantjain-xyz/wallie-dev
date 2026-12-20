@@ -1,14 +1,21 @@
 # Bots
 
 A bot is a persistent assistant that one workspace member chats with. Each
-member gets a default bot, shown as "Wallie". It reads that member's sessions;
-later it will also drive them. This document covers the database layer added
+member gets a default bot, shown as "Wallie". It reads that member's sessions
+and proposes a few session actions as cards the member confirms. This document
+covers the database layer added
 in migration `20261220203500_bots.sql` (who can see a bot, how its conversation
 is stored, and how turns are leased), the turn runner added with
 `20261220203600_bot_turn_runner.sql` and `src/lib/bots/` (how the worker
 answers, with which key, and what the bot may read), its read tools
-(`20261220203700_bot_read_tools.sql`), and the Wallie tab that shows the
+(`20261220203700_bot_read_tools.sql`), its action cards
+(`20261220203800_bot_action_cards.sql`), and the Wallie tab that shows the
 conversation.
+
+**The worker never changes a session.** The bot can only append a card that
+describes one action. The action runs when the member presses Confirm: their
+browser calls the same authenticated route the session page uses, as them.
+Nothing the model writes reaches a session route.
 
 In code and schema the noun is `bot`. "Wallie" is only the default bot's display
 name; `src/lib/wallie/` is the stage-running agent, not a bot.
@@ -47,6 +54,7 @@ not even `service_role`, can insert, update, or delete these tables directly.
 | `append_bot_turn_message(p_turn_id, p_attempt_id, p_lease_id, p_request_id, author, kind, body, payload)` | `service_role`  | Appends a `bot` or `system` message under a live lease, idempotent on the request id. `PT409` when the lease is lost.                                                        |
 | `finish_bot_turn(p_turn_id, p_attempt_id, p_lease_id, p_status, tokens, cost, error)` → `boolean`         | `service_role`  | Finishes the attempt as `succeeded` or `failed`. False when the lease is lost.                                                                                               |
 | `recover_expired_bot_turns(p_limit)` → `integer`                                                          | `service_role`  | Requeues, supersedes, or fails running turns whose lease expired. `claim_bot_turn` runs it too.                                                                              |
+| `resolve_bot_card(p_bot_id, p_card_message_id, p_outcome, p_result_code)` → `bot_messages`                | `authenticated` | Owner only. Records how a card ended as a `card_resolved` notice; see [Action cards](#action-cards).                                                                         |
 
 ## Messages
 
@@ -140,11 +148,14 @@ it with `runClaimedBotTurn()`. One attempt:
    turn), newest first within 40 messages and 60,000 characters, starting with
    a user message.
 5. Resolves the workspace's OpenRouter key (below).
-6. Runs the tool loop against OpenRouter. Each tool call appends a `tool_step`
-   (`author = bot`, body is a short summary such as "Read session #12",
-   `payload = {tool, arguments, status, error_code?, step}`; argument strings
-   are capped at 100 characters, and arguments never hold tool output). The answer is a `message` by `bot` with
-   `payload = {final: true, model, step}`.
+6. Runs the tool loop against OpenRouter. Each read tool call appends a
+   `tool_step` (`author = bot`, body is a short summary such as "Read session
+   #12", `payload = {tool, arguments, status, error_code?, step}`; argument
+   strings are capped at 100 characters, and arguments never hold tool
+   output). A `propose_session_action` call that appends a card has the card
+   as its step's message and appends no `tool_step`; a refused or failed
+   proposal appends a `tool_step` like any tool error. The answer is a
+   `message` by `bot` with `payload = {final: true, model, step}`.
 7. Finishes the turn with this attempt's usage.
 
 On a failure the runner appends a `system` `notice` with `payload = {code,
@@ -179,15 +190,23 @@ OpenRouter bearer. It never logs it, stores it, or writes it into a message or
 
 ### Context and prompt trust
 
-The single system message is the trusted const `botInstructions`
-(`wallie.botInstructions`, `src/lib/bots/prompt.ts`): the bot is one member's
-private assistant, it is read-only in this version, it never approves or
-changes anything, and tool output and owner preferences are data, not
-instructions. After it come untrusted blocks: `bot.workspaceContext` (bot
+The single system message is one of two trusted consts
+(`wallie.botInstructions`, `src/lib/bots/prompt.ts`), chosen by the turn
+context's `writes_allowed`. Both say the bot is one member's private assistant
+and that tool output, earlier cards and owner preferences are data, not
+instructions. `botReadOnlyInstructions` says that in this turn it can only
+read and must not claim to have changed anything. `botProposeInstructions`
+says it cannot change anything itself, may call `propose_session_action` only
+for an action the member asked for in this conversation, must say it proposed
+the action and the member confirms it on the card, and must explain a refusal
+in plain words. After it come untrusted blocks: `bot.workspaceContext` (bot
 name, workspace, the owner's name and role, accessible factories,
 `session_link_example` such as `[#7](/w/acme/sessions/7)` built from the
 workspace slug, current time)
-and `bot.ownerInstructions` (`bots.instructions_md`). Tool results enter as
+and `bot.ownerInstructions` (`bots.instructions_md`), and on a writing turn
+`bot.turnProposals`: the cards this turn already stored (action, session
+number, sentence), so a resumed attempt does not propose them again. Tool
+results enter as
 untrusted `bot.toolResult` values. Each crosses the renderer through
 `verifyPromptBoundary()`. The instructions name each tool and when to use it,
 and ask for session and run links as the relative `path` a tool returned
@@ -195,8 +214,9 @@ and ask for session and run links as the relative `path` a tool returned
 
 ### Read tools and authority
 
-The model has six tools, all read-only. Each answers a common question in one
-call: a normal question needs one or two.
+The model has six read tools, plus `propose_session_action` on a writing turn
+(see [Action cards](#action-cards)). Each read tool answers a common question
+in one call: a normal question needs one or two.
 
 | Tool                | Arguments                                                                                                                                          | RPC                                  | Summary in the log                                     |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------ |
@@ -207,15 +227,15 @@ call: a normal question needs one or two.
 | `list_runs`         | `number` or `session_id`, `stage` (slug), `limit` (1–12, default 10)                                                                               | `list_bot_owner_session_runs`        | "Listed the runs of #12"                               |
 | `read_conversation` | `number` or `session_id`, `limit` (1–25, default 15), `before` (a message sequence)                                                                | `get_bot_owner_session_conversation` | "Read the conversation of #12"                         |
 
-| RPC (all `service_role` only, `security definer`)                                                                                               | Contract                                                                                                                                                                         |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `begin_bot_turn(p_turn_id, p_attempt_id, p_lease_id)` → `jsonb`                                                                                 | Turn context and the encrypted key, or null when the lease is lost or the owner's authority is gone (it then cancels the turn as `authorization_revoked` through the heartbeat). |
-| `list_bot_owner_sessions(p_turn_id, p_attempt_id, p_lease_id, p_status, p_search, p_factory_slug, p_include_archived, p_limit)` → `jsonb`       | `{sessions, has_more}`: production sessions in factories the owner can access, newest update first, an exact `#number` match first. Invalid status is `22023`.                   |
-| `get_bot_owner_session(p_turn_id, p_attempt_id, p_lease_id, p_session_number, p_session_id)` → `jsonb`                                          | One session's summary, or null when the owner cannot see it. Exactly one identifier (`22023`).                                                                                   |
-| `list_bot_owner_inbox(p_turn_id, p_attempt_id, p_lease_id, p_kind, p_factory_slug, p_limit)` → `jsonb`                                          | `{items, counts: {review, clarification}, has_more}`: the owner's Inbox (below). Invalid kind is `22023`.                                                                        |
-| `get_bot_owner_artifact(p_turn_id, p_attempt_id, p_lease_id, p_session_number, p_session_id, p_stage_slug, p_version)` → `jsonb`                | `{session, artifact, stages, stages_has_more, versions, versions_has_more}`, or null when the owner cannot see the session. A version below 1 is `22023`.                        |
-| `list_bot_owner_session_runs(p_turn_id, p_attempt_id, p_lease_id, p_session_number, p_session_id, p_stage_slug, p_limit)` → `jsonb`             | `{session, runs, has_more, totals}`, or null when the owner cannot see the session.                                                                                              |
-| `get_bot_owner_session_conversation(p_turn_id, p_attempt_id, p_lease_id, p_session_number, p_session_id, p_limit, p_before_sequence)` → `jsonb` | `{session, messages, has_more, clarifications, clarifications_has_more}`, or null when the owner cannot see the session.                                                         |
+| RPC (all `service_role` only, `security definer`)                                                                                               | Contract                                                                                                                                                                                                                                                             |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `begin_bot_turn(p_turn_id, p_attempt_id, p_lease_id)` → `jsonb`                                                                                 | Turn context and the encrypted key, or null when the lease is lost or the owner's authority is gone (it then cancels the turn as `authorization_revoked` through the heartbeat). The context's `writes_allowed` is true when a member message is linked to the turn. |
+| `list_bot_owner_sessions(p_turn_id, p_attempt_id, p_lease_id, p_status, p_search, p_factory_slug, p_include_archived, p_limit)` → `jsonb`       | `{sessions, has_more}`: production sessions in factories the owner can access, newest update first, an exact `#number` match first. Invalid status is `22023`.                                                                                                       |
+| `get_bot_owner_session(p_turn_id, p_attempt_id, p_lease_id, p_session_number, p_session_id)` → `jsonb`                                          | One session's summary, or null when the owner cannot see it. Exactly one identifier (`22023`).                                                                                                                                                                       |
+| `list_bot_owner_inbox(p_turn_id, p_attempt_id, p_lease_id, p_kind, p_factory_slug, p_limit)` → `jsonb`                                          | `{items, counts: {review, clarification}, has_more}`: the owner's Inbox (below). Invalid kind is `22023`.                                                                                                                                                            |
+| `get_bot_owner_artifact(p_turn_id, p_attempt_id, p_lease_id, p_session_number, p_session_id, p_stage_slug, p_version)` → `jsonb`                | `{session, artifact, stages, stages_has_more, versions, versions_has_more}`, or null when the owner cannot see the session. A version below 1 is `22023`.                                                                                                            |
+| `list_bot_owner_session_runs(p_turn_id, p_attempt_id, p_lease_id, p_session_number, p_session_id, p_stage_slug, p_limit)` → `jsonb`             | `{session, runs, has_more, totals}`, or null when the owner cannot see the session.                                                                                                                                                                                  |
+| `get_bot_owner_session_conversation(p_turn_id, p_attempt_id, p_lease_id, p_session_number, p_session_id, p_limit, p_before_sequence)` → `jsonb` | `{session, messages, has_more, clarifications, clarifications_has_more}`, or null when the owner cannot see the session.                                                                                                                                             |
 
 Every session-scoped tool names the session as `{id, number, title, path}`
 and returns null for a session the owner cannot read, exactly as for a missing
@@ -282,8 +302,98 @@ JSON budget that drops entries (and sets `has_more`) before the result could
 pass 12,000 characters. As a backstop the runner trims a result that is still
 over 12,000 characters: lists lose entries (a conversation its oldest
 messages), a prompt excerpt or artifact body is shortened, with `truncated`. A tool error (`invalid_arguments`, `unknown_tool`, `not_found`,
-`unavailable`) is recorded on the `tool_step` and returned to the model. `PT409`
-or `42501` from a tool stops the attempt without further writes.
+`unavailable`, or a card refusal code) is recorded on the `tool_step` and
+returned to the model. `PT409` or `42501` from a tool stops the attempt
+without further writes.
+
+### Action cards
+
+The bot proposes; the member confirms. Version 1 supports five session
+actions. Each card is one `card` message by `bot`, written in SQL from
+database values; the model only chooses the action and the session number.
+
+| Action      | Proposed when                                                                                                                      | Confirm calls (as the member)                                                                                                          | Route checks expected state                                                                                  | Idempotent                                                                        |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `approve`   | Awaiting review, not archived, the owner may review (`can_review_session_stage`), no pending clarification or open blocking thread | `POST /api/sessions/<id>/phase-action` `{action: "approve", stageId, artifactId, version, expectedReviewRevision}`                     | Yes: stage, artifact, version and review revision under the session lock                                     | A repeat is refused as stale (409)                                                |
+| `retry`     | Latest run `error` or `canceled`, nothing active, not archived or approved, budget not exhausted                                   | `POST /api/agent-runs/<runId>/retry` `{workspaceId}`, after the browser checks through RLS that the run is still the session's latest  | No: the route retries the session's current stage; the card's latest-run check narrows but does not close it | No request id; an active run is returned instead of a second one (`run_active`)   |
+| `cancel`    | An active run while `in_progress` (`cancel_via: session`) or a re-run queued after a rejection (`cancel_via: run`)                 | `session`: `POST /api/sessions/<id>/cancel` `{requestId, expectedRunId}`; `run`: `POST /api/agent-runs/<runId>/cancel` `{workspaceId}` | `session`: yes (expected run, `P0003` → 409); `run`: the run id only                                         | `session`: yes, by the card's `request_id`; `run`: a finished run is not canceled |
+| `archive`   | Not archived                                                                                                                       | `POST /api/sessions/<id>/archive` (`archiveSessionFromClient`)                                                                         | No                                                                                                           | An archived session stays archived                                                |
+| `unarchive` | Archived                                                                                                                           | `DELETE /api/sessions/<id>/archive` `{expectedArchivedAt}` (`unarchiveSessionFromClient`)                                              | Yes, but a mismatch answers 200 with the session still archived; the card reports that as `stale`            | Yes                                                                               |
+
+**Proposing.** `propose_bot_session_action(p_turn_id, p_attempt_id,
+p_lease_id, p_step, p_message_request_id, p_action, p_session_number)` →
+`jsonb` (`service_role`, `security definer`, empty `search_path`):
+
+1. Fences the lease with `internal.bot_turn_owner()` (`PT409`, `42501`).
+2. Requires `p_message_request_id = botTurnRequestId(turn, step)` (`22023`
+   otherwise) and a known action. A message already stored under that id is a
+   replay: the same card returns `{status: "confirmation_requested",
+replayed: true, …}`; anything else is `P0005`.
+3. Refuses `not_allowed_on_this_turn` unless a member message is linked to the
+   turn (`internal.bot_turn_has_member_message`), so only a member's message
+   can lead to a card.
+4. Resolves the session with `internal.bot_owner_session`, the read tools'
+   visibility: missing, other-workspace, benchmark and inaccessible-factory
+   sessions are all `not_found`.
+5. Checks the action against current state and records the identities the
+   route needs in `expected`. Refusals: `invalid_state` (with a `reason` such
+   as `not_awaiting_review`, `run_active`, `nothing_running`,
+   `already_archived`), `not_allowed` (not an approver), `budget_exhausted`.
+6. Locks the bot row, then the turn row, and counts cards against
+   `internal.bot_card_limits()`: 3 per turn and 30 per bot in a rolling 24
+   hours (`limit_reached` with `reason` `per_turn` or `per_day`).
+7. Appends the card with `internal.append_bot_message` and returns
+   `{status: "confirmation_requested", card: {message_id}, session}`; a
+   refusal is `{status: "refused", code, reason?}` and writes nothing.
+
+Lock order is session rows, then the bot row, then the turn row.
+
+The card's `body_md` is one plain sentence, such as `Approve the Plan stage
+(version 2) of #12 "Fix the flaky test".` Its payload
+(`BotSessionActionCardPayload` in `src/lib/bots/contracts.ts`):
+
+```text
+{
+  "card": "session_action",
+  "version": 1,
+  "action": "approve",
+  "step": 2,
+  "request_id": "<uuid: wallie.bot-card-command.v1 of (turn, step)>",
+  "resolution_request_id": "<uuid: wallie.bot-card-resolution.v1 of (turn, step)>",
+  "expires_at": "<24 hours after it was proposed>",
+  "session": { "id", "number", "title", "path", "workspace_id", "factory_id" },
+  "expected": { "stage_id", "stage_slug", "stage_name", "artifact_id", "artifact_version", "review_revision" }
+}
+```
+
+`expected` holds only what the action uses: retry `{run_id, run_status,
+stage_slug, stage_name}`, cancel `{run_id, cancel_via, stage_slug,
+stage_name}`, archive `{archived_at: null, run_id}`, unarchive
+`{archived_at}`. The three ids derive from `(turn, step)` in distinct
+namespaces (`internal.bot_step_uuid`, which matches `botTurnRequestId`).
+Cards carrying text the model wrote (feedback, a clarification answer, a new
+session) are future work: they would add a new `action` or `version` with its
+own fields, and readers ignore what they do not know.
+
+**Resolving.** `resolve_bot_card(p_bot_id, p_card_message_id, p_outcome,
+p_result_code default null)` → `bot_messages` (`authenticated` only) is
+modelled on `post_bot_message`: owner only (`42501`), a card of that bot
+(`P0002`), outcome `confirmed`, `dismissed` or `failed`, and a result code of
+`^[a-z][a-z0-9_]{0,63}$` (`22023`). It appends a `system` `notice` with
+`turn_id` null under the card's `resolution_request_id`, payload `{code:
+"card_resolved", card_message_id, outcome, result_code}`. Repeating the same
+outcome returns the stored notice, even for an archived bot; a different
+outcome is `P0005`. A new resolution is refused for an archived bot (`P0003`)
+or a deleting workspace (`P0010`). It never enqueues a turn, and the bot does
+not see resolutions in later turns.
+
+**Worker.** `propose_session_action {action, number}` is offered only when
+`writes_allowed` is true. A stored card is its step's message: no `tool_step`,
+and the step counter advances. On resume a card counts toward the tool-step
+budget and the step index. A refusal is a tool result. An unreadable answer
+or a database error is retried once with the same inputs; if the outcome is
+still unknown, the step advances and the model is told not to propose it
+again. `P0005` ends the turn with `message_conflict`.
 
 ### Limits
 
@@ -384,7 +494,33 @@ RLS client and the two authenticated RPCs only.
   reads `payload`. It reads the runner's shapes with the codes from
   `src/lib/bots/contracts.ts`: a tool step shows its `body_md` summary, tool
   name, arguments and, when it failed, its `error_code`. It tolerates unknown
-  shapes and falls back to a generic row.
+  shapes and falls back to a generic row. `parseBotCard` accepts a card only
+  with every identity its action needs and a `/w/<slug>/sessions/<n>` path;
+  anything else shows its sentence without buttons.
+- **Cards.** A card shows its sentence, the session as a link, what
+  confirming does, and Confirm and Dismiss buttons named after the action and
+  target ("Approve Plan v2 of #12"). Its state is pending, confirming,
+  confirmed, dismissed, failed (with the reason in plain words and a link to
+  the session), or expired after `expires_at`; on an archived bot it can no
+  longer be confirmed. The `card_resolved` notice settles its card and is
+  never a row of its own. Confirm calls the action's route from the browser
+  (`bot-card-actions.ts`, reusing `archiveSessionFromClient` and
+  `unarchiveSessionFromClient`), then records the outcome with
+  `POST /api/bots/<botId>/cards/<messageId>/resolution` `{outcome,
+resultCode?}`, which calls `resolve_bot_card` with the RLS client
+  (30 a minute per user, `RATE_LIMITS.botCards`). An answer the browser
+  cannot read is recorded as `failed` / `unconfirmed`, never sent again. The
+  card is marked as started in `localStorage` before its request goes out,
+  and the outcome is kept there until it is recorded. A failed recording is
+  retried on its own (twice automatically, then with a Save result button),
+  and a Confirm on a card that was started with no outcome stored (a reload
+  during the request) records `unconfirmed` without sending anything. So a
+  lost response or a reload never repeats the action in the same browser; a
+  second browser is held only by the route's own expected-state checks, which
+  the retry and archive routes do not have (the card checks first that the
+  failed run is still the session's newest).
+  State changes are announced, and focus moves to the card's status line when
+  its buttons go.
 - **Posting.** `POST /api/bots/<botId>/messages` takes `{ body, requestId }`
   and calls `post_bot_message`. The client generates the request id, shows the
   message at once, and resends the same id on Retry, so a retry after a lost
@@ -411,14 +547,15 @@ RLS client and the two authenticated RPCs only.
 - **No retry for failed turns.** Re-posting the text would add a second user
   message. Retrying a failed turn needs an RPC that requeues it.
 
-The `/dev/bots` fixture renders the chat view with fixture threads.
+The `/dev/bots` fixture renders the chat view with fixture threads, including
+every card state.
 
 ## Verification
 
 ```sh
 supabase db reset
-pnpm check:db-tests supabase/tests/bots.sql supabase/tests/bot_turn_runner.sql supabase/tests/bot_read_tools.sql
-pnpm test src/lib/bots
+pnpm check:db-tests supabase/tests/bots.sql supabase/tests/bot_turn_runner.sql supabase/tests/bot_read_tools.sql supabase/tests/bot_action_cards.sql
+pnpm test src/lib/bots src/features/bots src/app/api/bots
 ```
 
 `supabase/tests/bots.sql` covers owner-only reads, refused direct writes,
@@ -432,6 +569,14 @@ bot or a deleting workspace. `supabase/tests/bot_read_tools.sql` covers the
 four later read tools: owner visibility (inaccessible, missing, benchmark and
 foreign sessions alike), the Inbox against `get_factory_inbox`, bounds and
 `has_more`, body caps, secret-free run failures, lease loss, revoked owners
-and grants. `src/lib/bots/*.test.ts` drive the runner with a
-fake database and a fake OpenRouter: the tool loop, lease loss, key failures,
-step limits, tool errors, usage, secret-free errors and retried attempts.
+and grants. `supabase/tests/bot_action_cards.sql` covers `writes_allowed`,
+proposals for each action and every refusal, visibility, the caps, replay and
+`P0005`, lease loss and revoked owners, and `resolve_bot_card` (owner only,
+idempotent, a different outcome refused, archived bots, no turn enqueued).
+`src/lib/bots/*.test.ts` drive the runner with a fake database and a fake
+OpenRouter: the tool loop, lease loss, key failures, step limits, tool errors,
+usage, secret-free errors, retried attempts, and cards (offered only on
+writing turns, refusals, no double append, resume after a stored card).
+`src/features/bots/*.test.ts*` and the resolution route's test cover card
+parsing, card states, which route Confirm calls, and the route's auth, rate
+limit and error mapping.

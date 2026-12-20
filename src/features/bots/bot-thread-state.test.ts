@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import type { SanitizedMarkdownHtml } from "@/components/shared/markdown-content";
 
+import { testCard, testCardMessage, testResolution } from "./bot-card.fixtures";
 import type { BotThreadMessage, BotThreadPage, BotTurnView } from "./bot-thread-contracts";
 import {
+  botCardStatus,
   botMessageLength,
   botThreadReducer,
   botThreadSyncedThrough,
@@ -249,5 +251,92 @@ describe("bot thread state", () => {
     expect(sendableBotMessage("😀".repeat(16_000))).toHaveLength(32_000);
     expect(sendableBotMessage("😀".repeat(16_001))).toBeNull();
     expect(sendableBotMessage(`  ${"a".repeat(16_000)}  `)).toHaveLength(16_000);
+  });
+});
+
+describe("action cards in the thread", () => {
+  const approve = testCardMessage(testCard("approve"), 2);
+  const archive = testCardMessage(testCard("archive"), 3);
+  const now = Date.parse("2026-12-19T12:00:00.000Z");
+
+  it("hides card_resolved notices and settles their cards", () => {
+    const rows = buildBotThreadRows({
+      messages: [user(1), approve, archive, testResolution(approve.id, "confirmed", 4)],
+      turns: {},
+      pending: [],
+    });
+    expect(rows.map((row) => row.type)).toEqual(["message", "card", "card"]);
+    expect(rows[1]).toMatchObject({
+      type: "card",
+      resolution: { cardMessageId: approve.id, outcome: "confirmed" },
+    });
+    expect(rows[2]).toMatchObject({ type: "card", resolution: null });
+  });
+
+  it("lets a recorded resolution win over this tab's state and expiry", () => {
+    const card = approve.card as ReturnType<typeof testCard>;
+    const resolution = {
+      cardMessageId: approve.id,
+      outcome: "failed" as const,
+      resultCode: "stale",
+    };
+    expect(
+      botCardStatus({
+        card,
+        closed: true,
+        local: { phase: "confirming" },
+        now: Date.parse("2027-01-01T00:00:00.000Z"),
+        resolution,
+      }),
+    ).toEqual({ state: "failed", resultCode: "stale", saving: null });
+    expect(
+      botCardStatus({ card, closed: false, local: { phase: "dismissing" }, now, resolution: null }),
+    ).toEqual({ state: "dismissing" });
+    expect(
+      botCardStatus({
+        card,
+        closed: false,
+        local: { phase: "record_failed", outcome: "confirmed", resultCode: null },
+        now,
+        resolution: null,
+      }),
+    ).toEqual({ state: "confirmed", resultCode: null, saving: "record_failed" });
+    expect(
+      botCardStatus({
+        card,
+        closed: false,
+        local: undefined,
+        now: Date.parse(card.expiresAt),
+        resolution: null,
+      }),
+    ).toEqual({ state: "expired" });
+    expect(botCardStatus({ card, closed: true, local: undefined, now, resolution: null })).toEqual({
+      state: "closed",
+    });
+    expect(botCardStatus({ card, closed: false, local: undefined, now, resolution: null })).toEqual(
+      {
+        state: "pending",
+      },
+    );
+  });
+
+  it("tracks this tab's card state and drops it once the resolution is stored", () => {
+    let state = initialBotThreadState(page([user(1), approve]));
+    state = botThreadReducer(state, {
+      type: "card-local",
+      messageId: approve.id,
+      local: { phase: "confirming" },
+    });
+    expect(state.cards[approve.id]).toEqual({ phase: "confirming" });
+    const notice = testResolution(approve.id, "confirmed", 3);
+    state = botThreadReducer(state, {
+      type: "card-recorded",
+      messageId: approve.id,
+      message: notice,
+    });
+    expect(state.cards).toEqual({});
+    expect(state.messages.map(({ sequence }) => sequence)).toEqual([1, 2, 3]);
+    state = botThreadReducer(state, { type: "card-local", messageId: approve.id, local: null });
+    expect(state.cards).toEqual({});
   });
 });
