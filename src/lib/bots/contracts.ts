@@ -55,6 +55,75 @@ export const BOT_CONTEXT_RECORD_LIMITS = {
   maxRecordChars: 1_200,
 } as const;
 
+/**
+ * Bounds for the bot's notes (docs/architecture/bots.md, "Memory"). Mirrors
+ * `internal.bot_note_limits()`; supabase/tests/bot_memory.sql and
+ * contracts.test.ts pin both. A note is one line of at most `maxChars` code
+ * points; a bot keeps at most `perBot` notes; a turn saves at most
+ * `savesPerTurn`. The whole set stays near 10,000 characters of prompt.
+ */
+export const BOT_NOTE_LIMITS = {
+  maxChars: 300,
+  perBot: 30,
+  savesPerTurn: 3,
+} as const;
+
+/**
+ * Why a text cannot be a note, or null: `internal.bot_note_problem`, which is
+ * `internal.bot_card_input_problem` on one line. Empty (only whitespace),
+ * too long in code points, untrimmed, a control character (a line break
+ * included), or an invisible or bidirectional formatting character.
+ */
+export type BotNoteProblem =
+  | "empty"
+  | "too_long"
+  | "untrimmed"
+  | "control_characters"
+  | "invisible_characters";
+
+/** The whitespace `bot_card_input_problem` treats as blank or untrimmed. */
+const NOTE_SPACE = "\\s\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff";
+const NOTE_BLANK = new RegExp(`^[${NOTE_SPACE}]*$`, "u");
+const NOTE_EDGE_SPACE = new RegExp(`^[${NOTE_SPACE}]|[${NOTE_SPACE}]$`, "u");
+
+export function botNoteProblem(text: string): BotNoteProblem | null {
+  if (NOTE_BLANK.test(text)) return "empty";
+  if (codePointLength(text) > BOT_NOTE_LIMITS.maxChars) return "too_long";
+  if (NOTE_EDGE_SPACE.test(text)) return "untrimmed";
+  if (/[\u0000-\u001f\u007f-\u009f]/u.test(text)) return "control_characters";
+  if (/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/u.test(text))
+    return "invisible_characters";
+  return null;
+}
+
+/** Why `save_bot_note` or `forget_bot_note` changed nothing. */
+export const BOT_NOTE_REFUSAL_CODES = [
+  "not_allowed_on_this_turn",
+  "invalid_arguments",
+  "duplicate",
+  "limit_reached",
+  "memory_full",
+  "not_found",
+] as const;
+export type BotNoteRefusalCode = (typeof BOT_NOTE_REFUSAL_CODES)[number];
+
+/**
+ * `payload` of a memory notice (author system, kind notice).
+ * `save_bot_note` writes `memory_saved` on the turn (with `step`);
+ * `forget_bot_note` writes `memory_forgotten` with `by: "wallie"` on the turn,
+ * and `delete_bot_note` with `by: "member"` and no turn. `note` is the text as
+ * it was saved, exactly.
+ */
+export type BotMemoryNoticePayload =
+  | { code: "memory_saved"; note_id: string; note: string; step: number }
+  | {
+      code: "memory_forgotten";
+      note_id: string;
+      note: string;
+      by: "wallie" | "member";
+      step?: number;
+    };
+
 /** The workspace secret that holds the workspace's OpenRouter key. */
 export const BOT_OPENROUTER_SECRET_NAME = "OPENROUTER_API_KEY";
 
@@ -157,6 +226,14 @@ export const botTurnClaimSchema = z.object({
 });
 export type BotTurnClaim = z.infer<typeof botTurnClaimSchema>;
 
+/** One note as `begin_bot_turn` returns it. */
+export const botTurnNoteSchema = z.object({
+  id,
+  note: z.string().refine((text) => botNoteProblem(text) === null),
+  saved_at: instant,
+});
+export type BotTurnNote = z.infer<typeof botTurnNoteSchema>;
+
 export const botTurnContextSchema = z.object({
   bot_id: id,
   bot_name: z.string().min(1).max(80),
@@ -186,6 +263,21 @@ export const botTurnContextSchema = z.object({
    * it answers none. Absent from a database before the settings migration.
    */
   member_message_sequence: z.number().int().positive().nullable().optional(),
+  /**
+   * The bot's notes, oldest first. Absent from a database before the memory
+   * migration. A note that breaks the bounds is dropped rather than failing
+   * the turn: notes are data, never needed to answer.
+   */
+  notes: z
+    .array(z.unknown())
+    .max(BOT_NOTE_LIMITS.perBot)
+    .default([])
+    .transform((notes) =>
+      notes.flatMap((note) => {
+        const parsed = botTurnNoteSchema.safeParse(note);
+        return parsed.success ? [parsed.data] : [];
+      }),
+    ),
 });
 export type BotTurnContext = z.infer<typeof botTurnContextSchema>;
 

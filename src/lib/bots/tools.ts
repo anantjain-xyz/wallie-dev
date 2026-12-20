@@ -9,11 +9,14 @@ import type { Database } from "@/lib/supabase/database.types";
 import {
   BOT_CARD_INPUT_LIMITS,
   BOT_CARD_REFUSAL_CODES,
+  BOT_NOTE_LIMITS,
+  BOT_NOTE_REFUSAL_CODES,
   BOT_SESSION_ACTIONS,
   BOT_TURN_LIMITS,
   codePointLength,
   type BotCardInputField,
   type BotCardRefusalCode,
+  type BotNoteRefusalCode,
   type BotSessionAction,
   type BotSessionTextAction,
 } from "./contracts";
@@ -283,7 +286,53 @@ const PROPOSE_NEW_SESSION: BotToolDefinition = {
   },
 };
 
-/** The tools a turn offers: the read tools, plus the propose tools when the turn may write. */
+/**
+ * Memory: a note is the bot's own state, not a session change, so it is saved
+ * directly (no card). Each save and forget appends a notice the member sees at
+ * once, with Forget on a saved note.
+ */
+const REMEMBER: BotToolDefinition = {
+  type: "function",
+  function: {
+    name: "remember",
+    description: `Save a short note for this member, because they asked you in this conversation to remember something. Every later conversation turn shows you your notes. The member sees a notice with the note at once and can forget it. A refusal says why (duplicate with the note_id of the same note, limit_reached, memory_full, invalid_arguments with a reason such as note_too_long, not_allowed_on_this_turn).`,
+    parameters: {
+      type: "object",
+      properties: {
+        note: {
+          type: "string",
+          minLength: 1,
+          maxLength: BOT_NOTE_LIMITS.maxChars,
+          description: `One short neutral statement on one line of what the member asked you to remember, in their meaning, such as "The member only reviews the payments factory." At most ${BOT_NOTE_LIMITS.maxChars} characters; no line breaks, Markdown, secrets, keys, tokens or passwords.`,
+        },
+      },
+      required: ["note"],
+      additionalProperties: false,
+    },
+  },
+};
+
+const FORGET: BotToolDefinition = {
+  type: "function",
+  function: {
+    name: "forget",
+    description:
+      "Forget one of your notes, because the member asked you to forget it or said it no longer holds. Name it by its id from your notes. The member sees a notice that it is forgotten. A refusal says why (not_found, not_allowed_on_this_turn).",
+    parameters: {
+      type: "object",
+      properties: {
+        note_id: { type: "string", description: "The note's id, from your notes." },
+      },
+      required: ["note_id"],
+      additionalProperties: false,
+    },
+  },
+};
+
+/**
+ * The tools a turn offers: the read tools, plus the propose and memory tools
+ * when the turn may write.
+ */
 export function botToolDefinitions(writesAllowed: boolean): readonly BotToolDefinition[] {
   return writesAllowed
     ? [
@@ -292,6 +341,8 @@ export function botToolDefinitions(writesAllowed: boolean): readonly BotToolDefi
         PROPOSE_REQUEST_CHANGES,
         PROPOSE_CLARIFICATION_ANSWER,
         PROPOSE_NEW_SESSION,
+        REMEMBER,
+        FORGET,
       ]
     : BOT_TOOL_DEFINITIONS;
 }
@@ -385,6 +436,33 @@ const newSessionArguments = z
   })
   .strict();
 
+/** The note as the model wrote it, trimmed; the SQL refuses line breaks and hidden characters. */
+const rememberArguments = z
+  .object({
+    note: z
+      .string()
+      .transform((value) => value.trim())
+      .refine((value) => value.length > 0, { message: "note is empty." })
+      .refine((value) => codePointLength(value) <= BOT_NOTE_LIMITS.maxChars, {
+        message: `note is longer than ${BOT_NOTE_LIMITS.maxChars} characters; write a shorter one.`,
+      }),
+  })
+  .strict();
+const forgetArguments = z.object({ note_id: z.string().trim().uuid() }).strict();
+
+const savedNote = z.object({
+  status: z.enum(["saved", "forgotten"]),
+  replayed: z.boolean().optional(),
+  note: z.object({ id: z.string().uuid(), note: z.string() }),
+});
+const refusedNote = z.object({
+  status: z.literal("refused"),
+  code: z.enum(BOT_NOTE_REFUSAL_CODES),
+  reason: z.string().max(64).optional(),
+  limit: z.number().optional(),
+  note_id: z.string().uuid().optional(),
+});
+
 const proposedCard = z.object({
   status: z.literal("confirmation_requested"),
   card: z.object({ message_id: z.string().uuid() }),
@@ -428,7 +506,8 @@ export type BotToolErrorCode =
   | "unknown_tool"
   | "not_found"
   | "unavailable"
-  | BotCardRefusalCode;
+  | BotCardRefusalCode
+  | BotNoteRefusalCode;
 
 export type BotToolOutcome =
   | {
@@ -442,11 +521,12 @@ export type BotToolOutcome =
       errorCode?: BotToolErrorCode;
       /**
        * The step already has its message, or may have: `card` when the RPC
-       * stored the card as the step's message, `unknown` when its outcome is
-       * unknown after a retry. Either way the runner appends no tool step and
-       * moves to the next step.
+       * stored the card as the step's message, `notice` when a memory RPC
+       * stored its notice, `unknown` when its outcome is unknown after a
+       * retry. Either way the runner appends no tool step and moves to the
+       * next step.
        */
-      stored?: "card" | "unknown";
+      stored?: "card" | "notice" | "unknown";
     }
   | { kind: "stop"; reason: "lease_lost" | "authorization_revoked" | "message_conflict" };
 
@@ -780,9 +860,114 @@ export async function runBotTool(
         },
       });
     }
+    case "remember": {
+      if (!turnStep.writesAllowed) return failure("unknown_tool", "Used an unknown tool");
+      const parsed = rememberArguments.safeParse(raw);
+      if (!parsed.success) return invalid("Could not save a note", parsed.error);
+      const { note } = parsed.data;
+      return changeMemory(turnStep, rpcSignal, {
+        call: (step) => admin.rpc("save_bot_note", { ...identity, ...step, p_note: note }),
+        done: "Saved a note",
+        notDone: "Could not save a note",
+        logged: { note_chars: codePointLength(note) },
+      });
+    }
+    case "forget": {
+      if (!turnStep.writesAllowed) return failure("unknown_tool", "Used an unknown tool");
+      const parsed = forgetArguments.safeParse(raw);
+      if (!parsed.success) return invalid("Could not forget a note", parsed.error);
+      const noteId = parsed.data.note_id.toLowerCase();
+      return changeMemory(turnStep, rpcSignal, {
+        call: (step) => admin.rpc("forget_bot_note", { ...identity, ...step, p_note_id: noteId }),
+        done: "Forgot a note",
+        notDone: "Could not forget a note",
+        logged: { note_id: noteId },
+      });
+    }
     default:
       return failure("unknown_tool", "Used an unknown tool");
   }
+}
+
+/**
+ * Saves or forgets a note through save_bot_note / forget_bot_note. The notice
+ * the RPC appends is the step's message, so a stored change means no tool
+ * step. A call whose outcome is unknown is retried once with the same inputs
+ * (a stored change comes back as a replay); after that the step counts as
+ * used. Summaries and logged arguments never carry the note's text: only its
+ * length or the note id. The result for the model repeats the note it saved
+ * or forgot, which it wrote itself.
+ */
+async function changeMemory(
+  turnStep: BotToolStep,
+  rpcSignal: AbortSignal,
+  change: {
+    call: (step: { p_step: number; p_message_request_id: string }) => {
+      abortSignal(signal: AbortSignal): PromiseLike<{
+        data: unknown;
+        error: { code?: string } | null;
+      }>;
+    };
+    done: string;
+    notDone: string;
+    logged: Record<string, string | number | boolean>;
+  },
+): Promise<BotToolOutcome> {
+  const { done, notDone, logged } = change;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const { data, error } = await change
+      .call({ p_step: turnStep.step, p_message_request_id: turnStep.messageRequestId })
+      .abortSignal(rpcSignal);
+    if (error?.code === "PT409") return { kind: "stop", reason: "lease_lost" };
+    if (error?.code === "42501") return { kind: "stop", reason: "authorization_revoked" };
+    if (error?.code === "P0005") return { kind: "stop", reason: "message_conflict" };
+    if (error?.code === "22023") return failure("invalid_arguments", notDone, logged);
+    if (error || rpcSignal.aborted) continue;
+
+    const changed = savedNote.safeParse(data);
+    if (changed.success) {
+      return {
+        kind: "result",
+        status: "succeeded",
+        stored: "notice",
+        content: JSON.stringify({
+          status: changed.data.status,
+          note: changed.data.note,
+          note_shown:
+            changed.data.status === "saved"
+              ? "The member sees a notice with this note and can forget it. Tell them what you saved."
+              : "The member sees a notice that this note is forgotten.",
+        }),
+        summary: done,
+        arguments: logged,
+      };
+    }
+    const refused = refusedNote.safeParse(data);
+    if (refused.success) {
+      return {
+        kind: "result",
+        status: "failed",
+        content: JSON.stringify(refused.data),
+        summary: notDone,
+        arguments: logged,
+        errorCode: refused.data.code,
+      };
+    }
+    break;
+  }
+  return {
+    kind: "result",
+    status: "failed",
+    stored: "unknown",
+    content: JSON.stringify({
+      error: "unavailable",
+      message:
+        "Wallie could not confirm whether the note changed. Do not try this again in this turn; tell the member to look for the notice in the conversation.",
+    }),
+    summary: notDone,
+    arguments: logged,
+    errorCode: "unavailable",
+  };
 }
 
 /**
