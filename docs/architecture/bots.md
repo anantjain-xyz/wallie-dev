@@ -23,8 +23,9 @@ session needs its owner (`20261220204600_bot_briefs.sql`, see
 [Briefs](#briefs)), the model a member chooses for a bot
 (`20261220204700_bot_model.sql`, see [Model](#model)), each bot's job, look
 and colour and what the bot list shows per bot
-(`20261220204800_bot_profile.sql`, see [Profile](#profile)), and the Wallie
-tab that shows the conversation.
+(`20261220204800_bot_profile.sql`, see [Profile](#profile)), stopping a reply
+(`20261220204900_bot_turn_stop.sql`, see [Stop](#stop)), and the Wallie tab
+that shows the conversation.
 
 **The worker never changes a session.** The bot can only append a card that
 describes one action. The action runs when the member presses Confirm: their
@@ -90,6 +91,7 @@ not even `service_role`, can insert, update, or delete these tables directly.
 | `set_bot_model(p_bot_id, p_model, p_expected_revision)` → `jsonb`                                                            | `authenticated` | Owner only. Sets the bot's model, or clears it with null, if the revision matches (`PT409` otherwise); see [Model](#model).                                                  |
 | `get_bot_usage(p_bot_id)` → `jsonb`                                                                                          | `authenticated` | Owner only. Usage over the last 24 hours, 7 and 30 days; see [Usage report](#usage-report).                                                                                  |
 | `retry_bot_turn(p_bot_id, p_turn_id, p_request_id)` → `jsonb`                                                                | `authenticated` | Owner only. Queues a new turn that answers a failed turn's messages, or says why not; see [Try again](#try-again).                                                           |
+| `stop_bot_turn(p_bot_id, p_turn_id)` → `jsonb`                                                                               | `authenticated` | Owner only. Stops the turn and every queued or running turn of the bot before it; a turn that ended is reported as it ended; see [Stop](#stop).                              |
 | `begin_bot_model_call(turn, attempt, lease, p_step, p_model)` → `jsonb`                                                      | `service_role`  | Checks the owner's spend limits and opens the call's ledger row, or refuses; see [Spend](#spend).                                                                            |
 | `record_bot_model_call(turn, attempt, lease, p_step, input, output, cost)` → `jsonb`                                         | `service_role`  | Stores a call's usage on the row it began, once; see [Spend](#spend).                                                                                                        |
 | `get_my_bot_spend(p_bot_id)` → `jsonb`                                                                                       | `authenticated` | Owner only. The owner's last 24 hours across all their bots in the workspace, against the limits.                                                                            |
@@ -135,11 +137,16 @@ newest member message it answers.
 
 ```text
 queued ──claim──▶ running ──finish──▶ succeeded | failed
-   ▲                 │
-   └──lease expired──┤──lease expired, bot already has a queued turn──▶ canceled (superseded)
-                     ├──lease expired on attempt 3──▶ failed (lease_expired)
-                     └──heartbeat sees revoked authority──▶ canceled (authorization_revoked)
+ │ ▲                 │
+ │ └──lease expired──┤──lease expired, bot already has a queued turn──▶ canceled (superseded)
+ │                   ├──lease expired on attempt 3──▶ failed (lease_expired)
+ │                   ├──heartbeat sees revoked authority──▶ canceled (authorization_revoked)
+ │                   └──owner stops it──▶ canceled (stopped_by_member)
+ └──owner stops it──▶ canceled (stopped_by_member)
 ```
+
+Archiving the bot cancels queued and running turns as `bot_archived`, and
+turning briefs off cancels queued briefs as `briefs_off`.
 
 Invariants, enforced by constraints and unique indexes:
 
@@ -769,9 +776,16 @@ it is at and the model id, which checks the owner's limits and opens the
 call's row in the usage ledger; a refusal fails the turn (see [Spend](#spend)).
 After the response it calls `record_bot_model_call` with that call's usage.
 A response that reported nothing records nothing: the row stays "not
-recorded". A call whose response never arrived (network error, timeout, lost
-lease) keeps its row with no usage; nothing is invented for it. Recording
-retries once and never fails the turn.
+recorded". A call whose response never arrived (network error, timeout)
+keeps its row with no usage; nothing is invented for it. Recording retries
+once and never fails the turn.
+
+A call already sent is never aborted because the lease was lost (a Stop, an
+archive, revoked authority or an expired lease): the request is
+non-streaming, so OpenRouter finishes and bills it whether or not the
+connection stays open, and aborting would only lose its usage. The runner
+waits for the answer (bounded by the call's own timeout), records it, and
+stops at its next fenced step; see [Stop](#stop).
 
 `finish_bot_turn` still gets the sum over this attempt's model calls. If any
 call's usage is unknown (a timeout or a response without usage after the
@@ -800,7 +814,14 @@ step numbers and usage numbers only.
 
 `error_detail` is fixed text per code (`BOT_TURN_ERROR_DETAILS`), so it never
 carries provider bodies or key material. Revoked authority ends the turn as
-`canceled` / `authorization_revoked` with no notice. A `bot_spend_limit`
+`canceled` / `authorization_revoked` with no notice.
+
+Canceled turns carry codes the runner never writes: `superseded` and
+`workspace_deleting` (lease recovery), `authorization_revoked` (heartbeat),
+`bot_archived` (`archive_bot`), `briefs_off` (`set_bot_briefs`) and
+`stopped_by_member` ("You stopped this reply.", `stop_bot_turn`;
+`BOT_TURN_STOPPED_ERROR_CODE` and `BOT_TURN_STOPPED_ERROR_DETAIL`, pinned by
+`bot_turn_stop.sql` and `contracts.test.ts`). None of them appends a notice. A `bot_spend_limit`
 notice also carries `retry_at` (when enough of the owner's spend ages out of
 the rolling 24 hours, or null) and `settings: "workspace_bot_spend"`.
 
@@ -1078,13 +1099,101 @@ mirrored by `BOT_TURN_RETRYABLE_ERROR_CODES`; pgTAP pins both):
 | `bot_call_limit_reached`      | No        | As above.                                                           |
 | any other code                | No        | Unknown codes are not retried.                                      |
 
-Canceled turns (`authorization_revoked`, `superseded`, `workspace_deleting`)
-did not fail and are never retried.
+Canceled turns (`authorization_revoked`, `superseded`, `workspace_deleting`,
+`bot_archived`, `briefs_off`, `stopped_by_member`) did not fail and are never
+retried: `retry_bot_turn` answers `not_failed`. A stopped retry still counts
+as the failed turn's one retry (`already_retried`), so after stopping it the
+member sends a message instead. A stopped turn is not a failure, so it never
+makes an older failed turn `not_newest`.
 
 A retry has no member message of its own, and lease recovery fails a turn
 without a notice, so a retry can end with no message at all. The thread then
 shows its outcome, with Try again when it is the newest failure, after the
 last message of the turn it retried.
+
+### Stop
+
+The composer's Stop (and Esc) ends whatever the bot is doing in the thread.
+`20261220204900_bot_turn_stop.sql` adds `stop_bot_turn(p_bot_id, p_turn_id)`
+(authenticated, owner only), which answers:
+
+- `{status: "stopped", stopped_turns, turn, turns}`: the turn was queued or
+  running. It and every other queued or running turn of the bot queued
+  before it (by `(queued_at, id)`, brief and retry turns included) are now
+  `canceled` / `stopped_by_member` with the fixed detail "You stopped this
+  reply.". `turn` is the named turn; `turns` lists every turn this call
+  stopped, oldest first.
+- `{status: "finished", stopped_turns: 0, turn, turns: []}`: the turn had
+  already ended. Nothing is changed and `turn` says how it really ended, so
+  pressing Stop twice, or racing the reply's own finish, never errors or
+  rewrites history.
+- `{status: "refused", reason: "not_found"}`: no such turn on this bot.
+
+Turns are reported with the columns members may read (`id, status,
+error_code, error_detail, queued_at, retry_of_turn_id, brief_of_message_id,
+finished_at, updated_at`), never the fencing ids or the retry request id.
+
+- **Authority.** `internal.lock_owned_bot` authorizes before any lock
+  (`42501` "Bot is unavailable." for anyone but the active human owner,
+  including a missing bot, a workspace admin and a deactivated owner), then
+  share-locks the member row, locks the bot row, then the turn rows: every
+  bot writer's order. Another member's turn named under the caller's bot,
+  or a turn that does not exist, is the same `not_found`. A null turn is
+  `22023`. Allowed on an archived bot (archiving already canceled its turns,
+  so Stop reports that) and in a deleting workspace: stopping only ends work.
+- **Which turns.** Earlier turns stop with the named one because the chat
+  shows one "working" state for the thread: one press must end it all.
+  Turns queued after the named one are left alone, so a message sent from
+  another tab after the press is still answered. The chat names the newest
+  queued or running turn (`botStoppableTurnId`).
+- **The worker.** The turn is no longer `running`, so the lease is gone at
+  once, exactly as when archiving: `heartbeat_bot_turn` returns null,
+  `append_bot_turn_message` is `PT409`, `finish_bot_turn` returns false,
+  and every fenced RPC (`begin_bot_model_call`, the read tools, cards,
+  notes, the thread summary) refuses it. Messages, tool steps and cards
+  the turn already appended stay. A stopped queued turn is never claimed:
+  claim takes only `queued` turns.
+- **How fast it stops.** The chat reflects the stop at once (the route's
+  answer, and Realtime on `bot_turns`). The worker never starts another
+  model call or tool step: each is behind a fenced RPC, so it stops at the
+  next one, without any extra polling. A model call already sent runs to its
+  answer (at most the 90-second call timeout, usually seconds) because a
+  non-streaming OpenRouter request is billed whether or not it is aborted;
+  the runner records its usage and then stops (see [Usage](#usage)). The
+  30-second heartbeat only matters for that wait: it does not delay the stop
+  of any further spending.
+- **Usage and spend.** The ledger is not touched. Every model call the
+  attempt began keeps its row and counts toward the call cap, and
+  `record_bot_model_call` (fenced by the row's own ids, not the live lease)
+  records the in-flight call when it answers, so its cost counts toward the
+  dollar limit: stopping cannot dodge either limit. The turn row's own
+  usage columns stay null, as for every canceled turn (no attempt finished
+  it); the usage report counts the turn as `canceled` and its calls from the
+  ledger.
+- **The next message.** A stopped turn is not `running` and not a queued
+  member turn, so posting enqueues a new turn that is claimed at once, never
+  `superseded` or blocked. The stopped message is not lost and not answered
+  on its own: it stays linked to the stopped turn, and the next turn reads
+  the log up to its own newest member message (`member_message_sequence`),
+  which includes the stopped message, so the model sees it, unanswered,
+  before the new one. Until the member sends again, nothing answers it.
+- **Briefs and retries.** A brief turn is stoppable like any other (the
+  chat shows no outcome for it, as for any canceled brief). A retry turn is
+  stoppable; see [Try again](#try-again) for what that leaves.
+- **Race with the answer.** A running turn whose final answer is already
+  stored is only finishing up (the thread summary); the chat does not offer
+  Stop for it. If it is stopped anyway, the answer stays and the summary
+  call is refused.
+
+`POST /api/bots/<botId>/turns/<turnId>/stop` takes `{}` and calls the RPC
+with the RLS client. It answers 200 `{status: "stopped" | "finished", turn,
+turns}` with turns in the thread's shape (`BotTurnView`), 404 `not_found`
+for a turn not on the bot, 404 `unavailable` for a bot the viewer does not
+own (`42501`) or a malformed id, 400 `invalid_request` (`22023`, or a body
+other than `{}`), 401, 429, 500 `server`, always with `Cache-Control:
+private, no-store`. Stopping costs nothing, so it has its own bucket,
+`RATE_LIMITS.botStops` (30 a minute per user), and never uses up
+`botMessages`. It does not wake the worker: nothing new is queued.
 
 ## Spend
 
@@ -1788,8 +1897,9 @@ p_request_id, p_job, p_look, p_color)` needs an active human member of a
   `bot_archived` ("The bot was archived before it finished this reply.") and
   returns `{id, status, canceled_turns}`. A running attempt loses its lease
   at once: heartbeats return null, appends are `PT409`, `finish_bot_turn`
-  returns false, so the worker stops without writing, and its usage is not
-  recorded. Canceled turns cannot be retried (Try again offers only failed
+  returns false, so the worker stops without writing. The turn row records
+  no usage; the ledger keeps every call it began, and a call in flight is
+  recorded when it answers, as for [Stop](#stop). Canceled turns cannot be retried (Try again offers only failed
   turns); the member sends again after unarchiving. Messages, cards and the
   read marker stay. An archived bot takes no messages (`post_bot_message`
   `P0003`) and its cards cannot be resolved (`resolve_bot_card` `P0003`),
@@ -1983,11 +2093,25 @@ resultCode?}`, which calls `resolve_bot_card` with the RLS client
   reconnect. Optimistic messages are settled by `request_id`.
 - **Turn state.** Wallie shows as working while a turn is queued or running,
   or while the turn of the member's newest message has not been read yet.
+- **Stop.** `botStoppableTurnId` (`bot-thread-state.ts`) names the turn Stop
+  applies to: the newest queued or running turn, brief and retry turns
+  included (or the newest message's turn before a read returned it); none
+  while a stop is in flight or once a running turn's answer is here.
+  `stopBotTurnFromClient` (`bot-turn-stop-client.ts`) calls the route; the
+  reducer's `stop-started`, `stop-succeeded` (with `botStopResultTurns`) and
+  `stop-failed` track it, and the stopped turns are merged as soon as the
+  route answers, so working ends then or when Realtime brings the canceled
+  turn, whichever is first. A stopped turn's row is `turn-outcome` with
+  `outcome: "stopped"` (`botTurnOutcomeKind`): a quiet marker, not a
+  failure; `botRetryableTurnId` never offers Try again on it.
 - **Failures, reported once.** The runner's failure notice is the turn's
   final message, so a failed turn with a notice shows only the notice. A turn
   that failed without one (`message_conflict`), or was canceled for any reason
   but `superseded`, shows its `error_code` and `error_detail` as text after
-  its last message. Both go through the same view, keyed by `botNoticeCode`:
+  its last message (`outcomeShown` and `buildBotThreadRows` in
+  `bot-thread-state.ts` decide the row; `BotTurnOutcome` in
+  `bot-chat-view.tsx` renders it, today as a problem notice even for
+  `outcome: "stopped"`). Both go through the same view, keyed by `botNoticeCode`:
   `openrouter_key_required` names the `OPENROUTER_API_KEY` workspace secret,
   with a link to Workspace → Integrations → Workspace secrets for owners and
   admins, and tells other members to ask one;
@@ -2066,7 +2190,7 @@ to load).
 
 ```sh
 supabase db reset
-pnpm check:db-tests supabase/tests/bots.sql supabase/tests/bot_turn_runner.sql supabase/tests/bot_read_tools.sql supabase/tests/bot_action_cards.sql supabase/tests/bot_session_events.sql supabase/tests/bot_session_events_concurrency.sql supabase/tests/bot_settings.sql supabase/tests/bot_memory.sql supabase/tests/bot_management.sql supabase/tests/bot_spend.sql supabase/tests/bot_thread_summary.sql supabase/tests/bot_briefs.sql supabase/tests/bot_model.sql supabase/tests/bot_profile.sql
+pnpm check:db-tests supabase/tests/bots.sql supabase/tests/bot_turn_runner.sql supabase/tests/bot_read_tools.sql supabase/tests/bot_action_cards.sql supabase/tests/bot_session_events.sql supabase/tests/bot_session_events_concurrency.sql supabase/tests/bot_settings.sql supabase/tests/bot_memory.sql supabase/tests/bot_management.sql supabase/tests/bot_spend.sql supabase/tests/bot_thread_summary.sql supabase/tests/bot_briefs.sql supabase/tests/bot_model.sql supabase/tests/bot_profile.sql supabase/tests/bot_turn_stop.sql
 pnpm test src/lib/bots src/features/bots src/app/api/bots src/app/api/workspaces src/features/settings/bot-spend-section.test.tsx
 ```
 
@@ -2186,3 +2310,16 @@ failures, lease loss, and briefs as thread records;
 `src/features/bots/bot-briefs-section.test.tsx` and
 `src/app/api/bots/[botId]/briefs/route.test.ts` cover the switch and its
 route.
+`supabase/tests/bot_turn_stop.sql` covers Stop: grants, authority (other
+members, admins, inactive owners, anonymous callers, the service role,
+missing and foreign bots and turns alike), queued and running turns, turns
+that already ended (idempotent, real status, nothing rewritten), lease
+fencing of the stopped attempt (heartbeat, append, finish, begin, model
+calls), a stopped queued turn never claimed, the next message's turn and its
+cutoff, earlier turns stopped and later ones left alone, briefs, Try again,
+the ledger recording the in-flight call and the dollar limit counting it,
+archived bots and deleting workspaces. `worker.test.ts` covers a model call
+in flight when the lease is lost (not aborted, usage recorded, nothing
+written) and a stop seen at the next model call; the stop route's test, the
+client helper's test and the Stop cases of `bot-thread-state.test.ts` cover
+the route contract and its separate rate limit, and the thread state.

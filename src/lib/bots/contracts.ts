@@ -231,6 +231,20 @@ export function botTurnErrorIsRetryable(code: string | null | undefined) {
 }
 
 /**
+ * `bot_turns.error_code` of a turn its owner stopped (`stop_bot_turn`). The
+ * turn is `canceled`, not `failed`: it offers no Try again and shows no error,
+ * only that it was stopped. Paired with the fixed detail below; pgTAP
+ * (`bot_turn_stop.sql`) and contracts.test.ts pin both.
+ */
+export const BOT_TURN_STOPPED_ERROR_CODE = "stopped_by_member";
+export const BOT_TURN_STOPPED_ERROR_DETAIL = "You stopped this reply.";
+
+/** Whether a turn ended because its owner stopped it. */
+export function botTurnWasStopped(turn: { status: string; errorCode: string | null | undefined }) {
+  return turn.status === "canceled" && turn.errorCode === BOT_TURN_STOPPED_ERROR_CODE;
+}
+
+/**
  * `payload.code` of the system notice a failed turn appends. The UI renders
  * `openrouter_key_required` as a call to action for workspace managers.
  */

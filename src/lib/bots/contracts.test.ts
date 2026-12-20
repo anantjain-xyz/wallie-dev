@@ -11,7 +11,10 @@ import {
   BOT_TURN_ERROR_CODES,
   BOT_TURN_RETRYABLE_ERROR_CODES,
   BOT_TURN_ERROR_DETAILS,
+  BOT_TURN_STOPPED_ERROR_CODE,
+  BOT_TURN_STOPPED_ERROR_DETAIL,
   botNoticeCode,
+  botTurnWasStopped,
   botTurnContextSchema,
   botTurnErrorIsRetryable,
 } from "./contracts";
@@ -61,6 +64,17 @@ describe("bot settings contracts", () => {
       expect(botTurnErrorIsRetryable(code)).toBe(false);
     }
     expect(botTurnErrorIsRetryable("lease_expired")).toBe(true);
+  });
+
+  it("names a stopped turn as stop_bot_turn stores it (pinned in supabase/tests/bot_turn_stop.sql)", () => {
+    expect(BOT_TURN_STOPPED_ERROR_CODE).toBe("stopped_by_member");
+    expect(BOT_TURN_STOPPED_ERROR_DETAIL).toBe("You stopped this reply.");
+    expect(BOT_TURN_ERROR_CODES).not.toContain(BOT_TURN_STOPPED_ERROR_CODE);
+    expect(botTurnErrorIsRetryable(BOT_TURN_STOPPED_ERROR_CODE)).toBe(false);
+    expect(botTurnWasStopped({ status: "canceled", errorCode: "stopped_by_member" })).toBe(true);
+    expect(botTurnWasStopped({ status: "canceled", errorCode: "bot_archived" })).toBe(false);
+    expect(botTurnWasStopped({ status: "failed", errorCode: "stopped_by_member" })).toBe(false);
+    expect(botTurnWasStopped({ status: "running", errorCode: null })).toBe(false);
   });
 
   it("fails a turn over a spend limit with a notice that names who can change it", () => {

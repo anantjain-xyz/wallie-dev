@@ -123,3 +123,38 @@ export function serializeRetryTurn(turn: z.infer<typeof retryTurnSchema>): BotTu
     updatedAt: turn.updated_at,
   };
 }
+
+const stoppedTurnSchema = z.object({
+  id: z.string().uuid(),
+  status: z.enum(["queued", "running", "succeeded", "failed", "canceled"]),
+  error_code: z.string().nullable(),
+  error_detail: z.string().nullable(),
+  queued_at: instant,
+  retry_of_turn_id: z.string().uuid().nullable(),
+  brief_of_message_id: z.string().uuid().nullable(),
+  updated_at: instant,
+});
+
+/** What `stop_bot_turn` answers. */
+export const botStopResultSchema = z.union([
+  z.object({
+    status: z.enum(["stopped", "finished"]),
+    turn: stoppedTurnSchema,
+    turns: z.array(stoppedTurnSchema),
+  }),
+  z.object({ status: z.literal("refused"), reason: z.literal("not_found") }),
+]);
+
+/** A turn `stop_bot_turn` reported, as the thread shows a turn. */
+export function serializeStoppedTurn(turn: z.infer<typeof stoppedTurnSchema>): BotTurnView {
+  return {
+    id: turn.id,
+    status: turn.status,
+    errorCode: turn.error_code,
+    errorDetail: turn.error_detail,
+    queuedAt: turn.queued_at,
+    retryOfTurnId: turn.retry_of_turn_id,
+    briefOfMessageId: turn.brief_of_message_id,
+    updatedAt: turn.updated_at,
+  };
+}

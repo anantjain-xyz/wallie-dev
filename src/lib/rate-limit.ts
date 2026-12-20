@@ -40,6 +40,11 @@ export const RATE_LIMITS = {
    * each queues a model turn the workspace pays for, so they share one budget.
    */
   botMessages: { windowMs: 60_000, max: 20 },
+  /**
+   * POST /api/bots/:id/turns/:turnId/stop — stops a reply. Stopping costs
+   * nothing, so it has its own bucket and never uses up the message budget.
+   */
+  botStops: { windowMs: 60_000, max: 30 },
   /** GET and PUT /api/bots/:id/settings — reads usage, saves instructions. */
   botSettings: { windowMs: 60_000, max: 30 },
   /** POST /api/bots/:id/cards/:messageId/resolution — records how a card ended. */
@@ -205,6 +210,13 @@ export function describeRateLimits(): Array<{
       description:
         "Per signed-in user — one budget for messages to their bots and Try again, each of which queues a model turn.",
       ...RATE_LIMITS.botMessages,
+    },
+    {
+      endpoint: "POST /api/bots/:id/turns/:turnId/stop",
+      scope: "botStops",
+      description:
+        "Per signed-in user — caps stopping their bots' replies; separate from the message budget.",
+      ...RATE_LIMITS.botStops,
     },
     {
       endpoint: "GET, PUT /api/bots/:id/settings",

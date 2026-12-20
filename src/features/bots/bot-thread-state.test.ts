@@ -10,6 +10,9 @@ import {
   botThreadReducer,
   botThreadSyncedThrough,
   botRetryableTurnId,
+  botStopPending,
+  botStoppableTurnId,
+  botTurnOutcomeKind,
   botWorkingState,
   buildBotThreadRows,
   initialBotThreadState,
@@ -681,5 +684,196 @@ describe("briefs in the thread", () => {
       }),
     );
     expect(botWorkingState(idle)).toBeNull();
+  });
+});
+
+describe("Stop", () => {
+  const stoppedTurn = (id: string, queuedAt: string, extra: Partial<BotTurnView> = {}) => ({
+    ...turn(id, "canceled", "2026-12-19T10:05:00.000Z", "stopped_by_member"),
+    errorDetail: "You stopped this reply.",
+    queuedAt,
+    ...extra,
+  });
+  const at = (second: number) => `2026-12-19T10:00:${String(second).padStart(2, "0")}.000Z`;
+
+  it("orders turns queued in the same millisecond as the database does", () => {
+    // Ids sort against the time order, so only the microseconds can decide.
+    const briefs = (earlier: string, later: string) =>
+      initialBotThreadState(
+        page([user(1, "t1"), reply(2, "t1")], {
+          turns: [
+            turn("t1", "succeeded", at(1)),
+            { ...turn("b2", "queued", earlier), briefOfMessageId: "n1" },
+            { ...turn("b1", "queued", later), briefOfMessageId: "n2" },
+          ],
+        }),
+      );
+    expect(
+      botStoppableTurnId(
+        briefs("2026-12-19T10:00:05.1231+00:00", "2026-12-19T10:00:05.1239+00:00"),
+      ),
+    ).toBe("b1");
+    // Trailing zeros are not printed: .123 is .123000, before .123004.
+    expect(
+      botStoppableTurnId(
+        briefs("2026-12-19T10:00:05.123+00:00", "2026-12-19T10:00:05.123004+00:00"),
+      ),
+    ).toBe("b1");
+    // The same instant falls back to the id, as `(queued_at, id)` does.
+    expect(
+      botStoppableTurnId(
+        briefs("2026-12-19T10:00:05.1231+00:00", "2026-12-19T10:00:05.1231+00:00"),
+      ),
+    ).toBe("b2");
+  });
+
+  it("applies to the newest queued or running turn, brief and retry turns included", () => {
+    const state = initialBotThreadState(
+      page([user(1, "t1"), tool(2, "t1"), user(3, "t2")], {
+        turns: [
+          { ...turn("t1", "running", at(1)) },
+          { ...turn("t2", "queued", at(3)) },
+          { ...turn("b1", "queued", at(0)), briefOfMessageId: "n1" },
+        ],
+      }),
+    );
+    expect(botStoppableTurnId(state)).toBe("t2");
+    const onlyBrief = initialBotThreadState(
+      page([user(1, "t1"), reply(2, "t1")], {
+        turns: [
+          turn("t1", "succeeded", at(1)),
+          { ...turn("b1", "running", at(4)), briefOfMessageId: "n1" },
+        ],
+      }),
+    );
+    expect(botStoppableTurnId(onlyBrief)).toBe("b1");
+    const retry = initialBotThreadState(
+      page([user(1, "t1"), notice(2, "t1")], {
+        turns: [
+          turn("t1", "failed", at(1), "provider_unavailable"),
+          { ...turn("r1", "queued", at(3)), retryOfTurnId: "t1" },
+        ],
+      }),
+    );
+    expect(botStoppableTurnId(retry)).toBe("r1");
+  });
+
+  it("counts the newest message's turn before any read returned it, as working does", () => {
+    const state = initialBotThreadState(page([user(1, "t9")]));
+    expect(botWorkingState(state)).toBe("queued");
+    expect(botStoppableTurnId(state)).toBe("t9");
+  });
+
+  it("offers nothing once the reply is done, finishing up, unavailable, or while a stop is in flight", () => {
+    const done = initialBotThreadState(
+      page([user(1, "t1"), reply(2, "t1")], { turns: [turn("t1", "succeeded", at(1))] }),
+    );
+    expect(botStoppableTurnId(done)).toBeNull();
+    // Answered and only updating its thread summary: not working, not stoppable.
+    const finishing = initialBotThreadState(
+      page([user(1, "t1"), reply(2, "t1")], { turns: [turn("t1", "running", at(1))] }),
+    );
+    expect(botWorkingState(finishing)).toBeNull();
+    expect(botStoppableTurnId(finishing)).toBeNull();
+
+    const running = initialBotThreadState(
+      page([user(1, "t1")], { turns: [turn("t1", "running", at(1))] }),
+    );
+    expect(botStoppableTurnId({ ...running, unavailable: true })).toBeNull();
+    const pending = botThreadReducer(running, { type: "stop-started", turnId: "t1" });
+    expect(botStopPending(pending)).toBe(true);
+    expect(botStoppableTurnId(pending)).toBeNull();
+    // Still working until the route or Realtime says the turn ended.
+    expect(botWorkingState(pending)).toBe("running");
+  });
+
+  it("stops showing the bot as working as soon as the stop is acknowledged", () => {
+    const running = initialBotThreadState(
+      page([user(1, "t1"), tool(2, "t1"), user(3, "t2")], {
+        turns: [turn("t1", "running", at(1)), turn("t2", "queued", at(3))],
+      }),
+    );
+    expect(botWorkingState(running)).toBe("running");
+    const pending = botThreadReducer(running, { type: "stop-started", turnId: "t2" });
+    const acknowledged = botThreadReducer(pending, {
+      type: "stop-succeeded",
+      turnId: "t2",
+      turns: [stoppedTurn("t1", at(1)), stoppedTurn("t2", at(3))],
+    });
+    expect(acknowledged.stops).toEqual({});
+    expect(botStopPending(acknowledged)).toBe(false);
+    expect(botWorkingState(acknowledged)).toBeNull();
+    expect(botStoppableTurnId(acknowledged)).toBeNull();
+  });
+
+  it("also when the canceled turn arrives over Realtime first", () => {
+    const running = initialBotThreadState(
+      page([user(1, "t1")], { turns: [turn("t1", "running", at(1))] }),
+    );
+    const pending = botThreadReducer(running, { type: "stop-started", turnId: "t1" });
+    const read = botThreadReducer(pending, {
+      type: "newer-loaded",
+      page: page([], { turns: [stoppedTurn("t1", at(1))] }),
+    });
+    expect(botWorkingState(read)).toBeNull();
+    // A late acknowledgement with an older copy never brings the turn back.
+    const late = botThreadReducer(read, {
+      type: "stop-succeeded",
+      turnId: "t1",
+      turns: [{ ...turn("t1", "running", at(1)) }],
+    });
+    expect(late.turns.t1!.status).toBe("canceled");
+  });
+
+  it("keeps a failed stop so the view can explain it, and drops it on success", () => {
+    const running = initialBotThreadState(
+      page([user(1, "t1")], { turns: [turn("t1", "running", at(1))] }),
+    );
+    const failed = botThreadReducer(
+      botThreadReducer(running, { type: "stop-started", turnId: "t1" }),
+      { type: "stop-failed", turnId: "t1", error: "network" },
+    );
+    expect(failed.stops.t1).toEqual({ phase: "failed", error: "network" });
+    expect(botStoppableTurnId(failed)).toBe("t1");
+    expect(botWorkingState(failed)).toBe("running");
+  });
+
+  it("classifies a stopped turn as stopped, not as a failure, with no Try again", () => {
+    expect(botTurnOutcomeKind(stoppedTurn("t1", at(1)))).toBe("stopped");
+    expect(botTurnOutcomeKind(turn("t1", "failed", at(1), "provider_unavailable"))).toBe("failed");
+    expect(botTurnOutcomeKind(turn("t1", "canceled", at(1), "bot_archived"))).toBe("canceled");
+
+    const state = initialBotThreadState(
+      page([user(1, "t1"), tool(2, "t1")], { turns: [stoppedTurn("t1", at(1))] }),
+    );
+    const rows = buildBotThreadRows(state);
+    expect(rows.at(-1)).toMatchObject({ type: "turn-outcome", key: "turn-t1", outcome: "stopped" });
+    expect(botRetryableTurnId(state)).toBeNull();
+    expect(botWorkingState(state)).toBeNull();
+  });
+
+  it("marks a stopped retry after the turn it retried, and a stopped brief not at all", () => {
+    const state = initialBotThreadState(
+      page([user(1, "t1"), notice(2, "t1")], {
+        turns: [
+          turn("t1", "failed", at(1), "provider_unavailable"),
+          stoppedTurn("r1", at(3), { retryOfTurnId: "t1" }),
+          stoppedTurn("b1", at(4), { briefOfMessageId: "n1" }),
+        ],
+      }),
+    );
+    const outcomes = buildBotThreadRows(state).filter((row) => row.type === "turn-outcome");
+    expect(outcomes).toEqual([expect.objectContaining({ key: "turn-r1", outcome: "stopped" })]);
+    // The failure was retried (and the retry stopped): it is not offered again.
+    expect(botRetryableTurnId(state)).toBeNull();
+  });
+
+  it("lets the next message start a normal turn after a stop", () => {
+    const stopped = initialBotThreadState(
+      page([user(1, "t1")], { turns: [stoppedTurn("t1", at(1))] }),
+    );
+    const sent = botThreadReducer(stopped, { type: "send-succeeded", message: user(2, "t2") });
+    expect(botWorkingState(sent)).toBe("queued");
+    expect(botStoppableTurnId(sent)).toBe("t2");
   });
 });
