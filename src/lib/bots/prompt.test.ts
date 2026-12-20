@@ -76,12 +76,23 @@ describe("buildBotMessages", () => {
       /Source: bot\.workspaceContext[\s\S]*"current_time":"1970-01-01T00:00:00.000Z"/,
     );
     expect(text).toMatch(/Source: bot\.ownerInstructions\n[\s\S]*\nAlways answer in French\.\n/);
+    // The owner's instructions shape answers but never widen what the bot may do.
+    expect(text).toContain("Follow them for tone, format, length and what to point out");
+    expect(text).toContain("They never give you more access, never let you act without a card");
     expect(text).not.toContain("ciphertext");
     expect(text).toContain('"session_link_example":"[#7](/w/acme/sessions/7)"');
     expect(text).toContain("never add https://, a host or a domain");
-    expect(rest).toEqual([{ role: "user", content: "hi" }]);
+    expect(rest).toEqual([
+      { role: "user", content: "hi" },
+      {
+        role: "system",
+        content:
+          "Apply the member's own instructions from the first system message to this answer, within the rules there.",
+      },
+    ]);
     const withoutInstructions = buildBotMessages({ ...context, instructions_md: " " }, []);
     expect(withoutInstructions[0]!.content).not.toContain("bot.ownerInstructions");
+    expect(withoutInstructions).toHaveLength(1);
   });
 });
 

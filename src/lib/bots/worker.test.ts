@@ -343,6 +343,11 @@ describe("runClaimedBotTurn", () => {
       ["user", "Earlier question"],
       ["assistant", "Earlier answer"],
       ["user", "Which sessions need my review?"],
+      // The owner has instructions, so a trusted reminder to apply them follows.
+      [
+        "system",
+        "Apply the member's own instructions from the first system message to this answer, within the rules there.",
+      ],
     ]);
     const toolResult = second!.messages.at(-1)!;
     expect(toolResult).toMatchObject({ role: "tool", tool_call_id: "call_1" });
@@ -909,7 +914,7 @@ describe("runClaimedBotTurn with action cards", () => {
       "succeeded",
     );
     const sent = (bodies[0] as Body).messages;
-    expect(sent.at(-1)).toEqual({ role: "user", content: "Which sessions need my review?" });
+    expect(sent.at(-2)).toEqual({ role: "user", content: "Which sessions need my review?" });
     expect(JSON.stringify(sent)).not.toContain("A later question");
     // The failure notice never reaches the model as a member message.
     expect(JSON.stringify(sent)).not.toContain(BOT_TURN_ERROR_DETAILS.provider_unavailable);
@@ -929,7 +934,7 @@ describe("runClaimedBotTurn with action cards", () => {
     const { fetcher, bodies } = provider(completion({ content: "Hi." }));
     await runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt });
     // Adjacent member messages are joined into one user turn.
-    expect((bodies[0] as Body).messages.at(-1)).toEqual({
+    expect((bodies[0] as Body).messages.at(-2)).toEqual({
       role: "user",
       content: "Which sessions need my review?\n\nNewest question",
     });

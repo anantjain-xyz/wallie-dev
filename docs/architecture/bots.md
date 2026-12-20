@@ -222,7 +222,13 @@ and `bot.ownerInstructions` (`bots.instructions_md`), and on a writing turn
 number, sentence), so a resumed attempt does not propose them again. Tool
 results enter as
 untrusted `bot.toolResult` values. Each crosses the renderer through
-`verifyPromptBoundary()`. The instructions name each tool and when to use it,
+`verifyPromptBoundary()`. Both rule sets say to follow the owner's
+instructions for tone, format, length and what to point out, unless a message
+asks for something else or they conflict with the rules, and that they never
+give more access or let the bot act without a card. When the owner has
+instructions, a trusted one-line system message after the conversation asks
+the model to apply them to this answer: without it a small model copied the
+length of earlier answers in the thread (seen in a live run). The instructions name each tool and when to use it,
 and ask for session and run links as the relative `path` a tool returned
 (never with a scheme or host), with an exact example.
 
