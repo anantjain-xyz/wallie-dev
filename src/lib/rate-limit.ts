@@ -48,6 +48,12 @@ export const RATE_LIMITS = {
   botReads: { windowMs: 60_000, max: 60 },
   /** GET /api/bots/:id/notes and DELETE /api/bots/:id/notes/:noteId — the bot's memory. */
   botNotes: { windowMs: 60_000, max: 30 },
+  /**
+   * GET and POST /api/bots, PATCH /api/bots/:id, POST and DELETE
+   * /api/bots/:id/archive — lists, creates, renames, archives and unarchives
+   * the member's own bots.
+   */
+  botManagement: { windowMs: 60_000, max: 30 },
   /** POST /api/workspaces/:id/maintenance/tick — manual worker recovery. */
   maintenance: { windowMs: 60_000, max: 3 },
   /** POST /api/sessions/:id/phase-action — approve/reject. */
@@ -212,6 +218,13 @@ export function describeRateLimits(): Array<{
       scope: "botNotes",
       description: "Per signed-in user — caps reading and deleting their bots' notes.",
       ...RATE_LIMITS.botNotes,
+    },
+    {
+      endpoint: "GET, POST /api/bots, PATCH /api/bots/:id, POST, DELETE /api/bots/:id/archive",
+      scope: "botManagement",
+      description:
+        "Per signed-in user — caps listing, creating, renaming, archiving and unarchiving their bots.",
+      ...RATE_LIMITS.botManagement,
     },
     {
       endpoint: "POST /api/workspaces/:id/maintenance/tick",

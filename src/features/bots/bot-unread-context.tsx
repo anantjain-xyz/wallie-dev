@@ -16,7 +16,7 @@ import type { BotUnreadSnapshot, BotUnreadSubscription } from "./bot-unread-subs
 const BotUnreadContext = createContext<BotUnreadSubscription | null>(null);
 const noSubscriptionSnapshot = {
   status: "loading",
-  botId: null,
+  bots: null,
   unread: null,
 } as const satisfies BotUnreadSnapshot;
 const subscribeNothing = () => () => {};
@@ -53,11 +53,10 @@ export function BotUnreadProvider({
   return <BotUnreadContext.Provider value={subscription}>{children}</BotUnreadContext.Provider>;
 }
 
-export type BotUnreadState = BotUnreadSnapshot & {
-  reportVerifiedUnread: BotUnreadSubscription["reportVerifiedUnread"];
-};
+export type BotUnreadState = BotUnreadSnapshot &
+  Pick<BotUnreadSubscription, "reportVerifiedUnread" | "refresh">;
 
-/** The badge's state, or null outside a workspace (fixtures, tests). */
+/** The badge's and switcher's state, or null outside a workspace (fixtures, tests). */
 export function useOptionalBotUnread(): BotUnreadState | null {
   const subscription = useContext(BotUnreadContext);
   const snapshot = useSyncExternalStore(
@@ -66,5 +65,6 @@ export function useOptionalBotUnread(): BotUnreadState | null {
     subscription?.getServerSnapshot ?? getNoSubscriptionSnapshot,
   );
   if (!subscription) return null;
-  return { ...snapshot, reportVerifiedUnread: subscription.reportVerifiedUnread };
+  // The subscription's methods are closures, so spreading them is safe.
+  return { ...subscription, ...snapshot };
 }

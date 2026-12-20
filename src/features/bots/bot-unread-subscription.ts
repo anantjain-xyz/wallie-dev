@@ -7,44 +7,44 @@ import {
   subscribeDeferredAuthenticatedChannel,
 } from "@/lib/supabase/deferred-browser";
 
+import { botUnreadTotal, parseBotSummaryRows, type BotListEntry } from "./bot-management-contracts";
 import { botMessageCountsAsUnread } from "./bot-unread";
 
 export const BOT_UNREAD_RECHECK_MS = 30_000;
 
+/** One bot's count, as the read route answers it after marking that bot read. */
 export type BotUnread = { botId: string; unread: number };
 
 /**
- * The viewer's unread count for their default bot in one workspace. `none`
- * means they have no bot there (yet); the badge shows only for `ready`.
+ * The viewer's bots in one workspace with their unread counts, and the badge's
+ * total: unread across active bots. `none` means they have no bot there (yet);
+ * the badge shows only for `ready`.
  */
 export type BotUnreadSnapshot =
-  | { status: "loading" | "offline" | "unavailable" | "error" | "none"; botId: null; unread: null }
-  | { status: "ready"; botId: string; unread: number };
+  | {
+      status: "loading" | "offline" | "unavailable" | "error" | "none";
+      bots: null;
+      unread: null;
+    }
+  | { status: "ready"; bots: readonly BotListEntry[]; unread: number };
 
 const HIDDEN = {
-  loading: { status: "loading", botId: null, unread: null },
-  offline: { status: "offline", botId: null, unread: null },
-  unavailable: { status: "unavailable", botId: null, unread: null },
-  error: { status: "error", botId: null, unread: null },
-  none: { status: "none", botId: null, unread: null },
+  loading: { status: "loading", bots: null, unread: null },
+  offline: { status: "offline", bots: null, unread: null },
+  unavailable: { status: "unavailable", bots: null, unread: null },
+  error: { status: "error", bots: null, unread: null },
+  none: { status: "none", bots: null, unread: null },
 } as const satisfies Record<string, BotUnreadSnapshot>;
 
 const INITIAL_SNAPSHOT: BotUnreadSnapshot = HIDDEN.loading;
 
 export class BotUnreadFetchError extends Error {}
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
-
-/** The one row `my_bot_unread` returns, or null for none; throws on anything else. */
-export function parseBotUnreadRows(data: unknown): BotUnread | null {
-  if (data === null || (Array.isArray(data) && data.length === 0)) return null;
-  const row: unknown = Array.isArray(data) && data.length === 1 ? data[0] : undefined;
-  const { bot_id: botId, unread } = (row ?? {}) as { bot_id?: unknown; unread?: unknown };
-  if (typeof botId !== "string" || !UUID.test(botId) || !Number.isSafeInteger(unread)) {
-    throw new BotUnreadFetchError("The unread count was invalid.");
-  }
-  if ((unread as number) < 0) throw new BotUnreadFetchError("The unread count was invalid.");
-  return { botId, unread: unread as number };
+/** The rows `list_my_bots` returns; throws on anything it cannot read. */
+export function parseBotUnreadRows(data: unknown): BotListEntry[] {
+  const bots = parseBotSummaryRows(data);
+  if (!bots) throw new BotUnreadFetchError("The unread counts were invalid.");
+  return bots;
 }
 
 function defaultOnline() {
@@ -55,15 +55,15 @@ function defaultVisible() {
   return typeof document === "undefined" || document.visibilityState === "visible";
 }
 
-/** `my_bot_unread` through RLS: the caller's own default bot, nobody else's. */
+/** `list_my_bots` through the browser client: the caller's own bots, nobody else's. */
 async function fetchBotUnread(
   config: SupabasePublicConfig,
   workspaceId: string,
   signal: AbortSignal,
-): Promise<BotUnread | null> {
+): Promise<BotListEntry[]> {
   const supabase = await loadSupabaseBrowserClient(config);
   const { data, error } = await supabase
-    .rpc("my_bot_unread", { p_workspace_id: workspaceId })
+    .rpc("list_my_bots", { p_workspace_id: workspaceId })
     .abortSignal(signal);
   if (error) throw new BotUnreadFetchError(error.message);
   return parseBotUnreadRows(data);
@@ -73,7 +73,7 @@ export type BotUnreadSubscriptionOptions = {
   workspaceId: string;
   memberId: string;
   config: SupabasePublicConfig | null;
-  fetchUnread?: (signal: AbortSignal) => Promise<BotUnread | null>;
+  fetchUnread?: (signal: AbortSignal) => Promise<readonly BotListEntry[]>;
   online?: () => boolean;
   visible?: () => boolean;
   now?: () => number;
@@ -85,16 +85,37 @@ export type BotUnreadSubscription = {
   getServerSnapshot: () => BotUnreadSnapshot;
   /** A count the server just returned (after marking read); newer than any read in flight. */
   reportVerifiedUnread: (value: BotUnread) => void;
+  /** Reads the list again: after creating, renaming, archiving or unarchiving a bot. */
+  refresh: () => void;
   start: () => () => void;
   dispose: () => void;
 };
 
+function sameBots(left: readonly BotListEntry[] | null, right: readonly BotListEntry[] | null) {
+  if (left === right) return true;
+  if (!left || !right || left.length !== right.length) return false;
+  return left.every((bot, index) => {
+    const other = right[index]!;
+    return (
+      bot.id === other.id &&
+      bot.name === other.name &&
+      bot.isDefault === other.isDefault &&
+      bot.status === other.status &&
+      bot.unread === other.unread &&
+      bot.lastActivityAt === other.lastActivityAt
+    );
+  });
+}
+
 function sameSnapshot(left: BotUnreadSnapshot, right: BotUnreadSnapshot) {
-  return left.status === right.status && left.botId === right.botId && left.unread === right.unread;
+  return (
+    left.status === right.status && left.unread === right.unread && sameBots(left.bots, right.bots)
+  );
 }
 
 /**
- * Workspace-scoped unread count for the Wallie tab, shared by every workspace
+ * Workspace-scoped bot list and unread counts for the Wallie tab and its bot
+ * switcher, shared by every workspace
  * `(app)` route. Bot message inserts that count as unread (RLS delivers only
  * the viewer's own) invalidate it; reads always go back to the database, so a
  * missed event is corrected by the next recheck, focus or reconnect.
@@ -109,7 +130,7 @@ export function createBotUnreadSubscription(
   const loadUnread =
     options.fetchUnread ??
     ((signal: AbortSignal) =>
-      config ? fetchBotUnread(config, workspaceId, signal) : Promise.resolve(null));
+      config ? fetchBotUnread(config, workspaceId, signal) : Promise.resolve([]));
   const topic = `bot-unread:${workspaceId}:${memberId}`;
 
   let snapshot: BotUnreadSnapshot = INITIAL_SNAPSHOT;
@@ -123,10 +144,10 @@ export function createBotUnreadSubscription(
     for (const listener of listeners) listener();
   }
 
-  function publishVerified(value: BotUnread | null) {
+  function publishVerified(bots: readonly BotListEntry[]) {
     revision++;
     lastVerifiedAt = now();
-    publish(value ? { status: "ready", botId: value.botId, unread: value.unread } : HIDDEN.none);
+    publish(bots.length ? { status: "ready", bots, unread: botUnreadTotal(bots) } : HIDDEN.none);
   }
 
   const recovery = createRealtimeRecovery({ available: () => online() });
@@ -269,9 +290,18 @@ export function createBotUnreadSubscription(
     getServerSnapshot: () => INITIAL_SNAPSHOT,
     reportVerifiedUnread(value) {
       if (!online()) return;
-      // Only the bot the badge counts; another bot's marker says nothing about it.
-      if (snapshot.status === "ready" && snapshot.botId !== value.botId) return;
-      publishVerified(value);
+      const known = snapshot.status === "ready" ? snapshot.bots : null;
+      // A bot the list does not hold yet (just created): read the list again.
+      if (!known?.some(({ id }) => id === value.botId)) {
+        recovery.invalidate();
+        return;
+      }
+      publishVerified(
+        known.map((bot) => (bot.id === value.botId ? { ...bot, unread: value.unread } : bot)),
+      );
+    },
+    refresh() {
+      if (cleanup) recovery.invalidate();
     },
     start() {
       if (cleanup) return cleanup;

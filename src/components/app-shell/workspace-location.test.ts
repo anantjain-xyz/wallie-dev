@@ -123,7 +123,7 @@ describe("workspace location contract", () => {
     expect(workspaceScopeHref("workspace", slug, chosen(mobile))).toBe(`/w/${slug}/workspace`);
   });
 
-  it("serves Wallie as one global page with no factory scope and no sub-pages", () => {
+  it("serves Wallie as a global page with no factory scope, and each other bot as its detail", () => {
     const location = matchWorkspaceLocation(`/w/${slug}/wallie/`, slug);
     expect(location).toMatchObject({
       destination: "bots",
@@ -137,7 +137,12 @@ describe("workspace location contract", () => {
     expect(workspaceScopeHref("bots", slug, { kind: "remembered", value: forbidden }, true)).toBe(
       `/w/${slug}/wallie`,
     );
-    expect(matchWorkspaceLocation(`/w/${slug}/wallie/history`, slug)).toBeUndefined();
+    const other = matchWorkspaceLocation(
+      `/w/${slug}/wallie/11111111-1111-4111-8111-111111111111`,
+      slug,
+    );
+    expect(other).toMatchObject({ destination: "bots", detail: true, route: "bots" });
+    expect(resolveWorkspaceScope(other, factories, mobile.id)).toEqual({ kind: "global" });
     expect(matchWorkspaceLocation(`/w/${slug}/wallies`, slug)).toBeUndefined();
   });
 

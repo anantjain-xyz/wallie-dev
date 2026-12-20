@@ -29,7 +29,7 @@ import { cn } from "@/lib/utils";
 import type { BotActionCard } from "./bot-card-actions";
 import {
   BOT_CARD_BUTTON,
-  BOT_CARD_TEXT_LABEL,
+  botCardTextLabel,
   botCardActionName,
   botCardDone,
   botCardEffect,
@@ -91,6 +91,10 @@ export type BotChatViewProps = {
   canManageWorkspace: boolean;
   className?: string;
   connection?: WallieRealtimeConnectionState;
+  /** Asked once on mount whether to focus the composer (a bot just created from New bot). */
+  takeComposerFocus?: () => boolean;
+  /** Shown before Settings in the header: the bot switcher. */
+  headerActions?: ReactNode;
   initialDraft?: string;
   initialNow: string;
   olderStatus: BotOlderStatus;
@@ -168,6 +172,7 @@ export function BotChatView({
   canManageWorkspace,
   className,
   connection,
+  headerActions,
   initialDraft = "",
   initialNow,
   olderStatus,
@@ -182,6 +187,7 @@ export function BotChatView({
   onSeen,
   onSend,
   state,
+  takeComposerFocus,
   toolStepsOpen = false,
   workspaceSlug,
 }: BotChatViewProps) {
@@ -191,6 +197,10 @@ export function BotChatView({
   const [dictationBusy, setDictationBusy] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const takeComposerFocusRef = useRef(takeComposerFocus);
+  useEffect(() => {
+    if (takeComposerFocusRef.current?.()) textareaRef.current?.focus();
+  }, []);
   const pinnedRef = useRef(true);
   const scrollToEndRef = useRef(true);
   const olderAnchorRef = useRef<{ height: number; top: number; first: number } | null>(null);
@@ -386,9 +396,10 @@ export function BotChatView({
 
   return (
     <section aria-labelledby={titleId} className={cn("flex min-h-0 flex-col", className)}>
-      <header className="flex shrink-0 items-start gap-3 border-b border-border pt-4 pb-3 sm:pt-8">
+      <header className="flex shrink-0 flex-wrap items-start gap-x-3 gap-y-2 border-b border-border pt-4 pb-3 sm:pt-8">
         <WallieMark className="mt-1 size-7 shrink-0 text-foreground" />
-        <div className="min-w-0 flex-1">
+        {/* On a phone the actions wrap under the title rather than squeezing it. */}
+        <div className="min-w-0 flex-1 basis-56">
           <h1 className="type-page-title break-words" id={titleId}>
             {botName}
           </h1>
@@ -396,17 +407,22 @@ export function BotChatView({
             Your own assistant in this workspace. Only you can see this conversation.
           </p>
         </div>
-        {onOpenSettings ? (
-          <button
-            aria-haspopup="dialog"
-            aria-label={`${botName} settings: instructions and usage`}
-            className="ui-button mt-1 min-h-9 shrink-0 text-sm"
-            data-bot-settings-trigger=""
-            onClick={onOpenSettings}
-            type="button"
-          >
-            Settings
-          </button>
+        {headerActions || onOpenSettings ? (
+          <div className="mt-1 flex shrink-0 items-center gap-2 max-sm:ms-10">
+            {headerActions}
+            {onOpenSettings ? (
+              <button
+                aria-haspopup="dialog"
+                aria-label={`${botName} settings: name, instructions and usage`}
+                className="ui-button min-h-9 shrink-0 text-sm"
+                data-bot-settings-trigger=""
+                onClick={onOpenSettings}
+                type="button"
+              >
+                Settings
+              </button>
+            ) : null}
+          </div>
         ) : null}
       </header>
 
@@ -512,6 +528,7 @@ export function BotChatView({
         ) : archived ? (
           <p className="mb-2 text-sm text-muted" role="status">
             {botName} is archived. You can read this conversation, but not send new messages.
+            Unarchive it in Settings to talk again.
           </p>
         ) : null}
         <form aria-label={`Message ${botName}`} onSubmit={handleSubmit}>
@@ -902,7 +919,7 @@ function CardText({ label, text }: { label: string; text: string }) {
 }
 
 /** The question and drafted text a text card carries, or nothing for other cards. */
-function CardTexts({ card }: { card: BotActionCard }) {
+function CardTexts({ botName, card }: { botName: string; card: BotActionCard }) {
   if (card.kind === "new_session") {
     return (
       <>
@@ -911,14 +928,16 @@ function CardTexts({ card }: { card: BotActionCard }) {
             "No title: Wallie names the session from the prompt."
           ) : (
             <>
-              <span className="font-medium text-foreground">Title Wallie drafted:</span>{" "}
+              <span className="font-medium text-foreground">
+                {botCardTextLabel("session_title", botName)}:
+              </span>{" "}
               <span className="whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
                 {card.input.title}
               </span>
             </>
           )}
         </p>
-        <CardText label={BOT_CARD_TEXT_LABEL.create_session} text={card.input.prompt} />
+        <CardText label={botCardTextLabel("create_session", botName)} text={card.input.prompt} />
       </>
     );
   }
@@ -929,12 +948,12 @@ function CardTexts({ card }: { card: BotActionCard }) {
         {card.expected.question ? (
           <CardText label="Question" text={card.expected.question} />
         ) : null}
-        <CardText label={BOT_CARD_TEXT_LABEL.answer_clarification} text={card.text} />
+        <CardText label={botCardTextLabel("answer_clarification", botName)} text={card.text} />
       </>
     );
   }
   if (card.action === "request_changes") {
-    return <CardText label={BOT_CARD_TEXT_LABEL.request_changes} text={card.text} />;
+    return <CardText label={botCardTextLabel("request_changes", botName)} text={card.text} />;
   }
   return null;
 }
@@ -1062,7 +1081,7 @@ function BotCardView({
         {card.sentence}
       </p>
       <p className="mt-1 text-muted [overflow-wrap:anywhere]">{target}</p>
-      <CardTexts card={card} />
+      <CardTexts botName={botName} card={card} />
       {status.state === "pending" || busy ? (
         <p className="mt-2 text-foreground">
           {botCardEffect(card)}{" "}

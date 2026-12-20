@@ -42,8 +42,10 @@ select set_eq(
     where schema_name = 'public' and security_definer
       and has_function_privilege('authenticated', oid, 'EXECUTE')$$,
   $$values
+  ('archive_bot(p_bot_id uuid)'),
   ('control_factory_flow_projection(p_workspace_id uuid, p_factory_id uuid, p_action text)'),
   ('correct_factory_memory(p_workspace_id uuid, p_factory_id uuid, p_memory_id uuid, p_body_md text, p_expected_current_revision_id uuid, p_expected_pending_revision_id uuid, p_expires_at timestamp with time zone)'),
+  ('create_bot(p_workspace_id uuid, p_name text, p_instructions_md text, p_request_id uuid)'),
   ('create_artifact_review_thread_once(p_request_id uuid, p_workspace_id uuid, p_session_id uuid, p_stage_id uuid, p_artifact_id uuid, p_artifact_version integer, p_anchor jsonb, p_kind text, p_body text)'),
   ('create_factory_analytics_export(p_workspace_id uuid, p_factory_id uuid, p_from timestamp with time zone, p_to timestamp with time zone, p_request_id uuid, p_dimension text, p_environment text, p_compare_previous boolean)'),
   ('delete_bot_note(p_bot_id uuid, p_note_id uuid)'),
@@ -86,6 +88,7 @@ select set_eq(
   ('list_factory_workflow_authoring(p_workspace_id uuid, p_factory_id uuid, p_after_id uuid)'),
   ('list_factory_workflow_directory(p_workspace_id uuid, p_factory_id uuid, p_after_id uuid, p_search text)'),
   ('list_factory_workflow_intake_options(p_workspace_id uuid, p_factory_id uuid)'),
+  ('list_my_bots(p_workspace_id uuid)'),
   ('list_provider_model_catalog()'),
   ('mark_bot_read(p_bot_id uuid, p_sequence integer)'),
   ('my_bot_unread(p_workspace_id uuid)'),
@@ -104,6 +107,7 @@ select set_eq(
   ('read_factory_workflow_inspection(p_session_id uuid, p_run_id uuid, p_before jsonb, p_page_size integer)'),
   ('read_factory_workflow_join_conflict_digest(p_workspace_id uuid, p_root_session_id uuid, p_join_id uuid, p_run_id uuid)'),
   ('read_linear_issue_discovery_config(p_workspace_id uuid, p_factory_id uuid, p_resource_id uuid)'),
+  ('rename_bot(p_bot_id uuid, p_name text)'),
   ('resolve_bot_card(p_bot_id uuid, p_card_message_id uuid, p_outcome text, p_result_code text)'),
   ('retry_bot_turn(p_bot_id uuid, p_turn_id uuid, p_request_id uuid)'),
   ('review_factory_memory(p_workspace_id uuid, p_factory_id uuid, p_memory_id uuid, p_decision text, p_expected_current_revision_id uuid, p_expected_pending_revision_id uuid)'),
@@ -111,6 +115,7 @@ select set_eq(
   ('session_pr_merge_status(p_session_id uuid)'),
   ('set_bot_instructions(p_bot_id uuid, p_instructions_md text, p_expected_revision integer)'),
   ('transition_artifact_review_thread_once(p_request_id uuid, p_workspace_id uuid, p_thread_id uuid, p_expected_revision integer, p_status text, p_reason text)'),
+  ('unarchive_bot(p_bot_id uuid)'),
   ('write_artifact_review_comment_once(p_request_id uuid, p_workspace_id uuid, p_thread_id uuid, p_body text, p_comment_id uuid, p_expected_revision integer)')$$,
   'authenticated can execute exactly the reviewed public SECURITY DEFINER functions'
 );

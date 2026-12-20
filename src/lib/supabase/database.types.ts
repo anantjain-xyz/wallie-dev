@@ -1115,6 +1115,8 @@ export type Database = {
       }
       bots: {
         Row: {
+          create_request_digest: string | null
+          create_request_id: string | null
           created_at: string
           id: string
           instructions_md: string
@@ -1129,6 +1131,8 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
+          create_request_digest?: string | null
+          create_request_id?: string | null
           created_at?: string
           id?: string
           instructions_md?: string
@@ -1143,6 +1147,8 @@ export type Database = {
           workspace_id: string
         }
         Update: {
+          create_request_digest?: string | null
+          create_request_id?: string | null
           created_at?: string
           id?: string
           instructions_md?: string
@@ -12104,6 +12110,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      archive_bot: { Args: { p_bot_id: string }; Returns: Json }
       archive_factory: {
         Args: {
           p_actor_user_id: string
@@ -13579,6 +13586,36 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      create_bot: {
+        Args: {
+          p_instructions_md: string
+          p_name: string
+          p_request_id: string
+          p_workspace_id: string
+        }
+        Returns: {
+          create_request_digest: string | null
+          create_request_id: string | null
+          created_at: string
+          id: string
+          instructions_md: string
+          instructions_revision: number
+          is_default: boolean
+          last_message_sequence: number
+          last_read_sequence: number
+          name: string
+          owner_member_id: string
+          status: Database["public"]["Enums"]["bot_status"]
+          updated_at: string
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "bots"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       create_confirmed_factory_session_once_with_first_job: {
         Args: {
           agent_model_name: string
@@ -14434,6 +14471,8 @@ export type Database = {
       ensure_my_bot: {
         Args: { p_workspace_id: string }
         Returns: {
+          create_request_digest: string | null
+          create_request_id: string | null
           created_at: string
           id: string
           instructions_md: string
@@ -16336,6 +16375,20 @@ export type Database = {
           repository_id: string
           root_session_id: string
           workspace_id: string
+        }[]
+      }
+      list_my_bots: {
+        Args: { p_workspace_id: string }
+        Returns: {
+          bot_id: string
+          created_at: string
+          is_default: boolean
+          last_activity_at: string
+          last_message_sequence: number
+          last_read_sequence: number
+          name: string
+          status: Database["public"]["Enums"]["bot_status"]
+          unread: number
         }[]
       }
       list_provider_model_catalog: { Args: never; Returns: Json }
@@ -18481,6 +18534,31 @@ export type Database = {
           role: Database["public"]["Enums"]["member_role"]
         }[]
       }
+      rename_bot: {
+        Args: { p_bot_id: string; p_name: string }
+        Returns: {
+          create_request_digest: string | null
+          create_request_id: string | null
+          created_at: string
+          id: string
+          instructions_md: string
+          instructions_revision: number
+          is_default: boolean
+          last_message_sequence: number
+          last_read_sequence: number
+          name: string
+          owner_member_id: string
+          status: Database["public"]["Enums"]["bot_status"]
+          updated_at: string
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "bots"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       rename_factory: {
         Args: {
           p_actor_user_id: string
@@ -20624,6 +20702,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      unarchive_bot: { Args: { p_bot_id: string }; Returns: Json }
       update_user_profile: {
         Args: {
           actor_avatar_changed?: boolean

@@ -32,6 +32,7 @@ const bot: BotSummary = {
   id: "00000000-0000-4000-8000-000000000001",
   name: "Wallie",
   status: "active",
+  isDefault: true,
 };
 const turnA = "00000000-0000-4000-8000-00000000000a";
 const turnB = "00000000-0000-4000-8000-00000000000b";

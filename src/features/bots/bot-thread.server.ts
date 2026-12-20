@@ -106,10 +106,13 @@ export async function readBotThread({
   supabase,
   botId,
   window,
+  workspaceId,
 }: {
   supabase: RlsClient;
   botId: string;
   window: BotThreadWindow;
+  /** When given, a bot in any other workspace reads as missing. */
+  workspaceId?: string;
 }): Promise<BotThreadPage | null> {
   const newer = window.direction === "after";
   const limit = newer ? BOT_THREAD_NEWER_PAGE_SIZE : BOT_THREAD_PAGE_SIZE;
@@ -122,8 +125,11 @@ export async function readBotThread({
   if (window.direction === "before") messageQuery = messageQuery.lt("sequence", window.sequence);
   if (window.direction === "after") messageQuery = messageQuery.gt("sequence", window.sequence);
 
+  let botQuery = supabase.from("bots").select("id, name, status, is_default").eq("id", botId);
+  if (workspaceId !== undefined) botQuery = botQuery.eq("workspace_id", workspaceId);
+
   const [bot, messages, recentTurns] = await Promise.all([
-    supabase.from("bots").select("id, name, status").eq("id", botId).maybeSingle(),
+    botQuery.maybeSingle(),
     messageQuery,
     supabase
       .from("bot_turns")
@@ -159,7 +165,12 @@ export async function readBotThread({
   }
 
   return {
-    bot: bot.data,
+    bot: {
+      id: bot.data.id,
+      name: bot.data.name,
+      status: bot.data.status,
+      isDefault: bot.data.is_default,
+    },
     messages: rows.map(serializeBotMessage),
     turns: turns.map(serializeTurn),
     hasOlder: !newer && messages.data.length > limit,

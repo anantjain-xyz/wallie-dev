@@ -9,11 +9,18 @@ create extension if not exists dblink with schema extensions;
 select no_plan();
 set local "request.jwt.claim.role" = 'service_role';
 
--- Committed fixture in the seeded workspace: a non-default bot of the seeded
--- owner, and a plan-stage session with an artifact ready for review.
+-- Committed fixture in the seeded workspace: the seeded owner's default bot
+-- (session-event notices go to default bots only, migration
+-- 20261220204300_bot_management), created here unless it already exists, and
+-- a plan-stage session with an artifact ready for review.
 insert into public.bots(id, workspace_id, owner_member_id, is_default, name)
-values ('b0750000-0000-4000-8000-000000000701', 'b1b2c3d4-0001-4000-8000-000000000001',
-  'c1b2c3d4-0001-4000-8000-000000000001', false, 'Lock proof');
+select 'b0750000-0000-4000-8000-000000000701', 'b1b2c3d4-0001-4000-8000-000000000001',
+  'c1b2c3d4-0001-4000-8000-000000000001', true, 'Wallie'
+where not exists (select 1 from public.bots
+  where owner_member_id = 'c1b2c3d4-0001-4000-8000-000000000001' and is_default);
+create temporary table lock_proof_bot on commit preserve rows as
+select id from public.bots
+where owner_member_id = 'c1b2c3d4-0001-4000-8000-000000000001' and is_default;
 insert into public.sessions(id, workspace_id, number, title, prompt_md, creator_member_id, pipeline_id, current_stage_id)
 select 'b0750000-0000-4000-8000-000000000301', stage.workspace_id, 99007001, 'Bot lock proof', 'p',
   'c1b2c3d4-0001-4000-8000-000000000001', stage.pipeline_id, stage.id
@@ -36,8 +43,8 @@ select extensions.dblink_connect('bot_locker', coalesce(nullif(current_setting('
   'host=supabase_db_wallie-dev port=5432 dbname=postgres user=supabase_admin password=postgres'));
 select extensions.dblink_exec('bot_locker', 'begin');
 select is((select locked from extensions.dblink('bot_locker',
-    $$select id from public.bots where id = 'b0750000-0000-4000-8000-000000000701' for update$$)
-    as result(locked uuid)), 'b0750000-0000-4000-8000-000000000701'::uuid, 'another transaction holds the bot row');
+    format('select id from public.bots where id = %L for update', (select id from lock_proof_bot)))
+    as result(locked uuid)), (select id from lock_proof_bot), 'another transaction holds the default bot row');
 
 set local statement_timeout = '3s';
 select lives_ok($$update public.sessions set phase_status = 'awaiting_review',
@@ -54,12 +61,16 @@ select is(public.drain_bot_session_events(10), '{"events":0,"notices":0,"failed"
   'the drain gives up on the locked bot and reports more work');
 select is((select count(*)::integer from internal.bot_session_events
     where session_id = 'b0750000-0000-4000-8000-000000000301'), 1, 'the event stays queued');
-select is((select count(*)::integer from public.bot_messages where bot_id = 'b0750000-0000-4000-8000-000000000701'),
+select is((select count(*)::integer from public.bot_messages
+    where bot_id = (select id from lock_proof_bot) and payload->>'code' = 'session_event'
+      and payload->'session'->>'id' = 'b0750000-0000-4000-8000-000000000301'),
   0, 'and nothing was appended');
 
 select extensions.dblink_exec('bot_locker', 'rollback');
 select is((public.drain_bot_session_events(10)->>'events')::integer, 1, 'once the lock is gone the event drains');
-select is((select body_md from public.bot_messages where bot_id = 'b0750000-0000-4000-8000-000000000701'),
+select is((select body_md from public.bot_messages
+    where bot_id = (select id from lock_proof_bot) and payload->>'code' = 'session_event'
+      and payload->'session'->>'id' = 'b0750000-0000-4000-8000-000000000301'),
   'The Plan stage (version 1) of #99007001 "Bot lock proof" is ready for review.', 'and the owner is told');
 
 select extensions.dblink_disconnect('bot_locker');
@@ -70,3 +81,4 @@ begin;
 delete from public.sessions where id = 'b0750000-0000-4000-8000-000000000301';
 delete from public.bots where id = 'b0750000-0000-4000-8000-000000000701';
 commit;
+drop table lock_proof_bot;

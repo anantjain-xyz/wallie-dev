@@ -126,8 +126,10 @@ select set_eq(
   $$select signature from app_functions
     where schema_name = 'public' and has_function_privilege('authenticated', oid, 'EXECUTE')$$,
   $$values
+  ('public.archive_bot(uuid)'),
   ('public.control_factory_flow_projection(uuid,uuid,text)'),
   ('public.correct_factory_memory(uuid,uuid,uuid,text,uuid,uuid,timestamp with time zone)'),
+  ('public.create_bot(uuid,text,text,uuid)'),
   ('public.create_artifact_review_thread_once(uuid,uuid,uuid,uuid,uuid,integer,jsonb,text,text)'),
   ('public.create_factory_analytics_export(uuid,uuid,timestamp with time zone,timestamp with time zone,uuid,text,text,boolean)'),
   ('public.delete_bot_note(uuid,uuid)'),
@@ -190,6 +192,7 @@ select set_eq(
   ('public.list_factory_workflow_authoring(uuid,uuid,uuid)'),
   ('public.list_factory_workflow_directory(uuid,uuid,uuid,text)'),
   ('public.list_factory_workflow_intake_options(uuid,uuid)'),
+  ('public.list_my_bots(uuid)'),
   ('public.list_provider_model_catalog()'),
   ('public.list_run_artifacts(uuid,uuid,text,uuid,text,uuid,integer)'),
   ('public.list_workspace_run_catalog(uuid,timestamp with time zone,uuid,uuid,public.agent_run_status,text,uuid,uuid,integer,uuid,uuid,uuid)'),
@@ -212,6 +215,7 @@ select set_eq(
   ('public.read_factory_workflow_inspection(uuid,uuid,jsonb,integer)'),
   ('public.read_factory_workflow_join_conflict_digest(uuid,uuid,uuid,uuid)'),
   ('public.read_linear_issue_discovery_config(uuid,uuid,uuid)'),
+  ('public.rename_bot(uuid,text)'),
   ('public.resolve_bot_card(uuid,uuid,text,text)'),
   ('public.retry_bot_turn(uuid,uuid,uuid)'),
   ('public.review_factory_failure_cohort(uuid,uuid,uuid,integer,uuid,text,text,uuid[],text)'),
@@ -221,6 +225,7 @@ select set_eq(
   ('public.session_pr_merge_status(uuid)'),
   ('public.set_bot_instructions(uuid,text,integer)'),
   ('public.transition_artifact_review_thread_once(uuid,uuid,uuid,integer,text,text)'),
+  ('public.unarchive_bot(uuid)'),
   ('public.write_artifact_review_comment_once(uuid,uuid,uuid,text,uuid,integer)')$$,
   'authenticated can execute exactly the reviewed public functions'
 );

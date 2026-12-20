@@ -39,12 +39,20 @@ const DONE: Record<CardAction, string> = {
   create_session: "Session started.",
 };
 
-/** The heading over the text a card will send, exactly as sent. */
-export const BOT_CARD_TEXT_LABEL = {
-  request_changes: "Feedback Wallie drafted",
-  answer_clarification: "Answer Wallie drafted",
-  create_session: "Prompt Wallie drafted",
+const TEXT_LABEL_NOUN = {
+  request_changes: "Feedback",
+  answer_clarification: "Answer",
+  create_session: "Prompt",
+  session_title: "Title",
 } as const;
+
+/**
+ * The heading over the text a card will send, exactly as sent, credited to
+ * the bot that drafted it ("Feedback Research drafted").
+ */
+export function botCardTextLabel(kind: keyof typeof TEXT_LABEL_NOUN, botName: string) {
+  return `${TEXT_LABEL_NOUN[kind]} ${botName} drafted`;
+}
 
 /** What confirming does, in the member's terms. */
 const EFFECT: Record<CardAction, string> = {

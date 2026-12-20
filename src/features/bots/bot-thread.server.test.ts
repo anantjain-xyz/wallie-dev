@@ -211,7 +211,7 @@ function fakeClient(tables: Record<string, unknown[]>) {
 }
 
 describe("readBotThread", () => {
-  const bot = { id: "b", name: "Wallie", status: "active" };
+  const bot = { id: "b", name: "Wallie", status: "active", is_default: true };
   const messages = (sequences: number[]) =>
     sequences.map((sequence) => row({ sequence, author: "user", turn_id: null }));
 
@@ -276,6 +276,44 @@ describe("readBotThread", () => {
       window: { direction: "after", sequence: 10, turnIds: ["stale", "recent"] },
     });
     expect(calls.bot_turns).toContainEqual(["in", "id", ["stale"]]);
+  });
+
+  it("says whether the bot is the member's default, for the switcher and settings", async () => {
+    const { client, calls } = fakeClient({
+      bots: [{ id: "b", name: "Research", status: "archived", is_default: false }],
+      bot_messages: [],
+      bot_turns: [],
+    });
+    const page = await readBotThread({
+      supabase: client,
+      botId: "b",
+      window: { direction: "latest" },
+    });
+    expect(page?.bot).toEqual({ id: "b", name: "Research", status: "archived", isDefault: false });
+    expect(calls.bots).toContainEqual(["select", "id, name, status, is_default"]);
+  });
+
+  it("scopes the bot to a workspace only when one is given", async () => {
+    const tables = { bots: [bot], bot_messages: [], bot_turns: [] };
+    const scoped = fakeClient(tables);
+    await readBotThread({
+      supabase: scoped.client,
+      botId: "b",
+      window: { direction: "latest" },
+      workspaceId: "w1",
+    });
+    expect(scoped.calls.bots).toContainEqual(["eq", "workspace_id", "w1"]);
+
+    const unscoped = fakeClient(tables);
+    await readBotThread({
+      supabase: unscoped.client,
+      botId: "b",
+      window: { direction: "latest" },
+    });
+    expect(unscoped.calls.bots).toEqual([
+      ["select", "id, name, status, is_default"],
+      ["eq", "id", "b"],
+    ]);
   });
 
   it("returns null when RLS hides the bot", async () => {

@@ -4,11 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SupabasePublicConfig } from "@/lib/supabase/config";
 
+import type { BotListEntry } from "./bot-management-contracts";
 import {
   BOT_UNREAD_RECHECK_MS,
   createBotUnreadSubscription,
   parseBotUnreadRows,
-  type BotUnread,
 } from "./bot-unread-subscription";
 
 type Handler = (change?: unknown) => void;
@@ -84,7 +84,36 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup(fetchUnread: (signal: AbortSignal) => Promise<BotUnread | null>) {
+const otherBotId = "44444444-4444-4444-8444-444444444444";
+
+function bots(defaultUnread: number, other?: { unread: number; status?: "active" | "archived" }) {
+  return [
+    {
+      id: botId,
+      name: "Wallie",
+      isDefault: true,
+      status: "active" as const,
+      unread: defaultUnread,
+      lastActivityAt: null,
+    },
+    ...(other
+      ? [
+          {
+            id: otherBotId,
+            name: "Release manager",
+            isDefault: false,
+            status: other.status ?? ("active" as const),
+            unread: other.unread,
+            lastActivityAt: "2026-12-20T10:00:00.000Z",
+          },
+        ]
+      : []),
+  ];
+}
+
+type Fetch = (signal: AbortSignal) => Promise<readonly BotListEntry[]>;
+
+function setup(fetchUnread: Fetch) {
   const subscription = createBotUnreadSubscription({ config, fetchUnread, memberId, workspaceId });
   stop = subscription.start();
   return subscription;
@@ -93,23 +122,35 @@ function setup(fetchUnread: (signal: AbortSignal) => Promise<BotUnread | null>) 
 const messageKey = `bot_messages:INSERT:workspace_id=eq.${workspaceId}`;
 
 describe("bot unread subscription", () => {
-  it("reads the viewer's count on start, and none when they have no bot", async () => {
-    const subscription = setup(vi.fn(async () => ({ botId, unread: 2 })));
+  it("reads the viewer's bots on start, and none when they have no bot", async () => {
+    const subscription = setup(vi.fn(async () => bots(2)));
     expect(subscription.getSnapshot()).toMatchObject({ status: "loading" });
     await settle();
-    expect(subscription.getSnapshot()).toEqual({ status: "ready", botId, unread: 2 });
+    expect(subscription.getSnapshot()).toEqual({ status: "ready", bots: bots(2), unread: 2 });
 
     stop?.();
-    const none = setup(vi.fn(async () => null));
+    const none = setup(vi.fn(async () => []));
     await settle();
-    expect(none.getSnapshot()).toEqual({ status: "none", botId: null, unread: null });
+    expect(none.getSnapshot()).toEqual({ status: "none", bots: null, unread: null });
   });
 
-  it("reads again only for inserted messages that count as unread", async () => {
+  it("sums unread over active bots for the badge and keeps each bot's count", async () => {
+    const subscription = setup(vi.fn(async () => bots(2, { unread: 3 })));
+    await settle();
+    expect(subscription.getSnapshot()).toMatchObject({ status: "ready", unread: 5 });
+    expect(subscription.getSnapshot().bots?.map(({ unread }) => unread)).toEqual([2, 3]);
+
+    stop?.();
+    const archived = setup(vi.fn(async () => bots(2, { unread: 3, status: "archived" })));
+    await settle();
+    expect(archived.getSnapshot()).toMatchObject({ status: "ready", unread: 2 });
+  });
+
+  it("reads again only for inserted messages that count as unread, from any of the bots", async () => {
     const fetchUnread = vi
-      .fn<() => Promise<BotUnread | null>>()
-      .mockResolvedValueOnce({ botId, unread: 0 })
-      .mockResolvedValue({ botId, unread: 1 });
+      .fn<Fetch>()
+      .mockResolvedValueOnce(bots(0, { unread: 0 }))
+      .mockResolvedValue(bots(0, { unread: 1 }));
     const subscription = setup(fetchUnread);
     await settle();
 
@@ -122,11 +163,7 @@ describe("bot unread subscription", () => {
     expect(fetchUnread).toHaveBeenCalledTimes(1);
 
     trigger(messageKey, {
-      new: {
-        author: "system",
-        kind: "notice",
-        payload: { code: "session_event", event: "review_ready" },
-      },
+      new: { author: "bot", kind: "message", bot_id: otherBotId, payload: { final: true } },
     });
     await settle();
     expect(fetchUnread).toHaveBeenCalledTimes(2);
@@ -134,7 +171,7 @@ describe("bot unread subscription", () => {
   });
 
   it("reads again when the member record changes and on the periodic recheck", async () => {
-    const fetchUnread = vi.fn(async () => ({ botId, unread: 0 }));
+    const fetchUnread = vi.fn(async () => bots(0));
     setup(fetchUnread);
     await settle();
     trigger(`workspace_members:UPDATE:id=eq.${memberId}`);
@@ -144,11 +181,11 @@ describe("bot unread subscription", () => {
     expect(fetchUnread).toHaveBeenCalledTimes(3);
   });
 
-  it("lets a read marker's answer supersede a read in flight", async () => {
-    const pending = Promise.withResolvers<BotUnread | null>();
+  it("lets a read marker's answer supersede a read in flight, for that bot only", async () => {
+    const pending = Promise.withResolvers<readonly BotListEntry[]>();
     const fetchUnread = vi
-      .fn<() => Promise<BotUnread | null>>()
-      .mockResolvedValueOnce({ botId, unread: 3 })
+      .fn<Fetch>()
+      .mockResolvedValueOnce(bots(3, { unread: 2 }))
       .mockImplementationOnce(() => pending.promise);
     const subscription = setup(fetchUnread);
     await settle();
@@ -156,18 +193,29 @@ describe("bot unread subscription", () => {
     await settle();
     expect(fetchUnread).toHaveBeenCalledTimes(2);
 
-    subscription.reportVerifiedUnread({ botId, unread: 0 });
-    expect(subscription.getSnapshot()).toMatchObject({ status: "ready", unread: 0 });
-    pending.resolve({ botId, unread: 4 });
+    subscription.reportVerifiedUnread({ botId: otherBotId, unread: 0 });
+    expect(subscription.getSnapshot()).toMatchObject({ status: "ready", unread: 3 });
+    expect(subscription.getSnapshot().bots?.map(({ unread }) => unread)).toEqual([3, 0]);
+    pending.resolve(bots(4, { unread: 4 }));
     await settle(0);
-    expect(subscription.getSnapshot()).toMatchObject({ status: "ready", unread: 0 });
+    expect(subscription.getSnapshot()).toMatchObject({ status: "ready", unread: 3 });
   });
 
-  it("ignores a report about another bot", async () => {
-    const subscription = setup(vi.fn(async () => ({ botId, unread: 3 })));
+  it("reads the list again for a report about a bot it does not know yet, and on refresh", async () => {
+    const fetchUnread = vi
+      .fn<Fetch>()
+      .mockResolvedValueOnce(bots(3))
+      .mockResolvedValue(bots(3, { unread: 0 }));
+    const subscription = setup(fetchUnread);
     await settle();
-    subscription.reportVerifiedUnread({ botId: "44444444-4444-4444-8444-444444444444", unread: 0 });
-    expect(subscription.getSnapshot()).toMatchObject({ botId, unread: 3 });
+    subscription.reportVerifiedUnread({ botId: otherBotId, unread: 0 });
+    expect(subscription.getSnapshot()).toMatchObject({ unread: 3 });
+    await settle();
+    expect(fetchUnread).toHaveBeenCalledTimes(2);
+    expect(subscription.getSnapshot().bots).toHaveLength(2);
+    subscription.refresh();
+    await settle();
+    expect(fetchUnread).toHaveBeenCalledTimes(3);
   });
 
   it("hides the count when a read fails", async () => {
@@ -186,24 +234,22 @@ describe("bot unread subscription", () => {
     expect(subscription.getSnapshot()).toMatchObject({ status: "unavailable" });
   });
 
-  it("reads my_bot_unread's one row and refuses anything else", () => {
-    expect(parseBotUnreadRows([{ bot_id: botId, last_read_sequence: 4, unread: 2 }])).toEqual({
-      botId,
+  it("reads list_my_bots rows and refuses anything else", () => {
+    const row = {
+      bot_id: botId,
+      name: "Wallie",
+      is_default: true,
+      status: "active",
       unread: 2,
-    });
-    expect(parseBotUnreadRows([])).toBeNull();
-    expect(parseBotUnreadRows(null)).toBeNull();
-    for (const bad of [
-      [{ bot_id: "x", unread: 1 }],
-      [{ bot_id: botId, unread: -1 }],
-      [{ bot_id: botId, unread: 1.5 }],
-      [
-        { bot_id: botId, unread: 1 },
-        { bot_id: botId, unread: 1 },
-      ],
-      { bot_id: botId, unread: 1 },
-    ]) {
-      expect(() => parseBotUnreadRows(bad)).toThrow("The unread count was invalid.");
+      last_read_sequence: 4,
+      last_message_sequence: 6,
+      last_activity_at: null,
+      created_at: "2026-12-20T10:00:00.000Z",
+    };
+    expect(parseBotUnreadRows([row])).toEqual(bots(2));
+    expect(parseBotUnreadRows([])).toEqual([]);
+    for (const bad of [null, [{ ...row, bot_id: "x" }], [{ ...row, unread: -1 }], row]) {
+      expect(() => parseBotUnreadRows(bad)).toThrow("The unread counts were invalid.");
     }
   });
 });

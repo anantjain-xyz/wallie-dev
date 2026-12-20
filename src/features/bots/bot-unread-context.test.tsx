@@ -30,12 +30,13 @@ function Probe() {
 
 describe("BotUnreadProvider", () => {
   it("loads the subscription after rendering and stops it on unmount", async () => {
-    const snapshot: BotUnreadSnapshot = { status: "ready", botId: "b", unread: 4 };
+    const snapshot: BotUnreadSnapshot = { status: "ready", bots: [], unread: 4 };
     mocks.create.mockReturnValue({
       subscribe: () => () => {},
       getSnapshot: () => snapshot,
       getServerSnapshot: () => snapshot,
       reportVerifiedUnread: vi.fn(),
+      refresh: vi.fn(),
       start: () => mocks.stop,
       dispose: vi.fn(),
     });

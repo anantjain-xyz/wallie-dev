@@ -1,6 +1,6 @@
 "use client";
 
-import { useReducer } from "react";
+import { useReducer, type ReactNode } from "react";
 
 import { BotChatView } from "@/features/bots/bot-chat-view";
 import type { BotThreadPage } from "@/features/bots/bot-thread-contracts";
@@ -22,6 +22,7 @@ export function FixtureChat({
   canManageWorkspace = true,
   cards = {},
   createdSessions = {},
+  headerActions,
   initialDraft,
   notes = {},
   page,
@@ -34,6 +35,8 @@ export function FixtureChat({
   cards?: Record<string, BotCardLocalState>;
   /** Sessions this tab started from new-session cards, by card message id. */
   createdSessions?: Record<string, string>;
+  /** Shown before Settings: the bot switcher. */
+  headerActions?: ReactNode;
   initialDraft?: string;
   /** This tab's Forget requests, by note id. */
   notes?: Record<string, BotNoteLocal>;
@@ -55,6 +58,7 @@ export function FixtureChat({
     <BotChatView
       canManageWorkspace={canManageWorkspace}
       className="h-full"
+      headerActions={headerActions}
       initialDraft={initialDraft}
       initialNow="2026-12-19T16:00:00.000Z"
       olderStatus="idle"

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 
 import { useRealtimeRecovery } from "@/features/wallie/realtime-recovery-context";
@@ -18,10 +19,14 @@ import {
 } from "./bot-card-actions";
 import { BotChatView, type BotOlderStatus } from "./bot-chat-view";
 import { deleteBotNote } from "./bot-memory-contracts";
+import { BotCreateDialog } from "./bot-create-dialog-lazy";
+import { takeComposerFocus } from "./bot-focus-intent";
+import type { BotListEntry } from "./bot-management-contracts";
 import { BotSettingsDialog } from "./bot-settings-dialog-lazy";
 import { createBotReadMarker, type BotReadMarker } from "./bot-read-marker";
 import { botSendErrorFromResponse } from "./bot-send-errors";
 import { botRetryErrorFromResponse, botTurnRetryApiPath } from "./bot-settings-contracts";
+import { BotSwitcher } from "./bot-switcher";
 import { useOptionalBotUnread } from "./bot-unread-context";
 import {
   BOT_THREAD_MAX_REFRESHED_TURNS,
@@ -66,19 +71,27 @@ async function fetchBotThread(botId: string, window: BotThreadWindow, signal?: A
  */
 export function BotChat({
   canManageWorkspace,
+  initialBots,
   initialNow,
   initialPage,
+  workspaceId,
   workspaceSlug,
 }: {
   canManageWorkspace: boolean;
+  /** The viewer's bots for the switcher, from `list_my_bots`; null hides it. */
+  initialBots: readonly BotListEntry[] | null;
   initialNow: string;
   initialPage: BotThreadPage;
+  workspaceId: string;
   workspaceSlug: string;
 }) {
+  const router = useRouter();
   const [state, dispatch] = useReducer(botThreadReducer, initialPage, initialBotThreadState);
   const [olderStatus, setOlderStatus] = useState<BotOlderStatus>("idle");
   // Mounted on first open only, so its code loads when it is wanted.
   const [settings, setSettings] = useState<"closed" | "open" | "unmounted">("unmounted");
+  const [creating, setCreating] = useState<"closed" | "open" | "unmounted">("unmounted");
+  const switcherRef = useRef<HTMLButtonElement>(null);
   const config = useSupabasePublicConfig();
   const { recovery, connection } = useRealtimeRecovery();
   const botId = state.bot.id;
@@ -382,12 +395,37 @@ export function BotChat({
     }
   }
 
+  // The live list once the unread subscription has one, else the server's;
+  // this bot's own name and status come from the thread, which sees edits first.
+  const listedBots = unread?.status === "ready" ? unread.bots : initialBots;
+  const bots = listedBots?.map((bot) =>
+    bot.id === botId ? { ...bot, name: state.bot.name, status: state.bot.status } : bot,
+  );
+  const activeBotCount = bots?.filter((bot) => bot.status === "active").length ?? 0;
+
+  function botChanged(change: { name?: string; status?: "active" | "archived" }) {
+    dispatch({ type: "bot-updated", bot: change });
+    void unread?.refresh();
+    router.refresh();
+  }
+
   return (
     <>
       <BotChatView
         canManageWorkspace={canManageWorkspace}
         className="h-full"
         connection={connection}
+        headerActions={
+          bots && !state.unavailable ? (
+            <BotSwitcher
+              bots={bots}
+              currentBotId={botId}
+              onNewBot={() => setCreating("open")}
+              triggerRef={switcherRef}
+              workspaceSlug={workspaceSlug}
+            />
+          ) : null
+        }
         initialNow={initialNow}
         olderStatus={olderStatus}
         onConfirmCard={confirmCard}
@@ -401,6 +439,7 @@ export function BotChat({
         onSeen={markSeen}
         onSend={(text, requestId) => void send(text, requestId)}
         state={state}
+        takeComposerFocus={() => takeComposerFocus(botId)}
         workspaceSlug={workspaceSlug}
       />
       {settings === "unmounted" ? null : (
@@ -408,8 +447,21 @@ export function BotChat({
           archived={state.bot.status !== "active"}
           botId={botId}
           botName={state.bot.name}
+          isDefault={state.bot.isDefault}
+          onBotChanged={botChanged}
           onOpenChange={(open) => setSettings(open ? "open" : "closed")}
           open={settings === "open"}
+        />
+      )}
+      {creating === "unmounted" ? null : (
+        <BotCreateDialog
+          activeCount={activeBotCount}
+          onCreated={() => void unread?.refresh()}
+          onOpenChange={(open) => setCreating(open ? "open" : "closed")}
+          open={creating === "open"}
+          restoreFocusRef={switcherRef}
+          workspaceId={workspaceId}
+          workspaceSlug={workspaceSlug}
         />
       )}
     </>
