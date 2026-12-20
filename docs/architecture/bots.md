@@ -9,8 +9,9 @@ is stored, and how turns are leased), the turn runner added with
 `20261220203600_bot_turn_runner.sql` and `src/lib/bots/` (how the worker
 answers, with which key, and what the bot may read), its read tools
 (`20261220203700_bot_read_tools.sql`), its action cards
-(`20261220203800_bot_action_cards.sql`), and the Wallie tab that shows the
-conversation.
+(`20261220203800_bot_action_cards.sql`), session-event notices and the unread
+marker (`20261220203900_bot_session_events.sql`, `src/lib/bots/events.ts`),
+and the Wallie tab that shows the conversation.
 
 **The worker never changes a session.** The bot can only append a card that
 describes one action. The action runs when the member presses Confirm: their
@@ -55,6 +56,9 @@ not even `service_role`, can insert, update, or delete these tables directly.
 | `finish_bot_turn(p_turn_id, p_attempt_id, p_lease_id, p_status, tokens, cost, error)` → `boolean`         | `service_role`  | Finishes the attempt as `succeeded` or `failed`. False when the lease is lost.                                                                                               |
 | `recover_expired_bot_turns(p_limit)` → `integer`                                                          | `service_role`  | Requeues, supersedes, or fails running turns whose lease expired. `claim_bot_turn` runs it too.                                                                              |
 | `resolve_bot_card(p_bot_id, p_card_message_id, p_outcome, p_result_code)` → `bot_messages`                | `authenticated` | Owner only. Records how a card ended as a `card_resolved` notice; see [Action cards](#action-cards).                                                                         |
+| `drain_bot_session_events(p_limit)` → `jsonb`                                                             | `service_role`  | Turns queued session events into notices; see [Session-event notices](#session-event-notices).                                                                               |
+| `mark_bot_read(p_bot_id, p_sequence)` → `jsonb`                                                           | `authenticated` | Owner only (`42501`). Moves `last_read_sequence` forward; see [Unread](#unread).                                                                                             |
+| `my_bot_unread(p_workspace_id)` → `(bot_id, last_read_sequence, unread)`                                  | `authenticated` | The caller's own default bot in the workspace, if they have one and are an active human member. At most one row.                                                             |
 
 ## Messages
 
@@ -470,6 +474,99 @@ carries provider bodies or key material. Revoked authority ends the turn as
   calls `wakeWorker()` after `post_bot_message` to start the turn within a
   second or two; a failed wake does not fail the post.
 
+## Session-event notices
+
+When something happens to a session that needs a member, their bot's log gets
+a compact system notice: no model call, no turn. Four events:
+
+| Event                 | Recorded when (trigger and `WHEN`)                                                                                                                          | Delivered to                                                  | Identity (one notice per bot)          |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | -------------------------------------- |
+| `review_ready`        | `sessions` update of `phase_status, current_artifact_id` to `awaiting_review` with an artifact, when either changed, production sessions only               | members who may review the stage (`can_review_session_stage`) | artifact id and version                |
+| `clarification_asked` | insert into `session_specification_clarifications` with status `pending`                                                                                    | members who can see the session (`member_can_access_factory`) | clarification id                       |
+| `run_failed`          | `agent_jobs` status changes to `error` (terminal: nothing retries it); or `sessions.execution_exhausted_at` is first set on a production session            | the session's creator (`sessions.creator_member_id`)          | the failed run, else the job           |
+| `session_done`        | `sessions.phase_status` changes to `approved` on a production session (the final approval; most sessions are then archived, which does not stop the notice) | the session's creator                                         | the approval receipt, else the session |
+
+- **Outbox, not inline.** Five narrow AFTER triggers insert one row into
+  `internal.bot_session_events` and do nothing else: no bot lock, no read. A
+  session, job or run transition never waits on or fails because of a bot.
+  `internal.factory_outbound_events` was not reused: it records only while a
+  subscription exists.
+- **Drain.** `drain_bot_session_events(p_limit)` (service role) takes one
+  drain at a time (`pg_try_advisory_xact_lock`; a second caller gets
+  `busy: true`), claims a batch with `for update skip locked`, delivers each
+  event in its own subtransaction, and deletes the batch in the same
+  transaction. An event whose bot rows stay locked for 2 seconds (the
+  function's own `lock_timeout`; `lock_not_available`, or a deadlock) stays
+  queued and ends the batch with `has_more`; any other error
+  drops that event and counts it as `failed`. It returns
+  `{events, notices, failed, has_more}`.
+- **Current at delivery.** Recipients are computed when the event is
+  drained, not when it was recorded. Review and clarification events are
+  matched against `factory_live_review_targets` (the Inbox predicate, which
+  needs an active factory) and dropped when no longer current: the artifact
+  left review, the question was answered. `session_done` is dropped if the
+  session is no longer approved; a `run_failed` for an exhausted budget is
+  dropped unless the latest run failed and none is active. Benchmark sessions
+  and deleting workspaces get nothing.
+- **Recipients.** Active (not archived) bots of active human members, at most
+  50 per event, oldest bots first. A session with no creator (created by a
+  service principal, or the creator's membership was deleted) produces no
+  `run_failed` or `session_done` notice.
+- **Idempotency.** Each notice's request id is
+  `internal.bot_session_event_request_id(bot, event, identity)`, a name-based
+  UUID (SHA-256, the same layout as the runner's step ids), so a replayed
+  event, or the same review reached twice, appends nothing.
+- **Caps.** `internal.bot_session_event_limits()`: 100 session-event notices
+  per bot in any rolling 24 hours (past that, events for that bot are dropped,
+  not delayed), 50 recipient bots per event, 100 events per drain call.
+- **Shape.** Author `system`, kind `notice`, no turn. `body_md` is one sentence
+  written in SQL from database values (titles through `bot_card_text`), e.g.
+  `The Plan stage (version 2) of #142 "Fix flaky checkout test" is ready for
+review.` Payload `{code: "session_event", event, session: {id, number, title,
+path}, ...}` plus the event's identity (`stage`, `artifact`,
+  `clarification_id`, `reason`, `run_id`, `job_id`, `exhaustion_code`,
+  `approval_receipt_id`).
+- **Lock order.** The advisory lock; the outbox rows; per event, plain reads,
+  except that the review check share-locks live pipeline stage rows for
+  sessions that read the live pipeline (as `propose_bot_session_action` does
+  before its bot lock); then the recipient bot rows in id order
+  (`for no key update`) and `append_bot_message`. Session, job and run rows
+  are never locked. Every other bot writer holds at most one bot row and then
+  a turn row, and nothing that holds a bot row waits on a stage or session
+  row.
+- **Scheduling.** The Node worker drains on its poll interval (2 seconds),
+  single-flight, up to 4 calls of 50 events. The Cloudflare dispatcher drains
+  on every dispatch when `WALLIE_WORKER_DISPATCH_ENABLED` is `true`, and
+  re-arms its alarm in 2 seconds while events remain; with no other activity
+  a notice can wait for the per-minute cron, about 60 seconds.
+
+### Unread
+
+`bots.last_read_sequence` is the newest message the owner has seen. Unread
+(`internal.bot_unread_count`, capped at 100) counts messages after it that the
+owner did not write and that end a reply or ask for attention: final answers
+and failure notices (`payload.final`), cards, and session-event notices; never
+tool steps or card resolutions. `botMessageCountsAsUnread` in
+`src/features/bots/bot-unread.ts` is the same predicate for realtime inserts.
+
+- `mark_bot_read(p_bot_id, p_sequence)` moves the marker forward only, clamped
+  to `last_message_sequence`, and returns `{last_read_sequence, unread}`. Owner
+  only (`42501`), a null or negative sequence is `22023`. It is allowed on an
+  archived bot. It share-locks the owner's member row, then updates the bot
+  row. Conversations that existed before the migration start read.
+- `POST /api/bots/<botId>/read` `{sequence}` calls it with the RLS client (60
+  a minute per user, `RATE_LIMITS.botReads`) and answers
+  `{lastReadSequence, unread}`; a bot the viewer does not own is 404.
+- The chat reports the thread seen when the newest loaded message is on screen
+  in a visible tab (on load, on new messages while at the bottom, on scrolling
+  back down, on returning to the tab). It sends the last gapless sequence,
+  debounced, one request at a time, never the same sequence twice.
+- The Wallie tab's badge (`BotNavBadge`, "99+" from 100) reads `my_bot_unread`
+  through the browser client. Realtime inserts that count as unread, a change
+  to the member's row, focus, reconnect and a 30-second recheck read it again;
+  the read route's answer replaces it at once. Bots rows are not in the
+  realtime publication, so a read in another tab shows within 30 seconds.
+
 ## The Wallie tab
 
 Each member talks to their default bot at `/w/<slug>/wallie`, the first
@@ -494,7 +591,11 @@ RLS client and the two authenticated RPCs only.
   reads `payload`. It reads the runner's shapes with the codes from
   `src/lib/bots/contracts.ts`: a tool step shows its `body_md` summary, tool
   name, arguments and, when it failed, its `error_code`. It tolerates unknown
-  shapes and falls back to a generic row. `parseBotCard` accepts a card only
+  shapes and falls back to a generic row. `parseBotSessionEventNotice` reads
+  a session-event notice only with a known event, a session id and number
+  and a `/w/<slug>/sessions/<n>` path; it renders as a compact row (label,
+  time, sentence, and a "Review #n", "Answer #n" or "Open #n" link, no
+  buttons), and anything else as plain text. `parseBotCard` accepts a card only
   with every identity its action needs and a `/w/<slug>/sessions/<n>` path;
   anything else shows its sentence without buttons.
 - **Cards.** A card shows its sentence, the session as a link, what
@@ -548,13 +649,13 @@ resultCode?}`, which calls `resolve_bot_card` with the RLS client
   message. Retrying a failed turn needs an RPC that requeues it.
 
 The `/dev/bots` fixture renders the chat view with fixture threads, including
-every card state.
+every card state, every session event, and the unread badge.
 
 ## Verification
 
 ```sh
 supabase db reset
-pnpm check:db-tests supabase/tests/bots.sql supabase/tests/bot_turn_runner.sql supabase/tests/bot_read_tools.sql supabase/tests/bot_action_cards.sql
+pnpm check:db-tests supabase/tests/bots.sql supabase/tests/bot_turn_runner.sql supabase/tests/bot_read_tools.sql supabase/tests/bot_action_cards.sql supabase/tests/bot_session_events.sql supabase/tests/bot_session_events_concurrency.sql
 pnpm test src/lib/bots src/features/bots src/app/api/bots
 ```
 
@@ -573,10 +674,18 @@ and grants. `supabase/tests/bot_action_cards.sql` covers `writes_allowed`,
 proposals for each action and every refusal, visibility, the caps, replay and
 `P0005`, lease loss and revoked owners, and `resolve_bot_card` (owner only,
 idempotent, a different outcome refused, archived bots, no turn enqueued).
+`supabase/tests/bot_session_events.sql` covers the triggers and grants, each
+event's recipients and sentence, staleness, dedupe, the 24-hour cap, the real
+RPC paths (`publish`, `approve_session_stage`, `fail_session_job_attempt`)
+and the unread RPCs; `bot_session_events_concurrency.sql` holds a bot row
+from a second connection and shows that the session update still commits and
+the drain defers the event until the lock is gone.
 `src/lib/bots/*.test.ts` drive the runner with a fake database and a fake
 OpenRouter: the tool loop, lease loss, key failures, step limits, tool errors,
 usage, secret-free errors, retried attempts, and cards (offered only on
 writing turns, refusals, no double append, resume after a stored card).
-`src/features/bots/*.test.ts*` and the resolution route's test cover card
-parsing, card states, which route Confirm calls, and the route's auth, rate
-limit and error mapping.
+`src/features/bots/*.test.ts*` and the resolution and read routes' tests
+cover card and session-event parsing, card states, which route Confirm calls,
+read marking, the unread badge, and the routes' auth, rate limits and error
+mapping. `src/lib/bots/events.test.ts` and `cloudflare/tests/bot-events.test.ts`
+cover the drain loop and its scheduling.

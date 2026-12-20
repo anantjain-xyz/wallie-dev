@@ -8,10 +8,12 @@ import {
 } from "@/lib/bots/contracts";
 
 import {
+  botMessageCountsAsUnread,
   botNoticeKindForError,
   parseBotCard,
   parseBotCardResolution,
   parseBotNotice,
+  parseBotSessionEventNotice,
   parseBotToolStep,
 } from "./bot-message-payload";
 
@@ -312,5 +314,95 @@ describe("bot action cards", () => {
     expect(parseBotCardResolution({ code: "card_resolved", outcome: "confirmed" })).toBeNull();
     expect(parseBotCardResolution({ code: "bot_turn_failed" })).toBeNull();
     expect(parseBotCardResolution(null)).toBeNull();
+  });
+
+  describe("session-event notices", () => {
+    const session = {
+      id: "b0750000-0000-4000-8000-000000000001",
+      number: 142,
+      title: "Fix flaky checkout test",
+      path: "/w/acme/sessions/142",
+    };
+    const sentence =
+      'The Plan stage (version 2) of #142 "Fix flaky checkout test" is ready for review.';
+
+    it("reads each event with its session link", () => {
+      expect(
+        parseBotSessionEventNotice(
+          {
+            code: "session_event",
+            event: "review_ready",
+            session,
+            stage: { id: "x", slug: "plan", name: "Plan" },
+            artifact: { id: "y", version: 2 },
+          },
+          sentence,
+        ),
+      ).toEqual({ event: "review_ready", sentence, session, stageName: "Plan", reason: null });
+      expect(
+        parseBotSessionEventNotice(
+          { code: "session_event", event: "run_failed", session, reason: "budget_exhausted" },
+          "Stopped.",
+        ),
+      ).toMatchObject({ event: "run_failed", reason: "budget_exhausted", stageName: null });
+      expect(
+        parseBotSessionEventNotice(
+          { code: "session_event", event: "session_done", session: { ...session, title: "" } },
+          "Done.",
+        ),
+      ).toMatchObject({ session: { title: "Session #142" }, reason: null });
+    });
+
+    it.each([
+      ["another notice", { code: "card_resolved", event: "review_ready", session }],
+      ["an unknown event", { code: "session_event", event: "session_paused", session }],
+      [
+        "no session id",
+        { code: "session_event", event: "review_ready", session: { ...session, id: "x" } },
+      ],
+      [
+        "no number",
+        { code: "session_event", event: "review_ready", session: { ...session, number: "142" } },
+      ],
+      [
+        "a foreign path",
+        {
+          code: "session_event",
+          event: "review_ready",
+          session: { ...session, path: "https://evil.test/w/acme/sessions/142" },
+        },
+      ],
+      [
+        "a path elsewhere in the app",
+        {
+          code: "session_event",
+          event: "review_ready",
+          session: { ...session, path: "/w/acme/settings" },
+        },
+      ],
+    ])("refuses %s, so it shows as plain text", (_label, payload) => {
+      expect(parseBotSessionEventNotice(payload, sentence)).toBeNull();
+    });
+
+    it("needs a sentence", () => {
+      expect(
+        parseBotSessionEventNotice({ code: "session_event", event: "review_ready", session }, "  "),
+      ).toBeNull();
+    });
+  });
+
+  it("counts what internal.bot_unread_count counts", () => {
+    const counts = (author: string, kind: string, payload: unknown = {}) =>
+      botMessageCountsAsUnread({ author, kind, payload });
+    expect(counts("bot", "message", { final: true })).toBe(true);
+    expect(counts("system", "notice", { code: "bot_turn_failed", final: true })).toBe(true);
+    expect(counts("bot", "card", { card: "session_action" })).toBe(true);
+    expect(counts("system", "notice", { code: "session_event", event: "review_ready" })).toBe(true);
+    expect(counts("user", "message", { final: true })).toBe(false);
+    expect(counts("bot", "message", { final: false })).toBe(false);
+    expect(counts("bot", "message", { final: "true" })).toBe(false);
+    expect(counts("bot", "tool_step", { final: true })).toBe(false);
+    expect(counts("system", "notice", { code: "card_resolved" })).toBe(false);
+    expect(counts("system", "notice", null)).toBe(false);
   });
 });

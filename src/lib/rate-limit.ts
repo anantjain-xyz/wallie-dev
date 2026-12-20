@@ -39,6 +39,8 @@ export const RATE_LIMITS = {
   botMessages: { windowMs: 60_000, max: 20 },
   /** POST /api/bots/:id/cards/:messageId/resolution — records how a card ended. */
   botCards: { windowMs: 60_000, max: 30 },
+  /** POST /api/bots/:id/read — moves the owner's read marker forward. */
+  botReads: { windowMs: 60_000, max: 60 },
   /** POST /api/workspaces/:id/maintenance/tick — manual worker recovery. */
   maintenance: { windowMs: 60_000, max: 3 },
   /** POST /api/sessions/:id/phase-action — approve/reject. */
@@ -185,6 +187,12 @@ export function describeRateLimits(): Array<{
       scope: "botCards",
       description: "Per signed-in user — caps recording how bot action cards ended.",
       ...RATE_LIMITS.botCards,
+    },
+    {
+      endpoint: "POST /api/bots/:id/read",
+      scope: "botReads",
+      description: "Per signed-in user — caps marking their bot conversations read.",
+      ...RATE_LIMITS.botReads,
     },
     {
       endpoint: "POST /api/workspaces/:id/maintenance/tick",

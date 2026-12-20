@@ -8,6 +8,7 @@ import {
   parseBotCard,
   parseBotCardResolution,
   parseBotNotice,
+  parseBotSessionEventNotice,
   parseBotToolStep,
 } from "./bot-message-payload";
 import {
@@ -69,8 +70,12 @@ export function serializeBotMessage(row: BotMessageRow): BotThreadMessage {
       return { ...base, view: "card", card: parseBotCard(row.payload, row.body_md) };
     case "notice":
     default: {
-      const resolution = row.author === "system" ? parseBotCardResolution(row.payload) : null;
-      if (resolution) return { ...base, view: "card_resolution", resolution };
+      if (row.author === "system") {
+        const resolution = parseBotCardResolution(row.payload);
+        if (resolution) return { ...base, view: "card_resolution", resolution };
+        const event = parseBotSessionEventNotice(row.payload, row.body_md);
+        if (event) return { ...base, view: "session_event", event };
+      }
       return { ...base, view: "notice", notice: parseBotNotice(row.payload), text: row.body_md };
     }
   }

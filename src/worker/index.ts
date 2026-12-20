@@ -17,6 +17,7 @@ import { drainRunRetention } from "@/lib/run-retention/maintenance";
 import { pruneFactoryOAuthCredentials } from "@/lib/factory-oauth/maintenance";
 import { pruneFactoryCommandAdmissions } from "@/lib/factory-command-authorization/maintenance";
 import { drainFactoryDiagnoses } from "@/lib/factory-diagnosis/worker";
+import { createBotSessionEventDrainer, drainBotSessionEvents } from "@/lib/bots/events";
 import { createBotTurnPool } from "@/lib/bots/pool";
 import { drainBotTurns, resolveBotModel } from "@/lib/bots/worker";
 import { drainFactoryJudges } from "@/lib/factory-evaluations/judge-worker";
@@ -249,6 +250,15 @@ async function main() {
       isStopping: () => draining,
     });
     maintenanceTimers.push(setInterval(botTurns.fill, config.pollIntervalMs));
+
+    // Session-event notices for bot owners: no model call, so they drain on
+    // the same 2-second cadence, one drain at a time.
+    const botSessionEvents = createBotSessionEventDrainer({
+      drain: () => drainBotSessionEvents(admin, "node"),
+      track: (run) => timerTasks.run("bot session events", run),
+      isStopping: () => draining,
+    });
+    maintenanceTimers.push(setInterval(botSessionEvents.run, config.pollIntervalMs));
 
     // --- Reconciliation interval ---
     const drainSlackInbox = createSlackInboxMaintenance({

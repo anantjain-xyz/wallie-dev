@@ -37,6 +37,20 @@ import { RUNTIME_INVARIANT_MONITOR_TICKS } from "@/worker/invariant-monitor";
 import { Dispatcher, type Env } from "../index";
 
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdminClient: vi.fn() }));
+// Session-event notices have their own test (bot-events.test.ts); here they only
+// record that a dispatch asked for a drain.
+const botSessionEventRuns = vi.hoisted(() => ({ count: 0 }));
+vi.mock("@/lib/bots/events", () => ({
+  drainBotSessionEvents: vi.fn(),
+  createBotSessionEventDrainer: () => ({
+    run: () => {
+      botSessionEventRuns.count++;
+      return false;
+    },
+    running: () => false,
+    hasMore: () => false,
+  }),
+}));
 vi.mock("@/lib/connectors/linear-outcomes", () => ({ reconcileLinearLinkedOutcomes: vi.fn() }));
 vi.mock("@/features/github/pr-verification-service", () => ({
   reconcileGitHubPrVerification: vi.fn(),
@@ -900,6 +914,7 @@ it("runs due canonical PR drains without blocking activeDispatch and deduplicate
       WALLIE_WORKER_AUTH_ENABLED: "false",
     });
     const before = Date.now();
+    botSessionEventRuns.count = 0;
     await dispatcher.alarm();
     const firstAlarm = await state.storage.getAlarm();
     // Second alarm must complete while the first PR drain is still pending and
@@ -911,6 +926,7 @@ it("runs due canonical PR drains without blocking activeDispatch and deduplicate
     await state.storage.deleteAlarm();
     return {
       before,
+      botSessionEventRuns: botSessionEventRuns.count,
       firstAlarm,
       waitUntilCalls: waitUntil.mock.calls.length,
     };
@@ -918,6 +934,7 @@ it("runs due canonical PR drains without blocking activeDispatch and deduplicate
 
   expect(drainCanonicalPullRequests).toHaveBeenCalledExactlyOnceWith(admin, { limit: 3 });
   expect(result.waitUntilCalls).toBe(1);
+  expect(result.botSessionEventRuns).toBe(2);
   expect(result.firstAlarm).not.toBeNull();
   expect(result.firstAlarm!).toBeLessThanOrEqual(result.before + 5_000);
 });

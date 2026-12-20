@@ -14,6 +14,7 @@ import { ArrowUpRightIcon } from "@/components/shared/icons/arrow-up-right-icon"
 import { LinkPendingHint } from "@/components/ui/link-pending-hint";
 import { ShortcutHint, shortcutSequenceDescription } from "@/components/ui/shortcut-hint";
 import { Tooltip } from "@/components/ui/tooltip";
+import { BotNavBadge } from "@/features/bots/bot-nav-badge";
 import { InboxNavBadge } from "@/features/factory-inbox/inbox-nav-badge";
 import { cn } from "@/lib/utils";
 
@@ -181,6 +182,7 @@ export function WorkspaceNavLinks({
               </NavigationIcon>
               {item.label}
               {item.id === "inbox" ? <InboxNavBadge /> : null}
+              {item.id === "bots" ? <BotNavBadge /> : null}
             </Link>
           </Tooltip>
         );

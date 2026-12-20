@@ -1,6 +1,12 @@
 import type { SanitizedMarkdownHtml } from "@/components/shared/markdown-content";
 
-import type { BotCard, BotCardResolution, BotNotice, BotToolStep } from "./bot-message-payload";
+import type {
+  BotCard,
+  BotCardResolution,
+  BotNotice,
+  BotSessionEventNotice,
+  BotToolStep,
+} from "./bot-message-payload";
 
 /** `post_bot_message` accepts 1–16,000 characters (Postgres `length`, so code points). */
 export const BOT_MESSAGE_MAX_CHARACTERS = 16_000;
@@ -37,6 +43,8 @@ export type BotThreadMessage = BotThreadMessageBase &
     | { view: "tool_step"; step: BotToolStep }
     | { view: "notice"; notice: BotNotice; text: string }
     | { view: "card"; card: BotCard }
+    /** A session-event notice: a session the owner can act on changed. */
+    | { view: "session_event"; event: BotSessionEventNotice }
     /** A `card_resolved` notice: it settles its card and is never a row of its own. */
     | { view: "card_resolution"; resolution: BotCardResolution }
   );
@@ -83,4 +91,8 @@ export function botMessagesApiPath(
     search.set("turns", window.turnIds.slice(0, BOT_THREAD_MAX_REFRESHED_TURNS).join(","));
   }
   return `${path}?${search}`;
+}
+
+export function botReadApiPath(botId: string) {
+  return `/api/bots/${encodeURIComponent(botId)}/read`;
 }

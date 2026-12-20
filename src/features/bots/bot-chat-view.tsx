@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import {
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -37,6 +38,7 @@ import {
   type BotCardResolution,
   type BotNoticeKind,
   type BotSessionCard,
+  type BotSessionEventNotice,
   type BotToolStepStatus,
 } from "./bot-message-payload";
 import { botSendErrorCopy } from "./bot-send-errors";
@@ -92,6 +94,12 @@ export type BotChatViewProps = {
   onLoadOlder: () => void;
   /** Sends text; a retry passes the failed message's request id so it stays idempotent. */
   onSend: (text: string, requestId?: string) => void;
+  /**
+   * The newest loaded message is on screen in a visible tab: on load, when
+   * messages arrive while the reader is at the bottom, when they scroll back
+   * down, and when they return to the tab.
+   */
+  onSeen?: () => void;
   state: BotThreadState;
   /** Opens every activity row on first render; fixtures use it to show the expanded state. */
   toolStepsOpen?: boolean;
@@ -123,6 +131,7 @@ function announcementFor(message: BotThreadMessage, botName: string) {
     const text = plainTextOf(message.html);
     return `${botName}: ${Array.from(text).length > 240 ? `${Array.from(text).slice(0, 239).join("")}…` : text}`;
   }
+  if (message.view === "session_event") return `${botName}: ${message.event.sentence}`;
   if (message.view === "notice") {
     switch (message.notice.kind) {
       case "openrouter_key_required":
@@ -148,6 +157,7 @@ export function BotChatView({
   onDismissPending,
   onLoadOlder,
   onRetryCardRecord,
+  onSeen,
   onSend,
   state,
   toolStepsOpen = false,
@@ -214,6 +224,30 @@ export function BotChatView({
   useEffect(() => {
     if (olderStatus === "error") olderAnchorRef.current = null;
   }, [olderStatus]);
+
+  // Report the thread as seen only while its newest message can be on screen.
+  const onSeenRef = useRef(onSeen);
+  useLayoutEffect(() => {
+    onSeenRef.current = onSeen;
+  });
+  const reportSeen = useCallback(() => {
+    if (document.visibilityState !== "visible" || !pinnedRef.current) return;
+    onSeenRef.current?.();
+  }, []);
+  useEffect(() => {
+    reportSeen();
+  }, [reportSeen, state.messages]);
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") reportSeen();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", reportSeen);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", reportSeen);
+    };
+  }, [reportSeen]);
 
   // Announce messages from the bot that arrive after the page opened.
   useEffect(() => {
@@ -338,8 +372,10 @@ export function BotChatView({
         data-bot-thread-scroller=""
         onScroll={(event) => {
           const element = event.currentTarget;
-          pinnedRef.current =
+          const pinned =
             element.scrollHeight - element.scrollTop - element.clientHeight < PINNED_THRESHOLD_PX;
+          pinnedRef.current = pinned;
+          if (pinned) reportSeen();
         }}
         ref={scrollRef}
       >
@@ -642,6 +678,14 @@ function BotMessageView({
           secretName={message.notice.secretName}
         />
       );
+    case "session_event":
+      return (
+        <BotSessionEventView
+          event={message.event}
+          createdAt={message.createdAt}
+          initialNow={initialNow}
+        />
+      );
     // Cards are rows of their own; a resolution only settles its card.
     case "card":
     case "card_resolution":
@@ -649,6 +693,77 @@ function BotMessageView({
     case "tool_step":
       return <BotToolSteps active={false} open={false} steps={[message]} />;
   }
+}
+
+function sessionEventLabel(event: BotSessionEventNotice) {
+  switch (event.event) {
+    case "review_ready":
+      return "Ready for review";
+    case "clarification_asked":
+      return "Question waiting";
+    case "run_failed":
+      return event.reason === "budget_exhausted" ? "Budget exhausted" : "Run failed";
+    case "session_done":
+      return "Done";
+  }
+}
+
+function sessionEventLink(event: BotSessionEventNotice) {
+  switch (event.event) {
+    case "review_ready":
+      return `Review #${event.session.number}`;
+    case "clarification_asked":
+      return `Answer #${event.session.number}`;
+    default:
+      return `Open #${event.session.number}`;
+  }
+}
+
+const SESSION_EVENT_DOT: Record<BotSessionEventNotice["event"], string> = {
+  review_ready: "bg-accent",
+  clarification_asked: "bg-accent",
+  run_failed: "bg-danger",
+  session_done: "bg-success",
+};
+
+/**
+ * Wallie telling the owner that a session they can act on changed. Only the
+ * sentence and a link to the session: acting on it happens on the session page.
+ */
+function BotSessionEventView({
+  createdAt,
+  event,
+  initialNow,
+}: {
+  createdAt: string;
+  event: BotSessionEventNotice;
+  initialNow: string;
+}) {
+  return (
+    <div
+      className="rounded-content border border-border bg-canvas px-3 py-2.5 text-sm"
+      data-bot-session-event={event.event}
+    >
+      <p className="mb-1 flex flex-wrap items-center gap-x-2 text-xs text-muted">
+        <span
+          aria-hidden="true"
+          className={cn("size-2 shrink-0 rounded-full", SESSION_EVENT_DOT[event.event])}
+        />
+        <span className="font-medium text-foreground">{sessionEventLabel(event)}</span>
+        <TimeDisplay absoluteStyle="short" initialNow={initialNow} value={createdAt} />
+      </p>
+      <p className="text-foreground [overflow-wrap:anywhere]">{event.sentence}</p>
+      <p className="mt-1">
+        <Link
+          aria-label={`${sessionEventLink(event)}: ${event.session.title}`}
+          className="text-accent underline underline-offset-2"
+          href={event.session.path}
+        >
+          {sessionEventLink(event)}
+        </Link>
+      </p>
+    </div>
+  );
 }
 
 function statusAnnouncement(card: BotSessionCard, status: BotCardStatus) {

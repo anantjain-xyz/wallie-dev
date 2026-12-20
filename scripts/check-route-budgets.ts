@@ -17,7 +17,9 @@ export const establishedMaximumBytes = {
   insights: 496 * 1024 + 269,
   factory: 432 * 1024,
   connectors: 448 * 1024,
-  policies: 544 * 1024,
+  // +1,015 B: the Wallie tab's unread badge and its lazily loaded provider in the
+  // shared shell (about 1.9 KB on every workspace route), measured when 919 B were left.
+  policies: 544 * 1024 + 1015,
   workspace: 700 * 1024,
   "workspace-members": 700 * 1024,
   "workspace-factories": 700 * 1024,

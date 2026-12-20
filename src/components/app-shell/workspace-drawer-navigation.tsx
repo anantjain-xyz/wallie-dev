@@ -17,8 +17,9 @@ import {
   type WorkspaceNavLinksProps,
   WorkspaceUtilityLinks,
 } from "@/components/app-shell/workspace-sidebar";
-import { allowWorkspacePageLeave } from "@/features/settings/settings-leave-guard";
+import { BotNavBadge } from "@/features/bots/bot-nav-badge";
 import { InboxNavBadge } from "@/features/factory-inbox/inbox-nav-badge";
+import { allowWorkspacePageLeave } from "@/features/settings/settings-leave-guard";
 import { cn } from "@/lib/utils";
 
 // Loaded on demand by the shell header: only the open drawer needs it.
@@ -180,6 +181,7 @@ export function WorkspaceDrawerNavigation({
                 </NavigationIcon>
                 {item.label}
                 {item.id === "inbox" ? <InboxNavBadge /> : null}
+                {item.id === "bots" ? <BotNavBadge /> : null}
               </Link>
             );
             return (
