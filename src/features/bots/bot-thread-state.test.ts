@@ -63,7 +63,15 @@ const turn = (
   status: BotTurnView["status"],
   updatedAt = "2026-12-19T10:00:00.000Z",
   errorCode: string | null = null,
-): BotTurnView => ({ id, status, errorCode, errorDetail: null, updatedAt });
+): BotTurnView => ({
+  id,
+  status,
+  errorCode,
+  errorDetail: null,
+  queuedAt: updatedAt,
+  retryOfTurnId: null,
+  updatedAt,
+});
 const page = (messages: BotThreadMessage[], extra: Partial<BotThreadPage> = {}): BotThreadPage => ({
   bot,
   messages,

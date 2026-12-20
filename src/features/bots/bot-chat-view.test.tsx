@@ -109,6 +109,8 @@ describe("BotChatView", () => {
               status: "failed",
               errorCode: "message_conflict",
               errorDetail: "<img src=x onerror=alert(1)>",
+              queuedAt: "2026-12-19T09:59:00.000Z",
+              retryOfTurnId: null,
               updatedAt: "2026-12-19T10:00:00.000Z",
             },
           ],
@@ -126,6 +128,8 @@ describe("BotChatView", () => {
     status: "failed" as const,
     errorCode,
     errorDetail,
+    queuedAt: "2026-12-19T09:59:00.000Z",
+    retryOfTurnId: null,
     updatedAt: "2026-12-19T10:00:00.000Z",
   });
   const notice = (

@@ -421,6 +421,8 @@ const turn = (
   status,
   errorCode: error?.[0] ?? null,
   errorDetail: error?.[1] ?? null,
+  queuedAt: "2026-12-19T15:58:00.000Z",
+  retryOfTurnId: null,
   updatedAt: "2026-12-19T15:59:00.000Z",
 });
 const page = (

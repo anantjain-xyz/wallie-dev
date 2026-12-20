@@ -25,7 +25,8 @@ type RlsClient = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 const MESSAGE_COLUMNS =
   "id, sequence, request_id, author, kind, body_md, payload, turn_id, created_at";
 // `authenticated` cannot read the worker's fencing columns, so name every column read.
-const TURN_COLUMNS = "id, status, error_code, error_detail, updated_at";
+const TURN_COLUMNS =
+  "id, status, error_code, error_detail, queued_at, retry_of_turn_id, updated_at";
 /** Recent turns ride along with every read so a turn that ended without a message still shows. */
 const RECENT_TURNS = 20;
 
@@ -44,7 +45,7 @@ export type BotMessageRow = Pick<
 >;
 type TurnRow = Pick<
   Tables<"bot_turns">,
-  "id" | "status" | "error_code" | "error_detail" | "updated_at"
+  "id" | "status" | "error_code" | "error_detail" | "queued_at" | "retry_of_turn_id" | "updated_at"
 >;
 
 export class BotThreadReadError extends Error {}
@@ -87,6 +88,8 @@ function serializeTurn(row: TurnRow): BotTurnView {
     status: row.status,
     errorCode: row.error_code,
     errorDetail: row.error_detail,
+    queuedAt: row.queued_at,
+    retryOfTurnId: row.retry_of_turn_id,
     updatedAt: row.updated_at,
   };
 }

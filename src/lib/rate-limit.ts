@@ -35,8 +35,13 @@ export const RATE_LIMITS = {
   agentRuns: { windowMs: 60_000, max: 10 },
   /** POST /api/workspaces/:id/factories/:factoryId/improvement-proposals — compile or revise. */
   improvementProposals: { windowMs: 60_000, max: 10 },
-  /** POST /api/bots/:id/messages — each message queues a model turn. */
+  /**
+   * POST /api/bots/:id/messages and POST /api/bots/:id/turns/:turnId/retry —
+   * each queues a model turn the workspace pays for, so they share one budget.
+   */
   botMessages: { windowMs: 60_000, max: 20 },
+  /** GET and PUT /api/bots/:id/settings — reads usage, saves instructions. */
+  botSettings: { windowMs: 60_000, max: 30 },
   /** POST /api/bots/:id/cards/:messageId/resolution — records how a card ended. */
   botCards: { windowMs: 60_000, max: 30 },
   /** POST /api/bots/:id/read — moves the owner's read marker forward. */
@@ -181,6 +186,19 @@ export function describeRateLimits(): Array<{
       description:
         "Per signed-in user — caps messages to their bots, each of which queues a model turn.",
       ...RATE_LIMITS.botMessages,
+    },
+    {
+      endpoint: "POST /api/bots/:id/turns/:turnId/retry",
+      scope: "botMessages",
+      description:
+        "Per signed-in user — shares the message budget: a retry queues a model turn too.",
+      ...RATE_LIMITS.botMessages,
+    },
+    {
+      endpoint: "GET, PUT /api/bots/:id/settings",
+      scope: "botSettings",
+      description: "Per signed-in user — caps reading bot usage and saving bot instructions.",
+      ...RATE_LIMITS.botSettings,
     },
     {
       endpoint: "POST /api/bots/:id/cards/:messageId/resolution",

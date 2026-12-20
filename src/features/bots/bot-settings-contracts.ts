@@ -1,0 +1,230 @@
+import { BOT_INSTRUCTIONS_MAX_CHARACTERS } from "@/lib/bots/contracts";
+
+/**
+ * The settings surface of the Wallie tab: the owner's instructions and what
+ * their bot used (docs/architecture/bots.md). Client-safe: types, paths, and
+ * the pure rules the form and the usage block share with the routes.
+ */
+
+export { BOT_INSTRUCTIONS_MAX_CHARACTERS };
+
+/** One usage axis over a window. `sum` is null when no finished turn recorded it. */
+export type BotUsageAxis = {
+  sum: number | null;
+  /** Finished turns the sum covers. */
+  recordedTurns: number;
+  /** Finished turns that recorded nothing on this axis: unknown, never zero. */
+  notRecordedTurns: number;
+};
+
+export type BotUsageWindowName = "24h" | "7d" | "30d";
+
+export type BotUsageWindow = {
+  window: BotUsageWindowName;
+  since: string;
+  turns: { finished: number; succeeded: number; failed: number; canceled: number };
+  inputTokens: BotUsageAxis;
+  outputTokens: BotUsageAxis;
+  costUsd: BotUsageAxis;
+};
+
+export type BotUsageSummary = {
+  asOf: string;
+  windows: BotUsageWindow[];
+  /** Turns queued or running now; their usage is not recorded yet. */
+  activeTurns: number;
+  /** The newest answer: when, and the model it names (`payload.model`). */
+  latestAnswer: { at: string; model: string | null } | null;
+};
+
+/** `GET /api/bots/<botId>/settings`. */
+export type BotSettingsPayload = {
+  instructions: string;
+  instructionsRevision: number;
+  usage: BotUsageSummary;
+};
+
+/** `PUT /api/bots/<botId>/settings` answers the stored instructions. */
+export type BotInstructionsSaved = { instructions: string; instructionsRevision: number };
+
+export function botSettingsApiPath(botId: string) {
+  return `/api/bots/${encodeURIComponent(botId)}/settings`;
+}
+
+export function botTurnRetryApiPath(botId: string, turnId: string) {
+  return `/api/bots/${encodeURIComponent(botId)}/turns/${encodeURIComponent(turnId)}/retry`;
+}
+
+/** Code points, as Postgres `length` counts them. */
+export function botInstructionsLength(text: string) {
+  return Array.from(text).length;
+}
+
+/**
+ * What `set_bot_instructions` stores for this text: `\n` line endings, and
+ * spaces, tabs and line breaks trimmed from both ends.
+ */
+export function normalizeBotInstructions(text: string) {
+  return text.replace(/\r\n?/gu, "\n").replace(/^[ \t\n]+|[ \t\n]+$/gu, "");
+}
+
+// C0 controls except tab and newline, DEL and C1, as the RPC refuses them.
+// eslint-disable-next-line no-control-regex
+const REFUSED_CONTROL = /[\u0001-\u0008\u000b-\u001f\u007f-\u009f]/u;
+
+export type BotInstructionsProblem = "too_long" | "control_characters";
+
+/** Why the RPC would refuse this text, judged as it would store it; null when it is fine. */
+export function botInstructionsProblem(text: string): BotInstructionsProblem | null {
+  const normalized = normalizeBotInstructions(text);
+  if (REFUSED_CONTROL.test(normalized)) return "control_characters";
+  if (botInstructionsLength(normalized) > BOT_INSTRUCTIONS_MAX_CHARACTERS) return "too_long";
+  return null;
+}
+
+/** Why the instructions were not saved, as the settings endpoint reports it. */
+export type BotSettingsErrorCode =
+  | "not_found"
+  | "stale"
+  | "invalid_instructions"
+  | "archived"
+  | "workspace_deleting"
+  | "unauthenticated"
+  | "invalid_request"
+  | "rate_limited"
+  | "network"
+  | "server";
+
+export const BOT_SETTINGS_ERROR_STATUS = {
+  not_found: 404,
+  stale: 409,
+  invalid_instructions: 422,
+  archived: 409,
+  workspace_deleting: 409,
+  unauthenticated: 401,
+  invalid_request: 400,
+  rate_limited: 429,
+  network: 503,
+  server: 500,
+} as const satisfies Record<BotSettingsErrorCode, number>;
+
+/** Why Try again did not queue a turn: a refusal of `retry_bot_turn`, or a request error. */
+export type BotRetryRefusal =
+  | "not_found"
+  | "not_failed"
+  | "not_retryable"
+  | "already_retried"
+  | "not_newest"
+  | "nothing_to_answer"
+  | "newer_message"
+  | "turn_active";
+
+export const BOT_RETRY_REFUSALS: readonly BotRetryRefusal[] = [
+  "not_found",
+  "not_failed",
+  "not_retryable",
+  "already_retried",
+  "not_newest",
+  "nothing_to_answer",
+  "newer_message",
+  "turn_active",
+];
+
+export type BotRetryErrorCode =
+  | BotRetryRefusal
+  | "unavailable"
+  | "archived"
+  | "workspace_deleting"
+  | "request_conflict"
+  | "unauthenticated"
+  | "invalid_request"
+  | "rate_limited"
+  | "network"
+  | "server";
+
+export const BOT_RETRY_ERROR_STATUS = {
+  not_found: 409,
+  not_failed: 409,
+  not_retryable: 409,
+  already_retried: 409,
+  not_newest: 409,
+  nothing_to_answer: 409,
+  newer_message: 409,
+  turn_active: 409,
+  unavailable: 404,
+  archived: 409,
+  workspace_deleting: 409,
+  request_conflict: 409,
+  unauthenticated: 401,
+  invalid_request: 400,
+  rate_limited: 429,
+  network: 503,
+  server: 500,
+} as const satisfies Record<BotRetryErrorCode, number>;
+
+function responseCode(body: unknown) {
+  return body && typeof body === "object" && "code" in body && typeof body.code === "string"
+    ? body.code
+    : null;
+}
+
+/** Reads a settings failure on the client; anything unrecognised is a server error. */
+export function botSettingsErrorFromResponse(status: number, body: unknown): BotSettingsErrorCode {
+  const code = responseCode(body);
+  if (code && code in BOT_SETTINGS_ERROR_STATUS) return code as BotSettingsErrorCode;
+  if (status === 401) return "unauthenticated";
+  // `enforceRateLimit` answers 429 without a code.
+  if (status === 429) return "rate_limited";
+  if (status === 404 || status === 403) return "not_found";
+  return "server";
+}
+
+/** Reads a Try again failure on the client; anything unrecognised is a server error. */
+export function botRetryErrorFromResponse(status: number, body: unknown): BotRetryErrorCode {
+  const code = responseCode(body);
+  if (code && code in BOT_RETRY_ERROR_STATUS) return code as BotRetryErrorCode;
+  if (status === 401) return "unauthenticated";
+  if (status === 429) return "rate_limited";
+  if (status === 404 || status === 403) return "unavailable";
+  return "server";
+}
+
+/** Whether pressing Try again once more can work (with the same request id). */
+export function botRetryErrorIsTransient(code: BotRetryErrorCode) {
+  return code === "rate_limited" || code === "network" || code === "server";
+}
+
+export function botRetryErrorCopy(code: BotRetryErrorCode, botName: string): string {
+  switch (code) {
+    case "rate_limited":
+      return "Not tried again: you’re sending quickly. Wait a moment, then try again.";
+    case "network":
+      return "Not tried again. Check your connection and try again.";
+    case "server":
+      return "Not tried again. Something went wrong on our side. Try again.";
+    case "newer_message":
+      return "You’ve sent a newer message, so this reply can’t be tried again.";
+    case "turn_active":
+      return `${botName} is already working on a reply. This one can’t be tried again now.`;
+    case "already_retried":
+      return "This reply was already tried again.";
+    case "not_newest":
+      return "A later reply failed, so only that one can be tried again.";
+    case "not_retryable":
+      return "Trying again won’t fix this. Follow the steps above, then send your message again.";
+    case "archived":
+      return `${botName} is archived, so it can’t try again.`;
+    case "workspace_deleting":
+      return "This workspace is being deleted, so nothing can be tried again.";
+    case "unauthenticated":
+      return "Your sign-in expired. Reload the page to sign in again.";
+    case "unavailable":
+      return "This conversation isn’t available anymore.";
+    case "not_found":
+    case "not_failed":
+    case "nothing_to_answer":
+    case "request_conflict":
+    case "invalid_request":
+      return "This reply can’t be tried again. Send your message again instead.";
+  }
+}
