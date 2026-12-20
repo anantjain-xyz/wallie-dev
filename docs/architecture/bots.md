@@ -929,7 +929,10 @@ resultCode?}`, which calls `resolve_bot_card` with the RLS client
   user). The form explains what instructions do and cannot do, counts
   characters from 16,000, refuses control characters and overlong text before
   sending, and has Save, Cancel, saving, saved and error states; closing with
-  unsaved text asks first. The usage block shows each window's replies by
+  unsaved text asks first. Each opening reloads in the background; a draft
+  stays tied to the revision it was written from, so when the reload finds
+  newer instructions the form reports `stale` and offers the saved version
+  instead of saving over them. The usage block shows each window's replies by
   outcome, tokens and cost with how many replies each figure covers, "Not
   recorded" where no reply recorded it, the model of the newest answer, and
   what is not included.

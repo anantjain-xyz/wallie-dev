@@ -84,15 +84,43 @@ describe("bot settings state", () => {
     expect(state.justSaved).toBe(false);
   });
 
-  it("keeps the draft through a failed save and a reload, until a stale save asks for the saved text", () => {
+  it("keeps the draft through a failed save and a reload of the same revision", () => {
     let state = botSettingsReducer(loaded(), { type: "edited", text: "Mine" });
     state = botSettingsReducer(state, { type: "save-failed", error: "network" });
     expect(state).toMatchObject({ draft: "Mine", saveError: "network" });
-    state = botSettingsReducer(state, { type: "loaded", payload: payload("Theirs", 2) });
-    expect(state).toMatchObject({ draft: "Mine", saved: { revision: 2 }, saveError: "network" });
+    const base = state.saved;
+    state = botSettingsReducer(state, {
+      type: "loaded",
+      payload: payload(base?.instructions ?? "", base?.revision ?? 0),
+    });
+    expect(state).toMatchObject({ draft: "Mine", saved: base, saveError: "network" });
+  });
+
+  it("keeps a draft tied to the revision it was written from when a reload finds newer text", () => {
+    // Reopening reloads in the background while the old text is editable.
+    let state = botSettingsReducer(loaded(), { type: "load-started" });
+    const base = state.saved;
+    state = botSettingsReducer(state, { type: "edited", text: "Mine" });
+    state = botSettingsReducer(state, {
+      type: "loaded",
+      payload: payload("Theirs", (base?.revision ?? 0) + 1),
+    });
+    // Saving would send the old revision, which the server refuses as stale.
+    expect(state).toMatchObject({ draft: "Mine", saved: base, saveError: "stale", load: "ready" });
+    // Editing on does not move the draft to the newer revision either.
+    state = botSettingsReducer(state, { type: "edited", text: "Mine too" });
+    expect(state).toMatchObject({ saved: base, saveError: null });
+    // Load saved version takes the stored text and its revision.
     state = botSettingsReducer(state, { type: "save-failed", error: "stale" });
-    state = botSettingsReducer(state, { type: "loaded", payload: payload("Theirs", 3) });
-    expect(state).toMatchObject({ draft: "Theirs", saved: { revision: 3 }, saveError: null });
+    state = botSettingsReducer(state, {
+      type: "loaded",
+      payload: payload("Theirs", (base?.revision ?? 0) + 1),
+    });
+    expect(state).toMatchObject({
+      draft: "Theirs",
+      saved: { instructions: "Theirs", revision: (base?.revision ?? 0) + 1 },
+      saveError: null,
+    });
   });
 
   it("a failed reload keeps what was loaded", () => {

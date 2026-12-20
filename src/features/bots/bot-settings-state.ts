@@ -64,6 +64,18 @@ export function botSettingsReducer(
       // A reload replaces the text only when nothing is being edited (or after
       // a stale save, where the member asked for the saved text).
       const replace = !state.saved || !botSettingsDirty(state) || state.saveError === "stale";
+      if (!replace && state.saved && state.saved.revision !== saved.revision) {
+        // The stored text changed under a draft. The draft stays tied to the
+        // revision it was written from, so saving it is refused as stale
+        // instead of overwriting the newer text; say so now.
+        return {
+          ...state,
+          load: "ready",
+          loadError: null,
+          saveError: "stale",
+          usage: action.payload.usage,
+        };
+      }
       return {
         ...state,
         load: "ready",
