@@ -1,6 +1,10 @@
 import type { BotSessionCardAction } from "@/lib/bots/contracts";
 
-import type { BotCardResolution, BotNewSessionCard, BotSessionCard } from "./bot-message-payload";
+import type {
+  BotCardResolution,
+  BotNewSessionCard,
+  BotSessionCard,
+} from "@/lib/bots/message-payload";
 import type { BotThreadMessage } from "./bot-thread-contracts";
 
 /** Test fixtures for parsed action cards, shared by the bot chat tests. */

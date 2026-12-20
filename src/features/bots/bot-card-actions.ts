@@ -13,7 +13,7 @@ import { BOT_CARD_OUTCOMES, type BotCardOutcome } from "@/lib/bots/contracts";
 import { workspaceSessionDetailPath } from "@/lib/routes";
 import { specificationAnswerReceiptSchema } from "@/lib/sessions/specification-contracts";
 
-import type { BotNewSessionCard, BotSessionCard } from "./bot-message-payload";
+import type { BotNewSessionCard, BotSessionCard } from "@/lib/bots/message-payload";
 import type { BotThreadMessage } from "./bot-thread-contracts";
 
 /**

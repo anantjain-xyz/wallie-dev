@@ -848,7 +848,7 @@ RLS client and the two authenticated RPCs only.
 - **Rendering.** Only the bot's own `message` becomes HTML, through the
   server's sanitizing Markdown renderer (images become text, links open in a
   new tab with `nofollow`). User messages, notices, cards, tool summaries, and
-  turn errors are plain text. `bot-message-payload.ts` is the one module that
+  turn errors are plain text. `src/lib/bots/message-payload.ts` is the one module that
   reads `payload`. It reads the runner's shapes with the codes from
   `src/lib/bots/contracts.ts`: a tool step shows its `body_md` summary, tool
   name, arguments and, when it failed, its `error_code`. It tolerates unknown

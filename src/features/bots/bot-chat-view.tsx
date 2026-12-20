@@ -42,7 +42,7 @@ import {
   type BotNoticeKind,
   type BotSessionEventNotice,
   type BotToolStepStatus,
-} from "./bot-message-payload";
+} from "@/lib/bots/message-payload";
 import { botSendErrorCopy } from "./bot-send-errors";
 import { botRetryErrorCopy, botRetryErrorIsTransient } from "./bot-settings-contracts";
 import {

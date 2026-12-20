@@ -6,7 +6,7 @@ import type {
   BotNotice,
   BotSessionEventNotice,
   BotToolStep,
-} from "./bot-message-payload";
+} from "@/lib/bots/message-payload";
 
 /** `post_bot_message` accepts 1–16,000 characters (Postgres `length`, so code points). */
 export const BOT_MESSAGE_MAX_CHARACTERS = 16_000;
