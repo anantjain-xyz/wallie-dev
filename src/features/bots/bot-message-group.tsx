@@ -331,8 +331,10 @@ export function BotMessageGroup({
           group={bot.id}
           look={bot.look}
           mood={moodOf(item, liveSteps.length)}
-          // Finished groups share one motion; the working one moves on its own.
-          motionKey={`bot-thread:${bot.id}:${item.live ? "live" : "rest"}`}
+          // The working group moves with this bot's avatar elsewhere on the
+          // page (the sidebar uses the same key); finished groups share one
+          // resting motion, so a long thread runs two rigs per bot.
+          motionKey={item.live ? `bot-${bot.id}` : `bot-thread:${bot.id}:rest`}
           size={34}
         />
       </div>

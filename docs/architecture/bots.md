@@ -2104,8 +2104,9 @@ resultCode?}`, which calls `resolve_bot_card` with the RLS client
   member message shows its time beside the bubble on hover or focus, in
   space that is always reserved, so nothing moves. The avatar's mood follows
   the turn: thinking before the first tool step, working after, idle once it
-  ends. Finished groups share one animation (`motionKey`); only the live
-  group has its own, and the shared loop pauses avatars off screen.
+  ends. Finished groups share one resting animation (`motionKey`); the
+  live group uses `bot-<id>`, the key the bot's avatar uses elsewhere on the
+  page, so they move together. The shared loop pauses avatars off screen.
 - **Turn state.** Wallie shows as working while a turn is queued or running,
   or while the turn of the member's newest message has not been read yet.
   The working turn is a bot group whose line reads "Thinking it through"
