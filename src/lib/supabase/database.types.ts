@@ -1246,6 +1246,8 @@ export type Database = {
           last_message_sequence: number
           last_read_sequence: number
           look: string
+          model: string | null
+          model_revision: number
           name: string
           owner_member_id: string
           status: Database["public"]["Enums"]["bot_status"]
@@ -1267,6 +1269,8 @@ export type Database = {
           last_message_sequence?: number
           last_read_sequence?: number
           look?: string
+          model?: string | null
+          model_revision?: number
           name?: string
           owner_member_id: string
           status?: Database["public"]["Enums"]["bot_status"]
@@ -1288,6 +1292,8 @@ export type Database = {
           last_message_sequence?: number
           last_read_sequence?: number
           look?: string
+          model?: string | null
+          model_revision?: number
           name?: string
           owner_member_id?: string
           status?: Database["public"]["Enums"]["bot_status"]
@@ -13796,6 +13802,8 @@ export type Database = {
           last_message_sequence: number
           last_read_sequence: number
           look: string
+          model: string | null
+          model_revision: number
           name: string
           owner_member_id: string
           status: Database["public"]["Enums"]["bot_status"]
@@ -14678,6 +14686,8 @@ export type Database = {
           last_message_sequence: number
           last_read_sequence: number
           look: string
+          model: string | null
+          model_revision: number
           name: string
           owner_member_id: string
           status: Database["public"]["Enums"]["bot_status"]
@@ -18780,6 +18790,8 @@ export type Database = {
           last_message_sequence: number
           last_read_sequence: number
           look: string
+          model: string | null
+          model_revision: number
           name: string
           owner_member_id: string
           status: Database["public"]["Enums"]["bot_status"]
@@ -20323,6 +20335,10 @@ export type Database = {
         }
         Returns: Json
       }
+      set_bot_model: {
+        Args: { p_bot_id: string; p_expected_revision: number; p_model: string }
+        Returns: Json
+      }
       set_bot_profile: {
         Args: {
           p_bot_id: string
@@ -20346,6 +20362,8 @@ export type Database = {
           last_message_sequence: number
           last_read_sequence: number
           look: string
+          model: string | null
+          model_revision: number
           name: string
           owner_member_id: string
           status: Database["public"]["Enums"]["bot_status"]

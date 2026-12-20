@@ -479,7 +479,7 @@ grant execute on function public.list_my_bots(uuid) to authenticated;
 -- begin_bot_turn: adds bot_job
 -- ---------------------------------------------------------------------------
 
--- Unchanged from 20261220204600_bot_briefs except for `bot_job`, the bot's
+-- Unchanged from 20261220204700_bot_model except for `bot_job`, the bot's
 -- job ('' when it has none). The runner puts it next to bot_name in the
 -- untrusted workspace context; it is data, never instructions.
 create or replace function public.begin_bot_turn(p_turn_id uuid, p_attempt_id uuid, p_lease_id uuid)
@@ -557,7 +557,8 @@ begin
     'writes_allowed', internal.bot_turn_has_member_message(turn.id),
     'member_message_sequence', internal.bot_turn_member_message_sequence(turn.id),
     'notes', internal.bot_note_list(bot.id),
-    'brief', brief
+    'brief', brief,
+    'model', bot.model
   );
 end;
 $$;

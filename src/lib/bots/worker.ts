@@ -74,6 +74,7 @@ export type BotTurnDependencies = {
   limits?: Partial<Record<keyof typeof BOT_TURN_LIMITS, number>>;
   /** Overrides of BOT_THREAD_SUMMARY_LIMITS for tests. */
   summaryLimits?: Partial<Record<keyof BotThreadSummaryLimits, number>>;
+  /** The model of a bot whose owner chose none; `resolveBotModel()` when absent. */
   model?: string;
 };
 
@@ -108,7 +109,10 @@ class MessageConflict extends Error {
   }
 }
 
-/** The model a bot turn runs on, from WALLIE_BOT_MODEL. Throws on an invalid value. */
+/**
+ * The model of a bot whose owner chose none (`bots.model` is null), from
+ * WALLIE_BOT_MODEL. Throws on an invalid value.
+ */
 export function resolveBotModel(input: Record<string, string | undefined> = process.env) {
   return botEnvSchema.parse({ WALLIE_BOT_MODEL: input.WALLIE_BOT_MODEL }).WALLIE_BOT_MODEL;
 }
@@ -154,7 +158,8 @@ export async function runClaimedBotTurn(
     ...dependencies.summaryLimits,
   } as BotThreadSummaryLimits;
   const decrypt = dependencies.decrypt ?? decryptSecretValue;
-  const model = dependencies.model ?? resolveBotModel();
+  // The worker's default until begin_bot_turn names the model the owner chose.
+  let model = dependencies.model ?? resolveBotModel();
   const fence: BotTurnFence = {
     turnId: claim.turn_id,
     attemptId: claim.attempt_id,
@@ -542,6 +547,8 @@ export async function runClaimedBotTurn(
     }
     const context = botTurnContextSchema.safeParse(begun.data);
     if (!context.success) throw new Error("The bot turn context was invalid.");
+    // Read once: the attempt keeps this model if the owner changes it meanwhile.
+    model = context.data.model ?? model;
     const rawBrief = (begun.data as { brief?: unknown }).brief ?? null;
     let brief: BotTurnBrief | null = null;
     if (rawBrief !== null) {

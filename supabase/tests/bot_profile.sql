@@ -1,4 +1,4 @@
--- Bot profile (migration 20261220204700_bot_profile, docs/architecture/bots.md,
+-- Bot profile (migration 20261220204800_bot_profile, docs/architecture/bots.md,
 -- "Several bots"): the job, look and colour columns and their pinned limits,
 -- create_bot with a profile (validation, idempotency, the old call shape),
 -- set_bot_profile (owner only, the default bot's fixed look, archived bots,

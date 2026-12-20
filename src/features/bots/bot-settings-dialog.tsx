@@ -15,6 +15,7 @@ import {
 } from "./bot-settings-contracts";
 import { BotBriefsSection } from "./bot-briefs-section";
 import { BotMemorySection } from "./bot-memory-section";
+import { BotModelSection } from "./bot-model-section";
 import {
   BotIdentityPanel,
   initialBotIdentityState,
@@ -33,10 +34,11 @@ import {
 
 /**
  * The bot's settings, opened from the chat header: its name and archive state
- * (`rename_bot`, `archive_bot`, `unarchive_bot`; not for the default bot), the
- * owner's instructions (`set_bot_instructions`, guarded by the revision it
- * read) and usage (`get_bot_usage`), briefs on the default bot
- * (`set_bot_briefs`) and memory. Closing with unsaved text asks first.
+ * (`rename_bot`, `archive_bot`, `unarchive_bot`; not for the default bot), its
+ * model (`set_bot_model`), the owner's instructions (`set_bot_instructions`,
+ * guarded by the revision it read) and usage (`get_bot_usage`), briefs on the
+ * default bot (`set_bot_briefs`) and memory. Closing with unsaved text asks
+ * first.
  */
 export function BotSettingsDialog({
   archived,
@@ -203,6 +205,7 @@ export function BotSettingsDialog({
               state={identity}
             />
           </div>
+          <BotModelSection archived={archived} botId={botId} botName={botName} className="mb-8" />
           <BotSettingsPanel
             archived={archived}
             botName={botName}

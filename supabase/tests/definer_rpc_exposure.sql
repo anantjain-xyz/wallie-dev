@@ -119,6 +119,7 @@ select set_eq(
   ('session_pr_merge_status(p_session_id uuid)'),
   ('set_bot_briefs(p_bot_id uuid, p_enabled boolean, p_expected_revision integer)'),
   ('set_bot_instructions(p_bot_id uuid, p_instructions_md text, p_expected_revision integer)'),
+  ('set_bot_model(p_bot_id uuid, p_model text, p_expected_revision integer)'),
   ('set_bot_profile(p_bot_id uuid, p_name text, p_job text, p_look text, p_color text)'),
   ('set_workspace_bot_spend_limits(p_workspace_id uuid, p_daily_limit_usd numeric, p_daily_model_calls integer, p_expected_revision integer)'),
   ('transition_artifact_review_thread_once(p_request_id uuid, p_workspace_id uuid, p_thread_id uuid, p_expected_revision integer, p_status text, p_reason text)'),
