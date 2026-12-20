@@ -1,6 +1,7 @@
-import type { BotBrief } from "@/lib/bots/message-payload";
+import type { BotBrief, BotSessionEventNotice } from "@/lib/bots/message-payload";
 
-import type { BotThreadRow } from "./bot-thread-state";
+import { botCardActionName, botCardChipLabel } from "./bot-card-copy";
+import { botCardStatus, type BotCardLocalState, type BotThreadRow } from "./bot-thread-state";
 
 type BotToolStep = Extract<BotThreadRow, { type: "tools" }>["steps"][number];
 
@@ -205,4 +206,216 @@ export function botNewBelowCount(
     count += 1;
   }
   return count;
+}
+
+/** The label a session-event notice shows: "Ready for review", "Run failed", … */
+export function botSessionEventLabel(event: Pick<BotSessionEventNotice, "event" | "reason">) {
+  switch (event.event) {
+    case "review_ready":
+      return "Ready for review";
+    case "clarification_asked":
+      return "Question waiting";
+    case "run_failed":
+      return event.reason === "budget_exhausted" ? "Budget exhausted" : "Run failed";
+    case "session_done":
+      return "Done";
+  }
+}
+
+/** Events that ask something of the member; `session_done` only tells them. */
+const EVENTS_NEEDING_THE_MEMBER: ReadonlySet<BotSessionEventNotice["event"]> = new Set([
+  "review_ready",
+  "clarification_asked",
+  "run_failed",
+]);
+
+/**
+ * How long a session event keeps waiting in the thread. The thread cannot see
+ * whether the member acted on the session page, so an event stops counting
+ * after a day, the same lifetime as a card.
+ */
+export const BOT_EVENT_WAITING_MS = 24 * 60 * 60 * 1000;
+
+export type BotWaitingItem = {
+  /** The row's key: the card or event the tray scrolls to. */
+  key: string;
+  kind: "card" | "event";
+  /** The chip's text: "Approve · #142", "Run failed · #131". */
+  label: string;
+  /** What the chip names for assistive technology: "Approve Plan v2 of #142". */
+  name: string;
+  tone: "accent" | "danger";
+};
+
+export type BotWaitingInput = {
+  rows: readonly BotThreadRow[];
+  /** This tab's card states, by card message id. */
+  cards: Readonly<Record<string, BotCardLocalState>>;
+  /** The bot is archived or unreachable: no card can be confirmed. */
+  closed: boolean;
+  now: number;
+};
+
+type CardRow = Extract<BotThreadRow, { type: "card" }>;
+type EventRow = Extract<BotThreadRow, { type: "message" }> & {
+  message: { view: "session_event"; event: BotSessionEventNotice };
+};
+
+function actionCardOf(row: CardRow) {
+  const { card } = row.message;
+  return card.kind === "session_action" || card.kind === "new_session" ? card : null;
+}
+
+function isEventRow(row: BotThreadRow): row is EventRow {
+  return row.type === "message" && row.message.view === "session_event";
+}
+
+type CardState = {
+  state: ReturnType<typeof botCardStatus>["state"];
+  /**
+   * The newest message the card's resolution came after. The notice's place in
+   * the thread says so, unless this tab noted where the thread stood when its
+   * action finished: a notice saved late must not answer events from in
+   * between. With neither, the card itself (it was resolved after it was
+   * proposed, at least).
+   */
+  resolvedAfter: number;
+};
+type CardStates = ReadonlyMap<CardRow, CardState>;
+
+function resolvedAfter(row: CardRow) {
+  const acted = Math.max(row.actedAfter ?? 0, row.message.sequence);
+  if (row.resolvedSequence === null) return acted;
+  return row.actedAfter === null
+    ? row.resolvedSequence - 1
+    : Math.min(row.resolvedSequence - 1, acted);
+}
+
+function cardStatesOf({ rows, cards, closed, now }: BotWaitingInput): CardStates {
+  const states = new Map<CardRow, CardState>();
+  for (const row of rows) {
+    if (row.type !== "card") continue;
+    const card = actionCardOf(row);
+    if (!card) continue;
+    const local = cards[row.message.id];
+    states.set(row, {
+      state: botCardStatus({ card, closed, local, now, resolution: row.resolution }).state,
+      resolvedAfter: resolvedAfter(row),
+    });
+  }
+  return states;
+}
+
+/** The session-action card on this row, when it is about this session. */
+function cardAbout(row: BotThreadRow, sessionId: string) {
+  if (row.type !== "card") return null;
+  const card = actionCardOf(row);
+  return card?.kind === "session_action" && card.session.id === sessionId ? row : null;
+}
+
+/** A card about this session that is waiting or being answered, anywhere in the thread. */
+function hasWaitingCardFor(
+  rows: readonly BotThreadRow[],
+  cardStates: CardStates,
+  sessionId: string,
+) {
+  return rows.some((row) => {
+    const card = cardAbout(row, sessionId);
+    const state = card ? cardStates.get(card)?.state : undefined;
+    return state === "pending" || state === "confirming" || state === "dismissing";
+  });
+}
+
+/**
+ * A card about this session confirmed after the message at `sequence`. When
+ * the card was proposed does not matter: one proposed before a failed run and
+ * confirmed after it answered that run. A confirmation this tab made and the
+ * server recorded late or not yet answers only what the thread already
+ * showed when its action finished, never an event that arrived later.
+ */
+function hasCardConfirmedSince(
+  rows: readonly BotThreadRow[],
+  cardStates: CardStates,
+  sessionId: string,
+  sequence: number,
+) {
+  return rows.some((row) => {
+    const card = cardAbout(row, sessionId);
+    const status = card ? cardStates.get(card) : undefined;
+    return status?.state === "confirmed" && status.resolvedAfter >= sequence;
+  });
+}
+
+/**
+ * Whether a session-event row still asks something of the member: it is a
+ * review, a question or a failed run, from the last day
+ * (`BOT_EVENT_WAITING_MS`), and nothing later in the thread answered it: no
+ * later event about the same session, and no card about it confirmed since.
+ */
+function eventIsOpen(
+  rows: readonly BotThreadRow[],
+  index: number,
+  cardStates: CardStates,
+  now: number,
+) {
+  const row = rows[index];
+  if (!row || !isEventRow(row)) return false;
+  const { event } = row.message;
+  if (!EVENTS_NEEDING_THE_MEMBER.has(event.event)) return false;
+  if (!(now - Date.parse(row.message.createdAt) < BOT_EVENT_WAITING_MS)) return false;
+  const sessionId = event.session.id;
+  const later = rows.some(
+    (other, otherIndex) =>
+      otherIndex > index && isEventRow(other) && other.message.event.session.id === sessionId,
+  );
+  return !later && !hasCardConfirmedSince(rows, cardStates, sessionId, row.message.sequence);
+}
+
+/** Session-event rows that still ask something of the member: they keep their questions. */
+export function botOpenEventKeys(input: BotWaitingInput): Set<string> {
+  const cardStates = cardStatesOf(input);
+  const keys = new Set<string>();
+  input.rows.forEach((row, index) => {
+    if (eventIsOpen(input.rows, index, cardStates, input.now)) keys.add(row.key);
+  });
+  return keys;
+}
+
+/**
+ * What is still waiting for the member in this thread, in thread order: the
+ * cards they can still confirm or dismiss, and the open session events
+ * (`botOpenEventKeys`) that no waiting card stands for. A card about the
+ * event's session, waiting or being confirmed, is listed instead of it. Pure,
+ * so the tray is tested without rendering.
+ */
+export function botWaitingItems(input: BotWaitingInput): BotWaitingItem[] {
+  const { rows, now } = input;
+  const cardStates = cardStatesOf(input);
+  const items: BotWaitingItem[] = [];
+  rows.forEach((row, index) => {
+    if (row.type === "card") {
+      const card = actionCardOf(row);
+      if (!card || cardStates.get(row)?.state !== "pending") return;
+      items.push({
+        key: row.key,
+        kind: "card",
+        label: botCardChipLabel(card),
+        name: botCardActionName(card),
+        tone: "accent",
+      });
+      return;
+    }
+    if (!isEventRow(row) || !eventIsOpen(rows, index, cardStates, now)) return;
+    const { event } = row.message;
+    if (hasWaitingCardFor(rows, cardStates, event.session.id)) return;
+    const label = botSessionEventLabel(event);
+    items.push({
+      key: row.key,
+      kind: "event",
+      label: `${label} · #${event.session.number}`,
+      name: `${label}: #${event.session.number} ${event.session.title}`,
+      tone: event.event === "run_failed" ? "danger" : "accent",
+    });
+  });
+  return items;
 }
