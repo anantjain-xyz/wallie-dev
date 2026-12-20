@@ -16,15 +16,16 @@ import {
   type BotSettingsState,
 } from "./bot-settings-state";
 
-const axis = (sum: number | null, recordedTurns: number, notRecordedTurns: number) => ({
+const axis = (sum: number | null, recordedCalls: number, notRecordedCalls: number) => ({
   sum,
-  recordedTurns,
-  notRecordedTurns,
+  recordedCalls,
+  notRecordedCalls,
 });
 const window = (name: BotUsageWindow["window"]): BotUsageWindow => ({
   window: name,
   since: "2026-12-19T10:00:00.000Z",
   turns: { finished: 0, succeeded: 0, failed: 0, canceled: 0 },
+  modelCalls: 0,
   inputTokens: axis(null, 0, 0),
   outputTokens: axis(null, 0, 0),
   costUsd: axis(null, 0, 0),
@@ -38,6 +39,20 @@ const payload = (instructions: string, revision: number): BotSettingsPayload => 
     activeTurns: 0,
     latestAnswer: null,
   },
+  spend: {
+    asOf: "2026-12-20T10:00:00.000Z",
+    since: "2026-12-19T10:00:00.000Z",
+    limits: { dailyLimitUsd: null, dailyModelCalls: 2000, defaultDailyModelCalls: 2000 },
+    bots: 0,
+    modelCalls: 0,
+    inputTokens: axis(null, 0, 0),
+    outputTokens: axis(null, 0, 0),
+    costUsd: axis(null, 0, 0),
+    spendLimitReached: false,
+    callLimitReached: false,
+    spendRetryAt: null,
+    callsRetryAt: null,
+  },
 });
 const loaded = (instructions = "Be brief.", revision = 1) =>
   botSettingsReducer(initialBotSettingsState, {
@@ -48,6 +63,7 @@ const loaded = (instructions = "Be brief.", revision = 1) =>
 describe("bot settings state", () => {
   it("loads the stored text into the draft and is clean", () => {
     const state = loaded();
+    expect(state.spend).toMatchObject({ modelCalls: 0, limits: { dailyLimitUsd: null } });
     expect(state).toMatchObject({ load: "ready", draft: "Be brief.", saved: { revision: 1 } });
     expect(botSettingsDirty(state)).toBe(false);
   });
@@ -153,7 +169,7 @@ describe("bot usage formatting", () => {
     expect(botUsageCell(axis(null, 0, 0), formatBotTokens)).toEqual({ value: "—", coverage: null });
     expect(botUsageCell(axis(null, 0, 2), formatBotTokens)).toEqual({
       value: "Not recorded",
-      coverage: "None of 2 replies recorded it",
+      coverage: "None of 2 model calls recorded it",
     });
     expect(botUsageCell(axis(1234, 3, 0), formatBotTokens)).toEqual({
       value: "1,234",
@@ -161,18 +177,18 @@ describe("bot usage formatting", () => {
     });
     expect(botUsageCell(axis(0, 1, 1), formatBotTokens)).toEqual({
       value: "0",
-      coverage: "From 1 of 2 replies; 1 not recorded",
+      coverage: "From 1 of 2 model calls; 1 not recorded",
     });
   });
 
-  it("states one coverage line for a window when every figure covers the same replies", () => {
+  it("states one coverage line for a window when every figure covers the same model calls", () => {
     const same = {
       ...window("24h"),
       inputTokens: axis(10, 2, 1),
       outputTokens: axis(5, 2, 1),
       costUsd: axis(0.01, 2, 1),
     };
-    expect(botUsageWindowCoverage(same)).toBe("From 2 of 3 replies; 1 not recorded");
+    expect(botUsageWindowCoverage(same)).toBe("From 2 of 3 model calls; 1 not recorded");
     expect(botUsageWindowCoverage({ ...same, costUsd: axis(null, 0, 3) })).toBeNull();
     expect(botUsageWindowCoverage(window("7d"))).toBeNull();
   });

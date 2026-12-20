@@ -26,6 +26,7 @@ export type BotSettingsState = {
   /** Set by a save until the next edit, so the form can say it was saved. */
   justSaved: boolean;
   usage: BotSettingsPayload["usage"] | null;
+  spend: BotSettingsPayload["spend"] | null;
 };
 
 export type BotSettingsAction =
@@ -47,6 +48,7 @@ export const initialBotSettingsState: BotSettingsState = {
   saveError: null,
   justSaved: false,
   usage: null,
+  spend: null,
 };
 
 export function botSettingsReducer(
@@ -74,6 +76,7 @@ export function botSettingsReducer(
           loadError: null,
           saveError: "stale",
           usage: action.payload.usage,
+          spend: action.payload.spend,
         };
       }
       return {
@@ -84,6 +87,7 @@ export function botSettingsReducer(
         draft: replace ? saved.instructions : state.draft,
         saveError: replace ? null : state.saveError,
         usage: action.payload.usage,
+        spend: action.payload.spend,
       };
     }
     case "load-failed":
@@ -190,9 +194,9 @@ export const BOT_USAGE_WINDOW_LABEL: Record<BotUsageWindowName, string> = {
 };
 
 export type BotUsageCell = {
-  /** The figure, or "Not recorded" when no finished reply recorded it. Never a made-up zero. */
+  /** The figure, or "Not recorded" when no model call recorded it. Never a made-up zero. */
   value: string;
-  /** How many replies the figure covers, when not all of them recorded it. */
+  /** How many model calls the figure covers, when not all of them recorded it. */
   coverage: string | null;
 };
 
@@ -202,26 +206,26 @@ function plural(count: number, one: string, many: string) {
 
 /** One usage figure with what it covers. */
 export function botUsageCell(axis: BotUsageAxis, format: (value: number) => string): BotUsageCell {
-  const total = axis.recordedTurns + axis.notRecordedTurns;
+  const total = axis.recordedCalls + axis.notRecordedCalls;
   if (total === 0) return { value: "—", coverage: null };
   if (axis.sum === null) {
     return {
       value: "Not recorded",
-      coverage: `None of ${plural(total, "reply", "replies")} recorded it`,
+      coverage: `None of ${plural(total, "model call", "model calls")} recorded it`,
     };
   }
   return {
     value: format(axis.sum),
     coverage:
-      axis.notRecordedTurns === 0
+      axis.notRecordedCalls === 0
         ? null
-        : `From ${axis.recordedTurns.toLocaleString("en-US")} of ${plural(total, "reply", "replies")}; ${axis.notRecordedTurns.toLocaleString("en-US")} not recorded`,
+        : `From ${axis.recordedCalls.toLocaleString("en-US")} of ${plural(total, "model call", "model calls")}; ${axis.notRecordedCalls.toLocaleString("en-US")} not recorded`,
   };
 }
 
 /**
  * The one coverage line a window shows when every figure covers the same
- * replies (the usual case: a provider reports all three or none); null when
+ * model calls (the usual case: a provider reports all three or none); null when
  * each figure has to say it itself, or when there is nothing to qualify.
  */
 export function botUsageWindowCoverage(window: BotUsageWindow): string | null {
@@ -231,8 +235,8 @@ export function botUsageWindowCoverage(window: BotUsageWindow): string | null {
     !first ||
     !axes.every(
       (axis) =>
-        axis.recordedTurns === first.recordedTurns &&
-        axis.notRecordedTurns === first.notRecordedTurns &&
+        axis.recordedCalls === first.recordedCalls &&
+        axis.notRecordedCalls === first.notRecordedCalls &&
         (axis.sum === null) === (first.sum === null),
     )
   ) {

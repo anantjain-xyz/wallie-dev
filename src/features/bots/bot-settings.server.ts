@@ -2,12 +2,12 @@ import "server-only";
 
 import { z } from "zod";
 
+import { botMemberSpendSchema, botSpendAxisSchema } from "@/lib/bots/spend-contracts";
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
 
 import {
   BOT_RETRY_REFUSALS,
   type BotSettingsPayload,
-  type BotUsageAxis,
   type BotUsageSummary,
 } from "./bot-settings-contracts";
 import type { BotTurnView } from "./bot-thread-contracts";
@@ -15,20 +15,7 @@ import type { BotTurnView } from "./bot-thread-contracts";
 type RlsClient = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 
 const count = z.number().int().nonnegative();
-// A sum is a JSON number from Postgres numeric; null when nothing recorded it.
-const axisSchema = z
-  .object({
-    sum: z.number().nonnegative().nullable(),
-    recorded_turns: count,
-    not_recorded_turns: count,
-  })
-  .transform(
-    (axis): BotUsageAxis => ({
-      sum: axis.sum,
-      recordedTurns: axis.recorded_turns,
-      notRecordedTurns: axis.not_recorded_turns,
-    }),
-  );
+const axisSchema = botSpendAxisSchema;
 const instant = z.string().datetime({ offset: true });
 
 const usageSchema = z
@@ -45,6 +32,7 @@ const usageSchema = z
             failed: count,
             canceled: count,
           }),
+          model_calls: count,
           input_tokens: axisSchema,
           output_tokens: axisSchema,
           cost_usd: axisSchema,
@@ -61,6 +49,7 @@ const usageSchema = z
         window: window.window,
         since: window.since,
         turns: window.turns,
+        modelCalls: window.model_calls,
         inputTokens: window.input_tokens,
         outputTokens: window.output_tokens,
         costUsd: window.cost_usd,
@@ -73,30 +62,36 @@ const usageSchema = z
 export class BotSettingsReadError extends Error {}
 
 /**
- * The owner's instructions and usage through RLS. Null when the viewer cannot
- * read the bot (it is not theirs, or it is gone).
+ * The owner's instructions, usage and spend against the workspace's limits
+ * through RLS. Null when the viewer cannot read the bot (it is not theirs, or
+ * it is gone).
  */
 export async function readBotSettings(
   supabase: RlsClient,
   botId: string,
 ): Promise<BotSettingsPayload | null> {
-  const [bot, usage] = await Promise.all([
+  const [bot, usage, spend] = await Promise.all([
     supabase
       .from("bots")
       .select("id, instructions_md, instructions_revision")
       .eq("id", botId)
       .maybeSingle(),
     supabase.rpc("get_bot_usage", { p_bot_id: botId }),
+    supabase.rpc("get_my_bot_spend", { p_bot_id: botId }),
   ]);
   if (bot.error) throw new BotSettingsReadError("Could not read the bot.");
-  if (!bot.data || usage.error?.code === "42501") return null;
+  if (!bot.data || usage.error?.code === "42501" || spend.error?.code === "42501") return null;
   if (usage.error) throw new BotSettingsReadError("Could not read the bot's usage.");
+  if (spend.error) throw new BotSettingsReadError("Could not read the bot spend.");
   const parsed = usageSchema.safeParse(usage.data);
   if (!parsed.success) throw new BotSettingsReadError("The bot's usage was malformed.");
+  const parsedSpend = botMemberSpendSchema.safeParse(spend.data);
+  if (!parsedSpend.success) throw new BotSettingsReadError("The bot spend was malformed.");
   return {
     instructions: bot.data.instructions_md,
     instructionsRevision: bot.data.instructions_revision,
     usage: parsed.data,
+    spend: parsedSpend.data,
   };
 }
 

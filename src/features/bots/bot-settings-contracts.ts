@@ -1,4 +1,5 @@
 import { BOT_INSTRUCTIONS_MAX_CHARACTERS } from "@/lib/bots/contracts";
+import type { BotMemberSpend, BotSpendAxis } from "@/lib/bots/spend-contracts";
 
 /**
  * The settings surface of the Wallie tab: the owner's instructions and what
@@ -8,14 +9,12 @@ import { BOT_INSTRUCTIONS_MAX_CHARACTERS } from "@/lib/bots/contracts";
 
 export { BOT_INSTRUCTIONS_MAX_CHARACTERS };
 
-/** One usage axis over a window. `sum` is null when no finished turn recorded it. */
-export type BotUsageAxis = {
-  sum: number | null;
-  /** Finished turns the sum covers. */
-  recordedTurns: number;
-  /** Finished turns that recorded nothing on this axis: unknown, never zero. */
-  notRecordedTurns: number;
-};
+/**
+ * One usage axis over a window, from the usage ledger: `sum` covers the model
+ * calls that recorded it and is null when none did; a call that did not
+ * record it is unknown, never zero.
+ */
+export type BotUsageAxis = BotSpendAxis;
 
 export type BotUsageWindowName = "24h" | "7d" | "30d";
 
@@ -23,6 +22,8 @@ export type BotUsageWindow = {
   window: BotUsageWindowName;
   since: string;
   turns: { finished: number; succeeded: number; failed: number; canceled: number };
+  /** Model calls begun in the window, by every attempt, including ones whose answer never arrived. */
+  modelCalls: number;
   inputTokens: BotUsageAxis;
   outputTokens: BotUsageAxis;
   costUsd: BotUsageAxis;
@@ -42,6 +43,8 @@ export type BotSettingsPayload = {
   instructions: string;
   instructionsRevision: number;
   usage: BotUsageSummary;
+  /** The owner's last 24 hours across all their bots in the workspace, against its limits. */
+  spend: BotMemberSpend;
 };
 
 /** `PUT /api/bots/<botId>/settings` answers the stored instructions. */

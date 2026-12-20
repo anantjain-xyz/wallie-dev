@@ -17,6 +17,7 @@ import {
   type BotSessionCardAction,
   type BotTurnErrorCode,
 } from "@/lib/bots/contracts";
+import type { BotMemberSpend } from "@/lib/bots/spend-contracts";
 import type { Json } from "@/lib/supabase/database.types";
 
 import { BotUnreadCount } from "@/features/bots/bot-nav-badge";
@@ -104,6 +105,9 @@ const failureNotice = (sequence: number, turnId: string, code: BotTurnErrorCode,
       step,
       ...(botNoticeCode(code) === "openrouter_key_required"
         ? { secret_name: BOT_OPENROUTER_SECRET_NAME, settings: "workspace_integrations" }
+        : {}),
+      ...(botNoticeCode(code) === "bot_spend_limit"
+        ? { retry_at: "2026-12-20T09:12:00.000Z", settings: "workspace_bot_spend" }
         : {}),
     },
   });
@@ -591,9 +595,10 @@ const usageWindow = (
   window,
   since,
   turns: { finished: 0, succeeded: 0, failed: 0, canceled: 0 },
-  inputTokens: { sum: null, recordedTurns: 0, notRecordedTurns: 0 },
-  outputTokens: { sum: null, recordedTurns: 0, notRecordedTurns: 0 },
-  costUsd: { sum: null, recordedTurns: 0, notRecordedTurns: 0 },
+  modelCalls: 0,
+  inputTokens: { sum: null, recordedCalls: 0, notRecordedCalls: 0 },
+  outputTokens: { sum: null, recordedCalls: 0, notRecordedCalls: 0 },
+  costUsd: { sum: null, recordedCalls: 0, notRecordedCalls: 0 },
   ...fields,
 });
 const recordedUsage: BotSettingsPayload["usage"] = {
@@ -601,21 +606,24 @@ const recordedUsage: BotSettingsPayload["usage"] = {
   windows: [
     usageWindow("24h", "2026-12-18T16:00:00.000Z", {
       turns: { finished: 4, succeeded: 3, failed: 1, canceled: 0 },
-      inputTokens: { sum: 18_420, recordedTurns: 3, notRecordedTurns: 1 },
-      outputTokens: { sum: 1_312, recordedTurns: 3, notRecordedTurns: 1 },
-      costUsd: { sum: 0.0071, recordedTurns: 3, notRecordedTurns: 1 },
+      modelCalls: 9,
+      inputTokens: { sum: 18_420, recordedCalls: 8, notRecordedCalls: 1 },
+      outputTokens: { sum: 1_312, recordedCalls: 8, notRecordedCalls: 1 },
+      costUsd: { sum: 0.0071, recordedCalls: 8, notRecordedCalls: 1 },
     }),
     usageWindow("7d", "2026-12-12T16:00:00.000Z", {
       turns: { finished: 27, succeeded: 24, failed: 2, canceled: 1 },
-      inputTokens: { sum: 412_903, recordedTurns: 24, notRecordedTurns: 3 },
-      outputTokens: { sum: 20_114, recordedTurns: 24, notRecordedTurns: 3 },
-      costUsd: { sum: 0.1834, recordedTurns: 24, notRecordedTurns: 3 },
+      modelCalls: 61,
+      inputTokens: { sum: 412_903, recordedCalls: 58, notRecordedCalls: 3 },
+      outputTokens: { sum: 20_114, recordedCalls: 58, notRecordedCalls: 3 },
+      costUsd: { sum: 0.1834, recordedCalls: 58, notRecordedCalls: 3 },
     }),
     usageWindow("30d", "2026-11-19T16:00:00.000Z", {
       turns: { finished: 96, succeeded: 90, failed: 4, canceled: 2 },
-      inputTokens: { sum: 1_604_250, recordedTurns: 90, notRecordedTurns: 6 },
-      outputTokens: { sum: 81_377, recordedTurns: 90, notRecordedTurns: 6 },
-      costUsd: { sum: 1.27, recordedTurns: 90, notRecordedTurns: 6 },
+      modelCalls: 214,
+      inputTokens: { sum: 1_604_250, recordedCalls: 208, notRecordedCalls: 6 },
+      outputTokens: { sum: 81_377, recordedCalls: 208, notRecordedCalls: 6 },
+      costUsd: { sum: 1.27, recordedCalls: 208, notRecordedCalls: 6 },
     }),
   ],
   activeTurns: 1,
@@ -628,24 +636,68 @@ const unrecordedUsage: BotSettingsPayload["usage"] = {
     usageWindow("24h", "2026-12-18T16:00:00.000Z"),
     usageWindow("7d", "2026-12-12T16:00:00.000Z", {
       turns: { finished: 2, succeeded: 1, failed: 0, canceled: 1 },
-      inputTokens: { sum: null, recordedTurns: 0, notRecordedTurns: 2 },
-      outputTokens: { sum: null, recordedTurns: 0, notRecordedTurns: 2 },
-      costUsd: { sum: null, recordedTurns: 0, notRecordedTurns: 2 },
+      modelCalls: 2,
+      inputTokens: { sum: null, recordedCalls: 0, notRecordedCalls: 2 },
+      outputTokens: { sum: null, recordedCalls: 0, notRecordedCalls: 2 },
+      costUsd: { sum: null, recordedCalls: 0, notRecordedCalls: 2 },
     }),
     usageWindow("30d", "2026-11-19T16:00:00.000Z", {
       turns: { finished: 2, succeeded: 1, failed: 0, canceled: 1 },
-      inputTokens: { sum: null, recordedTurns: 0, notRecordedTurns: 2 },
-      outputTokens: { sum: null, recordedTurns: 0, notRecordedTurns: 2 },
-      costUsd: { sum: null, recordedTurns: 0, notRecordedTurns: 2 },
+      modelCalls: 2,
+      inputTokens: { sum: null, recordedCalls: 0, notRecordedCalls: 2 },
+      outputTokens: { sum: null, recordedCalls: 0, notRecordedCalls: 2 },
+      costUsd: { sum: null, recordedCalls: 0, notRecordedCalls: 2 },
     }),
   ],
   activeTurns: 0,
   latestAnswer: { at: "2026-12-14T11:00:00.000Z", model: null },
 };
-const settings = (instructions: string, usage = recordedUsage): BotSettingsPayload => ({
+const spendAxis = (sum: number | null, recordedCalls: number, notRecordedCalls = 0) => ({
+  sum,
+  recordedCalls,
+  notRecordedCalls,
+});
+/** The owner's last 24 hours across all their bots, against the workspace's limits. */
+const memberSpend = (
+  cost: number | null,
+  calls: number,
+  limitUsd: number | null,
+  fields: Partial<BotMemberSpend> = {},
+): BotMemberSpend => ({
+  asOf: "2026-12-19T16:00:00.000Z",
+  since: "2026-12-18T16:00:00.000Z",
+  limits: { dailyLimitUsd: limitUsd, dailyModelCalls: 2_000, defaultDailyModelCalls: 2_000 },
+  bots: 2,
+  modelCalls: calls,
+  inputTokens: spendAxis(calls * 2_100, calls),
+  outputTokens: spendAxis(calls * 150, calls),
+  costUsd: spendAxis(cost, cost === null ? 0 : calls, cost === null ? calls : 0),
+  spendLimitReached: false,
+  callLimitReached: false,
+  spendRetryAt: null,
+  callsRetryAt: null,
+  ...fields,
+});
+const spendUnder = memberSpend(0.84, 9, 5);
+const spendNear = memberSpend(4.31, 96, 5, { costUsd: spendAxis(4.31, 94, 2) });
+const spendOver = memberSpend(5.02, 118, 5, {
+  spendLimitReached: true,
+  spendRetryAt: "2026-12-20T09:12:00.000Z",
+});
+const spendNoLimit = memberSpend(0.84, 9, null);
+const callsOver = memberSpend(null, 2_000, null, {
+  callLimitReached: true,
+  callsRetryAt: "2026-12-20T11:40:00.000Z",
+});
+const settings = (
+  instructions: string,
+  usage = recordedUsage,
+  spend: BotMemberSpend = spendUnder,
+): BotSettingsPayload => ({
   instructions,
   instructionsRevision: 3,
   usage,
+  spend,
 });
 const filledInstructions = `Answer in short bullet points.
 Lead with anything that is failing or waiting on me.
@@ -885,6 +937,47 @@ export default function BotsFixturePage() {
           )}
         />
       </Scenario>
+      <Scenario title="Spending limit reached, workspace owner">
+        <FixtureChat
+          page={page(
+            [
+              user(1, turnA, "Which of my sessions are waiting on me?"),
+              failureNotice(2, turnA, "bot_spend_limit_reached"),
+            ],
+            [failedTurn(turnA, "bot_spend_limit_reached")],
+          )}
+        />
+      </Scenario>
+      <Scenario title="Spending limit reached, member">
+        <FixtureChat
+          canManageWorkspace={false}
+          page={page(
+            [
+              user(1, turnA, "Which of my sessions are waiting on me?"),
+              tool(2, turnA, "list_inbox", "Checked the inbox", {}, 0),
+              failureNotice(3, turnA, "bot_spend_limit_reached", 1),
+            ],
+            [failedTurn(turnA, "bot_spend_limit_reached")],
+          )}
+        />
+      </Scenario>
+      <Scenario title="Model call limit reached, workspace owner">
+        <FixtureChat
+          page={page(
+            [user(1, turnA, "Status?"), failureNotice(2, turnA, "bot_call_limit_reached")],
+            [failedTurn(turnA, "bot_call_limit_reached")],
+          )}
+        />
+      </Scenario>
+      <Scenario title="Model call limit reached, member">
+        <FixtureChat
+          canManageWorkspace={false}
+          page={page(
+            [user(1, turnA, "Status?"), failureNotice(2, turnA, "bot_call_limit_reached")],
+            [failedTurn(turnA, "bot_call_limit_reached")],
+          )}
+        />
+      </Scenario>
       <Scenario title="Long content">
         <FixtureChat
           page={page(
@@ -1023,6 +1116,18 @@ export default function BotsFixturePage() {
       </SettingsScenario>
       <SettingsScenario title="Settings: instructions and usage">
         <FixtureSettings payload={settings(filledInstructions)} />
+      </SettingsScenario>
+      <SettingsScenario title="Settings: spend near the limit">
+        <FixtureSettings payload={settings(filledInstructions, recordedUsage, spendNear)} />
+      </SettingsScenario>
+      <SettingsScenario title="Settings: spend over the limit">
+        <FixtureSettings payload={settings(filledInstructions, recordedUsage, spendOver)} />
+      </SettingsScenario>
+      <SettingsScenario title="Settings: no dollar limit set">
+        <FixtureSettings payload={settings(filledInstructions, recordedUsage, spendNoLimit)} />
+      </SettingsScenario>
+      <SettingsScenario title="Settings: call limit reached, cost not recorded">
+        <FixtureSettings payload={settings(filledInstructions, unrecordedUsage, callsOver)} />
       </SettingsScenario>
       <SettingsScenario title="Settings: edited, then saved">
         <FixtureSettings
