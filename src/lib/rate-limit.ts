@@ -54,6 +54,8 @@ export const RATE_LIMITS = {
    * the member's own bots.
    */
   botManagement: { windowMs: 60_000, max: 30 },
+  /** GET and PUT /api/workspaces/:id/bot-spend — bot spending limits and the owners' spend view. */
+  workspaceBotSpend: { windowMs: 60_000, max: 30 },
   /** POST /api/workspaces/:id/maintenance/tick — manual worker recovery. */
   maintenance: { windowMs: 60_000, max: 3 },
   /** POST /api/sessions/:id/phase-action — approve/reject. */
@@ -225,6 +227,13 @@ export function describeRateLimits(): Array<{
       description:
         "Per signed-in user — caps listing, creating, renaming, archiving and unarchiving their bots.",
       ...RATE_LIMITS.botManagement,
+    },
+    {
+      endpoint: "GET, PUT /api/workspaces/:id/bot-spend",
+      scope: "workspaceBotSpend",
+      description:
+        "Per signed-in user — caps reading bot spending limits and spend, and saving the limits.",
+      ...RATE_LIMITS.workspaceBotSpend,
     },
     {
       endpoint: "POST /api/workspaces/:id/maintenance/tick",
