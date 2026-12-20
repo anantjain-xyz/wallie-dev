@@ -17,13 +17,15 @@ import {
 } from "@/features/bots/bot-thread-state";
 import { BOT_TURN_STOPPED_ERROR_CODE } from "@/lib/bots/contracts";
 
-/** How long the fixture's Stop and Unarchive take to "answer". */
+/** How long the fixture's Stop, Unarchive and (with `resolveCards`) cards take to "answer". */
 const FIXTURE_LATENCY_MS = 600;
 
 /**
  * The real chat view over fixture data. Sending appends an optimistic message
  * that stays "Sending…", and pressing a card's buttons leaves it confirming or
- * dismissing, Try again stays pending, and Forget stays forgetting: there is no server behind the fixture.
+ * dismissing (with `resolveCards`, the card is resolved after a moment, as the
+ * recorded outcome would arrive), Try again stays pending, and Forget stays
+ * forgetting: there is no server behind the fixture.
  * Stop and Unarchive answer after a moment as the routes would. With `arrival`,
  * a fixture control delivers that page as a catch-up read would.
  */
@@ -38,6 +40,7 @@ export function FixtureChat({
   notes = {},
   page,
   pending = [],
+  resolveCards = false,
   retries = {},
   stops = {},
   toolStepsOpen,
@@ -57,6 +60,8 @@ export function FixtureChat({
   notes?: Record<string, BotNoteLocal>;
   page: BotThreadPage;
   pending?: PendingBotMessage[];
+  /** Confirm and Dismiss settle the card after a moment instead of staying in flight. */
+  resolveCards?: boolean;
   /** This tab's Try again requests, by failed turn id. */
   retries?: Record<string, BotTurnRetryLocal>;
   /** This tab's Stop requests, by turn id. */
@@ -97,6 +102,25 @@ export function FixtureChat({
     }, FIXTURE_LATENCY_MS);
   }
 
+  function settleCard(messageId: string, outcome: "confirmed" | "dismissed") {
+    window.setTimeout(() => {
+      const sequence = (stateRef.current.messages.at(-1)?.sequence ?? 0) + 1;
+      dispatch({
+        type: "card-recorded",
+        messageId,
+        message: {
+          id: crypto.randomUUID(),
+          sequence,
+          requestId: crypto.randomUUID(),
+          turnId: null,
+          createdAt: new Date().toISOString(),
+          view: "card_resolution",
+          resolution: { cardMessageId: messageId, outcome, resultCode: null },
+        },
+      });
+    }, FIXTURE_LATENCY_MS);
+  }
+
   const view = (
     <BotChatView
       canManageWorkspace={canManageWorkspace}
@@ -105,12 +129,14 @@ export function FixtureChat({
       initialDraft={initialDraft}
       initialNow={initialNow}
       olderStatus="idle"
-      onConfirmCard={(message) =>
-        dispatch({ type: "card-local", messageId: message.id, local: { phase: "confirming" } })
-      }
-      onDismissCard={(message) =>
-        dispatch({ type: "card-local", messageId: message.id, local: { phase: "dismissing" } })
-      }
+      onConfirmCard={(message) => {
+        dispatch({ type: "card-local", messageId: message.id, local: { phase: "confirming" } });
+        if (resolveCards) settleCard(message.id, "confirmed");
+      }}
+      onDismissCard={(message) => {
+        dispatch({ type: "card-local", messageId: message.id, local: { phase: "dismissing" } });
+        if (resolveCards) settleCard(message.id, "dismissed");
+      }}
       onDismissPending={(requestId) => dispatch({ type: "pending-dismissed", requestId })}
       onForgetNote={(noteId) =>
         dispatch({ type: "note-local", noteId, local: { phase: "forgetting" } })

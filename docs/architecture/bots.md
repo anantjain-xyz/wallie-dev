@@ -2051,17 +2051,25 @@ RLS client and the two authenticated RPCs only.
   name, arguments and, when it failed, its `error_code`. It tolerates unknown
   shapes and falls back to a generic row. `parseBotSessionEventNotice` reads
   a session-event notice only with a known event, a session id and number
-  and a `/w/<slug>/sessions/<n>` path; it renders as a compact row (label,
-  time, sentence, and a "Review #n", "Answer #n" or "Open #n" link, no
-  buttons), and anything else as plain text. `parseBotCard` accepts a card only
+  and a `/w/<slug>/sessions/<n>` path; it renders as a compact row
+  (`bot-event-row.tsx`), and anything else as plain text. `parseBotCard` accepts a card only
   with every identity its action needs and a `/w/<slug>/sessions/<n>` path;
   anything else shows its sentence without buttons.
-- **Cards.** A card shows its sentence, the session as a link, what
-  confirming does, and Confirm and Dismiss buttons named after the action and
-  target ("Approve Plan v2 of #12"). Its state is pending, confirming,
-  confirmed, dismissed, failed (with the reason in plain words and a link to
-  the session), or expired after `expires_at`; on an archived bot it can no
-  longer be confirmed. The `card_resolved` notice settles its card and is
+- **Cards.** `bot-card.tsx`. A waiting card is headed "Needs your OK", then
+  a title saying what will happen ("Approve Plan v2", `botCardTitle`), the
+  session as one compact linked line (number, title, stage; a new-session
+  card shows its drafted title, or that it has none, and the factory), the
+  question and drafted text read-only in the box an editable draft would use,
+  what confirming does, and one button named for the action (its accessible
+  name names the target, "Approve Plan v2 of #12") beside a quiet Dismiss.
+  While in flight the pressed button shows a spinner and "Approving…". Once
+  resolved the card collapses to one result line: done ("Approved Plan v2 of
+  #12." and a link to the session, `botCardDoneLine`), dismissed, failed or
+  not confirmed (the reason in plain words and a link to the session, where
+  the member can try again themselves), expired after `expires_at`, or, on an
+  archived bot, no longer confirmable. A text card's line has "What was sent"
+  (or "Show the draft") to reopen the exact text. The card's text is not
+  editable: the browser sends the stored text unchanged. The `card_resolved` notice settles its card and is
   never a row of its own. Confirm calls the action's route from the browser
   (`bot-card-actions.ts`, reusing `archiveSessionFromClient` and
   `unarchiveSessionFromClient`), then records the outcome with
@@ -2080,6 +2088,28 @@ resultCode?}`, which calls `resolve_bot_card` with the RLS client
   failed run is still the session's newest).
   State changes are announced, and focus moves to the card's status line when
   its buttons go.
+- **Session events.** One line per notice under a dot by kind (accent for a
+  review or question, danger for a failed run, success for done): the label,
+  the stage and the session as a `#n` link (its accessible name says
+  "Review #n", "Answer #n" or "Open #n"), and the time. While the event is
+  open (`botOpenEventKeys`: a review, question or failed run from the last 24
+  hours that no later event about the same session and no card about it
+  confirmed since has answered), the row offers questions that send at once,
+  like starter prompts: "Brief me" and "Draft feedback" for a review, "Draft
+  an answer" for a question, "Why?" and "Retry" for a failed run ("Why?" only
+  when its budget ran out). They only ask the bot; nothing acts on the
+  session without a card. An answered event keeps its line with a hollow dot
+  and no questions; an archived bot offers none.
+- **Waiting on you.** Above the composer, `BotWaitingTray` lists what
+  `botWaitingItems` (`bot-thread-layout.ts`) finds still waiting in the
+  loaded thread, in thread order: pending cards ("Approve · #142") and open
+  events no waiting card stands for ("Run failed · #131"), with a count. A
+  chip scrolls its row to the middle and moves focus to it. It shows only
+  while something waits and the bot can act, and scrolls sideways on a narrow
+  screen. The tray is outside the scroller, which stays pinned to the bottom
+  when it appears or goes. The thread cannot see what the member did on a
+  session page, so an event stops waiting after a day. A new thread's hello
+  has nothing loaded to list and shows no tray.
 - **Posting.** `POST /api/bots/<botId>/messages` takes `{ body, requestId }`
   and calls `post_bot_message`. The client generates the request id, shows the
   message at once, and resends the same id on Retry, so a retry after a lost
@@ -2222,7 +2252,12 @@ renders one conversation full height: a normal thread, a reply in progress
 with Stop (and a button that delivers the reply), thinking before any tool
 step, a stopped reply, a Stop that failed, a failed reply with Try again, a
 long thread across days, a new thread for the default bot and for a bot with
-a custom look and colour, and an archived bot with and without messages.
+a custom look and colour, an archived bot with and without messages, every
+action and text card waiting, cards confirming and dismissing, resolved cards
+(done, dismissed, failed, not confirmed, a result to save again, expired,
+unknown), an expired card, every session event with its questions, and a
+thread with several things waiting in the tray. On that page Confirm and
+Dismiss settle the card after a moment.
 `/dev/settings?page=usage&botSpend=1`
 renders Bot spending in every form state, read-only for a member, and the
 owners' table with not-recorded values and an empty workspace.

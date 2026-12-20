@@ -6,11 +6,14 @@ import type {
   BotThreadPage,
   BotTurnView,
 } from "@/features/bots/bot-thread-contracts";
+import type { BotCardLocalState } from "@/features/bots/bot-thread-state";
 import { type BotMessageRow, serializeBotMessage } from "@/features/bots/bot-thread.server";
 import {
   BOT_TURN_ERROR_DETAILS,
   BOT_TURN_STOPPED_ERROR_CODE,
   botNoticeCode,
+  type BotCardOutcome,
+  type BotSessionCardAction,
   type BotTurnErrorCode,
 } from "@/lib/bots/contracts";
 import type { Json } from "@/lib/supabase/database.types";
@@ -36,6 +39,13 @@ export const THREAD_STATES = [
   "archived",
   "archived-empty",
   "custom",
+  "cards",
+  "text-cards",
+  "confirming",
+  "resolved",
+  "expired",
+  "events",
+  "waiting",
 ] as const;
 export type ThreadState = (typeof THREAD_STATES)[number];
 
@@ -45,6 +55,10 @@ export type ThreadFixture = {
   arrival: BotThreadPage | null;
   /** This tab's Stop requests, by turn id. */
   stops?: Record<string, { phase: "failed"; error: "network" }>;
+  /** This tab's card states, by card message id. */
+  cards?: Record<string, BotCardLocalState>;
+  /** Sessions this tab started from new-session cards, by card message id. */
+  createdSessions?: Record<string, string>;
 };
 
 const wallie: BotSummary = {
@@ -100,6 +114,7 @@ function thread(now: number) {
   return {
     at,
     messages,
+    raw: add,
     user: (minutesAgo: number, turn: string, text: string) =>
       add(minutesAgo, turn, { author: "user", kind: "message", body_md: text }),
     reply: (minutesAgo: number, turn: string, markdown: string) =>
@@ -136,8 +151,197 @@ function thread(now: number) {
         body_md: BOT_TURN_ERROR_DETAILS[code],
         payload: { code: botNoticeCode(code), error_code: code, final: true, step: step++ },
       }),
+    /** A card as `propose_bot_session_action` writes it; open for a day from `minutesAgo`. */
+    card: (
+      minutesAgo: number,
+      turn: string,
+      action: BotSessionCardAction,
+      sentence: string,
+      session: FixtureSession,
+      expected: Record<string, Json>,
+      input?: Record<string, string>,
+      /** Minutes ago the card expired; by default a day after it was proposed. */
+      expiredMinutesAgo?: number,
+    ) =>
+      add(minutesAgo, turn, {
+        author: "bot",
+        kind: "card",
+        body_md: sentence,
+        payload: {
+          card: "session_action",
+          version: 1,
+          action,
+          step: step++,
+          request_id: `00000000-0000-4000-b100-${pad(sequence + 1)}`,
+          resolution_request_id: `00000000-0000-4000-b200-${pad(sequence + 1)}`,
+          expires_at: at(expiredMinutesAgo ?? minutesAgo - 24 * 60),
+          session: {
+            id: sessionId(session.number),
+            number: session.number,
+            title: session.title,
+            path: `/w/acme/sessions/${session.number}`,
+            workspace_id: WORKSPACE_ID,
+            factory_id: "00000000-0000-4000-8000-0000000000fa",
+          },
+          expected,
+          ...(input ? { input } : {}),
+        },
+      }),
+    /** A new-session card as `propose_bot_session_action` writes it. */
+    newSessionCard: (
+      minutesAgo: number,
+      turn: string,
+      input: { title: string | null; prompt: string },
+    ) =>
+      add(minutesAgo, turn, {
+        author: "bot",
+        kind: "card",
+        body_md: `Start a new session in Platform: “${input.title ?? "Untitled"}”.`,
+        payload: {
+          card: "new_session",
+          version: 1,
+          action: "create_session",
+          step: step++,
+          request_id: `00000000-0000-4000-b100-${pad(sequence + 1)}`,
+          resolution_request_id: `00000000-0000-4000-b200-${pad(sequence + 1)}`,
+          expires_at: at(minutesAgo - 24 * 60),
+          workspace: { id: WORKSPACE_ID, slug: "acme" },
+          factory: {
+            id: "00000000-0000-4000-b400-000000000001",
+            slug: "platform",
+            name: "Platform",
+            is_default: false,
+          },
+          expected: { scope: "factory", definition_digest: "5f".repeat(32) },
+          input,
+        },
+      }),
+    /** The notice `resolve_bot_card` appends: it settles its card and is no row of its own. */
+    resolved: (
+      minutesAgo: number,
+      card: BotThreadMessage,
+      outcome: BotCardOutcome,
+      resultCode: string | null = null,
+    ) =>
+      add(minutesAgo, null, {
+        author: "system",
+        kind: "notice",
+        body_md: "Resolved.",
+        payload: {
+          code: "card_resolved",
+          card_message_id: card.id,
+          outcome,
+          result_code: resultCode,
+        },
+      }),
+    /** A session-event notice as `internal.deliver_bot_session_event` writes it. */
+    event: (
+      minutesAgo: number,
+      event: "review_ready" | "clarification_asked" | "run_failed" | "session_done",
+      sentence: string,
+      session: FixtureSession,
+      extra: Record<string, Json> = {},
+    ) =>
+      add(minutesAgo, null, {
+        author: "system",
+        kind: "notice",
+        body_md: sentence,
+        payload: {
+          code: "session_event",
+          event,
+          session: {
+            id: sessionId(session.number),
+            number: session.number,
+            title: session.title,
+            path: `/w/acme/sessions/${session.number}`,
+          },
+          ...extra,
+        },
+      }),
+    /** A brief the runner wrote for a session-event notice. */
+    brief: (
+      minutesAgo: number,
+      turn: string,
+      notice: BotThreadMessage,
+      event: "review_ready" | "run_failed",
+      session: FixtureSession,
+      markdown: string,
+    ) =>
+      add(minutesAgo, turn, {
+        author: "bot",
+        kind: "message",
+        body_md: markdown,
+        payload: {
+          final: true,
+          model: "openrouter/auto",
+          step: step++,
+          brief: {
+            notice_message_id: notice.id,
+            event,
+            session: {
+              id: sessionId(session.number),
+              number: session.number,
+              title: session.title,
+              path: `/w/acme/sessions/${session.number}`,
+            },
+          },
+        },
+      }),
   };
 }
+
+type FixtureSession = { number: number; title: string };
+const WORKSPACE_ID = "00000000-0000-4000-8000-0000000000aa";
+const sessionId = (number: number) => `00000000-0000-4000-b300-${pad(number)}`;
+
+const CHECKOUT = { number: 142, title: "Fix flaky checkout test" };
+const CSV = { number: 139, title: "Add CSV export" };
+const BILLING = { number: 131, title: "Migrate billing webhooks" };
+const ONBOARDING = { number: 150, title: "Ship the new onboarding" };
+const SEARCH = { number: 120, title: "Spike: search indexing" };
+const IMPORTER = { number: 128, title: "Rewrite the importer" };
+const NIGHTLY = { number: 147, title: "Speed up nightly sync" };
+
+const PLAN_REVIEW = {
+  stage_id: "00000000-0000-4000-8000-0000000000b1",
+  stage_slug: "plan",
+  stage_name: "Plan",
+  artifact_id: "00000000-0000-4000-8000-0000000000b2",
+  artifact_version: 2,
+  review_revision: 4,
+};
+const SPEC_QUESTION = {
+  stage_id: "00000000-0000-4000-8000-0000000000b6",
+  stage_slug: "spec",
+  stage_name: "Specification",
+  artifact_id: "00000000-0000-4000-8000-0000000000b7",
+  artifact_version: 1,
+  review_revision: 2,
+  clarification_id: "00000000-0000-4000-8000-0000000000b8",
+  question: "Should the CSV columns follow the report order, or be alphabetical?",
+};
+const FAILED_BUILD = {
+  run_id: "00000000-0000-4000-8000-0000000000b3",
+  run_status: "error",
+  stage_slug: "build",
+  stage_name: "Build",
+};
+const RUNNING_BUILD = {
+  run_id: "00000000-0000-4000-8000-0000000000b4",
+  cancel_via: "session",
+  stage_slug: "build",
+  stage_name: "Build",
+};
+const FEEDBACK = `The 8-second timeout is tight for the payment gateway in staging.
+
+- Make the timeout configurable, defaulting to 15 seconds.
+- Keep the new test, and add one for a slow but successful response.`;
+const ANSWER_TEXT =
+  "Use the report order, so the export matches what people see on screen. Put the session number first.";
+const PROMPT = `Add a CSV export to the weekly report.
+
+- One row per session, columns in the order the report shows them.
+- Add a download button next to “Share”.`;
 
 function turn(
   id: string,
@@ -306,6 +510,289 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
         arrival: page(wallie, t.messages, [
           { ...running, status: "succeeded", updatedAt: t.at(0) },
         ]),
+      };
+    }
+    case "cards":
+    case "confirming":
+    case "expired": {
+      const turns = history(t);
+      t.user(8, c, "Approve #142, retry #131 and stop #150.");
+      t.tool(7.8, c, "get_session", "Read session #142", { number: 142 });
+      t.tool(7.6, c, "list_runs", "Listed the runs of #131", { number: 131 });
+      const approve = t.card(
+        7.4,
+        c,
+        "approve",
+        "Approve the Plan stage (version 2) of #142 “Fix flaky checkout test”.",
+        CHECKOUT,
+        PLAN_REVIEW,
+        undefined,
+        state === "expired" ? 1 : undefined,
+      );
+      const retry = t.card(
+        7.3,
+        c,
+        "retry",
+        "Retry the failed Build run of #131.",
+        BILLING,
+        FAILED_BUILD,
+      );
+      t.card(7.2, c, "cancel", "Stop the running Build work of #150.", ONBOARDING, RUNNING_BUILD);
+      t.reply(7, c, "Three cards above. Nothing changes until you confirm each one.");
+      const d = turnId(4);
+      t.user(5, d, "And archive #131, unarchive #120.");
+      t.card(4.8, d, "archive", "Archive #131 “Migrate billing webhooks”.", BILLING, {
+        archived_at: null,
+        run_id: null,
+      });
+      t.card(4.7, d, "unarchive", "Unarchive #120 “Spike: search indexing”.", SEARCH, {
+        archived_at: "2026-12-18T10:00:00.123456+00:00",
+      });
+      t.reply(4.5, d, "Two more above.");
+      return {
+        page: page(wallie, t.messages, [
+          ...turns,
+          turn(c, "succeeded", t.at(8)),
+          turn(d, "succeeded", t.at(5)),
+        ]),
+        arrival: null,
+        cards:
+          state === "confirming"
+            ? { [approve.id]: { phase: "confirming" }, [retry.id]: { phase: "dismissing" } }
+            : undefined,
+      };
+    }
+    case "text-cards": {
+      const turns = history(t);
+      t.user(
+        6,
+        c,
+        "Request changes on #142's plan, answer #139: report order, and start a Platform session for the CSV export.",
+      );
+      t.tool(5.8, c, "read_artifact", "Read the Plan of #142", { number: 142 });
+      t.card(
+        5.6,
+        c,
+        "request_changes",
+        "Request changes to the Plan stage (version 2) of #142 “Fix flaky checkout test”.",
+        CHECKOUT,
+        PLAN_REVIEW,
+        { feedback: FEEDBACK },
+      );
+      t.card(
+        5.5,
+        c,
+        "answer_clarification",
+        "Answer the question on #139 “Add CSV export”.",
+        CSV,
+        SPEC_QUESTION,
+        {
+          answer: ANSWER_TEXT,
+        },
+      );
+      t.newSessionCard(5.4, c, { title: "Weekly report CSV export", prompt: PROMPT });
+      t.reply(5, c, "I drafted three cards above. Nothing is sent until you confirm each one.");
+      return {
+        page: page(wallie, t.messages, [...turns, turn(c, "succeeded", t.at(6))]),
+        arrival: null,
+      };
+    }
+    case "resolved": {
+      const turns = history(t);
+      t.user(12, c, "Approve #142, retry #131 and stop #150.");
+      const approve = t.card(
+        11.8,
+        c,
+        "approve",
+        "Approve the Plan stage (version 2) of #142.",
+        CHECKOUT,
+        PLAN_REVIEW,
+      );
+      const retry = t.card(
+        11.7,
+        c,
+        "retry",
+        "Retry the failed Build run of #131.",
+        BILLING,
+        FAILED_BUILD,
+      );
+      const cancel = t.card(
+        11.6,
+        c,
+        "cancel",
+        "Stop the running Build work of #150.",
+        ONBOARDING,
+        RUNNING_BUILD,
+      );
+      t.reply(11.5, c, "Three cards above.");
+      t.resolved(11, approve, "confirmed");
+      t.resolved(10.9, retry, "failed", "stale");
+      t.resolved(10.8, cancel, "failed", "unconfirmed");
+      const d = turnId(4);
+      t.user(9, d, "Archive #131, send the feedback on #142 and start the CSV export session.");
+      const archive = t.card(8.8, d, "archive", "Archive #131.", BILLING, {
+        archived_at: null,
+        run_id: null,
+      });
+      const feedback = t.card(
+        8.7,
+        d,
+        "request_changes",
+        "Request changes to the Plan stage (version 2) of #142.",
+        CHECKOUT,
+        PLAN_REVIEW,
+        { feedback: FEEDBACK },
+      );
+      const start = t.newSessionCard(8.6, d, { title: "Weekly report CSV export", prompt: PROMPT });
+      t.reply(8.5, d, "Three more above.");
+      t.resolved(8, archive, "dismissed");
+      t.resolved(7.9, feedback, "confirmed");
+      t.resolved(7.8, start, "confirmed");
+      const e = turnId(5);
+      t.user(6, e, "Unarchive #120, and what about yesterday's card for #147?");
+      const unarchive = t.card(5.8, e, "unarchive", "Unarchive #120.", SEARCH, {
+        archived_at: "2026-12-18T10:00:00.123456+00:00",
+      });
+      t.card(
+        5.7,
+        e,
+        "approve",
+        "Approve the Plan stage (version 2) of #147.",
+        NIGHTLY,
+        PLAN_REVIEW,
+        undefined,
+        1,
+      );
+      // A card kind this build does not know: its sentence, no buttons.
+      t.raw(5.6, e, {
+        author: "bot",
+        kind: "card",
+        body_md: "Answer the review thread on #139 with “Columns in report order”.",
+        payload: { card: "session_thread_reply", version: 2 },
+      });
+      t.reply(5.5, e, "One of these has expired; the other I can’t act on from here.");
+      return {
+        page: page(wallie, t.messages, [
+          ...turns,
+          turn(c, "succeeded", t.at(12)),
+          turn(d, "succeeded", t.at(9)),
+          turn(e, "succeeded", t.at(6)),
+        ]),
+        arrival: null,
+        cards: {
+          [unarchive.id]: { phase: "record_failed", outcome: "confirmed", resultCode: null },
+        },
+        createdSessions: { [start.id]: "/w/acme/sessions/151" },
+      };
+    }
+    case "events":
+    case "waiting": {
+      const turns = history(t, 60);
+      const review = t.event(
+        34,
+        "review_ready",
+        'The Plan stage (version 2) of #142 "Fix flaky checkout test" is ready for review.',
+        CHECKOUT,
+        { stage: { slug: "plan", name: "Plan" }, artifact: { version: 2 } },
+      );
+      const b = turnId(6);
+      t.tool(33.8, b, "get_session", "Read session #142", { number: 142 });
+      t.tool(33.6, b, "read_artifact", "Read the Plan of #142", { number: 142 });
+      t.brief(
+        33.4,
+        b,
+        review,
+        "review_ready",
+        CHECKOUT,
+        "- Retries the payment step only when the gateway times out, and adds a test for it.\n- Version 1 retried every failure; this version fixes that.\n- Check the new 8-second timeout before you decide.\n\n**Your call:** approve the plan or request changes.",
+      );
+      t.event(
+        30,
+        "run_failed",
+        'The Build run of #131 "Migrate billing webhooks" failed and will not be retried automatically.',
+        BILLING,
+        { reason: "run_error", stage: { slug: "build", name: "Build" } },
+      );
+      t.event(
+        24,
+        "clarification_asked",
+        'The Specification stage (version 1) of #139 "Add CSV export" has a question waiting for an answer.',
+        CSV,
+        { stage: { slug: "spec", name: "Specification" } },
+      );
+      const briefTurns = [{ ...turn(b, "succeeded", t.at(34)), briefOfMessageId: review.id }];
+      if (state === "events") {
+        t.event(
+          20,
+          "run_failed",
+          '#128 "Rewrite the importer" stopped: its execution budget is exhausted, so nothing is retried automatically.',
+          IMPORTER,
+          { reason: "budget_exhausted" },
+        );
+        t.event(
+          15,
+          "session_done",
+          '#150 "Ship the new onboarding" was approved at its last stage and is done.',
+          ONBOARDING,
+        );
+        // Answered: a later card about #147 was confirmed, so it asks nothing more.
+        t.event(
+          14,
+          "review_ready",
+          'The Build stage (version 1) of #147 "Speed up nightly sync" is ready for review.',
+          NIGHTLY,
+          { stage: { slug: "build", name: "Build" }, artifact: { version: 1 } },
+        );
+        t.user(12, c, "Approve #147.");
+        const approve = t.card(
+          11.8,
+          c,
+          "approve",
+          "Approve the Build stage (version 1) of #147.",
+          NIGHTLY,
+          {
+            ...PLAN_REVIEW,
+            stage_slug: "build",
+            stage_name: "Build",
+            artifact_version: 1,
+          },
+        );
+        t.reply(11.6, c, "Ready when you are.");
+        t.resolved(11, approve, "confirmed");
+        return {
+          page: page(wallie, t.messages, [...turns, ...briefTurns, turn(c, "succeeded", t.at(12))]),
+          arrival: null,
+        };
+      }
+      t.user(
+        6,
+        c,
+        "Approve the plan for #142, and draft an answer for #139: columns in report order.",
+      );
+      t.tool(5.8, c, "read_artifact", "Read the Plan of #142", { number: 142 });
+      t.card(
+        5.6,
+        c,
+        "approve",
+        "Approve the Plan stage (version 2) of #142.",
+        CHECKOUT,
+        PLAN_REVIEW,
+      );
+      t.card(
+        5.5,
+        c,
+        "answer_clarification",
+        "Answer the question on #139 “Add CSV export”.",
+        CSV,
+        SPEC_QUESTION,
+        {
+          answer: ANSWER_TEXT,
+        },
+      );
+      t.reply(5.2, c, "Both are ready below.");
+      return {
+        page: page(wallie, t.messages, [...turns, ...briefTurns, turn(c, "succeeded", t.at(6))]),
+        arrival: null,
       };
     }
     case "empty":
