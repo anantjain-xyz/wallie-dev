@@ -14,7 +14,7 @@ import {
 import { Spinner } from "@/components/shared/spinner";
 import { WallieMark } from "@/components/shared/wallie-mark";
 import { useOptionalLiveRegion } from "@/components/ui/live-region";
-import { allowsMotion, MOTION_EASING } from "@/components/ui/motion";
+import { allowsMotion } from "@/components/ui/motion";
 import { insertDictatedText } from "@/features/dictation/text-insertion";
 import type { WallieRealtimeConnectionState } from "@/features/wallie/activity-summary";
 import { BOT_OPENROUTER_SECRET_NAME } from "@/lib/bots/contracts";
@@ -501,7 +501,9 @@ export function BotChatView({
           { boxShadow: "0 0 0 3px var(--accent-soft), 0 0 0 4px var(--accent)", offset: 0.4 },
           { boxShadow: "0 0 0 0 transparent", offset: 1 },
         ],
-        { duration: 1100, easing: MOTION_EASING.out },
+        // `MOTION_EASING.out`, written out: importing the token would add an
+        // export to the motion module every route's shared chunk carries.
+        { duration: 1100, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
       );
     }
   }
