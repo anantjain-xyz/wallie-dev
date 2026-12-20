@@ -44,6 +44,8 @@ export type BotCardLocalState =
        * recorded so a retried recording records what really went out.
        */
       sentText?: string;
+      /** The newest message in the thread when the action finished (see `BotCardStoredOutcome`). */
+      afterSequence?: number;
     };
 
 /**
@@ -95,6 +97,12 @@ export type BotThreadState = {
    * sessions list instead.
    */
   createdSessions: Record<string, string>;
+  /**
+   * The newest message the thread showed when this tab's action on a card
+   * finished, by card message id. Kept after the outcome is recorded: the
+   * notice can land much later, and it must not answer events from in between.
+   */
+  cardBoundaries: Record<string, number>;
   /** Try again requests this tab made, by the failed turn's id. */
   retries: Record<string, BotTurnRetryLocal>;
   /** Forget requests this tab made from saved-note notices, by note id. */
@@ -141,6 +149,7 @@ export function initialBotThreadState(page: BotThreadPage): BotThreadState {
     unavailable: false,
     cards: {},
     createdSessions: {},
+    cardBoundaries: {},
     retries: {},
     notes: {},
     stops: {},
@@ -245,13 +254,20 @@ export function botThreadReducer(state: BotThreadState, action: BotThreadAction)
       else delete cards[action.messageId];
       const sessionPath =
         action.local && "sessionPath" in action.local ? action.local.sessionPath : undefined;
+      const boundary =
+        action.local && "afterSequence" in action.local ? action.local.afterSequence : undefined;
+      const cardBoundaries =
+        boundary === undefined || state.cardBoundaries[action.messageId] === boundary
+          ? state.cardBoundaries
+          : { ...state.cardBoundaries, [action.messageId]: boundary };
       return sessionPath && state.createdSessions[action.messageId] !== sessionPath
         ? {
             ...state,
             cards,
+            cardBoundaries,
             createdSessions: { ...state.createdSessions, [action.messageId]: sessionPath },
           }
-        : { ...state, cards };
+        : { ...state, cards, cardBoundaries };
     }
     case "card-recorded": {
       const cards = { ...state.cards };
@@ -511,6 +527,10 @@ export type BotThreadRow =
       message: Extract<BotThreadMessage, { view: "card" }>;
       /** The `card_resolved` notice for this card, once one is loaded. */
       resolution: BotCardResolution | null;
+      /** That notice's sequence: the card was resolved after every message below it. */
+      resolvedSequence: number | null;
+      /** This tab's action on the card finished after this message (`cardBoundaries`). */
+      actedAfter: number | null;
     }
   | {
       type: "turn-outcome";
@@ -561,16 +581,20 @@ export function botForgottenNoteIds(messages: readonly BotThreadMessage[]): Read
  * retried. Unconfirmed sends come last.
  */
 export function buildBotThreadRows(
-  state: Pick<BotThreadState, "messages" | "turns" | "pending">,
+  state: Pick<BotThreadState, "messages" | "turns" | "pending"> &
+    Partial<Pick<BotThreadState, "cardBoundaries">>,
 ): BotThreadRow[] {
   const lastIndexByTurn = new Map<string, number>();
   const turnsWithNotice = new Set<string>();
-  const resolutions = new Map<string, BotCardResolution>();
+  const resolutions = new Map<string, { resolution: BotCardResolution; sequence: number }>();
   state.messages.forEach((message, index) => {
     if (message.view === "card_resolution") {
       // The first notice wins; `resolve_bot_card` stores at most one per card.
       if (!resolutions.has(message.resolution.cardMessageId)) {
-        resolutions.set(message.resolution.cardMessageId, message.resolution);
+        resolutions.set(message.resolution.cardMessageId, {
+          resolution: message.resolution,
+          sequence: message.sequence,
+        });
       }
       return;
     }
@@ -621,7 +645,9 @@ export function buildBotThreadRows(
         type: "card",
         key: `card-${message.sequence}`,
         message,
-        resolution: resolutions.get(message.id) ?? null,
+        resolution: resolutions.get(message.id)?.resolution ?? null,
+        resolvedSequence: resolutions.get(message.id)?.sequence ?? null,
+        actedAfter: state.cardBoundaries?.[message.id] ?? null,
       });
     } else {
       rows.push({ type: "message", key: `message-${message.sequence}`, message });

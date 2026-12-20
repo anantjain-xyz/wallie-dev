@@ -513,19 +513,22 @@ describe("BotChatView action cards", () => {
 
   it("disables both buttons while confirming", () => {
     renderCards([approve], { cards: { [approve.id]: { phase: "confirming" } } });
-    expect(screen.getByRole("button", { name: "Approve Plan v2 of #12" })).toBeDisabled();
+    const confirm = screen.getByRole("button", { name: "Approve Plan v2 of #12" });
+    expect(confirm).toBeDisabled();
+    // The pending state is on the button itself.
+    expect(confirm).toHaveTextContent("Approving…");
     expect(screen.getByRole("button", { name: "Dismiss “Approve Plan v2 of #12”" })).toBeDisabled();
-    expect(screen.getByText("Approving…")).toBeInTheDocument();
   });
 
   it.each([
-    ["confirmed", null, /Approved\./u],
-    ["dismissed", null, /Dismissed\. Nothing was changed\./u],
+    ["confirmed", null, /Approved Plan v2 of #12\./u],
+    ["dismissed", null, /Dismissed: Approve Plan v2 for #12\. Nothing was changed\./u],
     ["failed", "stale_version", /The session changed since this was proposed/u],
     ["failed", "unconfirmed", /couldn’t confirm whether it went through/u],
-  ] as const)("shows a %s card without buttons", (outcome, code, text) => {
+  ] as const)("collapses a %s card to one line without buttons", (outcome, code, text) => {
     renderCards([approve, testResolution(approve.id, outcome, 4, code)]);
     expect(screen.queryByRole("button", { name: /Approve Plan/u })).not.toBeInTheDocument();
+    expect(screen.queryByText("Needs your OK")).not.toBeInTheDocument();
     expect(screen.getByText(text)).toBeInTheDocument();
     expect(screen.queryByText("Confirmed.")).not.toBeInTheDocument();
     if (outcome === "failed") {
@@ -539,7 +542,7 @@ describe("BotChatView action cards", () => {
   it("shows an expired card without buttons", () => {
     renderCards([testCardMessage(testCard("approve", { expiresAt: "2026-12-19T09:00:00.000Z" }))]);
     expect(screen.queryByRole("button", { name: /Approve Plan/u })).not.toBeInTheDocument();
-    expect(screen.getByText(/This request expired\. Nothing was changed\./u)).toBeInTheDocument();
+    expect(screen.getByText(/this request expired\. Nothing was changed\./u)).toBeInTheDocument();
   });
 
   it("closes cards on an archived bot", () => {
@@ -583,7 +586,7 @@ describe("BotChatView action cards", () => {
         workspaceSlug="acme"
       />,
     );
-    expect(document.activeElement).toHaveTextContent(/Approved\./u);
+    expect(document.activeElement).toHaveTextContent(/Approved Plan v2 of #12\./u);
   });
 
   it("shows a card it cannot act on as text", () => {
@@ -631,8 +634,9 @@ describe("BotChatView action cards", () => {
 
     it("shows a new session's factory, title and prompt, and confirms it", () => {
       const { onConfirmCard, onDismissCard } = renderCards([newSession]);
-      expect(screen.getByText("Factory Platform")).toBeInTheDocument();
+      expect(screen.getByText("Platform")).toBeInTheDocument();
       expect(screen.getByText("CSV export")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Start a session in Platform" })).toBeVisible();
       expect(region("Prompt Wallie drafted").textContent).toBe(TEST_PROMPT);
       fireEvent.click(screen.getByRole("button", { name: "Start a session in Platform" }));
       expect(onConfirmCard).toHaveBeenCalledWith(newSession, newSession.card);
@@ -669,26 +673,43 @@ describe("BotChatView action cards", () => {
     });
 
     it.each([
-      ["dismissed", null, /Dismissed\. Nothing was sent or changed\./u],
+      [
+        "dismissed",
+        null,
+        /Dismissed: Start a session in Platform\. Nothing was sent or changed\./u,
+      ],
       ["failed", "session_options_changed", /definition changed since this was proposed/u],
       ["failed", "unconfirmed", /couldn’t confirm whether the session was started/u],
     ] as const)(
-      "shows a %s new-session card without buttons, text still shown",
+      "shows a %s new-session card without buttons, the draft one press away",
       (outcome, code, copy) => {
         renderCards([newSession, testResolution(newSession.id, outcome, 8, code)]);
         expect(screen.queryByRole("button", { name: /Start a session/u })).not.toBeInTheDocument();
         expect(screen.getByText(copy)).toBeInTheDocument();
+        expect(screen.queryByRole("region", { name: "Prompt Wallie drafted" })).toBeNull();
+        const show = screen.getByRole("button", { name: "Show the draft" });
+        expect(show).toHaveAttribute("aria-expanded", "false");
+        fireEvent.click(show);
+        expect(screen.getByRole("button", { name: "Hide" })).toHaveAttribute(
+          "aria-expanded",
+          "true",
+        );
         expect(region("Prompt Wallie drafted").textContent).toBe(TEST_PROMPT);
       },
     );
 
-    it("keeps the text visible while confirming and after it was sent", () => {
+    it("keeps the text visible while confirming, and one press away once sent", () => {
       renderCards([requestChanges], { cards: { [requestChanges.id]: { phase: "confirming" } } });
-      expect(screen.getByText("Sending feedback…")).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Request changes to Plan v2 of #12" }),
+      ).toHaveTextContent("Sending feedback…");
       expect(region("Feedback Wallie drafted").textContent).toBe(TEST_FEEDBACK);
       cleanup();
       renderCards([requestChanges, testResolution(requestChanges.id, "confirmed", 8)]);
-      expect(screen.getByText("Feedback sent. The stage runs again.")).toBeInTheDocument();
+      expect(
+        screen.getByText(/Sent feedback on Plan v2 of #12\. The stage runs again\./u),
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "What was sent" }));
       expect(region("Feedback Wallie drafted").textContent).toBe(TEST_FEEDBACK);
     });
 
@@ -697,7 +718,7 @@ describe("BotChatView action cards", () => {
         testCardMessage(testNewSessionCard({ expiresAt: "2026-12-19T09:00:00.000Z" }), 7),
       ]);
       expect(
-        screen.getByText(/This request expired\. Nothing was sent or changed\./u),
+        screen.getByText(/this request expired\. Nothing was sent or changed\./u),
       ).toBeInTheDocument();
       expect(screen.getByRole("link", { name: "Open Sessions" })).toHaveAttribute(
         "href",
@@ -737,7 +758,7 @@ describe("BotChatView action cards", () => {
       },
     });
 
-    it("shows each notice as its sentence and a link to the session, with no buttons", () => {
+    it("shows each notice as one line with its session, and no questions once answered", () => {
       renderView(
         initialBotThreadState(
           page([
@@ -759,23 +780,182 @@ describe("BotChatView action cards", () => {
       expect(within(log).getByText("Question waiting")).toBeInTheDocument();
       expect(within(log).getByText("Budget exhausted")).toBeInTheDocument();
       expect(within(log).getByText("Done")).toBeInTheDocument();
-      expect(
-        within(log).getByText("The Plan stage (version 2) of #142 is ready for review."),
-      ).toBeInTheDocument();
+      const review = log.querySelector("[data-bot-session-event='review_ready']") as HTMLElement;
+      expect(review).toHaveTextContent(/^Ready for reviewPlan of #142 Fix flaky checkout test/u);
       const links = within(log).getAllByRole("link");
       expect(links.map((link) => link.getAttribute("href"))).toEqual(
         Array(4).fill("/w/acme/sessions/142"),
       );
-      expect(links.map((link) => link.textContent)).toEqual([
-        "Review #142",
-        "Answer #142",
-        "Open #142",
-        "Open #142",
+      expect(links.map((link) => link.textContent)).toEqual(Array(4).fill("#142"));
+      expect(links.map((link) => link.getAttribute("aria-label"))).toEqual([
+        "Review #142: Fix flaky checkout test",
+        "Answer #142: Fix flaky checkout test",
+        "Open #142: Fix flaky checkout test",
+        "Open #142: Fix flaky checkout test",
       ]);
-      expect(
-        screen.getByRole("link", { name: "Review #142: Fix flaky checkout test" }),
-      ).toBeInTheDocument();
+      // Each later event about #142 answers the one before it, and Done asks nothing.
       expect(within(log).queryByRole("button")).not.toBeInTheDocument();
+      expect(log.querySelectorAll("[data-bot-event-waiting]")).toHaveLength(0);
+      expect(document.querySelector("[data-bot-waiting-tray]")).toBeNull();
+    });
+
+    it("offers the questions for a waiting event and sends the one pressed", () => {
+      const other = (
+        sequence: number,
+        number: number,
+        kind: "run_failed" | "clarification_asked",
+        reason: "run_error" | "budget_exhausted" | null = null,
+      ) => {
+        const base = event(sequence, kind, `#${number} changed.`, reason);
+        if (base.view !== "session_event") throw new Error("not an event");
+        return {
+          ...base,
+          event: {
+            ...base.event,
+            session: {
+              ...base.event.session,
+              id: `b0750000-0000-4000-8000-${String(number).padStart(12, "0")}`,
+              number,
+              path: `/w/acme/sessions/${number}`,
+            },
+            stageName: kind === "run_failed" ? "Build" : null,
+          },
+        };
+      };
+      const { onSend } = renderView(
+        initialBotThreadState(
+          page([
+            user,
+            event(2, "review_ready", "The Plan stage (version 2) of #142 is ready for review."),
+            other(3, 131, "run_failed", "run_error"),
+            other(4, 128, "run_failed", "budget_exhausted"),
+            other(5, 139, "clarification_asked"),
+          ]),
+        ),
+      );
+      const log = screen.getByRole("log", { name: "Conversation with Wallie" });
+      expect(
+        within(log)
+          .getAllByRole("button")
+          .map((button) => button.textContent),
+      ).toEqual(["Brief me", "Draft feedback", "Why?", "Retry", "Why?", "Draft an answer"]);
+      expect(log.querySelector("[data-bot-session-event='run_failed']")).toHaveTextContent(
+        /Build run of #131/u,
+      );
+      fireEvent.click(
+        within(log).getByRole("button", { name: "Ask Wallie: Draft feedback for #142" }),
+      );
+      expect(onSend).toHaveBeenCalledWith("Draft feedback for #142");
+      fireEvent.click(within(log).getByRole("button", { name: "Ask Wallie: Retry #131" }));
+      expect(onSend).toHaveBeenLastCalledWith("Retry #131");
+      // A run that stopped on its budget cannot be retried.
+      expect(within(log).queryByRole("button", { name: "Ask Wallie: Retry #128" })).toBeNull();
+    });
+
+    it("offers no questions on an archived bot", () => {
+      renderView(
+        initialBotThreadState(
+          page(
+            [
+              user,
+              event(2, "review_ready", "The Plan stage (version 2) of #142 is ready for review."),
+            ],
+            { bot: { ...bot, status: "archived" } },
+          ),
+        ),
+      );
+      expect(screen.getByText("Ready for review")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Ask Wallie/u })).toBeNull();
+    });
+  });
+
+  describe("waiting on you", () => {
+    const failedEvent: BotThreadMessage = {
+      id: "e10",
+      sequence: 10,
+      requestId: "er10",
+      turnId: null,
+      createdAt: "2026-12-19T09:00:00.000Z",
+      view: "session_event",
+      event: {
+        event: "run_failed",
+        sentence: "The Build run of #31 failed.",
+        session: {
+          id: "b0750000-0000-4000-8000-000000000031",
+          number: 31,
+          title: "Migrate billing webhooks",
+          path: "/w/acme/sessions/31",
+        },
+        stageName: "Build",
+        reason: "run_error",
+      },
+    };
+    const tray = () => screen.getByRole("group", { name: /waiting on you/u });
+    /** The same event, about the session the test cards concern. */
+    const sameSession = (): BotThreadMessage =>
+      failedEvent.view === "session_event"
+        ? {
+            ...failedEvent,
+            event: {
+              ...failedEvent.event,
+              session: {
+                ...failedEvent.event.session,
+                id: approve.card.kind === "session_action" ? approve.card.session.id : "",
+              },
+            },
+          }
+        : failedEvent;
+
+    it("lists waiting cards and events above the composer, with a count", () => {
+      renderCards([approve, archive, failedEvent]);
+      expect(tray()).toHaveAccessibleName("3 waiting on you");
+      expect(
+        within(tray())
+          .getAllByRole("button")
+          .map((chip) => chip.textContent),
+      ).toEqual(["Approve · #12", "Archive · #31", "Run failed · #31"]);
+      // A waiting card about the event's session stands for it.
+      cleanup();
+      renderCards([approve, sameSession()]);
+      expect(tray()).toHaveAccessibleName("1 waiting on you");
+      // A card about that session confirmed after the event answers it.
+      cleanup();
+      renderCards([
+        sameSession(),
+        testCardMessage(testCard("retry"), 11),
+        testResolution(testCardMessage(testCard("retry"), 11).id, "confirmed", 12),
+      ]);
+      expect(screen.queryByRole("group", { name: /waiting on you/u })).toBeNull();
+    });
+
+    it("drops a card from the tray as soon as it is being confirmed", () => {
+      renderCards([approve, archive], { cards: { [approve.id]: { phase: "confirming" } } });
+      expect(tray()).toHaveAccessibleName("1 waiting on you");
+      expect(within(tray()).getByRole("button")).toHaveAccessibleName("Go to Archive #31");
+    });
+
+    it("is not shown when nothing waits or the bot is archived", () => {
+      renderCards([approve, testResolution(approve.id, "dismissed", 4)]);
+      expect(document.querySelector("[data-bot-waiting-tray]")).toBeNull();
+      cleanup();
+      renderCards([approve], { archived: true });
+      expect(document.querySelector("[data-bot-waiting-tray]")).toBeNull();
+    });
+
+    it("moves focus to the card or event a chip names", () => {
+      renderCards([approve, failedEvent]);
+      const scrollIntoView = vi.fn();
+      Element.prototype.scrollIntoView = scrollIntoView;
+      fireEvent.click(within(tray()).getByRole("button", { name: "Go to Approve Plan v2 of #12" }));
+      expect(document.activeElement).toHaveAccessibleName("Approve Plan v2");
+      expect(document.activeElement?.tagName).toBe("ARTICLE");
+      fireEvent.click(
+        within(tray()).getByRole("button", {
+          name: "Go to Run failed: #31 Migrate billing webhooks",
+        }),
+      );
+      expect(document.activeElement).toHaveAttribute("data-bot-waiting-target", "message-10");
+      expect(scrollIntoView).toHaveBeenCalledTimes(2);
     });
   });
 

@@ -308,7 +308,11 @@ export function BotChat({
     cardsInFlight.current.add(messageId);
     try {
       // An outcome stored by an earlier attempt means the action already ran.
-      const result = botCardOutcomeStore.read(messageId) ?? (await run());
+      const result = botCardOutcomeStore.read(messageId) ?? {
+        ...(await run()),
+        // Where the thread stood when the action finished: a later session event is news.
+        afterSequence: stateRef.current.messages.at(-1)?.sequence,
+      };
       botCardOutcomeStore.write(messageId, result);
       await recordCard(messageId, result);
     } finally {
@@ -340,8 +344,8 @@ export function BotChat({
     const local = stateRef.current.cards[message.id];
     if (local?.phase !== "record_failed" || cardsInFlight.current.has(message.id)) return;
     cardsInFlight.current.add(message.id);
-    const { outcome, resultCode, sentText } = local;
-    void recordCard(message.id, { outcome, resultCode, sentText }).finally(() =>
+    const { outcome, resultCode, sentText, afterSequence } = local;
+    void recordCard(message.id, { outcome, resultCode, sentText, afterSequence }).finally(() =>
       cardsInFlight.current.delete(message.id),
     );
   }

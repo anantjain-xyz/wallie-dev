@@ -362,6 +362,17 @@ describe("botCardOutcomeStore", () => {
     window.localStorage.setItem("wallie.bot-card-outcome:y", "not json");
     expect(botCardOutcomeStore.read("y")).toBeNull();
   });
+
+  it("keeps where the thread stood when the action finished, and drops a bad value", () => {
+    const outcome = { outcome: "confirmed" as const, resultCode: null };
+    botCardOutcomeStore.write("m", { ...outcome, afterSequence: 41 });
+    expect(botCardOutcomeStore.read("m")).toEqual({ ...outcome, afterSequence: 41 });
+    window.localStorage.setItem(
+      "wallie.bot-card-outcome:z",
+      '{"outcome":"confirmed","afterSequence":"41"}',
+    );
+    expect(botCardOutcomeStore.read("z")).toEqual(outcome);
+  });
 });
 
 describe("text cards", () => {

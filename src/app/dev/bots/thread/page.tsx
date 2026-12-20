@@ -16,6 +16,13 @@ const LABELS: Record<ThreadState, string> = {
   archived: "Archived bot",
   "archived-empty": "Archived, no messages",
   custom: "Custom look and colour",
+  cards: "Action cards waiting",
+  "text-cards": "Text cards waiting",
+  confirming: "Cards confirming and dismissing",
+  resolved: "Resolved cards",
+  expired: "Expired card",
+  events: "Session events",
+  waiting: "Several things waiting",
 };
 
 function isThreadState(value: string | undefined): value is ThreadState {
@@ -56,9 +63,12 @@ export default async function BotThreadFixturePage({
       <div className="flex min-h-0 flex-1 flex-col">
         <FixtureChat
           arrival={fixture.arrival}
+          cards={fixture.cards}
+          createdSessions={fixture.createdSessions}
           initialNow={new Date(now).toISOString()}
           key={state}
           page={fixture.page}
+          resolveCards
           stops={fixture.stops}
         />
       </div>
