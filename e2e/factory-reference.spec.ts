@@ -221,6 +221,25 @@ for (const viewport of viewports) {
           ],
           ["run-exports", { exports: [] }],
           [
+            "bot-spend",
+            {
+              limits: {
+                dailyLimitUsd: null,
+                dailyModelCalls: 2000,
+                defaultDailyModelCalls: 2000,
+                bounds: {
+                  minDailyLimitUsd: 0.01,
+                  maxDailyLimitUsd: 10000,
+                  maxDailyModelCalls: 100000,
+                },
+                revision: 0,
+                updatedAt: null,
+                canManage: false,
+              },
+              spend: null,
+            },
+          ],
+          [
             "factories/22222222-2222-4222-8222-222222222222/connectors",
             { canConfigure: false, installations: [], resources: [] },
           ],
