@@ -61,7 +61,7 @@ create unique index bots_owner_name_unique
 -- ---------------------------------------------------------------------------
 
 -- The caps per member and workspace, in one place. Mirrored by BOT_LIMITS in
--- src/lib/bots/contracts.ts; pgTAP pins both.
+-- src/features/bots/bot-management-contracts.ts; pgTAP pins both.
 create function internal.bot_limits(out active_per_member integer, out total_per_member integer)
     language sql immutable
     set search_path to ''

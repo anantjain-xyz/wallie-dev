@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  BOT_LIMITS,
+  BOT_NAME_MAX_CHARACTERS,
+  botManagementErrorFromDatabase,
+  botManagementErrorFromResponse,
+  botNameProblem,
+  botUnreadTotal,
+  normalizeBotName,
+  parseBotSummaryRows,
+} from "./bot-management-contracts";
+
+const row = {
+  bot_id: "b0760000-0000-4000-8000-000000000701",
+  name: "Wallie",
+  is_default: true,
+  status: "active",
+  unread: 2,
+  last_read_sequence: 1,
+  last_message_sequence: 3,
+  last_activity_at: null,
+  created_at: "2026-12-20T10:00:00.000Z",
+};
+
+describe("bot management contracts", () => {
+  it("pins the caps internal.bot_limits() enforces", () => {
+    expect(BOT_LIMITS).toEqual({ activePerMember: 10, totalPerMember: 50 });
+    expect(BOT_NAME_MAX_CHARACTERS).toBe(80);
+  });
+
+  it("judges names as the RPCs do, after trimming", () => {
+    expect(normalizeBotName("\u00a0 Release manager\t\n")).toBe("Release manager");
+    expect(botNameProblem("Release manager")).toBeNull();
+    expect(botNameProblem(" \u3000 ")).toBe("empty");
+    expect(botNameProblem("é".repeat(80))).toBeNull();
+    expect(botNameProblem("é".repeat(81))).toBe("too_long");
+    expect(botNameProblem("Two\nlines")).toBe("control_characters");
+    expect(botNameProblem("Tab\there")).toBe("control_characters");
+    expect(botNameProblem("C1\u0085")).toBe("control_characters");
+    expect(botNameProblem("Zero\u200bwidth")).toBe("invisible_characters");
+    expect(botNameProblem("Flip\u202ename")).toBe("invisible_characters");
+  });
+
+  it("reads list_my_bots rows, and nothing from a malformed list", () => {
+    expect(parseBotSummaryRows([row])).toEqual([
+      {
+        id: row.bot_id,
+        name: "Wallie",
+        isDefault: true,
+        status: "active",
+        unread: 2,
+        lastActivityAt: null,
+      },
+    ]);
+    expect(parseBotSummaryRows([])).toEqual([]);
+    expect(parseBotSummaryRows(null)).toBeNull();
+    expect(parseBotSummaryRows([row, { ...row, status: "deleted" }])).toBeNull();
+    expect(parseBotSummaryRows([{ ...row, unread: 1.5 }])).toBeNull();
+    expect(parseBotSummaryRows([{ ...row, bot_id: "nope" }])).toBeNull();
+    expect(parseBotSummaryRows([{ ...row, last_activity_at: "yesterday" }])).toBeNull();
+  });
+
+  it("sums unread over active bots only", () => {
+    expect(
+      botUnreadTotal([
+        { status: "active", unread: 2 },
+        { status: "active", unread: 99 },
+        { status: "archived", unread: 5 },
+      ]),
+    ).toBe(101);
+  });
+
+  it("maps SQLSTATEs and details to route codes", () => {
+    expect(
+      botManagementErrorFromDatabase({ code: "22023", details: "empty" }, "invalid_instructions"),
+    ).toBe("invalid_name");
+    expect(botManagementErrorFromDatabase({ code: "22023" }, "invalid_instructions")).toBe(
+      "invalid_instructions",
+    );
+    expect(
+      botManagementErrorFromDatabase({ code: "PT429", details: "total_limit" }, "invalid_name"),
+    ).toBe("total_limit_reached");
+    expect(botManagementErrorFromDatabase({ code: "PT429" }, "invalid_name")).toBe("limit_reached");
+    expect(botManagementErrorFromDatabase(null, "invalid_name")).toBe("server");
+  });
+
+  it("reads route failures on the client", () => {
+    expect(botManagementErrorFromResponse(409, { code: "name_taken" })).toBe("name_taken");
+    expect(botManagementErrorFromResponse(429, null)).toBe("rate_limited");
+    expect(botManagementErrorFromResponse(404, { code: "surprise" })).toBe("not_found");
+    expect(botManagementErrorFromResponse(401, null)).toBe("unauthenticated");
+    expect(botManagementErrorFromResponse(502, "nope")).toBe("server");
+  });
+});

@@ -77,7 +77,7 @@ cross join unnest(array[
   'internal.assert_bot_active_capacity(uuid,uuid)',
   'internal.append_bot_session_notice(public.sessions,text,uuid,text,text,text,jsonb)'
 ]::regprocedure[]) signature;
--- Mirrored by BOT_LIMITS in src/lib/bots/contracts.ts.
+-- Mirrored by BOT_LIMITS in src/features/bots/bot-management-contracts.ts.
 select is(internal.bot_limits(), row(10, 50)::record, 'caps: 10 active bots and 50 bots in all per member and workspace');
 select ok(not has_table_privilege('authenticated', 'public.bots', 'INSERT')
     and not has_table_privilege('authenticated', 'public.bots', 'UPDATE')
