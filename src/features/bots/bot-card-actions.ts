@@ -10,8 +10,10 @@ import {
 import type { SessionPhaseMutationResult } from "@/features/sessions/mutation-contracts";
 import type { AgentRunActionResponse, AgentRunCancelResponse } from "@/features/wallie/contracts";
 import { BOT_CARD_OUTCOMES, type BotCardOutcome } from "@/lib/bots/contracts";
+import { workspaceSessionDetailPath } from "@/lib/routes";
+import { specificationAnswerReceiptSchema } from "@/lib/sessions/specification-contracts";
 
-import type { BotSessionCard } from "./bot-message-payload";
+import type { BotNewSessionCard, BotSessionCard } from "./bot-message-payload";
 import type { BotThreadMessage } from "./bot-thread-contracts";
 
 /**
@@ -21,13 +23,21 @@ import type { BotThreadMessage } from "./bot-thread-contracts";
  * The result is then recorded with `resolve_bot_card` through
  * `POST /api/bots/:botId/cards/:messageId/resolution`. A recording that fails
  * is retried on its own; the action is never sent twice.
+ *
+ * Text cards send the drafted text exactly as stored on the card and shown to
+ * the member: no trimming, rewording or shortening here.
  */
 
 export type BotCardActionResult = {
   outcome: Exclude<BotCardOutcome, "dismissed">;
   /** Null when confirmed; otherwise why it failed, in `resolve_bot_card`'s code format. */
   resultCode: string | null;
+  /** A confirmed new-session card: the new session's page, as the route answered it. */
+  sessionPath?: string;
 };
+
+/** Cards whose Confirm this build can run. */
+export type BotActionCard = BotSessionCard | BotNewSessionCard;
 
 export type BotLatestRun = { id: string; status: string };
 
@@ -168,12 +178,116 @@ async function unarchive(card: BotSessionCard) {
   return result.archivedAt === null ? confirmed : failed("stale");
 }
 
+type PhaseFeedbackAnswer = Partial<SessionPhaseMutationResult> & {
+  feedbackBatchId?: unknown;
+  revisionJobId?: unknown;
+  revisionRunId?: unknown;
+  revisionGeneration?: unknown;
+  reconciliationRequired?: unknown;
+};
+
+/** The receipt the session page requires after sending feedback. */
+function isFeedbackReceipt(body: PhaseFeedbackAnswer | null) {
+  return (
+    body !== null &&
+    [body.feedbackBatchId, body.revisionJobId, body.revisionRunId].every(
+      (id) => typeof id === "string" && id.length > 0,
+    ) &&
+    body.revisionGeneration === body.revisionJobId
+  );
+}
+
+/**
+ * Request changes: the session page's reject with feedback, with the card's
+ * request id as the feedback submission's idempotency key (a second send with
+ * the same text returns the stored receipt; different text is a conflict).
+ */
+async function requestChanges(card: BotSessionCard) {
+  const { artifactId, artifactVersion, reviewRevision, stageId } = card.expected;
+  const body = (await postJson(
+    `/api/sessions/${encodeURIComponent(card.session.id)}/phase-action`,
+    {
+      action: "reject",
+      artifactId,
+      feedbackSubmission: {
+        expectedReviewRevision: reviewRevision,
+        requestId: card.requestId,
+        selectedThreadIds: [],
+      },
+      feedbackText: card.text,
+      stageId,
+      version: artifactVersion,
+    },
+  )) as PhaseFeedbackAnswer | null;
+  if (!isFeedbackReceipt(body)) throw new UnconfirmedAnswer();
+  // 202: the feedback is saved and its rerun is still being reconciled.
+  if (body?.reconciliationRequired === true) return confirmed;
+  if (!isPhaseResultFor(body, card.session.id)) throw new UnconfirmedAnswer();
+  return confirmed;
+}
+
+/**
+ * Answer a clarification: the session page's answer form, with the card's
+ * request id (a second send of the same answer replays its receipt).
+ */
+async function answerClarification(card: BotSessionCard) {
+  const { artifactId, artifactVersion, clarificationId, reviewRevision } = card.expected;
+  const body = await postJson(
+    `/api/sessions/${encodeURIComponent(card.session.id)}/specification`,
+    {
+      answer: card.text,
+      artifactId,
+      artifactVersion,
+      clarificationId,
+      requestId: card.requestId,
+      reviewRevision,
+    },
+  );
+  const receipt = specificationAnswerReceiptSchema.safeParse(body);
+  if (!receipt.success || receipt.data.clarificationId !== clarificationId) {
+    throw new UnconfirmedAnswer();
+  }
+  return confirmed;
+}
+
+/**
+ * Start a session as the New session dialog would with only a prompt and an
+ * optional title: every stage, the factory's (or workspace's) default
+ * repository, no Linear issue and no images. A factory with a published
+ * definition is named with the digest the card stored, so a definition
+ * published since makes the route refuse (`session_options_changed`). The
+ * card's request id makes a second send return the same session.
+ */
+async function createSession(card: BotNewSessionCard): Promise<BotCardActionResult> {
+  const pinned = card.expected.scope === "factory";
+  const body = (await postJson("/api/sessions", {
+    attachmentIds: [],
+    ...(pinned
+      ? { factoryDefinitionDigest: card.expected.definitionDigest, factoryId: card.factory.id }
+      : {}),
+    githubRepositoryId: null,
+    linearIssueUrl: null,
+    promptMd: card.input.prompt,
+    requestId: card.requestId,
+    title: card.input.title,
+    workspaceId: card.workspace.id,
+  })) as { canonicalUrl?: unknown; number?: unknown } | null;
+  if (
+    typeof body?.number !== "number" ||
+    body.canonicalUrl !== workspaceSessionDetailPath(card.workspace.slug, body.number)
+  ) {
+    throw new UnconfirmedAnswer();
+  }
+  return { ...confirmed, sessionPath: body.canonicalUrl };
+}
+
 /** Runs the card's action. Never throws: an unknown answer is `failed` / `unconfirmed`. */
 export async function performBotCardAction(
-  card: BotSessionCard,
+  card: BotActionCard,
   deps: BotCardActionDeps,
 ): Promise<BotCardActionResult> {
   try {
+    if (card.kind === "new_session") return await createSession(card);
     switch (card.action) {
       case "approve":
         return await approve(card);
@@ -185,6 +299,10 @@ export async function performBotCardAction(
         return await archive(card);
       case "unarchive":
         return await unarchive(card);
+      case "request_changes":
+        return await requestChanges(card);
+      case "answer_clarification":
+        return await answerClarification(card);
     }
   } catch (error) {
     if (error instanceof UnconfirmedAnswer) return failed("unconfirmed");
@@ -200,7 +318,7 @@ export async function performBotCardAction(
  */
 export async function confirmBotCardOnce(
   messageId: string,
-  card: BotSessionCard,
+  card: BotActionCard,
   deps: BotCardActionDeps,
 ): Promise<BotCardActionResult> {
   if (botCardOutcomeStore.started(messageId)) return failed("unconfirmed");
@@ -246,7 +364,14 @@ export async function recordBotCardResolution(
   }
 }
 
-export type BotCardStoredOutcome = { outcome: BotCardOutcome; resultCode: string | null };
+export type BotCardStoredOutcome = {
+  outcome: BotCardOutcome;
+  resultCode: string | null;
+  /** A confirmed new-session card's session page, kept until the outcome is recorded. */
+  sessionPath?: string;
+};
+
+const SESSION_PAGE = /^\/w\/[A-Za-z0-9][A-Za-z0-9_-]*\/sessions\/[0-9]+$/u;
 
 const STORAGE_PREFIX = "wallie.bot-card-outcome:";
 const STARTED = "started";
@@ -285,7 +410,11 @@ export const botCardOutcomeStore = {
         typeof value.resultCode === "string" && RESULT_CODE.test(value.resultCode)
           ? value.resultCode
           : null;
-      return { outcome: value.outcome, resultCode };
+      const sessionPath =
+        typeof value.sessionPath === "string" && SESSION_PAGE.test(value.sessionPath)
+          ? value.sessionPath
+          : undefined;
+      return { outcome: value.outcome, resultCode, ...(sessionPath ? { sessionPath } : {}) };
     } catch {
       return null;
     }

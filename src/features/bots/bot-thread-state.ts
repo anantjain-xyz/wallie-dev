@@ -1,6 +1,6 @@
 import type { BotCardOutcome } from "@/lib/bots/contracts";
 
-import type { BotCardResolution, BotSessionCard } from "./bot-message-payload";
+import type { BotCardResolution } from "./bot-message-payload";
 import { BOT_MESSAGE_MAX_CHARACTERS } from "./bot-thread-contracts";
 import type {
   BotSummary,
@@ -27,8 +27,13 @@ export type PendingBotMessage = {
 export type BotCardLocalState =
   | { phase: "confirming" }
   | { phase: "dismissing" }
-  | { phase: "recording"; outcome: BotCardOutcome; resultCode: string | null }
-  | { phase: "record_failed"; outcome: BotCardOutcome; resultCode: string | null };
+  | {
+      phase: "recording" | "record_failed";
+      outcome: BotCardOutcome;
+      resultCode: string | null;
+      /** A confirmed new-session card: the page of the session the route created. */
+      sessionPath?: string;
+    };
 
 export type BotThreadState = {
   bot: BotSummary;
@@ -47,6 +52,13 @@ export type BotThreadState = {
   unavailable: boolean;
   /** Cards this tab is resolving, by card message id. */
   cards: Record<string, BotCardLocalState>;
+  /**
+   * Sessions this tab started from new-session cards, by card message id. Only
+   * the route's answer names the new session, and the card's recorded
+   * resolution does not keep it, so after a reload the card links to the
+   * sessions list instead.
+   */
+  createdSessions: Record<string, string>;
 };
 
 export type BotThreadAction =
@@ -70,6 +82,7 @@ export function initialBotThreadState(page: BotThreadPage): BotThreadState {
     hasOlder: page.hasOlder,
     unavailable: false,
     cards: {},
+    createdSessions: {},
   };
 }
 
@@ -165,7 +178,15 @@ export function botThreadReducer(state: BotThreadState, action: BotThreadAction)
       const cards = { ...state.cards };
       if (action.local) cards[action.messageId] = action.local;
       else delete cards[action.messageId];
-      return { ...state, cards };
+      const sessionPath =
+        action.local && "sessionPath" in action.local ? action.local.sessionPath : undefined;
+      return sessionPath && state.createdSessions[action.messageId] !== sessionPath
+        ? {
+            ...state,
+            cards,
+            createdSessions: { ...state.createdSessions, [action.messageId]: sessionPath },
+          }
+        : { ...state, cards };
     }
     case "card-recorded": {
       const cards = { ...state.cards };
@@ -358,7 +379,7 @@ export function botCardStatus({
   now,
   resolution,
 }: {
-  card: BotSessionCard;
+  card: { expiresAt: string };
   closed: boolean;
   local: BotCardLocalState | undefined;
   now: number;

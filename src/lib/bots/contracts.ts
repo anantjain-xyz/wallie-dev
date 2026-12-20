@@ -152,6 +152,38 @@ export type BotUsage = {
 export const BOT_SESSION_ACTIONS = ["approve", "retry", "cancel", "archive", "unarchive"] as const;
 export type BotSessionAction = (typeof BOT_SESSION_ACTIONS)[number];
 
+/**
+ * Session actions whose card carries text the bot drafted (`payload.input`):
+ * request_changes sends `input.feedback`, answer_clarification `input.answer`.
+ */
+export const BOT_SESSION_TEXT_ACTIONS = ["request_changes", "answer_clarification"] as const;
+export type BotSessionTextAction = (typeof BOT_SESSION_TEXT_ACTIONS)[number];
+
+/** Every action a `session_action` card may name. */
+export type BotSessionCardAction = BotSessionAction | BotSessionTextAction;
+
+/**
+ * The longest drafted text a card carries, in Unicode code points (as the
+ * routes count). Mirrors `internal.bot_card_input_limits()`: feedback and
+ * answers are what the phase-action and specification routes accept; a title
+ * is at most 200; a prompt at most 6,000, so the card fits its 32 KiB payload.
+ */
+export const BOT_CARD_INPUT_LIMITS = {
+  feedback: 4_000,
+  answer: 2_000,
+  prompt: 6_000,
+  title: 200,
+} as const;
+export type BotCardInputField = keyof typeof BOT_CARD_INPUT_LIMITS;
+
+/** The longest clarification question a card shows (the column's own bound). */
+export const BOT_CARD_QUESTION_MAX_CHARS = 800;
+
+/** Code points, as the routes and `char_length` count them. */
+export function codePointLength(text: string) {
+  return Array.from(text).length;
+}
+
 /** Why `propose_bot_session_action` appended no card. */
 export const BOT_CARD_REFUSAL_CODES = [
   "not_found",
@@ -160,6 +192,7 @@ export const BOT_CARD_REFUSAL_CODES = [
   "budget_exhausted",
   "limit_reached",
   "not_allowed_on_this_turn",
+  "invalid_arguments",
 ] as const;
 export type BotCardRefusalCode = (typeof BOT_CARD_REFUSAL_CODES)[number];
 
@@ -168,8 +201,8 @@ export const BOT_CARD_OUTCOMES = ["confirmed", "dismissed", "failed"] as const;
 export type BotCardOutcome = (typeof BOT_CARD_OUTCOMES)[number];
 
 /**
- * `payload` of a `card` message (author bot) as `propose_bot_session_action`
- * writes it, version 1. `body_md` is one plain sentence built in SQL from
+ * `payload` of a `session_action` card message (author bot) as
+ * `propose_bot_session_action` writes it, version 1. `body_md` is one plain sentence built in SQL from
  * database values. `request_id` is the command idempotency key for routes that
  * take one; `resolution_request_id` keys the card's single `card_resolved`
  * notice. Both derive from (turn, step). `expected` holds only the fields the
@@ -177,14 +210,16 @@ export type BotCardOutcome = (typeof BOT_CARD_OUTCOMES)[number];
  * retry the failed run; cancel the active run and `cancel_via` (`session` for a
  * generating session, `run` for a re-run queued after a rejection); archive
  * `archived_at: null` and the active run it would stop, if any; unarchive the
- * exact `archived_at`. Later card kinds add fields (for example `input` for
- * text the bot wrote) under a new `action` or `version`; readers ignore what
- * they do not know.
+ * exact `archived_at`; request_changes the same fields as approve;
+ * answer_clarification those plus `clarification_id` and the whole `question`.
+ * The text actions carry the drafted text in `input`, exactly as Confirm sends
+ * it. Readers ignore fields they do not know and show a card whose action they
+ * do not know as plain text.
  */
 export type BotSessionActionCardPayload = {
   card: "session_action";
   version: 1;
-  action: BotSessionAction;
+  action: BotSessionCardAction;
   step: number;
   request_id: string;
   resolution_request_id: string;
@@ -208,7 +243,33 @@ export type BotSessionActionCardPayload = {
     run_status?: string;
     cancel_via?: "session" | "run";
     archived_at?: string | null;
+    clarification_id?: string;
+    question?: string;
   };
+  input?: { feedback: string } | { answer: string };
+};
+
+/**
+ * `payload` of a `new_session` card (action create_session), version 1: a
+ * session the member may start in `factory` with the drafted `input`. The card
+ * names no session. `expected.scope` is `factory` when the factory has a
+ * published definition (Confirm sends its id and `definition_digest`, which
+ * POST /api/sessions checks) and `workspace_default` for the workspace's
+ * default factory without one (Confirm sends neither, as the New session
+ * dialog does). `input.title` is null when the bot drafted none.
+ */
+export type BotNewSessionCardPayload = {
+  card: "new_session";
+  version: 1;
+  action: "create_session";
+  step: number;
+  request_id: string;
+  resolution_request_id: string;
+  expires_at: string;
+  workspace: { id: string; slug: string };
+  factory: { id: string; slug: string; name: string; is_default: boolean };
+  expected: { scope: "factory" | "workspace_default"; definition_digest: string | null };
+  input: { title: string | null; prompt: string };
 };
 
 /** `payload` of the system notice `resolve_bot_card` appends (turn_id null). */

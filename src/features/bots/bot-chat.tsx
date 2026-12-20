@@ -13,11 +13,11 @@ import {
   botCardOutcomeStore,
   confirmBotCardOnce,
   recordBotCardResolution,
+  type BotActionCard,
   type BotCardStoredOutcome,
 } from "./bot-card-actions";
 import { BotChatView, type BotOlderStatus } from "./bot-chat-view";
 import { createBotReadMarker, type BotReadMarker } from "./bot-read-marker";
-import type { BotSessionCard } from "./bot-message-payload";
 import { botSendErrorFromResponse } from "./bot-send-errors";
 import { useOptionalBotUnread } from "./bot-unread-context";
 import {
@@ -251,7 +251,7 @@ export function BotChat({
     }
   }
 
-  function confirmCard(message: CardMessage, card: BotSessionCard) {
+  function confirmCard(message: CardMessage, card: BotActionCard) {
     if (stateRef.current.cards[message.id]) return;
     void settleCard(message.id, async () => {
       dispatch({ type: "card-local", messageId: message.id, local: { phase: "confirming" } });

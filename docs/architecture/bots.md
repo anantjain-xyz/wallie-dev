@@ -325,7 +325,8 @@ database values; the model only chooses the action and the session number.
 | `unarchive` | Archived                                                                                                                           | `DELETE /api/sessions/<id>/archive` `{expectedArchivedAt}` (`unarchiveSessionFromClient`)                                              | Yes, but a mismatch answers 200 with the session still archived; the card reports that as `stale`            | Yes                                                                               |
 
 **Proposing.** `propose_bot_session_action(p_turn_id, p_attempt_id,
-p_lease_id, p_step, p_message_request_id, p_action, p_session_number)` →
+p_lease_id, p_step, p_message_request_id, p_action, p_session_number default
+null, p_input default null)` →
 `jsonb` (`service_role`, `security definer`, empty `search_path`):
 
 1. Fences the lease with `internal.bot_turn_owner()` (`PT409`, `42501`).
@@ -375,9 +376,8 @@ stage_slug, stage_name}`, cancel `{run_id, cancel_via, stage_slug,
 stage_name}`, archive `{archived_at: null, run_id}`, unarchive
 `{archived_at}`. The three ids derive from `(turn, step)` in distinct
 namespaces (`internal.bot_step_uuid`, which matches `botTurnRequestId`).
-Cards carrying text the model wrote (feedback, a clarification answer, a new
-session) are future work: they would add a new `action` or `version` with its
-own fields, and readers ignore what they do not know.
+Readers ignore fields they do not know, and show a card whose kind, version
+or action they do not know as its sentence without buttons.
 
 **Resolving.** `resolve_bot_card(p_bot_id, p_card_message_id, p_outcome,
 p_result_code default null)` → `bot_messages` (`authenticated` only) is
@@ -387,17 +387,110 @@ modelled on `post_bot_message`: owner only (`42501`), a card of that bot
 `turn_id` null under the card's `resolution_request_id`, payload `{code:
 "card_resolved", card_message_id, outcome, result_code}`. Repeating the same
 outcome returns the stored notice, even for an archived bot; a different
-outcome is `P0005`. A new resolution is refused for an archived bot (`P0003`)
+outcome is `P0005`. It resolves `session_action` and `new_session` cards. A new resolution is refused for an archived bot (`P0003`)
 or a deleting workspace (`P0010`). It never enqueues a turn, and the bot does
 not see resolutions in later turns.
 
-**Worker.** `propose_session_action {action, number}` is offered only when
+**Worker.** `propose_session_action {action, number}` (and the text-card
+tools below) is offered only when
 `writes_allowed` is true. A stored card is its step's message: no `tool_step`,
 and the step counter advances. On resume a card counts toward the tool-step
 budget and the step index. A refusal is a tool result. An unreadable answer
 or a database error is retried once with the same inputs; if the outcome is
 still unknown, the step advances and the model is told not to propose it
 again. `P0005` ends the turn with `message_conflict`.
+
+### Text cards
+
+Three cards carry text the bot drafted for the member (migration
+`20261220204000_bot_text_cards`). The rule does not change: the worker only
+stores the card; the member reads the whole text on it, clicks Confirm, and
+their own browser sends that exact text to their own existing route. Dismiss
+only records the dismissal. No new RPC writes a session.
+
+`propose_bot_session_action` takes an eighth argument, `p_input jsonb default
+null` (the seven-argument signature is dropped; `p_session_number` now
+defaults to null, so a named call with the old arguments still resolves). The
+existing actions refuse any input (`22023`). The new actions:
+
+| Action                 | `p_input`                   | Card                                                                          | Proposed when                                                                                                                                                                        | Confirm calls (as the member)                                                                                                                                                                                                                                                 | Route checks expected state                                                                                                                        | Idempotent                                                                                                                                         |
+| ---------------------- | --------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `request_changes`      | `{feedback}`                | `session_action`; `expected` as approve                                       | As approve, except an open blocking thread does not refuse (requesting changes answers one). A pending clarification refuses (`clarification_pending`); so does an exhausted budget. | `POST /api/sessions/<id>/phase-action` `{action: "reject", stageId, artifactId, version, feedbackText, feedbackSubmission: {requestId, expectedReviewRevision, selectedThreadIds: []}}`; 200 with the phase result and feedback receipt, or 202 with `reconciliationRequired` | Yes: `apply_artifact_feedback_batch` checks awaiting review, stage, artifact, version and review revision (`stale_version`)                        | Yes, by the card's `request_id` (`submit_session_follow_up_once`): the same text returns the stored receipt, different text is `mutation_conflict` |
+| `answer_clarification` | `{answer}`                  | `session_action`; `expected` adds `clarification_id` and the whole `question` | The clarification pending on the session's current specification artifact, as the Inbox lists it (`no_pending_clarification` otherwise); not archived; budget not exhausted          | `POST /api/sessions/<id>/specification` `{clarificationId, artifactId, artifactVersion, reviewRevision, requestId, answer}`; 200 receipt whose `clarificationId` must match                                                                                                   | Yes: clarification, artifact, version and review revision (409)                                                                                    | Yes, by the card's `request_id` (`answer_session_specification_clarification_once`); different input is 409                                        |
+| `create_session`       | `{factory, title?, prompt}` | `new_session`; no session number (`22023` if given)                           | A factory the owner can access (`factory_not_found`), active (`factory_archived`), with a published definition or the workspace's default factory (`factory_definition_required`)    | `POST /api/sessions` `{attachmentIds: [], githubRepositoryId: null, linearIssueUrl: null, promptMd, title, requestId, workspaceId}` plus `{factoryId, factoryDefinitionDigest}` for a factory with a definition; 201 `{number, canonicalUrl}`                                 | Yes for a factory with a definition: the digest must still be the newest activation's (`session_options_changed`). The workspace default: no check | Yes, by the card's `request_id` (`findSessionCreationRequest`): a second send returns the same session                                             |
+
+**Drafted text is bounded and never cut.** Limits, in code points as the
+routes count them (`internal.bot_card_input_limits()`, mirrored by
+`BOT_CARD_INPUT_LIMITS`): feedback 4,000 and answer 2,000 (the routes' own
+limits), prompt 6,000 (keeps the card inside the 32 KiB payload bound; the
+route has no prompt limit of its own) and title 200. The tool schemas carry
+the same `maxLength`. `internal.bot_card_input_problem` refuses text that is
+empty, too long, untrimmed (the routes trim, so untrimmed text would not be
+sent as shown), has control characters other than newline and tab, or has
+zero-width or bidirectional formatting characters; a title must be one line.
+A refusal is `{status: "refused", code: "invalid_arguments", reason:
+"<field>_<problem>", limit?}` and writes nothing. The chat applies the same
+rules when it reads the card: text that does not pass shows the card without
+buttons rather than a repaired text.
+
+Payloads (types in `src/lib/bots/contracts.ts`):
+
+```text
+session_action, text actions: as above, plus
+  "input": { "feedback": "<exact text>" }   or   { "answer": "<exact text>" }
+  answer_clarification "expected": { …approve's fields, "clarification_id", "question" }
+
+{
+  "card": "new_session",
+  "version": 1,
+  "action": "create_session",
+  "step", "request_id", "resolution_request_id", "expires_at",
+  "workspace": { "id", "slug" },
+  "factory": { "id", "slug", "name", "is_default" },
+  "expected": { "scope": "factory" | "workspace_default", "definition_digest": "<sha-256 hex>" | null },
+  "input": { "title": "<exact text>" | null, "prompt": "<exact text>" }
+}
+```
+
+`body_md` stays one sentence built in SQL from database values and never
+contains the drafted text. A replay compares the action, session number,
+factory and every byte of `input`; a difference is `P0005`. The caps cover
+every card kind together: still 3 per turn and 30 per bot in 24 hours.
+
+**Creating a session uses the dialog's defaults.** Only a prompt and an
+optional title are drafted. Confirm starts every stage, no Linear issue and
+no images. A factory with a published definition uses its pinned repository;
+the workspace's default factory without one uses the workspace's default
+repository (primary, then onboarding, then first), as the New session dialog
+does. A non-default factory without a published definition is refused,
+because the route would need a definition. A null title is derived from the
+prompt by the route.
+
+**Tools.** Three tools, offered only with `writes_allowed`, each with one
+text field named for what it holds: `propose_request_changes {number,
+feedback}`, `propose_clarification_answer {number, answer}` and
+`propose_new_session {factory, title?, prompt}`. Separate tools keep each
+schema closed and unambiguous; `propose_session_action` is unchanged. The
+tool normalizes line endings to `\n` and trims the ends before sending, so
+the stored text is what the member sees. Tool-step summaries and logged
+arguments carry the action, number or factory slug and the text's length,
+never the text. `turnProposals` gives a resumed attempt the action, number or
+factory slug and sentence, never the text.
+
+**Confirm.** The chat shows the text as plain text in a focusable, scrollable
+region (`Feedback Wallie drafted`, `Answer Wallie drafted`, `Prompt Wallie
+drafted`, and the question) with its length, and sends the stored string
+unchanged. All three routes are idempotent by the card's `request_id`, and
+`confirmBotCardOnce` still marks the card started before the request, so a
+lost answer reports `unconfirmed` and is never resent by the browser. After a
+confirmed new-session card the chat links to the new session from the route's
+answer (`canonicalUrl`, checked against the workspace slug and number). That
+link lives only in the tab (and in `localStorage` until the outcome is
+recorded); after a reload the card links to the sessions list.
+
+**Older clients.** A build from before these cards parses `request_changes`
+and `answer_clarification` as unknown actions and `new_session` as an unknown
+kind, and shows the sentence without buttons.
 
 ### Limits
 

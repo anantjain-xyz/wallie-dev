@@ -204,9 +204,9 @@ $$;
 -- ===========================================================================
 -- Grants and begin_bot_turn
 -- ===========================================================================
-select ok(has_function_privilege('service_role', 'public.propose_bot_session_action(uuid,uuid,uuid,integer,uuid,text,integer)', 'EXECUTE')
-    and not has_function_privilege('authenticated', 'public.propose_bot_session_action(uuid,uuid,uuid,integer,uuid,text,integer)', 'EXECUTE')
-    and not has_function_privilege('anon', 'public.propose_bot_session_action(uuid,uuid,uuid,integer,uuid,text,integer)', 'EXECUTE'),
+select ok(has_function_privilege('service_role', 'public.propose_bot_session_action(uuid,uuid,uuid,integer,uuid,text,integer,jsonb)', 'EXECUTE')
+    and not has_function_privilege('authenticated', 'public.propose_bot_session_action(uuid,uuid,uuid,integer,uuid,text,integer,jsonb)', 'EXECUTE')
+    and not has_function_privilege('anon', 'public.propose_bot_session_action(uuid,uuid,uuid,integer,uuid,text,integer,jsonb)', 'EXECUTE'),
   'only the service role proposes actions');
 select ok(has_function_privilege('authenticated', 'public.resolve_bot_card(uuid,uuid,text,text)', 'EXECUTE')
     and not has_function_privilege('service_role', 'public.resolve_bot_card(uuid,uuid,text,text)', 'EXECUTE')
@@ -224,7 +224,7 @@ cross join unnest(array[
 select ok(bool_and(proc.prosecdef and proc.proconfig @> array['search_path=""']),
   'both RPCs are security definer with an empty search_path')
 from pg_proc proc
-where proc.oid in ('public.propose_bot_session_action(uuid,uuid,uuid,integer,uuid,text,integer)'::regprocedure,
+where proc.oid in ('public.propose_bot_session_action(uuid,uuid,uuid,integer,uuid,text,integer,jsonb)'::regprocedure,
   'public.resolve_bot_card(uuid,uuid,text,text)'::regprocedure);
 
 select pg_temp.as_service();

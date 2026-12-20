@@ -14,7 +14,7 @@ import {
   BOT_TURN_ERROR_DETAILS,
   botNoticeCode,
   type BotCardOutcome,
-  type BotSessionAction,
+  type BotSessionCardAction,
   type BotTurnErrorCode,
 } from "@/lib/bots/contracts";
 import type { Json } from "@/lib/supabase/database.types";
@@ -108,11 +108,12 @@ const EXPIRED = "2026-12-18T15:00:00.000Z";
 const card = (
   sequence: number,
   turnId: string,
-  action: BotSessionAction,
+  action: BotSessionCardAction,
   sentence: string,
   session: { number: number; title: string },
   expected: Record<string, string | number | null>,
   expiresAt = OPEN,
+  input?: Record<string, string>,
 ) =>
   row(sequence, turnId, {
     author: "bot",
@@ -135,6 +136,45 @@ const card = (
         factory_id: "00000000-0000-4000-8000-0000000000fa",
       },
       expected,
+      ...(input ? { input } : {}),
+    },
+  });
+/** A new-session card as `propose_bot_session_action` writes it. */
+const newSessionCard = (
+  sequence: number,
+  turnId: string,
+  sentence: string,
+  input: { title: string | null; prompt: string },
+  factory: { slug: string; name: string; digest: string | null } = {
+    slug: "platform",
+    name: "Platform",
+    digest: "5f".repeat(32),
+  },
+) =>
+  row(sequence, turnId, {
+    author: "bot",
+    kind: "card",
+    body_md: sentence,
+    payload: {
+      card: "new_session",
+      version: 1,
+      action: "create_session",
+      step: sequence,
+      request_id: `00000000-0000-4000-b100-${String(sequence).padStart(12, "0")}`,
+      resolution_request_id: `00000000-0000-4000-b200-${String(sequence).padStart(12, "0")}`,
+      expires_at: OPEN,
+      workspace: { id: workspaceId, slug: "acme" },
+      factory: {
+        id: `00000000-0000-4000-b400-${String(sequence).padStart(12, "0")}`,
+        slug: factory.slug,
+        name: factory.name,
+        is_default: factory.digest === null,
+      },
+      expected: {
+        scope: factory.digest === null ? "workspace_default" : "factory",
+        definition_digest: factory.digest,
+      },
+      input,
     },
   });
 /** The notice `resolve_bot_card` appends; it settles its card and is not shown as a row. */
@@ -259,6 +299,115 @@ const resolvedTurn = [
   resolved(9, 2, "confirmed"),
   resolved(10, 3, "failed", "stale"),
   resolved(11, 5, "dismissed"),
+];
+
+const specQuestion = {
+  stage_id: "00000000-0000-4000-8000-0000000000b6",
+  stage_slug: "spec",
+  stage_name: "Specification",
+  artifact_id: "00000000-0000-4000-8000-0000000000b7",
+  artifact_version: 1,
+  review_revision: 2,
+  clarification_id: "00000000-0000-4000-8000-0000000000b8",
+  question:
+    "Should the CSV export use the column order of the on-screen report, or the order of the underlying table? Some customers reorder columns in the UI.",
+};
+const draftedFeedback = `The plan is close, but please change three things before building:
+
+1. Split the migration into two steps: add the nullable column first, then backfill it in batches of 1,000 rows.
+2. Keep the old webhook handler until every customer has moved; do not delete it in this change.
+3. Add a test for a retried webhook that arrives after the new handler has already processed it.
+
+Everything else in the plan, including the rollout order, looks right to me. ${"Keep the diff small so it is easy to review. ".repeat(16).trim()}`;
+const draftedPrompt = `Add a CSV export to the weekly report.
+
+- One row per session, columns in the order the report shows them.
+- Use the replica, never the primary.
+- Add a download button next to "Share".`;
+const textCardTurn = [
+  user(
+    1,
+    turnA,
+    "Request changes on #150's plan: split the migration, keep the old handler, add a retry test. Answer #139: report order. And start a Platform session for the CSV export.",
+  ),
+  tool(2, turnA, "list_inbox", "Checked the inbox", {}, 0),
+  card(
+    3,
+    turnA,
+    "request_changes",
+    "Request changes to the Plan stage (version 2) of #150 “Migrate billing webhooks”.",
+    { number: 150, title: "Migrate billing webhooks" },
+    planReview,
+    OPEN,
+    { feedback: draftedFeedback },
+  ),
+  card(
+    4,
+    turnA,
+    "answer_clarification",
+    "Answer the question on the Specification stage (version 1) of #139 “Add CSV export”.",
+    { number: 139, title: "Add CSV export" },
+    specQuestion,
+    OPEN,
+    {
+      answer:
+        "Use the column order of the on-screen report, including any reordering the customer did.",
+    },
+  ),
+  newSessionCard(5, turnA, "Start a new session in Platform: “Weekly report CSV export”.", {
+    title: "Weekly report CSV export",
+    prompt: draftedPrompt,
+  }),
+  reply(
+    6,
+    turnA,
+    "I drafted three cards above. Nothing has been sent yet: read each one, then confirm or dismiss it.",
+    4,
+  ),
+];
+const resolvedTextTurn = [
+  user(1, turnA, "Draft the feedback, the answer and two sessions we talked about."),
+  card(
+    2,
+    turnA,
+    "request_changes",
+    "Request changes to the Plan stage (version 2) of #150 “Migrate billing webhooks”.",
+    { number: 150, title: "Migrate billing webhooks" },
+    planReview,
+    OPEN,
+    { feedback: "Split the migration into two steps and keep the old handler." },
+  ),
+  card(
+    3,
+    turnA,
+    "answer_clarification",
+    "Answer the question on the Specification stage (version 1) of #139 “Add CSV export”.",
+    { number: 139, title: "Add CSV export" },
+    specQuestion,
+    OPEN,
+    { answer: "Report order." },
+  ),
+  newSessionCard(4, turnA, "Start a new session in Platform: “Weekly report CSV export”.", {
+    title: "Weekly report CSV export",
+    prompt: draftedPrompt,
+  }),
+  newSessionCard(
+    5,
+    turnA,
+    "Start a new session in Default factory.",
+    { title: null, prompt: "Fix the flaky checkout test on Safari." },
+    { slug: "default", name: "Default factory", digest: null },
+  ),
+  newSessionCard(6, turnA, "Start a new session in Platform: “Rotate the API keys”.", {
+    title: "Rotate the API keys",
+    prompt: "Rotate the payment API keys and update the vault entries.",
+  }),
+  reply(7, turnA, "Five cards above.", 5),
+  resolved(8, 2, "confirmed"),
+  resolved(9, 3, "failed", "stale"),
+  resolved(10, 4, "confirmed"),
+  resolved(11, 5, "dismissed"),
+  resolved(12, 6, "failed", "session_options_changed"),
 ];
 
 const failedTurn = (id: string, code: BotTurnErrorCode) =>
@@ -565,6 +714,30 @@ export default function BotsFixturePage() {
             [messageId(6)]: { phase: "recording", outcome: "failed", resultCode: "unconfirmed" },
           }}
           page={page(resolvedTurn, [turn(turnA, "succeeded")])}
+        />
+      </Scenario>
+      <Scenario title="Text cards waiting for the member">
+        <FixtureChat page={page(textCardTurn, [turn(turnA, "succeeded")])} />
+      </Scenario>
+      <Scenario title="Text cards confirming and saving">
+        <FixtureChat
+          cards={{
+            [messageId(3)]: { phase: "confirming" },
+            [messageId(5)]: {
+              phase: "record_failed",
+              outcome: "confirmed",
+              resultCode: null,
+              sessionPath: "/w/acme/sessions/151",
+            },
+          }}
+          createdSessions={{ [messageId(5)]: "/w/acme/sessions/151" }}
+          page={page(textCardTurn, [turn(turnA, "succeeded")])}
+        />
+      </Scenario>
+      <Scenario title="Text cards confirmed, failed, dismissed">
+        <FixtureChat
+          createdSessions={{ [messageId(4)]: "/w/acme/sessions/151" }}
+          page={page(resolvedTextTurn, [turn(turnA, "succeeded")])}
         />
       </Scenario>
       <Scenario title="Action card on an archived bot">

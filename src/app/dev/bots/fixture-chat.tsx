@@ -19,6 +19,7 @@ import {
 export function FixtureChat({
   canManageWorkspace = true,
   cards = {},
+  createdSessions = {},
   initialDraft,
   page,
   pending = [],
@@ -27,6 +28,8 @@ export function FixtureChat({
   canManageWorkspace?: boolean;
   /** This tab's card states, by card message id. */
   cards?: Record<string, BotCardLocalState>;
+  /** Sessions this tab started from new-session cards, by card message id. */
+  createdSessions?: Record<string, string>;
   initialDraft?: string;
   page: BotThreadPage;
   pending?: PendingBotMessage[];
@@ -36,6 +39,7 @@ export function FixtureChat({
     ...initialBotThreadState(initial),
     pending,
     cards,
+    createdSessions,
   }));
   return (
     <BotChatView

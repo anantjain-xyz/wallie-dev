@@ -1,17 +1,21 @@
 import { z } from "zod";
 
 import {
+  BOT_CARD_INPUT_LIMITS,
   BOT_CARD_OUTCOMES,
+  BOT_CARD_QUESTION_MAX_CHARS,
   BOT_OPENROUTER_SECRET_NAME,
   BOT_RUN_FAILURE_REASONS,
   BOT_SESSION_ACTIONS,
   BOT_SESSION_EVENTS,
+  BOT_SESSION_TEXT_ACTIONS,
   BOT_TURN_ERROR_CODES,
   botNoticeCode,
+  codePointLength,
   type BotCardOutcome,
   type BotNoticeCode,
   type BotRunFailureReason,
-  type BotSessionAction,
+  type BotSessionCardAction,
   type BotSessionEvent,
   type BotTurnErrorCode,
 } from "@/lib/bots/contracts";
@@ -165,16 +169,18 @@ export function parseBotNotice(payload: unknown): BotNotice {
 }
 
 /**
- * A `card` message (author bot). Version 1 is `session_action`
- * (`BotSessionActionCardPayload`): a session action the bot proposed and the
- * member confirms or dismisses. A card this build cannot act on (a newer kind
- * or version, or a payload missing what its action needs) parses as `unknown`
- * and shows its sentence without buttons, so it can never call a route with
- * guessed identities.
+ * A `card` message (author bot), version 1 of two kinds: `session_action`
+ * (`BotSessionActionCardPayload`), an action on an existing session, and
+ * `new_session` (`BotNewSessionCardPayload`), a session the member may start.
+ * The member confirms or dismisses either. A card this build cannot act on (a
+ * newer kind, version or action, or a payload missing what its action needs,
+ * or drafted text that is not exactly sendable) parses as `unknown` and shows
+ * its sentence without buttons, so it can never call a route with guessed
+ * identities or altered text.
  */
 export type BotSessionCard = {
   kind: "session_action";
-  action: BotSessionAction;
+  action: BotSessionCardAction;
   /** The proposal as one sentence (`body_md`), written in SQL from database values. */
   sentence: string;
   /** Command idempotency key for routes that take one (session cancel). */
@@ -192,6 +198,27 @@ export type BotSessionCard = {
     workspaceId: string;
   };
   expected: BotSessionCardExpected;
+  /**
+   * The text the bot drafted, exactly as Confirm sends it: the feedback of
+   * request_changes or the answer of answer_clarification; null otherwise.
+   */
+  text: string | null;
+};
+
+/** A new session the bot proposed (`new_session`, action create_session). */
+export type BotNewSessionCard = {
+  kind: "new_session";
+  action: "create_session";
+  sentence: string;
+  /** The session-creation request id: a second Confirm returns the same session. */
+  requestId: string;
+  resolutionRequestId: string;
+  expiresAt: string;
+  workspace: { id: string; slug: string };
+  factory: { id: string; slug: string; name: string; isDefault: boolean };
+  expected: { scope: "factory" | "workspace_default"; definitionDigest: string | null };
+  /** Exactly what Confirm sends: `title` null when the bot drafted none. */
+  input: { title: string | null; prompt: string };
 };
 
 export type BotSessionCardExpected = {
@@ -204,9 +231,15 @@ export type BotSessionCardExpected = {
   runStatus: string | null;
   cancelVia: "session" | "run" | null;
   archivedAt: string | null;
+  clarificationId: string | null;
+  /** The whole clarification question, unshortened (at most 800 characters). */
+  question: string | null;
 };
 
-export type BotCard = BotSessionCard | { kind: "unknown"; sentence: string | null };
+export type BotCard =
+  | BotSessionCard
+  | BotNewSessionCard
+  | { kind: "unknown"; sentence: string | null };
 
 /** The `card_resolved` notice `resolve_bot_card` appends; it resolves a card and is not a row. */
 export type BotCardResolution = {
@@ -223,7 +256,32 @@ const timestampSchema = z
   .optional()
   .catch(undefined);
 const SESSION_PATH = /^\/w\/[A-Za-z0-9][A-Za-z0-9_-]*\/sessions\/-?[0-9]+$/u;
-const SESSION_ACTIONS: ReadonlySet<string> = new Set(BOT_SESSION_ACTIONS);
+const SESSION_ACTIONS: ReadonlySet<string> = new Set([
+  ...BOT_SESSION_ACTIONS,
+  ...BOT_SESSION_TEXT_ACTIONS,
+]);
+const WORKSPACE_SLUG = /^[A-Za-z0-9][A-Za-z0-9_-]*$/u;
+const FACTORY_SLUG = /^[a-z0-9][a-z0-9-]{0,59}$/u;
+const DIGEST = /^[0-9a-f]{64}$/u;
+
+/**
+ * Text shown exactly as stored and sent, or undefined when it is not text the
+ * card may send: empty, over the limit, with untrimmed ends, a carriage return,
+ * other control characters or (for a single line) a newline or tab, or
+ * invisible formatting characters. Mirrors `internal.bot_card_input_problem`;
+ * a card with such text loses its buttons instead of being repaired.
+ */
+function exactText(value: unknown, limit: number, singleLine = false): string | undefined {
+  if (typeof value !== "string") return undefined;
+  if (value.length === 0 || value.trim() !== value) return undefined;
+  if (codePointLength(value) > limit) return undefined;
+  const controls = singleLine
+    ? /[\u0000-\u001f\u007f-\u009f]/u
+    : /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/u;
+  if (controls.test(value)) return undefined;
+  if (/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/u.test(value)) return undefined;
+  return value;
+}
 const CARD_OUTCOMES: ReadonlySet<string> = new Set(BOT_CARD_OUTCOMES);
 
 function parseExpected(value: unknown): BotSessionCardExpected {
@@ -240,13 +298,22 @@ function parseExpected(value: unknown): BotSessionCardExpected {
     runStatus: codeSchema.parse(raw.run_status) ?? null,
     cancelVia,
     archivedAt: timestampSchema.parse(raw.archived_at) ?? null,
+    clarificationId: uuidSchema.parse(raw.clarification_id) ?? null,
+    question: exactQuestion(raw.question) ?? null,
   };
 }
 
+/** A question is shown whole; only its length is checked (it is not sent). */
+function exactQuestion(value: unknown) {
+  if (typeof value !== "string" || !value.trim()) return undefined;
+  return codePointLength(value) <= BOT_CARD_QUESTION_MAX_CHARS ? value : undefined;
+}
+
 /** Whether `expected` holds every identity the action's route needs. */
-function actionable(action: BotSessionAction, expected: BotSessionCardExpected) {
+function actionable(action: BotSessionCardAction, expected: BotSessionCardExpected) {
   switch (action) {
     case "approve":
+    case "request_changes":
       return Boolean(
         expected.stageId &&
         expected.artifactId &&
@@ -261,14 +328,98 @@ function actionable(action: BotSessionAction, expected: BotSessionCardExpected) 
       return true;
     case "unarchive":
       return Boolean(expected.archivedAt);
+    case "answer_clarification":
+      return Boolean(
+        expected.clarificationId &&
+        expected.question &&
+        expected.artifactId &&
+        expected.artifactVersion !== null &&
+        expected.reviewRevision !== null,
+      );
   }
+}
+
+/** The drafted text of a text action, null for the others, undefined when unusable. */
+function cardText(action: BotSessionCardAction, value: unknown): string | null | undefined {
+  const input = looseObject.parse(value);
+  if (action === "request_changes")
+    return exactText(input.feedback, BOT_CARD_INPUT_LIMITS.feedback);
+  if (action === "answer_clarification")
+    return exactText(input.answer, BOT_CARD_INPUT_LIMITS.answer);
+  return null;
+}
+
+function parseNewSessionCard(raw: Record<string, unknown>, sentence: string | null): BotCard {
+  const unknown: BotCard = { kind: "unknown", sentence };
+  const requestId = uuidSchema.parse(raw.request_id);
+  const resolutionRequestId = uuidSchema.parse(raw.resolution_request_id);
+  const expiresAt = timestampSchema.parse(raw.expires_at);
+  const workspace = looseObject.parse(raw.workspace);
+  const factory = looseObject.parse(raw.factory);
+  const expected = looseObject.parse(raw.expected);
+  const input = looseObject.parse(raw.input);
+  const workspaceId = uuidSchema.parse(workspace.id);
+  const workspaceSlug =
+    typeof workspace.slug === "string" && WORKSPACE_SLUG.test(workspace.slug)
+      ? workspace.slug
+      : null;
+  const factoryId = uuidSchema.parse(factory.id);
+  const factorySlug =
+    typeof factory.slug === "string" && FACTORY_SLUG.test(factory.slug) ? factory.slug : null;
+  const scope =
+    expected.scope === "factory" || expected.scope === "workspace_default" ? expected.scope : null;
+  const digest =
+    typeof expected.definition_digest === "string" && DIGEST.test(expected.definition_digest)
+      ? expected.definition_digest
+      : null;
+  const prompt = exactText(input.prompt, BOT_CARD_INPUT_LIMITS.prompt);
+  const title =
+    input.title === null || input.title === undefined
+      ? null
+      : exactText(input.title, BOT_CARD_INPUT_LIMITS.title, true);
+  if (
+    raw.action !== "create_session" ||
+    !sentence ||
+    !requestId ||
+    !resolutionRequestId ||
+    !expiresAt ||
+    !workspaceId ||
+    !workspaceSlug ||
+    !factoryId ||
+    !factorySlug ||
+    !scope ||
+    (scope === "factory") !== (digest !== null) ||
+    (scope === "workspace_default" && factory.is_default !== true) ||
+    prompt === undefined ||
+    title === undefined
+  )
+    return unknown;
+  return {
+    kind: "new_session",
+    action: "create_session",
+    sentence,
+    requestId,
+    resolutionRequestId,
+    expiresAt,
+    workspace: { id: workspaceId, slug: workspaceSlug },
+    factory: {
+      id: factoryId,
+      slug: factorySlug,
+      name: text.parse(factory.name) ?? factorySlug,
+      isDefault: factory.is_default === true,
+    },
+    expected: { scope, definitionDigest: digest },
+    input: { title, prompt },
+  };
 }
 
 export function parseBotCard(payload: unknown, bodyMd?: string | null): BotCard {
   const raw = looseObject.parse(payload);
   const sentence = text.parse(bodyMd) ?? null;
   const unknown: BotCard = { kind: "unknown", sentence };
-  if (raw.card !== "session_action" || raw.version !== 1) return unknown;
+  if (raw.version !== 1) return unknown;
+  if (raw.card === "new_session") return parseNewSessionCard(raw, sentence);
+  if (raw.card !== "session_action") return unknown;
   const action =
     typeof raw.action === "string" && SESSION_ACTIONS.has(raw.action) ? raw.action : null;
   const session = looseObject.parse(raw.session);
@@ -294,8 +445,10 @@ export function parseBotCard(payload: unknown, bodyMd?: string | null): BotCard 
     return unknown;
   }
   const expected = parseExpected(raw.expected);
-  const typedAction = action as BotSessionAction;
+  const typedAction = action as BotSessionCardAction;
   if (!actionable(typedAction, expected)) return unknown;
+  const draftedText = cardText(typedAction, raw.input);
+  if (draftedText === undefined) return unknown;
   return {
     kind: "session_action",
     action: typedAction,
@@ -311,6 +464,7 @@ export function parseBotCard(payload: unknown, bodyMd?: string | null): BotCard 
       workspaceId,
     },
     expected,
+    text: draftedText,
   };
 }
 

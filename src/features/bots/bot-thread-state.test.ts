@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { SanitizedMarkdownHtml } from "@/components/shared/markdown-content";
 
-import { testCard, testCardMessage, testResolution } from "./bot-card.fixtures";
+import { testCard, testCardMessage, testNewSessionCard, testResolution } from "./bot-card.fixtures";
 import type { BotThreadMessage, BotThreadPage, BotTurnView } from "./bot-thread-contracts";
 import {
   botCardStatus,
@@ -338,5 +338,28 @@ describe("action cards in the thread", () => {
     expect(state.messages.map(({ sequence }) => sequence)).toEqual([1, 2, 3]);
     state = botThreadReducer(state, { type: "card-local", messageId: approve.id, local: null });
     expect(state.cards).toEqual({});
+  });
+
+  it("keeps the session a new-session card started after its resolution is stored", () => {
+    const card = testCardMessage(testNewSessionCard(), 4);
+    let state = initialBotThreadState(page([user(1), card]));
+    expect(state.createdSessions).toEqual({});
+    state = botThreadReducer(state, {
+      type: "card-local",
+      messageId: card.id,
+      local: {
+        phase: "recording",
+        outcome: "confirmed",
+        resultCode: null,
+        sessionPath: "/w/acme/sessions/41",
+      },
+    });
+    state = botThreadReducer(state, {
+      type: "card-recorded",
+      messageId: card.id,
+      message: testResolution(card.id, "confirmed", 5),
+    });
+    expect(state.cards).toEqual({});
+    expect(state.createdSessions).toEqual({ [card.id]: "/w/acme/sessions/41" });
   });
 });
