@@ -150,6 +150,7 @@ const sources: Partial<Record<TrustedPromptSource, TrustedPromptSourceRule>> = {
   },
   "wallie.artifactEvidencePolicy": { modules: [PROMPT_TEMPLATES] },
   "wallie.benchmarkReplayInstructions": { modules: [QUALIFIED_PROMPT] },
+  "wallie.botBriefInstructions": { modules: ["src/lib/bots/brief.ts"] },
   "wallie.botInstructions": { modules: ["src/lib/bots/prompt.ts"] },
   "wallie.botSummaryInstructions": { modules: ["src/lib/bots/summary.ts"] },
   "wallie.buildGitPublicationPolicy": { modules: [PROMPT_TEMPLATES] },

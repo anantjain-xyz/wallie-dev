@@ -590,3 +590,34 @@ export function parseBotMemoryNotice(payload: unknown): BotMemoryNotice | null {
       : null;
   return { change, noteId: noteId.toLowerCase(), note, by };
 }
+
+/**
+ * The mark of a brief (docs/architecture/bots.md, "Briefs"): a bot `message`
+ * written on a session-event turn carries `payload.brief = {notice_message_id,
+ * event, session}`. The chat labels it with the session link; later turns see
+ * it as a `brief` thread record. Null for every other message, and for a mark
+ * this build cannot read (an unknown event, a missing or foreign path), which
+ * then shows as an ordinary answer.
+ */
+export type BotBrief = {
+  event: BotSessionEvent;
+  session: { id: string; number: number; title: string; path: string };
+};
+
+export function parseBotBrief(payload: unknown): BotBrief | null {
+  const raw = looseObject.parse(looseObject.parse(payload).brief);
+  const event =
+    typeof raw.event === "string" && SESSION_EVENTS.has(raw.event)
+      ? (raw.event as BotSessionEvent)
+      : null;
+  const session = looseObject.parse(raw.session);
+  const id = uuidSchema.parse(session.id);
+  const number = integerSchema.parse(session.number);
+  const path =
+    typeof session.path === "string" && SESSION_PATH.test(session.path) ? session.path : null;
+  if (!event || !id || number === undefined || !path) return null;
+  return {
+    event,
+    session: { id, number, title: text.parse(session.title) ?? `Session #${number}`, path },
+  };
+}

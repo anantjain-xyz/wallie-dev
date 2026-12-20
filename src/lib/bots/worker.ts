@@ -25,6 +25,14 @@ import {
   type BotTurnErrorCode,
   type BotUsage,
 } from "./contracts";
+import { buildBotBriefMessages } from "./brief";
+import {
+  BOT_BRIEF_LIMITS,
+  botBriefMark,
+  botTurnBriefSchema,
+  type BotTurnBrief,
+} from "./brief-contracts";
+import { parseBotBrief } from "./message-payload";
 import {
   addBotUsage,
   requestBotCompletion,
@@ -196,6 +204,9 @@ export async function runClaimedBotTurn(
 
   let step = 0;
   let usage: BotUsage = zeroUsage;
+  // A brief turn (begin_bot_turn returned `brief`): nobody asked for it, and the
+  // session-event notice is already in the thread, so it fails without a notice.
+  let quiet = false;
   // Set before a final message is sent: from then on it may be stored, whatever the response says.
   let terminalAttempted = false;
 
@@ -284,6 +295,7 @@ export async function runClaimedBotTurn(
     stored.find((message) => message.payload.final === true);
 
   const fail = async (code: BotTurnErrorCode, details: Record<string, Json> = {}) => {
+    if (quiet) return finish("failed", code);
     await append("system", "notice", BOT_TURN_ERROR_DETAILS[code], {
       ...details,
       code: botNoticeCode(code),
@@ -530,6 +542,14 @@ export async function runClaimedBotTurn(
     }
     const context = botTurnContextSchema.safeParse(begun.data);
     if (!context.success) throw new Error("The bot turn context was invalid.");
+    const rawBrief = (begun.data as { brief?: unknown }).brief ?? null;
+    let brief: BotTurnBrief | null = null;
+    if (rawBrief !== null) {
+      quiet = true;
+      const parsed = botTurnBriefSchema.safeParse(rawBrief);
+      if (!parsed.success) return await finish("failed", "internal_error");
+      brief = parsed.data;
+    }
 
     // Resume after the steps earlier attempts of this turn already stored. A
     // card is the message of the step that proposed it, so it counts as a step.
@@ -545,18 +565,22 @@ export async function runClaimedBotTurn(
     const terminal = storedTerminal(stored);
     if (terminal) return await finishAsStored(terminal);
 
-    const summaryState = await readThreadSummary();
+    // A brief reads no conversation and no thread summary: it is about one
+    // session (see brief.ts).
+    const summaryState = brief ? null : await readThreadSummary();
     const noteIds = new Set(context.data.notes.map((note) => note.id.toLowerCase()));
-    const conversation = await loadConversation(
-      admin,
-      claim,
-      context.data.member_message_sequence,
-      rpcSignal,
-      new Date(),
-      noteIds,
-      summaryState?.summary ? summaryState.covers_through_sequence : 0,
-    );
-    if (conversation.messages.length === 0) return await finish("succeeded");
+    const conversation = brief
+      ? null
+      : await loadConversation(
+          admin,
+          claim,
+          context.data.member_message_sequence,
+          rpcSignal,
+          new Date(),
+          noteIds,
+          summaryState?.summary ? summaryState.covers_through_sequence : 0,
+        );
+    if (conversation && conversation.messages.length === 0) return await finish("succeeded");
 
     const cipher = context.data.encrypted_openrouter_api_key;
     if (cipher === null) return await fail("openrouter_key_missing");
@@ -568,22 +592,25 @@ export async function runClaimedBotTurn(
     }
     if (!/^[\x21-\x7e]{1,4096}$/.test(apiKey)) return await fail("openrouter_key_unreadable");
 
-    const writesAllowed = context.data.writes_allowed;
+    const writesAllowed = context.data.writes_allowed && !brief;
     const tools = botToolDefinitions(writesAllowed);
-    const messages: BotChatMessage[] = buildBotMessages(
-      context.data,
-      conversation.messages,
-      new Date(),
-      {
-        proposals: turnProposals(stored),
-        earlier: conversation.earlier,
-        recordGroups: conversation.recordGroups,
-        summary: summaryState?.summary
-          ? { text: summaryState.summary, writtenAt: summaryState.written_at }
-          : null,
-      },
-    );
-    let toolBudget = Math.max(0, limits.maxToolSteps - priorToolSteps);
+    const messages: BotChatMessage[] = conversation
+      ? buildBotMessages(context.data, conversation.messages, new Date(), {
+          proposals: turnProposals(stored),
+          earlier: conversation.earlier,
+          recordGroups: conversation.recordGroups,
+          summary: summaryState?.summary
+            ? { text: summaryState.summary, writtenAt: summaryState.written_at }
+            : null,
+        })
+      : buildBotBriefMessages(context.data, brief!, new Date());
+    const maxToolSteps = brief
+      ? Math.min(limits.maxToolSteps, BOT_BRIEF_LIMITS.maxToolSteps)
+      : limits.maxToolSteps;
+    const maxAnswerChars = brief
+      ? Math.min(limits.maxAnswerChars, BOT_BRIEF_LIMITS.maxBriefChars)
+      : limits.maxAnswerChars;
+    let toolBudget = Math.max(0, maxToolSteps - priorToolSteps);
     for (;;) {
       assertLease();
       if (budgetEndsAt - Date.now() <= 0) return await fail("turn_timeout");
@@ -625,11 +652,16 @@ export async function runClaimedBotTurn(
 
       if (outcome.toolCalls.length === 0) {
         let answer = outcome.content!.replaceAll(apiKey, "[REDACTED]");
-        if (answer.length > limits.maxAnswerChars || outcome.truncated)
-          answer = `${answer.slice(0, limits.maxAnswerChars).trimEnd()}\n\n…`;
-        await append("bot", "message", answer, { final: true, model });
+        if (answer.length > maxAnswerChars || outcome.truncated)
+          answer = `${answer.slice(0, maxAnswerChars).trimEnd()}\n\n…`;
+        await append("bot", "message", answer, {
+          final: true,
+          model,
+          ...(brief ? { brief: botBriefMark(brief) } : {}),
+        });
         // The answer is stored and shown; the summary only delays finishing.
-        await updateThreadSummary(apiKey, summaryState, conversation, noteIds);
+        // A brief turn read no conversation, so it never updates the summary.
+        if (conversation) await updateThreadSummary(apiKey, summaryState, conversation, noteIds);
         return await finish("succeeded");
       }
       if (toolBudget <= 0) return await fail("max_steps_exhausted");
@@ -766,13 +798,17 @@ async function loadConversation(
     .limit(BOT_TURN_LIMITS.maxContextMessages)
     .abortSignal(signal());
   if (window.error) throw new Error("Could not read the bot conversation.");
-  const rows: BotLogMessage[] = window.data.map((row) => botLogMessageSchema.parse(row));
+  const read: BotLogMessage[] = window.data.map((row) => botLogMessageSchema.parse(row));
+  // Briefs answered no member message and were written from session data:
+  // they are thread records, not assistant turns.
+  const briefs = read.filter((row) => row.author === "bot" && parseBotBrief(row.payload));
+  const rows = read.filter((row) => !briefs.includes(row));
   const empty = { messages: [], recordGroups: [], firstSequence: null, recordsLeftOut: 0 };
   if (rows.length === 0)
     return { ...empty, earlier: { messages: 0, records: 0, summarized: 0 }, uncoveredOlder: 0 };
 
   // Cards and notices from the oldest message read up to the cutoff, newest first.
-  const oldest = Math.min(...rows.map((row) => row.sequence));
+  const oldest = Math.min(...read.map((row) => row.sequence));
   let recordQuery = admin
     .from("bot_messages")
     .select(LOG_COLUMNS)
@@ -787,13 +823,20 @@ async function loadConversation(
   if (recordRows.error) throw new Error("Could not read the bot conversation.");
   const logRecords = recordRows.data.map((row) => botLogMessageSchema.parse(row));
 
-  const records = await contextRecords(admin, claim, logRecords, signal, now, currentNoteIds);
+  const records = await contextRecords(
+    admin,
+    claim,
+    [...logRecords, ...briefs],
+    signal,
+    now,
+    currentNoteIds,
+  );
   const conversation = selectContextWindow(rows, records);
 
   // How many older messages the model cannot see; counted only when some may exist.
   let earlierMessages = 0;
   const shown = conversation.firstSequence;
-  if (shown !== null && (rows.length >= BOT_TURN_LIMITS.maxContextMessages || shown > oldest)) {
+  if (shown !== null && (read.length >= BOT_TURN_LIMITS.maxContextMessages || shown > oldest)) {
     const counted = await admin
       .from("bot_messages")
       .select("id", { count: "exact", head: true })

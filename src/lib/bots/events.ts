@@ -37,7 +37,8 @@ export type BotSessionEventDrainResult = {
  * call of `drain_bot_session_events` takes a bounded batch of the outbox,
  * computes recipients at drain time, appends notices and deletes the batch in
  * one transaction; this calls it until the outbox is empty, another drain
- * holds the drain lock, or `maxBatches` ran. No model call, no bot turn.
+ * holds the drain lock, or `maxBatches` ran. No model call here; a notice may
+ * queue a brief turn in the same transaction when its owner has briefs on.
  */
 export async function drainBotSessionEvents(
   admin: Admin,
@@ -75,10 +76,17 @@ export function createBotSessionEventDrainer({
   drain,
   track,
   isStopping = () => false,
+  onNotices = () => {},
 }: {
   drain: () => Promise<BotSessionEventDrainResult>;
   track: (run: () => Promise<void>) => void;
   isStopping?: () => boolean;
+  /**
+   * Called after a drain that appended notices: a notice may have queued a
+   * brief turn (docs/architecture/bots.md, "Briefs"), so the runtime probes
+   * for bot turns now instead of at its next tick.
+   */
+  onNotices?: () => void;
 }) {
   let running = false;
   let lastHasMore = false;
@@ -88,7 +96,9 @@ export function createBotSessionEventDrainer({
       running = true;
       track(async () => {
         try {
-          lastHasMore = (await drain()).hasMore;
+          const result = await drain();
+          lastHasMore = result.hasMore;
+          if (result.notices > 0) onNotices();
         } finally {
           running = false;
         }

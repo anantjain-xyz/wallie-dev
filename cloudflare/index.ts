@@ -264,6 +264,9 @@ export class Dispatcher extends DurableObject<Env> {
   private drainBotSessionEvents(admin: ReturnType<typeof createSupabaseAdminClient>) {
     this.botSessionEvents ??= createBotSessionEventDrainer({
       drain: () => drainBotSessionEvents(admin, "workerd"),
+      // A notice may have queued a brief turn: run it now, as the Node worker
+      // does, instead of at the next dispatch (up to a minute away).
+      onNotices: () => this.runBotTurns(admin),
       track: (run) =>
         this.ctx.waitUntil(
           run().catch((error: unknown) => {

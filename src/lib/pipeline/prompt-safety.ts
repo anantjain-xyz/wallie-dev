@@ -11,6 +11,7 @@ export type TrustedPromptSource =
   | "stage.promptTemplate"
   | "stage.slug"
   | "wallie.titleInstructions"
+  | "wallie.botBriefInstructions"
   | "wallie.botInstructions"
   | "wallie.botSummaryInstructions"
   | "wallie.evaluationJudgeInstructions"
@@ -35,6 +36,7 @@ export type TrustedPromptSource =
 
 export type UntrustedPromptSource =
   | "attempt.feedback"
+  | "bot.briefEvent"
   | "bot.earlierHistory"
   | "bot.notes"
   | "bot.ownerInstructions"
