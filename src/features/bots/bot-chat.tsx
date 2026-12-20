@@ -94,8 +94,6 @@ export function BotChat({
   const [settings, setSettings] = useState<"closed" | "open" | "unmounted">("unmounted");
   const [creating, setCreating] = useState<"closed" | "open" | "unmounted">("unmounted");
   const switcherRef = useRef<HTMLButtonElement>(null);
-  // The job, look and colour saved from Details; the thread's summary holds the name and status.
-  const [profile, setProfile] = useState<Pick<BotDetailsChange, "job" | "look" | "color">>({});
   const chatRef = useRef<HTMLDivElement>(null);
   useBotThreadPinnedOnResize(chatRef);
   const config = useSupabasePublicConfig();
@@ -404,7 +402,9 @@ export function BotChat({
   // The live list once the unread subscription has one, else the server's;
   // this bot's own name and status come from the thread, which sees edits first.
   const listedBots = unread?.status === "ready" ? unread.bots : initialBots;
-  const currentBot = { ...state.bot, ...profile };
+  // Changes saved from Details go into the thread's summary, so a later read
+  // (an edit made in another tab) replaces them rather than being masked.
+  const currentBot = state.bot;
   const bots = listedBots?.map((bot) =>
     bot.id === botId
       ? {
@@ -419,15 +419,12 @@ export function BotChat({
   );
   const activeBotCount = bots?.filter((bot) => bot.status === "active").length ?? 0;
 
-  function botChanged({ name, status, ...appearance }: BotDetailsChange) {
-    if (Object.keys(appearance).length) setProfile((current) => ({ ...current, ...appearance }));
-    if (name !== undefined || status !== undefined) {
-      dispatch({
-        type: "bot-updated",
-        bot: { ...(name === undefined ? {} : { name }), ...(status ? { status } : {}) },
-      });
-      router.refresh();
-    }
+  function botChanged(change: BotDetailsChange) {
+    const bot = Object.fromEntries(
+      Object.entries(change).filter(([, value]) => value !== undefined),
+    ) as BotDetailsChange;
+    dispatch({ type: "bot-updated", bot });
+    if (bot.name !== undefined || bot.status !== undefined) router.refresh();
     void unread?.refresh();
   }
 

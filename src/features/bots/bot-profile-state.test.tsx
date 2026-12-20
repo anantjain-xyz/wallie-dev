@@ -103,6 +103,21 @@ describe("useBotProfileEditor", () => {
     expect(changes).toEqual([]);
   });
 
+  it("stops counting an edit that was typed back to the stored text", async () => {
+    const { result, rerender } = setup();
+    act(() => result.current.editName("Scout 2"));
+    act(() => result.current.editName(BOT.name));
+    act(() => result.current.editJob("Something else"));
+    act(() => result.current.editJob(BOT.job));
+    await act(() => result.current.flush());
+    expect(result.current.state.edited).toEqual({ name: false, job: false });
+    // So a rename made elsewhere afterwards is shown, and closing the panel leaves it alone.
+    rerender({ current: { ...BOT, name: "Renamed elsewhere", job: "A new job" } });
+    expect(result.current.state).toMatchObject({ name: "Renamed elsewhere", job: "A new job" });
+    await act(() => result.current.flush());
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("keeps and saves what the member typed when the bot changes elsewhere meanwhile", async () => {
     fetchMock.mockResolvedValueOnce(ok({ bot: { id: BOT.id, name: "Mine" } }));
     const { result, rerender, changes } = setup();

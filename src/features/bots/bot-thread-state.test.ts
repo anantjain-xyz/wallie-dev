@@ -149,6 +149,22 @@ describe("bot thread state", () => {
     expect(state.bot.status).toBe("active");
   });
 
+  it("shows a saved job, look and colour at once, and lets the next read replace them", () => {
+    let state = initialBotThreadState(page([]));
+    state = botThreadReducer(state, {
+      type: "bot-updated",
+      bot: { job: "Reviews plans", look: "boxy", color: "pink" },
+    });
+    expect(state.bot).toEqual({ ...bot, job: "Reviews plans", look: "boxy", color: "pink" });
+    // Edited again in another tab: the read's summary wins, nothing local masks it.
+    const elsewhere = { ...bot, job: "Triage", look: "dot" as const, color: "amber" as const };
+    state = botThreadReducer(state, {
+      type: "newer-loaded",
+      page: { ...page([]), bot: elsewhere },
+    });
+    expect(state.bot).toEqual(elsewhere);
+  });
+
   it("marks the bot archived when a send is refused for that reason", () => {
     let state = initialBotThreadState(page([]));
     state = botThreadReducer(state, { type: "send-started", requestId: "req-1", text: "hi" });

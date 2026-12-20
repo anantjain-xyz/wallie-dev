@@ -161,7 +161,8 @@ export function useBotProfileEditor({
     if (current.isDefault || current.status !== "active") return;
     if (!stateRef.current.edited.name) return;
     if (normalizeBotName(draft) === current.name) {
-      if (draft !== current.name) dispatch({ type: "reset", field: "name", text: current.name });
+      // Back to the stored name, however it got there: no longer an edit to save.
+      dispatch({ type: "reset", field: "name", text: current.name });
       return;
     }
     if (botNameProblem(draft)) {
@@ -190,7 +191,7 @@ export function useBotProfileEditor({
     if (current.status !== "active") return;
     if (!stateRef.current.edited.job) return;
     if (normalizeBotJob(draft) === current.job) {
-      if (draft !== current.job) dispatch({ type: "reset", field: "job", text: current.job });
+      dispatch({ type: "reset", field: "job", text: current.job });
       return;
     }
     if (botJobProblem(draft)) return;
@@ -233,6 +234,8 @@ export function useBotProfileEditor({
     confirmed.current = { look: result.value.look, color: result.value.color };
     const changedSince = wanted.current.look !== want.look || wanted.current.color !== want.color;
     if (changedSince) return void enqueue("appearance", saveAppearance);
+    // Said again once stored: a read of the thread that landed mid-save showed the old look.
+    changedRef.current({ ...confirmed.current });
     dispatch({ type: "save-succeeded", field: "appearance" });
   }
 

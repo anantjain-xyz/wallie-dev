@@ -123,7 +123,11 @@ export type BotThreadAction =
   | { type: "note-forgotten"; noteId: string; message: BotThreadMessage | null }
   | { type: "unavailable" }
   /** The owner renamed, archived or unarchived the bot; the next read confirms it. */
-  | { type: "bot-updated"; bot: Partial<Pick<BotSummary, "name" | "status">> };
+  | {
+      type: "bot-updated";
+      /** A change stored from this page; the next read of the thread replaces the whole summary. */
+      bot: Partial<Pick<BotSummary, "name" | "status" | "job" | "look" | "color">>;
+    };
 
 export function initialBotThreadState(page: BotThreadPage): BotThreadState {
   return {

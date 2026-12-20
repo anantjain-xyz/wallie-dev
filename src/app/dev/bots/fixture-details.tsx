@@ -48,20 +48,13 @@ export function FixtureDetails({
 }) {
   const ready = useFixtureApi([page.bot]);
   const [state, dispatch] = useReducer(botThreadReducer, page, initialBotThreadState);
-  const [profile, setProfile] = useState<Pick<BotDetailsChange, "job" | "look" | "color">>({});
   const [open, setOpen] = useState(initiallyOpen);
   const chatRef = useRef<HTMLDivElement>(null);
   useBotThreadPinnedOnResize(chatRef);
-  const bot = { ...state.bot, ...profile };
+  const bot = state.bot;
 
-  function botChanged({ name, status, ...appearance }: BotDetailsChange) {
-    setProfile((current) => ({ ...current, ...appearance }));
-    if (name !== undefined || status !== undefined) {
-      dispatch({
-        type: "bot-updated",
-        bot: { ...(name === undefined ? {} : { name }), ...(status ? { status } : {}) },
-      });
-    }
+  function botChanged(change: BotDetailsChange) {
+    dispatch({ type: "bot-updated", bot: change });
   }
 
   return (
