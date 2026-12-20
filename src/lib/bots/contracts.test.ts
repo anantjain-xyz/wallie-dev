@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  BOT_CARD_INPUT_LIMITS,
   BOT_CONTEXT_RECORD_LIMITS,
   BOT_INSTRUCTIONS_MAX_CHARACTERS,
   BOT_NOTE_LIMITS,
   BOT_THREAD_SUMMARY_LIMITS,
+  botCardTextProblem,
   botNoteProblem,
   botThreadSummaryProblem,
   BOT_TURN_LIMITS,
@@ -140,6 +142,37 @@ describe("bot context bounds", () => {
     expect(BOT_CONTEXT_RECORD_LIMITS.maxRowsRead).toBeGreaterThanOrEqual(
       2 * BOT_CONTEXT_RECORD_LIMITS.maxRecords,
     );
+  });
+});
+
+describe("bot card text", () => {
+  it("matches internal.bot_card_input_limits() (pinned in supabase/tests/bot_text_cards.sql)", () => {
+    expect(BOT_CARD_INPUT_LIMITS).toEqual({
+      feedback: 4000,
+      answer: 2000,
+      prompt: 6000,
+      title: 200,
+    });
+  });
+
+  it("applies internal.bot_card_input_problem's rules, multi-line and single-line", () => {
+    const cases: Array<[string, boolean, ReturnType<typeof botCardTextProblem>]> = [
+      ["Split it.\n\t1. Add the column.", false, null],
+      ["Split it.\n\t1. Add the column.", true, "control_characters"],
+      ["é".repeat(40), false, null],
+      ["é".repeat(41), false, "too_long"],
+      ["\u{1F600}".repeat(40), false, null],
+      ["", false, "empty"],
+      [" \n\u3000 ", false, "empty"],
+      ["trailing\n", false, "untrimmed"],
+      ["\u00a0leading", false, "untrimmed"],
+      ["windows\r\nline", false, "control_characters"],
+      ["bell\u0007", false, "control_characters"],
+      ["soft\u00adhyphen", false, "invisible_characters"],
+      ["bidi\u2066isolate", false, "invisible_characters"],
+    ];
+    for (const [text, singleLine, problem] of cases)
+      expect(botCardTextProblem(text, 40, singleLine)).toBe(problem);
   });
 });
 

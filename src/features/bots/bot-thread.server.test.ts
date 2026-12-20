@@ -160,7 +160,23 @@ describe("bot thread serialization", () => {
         cardMessageId: "b0730000-0000-4000-8000-000000000001",
         outcome: "failed",
         resultCode: "stale",
+        sentText: null,
       },
+    });
+    // An edited text card: the text the member sent rides on the resolution.
+    expect(
+      serializeBotMessage(
+        row({
+          author: "system",
+          kind: "notice",
+          body_md: "Failed.",
+          turn_id: null,
+          payload: { ...payload, result_code: "unconfirmed", sent_text: "Use Postgres." },
+        }),
+      ),
+    ).toMatchObject({
+      view: "card_resolution",
+      resolution: { outcome: "failed", resultCode: "unconfirmed", sentText: "Use Postgres." },
     });
     expect(
       serializeBotMessage(row({ author: "bot", kind: "notice", body_md: "Failed.", payload })),

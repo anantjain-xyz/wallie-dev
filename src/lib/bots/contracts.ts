@@ -88,14 +88,33 @@ const NOTE_SPACE = "\\s\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f
 const NOTE_BLANK = new RegExp(`^[${NOTE_SPACE}]*$`, "u");
 const NOTE_EDGE_SPACE = new RegExp(`^[${NOTE_SPACE}]|[${NOTE_SPACE}]$`, "u");
 
-export function botNoteProblem(text: string): BotNoteProblem | null {
+/**
+ * Why a text cannot be a card's drafted (or sent) text, or null: mirrors
+ * `internal.bot_card_input_problem(text, limit, single_line)`. A single line
+ * also refuses newline and tab.
+ */
+export function botCardTextProblem(
+  text: string,
+  limit: number,
+  singleLine = false,
+): BotNoteProblem | null {
   if (NOTE_BLANK.test(text)) return "empty";
-  if (codePointLength(text) > BOT_NOTE_LIMITS.maxChars) return "too_long";
+  if (codePointLength(text) > limit) return "too_long";
   if (NOTE_EDGE_SPACE.test(text)) return "untrimmed";
-  if (/[\u0000-\u001f\u007f-\u009f]/u.test(text)) return "control_characters";
+  if (
+    (singleLine
+      ? /[\u0000-\u001f\u007f-\u009f]/u
+      : /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/u
+    ).test(text)
+  )
+    return "control_characters";
   if (/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/u.test(text))
     return "invisible_characters";
   return null;
+}
+
+export function botNoteProblem(text: string): BotNoteProblem | null {
+  return botCardTextProblem(text, BOT_NOTE_LIMITS.maxChars, true);
 }
 
 /**
@@ -131,13 +150,7 @@ export const BOT_THREAD_SUMMARY_LIMITS = {
  * the card-text rules with newlines and tabs allowed.
  */
 export function botThreadSummaryProblem(text: string): BotNoteProblem | null {
-  if (NOTE_BLANK.test(text)) return "empty";
-  if (codePointLength(text) > BOT_THREAD_SUMMARY_LIMITS.maxChars) return "too_long";
-  if (NOTE_EDGE_SPACE.test(text)) return "untrimmed";
-  if (/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/u.test(text)) return "control_characters";
-  if (/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/u.test(text))
-    return "invisible_characters";
-  return null;
+  return botCardTextProblem(text, BOT_THREAD_SUMMARY_LIMITS.maxChars);
 }
 
 /** `get_bot_thread_summary`: the bot's summary as a turn reads it. */
@@ -536,6 +549,12 @@ export type BotCardResolutionPayload = {
   card_message_id: string;
   outcome: BotCardOutcome;
   result_code: string | null;
+  /**
+   * The text the member's browser sent for a confirmed or failed text card
+   * (feedback, answer or prompt), present only when it differs from the
+   * drafted text: the member edited it. Absent on every older notice.
+   */
+  sent_text?: string;
 };
 
 /**

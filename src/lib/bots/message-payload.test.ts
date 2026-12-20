@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  BOT_CARD_INPUT_LIMITS,
   BOT_TURN_ERROR_CODES,
   botNoticeCode,
   type BotCardResolutionPayload,
@@ -323,6 +324,39 @@ describe("bot action cards", () => {
     ).toMatchObject({ kind: "session_action", action: "archive" });
   });
 
+  it("reads the text a member sent when they edited a card's draft", () => {
+    const id = "b0730000-0000-4000-8000-0000000000c9";
+    const edited: BotCardResolutionPayload = {
+      code: "card_resolved",
+      card_message_id: id,
+      outcome: "confirmed",
+      result_code: null,
+      sent_text: "Keep the old column.\n\tAnd add a test.",
+    };
+    expect(parseBotCardResolution(edited)).toEqual({
+      cardMessageId: id,
+      outcome: "confirmed",
+      resultCode: null,
+      sentText: "Keep the old column.\n\tAnd add a test.",
+    });
+    // A prompt at the longest limit reads; anything the server would refuse does not.
+    const longest = "p".repeat(BOT_CARD_INPUT_LIMITS.prompt);
+    expect(parseBotCardResolution({ ...edited, sent_text: longest })?.sentText).toBe(longest);
+    for (const sentText of [
+      `${longest}p`,
+      " untrimmed",
+      "",
+      "zero\u200bwidth",
+      "carriage\r\nreturn",
+      42,
+    ]) {
+      expect(parseBotCardResolution({ ...edited, sent_text: sentText })).toMatchObject({
+        outcome: "confirmed",
+        sentText: null,
+      });
+    }
+  });
+
   it("reads card_resolved notices and nothing else", () => {
     const id = "b0730000-0000-4000-8000-0000000000c9";
     const dismissed: BotCardResolutionPayload = {
@@ -335,6 +369,7 @@ describe("bot action cards", () => {
       cardMessageId: id,
       outcome: "dismissed",
       resultCode: null,
+      sentText: null,
     });
     expect(
       parseBotCardResolution({
@@ -343,7 +378,12 @@ describe("bot action cards", () => {
         outcome: "failed",
         result_code: "stale_version",
       }),
-    ).toEqual({ cardMessageId: id, outcome: "failed", resultCode: "stale_version" });
+    ).toEqual({
+      cardMessageId: id,
+      outcome: "failed",
+      resultCode: "stale_version",
+      sentText: null,
+    });
     expect(parseBotCardResolution({ code: "card_resolved", card_message_id: id })).toBeNull();
     expect(parseBotCardResolution({ code: "card_resolved", outcome: "confirmed" })).toBeNull();
     expect(parseBotCardResolution({ code: "bot_turn_failed" })).toBeNull();
