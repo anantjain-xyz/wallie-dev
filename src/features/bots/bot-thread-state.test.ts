@@ -16,7 +16,15 @@ import {
   sendableBotMessage,
 } from "./bot-thread-state";
 
-const bot = { id: "bot", name: "Wallie", status: "active", isDefault: true } as const;
+const bot = {
+  id: "bot",
+  name: "Wallie",
+  status: "active",
+  isDefault: true,
+  job: "",
+  look: "classic",
+  color: "indigo",
+} as const;
 const meta = (sequence: number, turnId: string | null = "t1", requestId = `r${sequence}`) => ({
   id: `m${sequence}`,
   sequence,

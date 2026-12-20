@@ -86,6 +86,14 @@ afterEach(() => {
 
 const otherBotId = "44444444-4444-4444-8444-444444444444";
 
+const NO_PROFILE = {
+  job: "",
+  look: "classic",
+  color: "indigo",
+  preview: null,
+  hasActiveTurn: false,
+} as const;
+
 function bots(defaultUnread: number, other?: { unread: number; status?: "active" | "archived" }) {
   return [
     {
@@ -95,6 +103,7 @@ function bots(defaultUnread: number, other?: { unread: number; status?: "active"
       status: "active" as const,
       unread: defaultUnread,
       lastActivityAt: null,
+      ...NO_PROFILE,
     },
     ...(other
       ? [
@@ -105,6 +114,7 @@ function bots(defaultUnread: number, other?: { unread: number; status?: "active"
             status: other.status ?? ("active" as const),
             unread: other.unread,
             lastActivityAt: "2026-12-20T10:00:00.000Z",
+            ...NO_PROFILE,
           },
         ]
       : []),

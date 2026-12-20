@@ -102,7 +102,13 @@ function sameBots(left: readonly BotListEntry[] | null, right: readonly BotListE
       bot.isDefault === other.isDefault &&
       bot.status === other.status &&
       bot.unread === other.unread &&
-      bot.lastActivityAt === other.lastActivityAt
+      bot.lastActivityAt === other.lastActivityAt &&
+      bot.job === other.job &&
+      bot.look === other.look &&
+      bot.color === other.color &&
+      bot.preview?.text === other.preview?.text &&
+      bot.preview?.author === other.preview?.author &&
+      bot.hasActiveTurn === other.hasActiveTurn
     );
   });
 }

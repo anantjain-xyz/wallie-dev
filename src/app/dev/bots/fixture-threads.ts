@@ -26,7 +26,15 @@ export function researchThread(status: "active" | "archived"): BotThreadPage {
       payload: author === "bot" ? { final: true, model: "openrouter/auto", step: 0 } : {},
     });
   return {
-    bot: { id: FIXTURE_BOT_IDS.research, name: "Research", status, isDefault: false },
+    bot: {
+      id: FIXTURE_BOT_IDS.research,
+      name: "Research",
+      status,
+      isDefault: false,
+      job: "Find prior art for importer issues and summarise it.",
+      look: "scout",
+      color: "teal",
+    },
     messages: [
       message(1, "user", "Which sessions touched the importer this week?"),
       message(

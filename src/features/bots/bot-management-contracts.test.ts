@@ -6,6 +6,7 @@ import {
   BOT_NAME_MAX_CHARACTERS,
   botManagementErrorFromDatabase,
   botManagementErrorFromResponse,
+  botManagementInputFailure,
   botNameProblem,
   botUnreadTotal,
   normalizeBotName,
@@ -52,6 +53,11 @@ describe("bot management contracts", () => {
         status: "active",
         unread: 2,
         lastActivityAt: null,
+        job: "",
+        look: "classic",
+        color: "indigo",
+        preview: null,
+        hasActiveTurn: false,
       },
     ]);
     expect(parseBotSummaryRows([])).toEqual([]);
@@ -60,6 +66,42 @@ describe("bot management contracts", () => {
     expect(parseBotSummaryRows([{ ...row, unread: 1.5 }])).toBeNull();
     expect(parseBotSummaryRows([{ ...row, bot_id: "nope" }])).toBeNull();
     expect(parseBotSummaryRows([{ ...row, last_activity_at: "yesterday" }])).toBeNull();
+  });
+
+  it("reads each bot's job, look, colour, preview and activity", () => {
+    const profile = {
+      ...row,
+      job: "Find prior art.\nSummarise it.",
+      look: "scout",
+      color: "teal",
+      preview_text: "Which sessions touched the importer?",
+      preview_author: "user",
+      has_active_turn: true,
+    };
+    expect(parseBotSummaryRows([profile])?.[0]).toMatchObject({
+      job: "Find prior art.\nSummarise it.",
+      look: "scout",
+      color: "teal",
+      preview: { text: "Which sessions touched the importer?", author: "user" },
+      hasActiveTurn: true,
+    });
+    expect(
+      parseBotSummaryRows([{ ...profile, preview_text: "Done.", preview_author: "bot" }])?.[0]
+        ?.preview,
+    ).toEqual({ text: "Done.", author: "bot" });
+    expect(
+      parseBotSummaryRows([{ ...profile, preview_text: null, preview_author: null }])?.[0]?.preview,
+    ).toBeNull();
+    // A key a newer database added reads as the default rather than failing the list.
+    expect(parseBotSummaryRows([{ ...profile, look: "robot", color: "red" }])?.[0]).toMatchObject({
+      look: "classic",
+      color: "indigo",
+    });
+    expect(parseBotSummaryRows([{ ...profile, preview_author: "system" }])).toBeNull();
+    expect(parseBotSummaryRows([{ ...profile, preview_author: null }])).toBeNull();
+    expect(parseBotSummaryRows([{ ...profile, preview_text: null }])).toBeNull();
+    expect(parseBotSummaryRows([{ ...profile, job: null }])).toBeNull();
+    expect(parseBotSummaryRows([{ ...profile, has_active_turn: "yes" }])).toBeNull();
   });
 
   it("sums unread over active bots only", () => {
@@ -84,6 +126,42 @@ describe("bot management contracts", () => {
     ).toBe("total_limit_reached");
     expect(botManagementErrorFromDatabase({ code: "PT429" }, "invalid_name")).toBe("limit_reached");
     expect(botManagementErrorFromDatabase(null, "invalid_name")).toBe("server");
+    expect(
+      botManagementErrorFromDatabase(
+        { code: "22023", details: "too_long", hint: "job" },
+        "invalid_instructions",
+      ),
+    ).toBe("invalid_job");
+    expect(
+      botManagementErrorFromDatabase(
+        { code: "22023", details: "unknown", hint: "look" },
+        "invalid_name",
+      ),
+    ).toBe("invalid_look");
+    expect(
+      botManagementErrorFromDatabase(
+        { code: "22023", details: "unknown", hint: "color" },
+        "invalid_name",
+      ),
+    ).toBe("invalid_color");
+    expect(botManagementErrorFromDatabase({ code: "22023" }, "invalid_request")).toBe(
+      "invalid_request",
+    );
+  });
+
+  it("maps schema failures to the field's code", () => {
+    expect(botManagementInputFailure([{ path: ["name"], code: "too_big" }])).toBe("invalid_name");
+    expect(botManagementInputFailure([{ path: ["job"], code: "too_big" }])).toBe("invalid_job");
+    expect(botManagementInputFailure([{ path: ["look"], code: "invalid_enum_value" }])).toBe(
+      "invalid_look",
+    );
+    expect(botManagementInputFailure([{ path: ["color"], code: "invalid_enum_value" }])).toBe(
+      "invalid_color",
+    );
+    expect(botManagementInputFailure([{ path: ["look"], code: "invalid_type" }])).toBe(
+      "invalid_request",
+    );
+    expect(botManagementInputFailure([{ path: [], code: "custom" }])).toBe("invalid_request");
   });
 
   it("reads route failures on the client", () => {
