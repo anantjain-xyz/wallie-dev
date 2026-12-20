@@ -270,17 +270,32 @@ function isEventRow(row: BotThreadRow): row is EventRow {
   return row.type === "message" && row.message.view === "session_event";
 }
 
-function cardStatesOf({ rows, cards, closed, now }: BotWaitingInput) {
-  const states = new Map<CardRow, ReturnType<typeof botCardStatus>["state"]>();
+type CardState = {
+  state: ReturnType<typeof botCardStatus>["state"];
+  /**
+   * The newest message the card's resolution came after: its notice's place in
+   * the thread, else what this tab noted when its action finished, else the
+   * card itself (it was resolved after it was proposed, at least).
+   */
+  resolvedAfter: number;
+};
+type CardStates = ReadonlyMap<CardRow, CardState>;
+
+function cardStatesOf({ rows, cards, closed, now }: BotWaitingInput): CardStates {
+  const states = new Map<CardRow, CardState>();
   for (const row of rows) {
     if (row.type !== "card") continue;
     const card = actionCardOf(row);
     if (!card) continue;
-    states.set(
-      row,
-      botCardStatus({ card, closed, local: cards[row.message.id], now, resolution: row.resolution })
-        .state,
-    );
+    const local = cards[row.message.id];
+    const noted = local && "afterSequence" in local ? local.afterSequence : undefined;
+    states.set(row, {
+      state: botCardStatus({ card, closed, local, now, resolution: row.resolution }).state,
+      resolvedAfter:
+        row.resolvedSequence === null
+          ? Math.max(noted ?? 0, row.message.sequence)
+          : row.resolvedSequence - 1,
+    });
   }
   return states;
 }
@@ -295,12 +310,13 @@ function cardAbout(row: BotThreadRow, sessionId: string) {
 /** A card about this session that is waiting or being answered, anywhere in the thread. */
 function hasWaitingCardFor(
   rows: readonly BotThreadRow[],
-  cardStates: ReadonlyMap<CardRow, string>,
+  cardStates: CardStates,
   sessionId: string,
 ) {
   return rows.some((row) => {
     const card = cardAbout(row, sessionId);
-    return card && ["pending", "confirming", "dismissing"].includes(cardStates.get(card) ?? "");
+    const state = card ? cardStates.get(card)?.state : undefined;
+    return state === "pending" || state === "confirming" || state === "dismissing";
   });
 }
 
@@ -308,19 +324,19 @@ function hasWaitingCardFor(
  * A card about this session confirmed after the message at `sequence`. When
  * the card was proposed does not matter: one proposed before a failed run and
  * confirmed after it answered that run. A confirmation this tab made and the
- * server has not recorded yet has no place in the thread; it counts as the
- * newest thing in it.
+ * server has not recorded yet answers only what the thread already showed
+ * when its action finished, never an event that arrives later.
  */
 function hasCardConfirmedSince(
   rows: readonly BotThreadRow[],
-  cardStates: ReadonlyMap<CardRow, string>,
+  cardStates: CardStates,
   sessionId: string,
   sequence: number,
 ) {
   return rows.some((row) => {
     const card = cardAbout(row, sessionId);
-    if (!card || cardStates.get(card) !== "confirmed") return false;
-    return card.resolvedSequence === null || card.resolvedSequence > sequence;
+    const status = card ? cardStates.get(card) : undefined;
+    return status?.state === "confirmed" && status.resolvedAfter >= sequence;
   });
 }
 
@@ -333,7 +349,7 @@ function hasCardConfirmedSince(
 function eventIsOpen(
   rows: readonly BotThreadRow[],
   index: number,
-  cardStates: ReadonlyMap<CardRow, string>,
+  cardStates: CardStates,
   now: number,
 ) {
   const row = rows[index];
@@ -373,7 +389,7 @@ export function botWaitingItems(input: BotWaitingInput): BotWaitingItem[] {
   rows.forEach((row, index) => {
     if (row.type === "card") {
       const card = actionCardOf(row);
-      if (!card || cardStates.get(row) !== "pending") return;
+      if (!card || cardStates.get(row)?.state !== "pending") return;
       items.push({
         key: row.key,
         kind: "card",

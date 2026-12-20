@@ -369,6 +369,12 @@ export type BotCardStoredOutcome = {
   resultCode: string | null;
   /** A confirmed new-session card's session page, kept until the outcome is recorded. */
   sessionPath?: string;
+  /**
+   * The newest message the thread showed when the action finished. Until the
+   * outcome is recorded it has no place in the thread, and this says which
+   * session events it came after.
+   */
+  afterSequence?: number;
 };
 
 const SESSION_PAGE = /^\/w\/[A-Za-z0-9][A-Za-z0-9_-]*\/sessions\/[0-9]+$/u;
@@ -414,7 +420,15 @@ export const botCardOutcomeStore = {
         typeof value.sessionPath === "string" && SESSION_PAGE.test(value.sessionPath)
           ? value.sessionPath
           : undefined;
-      return { outcome: value.outcome, resultCode, ...(sessionPath ? { sessionPath } : {}) };
+      const afterSequence = Number.isSafeInteger(value.afterSequence)
+        ? value.afterSequence
+        : undefined;
+      return {
+        outcome: value.outcome,
+        resultCode,
+        ...(sessionPath ? { sessionPath } : {}),
+        ...(afterSequence === undefined ? {} : { afterSequence }),
+      };
     } catch {
       return null;
     }

@@ -280,13 +280,25 @@ describe("botWaitingItems", () => {
         ({ kind }) => kind,
       ),
     ).toEqual(["event"]);
-    // Confirmed in this tab and not recorded yet: it is the newest thing here.
-    const local = cardAt(testCard("archive"), 936);
+    // Confirmed in this tab and not recorded yet: it answers what the thread
+    // showed when its action finished, and a later event is news.
+    const local = cardAt(testCard("retry"), 936);
+    const unrecorded = (afterSequence?: number) => ({
+      cards: {
+        [local.id]: {
+          phase: "record_failed" as const,
+          outcome: "confirmed" as const,
+          resultCode: null,
+          afterSequence,
+        },
+      },
+    });
+    expect(waiting([local, eventAt(937)], unrecorded(937))).toEqual([]);
     expect(
-      waiting([local, eventAt(937)], {
-        cards: { [local.id]: { phase: "recording", outcome: "confirmed", resultCode: null } },
-      }),
-    ).toEqual([]);
+      waiting([local, eventAt(937), eventAt(938)], unrecorded(937)).map(({ kind }) => kind),
+    ).toEqual(["event"]);
+    // An outcome kept from before this was noted: only what came before the card.
+    expect(waiting([local, eventAt(937)], unrecorded()).map(({ kind }) => kind)).toEqual(["event"]);
   });
 
   it("drops an event that the thread answered", () => {

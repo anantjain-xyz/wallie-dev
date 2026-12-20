@@ -39,6 +39,8 @@ export type BotCardLocalState =
       resultCode: string | null;
       /** A confirmed new-session card: the page of the session the route created. */
       sessionPath?: string;
+      /** The newest message in the thread when the action finished (see `BotCardStoredOutcome`). */
+      afterSequence?: number;
     };
 
 /**
