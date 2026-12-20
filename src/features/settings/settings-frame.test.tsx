@@ -48,6 +48,7 @@ describe("SettingsFrame", () => {
     expect(outline()).toEqual([
       "Profile",
       "Provider access",
+      "Archived bots",
       "Slack account",
       "My connected apps",
       "Leave workspace",
@@ -61,6 +62,7 @@ describe("SettingsFrame", () => {
     ).toEqual([
       "profile",
       "provider-access",
+      "archived-bots",
       "slack-account",
       "connected-clients",
       "leave-workspace",
@@ -79,6 +81,7 @@ describe("SettingsFrame", () => {
     expect(outline()).toEqual([
       "Profile",
       "Provider access",
+      "Archived bots",
       "Slack account",
       "My connected apps",
       "Leave workspace",
@@ -89,6 +92,12 @@ describe("SettingsFrame", () => {
     searchParams = new URLSearchParams("codex_connect=success");
     render(frame(<OmitSettingsOutline ids={["provider-access"]} />));
 
-    expect(outline()).toEqual(["Profile", "Slack account", "My connected apps", "Leave workspace"]);
+    expect(outline()).toEqual([
+      "Profile",
+      "Archived bots",
+      "Slack account",
+      "My connected apps",
+      "Leave workspace",
+    ]);
   });
 });

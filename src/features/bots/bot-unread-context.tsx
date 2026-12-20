@@ -13,7 +13,7 @@ import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
 
 import type { BotUnreadSnapshot, BotUnreadSubscription } from "./bot-unread-subscription";
 
-const BotUnreadContext = createContext<BotUnreadSubscription | null>(null);
+export const BotUnreadContext = createContext<BotUnreadSubscription | null>(null);
 const noSubscriptionSnapshot = {
   status: "loading",
   bots: null,
@@ -26,10 +26,12 @@ export function BotUnreadProvider({
   children,
   memberId,
   workspaceId,
+  workspaceSlug,
 }: {
   children: ReactNode;
   memberId: string;
   workspaceId: string;
+  workspaceSlug: string;
 }) {
   const config = useSupabasePublicConfig();
   const [subscription, setSubscription] = useState<BotUnreadSubscription | null>(null);
@@ -40,7 +42,7 @@ export function BotUnreadProvider({
     let cancelled = false;
     void import("./bot-unread-subscription").then(({ createBotUnreadSubscription }) => {
       if (cancelled) return;
-      const next = createBotUnreadSubscription({ config, memberId, workspaceId });
+      const next = createBotUnreadSubscription({ config, memberId, workspaceId, workspaceSlug });
       stop = next.start();
       setSubscription(next);
     });
@@ -49,14 +51,14 @@ export function BotUnreadProvider({
       stop?.();
       setSubscription(null);
     };
-  }, [config, memberId, workspaceId]);
+  }, [config, memberId, workspaceId, workspaceSlug]);
   return <BotUnreadContext.Provider value={subscription}>{children}</BotUnreadContext.Provider>;
 }
 
 export type BotUnreadState = BotUnreadSnapshot &
-  Pick<BotUnreadSubscription, "reportVerifiedUnread" | "refresh">;
+  Pick<BotUnreadSubscription, "reportVerifiedUnread" | "refresh" | "workspaceId" | "workspaceSlug">;
 
-/** The badge's and switcher's state, or null outside a workspace (fixtures, tests). */
+/** The sidebar bot list's state, or null outside a workspace (fixtures, tests). */
 export function useOptionalBotUnread(): BotUnreadState | null {
   const subscription = useContext(BotUnreadContext);
   const snapshot = useSyncExternalStore(

@@ -7,10 +7,7 @@ import {
   BotCreatePanel,
   type BotCreateDraft,
 } from "@/features/bots/bot-create-panel";
-import type {
-  BotListEntry,
-  BotManagementErrorCode,
-} from "@/features/bots/bot-management-contracts";
+import type { BotManagementErrorCode } from "@/features/bots/bot-management-contracts";
 import {
   botProfileReducer,
   initialBotProfileState,
@@ -21,42 +18,7 @@ import {
   initialBotArchiveState,
   type BotArchiveState,
 } from "@/features/bots/bot-profile-tab";
-import { BotSwitcher } from "@/features/bots/bot-switcher";
-import type { BotSummary, BotThreadPage } from "@/features/bots/bot-thread-contracts";
-
-import { FIXTURE_BOT_IDS, FIXTURE_BOTS } from "./fixture-bot-list";
-import { FixtureChat } from "./fixture-chat";
-
-/** The chat for a second bot, with the switcher in the header next to Settings. */
-export function FixtureSwitcherChat({
-  bots = FIXTURE_BOTS,
-  open = false,
-  page,
-  showArchived,
-}: {
-  bots?: BotListEntry[];
-  open?: boolean;
-  /** Research's thread; its status also marks it in the list. */
-  page: BotThreadPage;
-  showArchived?: boolean;
-}) {
-  const status = page.bot.status;
-  return (
-    <FixtureChat
-      headerActions={
-        <BotSwitcher
-          bots={bots.map((bot) => (bot.id === FIXTURE_BOT_IDS.research ? { ...bot, status } : bot))}
-          currentBotId={FIXTURE_BOT_IDS.research}
-          defaultOpen={open}
-          defaultShowArchived={showArchived}
-          onNewBot={() => undefined}
-          workspaceSlug="acme"
-        />
-      }
-      page={page}
-    />
-  );
-}
+import type { BotSummary } from "@/features/bots/bot-thread-contracts";
 
 /** The New bot dialog's body, framed as the dialog shows it at this width. */
 export function FixtureCreate({

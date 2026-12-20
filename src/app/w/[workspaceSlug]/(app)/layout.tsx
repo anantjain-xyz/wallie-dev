@@ -32,7 +32,11 @@ export default async function WorkspaceAppLayout({ children, params }: Workspace
   ]);
   return (
     <InboxPendingProvider memberId={currentMember.id} workspaceId={workspace.id}>
-      <BotUnreadProvider memberId={currentMember.id} workspaceId={workspace.id}>
+      <BotUnreadProvider
+        memberId={currentMember.id}
+        workspaceId={workspace.id}
+        workspaceSlug={workspace.slug}
+      >
         <DictationAvailabilityProvider enabled={isDictationConfigured()} workspaceId={workspace.id}>
           <AppShell
             canManageFactoryDefinition={isWorkspaceOperator(currentMember)}

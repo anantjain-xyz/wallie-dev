@@ -63,6 +63,7 @@ describe("SettingsPage", () => {
     expect(mocked.loadSettingsPageData).toHaveBeenLastCalledWith("northwind", "personal");
     expect(element.type).toBe(mocked.SettingsSections);
     expect(Object.keys(element.props).sort()).toEqual([
+      "archivedBots",
       "leaveWorkspace",
       "personalConnections",
       "personalProviderAccess",
@@ -70,6 +71,7 @@ describe("SettingsPage", () => {
       "workspaceProfile",
     ]);
     expect(element.props).toMatchObject({
+      archivedBots: { props: { title: "Archived bots", anchorId: "archived-bots" } },
       leaveWorkspace: {
         props: {
           isOwner: true,

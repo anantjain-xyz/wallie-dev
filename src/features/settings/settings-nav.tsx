@@ -23,6 +23,7 @@ type SettingsNavProps = {
 export const SETTINGS_SECTIONS: ReadonlyArray<{ id: string; label: string }> = [
   { id: "profile", label: "Profile" },
   { id: "provider-access", label: "Provider access" },
+  { id: "archived-bots", label: "Archived bots" },
   { id: "slack-account", label: "Slack account" },
   { id: "connected-clients", label: "My connected apps" },
   { id: "leave-workspace", label: "Leave workspace" },

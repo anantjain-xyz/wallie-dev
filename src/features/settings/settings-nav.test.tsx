@@ -80,6 +80,7 @@ describe("SettingsNav outline", () => {
     expect(outline()).toEqual([
       "#profile",
       "#provider-access",
+      "#archived-bots",
       "#slack-account",
       "#connected-clients",
       "#leave-workspace",
@@ -107,6 +108,7 @@ describe("SettingsNav outline", () => {
     expect(outline()).toEqual([
       "#profile",
       "#provider-access",
+      "#archived-bots",
       "#connected-clients",
       "#leave-workspace",
     ]);

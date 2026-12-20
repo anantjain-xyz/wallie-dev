@@ -21,8 +21,6 @@ import {
 import type { BotMemberSpend } from "@/lib/bots/spend-contracts";
 import type { Json } from "@/lib/supabase/database.types";
 
-import { BotUnreadCount } from "@/features/bots/bot-nav-badge";
-
 import type { BotNotesPayload } from "@/features/bots/bot-memory-contracts";
 import type { BotThreadSummaryPayload } from "@/features/bots/bot-summary-contracts";
 import type { BotSettingsPayload, BotUsageWindow } from "@/features/bots/bot-settings-contracts";
@@ -1357,18 +1355,15 @@ export default function BotsFixturePage() {
       <SettingsScenario title="Settings: could not load">
         <FixtureSettings payload={null} then={[{ type: "load-failed", error: "network" }]} />
       </SettingsScenario>
-      <section aria-label="Unread badge" className="grid gap-2">
-        <h2 className="type-section-title">Unread badge</h2>
-        <ul className="flex w-56 flex-col gap-1 rounded-content border border-border bg-sheet p-2">
-          {[0, 3, 120].map((count) => (
-            <li key={count}>
-              <span className="ui-shell-nav-link w-full min-w-0 gap-2.5">
-                Wallie
-                {count > 0 ? <BotUnreadCount count={count} /> : null}
-              </span>
-            </li>
-          ))}
-        </ul>
+      <section aria-label="Unread counts" className="grid gap-2">
+        <h2 className="type-section-title">Unread counts</h2>
+        <p className="text-sm text-muted">
+          Each bot&rsquo;s unread count and working pulse are in the sidebar&rsquo;s bot list:{" "}
+          <Link className="text-accent underline underline-offset-2" href="/dev/bots/sidebar">
+            /dev/bots/sidebar
+          </Link>
+          .
+        </p>
       </section>
       <Scenario title="A draft over the limit">
         <FixtureChat

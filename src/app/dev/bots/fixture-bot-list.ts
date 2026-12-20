@@ -7,7 +7,7 @@ export const FIXTURE_BOT_IDS = { wallie: id(1), research: id(2) } as const;
 
 /**
  * A member's bots: the default, active ones with and without unread replies,
- * and two archived; each with a look and colour, most with a job and a
+ * one with no messages yet, and two archived; each with a look and colour, most with a job and a
  * preview of the newest message, one working.
  */
 export const FIXTURE_BOTS: BotListEntry[] = [
@@ -59,10 +59,23 @@ export const FIXTURE_BOTS: BotListEntry[] = [
     isDefault: false,
     status: "active",
     unread: 120,
-    lastActivityAt: null,
-    job: "",
+    lastActivityAt: "2026-12-19T09:30:00.000Z",
+    job: "Collect what each session did yesterday for the morning standup.",
     look: "dot",
     color: "pink",
+    preview: { text: "Yesterday: 14 sessions merged, 3 waiting on review.", author: "bot" },
+    hasActiveTurn: false,
+  },
+  {
+    id: id(7),
+    name: "Changelog",
+    isDefault: false,
+    status: "active",
+    unread: 0,
+    lastActivityAt: null,
+    job: "",
+    look: "classic",
+    color: "sky",
     preview: null,
     hasActiveTurn: false,
   },
@@ -94,10 +107,12 @@ export const FIXTURE_BOTS: BotListEntry[] = [
   },
 ];
 
+const FIXTURE_ACTIVE_BOTS = FIXTURE_BOTS.filter((bot) => bot.status === "active");
+
 /** Ten active bots: New bot explains the cap. */
 export const FIXTURE_BOTS_AT_CAP: BotListEntry[] = [
-  ...FIXTURE_BOTS.filter((bot) => bot.status === "active"),
-  ...Array.from({ length: 6 }, (_, index) => ({
+  ...FIXTURE_ACTIVE_BOTS,
+  ...Array.from({ length: 10 - FIXTURE_ACTIVE_BOTS.length }, (_, index) => ({
     id: id(10 + index),
     name: `Helper ${index + 1}`,
     isDefault: false,

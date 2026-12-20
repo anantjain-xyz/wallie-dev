@@ -71,6 +71,8 @@ async function fetchBotUnread(
 
 export type BotUnreadSubscriptionOptions = {
   workspaceId: string;
+  /** For links and New bot in the sidebar's bot list. */
+  workspaceSlug: string;
   memberId: string;
   config: SupabasePublicConfig | null;
   fetchUnread?: (signal: AbortSignal) => Promise<readonly BotListEntry[]>;
@@ -80,6 +82,8 @@ export type BotUnreadSubscriptionOptions = {
 };
 
 export type BotUnreadSubscription = {
+  workspaceId: string;
+  workspaceSlug: string;
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => BotUnreadSnapshot;
   getServerSnapshot: () => BotUnreadSnapshot;
@@ -120,11 +124,13 @@ function sameSnapshot(left: BotUnreadSnapshot, right: BotUnreadSnapshot) {
 }
 
 /**
- * Workspace-scoped bot list and unread counts for the Wallie tab and its bot
- * switcher, shared by every workspace
- * `(app)` route. Bot message inserts that count as unread (RLS delivers only
- * the viewer's own) invalidate it; reads always go back to the database, so a
- * missed event is corrected by the next recheck, focus or reconnect.
+ * Workspace-scoped bot list and unread counts for the sidebar's bot list,
+ * shared by every workspace `(app)` route. Bot message inserts that count as
+ * unread or that the member wrote (they change the preview), a turn that is
+ * queued or ends (the working pulse) and a change to the member's row
+ * invalidate it (RLS delivers only the viewer's own); reads always go back to
+ * the database, so a missed event is corrected by the next recheck, focus or
+ * reconnect.
  */
 export function createBotUnreadSubscription(
   options: BotUnreadSubscriptionOptions,
@@ -216,12 +222,35 @@ export function createBotUnreadSubscription(
                     kind?: unknown;
                     payload?: unknown;
                   };
+                  const author = String(row.author ?? "");
                   if (
+                    author === "user" ||
                     botMessageCountsAsUnread({
-                      author: String(row.author ?? ""),
+                      author,
                       kind: String(row.kind ?? ""),
                       payload: row.payload,
                     })
+                  ) {
+                    recovery.invalidate();
+                  }
+                },
+              )
+              .on(
+                "postgres_changes",
+                {
+                  event: "*",
+                  schema: "public",
+                  table: "bot_turns",
+                  filter: `workspace_id=eq.${workspaceId}`,
+                },
+                (change: { eventType?: string; new?: unknown }) => {
+                  if (!isCurrent()) return;
+                  // Only a new turn or one that ended changes whether a bot is
+                  // working; a running turn's lease renewals do not.
+                  const status = (change.new as { status?: unknown } | undefined)?.status;
+                  if (
+                    change.eventType === "INSERT" ||
+                    (status !== "queued" && status !== "running")
                   ) {
                     recovery.invalidate();
                   }
@@ -286,6 +315,8 @@ export function createBotUnreadSubscription(
   let cleanup: (() => void) | null = null;
 
   return {
+    workspaceId,
+    workspaceSlug: options.workspaceSlug,
     subscribe(listener) {
       listeners.add(listener);
       return () => {
