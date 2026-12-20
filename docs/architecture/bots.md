@@ -1412,6 +1412,11 @@ caught up over several turns. Messages that are in neither the window nor
 the summary are counted in the earlier-history data
 (`of_which_not_covered_by_thread_summary`).
 
+A [brief](#briefs) older than the window is read like any other message of
+the bot, marked `"brief": true`; the rules tell the summarizer that the
+member did not ask for it and may not have acted on it. A brief turn itself
+reads no summary and never writes one.
+
 ### Prompts and trust
 
 **Summary call** (`src/lib/bots/summary.ts`): one system message with the
@@ -1586,7 +1591,8 @@ No conversation history is sent: a brief is about one session, and an
 earlier member question must not be answered again by a turn nobody asked
 for. Only the read tools are offered, at most 4 tool steps (a member turn has
 8), and the stored brief is clipped to 1,500 characters
-(`BOT_BRIEF_LIMITS`).
+(`BOT_BRIEF_LIMITS`). The [thread summary](#thread-summary) is not sent
+either, and a brief turn never updates it.
 
 ### What is stored and shown
 
