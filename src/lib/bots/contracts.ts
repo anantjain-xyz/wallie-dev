@@ -35,6 +35,12 @@ export const BOT_TURN_LIMITS = {
 /** The workspace secret that holds the workspace's OpenRouter key. */
 export const BOT_OPENROUTER_SECRET_NAME = "OPENROUTER_API_KEY";
 
+/**
+ * The longest `bots.instructions_md`, in code points: the column's own check,
+ * which `set_bot_instructions` relies on. pgTAP and contracts.test.ts pin it.
+ */
+export const BOT_INSTRUCTIONS_MAX_CHARACTERS = 20_000;
+
 /** `bot_turns.error_code` values the runner writes. */
 export const BOT_TURN_ERROR_CODES = [
   "openrouter_key_missing",
@@ -49,6 +55,29 @@ export const BOT_TURN_ERROR_CODES = [
   "internal_error",
 ] as const;
 export type BotTurnErrorCode = (typeof BOT_TURN_ERROR_CODES)[number];
+
+/**
+ * Failed turns the owner may retry with Try again: the failure may not happen
+ * again. Missing, unreadable or rejected keys and missing credit need someone
+ * to act first, and the notice says who; a canceled turn did not fail.
+ * `lease_expired` is written by lease recovery, not the runner. Mirrors
+ * `internal.bot_turn_retryable_error_codes()`; pgTAP pins both lists.
+ */
+export const BOT_TURN_RETRYABLE_ERROR_CODES = [
+  "provider_unavailable",
+  "provider_invalid_response",
+  "turn_timeout",
+  "max_steps_exhausted",
+  "message_conflict",
+  "internal_error",
+  "lease_expired",
+] as const;
+const retryableErrorCodes: ReadonlySet<string> = new Set(BOT_TURN_RETRYABLE_ERROR_CODES);
+
+/** Whether a failed turn with this `error_code` offers Try again. */
+export function botTurnErrorIsRetryable(code: string | null | undefined) {
+  return typeof code === "string" && retryableErrorCodes.has(code);
+}
 
 /**
  * `payload.code` of the system notice a failed turn appends. The UI renders
@@ -108,7 +137,7 @@ export type BotTurnClaim = z.infer<typeof botTurnClaimSchema>;
 export const botTurnContextSchema = z.object({
   bot_id: id,
   bot_name: z.string().min(1).max(80),
-  instructions_md: z.string().max(20_000),
+  instructions_md: z.string().max(BOT_INSTRUCTIONS_MAX_CHARACTERS),
   workspace_id: id,
   workspace_slug: z.string().min(1).max(200),
   workspace_name: z.string().max(200),
@@ -125,6 +154,11 @@ export const botTurnContextSchema = z.object({
   deadline_at: instant,
   /** The turn answers a member message, so it may propose actions. Absent means no. */
   writes_allowed: z.boolean().default(false),
+  /**
+   * The newest member message the turn answers, following retries; null when
+   * it answers none. Absent from a database before the settings migration.
+   */
+  member_message_sequence: z.number().int().positive().nullable().optional(),
 });
 export type BotTurnContext = z.infer<typeof botTurnContextSchema>;
 

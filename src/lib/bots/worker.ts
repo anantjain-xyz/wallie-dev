@@ -285,7 +285,12 @@ export async function runClaimedBotTurn(
     const terminal = storedTerminal(stored);
     if (terminal) return await finishAsStored(terminal);
 
-    const conversation = await loadConversation(admin, claim, rpcSignal());
+    const conversation = await loadConversation(
+      admin,
+      claim,
+      context.data.member_message_sequence,
+      rpcSignal(),
+    );
     if (conversation.length === 0) return await finish("succeeded");
 
     const cipher = context.data.encrypted_openrouter_api_key;
@@ -409,15 +414,10 @@ export async function runClaimedBotTurn(
 }
 
 /**
- * The turn's conversation: user and bot messages up to the newest user
- * message this turn answers. Messages posted later belong to the bot's next
- * queued turn. A turn with no user message of its own reads to the end.
+ * The newest user message linked to this turn itself, for a database whose
+ * `begin_bot_turn` does not return `member_message_sequence` yet.
  */
-async function loadConversation(
-  admin: Admin,
-  claim: BotTurnClaim,
-  signal: AbortSignal,
-): Promise<BotChatMessage[]> {
+async function ownMemberMessageSequence(admin: Admin, claim: BotTurnClaim, signal: AbortSignal) {
   const cutoff = await admin
     .from("bot_messages")
     .select("sequence")
@@ -428,14 +428,33 @@ async function loadConversation(
     .limit(1)
     .abortSignal(signal);
   if (cutoff.error) throw new Error("Could not read the bot conversation.");
+  return cutoff.data[0]?.sequence ?? null;
+}
+
+/**
+ * The turn's conversation: user and bot messages up to the newest member
+ * message this turn answers (`begin_bot_turn`'s `member_message_sequence`,
+ * which follows a retry to the failed turn's messages). Messages posted later
+ * belong to the bot's next queued turn. A turn that answers no member message
+ * reads to the end.
+ */
+async function loadConversation(
+  admin: Admin,
+  claim: BotTurnClaim,
+  memberMessageSequence: number | null | undefined,
+  signal: AbortSignal,
+): Promise<BotChatMessage[]> {
+  const last =
+    memberMessageSequence === undefined
+      ? await ownMemberMessageSequence(admin, claim, signal)
+      : memberMessageSequence;
   let query = admin
     .from("bot_messages")
     .select("sequence, author, kind, body_md, payload, turn_id")
     .eq("bot_id", claim.bot_id)
     .eq("kind", "message")
     .in("author", ["user", "bot"]);
-  const last = cutoff.data[0]?.sequence;
-  if (last !== undefined) query = query.lte("sequence", last);
+  if (last !== null) query = query.lte("sequence", last);
   const window = await query
     .order("sequence", { ascending: false })
     .limit(BOT_TURN_LIMITS.maxContextMessages)

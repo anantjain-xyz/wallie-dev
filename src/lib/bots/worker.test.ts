@@ -39,6 +39,8 @@ type Options = {
   claimed?: boolean;
   /** begin_bot_turn's writes_allowed; absent leaves it out, as an older database would. */
   writes?: boolean;
+  /** begin_bot_turn's member_message_sequence; absent leaves it out, as an older database would. */
+  memberSequence?: number | null;
   /**
    * propose_bot_session_action: `card` stores a card under the step's request id
    * (a stored one is returned again), a refusal code answers refused, an object
@@ -129,6 +131,9 @@ function fakeDatabase(options: Options = {}) {
                 lease_expires_at: claim.lease_expires_at,
                 deadline_at: claim.deadline_at,
                 ...(options.writes === undefined ? {} : { writes_allowed: options.writes }),
+                ...(options.memberSequence === undefined
+                  ? {}
+                  : { member_message_sequence: options.memberSequence }),
               });
             case "propose_bot_session_action": {
               const outcome = options.propose?.(body, proposeCount++) ?? "card";
@@ -875,6 +880,60 @@ describe("runClaimedBotTurn with action cards", () => {
   };
   const proposeCall = (action: string, number: number, callId = "call_1") =>
     toolCall("propose_session_action", { action, number }, callId);
+
+  it("reads a retry's conversation up to the member message it answers, not a later one", async () => {
+    // A retry: the member's question stays linked to the failed turn, and a
+    // message posted while the retry runs belongs to the next queued turn.
+    const db = fakeDatabase({ memberSequence: 3, writes: true });
+    db.messages[2]!.turn_id = id(89);
+    db.messages.push({
+      sequence: 4,
+      request_id: id(94),
+      author: "system",
+      kind: "notice",
+      body_md: BOT_TURN_ERROR_DETAILS.provider_unavailable,
+      payload: { code: "bot_turn_failed", error_code: "provider_unavailable", final: true },
+      turn_id: id(89),
+    });
+    db.messages.push({
+      sequence: 5,
+      request_id: id(95),
+      author: "user",
+      kind: "message",
+      body_md: "A later question for the next turn",
+      payload: {},
+      turn_id: id(88),
+    });
+    const { fetcher, bodies } = provider(completion({ content: "Two sessions." }));
+    expect(await runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).toBe(
+      "succeeded",
+    );
+    const sent = (bodies[0] as Body).messages;
+    expect(sent.at(-1)).toEqual({ role: "user", content: "Which sessions need my review?" });
+    expect(JSON.stringify(sent)).not.toContain("A later question");
+    // The failure notice never reaches the model as a member message.
+    expect(JSON.stringify(sent)).not.toContain(BOT_TURN_ERROR_DETAILS.provider_unavailable);
+  });
+
+  it("reads to the end when the turn answers no member message", async () => {
+    const db = fakeDatabase({ memberSequence: null });
+    db.messages.push({
+      sequence: 4,
+      request_id: id(94),
+      author: "user",
+      kind: "message",
+      body_md: "Newest question",
+      payload: {},
+      turn_id: id(88),
+    });
+    const { fetcher, bodies } = provider(completion({ content: "Hi." }));
+    await runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt });
+    // Adjacent member messages are joined into one user turn.
+    expect((bodies[0] as Body).messages.at(-1)).toEqual({
+      role: "user",
+      content: "Which sessions need my review?\n\nNewest question",
+    });
+  });
 
   it("offers the propose tool and its instructions only on a turn that may write", async () => {
     for (const writes of [undefined, false, true]) {
