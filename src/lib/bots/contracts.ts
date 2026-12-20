@@ -32,6 +32,29 @@ export const BOT_TURN_LIMITS = {
   maxAnswerChars: 15_000,
 } as const;
 
+/**
+ * Bounds for the cards and notices of earlier turns that ride along in a
+ * turn's context as thread records (docs/architecture/bots.md, "What the
+ * model sees"). Records share `BOT_TURN_LIMITS.maxContextChars` with the
+ * messages; the newest member message is always kept. contracts.test.ts pins
+ * the numbers and that a full set of records can never crowd out the longest
+ * member message.
+ */
+export const BOT_CONTEXT_RECORD_LIMITS = {
+  /** Records in one turn's context, newest first. */
+  maxRecords: 20,
+  /** Card and notice rows read for them (resolutions and skipped rows included). */
+  maxRowsRead: 60,
+  /** Code points of a card's drafted text before "… (N more characters)". */
+  maxDraftedTextChars: 280,
+  /** Code points of a card sentence or a notice. */
+  maxSentenceChars: 300,
+  /** Code points of a session title or factory name. */
+  maxTitleChars: 120,
+  /** Characters of one record as JSON; a longer record loses its optional text. */
+  maxRecordChars: 1_200,
+} as const;
+
 /** The workspace secret that holds the workspace's OpenRouter key. */
 export const BOT_OPENROUTER_SECRET_NAME = "OPENROUTER_API_KEY";
 
@@ -167,12 +190,15 @@ export const botTurnContextSchema = z.object({
 export type BotTurnContext = z.infer<typeof botTurnContextSchema>;
 
 export const botLogMessageSchema = z.object({
+  /** Selected where a card must be joined with its `card_resolved` notice. */
+  id: id.optional(),
   sequence: z.number().int().positive(),
   author: z.enum(["user", "bot", "system"]),
   kind: z.enum(["message", "tool_step", "card", "notice"]),
   body_md: z.string(),
   payload: z.record(z.unknown()),
   turn_id: id.nullable(),
+  created_at: z.string().optional(),
 });
 export type BotLogMessage = z.infer<typeof botLogMessageSchema>;
 

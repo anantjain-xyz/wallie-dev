@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  BOT_CONTEXT_RECORD_LIMITS,
   BOT_INSTRUCTIONS_MAX_CHARACTERS,
+  BOT_TURN_LIMITS,
   BOT_TURN_ERROR_CODES,
   BOT_TURN_RETRYABLE_ERROR_CODES,
   botTurnContextSchema,
@@ -78,5 +80,33 @@ describe("bot settings contracts", () => {
       botTurnContextSchema.safeParse({ ...context, instructions_md: `${accepted}${emoji}` })
         .success,
     ).toBe(false);
+  });
+});
+
+describe("bot context bounds", () => {
+  it("pins the thread record limits", () => {
+    expect(BOT_CONTEXT_RECORD_LIMITS).toEqual({
+      maxRecords: 20,
+      maxRowsRead: 60,
+      maxDraftedTextChars: 280,
+      maxSentenceChars: 300,
+      maxTitleChars: 120,
+      maxRecordChars: 1_200,
+    });
+    expect(BOT_TURN_LIMITS.maxContextMessages).toBe(40);
+    expect(BOT_TURN_LIMITS.maxContextChars).toBe(60_000);
+  });
+
+  it("leaves room for the longest member message next to a full set of records", () => {
+    // bot_messages.body_md is at most 16,000 characters.
+    const longestMessage = 16_000;
+    expect(
+      BOT_CONTEXT_RECORD_LIMITS.maxRecords * BOT_CONTEXT_RECORD_LIMITS.maxRecordChars +
+        longestMessage,
+    ).toBeLessThanOrEqual(BOT_TURN_LIMITS.maxContextChars);
+    // Resolutions share the record read with their cards.
+    expect(BOT_CONTEXT_RECORD_LIMITS.maxRowsRead).toBeGreaterThanOrEqual(
+      2 * BOT_CONTEXT_RECORD_LIMITS.maxRecords,
+    );
   });
 });
