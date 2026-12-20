@@ -24,6 +24,12 @@ const row = {
   last_message_sequence: 9,
   last_activity_at: "2026-12-20T10:00:00.000Z",
   created_at: "2026-12-19T10:00:00.000Z",
+  job: "",
+  look: "classic",
+  color: "indigo",
+  preview_text: "Three sessions wait on you.",
+  preview_author: "bot",
+  has_active_turn: true,
 };
 const created = {
   id: "b0760000-0000-4000-8000-000000000702",
@@ -31,6 +37,9 @@ const created = {
   name: "Release manager",
   is_default: false,
   status: "active",
+  job: "",
+  look: "classic",
+  color: "indigo",
 };
 
 function list(query = `workspaceId=${workspaceId}`) {
@@ -67,6 +76,11 @@ describe("GET /api/bots", () => {
           status: "active",
           unread: 3,
           lastActivityAt: "2026-12-20T10:00:00.000Z",
+          job: "",
+          look: "classic",
+          color: "indigo",
+          preview: { text: "Three sessions wait on you.", author: "bot" },
+          hasActiveTurn: true,
         },
       ],
     });
@@ -116,7 +130,40 @@ describe("POST /api/bots", () => {
         status: "active",
         unread: 0,
         lastActivityAt: null,
+        job: "",
+        look: "classic",
+        color: "indigo",
+        preview: null,
+        hasActiveTurn: false,
       },
+    });
+  });
+
+  it("passes the job, look and colour when given, and answers them as stored", async () => {
+    mocks.rpc.mockResolvedValue({
+      data: { ...created, job: "Watch releases.\nFlag blockers.", look: "scout", color: "teal" },
+      error: null,
+    });
+    const response = await POST(
+      create({
+        ...valid,
+        job: " Watch releases.\r\nFlag blockers. ",
+        look: "scout",
+        color: "teal",
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledWith("create_bot", {
+      p_workspace_id: workspaceId,
+      p_name: "Release manager",
+      p_instructions_md: "Watch releases.",
+      p_request_id: requestId,
+      p_job: " Watch releases.\r\nFlag blockers. ",
+      p_look: "scout",
+      p_color: "teal",
+    });
+    await expect(response.json()).resolves.toMatchObject({
+      bot: { job: "Watch releases.\nFlag blockers.", look: "scout", color: "teal", preview: null },
     });
   });
 
@@ -137,9 +184,13 @@ describe("POST /api/bots", () => {
     ["a missing request id", { ...valid, requestId: undefined }, 400, "invalid_request"],
     ["a bad workspace id", { ...valid, workspaceId: "nope" }, 400, "invalid_request"],
     ["a very long name", { ...valid, name: "n".repeat(321) }, 422, "invalid_name"],
+    ["a very long job", { ...valid, job: "j".repeat(2401) }, 422, "invalid_job"],
+    ["an unknown look", { ...valid, look: "robot" }, 422, "invalid_look"],
+    ["an unknown colour", { ...valid, color: "#ff0000" }, 422, "invalid_color"],
+    ["a look that is not text", { ...valid, look: 3 }, 400, "invalid_request"],
     [
       "a body past the byte limit",
-      { ...valid, instructions: "a".repeat(130_000) },
+      { ...valid, instructions: "a".repeat(150_000) },
       422,
       "invalid_instructions",
     ],
@@ -154,6 +205,9 @@ describe("POST /api/bots", () => {
     [{ code: "42501" }, 404, "not_found"],
     [{ code: "22023", details: "too_long" }, 422, "invalid_name"],
     [{ code: "22023", details: null }, 422, "invalid_instructions"],
+    [{ code: "22023", details: "too_long", hint: "job" }, 422, "invalid_job"],
+    [{ code: "22023", details: "unknown", hint: "look" }, 422, "invalid_look"],
+    [{ code: "22023", details: "unknown", hint: "color" }, 422, "invalid_color"],
     [{ code: "23505" }, 409, "name_taken"],
     [{ code: "PT429", details: "active_limit" }, 409, "limit_reached"],
     [{ code: "PT429", details: "total_limit" }, 409, "total_limit_reached"],
@@ -171,6 +225,8 @@ describe("POST /api/bots", () => {
     mocks.rpc.mockResolvedValue({ data: { ...created, workspace_id: botId }, error: null });
     expect((await POST(create(valid))).status).toBe(500);
     mocks.rpc.mockResolvedValue({ data: { ...created, is_default: true }, error: null });
+    expect((await POST(create(valid))).status).toBe(500);
+    mocks.rpc.mockResolvedValue({ data: { ...created, look: "robot" }, error: null });
     expect((await POST(create(valid))).status).toBe(500);
   });
 

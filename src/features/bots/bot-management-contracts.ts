@@ -1,9 +1,19 @@
+import {
+  DEFAULT_BOT_COLOR,
+  DEFAULT_BOT_LOOK,
+  isBotColor,
+  isBotLook,
+  BOT_JOB_MAX_CHARACTERS,
+  type BotColor,
+  type BotLook,
+} from "@/lib/bots/appearance";
 import { workspaceBotPath } from "@/lib/routes";
 
 /**
  * Several bots per member (docs/architecture/bots.md, "Several bots"): the
  * switcher's bot summary, the routes' paths and error codes, and the name
- * rules `create_bot` and `rename_bot` apply. Client-safe.
+ * rules `create_bot`, `rename_bot` and `set_bot_profile` apply. The job, look
+ * and colour rules are in `src/lib/bots/appearance.ts`. Client-safe.
  */
 
 /**
@@ -17,7 +27,17 @@ export const BOT_NAME_MAX_CHARACTERS = 80;
 
 export type BotStatus = "active" | "archived";
 
-/** One of the viewer's bots, as the switcher and the nav badge read it. */
+/** Who wrote the message a preview shows: the member or the bot. */
+export type BotPreviewAuthor = "user" | "bot";
+
+/**
+ * The newest member message or bot reply (never a tool step, card or
+ * notice), as one line of plain text the database cut to at most
+ * `BOT_PREVIEW_MAX_CHARACTERS`. Render as text, never as Markdown or HTML.
+ */
+export type BotPreview = { text: string; author: BotPreviewAuthor };
+
+/** One of the viewer's bots, as the switcher, the nav badge and the bot list read it. */
 export type BotListEntry = {
   id: string;
   name: string;
@@ -27,6 +47,31 @@ export type BotListEntry = {
   unread: number;
   /** When the newest message was written; null for an empty conversation. */
   lastActivityAt: string | null;
+  /** What the owner set the bot up for; empty when they said nothing. May span lines. */
+  job: string;
+  look: BotLook;
+  color: BotColor;
+  /** Null until the member or the bot has written a message. */
+  preview: BotPreview | null;
+  /** A turn is queued or running: the bot is working. */
+  hasActiveTurn: boolean;
+};
+
+/** A bot's profile as `PATCH /api/bots/<botId>` answers it after changing the job, look or colour. */
+export type BotProfile = {
+  id: string;
+  name: string;
+  job: string;
+  look: BotLook;
+  color: BotColor;
+};
+
+/** What `PATCH /api/bots/<botId>` may change; at least one field. */
+export type BotProfilePatch = {
+  name?: string;
+  job?: string;
+  look?: BotLook;
+  color?: BotColor;
 };
 
 /**
@@ -62,8 +107,23 @@ function isIsoTime(value: unknown): value is string {
 }
 
 /**
+ * A row's preview: both columns null is no preview, a string by `user` or
+ * `bot` is one, anything else is unreadable (undefined).
+ */
+function parsePreview(text: unknown, author: unknown): BotPreview | null | undefined {
+  if ((text === null || text === undefined) && (author === null || author === undefined)) {
+    return null;
+  }
+  if (typeof text !== "string" || (author !== "user" && author !== "bot")) return undefined;
+  return { text, author };
+}
+
+/**
  * The rows of `list_my_bots`, in order, or null when any row is not one; a
  * caller treats null as a failed read rather than showing part of the list.
+ * The profile columns may be absent (a database before the profile
+ * migration): no job, the default look and colour, no preview, not working.
+ * A look or colour this build does not know shows as the default.
  */
 export function parseBotSummaryRows(data: unknown): BotListEntry[] | null {
   if (!Array.isArray(data)) return null;
@@ -71,6 +131,7 @@ export function parseBotSummaryRows(data: unknown): BotListEntry[] | null {
   for (const row of data as unknown[]) {
     if (!row || typeof row !== "object") return null;
     const value = row as Record<string, unknown>;
+    const preview = parsePreview(value.preview_text, value.preview_author);
     if (
       !isBotId(value.bot_id) ||
       typeof value.name !== "string" ||
@@ -79,7 +140,10 @@ export function parseBotSummaryRows(data: unknown): BotListEntry[] | null {
       (value.status !== "active" && value.status !== "archived") ||
       !Number.isSafeInteger(value.unread) ||
       (value.unread as number) < 0 ||
-      (value.last_activity_at !== null && !isIsoTime(value.last_activity_at))
+      (value.last_activity_at !== null && !isIsoTime(value.last_activity_at)) ||
+      (value.job !== undefined && typeof value.job !== "string") ||
+      (value.has_active_turn !== undefined && typeof value.has_active_turn !== "boolean") ||
+      preview === undefined
     ) {
       return null;
     }
@@ -90,6 +154,11 @@ export function parseBotSummaryRows(data: unknown): BotListEntry[] | null {
       status: value.status,
       unread: value.unread as number,
       lastActivityAt: value.last_activity_at as string | null,
+      job: (value.job as string | undefined) ?? "",
+      look: isBotLook(value.look) ? value.look : DEFAULT_BOT_LOOK,
+      color: isBotColor(value.color) ? value.color : DEFAULT_BOT_COLOR,
+      preview,
+      hasActiveTurn: (value.has_active_turn as boolean | undefined) ?? false,
     });
   }
   return bots;
@@ -142,6 +211,9 @@ export type BotManagementErrorCode =
   | "not_found"
   | "invalid_name"
   | "invalid_instructions"
+  | "invalid_job"
+  | "invalid_look"
+  | "invalid_color"
   | "name_taken"
   | "limit_reached"
   | "total_limit_reached"
@@ -159,6 +231,9 @@ export const BOT_MANAGEMENT_ERROR_STATUS = {
   not_found: 404,
   invalid_name: 422,
   invalid_instructions: 422,
+  invalid_job: 422,
+  invalid_look: 422,
+  invalid_color: 422,
   name_taken: 409,
   limit_reached: 409,
   total_limit_reached: 409,
@@ -174,19 +249,23 @@ export const BOT_MANAGEMENT_ERROR_STATUS = {
 } as const satisfies Record<BotManagementErrorCode, number>;
 
 /**
- * Maps a management RPC's SQLSTATE (and, for 22023 and PT429, its detail) to
- * the route's code. `invalidInput` says what a bare 22023 means for this RPC.
- * A bot or workspace the viewer cannot use reads as missing.
+ * Maps a management RPC's SQLSTATE (and, for 22023 and PT429, its detail and
+ * hint) to the route's code. `invalidInput` says what a bare 22023 means for
+ * this RPC. A bot or workspace the viewer cannot use reads as missing.
  */
 export function botManagementErrorFromDatabase(
-  error: { code?: string | null; details?: string | null } | null | undefined,
-  invalidInput: "invalid_name" | "invalid_instructions",
+  error: { code?: string | null; details?: string | null; hint?: string | null } | null | undefined,
+  invalidInput: "invalid_name" | "invalid_instructions" | "invalid_request",
 ): BotManagementErrorCode {
   switch (error?.code) {
     case "42501":
       return "not_found";
     case "22023":
-      // A name problem names itself in the detail; anything else is the input's.
+      // A job, look or colour problem names its field in the hint, a name
+      // problem only itself in the detail; anything else is the input's.
+      if (error.hint === "job") return "invalid_job";
+      if (error.hint === "look") return "invalid_look";
+      if (error.hint === "color") return "invalid_color";
       return error.details ? "invalid_name" : invalidInput;
     case "23505":
       return "name_taken";
@@ -203,6 +282,23 @@ export function botManagementErrorFromDatabase(
     default:
       return "server";
   }
+}
+
+/**
+ * The code for a request body that failed a route's schema (zod issues): the
+ * field's own code for an overlong name or job or an unknown look or colour,
+ * otherwise `invalid_request`.
+ */
+export function botManagementInputFailure(
+  issues: readonly { path: readonly PropertyKey[]; code: string }[],
+): BotManagementErrorCode {
+  for (const { path, code } of issues) {
+    if (path[0] === "name" && code === "too_big") return "invalid_name";
+    if (path[0] === "job" && code === "too_big") return "invalid_job";
+    if (path[0] === "look" && code === "invalid_enum_value") return "invalid_look";
+    if (path[0] === "color" && code === "invalid_enum_value") return "invalid_color";
+  }
+  return "invalid_request";
 }
 
 const KNOWN = new Set<string>(Object.keys(BOT_MANAGEMENT_ERROR_STATUS));
@@ -233,6 +329,12 @@ export function botManagementErrorCopy(code: BotManagementErrorCode) {
       return `Use a name of 1 to ${BOT_NAME_MAX_CHARACTERS} characters on one line, without control or invisible characters.`;
     case "invalid_instructions":
       return "Instructions can have at most 20,000 characters and no control characters.";
+    case "invalid_job":
+      return `Describe the job in at most ${BOT_JOB_MAX_CHARACTERS} characters, without control or invisible characters.`;
+    case "invalid_look":
+      return "Choose one of the looks shown.";
+    case "invalid_color":
+      return "Choose one of the colours shown.";
     case "name_taken":
       return "You already have a bot with this name (it may be archived). Choose another name.";
     case "limit_reached":
@@ -240,7 +342,7 @@ export function botManagementErrorCopy(code: BotManagementErrorCode) {
     case "total_limit_reached":
       return `You can have at most ${BOT_LIMITS.totalPerMember} bots in a workspace, archived ones included.`;
     case "default_bot":
-      return "Wallie, your default bot, keeps its name and can’t be archived.";
+      return "Wallie, your default bot, keeps its name, look and colour and can’t be archived.";
     case "archived":
       return "This bot is archived. Unarchive it first.";
     case "request_conflict":

@@ -1,5 +1,6 @@
 import type { SanitizedMarkdownHtml } from "@/components/shared/markdown-content";
 
+import type { BotColor, BotLook } from "@/lib/bots/appearance";
 import type {
   BotBrief,
   BotCard,
@@ -23,8 +24,12 @@ export type BotSummary = {
   id: string;
   name: string;
   status: "active" | "archived";
-  /** The member's default bot, "Wallie": it keeps its name and cannot be archived. */
+  /** The member's default bot, "Wallie": it keeps its name, look and colour and cannot be archived. */
   isDefault: boolean;
+  /** What the owner set the bot up for; empty when they said nothing. May span lines. */
+  job: string;
+  look: BotLook;
+  color: BotColor;
 };
 
 type BotThreadMessageBase = {

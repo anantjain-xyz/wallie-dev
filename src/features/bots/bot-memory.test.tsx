@@ -26,7 +26,15 @@ import {
 
 afterEach(cleanup);
 
-const bot = { id: "bot", name: "Wallie", status: "active", isDefault: true } as const;
+const bot = {
+  id: "bot",
+  name: "Wallie",
+  status: "active",
+  isDefault: true,
+  job: "",
+  look: "classic",
+  color: "indigo",
+} as const;
 const noteId = "0000000a-0000-4000-8000-000000000001";
 const otherNoteId = "0000000a-0000-4000-8000-000000000002";
 const NOTE = "Prefers <b>short</b> answers **in bullets**";

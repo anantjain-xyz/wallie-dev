@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { BOT_JOB_MAX_CHARACTERS } from "./appearance";
+
 /**
  * Bounds for one bot turn (docs/architecture/bots.md). A turn's attempt has a
  * 90-second lease renewed by heartbeat up to a 15-minute deadline; the runner
@@ -309,6 +311,14 @@ export const BOT_MODEL_ID_MAX_LENGTH = 160;
 export const botTurnContextSchema = z.object({
   bot_id: id,
   bot_name: z.string().min(1).max(80),
+  /**
+   * What the owner set the bot up for; empty when they said nothing. Absent
+   * from a database before the profile migration. Code points, as the column.
+   */
+  bot_job: z
+    .string()
+    .refine((text) => Array.from(text).length <= BOT_JOB_MAX_CHARACTERS)
+    .default(""),
   /**
    * The OpenRouter model the owner chose for the bot (`set_bot_model`); null
    * or absent (a database before the model migration) means the worker's

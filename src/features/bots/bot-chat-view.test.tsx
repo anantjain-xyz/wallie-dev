@@ -27,7 +27,15 @@ import {
 
 afterEach(cleanup);
 
-const bot = { id: "bot", name: "Wallie", status: "active", isDefault: true } as const;
+const bot = {
+  id: "bot",
+  name: "Wallie",
+  status: "active",
+  isDefault: true,
+  job: "",
+  look: "classic",
+  color: "indigo",
+} as const;
 const user: BotThreadMessage = {
   id: "m1",
   sequence: 1,

@@ -50,6 +50,11 @@ const entry = (n: number, patch: Partial<BotListEntry> = {}): BotListEntry => ({
   status: "active",
   unread: 0,
   lastActivityAt: null,
+  job: "",
+  look: "classic",
+  color: "indigo",
+  preview: null,
+  hasActiveTurn: false,
   ...patch,
 });
 const bots: BotListEntry[] = [

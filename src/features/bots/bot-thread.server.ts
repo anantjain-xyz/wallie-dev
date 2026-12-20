@@ -4,6 +4,7 @@ import { renderConversationMarkdown } from "@/components/shared/markdown-content
 import type { Tables } from "@/lib/supabase/database.types";
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
 
+import { DEFAULT_BOT_COLOR, DEFAULT_BOT_LOOK, isBotColor, isBotLook } from "@/lib/bots/appearance";
 import {
   parseBotBrief,
   parseBotCard,
@@ -139,7 +140,10 @@ export async function readBotThread({
   if (window.direction === "before") messageQuery = messageQuery.lt("sequence", window.sequence);
   if (window.direction === "after") messageQuery = messageQuery.gt("sequence", window.sequence);
 
-  let botQuery = supabase.from("bots").select("id, name, status, is_default").eq("id", botId);
+  let botQuery = supabase
+    .from("bots")
+    .select("id, name, status, is_default, job, look, color")
+    .eq("id", botId);
   if (workspaceId !== undefined) botQuery = botQuery.eq("workspace_id", workspaceId);
 
   const [bot, messages, recentTurns] = await Promise.all([
@@ -184,6 +188,10 @@ export async function readBotThread({
       name: bot.data.name,
       status: bot.data.status,
       isDefault: bot.data.is_default,
+      job: bot.data.job,
+      // The column checks allow only known keys; a newer key reads as the default.
+      look: isBotLook(bot.data.look) ? bot.data.look : DEFAULT_BOT_LOOK,
+      color: isBotColor(bot.data.color) ? bot.data.color : DEFAULT_BOT_COLOR,
     },
     messages: rows.map(serializeBotMessage),
     turns: turns.map(serializeTurn),

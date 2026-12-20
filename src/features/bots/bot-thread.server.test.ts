@@ -236,7 +236,15 @@ function fakeClient(tables: Record<string, unknown[]>) {
 }
 
 describe("readBotThread", () => {
-  const bot = { id: "b", name: "Wallie", status: "active", is_default: true };
+  const bot = {
+    id: "b",
+    name: "Wallie",
+    status: "active",
+    is_default: true,
+    job: "",
+    look: "classic",
+    color: "indigo",
+  };
   const messages = (sequences: number[]) =>
     sequences.map((sequence) => row({ sequence, author: "user", turn_id: null }));
 
@@ -305,9 +313,19 @@ describe("readBotThread", () => {
     expect(calls.bot_turns).toContainEqual(["in", "id", ["stale"]]);
   });
 
-  it("says whether the bot is the member's default, for the switcher and settings", async () => {
+  it("says whether the bot is the member's default, and its job, look and colour", async () => {
     const { client, calls } = fakeClient({
-      bots: [{ id: "b", name: "Research", status: "archived", is_default: false }],
+      bots: [
+        {
+          id: "b",
+          name: "Research",
+          status: "archived",
+          is_default: false,
+          job: "Find prior art.\nSummarise it.",
+          look: "scout",
+          color: "teal",
+        },
+      ],
       bot_messages: [],
       bot_turns: [],
     });
@@ -316,8 +334,30 @@ describe("readBotThread", () => {
       botId: "b",
       window: { direction: "latest" },
     });
-    expect(page?.bot).toEqual({ id: "b", name: "Research", status: "archived", isDefault: false });
-    expect(calls.bots).toContainEqual(["select", "id, name, status, is_default"]);
+    expect(page?.bot).toEqual({
+      id: "b",
+      name: "Research",
+      status: "archived",
+      isDefault: false,
+      job: "Find prior art.\nSummarise it.",
+      look: "scout",
+      color: "teal",
+    });
+    expect(calls.bots).toContainEqual(["select", "id, name, status, is_default, job, look, color"]);
+  });
+
+  it("reads a look or colour this build does not know as the default", async () => {
+    const { client } = fakeClient({
+      bots: [{ ...bot, look: "robot", color: "red" }],
+      bot_messages: [],
+      bot_turns: [],
+    });
+    const page = await readBotThread({
+      supabase: client,
+      botId: "b",
+      window: { direction: "latest" },
+    });
+    expect(page?.bot).toMatchObject({ look: "classic", color: "indigo" });
   });
 
   it("scopes the bot to a workspace only when one is given", async () => {
@@ -338,7 +378,7 @@ describe("readBotThread", () => {
       window: { direction: "latest" },
     });
     expect(unscoped.calls.bots).toEqual([
-      ["select", "id, name, status, is_default"],
+      ["select", "id, name, status, is_default, job, look, color"],
       ["eq", "id", "b"],
     ]);
   });

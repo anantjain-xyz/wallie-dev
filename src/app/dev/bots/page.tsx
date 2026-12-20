@@ -37,6 +37,9 @@ const bot: BotSummary = {
   name: "Wallie",
   status: "active",
   isDefault: true,
+  job: "",
+  look: "classic",
+  color: "indigo",
 };
 const turnA = "00000000-0000-4000-8000-00000000000a";
 const turnB = "00000000-0000-4000-8000-00000000000b";

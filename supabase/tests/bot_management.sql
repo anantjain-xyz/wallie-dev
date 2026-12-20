@@ -54,7 +54,7 @@ select ok(bool_and(has_function_privilege('authenticated', signature, 'EXECUTE')
     and not has_function_privilege('service_role', signature, 'EXECUTE')),
   'the five management RPCs are executable by signed-in members only')
 from unnest(array[
-  'public.create_bot(uuid,text,text,uuid)',
+  'public.create_bot(uuid,text,text,uuid,text,text,text)',
   'public.rename_bot(uuid,text)',
   'public.archive_bot(uuid)',
   'public.unarchive_bot(uuid)',
@@ -63,7 +63,7 @@ from unnest(array[
 select ok(bool_and(proc.prosecdef and proc.proconfig @> array['search_path=""']),
   'and are security definer with an empty search_path')
 from pg_proc proc
-where proc.oid in ('public.create_bot(uuid,text,text,uuid)'::regprocedure, 'public.rename_bot(uuid,text)'::regprocedure,
+where proc.oid in ('public.create_bot(uuid,text,text,uuid,text,text,text)'::regprocedure, 'public.rename_bot(uuid,text)'::regprocedure,
   'public.archive_bot(uuid)'::regprocedure, 'public.unarchive_bot(uuid)'::regprocedure,
   'public.list_my_bots(uuid)'::regprocedure);
 select ok(bool_and(not has_function_privilege(role, signature, 'EXECUTE')),

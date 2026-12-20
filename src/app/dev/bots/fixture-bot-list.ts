@@ -5,9 +5,25 @@ const at = "2026-12-19T15:00:00.000Z";
 
 export const FIXTURE_BOT_IDS = { wallie: id(1), research: id(2) } as const;
 
-/** A member's bots: the default, active ones with and without unread replies, and two archived. */
+/**
+ * A member's bots: the default, active ones with and without unread replies,
+ * and two archived; each with a look and colour, most with a job and a
+ * preview of the newest message, one working.
+ */
 export const FIXTURE_BOTS: BotListEntry[] = [
-  { id: id(1), name: "Wallie", isDefault: true, status: "active", unread: 3, lastActivityAt: at },
+  {
+    id: id(1),
+    name: "Wallie",
+    isDefault: true,
+    status: "active",
+    unread: 3,
+    lastActivityAt: at,
+    job: "",
+    look: "classic",
+    color: "indigo",
+    preview: { text: "#147 is waiting for your review: the importer plan v2.", author: "bot" },
+    hasActiveTurn: false,
+  },
   {
     id: id(2),
     name: "Research",
@@ -15,6 +31,11 @@ export const FIXTURE_BOTS: BotListEntry[] = [
     status: "active",
     unread: 0,
     lastActivityAt: at,
+    job: "Find prior art for importer issues and summarise it.\nLink the sessions it came from.",
+    look: "scout",
+    color: "teal",
+    preview: { text: "Which sessions touched the importer this week?", author: "user" },
+    hasActiveTurn: true,
   },
   {
     id: id(3),
@@ -23,6 +44,14 @@ export const FIXTURE_BOTS: BotListEntry[] = [
     status: "active",
     unread: 12,
     lastActivityAt: at,
+    job: "Watch release sessions for payments and billing, and tell me what is blocked.",
+    look: "boxy",
+    color: "amber",
+    preview: {
+      text: "Three release sessions are blocked: #201 waits on review, #204 failed its build twice, and #209 has a question about the rollout…",
+      author: "bot",
+    },
+    hasActiveTurn: false,
   },
   {
     id: id(4),
@@ -31,6 +60,11 @@ export const FIXTURE_BOTS: BotListEntry[] = [
     status: "active",
     unread: 120,
     lastActivityAt: null,
+    job: "",
+    look: "dot",
+    color: "pink",
+    preview: null,
+    hasActiveTurn: false,
   },
   {
     id: id(5),
@@ -39,6 +73,11 @@ export const FIXTURE_BOTS: BotListEntry[] = [
     status: "archived",
     unread: 0,
     lastActivityAt: at,
+    job: "Triage new issues.",
+    look: "sparky",
+    color: "slate",
+    preview: { text: "Done for today.", author: "bot" },
+    hasActiveTurn: false,
   },
   {
     id: id(6),
@@ -47,6 +86,11 @@ export const FIXTURE_BOTS: BotListEntry[] = [
     status: "archived",
     unread: 4,
     lastActivityAt: at,
+    job: "",
+    look: "visor",
+    color: "green",
+    preview: { text: "Summarise the Q3 plan sessions.", author: "user" },
+    hasActiveTurn: false,
   },
 ];
 
@@ -60,5 +104,10 @@ export const FIXTURE_BOTS_AT_CAP: BotListEntry[] = [
     status: "active" as const,
     unread: 0,
     lastActivityAt: null,
+    job: "",
+    look: "classic" as const,
+    color: "sky" as const,
+    preview: null,
+    hasActiveTurn: false,
   })),
 ];

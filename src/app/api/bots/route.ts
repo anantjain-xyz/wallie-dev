@@ -4,11 +4,19 @@ import {
   BOT_MANAGEMENT_ERROR_STATUS,
   BOT_NAME_MAX_CHARACTERS,
   botManagementErrorFromDatabase,
+  botManagementInputFailure,
   parseBotSummaryRows,
   type BotManagementErrorCode,
   type BotListEntry,
 } from "@/features/bots/bot-management-contracts";
 import { BOT_INSTRUCTIONS_MAX_CHARACTERS } from "@/features/bots/bot-settings-contracts";
+import {
+  BOT_COLORS,
+  BOT_JOB_MAX_CHARACTERS,
+  BOT_LOOKS,
+  isBotColor,
+  isBotLook,
+} from "@/lib/bots/appearance";
 import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
@@ -19,13 +27,19 @@ export const preferredRegion = "home";
 const headers = { "Cache-Control": "private, no-store" };
 // Room for a name with edge white space the RPC trims; it enforces the exact limits.
 const NAME_MAX_INPUT = BOT_NAME_MAX_CHARACTERS * 4;
-const MAX_BODY_BYTES = BOT_INSTRUCTIONS_MAX_CHARACTERS * 6 + NAME_MAX_INPUT * 6 + 4096;
+// The same room for a job's edge white space.
+const JOB_MAX_INPUT = BOT_JOB_MAX_CHARACTERS * 4;
+const MAX_BODY_BYTES =
+  BOT_INSTRUCTIONS_MAX_CHARACTERS * 6 + NAME_MAX_INPUT * 6 + JOB_MAX_INPUT * 6 + 4096;
 const workspaceIdSchema = z.string().uuid();
 const postSchema = z
   .object({
     workspaceId: z.string().uuid(),
     name: z.string().max(NAME_MAX_INPUT),
     instructions: z.string().optional(),
+    job: z.string().max(JOB_MAX_INPUT).optional(),
+    look: z.enum(BOT_LOOKS).optional(),
+    color: z.enum(BOT_COLORS).optional(),
     requestId: z.string().uuid(),
   })
   .strict();
@@ -35,6 +49,9 @@ const MESSAGES = {
   invalid_name: "Invalid bot name.",
   invalid_instructions:
     "Instructions can have at most 20,000 characters and no control characters.",
+  invalid_job: "Invalid job.",
+  invalid_look: "Unknown look.",
+  invalid_color: "Unknown colour.",
   name_taken: "You already have a bot with this name.",
   limit_reached: "Too many active bots.",
   total_limit_reached: "Too many bots.",
@@ -96,11 +113,7 @@ export async function POST(request: Request): Promise<Response> {
       : failure("invalid_request");
   }
   const input = postSchema.safeParse(raw.body);
-  if (!input.success) {
-    return input.error.issues.some(({ path, code }) => path[0] === "name" && code === "too_big")
-      ? failure("invalid_name")
-      : failure("invalid_request");
-  }
+  if (!input.success) return failure(botManagementInputFailure(input.error.issues));
   const authorized = await authorize();
   if (!authorized.ok) return authorized.response;
 
@@ -109,11 +122,23 @@ export async function POST(request: Request): Promise<Response> {
     p_name: input.data.name,
     p_instructions_md: input.data.instructions ?? "",
     p_request_id: input.data.requestId,
+    // Absent fields are left out, so the database applies its defaults.
+    ...(input.data.job === undefined ? {} : { p_job: input.data.job }),
+    ...(input.data.look === undefined ? {} : { p_look: input.data.look }),
+    ...(input.data.color === undefined ? {} : { p_color: input.data.color }),
   });
   if (error) return failure(botManagementErrorFromDatabase(error, "invalid_instructions"));
-  if (!data || data.workspace_id !== input.data.workspaceId || data.is_default) {
+  if (
+    !data ||
+    data.workspace_id !== input.data.workspaceId ||
+    data.is_default ||
+    !isBotLook(data.look) ||
+    !isBotColor(data.color)
+  ) {
     return failure("server");
   }
+  // A replay may answer a bot that has talked since; the list read has its
+  // preview and activity, so a new entry starts without them.
   const bot: BotListEntry = {
     id: data.id,
     name: data.name,
@@ -121,6 +146,11 @@ export async function POST(request: Request): Promise<Response> {
     status: data.status,
     unread: 0,
     lastActivityAt: null,
+    job: data.job,
+    look: data.look,
+    color: data.color,
+    preview: null,
+    hasActiveTurn: false,
   };
   return Response.json({ bot }, { headers });
 }
