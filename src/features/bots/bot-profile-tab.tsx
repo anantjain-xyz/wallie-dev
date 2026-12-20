@@ -160,7 +160,8 @@ export function BotProfileTab({
           onBlur={() => void editor.commitName()}
           onChange={(event) => editor.editName(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter") {
+            // Enter that confirms composed text (an IME) belongs to the text, not to saving.
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
               event.preventDefault();
               void editor.commitName();
             }
@@ -213,7 +214,8 @@ export function BotProfileTab({
           onBlur={() => void editor.commitJob()}
           onChange={(event) => editor.editJob(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+            const chord = event.metaKey || event.ctrlKey;
+            if (event.key === "Enter" && chord && !event.nativeEvent.isComposing) {
               event.preventDefault();
               void editor.commitJob();
             }

@@ -76,7 +76,44 @@ describe("botProfileReducer", () => {
   });
 });
 
+describe("botProfileReducer when the bot changes elsewhere", () => {
+  it("shows the new name and job in fields the member has not edited, and keeps an edit", () => {
+    let state = initialBotProfileState(BOT);
+    state = botProfileReducer(state, { type: "bot-changed", name: "Renamed", job: "New job" });
+    expect(state).toMatchObject({ name: "Renamed", job: "New job" });
+    state = botProfileReducer(state, { type: "edited", field: "name", text: "Mine" });
+    state = botProfileReducer(state, { type: "bot-changed", name: "Again", job: "Newer job" });
+    expect(state).toMatchObject({ name: "Mine", job: "Newer job" });
+    // Once the edit is stored the field follows the bot again.
+    state = botProfileReducer(state, { type: "save-succeeded", field: "name", text: "Mine" });
+    state = botProfileReducer(state, { type: "bot-changed", name: "Later", job: "Newer job" });
+    expect(state.name).toBe("Later");
+  });
+});
+
 describe("useBotProfileEditor", () => {
+  it("does not put the old name or job back when they changed elsewhere", async () => {
+    const { result, rerender, changes } = setup();
+    // Another tab renamed the bot and this one refreshed; the member typed nothing here.
+    rerender({ current: { ...BOT, name: "Renamed elsewhere", job: "A new job" } });
+    expect(result.current.state).toMatchObject({ name: "Renamed elsewhere", job: "A new job" });
+    await act(() => result.current.flush());
+    await act(() => result.current.commitName());
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(changes).toEqual([]);
+  });
+
+  it("keeps and saves what the member typed when the bot changes elsewhere meanwhile", async () => {
+    fetchMock.mockResolvedValueOnce(ok({ bot: { id: BOT.id, name: "Mine" } }));
+    const { result, rerender, changes } = setup();
+    act(() => result.current.editName("Mine"));
+    rerender({ current: { ...BOT, name: "Renamed elsewhere" } });
+    expect(result.current.state.name).toBe("Mine");
+    await act(() => result.current.flush());
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(changes).toEqual([{ name: "Mine" }]);
+  });
+
   it("renames when the member leaves the name, through the rename rules", async () => {
     fetchMock.mockResolvedValue(ok({ bot: { id: BOT.id, name: "Scout" } }));
     const { result, changes, announce } = setup();

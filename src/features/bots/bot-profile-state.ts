@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useReducer, useRef } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 
 import { botJobProblem, normalizeBotJob, type BotColor, type BotLook } from "@/lib/bots/appearance";
 
@@ -26,6 +26,12 @@ export type BotProfileState = {
   /** The name and job fields; they start as the bot's own and save when the member leaves them. */
   name: string;
   job: string;
+  /**
+   * The member typed in the field and that text is not stored yet. Only an
+   * edited field is saved, and only an unedited one follows the bot when its
+   * name or job changes elsewhere (another tab, a refreshed thread).
+   */
+  edited: { name: boolean; job: boolean };
   /** The member left the name field empty: say so (an empty name is only flagged once tried). */
   nameTried: boolean;
   status: Record<BotProfileField, BotProfileFieldStatus>;
@@ -35,6 +41,7 @@ export type BotProfileAction =
   | { type: "edited"; field: "name" | "job"; text: string }
   | { type: "name-tried" }
   | { type: "reset"; field: "name" | "job"; text: string }
+  | { type: "bot-changed"; name: string; job: string }
   | { type: "appearance-chosen" }
   | { type: "save-started"; field: BotProfileField }
   | { type: "save-succeeded"; field: BotProfileField; text?: string }
@@ -46,6 +53,7 @@ export function initialBotProfileState(bot: Pick<BotSummary, "name" | "job">): B
   return {
     name: bot.name,
     job: bot.job,
+    edited: { name: false, job: false },
     nameTried: false,
     status: { name: IDLE, job: IDLE, appearance: IDLE },
   };
@@ -59,18 +67,26 @@ export function botProfileReducer(
     ...state.status,
     [field]: next,
   });
+  const edited = (field: "name" | "job", value: boolean) => ({ ...state.edited, [field]: value });
   switch (action.type) {
     case "edited":
       return {
         ...state,
         [action.field]: action.text,
+        edited: edited(action.field, true),
         nameTried: action.field === "name" ? false : state.nameTried,
         status: status(action.field, IDLE),
       };
     case "name-tried":
       return { ...state, nameTried: true };
     case "reset":
-      return { ...state, [action.field]: action.text };
+      return { ...state, [action.field]: action.text, edited: edited(action.field, false) };
+    case "bot-changed":
+      return {
+        ...state,
+        name: state.edited.name ? state.name : action.name,
+        job: state.edited.job ? state.job : action.job,
+      };
     case "appearance-chosen":
       return { ...state, status: status("appearance", IDLE) };
     case "save-started":
@@ -78,8 +94,10 @@ export function botProfileReducer(
     case "save-succeeded": {
       // The stored text replaces the field only if the member has not typed since.
       const next = { ...state, status: status(action.field, { phase: "saved" }) };
-      if (action.field !== "appearance" && action.text !== undefined)
+      if (action.field !== "appearance" && action.text !== undefined) {
         next[action.field] = action.text;
+        next.edited = edited(action.field, false);
+      }
       return next;
     }
     case "save-failed":
@@ -106,6 +124,13 @@ export function useBotProfileEditor({
   onBotChanged: (change: BotProfileChange) => void;
 }) {
   const [state, dispatch] = useReducer(botProfileReducer, bot, initialBotProfileState);
+  // The name or job changed somewhere else: a field the member has not edited
+  // shows the new one, so leaving it (or closing the panel) cannot put the old back.
+  const [seen, setSeen] = useState({ name: bot.name, job: bot.job });
+  if (seen.name !== bot.name || seen.job !== bot.job) {
+    setSeen({ name: bot.name, job: bot.job });
+    dispatch({ type: "bot-changed", name: bot.name, job: bot.job });
+  }
   const stateRef = useRef(state);
   const botRef = useRef(bot);
   const changedRef = useRef(onBotChanged);
@@ -134,6 +159,7 @@ export function useBotProfileEditor({
     const draft = stateRef.current.name;
     const current = botRef.current;
     if (current.isDefault || current.status !== "active") return;
+    if (!stateRef.current.edited.name) return;
     if (normalizeBotName(draft) === current.name) {
       if (draft !== current.name) dispatch({ type: "reset", field: "name", text: current.name });
       return;
@@ -162,6 +188,7 @@ export function useBotProfileEditor({
     const draft = stateRef.current.job;
     const current = botRef.current;
     if (current.status !== "active") return;
+    if (!stateRef.current.edited.job) return;
     if (normalizeBotJob(draft) === current.job) {
       if (draft !== current.job) dispatch({ type: "reset", field: "job", text: current.job });
       return;

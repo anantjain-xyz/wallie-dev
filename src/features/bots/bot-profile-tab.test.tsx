@@ -66,6 +66,9 @@ describe("BotProfileTab", () => {
     expect(editor.commitName).toHaveBeenCalledOnce();
     fireEvent.keyDown(name, { key: "Enter" });
     expect(editor.commitName).toHaveBeenCalledTimes(2);
+    // Enter that confirms composed characters (an IME) is not a save.
+    expect(fireEvent.keyDown(name, { key: "Enter", isComposing: true })).toBe(true);
+    expect(editor.commitName).toHaveBeenCalledTimes(2);
     const job = screen.getByLabelText("Job");
     expect(job).toHaveValue("Finds prior art");
     fireEvent.change(job, { target: { value: "Line one\nLine two" } });
