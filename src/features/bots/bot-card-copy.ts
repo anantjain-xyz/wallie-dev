@@ -97,6 +97,59 @@ export function botCardActionName(card: ActionCard) {
   }
 }
 
+/**
+ * The card's heading: what confirming will do, without the session, which
+ * the card shows beside it ("Approve Plan v2", "Answer the question").
+ */
+export function botCardTitle(card: ActionCard) {
+  if (card.kind === "new_session") return `Start a session in ${card.factory.name}`;
+  switch (card.action) {
+    case "approve":
+      return `Approve ${stageName(card)} v${card.expected.artifactVersion}`;
+    case "retry":
+      return `Retry the failed ${stageName(card)} run`;
+    case "cancel":
+      return `Stop the running ${stageName(card)} run`;
+    case "archive":
+      return "Archive this session";
+    case "unarchive":
+      return "Unarchive this session";
+    case "request_changes":
+      return `Request changes on ${stageName(card)} v${card.expected.artifactVersion}`;
+    case "answer_clarification":
+      return "Answer the question";
+  }
+}
+
+/** The one line a confirmed card collapses to: "Approved Plan v2 of #12". */
+export function botCardDoneLine(card: ActionCard) {
+  if (card.kind === "new_session") return `Started a session in ${card.factory.name}.`;
+  const number = `#${card.session.number}`;
+  switch (card.action) {
+    case "approve":
+      return `Approved ${stageName(card)} v${card.expected.artifactVersion} of ${number}.`;
+    case "retry":
+      return `Queued a retry of the ${stageName(card)} run of ${number}.`;
+    case "cancel":
+      return `Stopped the ${stageName(card)} run of ${number}.`;
+    case "archive":
+      return `Archived ${number}.`;
+    case "unarchive":
+      return `Unarchived ${number}.`;
+    case "request_changes":
+      return `Sent feedback on ${stageName(card)} v${card.expected.artifactVersion} of ${number}. The stage runs again.`;
+    case "answer_clarification":
+      return `Sent the answer to the question on ${number}.`;
+  }
+}
+
+/** A short chip label for the "Waiting on you" tray: the button and its target. */
+export function botCardChipLabel(card: ActionCard) {
+  return `${BOT_CARD_BUTTON[card.action]} · ${
+    card.kind === "new_session" ? card.factory.name : `#${card.session.number}`
+  }`;
+}
+
 export function botCardEffect(card: ActionCard) {
   return EFFECT[card.action];
 }
