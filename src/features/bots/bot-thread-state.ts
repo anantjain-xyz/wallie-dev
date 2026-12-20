@@ -167,6 +167,10 @@ export function botThreadReducer(state: BotThreadState, action: BotThreadAction)
               pending.requestId === action.requestId ? entry : pending,
             )
           : [...state.pending, entry],
+        // Sending something new ends every Try again that did not go through.
+        retries: Object.fromEntries(
+          Object.entries(state.retries).filter(([, local]) => local.phase === "pending"),
+        ),
       };
     }
     case "send-succeeded":

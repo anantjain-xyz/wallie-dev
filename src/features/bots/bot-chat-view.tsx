@@ -10,6 +10,7 @@ import {
   useState,
   type FormEvent,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 
 import { MarkdownContent } from "@/components/shared/markdown-content";
@@ -43,6 +44,7 @@ import {
   type BotToolStepStatus,
 } from "./bot-message-payload";
 import { botSendErrorCopy } from "./bot-send-errors";
+import { botRetryErrorCopy, botRetryErrorIsTransient } from "./bot-settings-contracts";
 import {
   BOT_MESSAGE_MAX_CHARACTERS,
   type BotThreadMessage,
@@ -51,6 +53,7 @@ import {
 import {
   botCardStatus,
   botMessageLength,
+  botRetryableTurnId,
   botWorkingState,
   buildBotThreadRows,
   sendableBotMessage,
@@ -58,6 +61,7 @@ import {
   type BotCardStatus,
   type BotThreadRow,
   type BotThreadState,
+  type BotTurnRetryLocal,
   type PendingBotMessage,
 } from "./bot-thread-state";
 
@@ -94,6 +98,13 @@ export type BotChatViewProps = {
   /** Records an outcome again after recording failed; never repeats the action. */
   onRetryCardRecord: (message: CardMessage) => void;
   onLoadOlder: () => void;
+  /** Opens the bot's settings (instructions and usage); no button without it. */
+  onOpenSettings?: () => void;
+  /**
+   * Try again on the newest failed turn (`retry_bot_turn`). Without it the
+   * thread offers no Try again.
+   */
+  onRetryTurn?: (turnId: string) => void;
   /** Sends text; a retry passes the failed message's request id so it stays idempotent. */
   onSend: (text: string, requestId?: string) => void;
   /**
@@ -158,7 +169,9 @@ export function BotChatView({
   onDismissCard,
   onDismissPending,
   onLoadOlder,
+  onOpenSettings,
   onRetryCardRecord,
+  onRetryTurn,
   onSeen,
   onSend,
   state,
@@ -183,6 +196,12 @@ export function BotChatView({
 
   const rows = buildBotThreadRows(state);
   const working = botWorkingState(state);
+  const retryableTurnId = onRetryTurn ? botRetryableTurnId(state) : null;
+  const retriedTurnIds = new Set(
+    Object.values(state.turns).flatMap(({ retryOfTurnId }) =>
+      retryOfTurnId ? [retryOfTurnId] : [],
+    ),
+  );
   const archived = state.bot.status === "archived";
   const composerDisabled = archived || state.unavailable;
   const empty = !state.messages.length && !state.pending.length && !state.hasOlder;
@@ -367,6 +386,18 @@ export function BotChatView({
             Your own assistant in this workspace. Only you can see this conversation.
           </p>
         </div>
+        {onOpenSettings ? (
+          <button
+            aria-haspopup="dialog"
+            aria-label={`${botName} settings: instructions and usage`}
+            className="ui-button mt-1 min-h-9 shrink-0 text-sm"
+            data-bot-settings-trigger=""
+            onClick={onOpenSettings}
+            type="button"
+          >
+            Settings
+          </button>
+        ) : null}
       </header>
 
       <div
@@ -434,6 +465,10 @@ export function BotChatView({
                     onEdit={editPending}
                     onRetry={retryPending}
                     onRetryCardRecord={onRetryCardRecord}
+                    onRetryTurn={onRetryTurn}
+                    retries={state.retries}
+                    retriedTurnIds={retriedTurnIds}
+                    retryableTurnId={retryableTurnId}
                     row={row}
                     toolStepsOpen={toolStepsOpen}
                   />
@@ -591,6 +626,13 @@ type RowProps = {
   onEdit: (pending: PendingBotMessage) => void;
   onRetry: (pending: PendingBotMessage) => void;
   onRetryCardRecord: BotChatViewProps["onRetryCardRecord"];
+  onRetryTurn: BotChatViewProps["onRetryTurn"];
+  /** Try again requests this tab made, by failed turn id. */
+  retries: Record<string, BotTurnRetryLocal>;
+  /** Failed turns that a later turn retries. */
+  retriedTurnIds: ReadonlySet<string>;
+  /** The one failed turn that offers Try again now, if any. */
+  retryableTurnId: string | null;
   row: BotThreadRow;
   toolStepsOpen: boolean;
 };
@@ -641,13 +683,8 @@ function UserBubble({ children, className }: { children: string; className?: str
   );
 }
 
-function BotMessageView({
-  botName,
-  canManageWorkspace,
-  initialNow,
-  integrationsHref,
-  message,
-}: RowProps & { message: BotThreadMessage }) {
+function BotMessageView({ message, ...props }: RowProps & { message: BotThreadMessage }) {
+  const { botName, canManageWorkspace, initialNow, integrationsHref } = props;
   switch (message.view) {
     case "user":
       return (
@@ -683,7 +720,9 @@ function BotMessageView({
           integrationsHref={integrationsHref}
           kind={message.notice.kind}
           secretName={message.notice.secretName}
-        />
+        >
+          {message.turnId ? <BotTurnRetry {...props} turnId={message.turnId} /> : null}
+        </BotProblemNotice>
       );
     case "session_event":
       return (
@@ -1179,6 +1218,8 @@ function BotToolSteps({
 
 type BotProblemNoticeProps = {
   botName: string;
+  /** Shown at the end of the notice: Try again, when the turn offers it. */
+  children?: ReactNode;
   canManageWorkspace: boolean;
   /** The runner's fixed explanation (`BOT_TURN_ERROR_DETAILS`), shown as plain text. */
   detail?: string | null;
@@ -1212,6 +1253,7 @@ function SecretName({ name }: { name: string }) {
  */
 export function BotProblemNotice({
   botName,
+  children,
   canManageWorkspace,
   detail,
   errorCode,
@@ -1243,6 +1285,7 @@ export function BotProblemNotice({
             workspace secret in Workspace → Integrations, then send your message again.
           </p>
         )}
+        {children}
       </div>
     );
   }
@@ -1261,6 +1304,7 @@ export function BotProblemNotice({
             : "OpenRouter declined the request for lack of credits. Ask a workspace owner or admin to add credit to the OpenRouter account that owns the "}
           <SecretName name={secret} /> workspace secret, then send your message again.
         </p>
+        {children}
       </div>
     );
   }
@@ -1285,17 +1329,14 @@ export function BotProblemNotice({
           Code <code className="font-mono [overflow-wrap:anywhere]">{errorCode}</code>
         </p>
       ) : null}
+      {children}
     </div>
   );
 }
 
 /** A failed or stopped turn that posted no notice of its own (`message_conflict`, a cancel). */
-function BotTurnOutcome({
-  botName,
-  canManageWorkspace,
-  integrationsHref,
-  turn,
-}: RowProps & { turn: BotTurnView }) {
+function BotTurnOutcome({ turn, ...props }: RowProps & { turn: BotTurnView }) {
+  const { botName, canManageWorkspace, integrationsHref } = props;
   const kind = botNoticeKindForError(turn.errorCode);
   return (
     <div data-bot-turn-outcome={turn.status}>
@@ -1307,7 +1348,95 @@ function BotTurnOutcome({
         integrationsHref={integrationsHref}
         kind={kind === "generic" ? "bot_turn_failed" : kind}
         stopped={turn.status !== "failed"}
-      />
+      >
+        <BotTurnRetry {...props} turnId={turn.id} />
+      </BotProblemNotice>
+    </div>
+  );
+}
+
+/**
+ * Try again on a failed turn's notice: offered only on the newest failed turn
+ * whose failure retrying can fix (`botRetryableTurnId`). Pressing it queues a
+ * new turn that answers the same message; nothing is re-sent. Once retried,
+ * the notice says so, and focus moves to that line if the button had it.
+ */
+function BotTurnRetry({
+  botName,
+  onRetryTurn,
+  retries,
+  retriedTurnIds,
+  retryableTurnId,
+  turnId,
+}: RowProps & { turnId: string }) {
+  const { announce } = useOptionalLiveRegion();
+  const local = retries[turnId];
+  const retried = retriedTurnIds.has(turnId);
+  const offered = Boolean(onRetryTurn) && retryableTurnId === turnId;
+  const statusRef = useRef<HTMLParagraphElement | null>(null);
+  const buttonHadFocusRef = useRef(false);
+  const phase = retried ? "retried" : (local?.phase ?? null);
+  const previousPhaseRef = useRef(phase);
+  const error = local?.phase === "failed" ? local.error : null;
+
+  useEffect(() => {
+    const previous = previousPhaseRef.current;
+    previousPhaseRef.current = phase;
+    if (previous === phase || previous === null) return;
+    if (phase === "retried") {
+      announce(`Asked ${botName} to try again.`);
+      if (buttonHadFocusRef.current) statusRef.current?.focus();
+    } else if (phase === "failed" && error) {
+      announce(botRetryErrorCopy(error, botName));
+    }
+  }, [announce, botName, error, phase]);
+
+  if (retried) {
+    return (
+      <p
+        className="mt-2 text-xs text-muted outline-none"
+        data-bot-turn-retry="retried"
+        ref={statusRef}
+        tabIndex={-1}
+      >
+        You asked {botName} to try again.
+      </p>
+    );
+  }
+  const pending = local?.phase === "pending";
+  const showButton = (offered && (!error || botRetryErrorIsTransient(error))) || pending;
+  if (!showButton && !error) return null;
+  return (
+    <div
+      className="mt-2 flex flex-wrap items-center gap-2"
+      data-bot-turn-retry={phase ?? "offered"}
+    >
+      {showButton ? (
+        <button
+          className="ui-button inline-flex min-h-9 items-center gap-2 text-xs"
+          disabled={pending}
+          onBlur={() => {
+            buttonHadFocusRef.current = false;
+          }}
+          onClick={() => onRetryTurn?.(turnId)}
+          onFocus={() => {
+            buttonHadFocusRef.current = true;
+          }}
+          type="button"
+        >
+          {pending ? <Spinner /> : null}
+          {pending ? "Trying again…" : "Try again"}
+        </button>
+      ) : null}
+      {error ? (
+        <p className="text-xs text-foreground" role="alert">
+          {botRetryErrorCopy(error, botName)}
+        </p>
+      ) : pending ? null : (
+        <p className="text-xs text-muted">
+          {botName} answers your last message again. Nothing is sent twice.
+        </p>
+      )}
     </div>
   );
 }

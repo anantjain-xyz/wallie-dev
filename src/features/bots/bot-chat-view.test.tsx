@@ -16,8 +16,9 @@ import {
   testResolution,
 } from "./bot-card.fixtures";
 import { BotChatView, BOT_STARTER_PROMPTS } from "./bot-chat-view";
-import type { BotThreadMessage, BotThreadPage } from "./bot-thread-contracts";
+import type { BotThreadMessage, BotThreadPage, BotTurnView } from "./bot-thread-contracts";
 import {
+  botThreadReducer,
   initialBotThreadState,
   type BotCardLocalState,
   type BotThreadState,
@@ -44,7 +45,14 @@ const page = (messages: BotThreadMessage[], extra: Partial<BotThreadPage> = {}):
   ...extra,
 });
 
-function renderView(state: BotThreadState, props: { canManageWorkspace?: boolean } = {}) {
+function renderView(
+  state: BotThreadState,
+  props: {
+    canManageWorkspace?: boolean;
+    onOpenSettings?: () => void;
+    onRetryTurn?: (turnId: string) => void;
+  } = {},
+) {
   const onSend = vi.fn();
   render(
     <BotChatView
@@ -56,6 +64,8 @@ function renderView(state: BotThreadState, props: { canManageWorkspace?: boolean
       onDismissCard={vi.fn()}
       onRetryCardRecord={vi.fn()}
       onLoadOlder={vi.fn()}
+      onOpenSettings={props.onOpenSettings}
+      onRetryTurn={props.onRetryTurn}
       onSend={onSend}
       state={state}
       workspaceSlug="acme"
@@ -697,5 +707,145 @@ describe("BotChatView action cards", () => {
       fireEvent.scroll(scroller);
       expect(onSeen).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+describe("BotChatView Try again", () => {
+  const failedTurn = (id: string, errorCode: string, extra: Partial<BotTurnView> = {}) =>
+    ({
+      id,
+      status: "failed",
+      errorCode,
+      errorDetail: null,
+      queuedAt: "2026-12-19T09:59:00.000Z",
+      retryOfTurnId: null,
+      updatedAt: "2026-12-19T10:00:00.000Z",
+      ...extra,
+    }) satisfies BotTurnView;
+  const failureNotice = (errorCode: string): BotThreadMessage => ({
+    id: "m2",
+    sequence: 2,
+    requestId: "r2",
+    turnId: "t1",
+    createdAt: "2026-12-19T10:00:05.000Z",
+    view: "notice",
+    notice: {
+      kind: errorCode.startsWith("openrouter_key") ? "openrouter_key_required" : "bot_turn_failed",
+      errorCode,
+      secretName: errorCode.startsWith("openrouter_key") ? "OPENROUTER_API_KEY" : null,
+    },
+    text: "The model provider did not answer.",
+  });
+  const failedState = (errorCode = "provider_unavailable") =>
+    initialBotThreadState(
+      page([user, failureNotice(errorCode)], { turns: [failedTurn("t1", errorCode)] }),
+    );
+
+  it("offers Try again on the newest failed turn's notice and calls the handler", () => {
+    const onRetryTurn = vi.fn();
+    renderView(failedState(), { onRetryTurn });
+    const notice = document.querySelector("[data-bot-notice]") as HTMLElement;
+    fireEvent.click(within(notice).getByRole("button", { name: "Try again" }));
+    expect(onRetryTurn).toHaveBeenCalledWith("t1");
+    expect(within(notice).getByText(/Nothing is sent twice/u)).toBeInTheDocument();
+  });
+
+  it("offers nothing for a failure that trying again cannot fix", () => {
+    renderView(failedState("openrouter_key_missing"), { onRetryTurn: vi.fn() });
+    expect(screen.queryByRole("button", { name: /try again/iu })).toBeNull();
+  });
+
+  it("offers nothing without a handler", () => {
+    renderView(failedState());
+    expect(screen.queryByRole("button", { name: /try again/iu })).toBeNull();
+  });
+
+  it("disables the button while the request is pending", () => {
+    const state = botThreadReducer(failedState(), {
+      type: "retry-started",
+      turnId: "t1",
+      requestId: "q1",
+    });
+    renderView(state, { onRetryTurn: vi.fn() });
+    expect(screen.getByRole("button", { name: "Trying again…" })).toBeDisabled();
+  });
+
+  it("keeps the button after a passing failure and says why it did not go through", () => {
+    const state = botThreadReducer(failedState(), {
+      type: "retry-failed",
+      turnId: "t1",
+      requestId: "q1",
+      error: "network",
+    });
+    renderView(state, { onRetryTurn: vi.fn() });
+    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+    expect(screen.getByRole("alert")).toHaveTextContent(/Check your connection/u);
+  });
+
+  it("drops the button after a refusal and explains it", () => {
+    const state = botThreadReducer(failedState(), {
+      type: "retry-failed",
+      turnId: "t1",
+      requestId: "q1",
+      error: "newer_message",
+    });
+    renderView(state, { onRetryTurn: vi.fn() });
+    expect(screen.queryByRole("button", { name: /try again/iu })).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent(/newer message/u);
+  });
+
+  it("says the turn was tried again once a retry is queued, and shows it working", () => {
+    const state = botThreadReducer(failedState(), {
+      type: "retry-succeeded",
+      turnId: "t1",
+      turn: {
+        id: "t2",
+        status: "queued",
+        errorCode: null,
+        errorDetail: null,
+        queuedAt: "2026-12-19T10:01:00.000Z",
+        retryOfTurnId: "t1",
+        updatedAt: "2026-12-19T10:01:00.000Z",
+      },
+    });
+    renderView(state, { onRetryTurn: vi.fn() });
+    expect(screen.queryByRole("button", { name: /try again/iu })).toBeNull();
+    expect(screen.getByText("You asked Wallie to try again.")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Wallie will reply shortly…");
+  });
+
+  it("offers it only on the newest failed turn", () => {
+    const older = failedTurn("t0", "provider_unavailable", {
+      queuedAt: "2026-12-19T09:00:00.000Z",
+    });
+    const olderNotice = {
+      ...failureNotice("provider_unavailable"),
+      id: "m0",
+      sequence: 0,
+      turnId: "t0",
+    };
+    const olderUser = { ...user, id: "m-1", sequence: -1, turnId: "t0" };
+    renderView(
+      initialBotThreadState(
+        page([olderUser, olderNotice, user, failureNotice("provider_unavailable")], {
+          turns: [older, failedTurn("t1", "provider_unavailable")],
+        }),
+      ),
+      { onRetryTurn: vi.fn() },
+    );
+    expect(screen.getAllByRole("button", { name: "Try again" })).toHaveLength(1);
+    const notices = document.querySelectorAll("[data-bot-notice]");
+    expect(
+      within(notices[1] as HTMLElement).getByRole("button", { name: "Try again" }),
+    ).toBeInTheDocument();
+  });
+
+  it("opens settings from the header", () => {
+    const onOpenSettings = vi.fn();
+    renderView(failedState(), { onOpenSettings });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Wallie settings: instructions and usage" }),
+    );
+    expect(onOpenSettings).toHaveBeenCalled();
   });
 });

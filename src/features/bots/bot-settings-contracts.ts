@@ -69,7 +69,6 @@ export function normalizeBotInstructions(text: string) {
 }
 
 // C0 controls except tab and newline, DEL and C1, as the RPC refuses them.
-// eslint-disable-next-line no-control-regex
 const REFUSED_CONTROL = /[\u0001-\u0008\u000b-\u001f\u007f-\u009f]/u;
 
 export type BotInstructionsProblem = "too_long" | "control_characters";

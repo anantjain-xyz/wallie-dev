@@ -418,16 +418,16 @@ describe("Try again", () => {
 
   it("is not offered on a canceled or succeeded turn", () => {
     expect(botRetryableTurnId(opened([{ ...t1, status: "canceled" }]))).toBeNull();
-    expect(botRetryableTurnId(opened([{ ...t1, status: "succeeded", errorCode: null }]))).toBeNull();
+    expect(
+      botRetryableTurnId(opened([{ ...t1, status: "succeeded", errorCode: null }])),
+    ).toBeNull();
   });
 
   it("goes once the member sends something else, or while a message is being sent", () => {
-    const moved = opened([t1, turn("t2", "succeeded", "2026-12-19T10:05:00.000Z")], [
-      user(1, "t1"),
-      failureNotice(2, "t1"),
-      user(3, "t2"),
-      reply(4, "t2"),
-    ]);
+    const moved = opened(
+      [t1, turn("t2", "succeeded", "2026-12-19T10:05:00.000Z")],
+      [user(1, "t1"), failureNotice(2, "t1"), user(3, "t2"), reply(4, "t2")],
+    );
     expect(botRetryableTurnId(moved)).toBeNull();
     const sending = botThreadReducer(opened([t1]), {
       type: "send-started",
@@ -436,7 +436,11 @@ describe("Try again", () => {
     });
     expect(botRetryableTurnId(sending)).toBeNull();
     // A send that failed was never posted: the member has not moved on.
-    const unsent = botThreadReducer(sending, { type: "send-failed", requestId: "r9", error: "network" });
+    const unsent = botThreadReducer(sending, {
+      type: "send-failed",
+      requestId: "r9",
+      error: "network",
+    });
     expect(botRetryableTurnId(unsent)).toBe("t1");
   });
 
@@ -498,6 +502,18 @@ describe("Try again", () => {
     });
     expect(state.bot.status).toBe("archived");
     expect(botRetryableTurnId(state)).toBeNull();
+  });
+
+  it("forgets a Try again that did not go through once the member sends something", () => {
+    let state = botThreadReducer(opened([t1]), {
+      type: "retry-failed",
+      turnId: "t1",
+      requestId: "q1",
+      error: "newer_message",
+    });
+    state = botThreadReducer(state, { type: "retry-started", turnId: "t0", requestId: "q0" });
+    state = botThreadReducer(state, { type: "send-started", requestId: "r9", text: "Next" });
+    expect(state.retries).toEqual({ t0: { phase: "pending", requestId: "q0" } });
   });
 
   it("is not offered once the thread is unavailable", () => {

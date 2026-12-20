@@ -65,21 +65,21 @@ function failure(code: BotSettingsErrorCode) {
 async function authorize() {
   const supabase = await createSupabaseServerClient();
   const user = await getSupabaseUserOrNull(supabase);
-  if (!user) return { response: failure("unauthenticated") } as const;
+  if (!user) return { ok: false, response: failure("unauthenticated") } as const;
   const gated = await enforceRateLimit("botSettings", user.id);
   if (gated.response) {
     gated.response.headers.set("Cache-Control", headers["Cache-Control"]);
-    return { response: gated.response } as const;
+    return { ok: false, response: gated.response } as const;
   }
-  return { supabase } as const;
+  return { ok: true, supabase } as const;
 }
 
 /** The viewer's bot instructions with their revision, and what the bot used. */
-export async function GET(_request: Request, { params }: Params) {
+export async function GET(_request: Request, { params }: Params): Promise<Response> {
   const ids = paramsSchema.safeParse(await params);
   if (!ids.success) return failure("not_found");
   const authorized = await authorize();
-  if ("response" in authorized) return authorized.response;
+  if (!authorized.ok) return authorized.response;
   try {
     const settings = await readBotSettings(authorized.supabase, ids.data.botId);
     if (!settings) return failure("not_found");
@@ -97,7 +97,7 @@ export async function GET(_request: Request, { params }: Params) {
  * the viewer last read; `set_bot_instructions` refuses a save over a newer one
  * (409 `stale`) and treats saving the stored text again as success.
  */
-export async function PUT(request: Request, { params }: Params) {
+export async function PUT(request: Request, { params }: Params): Promise<Response> {
   const ids = paramsSchema.safeParse(await params);
   if (!ids.success) return failure("not_found");
   const raw = await readBoundedJsonBody(request, MAX_BODY_BYTES);
@@ -109,7 +109,7 @@ export async function PUT(request: Request, { params }: Params) {
   const input = putSchema.safeParse(raw.body);
   if (!input.success) return failure("invalid_request");
   const authorized = await authorize();
-  if ("response" in authorized) return authorized.response;
+  if (!authorized.ok) return authorized.response;
 
   const { data, error } = await authorized.supabase.rpc("set_bot_instructions", {
     p_bot_id: ids.data.botId,

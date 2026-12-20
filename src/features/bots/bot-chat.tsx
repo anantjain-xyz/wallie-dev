@@ -17,8 +17,10 @@ import {
   type BotCardStoredOutcome,
 } from "./bot-card-actions";
 import { BotChatView, type BotOlderStatus } from "./bot-chat-view";
+import { BotSettingsDialog } from "./bot-settings-dialog-lazy";
 import { createBotReadMarker, type BotReadMarker } from "./bot-read-marker";
 import { botSendErrorFromResponse } from "./bot-send-errors";
+import { botRetryErrorFromResponse, botTurnRetryApiPath } from "./bot-settings-contracts";
 import { useOptionalBotUnread } from "./bot-unread-context";
 import {
   BOT_THREAD_MAX_REFRESHED_TURNS,
@@ -26,6 +28,7 @@ import {
   type BotThreadMessage,
   type BotThreadPage,
   type BotThreadWindow,
+  type BotTurnView,
 } from "./bot-thread-contracts";
 import {
   botThreadReducer,
@@ -73,6 +76,8 @@ export function BotChat({
 }) {
   const [state, dispatch] = useReducer(botThreadReducer, initialPage, initialBotThreadState);
   const [olderStatus, setOlderStatus] = useState<BotOlderStatus>("idle");
+  // Mounted on first open only, so its code loads when it is wanted.
+  const [settings, setSettings] = useState<"closed" | "open" | "unmounted">("unmounted");
   const config = useSupabasePublicConfig();
   const { recovery, connection } = useRealtimeRecovery();
   const botId = state.bot.id;
@@ -206,6 +211,38 @@ export function BotChat({
     }
   }
 
+  /**
+   * Try again on a failed turn. A request that failed for a passing reason
+   * keeps its request id, so pressing again cannot queue a second turn.
+   */
+  async function retryTurn(turnId: string) {
+    const local = stateRef.current.retries[turnId];
+    if (local?.phase === "pending") return;
+    const requestId = local?.requestId ?? crypto.randomUUID();
+    dispatch({ type: "retry-started", turnId, requestId });
+    try {
+      const response = await fetch(botTurnRetryApiPath(botId, turnId), {
+        body: JSON.stringify({ requestId }),
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      });
+      const body: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const error = botRetryErrorFromResponse(response.status, body);
+        dispatch({ type: "retry-failed", turnId, requestId, error });
+        if (error === "unavailable") dispatch({ type: "unavailable" });
+        // A refusal means the thread moved on; catch up with it.
+        recovery.invalidate(`bot-thread:${botId}`);
+        return;
+      }
+      dispatch({ type: "retry-succeeded", turnId, turn: (body as { turn: BotTurnView }).turn });
+      recovery.invalidate(`bot-thread:${botId}`);
+    } catch {
+      dispatch({ type: "retry-failed", turnId, requestId, error: "network" });
+    }
+  }
+
   const cardsInFlight = useRef(new Set<string>());
 
   /** Records a card's outcome, retrying the recording (never the action) a few times. */
@@ -327,21 +364,34 @@ export function BotChat({
   }
 
   return (
-    <BotChatView
-      canManageWorkspace={canManageWorkspace}
-      className="h-full"
-      connection={connection}
-      initialNow={initialNow}
-      olderStatus={olderStatus}
-      onConfirmCard={confirmCard}
-      onDismissCard={dismissCard}
-      onDismissPending={(requestId) => dispatch({ type: "pending-dismissed", requestId })}
-      onLoadOlder={() => void loadOlder()}
-      onRetryCardRecord={retryCardRecord}
-      onSeen={markSeen}
-      onSend={(text, requestId) => void send(text, requestId)}
-      state={state}
-      workspaceSlug={workspaceSlug}
-    />
+    <>
+      <BotChatView
+        canManageWorkspace={canManageWorkspace}
+        className="h-full"
+        connection={connection}
+        initialNow={initialNow}
+        olderStatus={olderStatus}
+        onConfirmCard={confirmCard}
+        onDismissCard={dismissCard}
+        onDismissPending={(requestId) => dispatch({ type: "pending-dismissed", requestId })}
+        onLoadOlder={() => void loadOlder()}
+        onOpenSettings={state.unavailable ? undefined : () => setSettings("open")}
+        onRetryCardRecord={retryCardRecord}
+        onRetryTurn={(turnId) => void retryTurn(turnId)}
+        onSeen={markSeen}
+        onSend={(text, requestId) => void send(text, requestId)}
+        state={state}
+        workspaceSlug={workspaceSlug}
+      />
+      {settings === "unmounted" ? null : (
+        <BotSettingsDialog
+          archived={state.bot.status !== "active"}
+          botId={botId}
+          botName={state.bot.name}
+          onOpenChange={(open) => setSettings(open ? "open" : "closed")}
+          open={settings === "open"}
+        />
+      )}
+    </>
   );
 }
