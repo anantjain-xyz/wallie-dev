@@ -17,7 +17,11 @@ export function BotNav(props: BotNavProps) {
   const [List, setList] = useState<ComponentType<BotNavProps>>();
   const current = usePathname() === props.href;
   useEffect(() => {
-    void import("./bot-nav-list").then((module) => setList(() => module.BotNavList));
+    // If the list cannot load, the default bot's row stays: it still opens Wallie.
+    import("./bot-nav-list").then(
+      (module) => setList(() => module.BotNavList),
+      () => {},
+    );
   }, []);
   if (List) return <List {...props} />;
   return (

@@ -93,7 +93,7 @@ export function ArchivedBotsView({
               <span className="truncate text-[13.5px] font-semibold text-foreground">
                 {bot.name}
               </span>
-              <span className="truncate text-[12.5px] text-muted">
+              <span className="truncate text-xs text-muted">
                 {bot.job.split("\n")[0]?.trim() || "Archived"}
               </span>
             </div>
