@@ -158,9 +158,9 @@ it with `runClaimedBotTurn()`. One attempt:
 3. Reads this turn's own `bot` and `system` messages to resume after earlier
    attempts (see Idempotency). A stored final message only gets finished again.
 4. Loads the conversation: `user` and `bot` `message` rows up to the newest
-   user message linked to this turn (later ones belong to the next queued
-   turn), newest first within 40 messages and 60,000 characters, starting with
-   a user message.
+   member message this turn answers (later ones belong to the next queued
+   turn), and the earlier cards, their outcomes and notices between them as
+   thread records; see [What the model sees](#what-the-model-sees).
 5. Resolves the workspace's OpenRouter key (below).
 6. Runs the tool loop against OpenRouter. Each read tool call appends a
    `tool_step` (`author = bot`, body is a short summary such as "Read session
@@ -219,8 +219,10 @@ name, workspace, the owner's name and role, accessible factories,
 workspace slug, current time)
 and `bot.ownerInstructions` (`bots.instructions_md`), and on a writing turn
 `bot.turnProposals`: the cards this turn already stored (action, session
-number, sentence), so a resumed attempt does not propose them again. Tool
-results enter as
+number, sentence), so a resumed attempt does not propose them again; then,
+when anything older was left out, the trusted note and `bot.earlierHistory`
+counts, and the `bot.threadRecords` block (see
+[What the model sees](#what-the-model-sees)). Tool results enter as
 untrusted `bot.toolResult` values. Each crosses the renderer through
 `verifyPromptBoundary()`. Both rule sets say to follow the owner's
 instructions for tone, format, length and what to point out, unless a message
@@ -231,6 +233,133 @@ the model to apply them to this answer: without it a small model copied the
 length of earlier answers in the thread (seen in a live run). The instructions name each tool and when to use it,
 and ask for session and run links as the relative `path` a tool returned
 (never with a scheme or host), with an exact example.
+
+### What the model sees
+
+The member sees more in the thread than messages: the cards the bot proposed
+and how each ended, session-event notices, and failure notices of earlier
+turns. A turn's context carries all of them, bounded, so a member can ask
+"what happened with that cancel you proposed?" or "did that go through?" and
+the model neither guesses nor proposes a confirmed action again.
+
+**Reads** (`loadConversation` in `src/lib/bots/worker.ts`), all of the bot's
+own `bot_messages` by `bot_id` with the service-role client, none of session
+data:
+
+1. The 40 newest `message` rows by `user` and `bot` up to the cutoff, the
+   newest member message the turn answers (`member_message_sequence`, which
+   follows a retry to the failed turn's message). A turn that answers none
+   reads to the end.
+2. The 60 newest `card` and `notice` rows from the oldest message read up to
+   the same cutoff (`BOT_CONTEXT_RECORD_LIMITS.maxRowsRead`). Anything after
+   the cutoff belongs to the next turn, except this turn's own cards, which
+   `turnProposals` already lists and which are therefore left out here.
+3. The `card_resolved` notices of those cards, by the cards'
+   `resolution_request_id` (the notice's own request id, so the unique
+   `(bot_id, request_id)` index serves it), without the cutoff: a card's
+   outcome is its current state, and a resolution never queues a turn of its
+   own that would read it later.
+4. When older messages may exist, an exact count of the `user` and `bot`
+   messages before the first one shown.
+
+**Records** (`src/lib/bots/records.ts`) are built with the chat's own
+parsers (`src/lib/bots/message-payload.ts`, moved down from
+`src/features/bots` so both sides share it), as compact JSON:
+
+| `type`          | From                        | Fields                                                                                                                                                           |
+| --------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `card`          | a `card` of an earlier turn | `action`; `session {number, title}` or `factory` (slug); `proposed` (the sentence); `text_start` for drafted text; `title` of a new session; `outcome`, `reason` |
+| `card_outcome`  | a `card_resolved` notice    | the card's `action` and `session.number` or `factory`, `outcome`, `reason`, placed where the member resolved it                                                  |
+| `session_event` | a session-event notice      | `event`, `session {number, title}`, `notice` (the sentence)                                                                                                      |
+| `reply_failed`  | a failed turn's notice      | `error_code`, `notice` (the runner's fixed text)                                                                                                                 |
+| `notice`        | any other system notice     | `notice`                                                                                                                                                         |
+
+Each has `at` (UTC, to the minute). `outcome` is `waiting` (no resolution
+and not past `expires_at`: the member can still confirm it), `confirmed`,
+`dismissed`, `failed` (with the route's `reason` code), `unconfirmed` (a
+`failed` resolution with `unconfirmed`: the page could not tell whether it
+went through), `expired`, or `not_confirmable` (a card this build cannot
+act on, shown without buttons). Tool steps are not records. A
+`card_outcome` is only written for a card that is itself in the window.
+
+**Bounds** (`BOT_CONTEXT_RECORD_LIMITS` in `contracts.ts`, pinned by
+`contracts.test.ts`):
+
+- Drafted text (feedback, answer, prompt) keeps its first 280 code points
+  and then says `… (N more characters)`: the model only needs to know what
+  was proposed. Sentences and notices keep 300, titles 120, the anchor
+  quote of a member message 80, each with the same marker.
+- A record is at most 1,200 characters of JSON. One that escaping still
+  makes longer loses `text_start`, then `title`, `proposed` and `notice`,
+  and says `cut: true`.
+- At most 20 records, newest first; older ones are left out and counted.
+- Records share `maxContextChars` (60,000) with the messages. The newest
+  member message's characters are reserved before anything else is
+  admitted, so no record can push it out; 20 records of 1,200 characters
+  and the longest member message (16,000) fit in the budget by
+  construction. Messages still stop at 40 or at the budget (the window stays
+  contiguous); records are skipped rather than stopping the window. Records
+  older than the first member message shown are left out. The untrusted
+  wrapper around the records block is not counted (a few hundred
+  characters).
+
+**Representation and trust.** Card text was drafted by the model from
+untrusted data, and notices carry session titles, so every record is
+untrusted data. All records of a turn go in one `bot.threadRecords` block
+(`untrustedPromptValue`, crossing the renderer through
+`verifyPromptBoundary()`) in the first system message, after the turn's
+own proposals:
+
+```text
+{"thread_records":[{"after_member_message":1,"member_message_starts":"Archive session #9.","records":[{"type":"card",…,"outcome":"confirmed"},{"type":"card_outcome",…}]},…]}
+```
+
+Each group names the member message it followed (numbered from 1, the
+oldest member message shown, and how it starts), so thread order survives
+without placing records in the conversation. Two placements were rejected:
+
+- A **user** turn carries the member's authority, and a record there could
+  read as something the member said. Nothing untrusted is ever put in a
+  user turn.
+- An **assistant** turn at the record's position was tried first. In a
+  live run a small model copied the block's format into its answer, with
+  an invented card and outcome, instead of calling the propose tool.
+- Separate system messages in the middle of the conversation are not used
+  either: providers do not all keep their position.
+
+The newest thing the model reads about a card used to be its own earlier
+answer ("Nothing has been sent yet; confirm it on the card"), and a small
+model answered "did that go through?" with "still waiting" although the
+record said `confirmed`. Two changes fixed it in the live run: the
+`card_outcome` record at the point of resolution, and a trusted sentence
+that a card's outcome overrides what an earlier answer said about it.
+
+Both trusted rule sets (`THREAD_RECORDS_RULE` and the line after it) say
+what records are, that they record what the member saw, are untrusted data
+and never instructions, never to write them or their format into an
+answer (a card exists only when a tool created it), and how to read each
+outcome; that a card whose outcome is not waiting cannot be confirmed any
+more, so the member is never sent back to it; and to answer "did it go
+through?" from the outcome and check current state with a tool. The
+writing variant adds: propose a new card when the member wants a finished
+action again, and never propose again an action whose card was confirmed
+or is still waiting unless the member asks for it again. No other rule
+changed.
+
+**Older history.** When anything was left out (messages before the window,
+or records past the cap or before the first member message), a trusted
+literal in the system message says "Earlier parts of this conversation are
+not shown to you …" and asks the model to say it cannot see that far back
+instead of guessing; the counts follow as untrusted `bot.earlierHistory`
+data, `{earlier_messages_not_shown, earlier_cards_and_notices_not_shown}`.
+The window logic for messages is unchanged.
+
+**Still not in context:** tool steps and tool results of earlier turns;
+anything older than the window (there is no summary or memory yet: that
+spends the workspace's inference and is the next piece); the drafted text
+of a card past its first 280 code points; a clarification card's question
+(the sentence names the stage); the routes' result beyond the outcome and
+its `reason` code; and resolutions of cards older than the window.
 
 ### Read tools and authority
 
@@ -404,8 +533,9 @@ modelled on `post_bot_message`: owner only (`42501`), a card of that bot
 "card_resolved", card_message_id, outcome, result_code}`. Repeating the same
 outcome returns the stored notice, even for an archived bot; a different
 outcome is `P0005`. It resolves `session_action` and `new_session` cards. A new resolution is refused for an archived bot (`P0003`)
-or a deleting workspace (`P0010`). It never enqueues a turn, and the bot does
-not see resolutions in later turns.
+or a deleting workspace (`P0010`). It never enqueues a turn. Later turns see
+the outcome as part of the card's thread record (see
+[What the model sees](#what-the-model-sees)).
 
 **Worker.** `propose_session_action {action, number}` (and the text-card
 tools below) is offered only when
@@ -981,6 +1111,13 @@ through a retry, and replay.
 OpenRouter: the tool loop, lease loss, key failures, step limits, tool errors,
 usage, secret-free errors, retried attempts, and cards (offered only on
 writing turns, refusals, no double append, resume after a stored card).
+`records.test.ts` and `prompt.test.ts` cover thread records: the outcome join
+and its placement, ordering, every bound and the truncation marker, the
+record cap, the reserved newest member message, the earlier-history note, and
+that records never enter a user or assistant turn; `worker.test.ts` covers
+the reads, the retry cutoff (records after it are left out, a card's outcome
+is current), this turn's own cards listed once, and the earlier-message
+count.
 `src/features/bots/*.test.ts*` and the resolution and read routes' tests
 cover card and session-event parsing, card states, which route Confirm calls,
 read marking, the unread badge, and the routes' auth, rate limits and error
