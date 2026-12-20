@@ -443,7 +443,10 @@ export function BotModelPanel({
           ) : null}
           <div className="flex flex-wrap items-center justify-end gap-2">
             {/* The pick may be scrolled out of the list, or past its first results. */}
-            <p className="min-w-0 flex-1 basis-48 text-xs text-muted" data-bot-model-draft="">
+            <p
+              className="min-w-0 flex-1 basis-full text-xs text-muted sm:basis-48"
+              data-bot-model-draft=""
+            >
               Selected:{" "}
               {choosing.draft === null ? (
                 <span className="font-medium text-foreground">{DEFAULT_LABEL}</span>
