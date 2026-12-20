@@ -17,6 +17,31 @@ const row = (overrides: Record<string, unknown>) =>
   }) as Parameters<typeof serializeBotMessage>[0];
 
 describe("bot thread serialization", () => {
+  it("marks a brief with its session and leaves other bot messages unmarked", () => {
+    const session = {
+      id: "b0760000-0000-4000-8000-000000000001",
+      number: 7,
+      title: "Ship it",
+      path: "/w/acme/sessions/7",
+    };
+    const brief = {
+      notice_message_id: "b0760000-0000-4000-8000-000000000002",
+      event: "review_ready",
+      session,
+    };
+    expect(
+      serializeBotMessage(row({ body_md: "**Ready.**", payload: { final: true, brief } })),
+    ).toMatchObject({
+      view: "bot",
+      html: expect.stringContaining("<strong>Ready.</strong>"),
+      brief: { event: "review_ready", session },
+    });
+    expect(serializeBotMessage(row({ body_md: "Hi.", payload: { final: true } }))).toMatchObject({
+      view: "bot",
+      brief: null,
+    });
+  });
+
   it("reads session-event notices, and shows one it cannot read as plain text", () => {
     const session = {
       id: "b0750000-0000-4000-8000-000000000001",
@@ -236,6 +261,8 @@ describe("readBotThread", () => {
     // Try again needs the turn order and which turn retries which.
     expect(turnSelect?.[1]).toContain("queued_at");
     expect(turnSelect?.[1]).toContain("retry_of_turn_id");
+    // Brief turns hide their failures and never offer Try again.
+    expect(turnSelect?.[1]).toContain("brief_of_message_id");
   });
 
   it("reads forward after a sequence for catch-up and flags another page", async () => {

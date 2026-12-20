@@ -275,6 +275,11 @@ export function botThreadReducer(state: BotThreadState, action: BotThreadAction)
   }
 }
 
+/** A turn that writes a brief about a session event, not an answer to the member. */
+export function botTurnIsBrief(turn: BotTurnView | undefined) {
+  return Boolean(turn?.briefOfMessageId);
+}
+
 function turnOrder(left: BotTurnView, right: BotTurnView) {
   const byTime = Date.parse(left.queuedAt) - Date.parse(right.queuedAt);
   return byTime || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
@@ -285,16 +290,26 @@ function turnOrder(left: BotTurnView, right: BotTurnView) {
  * `retry_bot_turn`, judged on what the tab holds: the newest failed turn, with
  * a failure retrying can fix, not retried yet, nothing queued or running, the
  * member's newest message is one it answers (directly or through the turns it
- * retried), nothing is being sent, and the bot can still take work. The server
- * decides; this only keeps the button off where it would be refused.
+ * retried), nothing is being sent, and the bot can still take work. Brief
+ * turns are left out (they answer no message), except that a running one
+ * blocks, as in SQL. The server decides; this only keeps the button off where
+ * it would be refused.
  */
 export function botRetryableTurnId(
   state: Pick<BotThreadState, "bot" | "messages" | "turns" | "pending" | "unavailable">,
 ): string | null {
   if (state.unavailable || state.bot.status !== "active") return null;
   if (state.pending.some(({ status }) => status === "sending")) return null;
-  if (botWorkingState(state)) return null;
-  const turns = Object.values(state.turns);
+  const all = Object.values(state.turns);
+  if (all.some(({ status }) => status === "running")) return null;
+  const turns = all.filter((turn) => !botTurnIsBrief(turn));
+  if (
+    botWorkingState({
+      messages: state.messages,
+      turns: Object.fromEntries(turns.map((turn) => [turn.id, turn])),
+    })
+  )
+    return null;
   const newestFailed = turns
     .filter(({ status }) => status === "failed")
     .sort(turnOrder)
@@ -333,16 +348,19 @@ export function botThreadSyncedThrough({
   return through;
 }
 
-export type BotWorkingState = "queued" | "running" | null;
+export type BotWorkingState = "queued" | "running" | "briefing" | null;
 
 /**
  * Whether Wallie is answering. A turn the viewer's newest message points at but
  * no read has returned yet counts as queued: posting always enqueues one.
+ * `briefing`: only brief turns are queued or running, so nobody waits for an
+ * answer.
  */
 export function botWorkingState(
   state: Pick<BotThreadState, "messages" | "turns">,
 ): BotWorkingState {
-  const turns = Object.values(state.turns);
+  const all = Object.values(state.turns);
+  const turns = all.filter((turn) => !botTurnIsBrief(turn));
   // A running turn whose answer (or failure notice) is already here is only
   // finishing up, such as updating its thread summary: the reply is done.
   const answered = new Set(
@@ -355,7 +373,12 @@ export function botWorkingState(
   if (turns.some(({ id, status }) => status === "running" && !answered.has(id))) return "running";
   if (turns.some(({ status }) => status === "queued")) return "queued";
   const newestUser = state.messages.findLast((message) => message.view === "user");
-  return newestUser?.turnId && !state.turns[newestUser.turnId] ? "queued" : null;
+  if (newestUser?.turnId && !state.turns[newestUser.turnId]) return "queued";
+  return all.some(
+    (turn) => botTurnIsBrief(turn) && (turn.status === "running" || turn.status === "queued"),
+  )
+    ? "briefing"
+    : null;
 }
 
 export type BotThreadRow =
@@ -384,8 +407,13 @@ export type BotThreadRow =
  */
 const SILENT_CANCEL_CODES = new Set(["superseded"]);
 
+/**
+ * A brief turn's failure or cancellation is never shown: nobody asked for it,
+ * its session-event notice is already in the thread, and Try again does not
+ * apply (docs/architecture/bots.md, "Briefs").
+ */
 function outcomeShown(turn: BotTurnView | undefined): turn is BotTurnView {
-  if (!turn) return false;
+  if (!turn || botTurnIsBrief(turn)) return false;
   if (turn.status === "failed") return true;
   return turn.status === "canceled" && !SILENT_CANCEL_CODES.has(turn.errorCode ?? "");
 }

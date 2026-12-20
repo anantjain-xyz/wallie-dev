@@ -1,6 +1,7 @@
 import type { SanitizedMarkdownHtml } from "@/components/shared/markdown-content";
 
 import type {
+  BotBrief,
   BotCard,
   BotCardResolution,
   BotMemoryNotice,
@@ -42,7 +43,11 @@ type BotThreadMessageBase = {
 export type BotThreadMessage = BotThreadMessageBase &
   (
     | { view: "user"; text: string }
-    | { view: "bot"; html: SanitizedMarkdownHtml }
+    /**
+     * `brief`: the bot wrote this on its own about a session event (see
+     * docs/architecture/bots.md, "Briefs"), not as an answer; null otherwise.
+     */
+    | { view: "bot"; html: SanitizedMarkdownHtml; brief?: BotBrief | null }
     | { view: "tool_step"; step: BotToolStep }
     | { view: "notice"; notice: BotNotice; text: string }
     | { view: "card"; card: BotCard }
@@ -68,6 +73,12 @@ export type BotTurnView = {
   queuedAt: string;
   /** The failed turn this turn retries (Try again), or null. */
   retryOfTurnId: string | null;
+  /**
+   * The session-event notice a brief turn writes about; null or absent for a
+   * turn that answers the member. A brief turn never offers Try again and its
+   * failure is not shown.
+   */
+  briefOfMessageId?: string | null;
   updatedAt: string;
 };
 

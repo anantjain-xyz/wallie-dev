@@ -5,6 +5,7 @@ import type { Tables } from "@/lib/supabase/database.types";
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
 
 import {
+  parseBotBrief,
   parseBotCard,
   parseBotCardResolution,
   parseBotMemoryNotice,
@@ -27,7 +28,7 @@ const MESSAGE_COLUMNS =
   "id, sequence, request_id, author, kind, body_md, payload, turn_id, created_at";
 // `authenticated` cannot read the worker's fencing columns, so name every column read.
 const TURN_COLUMNS =
-  "id, status, error_code, error_detail, queued_at, retry_of_turn_id, updated_at";
+  "id, status, error_code, error_detail, queued_at, retry_of_turn_id, brief_of_message_id, updated_at";
 /** Recent turns ride along with every read so a turn that ended without a message still shows. */
 const RECENT_TURNS = 20;
 
@@ -46,7 +47,14 @@ export type BotMessageRow = Pick<
 >;
 type TurnRow = Pick<
   Tables<"bot_turns">,
-  "id" | "status" | "error_code" | "error_detail" | "queued_at" | "retry_of_turn_id" | "updated_at"
+  | "id"
+  | "status"
+  | "error_code"
+  | "error_detail"
+  | "queued_at"
+  | "retry_of_turn_id"
+  | "brief_of_message_id"
+  | "updated_at"
 >;
 
 export class BotThreadReadError extends Error {}
@@ -64,7 +72,12 @@ export function serializeBotMessage(row: BotMessageRow): BotThreadMessage {
   switch (row.kind) {
     case "message":
       return row.author === "bot"
-        ? { ...base, view: "bot", html: renderConversationMarkdown(row.body_md) }
+        ? {
+            ...base,
+            view: "bot",
+            html: renderConversationMarkdown(row.body_md),
+            brief: parseBotBrief(row.payload),
+          }
         : { ...base, view: "notice", notice: parseBotNotice(row.payload), text: row.body_md };
     case "tool_step":
       return { ...base, view: "tool_step", step: parseBotToolStep(row.payload, row.body_md) };
@@ -93,6 +106,7 @@ function serializeTurn(row: TurnRow): BotTurnView {
     errorDetail: row.error_detail,
     queuedAt: row.queued_at,
     retryOfTurnId: row.retry_of_turn_id,
+    briefOfMessageId: row.brief_of_message_id,
     updatedAt: row.updated_at,
   };
 }

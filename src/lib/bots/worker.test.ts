@@ -1865,7 +1865,7 @@ describe("runClaimedBotTurn on a brief turn", () => {
       author: "bot",
       kind: "message",
       body_md: "[#7](/w/acme/sessions/7) is ready for review.",
-      payload: { final: true, step: 0, brief: { notice_message_id: id(60), ...brief } },
+      payload: { final: true, step: 0, brief },
       turn_id: id(89),
     });
     db.messages[3]!.sequence = 4;
