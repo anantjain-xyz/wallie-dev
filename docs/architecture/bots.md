@@ -280,7 +280,7 @@ when they chose none.
   member may choose.
 - **A model that stops working.** The choice is not re-checked at run time. If
   OpenRouter drops the model or its tool support afterwards, its turns fail as
-  `provider_unavailable`, and the Model section of the settings dialog warns
+  `provider_unavailable`, and the Model section of the Details panel warns
   that replies may fail until the owner chooses another model.
 
 ### Credential: the workspace pays
@@ -1301,7 +1301,7 @@ The member sends the message again after `retry_at`.
 
 ### Where members and owners see it
 
-- **Member.** The Settings dialog's usage block shows the member's own last 24
+- **Member.** The Details panel's Usage tab shows the member's own last 24
   hours across all their bots against the limits (dollars against the limit
   or "No limit set", calls against the cap, and how many calls did not report
   cost), above the per-bot windows (`bot-spend-allowance.tsx`).
@@ -1793,9 +1793,9 @@ path}}` (never its own text), so it counts as unread like any answer.
 cap}}` through the RLS client (another member's bot is 404, a non-default bot
 409 `not_default_bot`); `PUT` `{enabled, expectedRevision}` calls the RPC.
 Both share `RATE_LIMITS.botSettings` (30 a minute per user) and answer
-`Cache-Control: private, no-store`. The Settings dialog shows the section
+`Cache-Control: private, no-store`. The Details panel's Instructions tab shows the section
 ("Brief me when a session needs me") for the default bot only; other bots'
-dialogs do not show it, because only the default bot gets session events.
+panels do not show it, because only the default bot gets session events.
 
 ### Caps and spend
 
@@ -2029,9 +2029,16 @@ RLS client and the two authenticated RPCs only.
   (each with its unread count, the current one checked and
   `aria-current="page"`), New bot, and "Show archived (n)", which opens the
   archived group without closing the menu. On a phone it is a sheet. New bot
-  opens a dialog (loaded on first use) that asks for a name and optional
-  instructions, keeps one request id per draft, then opens the new bot; at
-  the cap it explains instead of asking. Focus returns to the Bots button.
+  opens a dialog (loaded on first use, `bot-create-dialog.tsx`): a large
+  mascot preview that follows the look, colour and typing, starting templates
+  (`bot-create-templates.ts`) that fill in the name, job, look, colour and
+  instructions, then the name, an optional job that grows with its text and
+  counts characters from 500 of 600, the look and colour pickers
+  (`bot-look-picker.tsx`, radio groups with arrow keys), and optional
+  instructions. It opens on the first template with the name selected. It
+  keeps one request id per draft (any edit starts a new one), shows each
+  refusal beside its field, then opens the new bot; at the cap it explains
+  instead of asking. Focus returns to the Bots button.
   For a bot other than the default, the header, placeholder, author labels,
   card headings ("Prompt Research drafted") and announcements use its name;
   "Wallie" remains only where it names the product.
@@ -2134,8 +2141,24 @@ resultCode?}`, which calls `resolve_bot_card` with the RLS client
   cannot queue two turns; a refusal explains itself and drops the button.
   Once a turn retries it, the notice says "You asked Wallie to try again" and
   Wallie shows as working. Sending a new message removes the button.
-- **Settings.** The header's Settings button opens a dialog (loaded on first
-  open, `bot-settings-dialog-lazy.tsx`). `GET /api/bots/<botId>/settings`
+- **Details.** The header's Settings button opens the Details panel
+  (`bot-details-panel.tsx`, loaded on first open through
+  `bot-details-panel-lazy.tsx`). From `md` up it docks beside the
+  conversation, which stays usable and keeps its newest message in view
+  (`bot-details-pin.ts`); below `md` it is a sheet. Its tabs are Profile,
+  Instructions, Memory and Usage; each mounts when first shown, the panel
+  remembers the last tab while the page is open, Escape closes it and focus
+  returns to the button. Profile (`bot-profile-tab.tsx`,
+  `bot-profile-state.ts`) shows the mascot, the name and job (saved when the
+  field is left or on Enter, Ctrl or Cmd+Enter for the job, through
+  `rename_bot` and `set_bot_profile`), the look and colour pickers (saved at
+  once, put back if the save fails) and Archive, which asks inline; an
+  archived bot shows its profile read-only with Unarchive. The default bot
+  keeps its name, look and colour, so it shows only its job as editable. A
+  save updates the header and the bot list without a reload. Instructions
+  holds the instructions form, the Model section and, for the default bot,
+  [Briefs](#briefs); Memory holds the notes and the thread summary; Usage the
+  usage and spend. `GET /api/bots/<botId>/settings`
   returns the instructions, their revision, `get_bot_usage` and
   `get_my_bot_spend`;
   `PUT` `{instructions, expectedRevision}` calls `set_bot_instructions` and
@@ -2152,10 +2175,7 @@ resultCode?}`, which calls `resolve_bot_card` with the RLS client
   replies by outcome, model calls, tokens and cost with how many calls each
   figure covers, "Not recorded" where no call recorded it, the model of the
   newest answer, and that unrecorded cost cannot count toward a dollar limit.
-  Above the instructions, a bot other than the default has its name (rename)
-  and Archive, which asks first; an archived bot shows Unarchive. The default
-  bot's settings explain why it has neither.
-- **Model.** Between the name and the instructions, the Model section
+- **Model.** On the Instructions tab, below the instructions, the Model section
   (`bot-model-section.tsx`) shows "Wallie's default" or the chosen model with
   its name, list price and context length from the catalog.
   `GET /api/bots/<botId>/model` returns `{model, revision}` through RLS;
@@ -2172,14 +2192,18 @@ resultCode?}`, which calls `resolve_bot_card` with the RLS client
 
 The `/dev/bots` fixture renders the chat view with fixture threads, including
 every card state, every session event, the unread badge, each Try again state,
-the settings dialog's body (loading, empty, filled, saving, saved, stale,
+the Instructions and Usage tabs' bodies (loading, empty, filled, saving, saved, stale,
 over the limit, archived, failed to load; usage recorded and not recorded;
 spend under, near and over a limit, no limit, call cap reached), and the two
 spend limit notices for a member and an owner. `/dev/settings?page=usage&botSpend=1`
 renders Bot spending in every form state, read-only for a member, and the
 owners' table with not-recorded values and an empty workspace.
-`/dev/bots/management` shows a second bot with the switcher, New bot (empty,
-filled, each refusal, creating, at the cap) and the name and archive section;
+`/dev/bots/create` opens the New bot dialog against a fixture API
+(`?cap=1` at the cap); `/dev/bots/details` the Details panel beside a
+conversation (`?bot=default|archived`, `?tab=`, `?open=0`);
+`/dev/bots/management` shows New bot (empty, a template, each refusal,
+creating, at the cap) and the Profile tab (custom, default, archived,
+saving, saved, failed);
 `/dev/bots/switcher` the open menu with unread counts and the archived group;
 `/dev/bots/archive-confirm` the archive confirmation; `/dev/bots/model` the
 Model section (the default, a chosen model, the picker, saving, a refused
