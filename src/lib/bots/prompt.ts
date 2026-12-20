@@ -296,7 +296,11 @@ export function turnProposals(stored: readonly BotLogMessage[]) {
   });
 }
 
-/** What the window left out: older messages (counted in the log) and records. */
+/**
+ * What the window left out: older messages (an exact count from the log) and
+ * records. The record count is a lower bound: records read and left out, not
+ * the cards and notices older than the rows read.
+ */
 export type BotEarlierHistory = { messages: number; records: number };
 
 /**
@@ -343,7 +347,7 @@ export function buildBotMessages(
           "bot.earlierHistory",
           JSON.stringify({
             earlier_messages_not_shown: earlier.messages,
-            earlier_cards_and_notices_not_shown: earlier.records,
+            at_least_this_many_cards_and_notices_not_shown: earlier.records,
           }),
         ),
       ),

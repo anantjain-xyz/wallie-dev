@@ -1314,7 +1314,7 @@ describe("runClaimedBotTurn with thread records", () => {
     expect(system).toContain("Earlier parts of this conversation are not shown to you");
     // The 40 newest are 6..45; the window starts with the member's message 7.
     expect(system).toContain(
-      '{"earlier_messages_not_shown":6,"earlier_cards_and_notices_not_shown":0}',
+      '{"earlier_messages_not_shown":6,"at_least_this_many_cards_and_notices_not_shown":0}',
     );
     expect(sent[1]).toMatchObject({ role: "user", content: "m7" });
   });

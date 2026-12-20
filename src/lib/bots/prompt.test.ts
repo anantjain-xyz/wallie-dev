@@ -363,7 +363,7 @@ describe("thread records in the window", () => {
     // The note itself is not wrapped as data; the counts are.
     expect(text.lastIndexOf("_BEGIN>>>", noteAt)).toBeLessThan(text.lastIndexOf("_END>>>", noteAt));
     expect(text).toMatch(
-      /Source: bot\.earlierHistory[\s\S]*\{"earlier_messages_not_shown":12,"earlier_cards_and_notices_not_shown":3\}/u,
+      /Source: bot\.earlierHistory[\s\S]*\{"earlier_messages_not_shown":12,"at_least_this_many_cards_and_notices_not_shown":3\}/u,
     );
   });
 });

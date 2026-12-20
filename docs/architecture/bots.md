@@ -351,8 +351,10 @@ or records past the cap or before the first member message), a trusted
 literal in the system message says "Earlier parts of this conversation are
 not shown to you …" and asks the model to say it cannot see that far back
 instead of guessing; the counts follow as untrusted `bot.earlierHistory`
-data, `{earlier_messages_not_shown, earlier_cards_and_notices_not_shown}`.
-The window logic for messages is unchanged.
+data, `{earlier_messages_not_shown, at_least_this_many_cards_and_notices_not_shown}`.
+The message count is exact. The record count is a lower bound: it counts the
+records that were read and left out, not cards and notices older than the
+rows read. The window logic for messages is unchanged.
 
 **Still not in context:** tool steps and tool results of earlier turns;
 anything older than the window (there is no summary or memory yet: that
