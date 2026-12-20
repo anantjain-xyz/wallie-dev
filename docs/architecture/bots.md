@@ -510,9 +510,15 @@ RLS client and the two authenticated RPCs only.
 resultCode?}`, which calls `resolve_bot_card` with the RLS client
   (30 a minute per user, `RATE_LIMITS.botCards`). An answer the browser
   cannot read is recorded as `failed` / `unconfirmed`, never sent again. The
-  outcome is kept in `localStorage` until it is recorded, and a failed
-  recording is retried on its own (twice automatically, then with a Save
-  result button), so a lost response or a reload never repeats the action.
+  card is marked as started in `localStorage` before its request goes out,
+  and the outcome is kept there until it is recorded. A failed recording is
+  retried on its own (twice automatically, then with a Save result button),
+  and a Confirm on a card that was started with no outcome stored (a reload
+  during the request) records `unconfirmed` without sending anything. So a
+  lost response or a reload never repeats the action in the same browser; a
+  second browser is held only by the route's own expected-state checks, which
+  the retry and archive routes do not have (the card checks first that the
+  failed run is still the session's newest).
   State changes are announced, and focus moves to the card's status line when
   its buttons go.
 - **Posting.** `POST /api/bots/<botId>/messages` takes `{ body, requestId }`

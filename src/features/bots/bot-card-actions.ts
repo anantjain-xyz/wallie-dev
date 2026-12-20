@@ -168,7 +168,7 @@ async function unarchive(card: BotSessionCard) {
   return result.archivedAt === null ? confirmed : failed("stale");
 }
 
-/** Runs the card's action once. Never throws: an unknown answer is `failed` / `unconfirmed`. */
+/** Runs the card's action. Never throws: an unknown answer is `failed` / `unconfirmed`. */
 export async function performBotCardAction(
   card: BotSessionCard,
   deps: BotCardActionDeps,
@@ -190,6 +190,22 @@ export async function performBotCardAction(
     if (error instanceof UnconfirmedAnswer) return failed("unconfirmed");
     return failed(botCardResultCode(error));
   }
+}
+
+/**
+ * Confirm: runs the card's action at most once in this browser. The card is
+ * marked as started before the request goes out, so a reload or a second tab
+ * that finds the mark without an outcome reports `failed` / `unconfirmed`
+ * instead of sending the action again.
+ */
+export async function confirmBotCardOnce(
+  messageId: string,
+  card: BotSessionCard,
+  deps: BotCardActionDeps,
+): Promise<BotCardActionResult> {
+  if (botCardOutcomeStore.started(messageId)) return failed("unconfirmed");
+  botCardOutcomeStore.start(messageId);
+  return performBotCardAction(card, deps);
 }
 
 export function botCardResolutionPath(botId: string, messageId: string) {
@@ -233,12 +249,30 @@ export async function recordBotCardResolution(
 export type BotCardStoredOutcome = { outcome: BotCardOutcome; resultCode: string | null };
 
 const STORAGE_PREFIX = "wallie.bot-card-outcome:";
+const STARTED = "started";
 
 /**
  * Keeps an action's outcome until it is recorded, so a reload retries only the
- * recording. Best effort: storage can be unavailable.
+ * recording, and a mark that the action was started, so an action whose answer
+ * this browser never saw is not sent again. Best effort: storage can be
+ * unavailable.
  */
 export const botCardOutcomeStore = {
+  /** The action's request went out (or is about to) and no outcome is stored yet. */
+  started(messageId: string): boolean {
+    try {
+      return window.localStorage.getItem(`${STORAGE_PREFIX}${messageId}`) === STARTED;
+    } catch {
+      return false;
+    }
+  },
+  start(messageId: string) {
+    try {
+      window.localStorage.setItem(`${STORAGE_PREFIX}${messageId}`, STARTED);
+    } catch {
+      // The in-memory state still prevents a second action in this tab.
+    }
+  },
   read(messageId: string): BotCardStoredOutcome | null {
     try {
       const raw = window.localStorage.getItem(`${STORAGE_PREFIX}${messageId}`);

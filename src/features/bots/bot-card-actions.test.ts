@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   botCardOutcomeStore,
   botCardResolutionPath,
+  confirmBotCardOnce,
   performBotCardAction,
   recordBotCardResolution,
 } from "./bot-card-actions";
@@ -273,6 +274,43 @@ describe("recordBotCardResolution", () => {
       ok: false,
       error: "retryable",
     });
+  });
+});
+
+describe("confirmBotCardOnce", () => {
+  it("sends the action once, and reports a started card with no outcome as unconfirmed", async () => {
+    const card = testCard("archive");
+    fetchMock.mockReturnValueOnce(
+      json(200, {
+        id: sessionId,
+        archivedAt: "2026-12-19T10:02:00.000Z",
+        phaseStatus: "rejected",
+        updatedAt: "2026-12-19T10:02:00.000Z",
+      }),
+    );
+
+    await expect(confirmBotCardOnce("m", card, deps)).resolves.toEqual({
+      outcome: "confirmed",
+      resultCode: null,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(botCardOutcomeStore.started("m")).toBe(true);
+
+    // A reload before the outcome was stored: the mark is all this browser knows.
+    await expect(confirmBotCardOnce("m", card, deps)).resolves.toEqual({
+      outcome: "failed",
+      resultCode: "unconfirmed",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not treat a stored outcome as a started action", () => {
+    botCardOutcomeStore.start("m");
+    expect(botCardOutcomeStore.read("m")).toBeNull();
+    botCardOutcomeStore.write("m", { outcome: "confirmed", resultCode: null });
+    expect(botCardOutcomeStore.started("m")).toBe(false);
+    botCardOutcomeStore.clear("m");
+    expect(botCardOutcomeStore.started("m")).toBe(false);
   });
 });
 

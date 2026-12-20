@@ -11,7 +11,7 @@ import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
 
 import {
   botCardOutcomeStore,
-  performBotCardAction,
+  confirmBotCardOnce,
   recordBotCardResolution,
   type BotCardStoredOutcome,
 } from "./bot-card-actions";
@@ -233,7 +233,7 @@ export function BotChat({
       if (Date.parse(card.expiresAt) <= Date.now()) {
         return { outcome: "failed", resultCode: "expired" };
       }
-      return performBotCardAction(card, { latestRun });
+      return confirmBotCardOnce(message.id, card, { latestRun });
     });
   }
 
