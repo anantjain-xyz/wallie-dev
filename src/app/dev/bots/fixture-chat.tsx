@@ -32,6 +32,7 @@ const FIXTURE_LATENCY_MS = 600;
 export function FixtureChat({
   arrival,
   canManageWorkspace = true,
+  cardEdits,
   cards = {},
   createdSessions = {},
   headerActions,
@@ -48,6 +49,8 @@ export function FixtureChat({
   /** Messages and turns a "Deliver the reply" control merges in. */
   arrival?: BotThreadPage | null;
   canManageWorkspace?: boolean;
+  /** The member's edits of cards' drafted text, by card message id. */
+  cardEdits?: Record<string, string>;
   /** This tab's card states, by card message id. */
   cards?: Record<string, BotCardLocalState>;
   /** Sessions this tab started from new-session cards, by card message id. */
@@ -102,7 +105,11 @@ export function FixtureChat({
     }, FIXTURE_LATENCY_MS);
   }
 
-  function settleCard(messageId: string, outcome: "confirmed" | "dismissed") {
+  function settleCard(
+    messageId: string,
+    outcome: "confirmed" | "dismissed",
+    sentText: string | null = null,
+  ) {
     window.setTimeout(() => {
       const sequence = (stateRef.current.messages.at(-1)?.sequence ?? 0) + 1;
       dispatch({
@@ -115,7 +122,7 @@ export function FixtureChat({
           turnId: null,
           createdAt: new Date().toISOString(),
           view: "card_resolution",
-          resolution: { cardMessageId: messageId, outcome, resultCode: null, sentText: null },
+          resolution: { cardMessageId: messageId, outcome, resultCode: null, sentText },
         },
       });
     }, FIXTURE_LATENCY_MS);
@@ -126,12 +133,13 @@ export function FixtureChat({
       canManageWorkspace={canManageWorkspace}
       className="h-full min-h-0 flex-1"
       headerActions={headerActions}
+      initialCardEdits={cardEdits}
       initialDraft={initialDraft}
       initialNow={initialNow}
       olderStatus="idle"
-      onConfirmCard={(message) => {
+      onConfirmCard={(message, _card, editedText) => {
         dispatch({ type: "card-local", messageId: message.id, local: { phase: "confirming" } });
-        if (resolveCards) settleCard(message.id, "confirmed");
+        if (resolveCards) settleCard(message.id, "confirmed", editedText ?? null);
       }}
       onDismissCard={(message) => {
         dispatch({ type: "card-local", messageId: message.id, local: { phase: "dismissing" } });

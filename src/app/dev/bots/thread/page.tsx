@@ -18,6 +18,7 @@ const LABELS: Record<ThreadState, string> = {
   custom: "Custom look and colour",
   cards: "Action cards waiting",
   "text-cards": "Text cards waiting",
+  drafts: "Edited drafts",
   confirming: "Cards confirming and dismissing",
   resolved: "Resolved cards",
   expired: "Expired card",
@@ -63,6 +64,7 @@ export default async function BotThreadFixturePage({
       <div className="flex min-h-0 flex-1 flex-col">
         <FixtureChat
           arrival={fixture.arrival}
+          cardEdits={fixture.cardEdits}
           cards={fixture.cards}
           createdSessions={fixture.createdSessions}
           initialNow={new Date(now).toISOString()}
