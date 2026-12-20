@@ -129,7 +129,11 @@ test("keeps Usage & retention scoped by role without Rate limits", async ({ page
     for (const role of ["owner", "member"]) {
       await page.goto(`/dev/settings?page=usage&role=${role}`);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Usage & retention");
-      const sections = role === "owner" ? ["Usage", "Run exports", "Maintenance"] : ["Usage"];
+      // Bot spending loads after the page (a lazy section), so wait for its heading too.
+      const sections =
+        role === "owner"
+          ? ["Usage", "Bot spending", "Run exports", "Maintenance"]
+          : ["Usage", "Bot spending"];
       await expect(page.locator("#workspace-sections h2[data-settings-heading]")).toHaveText(
         sections,
       );
