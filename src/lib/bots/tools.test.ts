@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Database } from "@/lib/supabase/database.types";
 
-import { BOT_TURN_LIMITS } from "./contracts";
+import { BOT_CARD_INPUT_LIMITS, BOT_TURN_LIMITS } from "./contracts";
 import {
   BOT_TOOL_DEFINITIONS,
   botToolDefinitions,
@@ -281,8 +281,9 @@ describe("propose_session_action", () => {
 
   it("is offered only on turns that may write, with a closed argument object", () => {
     expect(botToolDefinitions(false)).toBe(BOT_TOOL_DEFINITIONS);
-    const write = botToolDefinitions(true).at(-1)!;
-    expect(write.function.name).toBe("propose_session_action");
+    const write = botToolDefinitions(true).find(
+      ({ function: { name } }) => name === "propose_session_action",
+    )!;
     expect(write.function.parameters).toMatchObject({
       required: ["action", "number"],
       additionalProperties: false,
@@ -358,6 +359,225 @@ describe("propose_session_action", () => {
     ] as const) {
       const { outcome } = await propose({ action: "archive", number: 4 }, () =>
         Response.json({ code, message: "x" }, { status: 400 }),
+      );
+      expect(outcome).toEqual({ kind: "stop", reason });
+    }
+  });
+});
+
+describe("text card tools", () => {
+  const step = { writesAllowed: true, step: 2, messageRequestId: id(9) };
+  const propose = async (
+    name: string,
+    args: unknown,
+    reply: () => Response = () => Response.json({}),
+    writesAllowed = true,
+  ) => {
+    const db = fakeAdmin(reply);
+    const outcome = await runBotTool(
+      db.admin,
+      fence,
+      call(name, args),
+      new AbortController().signal,
+      {
+        ...step,
+        writesAllowed,
+      },
+    );
+    return { outcome, calls: db.calls };
+  };
+  const stored = (extra: Record<string, unknown>) => () =>
+    Response.json({ status: "confirmation_requested", card: { message_id: id(10) }, ...extra });
+  const sessionFour = { session: { number: 4, title: "T", path: "/w/acme/sessions/4" } };
+  const feedback = "Split the migration in two.\n\t- add the column\n\t- backfill it";
+
+  it("offers three more tools on writing turns only, each with one bounded text field", () => {
+    const names = botToolDefinitions(true).map(({ function: { name } }) => name);
+    expect(names.slice(-4)).toEqual([
+      "propose_session_action",
+      "propose_request_changes",
+      "propose_clarification_answer",
+      "propose_new_session",
+    ]);
+    expect(botToolDefinitions(false).map(({ function: { name } }) => name)).not.toContain(
+      "propose_new_session",
+    );
+    const parameters = (name: string) =>
+      botToolDefinitions(true).find((tool) => tool.function.name === name)!.function.parameters;
+    expect(parameters("propose_request_changes")).toMatchObject({
+      required: ["number", "feedback"],
+      additionalProperties: false,
+      properties: { feedback: { type: "string", maxLength: BOT_CARD_INPUT_LIMITS.feedback } },
+    });
+    expect(parameters("propose_clarification_answer")).toMatchObject({
+      required: ["number", "answer"],
+      additionalProperties: false,
+      properties: { answer: { type: "string", maxLength: 2_000 } },
+    });
+    expect(parameters("propose_new_session")).toMatchObject({
+      required: ["factory", "prompt"],
+      additionalProperties: false,
+      properties: { title: { maxLength: 200 }, prompt: { maxLength: 6_000 } },
+    });
+    for (const definition of botToolDefinitions(true))
+      expect(definition.function.description.length).toBeLessThan(700);
+  });
+
+  it.each(["propose_request_changes", "propose_clarification_answer", "propose_new_session"])(
+    "%s is an unknown tool on a turn that may not write",
+    async (name) => {
+      const { outcome, calls } = await propose(
+        name,
+        { number: 4, feedback: "x", answer: "x", factory: "f", prompt: "x" },
+        undefined,
+        false,
+      );
+      expect(result(outcome).errorCode).toBe("unknown_tool");
+      expect(calls).toEqual([]);
+    },
+  );
+
+  it("sends request_changes with the feedback as input and logs only its length", async () => {
+    const { outcome, calls } = await propose(
+      "propose_request_changes",
+      { number: 4, feedback: `  ${feedback.replaceAll("\n", "\r\n")}\n` },
+      stored(sessionFour),
+    );
+    expect(calls[0]!.body).toEqual({
+      ...identity,
+      p_step: 2,
+      p_message_request_id: id(9),
+      p_action: "request_changes",
+      p_session_number: 4,
+      p_input: { feedback },
+    });
+    const outcomeResult = result(outcome);
+    expect(outcomeResult).toMatchObject({
+      status: "succeeded",
+      stored: "card",
+      summary: "Proposed requesting changes to #4",
+      arguments: { action: "request_changes", number: 4, feedback_chars: [...feedback].length },
+    });
+    expect(JSON.stringify(outcomeResult.arguments) + outcomeResult.summary).not.toContain("Split");
+    expect(JSON.parse(outcomeResult.content)).toMatchObject({
+      status: "confirmation_requested",
+      session: sessionFour.session,
+    });
+    expect(outcomeResult.content).not.toContain("Split");
+  });
+
+  it("sends answer_clarification with the answer as input", async () => {
+    const { outcome, calls } = await propose(
+      "propose_clarification_answer",
+      { number: 8, answer: "Postgres." },
+      stored({ session: { number: 8, title: "T", path: "/w/acme/sessions/8" } }),
+    );
+    expect(calls[0]!.body).toMatchObject({
+      p_action: "answer_clarification",
+      p_session_number: 8,
+      p_input: { answer: "Postgres." },
+    });
+    expect(result(outcome)).toMatchObject({
+      summary: "Proposed answering the question on #8",
+      arguments: { action: "answer_clarification", number: 8, answer_chars: 9 },
+    });
+  });
+
+  it("sends create_session with no session number and logs the factory, not the text", async () => {
+    const { outcome, calls } = await propose(
+      "propose_new_session",
+      { factory: "platform", title: "CSV export", prompt: "Export reports as CSV." },
+      stored({ factory: { slug: "platform", name: "Platform" } }),
+    );
+    expect(calls[0]!.body).toEqual({
+      ...identity,
+      p_step: 2,
+      p_message_request_id: id(9),
+      p_action: "create_session",
+      p_input: { factory: "platform", title: "CSV export", prompt: "Export reports as CSV." },
+    });
+    const outcomeResult = result(outcome);
+    expect(outcomeResult).toMatchObject({
+      status: "succeeded",
+      summary: "Proposed a new session in platform",
+      arguments: {
+        action: "create_session",
+        factory: "platform",
+        title_chars: 10,
+        prompt_chars: 22,
+      },
+    });
+    expect(JSON.parse(outcomeResult.content)).toMatchObject({
+      factory: { slug: "platform", name: "Platform" },
+    });
+    expect(JSON.stringify(outcomeResult)).not.toContain("Export reports");
+  });
+
+  it("omits an absent title", async () => {
+    const { calls } = await propose(
+      "propose_new_session",
+      { factory: "default", prompt: "Fix it." },
+      stored({ factory: { slug: "default", name: "Default" } }),
+    );
+    expect(calls[0]!.body.p_input).toEqual({ factory: "default", prompt: "Fix it." });
+  });
+
+  it.each([
+    ["propose_request_changes", { number: 4 }],
+    ["propose_request_changes", { number: 4, feedback: "   " }],
+    ["propose_request_changes", { number: 4, feedback: "é".repeat(4_001) }],
+    ["propose_request_changes", { number: 4, feedback: "x", answer: "y" }],
+    ["propose_clarification_answer", { number: 4, answer: "a".repeat(2_001) }],
+    ["propose_clarification_answer", { answer: "a" }],
+    ["propose_new_session", { factory: "default" }],
+    ["propose_new_session", { factory: "default", prompt: "p".repeat(6_001) }],
+    ["propose_new_session", { factory: "default", prompt: "p", title: "t".repeat(201) }],
+    ["propose_new_session", { factory: "default", prompt: "p", title: " " }],
+    ["propose_new_session", { factory: "default", prompt: "p", number: 3 }],
+  ])("%s refuses %j before calling the RPC, never shortening text", async (name, args) => {
+    const { outcome, calls } = await propose(name, args);
+    expect(result(outcome)).toMatchObject({ status: "failed", errorCode: "invalid_arguments" });
+    expect(calls).toEqual([]);
+  });
+
+  it("counts the limit in code points, as the routes do", async () => {
+    const { calls } = await propose(
+      "propose_request_changes",
+      { number: 4, feedback: "😀".repeat(BOT_CARD_INPUT_LIMITS.feedback) },
+      stored(sessionFour),
+    );
+    expect(calls).toHaveLength(1);
+  });
+
+  it("passes the database's invalid_arguments refusal with its reason through", async () => {
+    const refusal = {
+      status: "refused",
+      code: "invalid_arguments",
+      reason: "feedback_invisible_characters",
+    };
+    const { outcome } = await propose(
+      "propose_request_changes",
+      { number: 4, feedback: "Hidden\u200btext" },
+      () => Response.json(refusal),
+    );
+    expect(result(outcome)).toMatchObject({
+      status: "failed",
+      errorCode: "invalid_arguments",
+      summary: "Could not propose requesting changes to #4",
+    });
+    expect(JSON.parse(result(outcome).content)).toEqual(refusal);
+    expect(result(outcome).stored).toBeUndefined();
+  });
+
+  it("maps a lost lease and a replay conflict to stops", async () => {
+    for (const [code, reason] of [
+      ["PT409", "lease_lost"],
+      ["P0005", "message_conflict"],
+    ] as const) {
+      const { outcome } = await propose(
+        "propose_new_session",
+        { factory: "default", prompt: "Fix it." },
+        () => Response.json({ code, message: "x" }, { status: 400 }),
       );
       expect(outcome).toEqual({ kind: "stop", reason });
     }

@@ -7,11 +7,15 @@ import { parseRunFailure } from "@/lib/pipeline/run-failure";
 import type { Database } from "@/lib/supabase/database.types";
 
 import {
+  BOT_CARD_INPUT_LIMITS,
   BOT_CARD_REFUSAL_CODES,
   BOT_SESSION_ACTIONS,
   BOT_TURN_LIMITS,
+  codePointLength,
+  type BotCardInputField,
   type BotCardRefusalCode,
   type BotSessionAction,
+  type BotSessionTextAction,
 } from "./contracts";
 import type { BotToolCall, BotToolDefinition } from "./openrouter";
 
@@ -193,9 +197,103 @@ const PROPOSE_SESSION_ACTION: BotToolDefinition = {
   },
 };
 
-/** The tools a turn offers: the read tools, plus the propose tool when the turn may write. */
+const draftedTextRules =
+  "Plain text exactly as it will be sent: no Markdown or HTML formatting the member would not type, no leading or trailing whitespace, no control or invisible characters. A longer text is refused, never shortened.";
+
+/**
+ * Text cards, one tool per card so each takes exactly one drafted field named
+ * for what it is. Like propose_session_action they only append a card; the
+ * member reads the whole text on it and Confirm sends that text unchanged.
+ */
+const PROPOSE_REQUEST_CHANGES: BotToolDefinition = {
+  type: "function",
+  function: {
+    name: "propose_request_changes",
+    description: `Propose requesting changes to the artifact awaiting the member's review, with feedback you drafted for them, as a card in this conversation. Nothing is sent until the member clicks Confirm; Confirm sends the feedback as their review feedback and the stage runs again. The card checks the session's current state; a refusal says why (not_found, invalid_state with a reason such as clarification_pending, not_allowed, budget_exhausted, limit_reached, invalid_arguments with a reason such as feedback_too_long).`,
+    parameters: {
+      type: "object",
+      properties: {
+        number: { type: "integer", minimum: 1, description: "The session number, as in #12." },
+        feedback: {
+          type: "string",
+          minLength: 1,
+          maxLength: BOT_CARD_INPUT_LIMITS.feedback,
+          description: `The feedback, in the member's voice. ${draftedTextRules}`,
+        },
+      },
+      required: ["number", "feedback"],
+      additionalProperties: false,
+    },
+  },
+};
+
+const PROPOSE_CLARIFICATION_ANSWER: BotToolDefinition = {
+  type: "function",
+  function: {
+    name: "propose_clarification_answer",
+    description: `Propose answering the clarification question pending on a session (list_inbox kind clarification shows it), with an answer you drafted for the member, as a card in this conversation. The card shows the question and the answer. Nothing is sent until the member clicks Confirm. A refusal says why (not_found, invalid_state with reason no_pending_clarification or archived, budget_exhausted, limit_reached, invalid_arguments).`,
+    parameters: {
+      type: "object",
+      properties: {
+        number: { type: "integer", minimum: 1, description: "The session number, as in #12." },
+        answer: {
+          type: "string",
+          minLength: 1,
+          maxLength: BOT_CARD_INPUT_LIMITS.answer,
+          description: `The answer, in the member's voice. ${draftedTextRules}`,
+        },
+      },
+      required: ["number", "answer"],
+      additionalProperties: false,
+    },
+  },
+};
+
+const PROPOSE_NEW_SESSION: BotToolDefinition = {
+  type: "function",
+  function: {
+    name: "propose_new_session",
+    description: `Propose starting a new session in one of the member's factories, with a prompt (and optionally a title) you drafted for them, as a card in this conversation. The session uses the factory's defaults for everything else: its repository and all of its stages. Nothing is created until the member clicks Confirm. A refusal says why (not_found with reason factory_not_found, invalid_state with reason factory_archived or factory_definition_required, limit_reached, invalid_arguments).`,
+    parameters: {
+      type: "object",
+      properties: {
+        factory: {
+          type: "string",
+          minLength: 1,
+          maxLength: 60,
+          description: "The factory slug, from factories in the context.",
+        },
+        title: {
+          type: "string",
+          minLength: 1,
+          maxLength: BOT_CARD_INPUT_LIMITS.title,
+          description:
+            "Optional session title on one line. Leave it out unless the member gave or asked for one.",
+        },
+        prompt: {
+          type: "string",
+          minLength: 1,
+          maxLength: BOT_CARD_INPUT_LIMITS.prompt,
+          description: `What the session should do, in the member's words. ${draftedTextRules}`,
+        },
+      },
+      required: ["factory", "prompt"],
+      additionalProperties: false,
+    },
+  },
+};
+
+/** The tools a turn offers: the read tools, plus the propose tools when the turn may write. */
 export function botToolDefinitions(writesAllowed: boolean): readonly BotToolDefinition[] {
-  return writesAllowed ? [...BOT_TOOL_DEFINITIONS, PROPOSE_SESSION_ACTION] : BOT_TOOL_DEFINITIONS;
+  return writesAllowed
+    ? [
+        ...BOT_TOOL_DEFINITIONS,
+        PROPOSE_SESSION_ACTION,
+        PROPOSE_REQUEST_CHANGES,
+        PROPOSE_CLARIFICATION_ANSWER,
+        PROPOSE_NEW_SESSION,
+      ]
+    : BOT_TOOL_DEFINITIONS;
 }
 
 const listArguments = z
@@ -256,10 +354,45 @@ const proposeArguments = z
   })
   .strict();
 
+/**
+ * A drafted text as the card stores it: line endings normalized and the ends
+ * trimmed (as the routes trim), then bounded in code points. The SQL refuses
+ * what is left (control or invisible characters) with invalid_arguments.
+ */
+function draftedText(field: BotCardInputField) {
+  const limit = BOT_CARD_INPUT_LIMITS[field];
+  return z
+    .string()
+    .transform((value) => value.replace(/\r\n?/g, "\n").trim())
+    .refine((value) => value.length > 0, { message: `${field} is empty.` })
+    .refine((value) => codePointLength(value) <= limit, {
+      message: `${field} is longer than ${limit} characters; write a shorter one.`,
+    });
+}
+
+const sessionNumber = z.number().int().min(1).max(2_147_483_647);
+const requestChangesArguments = z
+  .object({ number: sessionNumber, feedback: draftedText("feedback") })
+  .strict();
+const clarificationAnswerArguments = z
+  .object({ number: sessionNumber, answer: draftedText("answer") })
+  .strict();
+const newSessionArguments = z
+  .object({
+    factory: z.string().trim().min(1).max(60),
+    title: draftedText("title").optional(),
+    prompt: draftedText("prompt"),
+  })
+  .strict();
+
 const proposedCard = z.object({
   status: z.literal("confirmation_requested"),
   card: z.object({ message_id: z.string().uuid() }),
-  session: z.object({ number: z.number(), title: z.string(), path: z.string() }).passthrough(),
+  session: z
+    .object({ number: z.number(), title: z.string(), path: z.string() })
+    .passthrough()
+    .optional(),
+  factory: z.object({ slug: z.string(), name: z.string() }).passthrough().optional(),
 });
 const refusedCard = z.object({
   status: z.literal("refused"),
@@ -268,12 +401,14 @@ const refusedCard = z.object({
   limit: z.number().optional(),
 });
 
-const ACTION_VERBS: Record<BotSessionAction, string> = {
+const ACTION_VERBS: Record<BotSessionAction | BotSessionTextAction, string> = {
   approve: "approving",
   retry: "retrying",
   cancel: "stopping",
   archive: "archiving",
   unarchive: "unarchiving",
+  request_changes: "requesting changes to",
+  answer_clarification: "answering the question on",
 };
 
 /** The RPC arguments that name a session; the schemas guarantee exactly one. */
@@ -591,7 +726,59 @@ export async function runBotTool(
       if (!turnStep.writesAllowed) return failure("unknown_tool", "Used an unknown tool");
       const parsed = proposeArguments.safeParse(raw);
       if (!parsed.success) return invalid("Proposed an action", parsed.error);
-      return proposeSessionAction(admin, identity, parsed.data, turnStep, rpcSignal);
+      const { action, number } = parsed.data;
+      return proposeCard(admin, identity, turnStep, rpcSignal, {
+        action,
+        number,
+        input: null,
+        label: `${ACTION_VERBS[action]} #${number}`,
+        logged: { action, number },
+      });
+    }
+    case "propose_request_changes": {
+      if (!turnStep.writesAllowed) return failure("unknown_tool", "Used an unknown tool");
+      const parsed = requestChangesArguments.safeParse(raw);
+      if (!parsed.success) return invalid("Proposed requesting changes", parsed.error);
+      const { number, feedback } = parsed.data;
+      return proposeCard(admin, identity, turnStep, rpcSignal, {
+        action: "request_changes",
+        number,
+        input: { feedback },
+        label: `${ACTION_VERBS.request_changes} #${number}`,
+        logged: { action: "request_changes", number, feedback_chars: codePointLength(feedback) },
+      });
+    }
+    case "propose_clarification_answer": {
+      if (!turnStep.writesAllowed) return failure("unknown_tool", "Used an unknown tool");
+      const parsed = clarificationAnswerArguments.safeParse(raw);
+      if (!parsed.success) return invalid("Proposed an answer", parsed.error);
+      const { number, answer } = parsed.data;
+      return proposeCard(admin, identity, turnStep, rpcSignal, {
+        action: "answer_clarification",
+        number,
+        input: { answer },
+        label: `${ACTION_VERBS.answer_clarification} #${number}`,
+        logged: { action: "answer_clarification", number, answer_chars: codePointLength(answer) },
+      });
+    }
+    case "propose_new_session": {
+      if (!turnStep.writesAllowed) return failure("unknown_tool", "Used an unknown tool");
+      const parsed = newSessionArguments.safeParse(raw);
+      if (!parsed.success) return invalid("Proposed a new session", parsed.error);
+      const { factory, title, prompt } = parsed.data;
+      const slug = factory.slice(0, 60);
+      return proposeCard(admin, identity, turnStep, rpcSignal, {
+        action: "create_session",
+        number: null,
+        input: { factory, ...(title !== undefined ? { title } : {}), prompt },
+        label: `a new session in ${slug}`,
+        logged: {
+          action: "create_session",
+          factory: slug,
+          ...(title !== undefined ? { title_chars: codePointLength(title) } : {}),
+          prompt_chars: codePointLength(prompt),
+        },
+      });
     }
     default:
       return failure("unknown_tool", "Used an unknown tool");
@@ -602,32 +789,40 @@ export async function runBotTool(
  * Appends a card through propose_bot_session_action. The card is the step's
  * message, so a stored card means no tool step. A call whose outcome is unknown
  * is retried once with the same inputs (a stored card comes back unchanged);
- * after that the step counts as used, because the card may exist.
+ * after that the step counts as used, because the card may exist. Summaries
+ * and logged arguments never carry drafted text: only its length.
  */
-async function proposeSessionAction(
+async function proposeCard(
   admin: Admin,
   identity: { p_turn_id: string; p_attempt_id: string; p_lease_id: string },
-  args: z.infer<typeof proposeArguments>,
   turnStep: BotToolStep,
   rpcSignal: AbortSignal,
+  proposal: {
+    action: BotSessionAction | BotSessionTextAction | "create_session";
+    number: number | null;
+    input: Record<string, string> | null;
+    /** "approving #12", "a new session in platform": no drafted text. */
+    label: string;
+    logged: Record<string, string | number | boolean>;
+  },
 ): Promise<BotToolOutcome> {
-  const verb = ACTION_VERBS[args.action];
-  const logged = { action: args.action, number: args.number };
+  const { label, logged } = proposal;
   for (let attempt = 0; attempt < 2; attempt++) {
     const { data, error } = await admin
       .rpc("propose_bot_session_action", {
         ...identity,
         p_step: turnStep.step,
         p_message_request_id: turnStep.messageRequestId,
-        p_action: args.action,
-        p_session_number: args.number,
+        p_action: proposal.action,
+        ...(proposal.number !== null ? { p_session_number: proposal.number } : {}),
+        ...(proposal.input !== null ? { p_input: proposal.input } : {}),
       })
       .abortSignal(rpcSignal);
     if (error?.code === "PT409") return { kind: "stop", reason: "lease_lost" };
     if (error?.code === "42501") return { kind: "stop", reason: "authorization_revoked" };
     if (error?.code === "P0005") return { kind: "stop", reason: "message_conflict" };
     if (error?.code === "22023")
-      return failure("invalid_arguments", `Could not propose ${verb} #${args.number}`, logged);
+      return failure("invalid_arguments", `Could not propose ${label}`, logged);
     if (error || rpcSignal.aborted) continue;
 
     const proposed = proposedCard.safeParse(data);
@@ -639,10 +834,11 @@ async function proposeSessionAction(
         content: JSON.stringify({
           status: "confirmation_requested",
           card: proposed.data.card,
-          session: proposed.data.session,
-          note: "A card is in the conversation. Nothing has changed: the member must click Confirm on it.",
+          ...(proposed.data.session ? { session: proposed.data.session } : {}),
+          ...(proposed.data.factory ? { factory: proposed.data.factory } : {}),
+          note: "A card is in the conversation. Nothing has been sent or changed: the member must click Confirm on it.",
         }),
-        summary: `Proposed ${verb} #${args.number}`,
+        summary: `Proposed ${label}`,
         arguments: logged,
       };
     }
@@ -652,7 +848,7 @@ async function proposeSessionAction(
         kind: "result",
         status: "failed",
         content: JSON.stringify(refused.data),
-        summary: `Could not propose ${verb} #${args.number}`,
+        summary: `Could not propose ${label}`,
         arguments: logged,
         errorCode: refused.data.code,
       };
@@ -668,7 +864,7 @@ async function proposeSessionAction(
       message:
         "Wallie could not confirm whether the card was added. Do not propose this again in this turn; tell the member to look for the card in the conversation.",
     }),
-    summary: `Could not propose ${verb} #${args.number}`,
+    summary: `Could not propose ${label}`,
     arguments: logged,
     errorCode: "unavailable",
   };

@@ -936,7 +936,7 @@ describe("runClaimedBotTurn with action cards", () => {
     ]);
     const toolResult = (bodies[1] as Body).messages.at(-1)!.content!;
     expect(toolResult).toContain('"status":"confirmation_requested"');
-    expect(toolResult).toContain("Nothing has changed");
+    expect(toolResult).toContain("Nothing has been sent or changed");
   });
 
   it("records a refusal as a failed tool step the model explains, and keeps the turn going", async () => {
