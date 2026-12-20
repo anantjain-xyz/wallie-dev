@@ -52,8 +52,9 @@ export function BotDayLine({ at, hydrated, now }: { at: string; hydrated: boolea
 
 /**
  * One of the member's messages: a bubble on the right, its time beside it.
- * The time's space is always reserved and only its opacity changes on hover
- * or focus, so showing it never moves the thread.
+ * The time's space is always reserved and only its opacity changes, so
+ * showing it never moves the thread. It shows on hover, and for every message
+ * while keyboard focus is in the conversation: a message is not a tab stop.
  */
 export function BotMemberRow({
   disabled,
@@ -83,7 +84,7 @@ export function BotMemberRow({
             "shrink-0 type-annotation pb-0.5 leading-[18px] whitespace-nowrap text-muted tabular-nums transition-opacity duration-150",
             sending
               ? "opacity-100"
-              : "opacity-0 group-focus-within/member:opacity-100 group-hover/member:opacity-100 max-sm:hidden",
+              : "opacity-0 group-hover/member:opacity-100 group-focus-visible/thread:opacity-100 group-has-[:focus-visible]/thread:opacity-100 max-sm:hidden",
           )}
           data-bot-member-time=""
         >
@@ -282,9 +283,9 @@ function BotLiveLine({
   );
 }
 
-function moodOf(item: BotGroupItem, liveSteps: number): WallieMood {
+function moodOf(item: BotGroupItem, stepping: boolean): WallieMood {
   if (!item.live) return "idle";
-  return liveSteps ? "working" : "thinking";
+  return stepping ? "working" : "thinking";
 }
 
 /**
@@ -316,7 +317,7 @@ export function BotMessageGroup({
   // The working turn's newest steps become its live line.
   const liveTools = item.live && last?.type === "tools" ? last : null;
   const liveSteps = liveTools?.steps ?? [];
-  const latestStep = liveSteps.at(-1);
+  const latestStep = liveSteps.at(-1) ?? item.liveStep;
   const label = stopping ? "Stopping…" : latestStep ? stepLabel(latestStep) : liveLabel;
   const brief = item.brief;
   return (
@@ -330,7 +331,7 @@ export function BotMessageGroup({
           color={bot.color}
           group={bot.id}
           look={bot.look}
-          mood={moodOf(item, liveSteps.length)}
+          mood={moodOf(item, Boolean(latestStep))}
           // The working group moves with this bot's avatar elsewhere on the
           // page (the sidebar uses the same key); finished groups share one
           // resting motion, so a long thread runs two rigs per bot.

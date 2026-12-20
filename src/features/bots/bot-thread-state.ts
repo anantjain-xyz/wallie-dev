@@ -656,9 +656,14 @@ export function botMessageLength(text: string) {
   return Array.from(text).length;
 }
 
+/** Nothing to send, by the server's test for blank input (a no-break space is text). */
+export function blankBotMessage(text: string) {
+  return BLANK.test(text);
+}
+
 /** The text to send, trimmed the way the server tests for blank input; null when unsendable. */
 export function sendableBotMessage(text: string): string | null {
-  if (BLANK.test(text)) return null;
+  if (blankBotMessage(text)) return null;
   const trimmed = text.replace(/^[ \t\r\n]+|[ \t\r\n]+$/gu, "");
   return botMessageLength(trimmed) <= BOT_MESSAGE_MAX_CHARACTERS ? trimmed : null;
 }

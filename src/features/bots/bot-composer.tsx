@@ -8,6 +8,7 @@ import { DictationButton } from "@/features/dictation/dictation-button";
 import { cn } from "@/lib/utils";
 
 import { BOT_MESSAGE_MAX_CHARACTERS } from "./bot-thread-contracts";
+import { blankBotMessage } from "./bot-thread-state";
 
 const COUNTER_FROM = BOT_MESSAGE_MAX_CHARACTERS - 1_000;
 
@@ -100,8 +101,9 @@ export function BotComposer({
 }) {
   useAutosize(textareaRef, draft);
   const overLimit = length > BOT_MESSAGE_MAX_CHARACTERS;
-  // Stop takes the button only while there is nothing to send.
-  const showStop = (stop.offered || stop.pending) && !draft.trim();
+  // Stop takes the button only while there is nothing to send, by the same
+  // test Enter sends by: the button and the key never disagree about a draft.
+  const showStop = (stop.offered || stop.pending) && blankBotMessage(draft);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

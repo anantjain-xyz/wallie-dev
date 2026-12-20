@@ -1086,6 +1086,45 @@ describe("BotChatView conversation layout", () => {
     expect(screen.getByText("Listed the runs of #131")).toBeInTheDocument();
   });
 
+  it("keeps saying the latest step when a session event arrives during the reply", () => {
+    const event = {
+      id: "e3",
+      sequence: 3,
+      requestId: "er3",
+      turnId: null,
+      createdAt: "2026-12-19T10:00:15.000Z",
+      view: "session_event",
+      event: {
+        event: "review_ready",
+        sentence: "The Plan stage (version 2) of #142 is ready for review.",
+        session: {
+          id: "b0750000-0000-4000-8000-000000000001",
+          number: 142,
+          title: "Fix flaky checkout test",
+          path: "/w/acme/sessions/142",
+        },
+        stageName: "Plan",
+        reason: null,
+      },
+    } as BotThreadMessage;
+    renderView(
+      initialBotThreadState(
+        page([user, step(2, "t1", "Listed the runs of #131"), event], {
+          turns: [turn("t1", "running")],
+        }),
+      ),
+    );
+    // The live line is last, below the event, and has not gone back to thinking.
+    const live = screen.getByRole("status");
+    expect(live).toHaveTextContent("Listed the runs of #131");
+    expect(live).not.toHaveTextContent("Thinking it through");
+    expect(
+      document.querySelector("[data-bot-group='live'] [data-wallie-mood='working']"),
+    ).not.toBeNull();
+    // The steps stay in the group they happened in, shown once.
+    expect(screen.getAllByRole("button", { name: /Listed the runs of #131/u })).toHaveLength(1);
+  });
+
   it("keeps the time beside a member's message in reserved space", () => {
     renderView(initialBotThreadState(page([user])));
     const row = document.querySelector("[data-bot-member='sent']") as HTMLElement;
@@ -1093,6 +1132,12 @@ describe("BotChatView conversation layout", () => {
     expect(time.className).toMatch(/opacity-0/u);
     expect(time.className).toMatch(/group-hover\/member:opacity-100/u);
     expect(time.querySelector("time")).toHaveAttribute("dateTime", user.createdAt);
+    // A message is not a tab stop: its time shows while keyboard focus is in the conversation.
+    const thread = screen.getByRole("region", { name: "Wallie conversation" });
+    expect(thread).toHaveAttribute("tabindex", "0");
+    expect(thread.className).toMatch(/group\/thread/u);
+    expect(time.className).toMatch(/group-focus-visible\/thread:opacity-100/u);
+    expect(time.className).toMatch(/group-has-\[:focus-visible\]\/thread:opacity-100/u);
   });
 
   it("shows a stopped turn as a quiet marker beside the time, not a problem", () => {
@@ -1178,6 +1223,17 @@ describe("BotChatView Stop", () => {
     fireEvent.change(composer, { target: { value: "one more thing" } });
     expect(screen.queryByRole("button", { name: "Stop replying" })).toBeNull();
     expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
+  });
+
+  it("keeps Send for any draft Enter would send, and Stop for one it would not", () => {
+    const onStop = vi.fn();
+    const { composer } = renderView(running(), { onStop });
+    // A no-break space is text to the server, so the button sends it as Enter does.
+    fireEvent.change(composer, { target: { value: "\u00a0" } });
+    expect(screen.queryByRole("button", { name: "Stop replying" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
+    fireEvent.change(composer, { target: { value: " \n\t" } });
+    expect(screen.getByRole("button", { name: "Stop replying" })).toBeInTheDocument();
   });
 
   it("stops on Escape in the composer", () => {

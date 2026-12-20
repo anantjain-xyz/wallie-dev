@@ -106,6 +106,30 @@ describe("buildBotThreadLayout", () => {
     expect(thinking.at(-1)).toMatchObject({ kind: "bot", key: "bot-t2-0", live: true, rows: [] });
   });
 
+  it("keeps the working turn's latest step on its live line when an event follows it", () => {
+    const items = layout(
+      [user("t1", at(20, 9)), step("t1", at(20, 9)), event(at(20, 9))],
+      [turn("t1", "running")],
+      "t1",
+    );
+    expect(items.map((item) => item.kind)).toEqual(["day", "member", "bot", "event", "bot"]);
+    // The steps stay where they happened; the live line below the event names the latest.
+    expect(items[2]).toMatchObject({ key: "bot-t1-0", live: false, liveStep: null });
+    expect(items.at(-1)).toMatchObject({
+      key: "bot-t1-1",
+      live: true,
+      rows: [],
+      liveStep: { step: { summary: "Listed runs" } },
+    });
+    // An answer after the steps is not a step in progress.
+    const answered = layout(
+      [user("t2", at(20, 9)), step("t2", at(20, 9)), reply("t2", at(20, 9)), event(at(20, 9))],
+      [turn("t2", "running")],
+      "t2",
+    );
+    expect(answered.at(-1)).toMatchObject({ live: true, liveStep: null });
+  });
+
   it("keeps unsent messages last, after the working line", () => {
     const items = layout([user("t1", at(20, 9))], [], "t1", [
       { requestId: "p1", text: "and?", status: "sending", error: null },

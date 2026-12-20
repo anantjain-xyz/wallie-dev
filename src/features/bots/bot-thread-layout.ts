@@ -2,6 +2,8 @@ import type { BotBrief } from "@/lib/bots/message-payload";
 
 import type { BotThreadRow } from "./bot-thread-state";
 
+type BotToolStep = Extract<BotThreadRow, { type: "tools" }>["steps"][number];
+
 /**
  * How the conversation is laid out on screen, from the thread's rows: a day
  * line where the day changes, the member's messages on their own, and the
@@ -23,6 +25,12 @@ export type BotThreadItem =
       rows: BotThreadRow[];
       /** The turn is working: the group ends in the live status line. */
       live: boolean;
+      /**
+       * The working turn's latest step when it sits in an earlier group (a
+       * session event or memory notice arrived after it): the live line below
+       * that row still says what the bot is doing.
+       */
+      liveStep: BotToolStep | null;
       /** The member stopped this turn: a quiet "Stopped" beside the time. */
       stopped: boolean;
       brief: BotBrief | null;
@@ -137,6 +145,7 @@ export function buildBotThreadLayout({
         at,
         rows: [],
         live: false,
+        liveStep: null,
         stopped: false,
         brief: null,
       };
@@ -154,6 +163,14 @@ export function buildBotThreadLayout({
     if (last?.kind === "bot" && last.turnId === liveTurnId) {
       last.live = true;
     } else {
+      // The turn's rows so far end above something else (an event, a notice,
+      // a later message). Its live line goes last all the same, and keeps
+      // saying the step the turn is on rather than starting over.
+      const earlier = items.findLast(
+        (item): item is Extract<BotThreadItem, { kind: "bot" }> =>
+          item.kind === "bot" && item.turnId === liveTurnId,
+      );
+      const latest = earlier?.rows.at(-1);
       startDay(liveAt, `live-${liveTurnId}`);
       items.push({
         kind: "bot",
@@ -162,6 +179,7 @@ export function buildBotThreadLayout({
         at: liveAt,
         rows: [],
         live: true,
+        liveStep: latest?.type === "tools" ? (latest.steps.at(-1) ?? null) : null,
         stopped: false,
         brief: null,
       });

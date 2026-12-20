@@ -576,8 +576,11 @@ export function BotChatView({
       </header>
 
       <div className="relative flex min-h-0 flex-1 flex-col">
+        {/* A tab stop: the keyboard scrolls the conversation from here, and
+            while focus is in it each of the member's messages shows its time. */}
         <div
-          className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pt-6 pb-5 outline-none"
+          aria-label={`${botName} conversation`}
+          className="group/thread flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pt-6 pb-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
           data-bot-thread-scroller=""
           onScroll={(event) => {
             const element = event.currentTarget;
@@ -588,7 +591,8 @@ export function BotChatView({
             if (atEnd) reportSeen();
           }}
           ref={scrollRef}
-          tabIndex={-1}
+          role="region"
+          tabIndex={0}
         >
           {/* Short threads sit just above the composer, like the end of a long one. */}
           <div className={cn("mt-auto", empty && "mb-auto")} ref={contentRef}>
