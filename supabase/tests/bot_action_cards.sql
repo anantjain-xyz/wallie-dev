@@ -208,9 +208,9 @@ select ok(has_function_privilege('service_role', 'public.propose_bot_session_act
     and not has_function_privilege('authenticated', 'public.propose_bot_session_action(uuid,uuid,uuid,integer,uuid,text,integer,jsonb)', 'EXECUTE')
     and not has_function_privilege('anon', 'public.propose_bot_session_action(uuid,uuid,uuid,integer,uuid,text,integer,jsonb)', 'EXECUTE'),
   'only the service role proposes actions');
-select ok(has_function_privilege('authenticated', 'public.resolve_bot_card(uuid,uuid,text,text)', 'EXECUTE')
-    and not has_function_privilege('service_role', 'public.resolve_bot_card(uuid,uuid,text,text)', 'EXECUTE')
-    and not has_function_privilege('anon', 'public.resolve_bot_card(uuid,uuid,text,text)', 'EXECUTE'),
+select ok(has_function_privilege('authenticated', 'public.resolve_bot_card(uuid,uuid,text,text,text)', 'EXECUTE')
+    and not has_function_privilege('service_role', 'public.resolve_bot_card(uuid,uuid,text,text,text)', 'EXECUTE')
+    and not has_function_privilege('anon', 'public.resolve_bot_card(uuid,uuid,text,text,text)', 'EXECUTE'),
   'only signed-in members resolve cards; the worker cannot');
 select ok(bool_and(not has_function_privilege(role, signature, 'EXECUTE')),
   'the card helpers are not callable by API roles')
@@ -225,7 +225,7 @@ select ok(bool_and(proc.prosecdef and proc.proconfig @> array['search_path=""'])
   'both RPCs are security definer with an empty search_path')
 from pg_proc proc
 where proc.oid in ('public.propose_bot_session_action(uuid,uuid,uuid,integer,uuid,text,integer,jsonb)'::regprocedure,
-  'public.resolve_bot_card(uuid,uuid,text,text)'::regprocedure);
+  'public.resolve_bot_card(uuid,uuid,text,text,text)'::regprocedure);
 
 select pg_temp.as_service();
 set local role service_role;

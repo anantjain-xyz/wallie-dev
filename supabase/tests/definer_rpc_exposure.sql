@@ -112,7 +112,7 @@ select set_eq(
   ('read_factory_workflow_join_conflict_digest(p_workspace_id uuid, p_root_session_id uuid, p_join_id uuid, p_run_id uuid)'),
   ('read_linear_issue_discovery_config(p_workspace_id uuid, p_factory_id uuid, p_resource_id uuid)'),
   ('rename_bot(p_bot_id uuid, p_name text)'),
-  ('resolve_bot_card(p_bot_id uuid, p_card_message_id uuid, p_outcome text, p_result_code text)'),
+  ('resolve_bot_card(p_bot_id uuid, p_card_message_id uuid, p_outcome text, p_result_code text, p_sent_text text)'),
   ('retry_bot_turn(p_bot_id uuid, p_turn_id uuid, p_request_id uuid)'),
   ('review_factory_memory(p_workspace_id uuid, p_factory_id uuid, p_memory_id uuid, p_decision text, p_expected_current_revision_id uuid, p_expected_pending_revision_id uuid)'),
   ('save_pipeline_merge_on_approval(p_workspace_id uuid, p_pipeline_id uuid, p_expected_revision bigint, p_merge_on_approval boolean)'),
