@@ -21,9 +21,11 @@ import type { Json } from "@/lib/supabase/database.types";
 
 import { BotUnreadCount } from "@/features/bots/bot-nav-badge";
 
+import type { BotNotesPayload } from "@/features/bots/bot-memory-contracts";
 import type { BotSettingsPayload, BotUsageWindow } from "@/features/bots/bot-settings-contracts";
 
 import { FixtureChat } from "./fixture-chat";
+import { FixtureMemory } from "./fixture-memory";
 import { FixtureSettings } from "./fixture-settings";
 
 const bot: BotSummary = {
@@ -104,6 +106,28 @@ const failureNotice = (sequence: number, turnId: string, code: BotTurnErrorCode,
         : {}),
     },
   });
+/** A memory notice as `save_bot_note`, `forget_bot_note` or `delete_bot_note` writes it. */
+const memory = (
+  sequence: number,
+  turnId: string | null,
+  change: "saved" | "forgotten",
+  noteId: string,
+  note: string,
+  by?: "wallie" | "member",
+) =>
+  row(sequence, turnId, {
+    author: "system",
+    kind: "notice",
+    body_md: change === "saved" ? `Saved to memory: ${note}` : `Forgot: ${note}`,
+    payload: {
+      code: change === "saved" ? "memory_saved" : "memory_forgotten",
+      note_id: noteId,
+      note,
+      ...(by ? { by } : {}),
+      ...(turnId ? { step: sequence } : {}),
+    },
+  });
+const noteId = (n: number) => `00000000-0000-4000-c000-${String(n).padStart(12, "0")}`;
 const workspaceId = "00000000-0000-4000-8000-0000000000ac";
 const OPEN = "2099-01-01T00:00:00.000Z";
 const EXPIRED = "2026-12-18T15:00:00.000Z";
@@ -626,6 +650,46 @@ const filledInstructions = `Answer in short bullet points.
 Lead with anything that is failing or waiting on me.
 Use plain words; skip pleasantries.`;
 
+const memoryThread = [
+  user(1, turnA, "Remember that I review sessions in the morning, so keep summaries short."),
+  memory(2, turnA, "saved", noteId(1), "Reviews sessions in the morning; wants short summaries."),
+  reply(3, turnA, "Saved: you review sessions in the morning and want short summaries.", 3),
+  user(4, turnB, "Note that #142 is my top priority. Actually, forget the morning thing."),
+  memory(5, turnB, "saved", noteId(2), "#142 is the member's top priority."),
+  memory(
+    6,
+    turnB,
+    "forgotten",
+    noteId(1),
+    "Reviews sessions in the morning; wants short summaries.",
+    "wallie",
+  ),
+  reply(7, turnB, "Saved that #142 is your top priority, and forgot the morning note.", 7),
+  memory(8, null, "forgotten", noteId(2), "#142 is the member's top priority.", "member"),
+  user(9, turnC, "Remember that I prefer **bold** <b>tags</b> as plain text"),
+  memory(10, turnC, "saved", noteId(3), "Prefers **bold** <b>tags</b> as plain text."),
+];
+const memoryStates = [
+  memory(1, turnA, "saved", noteId(4), "Works on billing and checkout."),
+  memory(2, turnA, "saved", noteId(5), "Wants answers as bullet points."),
+  memory(3, turnA, "saved", noteId(6), "Calls the staging factory “blue”."),
+];
+const savedNotes = (count: number): BotNotesPayload => ({
+  notes: Array.from({ length: count }, (_, index) => ({
+    id: noteId(100 + index),
+    text:
+      [
+        "Wants answers as bullet points.",
+        "Works on billing and checkout.",
+        "Reviews sessions in the morning; wants short summaries.",
+        "#142 is the member's top priority.",
+        "Calls the staging factory “blue”, and the production one “green”, so read those names as factories.",
+      ][index % 5] ?? "",
+    savedAt: new Date(Date.parse("2026-12-19T15:00:00.000Z") - index * 7_200_000).toISOString(),
+  })),
+  limit: 30,
+});
+
 function Scenario({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section aria-label={title} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
@@ -904,6 +968,52 @@ export default function BotsFixturePage() {
       <Scenario title="Session events">
         <FixtureChat page={page(sessionEvents, [turn(turnA, "succeeded")])} />
       </Scenario>
+      <Scenario title="Memory: saved and forgotten notes">
+        <FixtureChat
+          page={page(memoryThread, [
+            turn(turnA, "succeeded"),
+            turn(turnB, "succeeded"),
+            turn(turnC, "succeeded"),
+          ])}
+        />
+      </Scenario>
+      <Scenario title="Memory: Forget forgetting, failed, already gone">
+        <FixtureChat
+          notes={{
+            [noteId(4)]: { phase: "forgetting" },
+            [noteId(5)]: { phase: "failed", error: "network" },
+            [noteId(6)]: { phase: "gone" },
+          }}
+          page={page(memoryStates, [turn(turnA, "succeeded")])}
+        />
+      </Scenario>
+      <SettingsScenario title="Memory section: loading">
+        <FixtureMemory payload={null} />
+      </SettingsScenario>
+      <SettingsScenario title="Memory section: no notes">
+        <FixtureMemory payload={savedNotes(0)} />
+      </SettingsScenario>
+      <SettingsScenario title="Memory section: notes, one asking to confirm">
+        <FixtureMemory
+          payload={savedNotes(5)}
+          then={[{ type: "delete-asked", noteId: noteId(101) }]}
+        />
+      </SettingsScenario>
+      <SettingsScenario title="Memory section: deleting, and a delete that failed">
+        <FixtureMemory
+          payload={savedNotes(3)}
+          then={[
+            { type: "delete-started", noteId: noteId(100) },
+            { type: "delete-failed", noteId: noteId(101), error: "rate_limited" },
+          ]}
+        />
+      </SettingsScenario>
+      <SettingsScenario title="Memory section: full">
+        <FixtureMemory payload={savedNotes(30)} />
+      </SettingsScenario>
+      <SettingsScenario title="Memory section: could not load">
+        <FixtureMemory payload={null} then={[{ type: "load-failed", error: "network" }]} />
+      </SettingsScenario>
       <SettingsScenario title="Settings: loading">
         <FixtureSettings payload={null} />
       </SettingsScenario>

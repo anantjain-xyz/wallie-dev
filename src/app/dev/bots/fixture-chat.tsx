@@ -8,6 +8,7 @@ import {
   botThreadReducer,
   initialBotThreadState,
   type BotCardLocalState,
+  type BotNoteLocal,
   type BotTurnRetryLocal,
   type PendingBotMessage,
 } from "@/features/bots/bot-thread-state";
@@ -15,13 +16,14 @@ import {
 /**
  * The real chat view over fixture data. Sending appends an optimistic message
  * that stays "Sending…", and pressing a card's buttons leaves it confirming or
- * dismissing, and Try again stays pending: there is no server behind the fixture.
+ * dismissing, Try again stays pending, and Forget stays forgetting: there is no server behind the fixture.
  */
 export function FixtureChat({
   canManageWorkspace = true,
   cards = {},
   createdSessions = {},
   initialDraft,
+  notes = {},
   page,
   pending = [],
   retries = {},
@@ -33,6 +35,8 @@ export function FixtureChat({
   /** Sessions this tab started from new-session cards, by card message id. */
   createdSessions?: Record<string, string>;
   initialDraft?: string;
+  /** This tab's Forget requests, by note id. */
+  notes?: Record<string, BotNoteLocal>;
   page: BotThreadPage;
   pending?: PendingBotMessage[];
   /** This tab's Try again requests, by failed turn id. */
@@ -45,6 +49,7 @@ export function FixtureChat({
     cards,
     createdSessions,
     retries,
+    notes,
   }));
   return (
     <BotChatView
@@ -60,6 +65,9 @@ export function FixtureChat({
         dispatch({ type: "card-local", messageId: message.id, local: { phase: "dismissing" } })
       }
       onDismissPending={(requestId) => dispatch({ type: "pending-dismissed", requestId })}
+      onForgetNote={(noteId) =>
+        dispatch({ type: "note-local", noteId, local: { phase: "forgetting" } })
+      }
       onLoadOlder={() => undefined}
       onRetryCardRecord={(message) => {
         const local = state.cards[message.id];
