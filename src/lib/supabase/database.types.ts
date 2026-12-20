@@ -16885,9 +16885,10 @@ export type Database = {
         Args: {
           p_action: string
           p_attempt_id: string
+          p_input?: Json
           p_lease_id: string
           p_message_request_id: string
-          p_session_number: number
+          p_session_number?: number
           p_step: number
           p_turn_id: string
         }
