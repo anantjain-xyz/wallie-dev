@@ -19,6 +19,7 @@ export function WorkspaceNavigation({
     const nav = navRef.current;
     if (!nav) return;
     let frame = 0;
+    let placed = "";
     const measure = (resize = false) => {
       // The deepest visible current link: the open page under a destination, else the destination.
       // A bot row marks itself: the list reorders as messages arrive, which this does not observe.
@@ -26,10 +27,14 @@ export function WorkspaceNavigation({
         nav.querySelectorAll<HTMLElement>('[aria-current="page"]:not([data-bot-row])'),
       ).findLast((link) => link.offsetWidth > 0);
       if (!active) {
+        placed = "";
         delete nav.dataset.indicatorReady;
         return;
       }
       const { offsetLeft: left, offsetTop: top, offsetWidth: width, offsetHeight: height } = active;
+      const place = `${left} ${top} ${width} ${height}`;
+      if (place === placed) return;
+      placed = place;
       if (resize) delete nav.dataset.indicatorAnimated;
       nav.style.setProperty("--nav-x", `${left}px`);
       nav.style.setProperty("--nav-y", `${top}px`);
@@ -45,8 +50,13 @@ export function WorkspaceNavigation({
     measure();
     const observer = new ResizeObserver(() => measure(true));
     observer.observe(nav);
+    // Rows come and go above the current link (the bot list loads, a bot is
+    // added) without resizing the navigation: the highlight follows its link.
+    const rows = new MutationObserver(() => measure(true));
+    rows.observe(nav, { childList: true, subtree: true });
     return () => {
       observer.disconnect();
+      rows.disconnect();
       cancelAnimationFrame(frame);
     };
   }, []);

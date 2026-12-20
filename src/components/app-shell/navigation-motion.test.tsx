@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { RouteEntrance } from "./navigation-motion";
+import { RouteEntrance, WorkspaceNavigation } from "./navigation-motion";
 
 afterEach(() => {
   cleanup();
@@ -33,4 +33,42 @@ it("waits for streamed content and does not replay for same-route updates", asyn
   expect(animate).toHaveBeenCalledOnce();
   result.unmount();
   expect(cancel).toHaveBeenCalledOnce();
+});
+
+it("keeps the highlight on its link when rows load above it without resizing the navigation", async () => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  // jsdom lays nothing out: each element is one 36px row among its siblings.
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(200);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(36);
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return 36 * Array.from(this.parentElement?.children ?? []).indexOf(this);
+  });
+  const view = (bots: string[]) => (
+    <WorkspaceNavigation pathname="/w/acme/inbox">
+      {bots.map((bot) => (
+        <a data-bot-row="" href={`#${bot}`} key={bot}>
+          {bot}
+        </a>
+      ))}
+      <a aria-current="page" href="#inbox">
+        Inbox
+      </a>
+    </WorkspaceNavigation>
+  );
+  const result = render(view(["Wallie"]));
+  const nav = screen.getByRole("navigation", { name: "Workspace navigation" });
+  // The indicator is the first child, then the bot's row, then Inbox.
+  expect(nav.style.getPropertyValue("--nav-y")).toBe("72px");
+  // The bot list arrives: Inbox moves down two rows and the navigation keeps its size.
+  result.rerender(view(["Wallie", "Research", "Release manager"]));
+  await waitFor(() => expect(nav.style.getPropertyValue("--nav-y")).toBe("144px"));
+  expect(nav.dataset.indicatorReady).toBe("true");
 });

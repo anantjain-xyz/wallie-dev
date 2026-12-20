@@ -194,6 +194,22 @@ describe("BotNavList", () => {
     expect(await screen.findByRole("dialog", {}, { timeout: 5_000 })).toBeInTheDocument();
   });
 
+  it("drops the kept list when a read finds no bots, and does not bring it back", () => {
+    const source = subscription(ready(BOTS));
+    render(withBots(source.value, <BotNavList {...props} />));
+    expect(screen.getAllByRole("link")).toHaveLength(3);
+
+    // The member was removed from the workspace's bots while the page stayed open.
+    source.publish({ status: "none", bots: null, unread: null });
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Wallie" })).toHaveAttribute("href", TAB);
+    expect(screen.queryByRole("link", { name: "Research" })).toBeNull();
+
+    // A later re-read in progress shows nothing they can no longer open.
+    source.publish({ status: "loading", bots: null, unread: null });
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+  });
+
   it("shows only the default row for a member with no bot yet", () => {
     const source = subscription({ status: "none", bots: null, unread: null });
     render(withBots(source.value, <BotNavList {...props} />));

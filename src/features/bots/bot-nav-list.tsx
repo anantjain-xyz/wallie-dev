@@ -176,14 +176,16 @@ export function BotNavView({
 /**
  * The sidebar's live bot list: the shared unread subscription's list (no
  * second subscription), kept while a re-read is pending or fails, and New
- * bot, whose dialog loads on first use.
+ * bot, whose dialog loads on first use. A read that finds no bots is an
+ * answer too: the kept list goes, so a member who lost access keeps no links.
  */
 export function BotNavList(props: BotNavProps) {
   const unread = useOptionalBotUnread();
   const pathname = usePathname();
   const ready = unread?.status === "ready" ? unread.bots : null;
+  const emptied = unread?.status === "none";
   const [kept, setKept] = useState(ready);
-  if (ready && ready !== kept) setKept(ready);
+  if (ready ? ready !== kept : emptied && kept) setKept(ready);
   // A member with no bot yet, or a page without Supabase, has only the default row to open.
   const settled = !unread || (unread.status !== "loading" && unread.status !== "offline");
   const bots = ready ?? kept ?? (settled ? [] : null);
