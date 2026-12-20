@@ -196,6 +196,10 @@ describe("bot usage formatting", () => {
   it("formats cost without rounding a fraction of a cent to zero", () => {
     expect(formatBotCost(0)).toBe("$0.00");
     expect(formatBotCost(0.0007104)).toBe("$0.00071");
+    expect(formatBotCost(0.01)).toBe("$0.01");
+    expect(formatBotCost(0.5)).toBe("$0.50");
+    expect(formatBotCost(0.0147)).toBe("$0.0147");
+    expect(formatBotCost(0.01578)).toBe("$0.0158");
     expect(formatBotCost(1.5)).toBe("$1.50");
     expect(formatBotCost(1234.567)).toBe("$1,234.57");
   });

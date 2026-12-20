@@ -249,7 +249,11 @@ export function formatBotTokens(value: number) {
   return value.toLocaleString("en-US");
 }
 
-/** Cost in US dollars, with enough digits that a fraction of a cent is not shown as zero. */
+/**
+ * Cost in US dollars, with enough digits that a fraction of a cent is not
+ * shown as zero. Below one dollar it keeps up to four decimals, so small
+ * amounts in one column add up to the total shown under them.
+ */
 export function formatBotCost(value: number) {
   if (value === 0) return "$0.00";
   if (value < 0.01) {
@@ -259,7 +263,10 @@ export function formatBotCost(value: number) {
     });
     return `$${text}`;
   }
-  return `$${value.toLocaleString("en-US", { maximumFractionDigits: 2, minimumFractionDigits: 2 })}`;
+  return `$${value.toLocaleString("en-US", {
+    maximumFractionDigits: value < 1 ? 4 : 2,
+    minimumFractionDigits: 2,
+  })}`;
 }
 
 /** "4 replies: 3 answered, 1 failed" (stopped ones only when there are any). */
