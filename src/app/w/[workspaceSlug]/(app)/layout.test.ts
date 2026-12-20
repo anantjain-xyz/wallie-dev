@@ -5,6 +5,7 @@ import { DictationAvailabilityProvider } from "@/components/dictation/dictation-
 
 const mocked = vi.hoisted(() => ({
   AppShell: vi.fn(() => null),
+  BotUnreadProvider: vi.fn(({ children }: { children: ReactNode }) => children),
   InboxFaviconBadge: vi.fn(() => null),
   InboxPendingProvider: vi.fn(({ children }: { children: ReactNode }) => children),
   loadWorkspaceFactoryOptions: vi.fn(),
@@ -30,6 +31,10 @@ vi.mock("@/components/app-shell/workspace-switcher-data", () => ({
 
 vi.mock("@/features/factory-inbox/inbox-pending-context", () => ({
   InboxPendingProvider: mocked.InboxPendingProvider,
+}));
+
+vi.mock("@/features/bots/bot-unread-context", () => ({
+  BotUnreadProvider: mocked.BotUnreadProvider,
 }));
 
 vi.mock("@/features/factory-inbox/inbox-favicon-badge", () => ({
@@ -99,25 +104,28 @@ describe("workspace app route group layout", () => {
 
       expect(provider.type).toBe(mocked.InboxPendingProvider);
       expect(provider.props).toMatchObject({ memberId: "member-1", workspaceId: "workspace-1" });
-      const [dictation, badge] = Children.toArray(provider.props.children) as [
-        ReactElement<{
-          children: ReactElement<{
-            canManageFactoryDefinition: boolean;
-            factories: typeof factories;
-            children: string;
-            onboarding: typeof onboarding;
-            viewerAvatarUrl: string | null;
-            viewerEmail: string;
-            viewerId: string;
-            workspace: typeof workspace;
-            workspaceAvatarUrl: string | null;
-            workspaceOptions: typeof workspaceOptions;
-          }>;
-          enabled: boolean;
-          workspaceId: string;
-        }>,
+      const [unread, badge] = Children.toArray(provider.props.children) as [
+        ReactElement<{ children: ReactElement; memberId: string; workspaceId: string }>,
         ReactElement,
       ];
+      expect(unread.type).toBe(mocked.BotUnreadProvider);
+      expect(unread.props).toMatchObject({ memberId: "member-1", workspaceId: "workspace-1" });
+      const dictation = unread.props.children as ReactElement<{
+        children: ReactElement<{
+          canManageFactoryDefinition: boolean;
+          factories: typeof factories;
+          children: string;
+          onboarding: typeof onboarding;
+          viewerAvatarUrl: string | null;
+          viewerEmail: string;
+          viewerId: string;
+          workspace: typeof workspace;
+          workspaceAvatarUrl: string | null;
+          workspaceOptions: typeof workspaceOptions;
+        }>;
+        enabled: boolean;
+        workspaceId: string;
+      }>;
       expect(badge.type).toBe(mocked.InboxFaviconBadge);
 
       expect(dictation.type).toBe(DictationAvailabilityProvider);

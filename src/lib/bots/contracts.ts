@@ -218,3 +218,22 @@ export type BotCardResolutionPayload = {
   outcome: BotCardOutcome;
   result_code: string | null;
 };
+
+/**
+ * `payload.event` of a session-event notice (`payload.code = "session_event"`),
+ * written by `internal.deliver_bot_session_event` (docs/architecture/bots.md).
+ */
+export const BOT_SESSION_EVENTS = [
+  "review_ready",
+  "clarification_asked",
+  "run_failed",
+  "session_done",
+] as const;
+export type BotSessionEvent = (typeof BOT_SESSION_EVENTS)[number];
+
+/** `payload.reason` of a `run_failed` notice. */
+export const BOT_RUN_FAILURE_REASONS = ["run_error", "budget_exhausted"] as const;
+export type BotRunFailureReason = (typeof BOT_RUN_FAILURE_REASONS)[number];
+
+/** `internal.bot_unread_count` stops counting here; the badge shows "99+" from 100. */
+export const BOT_UNREAD_COUNT_LIMIT = 100;

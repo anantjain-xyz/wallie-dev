@@ -3,12 +3,16 @@ import { z } from "zod";
 import {
   BOT_CARD_OUTCOMES,
   BOT_OPENROUTER_SECRET_NAME,
+  BOT_RUN_FAILURE_REASONS,
   BOT_SESSION_ACTIONS,
+  BOT_SESSION_EVENTS,
   BOT_TURN_ERROR_CODES,
   botNoticeCode,
   type BotCardOutcome,
   type BotNoticeCode,
+  type BotRunFailureReason,
   type BotSessionAction,
+  type BotSessionEvent,
   type BotTurnErrorCode,
 } from "@/lib/bots/contracts";
 
@@ -30,6 +34,9 @@ import {
  * - `notice` (author system, turn null, written by `resolve_bot_card`): payload
  *   `{ code: "card_resolved", card_message_id, outcome, result_code }`; see
  *   `parseBotCardResolution`.
+ * - `notice` (author system, turn null, written by the session-event drain): payload
+ *   `{ code: "session_event", event, session: { id, number, title, path }, ... }`;
+ *   see `parseBotSessionEventNotice`.
  */
 
 const TEXT_LIMIT = 300;
@@ -320,4 +327,79 @@ export function parseBotCardResolution(payload: unknown): BotCardResolution | nu
     outcome: outcome as BotCardOutcome,
     resultCode: codeSchema.parse(raw.result_code) ?? null,
   };
+}
+
+/**
+ * A session-event notice: Wallie telling the owner that a session they can act
+ * on changed (docs/architecture/bots.md, "Session events"). The sentence is
+ * `body_md`, written in SQL from database values; the payload only adds the
+ * session link. A notice this build cannot read (an unknown event, a missing
+ * or foreign path) parses as null and shows as plain text.
+ */
+export type BotSessionEventNotice = {
+  event: BotSessionEvent;
+  /** The notice as one sentence (`body_md`). */
+  sentence: string;
+  session: {
+    id: string;
+    number: number;
+    title: string;
+    /** Same-origin path to the session page. */
+    path: string;
+  };
+  stageName: string | null;
+  /** Why a `run_failed` notice was sent. */
+  reason: BotRunFailureReason | null;
+};
+
+const SESSION_EVENTS: ReadonlySet<string> = new Set(BOT_SESSION_EVENTS);
+const RUN_FAILURE_REASONS: ReadonlySet<string> = new Set(BOT_RUN_FAILURE_REASONS);
+
+export function parseBotSessionEventNotice(
+  payload: unknown,
+  bodyMd?: string | null,
+): BotSessionEventNotice | null {
+  const raw = looseObject.parse(payload);
+  if (raw.code !== "session_event") return null;
+  const event =
+    typeof raw.event === "string" && SESSION_EVENTS.has(raw.event)
+      ? (raw.event as BotSessionEvent)
+      : null;
+  const sentence = text.parse(bodyMd);
+  const session = looseObject.parse(raw.session);
+  const id = uuidSchema.parse(session.id);
+  const number = integerSchema.parse(session.number);
+  const path =
+    typeof session.path === "string" && SESSION_PATH.test(session.path) ? session.path : null;
+  if (!event || !sentence || !id || number === undefined || !path) return null;
+  const stage = looseObject.parse(raw.stage);
+  const reason =
+    event === "run_failed" && typeof raw.reason === "string" && RUN_FAILURE_REASONS.has(raw.reason)
+      ? (raw.reason as BotRunFailureReason)
+      : null;
+  return {
+    event,
+    sentence,
+    session: { id, number, title: text.parse(session.title) ?? `Session #${number}`, path },
+    stageName: text.parse(stage.name) ?? text.parse(stage.slug) ?? null,
+    reason,
+  };
+}
+
+/**
+ * Whether a stored message counts toward the owner's unread badge. Keep in step
+ * with `internal.bot_unread_count`: anything the owner did not write that ends
+ * a reply or asks for attention (a final answer or failure notice, a card, a
+ * session-event notice); never tool steps or card resolutions.
+ */
+export function botMessageCountsAsUnread(row: {
+  author: string;
+  kind: string;
+  payload: unknown;
+}): boolean {
+  if (row.author === "user") return false;
+  if (row.kind === "card") return true;
+  const payload = looseObject.parse(row.payload);
+  if ((row.kind === "message" || row.kind === "notice") && payload.final === true) return true;
+  return row.kind === "notice" && payload.code === "session_event";
 }

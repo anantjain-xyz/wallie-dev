@@ -16,8 +16,10 @@ import {
   type BotCardStoredOutcome,
 } from "./bot-card-actions";
 import { BotChatView, type BotOlderStatus } from "./bot-chat-view";
+import { createBotReadMarker, type BotReadMarker } from "./bot-read-marker";
 import type { BotSessionCard } from "./bot-message-payload";
 import { botSendErrorFromResponse } from "./bot-send-errors";
+import { useOptionalBotUnread } from "./bot-unread-context";
 import {
   BOT_THREAD_MAX_REFRESHED_TURNS,
   botMessagesApiPath,
@@ -78,6 +80,30 @@ export function BotChat({
   useLayoutEffect(() => {
     stateRef.current = state;
   }, [state]);
+
+  // Seeing the thread moves the read marker; the server's answer updates the nav badge.
+  const unread = useOptionalBotUnread();
+  const reportUnreadRef = useRef(unread?.reportVerifiedUnread);
+  useLayoutEffect(() => {
+    reportUnreadRef.current = unread?.reportVerifiedUnread;
+  });
+  const readMarkerRef = useRef<BotReadMarker | null>(null);
+  // Created on first sight (a child's effect may report before this one runs).
+  useEffect(
+    () => () => {
+      readMarkerRef.current?.dispose();
+      readMarkerRef.current = null;
+    },
+    [botId],
+  );
+  function markSeen() {
+    if (stateRef.current.unavailable) return;
+    readMarkerRef.current ??= createBotReadMarker({
+      botId,
+      onRead: ({ unread: count }) => reportUnreadRef.current?.({ botId, unread: count }),
+    });
+    readMarkerRef.current.seen(botThreadSyncedThrough(stateRef.current));
+  }
 
   useEffect(() => {
     const key = `bot-thread:${botId}`;
@@ -312,6 +338,7 @@ export function BotChat({
       onDismissPending={(requestId) => dispatch({ type: "pending-dismissed", requestId })}
       onLoadOlder={() => void loadOlder()}
       onRetryCardRecord={retryCardRecord}
+      onSeen={markSeen}
       onSend={(text, requestId) => void send(text, requestId)}
       state={state}
       workspaceSlug={workspaceSlug}

@@ -17,6 +17,55 @@ const row = (overrides: Record<string, unknown>) =>
   }) as Parameters<typeof serializeBotMessage>[0];
 
 describe("bot thread serialization", () => {
+  it("reads session-event notices, and shows one it cannot read as plain text", () => {
+    const session = {
+      id: "b0750000-0000-4000-8000-000000000001",
+      number: 7,
+      title: "Ship it",
+      path: "/w/acme/sessions/7",
+    };
+    expect(
+      serializeBotMessage(
+        row({
+          author: "system",
+          kind: "notice",
+          turn_id: null,
+          body_md: '#7 "Ship it" was approved at its last stage and is done.',
+          payload: { code: "session_event", event: "session_done", session },
+        }),
+      ),
+    ).toMatchObject({
+      view: "session_event",
+      event: {
+        event: "session_done",
+        session,
+        sentence: '#7 "Ship it" was approved at its last stage and is done.',
+      },
+    });
+    expect(
+      serializeBotMessage(
+        row({
+          author: "system",
+          kind: "notice",
+          turn_id: null,
+          body_md: "Something newer.",
+          payload: { code: "session_event", event: "session_paused", session },
+        }),
+      ),
+    ).toMatchObject({ view: "notice", text: "Something newer.", notice: { kind: "generic" } });
+    // Only the system writes session events.
+    expect(
+      serializeBotMessage(
+        row({
+          author: "bot",
+          kind: "notice",
+          body_md: "Fake.",
+          payload: { code: "session_event", event: "session_done", session },
+        }),
+      ),
+    ).toMatchObject({ view: "notice" });
+  });
+
   it("renders only the bot's own messages as sanitized Markdown", () => {
     const message = serializeBotMessage(
       row({

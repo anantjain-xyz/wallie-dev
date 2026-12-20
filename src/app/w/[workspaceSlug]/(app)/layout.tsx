@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { AppShell } from "@/components/app-shell/app-shell";
 import { loadWorkspaceSwitcherOptions } from "@/components/app-shell/workspace-switcher-data";
 import { DictationAvailabilityProvider } from "@/components/dictation/dictation-availability-context";
+import { BotUnreadProvider } from "@/features/bots/bot-unread-context";
 import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import { activeFactoryOptions } from "@/features/factories/factory-selection";
 import { InboxFaviconBadge } from "@/features/factory-inbox/inbox-favicon-badge";
@@ -31,21 +32,23 @@ export default async function WorkspaceAppLayout({ children, params }: Workspace
   ]);
   return (
     <InboxPendingProvider memberId={currentMember.id} workspaceId={workspace.id}>
-      <DictationAvailabilityProvider enabled={isDictationConfigured()} workspaceId={workspace.id}>
-        <AppShell
-          canManageFactoryDefinition={isWorkspaceOperator(currentMember)}
-          factories={activeFactoryOptions(factories)}
-          onboarding={onboarding}
-          viewerAvatarUrl={viewerAvatarUrl}
-          viewerEmail={user.email ?? null}
-          viewerId={user.id}
-          workspace={workspace}
-          workspaceAvatarUrl={workspaceAvatarUrl}
-          workspaceOptions={workspaceOptions}
-        >
-          {children}
-        </AppShell>
-      </DictationAvailabilityProvider>
+      <BotUnreadProvider memberId={currentMember.id} workspaceId={workspace.id}>
+        <DictationAvailabilityProvider enabled={isDictationConfigured()} workspaceId={workspace.id}>
+          <AppShell
+            canManageFactoryDefinition={isWorkspaceOperator(currentMember)}
+            factories={activeFactoryOptions(factories)}
+            onboarding={onboarding}
+            viewerAvatarUrl={viewerAvatarUrl}
+            viewerEmail={user.email ?? null}
+            viewerId={user.id}
+            workspace={workspace}
+            workspaceAvatarUrl={workspaceAvatarUrl}
+            workspaceOptions={workspaceOptions}
+          >
+            {children}
+          </AppShell>
+        </DictationAvailabilityProvider>
+      </BotUnreadProvider>
       <InboxFaviconBadge />
     </InboxPendingProvider>
   );

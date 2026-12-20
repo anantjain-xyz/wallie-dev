@@ -432,4 +432,137 @@ describe("BotChatView action cards", () => {
     expect(screen.getByText(/can’t act on this request/u)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Dismiss/u })).not.toBeInTheDocument();
   });
+
+  describe("session events", () => {
+    const event = (
+      sequence: number,
+      kind: "review_ready" | "clarification_asked" | "run_failed" | "session_done",
+      sentence: string,
+      reason: "run_error" | "budget_exhausted" | null = null,
+    ): BotThreadMessage => ({
+      id: `e${sequence}`,
+      sequence,
+      requestId: `er${sequence}`,
+      turnId: null,
+      createdAt: "2026-12-19T10:05:00.000Z",
+      view: "session_event",
+      event: {
+        event: kind,
+        sentence,
+        session: {
+          id: "b0750000-0000-4000-8000-000000000001",
+          number: 142,
+          title: "Fix flaky checkout test",
+          path: "/w/acme/sessions/142",
+        },
+        stageName: "Plan",
+        reason,
+      },
+    });
+
+    it("shows each notice as its sentence and a link to the session, with no buttons", () => {
+      renderView(
+        initialBotThreadState(
+          page([
+            user,
+            event(2, "review_ready", "The Plan stage (version 2) of #142 is ready for review."),
+            event(3, "clarification_asked", "#142 has a question waiting for an answer."),
+            event(
+              4,
+              "run_failed",
+              "#142 stopped: its execution budget is exhausted.",
+              "budget_exhausted",
+            ),
+            event(5, "session_done", "#142 was approved at its last stage and is done."),
+          ]),
+        ),
+      );
+      const log = screen.getByRole("log", { name: "Conversation with Wallie" });
+      expect(within(log).getByText("Ready for review")).toBeInTheDocument();
+      expect(within(log).getByText("Question waiting")).toBeInTheDocument();
+      expect(within(log).getByText("Budget exhausted")).toBeInTheDocument();
+      expect(within(log).getByText("Done")).toBeInTheDocument();
+      expect(
+        within(log).getByText("The Plan stage (version 2) of #142 is ready for review."),
+      ).toBeInTheDocument();
+      const links = within(log).getAllByRole("link");
+      expect(links.map((link) => link.getAttribute("href"))).toEqual(
+        Array(4).fill("/w/acme/sessions/142"),
+      );
+      expect(links.map((link) => link.textContent)).toEqual([
+        "Review #142",
+        "Answer #142",
+        "Open #142",
+        "Open #142",
+      ]);
+      expect(
+        screen.getByRole("link", { name: "Review #142: Fix flaky checkout test" }),
+      ).toBeInTheDocument();
+      expect(within(log).queryByRole("button")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("read marking", () => {
+    function renderSeen(state: BotThreadState) {
+      const onSeen = vi.fn();
+      const props = {
+        canManageWorkspace: true,
+        initialNow: "2026-12-19T10:00:00.000Z",
+        olderStatus: "idle" as const,
+        onConfirmCard: vi.fn(),
+        onDismissCard: vi.fn(),
+        onDismissPending: vi.fn(),
+        onLoadOlder: vi.fn(),
+        onRetryCardRecord: vi.fn(),
+        onSeen,
+        onSend: vi.fn(),
+        workspaceSlug: "acme",
+      };
+      const view = render(<BotChatView {...props} state={state} />);
+      return { onSeen, props, view };
+    }
+
+    function setVisibility(value: DocumentVisibilityState) {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value });
+    }
+
+    afterEach(() => {
+      setVisibility("visible");
+    });
+
+    it("reports the thread seen on load and when messages arrive at the bottom", () => {
+      setVisibility("visible");
+      const { onSeen, props, view } = renderSeen(initialBotThreadState(page([user])));
+      expect(onSeen).toHaveBeenCalledTimes(1);
+      const reply: BotThreadMessage = { ...user, id: "m2", sequence: 2, view: "user", text: "x" };
+      view.rerender(<BotChatView {...props} state={initialBotThreadState(page([user, reply]))} />);
+      expect(onSeen).toHaveBeenCalledTimes(2);
+    });
+
+    it("waits while the tab is hidden and reports when the reader returns", () => {
+      setVisibility("hidden");
+      const { onSeen } = renderSeen(initialBotThreadState(page([user])));
+      expect(onSeen).not.toHaveBeenCalled();
+      setVisibility("visible");
+      fireEvent(document, new Event("visibilitychange"));
+      expect(onSeen).toHaveBeenCalledTimes(1);
+    });
+
+    it("waits while the reader is scrolled up and reports when they reach the bottom", () => {
+      setVisibility("visible");
+      const { onSeen, props, view } = renderSeen(initialBotThreadState(page([user])));
+      onSeen.mockClear();
+      const scroller = document.querySelector<HTMLElement>("[data-bot-thread-scroller]")!;
+      Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: 2_000 });
+      Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 500 });
+      scroller.scrollTop = 100;
+      fireEvent.scroll(scroller);
+      const reply: BotThreadMessage = { ...user, id: "m2", sequence: 2, view: "user", text: "x" };
+      view.rerender(<BotChatView {...props} state={initialBotThreadState(page([user, reply]))} />);
+      expect(onSeen).not.toHaveBeenCalled();
+      scroller.scrollTop = 1_480;
+      fireEvent.scroll(scroller);
+      expect(onSeen).toHaveBeenCalledTimes(1);
+    });
+  });
 });
