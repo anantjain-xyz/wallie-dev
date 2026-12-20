@@ -15,6 +15,11 @@ const providerModelCatalogEntrySchema = z.object({
   outputPerMillion: z.number().finite().nonnegative().nullable(),
   /** Endpoints accept `max_tokens`, prices are present, and the model is not denylisted. */
   foremanCapable: z.boolean(),
+  /**
+   * Endpoints accept `tools`, `tool_choice` and `max_tokens`, which every bot
+   * request requires; `set_bot_model` accepts only such models.
+   */
+  toolCalling: z.boolean(),
   /** The latest refresh no longer listed this model. */
   delisted: z.boolean(),
 });
@@ -48,6 +53,8 @@ export const providerModelCatalogRowsSchema = z
       context_length: z.number().int().positive().nullable(),
       pricing: z.unknown(),
       foreman_capable: z.boolean(),
+      // Absent from a database before the bot model migration.
+      tool_calling: z.boolean().default(false),
       delisted: z.boolean(),
     }),
   )
@@ -60,6 +67,7 @@ export function toProviderModelCatalogEntry(row: {
   context_length: number | null;
   pricing?: unknown;
   foreman_capable: boolean;
+  tool_calling?: boolean;
   delisted: boolean;
 }): ProviderModelCatalogEntry {
   const pricing = pricingSchema.parse(row.pricing);
@@ -70,6 +78,7 @@ export function toProviderModelCatalogEntry(row: {
     inputPerMillion: perMillion(pricing?.prompt),
     outputPerMillion: perMillion(pricing?.completion),
     foremanCapable: row.foreman_capable,
+    toolCalling: row.tool_calling ?? false,
     delisted: row.delisted,
   };
 }

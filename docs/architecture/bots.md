@@ -20,7 +20,9 @@ member (`20261220204300_bot_management.sql`; see
 of older conversation (`20261220204500_bot_thread_summary.sql`, see
 [Thread summary](#thread-summary)), briefs the default bot writes when a
 session needs its owner (`20261220204600_bot_briefs.sql`, see
-[Briefs](#briefs)), and the Wallie tab that shows the conversation.
+[Briefs](#briefs)), the model a member chooses for a bot
+(`20261220204700_bot_model.sql`, see [Model](#model)), and the Wallie tab that
+shows the conversation.
 
 **The worker never changes a session.** The bot can only append a card that
 describes one action. The action runs when the member presses Confirm: their
@@ -47,7 +49,9 @@ name; `src/lib/wallie/` is the stage-running agent, not a bot.
 - `name` is 1–80 trimmed characters with no control characters, `instructions_md`
   at most 20,000 characters, `status` is `active` or `archived`.
   `instructions_revision` counts the saves that changed `instructions_md`; see
-  [Instructions](#instructions).
+  [Instructions](#instructions). `model` is the OpenRouter model the owner
+  chose, or null for the worker's default, with `model_revision`; see
+  [Model](#model).
 
 ## Access surface
 
@@ -63,7 +67,7 @@ not even `service_role`, can insert, update, or delete these tables directly.
 | `ensure_my_bot(p_workspace_id)` → `bots`                                                                                     | `authenticated` | Returns the caller's default bot whatever its status, creating it on first use. Requires active human membership (`42501`).                                                  |
 | `post_bot_message(p_bot_id, p_body_md, p_request_id)` → `bot_messages`                                                       | `authenticated` | Owner only (`42501` otherwise). Appends a user message, idempotent on the request id (`P0005` for different input). Refuses archived bots (`P0003`) and deleting workspaces. |
 | `claim_bot_turn()` → turn, attempt and lease ids                                                                             | `service_role`  | Recovers expired leases, then claims the oldest ready queued turn, member turns before brief turns. No row when nothing is ready.                                            |
-| `begin_bot_turn(p_turn_id, p_attempt_id, p_lease_id)` → `jsonb`                                                              | `service_role`  | The turn's context under the lease: bot, owner, workspace, key ciphertext, `writes_allowed`, `member_message_sequence`, notes, and `brief`; see [Briefs](#briefs).           |
+| `begin_bot_turn(p_turn_id, p_attempt_id, p_lease_id)` → `jsonb`                                                              | `service_role`  | The turn's context under the lease: bot, `model`, owner, workspace, key ciphertext, `writes_allowed`, `member_message_sequence`, notes, `brief`; see [Briefs](#briefs).      |
 | `set_bot_briefs(p_bot_id, p_enabled, p_expected_revision)` → `jsonb`                                                         | `authenticated` | Owner only, default bot only (`PT403`). Turns briefs on or off if the revision matches (`PT409` otherwise); see [Briefs](#briefs).                                           |
 | `heartbeat_bot_turn(p_turn_id, p_attempt_id, p_lease_id)` → `timestamptz`                                                    | `service_role`  | Extends the lease by 90 seconds, capped at the attempt deadline. Null means stop.                                                                                            |
 | `append_bot_turn_message(p_turn_id, p_attempt_id, p_lease_id, p_request_id, author, kind, body, payload)`                    | `service_role`  | Appends a `bot` or `system` message under a live lease, idempotent on the request id. `PT409` when the lease is lost.                                                        |
@@ -78,6 +82,7 @@ not even `service_role`, can insert, update, or delete these tables directly.
 | `rename_bot(p_bot_id, p_name)` → `bots`                                                                                      | `authenticated` | Owner only. Not the default bot (`PT403`) or an archived one (`P0003`).                                                                                                      |
 | `archive_bot(p_bot_id)` / `unarchive_bot(p_bot_id)` → `jsonb`                                                                | `authenticated` | Owner only. Not the default bot (`PT403`). Archiving cancels the bot's queued and running turns.                                                                             |
 | `set_bot_instructions(p_bot_id, p_instructions_md, p_expected_revision)` → `jsonb`                                           | `authenticated` | Owner only. Replaces the instructions if the revision matches (`PT409` otherwise); see [Instructions](#instructions).                                                        |
+| `set_bot_model(p_bot_id, p_model, p_expected_revision)` → `jsonb`                                                            | `authenticated` | Owner only. Sets the bot's model, or clears it with null, if the revision matches (`PT409` otherwise); see [Model](#model).                                                  |
 | `get_bot_usage(p_bot_id)` → `jsonb`                                                                                          | `authenticated` | Owner only. Usage over the last 24 hours, 7 and 30 days; see [Usage report](#usage-report).                                                                                  |
 | `retry_bot_turn(p_bot_id, p_turn_id, p_request_id)` → `jsonb`                                                                | `authenticated` | Owner only. Queues a new turn that answers a failed turn's messages, or says why not; see [Try again](#try-again).                                                           |
 | `begin_bot_model_call(turn, attempt, lease, p_step, p_model)` → `jsonb`                                                      | `service_role`  | Checks the owner's spend limits and opens the call's ledger row, or refuses; see [Spend](#spend).                                                                            |
@@ -219,12 +224,52 @@ message text, tool output or key material.
 
 ### Model
 
-`WALLIE_BOT_MODEL` (worker env, `src/env/worker.ts`) is an exact OpenRouter
-model ID that supports tool calling. Default `anthropic/claude-sonnet-5.5`. On
-Cloudflare set it as a Worker variable; the Worker reads it from `process.env`
-(`nodejs_compat_populate_process_env`). Requests set
-`provider.require_parameters` so only providers that honor tools are used, and
-`provider.data_collection: "deny"`.
+A turn runs on the model its bot's owner chose, or on the worker's default
+when they chose none.
+
+- **Default.** `WALLIE_BOT_MODEL` (worker env, `src/env/worker.ts`) is an
+  exact OpenRouter model ID that supports tool calling. Default
+  `anthropic/claude-sonnet-5.5`. On Cloudflare set it as a Worker variable;
+  the Worker reads it from `process.env`
+  (`nodejs_compat_populate_process_env`). Members cannot read it; the
+  [usage report](#usage-report) names the model of the newest answer.
+- **The owner's choice.** `bots.model` is an exact OpenRouter model id,
+  `<author>/<model>` (`bots_model_check`; `BOT_MODEL_ID_PATTERN` in
+  `src/lib/bots/contracts.ts`), or null to follow the default.
+  `set_bot_model(p_bot_id, p_model, p_expected_revision)` is the only writer:
+  owner only (`42501`), not for an archived bot (`P0003`) or a deleting
+  workspace (`P0010`), and guarded by `bots.model_revision` like the
+  instructions (`PT409`; storing the stored value again is a no-op that
+  succeeds). Null clears the choice. Each of a member's bots has its own
+  model.
+- **Only models that can run a bot.** Every request sends `tools`,
+  `tool_choice` and `max_tokens` with `provider.require_parameters`, so only
+  providers that honor them are used (and `provider.data_collection: "deny"`).
+  `set_bot_model` therefore accepts a model only when the
+  [live OpenRouter catalog](model-catalog.md) lists it, has not dropped it,
+  and says it supports those three parameters
+  (`internal.bot_model_problem`: `invalid_id`, `not_listed`, `delisted`,
+  `no_tool_calling`; `22023` with the problem as detail). The catalog is a
+  cache refreshed every 12 hours, so a model newer than the last refresh
+  cannot be chosen yet, and a deployment whose catalog is empty offers no
+  choice: every bot stays on the default. `list_provider_model_catalog`
+  returns the same test as `tool_calling`, which the picker filters on.
+- **When it applies.** `begin_bot_turn` returns `model`, and the runner reads
+  it once (`context.model ?? default`), so the choice applies from the next
+  attempt that begins. A running attempt keeps its model: every model call,
+  the thread summary's included, uses it, and `begin_bot_model_call` refuses a
+  second model for a step already begun (`P0005`). The ledger
+  (`bot_model_calls.model`) and the answer's `payload.model` record the model
+  of each call, as before.
+- **Who pays.** Unchanged: the workspace's OpenRouter key, under the
+  workspace's per-member [spend limits](#spend). A member can choose a model
+  that costs more per reply than the default; the daily dollar limit and the
+  model call cap are what bound it. Nothing restricts which listed models a
+  member may choose.
+- **A model that stops working.** The choice is not re-checked at run time. If
+  OpenRouter drops the model or its tool support afterwards, its turns fail as
+  `provider_unavailable`, and the Model section of the settings dialog warns
+  that replies may fail until the owner chooses another model.
 
 ### Credential: the workspace pays
 
@@ -949,11 +994,12 @@ replaces `bots.instructions_md` and answers
   and says how many those are; a call with a null value is
   `not_recorded_calls`, never zero, and `sum` is null when no call recorded
   the axis. `cost_usd` is the exact `numeric` sum.
-- **Model.** The worker picks the model from its environment
-  (`resolveBotModel`), which members cannot read. `latest_answer.model` is the
+- **Model.** A bot runs on its owner's choice or, without one, on the model
+  the worker takes from its environment (`resolveBotModel`), which members
+  cannot read; see [Model](#model). `latest_answer.model` is the
   `payload.model` string of the newest final answer (at most 200 characters,
   null when absent), so the report names the model that actually answered
-  last without exposing configuration.
+  last, also for a bot on the default.
 - Spend limits are in [Spend](#spend).
 - It answers for an archived bot and a deleting workspace: reading usage
   changes nothing.
@@ -1902,6 +1948,20 @@ resultCode?}`, which calls `resolve_bot_card` with the RLS client
   Above the instructions, a bot other than the default has its name (rename)
   and Archive, which asks first; an archived bot shows Unarchive. The default
   bot's settings explain why it has neither.
+- **Model.** Between the name and the instructions, the Model section
+  (`bot-model-section.tsx`) shows "Wallie's default" or the chosen model with
+  its name, list price and context length from the catalog.
+  `GET /api/bots/<botId>/model` returns `{model, revision}` through RLS;
+  `PUT` `{model, expectedRevision}` (`model: null` for the default) calls
+  `set_bot_model` and maps `PT409` to 409 `stale`, `22023` and a malformed id
+  to 422 `invalid_model`, `P0003` and `P0010` to 409. Both share
+  `RATE_LIMITS.botSettings`. Change model opens a picker: the default first,
+  then a searchable list of the catalog's models that are listed and have
+  `toolCalling` (`GET /api/model-catalog`, fetched only once the section needs
+  it), each with its price per million tokens. Nothing is stored until Save
+  model; a stale save shows the stored model again. An archived bot shows its
+  model without the button. A saved model the catalog has dropped, or that
+  lost tool calling, gets a warning (`botModelWarning`).
 
 The `/dev/bots` fixture renders the chat view with fixture threads, including
 every card state, every session event, the unread badge, each Try again state,
@@ -1914,13 +1974,16 @@ owners' table with not-recorded values and an empty workspace.
 `/dev/bots/management` shows a second bot with the switcher, New bot (empty,
 filled, each refusal, creating, at the cap) and the name and archive section;
 `/dev/bots/switcher` the open menu with unread counts and the archived group;
-`/dev/bots/archive-confirm` the archive confirmation.
+`/dev/bots/archive-confirm` the archive confirmation; `/dev/bots/model` the
+Model section (the default, a chosen model, the picker, saving, a refused
+save, a stale save, a dropped model, no model list, archived, loading, failed
+to load).
 
 ## Verification
 
 ```sh
 supabase db reset
-pnpm check:db-tests supabase/tests/bots.sql supabase/tests/bot_turn_runner.sql supabase/tests/bot_read_tools.sql supabase/tests/bot_action_cards.sql supabase/tests/bot_session_events.sql supabase/tests/bot_session_events_concurrency.sql supabase/tests/bot_settings.sql supabase/tests/bot_memory.sql supabase/tests/bot_management.sql supabase/tests/bot_spend.sql supabase/tests/bot_thread_summary.sql supabase/tests/bot_briefs.sql
+pnpm check:db-tests supabase/tests/bots.sql supabase/tests/bot_turn_runner.sql supabase/tests/bot_read_tools.sql supabase/tests/bot_action_cards.sql supabase/tests/bot_session_events.sql supabase/tests/bot_session_events_concurrency.sql supabase/tests/bot_settings.sql supabase/tests/bot_memory.sql supabase/tests/bot_management.sql supabase/tests/bot_spend.sql supabase/tests/bot_thread_summary.sql supabase/tests/bot_briefs.sql supabase/tests/bot_model.sql
 pnpm test src/lib/bots src/features/bots src/app/api/bots src/app/api/workspaces src/features/settings/bot-spend-section.test.tsx
 ```
 
@@ -1951,6 +2014,14 @@ access, archived bots and deleting workspaces; exact usage sums per window
 with not-recorded calls from the ledger and the database clock; and every Try again rule
 above, the retryable codes, the card gate and `member_message_sequence`
 through a retry, and replay.
+`supabase/tests/bot_model.sql` covers the model choice: grants and the
+pinned required parameters, each `bot_model_problem`, the column checks,
+choosing, the no-op, the revision guard, clearing with null, each refused
+model, owner-only access (another member, a workspace owner, no user id, a
+deactivated owner), a second bot with its own model, a stored model the
+catalog dropped, archived bots and deleting workspaces, `begin_bot_turn`'s
+`model` with and without a choice, a running attempt keeping its model
+(`P0005`), and the catalog's `tool_calling` flag.
 `supabase/tests/bot_spend.sql` covers the ledger and limits: grants and the
 pinned bounds, the spend codes not retryable, begin and record under the
 fence (idempotency, `P0005`, `P0002`, another lease, an expired lease, a

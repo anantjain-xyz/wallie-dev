@@ -23,6 +23,8 @@ export const fixtureModelCatalog: ProviderModelCatalogEntry[] = [
   inputPerMillion: input as number | null,
   outputPerMillion: output as number | null,
   foremanCapable: foremanCapable as boolean,
+  // The fixture's foreman-capable models are the ones that call tools.
+  toolCalling: foremanCapable as boolean,
   delisted: false,
 }));
 
@@ -33,6 +35,7 @@ fixtureModelCatalog.push({
   inputPerMillion: 1,
   outputPerMillion: 2,
   foremanCapable: true,
+  toolCalling: true,
   delisted: true,
 });
 
