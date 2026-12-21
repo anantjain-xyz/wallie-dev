@@ -91,7 +91,7 @@ export async function loadOwnProfileDisplay(supabase: SupabaseServerClient, user
 export async function getDefaultWorkspace(supabase: SupabaseServerClient) {
   const { data, error } = await supabase
     .from("workspaces")
-    .select("id, name, slug")
+    .select("id, name, slug, deletion_requested_at")
     .order("updated_at", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -147,12 +147,16 @@ export async function getWorkspaceBySlugForUser(
  * Where a signed-in member lands when they open the app: Wallie, their default
  * bot, in their most recently updated workspace. `getDefaultWorkspace` only
  * sees workspaces where they are an active human member, which is exactly who
- * can open Wallie.
+ * can open Wallie. A workspace being deleted refuses new rows, so opening Wallie
+ * there could fail to provision the bot; those land on the board instead.
  */
 export async function resolveAuthenticatedHomePath(supabase: SupabaseServerClient) {
   const workspace = await getDefaultWorkspace(supabase);
 
-  return workspace ? workspaceBotPath(workspace.slug) : onboardingWorkspacePath();
+  if (!workspace) return onboardingWorkspacePath();
+  return workspace.deletion_requested_at
+    ? workspaceBasePath(workspace.slug)
+    : workspaceBotPath(workspace.slug);
 }
 
 export async function resolveAuthenticatedSettingsPath(supabase: SupabaseServerClient) {
