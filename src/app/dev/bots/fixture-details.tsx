@@ -34,7 +34,7 @@ function useFixtureApi(bots: Parameters<typeof installBotFixtureApi>[0]["bots"])
 
 /**
  * A bot's conversation with the real Details panel beside it, as the Wallie
- * tab lays them out. Settings in the header opens the panel; every save goes
+ * tab lays them out. Details in the header opens and closes the panel; every save goes
  * to `fixture-api.ts`, so the header and the panel update as they would.
  */
 export function FixtureDetails({
@@ -50,6 +50,7 @@ export function FixtureDetails({
   const [state, dispatch] = useReducer(botThreadReducer, page, initialBotThreadState);
   const [open, setOpen] = useState(initiallyOpen);
   const chatRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<(() => void) | null>(null);
   useBotThreadPinnedOnResize(chatRef);
   const bot = state.bot;
 
@@ -67,17 +68,22 @@ export function FixtureDetails({
         <BotChatView
           canManageWorkspace
           className="h-full"
+          detailsOpen={open}
           initialNow="2026-12-19T16:00:00.000Z"
           olderStatus="idle"
           onConfirmCard={() => undefined}
           onDismissCard={() => undefined}
           onDismissPending={(requestId) => dispatch({ type: "pending-dismissed", requestId })}
           onLoadOlder={() => undefined}
-          onOpenSettings={() => setOpen(true)}
           onRetryCardRecord={() => undefined}
           onSend={(text, requestId) =>
             dispatch({ type: "send-started", requestId: requestId ?? crypto.randomUUID(), text })
           }
+          onToggleDetails={() => {
+            if (!open) setOpen(true);
+            else if (closeRef.current) closeRef.current();
+            else setOpen(false);
+          }}
           state={state}
           workspaceSlug="acme"
         />
@@ -85,6 +91,7 @@ export function FixtureDetails({
       {ready ? (
         <BotDetailsPanel
           bot={bot}
+          closeRef={closeRef}
           defaultTab={defaultTab}
           onBotChanged={botChanged}
           onOpenChange={setOpen}

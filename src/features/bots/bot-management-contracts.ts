@@ -11,7 +11,7 @@ import { workspaceBotPath } from "@/lib/routes";
 
 /**
  * Several bots per member (docs/architecture/bots.md, "Several bots"): the
- * switcher's bot summary, the routes' paths and error codes, and the name
+ * bot list's entries, the routes' paths and error codes, and the name
  * rules `create_bot`, `rename_bot` and `set_bot_profile` apply. The job, look
  * and colour rules are in `src/lib/bots/appearance.ts`. Client-safe.
  */
@@ -37,7 +37,7 @@ export type BotPreviewAuthor = "user" | "bot";
  */
 export type BotPreview = { text: string; author: BotPreviewAuthor };
 
-/** One of the viewer's bots, as the switcher, the nav badge and the bot list read it. */
+/** One of the viewer's bots, as the sidebar's bot list, its unread badge and Archived bots read it. */
 export type BotListEntry = {
   id: string;
   name: string;

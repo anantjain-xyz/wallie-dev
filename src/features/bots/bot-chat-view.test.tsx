@@ -4,7 +4,6 @@ import "@testing-library/jest-dom/vitest";
 
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ReactNode } from "react";
 
 import {
   TEST_ANSWER,
@@ -58,8 +57,8 @@ function renderView(
   state: BotThreadState,
   props: {
     canManageWorkspace?: boolean;
-    headerActions?: ReactNode;
-    onOpenSettings?: () => void;
+    detailsOpen?: boolean;
+    onToggleDetails?: () => void;
     onRetryTurn?: (turnId: string) => void;
     onStop?: () => void;
     onUnarchive?: () => Promise<string | null>;
@@ -70,7 +69,7 @@ function renderView(
   render(
     <BotChatView
       canManageWorkspace={props.canManageWorkspace ?? true}
-      headerActions={props.headerActions}
+      detailsOpen={props.detailsOpen}
       initialNow="2026-12-19T10:00:00.000Z"
       olderStatus="idle"
       onDismissPending={vi.fn()}
@@ -78,10 +77,10 @@ function renderView(
       onDismissCard={vi.fn()}
       onRetryCardRecord={vi.fn()}
       onLoadOlder={vi.fn()}
-      onOpenSettings={props.onOpenSettings}
       onRetryTurn={props.onRetryTurn}
       onSend={onSend}
       onStop={props.onStop}
+      onToggleDetails={props.onToggleDetails}
       onUnarchive={props.onUnarchive}
       state={state}
       takeComposerFocus={props.takeComposerFocus}
@@ -402,7 +401,9 @@ describe("BotChatView", () => {
   it("replaces the composer with the archived note for an archived bot", () => {
     renderView(initialBotThreadState({ ...page([user]), bot: { ...bot, status: "archived" } }));
     expect(screen.queryByRole("textbox", { name: "Message Wallie" })).toBeNull();
-    expect(screen.getByText(/Wallie is archived/u)).toBeInTheDocument();
+    expect(screen.getByText(/Wallie is archived/u)).toHaveTextContent(
+      "Unarchive it from Details or from Archived bots in Settings to talk again.",
+    );
   });
 });
 
@@ -1329,24 +1330,6 @@ describe("BotChatView Try again", () => {
     expect(take).toHaveBeenCalledOnce();
     expect(screen.getByRole("textbox", { name: /Message Wallie/ })).toHaveFocus();
   });
-
-  it("shows header actions before Settings", () => {
-    renderView(failedState(), {
-      headerActions: <button type="button">Bots</button>,
-      onOpenSettings: () => undefined,
-    });
-    const buttons = screen.getAllByRole("button").map((button) => button.textContent);
-    expect(buttons.indexOf("Bots")).toBe(buttons.indexOf("Settings") - 1);
-  });
-
-  it("opens settings from the header", () => {
-    const onOpenSettings = vi.fn();
-    renderView(failedState(), { onOpenSettings });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Wallie settings: name, instructions and usage" }),
-    );
-    expect(onOpenSettings).toHaveBeenCalled();
-  });
 });
 
 describe("BotChatView conversation layout", () => {
@@ -1633,12 +1616,115 @@ describe("BotChatView archived", () => {
     let resolve: (value: string | null) => void = () => undefined;
     const onUnarchive = vi.fn(() => new Promise<string | null>((done) => (resolve = done)));
     renderView(initialBotThreadState({ ...page([]), bot: archivedBot }), { onUnarchive });
-    expect(document.querySelector("[data-wallie-mood='sleeping']")).not.toBeNull();
+    expect(
+      document.querySelector("[data-bot-empty='archived'] [data-wallie-mood='sleeping']"),
+    ).not.toBeNull();
     expect(screen.queryByRole("button", { name: BOT_STARTER_PROMPTS[0] })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Unarchive" }));
     expect(onUnarchive).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "Unarchiving…" })).toBeDisabled();
     resolve("This bot isn’t available any more. Reload the page.");
     expect(await screen.findByRole("alert")).toHaveTextContent("isn’t available any more");
+  });
+});
+
+describe("BotChatView header", () => {
+  const custom = {
+    ...bot,
+    id: "research",
+    isDefault: false,
+    name: "Research",
+    job: "Digs into failed runs\nand says why.",
+    look: "sparky",
+    color: "orange",
+  } as const;
+  const header = () => document.querySelector("[data-bot-header]") as HTMLElement;
+  const queued: BotTurnView = {
+    id: "t1",
+    status: "queued",
+    errorCode: null,
+    errorDetail: null,
+    queuedAt: "2026-12-19T10:00:00.000Z",
+    retryOfTurnId: null,
+    updatedAt: "2026-12-19T10:00:00.000Z",
+  };
+
+  it("names the bot and shows its job on one line, in full for hover", () => {
+    renderView(initialBotThreadState({ ...page([user]), bot: custom }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Research$/u);
+    const job = header().querySelector("[data-bot-job]") as HTMLElement;
+    expect(job).toHaveTextContent("Digs into failed runs and says why.");
+    expect(job).toHaveAttribute("title", "Digs into failed runs\nand says why.");
+    expect(job).toHaveClass("truncate");
+    expect(within(header()).queryByText("Archived")).toBeNull();
+  });
+
+  it("keeps a short line for a bot without a job", () => {
+    renderView(initialBotThreadState(page([user])));
+    expect(header().querySelector("[data-bot-job]")).toHaveTextContent(
+      "Keeps an eye on your sessions",
+    );
+    cleanup();
+    renderView(initialBotThreadState({ ...page([user]), bot: { ...custom, job: "  " } }));
+    expect(header().querySelector("[data-bot-job]")).toHaveTextContent(
+      "Your own assistant in this workspace",
+    );
+  });
+
+  it("tags an archived bot and lets its avatar sleep", () => {
+    renderView(initialBotThreadState({ ...page([user]), bot: { ...custom, status: "archived" } }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("ResearchArchived");
+    expect(header().querySelector("[data-bot-archived-tag]")).toHaveTextContent("Archived");
+    expect(
+      header().querySelector("[data-bot-header-avatar] [data-wallie-mood='sleeping']"),
+    ).not.toBeNull();
+  });
+
+  it("shows the avatar working while a turn is queued or running", () => {
+    renderView(initialBotThreadState(page([user], { turns: [queued] })));
+    const avatar = header().querySelector("[data-bot-header-avatar]") as HTMLElement;
+    expect(avatar).toHaveAttribute("data-bot-header-avatar", "working");
+    expect(avatar).toHaveAttribute("data-wallie-poke");
+    cleanup();
+    // An answered thread: the newest message's turn has succeeded.
+    renderView(
+      initialBotThreadState(page([user], { turns: [{ ...queued, status: "succeeded" }] })),
+    );
+    expect(header().querySelector("[data-bot-header-avatar]")).toHaveAttribute(
+      "data-bot-header-avatar",
+      "idle",
+    );
+  });
+
+  it("says the bot is private to the member, with the reason for assistive tech", () => {
+    renderView(initialBotThreadState(page([user])));
+    const note = header().querySelector("[data-bot-private]") as HTMLElement;
+    expect(note).toHaveTextContent(
+      "Private to you. Only you can see this bot and its conversation.",
+    );
+    expect(note).toHaveAttribute("tabindex", "0");
+  });
+
+  it("toggles the Details panel from the header", () => {
+    const onToggleDetails = vi.fn();
+    renderView(initialBotThreadState(page([user])), { onToggleDetails });
+    const button = screen.getByRole("button", { name: "Wallie details" });
+    expect(button).toHaveTextContent("Details");
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(button).toHaveAttribute("data-bot-details-trigger");
+    fireEvent.click(button);
+    expect(onToggleDetails).toHaveBeenCalledOnce();
+    cleanup();
+    renderView(initialBotThreadState(page([user])), { detailsOpen: true, onToggleDetails });
+    expect(screen.getByRole("button", { name: "Wallie details" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  });
+
+  it("offers no Details button without a handler, and no other header controls", () => {
+    renderView(initialBotThreadState(page([user])));
+    expect(screen.queryByRole("button", { name: "Wallie details" })).toBeNull();
+    expect(within(header()).queryAllByRole("button")).toHaveLength(0);
   });
 });

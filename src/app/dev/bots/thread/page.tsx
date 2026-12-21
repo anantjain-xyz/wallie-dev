@@ -16,6 +16,7 @@ const LABELS: Record<ThreadState, string> = {
   archived: "Archived bot",
   "archived-empty": "Archived, no messages",
   custom: "Custom look and colour",
+  "long-name": "Long name and job",
   cards: "Action cards waiting",
   "text-cards": "Text cards waiting",
   drafts: "Edited drafts",

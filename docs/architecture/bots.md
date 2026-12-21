@@ -2301,7 +2301,20 @@ resultCode?, sentText?}`, which calls `resolve_bot_card` with the RLS client
   cannot queue two turns; a refusal explains itself and drops the button.
   Once a turn retries it, the notice says "You asked Wallie to try again" and
   Wallie shows as working. Sending a new message removes the button.
-- **Details.** The header's Settings button opens the Details panel
+- **Header.** `bot-chat-view.tsx`: the bot's own avatar (48 px, 36 px on a
+  phone, a poke target sharing the sidebar's `bot-${id}` motion and its mood
+  rule: working while a turn is queued or running, asleep once archived), the
+  name with an "Archived" tag for an archived bot, and the job on one line,
+  cut with an ellipsis (the full job is in its `title` and its text; a bot
+  without a job shows a short fixed line). "Private to you", with a lock,
+  explains on hover, focus and to screen readers that only the member can see
+  the bot and its conversation; when the header is narrow (a phone, or beside
+  the docked panel) only the lock shows. The Details button
+  (`data-bot-details-trigger`, named "<bot> details", `aria-expanded` while the
+  panel is open) opens the panel, and closes it again when it is docked,
+  through the panel's own close (`closeRef`), so a field in progress still
+  saves and unsaved instructions still ask first.
+- **Details.** The header's Details button opens the Details panel
   (`bot-details-panel.tsx`, loaded on first open through
   `bot-details-panel-lazy.tsx`). From `md` up it docks beside the
   conversation, which stays usable and keeps its newest message in view
@@ -2360,7 +2373,8 @@ renders one conversation full height: a normal thread, a reply in progress
 with Stop (and a button that delivers the reply), thinking before any tool
 step, a stopped reply, a Stop that failed, a failed reply with Try again, a
 long thread across days, a new thread for the default bot and for a bot with
-a custom look and colour, an archived bot with and without messages, every
+a custom look and colour, a bot with the longest name and a long job, an
+archived bot with and without messages, every
 action and text card waiting, cards confirming and dismissing, resolved cards
 (done, dismissed, failed, not confirmed, a result to save again, expired,
 unknown), an expired card, every session event with its questions, and a
@@ -2371,7 +2385,7 @@ renders Bot spending in every form state, read-only for a member, and the
 owners' table with not-recorded values and an empty workspace.
 `/dev/bots/create` opens the New bot dialog against a fixture API
 (`?cap=1` at the cap); `/dev/bots/details` the Details panel beside a
-conversation (`?bot=default|archived`, `?tab=`, `?open=0`);
+conversation (`?bot=default|archived|long`, `?tab=`, `?open=0`);
 `/dev/bots/management` shows a second bot, New bot (empty, a template, each
 refusal, creating, at the cap) and the Profile tab (custom, default,
 archived, saving, saved, failed);

@@ -39,6 +39,7 @@ export const THREAD_STATES = [
   "archived",
   "archived-empty",
   "custom",
+  "long-name",
   "cards",
   "text-cards",
   "drafts",
@@ -81,6 +82,15 @@ const release: BotSummary = {
   job: "Watches release sessions and flags blockers.",
   look: "sparky",
   color: "orange",
+};
+
+/** The longest name a bot may have and a job of several lines, for the header's truncation. */
+const longNamed: BotSummary = {
+  ...release,
+  name: "Release, deploy and incident watcher for the payments and billing platform teams",
+  job: "Watches every release session for the payments and billing platform, flags blockers before the deploy window,\nand drafts a short summary for the incident channel when a run fails twice in a row.",
+  look: "dot",
+  color: "teal",
 };
 
 const pad = (n: number) => String(n).padStart(12, "0");
@@ -427,10 +437,12 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
   const c = turnId(3);
   switch (state) {
     case "conversation":
-    case "custom": {
+    case "custom":
+    case "long-name": {
       const turns = history(t);
+      const bot = state === "custom" ? release : state === "long-name" ? longNamed : wallie;
       return {
-        page: page(state === "custom" ? release : wallie, t.messages, turns),
+        page: page(bot, t.messages, turns),
         arrival: null,
       };
     }

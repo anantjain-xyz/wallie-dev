@@ -10,6 +10,16 @@ const TABS = new Set<string>(["profile", "instructions", "memory", "usage"]);
 function thread(bot: string | undefined): BotThreadPage {
   if (bot === "archived") return researchThread("archived");
   const page = researchThread("active");
+  if (bot === "long") {
+    return {
+      ...page,
+      bot: {
+        ...page.bot,
+        name: "Release, deploy and incident watcher for the payments and billing platform teams",
+        job: "Watches every release session for the payments and billing platform, flags blockers before the deploy window, and drafts a short summary for the incident channel.",
+      },
+    };
+  }
   if (bot !== "default") return page;
   return {
     ...page,
@@ -27,8 +37,8 @@ function thread(bot: string | undefined): BotThreadPage {
 
 /**
  * A bot's conversation with the Details panel open beside it, running the
- * real panel against fixture routes. `?bot=default|archived` picks the bot
- * (Research, a custom bot, by default), `?tab=` the first tab, and
+ * real panel against fixture routes. `?bot=default|archived|long` picks the bot
+ * (Research, a custom bot, by default; `long` has the longest name and a long job), `?tab=` the first tab, and
  * `?open=0` starts with the panel closed.
  */
 export default async function BotDetailsFixturePage({
