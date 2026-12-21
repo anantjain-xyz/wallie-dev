@@ -38,6 +38,7 @@
     "test/fixtures/privileged-imports",
     "test/fixtures/trusted-prompts",
     "cloudflare",
+    "mobile",
     ".wallie",
     ".wrangler"
   ]

@@ -1,0 +1,4 @@
+node_modules
+
+# Recreated by `pnpm sync` (cap sync): links into node_modules.
+ios/App/CapApp-SPM/symlinks
