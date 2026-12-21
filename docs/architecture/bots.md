@@ -201,9 +201,9 @@ payloads omit the fencing columns.
 ### Reply stream
 
 While the model writes an answer, the worker broadcasts the text written so
-far, so the owner could watch it appear. The bots tab does not show it yet:
-it still shows the answer when the stored message arrives. The broadcast is
-best effort and never stored; nothing else changes. The stored answer (one
+far, and the bots tab shows it appearing where the answer will go (see
+[Client](#reply-stream-client) below). The broadcast is best effort and
+never stored; nothing else changes. The stored answer (one
 `bot`/`message` row, redacted and cut to 15,000 characters as before),
 usage, billing, the ledger and [Stop](#stop) are exactly as without it, and
 the thread summary call does not stream.
@@ -257,6 +257,54 @@ the thread summary call does not stream.
 - **Wiring.** Both runtimes pass `realtimeBotReplyTransport(admin)` to
   `drainBotTurns`; without a transport (tests, other callers) no call
   streams.
+
+#### Reply stream client
+
+- **Subscription.** `BotChat` subscribes to the bot's topic with
+  `subscribeBotReplyStream` (`src/features/bots/bot-reply-stream-subscription.ts`):
+  a channel of its own (`config: { private: true }`; a private broadcast
+  topic cannot share the thread's `postgres_changes` channel), joined
+  through `subscribeDeferredAuthenticatedChannel`, which sets the member's
+  token on the Realtime client first. It is not a recovery source: a channel
+  that fails, times out or is refused changes nothing on screen and reports
+  no outage; the thread works as without it, from its stored messages. Every
+  payload is parsed with `botReplyDeltaSchema` or `botReplyResetSchema`, and
+  anything that fails is dropped. It unsubscribes on unmount and when the bot
+  changes.
+- **State.** The thread reducer keeps `replyStream`
+  (`src/features/bots/bot-reply-stream.ts`): one turn's `{attemptId, step,
+text}` and the steps whose stream ended. It takes events only for the turn
+  the thread runs (`botReplyStreamTurnId`: the running turn whose answer or
+  failure notice is not loaded; before a read shows it running, the oldest
+  queued turn or the newest message's unread turn, so the first deltas are
+  not lost to a read still on its way). A delta at the held length appends;
+  offset 0 of a step not seen yet starts that step and ends the one shown (a
+  newer step or attempt); any other gap ends the step here, and its later
+  deltas are ignored. A `reply_reset` drops its step. Nothing is dropped by
+  an event the server does not send: `botReplyStreamView` shows the text only
+  while its turn is still that turn, so the turn ending (succeeded, failed,
+  canceled, a lost lease), its answer or failure notice arriving, the
+  thread becoming unavailable, or this tab's [Stop](#stop) being on its way
+  hides it, and a late delta after any of those is ignored.
+- **Rendering.** The text goes where the answer will go: at the end of the
+  turn's bot group, in the same type as the stored answer, with a blinking
+  caret at its end (still under reduced motion). While it shows it takes the
+  working line's place, and the steps so far fold into the activity line, as
+  they do once the answer is in; before any text, the working line shows as
+  before. It is parsed as a small Markdown subset into React elements
+  (`src/features/bots/bot-stream-text.tsx`: paragraphs, hard line breaks,
+  headings, bold, italic, inline code, fenced code blocks, simple lists;
+  links show their label as text), never as HTML, so markup in it reads as
+  written. The element classes are the server renderer's (`artifact-content`),
+  so when the stored answer arrives it replaces the text in place, in the
+  same group, without a second copy. The streamed text is not a live region:
+  the stored answer is what is announced, as before. The scroller follows
+  the growing text while the member is at the bottom, and leaves them where
+  they are when they scrolled up.
+- **Fixtures.** `/dev/bots/thread?state=streaming` plays a reply through the
+  reducer (text before a tool call, its reset, the tool step, the answer,
+  the stored answer); `?state=mid-stream` stops partway, and its Deliver the
+  reply control hands over to the stored answer.
 
 ## Turn runner
 
@@ -1291,7 +1339,9 @@ finished_at, updated_at`), never the fencing ids or the retry request id.
   the turn already appended stay. A stopped queued turn is never claimed:
   claim takes only `queued` turns.
 - **How fast it stops.** The chat reflects the stop at once (the route's
-  answer, and Realtime on `bot_turns`). The worker never starts another
+  answer, and Realtime on `bot_turns`), and hides any reply text streaming
+  in as soon as Stop is pressed: a stopped reply keeps no partial text (see
+  [Reply stream client](#reply-stream-client)). The worker never starts another
   model call or tool step: each is behind a fenced RPC, so it stops at the
   next one, without any extra polling. A model call already sent runs to its
   answer (at most the 90-second call timeout, usually seconds) because a
@@ -2304,9 +2354,9 @@ resultCode?, sentText?}`, which calls `resolve_bot_card` with the RLS client
   (or "Writing a brief"), then the newest tool step's label, with a shimmer
   that reduced motion replaces with plain text (`activity-shimmer`). The
   group keeps its key when the answer arrives, so the avatar is not
-  remounted and the answer replaces the line in place. The worker broadcasts
-  the reply while it is written ([Reply stream](#reply-stream)), but the tab
-  does not subscribe to it yet: the answer appears whole.
+  remounted and the answer replaces the line in place. While the reply is
+  written, its text streams in that group in place of the line, and the
+  stored answer replaces it ([Reply stream client](#reply-stream-client)).
 - **Following the thread.** The scroller stays pinned to the bottom while the
   member is there, also when a row grows. Scrolled up, a round button in the
   scroller's corner jumps to the latest message and counts messages that
