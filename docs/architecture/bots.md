@@ -198,6 +198,66 @@ recovery. Claim and finish lock only the turn row.
 Realtime applies RLS, so only the owner receives changes, and `bot_turns`
 payloads omit the fencing columns.
 
+### Reply stream
+
+While the model writes an answer, the worker broadcasts the text written so
+far, so the owner could watch it appear. The bots tab does not show it yet:
+it still shows the answer when the stored message arrives. The broadcast is
+best effort and never stored; nothing else changes. The stored answer (one
+`bot`/`message` row, redacted and cut to 15,000 characters as before),
+usage, billing, the ledger and [Stop](#stop) are exactly as without it, and
+the thread summary call does not stream.
+
+- **Channel.** The private Realtime topic `bot:<bot id>` (lowercase), events
+  `reply_delta` and `reply_reset`. The worker sends with Realtime's HTTP
+  broadcast endpoint through its own service-role client (`channel.httpSend`;
+  no socket is opened, and the channel is removed from the client again after
+  each send, so a worker does not keep one per bot). Messages sent that way
+  are not stored, and `realtime.messages` keeps no row of them.
+- **Who may listen.** Migration `20261221004400_bot_reply_stream` adds one
+  `select` policy on `realtime.messages`, `bot_owner_receives_reply_stream`:
+  broadcast only, for `authenticated`, on a topic that is exactly `bot:`
+  and a lowercase UUID, for the topic being authorized, when
+  `internal.can_access_bot` holds for that bot. That is the thread's own
+  rule: the active human member who owns the bot, also while it is archived;
+  workspace owners, admins and other members get nothing. There is no insert
+  policy, so no browser can send on a bot's topic (the service role bypasses
+  RLS). `supabase/tests/bot_reply_stream.sql` proves each case.
+- **Contract.** `src/lib/bots/reply-stream.ts` has the topic builder, the
+  event names and the payload schemas. A `reply_delta` carries
+  `{turnId, attemptId, step, offset, text}`: `text` goes at `offset` of the step's
+  stream (UTF-16 code units), and a step's deltas are sent in order without
+  gaps, so a receiver whose length is not the next offset has missed one. A
+  `reply_reset` (`{turnId, attemptId, step}`) says the step's text was not an
+  answer: the model called tools (text before a tool call is not part of the
+  thread), or the call failed. The answer's `bot_messages` row carries the
+  same `step`.
+- **Model call.** With a reply stream, `requestBotCompletion` asks for
+  `stream: true` (usage still included) and reads the server-sent events as they
+  arrive (`src/lib/bots/openrouter-stream.ts`): content deltas, tool-call
+  deltas assembled by index, the finish reason, the usage chunk, a
+  mid-stream error, comment lines and `[DONE]`. It returns the same outcome
+  as the non-streaming call, within the same bounds (one choice, at most 16
+  tool calls, the call's timeout, 256 KiB of assembled answer), plus 4 MiB
+  of raw event stream, since each event repeats the response's metadata. A
+  stream that ends without a finish reason, or reports an error, is
+  `provider_unavailable` with whatever usage it reported.
+- **Publisher.** `src/lib/bots/reply-stream-publisher.ts`. Each publish
+  redacts the workspace key in everything written so far and holds back the
+  last `key length - 1` characters, so a key split across deltas is never
+  shown, in part or whole; the published text is a prefix of the redacted
+  answer and only grows, never past the answer's character limit, and never
+  ends on half a surrogate pair. At most one publish per 200 ms, carrying
+  everything since the last, and one with the rest when the call answers.
+  Events go out one at a time, in order, each given up after 2 seconds; a
+  failed or slow event never fails or delays the turn and ends its step's
+  stream (later deltas of the step are dropped, not sent out of order). Once
+  the attempt is lost (a Stop, a lost lease, revoked access), nothing more
+  is sent, not even a reset.
+- **Wiring.** Both runtimes pass `realtimeBotReplyTransport(admin)` to
+  `drainBotTurns`; without a transport (tests, other callers) no call
+  streams.
+
 ## Turn runner
 
 `src/lib/bots/` runs claimed turns on the worker, without a sandbox. It is lib
@@ -225,7 +285,9 @@ it with `runClaimedBotTurn()`. One attempt:
    output). A `propose_session_action` call that appends a card has the card
    as its step's message and appends no `tool_step`; a refused or failed
    proposal appends a `tool_step` like any tool error. The answer is a
-   `message` by `bot` with `payload = {final: true, model, step}`.
+   `message` by `bot` with `payload = {final: true, model, step}`. Each call
+   streams and its text is broadcast while it is written; see
+   [Reply stream](#reply-stream).
 7. Finishes the turn with this attempt's usage.
 
 On a failure the runner appends a `system` `notice` with `payload = {code,
@@ -816,7 +878,9 @@ kind, and shows the sentence without buttons.
 (counted across attempts), 2,048 output tokens per model call, 12,000
 characters per tool result, 15,000 characters per answer, 90 seconds per model
 call, 240 seconds per attempt and never later than 15 seconds before the
-attempt deadline, 256 KiB per provider response. When the tool budget is
+attempt deadline, 256 KiB per provider response (4 MiB of raw events when
+the call streams, the assembled answer still within 256 KiB), one reply
+broadcast per 200 ms with a 2-second send timeout. When the tool budget is
 spent the next call sets `tool_choice: "none"`; a model that still asks for
 tools ends the turn with `max_steps_exhausted`.
 
@@ -850,9 +914,9 @@ keeps its row with no usage; nothing is invented for it. Recording retries
 once and never fails the turn.
 
 A call already sent is never aborted because the lease was lost (a Stop, an
-archive, revoked authority or an expired lease): the request is
-non-streaming, so OpenRouter finishes and bills it whether or not the
-connection stays open, and aborting would only lose its usage. The runner
+archive, revoked authority or an expired lease): streamed or not, a call
+that was sent may be billed however its connection ends, and aborting would
+only lose its usage. The runner
 waits for the answer (bounded by the call's own timeout), records it, and
 stops at its next fenced step; see [Stop](#stop).
 
@@ -1231,8 +1295,10 @@ finished_at, updated_at`), never the fencing ids or the retry request id.
   model call or tool step: each is behind a fenced RPC, so it stops at the
   next one, without any extra polling. A model call already sent runs to its
   answer (at most the 90-second call timeout, usually seconds) because a
-  non-streaming OpenRouter request is billed whether or not it is aborted;
-  the runner records its usage and then stops (see [Usage](#usage)). The
+  sent request may be billed whether or not it is aborted; the runner
+  records its usage and then stops (see [Usage](#usage)). From the moment
+  the worker sees the stop, it broadcasts nothing more of the reply (see
+  [Reply stream](#reply-stream)). The
   30-second heartbeat only matters for that wait: it does not delay the stop
   of any further spending.
 - **Usage and spend.** The ledger is not touched. Every model call the
@@ -2238,8 +2304,9 @@ resultCode?, sentText?}`, which calls `resolve_bot_card` with the RLS client
   (or "Writing a brief"), then the newest tool step's label, with a shimmer
   that reduced motion replaces with plain text (`activity-shimmer`). The
   group keeps its key when the answer arrives, so the avatar is not
-  remounted and the answer replaces the line in place. Nothing is streamed:
-  the answer appears whole.
+  remounted and the answer replaces the line in place. The worker broadcasts
+  the reply while it is written ([Reply stream](#reply-stream)), but the tab
+  does not subscribe to it yet: the answer appears whole.
 - **Following the thread.** The scroller stays pinned to the bottom while the
   member is there, also when a row grows. Scrolled up, a round button in the
   scroller's corner jumps to the latest message and counts messages that
@@ -2404,7 +2471,7 @@ to load).
 
 ```sh
 supabase db reset
-pnpm check:db-tests supabase/tests/bots.sql supabase/tests/bot_turn_runner.sql supabase/tests/bot_read_tools.sql supabase/tests/bot_action_cards.sql supabase/tests/bot_session_events.sql supabase/tests/bot_session_events_concurrency.sql supabase/tests/bot_settings.sql supabase/tests/bot_memory.sql supabase/tests/bot_management.sql supabase/tests/bot_spend.sql supabase/tests/bot_thread_summary.sql supabase/tests/bot_briefs.sql supabase/tests/bot_model.sql supabase/tests/bot_profile.sql supabase/tests/bot_turn_stop.sql
+pnpm check:db-tests supabase/tests/bots.sql supabase/tests/bot_turn_runner.sql supabase/tests/bot_read_tools.sql supabase/tests/bot_action_cards.sql supabase/tests/bot_session_events.sql supabase/tests/bot_session_events_concurrency.sql supabase/tests/bot_settings.sql supabase/tests/bot_memory.sql supabase/tests/bot_management.sql supabase/tests/bot_spend.sql supabase/tests/bot_thread_summary.sql supabase/tests/bot_briefs.sql supabase/tests/bot_model.sql supabase/tests/bot_profile.sql supabase/tests/bot_turn_stop.sql supabase/tests/bot_reply_stream.sql
 pnpm test src/lib/bots src/features/bots src/app/api/bots src/app/api/workspaces src/features/settings/bot-spend-section.test.tsx
 ```
 

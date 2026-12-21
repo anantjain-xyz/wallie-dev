@@ -53,6 +53,11 @@ import {
   cardResolutionsById,
   type BotContextRecord,
 } from "./records";
+import {
+  createBotReplyPublisher,
+  type BotReplyStepStream,
+  type BotReplyStreamTransport,
+} from "./reply-stream-publisher";
 import { botTurnRequestId } from "./request-id";
 import { botModelCallBeginSchema, type BotSpendRefusalCode } from "./spend-contracts";
 import {
@@ -76,6 +81,11 @@ export type BotTurnDependencies = {
   summaryLimits?: Partial<Record<keyof BotThreadSummaryLimits, number>>;
   /** The model of a bot whose owner chose none; `resolveBotModel()` when absent. */
   model?: string;
+  /**
+   * Where the answer is broadcast while it is written (see reply-stream.ts).
+   * Absent: the model calls do not stream.
+   */
+  replyStream?: BotReplyStreamTransport;
 };
 
 /**
@@ -179,9 +189,9 @@ export async function runClaimedBotTurn(
   // fenced RPC refused, or the local lease bound passed): RPCs stop at once and
   // nothing more is written. A model call already sent is the exception: it is
   // never aborted for a lost lease (stopped, archived, revoked or expired).
-  // The request is non-streaming, so OpenRouter finishes and bills it whether
-  // or not the connection stays open; waiting for the answer is what lets
-  // record_bot_model_call (fenced by the ledger row's own ids, not the live
+  // A call that was sent may be billed however the connection ends, streamed
+  // or not, and only its answer says how much; waiting for the answer is what
+  // lets record_bot_model_call (fenced by the ledger row's own ids, not the live
   // lease) record its cost, so a Stop can never hide spend from the dollar
   // limit. The call stays bounded by its own timeout. After it, assertLease
   // and the fenced RPCs (begin_bot_model_call before any further call, every
@@ -627,6 +637,23 @@ export async function runClaimedBotTurn(
       ? Math.min(limits.maxAnswerChars, BOT_BRIEF_LIMITS.maxBriefChars)
       : limits.maxAnswerChars;
     let toolBudget = Math.max(0, maxToolSteps - priorToolSteps);
+    // Best effort and never stored: see reply-stream.ts. Publishes nothing once
+    // `lost` aborts; the stored answer below is what the thread keeps.
+    const replyStream = dependencies.replyStream
+      ? createBotReplyPublisher({
+          transport: dependencies.replyStream,
+          botId: claim.bot_id,
+          turnId: fence.turnId,
+          attemptId: fence.attemptId,
+          apiKey,
+          maxAnswerChars,
+          intervalMs: limits.replyStreamIntervalMs,
+          sendTimeoutMs: limits.replyStreamSendTimeoutMs,
+          lost: lost.signal,
+          onDropped: (droppedStep) =>
+            log("reply_stream_dropped", claim, { step: droppedStep, runtime }),
+        })
+      : null;
     for (;;) {
       assertLease();
       if (budgetEndsAt - Date.now() <= 0) return await fail("turn_timeout");
@@ -642,6 +669,7 @@ export async function runClaimedBotTurn(
       if (remainingMs <= 0) return await fail("turn_timeout");
       // Bounded by its own timeout only, never by the lease (see `lost`).
       const callTimedOut = AbortSignal.timeout(Math.min(limits.requestTimeoutMs, remainingMs));
+      const stream: BotReplyStepStream | undefined = replyStream?.step(step);
       const outcome: BotCompletionOutcome = await requestBotCompletion({
         apiKey,
         model,
@@ -652,7 +680,13 @@ export async function runClaimedBotTurn(
         maxResponseBytes: limits.maxResponseBytes,
         signal: callTimedOut,
         fetcher: dependencies.fetcher,
+        ...(stream ? { onContent: stream.onContent, maxStreamBytes: limits.maxStreamBytes } : {}),
       });
+      // Settle the step's stream first, so the end of the answer (or the reset)
+      // does not wait for the ledger. The text written is this step's answer
+      // only if the call answered without tools. Neither sends once `lost` aborted.
+      if (outcome.status === "completed" && outcome.toolCalls.length === 0) stream?.finish();
+      else stream?.reset();
       usage = addBotUsage(usage, outcome.usage);
       await recordModelCall(outcome.usage);
       assertLease();

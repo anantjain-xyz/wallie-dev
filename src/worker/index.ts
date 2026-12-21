@@ -19,6 +19,7 @@ import { pruneFactoryCommandAdmissions } from "@/lib/factory-command-authorizati
 import { drainFactoryDiagnoses } from "@/lib/factory-diagnosis/worker";
 import { createBotSessionEventDrainer, drainBotSessionEvents } from "@/lib/bots/events";
 import { createBotTurnPool } from "@/lib/bots/pool";
+import { realtimeBotReplyTransport } from "@/lib/bots/reply-stream-publisher";
 import { drainBotTurns, resolveBotModel } from "@/lib/bots/worker";
 import { drainFactoryJudges } from "@/lib/factory-evaluations/judge-worker";
 import { maintainFactoryEvaluationQueue } from "@/lib/factory-evaluations/maintenance";
@@ -244,8 +245,10 @@ async function main() {
     // A member is waiting for a bot's reply, so bot turns poll at the job
     // cadence instead of the 60-second maintenance sweep. Up to four run at
     // once; shutdown waits for running turns like other timer tasks.
+    const replyStream = realtimeBotReplyTransport(admin);
     const botTurns = createBotTurnPool({
-      drain: (options) => drainBotTurns(admin, "node", { ...options, model: botModel }),
+      drain: (options) =>
+        drainBotTurns(admin, "node", { ...options, model: botModel, replyStream }),
       track: (run) => timerTasks.run("bot turn", run),
       isStopping: () => draining,
     });

@@ -54,6 +54,7 @@ import { pruneFactoryCommandAdmissions } from "@/lib/factory-command-authorizati
 import { drainFactoryDiagnoses } from "@/lib/factory-diagnosis/worker";
 import { createBotSessionEventDrainer, drainBotSessionEvents } from "@/lib/bots/events";
 import { createBotTurnPool } from "@/lib/bots/pool";
+import { realtimeBotReplyTransport } from "@/lib/bots/reply-stream-publisher";
 import { drainBotTurns, findBotTurnWork } from "@/lib/bots/worker";
 import { drainFactoryJudges } from "@/lib/factory-evaluations/judge-worker";
 import { maintainFactoryEvaluationQueue } from "@/lib/factory-evaluations/maintenance";
@@ -248,7 +249,11 @@ export class Dispatcher extends DurableObject<Env> {
 
   private runBotTurns(admin: ReturnType<typeof createSupabaseAdminClient>) {
     this.botTurns ??= createBotTurnPool({
-      drain: (options) => drainBotTurns(admin, "workerd", options),
+      drain: (options) =>
+        drainBotTurns(admin, "workerd", {
+          ...options,
+          replyStream: realtimeBotReplyTransport(admin),
+        }),
       track: (run) =>
         this.ctx.waitUntil(
           run().catch((error: unknown) => {
