@@ -10,18 +10,20 @@ install, and the root lint, typecheck and format checks skip it.
 
 ## What is here
 
-| Path                           | Purpose                                                                   |
-| ------------------------------ | ------------------------------------------------------------------------- |
-| `capacitor.config.json`        | Bundle ID, the URL the app loads, and web view settings                   |
-| `www/`                         | Pages bundled into the app: a placeholder index and the offline page      |
-| `ios/App/`                     | The Xcode project (`App.xcodeproj`), app icon, launch screen, Info.plist  |
-| `ios/App/CapApp-SPM/`          | Swift package that links Capacitor; rewritten by `pnpm sync`, do not edit |
-| `../.github/workflows/ios.yml` | Simulator build on pull requests, TestFlight upload when run by hand      |
+| Path                           | Purpose                                                                       |
+| ------------------------------ | ----------------------------------------------------------------------------- |
+| `capacitor.config.json`        | Bundle ID, the URL the app loads, and web view settings                       |
+| `www/`                         | Files bundled into the app: placeholders Capacitor needs and the offline page |
+| `ios/App/`                     | The Xcode project (`App.xcodeproj`), app icon, launch screen, Info.plist      |
+| `ios/App/CapApp-SPM/`          | Swift package that links Capacitor; rewritten by `pnpm sync`, do not edit     |
+| `../.github/workflows/ios.yml` | Simulator build on pull requests, TestFlight upload when run by hand          |
 
 ## How the shell behaves
 
 - It opens `https://www.wallie.dev/login`, which sends a signed-in user to
-  their workspace.
+  their workspace. Capacitor quits at launch unless a bundled file matches
+  `server.appStartPath`, which is why `www/login` exists; keep the two in
+  step.
 - Links to `wallie.dev` and `www.wallie.dev` stay in the app. Every other link
   (GitHub, Linear, docs on other hosts) opens in Safari.
 - A Wallie link that asks for a new tab, such as a session attachment, opens

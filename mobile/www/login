@@ -1,0 +1,3 @@
+Placeholder. Capacitor quits at launch unless a bundled file exists at
+server.appStartPath (/login in capacitor.config.json). The app never shows
+this file: it loads that path from server.url instead.
