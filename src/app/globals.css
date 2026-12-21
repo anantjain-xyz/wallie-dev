@@ -146,6 +146,35 @@
   }
 }
 
+/* The end of a bot's reply while it streams (bot-stream-text.tsx). */
+@keyframes bot-stream-caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.bot-stream-caret {
+  display: inline-block;
+  width: 7px;
+  height: 15px;
+  margin-inline-start: 2px;
+  vertical-align: -2px;
+  background: var(--foreground);
+  animation: bot-stream-caret-blink 1s steps(2) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bot-stream-caret {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .bot-stream-caret {
+    background: CanvasText;
+  }
+}
+
 /* The app toggles themes via `<html data-theme="dark">` (see the bootstrap
    script in layout.tsx), not the class/media default. Wire Tailwind's `dark:`
    variant to that attribute so `dark:` utilities track the active theme. */

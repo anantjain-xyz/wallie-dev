@@ -27,6 +27,11 @@ export type BotThreadItem =
       /** The turn is working: the group ends in the live status line. */
       live: boolean;
       /**
+       * The reply this turn is writing streams here (`botReplyStreamView`):
+       * the group ends in that text, where the stored answer will go.
+       */
+      streaming: boolean;
+      /**
        * The working turn's latest step when it sits in an earlier group (a
        * session event or memory notice arrived after it): the live line below
        * that row still says what the bot is doing.
@@ -91,6 +96,10 @@ export type BotThreadLayoutInput = {
   liveTurnId: string | null;
   /** When the live turn was queued, if a read returned it. */
   liveAt: string | null;
+  /** The turn whose streamed reply is shown (`botReplyStreamView`), or null. */
+  streamTurnId?: string | null;
+  /** When that turn was queued, if a read returned it. */
+  streamAt?: string | null;
   /** The calendar day of a timestamp, in the zone the page shows times in. */
   dayOf: (iso: string) => string;
 };
@@ -99,6 +108,8 @@ export function buildBotThreadLayout({
   rows,
   liveTurnId,
   liveAt,
+  streamTurnId = null,
+  streamAt = null,
   dayOf,
 }: BotThreadLayoutInput): BotThreadItem[] {
   const items: BotThreadItem[] = [];
@@ -146,6 +157,7 @@ export function buildBotThreadLayout({
         at,
         rows: [],
         live: false,
+        streaming: false,
         liveStep: null,
         stopped: false,
         brief: null,
@@ -159,10 +171,34 @@ export function buildBotThreadLayout({
     }
   }
 
+  // A streaming turn that is not the live one (a newer message queued behind
+  // it) writes at the end of the thread, above the live line.
+  if (streamTurnId && streamTurnId !== liveTurnId) {
+    const last = items.at(-1);
+    if (last?.kind === "bot" && last.turnId === streamTurnId) {
+      last.streaming = true;
+    } else {
+      startDay(streamAt, `stream-${streamTurnId}`);
+      items.push({
+        kind: "bot",
+        key: groupKey(streamTurnId, streamTurnId),
+        turnId: streamTurnId,
+        at: streamAt,
+        rows: [],
+        live: false,
+        streaming: true,
+        liveStep: null,
+        stopped: false,
+        brief: null,
+      });
+    }
+  }
+
   if (liveTurnId) {
     const last = items.at(-1);
     if (last?.kind === "bot" && last.turnId === liveTurnId) {
       last.live = true;
+      last.streaming = streamTurnId === liveTurnId;
     } else {
       // The turn's rows so far end above something else (an event, a notice,
       // a later message). Its live line goes last all the same, and keeps
@@ -180,6 +216,7 @@ export function buildBotThreadLayout({
         at: liveAt,
         rows: [],
         live: true,
+        streaming: streamTurnId === liveTurnId,
         liveStep: latest?.type === "tools" ? (latest.steps.at(-1) ?? null) : null,
         stopped: false,
         brief: null,

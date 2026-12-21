@@ -5,6 +5,12 @@ import {
 } from "@/lib/bots/contracts";
 
 import type { BotCardResolution } from "@/lib/bots/message-payload";
+import type { BotReplyDelta, BotReplyReset } from "@/lib/bots/reply-stream";
+import {
+  botReplyStreamDelta,
+  botReplyStreamReset,
+  type BotReplyStreamState,
+} from "./bot-reply-stream";
 import { BOT_MESSAGE_MAX_CHARACTERS } from "./bot-thread-contracts";
 import type {
   BotSummary,
@@ -109,6 +115,12 @@ export type BotThreadState = {
   notes: Record<string, BotNoteLocal>;
   /** Stop requests this tab made, by the turn Stop was pressed on. */
   stops: Record<string, BotTurnStopLocal>;
+  /**
+   * The reply being written, as the bot's reply stream delivered it; shown
+   * only through `botReplyStreamView`, which drops it once its turn stops
+   * running, is answered or is being stopped.
+   */
+  replyStream: BotReplyStreamState | null;
 };
 
 export type BotThreadAction =
@@ -135,6 +147,10 @@ export type BotThreadAction =
   /** The delete route answered: its notice, or null when the note was already gone. */
   | { type: "note-forgotten"; noteId: string; message: BotThreadMessage | null }
   | { type: "unavailable" }
+  /** A `reply_delta` from the bot's reply stream, already validated. */
+  | { type: "reply-delta"; delta: BotReplyDelta }
+  /** A `reply_reset` from the bot's reply stream, already validated. */
+  | { type: "reply-reset"; reset: BotReplyReset }
   /** The owner renamed, archived or unarchived the bot; the next read confirms it. */
   | {
       type: "bot-updated";
@@ -157,6 +173,7 @@ export function initialBotThreadState(page: BotThreadPage): BotThreadState {
     retries: {},
     notes: {},
     stops: {},
+    replyStream: null,
   };
 }
 
@@ -328,6 +345,17 @@ export function botThreadReducer(state: BotThreadState, action: BotThreadAction)
     }
     case "unavailable":
       return { ...state, unavailable: true };
+    case "reply-delta": {
+      // Only the turn the thread runs streams here; a late delta of a turn
+      // that ended or was answered, or of any other turn, is ignored.
+      if (state.unavailable || action.delta.turnId !== botReplyStreamTurnId(state)) return state;
+      const replyStream = botReplyStreamDelta(state.replyStream, action.delta);
+      return replyStream === state.replyStream ? state : { ...state, replyStream };
+    }
+    case "reply-reset": {
+      const replyStream = botReplyStreamReset(state.replyStream, action.reset);
+      return replyStream === state.replyStream ? state : { ...state, replyStream };
+    }
     case "bot-updated":
       return { ...state, bot: { ...state.bot, ...action.bot } };
   }
@@ -436,6 +464,44 @@ export function botActiveTurnId(state: Pick<BotThreadState, "messages" | "turns"
     .filter(({ id, status }) => status === "queued" || (status === "running" && !answered.has(id)))
     .sort(turnOrder);
   return active.at(-1)?.id ?? null;
+}
+
+/**
+ * The turn whose reply may stream into the thread now, or null: the running
+ * turn whose answer (or failure notice) is not here yet. Before a read shows
+ * it running, the turn that runs next counts too (the oldest queued one, or
+ * the member's newest message's turn no read has returned yet), so the first
+ * deltas are not lost to a read that is still on its way.
+ */
+export function botReplyStreamTurnId(
+  state: Pick<BotThreadState, "messages" | "turns">,
+): string | null {
+  const answered = answeredTurnIds(state.messages);
+  const open = Object.values(state.turns)
+    .filter(({ id }) => !answered.has(id))
+    .sort(turnOrder);
+  const running = open.filter(({ status }) => status === "running").at(-1);
+  if (running) return running.id;
+  const queued = open.find(({ status }) => status === "queued");
+  if (queued) return queued.id;
+  const newestUser = state.messages.findLast((message) => message.view === "user");
+  return newestUser?.turnId && !state.turns[newestUser.turnId] ? newestUser.turnId : null;
+}
+
+/**
+ * The streamed reply to show, or null. Only while its turn is the one
+ * running (`botReplyStreamTurnId`), so the turn ending, failing, being
+ * stopped or its stored answer arriving drops it without any event from the
+ * server; and never while this tab's Stop is on its way (a stopped reply
+ * keeps no partial text).
+ */
+export function botReplyStreamView(
+  state: Pick<BotThreadState, "messages" | "turns" | "stops" | "unavailable" | "replyStream">,
+): { turnId: string; text: string } | null {
+  const stream = state.replyStream;
+  if (!stream?.current?.text || state.unavailable || botStopPending(state)) return null;
+  if (stream.turnId !== botReplyStreamTurnId(state)) return null;
+  return { turnId: stream.turnId, text: stream.current.text };
 }
 
 /** Whether this tab is waiting for a stop it asked for. */

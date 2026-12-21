@@ -1727,3 +1727,98 @@ describe("BotChatView header", () => {
     expect(within(header()).queryAllByRole("button")).toHaveLength(0);
   });
 });
+
+describe("BotChatView reply stream", () => {
+  const T = "11111111-1111-4111-8111-111111111111";
+  const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
+  const question: BotThreadMessage = { ...user, turnId: T, text: "Why?" };
+  const runningTurn: BotTurnView = {
+    id: T,
+    status: "running",
+    errorCode: null,
+    errorDetail: null,
+    queuedAt: "2026-12-19T10:00:00.000Z",
+    retryOfTurnId: null,
+    updatedAt: "2026-12-19T10:00:00.000Z",
+  };
+  const streaming = (text: string) =>
+    botThreadReducer(initialBotThreadState(page([question], { turns: [runningTurn] })), {
+      type: "reply-delta",
+      delta: { turnId: T, attemptId: A, step: 0, offset: 0, text },
+    });
+  const answer: BotThreadMessage = {
+    id: "a2",
+    sequence: 2,
+    requestId: "r2",
+    turnId: T,
+    createdAt: "2026-12-19T10:00:20.000Z",
+    view: "bot",
+    html: "<p>It <strong>timed</strong> out.</p>" as Extract<
+      BotThreadMessage,
+      { view: "bot" }
+    >["html"],
+  };
+
+  function view(state: BotThreadState, onStop?: () => void) {
+    const props = {
+      canManageWorkspace: true,
+      initialNow: "2026-12-19T10:00:00.000Z",
+      olderStatus: "idle" as const,
+      onConfirmCard: vi.fn(),
+      onDismissCard: vi.fn(),
+      onDismissPending: vi.fn(),
+      onLoadOlder: vi.fn(),
+      onRetryCardRecord: vi.fn(),
+      onSend: vi.fn(),
+      onStop,
+      workspaceSlug: "acme",
+    };
+    const result = render(<BotChatView {...props} state={state} />);
+    return (next: BotThreadState) => result.rerender(<BotChatView {...props} state={next} />);
+  }
+
+  it("shows the reply where the answer goes, with a caret, instead of the working line", () => {
+    view(streaming("It **timed** <b>out</b>"));
+    const group = document.querySelector("[data-bot-group='live']") as HTMLElement;
+    const text = group.querySelector("[data-bot-stream]") as HTMLElement;
+    expect(text).toHaveTextContent("It timed <b>out</b>");
+    expect(text.querySelector("strong")).toHaveTextContent("timed");
+    expect(text.querySelector("b")).toBeNull();
+    expect(text.querySelector("[data-bot-stream-caret]")).toHaveAttribute("aria-hidden", "true");
+    expect(group.querySelector("[data-wallie-mood='working']")).not.toBeNull();
+    // Each delta is not announced: no live region around the text.
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(text.closest("[aria-live]")).toHaveAttribute("aria-live", "off");
+  });
+
+  it("hands over to the stored answer in the same group, once", () => {
+    const rerender = view(streaming("It timed"));
+    const group = document.querySelector("[data-bot-group]");
+    rerender(
+      botThreadReducer(streaming("It timed"), {
+        type: "newer-loaded",
+        page: page([answer], {
+          turns: [{ ...runningTurn, status: "succeeded", updatedAt: "2026-12-19T10:00:21.000Z" }],
+        }),
+      }),
+    );
+    expect(document.querySelector("[data-bot-stream]")).toBeNull();
+    expect(document.querySelector("[data-bot-group]")).toBe(group);
+    expect(screen.getAllByText(/timed/u)).toHaveLength(1);
+    expect(group?.querySelector(".artifact-content strong")).toHaveTextContent("timed");
+  });
+
+  it("hides the text as soon as Stop is pressed", () => {
+    const rerender = view(streaming("It timed"), vi.fn());
+    expect(document.querySelector("[data-bot-stream]")).not.toBeNull();
+    rerender(botThreadReducer(streaming("It timed"), { type: "stop-started", turnId: T }));
+    expect(document.querySelector("[data-bot-stream]")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Stopping…");
+  });
+
+  it("shows the working line as before when no stream arrives (or its channel failed)", () => {
+    view(initialBotThreadState(page([question], { turns: [runningTurn] })));
+    expect(document.querySelector("[data-bot-stream]")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Thinking it through");
+  });
+});

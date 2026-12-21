@@ -6,7 +6,7 @@ import type {
   BotThreadPage,
   BotTurnView,
 } from "@/features/bots/bot-thread-contracts";
-import type { BotCardLocalState } from "@/features/bots/bot-thread-state";
+import type { BotCardLocalState, BotThreadAction } from "@/features/bots/bot-thread-state";
 import { type BotMessageRow, serializeBotMessage } from "@/features/bots/bot-thread.server";
 import {
   BOT_TURN_ERROR_DETAILS,
@@ -30,6 +30,8 @@ export const THREAD_STATES = [
   "conversation",
   "working",
   "thinking",
+  "streaming",
+  "mid-stream",
   "stopped",
   "stop-failed",
   "failed",
@@ -63,6 +65,10 @@ export type ThreadFixture = {
   createdSessions?: Record<string, string>;
   /** The member's edits of cards' drafted text, by card message id. */
   cardEdits?: Record<string, string>;
+  /** Actions applied before the first render, through the thread's reducer (a reply mid-stream). */
+  initialActions?: BotThreadAction[];
+  /** Actions played over time after the page opens, each `afterMs` after the one before. */
+  script?: { afterMs: number; action: BotThreadAction }[];
 };
 
 const wallie: BotSummary = {
@@ -405,6 +411,33 @@ const WHY = `The Build run of **#131 Migrate billing webhooks** timed out waitin
 
 The sandbox came back ten minutes ago, so one retry is worth it. If it fails again, the timeout itself needs raising.`;
 
+const STREAM_ATTEMPT = "00000000-0000-4000-8000-00000000a771";
+
+const STREAM_PREAMBLE = "Let me look at the runs of #139 before I answer.";
+
+const STREAM_ANSWER = `The Build run of **#139** hit the 30-minute limit while the importer replayed 2.1 million rows.
+
+- It cost **$0.84** in model calls, about *twice* a normal run.
+- The slow step was \`replay_rows\`, which reads the whole file at once.
+
+Splitting the replay into batches would keep it under the limit.`;
+
+/** Text in the pieces a reply stream sends it: a few words at a time, offsets joining. */
+function streamDeltas(turn: string, step: number, text: string, words = 4): BotThreadAction[] {
+  const parts = text.split(/(?<=\s)/u);
+  const actions: BotThreadAction[] = [];
+  let offset = 0;
+  for (let index = 0; index < parts.length; index += words) {
+    const piece = parts.slice(index, index + words).join("");
+    actions.push({
+      type: "reply-delta",
+      delta: { turnId: turn, attemptId: STREAM_ATTEMPT, step, offset, text: piece },
+    });
+    offset += piece.length;
+  }
+  return actions;
+}
+
 /** Yesterday's exchange and this morning's, which most states start from. */
 function history(t: ReturnType<typeof thread>, offset = 0) {
   const a = turnId(1);
@@ -471,6 +504,56 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
           { ...running, status: "succeeded", updatedAt: t.at(0) },
         ]),
         stops: state === "stop-failed" ? { [c]: { phase: "failed", error: "network" } } : undefined,
+      };
+    }
+    case "streaming": {
+      // The whole reply as it would arrive: text before a tool call that is
+      // then reset, the tool step, the answer streaming, the stored answer.
+      const turns = history(t);
+      t.user(1, c, "Why did #139 time out, and what did it cost?");
+      const opening = [...t.messages];
+      const running = turn(c, "running", t.at(1));
+      const tool = t.tool(0.6, c, "list_runs", "Listed the runs of #139", { number: 139 });
+      const reply = t.reply(0, c, STREAM_ANSWER);
+      const later = (minutesAgo: number) => ({ ...running, updatedAt: t.at(minutesAgo) });
+      const play = (afterMs: number, action: BotThreadAction) => ({ afterMs, action });
+      return {
+        page: page(wallie, opening, [...turns, running]),
+        arrival: null,
+        script: [
+          ...streamDeltas(c, 0, STREAM_PREAMBLE, 3).map((action, index) =>
+            play(index ? 200 : 900, action),
+          ),
+          play(500, {
+            type: "reply-reset",
+            reset: { turnId: c, attemptId: STREAM_ATTEMPT, step: 0 },
+          }),
+          play(150, { type: "newer-loaded", page: page(wallie, [tool], [later(0.6)]) }),
+          ...streamDeltas(c, 2, STREAM_ANSWER).map((action, index) =>
+            play(index ? 200 : 1_000, action),
+          ),
+          play(700, {
+            type: "newer-loaded",
+            page: page(wallie, [reply], [{ ...later(0), status: "succeeded" }]),
+          }),
+        ],
+      };
+    }
+    case "mid-stream": {
+      // Partway through the answer, for screenshots; Deliver the reply hands over.
+      const turns = history(t);
+      t.user(1, c, "Why did #139 time out, and what did it cost?");
+      t.tool(0.6, c, "list_runs", "Listed the runs of #139", { number: 139 });
+      const before = [...t.messages];
+      const running = turn(c, "running", t.at(1));
+      t.reply(0, c, STREAM_ANSWER);
+      const deltas = streamDeltas(c, 2, STREAM_ANSWER);
+      return {
+        page: page(wallie, before, [...turns, running]),
+        arrival: page(wallie, t.messages, [
+          { ...running, status: "succeeded", updatedAt: t.at(0) },
+        ]),
+        initialActions: deltas.slice(0, Math.ceil(deltas.length * 0.6)),
       };
     }
     case "stopped": {
