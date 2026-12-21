@@ -46,15 +46,49 @@ description: Take a finished change from local commits to a merged pull request 
 
 ## 4. Review
 
+Codex is the reviewer. If the user names another reviewer for the session,
+wait for that reviewer's result on the current head instead; the rest of this
+section still applies.
+
 - Codex reviews a PR automatically when it is opened or marked ready and
-  again when new commits are pushed, and reports through a review and a
-  summary comment. No comment is needed to request it; `@codex review` forces
-  an extra pass.
-- Treat each finding as a claim to check against the code. Fix the real ones,
-  and reply to the ones you decline with the reason.
-- Codex signals approval with a thumbs-up reaction on the PR
-  (`gh api repos/<owner>/<repo>/issues/<n>/reactions`) once a review of the
-  current head finds nothing.
+  again when new commits are pushed. No comment is needed to request it;
+  `@codex review` forces an extra pass, so post it only when a review has not
+  started by itself.
+- It reports in one summary comment, which it edits in place for each head,
+  and reacts on the PR with eyes while a review runs and a thumbs-up once a
+  review finds nothing. Findings arrive as inline review comments with a
+  priority badge (P1, P2, …).
+- The reaction names no commit. To confirm a clean review covers the current
+  head, read the state in the summary comment and compare `commit_sha` with
+  the PR's head:
+
+  ```bash
+  gh api "repos/<owner>/<repo>/issues/<n>/comments?per_page=100" \
+    --jq '.[] | select(.user.login == "chatgpt-codex-connector[bot]") | .body' |
+    grep -o 'codex-review-state:v1[^>]*' |
+    sed 's/&#123;/{/g; s/&#125;/}/g; s/^codex-review-state:v1 //; s/ --$//' |
+    jq -c '.code_review'
+  # {"commit_sha":"<head>","has_any_findings":false,"has_unresolved_findings":false,"status":"completed"}
+  ```
+
+  Approval is `status` `completed` with `has_any_findings` `false` on the
+  head you are about to merge. A push starts a new review, so check again
+  after every push.
+- Treat each finding as a claim to check against the code. Fix the real ones
+  with a test that fails without the fix, reply on the finding's thread with
+  what you did or why you declined, and resolve the threads you addressed. In
+  a Claude Code cloud session:
+
+  ```bash
+  gh api -X POST repos/<owner>/<repo>/pulls/<n>/comments/<comment_id>/replies -f body='…'
+  gh api -X POST repos/<owner>/<repo>/pulls/<n>/ccr/comments/<comment_id>/resolve
+  ```
+
+- Codex's approval is not an owner review. A PR that touches a path in
+  `.github/CODEOWNERS` (route ceilings, the privileged admin allowlist and its
+  boundary config, trusted prompt sources) also needs the repository owner's
+  explicit approval, whether or not GitHub blocks the merge. Say so in the PR
+  description and ask the user; do not merge it on Codex's result alone.
 
 ## 5. Merge
 
@@ -63,8 +97,10 @@ Merge only when the user asked for it in this session ("merge when green",
 grant that.
 
 - Check that the head SHA you verified is still the PR's head, that every
-  required check passed on it, and that the review condition the user set is
-  met.
+  required check passed on it, that the review condition the user set is met
+  on that same head, and that no review thread is left unresolved.
+- If the PR touches a `.github/CODEOWNERS` path, stop and ask the user (see
+  Review).
 - The repository allows squash merges only:
 
   ```bash
