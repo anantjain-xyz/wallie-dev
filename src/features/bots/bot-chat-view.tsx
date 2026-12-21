@@ -11,10 +11,13 @@ import {
   type ReactNode,
 } from "react";
 
+import { LockIcon } from "@/components/shared/icons/lock-icon";
 import { Spinner } from "@/components/shared/spinner";
-import { WallieMark } from "@/components/shared/wallie-mark";
+import { WALLIE_POKE_HOST } from "@/components/shared/wallie-attention";
+import { WallieAvatar } from "@/components/shared/wallie-avatar";
 import { useOptionalLiveRegion } from "@/components/ui/live-region";
 import { allowsMotion } from "@/components/ui/motion";
+import { Tooltip } from "@/components/ui/tooltip";
 import { insertDictatedText } from "@/features/dictation/text-insertion";
 import type { WallieRealtimeConnectionState } from "@/features/wallie/activity-summary";
 import { BOT_OPENROUTER_SECRET_NAME } from "@/lib/bots/contracts";
@@ -98,8 +101,8 @@ export type BotChatViewProps = {
   connection?: WallieRealtimeConnectionState;
   /** Asked once on mount whether to focus the composer (a bot just created from New bot). */
   takeComposerFocus?: () => boolean;
-  /** Shown before Settings in the header: the bot switcher. */
-  headerActions?: ReactNode;
+  /** The Details panel is open beside the conversation: the header's Details button shows it pressed. */
+  detailsOpen?: boolean;
   initialDraft?: string;
   /** Edits of cards' drafted text to start with, by card message id (fixtures). */
   initialCardEdits?: Record<string, string>;
@@ -118,8 +121,8 @@ export type BotChatViewProps = {
   /** Records an outcome again after recording failed; never repeats the action. */
   onRetryCardRecord: (message: CardMessage) => void;
   onLoadOlder: () => void;
-  /** Opens the bot's settings (instructions and usage); no button without it. */
-  onOpenSettings?: () => void;
+  /** Opens the Details panel, or closes it when open; no Details button without it. */
+  onToggleDetails?: () => void;
   /**
    * Try again on the newest failed turn (`retry_bot_turn`). Without it the
    * thread offers no Try again.
@@ -135,7 +138,7 @@ export type BotChatViewProps = {
   /**
    * Unarchive from the archived note under the thread. Resolves to an error
    * to show beside the button, or null once the bot is active again. Without
-   * it the note points to Settings.
+   * it the note points to Details and to Archived bots in Settings.
    */
   onUnarchive?: () => Promise<string | null>;
   /**
@@ -195,6 +198,32 @@ function announcementFor(message: BotThreadMessage, botName: string) {
   return null;
 }
 
+/** Why the header says "Private to you". */
+const BOT_PRIVATE_NOTE = "Only you can see this bot and its conversation.";
+
+/** The header's line under the name for a bot with no job. */
+function botJobFallback(bot: Pick<BotThreadState["bot"], "isDefault">) {
+  return bot.isDefault ? "Keeps an eye on your sessions" : "Your own assistant in this workspace";
+}
+
+/** A docked side panel, for the header's Details button. */
+function PanelIcon() {
+  return (
+    <svg aria-hidden="true" className="size-3.5 shrink-0" fill="none" viewBox="0 0 16 16">
+      <rect
+        height="9.5"
+        rx="1"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        width="11.5"
+        x="2.25"
+        y="3.25"
+      />
+      <path d="M10 3.5v9" stroke="currentColor" strokeWidth="1.2" />
+    </svg>
+  );
+}
+
 function ArrowDownIcon() {
   return (
     <svg aria-hidden="true" className="size-4" fill="none" viewBox="0 0 16 16">
@@ -213,7 +242,7 @@ export function BotChatView({
   canManageWorkspace,
   className,
   connection,
-  headerActions,
+  detailsOpen = false,
   initialDraft = "",
   initialCardEdits,
   initialNow,
@@ -223,12 +252,12 @@ export function BotChatView({
   onDismissPending,
   onForgetNote,
   onLoadOlder,
-  onOpenSettings,
   onRetryCardRecord,
   onRetryTurn,
   onSeen,
   onSend,
   onStop,
+  onToggleDetails,
   onUnarchive,
   state,
   takeComposerFocus,
@@ -281,6 +310,12 @@ export function BotChatView({
   const archived = state.bot.status === "archived";
   const composerDisabled = archived || state.unavailable;
   const working = botWorkingState(state);
+  // The sidebar's rule for this bot's avatar (they share one motion), asleep once archived.
+  const mood = archived ? "sleeping" : working ? "working" : "idle";
+  const job = state.bot.job.trim() || botJobFallback(state.bot);
+  const jobLine = job.replace(/\s+/gu, " ");
+  // The name or job is cut short, measured as the pointer arrives: the tooltip shows them whole.
+  const [clipped, setClipped] = useState(false);
   const empty = !state.messages.length && !state.pending.length && !state.hasOlder && !working;
   const length = botMessageLength(draft);
   const overLimit = length > BOT_MESSAGE_MAX_CHARACTERS;
@@ -582,33 +617,92 @@ export function BotChatView({
 
   return (
     <section aria-labelledby={titleId} className={cn("flex min-h-0 flex-col", className)}>
-      <header className="flex shrink-0 flex-wrap items-start gap-x-3 gap-y-2 border-b border-border pt-4 pb-3 sm:pt-8">
-        <WallieMark className="mt-1 size-7 shrink-0 text-foreground" />
-        {/* On a phone the actions wrap under the title rather than squeezing it. */}
-        <div className="min-w-0 flex-1 basis-56">
-          <h1 className="type-page-title break-words" id={titleId}>
-            {botName}
-          </h1>
-          <p className="type-body text-muted max-sm:text-[0.8125rem] max-sm:leading-5">
-            Your own assistant in this workspace. Only you can see this conversation.
-          </p>
-        </div>
-        {headerActions || onOpenSettings ? (
-          <div className="mt-1 flex shrink-0 items-center gap-2 max-sm:ms-10">
-            {headerActions}
-            {onOpenSettings ? (
-              <button
-                aria-haspopup="dialog"
-                aria-label={`${botName} settings: name, instructions and usage`}
-                className="ui-button min-h-9 shrink-0 text-sm"
-                data-bot-settings-trigger=""
-                onClick={onOpenSettings}
-                type="button"
-              >
-                Settings
-              </button>
-            ) : null}
+      {/* A container, so the "Private to you" label gives way when the column is narrow:
+          on a phone, or beside the docked Details panel. */}
+      <header
+        className="@container flex min-h-16 shrink-0 items-center gap-3 border-b border-border py-2.5 max-sm:min-h-14 max-sm:gap-2.5 max-sm:py-2"
+        data-bot-header=""
+      >
+        {/* A fixed box, so nothing moves while the mascot draws. */}
+        <span className="flex shrink-0" data-bot-header-avatar={mood} {...WALLIE_POKE_HOST}>
+          <WallieAvatar
+            className="max-sm:h-[27.6px]! max-sm:w-9!"
+            color={state.bot.color}
+            group={state.bot.id}
+            look={state.bot.look}
+            mood={mood}
+            motionKey={`bot-${state.bot.id}`}
+            size={48}
+          />
+        </span>
+        {/* The full name and job on hover when either is cut short; both are whole in the text. */}
+        <Tooltip
+          content={
+            <span className="block max-w-80 whitespace-pre-line">
+              <span className="font-semibold">{botName}</span>
+              {"\n"}
+              {job}
+            </span>
+          }
+          disabled={!clipped}
+        >
+          <div
+            className="grid min-w-0 flex-1"
+            data-bot-header-title=""
+            onPointerEnter={(event) => {
+              const lines = event.currentTarget.querySelectorAll<HTMLElement>("[data-bot-clip]");
+              setClipped(Array.from(lines).some((line) => line.scrollWidth > line.clientWidth));
+            }}
+          >
+            <h1
+              className="flex min-w-0 items-center gap-2 text-base leading-[22px] font-bold tracking-[-0.02em] text-foreground"
+              id={titleId}
+            >
+              <span className="truncate" data-bot-clip="">
+                {botName}
+              </span>
+              {archived ? (
+                <span
+                  className="shrink-0 border border-border-strong type-annotation px-1.5 leading-[18px] font-medium tracking-normal text-muted"
+                  data-bot-archived-tag=""
+                >
+                  Archived
+                </span>
+              ) : null}
+            </h1>
+            <p
+              className="truncate text-xs leading-[18px] text-muted"
+              data-bot-clip=""
+              data-bot-job=""
+            >
+              {jobLine}
+            </p>
           </div>
+        </Tooltip>
+        <Tooltip content={BOT_PRIVATE_NOTE}>
+          <span
+            className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-content px-1 text-xs whitespace-nowrap text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
+            data-bot-private=""
+            // A tab stop, so the explanation is reachable from the keyboard too.
+            tabIndex={0}
+          >
+            <LockIcon className="size-3.5" />
+            <span className="@max-md:sr-only">Private to you</span>
+            <span className="sr-only">. {BOT_PRIVATE_NOTE}</span>
+          </span>
+        </Tooltip>
+        {onToggleDetails ? (
+          <button
+            aria-expanded={detailsOpen}
+            aria-label={`${botName} details`}
+            className="ui-button min-h-8 shrink-0 gap-1.5 px-2.5 py-1 text-xs aria-expanded:border-border-strong aria-expanded:bg-control-muted max-sm:min-h-9"
+            data-bot-details-trigger=""
+            onClick={onToggleDetails}
+            type="button"
+          >
+            <PanelIcon />
+            Details
+          </button>
         ) : null}
       </header>
 
@@ -761,7 +855,7 @@ export function BotChatView({
             <p className="min-w-0 flex-1">
               {onUnarchive
                 ? `${botName} is archived. You can read this conversation; unarchive it to talk again.`
-                : `${botName} is archived. You can read this conversation, but not send new messages. Unarchive it in Settings to talk again.`}
+                : `${botName} is archived. You can read this conversation, but not send new messages. Unarchive it from Details or from Archived bots in Settings to talk again.`}
             </p>
             {onUnarchive ? (
               <button

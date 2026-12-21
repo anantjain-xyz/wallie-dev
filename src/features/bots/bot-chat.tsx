@@ -87,7 +87,9 @@ export function BotChat({
   const [state, dispatch] = useReducer(botThreadReducer, initialPage, initialBotThreadState);
   const [olderStatus, setOlderStatus] = useState<BotOlderStatus>("idle");
   // Mounted on first open only, so its code loads when it is wanted.
-  const [settings, setSettings] = useState<"closed" | "open" | "unmounted">("unmounted");
+  const [details, setDetails] = useState<"closed" | "open" | "unmounted">("unmounted");
+  // The panel's own close, so the header's Details button closes it the same way.
+  const closeDetailsRef = useRef<(() => void) | null>(null);
   const chatRef = useRef<HTMLDivElement>(null);
   useBotThreadPinnedOnResize(chatRef);
   const config = useSupabasePublicConfig();
@@ -437,6 +439,7 @@ export function BotChat({
         canManageWorkspace={canManageWorkspace}
         className="h-full"
         connection={connection}
+        detailsOpen={details === "open"}
         initialNow={initialNow}
         olderStatus={olderStatus}
         onConfirmCard={confirmCard}
@@ -444,12 +447,20 @@ export function BotChat({
         onDismissPending={(requestId) => dispatch({ type: "pending-dismissed", requestId })}
         onForgetNote={(noteId) => void forgetNote(noteId)}
         onLoadOlder={() => void loadOlder()}
-        onOpenSettings={state.unavailable ? undefined : () => setSettings("open")}
         onRetryCardRecord={retryCardRecord}
         onRetryTurn={(turnId) => void retryTurn(turnId)}
         onSeen={markSeen}
         onSend={(text, requestId) => void send(text, requestId)}
         onStop={() => void stopTurn()}
+        onToggleDetails={
+          state.unavailable
+            ? undefined
+            : () => {
+                if (details !== "open") setDetails("open");
+                else if (closeDetailsRef.current) closeDetailsRef.current();
+                else setDetails("closed");
+              }
+        }
         onUnarchive={async () => {
           const result = await setBotArchivedFromClient(botId, false);
           if (!result.ok) return botManagementErrorCopy(result.error);
@@ -460,12 +471,13 @@ export function BotChat({
         takeComposerFocus={() => takeComposerFocus(botId)}
         workspaceSlug={workspaceSlug}
       />
-      {settings === "unmounted" ? null : (
+      {details === "unmounted" ? null : (
         <BotDetailsPanel
           bot={currentBot}
+          closeRef={closeDetailsRef}
           onBotChanged={botChanged}
-          onOpenChange={(open) => setSettings(open ? "open" : "closed")}
-          open={settings === "open"}
+          onOpenChange={(open) => setDetails(open ? "open" : "closed")}
+          open={details === "open"}
         />
       )}
     </div>

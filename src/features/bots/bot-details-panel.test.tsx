@@ -2,7 +2,7 @@
 
 import "@testing-library/jest-dom/vitest";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -93,13 +93,22 @@ function Harness({
 }) {
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState(bot);
+  const closeRef = useRef<(() => void) | null>(null);
   return (
     <OverlayProvider>
-      <button onClick={() => setOpen(true)} type="button">
-        Settings
+      {/* As the chat header's Details button: opens the panel, and closes it through its own close. */}
+      <button
+        aria-expanded={open}
+        aria-label={`${current.name} details`}
+        data-bot-details-trigger=""
+        onClick={() => (open ? closeRef.current?.() : setOpen(true))}
+        type="button"
+      >
+        Details
       </button>
       <BotDetailsPanel
         bot={current}
+        closeRef={closeRef}
         onBotChanged={(change) => {
           onChanged(change);
           setCurrent((value) => ({ ...value, ...change }));
@@ -114,7 +123,7 @@ function Harness({
 async function openPanel(bot?: BotSummary) {
   const onChanged = vi.fn();
   render(<Harness bot={bot} onChanged={onChanged} />);
-  const trigger = screen.getByRole("button", { name: "Settings" });
+  const trigger = screen.getByRole("button", { name: `${bot?.name ?? BOT.name} details` });
   trigger.focus();
   fireEvent.click(trigger);
   const panel = await screen.findByRole("dialog", { name: /Details/u });
@@ -177,6 +186,27 @@ describe("BotDetailsPanel", () => {
     fireEvent.keyDown(within(panel).getByRole("tab", { name: "Profile" }), { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it("closes from the header's Details button, which keeps focus", async () => {
+    const { trigger } = await openPanel();
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    trigger.focus();
+    fireEvent.click(trigger);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await new Promise((done) => setTimeout(done, 0));
+    expect(trigger).toHaveFocus();
+  });
+
+  it("asks before the Details button closes it over unsaved instructions", async () => {
+    const { panel, trigger } = await openPanel();
+    fireEvent.click(within(panel).getByRole("tab", { name: "Instructions" }));
+    const box = await within(panel).findByRole("textbox", { name: "Instructions" });
+    fireEvent.change(box, { target: { value: "Be kind." } });
+    fireEvent.click(trigger);
+    expect(await screen.findByRole("alertdialog", { name: "Close without saving?" })).toBeVisible();
+    expect(document.querySelector("[data-bot-details]")).toBeInTheDocument();
   });
 
   it("asks before closing over unsaved instructions", async () => {

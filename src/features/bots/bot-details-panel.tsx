@@ -3,11 +3,13 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useReducer,
   useRef,
   useState,
   type KeyboardEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -64,12 +66,19 @@ const SECTION = "mt-6 border-t border-border pt-5";
  */
 export function BotDetailsPanel({
   bot,
+  closeRef,
   defaultTab = "profile",
   onBotChanged,
   onOpenChange,
   open,
 }: {
   bot: BotSummary;
+  /**
+   * Filled with the panel's own close while it is mounted, so the header's Details button can
+   * close it the way its close button does: saving a field in progress and asking about
+   * unsaved instructions.
+   */
+  closeRef?: RefObject<(() => void) | null>;
   defaultTab?: BotDetailsTab;
   onBotChanged: (change: BotDetailsChange) => void;
   onOpenChange: (open: boolean) => void;
@@ -212,6 +221,14 @@ export function BotDetailsPanel({
       title: "Close without saving?",
     });
   }
+
+  useLayoutEffect(() => {
+    if (!closeRef) return;
+    closeRef.current = () => requestOpenChange(false);
+    return () => {
+      closeRef.current = null;
+    };
+  });
 
   const settingsProps = {
     archived,

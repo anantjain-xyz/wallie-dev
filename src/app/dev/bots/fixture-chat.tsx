@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useReducer, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useReducer, useRef, useState } from "react";
 
 import { BotChatView } from "@/features/bots/bot-chat-view";
 import type { BotThreadPage, BotTurnView } from "@/features/bots/bot-thread-contracts";
@@ -35,7 +35,6 @@ export function FixtureChat({
   cardEdits,
   cards = {},
   createdSessions = {},
-  headerActions,
   initialDraft,
   initialNow = "2026-12-19T16:00:00.000Z",
   notes = {},
@@ -55,8 +54,6 @@ export function FixtureChat({
   cards?: Record<string, BotCardLocalState>;
   /** Sessions this tab started from new-session cards, by card message id. */
   createdSessions?: Record<string, string>;
-  /** Shown before Settings: the bot switcher. */
-  headerActions?: ReactNode;
   initialDraft?: string;
   initialNow?: string;
   /** This tab's Forget requests, by note id. */
@@ -80,6 +77,8 @@ export function FixtureChat({
     notes,
     stops,
   }));
+  // No panel here (see /dev/bots/details): Details only toggles its pressed state.
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const stateRef = useRef<BotThreadState>(state);
   useLayoutEffect(() => {
     stateRef.current = state;
@@ -132,7 +131,7 @@ export function FixtureChat({
     <BotChatView
       canManageWorkspace={canManageWorkspace}
       className="h-full min-h-0 flex-1"
-      headerActions={headerActions}
+      detailsOpen={detailsOpen}
       initialCardEdits={cardEdits}
       initialDraft={initialDraft}
       initialNow={initialNow}
@@ -160,7 +159,6 @@ export function FixtureChat({
           });
         }
       }}
-      onOpenSettings={() => undefined}
       onRetryTurn={(turnId) =>
         dispatch({ type: "retry-started", turnId, requestId: crypto.randomUUID() })
       }
@@ -168,6 +166,7 @@ export function FixtureChat({
         dispatch({ type: "send-started", requestId: requestId ?? crypto.randomUUID(), text })
       }
       onStop={stop}
+      onToggleDetails={() => setDetailsOpen((open) => !open)}
       onUnarchive={() =>
         new Promise((resolve) =>
           window.setTimeout(() => {
