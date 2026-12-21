@@ -319,20 +319,27 @@ describe("createBotReplyPublisher", () => {
 describe("realtimeBotReplyTransport", () => {
   it("sends through the client's private channel for the topic, by HTTP", async () => {
     const httpSend = vi.fn(async () => ({ success: true as const }));
-    const channel = vi.fn(() => ({ httpSend }));
-    const transport = realtimeBotReplyTransport({ channel } as never);
+    const handed = { httpSend };
+    const channel = vi.fn(() => handed);
+    const removeChannel = vi.fn(async () => "ok" as const);
+    const transport = realtimeBotReplyTransport({ channel, removeChannel } as never);
     const payload = { turnId, attemptId, step: 0, offset: 0, text: "Hi" };
     await transport("bot:x", "reply_delta", payload, 1_500);
     expect(channel).toHaveBeenCalledWith("bot:x", { config: { private: true } });
     expect(httpSend).toHaveBeenCalledWith("reply_delta", payload, { timeout: 1_500 });
+    // The client would otherwise keep one channel per bot for the life of the worker.
+    expect(removeChannel).toHaveBeenCalledExactlyOnceWith(handed);
   });
 
-  it("rejects when the broadcast was refused", async () => {
-    const transport = realtimeBotReplyTransport({
-      channel: () => ({ httpSend: async () => ({ success: false, status: 403, error: "no" }) }),
-    } as never);
+  it("rejects when the broadcast was refused, and still lets go of the channel", async () => {
+    const handed = { httpSend: async () => ({ success: false, status: 403, error: "no" }) };
+    const removeChannel = vi.fn(async () => {
+      throw new Error("A failed removal never fails the send.");
+    });
+    const transport = realtimeBotReplyTransport({ channel: () => handed, removeChannel } as never);
     await expect(
       transport("bot:x", "reply_reset", { turnId, attemptId, step: 0 }, 1_000),
-    ).rejects.toThrow();
+    ).rejects.toThrow("refused");
+    expect(removeChannel).toHaveBeenCalledExactlyOnceWith(handed);
   });
 });

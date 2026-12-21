@@ -211,8 +211,9 @@ the thread summary call does not stream.
 - **Channel.** The private Realtime topic `bot:<bot id>` (lowercase), events
   `reply_delta` and `reply_reset`. The worker sends with Realtime's HTTP
   broadcast endpoint through its own service-role client (`channel.httpSend`;
-  no socket is opened). Messages sent that way are not stored, and
-  `realtime.messages` keeps no row of them.
+  no socket is opened, and the channel is removed from the client again after
+  each send, so a worker does not keep one per bot). Messages sent that way
+  are not stored, and `realtime.messages` keeps no row of them.
 - **Who may listen.** Migration `20261221004400_bot_reply_stream` adds one
   `select` policy on `realtime.messages`, `bot_owner_receives_reply_stream`:
   broadcast only, for `authenticated`, on a topic that is exactly `bot:`

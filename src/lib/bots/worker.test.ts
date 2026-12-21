@@ -2696,6 +2696,27 @@ describe("runClaimedBotTurn reply stream", () => {
     );
   });
 
+  it("sends the end of the answer before it records the call, not after", async () => {
+    // Shorter than the key holdback, so all of it is published when the call ends.
+    const db = fakeDatabase();
+    const { events, replyStream: record } = transport();
+    const callsBeforeSend: string[][] = [];
+    const replyStream = vi.fn(async (topic: string, event: string, payload: object) => {
+      callsBeforeSend.push(db.calls.map(({ name }) => name));
+      await record(topic, event, payload);
+    });
+    const { fetcher } = provider(streamed(["Nothing ", "needs you."]));
+    await expect(
+      runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt, replyStream }),
+    ).resolves.toBe("succeeded");
+    await settle();
+    expect(events.map(({ event }) => event)).toEqual(["reply_delta"]);
+    expect(streamedText(events, 0)).toBe("Nothing needs you.");
+    // A slow ledger call would otherwise hold back the last characters of the answer.
+    expect(callsBeforeSend[0]).not.toContain("record_bot_model_call");
+    expect(db.calls.map(({ name }) => name)).toContain("record_bot_model_call");
+  });
+
   it("does not stream without a transport", async () => {
     const db = fakeDatabase();
     const { fetcher, bodies } = provider(completion({ content: "Plain." }));

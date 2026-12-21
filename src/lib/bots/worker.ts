@@ -682,12 +682,14 @@ export async function runClaimedBotTurn(
         fetcher: dependencies.fetcher,
         ...(stream ? { onContent: stream.onContent, maxStreamBytes: limits.maxStreamBytes } : {}),
       });
+      // Settle the step's stream first, so the end of the answer (or the reset)
+      // does not wait for the ledger. The text written is this step's answer
+      // only if the call answered without tools. Neither sends once `lost` aborted.
+      if (outcome.status === "completed" && outcome.toolCalls.length === 0) stream?.finish();
+      else stream?.reset();
       usage = addBotUsage(usage, outcome.usage);
       await recordModelCall(outcome.usage);
       assertLease();
-      // The text written is this step's answer only if the call answered without tools.
-      if (outcome.status === "completed" && outcome.toolCalls.length === 0) stream?.finish();
-      else stream?.reset();
       log("model_call", claim, {
         step,
         outcome: outcome.status,

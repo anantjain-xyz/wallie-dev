@@ -28,16 +28,22 @@ export type BotReplyStreamTransport = (
 /**
  * Realtime's HTTP broadcast through the worker's own service-role client: one
  * POST per event to the private topic. Broadcasts sent this way are not
- * stored. The channel object is the client's cached one for the topic; it is
- * never joined, so no socket is opened.
+ * stored. The channel is never joined, so no socket is opened. The client
+ * keeps every channel it hands out for the life of the process, so the channel
+ * is removed again after each send: a worker would otherwise hold one per bot
+ * it ever answered for. Removing a channel that was never joined is immediate.
  */
 export function realtimeBotReplyTransport(
   admin: SupabaseClient<Database>,
 ): BotReplyStreamTransport {
   return async (topic, event, payload, timeoutMs) => {
     const channel = admin.channel(topic, { config: { private: true } });
-    const sent = await channel.httpSend(event, payload, { timeout: timeoutMs });
-    if (!sent.success) throw new Error("The reply stream broadcast was refused.");
+    try {
+      const sent = await channel.httpSend(event, payload, { timeout: timeoutMs });
+      if (!sent.success) throw new Error("The reply stream broadcast was refused.");
+    } finally {
+      void admin.removeChannel(channel).catch(() => undefined);
+    }
   };
 }
 
