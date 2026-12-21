@@ -16,3 +16,4 @@ pnpm-lock.yaml
 .pnpm-store
 .github/CODEOWNERS
 src/lib/supabase/database.types.ts
+mobile/ios

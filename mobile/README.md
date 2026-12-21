@@ -1,0 +1,104 @@
+# Wallie for iOS
+
+A [Capacitor](https://capacitorjs.com) app that loads the hosted Wallie web app
+in a full-screen web view. It has no app code of its own: a web deploy updates
+what the app shows, and a new App Store build is needed only when something in
+this directory changes.
+
+This directory is a standalone package. It is not part of the root pnpm
+install, and the root lint, typecheck and format checks skip it.
+
+## What is here
+
+| Path                           | Purpose                                                                   |
+| ------------------------------ | ------------------------------------------------------------------------- |
+| `capacitor.config.json`        | Bundle ID, the URL the app loads, and web view settings                   |
+| `www/`                         | Pages bundled into the app: a placeholder index and the offline page      |
+| `ios/App/`                     | The Xcode project (`App.xcodeproj`), app icon, launch screen, Info.plist  |
+| `ios/App/CapApp-SPM/`          | Swift package that links Capacitor; rewritten by `pnpm sync`, do not edit |
+| `../.github/workflows/ios.yml` | Simulator build on pull requests, TestFlight upload when run by hand      |
+
+## How the shell behaves
+
+- It opens `https://www.wallie.dev/login`, which sends a signed-in user to
+  their workspace.
+- Links to `wallie.dev` and `www.wallie.dev` stay in the app. Every other link
+  (GitHub, Linear, docs on other hosts) opens in Safari.
+- If the site cannot be loaded, the app shows `www/offline.html`.
+- The web view keeps clear of the status bar and home indicator
+  (`ios.contentInset`), and `WallieBridgeViewController` paints those strips
+  in the web app's canvas colour.
+- The user agent ends in `WallieIOS`, so the web app can tell it is running in
+  the shell.
+
+Known limits:
+
+- **Connect integrations on the web.** A flow that leaves for another site and
+  comes back, such as installing the GitHub App, opens in Safari, which has a
+  different sign-in from the app.
+- **Sign in with the 6-digit code.** The sign-in email also has a link, which
+  opens Safari, not the app.
+- **No push notifications yet.**
+
+## Run it locally
+
+You need a Mac with Xcode 27 or later and Node 24 or later.
+
+```bash
+cd mobile
+pnpm install
+pnpm sync
+pnpm open
+```
+
+`pnpm sync` copies `www/` and `capacitor.config.json` into the Xcode project;
+run it again after changing either. `pnpm open` opens the project in Xcode,
+where you pick a simulator and press Run.
+
+To load a local dev server instead of production, change `server.url` in
+`capacitor.config.json` to its address, add `"cleartext": true` next to it for
+plain `http`, and run `pnpm sync`. Do not commit that change.
+
+## Ship a build to TestFlight
+
+### One-time setup
+
+1. Join the [Apple Developer Program](https://developer.apple.com/programs/enroll/).
+2. In [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/identifiers/list),
+   register an App ID with the bundle ID `dev.wallie.app`. To use a different
+   bundle ID, change `appId` in `capacitor.config.json` and
+   `PRODUCT_BUNDLE_IDENTIFIER` (twice) in `ios/App/App.xcodeproj/project.pbxproj`
+   first. It cannot change after the first upload.
+3. In [App Store Connect](https://appstoreconnect.apple.com/apps), create a
+   new iOS app with that bundle ID.
+4. In App Store Connect → Users and Access → Integrations → App Store Connect
+   API, create a team key with the **Admin** role and download its `.p8` file.
+   Apple's cloud signing, which the workflow relies on, needs that role.
+5. Add four repository secrets (Settings → Secrets and variables → Actions):
+
+   | Secret          | Value                                                                 |
+   | --------------- | --------------------------------------------------------------------- |
+   | `APPLE_TEAM_ID` | The 10-character Team ID from the developer account's Membership page |
+   | `ASC_KEY_ID`    | The key's Key ID                                                      |
+   | `ASC_ISSUER_ID` | The Issuer ID shown above the key list                                |
+   | `ASC_KEY_P8`    | The full contents of the `.p8` file                                   |
+
+### Each release
+
+Run the **iOS** workflow by hand: Actions → iOS → Run workflow, on `main`. It
+builds an unsigned archive, has Apple sign it with the team's cloud-managed
+distribution certificate, and uploads it. The build number is the workflow's
+run number, so every upload is unique. The version shown to testers is
+`MARKETING_VERSION` in `project.pbxproj`.
+
+After Apple finishes processing (usually a few minutes), the build appears in
+App Store Connect → TestFlight. Internal testers can install it straight away.
+External testers need the first build to pass Beta App Review, which asks for
+a sign-in the reviewer can use without reading an inbox.
+
+## Update Capacitor
+
+Change the three `@capacitor/*` versions in `package.json` together, run
+`pnpm install` and `pnpm sync`, and commit the result. Check the Capacitor
+upgrade guide for the Xcode version the new release needs and update the
+runner in `.github/workflows/ios.yml` to match.

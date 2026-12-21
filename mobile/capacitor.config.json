@@ -1,0 +1,15 @@
+{
+  "appId": "dev.wallie.app",
+  "appName": "Wallie",
+  "webDir": "www",
+  "server": {
+    "url": "https://www.wallie.dev",
+    "appStartPath": "/login",
+    "allowNavigation": ["wallie.dev", "www.wallie.dev"],
+    "errorPath": "offline.html"
+  },
+  "ios": {
+    "contentInset": "always",
+    "appendUserAgent": "WallieIOS"
+  }
+}

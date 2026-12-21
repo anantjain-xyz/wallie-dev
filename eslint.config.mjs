@@ -292,6 +292,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "packages/factory-client/dist/**",
+    // The iOS shell: a generated Xcode project and files `cap sync` copies in.
+    "mobile/ios/**",
     "coverage/**",
     ".codex/**",
     // Claude Code agent worktrees (gitignored) hold other branches' checkouts.
