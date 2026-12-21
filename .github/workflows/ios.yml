@@ -3,8 +3,8 @@ name: iOS
 # Builds the iOS shell in mobile/ (see mobile/README.md).
 # - Pull requests and main pushes that touch the shell: an unsigned simulator
 #   build, to prove the Xcode project still compiles.
-# - Run by hand (Actions → iOS → Run workflow): also archives, signs and
-#   uploads the build to TestFlight.
+# - Run by hand on main (Actions → iOS → Run workflow): also archives, signs
+#   and uploads the build to TestFlight.
 
 on:
   push:
@@ -78,10 +78,15 @@ jobs:
             CODE_SIGNING_ALLOWED=NO
 
   testflight:
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    # Releases come from main only. The signing secrets live in the
+    # `testflight` environment, which is limited to main in the repository
+    # settings, so a run from another branch cannot read them even if that
+    # branch edits this condition.
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
     needs: ios-build
     runs-on: xcode-27
     timeout-minutes: 45
+    environment: testflight
     env:
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -95,7 +100,7 @@ jobs:
           missing=0
           for name in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
             if [ -z "${!name}" ]; then
-              echo "::error::Repository secret $name is not set. See mobile/README.md."
+              echo "::error::Secret $name is not set in the testflight environment. See mobile/README.md."
               missing=1
             fi
           done

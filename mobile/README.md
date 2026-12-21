@@ -24,6 +24,9 @@ install, and the root lint, typecheck and format checks skip it.
   their workspace.
 - Links to `wallie.dev` and `www.wallie.dev` stay in the app. Every other link
   (GitHub, Linear, docs on other hosts) opens in Safari.
+- A Wallie link that asks for a new tab, such as a session attachment, opens
+  in a sheet with a Done button (`SameSiteWindowPlugin`). The sheet shares the
+  app's sign-in.
 - If the site cannot be loaded, the app shows `www/offline.html`.
 - The web view keeps clear of the status bar and home indicator
   (`ios.contentInset`), and `WallieBridgeViewController` paints those strips
@@ -74,7 +77,10 @@ plain `http`, and run `pnpm sync`. Do not commit that change.
 4. In App Store Connect → Users and Access → Integrations → App Store Connect
    API, create a team key with the **Admin** role and download its `.p8` file.
    Apple's cloud signing, which the workflow relies on, needs that role.
-5. Add four repository secrets (Settings → Secrets and variables → Actions):
+5. In the repository's Settings → Environments, create an environment named
+   `testflight` and limit its deployment branches to `main`. The upload job
+   runs in that environment, so only a run from `main` can read the secrets.
+6. Add four secrets to the `testflight` environment:
 
    | Secret          | Value                                                                 |
    | --------------- | --------------------------------------------------------------------- |
@@ -85,11 +91,12 @@ plain `http`, and run `pnpm sync`. Do not commit that change.
 
 ### Each release
 
-Run the **iOS** workflow by hand: Actions → iOS → Run workflow, on `main`. It
-builds an unsigned archive, has Apple sign it with the team's cloud-managed
-distribution certificate, and uploads it. The build number is the workflow's
-run number, so every upload is unique. The version shown to testers is
-`MARKETING_VERSION` in `project.pbxproj`.
+Run the **iOS** workflow by hand: Actions → iOS → Run workflow, on `main`. A
+run from any other branch builds but does not upload. The workflow builds an
+unsigned archive, has Apple sign it with the team's cloud-managed distribution
+certificate, and uploads it. The build number is the workflow's run number, so
+every upload is unique. The version shown to testers is `MARKETING_VERSION` in
+`project.pbxproj`.
 
 After Apple finishes processing (usually a few minutes), the build appears in
 App Store Connect → TestFlight. Internal testers can install it straight away.
