@@ -1649,12 +1649,11 @@ describe("BotChatView header", () => {
     updatedAt: "2026-12-19T10:00:00.000Z",
   };
 
-  it("names the bot and shows its job on one line, in full for hover", () => {
+  it("names the bot and shows its whole job on one line, cut by CSS", () => {
     renderView(initialBotThreadState({ ...page([user]), bot: custom }));
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Research$/u);
     const job = header().querySelector("[data-bot-job]") as HTMLElement;
     expect(job).toHaveTextContent("Digs into failed runs and says why.");
-    expect(job).toHaveAttribute("title", "Digs into failed runs\nand says why.");
     expect(job).toHaveClass("truncate");
     expect(within(header()).queryByText("Archived")).toBeNull();
   });

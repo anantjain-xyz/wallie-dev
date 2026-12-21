@@ -2305,7 +2305,8 @@ resultCode?, sentText?}`, which calls `resolve_bot_card` with the RLS client
   phone, a poke target sharing the sidebar's `bot-${id}` motion and its mood
   rule: working while a turn is queued or running, asleep once archived), the
   name with an "Archived" tag for an archived bot, and the job on one line,
-  cut with an ellipsis (the full job is in its `title` and its text; a bot
+  cut with an ellipsis (the text stays whole for screen readers, and a
+  tooltip shows the full name and job on hover when either is cut; a bot
   without a job shows a short fixed line). "Private to you", with a lock,
   explains on hover, focus and to screen readers that only the member can see
   the bot and its conversation; when the header is narrow (a phone, or beside

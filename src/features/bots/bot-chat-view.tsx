@@ -314,6 +314,8 @@ export function BotChatView({
   const mood = archived ? "sleeping" : working ? "working" : "idle";
   const job = state.bot.job.trim() || botJobFallback(state.bot);
   const jobLine = job.replace(/\s+/gu, " ");
+  // The name or job is cut short, measured as the pointer arrives: the tooltip shows them whole.
+  const [clipped, setClipped] = useState(false);
   const empty = !state.messages.length && !state.pending.length && !state.hasOlder && !working;
   const length = botMessageLength(draft);
   const overLimit = length > BOT_MESSAGE_MAX_CHARACTERS;
@@ -633,31 +635,50 @@ export function BotChatView({
             size={48}
           />
         </span>
-        <div className="grid min-w-0 flex-1">
-          <h1
-            className="flex min-w-0 items-center gap-2 text-base leading-[22px] font-bold tracking-[-0.02em] text-foreground"
-            id={titleId}
-          >
-            <span className="truncate" title={botName}>
-              {botName}
+        {/* The full name and job on hover when either is cut short; both are whole in the text. */}
+        <Tooltip
+          content={
+            <span className="block max-w-80 whitespace-pre-line">
+              <span className="font-semibold">{botName}</span>
+              {"\n"}
+              {job}
             </span>
-            {archived ? (
-              <span
-                className="shrink-0 border border-border-strong px-1.5 text-[11px] leading-[18px] font-medium tracking-normal text-muted"
-                data-bot-archived-tag=""
-              >
-                Archived
-              </span>
-            ) : null}
-          </h1>
-          <p
-            className="truncate text-[12.5px] leading-[18px] text-muted"
-            data-bot-job=""
-            title={job}
+          }
+          disabled={!clipped}
+        >
+          <div
+            className="grid min-w-0 flex-1"
+            data-bot-header-title=""
+            onPointerEnter={(event) => {
+              const lines = event.currentTarget.querySelectorAll<HTMLElement>("[data-bot-clip]");
+              setClipped(Array.from(lines).some((line) => line.scrollWidth > line.clientWidth));
+            }}
           >
-            {jobLine}
-          </p>
-        </div>
+            <h1
+              className="flex min-w-0 items-center gap-2 text-base leading-[22px] font-bold tracking-[-0.02em] text-foreground"
+              id={titleId}
+            >
+              <span className="truncate" data-bot-clip="">
+                {botName}
+              </span>
+              {archived ? (
+                <span
+                  className="shrink-0 border border-border-strong type-annotation px-1.5 leading-[18px] font-medium tracking-normal text-muted"
+                  data-bot-archived-tag=""
+                >
+                  Archived
+                </span>
+              ) : null}
+            </h1>
+            <p
+              className="truncate text-xs leading-[18px] text-muted"
+              data-bot-clip=""
+              data-bot-job=""
+            >
+              {jobLine}
+            </p>
+          </div>
+        </Tooltip>
         <Tooltip content={BOT_PRIVATE_NOTE}>
           <span
             className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-content px-1 text-xs whitespace-nowrap text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
