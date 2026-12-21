@@ -716,7 +716,8 @@ export function BotCardView({
                 <button
                   aria-controls={textOpen ? textId : undefined}
                   aria-expanded={textOpen}
-                  className="cursor-pointer font-medium text-accent underline-offset-2 hover:underline"
+                  // The 44px touch target overhangs the line instead of growing it.
+                  className="cursor-pointer rounded-[3px] font-medium text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--focus-ring) max-md:-my-3 pointer-coarse:-my-3"
                   onClick={() => setTextOpen((value) => !value)}
                   type="button"
                 >
