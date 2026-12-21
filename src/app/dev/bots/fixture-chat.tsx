@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 
 import { BotChatView } from "@/features/bots/bot-chat-view";
 import type { BotThreadPage, BotTurnView } from "@/features/bots/bot-thread-contracts";
@@ -10,6 +10,7 @@ import {
   initialBotThreadState,
   type BotCardLocalState,
   type BotNoteLocal,
+  type BotThreadAction,
   type BotThreadState,
   type BotTurnRetryLocal,
   type BotTurnStopLocal,
@@ -27,7 +28,9 @@ const FIXTURE_LATENCY_MS = 600;
  * recorded outcome would arrive), Try again stays pending, and Forget stays
  * forgetting: there is no server behind the fixture.
  * Stop and Unarchive answer after a moment as the routes would. With `arrival`,
- * a fixture control delivers that page as a catch-up read would.
+ * a fixture control delivers that page as a catch-up read would. With
+ * `script`, the actions play through the thread's reducer as Realtime and
+ * reads would deliver them (a reply streaming), and a control plays them again.
  */
 export function FixtureChat({
   arrival,
@@ -35,6 +38,7 @@ export function FixtureChat({
   cardEdits,
   cards = {},
   createdSessions = {},
+  initialActions = [],
   initialDraft,
   initialNow = "2026-12-19T16:00:00.000Z",
   notes = {},
@@ -42,6 +46,7 @@ export function FixtureChat({
   pending = [],
   resolveCards = false,
   retries = {},
+  script,
   stops = {},
   toolStepsOpen,
 }: {
@@ -54,6 +59,8 @@ export function FixtureChat({
   cards?: Record<string, BotCardLocalState>;
   /** Sessions this tab started from new-session cards, by card message id. */
   createdSessions?: Record<string, string>;
+  /** Applied through the reducer before the first render (a reply mid-stream). */
+  initialActions?: BotThreadAction[];
   initialDraft?: string;
   initialNow?: string;
   /** This tab's Forget requests, by note id. */
@@ -64,19 +71,48 @@ export function FixtureChat({
   resolveCards?: boolean;
   /** This tab's Try again requests, by failed turn id. */
   retries?: Record<string, BotTurnRetryLocal>;
+  /** Played after the page opens, each action `afterMs` after the one before. */
+  script?: { afterMs: number; action: BotThreadAction }[];
   /** This tab's Stop requests, by turn id. */
   stops?: Record<string, BotTurnStopLocal>;
   toolStepsOpen?: boolean;
 }) {
-  const [state, dispatch] = useReducer(botThreadReducer, page, (initial) => ({
-    ...initialBotThreadState(initial),
-    pending,
-    cards,
-    createdSessions,
-    retries,
-    notes,
-    stops,
-  }));
+  const initial = (): BotThreadState =>
+    initialActions.reduce(botThreadReducer, {
+      ...initialBotThreadState(page),
+      pending,
+      cards,
+      createdSessions,
+      retries,
+      notes,
+      stops,
+    });
+  const [state, dispatch] = useReducer(
+    (
+      current: BotThreadState,
+      action: BotThreadAction | { type: "fixture-restart"; state: BotThreadState },
+    ) => (action.type === "fixture-restart" ? action.state : botThreadReducer(current, action)),
+    null,
+    initial,
+  );
+  const [run, setRun] = useState(0);
+  // A stopped reply sends nothing more, as the worker does after a Stop.
+  const haltedRef = useRef(false);
+  useEffect(() => {
+    if (!script?.length) return;
+    haltedRef.current = false;
+    const timers: number[] = [];
+    let at = 0;
+    for (const { afterMs, action } of script) {
+      at += afterMs;
+      timers.push(
+        window.setTimeout(() => {
+          if (!haltedRef.current) dispatch(action);
+        }, at),
+      );
+    }
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [run, script]);
   // No panel here (see /dev/bots/details): Details only toggles its pressed state.
   const [detailsOpen, setDetailsOpen] = useState(false);
   const stateRef = useRef<BotThreadState>(state);
@@ -87,6 +123,7 @@ export function FixtureChat({
   function stop() {
     const turnId = botStoppableTurnId(stateRef.current);
     if (!turnId) return;
+    haltedRef.current = true;
     dispatch({ type: "stop-started", turnId });
     window.setTimeout(() => {
       const at = new Date().toISOString();
@@ -180,19 +217,34 @@ export function FixtureChat({
       workspaceSlug="acme"
     />
   );
-  if (!arrival) return view;
+  if (!arrival && !script?.length) return view;
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-dashed border-border-strong py-1.5 type-annotation font-mono tracking-[0.04em] text-muted uppercase">
         Fixture
-        <button
-          className="ui-button min-h-7 px-2 py-0.5 text-xs normal-case"
-          data-fixture-arrive=""
-          onClick={() => dispatch({ type: "newer-loaded", page: arrival })}
-          type="button"
-        >
-          Deliver the reply
-        </button>
+        {arrival ? (
+          <button
+            className="ui-button min-h-7 px-2 py-0.5 text-xs normal-case"
+            data-fixture-arrive=""
+            onClick={() => dispatch({ type: "newer-loaded", page: arrival })}
+            type="button"
+          >
+            Deliver the reply
+          </button>
+        ) : null}
+        {script?.length ? (
+          <button
+            className="ui-button min-h-7 px-2 py-0.5 text-xs normal-case"
+            data-fixture-replay=""
+            onClick={() => {
+              dispatch({ type: "fixture-restart", state: initial() });
+              setRun((value) => value + 1);
+            }}
+            type="button"
+          >
+            Play again
+          </button>
+        ) : null}
       </div>
       {view}
     </div>

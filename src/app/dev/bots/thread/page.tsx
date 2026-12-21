@@ -7,6 +7,8 @@ const LABELS: Record<ThreadState, string> = {
   conversation: "Conversation",
   working: "Reply in progress, Stop offered",
   thinking: "Thinking, no step yet",
+  streaming: "Reply streaming, played",
+  "mid-stream": "Reply mid-stream",
   stopped: "Stopped reply",
   "stop-failed": "Stop did not go through",
   failed: "Failed reply with Try again",
@@ -68,10 +70,12 @@ export default async function BotThreadFixturePage({
           cardEdits={fixture.cardEdits}
           cards={fixture.cards}
           createdSessions={fixture.createdSessions}
+          initialActions={fixture.initialActions}
           initialNow={new Date(now).toISOString()}
           key={state}
           page={fixture.page}
           resolveCards
+          script={fixture.script}
           stops={fixture.stops}
         />
       </div>
