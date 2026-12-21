@@ -2481,3 +2481,227 @@ describe("runClaimedBotTurn thread summary", () => {
     ).toBe(40);
   });
 });
+
+describe("runClaimedBotTurn reply stream", () => {
+  type Event = { topic: string; event: string; payload: Record<string, unknown> };
+  const usage = { prompt_tokens: 100, completion_tokens: 20, cost: 0.001 };
+  const frame = (body: Record<string, unknown>) => `data: ${JSON.stringify(body)}\n\n`;
+  const choice = (delta: Record<string, unknown>, finish: string | null = null) => ({
+    choices: [{ index: 0, delta: { role: "assistant", ...delta }, finish_reason: finish }],
+  });
+  /** A streamed answer: the content in `pieces`, then the finish and the usage. */
+  function streamed(
+    pieces: string[],
+    options: { finish?: string; toolCalls?: unknown[]; delayMs?: number } = {},
+  ) {
+    const frames = [
+      ...pieces.map((piece) => frame(choice({ content: piece }))),
+      ...(options.toolCalls
+        ? [frame(choice({ content: null, tool_calls: options.toolCalls }))]
+        : []),
+      frame({ ...choice({ content: "" }, options.finish ?? "stop"), usage }),
+      "data: [DONE]\n\n",
+    ];
+    const encoder = new TextEncoder();
+    return async () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          async start(controller) {
+            for (const text of frames) {
+              if (options.delayMs)
+                await new Promise((resolve) => setTimeout(resolve, options.delayMs));
+              controller.enqueue(encoder.encode(text));
+            }
+            controller.close();
+          },
+        }),
+        { headers: { "Content-Type": "text/event-stream" } },
+      );
+  }
+  function transport(fail = false) {
+    const events: Event[] = [];
+    const replyStream = vi.fn(async (topic: string, event: string, payload: object) => {
+      events.push({ topic, event, payload: { ...payload } as Record<string, unknown> });
+      if (fail) throw new Error("refused");
+    });
+    return { events, replyStream };
+  }
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+  /** What a receiver holds for a step: deltas joined, a reset clearing them. */
+  const streamedText = (events: Event[], step: number) => {
+    let text = "";
+    for (const { event, payload } of events) {
+      if (payload.step !== step) continue;
+      if (event === "reply_reset") text = "";
+      else {
+        expect(payload.offset).toBe(text.length);
+        text += payload.text as string;
+      }
+    }
+    return text;
+  };
+
+  it("stores exactly the answer the non-streaming call stores, and streams a prefix of it", async () => {
+    const answer = `Here is what I found. Your key is ${apiKey}, which I should not repeat. ${"More detail. ".repeat(20)}`;
+    const limits = { maxAnswerChars: 120 };
+
+    const plain = fakeDatabase();
+    await expect(
+      runClaimedBotTurn(plain.admin, plain.claim, "node", {
+        fetcher: provider(completion({ content: answer }, usage, "length")).fetcher,
+        decrypt,
+        limits,
+      }),
+    ).resolves.toBe("succeeded");
+
+    const live = fakeDatabase();
+    const { events, replyStream } = transport();
+    const { fetcher, bodies } = provider(
+      streamed(answer.match(/[\s\S]{1,7}/g)!, { finish: "length", delayMs: 1 }),
+    );
+    await expect(
+      runClaimedBotTurn(live.admin, live.claim, "node", { fetcher, decrypt, limits, replyStream }),
+    ).resolves.toBe("succeeded");
+    await settle();
+
+    expect(bodies[0]).toMatchObject({ stream: true });
+    const stored = live.appended().map(({ body_md, payload }) => ({ body_md, payload }));
+    expect(stored).toEqual(plain.appended().map(({ body_md, payload }) => ({ body_md, payload })));
+    expect(live.finished()).toEqual(plain.finished());
+    expect(live.ledger).toEqual(plain.ledger);
+
+    const body = stored[0]!.body_md;
+    expect(body).toContain("[REDACTED]");
+    expect(body.endsWith("\n\n…")).toBe(true);
+    const text = streamedText(events, 0);
+    // Everything the stored answer keeps before its cut was streamed, nothing past the limit.
+    expect(text).toBe(answer.replaceAll(apiKey, "[REDACTED]").slice(0, 120));
+    expect(body.startsWith(text.trimEnd())).toBe(true);
+    expect(JSON.stringify(events)).not.toContain(apiKey.slice(0, 12));
+    expect(new Set(events.map(({ topic }) => topic))).toEqual(new Set([`bot:${botId}`]));
+    expect(events.every(({ payload }) => payload.turnId === turnId)).toBe(true);
+    expect(events.every(({ payload }) => payload.attemptId === live.claim.attempt_id)).toBe(true);
+  });
+
+  it("resets a step that called tools, and streams the answer under the step it is stored at", async () => {
+    const db = fakeDatabase({
+      tools: { list_bot_owner_sessions: () => Response.json({ sessions: [], has_more: false }) },
+    });
+    const { events, replyStream } = transport();
+    const { fetcher } = provider(
+      streamed(["Let me check your sessions, ", "this takes a moment and then some."], {
+        finish: "tool_calls",
+        delayMs: 5,
+        toolCalls: [
+          {
+            index: 0,
+            id: "call_1",
+            type: "function",
+            function: { name: "list_sessions", arguments: "{}" },
+          },
+        ],
+      }),
+      streamed(["Nothing ", "needs you."]),
+    );
+
+    await expect(
+      runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt, replyStream }),
+    ).resolves.toBe("succeeded");
+    await settle();
+
+    expect(db.appended().map(({ kind, payload }) => [kind, payload.step])).toEqual([
+      ["tool_step", 0],
+      ["message", 1],
+    ]);
+    expect(events.filter(({ payload }) => payload.step === 0).at(-1)!.event).toBe("reply_reset");
+    expect(streamedText(events, 0)).toBe("");
+    expect(streamedText(events, 1)).toBe("Nothing needs you.");
+    expect(db.appended()[1]!.body_md).toBe("Nothing needs you.");
+  });
+
+  it("resets the stream when the call fails after writing", async () => {
+    const db = fakeDatabase();
+    const { events, replyStream } = transport();
+    const { fetcher } = provider(
+      streamed(["A long partial answer that will never be finished by the provider."], {
+        finish: "error",
+        delayMs: 5,
+      }),
+    );
+    await expect(
+      runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt, replyStream }),
+    ).resolves.toBe("failed");
+    await settle();
+    expect(events.map(({ event }) => event)).toEqual(["reply_delta", "reply_reset"]);
+    expect(db.appended().map(({ kind }) => kind)).toEqual(["notice"]);
+  });
+
+  it("answers as usual when every broadcast fails", async () => {
+    const db = fakeDatabase();
+    const { events, replyStream } = transport(true);
+    const { fetcher } = provider(
+      streamed(["Nothing ", "needs you right now, as far as I can see."], { delayMs: 5 }),
+    );
+    await expect(
+      runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt, replyStream }),
+    ).resolves.toBe("succeeded");
+    await settle();
+    expect(events.length).toBeGreaterThan(0);
+    expect(db.appended()[0]!.body_md).toBe("Nothing needs you right now, as far as I can see.");
+  });
+
+  it("broadcasts nothing more once a Stop is seen, lets the call finish and records it", async () => {
+    // As "lets a model call in flight answer ... (a Stop)" above, streamed.
+    const db = fakeDatabase({ heartbeat: () => null });
+    const { events, replyStream: record } = transport();
+    // How many database calls had been made when each event was sent.
+    const sentAfterCalls: number[] = [];
+    const replyStream = vi.fn(async (topic: string, event: string, payload: object) => {
+      sentAfterCalls.push(db.calls.length);
+      await record(topic, event, payload);
+    });
+    let signal: AbortSignal | undefined;
+    const respond = streamed(
+      Array.from({ length: 30 }, (_, index) => `part ${index} of a long answer. `),
+      { delayMs: 5 },
+    );
+    const fetcher = vi.fn<typeof fetch>(async (_input, init) => {
+      signal = init!.signal ?? undefined;
+      return respond();
+    });
+
+    await expect(
+      runClaimedBotTurn(db.admin, db.claim, "node", {
+        fetcher,
+        decrypt,
+        replyStream,
+        limits: { heartbeatIntervalMs: 80, replyStreamIntervalMs: 1 },
+      }),
+    ).resolves.toBe("lost");
+    await settle();
+    expect(signal?.aborted).toBe(false);
+    expect(db.ledger).toEqual([
+      expect.objectContaining({ step: 0, input_tokens: 100, output_tokens: 20, recorded: true }),
+    ]);
+    expect(db.appended()).toEqual([]);
+    // Only what was written before the Stop, if anything, and no reset or final text.
+    const heartbeatSeenAt = db.calls.findIndex(({ name }) => name === "heartbeat_bot_turn");
+    expect(heartbeatSeenAt).toBeGreaterThanOrEqual(0);
+    // The first heartbeat answered the Stop: nothing was sent after it.
+    expect(events.length).toBeGreaterThan(0);
+    expect(sentAfterCalls.every((count) => count <= heartbeatSeenAt + 1)).toBe(true);
+    expect(events.every(({ event }) => event === "reply_delta")).toBe(true);
+    expect(streamedText(events, 0).length).toBeLessThan(
+      Array.from({ length: 30 }, (_, index) => `part ${index} of a long answer. `).join("").length,
+    );
+  });
+
+  it("does not stream without a transport", async () => {
+    const db = fakeDatabase();
+    const { fetcher, bodies } = provider(completion({ content: "Plain." }));
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "succeeded",
+    );
+    expect(bodies[0]).toMatchObject({ stream: false });
+  });
+});
