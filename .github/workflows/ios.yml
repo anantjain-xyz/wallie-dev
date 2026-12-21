@@ -75,7 +75,41 @@ jobs:
             -scheme App \
             -configuration Debug \
             -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             CODE_SIGNING_ALLOWED=NO
+
+      # A build that compiles can still quit at launch: Capacitor exits when a
+      # file it expects is missing from the bundle. Start the app and check
+      # that it is still running half a minute later.
+      - name: Launch in a simulator
+        run: |
+          udid=$(xcrun simctl list devices available --json |
+            jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid // empty')
+          if [ -z "$udid" ]; then
+            echo "::error::No iPhone simulator is available on this runner."
+            exit 1
+          fi
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" "$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/App.app"
+          pid=$(xcrun simctl launch \
+            --stdout="$RUNNER_TEMP/app-stdout.log" \
+            --stderr="$RUNNER_TEMP/app-stderr.log" \
+            "$udid" dev.wallie.app | awk '{print $NF}')
+          sleep 30
+          xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/launch.png" || true
+          if ! ps -p "$pid" > /dev/null; then
+            echo "::error::The app quit within 30 seconds of launch."
+            cat "$RUNNER_TEMP/app-stdout.log" "$RUNNER_TEMP/app-stderr.log" || true
+            exit 1
+          fi
+
+      - name: Upload launch screenshot
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-launch-screenshot
+          path: ${{ runner.temp }}/launch.png
+          if-no-files-found: ignore
 
   testflight:
     # Releases come from main only. The signing secrets live in the
