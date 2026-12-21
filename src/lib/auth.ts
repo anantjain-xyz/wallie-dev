@@ -5,6 +5,7 @@ import {
   onboardingWorkspacePath,
   personalCodexConnectReturnPath,
   workspaceBasePath,
+  workspaceBotPath,
 } from "@/lib/routes";
 import type { Database } from "@/lib/supabase/database.types";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -142,10 +143,16 @@ export async function getWorkspaceBySlugForUser(
   };
 }
 
+/**
+ * Where a signed-in member lands when they open the app: Wallie, their default
+ * bot, in their most recently updated workspace. `getDefaultWorkspace` only
+ * sees workspaces where they are an active human member, which is exactly who
+ * can open Wallie.
+ */
 export async function resolveAuthenticatedHomePath(supabase: SupabaseServerClient) {
   const workspace = await getDefaultWorkspace(supabase);
 
-  return workspace ? workspaceBasePath(workspace.slug) : onboardingWorkspacePath();
+  return workspace ? workspaceBotPath(workspace.slug) : onboardingWorkspacePath();
 }
 
 export async function resolveAuthenticatedSettingsPath(supabase: SupabaseServerClient) {

@@ -158,7 +158,7 @@ describe("auth helpers", () => {
     expect(query.eq).toHaveBeenNthCalledWith(2, "current_member.user_id", "user-1");
   });
 
-  it("keeps signed-in home routing on the existing workspace home", async () => {
+  it("lands signed-in members on Wallie in their default workspace", async () => {
     const supabase = {
       from: () => ({
         select: () => ({
@@ -179,7 +179,7 @@ describe("auth helpers", () => {
     };
 
     await expect(resolveAuthenticatedHomePath(supabase as never)).resolves.toBe(
-      "/w/northwind-labs",
+      "/w/northwind-labs/wallie",
     );
   });
 });
