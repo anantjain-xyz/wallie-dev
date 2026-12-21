@@ -48,6 +48,8 @@ pnpm db:squash <commit>         # regenerate the baseline from the local databas
 
 Required PR checks on `main` are `lint-and-format` (`check:fast`), `test` (Vitest), `cloudflare-worker` (`check:cloudflare`), `route-budgets` (production build + route ceilings), and `database-tests` (aggregates the five pgTAP `database-test-shard` jobs and `database-checks` — type drift, TLA+ fence, continuity — each on its own disposable local Supabase). Other environment-dependent verification still requires its local service or credentials; see `docs/development/verification.md`.
 
+Every PR is reviewed automatically by Codex or Greptile, whichever is turned on for the repository when the PR opens. A reviewer's approval counts only for the commit it reviewed, and it is not an owner review: a PR that touches a path in `.github/CODEOWNERS` (route ceilings, the privileged admin allowlist and its boundary config, trusted prompt sources) also needs the repository owner's explicit approval. The `land-pr` skill has the details for each reviewer, including how to confirm which commit an approval covers.
+
 `docs/architecture/tla/SessionLifecycle.tla` models the session/job/run RPCs; re-run TLC after changing them with `pnpm check:tla` (needs Java 17+; downloads a SHA-256-pinned `tla2tools.jar` into `.wallie/tla/`, about 3 minutes on 4 cores). It runs the must-fail `SessionLifecycleMustFail.cfg`, which must report a `NoReviewWhileGenerating` violation so the model cannot pass vacuously, then the shipped `SessionLifecycle.cfg`. The non-required `TLA+ Model Check` workflow (`.github/workflows/tla.yml`) runs both on PRs and main pushes that touch `supabase/migrations/**`, `docs/architecture/tla/**`, or `scripts/tla/**`. See `docs/architecture/tla/README.md`.
 
 Running the app end-to-end needs two terminals: `pnpm dev` and `pnpm worker`. Without the worker, sessions stay stuck in `in_progress`.
@@ -111,7 +113,7 @@ The cloud container is restored from a snapshot: nothing is running when a sessi
 - **One heavy command at a time.** Every shell and subagent shares one memory limit; parallel `tsc`, ESLint, Vitest or `next build` runs are killed (exit 137).
 - **Run `rm -rf .next` before `pnpm typecheck`** after `pnpm dev` or `pnpm build`. `tsconfig.json` includes `.next/types`, and stale route types fail the check.
 - **Keep scratch files out of the checkout.** Use the session scratchpad or the git-ignored `.wallie/`. Give each parallel subagent its own git worktree outside the repository (`pnpm install --frozen-lockfile --offline` there takes seconds) so the lead checkout stays clean for the stop checks.
-- **Skills** in `.claude/skills/`: `ui-proof` (screenshots), `land-pr` (pre-push checks, waiting for CI and review without polling, merging), `diagnose-session` (why a deployed session, job or run failed, from database rows).
+- **Skills** in `.claude/skills/`: `ui-proof` (screenshots), `land-pr` (pre-push checks, waiting for CI and the Codex or Greptile review without polling, merging), `diagnose-session` (why a deployed session, job or run failed, from database rows).
 
 ## Coordination Rules
 
