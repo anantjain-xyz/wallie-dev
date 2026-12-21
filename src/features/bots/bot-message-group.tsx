@@ -10,6 +10,7 @@ import type { WallieMood } from "@/components/shared/wallie-rig";
 import { cn } from "@/lib/utils";
 
 import { botSendErrorCopy } from "./bot-send-errors";
+import { BotStreamText } from "./bot-stream-text";
 import type { BotSummary, BotThreadMessage } from "./bot-thread-contracts";
 import type { BotThreadItem } from "./bot-thread-layout";
 import type { BotThreadRow, PendingBotMessage } from "./bot-thread-state";
@@ -283,10 +284,15 @@ function BotLiveLine({
   );
 }
 
-function moodOf(item: BotGroupItem, stepping: boolean): WallieMood {
+function moodOf(item: BotGroupItem, stepping: boolean, writing: boolean): WallieMood {
+  if (writing) return "working";
   if (!item.live) return "idle";
   return stepping ? "working" : "thinking";
 }
+
+/** The answer's type: the stored answer and the streamed one share it, so the handoff keeps its place. */
+const ANSWER_CLASS =
+  "max-w-[68ch] min-w-0 text-[15px] leading-6 [overflow-wrap:anywhere] [&_ol]:pl-7";
 
 /**
  * The bot's rows of one turn under one avatar, name and time: its activity,
@@ -300,6 +306,7 @@ export function BotMessageGroup({
   liveLabel,
   renderRow,
   stopping,
+  streamText = null,
   toolStepsOpen,
 }: {
   bot: Pick<BotSummary, "id" | "name" | "look" | "color">;
@@ -311,11 +318,19 @@ export function BotMessageGroup({
   renderRow: (row: BotThreadRow) => ReactNode;
   /** The member pressed Stop and the route has not answered yet. */
   stopping: boolean;
+  /**
+   * The reply this group's turn is writing (`botReplyStreamView`), shown
+   * where the answer will go when the group is `streaming`. While it shows,
+   * it takes the live line's place, and the steps so far fold into the
+   * activity line as they do once the answer is in.
+   */
+  streamText?: string | null;
   toolStepsOpen: boolean;
 }) {
   const last = item.rows.at(-1);
+  const writing = item.streaming && Boolean(streamText);
   // The working turn's newest steps become its live line.
-  const liveTools = item.live && last?.type === "tools" ? last : null;
+  const liveTools = item.live && !writing && last?.type === "tools" ? last : null;
   const liveSteps = liveTools?.steps ?? [];
   const latestStep = liveSteps.at(-1) ?? item.liveStep;
   const label = stopping ? "Stopping…" : latestStep ? stepLabel(latestStep) : liveLabel;
@@ -331,11 +346,11 @@ export function BotMessageGroup({
           color={bot.color}
           group={bot.id}
           look={bot.look}
-          mood={moodOf(item, Boolean(latestStep))}
+          mood={moodOf(item, Boolean(latestStep), writing)}
           // The working group moves with this bot's avatar elsewhere on the
           // page (the sidebar uses the same key); finished groups share one
           // resting motion, so a long thread runs two rigs per bot.
-          motionKey={item.live ? `bot-${bot.id}` : `bot-thread:${bot.id}:rest`}
+          motionKey={item.live || writing ? `bot-${bot.id}` : `bot-thread:${bot.id}:rest`}
           size={34}
         />
       </div>
@@ -371,7 +386,12 @@ export function BotMessageGroup({
               />
             );
           })}
-          {item.live ? <BotLiveLine botName={bot.name} label={label} steps={liveSteps} /> : null}
+          {writing ? (
+            // Not a live region: the stored answer is what gets announced.
+            <BotStreamText className={ANSWER_CLASS} text={streamText!} />
+          ) : item.live ? (
+            <BotLiveLine botName={bot.name} label={label} steps={liveSteps} />
+          ) : null}
         </div>
       </div>
     </div>
@@ -393,10 +413,7 @@ function BotGroupRow({
   if (row.type === "message" && row.message.view === "bot") {
     return (
       // The shared 1.25rem list indent clips two-digit markers ("10.") at 15px.
-      <MarkdownContent
-        className="max-w-[68ch] min-w-0 text-[15px] leading-6 [overflow-wrap:anywhere] [&_ol]:pl-7"
-        html={row.message.html}
-      />
+      <MarkdownContent className={ANSWER_CLASS} html={row.message.html} />
     );
   }
   return <div className="min-w-0">{renderRow(row)}</div>;

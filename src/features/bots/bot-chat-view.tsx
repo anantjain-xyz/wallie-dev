@@ -59,6 +59,7 @@ import {
   botActiveTurnId,
   botForgottenNoteIds,
   botMessageLength,
+  botReplyStreamView,
   botRetryableTurnId,
   botStopPending,
   botStoppableTurnId,
@@ -336,6 +337,8 @@ export function BotChatView({
   const liveTurnId = working ? botActiveTurnId(state) : null;
   const liveTurn = liveTurnId ? state.turns[liveTurnId] : undefined;
   const liveLabel = working === "briefing" ? "Writing a brief" : "Thinking it through";
+  // The reply being written, where its answer will go (`botReplyStreamView`).
+  const stream = botReplyStreamView(state);
 
   // Cards expire on their own clock; start from the server's time so the first render matches.
   // Times and days show in UTC until hydrated, then in the reader's own zone.
@@ -358,6 +361,8 @@ export function BotChatView({
     rows,
     liveTurnId,
     liveAt: liveTurn?.queuedAt ?? null,
+    streamTurnId: stream?.turnId ?? null,
+    streamAt: stream ? (state.turns[stream.turnId]?.queuedAt ?? null) : null,
     dayOf: (iso) => botDayOf(iso, hydrated),
   });
 
@@ -790,6 +795,7 @@ export function BotChatView({
                         liveLabel={liveLabel}
                         renderRow={renderRow}
                         stopping={stopPending}
+                        streamText={item.streaming ? (stream?.text ?? null) : null}
                         toolStepsOpen={toolStepsOpen}
                       />
                     ) : item.row.type === "message" && item.row.message.view === "session_event" ? (
