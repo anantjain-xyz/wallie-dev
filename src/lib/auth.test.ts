@@ -158,14 +158,15 @@ describe("auth helpers", () => {
     expect(query.eq).toHaveBeenNthCalledWith(2, "current_member.user_id", "user-1");
   });
 
-  it("keeps signed-in home routing on the existing workspace home", async () => {
-    const supabase = {
+  function defaultWorkspaceClient(deletionRequestedAt: string | null) {
+    return {
       from: () => ({
         select: () => ({
           order: () => ({
             limit: () => ({
               maybeSingle: async () => ({
                 data: {
+                  deletion_requested_at: deletionRequestedAt,
                   id: "workspace-1",
                   name: "Northwind Labs",
                   slug: "northwind-labs",
@@ -177,9 +178,17 @@ describe("auth helpers", () => {
         }),
       }),
     };
+  }
 
-    await expect(resolveAuthenticatedHomePath(supabase as never)).resolves.toBe(
-      "/w/northwind-labs",
+  it("lands signed-in members on Wallie in their default workspace", async () => {
+    await expect(resolveAuthenticatedHomePath(defaultWorkspaceClient(null) as never)).resolves.toBe(
+      "/w/northwind-labs/wallie",
     );
+  });
+
+  it("lands on the board when the default workspace is being deleted", async () => {
+    await expect(
+      resolveAuthenticatedHomePath(defaultWorkspaceClient("2026-12-21T00:00:00Z") as never),
+    ).resolves.toBe("/w/northwind-labs");
   });
 });
