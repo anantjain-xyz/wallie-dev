@@ -26,6 +26,7 @@ import { takeComposerFocus } from "./bot-focus-intent";
 import { setBotArchivedFromClient } from "./bot-management-client";
 import { botManagementErrorCopy } from "./bot-management-contracts";
 import { createBotReadMarker, type BotReadMarker } from "./bot-read-marker";
+import { subscribeBotReplyStream } from "./bot-reply-stream-subscription";
 import { botSendErrorFromResponse } from "./bot-send-errors";
 import { botRetryErrorFromResponse, botTurnRetryApiPath } from "./bot-settings-contracts";
 import { useOptionalBotUnread } from "./bot-unread-context";
@@ -197,6 +198,18 @@ export function BotChat({
       unregister();
     };
   }, [botId, config, recovery]);
+
+  // The reply while it is written: best effort, outside recovery (a channel
+  // that fails is no outage; the stored answer arrives through the thread).
+  useEffect(() => {
+    if (!config) return;
+    return subscribeBotReplyStream({
+      botId,
+      getClient: () => loadSupabaseBrowserClient(config),
+      onDelta: (delta) => dispatch({ type: "reply-delta", delta }),
+      onReset: (reset) => dispatch({ type: "reply-reset", reset }),
+    });
+  }, [botId, config]);
 
   async function send(text: string, requestId: string = crypto.randomUUID()) {
     dispatch({ type: "send-started", requestId, text });
