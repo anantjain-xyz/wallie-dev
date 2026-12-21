@@ -30,8 +30,19 @@ export const BOT_TURN_LIMITS = {
   rpcTimeoutMs: 8_000,
   /** One provider response body. */
   maxResponseBytes: 256 * 1024,
+  /**
+   * One streamed provider response, as raw event-stream bytes. Every chunk
+   * repeats the response's ids and metadata (a few hundred bytes for a few
+   * characters), so `maxOutputTokens` chunks need far more than
+   * `maxResponseBytes`; the assembled answer is still held to that.
+   */
+  maxStreamBytes: 4 * 1024 * 1024,
   /** Characters of the final answer; the log allows 16,000. */
   maxAnswerChars: 15_000,
+  /** At most one reply-stream broadcast this often while the answer is written. */
+  replyStreamIntervalMs: 200,
+  /** One reply-stream broadcast; a slower one is given up and its step stops streaming. */
+  replyStreamSendTimeoutMs: 2_000,
 } as const;
 
 /**

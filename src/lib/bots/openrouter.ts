@@ -7,6 +7,7 @@ import { readForemanProviderJson } from "@/lib/factory-workflows/foreman-issuanc
 import { fetchRefusingRedirects } from "@/lib/http/refuse-redirects";
 
 import type { BotUsage } from "./contracts";
+import { readBotCompletionStream } from "./openrouter-stream";
 
 const endpoint = "https://openrouter.ai/api/v1/chat/completions";
 const maxMeasuredAxis = 1_000_000_000;
@@ -111,9 +112,15 @@ function readUsage(value: unknown): BotUsage {
 }
 
 /**
- * One non-streaming chat completion with tools through OpenRouter, billed to
- * the workspace's own key. Never throws: transport, status and shape failures
- * map to an outcome. The key goes only into the Authorization header.
+ * One chat completion with tools through OpenRouter, billed to the workspace's
+ * own key. Never throws: transport, status and shape failures map to an
+ * outcome. The key goes only into the Authorization header.
+ *
+ * With `onContent`, the request streams (`stream: true`, usage included) and
+ * each content delta is handed to `onContent` as it arrives; the outcome is
+ * the same as the non-streaming call's for the same answer, within the same
+ * bounds (the raw event stream within `maxStreamBytes`, the assembled answer
+ * within `maxResponseBytes`). Without it, the call does not stream.
  */
 export async function requestBotCompletion({
   apiKey,
@@ -125,6 +132,8 @@ export async function requestBotCompletion({
   maxResponseBytes,
   signal,
   fetcher = fetch,
+  onContent,
+  maxStreamBytes = maxResponseBytes,
 }: {
   apiKey: string;
   model: string;
@@ -135,6 +144,10 @@ export async function requestBotCompletion({
   maxResponseBytes: number;
   signal: AbortSignal;
   fetcher?: typeof fetch;
+  /** Streams the call; receives each content delta. */
+  onContent?: (delta: string) => void;
+  /** Bound of the raw event stream when streaming. */
+  maxStreamBytes?: number;
 }): Promise<BotCompletionOutcome> {
   if (signal.aborted)
     return { status: "timeout", usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 } };
@@ -145,7 +158,7 @@ export async function requestBotCompletion({
     // providers refuse an empty tool list.
     ...(tools.length ? { tools, tool_choice: toolChoice } : {}),
     max_tokens: maxTokens,
-    stream: false,
+    stream: Boolean(onContent),
     usage: { include: true },
     provider: { require_parameters: true, data_collection: "deny" },
   });
@@ -158,7 +171,7 @@ export async function requestBotCompletion({
         headers: {
           Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/json",
-          Accept: "application/json",
+          Accept: onContent ? "text/event-stream" : "application/json",
         },
         cache: "no-store",
         signal,
@@ -178,6 +191,22 @@ export async function requestBotCompletion({
     if (response.status === 402) return { status: "payment_required", usage: none };
     return { status: "unavailable", usage: unavailableBotUsage };
   }
+  const contentType = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+  if (onContent && contentType === "text/event-stream") {
+    if (!response.body) return { status: "invalid_response", usage: unavailableBotUsage };
+    const streamed = await readBotCompletionStream(response.body, {
+      signal,
+      maxStreamBytes,
+      maxAssembledBytes: maxResponseBytes,
+      onContent,
+    });
+    if (streamed.kind === "timeout") return { status: "timeout", usage: unavailableBotUsage };
+    const usage = readUsage(streamed.usage);
+    if (streamed.kind === "unavailable") return { status: "unavailable", usage };
+    if (streamed.kind === "invalid") return { status: "invalid_response", usage };
+    return completedOutcome(streamed.content, streamed.toolCalls, streamed.finishReason, usage);
+  }
+  // A non-streaming answer (also accepted when streaming was asked for).
   let reply: unknown;
   try {
     reply = await readForemanProviderJson(response, signal, maxResponseBytes);
@@ -194,13 +223,16 @@ export async function requestBotCompletion({
     type: "function" as const,
     function: { name: call.function.name, arguments: call.function.arguments },
   }));
-  const content = choice!.message.content?.trim() ? choice!.message.content : null;
+  return completedOutcome(choice!.message.content, toolCalls, choice!.finish_reason, usage);
+}
+
+function completedOutcome(
+  rawContent: string | null | undefined,
+  toolCalls: BotToolCall[],
+  finishReason: string | null,
+  usage: BotUsage,
+): BotCompletionOutcome {
+  const content = rawContent?.trim() ? rawContent : null;
   if (toolCalls.length === 0 && content === null) return { status: "invalid_response", usage };
-  return {
-    status: "completed",
-    content,
-    toolCalls,
-    truncated: choice!.finish_reason === "length",
-    usage,
-  };
+  return { status: "completed", content, toolCalls, truncated: finishReason === "length", usage };
 }
