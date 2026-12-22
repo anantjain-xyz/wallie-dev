@@ -2,7 +2,8 @@ name: iOS
 
 # Builds the iOS shell in mobile/ (see mobile/README.md).
 # - Pull requests and main pushes that touch the shell: an unsigned simulator
-#   build, to prove the Xcode project still compiles.
+#   build, launched in a simulator to prove the app starts and fits the
+#   screen.
 # - Run by hand on main (Actions → iOS → Run workflow): also archives, signs
 #   and uploads the build to TestFlight.
 
@@ -80,15 +81,21 @@ jobs:
 
       # A build that compiles can still quit at launch: Capacitor exits when a
       # file it expects is missing from the bundle. Start the app and check
-      # that it is still running half a minute later.
+      # that it is still running half a minute later, and that the web view
+      # sits exactly inside the safe area: a page that reaches the screen edge
+      # is cut off by the rounded corners and the home indicator.
       - name: Launch in a simulator
         run: |
-          udid=$(xcrun simctl list devices available --json |
-            jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid // empty')
+          # Not an iPhone SE: it has no home indicator, so no bottom safe area.
+          device=$(xcrun simctl list devices available --json |
+            jq -r '[.devices[][] | select((.name | startswith("iPhone")) and (.name | contains("SE") | not))][0]
+              // empty | "\(.udid) \(.name)"')
+          udid=${device%% *}
           if [ -z "$udid" ]; then
             echo "::error::No iPhone simulator is available on this runner."
             exit 1
           fi
+          echo "Simulator: ${device#* }"
           xcrun simctl bootstatus "$udid" -b
           xcrun simctl install "$udid" "$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/App.app"
           pid=$(xcrun simctl launch \
@@ -96,19 +103,51 @@ jobs:
             --stderr="$RUNNER_TEMP/app-stderr.log" \
             "$udid" dev.wallie.app | awk '{print $NF}')
           sleep 30
-          xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/launch.png" || true
+          xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/launch-light.png" || true
           if ! ps -p "$pid" > /dev/null; then
             echo "::error::The app quit within 30 seconds of launch."
             cat "$RUNNER_TEMP/app-stdout.log" "$RUNNER_TEMP/app-stderr.log" || true
             exit 1
           fi
 
-      - name: Upload launch screenshot
+          # Debug builds report the layout (WallieShellViewController.swift).
+          layout=$(grep -o 'WallieLayout .*' "$RUNNER_TEMP/app-stderr.log" | tail -1 || true)
+          echo "${layout:-No WallieLayout line in the app log.}"
+          if ! awk '{
+                for (i = 2; i <= NF; i++) { split($i, pair, "="); at[pair[1]] = pair[2] }
+                ok = NF > 1 && at["safeBottom"] > 0 &&
+                  at["webTop"] == at["safeTop"] && at["webBottom"] == at["height"] - at["safeBottom"] &&
+                  at["webLeft"] == at["safeLeft"] && at["webRight"] == at["width"] - at["safeRight"]
+                exit ok ? 0 : 1
+              }' <<< "$layout"; then
+            echo "::error::The web view does not match the safe area."
+            exit 1
+          fi
+
+          xcrun simctl ui "$udid" appearance dark
+          sleep 5
+          xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/launch-dark.png" || true
+
+      # TEMPORARY: print the screenshots into the log so they can be read without
+      # downloading the artifact. Remove before merging.
+      - name: Print launch screenshots
+        if: ${{ !cancelled() }}
+        run: |
+          for shot in light dark; do
+            [ -f "$RUNNER_TEMP/launch-$shot.png" ] || continue
+            sips -Z 900 -s format jpeg -s formatOptions 45 "$RUNNER_TEMP/launch-$shot.png" --out "$RUNNER_TEMP/$shot.jpg" > /dev/null
+            echo "BEGIN-SHOT $shot"
+            base64 -i "$RUNNER_TEMP/$shot.jpg" | fold -w 160
+            echo "END-SHOT $shot"
+          done
+          echo "BEGIN-APPLOG"; tail -40 "$RUNNER_TEMP/app-stderr.log" "$RUNNER_TEMP/app-stdout.log" || true; echo "END-APPLOG"
+
+      - name: Upload launch screenshots
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: ios-launch-screenshot
-          path: ${{ runner.temp }}/launch.png
+          name: ios-launch-screenshots
+          path: ${{ runner.temp }}/launch-*.png
           if-no-files-found: ignore
 
   testflight:

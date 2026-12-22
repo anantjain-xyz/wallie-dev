@@ -16,7 +16,7 @@ install, and the root lint, typecheck and format checks skip it.
 | `www/`                         | Files bundled into the app: placeholders Capacitor needs and the offline page |
 | `ios/App/`                     | The Xcode project (`App.xcodeproj`), app icon, launch screen, Info.plist      |
 | `ios/App/CapApp-SPM/`          | Swift package that links Capacitor; rewritten by `pnpm sync`, do not edit     |
-| `../.github/workflows/ios.yml` | Simulator build on pull requests, TestFlight upload when run by hand          |
+| `../.github/workflows/ios.yml` | Simulator build and launch check on pull requests, TestFlight upload by hand  |
 
 ## How the shell behaves
 
@@ -30,9 +30,14 @@ install, and the root lint, typecheck and format checks skip it.
   in a sheet with a Done button (`SameSiteWindowPlugin`). The sheet shares the
   app's sign-in.
 - If the site cannot be loaded, the app shows `www/offline.html`.
-- The web view keeps clear of the status bar and home indicator
-  (`ios.contentInset`), and `WallieBridgeViewController` paints those strips
-  in the web app's canvas colour.
+- The web view fills the safe area and nothing else, so the page never runs
+  under the status bar, the home indicator or the screen's rounded corners.
+  `WallieShellViewController` pins it there and paints the strips outside it
+  in the web app's canvas colour. The simulator launch check in CI fails if
+  the web view and the safe area differ.
+- The launch image stays up until the first page has loaded, or for 10
+  seconds if the load is slow.
+- Swiping from the left edge goes back a page.
 - The user agent ends in `WallieIOS`, so the web app can tell it is running in
   the shell.
 
@@ -43,6 +48,12 @@ Known limits:
   different sign-in from the app.
 - **Sign in with the 6-digit code.** The sign-in email also has a link, which
   opens Safari, not the app.
+- **Downloads do nothing.** The web app saves a file by clicking a link to
+  data it holds in memory (the analytics export, an artifact download), and
+  the shell does not handle that kind of link.
+- **The strips follow the phone's appearance, not the Wallie theme.** With
+  Wallie set to dark on a phone in light mode, or the reverse, the status bar
+  and home indicator strips do not match the page.
 - **No push notifications yet.**
 
 ## Run it locally
