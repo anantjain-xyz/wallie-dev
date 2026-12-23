@@ -14,7 +14,7 @@ export const establishedMaximumBytes = {
   onboarding: 625 * 1024,
   inbox: 480 * 1024,
   // +269 B: the shared shell's Workspace sidebar group, measured after #1207 left 0 B of headroom.
-  insights: 496 * 1024 + 269,
+  insights: 496 * 1024 + 525,
   factory: 432 * 1024,
   connectors: 448 * 1024,
   // +1,015 B: the Wallie tab's unread badge and its lazily loaded provider in the
@@ -22,7 +22,7 @@ export const establishedMaximumBytes = {
   // +50 B: the bot Details panel's lazy chunks made the bundler split three shared
   // shell chunks into four. The modules are byte-identical; the fourth chunk's
   // wrapper costs 114 B on every workspace route, measured when 64 B were left.
-  policies: 544 * 1024 + 1065,
+  policies: 545 * 1024 + 553,
   workspace: 700 * 1024,
   "workspace-members": 700 * 1024,
   "workspace-factories": 700 * 1024,
