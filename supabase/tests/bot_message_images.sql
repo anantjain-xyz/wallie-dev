@@ -188,8 +188,10 @@ reset role;
 -- ===========================================================================
 -- Expiry cleanup claims
 -- ===========================================================================
+create temp table claimed(id uuid, storage_path text, delete_claimed_at timestamptz);
+grant all on claimed to service_role;
 set local role service_role;
-create temp table claimed as select * from public.claim_expired_bot_message_images(10);
+insert into claimed select * from public.claim_expired_bot_message_images(10);
 reset role;
 select results_eq($$select id from claimed$$, $$values (pg_temp.id(206))$$,
   'only the expired unsent image is claimed');
