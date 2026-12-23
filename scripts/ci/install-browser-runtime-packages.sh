@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
-# Install the system packages the browser evidence runtime test needs:
-# Playwright's Chromium dependency set (what `playwright-core install
-# --with-deps chromium` installs) and FFmpeg with FFprobe.
+# Install the system packages CI browser tests need: Playwright's Chromium
+# dependency set (what `playwright-core install --with-deps chromium` installs)
+# and, for the browser evidence runtime test, FFmpeg with FFprobe.
+#
+# Usage: install-browser-runtime-packages.sh [--without-ffmpeg]
+#
+# Playwright only reports the missing packages here. Its own `install-deps`
+# switches to root itself, so a timeout around it leaves apt-get running.
 #
 # Each network phase (index refresh, package download) is bounded and retried
 # by bounded-retry.sh; archives fetched by a timed-out attempt stay in apt's
@@ -13,6 +18,16 @@
 # provisioning deadline: if it is stopped, the step fails and the runner, which
 # is discarded after the job, is not reused.
 set -euo pipefail
+
+ffmpeg=true
+if [[ ${1-} == --without-ffmpeg ]]; then
+  ffmpeg=false
+  shift
+fi
+if (($# > 0)); then
+  echo "usage: $0 [--without-ffmpeg]" >&2
+  exit 64
+fi
 
 here=$(dirname "${BASH_SOURCE[0]}")
 retry=(bash "$here/bounded-retry.sh" --sudo)
@@ -64,13 +79,17 @@ fi
 if ((${#missing[@]} > 0)); then
   fetch_and_install --no-install-recommends -- "${missing[@]}"
 fi
-fetch_and_install -- ffmpeg
+if [[ $ffmpeg == true ]]; then
+  fetch_and_install -- ffmpeg
+fi
 
 # Fail here, not in the test, if anything is still missing.
 pnpm exec playwright-core install-deps --dry-run chromium
-for tool in ffmpeg ffprobe; do
-  command -v "$tool" >/dev/null || {
-    echo "::error::$tool is not on PATH after installing FFmpeg" >&2
-    exit 1
-  }
-done
+if [[ $ffmpeg == true ]]; then
+  for tool in ffmpeg ffprobe; do
+    command -v "$tool" >/dev/null || {
+      echo "::error::$tool is not on PATH after installing FFmpeg" >&2
+      exit 1
+    }
+  done
+fi

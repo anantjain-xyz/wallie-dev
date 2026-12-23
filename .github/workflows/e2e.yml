@@ -77,7 +77,7 @@ jobs:
         run: bash scripts/ci/bounded-retry.sh 120 pnpm exec playwright install chromium
 
       - name: Install Chromium system dependencies
-        run: bash scripts/ci/bounded-retry.sh 300 pnpm exec playwright install-deps chromium
+        run: bash scripts/ci/install-browser-runtime-packages.sh --without-ffmpeg
 
       - name: Build production app
         run: pnpm build
