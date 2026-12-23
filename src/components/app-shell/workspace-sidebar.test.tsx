@@ -77,6 +77,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("WorkspaceSidebar width", () => {
+  it("takes its width from the resizable variable and keeps the handle outside the scrolling list", () => {
+    render(sidebar("/w/acme/inbox"));
+    const rail = document.querySelector<HTMLElement>("[data-shell-rail]")!;
+    expect(rail).toHaveClass("w-[var(--shell-rail-width,16.5rem)]", "shrink-0", "sticky");
+    const handle = screen.getByRole("separator", { name: "Resize sidebar" });
+    // A child of the rail itself, so it spans the full height and never scrolls away.
+    expect(handle.parentElement).toBe(rail);
+    expect(handle).toHaveClass("ui-sidebar-resize-handle");
+  });
+});
+
 describe("WorkspaceSidebar groups", () => {
   it("lists Factory's pages under their headings on a Factory page", () => {
     render(sidebar("/w/acme/agents/agent-1"));

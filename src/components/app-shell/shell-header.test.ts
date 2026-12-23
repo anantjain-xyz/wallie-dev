@@ -1327,7 +1327,8 @@ describe("ShellHeader", () => {
     const rail = document.querySelector<HTMLElement>("[data-shell-rail]");
     const views = screen.getByRole("navigation", { name: "Factory views" });
     expect(rail).toContainElement(views);
-    expect(rail).toHaveClass("w-66");
+    expect(rail).toHaveClass("w-[var(--shell-rail-width,16.5rem)]");
+    expect(within(rail!).getByRole("separator", { name: "Resize sidebar" })).toBeInTheDocument();
     // The pages show because Factory is open: the rail has no disclosure buttons.
     expect(within(rail!).queryByRole("button", { name: "Factory pages" })).toBeNull();
     expect(within(rail!).queryByRole("navigation", { name: "Analytics views" })).toBeNull();
