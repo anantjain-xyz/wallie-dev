@@ -81,5 +81,17 @@ the images on the PR branch without leaving them in the tree:
    in the PR body, put before and after side by side in a table, and confirm
    each URL returns 200 with `curl -sI`.
 
+Greptile writes its review into the PR description as raw HTML. Saving that
+HTML back from a Claude Code cloud session garbles it (seen on PRs 1318 and
+1324), so leave Greptile's block out whenever you re-save a description. Its
+findings stay in the inline review comments.
+
+```bash
+gh api repos/<owner>/<repo>/pulls/<n> --jq .body |
+  sed '/<!-- greptile_comment -->/,/<!-- \/greptile_comment -->/d' > <scratch>/body.md
+# edit <scratch>/body.md, then:
+gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -F body=@<scratch>/body.md --jq .html_url
+```
+
 Never claim a visual check you did not do. If capture fails, say what failed
 and what remains unverified.
