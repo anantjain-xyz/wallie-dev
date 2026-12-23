@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, Inter } from "next/font/google";
 import { connection } from "next/server";
 
+import { sidebarWidthBootstrapScript } from "@/components/app-shell/sidebar-width";
 import { WorkspaceShortcutsRoot } from "@/components/app-shell/workspace-shortcuts-context";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { ProductionTelemetry } from "@/components/telemetry/production-telemetry";
@@ -148,6 +149,8 @@ export default async function RootLayout({
     >
       <body className="min-h-full font-sans">
         <script dangerouslySetInnerHTML={{ __html: themeBootstrapScript }} />
+        {/* The sidebar's saved width, before the rail paints at its default. */}
+        <script dangerouslySetInnerHTML={{ __html: sidebarWidthBootstrapScript }} />
         <SupabasePublicConfigProvider value={supabaseConfig}>
           <OverlayProvider>
             <WorkspaceShortcutsRoot>
