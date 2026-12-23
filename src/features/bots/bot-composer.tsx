@@ -97,11 +97,7 @@ function BotComposerThumbnails({
   return (
     <ul aria-label="Attached images" className="flex flex-wrap gap-2 px-3 pt-3" data-bot-images="">
       {images.drafts.map((draft) => (
-        <li
-          className="flex items-center gap-1"
-          data-bot-image={draft.status}
-          key={draft.clientId}
-        >
+        <li className="flex items-center gap-1" data-bot-image={draft.status} key={draft.clientId}>
           <span
             className={cn(
               "relative block size-12 shrink-0 overflow-hidden rounded-content border bg-control-muted",
