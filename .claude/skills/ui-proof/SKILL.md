@@ -81,5 +81,22 @@ the images on the PR branch without leaving them in the tree:
    in the PR body, put before and after side by side in a table, and confirm
    each URL returns 200 with `curl -sI`.
 
+Greptile writes its review into the PR description as raw HTML. Saving that
+HTML back from a Claude Code cloud session garbles it (seen on PRs 1318 and
+1324), so turn it into plain Markdown whenever you re-save a description. This
+drops only the badges and the app links; do not delete the review itself.
+
+```bash
+gh api repos/<owner>/<repo>/pulls/<n> --jq .body > <scratch>/live.md && perl -pe '
+  s{<h2>([^<]*)<a .*?</h2>}{## $1};
+  s{<img alt="(P\d)"[^>]*>&nbsp;}{$1: };
+  s{<a href="(https://github\.com/[^"]*)">▶</a>}{([comment]($1))};
+' <scratch>/live.md > <scratch>/body.md
+# stop if that failed or body.md is empty; otherwise edit body.md, then:
+gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -F body=@<scratch>/body.md --jq .html_url
+```
+
+Read the description back afterwards and check that it is what you sent.
+
 Never claim a visual check you did not do. If capture fails, say what failed
 and what remains unverified.
