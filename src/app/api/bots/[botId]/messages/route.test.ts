@@ -126,7 +126,10 @@ describe("bot messages route", () => {
     const imageId = "57300000-0000-4000-8000-000000000009";
     const image = { id: imageId, fileName: "shot.png", contentType: "image/png", sizeBytes: 12 };
     mocks.rpc.mockResolvedValue({ data: { ...stored, payload: { images: [image] } }, error: null });
-    const response = await POST(post({ body: "what is this?", requestId, imageIds: [imageId] }), params());
+    const response = await POST(
+      post({ body: "what is this?", requestId, imageIds: [imageId] }),
+      params(),
+    );
     expect(response.status).toBe(200);
     expect(mocks.rpc).toHaveBeenCalledWith(
       "post_bot_message",
@@ -136,11 +139,14 @@ describe("bot messages route", () => {
   });
 
   it("refuses more than four image ids or malformed ones before the RPC", async () => {
-    const ids = Array.from({ length: 5 }, (_, index) => `57300000-0000-4000-8000-00000000001${index}`);
+    const ids = Array.from(
+      { length: 5 },
+      (_, index) => `57300000-0000-4000-8000-00000000001${index}`,
+    );
     expect((await POST(post({ body: "hi", requestId, imageIds: ids }), params())).status).toBe(400);
-    expect(
-      (await POST(post({ body: "hi", requestId, imageIds: ["nope"] }), params())).status,
-    ).toBe(400);
+    expect((await POST(post({ body: "hi", requestId, imageIds: ["nope"] }), params())).status).toBe(
+      400,
+    );
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 

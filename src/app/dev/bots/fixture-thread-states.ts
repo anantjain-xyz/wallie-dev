@@ -1061,7 +1061,11 @@ export function threadFixture(state: ThreadState, now: number): ThreadFixture {
     case "images-error": {
       const turns = history(t);
       const d = turnId(5);
-      const sent = t.user(3, d, "The deploy page shows this error after I click Promote. What does it mean?");
+      const sent = t.user(
+        3,
+        d,
+        "The deploy page shows this error after I click Promote. What does it mean?",
+      );
       // Previews stand in for the owner-only image route, which needs a signed-in owner.
       Object.assign(sent, {
         images: [

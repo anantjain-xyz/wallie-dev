@@ -64,7 +64,10 @@ beforeEach(() => {
 describe("POST bot image", () => {
   it("stores a checked PNG under the bot's prefix and inserts a ready row that expires", async () => {
     const { insert, uploadObject } = admin();
-    const response = await POST(upload(new File([PNG], "shot.png", { type: "image/png" })), params());
+    const response = await POST(
+      upload(new File([PNG], "shot.png", { type: "image/png" })),
+      params(),
+    );
     expect(response.status).toBe(201);
     const { image } = (await response.json()) as { image: { id: string } };
     expect(image).toEqual({
@@ -117,7 +120,9 @@ describe("POST bot image", () => {
 
   it("answers 404 for another member's bot before touching storage, 401 when signed out", async () => {
     rlsBot(null);
-    expect((await POST(upload(new File([PNG], "a.png", { type: "image/png" })), params())).status).toBe(404);
+    expect(
+      (await POST(upload(new File([PNG], "a.png", { type: "image/png" })), params())).status,
+    ).toBe(404);
     expect(mocked.createSupabaseAdminClient).not.toHaveBeenCalled();
     expect((await POST(upload(null), params("nope"))).status).toBe(404);
     mocked.getSupabaseUserOrNull.mockResolvedValue(null);
@@ -125,8 +130,15 @@ describe("POST bot image", () => {
   });
 
   it("refuses an archived bot", async () => {
-    rlsBot({ id: BOT_ID, workspace_id: WORKSPACE_ID, owner_member_id: OWNER_ID, status: "archived" });
-    expect((await POST(upload(new File([PNG], "a.png", { type: "image/png" })), params())).status).toBe(409);
+    rlsBot({
+      id: BOT_ID,
+      workspace_id: WORKSPACE_ID,
+      owner_member_id: OWNER_ID,
+      status: "archived",
+    });
+    expect(
+      (await POST(upload(new File([PNG], "a.png", { type: "image/png" })), params())).status,
+    ).toBe(409);
     expect(mocked.createSupabaseAdminClient).not.toHaveBeenCalled();
   });
 

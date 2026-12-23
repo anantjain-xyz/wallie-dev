@@ -11,10 +11,9 @@ type AdminClient = ReturnType<typeof createSupabaseAdminClient>;
  * releases the lease so a later pass tries again (as session attachments).
  */
 export async function cleanupExpiredBotMessageImages(admin: AdminClient, maxCount = 100) {
-  const { data: claimed, error: claimError } = await admin.rpc(
-    "claim_expired_bot_message_images",
-    { max_count: maxCount },
-  );
+  const { data: claimed, error: claimError } = await admin.rpc("claim_expired_bot_message_images", {
+    max_count: maxCount,
+  });
   if (claimError) throw claimError;
   if (!claimed || claimed.length === 0) return { claimed: 0, deleted: 0, failed: 0 };
 

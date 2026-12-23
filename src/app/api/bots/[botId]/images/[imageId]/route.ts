@@ -20,10 +20,12 @@ function failure(status: number, code: string, error: string) {
 /** The image row as its owner sees it through row level security, or a failure response. */
 async function readOwnImage(params: Params["params"]) {
   const parsed = paramsSchema.safeParse(await params);
-  if (!parsed.success) return { ok: false as const, response: failure(404, "not_found", "Image not found.") };
+  if (!parsed.success)
+    return { ok: false as const, response: failure(404, "not_found", "Image not found.") };
   const supabase = await createSupabaseServerClient();
   const user = await getSupabaseUserOrNull(supabase);
-  if (!user) return { ok: false as const, response: failure(401, "unauthenticated", "Unauthorized.") };
+  if (!user)
+    return { ok: false as const, response: failure(401, "unauthenticated", "Unauthorized.") };
   const { data: image, error } = await supabase
     .from("bot_message_images")
     .select("id, bot_id, content_type, original_filename, storage_path, status")

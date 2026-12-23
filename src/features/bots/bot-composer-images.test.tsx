@@ -50,7 +50,9 @@ function deferred<T>() {
 function renderComposer(uploads: Partial<BotImageUploads> = {}, messages: BotThreadMessage[] = []) {
   const onSend = vi.fn();
   const imageUploads: BotImageUploads = {
-    upload: uploads.upload ?? vi.fn(async (file: File) => ({ ok: true as const, image: uploaded("i1", file.name) })),
+    upload:
+      uploads.upload ??
+      vi.fn(async (file: File) => ({ ok: true as const, image: uploaded("i1", file.name) })),
     remove: uploads.remove ?? vi.fn(),
   };
   render(
@@ -100,7 +102,9 @@ describe("bot composer images", () => {
     fireEvent.change(composer, { target: { value: "What is this?" } });
     // Still uploading: Send waits and says why.
     expect(send()).toBeDisabled();
-    expect(screen.getByText("Send is available once the images finish uploading.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Send is available once the images finish uploading."),
+    ).toBeInTheDocument();
     await act(async () => pending.resolve({ ok: true, image: uploaded("i1") }));
     expect(document.querySelector("[data-bot-image='ready']")).not.toBeNull();
     expect(send()).toBeEnabled();
@@ -139,7 +143,12 @@ describe("bot composer images", () => {
   it("highlights the composer while files are dragged and adds dropped images", async () => {
     const { composer, imageUploads } = renderComposer();
     const box = composer.parentElement!;
-    const dataTransfer = { files: [png("dropped.png")], items: [], types: ["Files"], dropEffect: "" };
+    const dataTransfer = {
+      files: [png("dropped.png")],
+      items: [],
+      types: ["Files"],
+      dropEffect: "",
+    };
     fireEvent.dragOver(box, { dataTransfer });
     expect(box).toHaveAttribute("data-bot-drop", "active");
     await act(async () => fireEvent.drop(box, { dataTransfer }));
@@ -153,7 +162,9 @@ describe("bot composer images", () => {
     fireEvent.change(fileInput, {
       target: { files: [new File(["x"], "notes.pdf", { type: "application/pdf" })] },
     });
-    expect(screen.getByRole("alert")).toHaveTextContent("notes.pdf isn’t a PNG, JPEG or WebP image.");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "notes.pdf isn’t a PNG, JPEG or WebP image.",
+    );
     fireEvent.change(fileInput, { target: { files: [png("big.png", 4 * 1024 * 1024 + 1)] } });
     expect(screen.getByRole("alert")).toHaveTextContent("big.png is over 4 MB.");
     fireEvent.change(fileInput, {

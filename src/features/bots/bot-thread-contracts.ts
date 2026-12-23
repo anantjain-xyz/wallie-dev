@@ -47,9 +47,8 @@ type BotThreadMessageBase = {
  * is plain text the browser renders as text.
  */
 export type BotThreadMessage = BotThreadMessageBase &
-  (
-    /** `images`: what the member attached, in order; absent when none. */
-    | { view: "user"; text: string; images?: BotMessageImage[] }
+  /** `images`: what the member attached, in order; absent when none. */
+  (| { view: "user"; text: string; images?: BotMessageImage[] }
     /**
      * `brief`: the bot wrote this on its own about a session event (see
      * docs/architecture/bots.md, "Briefs"), not as an answer; null otherwise.

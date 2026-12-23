@@ -318,7 +318,8 @@ export function BotChatView({
   useEffect(
     () => () => {
       for (const draft of imageDraftsRef.current) {
-        if (draft.image && draft.status === "ready") imageUploadsRef.current?.remove(draft.image.id);
+        if (draft.image && draft.status === "ready")
+          imageUploadsRef.current?.remove(draft.image.id);
       }
     },
     [],

@@ -72,7 +72,9 @@ export async function loadAnsweredImageParts(
       const found = stored.get(image.id);
       if (!found || found.message_id !== row.id || found.content_type !== image.contentType) break;
       if (spent + image.sizeBytes > budget) break;
-      const downloaded = await admin.storage.from(botMessageImageBucket).download(found.storage_path);
+      const downloaded = await admin.storage
+        .from(botMessageImageBucket)
+        .download(found.storage_path);
       signal.throwIfAborted();
       if (downloaded.error || !downloaded.data) break;
       const bytes = new Uint8Array(await downloaded.data.arrayBuffer());

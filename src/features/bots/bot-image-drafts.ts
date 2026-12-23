@@ -29,7 +29,9 @@ export type BotSentImage = BotMessageImage & { previewUrl?: string };
 
 /** Uploads and removals through the member's own image routes. */
 export type BotImageUploads = {
-  upload: (file: File) => Promise<{ ok: true; image: BotMessageImage } | { ok: false; error: string }>;
+  upload: (
+    file: File,
+  ) => Promise<{ ok: true; image: BotMessageImage } | { ok: false; error: string }>;
   /** Best effort: an unsent image also expires on its own after a day. */
   remove: (imageId: string) => void;
 };
@@ -46,7 +48,10 @@ export function checkBotImageFiles(
   if (files.length === 0) return { accepted: [], error: null };
   const wrongType = files.find((file) => !isBotMessageImageType(file.type));
   if (wrongType) {
-    return { accepted: [], error: `${wrongType.name || "That file"} isn’t a PNG, JPEG or WebP image.` };
+    return {
+      accepted: [],
+      error: `${wrongType.name || "That file"} isn’t a PNG, JPEG or WebP image.`,
+    };
   }
   const tooLarge = files.find((file) => file.size > BOT_MESSAGE_IMAGE_MAX_BYTES);
   if (tooLarge) {

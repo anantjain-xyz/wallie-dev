@@ -113,10 +113,7 @@ function BotComposerThumbnails({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               alt={`Preview of ${draft.fileName}`}
-              className={cn(
-                "size-full object-cover",
-                draft.status === "uploading" && "opacity-50",
-              )}
+              className={cn("size-full object-cover", draft.status === "uploading" && "opacity-50")}
               height={48}
               src={draft.previewUrl}
               width={48}

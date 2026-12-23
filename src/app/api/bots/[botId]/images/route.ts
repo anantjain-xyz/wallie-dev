@@ -1,7 +1,10 @@
 import { z } from "zod";
 
 import type { BotMessageImage, BotMessageImageType } from "@/lib/bots/image-contracts";
-import { BOT_MESSAGE_IMAGE_EXPIRY_MS, BOT_MESSAGE_IMAGE_MAX_BYTES } from "@/lib/bots/image-contracts";
+import {
+  BOT_MESSAGE_IMAGE_EXPIRY_MS,
+  BOT_MESSAGE_IMAGE_MAX_BYTES,
+} from "@/lib/bots/image-contracts";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import {
   botMessageImageBucket,
