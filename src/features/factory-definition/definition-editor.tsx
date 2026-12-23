@@ -377,9 +377,13 @@ export function FactoryDefinitionEditor({
   } | null>(null);
   const [profileRefresh, setProfileRefresh] = useState(0);
   const refreshProfile = useCallback(() => setProfileRefresh((value) => value + 1), []);
+  const refreshDraftTestsAfterCheck = useRef<() => void>(() => undefined);
   const refreshProfileAfterCheck = useCallback(
     (check: { status: string }) => {
-      if (check.status !== "running") refreshProfile();
+      if (check.status === "running") return;
+      refreshProfile();
+      // A finished sandbox check changes what Publish says without waiting for the next poll.
+      refreshDraftTestsAfterCheck.current();
     },
     [refreshProfile],
   );
@@ -519,11 +523,13 @@ export function FactoryDefinitionEditor({
     !loading &&
     (!snapshot || selectionFailed === (requestedDraft ?? requestedRevision));
   const refreshDraftTests = draftTests.refresh;
+  useEffect(() => {
+    refreshDraftTestsAfterCheck.current = refreshDraftTests;
+  }, [refreshDraftTests]);
   const refreshRevisionTests = revisionTests.refresh;
   const capabilityFeedback = useCallback(
     (message: FlashMessage) => {
       setFeedback(message);
-      // A passing sandbox check can unblock Publish without waiting for the next poll.
       if (message.kind === "success") {
         refreshDraftTests();
         refreshRevisionTests();

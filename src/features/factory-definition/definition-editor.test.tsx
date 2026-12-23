@@ -512,6 +512,8 @@ function setup({
           eligible,
           reason: eligible ? null : "A current passing smoke test is required.",
           activationNumber: snapshot.activationNumber,
+          canTest: true,
+          blocker: eligible ? null : "test",
         },
       });
     }
@@ -1153,11 +1155,18 @@ it("round-trips source edits with scorer pins and publishes the exact saved draf
       },
     },
   });
-  expect(screen.getByRole("button", { name: "Review publication" })).toBeDisabled();
   const start = await screen.findByRole("button", { name: "Run configuration test" });
   await waitFor(() => expect(start).toBeEnabled());
+  const publishStep = within(screen.getByRole("region", { name: "Publish saved draft" }));
+  expect(publishStep.queryByRole("button", { name: "Review publication" })).toBeNull();
+  expect(
+    publishStep.getByText("Runs in a utility sandbox. It doesn’t start a session."),
+  ).toBeVisible();
   fireEvent.click(start);
-  await screen.findByRole("button", { name: "Cancel test" });
+  await waitFor(() => {
+    expect(publishStep.getByText("Testing configuration…")).toBeVisible();
+    expect(publishStep.getByRole("button", { name: "Cancel test" })).toBeEnabled();
+  });
   expect(requests[2]).toMatchObject({
     body: { target: { kind: "draft", id: id(8) }, expectedDigest: "8".repeat(64) },
   });

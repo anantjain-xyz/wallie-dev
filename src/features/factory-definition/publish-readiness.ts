@@ -78,7 +78,10 @@ export function publishReadiness({
   conflict: boolean;
   dirty: boolean;
   busy: boolean;
-  /** Whether the saved draft's sandbox check is current; null while it loads. */
+  /**
+   * Whether the saved draft's sandbox check is current; null while it loads.
+   * Used only when the eligibility read doesn't name the blocking gate.
+   */
   sandboxCurrent: boolean | null;
   activationNumber: number;
   tests: {
@@ -144,8 +147,9 @@ export function publishReadiness({
     };
   }
   if (tests.eligible) return { state: "ready", reason: null, recovery: null, latest };
-  // The local sandbox check answers before the next eligibility refresh does.
-  if (sandboxCurrent === false) {
+  // The database names the blocking gate. Without it (an older database), fall
+  // back to the sandbox check this page shows.
+  if (eligibility.blocker === undefined && sandboxCurrent === false) {
     return { state: "blocked", reason: SANDBOX_CHECK_REASON, recovery: sandboxCheck, latest };
   }
   if (eligibility.blocker === "prerequisite") {
