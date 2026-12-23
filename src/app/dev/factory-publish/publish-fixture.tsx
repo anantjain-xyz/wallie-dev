@@ -113,6 +113,7 @@ type Fixture = {
   eligibility: CandidateSmokeEligibility;
   sandboxCurrent?: boolean;
   dirty?: boolean;
+  historyOpen?: boolean;
 };
 
 const blockedReceipt = receipt(1, "blocked", { error: capabilityReason });
@@ -139,6 +140,7 @@ const fixtures: Fixture[] = [
     label: "Test failed",
     tests: [receipt(3, "failed", { evidence: { reason: "timeout" } }), blockedReceipt],
     eligibility: eligibility(),
+    historyOpen: true,
   },
   {
     label: "Ready",
@@ -173,6 +175,7 @@ function PublishState({ fixture }: { fixture: Fixture }) {
         activationNumber={11}
         changeCount={2}
         draft={draft}
+        historyOpen={fixture.historyOpen}
         history={
           <CandidateTestPanel
             actionError={null}

@@ -52,7 +52,6 @@ export const testEvidenceReasons: Record<string, string> = {
 };
 
 const failedLabel: Partial<Record<CandidateSmokeTest["status"], string>> = {
-  blocked: "was blocked",
   failed: "failed",
   unsupported: "couldn’t run in this sandbox",
 };
@@ -168,7 +167,9 @@ export function publishReadiness({
       latest,
     };
   }
-  if (latest && latest.status !== "passed" && latest.status !== "canceled") {
+  // A blocked receipt records a prerequisite that was missing when the test was
+  // requested. The database now says only a test is missing, so it isn't a result.
+  if (latest?.status === "failed" || latest?.status === "unsupported") {
     return { state: "failed", reason: failureReason(latest), recovery: null, latest };
   }
   return {

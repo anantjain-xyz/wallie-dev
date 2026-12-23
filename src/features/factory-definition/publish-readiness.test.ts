@@ -99,6 +99,11 @@ describe("publishReadiness", () => {
     expect(result).toMatchObject({ state: "needs-test", recovery: null });
     expect(publishBadge(result.state)).toEqual({ tone: "warning", text: "Needs test" });
     expect(withTests({ tests: [receipt("canceled")] }).state).toBe("needs-test");
+    // An old Blocked receipt was a missing prerequisite, not a test result.
+    expect(withTests({ tests: [receipt("blocked", { error: capabilityReason })] })).toMatchObject({
+      state: "needs-test",
+      reason: "This saved draft needs a passing configuration test.",
+    });
   });
 
   it("shows a running or requested test as testing", () => {
