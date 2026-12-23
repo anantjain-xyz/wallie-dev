@@ -2102,9 +2102,7 @@ it("defers exact receipt evidence and retains a failed attempt when a retest com
   expect(history.open).toBe(false);
   fireEvent.click(publishStep.getByRole("button", { name: "View evidence" }));
   expect(history.open).toBe(true);
-  expect(
-    await screen.findByRole("button", { name: /Hide evidence for test/ }),
-  ).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: /Hide evidence for test/ })).toBeInTheDocument();
   fireEvent.click(retest);
   await screen.findByRole("button", { name: "Cancel test" });
   completeTest(draft.id, "passed");
