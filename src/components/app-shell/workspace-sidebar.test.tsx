@@ -27,6 +27,13 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+// Null is a page without the provider: shortcuts count as on, as in the shell's default.
+const shortcuts = vi.hoisted(() => ({ value: null as { enabled: boolean } | null }));
+vi.mock("@/components/app-shell/workspace-shortcuts-context", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useOptionalWorkspaceShortcuts: () => shortcuts.value,
+}));
+
 const mobile = {
   id: "mobile",
   name: "Mobile app",
@@ -74,6 +81,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  shortcuts.value = null;
   vi.unstubAllGlobals();
 });
 
@@ -182,5 +190,29 @@ describe("WorkspaceSidebar groups", () => {
     const current = views("Analytics")!.querySelectorAll('[aria-current="page"]');
     expect(Array.from(current).map((link) => link.textContent)).toEqual(["Failure groups"]);
     expect(current[0]).toHaveAttribute("href", "/w/acme/failure-groups?factory=mobile");
+  });
+});
+
+describe("WorkspaceSidebar Bots shortcut", () => {
+  const bots = () => within(screen.getByRole("group", { name: "Bots" }));
+  const keycaps = () =>
+    Array.from(screen.getByRole("group", { name: "Bots" }).querySelectorAll("kbd")).map(
+      (key) => key.textContent,
+    );
+
+  it("shows G then T, which opens the first bot, on the Bots group", () => {
+    render(sidebar("/w/acme/inbox"));
+    expect(keycaps()).toEqual(["G", "T"]);
+    expect(bots().getByRole("link", { name: "Wallie" })).toHaveAttribute(
+      "aria-description",
+      "Shortcut: G then T",
+    );
+  });
+
+  it("shows no chord while shortcuts are off", () => {
+    shortcuts.value = { enabled: false };
+    render(sidebar("/w/acme/inbox"));
+    expect(keycaps()).toEqual([]);
+    expect(bots().getByRole("link", { name: "Wallie" })).not.toHaveAttribute("aria-description");
   });
 });

@@ -2017,6 +2017,17 @@ describe("ShellHeader keyboard shortcuts", () => {
     fireEvent.keyDown(document.body, { key: "i" });
     expect(mocked.push).toHaveBeenCalledWith("/w/acme-corp/inbox?factory=factory-1");
 
+    // G T opens the first bot in the sidebar, the default Wallie; G B stays the Sessions Board.
+    mocked.push.mockClear();
+    fireEvent.keyDown(document.body, { key: "g" });
+    fireEvent.keyDown(document.body, { key: "t" });
+    expect(mocked.push).toHaveBeenCalledWith("/w/acme-corp/wallie");
+
+    mocked.push.mockClear();
+    fireEvent.keyDown(document.body, { key: "g" });
+    fireEvent.keyDown(document.body, { key: "b" });
+    expect(mocked.push).toHaveBeenCalledWith("/w/acme-corp?factory=factory-1");
+
     mocked.push.mockClear();
     fireEvent.keyDown(document.body, { key: "c" });
     expect(await screen.findByRole("dialog", { name: "New session" })).toBeVisible();

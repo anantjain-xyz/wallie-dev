@@ -226,3 +226,64 @@ describe("BotNav", () => {
     expect(await screen.findByRole("link", { name: "Research, working" })).toBeInTheDocument();
   });
 });
+
+describe("the default bot's shortcut", () => {
+  const keys = ["G", "T"] as const;
+  const keycaps = () =>
+    Array.from(screen.getByRole("group", { name: "Bots" }).querySelectorAll("kbd")).map(
+      (key) => key.textContent,
+    );
+
+  it("shows the chord on the heading and reads it after the default row's preview only", () => {
+    render(<BotNavView {...props} bots={BOTS} pathname={TAB} shortcutKeys={keys} verified />);
+    expect(keycaps()).toEqual(["G", "T"]);
+    const links = screen.getAllByRole("link");
+    expect(links[0]).toHaveAttribute(
+      "aria-description",
+      "Keeps an eye on your sessions. Shortcut: G then T",
+    );
+    // Other bots keep their preview alone.
+    expect(links[1]).toHaveAttribute("aria-description", "Working…");
+    expect(links[2]).toHaveAttribute("aria-description", "Blocked.");
+  });
+
+  it("ends a preview that already closes a sentence without a second stop", () => {
+    const bots = [
+      entry(1, { isDefault: true, name: "Wallie", preview: { text: "Done.", author: "bot" } }),
+    ];
+    render(<BotNavView {...props} bots={bots} pathname={TAB} shortcutKeys={keys} verified />);
+    expect(screen.getByRole("link")).toHaveAttribute(
+      "aria-description",
+      "Done. Shortcut: G then T",
+    );
+  });
+
+  it("reads the chord on the row held before the first list", () => {
+    render(
+      <BotNavView {...props} bots={null} pathname={TAB} shortcutKeys={keys} verified={false} />,
+    );
+    expect(screen.getByRole("link", { name: "Wallie" })).toHaveAttribute(
+      "aria-description",
+      "Shortcut: G then T",
+    );
+  });
+
+  it("shows it on the shell's placeholder too", () => {
+    const source = subscription({ status: "loading", bots: null, unread: null });
+    render(withBots(source.value, <BotNav {...props} shortcutKeys={keys} />));
+    expect(keycaps()).toEqual(["G", "T"]);
+    expect(screen.getByRole("link", { name: "Wallie" })).toHaveAttribute(
+      "aria-description",
+      "Shortcut: G then T",
+    );
+  });
+
+  it("adds nothing without keys", () => {
+    render(<BotNavView {...props} bots={BOTS} pathname={TAB} verified />);
+    expect(keycaps()).toEqual([]);
+    expect(screen.getAllByRole("link")[0]).toHaveAttribute(
+      "aria-description",
+      "Keeps an eye on your sessions",
+    );
+  });
+});
