@@ -67,6 +67,14 @@ describe("bot messages route", () => {
       `?after=7&turns=${botId},${botId}`,
       { direction: "after", sequence: 7, turnIds: [botId, botId] },
     ],
+    [
+      `?after=7&sessions=${requestId}`,
+      { direction: "after", sequence: 7, sessionIds: [requestId] },
+    ],
+    [
+      `?after=7&turns=${botId}&sessions=${requestId},${botId}`,
+      { direction: "after", sequence: 7, turnIds: [botId], sessionIds: [requestId, botId] },
+    ],
   ])("reads the %s window privately", async (query, window) => {
     const response = await GET(
       new Request(`https://wallie.test/api/bots/${botId}/messages${query}`),
@@ -87,6 +95,12 @@ describe("bot messages route", () => {
     `?before=9&turns=${botId}`,
     `?turns=${botId}`,
     `?after=1&turns=${Array.from({ length: 9 }, () => botId).join(",")}`,
+    "?after=1&sessions=nope",
+    "?after=1&sessions=",
+    `?after=1&sessions=${botId}&sessions=${botId}`,
+    `?before=9&sessions=${botId}`,
+    `?sessions=${botId}`,
+    `?after=1&sessions=${Array.from({ length: 21 }, () => botId).join(",")}`,
   ])("refuses the cursor %s", async (query) => {
     const response = await GET(
       new Request(`https://wallie.test/api/bots/${botId}/messages${query}`),

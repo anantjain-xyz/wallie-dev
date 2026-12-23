@@ -1116,6 +1116,50 @@ describe("BotChatView action cards", () => {
       expect(document.querySelector("[data-bot-waiting-tray]")).toBeNull();
     });
 
+    it("drops a review the session no longer awaits, and its questions", () => {
+      const artifactId = "a0750000-0000-4000-8000-000000000031";
+      const review: BotThreadMessage =
+        failedEvent.view === "session_event"
+          ? {
+              ...failedEvent,
+              event: {
+                ...failedEvent.event,
+                event: "review_ready",
+                sentence: "The Plan stage (version 2) of #31 is ready for review.",
+                stageName: "Plan",
+                reason: null,
+                artifactId,
+              },
+            }
+          : failedEvent;
+      const sessionId = "b0750000-0000-4000-8000-000000000031";
+      const show = (reviewArtifactId: string | null) =>
+        renderView(
+          initialBotThreadState(
+            page([user, review], {
+              sessionStates: [{ sessionId, reviewArtifactId, pendingClarificationIds: [] }],
+            }),
+          ),
+        );
+      show(artifactId);
+      expect(tray()).toHaveAccessibleName("1 waiting on you");
+      expect(within(tray()).getByRole("button")).toHaveTextContent("Ready for review · #31");
+      expect(screen.getByRole("button", { name: "Ask Wallie: Brief me on #31" })).toBeTruthy();
+      expect(
+        document.querySelector("[data-bot-session-event='review_ready']"),
+      ).toHaveAttribute("data-bot-event-waiting");
+      cleanup();
+      // Approved on the session page: nothing waits, and the notice asks nothing.
+      show(null);
+      expect(screen.queryByRole("group", { name: /waiting on you/u })).toBeNull();
+      const log = screen.getByRole("log", { name: "Conversation with Wallie" });
+      const notice = log.querySelector("[data-bot-session-event='review_ready']");
+      expect(notice).toHaveTextContent(/Ready for review/u);
+      // Its dot goes hollow: the event no longer waits.
+      expect(notice).not.toHaveAttribute("data-bot-event-waiting");
+      expect(within(log).queryByRole("button", { name: /Brief me|Draft feedback/u })).toBeNull();
+    });
+
     it("moves focus to the card or event a chip names", () => {
       renderCards([approve, failedEvent]);
       const scrollIntoView = vi.fn();
