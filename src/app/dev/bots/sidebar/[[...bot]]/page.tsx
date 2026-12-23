@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { FIXTURE_BOTS } from "../../fixture-bot-list";
+import { FIXTURE_SIDEBAR_SESSIONS, FixtureSessionNavState } from "../../fixture-sessions";
 import { FixtureBotNavState, FixtureDrawer, FixtureSidebar } from "../../fixture-sidebar";
 
 function Scenario({ title, children }: { title: string; children: ReactNode }) {
@@ -23,12 +24,33 @@ export default function BotSidebarFixturePage() {
       <FixtureSidebar />
       <main className="grid min-w-0 flex-1 content-start gap-8 px-4 py-6 sm:px-8">
         <header className="grid gap-1">
-          <h1 className="type-title">Bot list fixtures</h1>
+          <h1 className="type-title">Sidebar fixtures</h1>
           <p className="text-sm text-muted">
             The member&rsquo;s active bots in the sidebar: one working, some unread, a long name and
-            a long preview. Archived bots are in Settings (/dev/bots/archived).
+            a long preview. Archived bots are in Settings (/dev/bots/archived). Below them, the
+            workspace&rsquo;s unarchived sessions: Pinned, then Recents.
           </p>
         </header>
+        <div className="flex flex-wrap gap-8">
+          <Scenario title="Sessions: a row's actions (shown on hover or focus)">
+            <FixtureSessionNavState forceActions list={FIXTURE_SIDEBAR_SESSIONS} />
+          </Scenario>
+          <Scenario title="Sessions: Recents collapsed">
+            <FixtureSessionNavState collapsed list={FIXTURE_SIDEBAR_SESSIONS} />
+          </Scenario>
+          <Scenario title="Sessions: before the first list">
+            <FixtureSessionNavState list={null} />
+          </Scenario>
+          <Scenario title="Sessions: none active">
+            <FixtureSessionNavState list={{ hasMore: false, pinned: [], recent: [] }} />
+          </Scenario>
+          <Scenario title="Sessions: last list kept while a re-read fails">
+            <FixtureSessionNavState
+              list={{ ...FIXTURE_SIDEBAR_SESSIONS, hasMore: false }}
+              verified={false}
+            />
+          </Scenario>
+        </div>
         <Scenario title="Phone drawer">
           <FixtureDrawer />
         </Scenario>

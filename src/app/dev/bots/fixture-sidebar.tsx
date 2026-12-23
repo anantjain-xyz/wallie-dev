@@ -22,6 +22,7 @@ import { botUnreadTotal } from "@/features/bots/bot-management-contracts";
 import { Section } from "@/features/settings/settings-ui";
 
 import { FIXTURE_BOTS } from "./fixture-bot-list";
+import { FixtureSessionsProvider } from "./fixture-sessions";
 
 /** Where the fixture's Wallie tab lives: its bots open under it, so the current row follows the URL. */
 export const FIXTURE_SIDEBAR_HREF = "/dev/bots/sidebar";
@@ -66,20 +67,22 @@ export function FixtureBotsProvider({
 
 const linkProps = (item: Omit<ShellNavItem, "active">) => ({ href: item.href, prefetch: false });
 
-/** The real desktop sidebar over fixture bots: rows link to this route, so the current row moves. */
+/** The real desktop sidebar over fixture bots and sessions: bot rows link to this route, so the current row moves. */
 export function FixtureSidebar() {
   const pathname = usePathname() ?? FIXTURE_SIDEBAR_HREF;
   const ref = useRef<HTMLElement>(null);
   return (
     <FixtureBotsProvider>
-      <WorkspaceSidebar
-        getLinkProps={linkProps}
-        items={ITEMS.map((item) => ({ ...item, active: item.id === "bots" }))}
-        pathname={pathname}
-        rail={{}}
-        sidebarRef={ref}
-        wideContent={false}
-      />
+      <FixtureSessionsProvider>
+        <WorkspaceSidebar
+          getLinkProps={linkProps}
+          items={ITEMS.map((item) => ({ ...item, active: item.id === "bots" }))}
+          pathname={pathname}
+          rail={{}}
+          sidebarRef={ref}
+          wideContent={false}
+        />
+      </FixtureSessionsProvider>
     </FixtureBotsProvider>
   );
 }

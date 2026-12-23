@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
 import { WorkspaceSidebar } from "@/components/app-shell/workspace-sidebar";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
+import { SessionSidebarEnabledContext } from "@/features/sessions/sidebar/session-sidebar-context";
 
 vi.mock("next/link", () => ({
   useLinkStatus: () => ({ pending: false }),
@@ -182,5 +183,24 @@ describe("WorkspaceSidebar groups", () => {
     const current = views("Analytics")!.querySelectorAll('[aria-current="page"]');
     expect(Array.from(current).map((link) => link.textContent)).toEqual(["Failure groups"]);
     expect(current[0]).toHaveAttribute("href", "/w/acme/failure-groups?factory=mobile");
+  });
+});
+
+describe("WorkspaceSidebar session list", () => {
+  it("holds a place for the session list below the destinations in a workspace", () => {
+    render(
+      <SessionSidebarEnabledContext.Provider value>
+        {sidebar("/w/acme/inbox")}
+      </SessionSidebarEnabledContext.Provider>,
+    );
+    const sessions = screen.getByRole("group", { name: "Sessions" });
+    // Its own section, outside the destination links the drawer reuses.
+    expect(workspaceNav().queryByRole("group", { name: "Sessions" })).toBeNull();
+    expect(within(sessions).getByText("Recents")).toBeInTheDocument();
+  });
+
+  it("shows no session list outside a workspace layout", () => {
+    render(sidebar("/w/acme/inbox"));
+    expect(screen.queryByRole("group", { name: "Sessions" })).toBeNull();
   });
 });
