@@ -63,11 +63,7 @@ export function FixtureDetails({
 
   return (
     <FixtureModelCatalog>
-      <div
-        className={className}
-        data-fixture-details={ready ? "ready" : "starting"}
-        ref={chatRef}
-      >
+      <div className={className} data-fixture-details={ready ? "ready" : "starting"} ref={chatRef}>
         <BotChatView
           canManageWorkspace
           className="h-full"
