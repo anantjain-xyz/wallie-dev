@@ -13,7 +13,8 @@ import {
   type BotLogMessage,
   type BotTurnContext,
 } from "./contracts";
-import type { BotChatMessage } from "./openrouter";
+import { parseBotMessageImages } from "./image-contracts";
+import type { BotChatMessage, BotUserContentPart } from "./openrouter";
 import { clipRecordText, type BotContextRecord } from "./records";
 
 /** Shared by both variants: what thread records are and how to read an outcome. */
@@ -170,7 +171,14 @@ export type BotConversation = {
 };
 
 type WindowItem =
-  | { type: "message"; sequence: number; author: "user" | "bot"; body: string }
+  | {
+      type: "message";
+      sequence: number;
+      author: "user" | "bot";
+      body: string;
+      /** The member's attached images, by file name, for the placeholder. */
+      imageNames: string[];
+    }
   | { type: "record"; sequence: number; json: string };
 
 /** Characters of a member message quoted as a group's anchor. */
@@ -210,6 +218,13 @@ function threadRecordsBlock(groups: readonly BotRecordGroup[]) {
 export function selectContextWindow(
   log: readonly BotLogMessage[],
   records: readonly BotContextRecord[] = [],
+  /**
+   * Image parts for the member messages this turn answers, by sequence. A
+   * member message with images and no entry here (an older message, a model
+   * that cannot see images, an image that could not be read) carries a
+   * `[image: <file>]` placeholder per image instead.
+   */
+  images: ReadonlyMap<number, readonly BotUserContentPart[]> = new Map(),
 ): BotConversation {
   const items: WindowItem[] = [
     ...log
@@ -220,6 +235,10 @@ export function selectContextWindow(
           sequence: message.sequence,
           author: message.author === "user" ? "user" : "bot",
           body: message.body_md.slice(0, BOT_TURN_LIMITS.maxContextChars),
+          imageNames:
+            message.author === "user"
+              ? parseBotMessageImages(message.payload).map((image) => image.fileName)
+              : [],
         }),
       ),
     ...records.map((record): WindowItem => ({ type: "record", ...record })),
@@ -296,13 +315,26 @@ export function selectContextWindow(
     }
     const role = item.author === "user" ? "user" : "assistant";
     const previous = messages.at(-1);
-    if (previous && previous.role === role && typeof previous.content === "string") {
-      previous.content = `${previous.content}\n\n${item.body}`;
+    const parts = role === "user" ? images.get(item.sequence) : undefined;
+    const body =
+      role === "user" && !parts?.length && item.imageNames.length
+        ? `${item.body}\n\n${item.imageNames.map(imagePlaceholder).join("\n")}`
+        : item.body;
+    if (parts?.length) {
+      // Never folded into a string: the images stay parts of a member turn.
+      const content: BotUserContentPart[] = [{ type: "text", text: body }, ...parts];
+      if (previous?.role === "user") {
+        previous.content = [...userContentParts(previous.content), ...content];
+      } else {
+        messages.push({ role: "user", content });
+      }
+    } else if (previous && previous.role === role && typeof previous.content === "string") {
+      previous.content = `${previous.content}\n\n${body}`;
+    } else if (previous?.role === "user" && role === "user") {
+      previous.content = [...userContentParts(previous.content), { type: "text", text: body }];
     } else {
       messages.push(
-        role === "user"
-          ? { role: "user", content: item.body }
-          : { role: "assistant", content: item.body },
+        role === "user" ? { role: "user", content: body } : { role: "assistant", content: body },
       );
     }
   }
@@ -313,6 +345,15 @@ export function selectContextWindow(
     firstSequence: firstMessage?.sequence ?? null,
     recordsLeftOut,
   };
+}
+
+/** What the model reads in place of an image it is not shown. */
+function imagePlaceholder(fileName: string) {
+  return `[image: ${fileName.replace(/[\[\]\r\n]/gu, " ")}]`;
+}
+
+function userContentParts(content: string | BotUserContentPart[]): BotUserContentPart[] {
+  return typeof content === "string" ? [{ type: "text", text: content }] : content;
 }
 
 /**
