@@ -16,6 +16,14 @@ final class FileDownloadPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageHand
 
     private static let messageName = "wallieDownload"
 
+    // Each file gets its own folder in here, so it keeps the name the web app gave it.
+    private static let folder = FileManager.default.temporaryDirectory
+        .appendingPathComponent("downloads", isDirectory: true)
+
+    /// Files not yet shown: a second download can arrive while the first one's sheet is up.
+    private var waiting: [URL] = []
+    private weak var sheet: UIActivityViewController?
+
     // Runs in the page's own JavaScript world: it has to replace the `click` the web app calls.
     private static let pageScript = """
     (() => {
@@ -70,6 +78,9 @@ final class FileDownloadPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageHand
     """
 
     override func load() {
+        // Files stay until the next launch: the sheet can outlive its completion handler.
+        try? FileManager.default.removeItem(at: Self.folder)
+
         guard let controller = bridge?.webView?.configuration.userContentController else { return }
         controller.add(self, name: Self.messageName)
         controller.addUserScript(
@@ -101,9 +112,7 @@ final class FileDownloadPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageHand
         }
 
         let name = Self.fileName(from: body["name"] as? String)
-        // Its own folder, so the file keeps the name the web app gave it.
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("download-\(UUID().uuidString)", isDirectory: true)
+        let folder = Self.folder.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let file = folder.appendingPathComponent(name)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -116,13 +125,26 @@ final class FileDownloadPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageHand
         }
         report("received name=\(name) bytes=\(data.count)")
 
-        guard let presenter = topPresenter() else {
-            try? FileManager.default.removeItem(at: folder)
+        waiting.append(file)
+        shareNext()
+    }
+
+    /// Shows the share sheet for the oldest waiting file, unless a sheet is still up.
+    private func shareNext() {
+        if let sheet, sheet.presentingViewController != nil {
+            if sheet.isBeingDismissed {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.shareNext() }
+            }
             return
         }
+        guard !waiting.isEmpty, let presenter = topPresenter() else { return }
+        let file = waiting.removeFirst()
+
         let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
-        sheet.completionWithItemsHandler = { _, _, _, _ in
-            try? FileManager.default.removeItem(at: folder)
+        // Called when the sheet closes, and also when an action inside it is cancelled and
+        // the sheet stays; shareNext() tells the two apart.
+        sheet.completionWithItemsHandler = { [weak self] _, _, _, _ in
+            DispatchQueue.main.async { self?.shareNext() }
         }
         if let popover = sheet.popoverPresentationController, let anchor = presenter.view {
             // An iPad shows the sheet as a popover, which must be anchored somewhere.
@@ -130,8 +152,9 @@ final class FileDownloadPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageHand
             popover.sourceRect = CGRect(x: anchor.bounds.midX, y: anchor.bounds.midY, width: 0, height: 0)
             popover.permittedArrowDirections = []
         }
+        self.sheet = sheet
         presenter.present(sheet, animated: true) { [weak self] in
-            self?.report("presented name=\(name)")
+            self?.report("presented name=\(file.lastPathComponent)")
         }
     }
 
@@ -142,8 +165,8 @@ final class FileDownloadPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageHand
         return host == config.serverURL.host || host == config.localURL.host || config.shouldAllowNavigation(to: host)
     }
 
-    /// The last path component of the name the page asked for, so a name cannot leave the
-    /// temporary folder.
+    /// The last path component of the name the page asked for, so a name cannot leave its
+    /// folder.
     private static func fileName(from requested: String?) -> String {
         let last = ((requested ?? "") as NSString).lastPathComponent
         let cleaned = last
@@ -180,7 +203,7 @@ final class FileDownloadPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageHand
     #if DEBUG
     /// Launch a debug build with this argument and it downloads two small files on its own,
     /// one each way the web app does it. CI cannot sign in, so it cannot reach a real
-    /// download button.
+    /// download button. Nothing closes the first file's sheet, so the second file waits.
     private static let selfTestArgument = "-WallieDownloadSelfTest"
 
     private static let selfTestScript = """
@@ -197,7 +220,7 @@ final class FileDownloadPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageHand
         document.body.append(anchor);
         anchor.click();
         anchor.remove();
-      }, 6000);
+      }, 3000);
     })();
     """
     #endif

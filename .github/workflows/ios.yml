@@ -132,8 +132,9 @@ jobs:
 
       # CI cannot sign in, so it cannot reach a real download button. Launched
       # with this argument, a debug build downloads two small files on its own,
-      # one each way the web app does it (FileDownloadPlugin.swift). Each must
-      # reach the native side and bring up the share sheet.
+      # one each way the web app does it (FileDownloadPlugin.swift). Both must
+      # reach the native side, and the first must bring up the share sheet; the
+      # second waits behind it, because nothing here closes the sheet.
       - name: Check file downloads
         env:
           UDID: ${{ steps.launch.outputs.udid }}
@@ -146,28 +147,15 @@ jobs:
           sleep 30
           xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/launch-download.png" || true
           grep 'WallieDownload ' "$RUNNER_TEMP/download-stderr.log" || true
-          for name in self-test-detached.csv self-test-attached.csv; do
-            for event in "received name=$name bytes=8" "presented name=$name"; do
-              if ! grep -qF "WallieDownload $event" "$RUNNER_TEMP/download-stderr.log"; then
-                echo "::error::Missing from the app log: WallieDownload $event"
-                exit 1
-              fi
-            done
+          for event in \
+            "received name=self-test-detached.csv bytes=8" \
+            "received name=self-test-attached.csv bytes=8" \
+            "presented name=self-test-detached.csv"; do
+            if ! grep -qF "WallieDownload $event" "$RUNNER_TEMP/download-stderr.log"; then
+              echo "::error::Missing from the app log: WallieDownload $event"
+              exit 1
+            fi
           done
-
-      # TEMPORARY: print the screenshots into the log so they can be read without
-      # downloading the artifact. Remove before merging.
-      - name: Print launch screenshots
-        if: ${{ !cancelled() }}
-        run: |
-          for shot in light dark download; do
-            [ -f "$RUNNER_TEMP/launch-$shot.png" ] || continue
-            sips -Z 900 -s format jpeg -s formatOptions 45 "$RUNNER_TEMP/launch-$shot.png" --out "$RUNNER_TEMP/$shot.jpg" > /dev/null
-            echo "BEGIN-SHOT $shot"
-            base64 -i "$RUNNER_TEMP/$shot.jpg" | fold -w 160
-            echo "END-SHOT $shot"
-          done
-          echo "BEGIN-APPLOG"; tail -40 "$RUNNER_TEMP/app-stderr.log" "$RUNNER_TEMP/download-stderr.log" "$RUNNER_TEMP/download-stdout.log" || true; echo "END-APPLOG"
 
       - name: Upload launch screenshots
         if: ${{ !cancelled() }}
