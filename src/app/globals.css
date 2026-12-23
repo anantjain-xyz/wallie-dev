@@ -588,6 +588,12 @@
     @apply bg-control-muted text-foreground;
   }
 
+  /* The desktop rail's width (src/components/app-shell/workspace-sidebar.tsx), set by
+     its resize handle. In CSS rather than a class string: every workspace page ships it. */
+  [data-shell-rail] {
+    width: var(--shell-rail-width, 16.5rem);
+  }
+
   /* The rail's draggable right edge (src/components/app-shell/sidebar-resize-handle.tsx):
      an 8px hit area over the border that shows an accent line when in use. */
   .ui-sidebar-resize-handle {

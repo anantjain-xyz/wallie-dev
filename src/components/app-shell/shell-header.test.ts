@@ -1327,7 +1327,8 @@ describe("ShellHeader", () => {
     const rail = document.querySelector<HTMLElement>("[data-shell-rail]");
     const views = screen.getByRole("navigation", { name: "Factory views" });
     expect(rail).toContainElement(views);
-    expect(rail).toHaveClass("w-[var(--shell-rail-width,16.5rem)]");
+    // Its width comes from the stylesheet's resizable variable, not a fixed class.
+    expect(rail).not.toHaveClass("w-66");
     // Loaded after hydration, outside the shell's first-load JavaScript.
     expect(
       await within(rail!).findByRole("separator", { name: "Resize sidebar" }),
