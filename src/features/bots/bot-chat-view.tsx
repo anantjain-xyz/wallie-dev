@@ -147,6 +147,8 @@ export type BotChatViewProps = {
   imageUploads?: BotImageUploads;
   /** Composer images to start with (fixtures). */
   initialImageDrafts?: BotImageDraft[];
+  /** A refused-files message to start with (fixtures). */
+  initialImageError?: string;
   /**
    * Stop on the reply in progress (`stop_bot_turn` on `botStoppableTurnId`).
    * Without it the composer offers no Stop.
@@ -281,6 +283,7 @@ export function BotChatView({
   onUnarchive,
   imageUploads,
   initialImageDrafts,
+  initialImageError,
   state,
   takeComposerFocus,
   toolStepsOpen = false,
@@ -302,7 +305,7 @@ export function BotChatView({
   }, []);
   const [draftError, setDraftError] = useState<string | null>(null);
   const [imageDrafts, setImageDrafts] = useState<BotImageDraft[]>(() => initialImageDrafts ?? []);
-  const [imageError, setImageError] = useState<string | null>(null);
+  const [imageError, setImageError] = useState<string | null>(initialImageError ?? null);
   const imageDraftsRef = useRef(imageDrafts);
   useLayoutEffect(() => {
     imageDraftsRef.current = imageDrafts;
@@ -532,7 +535,7 @@ export function BotChatView({
     });
   }
 
-  function send(text: string, images: BotSentImage[]) {
+  function send(text: string, images: BotSentImage[] = []) {
     scrollToEndRef.current = true;
     if (images.length) onSend(text, undefined, images);
     else onSend(text);
