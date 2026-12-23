@@ -1862,16 +1862,14 @@ it("blocks another activation from a stale routing review", async () => {
 it("explains a newer activation and preserves unsaved input when the reviewer reloads", async () => {
   const { advanceActivation, requests } = setup();
   fireEvent.click(await screen.findByRole("button", { name: /Release #1/ }));
-  const draftTests = within(screen.getByRole("region", { name: "Draft configuration tests" }));
+  const publishStep = within(screen.getByRole("region", { name: "Publish saved draft" }));
   const revisionTests = within(
     await screen.findByRole("region", { name: "Revision configuration tests" }),
   );
   const publish = screen.getByRole("button", { name: "Review publication" });
   const rollback = screen.getByRole("button", { name: "Roll back to this revision" });
-  const draftRetest = draftTests.getByRole("button", { name: "Retest configuration" });
   const revisionRetest = await revisionTests.findByRole("button", { name: "Retest configuration" });
   await waitFor(() => {
-    expect(draftRetest).toBeEnabled();
     expect(revisionRetest).toBeEnabled();
     expect(publish).toBeEnabled();
     expect(rollback).toBeEnabled();
@@ -1880,9 +1878,10 @@ it("explains a newer activation and preserves unsaved input when the reviewer re
   advanceActivation();
 
   const reloadHint = /active factory revision changed.*reload the definition/i;
-  expect(await draftTests.findByText(reloadHint)).toBeVisible();
+  expect(await publishStep.findByText(reloadHint)).toBeVisible();
+  expect(publishStep.getByText("Can’t publish yet")).toBeVisible();
   expect(await revisionTests.findByText(reloadHint)).toBeVisible();
-  expect(draftRetest).toBeDisabled();
+  expect(publishStep.queryByRole("button", { name: /configuration test/i })).toBeNull();
   expect(revisionRetest).toBeDisabled();
   expect(publish).toBeDisabled();
   expect(rollback).toBeDisabled();
@@ -2091,16 +2090,31 @@ it("defers exact receipt evidence and retains a failed attempt when a retest com
   expect(requests).toHaveLength(1);
   expect(reads.every((url) => url.includes("/candidate-tests?"))).toBe(true);
   completeTest(draft.id, "failed");
-  const retest = await screen.findByRole("button", { name: "Retest configuration" });
-  expect(screen.getByRole("button", { name: "Review publication" })).toBeDisabled();
+  const publishStep = within(screen.getByRole("region", { name: "Publish saved draft" }));
+  const retest = await publishStep.findByRole("button", { name: "Retest configuration" });
+  expect(publishStep.getByText("Configuration test didn’t pass")).toBeVisible();
+  expect(publishStep.getByText(/The last configuration test failed\./)).toBeVisible();
+  expect(publishStep.queryByRole("button", { name: "Review publication" })).toBeNull();
+  const history = screen.getByText("Configuration test history").closest("details")!;
+  expect(history.open).toBe(false);
+  fireEvent.click(publishStep.getByRole("button", { name: "View evidence" }));
+  expect(history.open).toBe(true);
+  expect(
+    await screen.findByRole("button", { name: /Hide evidence for test/ }),
+  ).toBeInTheDocument();
   fireEvent.click(retest);
   await screen.findByRole("button", { name: "Cancel test" });
   completeTest(draft.id, "passed");
   await waitFor(() =>
     expect(screen.getByRole("button", { name: "Review publication" })).toBeEnabled(),
   );
-  expect(screen.getAllByRole("button", { name: /View evidence for test/ })).toHaveLength(2);
-  expect(reads.every((url) => url.includes("/candidate-tests?"))).toBe(true);
+  expect(screen.getAllByRole("button", { name: /(View|Hide) evidence for test/ })).toHaveLength(2);
+  // Only the failed receipt opened from Publish has loaded its evidence.
+  expect(new Set(reads.filter((url) => !url.includes("/candidate-tests?")))).toEqual(
+    new Set([
+      `${endpoint}/candidate-tests/${id(50)}?targetKind=draft&targetId=${draft.id}&digest=${draft.digest}`,
+    ]),
+  );
   fireEvent.click(screen.getAllByRole("button", { name: /View evidence for test/ })[0]);
   expect(await screen.findByText("b".repeat(64))).toBeVisible();
   expect(reads).toContain(
