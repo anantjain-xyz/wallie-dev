@@ -27,6 +27,7 @@ const LABELS: Record<ThreadState, string> = {
   expired: "Expired card",
   events: "Session events",
   waiting: "Several things waiting",
+  "waiting-resolved": "Waiting, some answered elsewhere",
 };
 
 function isThreadState(value: string | undefined): value is ThreadState {

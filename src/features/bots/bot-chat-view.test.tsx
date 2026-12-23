@@ -925,6 +925,8 @@ describe("BotChatView action cards", () => {
         },
         stageName: "Plan",
         reason,
+        artifactId: null,
+        clarificationId: null,
       },
     });
 
@@ -1058,6 +1060,8 @@ describe("BotChatView action cards", () => {
         },
         stageName: "Build",
         reason: "run_error",
+        artifactId: null,
+        clarificationId: null,
       },
     };
     const tray = () => screen.getByRole("group", { name: /waiting on you/u });
