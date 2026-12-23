@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useContext, useEffect, useId, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 
 import { ArchiveIcon } from "@/components/shared/icons/archive-icon";
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
@@ -32,7 +32,6 @@ import type { SidebarSession, SidebarSessionList } from "./session-sidebar-order
 import {
   createSessionSidebarSubscription,
   type SessionSidebarSnapshot,
-  type SessionSidebarSubscription,
 } from "./session-sidebar-subscription";
 
 const LOADING: SessionSidebarSnapshot = {
@@ -53,17 +52,13 @@ const getLoading = () => LOADING;
 function useSessionSidebar({ id: workspaceId, slug: workspaceSlug }: SessionSidebarWorkspace) {
   const injected = useContext(SessionSidebarContext);
   const config = useSupabasePublicConfig();
-  const [own, setOwn] = useState<SessionSidebarSubscription | null>(null);
-  useEffect(() => {
-    if (injected) return;
-    const next = createSessionSidebarSubscription({ config, workspaceId, workspaceSlug });
-    const stop = next.start();
-    setOwn(next);
-    return () => {
-      stop();
-      setOwn(null);
-    };
-  }, [config, injected, workspaceId, workspaceSlug]);
+  // Creating one has no side effects; it connects only once started.
+  const own = useMemo(
+    () =>
+      injected ? null : createSessionSidebarSubscription({ config, workspaceId, workspaceSlug }),
+    [config, injected, workspaceId, workspaceSlug],
+  );
+  useEffect(() => own?.start(), [own]);
   const subscription = injected ?? own;
   const snapshot = useSyncExternalStore(
     subscription?.subscribe ?? subscribeNothing,
