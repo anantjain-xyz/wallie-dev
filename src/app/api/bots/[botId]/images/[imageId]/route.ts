@@ -20,27 +20,29 @@ function failure(status: number, code: string, error: string) {
 /** The image row as its owner sees it through row level security, or a failure response. */
 async function readOwnImage(params: Params["params"]) {
   const parsed = paramsSchema.safeParse(await params);
-  if (!parsed.success) return { response: failure(404, "not_found", "Image not found.") };
+  if (!parsed.success) return { ok: false as const, response: failure(404, "not_found", "Image not found.") };
   const supabase = await createSupabaseServerClient();
   const user = await getSupabaseUserOrNull(supabase);
-  if (!user) return { response: failure(401, "unauthenticated", "Unauthorized.") };
+  if (!user) return { ok: false as const, response: failure(401, "unauthenticated", "Unauthorized.") };
   const { data: image, error } = await supabase
     .from("bot_message_images")
     .select("id, bot_id, content_type, original_filename, storage_path, status")
     .eq("id", parsed.data.imageId)
     .eq("bot_id", parsed.data.botId)
     .maybeSingle();
-  if (error) return { response: failure(500, "server", "Could not load the image.") };
-  if (!image || image.status === "deleting") {
-    return { response: failure(404, "not_found", "Image not found.") };
+  if (error) {
+    return { ok: false as const, response: failure(500, "server", "Could not load the image.") };
   }
-  return { image, user };
+  if (!image || image.status === "deleting") {
+    return { ok: false as const, response: failure(404, "not_found", "Image not found.") };
+  }
+  return { ok: true as const, image, user };
 }
 
 /** Streams an image of the viewer's own bot thread; only its owner can read it. */
 export async function GET(_request: Request, { params }: Params) {
   const result = await readOwnImage(params);
-  if ("response" in result) return result.response;
+  if (!result.ok) return result.response;
   const { image } = result;
   const { data, error } = await createSupabaseAdminClient()
     .storage.from(botMessageImageBucket)
@@ -61,7 +63,7 @@ export async function GET(_request: Request, { params }: Params) {
 /** Removes an image the viewer attached but has not sent. A sent image stays with its message. */
 export async function DELETE(_request: Request, { params }: Params) {
   const result = await readOwnImage(params);
-  if ("response" in result) return result.response;
+  if (!result.ok) return result.response;
   const { image, user } = result;
   if (image.status !== "ready") {
     return failure(409, "attached", "This image was already sent.");
