@@ -38,10 +38,13 @@ function useFixtureApi(bots: Parameters<typeof installBotFixtureApi>[0]["bots"])
  * to `fixture-api.ts`, so the header and the panel update as they would.
  */
 export function FixtureDetails({
+  className = "flex h-dvh w-full flex-col",
   defaultTab = "profile",
   open: initiallyOpen = true,
   page,
 }: {
+  /** The conversation's frame; inside the app shell, pass `BOT_PAGE_FRAME`. */
+  className?: string;
   defaultTab?: BotDetailsTab;
   open?: boolean;
   page: BotThreadPage;
@@ -61,7 +64,7 @@ export function FixtureDetails({
   return (
     <FixtureModelCatalog>
       <div
-        className="flex h-dvh w-full flex-col"
+        className={className}
         data-fixture-details={ready ? "ready" : "starting"}
         ref={chatRef}
       >
