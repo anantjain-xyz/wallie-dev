@@ -120,7 +120,6 @@ export function BotMemberRow({
                       href={href}
                       rel="noopener"
                       target="_blank"
-                      title={image.fileName}
                     >
                       {/* The owner-only image route (or this tab's preview): next/image cannot fetch it. */}
                       {/* eslint-disable-next-line @next/next/no-img-element */}

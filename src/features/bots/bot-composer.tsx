@@ -101,7 +101,6 @@ function BotComposerThumbnails({
           className="flex items-center gap-1"
           data-bot-image={draft.status}
           key={draft.clientId}
-          title={draft.error ?? draft.fileName}
         >
           <span
             className={cn(

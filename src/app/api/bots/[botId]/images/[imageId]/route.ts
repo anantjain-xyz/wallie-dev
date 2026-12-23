@@ -91,7 +91,10 @@ export async function DELETE(_request: Request, { params }: Params) {
     .from(botMessageImageBucket)
     .remove([image.storage_path]);
   // A failed removal leaves the lease for the expiry cleanup, which retries it.
-  if (!removeError) await admin.from("bot_message_images").delete().eq("id", image.id);
+  if (!removeError) {
+    // best-effort: a row left leased is reclaimed and deleted by that cleanup.
+    await admin.from("bot_message_images").delete().eq("id", image.id);
+  }
   return new Response(null, { status: 204, headers });
 }
 

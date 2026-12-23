@@ -367,7 +367,7 @@ export function BotChatView({
   const imageHint = imageDrafts.some((image) => image.status === "uploading")
     ? "Send is available once the images finish uploading."
     : imageDrafts.some((image) => image.status === "error")
-      ? "Retry or remove the image that didn’t upload to send."
+      ? `${imageDrafts.find((image) => image.status === "error")?.fileName ?? "An image"} didn’t upload. Retry or remove it to send.`
       : imageDrafts.length && !sendableBotMessage(draft)
         ? "Add a message to send with the images."
         : null;
