@@ -11,7 +11,7 @@ import {
   type RefObject,
 } from "react";
 
-import { ImageIcon } from "@/components/shared/icons/image-icon";
+import { ImagePlusIcon } from "@/components/shared/icons/image-plus-icon";
 import { Spinner } from "@/components/shared/spinner";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { DictationButton } from "@/features/dictation/dictation-button";
@@ -316,7 +316,7 @@ export function BotComposer({
                 onClick={() => fileInputRef.current?.click()}
                 type="button"
               >
-                <ImageIcon />
+                <ImagePlusIcon />
                 <span className="max-sm:sr-only">Image</span>
               </button>
               <input
