@@ -173,11 +173,11 @@ export function SessionSidebarView({
       role="group"
     >
       {list.pinned.length ? (
-        <div aria-label="Pinned" className="ui-session-group" role="group">
+        <div className="ui-session-group">
           <div className="ui-session-nav-head">
             <span>Pinned</span>
           </div>
-          <ul>{list.pinned.map(row)}</ul>
+          <ul aria-label="Pinned">{list.pinned.map(row)}</ul>
         </div>
       ) : null}
       <div className="ui-session-group">
