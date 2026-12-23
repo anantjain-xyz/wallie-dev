@@ -22,9 +22,12 @@ export function WorkspaceNavigation({
     let placed = "";
     const measure = (resize = false) => {
       // The deepest visible current link: the open page under a destination, else the destination.
-      // A bot row marks itself: the list reorders as messages arrive, which this does not observe.
+      // Bot and session rows mark themselves: those lists reorder live, which this does not
+      // observe, and a session row keeps its own highlight under the Sessions destination.
       const active = Array.from(
-        nav.querySelectorAll<HTMLElement>('[aria-current="page"]:not([data-bot-row])'),
+        nav.querySelectorAll<HTMLElement>(
+          '[aria-current="page"]:not([data-bot-row]):not([data-session-link])',
+        ),
       ).findLast((link) => link.offsetWidth > 0);
       if (!active) {
         placed = "";

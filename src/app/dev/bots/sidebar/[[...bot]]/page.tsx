@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 
 import { FIXTURE_BOTS } from "../../fixture-bot-list";
-import { FIXTURE_SIDEBAR_SESSIONS, FixtureSessionNavState } from "../../fixture-sessions";
+import { FIXTURE_SIDEBAR_SESSIONS } from "../../fixture-session-list";
+import { FixtureSessionNavState } from "../../fixture-sessions";
 import { FixtureBotNavState, FixtureDrawer, FixtureSidebar } from "../../fixture-sidebar";
 
 function Scenario({ title, children }: { title: string; children: ReactNode }) {

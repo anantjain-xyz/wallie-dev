@@ -193,10 +193,13 @@ describe("WorkspaceSidebar session list", () => {
         {sidebar("/w/acme/inbox")}
       </SessionSidebarEnabledContext.Provider>,
     );
-    const sessions = screen.getByRole("group", { name: "Sessions" });
-    // Its own section, outside the destination links the drawer reuses.
-    expect(workspaceNav().queryByRole("group", { name: "Sessions" })).toBeNull();
+    const sessions = workspaceNav().getByRole("group", { name: "Sessions" });
     expect(within(sessions).getByText("Recents")).toBeInTheDocument();
+    // Below the destinations and above Settings, which stays at the bottom.
+    const settings = workspaceNav().getByRole("link", { name: "Settings" });
+    expect(
+      sessions.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("shows no session list outside a workspace layout", () => {

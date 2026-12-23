@@ -80,6 +80,7 @@ function SessionRow({
       <Link
         aria-current={current ? "page" : undefined}
         className="ui-shell-nav-link ui-session-link"
+        data-session-link=""
         href={href}
         prefetch={false}
         title={sessionRowTitle(session)}

@@ -147,10 +147,15 @@ function RailPages({
 }
 
 export function WorkspaceNavLinks({
+  beforeSettings,
   getLinkProps,
   items,
   rail = {},
-}: WorkspaceNavLinksProps & { rail?: RailSections }) {
+}: WorkspaceNavLinksProps & {
+  /** The desktop rail's session list, above Settings (which stays at the bottom). */
+  beforeSettings?: ReactNode;
+  rail?: RailSections;
+}) {
   const shortcutsEnabled = useOptionalWorkspaceShortcuts()?.enabled ?? true;
 
   return (
@@ -204,7 +209,7 @@ export function WorkspaceNavLinks({
             </Link>
           </Tooltip>
         );
-        return (
+        const row = (
           <li
             className={cn(item.id === "settings" && "mt-auto border-t border-border pt-2")}
             key={item.id}
@@ -215,7 +220,12 @@ export function WorkspaceNavLinks({
             ) : null}
           </li>
         );
+        if (item.id !== "settings" || !beforeSettings) return row;
+        return [<li key="sessions">{beforeSettings}</li>, row];
       })}
+      {beforeSettings && !items.some(({ id }) => id === "settings") ? (
+        <li key="sessions">{beforeSettings}</li>
+      ) : null}
     </ul>
   );
 }
@@ -290,10 +300,14 @@ export function WorkspaceSidebar({
     >
       <div className="flex h-full flex-col overflow-y-auto overscroll-contain p-2 pt-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))]">
         <WorkspaceNavigation pathname={pathname} className="flex flex-1 flex-col gap-4">
-          <WorkspaceNavLinks getLinkProps={getLinkProps} items={items} rail={rail} />
+          <WorkspaceNavLinks
+            // Desktop rail only: the drawer renders WorkspaceNavLinks without it (no hover on touch).
+            beforeSettings={<SessionSidebarNav />}
+            getLinkProps={getLinkProps}
+            items={items}
+            rail={rail}
+          />
         </WorkspaceNavigation>
-        {/* Desktop rail only: the drawer reuses WorkspaceNavLinks, and touch has no hover. */}
-        <SessionSidebarNav />
         <WorkspaceUtilityLinks />
       </div>
     </aside>

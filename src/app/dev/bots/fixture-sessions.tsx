@@ -8,60 +8,13 @@ import {
   SessionSidebarEnabledContext,
 } from "@/features/sessions/sidebar/session-sidebar-context";
 import { SessionSidebarView } from "@/features/sessions/sidebar/session-sidebar-list";
-import type {
-  SidebarSession,
-  SidebarSessionList,
-} from "@/features/sessions/sidebar/session-sidebar-order";
+import type { SidebarSessionList } from "@/features/sessions/sidebar/session-sidebar-order";
 import type {
   SessionSidebarSnapshot,
   SessionSidebarSubscription,
 } from "@/features/sessions/sidebar/session-sidebar-subscription";
 
-function fixtureSession(
-  n: number,
-  title: string,
-  updatedAt: string,
-  patch: Partial<SidebarSession> = {},
-): SidebarSession {
-  return {
-    factoryId: "00000000-0000-4000-8000-00000000fac7",
-    id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
-    number: n,
-    phaseStatus: "awaiting_review",
-    pinnedAt: null,
-    title,
-    updatedAt,
-    ...patch,
-  };
-}
-
-/** Two pins, then recents newest first: one long title, one still running. */
-export const FIXTURE_SIDEBAR_SESSIONS: SidebarSessionList = {
-  hasMore: true,
-  pinned: [
-    fixtureSession(212, "Release checklist for 2.4", "2026-12-22T15:00:00Z", {
-      pinnedAt: "2026-12-23T09:00:00Z",
-    }),
-    fixtureSession(198, "Billing webhooks retry policy", "2026-12-20T11:00:00Z", {
-      pinnedAt: "2026-12-21T09:00:00Z",
-    }),
-  ],
-  recent: [
-    fixtureSession(
-      231,
-      "Set up Apple TestFlight credentials for the mobile release",
-      "2026-12-23T10:05:00Z",
-    ),
-    fixtureSession(230, "Add pinning and archiving to sidebar sessions", "2026-12-23T09:40:00Z", {
-      phaseStatus: "in_progress",
-    }),
-    fixtureSession(229, "Fix flaky checkout E2E test", "2026-12-23T08:12:00Z"),
-    fixtureSession(227, "Migrate analytics charts to the new palette", "2026-12-22T17:30:00Z"),
-    fixtureSession(225, "Document workspace secrets rotation", "2026-12-22T12:00:00Z", {
-      phaseStatus: "approved",
-    }),
-  ],
-};
+import { FIXTURE_SIDEBAR_SESSIONS } from "./fixture-session-list";
 
 /** A stand-in for the browser subscription that always answers `list`. */
 function fixtureSubscription(list: SidebarSessionList): SessionSidebarSubscription {
