@@ -122,7 +122,7 @@ const SESSION_STATE_WINDOW_MS = 24 * 60 * 60 * 1000;
  * `review_ready` and `clarification_asked` notices from the last day, then
  * those the reader asked for, at most `BOT_THREAD_MAX_REFRESHED_SESSIONS`.
  */
-export function botThreadStateSessionIds(
+function botThreadStateSessionIds(
   messages: readonly BotThreadMessage[],
   requested: readonly string[],
   now: number,
@@ -146,7 +146,7 @@ export function botThreadStateSessionIds(
  * entry: a session the member cannot read waits on nothing. Undefined when a
  * read failed, so the thread falls back to judging notices by their rows.
  */
-export async function readBotSessionReviewStates(
+async function readBotSessionReviewStates(
   supabase: RlsClient,
   sessionIds: readonly string[],
 ): Promise<BotSessionReviewState[] | undefined> {
