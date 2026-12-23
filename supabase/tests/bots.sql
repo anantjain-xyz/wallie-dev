@@ -70,9 +70,9 @@ select ok(not has_column_privilege('authenticated', 'public.bot_turns', 'lease_i
   'members cannot read the worker fencing tokens');
 select ok(
   has_function_privilege('authenticated', 'public.ensure_my_bot(uuid)', 'EXECUTE')
-  and has_function_privilege('authenticated', 'public.post_bot_message(uuid,text,uuid)', 'EXECUTE')
+  and has_function_privilege('authenticated', 'public.post_bot_message(uuid,text,uuid,uuid[])', 'EXECUTE')
   and not has_function_privilege('service_role', 'public.ensure_my_bot(uuid)', 'EXECUTE')
-  and not has_function_privilege('anon', 'public.post_bot_message(uuid,text,uuid)', 'EXECUTE'),
+  and not has_function_privilege('anon', 'public.post_bot_message(uuid,text,uuid,uuid[])', 'EXECUTE'),
   'only signed-in members provision bots and post messages');
 select ok(bool_and(has_function_privilege('service_role', signature, 'EXECUTE')
     and not has_function_privilege('authenticated', signature, 'EXECUTE')
