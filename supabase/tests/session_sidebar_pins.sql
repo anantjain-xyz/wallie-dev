@@ -154,6 +154,8 @@ select throws_ok($$insert into public.session_pins(member_id, session_id, worksp
   '42501', null, 'members cannot write the table directly');
 select lives_ok($$select public.set_session_pin('5e5b0000-0000-4000-8000-000000000301', true)$$,
   'member 3 pins #1');
+select is((select array_agg(session_id) from public.session_pins), array[pg_temp.id(301)],
+  'member 3 reads their own pin and no one else''s');
 
 select pg_temp.login(4);
 select throws_ok($$select public.set_session_pin('5e5b0000-0000-4000-8000-000000000301', true)$$,
@@ -187,13 +189,12 @@ select lives_ok($$select public.set_session_pin('5e5b0000-0000-4000-8000-0000000
 reset role;
 select is((select count(*) from public.session_pins where session_id = pg_temp.id(301)), 1::bigint,
   'fixture: member 3 pinned #1');
-select results_eq($$
-  select attribute.attname::text, con.confdeltype::text
-  from pg_constraint con
-  join pg_attribute attribute on attribute.attrelid = con.conrelid and attribute.attnum = con.conkey[1]
-  where con.conrelid = 'public.session_pins'::regclass and con.contype = 'f'
-  order by 1
-$$, $$values ('member_id', 'c'), ('session_id', 'c'), ('workspace_id', 'c')$$,
+select is(
+  (select string_agg(attribute.attname::text || ':' || con.confdeltype::text, ',' order by attribute.attname)
+    from pg_constraint con
+    join pg_attribute attribute on attribute.attrelid = con.conrelid and attribute.attnum = con.conkey[1]
+    where con.conrelid = 'public.session_pins'::regclass and con.contype = 'f'),
+  'member_id:c,session_id:c,workspace_id:c',
   'every pin reference cascades on delete');
 
 select * from finish();
