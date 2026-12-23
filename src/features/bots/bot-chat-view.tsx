@@ -719,14 +719,16 @@ export function BotChatView({
         </header>
       </div>
 
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div className="@container/pane relative flex min-h-0 flex-1 flex-col">
         {/* A tab stop: the keyboard scrolls the conversation from here, and
             while focus is in it each of the member's messages shows its time.
             It spans the page, so its scrollbar is the page's, and is positioned,
-            so visually hidden text in it cannot stretch the page. */}
+            so visually hidden text in it cannot stretch the page. Where the
+            margins can hold it, a scrollbar's width is kept on both sides, so
+            the messages stay in line with the header and composer. */}
         <div
           aria-label={`${botName} conversation`}
-          className="group/thread relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pt-6 pb-5 xl:[scrollbar-gutter:stable_both-edges] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+          className="group/thread relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pt-6 pb-5 @min-[50rem]/pane:[scrollbar-gutter:stable_both-edges] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
           data-bot-thread-scroller=""
           onScroll={(event) => {
             const element = event.currentTarget;
