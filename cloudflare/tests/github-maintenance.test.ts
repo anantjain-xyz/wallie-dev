@@ -21,6 +21,7 @@ import {
   drainExactFactoryWorkflowReviewRepair,
   expireExactFactoryWorkflowReview,
 } from "@/lib/factory-workflows/exact-review-runtime";
+import { cleanupExpiredBotMessageImages } from "@/lib/storage/bot-message-image-cleanup";
 import { cleanupExpiredSessionAttachments } from "@/lib/storage/session-attachment-cleanup";
 import { cleanupRunExports, drainRunExports } from "@/lib/run-exports/worker";
 import { drainRunRetention } from "@/lib/run-retention/maintenance";
@@ -83,6 +84,9 @@ vi.mock("@/lib/agent-config/provider-model-catalog-refresh", () => ({
 }));
 vi.mock("@/lib/storage/session-attachment-cleanup", () => ({
   cleanupExpiredSessionAttachments: vi.fn(),
+}));
+vi.mock("@/lib/storage/bot-message-image-cleanup", () => ({
+  cleanupExpiredBotMessageImages: vi.fn(),
 }));
 vi.mock("@/lib/run-retention/maintenance", () => ({ drainRunRetention: vi.fn() }));
 vi.mock("@/lib/factory-oauth/maintenance", () => ({ pruneFactoryOAuthCredentials: vi.fn() }));
@@ -639,6 +643,7 @@ it.each([
       expect(drainExactFactoryWorkflowReviewRepair).toHaveBeenCalledExactlyOnceWith(admin);
       expect(expireExactFactoryWorkflowReview).toHaveBeenCalledExactlyOnceWith(admin);
       expect(cleanupExpiredSessionAttachments).toHaveBeenCalledExactlyOnceWith(admin);
+      expect(cleanupExpiredBotMessageImages).toHaveBeenCalledExactlyOnceWith(admin);
       expect(drainRunRetention).toHaveBeenCalledExactlyOnceWith(admin);
       expect(pruneFactoryOAuthCredentials).toHaveBeenCalledExactlyOnceWith(admin);
       expect(pruneFactoryCommandAdmissions).toHaveBeenCalledExactlyOnceWith(admin);
