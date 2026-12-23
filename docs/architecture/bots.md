@@ -2306,10 +2306,11 @@ resultCode?, sentText?}`, which calls `resolve_bot_card` with the RLS client
   open (`botOpenEventKeys`: a review, question or failed run from the last 24
   hours that no later event about the same session and no card about it
   confirmed since has answered), the row offers questions that send at once,
-  like starter prompts: "Brief me" and "Draft feedback" for a review, "Draft
-  an answer" for a question, "Why?" and "Retry" for a failed run ("Why?" only
-  when its budget ran out). They only ask the bot; nothing acts on the
-  session without a card. An answered event keeps its line with a hollow dot
+  like starter prompts: "Brief me", "Draft feedback" and "Approve" for a
+  review, "Draft an answer" for a question, "Why?" and "Retry" for a failed
+  run ("Why?" only when its budget ran out). They only ask the bot; nothing
+  acts on the session without a card, so "Approve" gets an approve card the
+  member confirms. An answered event keeps its line with a hollow dot
   and no questions; an archived bot offers none.
 - **Waiting on you.** Above the composer, `BotWaitingTray` lists what
   `botWaitingItems` (`bot-thread-layout.ts`) finds still waiting in the

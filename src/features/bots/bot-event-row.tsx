@@ -47,8 +47,8 @@ export type BotEventQuickAction = { label: string; text: string };
 /**
  * The questions an event row offers to ask the bot, as the member would type
  * them. Pressing one sends it, like a starter prompt: the bot reads the session
- * and answers, or proposes a card the member confirms. Nothing acts on the
- * session directly. A budget that ran out cannot be retried, so a run that
+ * and answers, or proposes a card the member confirms ("Approve" and "Retry"
+ * lead to one). Nothing acts on the session directly. A budget that ran out cannot be retried, so a run that
  * stopped for that only offers "Why?".
  */
 export function botEventQuickActions(event: BotSessionEventNotice): BotEventQuickAction[] {
@@ -58,6 +58,7 @@ export function botEventQuickActions(event: BotSessionEventNotice): BotEventQuic
       return [
         { label: "Brief me", text: `Brief me on ${number}` },
         { label: "Draft feedback", text: `Draft feedback for ${number}` },
+        { label: "Approve", text: `Approve ${number}` },
       ];
     case "clarification_asked":
       return [{ label: "Draft an answer", text: `Draft an answer for ${number}` }];
