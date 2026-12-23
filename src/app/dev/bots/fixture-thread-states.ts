@@ -495,14 +495,14 @@ function imageDraft(
   status: BotImageDraft["status"],
   error?: string,
 ): BotImageDraft {
-  const image = fixtureImage(n, fileName, accent);
+  const { previewUrl, ...image } = fixtureImage(n, fileName, accent);
   return {
     clientId: `fixture-image-${String(n)}`,
     fileName,
     sizeBytes: image.sizeBytes,
-    previewUrl: image.previewUrl,
+    previewUrl,
     status,
-    ...(status === "ready" ? { image: { ...image, previewUrl: undefined } } : {}),
+    ...(status === "ready" ? { image } : {}),
     ...(error ? { error } : {}),
   };
 }
