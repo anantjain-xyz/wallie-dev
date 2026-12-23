@@ -1,3 +1,7 @@
+// The create-session dialog keeps its own copy of these two helpers: importing
+// this module there makes the shared shell's lazy dialog load one more chunk,
+// which costs bytes on every workspace route (scripts/check-route-budgets.ts).
+
 /** A drag carries files (not text or a link). */
 export function hasDraggedFiles(dataTransfer: DataTransfer | null | undefined): boolean {
   if (!dataTransfer) return false;

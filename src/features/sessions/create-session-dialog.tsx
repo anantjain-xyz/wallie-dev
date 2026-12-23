@@ -82,7 +82,6 @@ import {
 import { finishInteraction } from "@/lib/telemetry/interaction-rum";
 import { workflowIntakeSelectionSchema } from "@/lib/factory-workflows/intake-selection";
 import { workflowAuthoringApiPath } from "@/lib/routes";
-import { extractDroppedFiles, hasDraggedFiles } from "@/lib/files/dropped-files";
 import { cn } from "@/lib/utils";
 
 export type { SessionCreationScope } from "@/features/sessions/creation-destination";
@@ -279,6 +278,23 @@ function fixedRepositoryOption(
   return options.length === 1 && options[0].value === selectedGithubRepositoryId
     ? options[0]
     : undefined;
+}
+
+function hasDraggedFiles(dataTransfer: DataTransfer | null | undefined): boolean {
+  if (!dataTransfer) return false;
+  if (dataTransfer.files && dataTransfer.files.length > 0) return true;
+  if (Array.from(dataTransfer.types ?? []).includes("Files")) return true;
+  return Array.from(dataTransfer.items ?? []).some((item) => item.kind === "file");
+}
+
+function extractDroppedFiles(dataTransfer: DataTransfer | null | undefined): File[] {
+  if (!dataTransfer) return [];
+  const files = Array.from(dataTransfer.files ?? []);
+  if (files.length > 0) return files;
+  return Array.from(dataTransfer.items ?? [])
+    .filter((item) => item.kind === "file")
+    .map((item) => item.getAsFile())
+    .filter((file): file is File => file !== null);
 }
 
 const subscribeToNothing = () => () => undefined;
