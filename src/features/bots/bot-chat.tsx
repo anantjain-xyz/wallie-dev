@@ -31,6 +31,7 @@ import { botSendErrorFromResponse } from "./bot-send-errors";
 import { botRetryErrorFromResponse, botTurnRetryApiPath } from "./bot-settings-contracts";
 import { useOptionalBotUnread } from "./bot-unread-context";
 import {
+  BOT_THREAD_MAX_REFRESHED_SESSIONS,
   BOT_THREAD_MAX_REFRESHED_TURNS,
   botMessagesApiPath,
   type BotThreadMessage,
@@ -38,6 +39,7 @@ import {
   type BotThreadWindow,
   type BotTurnView,
 } from "./bot-thread-contracts";
+import { botOpenEventSessionIds } from "./bot-thread-layout";
 import {
   botStoppableTurnId,
   botThreadReducer,
@@ -77,11 +79,14 @@ export function BotChat({
   canManageWorkspace,
   initialNow,
   initialPage,
+  workspaceId,
   workspaceSlug,
 }: {
   canManageWorkspace: boolean;
   initialNow: string;
   initialPage: BotThreadPage;
+  /** Session changes in this workspace re-check the notices still waiting. */
+  workspaceId?: string;
   workspaceSlug: string;
 }) {
   const router = useRouter();
@@ -140,12 +145,22 @@ export function BotChat({
           .filter(({ status }) => status === "queued" || status === "running")
           .map(({ id }) => id)
           .slice(0, BOT_THREAD_MAX_REFRESHED_TURNS);
+        // A review or question still waiting may have been answered on the
+        // session page: ask for those sessions' live state.
+        const current = stateRef.current;
+        const sessionIds = botOpenEventSessionIds({
+          rows: buildBotThreadRows(current),
+          cards: current.cards,
+          closed: false,
+          now: Date.now(),
+          sessions: current.sessionStates,
+        }).slice(0, BOT_THREAD_MAX_REFRESHED_SESSIONS);
         for (;;) {
           let page: BotThreadPage;
           try {
             page = await fetchBotThread(
               botId,
-              { direction: "after", sequence: after, turnIds },
+              { direction: "after", sequence: after, turnIds, sessionIds },
               signal,
             );
           } catch (error) {
@@ -174,8 +189,8 @@ export function BotChat({
         const filter = `bot_id=eq.${botId}`;
         return subscribeDeferredAuthenticatedChannel(
           () => loadSupabaseBrowserClient(config),
-          (supabase) =>
-            supabase
+          (supabase) => {
+            const channel = supabase
               .channel(key)
               .on(
                 "postgres_changes",
@@ -186,7 +201,21 @@ export function BotChat({
                 "postgres_changes",
                 { event: "*", schema: "public", table: "bot_turns", filter },
                 invalidate,
-              ),
+              );
+            // A session approved, rejected or archived anywhere: its notice may stop waiting.
+            return workspaceId
+              ? channel.on(
+                  "postgres_changes",
+                  {
+                    event: "UPDATE",
+                    schema: "public",
+                    table: "sessions",
+                    filter: `workspace_id=eq.${workspaceId}`,
+                  },
+                  invalidate,
+                )
+              : channel;
+          },
           onStatus,
           isCurrent,
         );
@@ -197,7 +226,7 @@ export function BotChat({
       active = false;
       unregister();
     };
-  }, [botId, config, recovery]);
+  }, [botId, config, recovery, workspaceId]);
 
   // The reply while it is written: best effort, outside recovery (a channel
   // that fails is no outage; the stored answer arrives through the thread).

@@ -1,6 +1,7 @@
 import type { BotBrief, BotSessionEventNotice } from "@/lib/bots/message-payload";
 
 import { botCardActionName, botCardChipLabel } from "./bot-card-copy";
+import type { BotSessionReviewState } from "./bot-thread-contracts";
 import { botCardStatus, type BotCardLocalState, type BotThreadRow } from "./bot-thread-state";
 
 type BotToolStep = Extract<BotThreadRow, { type: "tools" }>["steps"][number];
@@ -267,9 +268,10 @@ const EVENTS_NEEDING_THE_MEMBER: ReadonlySet<BotSessionEventNotice["event"]> = n
 ]);
 
 /**
- * How long a session event keeps waiting in the thread. The thread cannot see
- * whether the member acted on the session page, so an event stops counting
- * after a day, the same lifetime as a card.
+ * How long a session event keeps waiting in the thread, the same lifetime as a
+ * card. A review or question also stops waiting as soon as the session's live
+ * state (`BotWaitingInput.sessions`) says it was answered elsewhere; this
+ * limit covers what that state cannot see, such as a failed run retried.
  */
 export const BOT_EVENT_WAITING_MS = 24 * 60 * 60 * 1000;
 
@@ -291,6 +293,11 @@ export type BotWaitingInput = {
   /** The bot is archived or unreachable: no card can be confirmed. */
   closed: boolean;
   now: number;
+  /**
+   * The live review state of the sessions the notices are about, by session
+   * id. A notice whose session is missing here is judged by the rows alone.
+   */
+  sessions?: Readonly<Record<string, BotSessionReviewState>>;
 };
 
 type CardRow = Extract<BotThreadRow, { type: "card" }>;
@@ -384,22 +391,48 @@ function hasCardConfirmedSince(
 }
 
 /**
+ * Whether the session, as last read, still waits on what this notice asks: the
+ * artifact it names is still the one awaiting review (any artifact, for a
+ * notice that names none), and its question is still pending. True when the
+ * session's state is unknown, and for events the state does not cover.
+ */
+function sessionStillWaits(
+  event: BotSessionEventNotice,
+  sessions: BotWaitingInput["sessions"],
+) {
+  if (event.event !== "review_ready" && event.event !== "clarification_asked") return true;
+  const state = sessions?.[event.session.id];
+  if (!state) return true;
+  if (state.reviewArtifactId === null) return false;
+  if (event.artifactId !== null && event.artifactId !== state.reviewArtifactId) return false;
+  if (event.event === "clarification_asked") {
+    return (
+      event.clarificationId === null || state.pendingClarificationIds.includes(event.clarificationId)
+    );
+  }
+  return true;
+}
+
+/**
  * Whether a session-event row still asks something of the member: it is a
  * review, a question or a failed run, from the last day
- * (`BOT_EVENT_WAITING_MS`), and nothing later in the thread answered it: no
- * later event about the same session, and no card about it confirmed since.
+ * (`BOT_EVENT_WAITING_MS`), the session still waits on it (`sessionStillWaits`),
+ * and nothing later in the thread answered it: no later event about the same
+ * session, and no card about it confirmed since.
  */
 function eventIsOpen(
   rows: readonly BotThreadRow[],
   index: number,
   cardStates: CardStates,
   now: number,
+  sessions: BotWaitingInput["sessions"],
 ) {
   const row = rows[index];
   if (!row || !isEventRow(row)) return false;
   const { event } = row.message;
   if (!EVENTS_NEEDING_THE_MEMBER.has(event.event)) return false;
   if (!(now - Date.parse(row.message.createdAt) < BOT_EVENT_WAITING_MS)) return false;
+  if (!sessionStillWaits(event, sessions)) return false;
   const sessionId = event.session.id;
   const later = rows.some(
     (other, otherIndex) =>
@@ -413,9 +446,26 @@ export function botOpenEventKeys(input: BotWaitingInput): Set<string> {
   const cardStates = cardStatesOf(input);
   const keys = new Set<string>();
   input.rows.forEach((row, index) => {
-    if (eventIsOpen(input.rows, index, cardStates, input.now)) keys.add(row.key);
+    if (eventIsOpen(input.rows, index, cardStates, input.now, input.sessions)) keys.add(row.key);
   });
   return keys;
+}
+
+/**
+ * The sessions of the thread's open reviews and questions (`botOpenEventKeys`): a
+ * catch-up read asks for their live review state, so an event answered on the
+ * session page stops waiting here too.
+ */
+export function botOpenEventSessionIds(input: BotWaitingInput): string[] {
+  const cardStates = cardStatesOf(input);
+  const ids = new Set<string>();
+  input.rows.forEach((row, index) => {
+    if (!isEventRow(row) || row.message.event.event === "run_failed") return;
+    if (eventIsOpen(input.rows, index, cardStates, input.now, input.sessions)) {
+      ids.add(row.message.event.session.id);
+    }
+  });
+  return [...ids];
 }
 
 /**
@@ -426,7 +476,7 @@ export function botOpenEventKeys(input: BotWaitingInput): Set<string> {
  * so the tray is tested without rendering.
  */
 export function botWaitingItems(input: BotWaitingInput): BotWaitingItem[] {
-  const { rows, now } = input;
+  const { rows, now, sessions } = input;
   const cardStates = cardStatesOf(input);
   const items: BotWaitingItem[] = [];
   rows.forEach((row, index) => {
@@ -442,7 +492,7 @@ export function botWaitingItems(input: BotWaitingInput): BotWaitingItem[] {
       });
       return;
     }
-    if (!isEventRow(row) || !eventIsOpen(rows, index, cardStates, now)) return;
+    if (!isEventRow(row) || !eventIsOpen(rows, index, cardStates, now, sessions)) return;
     const { event } = row.message;
     if (hasWaitingCardFor(rows, cardStates, event.session.id)) return;
     const label = botSessionEventLabel(event);
