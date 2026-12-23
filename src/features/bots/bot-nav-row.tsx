@@ -23,22 +23,24 @@ export type BotNavProps = {
   linkProps: (href: string) => BotNavLinkProps;
   /**
    * The chord that opens the default bot, shown on the Bots heading and read
-   * with the default bot's row. Omitted while shortcuts are off.
+   * with the default bot's row once the list loads (the shell's placeholder
+   * leaves it out to keep every route's first load the same size). False or
+   * omitted while shortcuts are off.
    */
-  shortcutKeys?: readonly string[];
+  chord?: readonly string[] | false;
 };
 
 /** The Bots heading and the rows under it; `action` is New bot. */
 export function BotNavFrame({
   action,
   children,
+  chord,
   icon,
-  shortcutKeys,
 }: {
   action?: ReactNode;
   children: ReactNode;
+  chord?: readonly string[] | false;
   icon: ReactNode;
-  shortcutKeys?: readonly string[];
 }) {
   return (
     <div aria-label="Bots" className="ui-bot-nav" role="group">
@@ -46,7 +48,7 @@ export function BotNavFrame({
         <span>
           {icon}
           Bots
-          {shortcutKeys && <ShortcutHint keys={shortcutKeys} />}
+          {chord && <ShortcutHint keys={chord} />}
         </span>
         {action}
       </div>

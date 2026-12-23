@@ -161,10 +161,10 @@ export function WorkspaceNavLinks({
           return (
             <li key={item.id}>
               <BotNav
+                chord={shortcutsEnabled && keys}
                 href={item.href}
                 icon={<ShellNavIcon id={item.id} />}
                 linkProps={(href) => getLinkProps({ ...item, href })}
-                shortcutKeys={shortcutsEnabled ? keys : undefined}
               />
             </li>
           );
@@ -240,7 +240,7 @@ export function WorkspaceUtilityLinks({ mobile = false }: { mobile?: boolean }) 
             </NavigationIcon>
             <span className="truncate">Shortcuts</span>
           </span>
-          <ShortcutHint keys={["?"]} tone="on-control" />
+          <ShortcutHint keys={["?"]} />
         </button>
       )}
       <Link

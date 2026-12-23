@@ -2,7 +2,7 @@
 
 import "@testing-library/jest-dom/vitest";
 
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -235,7 +235,7 @@ describe("the default bot's shortcut", () => {
     );
 
   it("shows the chord on the heading and reads it after the default row's preview only", () => {
-    render(<BotNavView {...props} bots={BOTS} pathname={TAB} shortcutKeys={keys} verified />);
+    render(<BotNavView {...props} bots={BOTS} pathname={TAB} chord={keys} verified />);
     expect(keycaps()).toEqual(["G", "T"]);
     const links = screen.getAllByRole("link");
     expect(links[0]).toHaveAttribute(
@@ -251,7 +251,7 @@ describe("the default bot's shortcut", () => {
     const bots = [
       entry(1, { isDefault: true, name: "Wallie", preview: { text: "Done.", author: "bot" } }),
     ];
-    render(<BotNavView {...props} bots={bots} pathname={TAB} shortcutKeys={keys} verified />);
+    render(<BotNavView {...props} bots={bots} pathname={TAB} chord={keys} verified />);
     expect(screen.getByRole("link")).toHaveAttribute(
       "aria-description",
       "Done. Shortcut: G then T",
@@ -259,22 +259,32 @@ describe("the default bot's shortcut", () => {
   });
 
   it("reads the chord on the row held before the first list", () => {
-    render(
-      <BotNavView {...props} bots={null} pathname={TAB} shortcutKeys={keys} verified={false} />,
-    );
+    render(<BotNavView {...props} bots={null} pathname={TAB} chord={keys} verified={false} />);
     expect(screen.getByRole("link", { name: "Wallie" })).toHaveAttribute(
       "aria-description",
       "Shortcut: G then T",
     );
   });
 
-  it("shows it on the shell's placeholder too", () => {
+  it("adds it once the list replaces the shell's placeholder", async () => {
     const source = subscription({ status: "loading", bots: null, unread: null });
-    render(withBots(source.value, <BotNav {...props} shortcutKeys={keys} />));
-    expect(keycaps()).toEqual(["G", "T"]);
+    render(withBots(source.value, <BotNav {...props} chord={keys} />));
+    // The placeholder ships with every route, so it stays as it was.
+    expect(keycaps()).toEqual([]);
+    expect(screen.getByRole("link", { name: "Wallie" })).not.toHaveAttribute("aria-description");
+    await waitFor(() => expect(keycaps()).toEqual(["G", "T"]));
     expect(screen.getByRole("link", { name: "Wallie" })).toHaveAttribute(
       "aria-description",
       "Shortcut: G then T",
+    );
+  });
+
+  it("adds nothing while shortcuts are off", () => {
+    render(<BotNavView {...props} bots={BOTS} chord={false} pathname={TAB} verified />);
+    expect(keycaps()).toEqual([]);
+    expect(screen.getAllByRole("link")[0]).toHaveAttribute(
+      "aria-description",
+      "Keeps an eye on your sessions",
     );
   });
 
