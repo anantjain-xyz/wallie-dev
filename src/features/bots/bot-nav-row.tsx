@@ -15,12 +15,6 @@ export type BotNavLinkProps = Pick<
 >;
 
 export type BotNavProps = {
-  /** The Wallie tab: the default bot's page. Other bots open under it. */
-  href: string;
-  /** The Bots heading's icon. */
-  icon: ReactNode;
-  /** The shell's link behaviour for a row (prefetch, closing the drawer). */
-  linkProps: (href: string) => BotNavLinkProps;
   /**
    * The chord that opens the default bot, shown on the Bots heading and read
    * with the default bot's row once the list loads (the shell's placeholder
@@ -28,6 +22,12 @@ export type BotNavProps = {
    * omitted while shortcuts are off.
    */
   chord?: readonly string[] | false;
+  /** The Wallie tab: the default bot's page. Other bots open under it. */
+  href: string;
+  /** The Bots heading's icon. */
+  icon: ReactNode;
+  /** The shell's link behaviour for a row (prefetch, closing the drawer). */
+  linkProps: (href: string) => BotNavLinkProps;
 };
 
 /** The Bots heading and the rows under it; `action` is New bot. */
