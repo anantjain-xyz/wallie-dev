@@ -25,9 +25,7 @@ function Scenario({
     <section aria-label={title} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
       <h2 className="type-section-title">{title}</h2>
       {chat ? (
-        <div className="h-[26rem] rounded-content border border-border bg-sheet px-4">
-          {children}
-        </div>
+        <div className="h-[26rem] rounded-content border border-border bg-sheet">{children}</div>
       ) : (
         children
       )}
