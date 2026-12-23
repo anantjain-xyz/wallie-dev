@@ -1529,6 +1529,30 @@ describe("BotChatView conversation layout", () => {
   });
 });
 
+describe("BotChatView thread scroller", () => {
+  it("contains its visually hidden text, so a long thread cannot stretch the page", () => {
+    render(
+      <BotChatView
+        canManageWorkspace
+        initialNow="2026-12-19T12:00:00.000Z"
+        olderStatus="idle"
+        onConfirmCard={vi.fn()}
+        onDismissCard={vi.fn()}
+        onDismissPending={vi.fn()}
+        onLoadOlder={vi.fn()}
+        onRetryCardRecord={vi.fn()}
+        onSend={vi.fn()}
+        state={initialBotThreadState(page([user]))}
+        workspaceSlug="acme"
+      />,
+    );
+    const scroller = document.querySelector<HTMLElement>("[data-bot-thread-scroller]")!;
+    expect(scroller.querySelector(".sr-only")).not.toBeNull();
+    // Absolutely positioned text is only clipped by a scroller that positions it.
+    expect(scroller).toHaveClass("relative", "overflow-y-auto");
+  });
+});
+
 describe("BotChatView Stop", () => {
   const running = () =>
     initialBotThreadState(

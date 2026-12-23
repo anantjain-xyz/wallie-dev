@@ -48,10 +48,10 @@ export default async function BotThreadFixturePage({
   const now = new Date().getTime();
   const fixture = threadFixture(state, now);
   return (
-    <main className="mx-auto flex h-dvh w-full max-w-3xl flex-col px-4 sm:px-8">
+    <main className="flex h-dvh w-full flex-col">
       <nav
         aria-label="Thread fixtures"
-        className="flex shrink-0 gap-x-3 overflow-x-auto py-1.5 text-xs whitespace-nowrap text-muted [scrollbar-width:none]"
+        className="mx-auto flex w-full max-w-3xl shrink-0 gap-x-3 overflow-x-auto px-4 py-1.5 sm:px-8 text-xs whitespace-nowrap text-muted [scrollbar-width:none]"
       >
         {THREAD_STATES.map((name) => (
           <Link

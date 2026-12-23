@@ -10,6 +10,7 @@ import { workspaceBotPath } from "@/lib/routes";
 
 import { BotChat } from "./bot-chat";
 import { isBotId } from "./bot-management-contracts";
+import { BOT_PAGE_FRAME } from "./bot-page-frame";
 import { readBotThread } from "./bot-thread.server";
 
 /**
@@ -53,7 +54,7 @@ export async function BotPageContent({
   if (botId !== undefined && page.bot.isDefault) redirect(workspaceBotPath(workspace.slug));
 
   return (
-    <div className="mx-auto flex h-[calc(var(--wallie-visual-viewport-height)-var(--shell-scroll-padding,0px)-env(safe-area-inset-bottom))] w-full max-w-3xl flex-col px-4 sm:px-8">
+    <div className={BOT_PAGE_FRAME}>
       <BotChat
         key={targetId}
         canManageWorkspace={isWorkspaceOperator(currentMember)}

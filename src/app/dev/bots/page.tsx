@@ -845,7 +845,7 @@ function Scenario({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section aria-label={title} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
       <h2 className="type-section-title">{title}</h2>
-      <div className="h-[36rem] rounded-content border border-border bg-sheet px-4">{children}</div>
+      <div className="h-[36rem] rounded-content border border-border bg-sheet">{children}</div>
     </section>
   );
 }

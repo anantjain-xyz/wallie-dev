@@ -75,6 +75,7 @@ import {
   type PendingBotMessage,
 } from "./bot-thread-state";
 import { botDayOf } from "./bot-thread-time";
+import { useBotThreadWheel } from "./bot-thread-wheel";
 import { BotWaitingTray } from "./bot-waiting-tray";
 
 /**
@@ -239,6 +240,9 @@ function ArrowDownIcon() {
   );
 }
 
+/** The conversation's reading column, centred in the page. */
+const COLUMN = "mx-auto w-full max-w-3xl px-4 sm:px-8";
+
 export function BotChatView({
   canManageWorkspace,
   className,
@@ -387,6 +391,8 @@ export function BotChatView({
       typeof window.matchMedia === "function" && window.matchMedia("(pointer: fine)").matches;
     if (takeComposerFocusRef.current?.() || fine) textarea.focus({ preventScroll: true });
   }, []);
+
+  useBotThreadWheel(scrollRef);
 
   const scrollToEnd = useCallback((element: HTMLElement) => {
     element.scrollTop = element.scrollHeight;
@@ -624,99 +630,105 @@ export function BotChatView({
     <section aria-labelledby={titleId} className={cn("flex min-h-0 flex-col", className)}>
       {/* A container, so the "Private to you" label gives way when the column is narrow:
           on a phone, or beside the docked Details panel. */}
-      <header
-        className="@container flex min-h-16 shrink-0 items-center gap-3 border-b border-border py-2.5 max-sm:min-h-14 max-sm:gap-2.5 max-sm:py-2"
-        data-bot-header=""
-      >
-        {/* A fixed box, so nothing moves while the mascot draws. */}
-        <span className="flex shrink-0" data-bot-header-avatar={mood} {...WALLIE_POKE_HOST}>
-          <WallieAvatar
-            className="max-sm:h-[27.6px]! max-sm:w-9!"
-            color={state.bot.color}
-            group={state.bot.id}
-            look={state.bot.look}
-            mood={mood}
-            motionKey={`bot-${state.bot.id}`}
-            size={48}
-          />
-        </span>
-        {/* The full name and job on hover when either is cut short; both are whole in the text. */}
-        <Tooltip
-          content={
-            <span className="block max-w-80 whitespace-pre-line">
-              <span className="font-semibold">{botName}</span>
-              {"\n"}
-              {job}
-            </span>
-          }
-          disabled={!clipped}
+      <div className={cn(COLUMN, "shrink-0")}>
+        <header
+          className="@container flex min-h-16 shrink-0 items-center gap-3 border-b border-border py-2.5 max-sm:min-h-14 max-sm:gap-2.5 max-sm:py-2"
+          data-bot-header=""
         >
-          <div
-            className="grid min-w-0 flex-1"
-            data-bot-header-title=""
-            onPointerEnter={(event) => {
-              const lines = event.currentTarget.querySelectorAll<HTMLElement>("[data-bot-clip]");
-              setClipped(Array.from(lines).some((line) => line.scrollWidth > line.clientWidth));
-            }}
-          >
-            <h1
-              className="flex min-w-0 items-center gap-2 text-base leading-[22px] font-bold tracking-[-0.02em] text-foreground"
-              id={titleId}
-            >
-              <span className="truncate" data-bot-clip="">
-                {botName}
-              </span>
-              {archived ? (
-                <span
-                  className="shrink-0 border border-border-strong type-annotation px-1.5 leading-[18px] font-medium tracking-normal text-muted"
-                  data-bot-archived-tag=""
-                >
-                  Archived
-                </span>
-              ) : null}
-            </h1>
-            <p
-              className="truncate text-xs leading-[18px] text-muted"
-              data-bot-clip=""
-              data-bot-job=""
-            >
-              {jobLine}
-            </p>
-          </div>
-        </Tooltip>
-        <Tooltip content={BOT_PRIVATE_NOTE}>
-          <span
-            className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-content px-1 text-xs whitespace-nowrap text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
-            data-bot-private=""
-            // A tab stop, so the explanation is reachable from the keyboard too.
-            tabIndex={0}
-          >
-            <LockIcon className="size-3.5" />
-            <span className="@max-md:sr-only">Private to you</span>
-            <span className="sr-only">. {BOT_PRIVATE_NOTE}</span>
+          {/* A fixed box, so nothing moves while the mascot draws. */}
+          <span className="flex shrink-0" data-bot-header-avatar={mood} {...WALLIE_POKE_HOST}>
+            <WallieAvatar
+              className="max-sm:h-[27.6px]! max-sm:w-9!"
+              color={state.bot.color}
+              group={state.bot.id}
+              look={state.bot.look}
+              mood={mood}
+              motionKey={`bot-${state.bot.id}`}
+              size={48}
+            />
           </span>
-        </Tooltip>
-        {onToggleDetails ? (
-          <button
-            aria-expanded={detailsOpen}
-            aria-label={`${botName} details`}
-            className="ui-button min-h-8 shrink-0 gap-1.5 px-2.5 py-1 text-xs aria-expanded:border-border-strong aria-expanded:bg-control-muted max-sm:min-h-9"
-            data-bot-details-trigger=""
-            onClick={onToggleDetails}
-            type="button"
+          {/* The full name and job on hover when either is cut short; both are whole in the text. */}
+          <Tooltip
+            content={
+              <span className="block max-w-80 whitespace-pre-line">
+                <span className="font-semibold">{botName}</span>
+                {"\n"}
+                {job}
+              </span>
+            }
+            disabled={!clipped}
           >
-            <PanelIcon />
-            Details
-          </button>
-        ) : null}
-      </header>
+            <div
+              className="grid min-w-0 flex-1"
+              data-bot-header-title=""
+              onPointerEnter={(event) => {
+                const lines = event.currentTarget.querySelectorAll<HTMLElement>("[data-bot-clip]");
+                setClipped(Array.from(lines).some((line) => line.scrollWidth > line.clientWidth));
+              }}
+            >
+              <h1
+                className="flex min-w-0 items-center gap-2 text-base leading-[22px] font-bold tracking-[-0.02em] text-foreground"
+                id={titleId}
+              >
+                <span className="truncate" data-bot-clip="">
+                  {botName}
+                </span>
+                {archived ? (
+                  <span
+                    className="shrink-0 border border-border-strong type-annotation px-1.5 leading-[18px] font-medium tracking-normal text-muted"
+                    data-bot-archived-tag=""
+                  >
+                    Archived
+                  </span>
+                ) : null}
+              </h1>
+              <p
+                className="truncate text-xs leading-[18px] text-muted"
+                data-bot-clip=""
+                data-bot-job=""
+              >
+                {jobLine}
+              </p>
+            </div>
+          </Tooltip>
+          <Tooltip content={BOT_PRIVATE_NOTE}>
+            <span
+              className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-content px-1 text-xs whitespace-nowrap text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
+              data-bot-private=""
+              // A tab stop, so the explanation is reachable from the keyboard too.
+              tabIndex={0}
+            >
+              <LockIcon className="size-3.5" />
+              <span className="@max-md:sr-only">Private to you</span>
+              <span className="sr-only">. {BOT_PRIVATE_NOTE}</span>
+            </span>
+          </Tooltip>
+          {onToggleDetails ? (
+            <button
+              aria-expanded={detailsOpen}
+              aria-label={`${botName} details`}
+              className="ui-button min-h-8 shrink-0 gap-1.5 px-2.5 py-1 text-xs aria-expanded:border-border-strong aria-expanded:bg-control-muted max-sm:min-h-9"
+              data-bot-details-trigger=""
+              onClick={onToggleDetails}
+              type="button"
+            >
+              <PanelIcon />
+              Details
+            </button>
+          ) : null}
+        </header>
+      </div>
 
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div className="@container/pane relative flex min-h-0 flex-1 flex-col">
         {/* A tab stop: the keyboard scrolls the conversation from here, and
-            while focus is in it each of the member's messages shows its time. */}
+            while focus is in it each of the member's messages shows its time.
+            It spans the page, so its scrollbar is the page's, and is positioned,
+            so visually hidden text in it cannot stretch the page. Where the
+            margins can hold it, a scrollbar's width is kept on both sides, so
+            the messages stay in line with the header and composer. */}
         <div
           aria-label={`${botName} conversation`}
-          className="group/thread flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pt-6 pb-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+          className="group/thread relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pt-6 pb-5 @min-[50rem]/pane:[scrollbar-gutter:stable_both-edges] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
           data-bot-thread-scroller=""
           onScroll={(event) => {
             const element = event.currentTarget;
@@ -731,7 +743,7 @@ export function BotChatView({
           tabIndex={0}
         >
           {/* Short threads sit just above the composer, like the end of a long one. */}
-          <div className={cn("mt-auto", empty && "mb-auto")} ref={contentRef}>
+          <div className={cn(COLUMN, "mt-auto", empty && "mb-auto")} ref={contentRef}>
             {state.hasOlder ? (
               <div className="mb-4 flex flex-wrap items-center justify-center gap-2">
                 <button
@@ -821,27 +833,34 @@ export function BotChatView({
           </div>
         </div>
         {pinned || empty ? null : (
-          <button
-            aria-label={newBelow ? `${newBelow} new, jump to latest` : "Jump to latest"}
-            className="ui-button absolute end-0 bottom-3 z-10 size-8 p-0 shadow-[var(--shadow-elevated)] motion-safe:animate-[wallie-popover-enter_160ms_cubic-bezier(.16,1,.3,1)_both] max-sm:end-1"
-            data-bot-jump=""
-            onClick={jumpToLatest}
-            type="button"
+          <div
+            className={cn(
+              COLUMN,
+              "pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-end",
+            )}
           >
-            <ArrowDownIcon />
-            {newBelow ? (
-              <span
-                aria-hidden="true"
-                className="absolute -top-2 -end-2 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-accent type-annotation px-[5px] leading-none font-semibold text-sheet tabular-nums"
-              >
-                {newBelow}
-              </span>
-            ) : null}
-          </button>
+            <button
+              aria-label={newBelow ? `${newBelow} new, jump to latest` : "Jump to latest"}
+              className="ui-button pointer-events-auto relative size-8 p-0 shadow-[var(--shadow-elevated)] motion-safe:animate-[wallie-popover-enter_160ms_cubic-bezier(.16,1,.3,1)_both] max-sm:me-1"
+              data-bot-jump=""
+              onClick={jumpToLatest}
+              type="button"
+            >
+              <ArrowDownIcon />
+              {newBelow ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-2 -end-2 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-accent type-annotation px-[5px] leading-none font-semibold text-sheet tabular-nums"
+                >
+                  {newBelow}
+                </span>
+              ) : null}
+            </button>
+          </div>
         )}
       </div>
 
-      <div className="shrink-0 pb-3 sm:pb-6">
+      <div className={cn(COLUMN, "shrink-0 pb-3 sm:pb-6")}>
         {notice ? (
           <p className="mb-2 text-xs text-muted" role="status">
             {notice}

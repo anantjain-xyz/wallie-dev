@@ -61,7 +61,7 @@ export function FixtureDetails({
   return (
     <FixtureModelCatalog>
       <div
-        className="mx-auto flex h-dvh w-full max-w-3xl flex-col px-4 sm:px-8"
+        className="flex h-dvh w-full flex-col"
         data-fixture-details={ready ? "ready" : "starting"}
         ref={chatRef}
       >
