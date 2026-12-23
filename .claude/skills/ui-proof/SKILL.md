@@ -87,12 +87,12 @@ HTML back from a Claude Code cloud session garbles it (seen on PRs 1318 and
 drops only the badges and the app links; do not delete the review itself.
 
 ```bash
-gh api repos/<owner>/<repo>/pulls/<n> --jq .body | perl -pe '
+gh api repos/<owner>/<repo>/pulls/<n> --jq .body > <scratch>/live.md && perl -pe '
   s{<h2>([^<]*)<a .*?</h2>}{## $1};
   s{<img alt="(P\d)"[^>]*>&nbsp;}{$1: };
   s{<a href="(https://github\.com/[^"]*)">▶</a>}{([comment]($1))};
-' > <scratch>/body.md
-# edit <scratch>/body.md, then:
+' <scratch>/live.md > <scratch>/body.md
+# stop if that failed or body.md is empty; otherwise edit body.md, then:
 gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -F body=@<scratch>/body.md --jq .html_url
 ```
 
