@@ -8,7 +8,7 @@ import type {
   RailSections,
 } from "@/components/app-shell/grouped-workspace-navigation";
 import { WorkspaceNavigation } from "@/components/app-shell/navigation-motion";
-import { SidebarResizeHandle } from "@/components/app-shell/sidebar-resize-handle";
+import { SidebarResizeHandle } from "@/components/app-shell/sidebar-resize-handle-lazy";
 import { useOptionalWorkspaceShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
 import type { WorkspaceDestination } from "@/components/app-shell/workspace-location";
 import { ArrowUpRightIcon } from "@/components/shared/icons/arrow-up-right-icon";

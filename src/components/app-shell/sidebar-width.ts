@@ -22,15 +22,9 @@ export function parseSidebarWidth(raw: string | null | undefined): number | null
   return clampSidebarWidth(Number(raw));
 }
 
-export const sidebarWidthBootstrapScript = `
-(() => {
-  try {
-    const raw = window.localStorage.getItem(${JSON.stringify(SIDEBAR_WIDTH_STORAGE_KEY)});
-    if (typeof raw !== "string" || !/^\\d{1,5}$/.test(raw)) return;
-    const width = Math.min(${SIDEBAR_WIDTH_MAX}, Math.max(${SIDEBAR_WIDTH_MIN}, Number(raw)));
-    document.documentElement.style.setProperty(${JSON.stringify(SIDEBAR_WIDTH_CSS_VAR)}, width + "px");
-  } catch {
-    // Without storage the rail keeps its default width.
-  }
-})();
-`;
+/**
+ * Minified because it ships twice in every document (the script and its copy in
+ * the RSC payload). `let` keeps `w` out of the page's globals; blocked storage
+ * leaves the rail at its default width.
+ */
+export const sidebarWidthBootstrapScript = `try{let w=window.localStorage.getItem(${JSON.stringify(SIDEBAR_WIDTH_STORAGE_KEY)});/^\\d{1,5}$/.test(w)&&document.documentElement.style.setProperty(${JSON.stringify(SIDEBAR_WIDTH_CSS_VAR)},Math.min(${SIDEBAR_WIDTH_MAX},Math.max(${SIDEBAR_WIDTH_MIN},w))+"px")}catch{}`;

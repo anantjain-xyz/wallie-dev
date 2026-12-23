@@ -148,9 +148,10 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <body className="min-h-full font-sans">
-        <script dangerouslySetInnerHTML={{ __html: themeBootstrapScript }} />
-        {/* The sidebar's saved width, before the rail paints at its default. */}
-        <script dangerouslySetInnerHTML={{ __html: sidebarWidthBootstrapScript }} />
+        {/* One tag for the theme and the sidebar's saved width, both before first paint. */}
+        <script
+          dangerouslySetInnerHTML={{ __html: themeBootstrapScript + sidebarWidthBootstrapScript }}
+        />
         <SupabasePublicConfigProvider value={supabaseConfig}>
           <OverlayProvider>
             <WorkspaceShortcutsRoot>

@@ -164,24 +164,28 @@ describe("first-paint theme", () => {
 });
 
 describe("first-paint sidebar width", () => {
-  it("paints the saved sidebar width from a script after the theme script", async () => {
+  it("paints the saved sidebar width from the same script as the theme", async () => {
     const html = renderToStaticMarkup(await RootLayout({ children: null }));
-    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(([, body]) => body);
-    expect(scripts).toHaveLength(2);
+    expect(html.match(/<script>/g)).toHaveLength(1);
     const properties: Record<string, string> = {};
-    runInNewContext(scripts[1]!, {
+    const dataset: ThemeDataset = {};
+    runInNewContext(await renderThemeScript(), {
       document: {
         documentElement: {
+          dataset,
           style: { setProperty: (name: string, value: string) => (properties[name] = value) },
         },
       },
       window: {
         localStorage: {
-          getItem: (key: string) => (key === "wallie:sidebar-width:v1" ? "320" : null),
+          getItem: (key: string) =>
+            key === "wallie:sidebar-width:v1" ? "320" : key === "wallie-theme" ? "dark" : null,
         },
+        matchMedia: () => ({ matches: false }),
       },
     });
     expect(properties).toEqual({ "--shell-rail-width": "320px" });
+    expect(dataset).toEqual({ theme: "dark", themePreference: "dark" });
   });
 });
 
