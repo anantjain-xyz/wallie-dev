@@ -2020,6 +2020,14 @@ describe("ShellHeader keyboard shortcuts", () => {
     // G T opens the first bot in the sidebar, the default Wallie; G B stays the Sessions Board.
     mocked.push.mockClear();
     fireEvent.keyDown(document.body, { key: "g" });
+    const chord = await waitFor(() => {
+      const indicator = document.querySelector<HTMLElement>("[data-shortcut-chord-indicator]");
+      expect(indicator).not.toBeNull();
+      return indicator!;
+    });
+    expect(within(chord).getByText("Wallie")).toBeVisible();
+    expect(within(chord).getByText("Shortcut: G then T")).toBeInTheDocument();
+    expect(within(chord).getByText("Shortcut: G then B")).toBeInTheDocument();
     fireEvent.keyDown(document.body, { key: "t" });
     expect(mocked.push).toHaveBeenCalledWith("/w/acme-corp/wallie");
 
@@ -2052,6 +2060,9 @@ describe("ShellHeader keyboard shortcuts", () => {
     const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
     expect(within(dialog).getByText("New session")).toBeVisible();
     expect(within(dialog).getByText("Inbox")).toBeVisible();
+    // The first bot's chord is listed with the other destinations.
+    const wallie = within(dialog).getByText("Wallie").closest("div")!;
+    expect(within(wallie).getByText("G then T")).toBeInTheDocument();
     const toggle = within(dialog).getByRole("checkbox");
     await waitFor(() => expect(toggle).toHaveFocus());
 
