@@ -67,6 +67,7 @@ import {
   StructuredFactoryDefinitionEditor,
   withImplementationAgent,
 } from "@/features/factory-definition/structured-editor";
+import { publishBadge, publishReadiness } from "@/features/factory-definition/publish-readiness";
 import { useCandidateTests } from "@/features/factory-definition/use-candidate-tests";
 import { validationField } from "@/features/factory-definition/validation-fields";
 import { notifySessionRepositoriesChanged } from "@/features/sessions/session-repository-cache-events";
@@ -495,30 +496,6 @@ export function FactoryDefinitionEditor({
     initialTestId: draft && draft.id === requestedDraft ? selection?.test : undefined,
   });
   const reviewedRoutingTest = draftTests.passingTest;
-  const publishRecoveryHref = writeRecovery
-    ? "#definition-write-status"
-    : conflict || stale
-      ? "#draft-conflict"
-      : dirty
-        ? "#definition-edit-controls"
-        : busy || draftTests.eligible || draftTests.panel.loading
-          ? undefined
-          : "#saved-draft-tests";
-  const publishReason = writeRecovery
-    ? "Check the last change before publishing."
-    : conflict || stale
-      ? "Review the latest definition before publishing."
-      : busy
-        ? "Wait for the current action to finish."
-        : dirty
-          ? "Save your edits and run tests for the new draft before publishing."
-          : draftTests.eligible
-            ? null
-            : (draftTests.panel.error ??
-              draftTests.panel.eligibility?.reason ??
-              (draftTests.panel.loading
-                ? "Checking the saved draft’s test status."
-                : "This saved draft needs a passing configuration test."));
   const revisionTests = useCandidateTests({
     api,
     target: capabilityRepository ? null : historyCandidate,
@@ -546,6 +523,7 @@ export function FactoryDefinitionEditor({
   const capabilityFeedback = useCallback(
     (message: FlashMessage) => {
       setFeedback(message);
+      // A passing sandbox check can unblock Publish without waiting for the next poll.
       if (message.kind === "success") {
         refreshDraftTests();
         refreshRevisionTests();
@@ -581,6 +559,16 @@ export function FactoryDefinitionEditor({
   );
   const releaseSandboxCurrent =
     releaseSandbox?.target === workingTargetKey ? releaseSandbox.current : null;
+  // Publish is the one place that says why the saved draft can't be published yet.
+  const readiness = publishReadiness({
+    writeRecovery: Boolean(writeRecovery),
+    conflict: conflict || stale,
+    dirty,
+    busy,
+    sandboxCurrent: workingTarget?.kind === "draft" ? releaseSandboxCurrent : null,
+    activationNumber,
+    tests: { ...draftTests.panel, eligible: draftTests.eligible },
+  });
   const canUseCredentialBinding =
     Boolean(edit && workingTarget && workingTarget.id === capabilityTarget?.id) &&
     !locked &&
@@ -1745,26 +1733,15 @@ export function FactoryDefinitionEditor({
     // Present from the start so Test and Publish keep their step numbers once an edit is validated.
     const showChanges = Boolean(edit || draft || snapshot.published);
     const showTest = Boolean(edit || draft);
-    const latestDraftTest = draftTests.panel.tests.find(
-      ({ baseActivationNumber }) => baseActivationNumber === activationNumber,
-    );
-    const testsKnown = Boolean(draft) && !draftTests.panel.loading && !draftTests.panel.error;
-    const testBadge: DefinitionNavItem["badge"] = !testsKnown
-      ? undefined
-      : draftTests.eligible
-        ? { tone: "success", text: "Passed" }
-        : latestDraftTest?.status === "running"
-          ? { tone: "neutral", text: "Running" }
-          : latestDraftTest?.status === "failed"
-            ? { tone: "issue", text: "Failed" }
-            : latestDraftTest?.status === "blocked"
-              ? { tone: "issue", text: "Blocked" }
-              : { tone: "warning", text: latestDraftTest ? "Not passed" : "Not run" };
-    const publishBadge: DefinitionNavItem["badge"] = !testsKnown
-      ? undefined
-      : draftTests.eligible && !dirty && !conflict && !stale && !writeRecovery
-        ? { tone: "success", text: "Ready" }
-        : { tone: "neutral", text: "Blocked" };
+    const testBadge: DefinitionNavItem["badge"] =
+      !workingTarget || releaseSandboxCurrent === null
+        ? undefined
+        : releaseSandboxCurrent
+          ? { tone: "success", text: "Passed" }
+          : { tone: "warning", text: "Not passed" };
+    const publishStepBadge: DefinitionNavItem["badge"] = draft
+      ? publishBadge(readiness.state)
+      : undefined;
 
     const configureItems: DefinitionNavItem[] = structured
       ? definitionSections.map(({ key, title }, index) => {
@@ -1794,7 +1771,7 @@ export function FactoryDefinitionEditor({
         : []),
       ...(showTest ? [{ id: definitionSectionId("test"), label: "Test", badge: testBadge }] : []),
       ...(edit
-        ? [{ id: definitionSectionId("publish"), label: "Publish", badge: publishBadge }]
+        ? [{ id: definitionSectionId("publish"), label: "Publish", badge: publishStepBadge }]
         : []),
       // Release is its own sequence, so its steps count from one.
     ].map((item, index) => ({ ...item, number: index + 1 }));
@@ -2466,8 +2443,8 @@ export function FactoryDefinitionEditor({
                     <DefinitionSection
                       description={
                         releaseChecks
-                          ? "Publishing needs a current sandbox check and a passing configuration test for the saved draft."
-                          : "Publishing needs a passing configuration test for the saved draft."
+                          ? "Publishing needs a current sandbox check for the saved draft."
+                          : "Save a draft to check its sandbox."
                       }
                       headingId="definition-test-heading"
                       id={definitionSectionId("test")}
@@ -2475,37 +2452,6 @@ export function FactoryDefinitionEditor({
                       title="Test"
                     >
                       {releaseChecks}
-                      {draft ? (
-                        <div
-                          className="scroll-mt-8"
-                          id={useHistoricalTestAnchor ? undefined : "candidate-tests"}
-                          tabIndex={reviewActivation === undefined ? undefined : -1}
-                        >
-                          <div className="scroll-mt-8" id="saved-draft-tests">
-                            <CandidateTestPanel
-                              {...draftTests.panel}
-                              activationNumber={activationNumber}
-                              target={{ kind: "draft", id: draft.id, digest: draft.digest }}
-                              purpose="publish"
-                              allowStart={!locked && !dirty && draftTests.canTest}
-                              disableReason={
-                                conflictReason ??
-                                (dirty ? "Save your changes before testing the new draft." : null)
-                              }
-                              evidenceHref={(test) => receiptHref(draft, test)}
-                            />
-                          </div>
-                          {reviewActivation === undefined ? null : (
-                            <a className="ui-button mt-3" href="#saved-draft-diff">
-                              Review saved draft changes
-                            </a>
-                          )}
-                        </div>
-                      ) : (
-                        <p className="ui-sheet type-secondary p-4 text-muted">
-                          Save a draft to run a configuration test.
-                        </p>
-                      )}
                     </DefinitionSection>
                   ) : null}
                   {edit ? (
@@ -2518,7 +2464,7 @@ export function FactoryDefinitionEditor({
                       <div className="ui-sheet min-w-0 space-y-4 p-4 sm:p-5">
                         {draft ? null : (
                           <p className="type-secondary text-muted">
-                            Save a draft and pass a configuration test to publish.
+                            Save a draft to test and publish it.
                           </p>
                         )}
                         {draft ? (
@@ -2532,8 +2478,53 @@ export function FactoryDefinitionEditor({
                                 ? receiptHref(draft, draftTests.passingTest.id)
                                 : undefined
                             }
-                            reason={publishReason}
-                            recoveryHref={publishRecoveryHref}
+                            readiness={readiness}
+                            test={{
+                              canStart: !locked && !dirty && draftTests.canTest,
+                              pending: draftTests.panel.pending,
+                              actionError: draftTests.panel.actionError,
+                              onStart: draftTests.panel.onStart,
+                              onCancel: draftTests.panel.onCancel,
+                              onRefresh: draftTests.panel.onRefresh,
+                              onViewEvidence: (testId) => {
+                                if (draftTests.panel.selectedTestId !== testId) {
+                                  draftTests.panel.onSelectTest(testId);
+                                }
+                                requestAnimationFrame(() =>
+                                  document
+                                    .getElementById("saved-draft-tests")
+                                    ?.scrollIntoView?.({ block: "start" }),
+                                );
+                              },
+                            }}
+                            historyOpen={Boolean(
+                              (selection?.test && draft.id === requestedDraft) ||
+                              (reviewActivation !== undefined && !useHistoricalTestAnchor),
+                            )}
+                            history={
+                              <div
+                                className="scroll-mt-8"
+                                id={useHistoricalTestAnchor ? undefined : "candidate-tests"}
+                                tabIndex={reviewActivation === undefined ? undefined : -1}
+                              >
+                                <div className="scroll-mt-8" id="saved-draft-tests">
+                                  <CandidateTestPanel
+                                    {...draftTests.panel}
+                                    activationNumber={activationNumber}
+                                    controls={false}
+                                    target={{ kind: "draft", id: draft.id, digest: draft.digest }}
+                                    purpose="publish"
+                                    allowStart={false}
+                                    evidenceHref={(test) => receiptHref(draft, test)}
+                                  />
+                                </div>
+                                {reviewActivation === undefined ? null : (
+                                  <a className="ui-button mt-3" href="#saved-draft-diff">
+                                    Review saved draft changes
+                                  </a>
+                                )}
+                              </div>
+                            }
                             onPublish={publish}
                             changeCount={countChanges(draft, draftRename)}
                           />
