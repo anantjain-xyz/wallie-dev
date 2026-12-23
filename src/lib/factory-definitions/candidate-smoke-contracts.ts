@@ -69,6 +69,12 @@ export const candidateSmokeEligibilitySchema = z.object({
   activationNumber: factoryDefinitionExpectedActivationSchema,
   testId: candidateSmokeIdSchema.nullable().optional(),
   canTest: z.boolean().optional(),
+  /**
+   * Which gate blocks activation: the candidate itself, a prerequisite such as a
+   * current capability check, or only a passing configuration test. Optional so
+   * the app tolerates a database that predates it.
+   */
+  blocker: z.enum(["candidate", "prerequisite", "test"]).nullable().optional(),
 });
 
 export const candidateSmokeTestResponseSchema = z.object({ test: candidateSmokeTestSchema });
