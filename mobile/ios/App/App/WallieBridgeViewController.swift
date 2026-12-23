@@ -21,5 +21,6 @@ final class WallieBridgeViewController: CAPBridgeViewController {
         webView?.allowsBackForwardNavigationGestures = true
 
         bridge?.registerPluginInstance(SameSiteWindowPlugin())
+        bridge?.registerPluginInstance(FileDownloadPlugin())
     }
 }

@@ -29,6 +29,11 @@ install, and the root lint, typecheck and format checks skip it.
 - A Wallie link that asks for a new tab, such as a session attachment, opens
   in a sheet with a Done button (`SameSiteWindowPlugin`). The sheet shares the
   app's sign-in.
+- A file the web app downloads, such as an analytics export or an artifact,
+  opens the share sheet (Save to Files, AirDrop, Mail). The web app saves a
+  file by clicking a link to data it holds in memory; `FileDownloadPlugin`
+  puts a script in the page that catches that click and passes the file to
+  the app. A download started inside that sheet is not handled.
 - If the site cannot be loaded, the app shows `www/offline.html`.
 - The web view fills the safe area and nothing else, so the page never runs
   under the status bar, the home indicator or the screen's rounded corners.
@@ -48,9 +53,6 @@ Known limits:
   different sign-in from the app.
 - **Sign in with the 6-digit code.** The sign-in email also has a link, which
   opens Safari, not the app.
-- **Downloads do nothing.** The web app saves a file by clicking a link to
-  data it holds in memory (the analytics export, an artifact download), and
-  the shell does not handle that kind of link.
 - **The strips follow the phone's appearance, not the Wallie theme.** With
   Wallie set to dark on a phone in light mode, or the reverse, the status bar
   and home indicator strips do not match the page.
