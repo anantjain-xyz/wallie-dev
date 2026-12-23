@@ -30,7 +30,10 @@ function readRawSidebarWidth(): string | null {
 /** Paints `width` on the rail without React: drags call this on every frame. */
 export function applySidebarWidth(width: number): void {
   if (typeof document === "undefined") return;
-  document.documentElement.style.setProperty(SIDEBAR_WIDTH_CSS_VAR, `${clampSidebarWidth(width)}px`);
+  document.documentElement.style.setProperty(
+    SIDEBAR_WIDTH_CSS_VAR,
+    `${clampSidebarWidth(width)}px`,
+  );
 }
 
 export function readSidebarWidth(): number {

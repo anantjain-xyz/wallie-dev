@@ -82,12 +82,9 @@ describe("first-paint sidebar width", () => {
     expect(runBootstrap(stored)).toEqual({ [SIDEBAR_WIDTH_CSS_VAR]: painted });
   });
 
-  it.each([null, "", "wide", "300px", "NaN", "-1"])(
-    "leaves the default width for %j",
-    (stored) => {
-      expect(runBootstrap(stored)).toEqual({});
-    },
-  );
+  it.each([null, "", "wide", "300px", "NaN", "-1"])("leaves the default width for %j", (stored) => {
+    expect(runBootstrap(stored)).toEqual({});
+  });
 
   it("leaves the default width when storage throws", () => {
     expect(() => runBootstrap("320", { storageBlocked: true })).not.toThrow();

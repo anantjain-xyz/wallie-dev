@@ -22,7 +22,13 @@ const port = Number(process.env.EVIDENCE_CAPTURE_PORT ?? 3219);
 const host = "127.0.0.1";
 const origin = `http://${host}:${port}`;
 const fixturePath = "/dev/bots/sidebar";
-const report = { status: "pending", fixture: fixturePath, viewport: "1440x900", steps: [], notes: [] };
+const report = {
+  status: "pending",
+  fixture: fixturePath,
+  viewport: "1440x900",
+  steps: [],
+  notes: [],
+};
 
 function note(message) {
   report.notes.push(message);
