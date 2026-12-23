@@ -198,6 +198,35 @@ describe("bot composer images", () => {
     expect(document.querySelector("[data-bot-image]")).toBeNull();
   });
 
+  it("retries a failed send with its request id and images", () => {
+    const onSend = vi.fn();
+    const images = [{ ...uploaded("i9"), previewUrl: "blob:preview" }];
+    render(
+      <BotChatView
+        canManageWorkspace
+        imageUploads={{ upload: vi.fn(), remove: vi.fn() }}
+        initialNow="2026-12-19T10:00:00.000Z"
+        olderStatus="idle"
+        onConfirmCard={vi.fn()}
+        onDismissCard={vi.fn()}
+        onDismissPending={vi.fn()}
+        onLoadOlder={vi.fn()}
+        onRetryCardRecord={vi.fn()}
+        onSend={onSend}
+        state={{
+          ...initialBotThreadState(page()),
+          pending: [
+            { requestId: "req", text: "again", images, status: "failed", error: "network" },
+          ],
+        }}
+        workspaceSlug="acme"
+      />,
+    );
+    expect(screen.getByAltText("shot.png")).toHaveAttribute("src", "blob:preview");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(onSend).toHaveBeenCalledWith("again", "req", images);
+  });
+
   it("shows a sent message's images as links to the owner-only image route", () => {
     renderComposer({}, [
       {

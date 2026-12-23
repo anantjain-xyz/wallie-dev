@@ -670,7 +670,8 @@ export function BotChatView({
 
   function retryPending(pending: PendingBotMessage) {
     scrollToEndRef.current = true;
-    onSend(pending.text, pending.requestId, pending.images);
+    if (pending.images?.length) onSend(pending.text, pending.requestId, pending.images);
+    else onSend(pending.text, pending.requestId);
   }
 
   function loadOlder() {
