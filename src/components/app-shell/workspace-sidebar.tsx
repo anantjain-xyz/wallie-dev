@@ -16,6 +16,7 @@ import { ShortcutHint, shortcutSequenceDescription } from "@/components/ui/short
 import { Tooltip } from "@/components/ui/tooltip";
 import { BotNav } from "@/features/bots/bot-nav";
 import { InboxNavBadge } from "@/features/factory-inbox/inbox-nav-badge";
+import { SessionSidebarNav } from "@/features/sessions/sidebar/session-sidebar-nav";
 import { cn } from "@/lib/utils";
 
 export type ShellNavItem = {
@@ -291,6 +292,8 @@ export function WorkspaceSidebar({
         <WorkspaceNavigation pathname={pathname} className="flex flex-1 flex-col gap-4">
           <WorkspaceNavLinks getLinkProps={getLinkProps} items={items} rail={rail} />
         </WorkspaceNavigation>
+        {/* Desktop rail only: the drawer reuses WorkspaceNavLinks, and touch has no hover. */}
+        <SessionSidebarNav />
         <WorkspaceUtilityLinks />
       </div>
     </aside>

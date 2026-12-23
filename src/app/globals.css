@@ -638,6 +638,80 @@
     @apply my-1 block h-2.5 w-20 rounded-full bg-border-strong;
   }
 
+  /* The sidebar's session list (src/features/sessions/sidebar). Pin and
+     Archive sit over the row's right edge and show on hover or keyboard
+     focus; the title makes room only while they show, so rows never change
+     height. Touch screens cannot hover, so there they show on focus only. */
+  .ui-session-nav {
+    @apply mt-2 flex flex-col gap-1 border-t border-border pt-2;
+  }
+
+  .ui-session-nav ul {
+    @apply flex flex-col gap-px;
+  }
+
+  .ui-session-nav-head {
+    @apply flex min-h-8 w-full items-center gap-1 ps-3 pe-1 text-xs font-medium text-muted;
+  }
+
+  .ui-session-nav-toggle {
+    @apply cursor-pointer rounded-content text-start transition-colors duration-150 hover:text-foreground;
+  }
+
+  .ui-session-row {
+    @apply relative;
+  }
+
+  .ui-session-link {
+    @apply flex min-h-8 w-full min-w-0 items-center pe-2.5 font-normal;
+  }
+
+  .ui-session-link[aria-current="page"] {
+    @apply bg-control-muted font-medium text-foreground;
+  }
+
+  .ui-session-row:hover .ui-session-link {
+    @apply bg-control-hover text-foreground;
+  }
+
+  .ui-session-row:hover .ui-session-link,
+  .ui-session-row:focus-within .ui-session-link,
+  .ui-session-row[data-actions-visible] .ui-session-link {
+    @apply pe-16;
+  }
+
+  .ui-session-actions {
+    @apply pointer-events-none absolute inset-y-0 end-1 flex items-center gap-0.5 opacity-0 transition-opacity duration-150;
+  }
+
+  .ui-session-row:hover .ui-session-actions,
+  .ui-session-row:focus-within .ui-session-actions,
+  .ui-session-row[data-actions-visible] .ui-session-actions {
+    @apply pointer-events-auto opacity-100;
+  }
+
+  @media (hover: none) {
+    .ui-session-row:hover:not(:focus-within):not([data-actions-visible]) .ui-session-actions {
+      @apply pointer-events-none opacity-0;
+    }
+
+    .ui-session-row:hover:not(:focus-within):not([data-actions-visible]) .ui-session-link {
+      @apply pe-2.5;
+    }
+  }
+
+  .ui-session-action {
+    @apply inline-flex size-7 cursor-pointer items-center justify-center rounded-content text-muted transition-colors duration-150 hover:bg-control-muted hover:text-foreground;
+  }
+
+  .ui-session-empty {
+    @apply px-3 py-1.5 text-xs text-muted;
+  }
+
+  .ui-session-more {
+    @apply min-h-8 w-full text-xs;
+  }
+
   .ui-shell-nav {
     position: relative;
     isolation: isolate;
