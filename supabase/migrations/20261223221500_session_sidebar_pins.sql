@@ -47,9 +47,12 @@ revoke all on table public.session_pins from public, anon, authenticated, servic
 grant select on table public.session_pins to authenticated;
 grant select, insert, update, delete on table public.session_pins to service_role;
 
+-- A member reads a pin only while it is theirs and they can still open its
+-- session (internal.can_access_session: production, factory access).
 create policy session_pins_owner_read on public.session_pins
   for select to authenticated using (
-    exists (
+    internal.can_access_session(session_id)
+    and exists (
       select 1
       from public.workspace_members member
       where member.id = session_pins.member_id

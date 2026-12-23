@@ -86,8 +86,8 @@ select ok(
   'members only read pins; set_session_pin is the only writer');
 
 create function pg_temp.numbers(list jsonb, key text) returns integer[] language sql immutable as $$
-  select coalesce(array_agg((item->>'number')::integer order by ordinality), '{}')
-  from jsonb_array_elements(list->key) with ordinality item
+  select coalesce(array_agg((item.value->>'number')::integer order by item.position), '{}')
+  from jsonb_array_elements(list->key) with ordinality as item(value, position)
 $$;
 
 set local role authenticated;
