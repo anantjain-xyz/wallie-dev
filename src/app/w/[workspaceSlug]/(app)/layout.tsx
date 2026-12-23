@@ -8,7 +8,6 @@ import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-option
 import { activeFactoryOptions } from "@/features/factories/factory-selection";
 import { InboxFaviconBadge } from "@/features/factory-inbox/inbox-favicon-badge";
 import { InboxPendingProvider } from "@/features/factory-inbox/inbox-pending-context";
-import { SessionSidebarProvider } from "@/features/sessions/sidebar/session-sidebar-context";
 import { isWorkspaceOperator } from "@/features/workspaces/authenticated-context";
 import { loadWorkspaceLayoutContext } from "@/features/workspaces/workspace-layout-data";
 import { isDictationConfigured } from "@/lib/dictation/server";
@@ -38,26 +37,21 @@ export default async function WorkspaceAppLayout({ children, params }: Workspace
         workspaceId={workspace.id}
         workspaceSlug={workspace.slug}
       >
-        <SessionSidebarProvider workspaceId={workspace.id} workspaceSlug={workspace.slug}>
-          <DictationAvailabilityProvider
-            enabled={isDictationConfigured()}
-            workspaceId={workspace.id}
+        <DictationAvailabilityProvider enabled={isDictationConfigured()} workspaceId={workspace.id}>
+          <AppShell
+            canManageFactoryDefinition={isWorkspaceOperator(currentMember)}
+            factories={activeFactoryOptions(factories)}
+            onboarding={onboarding}
+            viewerAvatarUrl={viewerAvatarUrl}
+            viewerEmail={user.email ?? null}
+            viewerId={user.id}
+            workspace={workspace}
+            workspaceAvatarUrl={workspaceAvatarUrl}
+            workspaceOptions={workspaceOptions}
           >
-            <AppShell
-              canManageFactoryDefinition={isWorkspaceOperator(currentMember)}
-              factories={activeFactoryOptions(factories)}
-              onboarding={onboarding}
-              viewerAvatarUrl={viewerAvatarUrl}
-              viewerEmail={user.email ?? null}
-              viewerId={user.id}
-              workspace={workspace}
-              workspaceAvatarUrl={workspaceAvatarUrl}
-              workspaceOptions={workspaceOptions}
-            >
-              {children}
-            </AppShell>
-          </DictationAvailabilityProvider>
-        </SessionSidebarProvider>
+            {children}
+          </AppShell>
+        </DictationAvailabilityProvider>
       </BotUnreadProvider>
       <InboxFaviconBadge />
     </InboxPendingProvider>

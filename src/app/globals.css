@@ -704,6 +704,16 @@
     @apply inline-flex size-7 cursor-pointer items-center justify-center rounded-content text-muted transition-colors duration-150 hover:bg-control-muted hover:text-foreground;
   }
 
+  /* Three skeleton bars at the rows' 2rem pitch, drawn here so the shell's
+     placeholder (session-sidebar-nav.tsx) stays one element. */
+  .ui-session-skeleton {
+    @apply mx-3 h-24;
+    background:
+      linear-gradient(var(--border-strong) 0 0) 0 0.75rem / 8rem 0.625rem no-repeat,
+      linear-gradient(var(--border-strong) 0 0) 0 2.75rem / 8rem 0.625rem no-repeat,
+      linear-gradient(var(--border-strong) 0 0) 0 4.75rem / 8rem 0.625rem no-repeat;
+  }
+
   .ui-session-empty {
     @apply px-3 py-1.5 text-xs text-muted;
   }

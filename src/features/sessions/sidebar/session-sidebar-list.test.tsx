@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 
-import { SessionSidebarContext, SessionSidebarEnabledContext } from "./session-sidebar-context";
+import { SessionSidebarContext } from "./session-sidebar-context";
 import { recentsCollapsedKey, SessionSidebarList } from "./session-sidebar-list";
 import { SessionSidebarNav } from "./session-sidebar-nav";
 import type { SidebarSession, SidebarSessionList } from "./session-sidebar-order";
@@ -81,11 +81,9 @@ async function mount(list: SidebarSessionList) {
   });
   const view = render(
     <OverlayProvider>
-      <SessionSidebarEnabledContext.Provider value>
-        <SessionSidebarContext.Provider value={subscription}>
-          <SessionSidebarList />
-        </SessionSidebarContext.Provider>
-      </SessionSidebarEnabledContext.Provider>
+      <SessionSidebarContext.Provider value={subscription}>
+        <SessionSidebarList workspaceId="w" workspaceSlug="acme" />
+      </SessionSidebarContext.Provider>
     </OverlayProvider>,
   );
   return { subscription, view };
@@ -127,19 +125,10 @@ afterEach(() => {
 });
 
 describe("SessionSidebarNav", () => {
-  it("renders nothing outside a workspace layout", () => {
-    const { container } = render(<SessionSidebarNav />);
-    expect(container).toBeEmptyDOMElement();
-  });
-
   it("holds the place with skeleton rows until the list loads", () => {
-    render(
-      <SessionSidebarEnabledContext.Provider value>
-        <SessionSidebarNav />
-      </SessionSidebarEnabledContext.Provider>,
-    );
+    render(<SessionSidebarNav workspaceId="w" workspaceSlug="acme" />);
     expect(screen.getByRole("group", { name: "Sessions" })).toHaveAttribute("aria-busy", "true");
-    expect(document.querySelectorAll("[data-session-skeleton]")).toHaveLength(3);
+    expect(document.querySelector("[data-session-skeleton]")).not.toBeNull();
   });
 });
 
@@ -244,6 +233,14 @@ describe("SessionSidebarList", () => {
     const loadMore = vi.spyOn(subscription, "loadMore");
     expect(screen.getByRole("button", { name: "Show more" })).toBeInTheDocument();
     expect(loadMore).not.toHaveBeenCalled();
+  });
+
+  it("shows nothing without Supabase", async () => {
+    const { container } = render(<SessionSidebarList workspaceId="w" workspaceSlug="acme" />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("says when there are no active sessions", async () => {

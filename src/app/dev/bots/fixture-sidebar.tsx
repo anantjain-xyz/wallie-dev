@@ -79,6 +79,7 @@ export function FixtureSidebar() {
           items={ITEMS.map((item) => ({ ...item, active: item.id === "bots" }))}
           pathname={pathname}
           rail={{}}
+          sessions={{ workspaceId: "00000000-0000-4000-8000-00000000f1a7", workspaceSlug: "acme" }}
           sidebarRef={ref}
           wideContent={false}
         />

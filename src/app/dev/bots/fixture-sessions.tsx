@@ -3,10 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
-import {
-  SessionSidebarContext,
-  SessionSidebarEnabledContext,
-} from "@/features/sessions/sidebar/session-sidebar-context";
+import { SessionSidebarContext } from "@/features/sessions/sidebar/session-sidebar-context";
 import { SessionSidebarView } from "@/features/sessions/sidebar/session-sidebar-list";
 import type { SidebarSessionList } from "@/features/sessions/sidebar/session-sidebar-order";
 import type {
@@ -48,11 +45,7 @@ export function FixtureSessionsProvider({
 }) {
   const [subscription] = useState(() => fixtureSubscription(list));
   return (
-    <SessionSidebarEnabledContext.Provider value>
-      <SessionSidebarContext.Provider value={subscription}>
-        {children}
-      </SessionSidebarContext.Provider>
-    </SessionSidebarEnabledContext.Provider>
+    <SessionSidebarContext.Provider value={subscription}>{children}</SessionSidebarContext.Provider>
   );
 }
 

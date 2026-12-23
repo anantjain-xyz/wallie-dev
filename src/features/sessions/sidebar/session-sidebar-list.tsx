@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useId, useState } from "react";
+import { useContext, useEffect, useId, useState, useSyncExternalStore } from "react";
 
 import { ArchiveIcon } from "@/components/shared/icons/archive-icon";
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
@@ -23,11 +23,60 @@ import {
   sessionWriteRejection,
 } from "@/features/sessions/write-outcome";
 import { workspaceSessionDetailPath, workspaceSessionsPath } from "@/lib/routes";
+import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
 import { cn } from "@/lib/utils";
 
-import { useOptionalSessionSidebar } from "./session-sidebar-context";
-import { SessionSidebarSkeleton } from "./session-sidebar-skeleton";
+import { SessionSidebarContext } from "./session-sidebar-context";
+import type { SessionSidebarScope } from "./session-sidebar-nav";
 import type { SidebarSession, SidebarSessionList } from "./session-sidebar-order";
+import {
+  createSessionSidebarSubscription,
+  type SessionSidebarSnapshot,
+  type SessionSidebarSubscription,
+} from "./session-sidebar-subscription";
+
+const LOADING: SessionSidebarSnapshot = {
+  list: null,
+  loadingMore: false,
+  loadMoreFailed: false,
+  status: "loading",
+};
+const subscribeNothing = () => () => {};
+
+/** The shell placeholder's markup (session-sidebar-nav.tsx), until the first read. */
+function SessionSidebarSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Sessions" className="ui-session-nav" role="group">
+      <div className="ui-session-nav-head">Recents</div>
+      <div className="ui-session-skeleton" data-session-skeleton="" />
+    </div>
+  );
+}
+const getLoading = () => LOADING;
+
+/** The given subscription (fixtures, tests) or one of its own for the workspace. */
+function useSessionSidebar({ workspaceId, workspaceSlug }: SessionSidebarScope) {
+  const injected = useContext(SessionSidebarContext);
+  const config = useSupabasePublicConfig();
+  const [own, setOwn] = useState<SessionSidebarSubscription | null>(null);
+  useEffect(() => {
+    if (injected) return;
+    const next = createSessionSidebarSubscription({ config, workspaceId, workspaceSlug });
+    const stop = next.start();
+    setOwn(next);
+    return () => {
+      stop();
+      setOwn(null);
+    };
+  }, [config, injected, workspaceId, workspaceSlug]);
+  const subscription = injected ?? own;
+  const snapshot = useSyncExternalStore(
+    subscription?.subscribe ?? subscribeNothing,
+    subscription?.getSnapshot ?? getLoading,
+    subscription?.getServerSnapshot ?? getLoading,
+  );
+  return subscription ? { ...subscription, ...snapshot } : null;
+}
 
 export function recentsCollapsedKey(workspaceSlug: string) {
   return `wallie:sidebar:recents-collapsed:${workspaceSlug}`;
@@ -234,8 +283,8 @@ export function SessionSidebarView({
  * Archive on each row. Both act at once and roll back if the server refuses;
  * archive offers Undo, and asks first when work is still running.
  */
-export function SessionSidebarList() {
-  const state = useOptionalSessionSidebar();
+export function SessionSidebarList(scope: SessionSidebarScope) {
+  const state = useSessionSidebar(scope);
   const pathname = usePathname() ?? "";
   const { pushToast } = useOptionalToast();
   const workspaceSlug = state?.workspaceSlug ?? "";
@@ -245,6 +294,8 @@ export function SessionSidebarList() {
   const [confirming, setConfirming] = useState<SidebarSession | null>(null);
 
   if (!state) return <SessionSidebarSkeleton />;
+  // Without Supabase (or outside a workspace) there is no list to show.
+  if (state.status === "unavailable") return null;
   const sidebar = state;
 
   function togglePin(session: SidebarSession) {

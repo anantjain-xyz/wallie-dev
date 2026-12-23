@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
 import { WorkspaceSidebar } from "@/components/app-shell/workspace-sidebar";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
-import { SessionSidebarEnabledContext } from "@/features/sessions/sidebar/session-sidebar-context";
 
 vi.mock("next/link", () => ({
   useLinkStatus: () => ({ pending: false }),
@@ -36,7 +35,11 @@ const mobile = {
   canManage: true,
 } satisfies FactorySelectionOption;
 
-function sidebar(pathname: string, factory: FactorySelectionOption = mobile) {
+function sidebar(
+  pathname: string,
+  factory: FactorySelectionOption = mobile,
+  sessions?: { workspaceId: string; workspaceSlug: string },
+) {
   const { rail, sidebar: items } = getGroupedWorkspaceNavigation({
     canManageDefinition: factory.canManage ?? false,
     factories: [factory],
@@ -50,6 +53,7 @@ function sidebar(pathname: string, factory: FactorySelectionOption = mobile) {
       items={items}
       pathname={pathname}
       rail={rail}
+      sessions={sessions}
       sidebarRef={() => {}}
       wideContent={false}
     />
@@ -188,11 +192,7 @@ describe("WorkspaceSidebar groups", () => {
 
 describe("WorkspaceSidebar session list", () => {
   it("holds a place for the session list below the destinations in a workspace", () => {
-    render(
-      <SessionSidebarEnabledContext.Provider value>
-        {sidebar("/w/acme/inbox")}
-      </SessionSidebarEnabledContext.Provider>,
-    );
+    render(sidebar("/w/acme/inbox", mobile, { workspaceId: "w", workspaceSlug: "acme" }));
     const sessions = workspaceNav().getByRole("group", { name: "Sessions" });
     expect(within(sessions).getByText("Recents")).toBeInTheDocument();
     // Below the destinations and above Settings, which stays at the bottom.
@@ -202,7 +202,7 @@ describe("WorkspaceSidebar session list", () => {
     ).toBeTruthy();
   });
 
-  it("shows no session list outside a workspace layout", () => {
+  it("shows no session list without a workspace", () => {
     render(sidebar("/w/acme/inbox"));
     expect(screen.queryByRole("group", { name: "Sessions" })).toBeNull();
   });

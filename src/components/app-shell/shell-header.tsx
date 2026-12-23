@@ -204,6 +204,10 @@ export function ShellHeader({
   const locationKey = search ? `${pathname}?${search}` : pathname;
   const pipelineHref = workspaceBasePath(workspace.slug);
   const sessionsHref = workspaceSessionsPath(workspace.slug);
+  const sessionSidebarScope = useMemo(
+    () => ({ workspaceId: workspace.id, workspaceSlug: workspace.slug }),
+    [workspace.id, workspace.slug],
+  );
   const location = matchWorkspaceLocation(pathname, workspace.slug);
   const activeSessionsView: SessionsViewPreference | null =
     location?.route === "board"
@@ -760,6 +764,7 @@ export function ShellHeader({
             items={sidebar}
             pathname={pathname}
             rail={rail}
+            sessions={sessionSidebarScope}
             sidebarRef={sidebarRef}
             wideContent={wideContent}
           />
