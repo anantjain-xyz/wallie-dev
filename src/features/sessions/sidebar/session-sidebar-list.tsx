@@ -27,7 +27,7 @@ import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
 import { cn } from "@/lib/utils";
 
 import { SessionSidebarContext } from "./session-sidebar-context";
-import type { SessionSidebarScope } from "./session-sidebar-nav";
+import type { SessionSidebarWorkspace } from "./session-sidebar-nav";
 import type { SidebarSession, SidebarSessionList } from "./session-sidebar-order";
 import {
   createSessionSidebarSubscription,
@@ -43,19 +43,14 @@ const LOADING: SessionSidebarSnapshot = {
 };
 const subscribeNothing = () => () => {};
 
-/** The shell placeholder's markup (session-sidebar-nav.tsx), until the first read. */
+/** The shell placeholder (session-sidebar-nav.tsx), until the first read. */
 function SessionSidebarSkeleton() {
-  return (
-    <div aria-busy="true" aria-label="Sessions" className="ui-session-nav" role="group">
-      <div className="ui-session-nav-head">Recents</div>
-      <div className="ui-session-skeleton" data-session-skeleton="" />
-    </div>
-  );
+  return <div className="ui-session-skeleton" />;
 }
 const getLoading = () => LOADING;
 
 /** The given subscription (fixtures, tests) or one of its own for the workspace. */
-function useSessionSidebar({ workspaceId, workspaceSlug }: SessionSidebarScope) {
+function useSessionSidebar({ id: workspaceId, slug: workspaceSlug }: SessionSidebarWorkspace) {
   const injected = useContext(SessionSidebarContext);
   const config = useSupabasePublicConfig();
   const [own, setOwn] = useState<SessionSidebarSubscription | null>(null);
@@ -129,7 +124,6 @@ function SessionRow({
       <Link
         aria-current={current ? "page" : undefined}
         className="ui-shell-nav-link ui-session-link"
-        data-session-link=""
         href={href}
         prefetch={false}
         title={sessionRowTitle(session)}
@@ -283,8 +277,8 @@ export function SessionSidebarView({
  * Archive on each row. Both act at once and roll back if the server refuses;
  * archive offers Undo, and asks first when work is still running.
  */
-export function SessionSidebarList(scope: SessionSidebarScope) {
-  const state = useSessionSidebar(scope);
+export function SessionSidebarList({ workspace }: { workspace: SessionSidebarWorkspace }) {
+  const state = useSessionSidebar(workspace);
   const pathname = usePathname() ?? "";
   const { pushToast } = useOptionalToast();
   const workspaceSlug = state?.workspaceSlug ?? "";

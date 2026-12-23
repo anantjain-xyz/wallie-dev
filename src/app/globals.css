@@ -643,7 +643,12 @@
      focus; the title makes room only while they show, so rows never change
      height. Touch screens cannot hover, so there they show on focus only. */
   .ui-session-nav {
-    @apply mt-2 flex flex-col gap-1 border-t border-border pt-2;
+    @apply mt-2 flex flex-1 flex-col gap-1 border-t border-border pt-2;
+  }
+
+  /* With the list below them, the destinations stop filling the rail. */
+  [data-shell-rail] nav:has(+ .ui-session-nav, + .ui-session-skeleton) {
+    @apply flex-none;
   }
 
   .ui-session-nav ul {
@@ -704,14 +709,20 @@
     @apply inline-flex size-7 cursor-pointer items-center justify-center rounded-content text-muted transition-colors duration-150 hover:bg-control-muted hover:text-foreground;
   }
 
-  /* Three skeleton bars at the rows' 2rem pitch, drawn here so the shell's
-     placeholder (session-sidebar-nav.tsx) stays one element. */
+  /* The shell's placeholder (session-sidebar-nav.tsx) is this one element:
+     the Recents heading and three skeleton bars at the rows' 2rem pitch, so
+     nothing moves when the list arrives. */
   .ui-session-skeleton {
-    @apply mx-3 h-24;
+    @apply mt-2 h-34 flex-1 border-t border-border pt-2 ps-3;
     background:
-      linear-gradient(var(--border-strong) 0 0) 0 0.75rem / 8rem 0.625rem no-repeat,
-      linear-gradient(var(--border-strong) 0 0) 0 2.75rem / 8rem 0.625rem no-repeat,
-      linear-gradient(var(--border-strong) 0 0) 0 4.75rem / 8rem 0.625rem no-repeat;
+      linear-gradient(var(--border-strong) 0 0) 0.75rem 3.25rem / 8rem 0.625rem no-repeat,
+      linear-gradient(var(--border-strong) 0 0) 0.75rem 5.25rem / 8rem 0.625rem no-repeat,
+      linear-gradient(var(--border-strong) 0 0) 0.75rem 7.25rem / 8rem 0.625rem no-repeat;
+  }
+
+  .ui-session-skeleton::before {
+    @apply flex min-h-8 items-center text-xs font-medium text-muted;
+    content: "Recents";
   }
 
   .ui-session-empty {

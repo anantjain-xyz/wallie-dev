@@ -82,7 +82,7 @@ async function mount(list: SidebarSessionList) {
   const view = render(
     <OverlayProvider>
       <SessionSidebarContext.Provider value={subscription}>
-        <SessionSidebarList workspaceId="w" workspaceSlug="acme" />
+        <SessionSidebarList workspace={{ id: "w", slug: "acme" }} />
       </SessionSidebarContext.Provider>
     </OverlayProvider>,
   );
@@ -126,9 +126,8 @@ afterEach(() => {
 
 describe("SessionSidebarNav", () => {
   it("holds the place with skeleton rows until the list loads", () => {
-    render(<SessionSidebarNav workspaceId="w" workspaceSlug="acme" />);
-    expect(screen.getByRole("group", { name: "Sessions" })).toHaveAttribute("aria-busy", "true");
-    expect(document.querySelector("[data-session-skeleton]")).not.toBeNull();
+    const { container } = render(<SessionSidebarNav workspace={{ id: "w", slug: "acme" }} />);
+    expect(container.firstElementChild).toHaveClass("ui-session-skeleton");
   });
 });
 
@@ -236,7 +235,7 @@ describe("SessionSidebarList", () => {
   });
 
   it("shows nothing without Supabase", async () => {
-    const { container } = render(<SessionSidebarList workspaceId="w" workspaceSlug="acme" />);
+    const { container } = render(<SessionSidebarList workspace={{ id: "w", slug: "acme" }} />);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });

@@ -18,7 +18,7 @@ import { BotNav } from "@/features/bots/bot-nav";
 import { InboxNavBadge } from "@/features/factory-inbox/inbox-nav-badge";
 import {
   SessionSidebarNav,
-  type SessionSidebarScope,
+  type SessionSidebarWorkspace,
 } from "@/features/sessions/sidebar/session-sidebar-nav";
 import { cn } from "@/lib/utils";
 
@@ -150,15 +150,10 @@ function RailPages({
 }
 
 export function WorkspaceNavLinks({
-  beforeSettings,
   getLinkProps,
   items,
   rail = {},
-}: WorkspaceNavLinksProps & {
-  /** The desktop rail's session list, above Settings (which stays at the bottom). */
-  beforeSettings?: ReactNode;
-  rail?: RailSections;
-}) {
+}: WorkspaceNavLinksProps & { rail?: RailSections }) {
   const shortcutsEnabled = useOptionalWorkspaceShortcuts()?.enabled ?? true;
 
   return (
@@ -212,7 +207,7 @@ export function WorkspaceNavLinks({
             </Link>
           </Tooltip>
         );
-        const row = (
+        return (
           <li
             className={cn(item.id === "settings" && "mt-auto border-t border-border pt-2")}
             key={item.id}
@@ -223,12 +218,7 @@ export function WorkspaceNavLinks({
             ) : null}
           </li>
         );
-        if (item.id !== "settings" || !beforeSettings) return row;
-        return [<li key="sessions">{beforeSettings}</li>, row];
       })}
-      {beforeSettings && !items.some(({ id }) => id === "settings") ? (
-        <li key="sessions">{beforeSettings}</li>
-      ) : null}
     </ul>
   );
 }
@@ -291,7 +281,7 @@ export function WorkspaceSidebar({
   pathname: string;
   rail: RailSections;
   /** The workspace whose unarchived sessions the rail lists; none without it. */
-  sessions?: SessionSidebarScope;
+  sessions?: SessionSidebarWorkspace;
   sidebarRef: Ref<HTMLElement>;
   wideContent: boolean;
 }) {
@@ -306,14 +296,10 @@ export function WorkspaceSidebar({
     >
       <div className="flex h-full flex-col overflow-y-auto overscroll-contain p-2 pt-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))]">
         <WorkspaceNavigation pathname={pathname} className="flex flex-1 flex-col gap-4">
-          <WorkspaceNavLinks
-            // Desktop rail only: the drawer renders WorkspaceNavLinks without it (no hover on touch).
-            beforeSettings={sessions ? <SessionSidebarNav {...sessions} /> : undefined}
-            getLinkProps={getLinkProps}
-            items={items}
-            rail={rail}
-          />
+          <WorkspaceNavLinks getLinkProps={getLinkProps} items={items} rail={rail} />
         </WorkspaceNavigation>
+        {/* Desktop rail only (touch has no hover): below the destinations, filling the rail. */}
+        {sessions ? <SessionSidebarNav workspace={sessions} /> : null}
         <WorkspaceUtilityLinks />
       </div>
     </aside>

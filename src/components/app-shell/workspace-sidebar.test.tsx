@@ -38,7 +38,7 @@ const mobile = {
 function sidebar(
   pathname: string,
   factory: FactorySelectionOption = mobile,
-  sessions?: { workspaceId: string; workspaceSlug: string },
+  sessions?: { id: string; slug: string },
 ) {
   const { rail, sidebar: items } = getGroupedWorkspaceNavigation({
     canManageDefinition: factory.canManage ?? false,
@@ -192,18 +192,17 @@ describe("WorkspaceSidebar groups", () => {
 
 describe("WorkspaceSidebar session list", () => {
   it("holds a place for the session list below the destinations in a workspace", () => {
-    render(sidebar("/w/acme/inbox", mobile, { workspaceId: "w", workspaceSlug: "acme" }));
-    const sessions = workspaceNav().getByRole("group", { name: "Sessions" });
-    expect(within(sessions).getByText("Recents")).toBeInTheDocument();
-    // Below the destinations and above Settings, which stays at the bottom.
-    const settings = workspaceNav().getByRole("link", { name: "Settings" });
-    expect(
-      sessions.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    const { container } = render(sidebar("/w/acme/inbox", mobile, { id: "w", slug: "acme" }));
+    const placeholder = container.querySelector(".ui-session-skeleton");
+    expect(placeholder).not.toBeNull();
+    // Its own section after the destination links, which the drawer reuses without it.
+    expect(placeholder!.previousElementSibling).toBe(
+      screen.getByRole("navigation", { name: "Workspace navigation" }),
+    );
   });
 
   it("shows no session list without a workspace", () => {
-    render(sidebar("/w/acme/inbox"));
-    expect(screen.queryByRole("group", { name: "Sessions" })).toBeNull();
+    const { container } = render(sidebar("/w/acme/inbox"));
+    expect(container.querySelector(".ui-session-skeleton, .ui-session-nav")).toBeNull();
   });
 });
