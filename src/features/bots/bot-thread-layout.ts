@@ -396,10 +396,7 @@ function hasCardConfirmedSince(
  * notice that names none), and its question is still pending. True when the
  * session's state is unknown, and for events the state does not cover.
  */
-function sessionStillWaits(
-  event: BotSessionEventNotice,
-  sessions: BotWaitingInput["sessions"],
-) {
+function sessionStillWaits(event: BotSessionEventNotice, sessions: BotWaitingInput["sessions"]) {
   if (event.event !== "review_ready" && event.event !== "clarification_asked") return true;
   const state = sessions?.[event.session.id];
   if (!state) return true;
@@ -407,7 +404,8 @@ function sessionStillWaits(
   if (event.artifactId !== null && event.artifactId !== state.reviewArtifactId) return false;
   if (event.event === "clarification_asked") {
     return (
-      event.clarificationId === null || state.pendingClarificationIds.includes(event.clarificationId)
+      event.clarificationId === null ||
+      state.pendingClarificationIds.includes(event.clarificationId)
     );
   }
   return true;

@@ -150,10 +150,7 @@ export function botMessagesApiPath(
     search.set("turns", window.turnIds.slice(0, BOT_THREAD_MAX_REFRESHED_TURNS).join(","));
   }
   if (window.direction === "after" && window.sessionIds?.length) {
-    search.set(
-      "sessions",
-      window.sessionIds.slice(0, BOT_THREAD_MAX_REFRESHED_SESSIONS).join(","),
-    );
+    search.set("sessions", window.sessionIds.slice(0, BOT_THREAD_MAX_REFRESHED_SESSIONS).join(","));
   }
   return `${path}?${search}`;
 }

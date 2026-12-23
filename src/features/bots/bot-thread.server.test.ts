@@ -431,7 +431,12 @@ describe("readBotThread", () => {
         payload: {
           code: "session_event",
           event,
-          session: { id: sessionId, number: sequence, title: "T", path: `/w/a/sessions/${sequence}` },
+          session: {
+            id: sessionId,
+            number: sequence,
+            title: "T",
+            path: `/w/a/sessions/${sequence}`,
+          },
           artifact: { id: A1, version: 1 },
         },
       });
@@ -471,7 +476,11 @@ describe("readBotThread", () => {
         "id, phase_status, archived_at, current_artifact_id",
       ]);
       expect(calls.sessions).toContainEqual(["in", "id", [S1, S2]]);
-      expect(calls.session_specification_clarifications).toContainEqual(["eq", "status", "pending"]);
+      expect(calls.session_specification_clarifications).toContainEqual([
+        "eq",
+        "status",
+        "pending",
+      ]);
     });
 
     it("treats an archived or unreadable session as waiting on nothing", async () => {
@@ -516,10 +525,9 @@ describe("readBotThread", () => {
     it.each(["sessions", "session_specification_clarifications"])(
       "still reads the thread when %s cannot be read, without session state",
       async (table) => {
-        const { client } = fakeClient(
-          tables({ bot_messages: [notice(1, S1, "review_ready")] }),
-          [table],
-        );
+        const { client } = fakeClient(tables({ bot_messages: [notice(1, S1, "review_ready")] }), [
+          table,
+        ]);
         const page = await readBotThread({
           supabase: client,
           botId: "b",

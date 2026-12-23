@@ -1145,9 +1145,9 @@ describe("BotChatView action cards", () => {
       expect(tray()).toHaveAccessibleName("1 waiting on you");
       expect(within(tray()).getByRole("button")).toHaveTextContent("Ready for review · #31");
       expect(screen.getByRole("button", { name: "Ask Wallie: Brief me on #31" })).toBeTruthy();
-      expect(
-        document.querySelector("[data-bot-session-event='review_ready']"),
-      ).toHaveAttribute("data-bot-event-waiting");
+      expect(document.querySelector("[data-bot-session-event='review_ready']")).toHaveAttribute(
+        "data-bot-event-waiting",
+      );
       cleanup();
       // Approved on the session page: nothing waits, and the notice asks nothing.
       show(null);

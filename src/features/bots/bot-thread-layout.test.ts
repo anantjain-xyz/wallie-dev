@@ -410,11 +410,7 @@ describe("botWaitingItems", () => {
     });
 
     it("drops a question once it is no longer pending", () => {
-      const question = about(
-        sessionEvent("clarification_asked", at(20, 9)),
-        ARTIFACT_V1,
-        QUESTION,
-      );
+      const question = about(sessionEvent("clarification_asked", at(20, 9)), ARTIFACT_V1, QUESTION);
       expect(waiting([question], { sessions: state(ARTIFACT_V1, [QUESTION]) })).toHaveLength(1);
       expect(waiting([question], { sessions: state(ARTIFACT_V1, []) })).toEqual([]);
       expect(waiting([question], { sessions: state(null, [QUESTION]) })).toEqual([]);

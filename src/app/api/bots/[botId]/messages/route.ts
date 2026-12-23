@@ -26,10 +26,7 @@ const headers = { "Cache-Control": "private, no-store" };
 const botIdSchema = z.string().uuid();
 const sequenceSchema = z.coerce.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const turnIdsSchema = z.array(z.string().uuid()).min(1).max(BOT_THREAD_MAX_REFRESHED_TURNS);
-const sessionIdsSchema = z
-  .array(z.string().uuid())
-  .min(1)
-  .max(BOT_THREAD_MAX_REFRESHED_SESSIONS);
+const sessionIdsSchema = z.array(z.string().uuid()).min(1).max(BOT_THREAD_MAX_REFRESHED_SESSIONS);
 // A message is at most 16,000 code points; four UTF-8 bytes each, plus JSON escaping headroom.
 const MAX_BODY_BYTES = BOT_MESSAGE_MAX_CHARACTERS * 6 + 1024;
 const postSchema = z
