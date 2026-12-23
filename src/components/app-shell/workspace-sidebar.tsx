@@ -163,6 +163,7 @@ export function WorkspaceNavLinks({
                 href={item.href}
                 icon={<ShellNavIcon id={item.id} />}
                 linkProps={(href) => getLinkProps({ ...item, href })}
+                shortcutKeys={shortcutsEnabled ? DESTINATION_SHORTCUTS.bots : undefined}
               />
             </li>
           );

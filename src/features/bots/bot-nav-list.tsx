@@ -19,6 +19,7 @@ import {
   sidebarBots,
 } from "./bot-list-order";
 import type { BotListEntry } from "./bot-management-contracts";
+import { withShortcutDescription } from "./bot-nav-heading";
 import { BotNavFrame, BotNavRow, type BotNavProps } from "./bot-nav-row";
 import { formatBotUnreadCount } from "./bot-unread";
 import { useOptionalBotUnread } from "./bot-unread-context";
@@ -69,6 +70,7 @@ export function BotNavView({
   newBotRef,
   onNewBot,
   pathname,
+  shortcutKeys,
   verified,
 }: BotNavProps & {
   /** Null before the first list: the default bot's row with its preview reserved. */
@@ -100,6 +102,7 @@ export function BotNavView({
         ) : null
       }
       icon={icon}
+      shortcutKeys={shortcutKeys}
     >
       {rows.length ? (
         rows.map((bot) => {
@@ -112,7 +115,7 @@ export function BotNavView({
             <BotNavRow
               key={bot.id}
               {...WALLIE_POKE_HOST}
-              aria-description={line}
+              aria-description={bot.isDefault ? withShortcutDescription(line, shortcutKeys) : line}
               aria-label={botRowLabel(bot, verified)}
               avatar={
                 <WallieAvatar
@@ -147,7 +150,10 @@ export function BotNavView({
       ) : (
         <BotNavRow
           {...WALLIE_POKE_HOST}
-          aria-description={bots ? DEFAULT_BOT_LINE : undefined}
+          aria-description={withShortcutDescription(
+            bots ? DEFAULT_BOT_LINE : undefined,
+            shortcutKeys,
+          )}
           aria-label="Wallie"
           avatar={
             <WallieAvatar

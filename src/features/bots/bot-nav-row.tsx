@@ -5,6 +5,8 @@ import type { ComponentProps, ReactNode } from "react";
 
 import { LinkPendingHint } from "@/components/ui/link-pending-hint";
 
+import { BotNavHeading } from "./bot-nav-heading";
+
 // Loaded with the list, after the page. The styles are the `ui-bot-*` classes
 // in globals.css, shared with the shell's placeholder row in bot-nav.tsx.
 
@@ -20,6 +22,11 @@ export type BotNavProps = {
   icon: ReactNode;
   /** The shell's link behaviour for a row (prefetch, closing the drawer). */
   linkProps: (href: string) => BotNavLinkProps;
+  /**
+   * The chord that opens the default bot, shown on the Bots heading and read
+   * with the default bot's row. Omitted while shortcuts are off.
+   */
+  shortcutKeys?: readonly string[];
 };
 
 /** The Bots heading and the rows under it; `action` is New bot. */
@@ -27,18 +34,17 @@ export function BotNavFrame({
   action,
   children,
   icon,
+  shortcutKeys,
 }: {
   action?: ReactNode;
   children: ReactNode;
   icon: ReactNode;
+  shortcutKeys?: readonly string[];
 }) {
   return (
     <div aria-label="Bots" className="ui-bot-nav" role="group">
       <div className="ui-bot-nav-head">
-        <span>
-          {icon}
-          Bots
-        </span>
+        <BotNavHeading icon={icon} shortcutKeys={shortcutKeys} />
         {action}
       </div>
       <ul>{children}</ul>
