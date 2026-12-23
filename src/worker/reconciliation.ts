@@ -12,6 +12,7 @@ import { reconcilePrReadiness } from "@/lib/pipeline/pr-readiness";
 import { reconcileReviewReadyHolds } from "@/lib/pipeline/review-ready-hold";
 import { createReviewRepairDriver, settleReviewRepairs } from "@/lib/pipeline/review-repair";
 import { drainReviewThreadWriteBacks } from "@/lib/pipeline/review-thread-write-back";
+import { cleanupExpiredBotMessageImages } from "@/lib/storage/bot-message-image-cleanup";
 import { cleanupExpiredSessionAttachments } from "@/lib/storage/session-attachment-cleanup";
 import type { Database } from "@/lib/supabase/database.types";
 import { emitRecoveryEvents } from "@/lib/worker/recovery-events";
@@ -95,6 +96,7 @@ export async function runReconciliation(admin: AdminClient): Promise<WorkerStepF
   // These three are independent and run concurrently, each isolated.
   let linear: Awaited<ReturnType<typeof reconcileLinearState>> | undefined;
   let attachmentCleanup: Awaited<ReturnType<typeof cleanupExpiredSessionAttachments>> | undefined;
+  let botImageCleanup: Awaited<ReturnType<typeof cleanupExpiredBotMessageImages>> | undefined;
   let workspaceDeletion: Awaited<ReturnType<typeof resumePendingWorkspaceDeletions>> | undefined;
   const concurrentFailures = await Promise.all([
     runIsolatedSteps("reconciliation", [
@@ -112,6 +114,12 @@ export async function runReconciliation(admin: AdminClient): Promise<WorkerStepF
           attachmentCleanup = await cleanupExpiredSessionAttachments(admin);
         },
       },
+      {
+        name: "bot image cleanup",
+        run: async () => {
+          botImageCleanup = await cleanupExpiredBotMessageImages(admin);
+        },
+      },
     ]),
     runIsolatedSteps("reconciliation", [
       {
@@ -127,10 +135,12 @@ export async function runReconciliation(admin: AdminClient): Promise<WorkerStepF
   if (
     (linear && (linear.canceled > 0 || linear.rateLimited)) ||
     (attachmentCleanup && (attachmentCleanup.deleted > 0 || attachmentCleanup.failed > 0)) ||
+    (botImageCleanup && (botImageCleanup.deleted > 0 || botImageCleanup.failed > 0)) ||
     (workspaceDeletion && workspaceDeletion.deleted > 0)
   ) {
     console.log("[worker] reconciliation results", {
       attachmentCleanup,
+      botImageCleanup,
       workspaceDeletion,
       canceled: linear?.canceled,
       checked: linear?.checked,

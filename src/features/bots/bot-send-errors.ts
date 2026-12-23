@@ -6,6 +6,7 @@ export type BotSendErrorCode =
   | "archived"
   | "invalid_body"
   | "request_conflict"
+  | "images_unavailable"
   | "workspace_deleting"
   | "unauthenticated"
   | "invalid_request"
@@ -18,6 +19,7 @@ const DATABASE_CODES: Record<string, BotSendErrorCode> = {
   P0003: "archived",
   "22023": "invalid_body",
   P0005: "request_conflict",
+  P0006: "images_unavailable",
   P0010: "workspace_deleting",
 };
 
@@ -31,6 +33,7 @@ export const BOT_SEND_ERROR_STATUS = {
   archived: 409,
   invalid_body: 422,
   request_conflict: 409,
+  images_unavailable: 409,
   workspace_deleting: 409,
   unauthenticated: 401,
   invalid_request: 400,
@@ -75,6 +78,11 @@ export function botSendErrorCopy(code: BotSendErrorCode): BotSendErrorCopy {
     case "request_conflict":
       return {
         message: "This message clashed with one already sent. Edit it and send it again.",
+        retryable: false,
+      };
+    case "images_unavailable":
+      return {
+        message: "An image is no longer available. Remove it, attach it again, then send.",
         retryable: false,
       };
     case "workspace_deleting":

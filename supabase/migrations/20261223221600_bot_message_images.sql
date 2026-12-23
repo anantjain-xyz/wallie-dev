@@ -31,10 +31,10 @@ create policy bot_message_images_storage_proxy_only on storage.objects
 
 create table public.bot_message_images (
   id uuid primary key default gen_random_uuid(),
-  bot_id uuid not null references public.bots (id) on delete cascade,
-  workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  bot_id uuid not null,
+  workspace_id uuid not null,
   owner_member_id uuid not null,
-  message_id uuid references public.bot_messages (id) on delete cascade,
+  message_id uuid constraint bot_message_images_message_id_fkey references public.bot_messages (id) on delete cascade,
   position smallint check (position is null or position between 1 and 4),
   original_filename text not null check (length(original_filename) between 1 and 255),
   content_type text not null check (content_type in ('image/jpeg', 'image/png', 'image/webp')),
@@ -45,6 +45,8 @@ create table public.bot_message_images (
   delete_claimed_at timestamptz,
   attached_at timestamptz,
   created_at timestamptz not null default now(),
+  constraint bot_message_images_bot_id_workspace_id_fkey foreign key (bot_id, workspace_id)
+    references public.bots (id, workspace_id) on delete cascade,
   constraint bot_message_images_lifecycle_check check (
     (status in ('ready', 'deleting') and message_id is null and position is null
       and expires_at is not null and attached_at is null
@@ -105,6 +107,8 @@ $$;
 
 -- post_bot_message gains the ids of up to four ready images. A repeat of a
 -- request id must repeat the body and the image ids (in order), or P0005.
+-- More than four images, a repeated id, or an image that is not this bot's
+-- ready, unexpired upload is P0006.
 -- The only caller is the messages route, which this change moves to the
 -- four-argument version; keeping both would make two-argument-name calls ambiguous.
 -- squawk-ignore ban-drop-function
@@ -137,7 +141,7 @@ begin
   end if;
   if cardinality(image_ids) > 4 or array_position(image_ids, null) is not null
     or (select count(distinct id) from unnest(image_ids) id) <> cardinality(image_ids) then
-    raise exception 'A message takes up to four different images.' using errcode = '22023';
+    raise exception 'A message takes up to four different images.' using errcode = 'P0006';
   end if;
   -- Authorize before locking, so a caller who is not the owner never holds the
   -- bot row. The owner and workspace of a bot never change.
@@ -175,7 +179,7 @@ begin
 
   if cardinality(image_ids) > 0 then
     -- Lock every named image; each must be this bot's, uploaded by its owner,
-    -- ready and unexpired. Anything else (expired, sent, removed) is 22023.
+    -- ready and unexpired. Anything else (expired, sent, removed) is P0006.
     select count(*) into locked from (
       select 1 from public.bot_message_images image
       where image.id = any(image_ids) and image.bot_id = bot.id
@@ -185,7 +189,7 @@ begin
       for update
     ) usable;
     if locked <> cardinality(image_ids) then
-      raise exception 'An image is no longer available. Remove it and attach it again.' using errcode = '22023';
+      raise exception 'An image is no longer available. Remove it and attach it again.' using errcode = 'P0006';
     end if;
     select jsonb_agg(jsonb_build_object(
         'id', image.id, 'fileName', image.original_filename,
