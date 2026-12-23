@@ -12,12 +12,15 @@ final class WallieBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
 
-        // `ios.contentInset: "always"` keeps the page clear of the status bar and home
-        // indicator. Paint those strips in the canvas colour so they read as part of the
-        // page in light and dark mode.
+        // Shown while a page loads; WallieShellViewController paints the same colour around
+        // the web view, so the status bar and home indicator strips read as part of the page.
         webView?.backgroundColor = Self.canvas
         webView?.scrollView.backgroundColor = Self.canvas
 
+        // The app has no browser toolbar, so swiping from the screen edge is the way back.
+        webView?.allowsBackForwardNavigationGestures = true
+
         bridge?.registerPluginInstance(SameSiteWindowPlugin())
+        bridge?.registerPluginInstance(FileDownloadPlugin())
     }
 }

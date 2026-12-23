@@ -2,7 +2,8 @@ name: iOS
 
 # Builds the iOS shell in mobile/ (see mobile/README.md).
 # - Pull requests and main pushes that touch the shell: an unsigned simulator
-#   build, to prove the Xcode project still compiles.
+#   build, launched in a simulator to prove the app starts and fits the
+#   screen.
 # - Run by hand on main (Actions → iOS → Run workflow): also archives, signs
 #   and uploads the build to TestFlight.
 
@@ -80,15 +81,22 @@ jobs:
 
       # A build that compiles can still quit at launch: Capacitor exits when a
       # file it expects is missing from the bundle. Start the app and check
-      # that it is still running half a minute later.
+      # that it is still running half a minute later, and that the web view
+      # sits exactly inside the safe area: a page that reaches the screen edge
+      # is cut off by the rounded corners and the home indicator.
       - name: Launch in a simulator
+        id: launch
         run: |
-          udid=$(xcrun simctl list devices available --json |
-            jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid // empty')
+          # Not an iPhone SE: it has no home indicator, so no bottom safe area.
+          device=$(xcrun simctl list devices available --json |
+            jq -r '[.devices[][] | select((.name | startswith("iPhone")) and (.name | contains("SE") | not))][0]
+              // empty | "\(.udid) \(.name)"')
+          udid=${device%% *}
           if [ -z "$udid" ]; then
             echo "::error::No iPhone simulator is available on this runner."
             exit 1
           fi
+          echo "Simulator: ${device#* }"
           xcrun simctl bootstatus "$udid" -b
           xcrun simctl install "$udid" "$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/App.app"
           pid=$(xcrun simctl launch \
@@ -96,19 +104,65 @@ jobs:
             --stderr="$RUNNER_TEMP/app-stderr.log" \
             "$udid" dev.wallie.app | awk '{print $NF}')
           sleep 30
-          xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/launch.png" || true
+          xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/launch-light.png" || true
           if ! ps -p "$pid" > /dev/null; then
             echo "::error::The app quit within 30 seconds of launch."
             cat "$RUNNER_TEMP/app-stdout.log" "$RUNNER_TEMP/app-stderr.log" || true
             exit 1
           fi
 
-      - name: Upload launch screenshot
+          # Debug builds report the layout (WallieShellViewController.swift).
+          layout=$(grep -o 'WallieLayout .*' "$RUNNER_TEMP/app-stderr.log" | tail -1 || true)
+          echo "${layout:-No WallieLayout line in the app log.}"
+          if ! awk '{
+                for (i = 2; i <= NF; i++) { split($i, pair, "="); at[pair[1]] = pair[2] }
+                ok = NF > 1 && at["safeBottom"] > 0 &&
+                  at["webTop"] == at["safeTop"] && at["webBottom"] == at["height"] - at["safeBottom"] &&
+                  at["webLeft"] == at["safeLeft"] && at["webRight"] == at["width"] - at["safeRight"]
+                exit ok ? 0 : 1
+              }' <<< "$layout"; then
+            echo "::error::The web view does not match the safe area."
+            exit 1
+          fi
+
+          xcrun simctl ui "$udid" appearance dark
+          sleep 5
+          xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/launch-dark.png" || true
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+
+      # CI cannot sign in, so it cannot reach a real download button. Launched
+      # with this argument, a debug build downloads two small files on its own,
+      # one each way the web app does it (FileDownloadPlugin.swift). Both must
+      # reach the native side, and the first must bring up the share sheet; the
+      # second waits behind it, because nothing here closes the sheet.
+      - name: Check file downloads
+        env:
+          UDID: ${{ steps.launch.outputs.udid }}
+        run: |
+          xcrun simctl terminate "$UDID" dev.wallie.app || true
+          xcrun simctl launch \
+            --stdout="$RUNNER_TEMP/download-stdout.log" \
+            --stderr="$RUNNER_TEMP/download-stderr.log" \
+            "$UDID" dev.wallie.app -WallieDownloadSelfTest
+          sleep 30
+          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/launch-download.png" || true
+          grep 'WallieDownload ' "$RUNNER_TEMP/download-stderr.log" || true
+          for event in \
+            "received name=self-test-detached.csv bytes=8" \
+            "received name=self-test-attached.csv bytes=8" \
+            "presented name=self-test-detached.csv"; do
+            if ! grep -qF "WallieDownload $event" "$RUNNER_TEMP/download-stderr.log"; then
+              echo "::error::Missing from the app log: WallieDownload $event"
+              exit 1
+            fi
+          done
+
+      - name: Upload launch screenshots
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: ios-launch-screenshot
-          path: ${{ runner.temp }}/launch.png
+          name: ios-launch-screenshots
+          path: ${{ runner.temp }}/launch-*.png
           if-no-files-found: ignore
 
   testflight:
