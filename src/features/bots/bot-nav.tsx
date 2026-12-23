@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ComponentType } from "react";
 
-import { BotNavHeading, withShortcutDescription } from "./bot-nav-heading";
+import { ShortcutHint, shortcutSequenceDescription } from "@/components/ui/shortcut-hint";
+
 import type { BotNavProps } from "./bot-nav-row";
 
 /**
@@ -25,17 +26,22 @@ export function BotNav(props: BotNavProps) {
     );
   }, []);
   if (List) return <List {...props} />;
+  const keys = props.shortcutKeys;
   return (
     <div aria-label="Bots" className="ui-bot-nav" role="group">
       <div className="ui-bot-nav-head">
-        <BotNavHeading icon={props.icon} shortcutKeys={props.shortcutKeys} />
+        <span>
+          {props.icon}
+          Bots
+          {keys && <ShortcutHint keys={keys} />}
+        </span>
       </div>
       <ul>
         <li>
           <Link
             {...props.linkProps(props.href)}
             aria-current={current ? "page" : undefined}
-            aria-description={withShortcutDescription(undefined, props.shortcutKeys)}
+            aria-description={keys && shortcutSequenceDescription(keys)}
             className="ui-shell-nav-link ui-bot-row"
             data-bot-row=""
           >

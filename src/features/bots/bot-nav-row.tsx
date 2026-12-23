@@ -4,8 +4,7 @@ import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 
 import { LinkPendingHint } from "@/components/ui/link-pending-hint";
-
-import { BotNavHeading } from "./bot-nav-heading";
+import { ShortcutHint } from "@/components/ui/shortcut-hint";
 
 // Loaded with the list, after the page. The styles are the `ui-bot-*` classes
 // in globals.css, shared with the shell's placeholder row in bot-nav.tsx.
@@ -44,7 +43,11 @@ export function BotNavFrame({
   return (
     <div aria-label="Bots" className="ui-bot-nav" role="group">
       <div className="ui-bot-nav-head">
-        <BotNavHeading icon={icon} shortcutKeys={shortcutKeys} />
+        <span>
+          {icon}
+          Bots
+          {shortcutKeys && <ShortcutHint keys={shortcutKeys} />}
+        </span>
         {action}
       </div>
       <ul>{children}</ul>

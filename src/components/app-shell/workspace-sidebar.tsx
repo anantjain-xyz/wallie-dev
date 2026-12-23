@@ -155,6 +155,7 @@ export function WorkspaceNavLinks({
   return (
     <ul className="flex flex-1 flex-col gap-1">
       {items.map((item) => {
+        const keys = DESTINATION_SHORTCUTS[item.id];
         // The member's bots, like contacts in a messaging app, in place of one link.
         if (item.id === "bots") {
           return (
@@ -163,12 +164,11 @@ export function WorkspaceNavLinks({
                 href={item.href}
                 icon={<ShellNavIcon id={item.id} />}
                 linkProps={(href) => getLinkProps({ ...item, href })}
-                shortcutKeys={shortcutsEnabled ? DESTINATION_SHORTCUTS.bots : undefined}
+                shortcutKeys={shortcutsEnabled ? keys : undefined}
               />
             </li>
           );
         }
-        const keys = DESTINATION_SHORTCUTS[item.id];
         // Only the destination you are in lists its pages, which keeps the
         // others' pages out of every page's HTML.
         const groups = (item.active && rail[item.id]) || [];
