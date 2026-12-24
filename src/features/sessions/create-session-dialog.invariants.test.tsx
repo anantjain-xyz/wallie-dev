@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import fc from "fast-check";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createClassStyler } from "@/components/ui/compiled-classes.fixtures";
+import { createClassStyler, lengthInRem } from "@/components/ui/compiled-classes.fixtures";
 import { setUpOverlayDom } from "@/components/ui/overlay-dom.fixtures";
 import { OverlayProvider } from "@/components/ui/overlay-provider";
 import {
@@ -416,6 +416,21 @@ describe("New session dialog", () => {
   // Fix: 31ef8d1e (#613)
   it("scrolls its fields and keeps the Discard, Close and Start actions outside every scrolling box, or on phones pinned to the bottom of one", async () => {
     const styleOf = await createClassStyler();
+    /**
+     * Whether an `overflow: auto` box never overflows, because a flex column of shrinkable boxes
+     * leads from it to a scrolling box that gives up the missing height instead.
+     */
+    const staysStill = (box: Element, widthRem: number): boolean => {
+      const at = { coarsePointer: false, widthRem };
+      const { display, "flex-direction": direction } = styleOf(box.className, at);
+      if (display !== "flex" || direction !== "column") return false;
+      return [...box.children].some((child) => {
+        const style = styleOf(child.className, at);
+        if (style["flex-shrink"] === "0" || /^(none|\S+ 0\b)/.test(style.flex ?? "")) return false;
+        if (/auto|scroll/.test(style["overflow-y"] ?? "")) return true;
+        return lengthInRem(style["min-height"]) === 0 && staysStill(child, widthRem);
+      });
+    };
     /** The boxes that can scroll the element out of view; a pinned ancestor stays in the nearest one. */
     const scrollers = (element: Element, widthRem: number) => {
       const found: Element[] = [];
@@ -425,7 +440,8 @@ describe("New session dialog", () => {
         if (style.position === "sticky" && style.bottom === "0") pinned = true;
         // The overflow shorthand is a utility, which outranks the dialog's component rules.
         const clipped = style.overflow === "hidden";
-        if (!clipped && /auto|scroll/.test(style["overflow-y"] ?? "")) {
+        const scrolls = !clipped && /auto|scroll/.test(style["overflow-y"] ?? "");
+        if (scrolls && !staysStill(box, widthRem)) {
           if (!pinned) found.push(box);
           pinned = false;
         }

@@ -389,7 +389,7 @@ describe("sessions command bar layout", () => {
           const style = styleOf(row.className, at);
           if (style.display === "none") continue;
           const name = `"${row.className}" at ${widthRem}rem`;
-          expect(style.display, name).toBe("flex");
+          expect(style.display, name).toMatch(/^(inline-)?flex$/);
           if (style["flex-wrap"] === "wrap") continue;
           if (style["overflow-x"] === "auto") {
             expect(widthRem, `${name} scrolls`).toBeLessThan(40);

@@ -124,7 +124,7 @@ How to read this: [README](README.md).
 - Invariant: Whatever order one factory's stages load in, the stage picker lists them by pipeline position, then name.
 - Root cause: arrival-order-shown-as-pipeline-order
 - Test: `src/features/sessions/list/sessions-command-bar.invariants.test.tsx`, “sessions command bar stage picker > lists one factory's stages by pipeline position, then name, for every order in which they load”
-  - With the bug back: `Counterexample: [[{"name":"zzzzzzzzz","position":9},{"name":"b","position":0},{"name":"a","position":0},{"name":"aaaaaaaaa","position":9}]]`
+  - With the bug back: `Counterexample: [[{"name":"zzzzzzzzz","position":9},{"name":"aa","position":0},{"name":"a","position":0},{"name":"aaaaaaaaa","position":9}]]`
 - Note: Real command bar rendered with shuffled stage facets; expected order computed in the test. The pre-fix stage chips became this select.
 
 ### 1673699c-1: Selecting a stage scrolled the whole page
@@ -140,10 +140,10 @@ How to read this: [README](README.md).
 - Fix: [`1673699c`](https://github.com/anantjain-xyz/wallie-dev/commit/1673699c4b2e773e9dd2c27d6f665b2961fa1e1f) ([#262](https://github.com/anantjain-xyz/wallie-dev/pull/262))
 - Invariant: For every form error shown in the New session dialog, the prompt and the Linear field name it in aria-describedby, the Linear error is described on the Linear field and sits in a live region, and every aria-describedby id resolves; for every rejected or empty title on the session page, the title field names the error alert.
 - Root cause: unlinked-error-message
-- Test: `src/features/sessions/create-session-dialog.invariants.test.tsx`, “New session dialog > names every visible form error in the description of the prompt and Linear fields, and announces the Linear error”
-  - With the bug back: `Counterexample: [[],"https://linear.app/acme/issue/WAL-1/aaa","https://example.com/acme/issue/WAL-1/aaa"]`
 - Test: `src/features/sessions/detail/session-detail-page-client.invariants.test.tsx`, “session page > names every title error, whether the title is empty or refused, in the description of the title field and announces it”
   - With the bug back: `Counterexample: [[],"aaa"]`
+- Test: `src/features/sessions/create-session-dialog.invariants.test.tsx`, “New session dialog > names every visible form error in the description of the prompt and Linear fields, and announces the Linear error”
+  - With the bug back: `Counterexample: [[],"https://linear.app/acme/issue/WAL-1/aaa","https://linear.app/acme/project/aaa"]`
 - Note: The title half is tested in src/features/sessions/detail/session-detail-page-client.invariants.test.tsx ("session page > names every title error, whether the title is empty or refused, in the description of the title field and announces it"). The fix covered the session page title editor, which is intact at HEAD; the List row editor was never covered (see elsewhere).
 
 ### 16f26250-1: Moving a card in realtime lost keyboard focus
@@ -266,10 +266,10 @@ How to read this: [README](README.md).
 - Fix: [`24fb89b6`](https://github.com/anantjain-xyz/wallie-dev/commit/24fb89b62e71d353ea34d2a8aaa4023dcaa74402) ([#1189](https://github.com/anantjain-xyz/wallie-dev/pull/1189))
 - Invariant: At every width that shows them, the Sessions status trigger has room for the longest status label, and the Sessions and Board status menus take the width of their content rather than of the trigger.
 - Root cause: fixed-width-clips-content
-- Test: `src/features/sessions/list/sessions-command-bar.invariants.test.tsx`, “sessions command bar layout > gives the status filter's trigger and menu room for the longest status label at every width that shows them”
-  - With the bug back: `AssertionError: trigger room for "Changes requested or stopped" at 40rem: expected 6.625 to be greater than or equal to 12.25`
 - Test: `src/features/pipeline/pipeline-page-client.status-filter.invariants.test.tsx`, “Board status filter > sizes its menu to the longest status label, never to the trigger, at every width that shows a menu”
   - With the bug back: `AssertionError: menu width at 40rem: expected undefined to be 'max-content' // Object.is equality`
+- Test: `src/features/sessions/list/sessions-command-bar.invariants.test.tsx`, “sessions command bar layout > gives the status filter's trigger and menu room for the longest status label at every width that shows them”
+  - With the bug back: `AssertionError: trigger room for "Changes requested or stopped" at 40rem: expected 6.625 to be greater than or equal to 12.25`
 - Note: Compiled declarations with an estimate of half an em per character; real text measurement stays in e2e/status-filter-label-fit.spec.ts. Separate proofs for the trigger's two caps, the Sessions menu and the Board menu (pipeline-page-client.status-filter.invariants.test.tsx).
 
 ### 259681fe-1: Submitting with Enter skipped Linear URL validation
@@ -278,7 +278,7 @@ How to read this: [README](README.md).
 - Invariant: For every prompt, every sequence of values typed in the Linear field, blurred or not, and every way of submitting (Ctrl+Enter, Meta+Enter, Start session, form submit), a create request is sent iff the prompt or the current Linear value is non-blank and that value is blank or a Linear issue link.
 - Root cause: stale-validation-state
 - Test: `src/features/sessions/create-session-dialog.invariants.test.tsx`, “New session dialog > sends a request, by shortcut, button or form submit, exactly when it has a prompt or a Linear issue link and the Linear field, blurred or not, holds nothing but an issue link”
-  - With the bug back: `Counterexample: [[],{"blur":false,"link":{"ok":false,"value":"https://linear.app/acme/project/aaa"},"submit":"button","text":""},"aaa","aaa","","https://linear.app/acme/issue/WAL-1/aaa"]`
+  - With the bug back: `Counterexample: [[],{"blur":false,"link":{"ok":true,"value":""},"submit":"button","text":"aaa"},"aaa","https://example.com/acme/issue/WAL-1/aaa","","https://linear.app/acme/issue/WAL-1/aaa"]`
 
 ### 28c065d0-1: Add comment button slid from under the pointer when pressed
 
@@ -327,11 +327,11 @@ How to read this: [README](README.md).
 ### 31ef8d1e-1: New session dialog actions scrolled out of view
 
 - Fix: [`31ef8d1e`](https://github.com/anantjain-xyz/wallie-dev/commit/31ef8d1eb961ca3f2e87f9a5007c949895a541b3) ([#613](https://github.com/anantjain-xyz/wallie-dev/pull/613))
-- Invariant: For every shape of session options, at a phone and a desktop width, every field of the New session dialog is inside a scrolling box, and Discard draft, Close and Start session are either outside all scrolling boxes or, on phones, pinned with position: sticky to the bottom of the only one.
+- Invariant: For every shape of session options, at a phone and a desktop width, every field of the New session dialog is inside a scrolling box, and Discard draft, Close and Start session are either outside every box that can scroll or, on phones, pinned with position: sticky to the bottom of one. A box with overflow: auto cannot scroll when a flex column of shrinkable boxes leads from it to an inner scrolling box that gives up the missing height.
 - Root cause: action-in-scroll-container
 - Test: `src/features/sessions/create-session-dialog.invariants.test.tsx`, “New session dialog > scrolls its fields and keeps the Discard, Close and Start actions outside every scrolling box, or on phones pinned to the bottom of one”
   - With the bug back: `Counterexample: [{"canAutoApprovePlanStage":false,"canDraftSpecification":false,"linearIssueLinking":false,"repositories":1,"stages":1},"aaa"]`
-- Note: The claim is limited to the New session dialog, the only one the fix changed. The entry said the footer is outside the scroller; on phones the sheet body added later scrolls too and the footer is sticky in it, so the invariant says that. Overflow and position come from the compiled stylesheet, pixel visibility needs a browser.
+- Note: The claim is limited to the New session dialog, the only one the fix changed. Since #1346 the dialog body also has overflow: auto at every width, but it never overflows because the fields inside it shrink and scroll: Chromium measured body scrollHeight equal to clientHeight, and every action on screen, from 320x568 to 1280x320. Overflow and position come from the compiled stylesheet; pixel visibility needs a browser.
 
 ### 31ef8d1e-2: Select list placed outside its scroll boundary
 
@@ -348,7 +348,7 @@ How to read this: [README](README.md).
 - Invariant: At every width, each row of controls in the Sessions command bar wraps, scrolls sideways (only the phone filter chips), or holds nothing but buttons beside a search field that can shrink to nothing.
 - Root cause: nowrap-row-overflows
 - Test: `src/features/sessions/list/sessions-command-bar.invariants.test.tsx`, “sessions command bar layout > lets every row of controls wrap at every width, unless it scrolls on phones or has only buttons beside a search field that shrinks”
-  - With the bug back: `AssertionError: "flex flex-wrap border-border items-stretch gap-1.5 border-0 py-1.5 max-sm:flex-nowrap max-sm:py-0 sm:items-end lg:flex-nowrap" at 64rem does not wrap: expected [ 'DIV' ] to deeply equal [ 'BUTTON' ]`
+  - With the bug back: `AssertionError: "flex flex-wrap items-stretch gap-2 border-0 py-1.5 max-sm:flex-nowrap max-sm:py-0 sm:items-end lg:flex-nowrap" at 64rem does not wrap: expected [ 'DIV' ] to deeply equal [ 'BUTTON' ]`
 - Note: Every row with two or more controls is found in the rendered bar, and its compiled Tailwind declarations are evaluated on both sides of every breakpoint; jsdom has no layout, so real overflow stays with the responsive e2e spec. Covers the command bar only: the settings submenu row was deleted in 0c9968684 (#1222) and the rate-limit rows in 68c67523f (#814).
 
 ### 3beb48a7-1: Hand-rolled dialogs did not trap or restore focus
@@ -389,10 +389,10 @@ How to read this: [README](README.md).
 - Fix: [`4245e123`](https://github.com/anantjain-xyz/wallie-dev/commit/4245e12366f9e499f015b4602bf569de9797644e) ([#410](https://github.com/anantjain-xyz/wallie-dev/pull/410))
 - Invariant: For every sequence of edits to the prompt, Linear link, repository, Plan auto-approval and images, and every close by Escape or Close, reopening the dialog for the same viewer and workspace shows the same draft, and after Discard draft it shows an empty one; the shell header keeps the prompt the same way.
 - Root cause: state-lost-on-unmount
-- Test: `src/features/sessions/create-session-dialog.invariants.test.tsx`, “New session dialog > shows the same prompt, Linear link, repository, Plan auto-approval and images after every Escape or Close, until the draft is discarded”
-  - With the bug back: `Counterexample: [[],"aaa"]`
 - Test: `src/components/app-shell/shell-header.invariants.test.tsx`, “New session in the application shell > shows the prompt as it was left every time the dialog is reopened from the header”
   - With the bug back: `Counterexample: [[{"canManage":true,"id":"factory-0","isDefault":true,"name":"aaaa","status":"active"},{"canManage":true,"id":"factory-1","isDefault":false,"name":"aaab","status":"active"}],() => Promise.reject(new Type…`
+- Test: `src/features/sessions/create-session-dialog.invariants.test.tsx`, “New session dialog > shows the same prompt, Linear link, repository, Plan auto-approval and images after every Escape or Close, until the draft is discarded”
+  - With the bug back: `Counterexample: [[],"aaa"]`
 - Note: The shell half, which must keep the dialog mounted, is tested in src/components/app-shell/shell-header.invariants.test.tsx ("New session in the application shell > shows the prompt as it was left every time the dialog is reopened from the header") for the prompt. Submits are not part of the generated visits.
 
 ### 4245e123-2: An image upload that finishes after the dialog closes is orphaned
@@ -401,7 +401,7 @@ How to read this: [README](README.md).
 - Invariant: For every set of up to five uploads, each finishing before or after the composer is torn down (unmount, other workspace, other account) without a submit, in any order, every upload that succeeds is deleted exactly once in its own workspace and failed ones are not.
 - Root cause: late-completion-after-dispose
 - Test: `src/features/sessions/create-session-dialog.invariants.test.tsx`, “New session dialog > deletes every image upload that finishes, before or after the composer is torn down without a submit, exactly once”
-  - With the bug back: `Counterexample: [[],"unmount",Stream(831930531…)]`
+  - With the bug back: `Counterexample: [[],"unmount",Stream(55464056…)]`
 
 ### 42bfc8c2-1: Run failure cause inferred from agent activity
 
@@ -955,9 +955,9 @@ How to read this: [README](README.md).
 - Invariant: On every screen narrower than 48rem or shorter than 32rem, the compiled styles of the stage board page and its skeleton let the document scroll the full board (no inner scroll area, no fixed height), and on every screen the skeleton's page, controls area, stage tab area, scroll area, grid and lanes have the loaded stage board's styles.
 - Root cause: responsive-breakpoint-missing
 - Test: `src/features/pipeline/layout.invariants.test.tsx`, “pipeline layout invariants > lets the document scroll the full stage board, in the page and its skeleton, on screens narrower than 48rem or shorter than 32rem”
-  - With the bug back: `Counterexample: [{"factorySelector":false,"sessions":[1]},[{"chrome":[6,2],"content":1,"insets":[0,0],"size":{"height":20,"width":20}},{"chrome":[6,2],"content":1,"insets":[0,0],"size":{"height":20,"width":48}},{"chrome…`
+  - With the bug back: `Counterexample: [{"factorySelector":false,"sessions":[1]},[{"chrome":[6,2],"content":1,"insets":[0,0],"size":{"height":20,"width":20}},{"chrome":[6,2],"content":1,"insets":[0,0],"size":{"height":20,"width":20}},{"chrome…`
 - Test: `src/features/pipeline/layout.invariants.test.tsx`, “pipeline layout invariants > gives the skeleton's page, controls area, stage tab area, scroll area, grid and lanes the same styles as the loaded stage board on every screen”
-  - With the bug back: `Counterexample: [{"factorySelector":false,"sessions":[1]},[{"chrome":[6,2],"content":1,"insets":[0,0],"size":{"height":20,"width":48}},{"chrome":[6,2],"content":1,"insets":[0,0],"size":{"height":20,"width":48}},{"chrome…`
+  - With the bug back: `Counterexample: [{"factorySelector":false,"sessions":[1]},[{"chrome":[6,2],"content":1,"insets":[0,0],"size":{"height":20,"width":48}},{"chrome":[6,2],"content":1,"insets":[0,0],"size":{"height":20,"width":20}},{"chrome…`
 - Note: jsdom has no layout engine: the test compiles the real globals.css with Tailwind and evaluates its media queries for generated screens.
 
 ### 82b44b53-1: Page headers had an empty row on phones
@@ -1239,11 +1239,11 @@ How to read this: [README](README.md).
 ### c982dac1-1: Sticky decision bar painted over the sticky shell header
 
 - Fix: [`c982dac1`](https://github.com/anantjain-xyz/wallie-dev/commit/c982dac197d8c455b39e96422eb76f6096fbf16d) ([#1055](https://github.com/anantjain-xyz/wallie-dev/pull/1055))
-- Invariant: Every z-index declared in a CSS module under src is strictly lower than the sticky shell header's, except the below-64rem comments sheet and its selection action.
+- Invariant: Every z-index declared in a CSS module under src is strictly lower than the sticky shell header's, except the below-64rem comments sheet and its selection action, and the top bars of the landing and docs pages, which render outside the shell.
 - Root cause: z-index-layer-collision
-- Test: `src/features/sessions/detail/session-review-layout.invariants.test.tsx`, “session review layout > stacks every positioned rule of a CSS module below the sticky shell header, apart from the comments sheet”
+- Test: `src/features/sessions/detail/session-review-layout.invariants.test.tsx`, “session review layout > stacks every positioned rule of a CSS module below the sticky shell header, apart from the comments sheet and the top bars of the landing and docs pages”
   - With the bug back: `AssertionError: expected [ { …(3) } ] to deeply equal []`
-- Note: The comments sheet (z-index 30/31) covers the page on purpose below 64rem and is listed as an exception with a reason.
+- Note: The comments sheet (z-index 30/31) covers the page on purpose below 64rem and is listed as an exception with a reason. The landing and docs top bars (z-index 30, added in #1346) are listed too: those pages have no shell header to cover.
 
 ### cae60c58-1: Buttons used a CSS class that does not exist
 
@@ -1371,7 +1371,7 @@ How to read this: [README](README.md).
 - Test: `src/features/sessions/client.invariants.test.ts`, “createSessionFromClient > sends a request exactly when the input has a non-blank prompt or a non-blank Linear link”
   - With the bug back: `Counterexample: [{"filled":true,"value":"!"},{"filled":false,"value":undefined},"!"]`
 - Test: `src/features/sessions/create-session-dialog.invariants.test.tsx`, “New session dialog > sends a request, by shortcut, button or form submit, exactly when it has a prompt or a Linear issue link and the Linear field, blurred or not, holds nothing but an issue link”
-  - With the bug back: `Counterexample: [[],{"blur":false,"link":{"ok":true,"value":"https://linear.app/acme/issue/WAL-1/aaa"},"submit":"button","text":""},"aaa","https://linear.app/acme/project/aaa","","https://linear.app/acme/issue/WAL-1/aaa…`
+  - With the bug back: `Counterexample: [[],{"blur":false,"link":{"ok":false,"value":"https://example.com/acme/issue/WAL-1/aaa"},"submit":"button","text":""},"aaa","https://linear.app/acme/project/aaa","","https://linear.app/acme/issue/WAL-1/a…`
 - Note: The entry said a non-blank prompt alone is enough; HEAD also rejects a non-blank URL that is not a Linear issue link even with a prompt, so the invariant was corrected. The browser client is tested in src/features/sessions/client.invariants.test.ts ("createSessionFromClient > sends a request exactly when the input has a non-blank prompt or a non-blank Linear link") and the dialog in src/features/sessions/create-session-dialog.invariants.test.tsx ("New session dialog > sends a request, by shortcut, button or form submit, exactly when it has a prompt or a Linear issue link and the Linear field, blurred or not, holds nothing but an issue link").
 
 ### dad890e4-2: Linear URLs without an issue id were accepted
@@ -1460,10 +1460,10 @@ How to read this: [README](README.md).
 - Fix: [`e369454f`](https://github.com/anantjain-xyz/wallie-dev/commit/e369454fae451d5b296ee010dac775e9dac5ca31) ([#1123](https://github.com/anantjain-xyz/wallie-dev/pull/1123))
 - Invariant: In every two-column state of the review workbench (decision, contents, drawer, comments and viewport combinations), the delivery panel occupies only column one and the rail spans both rows of column two; and the delivery panel's grid columns never depend on the viewport width.
 - Root cause: grid-area-overlap
-- Test: `src/features/sessions/detail/session-review-layout.invariants.test.tsx`, “session review layout > keeps the delivery panel in the first column and the rail beside every row, in every two-column state”
-  - With the bug back: `AssertionError: {"commentsOpen":false,"decision":null,"toc":true,"height":20,"width":64}: expected { column: [ 1, 2 ], row: null } to deeply equal { column: [ 1, 1 ], row: null }`
 - Test: `src/features/sessions/detail/session-review-evidence.notices.invariants.test.tsx`, “delivery readiness notices > lays out its columns by its own width, never by the viewport's”
   - With the bug back: `AssertionError: expected [ null, null, null, null, null, …(31) ] to deeply equal [ null, null, null, null, null, …(31) ]`
+- Test: `src/features/sessions/detail/session-review-layout.invariants.test.tsx`, “session review layout > keeps the delivery panel in the first column and the rail beside every row, in every two-column state”
+  - With the bug back: `AssertionError: {"commentsOpen":false,"decision":null,"toc":true,"height":20,"width":64}: expected { column: [ 1, 2 ], row: null } to deeply equal { column: [ 1, 1 ], row: null }`
 - Note: Evaluates the real stylesheet against the rendered workspace; measured pixels stay in e2e/session-review-layout.spec.ts. The fix's `grid-template-rows: auto 1fr` is not asserted: it only spreads spare height once the rail spans two rows, so its absence was not part of the overlap.
 
 ### e624ff5e-1: Approve button collapsed below its padded width beside Request changes

@@ -39,6 +39,7 @@ const CONTROL_CLASSES = [
   "ui-icon-button",
   "ui-link-action",
   "ui-menu-item",
+  "ui-segment",
   "ui-select-item",
   "ui-select-trigger",
   "ui-session-action",
@@ -54,6 +55,7 @@ const NOT_CONTROLS = {
   "ui-disclosure": "container; the summary inside it is the control",
   "ui-scope-menu": "container of menu items",
   "ui-session-row": "container of a link and its actions",
+  "ui-shell-nav-link-active": "modifier of ui-shell-nav-link",
   "ui-sidebar-resize-handle": "dragged, so it shows a resize cursor",
   "ui-viz-col": "chart column",
 };
@@ -96,7 +98,7 @@ const NATIVE_CONTROL = /^(?:button|input|select|summary|textarea)$/;
 /** The element an app component renders for a control, or null when it is not known. */
 function hostTag(tag: string): string | null {
   if (/^[a-z]+$/.test(tag)) return tag;
-  if (/Link$/.test(tag)) return "a";
+  if (/Link$|^ButtonAnchor$/.test(tag)) return "a";
   if (/^(?:AlertDialog|Dialog)(?:Action|Cancel|Close|Trigger)$|Button$/.test(tag)) return "button";
   if (/^(?:Dialog|Toast)Primitive\.Close$/.test(tag)) return "button";
   if (tag === "DropdownMenuPrimitive.Item") return "div";
@@ -170,7 +172,9 @@ const isTextEntry = (element: Element) =>
 
 type Color = [red: number, green: number, blue: number, alpha: number];
 
-function parseColor(value: string): Color {
+/** Reads a colour; `text` is what `currentcolor` stands for. */
+function parseColor(value: string, text?: Color): Color {
+  if (text && /^currentcolor$/i.test(value)) return text;
   const hex = value.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)?.[1];
   if (hex) {
     const channels = (hex.length === 3 ? [...hex].map((digit) => digit + digit) : null) ?? [
@@ -186,7 +190,11 @@ function parseColor(value: string): Color {
   if (value === "transparent") return [0, 0, 0, 0];
   const mix = value.match(/^color-mix\(in \w+, (.+?) ([\d.]+)%, (.+)\)$/);
   if (!mix) throw new Error(`Not a colour: ${value}`);
-  const [first, second, share] = [parseColor(mix[1]!), parseColor(mix[3]!), Number(mix[2]) / 100];
+  const [first, second, share] = [
+    parseColor(mix[1]!, text),
+    parseColor(mix[3]!, text),
+    Number(mix[2]) / 100,
+  ];
   const alpha = first[3] * share + second[3] * (1 - share);
   const channel = (index: 0 | 1 | 2) =>
     alpha && (first[index] * first[3] * share + second[index] * second[3] * (1 - share)) / alpha;
@@ -234,21 +242,19 @@ const CONTRAST_EXCEPTIONS = [
     why: "decorative slash, hidden from assistive technology",
   },
   {
-    file: "components/insights/marks.tsx",
-    text: "var(--color-white)",
-    why: "sits on a series colour set in the style attribute",
-  },
-  {
-    file: "features/sessions/list/sessions-command-bar.tsx",
-    text: "var(--color-white)",
-    why: "known gap: the filter count is white on --primary in both themes",
-  },
-  {
     file: "features/settings/workspace-avatar-section.tsx",
     text: "var(--surface-canvas)",
     why: "sits on a scrim over a photo",
   },
 ];
+
+/** The series colours that the style attribute puts behind the text in one file. */
+const SERIES_TEXT = "components/insights/marks.tsx";
+const seriesFills = (text: string, theme: (typeof THEMES)[number]) => {
+  const others = ["viz-2", "viz-3", "viz-4", "viz-5", "viz-6", "viz-bad", "viz-good", "viz-warn"];
+  if (text === "var(--color-white)") return ["viz-1"];
+  return text === "var(--color-black)" && [...others, ...(theme === "dark" ? ["viz-1"] : [])];
+};
 
 type Paint = { control: string; halos: string[]; outline: string | null };
 
@@ -449,7 +455,9 @@ describe("globals.css control invariants", () => {
         [...selector.matchAll(/\.((?:ui|settings)-[\w-]+)/g)].map((match) => match[1]!),
       );
       const lists = new Map<string, string>(shared.map((name) => [name, "globals.css"]));
-      for (const site of sites)
+      // The copied glass kit writes text only in its GlassCard, which the app renders nowhere.
+      expect(sites.filter(({ tag }) => /\bGlassCard$/.test(tag))).toEqual([]);
+      for (const site of sites.filter(({ file }) => !file.startsWith("components/liquid-glass/")))
         for (const list of site.classVariants)
           if (/(?:^|[\s:])(?:bg|text)-/.test(list)) lists.set(list, `${site.file}:${site.line}`);
       const element = mount("div", "");
@@ -469,11 +477,13 @@ describe("globals.css control invariants", () => {
             continue;
           checked.add(pair);
           const color = parseColor(styles.substitute(text, element, DESKTOP));
-          const own = fill && parseColor(styles.substitute(fill, element, DESKTOP));
+          const own = fill && parseColor(styles.substitute(fill, element, DESKTOP), color);
           if (own && own[3] > 0)
             check(color, over(own, token("surface-sheet")), `${where} ${pair}`);
           // Text without a fill can sit on any surface.
-          else for (const name of FILLS) check(color, token(name), `${where} ${text} on ${name}`);
+          else
+            for (const name of (where.startsWith(SERIES_TEXT) && seriesFills(text, theme)) || FILLS)
+              check(color, token(name), `${where} ${text} on ${name}`);
         }
       }
       expect(checked.size).toBeGreaterThan(20);

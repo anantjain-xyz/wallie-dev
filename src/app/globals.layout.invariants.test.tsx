@@ -115,6 +115,16 @@ function listIn(file: string, classes: string): string {
   return list;
 }
 
+/** Where the navigation drawer starts, which is past the left safe area, and how wide it is. */
+function navigationDrawer(screen: Screen): { padding: number; start: number; width: number } {
+  const drawer = mount("ui-nav-sheet-content");
+  return {
+    padding: inlinePadding(drawer, screen).left,
+    start: pixels(drawer, ["left", "inset-inline-start"], screen),
+    width: pixels(drawer, "width", screen),
+  };
+}
+
 /** The surfaces that touch a side of the screen, and the span its content can use. */
 const EDGE_SURFACES: Record<string, (screen: Screen) => { left: number; right: number }> = {
   "centred dialog": (screen) => {
@@ -129,19 +139,15 @@ const EDGE_SURFACES: Record<string, (screen: Screen) => { left: number; right: n
       ...screen,
       width: Math.min(screen.width, 639),
     }),
-  "navigation drawer": (screen) => ({
-    left: inlinePadding(mount("ui-nav-sheet-content"), screen).left,
-    right: screen.width - pixels(mount("ui-nav-sheet-content"), "width", screen),
-  }),
+  "navigation drawer": (screen) => {
+    const { padding, start, width } = navigationDrawer(screen);
+    return { left: start + padding, right: screen.width - start - width };
+  },
   "docked drawer": (screen) => ({
     left: Infinity,
     right: inlinePadding(mount("ui-drawer-content"), screen).right,
   }),
-  "review decision bar": (screen) =>
-    inlinePadding(
-      mount(listIn("features/sessions/detail/session-review-bar.tsx", "rounded-b-content pt-2")),
-      screen,
-    ),
+  "review decision bar": (screen) => inlinePadding(mount(siteAfter("data-drawer-open", 0)), screen),
   "setup flow": (screen) =>
     inlinePadding(
       mount(listIn("features/onboarding/onboarding-page-client.tsx", "max-w-[944px]")),
@@ -225,14 +231,20 @@ describe("globals.css layout invariants", () => {
   });
 
   // Fix: 6d3c039e (#1051)
-  it("leaves at least 56px of backdrop beside the navigation drawer at every width", () => {
-    const drawer = mount("ui-nav-sheet-content");
-    for (let width = 240; width <= 1024; width += 1) {
-      const drawn = Math.min(
-        pixels(drawer, "width", { width }),
-        pixels(drawer, "max-width", { width }),
-      );
-      expect(width - drawn, `backdrop at ${width}px`).toBeGreaterThanOrEqual(56);
+  it("leaves at least 56px of backdrop beside the navigation drawer at every width, 48px of it in one strip at its end clear of the right safe area", () => {
+    const insets = [0, 24, 60];
+    for (let width = 240; width <= 1024; width += width < 568 ? 1 : 24) {
+      // Only a phone on its side, at least 568px wide, has insets left and right.
+      const sides = width < 568 ? [0] : insets;
+      for (const left of sides)
+        for (const right of sides) {
+          document.body.replaceChildren();
+          const screen = { safeArea: { bottom: 0, left, right, top: 0 }, width };
+          const drawer = navigationDrawer(screen);
+          const label = `backdrop at ${width}px with ${left}px and ${right}px insets`;
+          expect(width - drawer.width, label).toBeGreaterThanOrEqual(56);
+          expect(width - right - drawer.start - drawer.width, label).toBeGreaterThanOrEqual(48);
+        }
     }
   });
 

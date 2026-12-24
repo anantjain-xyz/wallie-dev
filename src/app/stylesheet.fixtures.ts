@@ -13,6 +13,7 @@ export type Screen = {
   forcedColors?: boolean;
   height?: number;
   reducedMotion?: boolean;
+  reducedTransparency?: boolean;
   safeArea?: { bottom: number; left: number; right: number; top: number };
   width: number;
 };
@@ -263,6 +264,8 @@ function mediaFeature(feature: string, screen: Screen): boolean {
       return screen.reducedMotion ?? false;
     case "prefers-reduced-motion: no-preference":
       return !screen.reducedMotion;
+    case "prefers-reduced-transparency: reduce":
+      return screen.reducedTransparency ?? false;
     default:
       throw new Error(`Media feature is not modelled: ${feature}`);
   }

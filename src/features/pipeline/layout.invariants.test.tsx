@@ -75,6 +75,7 @@ function parseCss(css: string): Block[] {
 }
 
 function mediaApplies(query: string, screen: Screen): boolean {
+  if (query === "print") return false;
   const negated = query.startsWith("not all and ");
   const applies = query
     .replace("not all and ", "")

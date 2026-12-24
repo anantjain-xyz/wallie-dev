@@ -136,14 +136,23 @@ describe("session review layout", () => {
   });
 
   // Fix: c982dac1 (#1055)
-  it("stacks every positioned rule of a CSS module below the sticky shell header, apart from the comments sheet", () => {
+  it("stacks every positioned rule of a CSS module below the sticky shell header, apart from the comments sheet and the top bars of the landing and docs pages", () => {
     const source = join(process.cwd(), "src");
     const header = readFileSync(join(source, "components/app-shell/shell-header.tsx"), "utf8");
     const headerLayer = Number(/"ui-shell-header sticky [^"]*\bz-(\d+)\b/.exec(header)![1]);
     const sheet = "Below 64rem comments are a bottom sheet over the page, with its action on top.";
-    const overlays: Record<string, string> = {
-      "inline-artifact-review.module.css .panel": sheet,
-      "inline-artifact-review.module.css .selectionAction": sheet,
+    const ownPage = "A page outside the shell: this bar is the page's only header.";
+    const overlays: Record<string, { media: string; reason: string }> = {
+      "docs.module.css .mastFrame": {
+        media: "(width > 46rem) and (min-height: 32rem)",
+        reason: ownPage,
+      },
+      "inline-artifact-review.module.css .panel": { media: "(width < 64rem)", reason: sheet },
+      "inline-artifact-review.module.css .selectionAction": {
+        media: "(width < 64rem)",
+        reason: sheet,
+      },
+      "landing.module.css .mast": { media: "", reason: ownPage },
     };
     const modules = readdirSync(source, { encoding: "utf8", recursive: true }).filter((path) =>
       path.endsWith(".module.css"),
@@ -162,7 +171,7 @@ describe("session review layout", () => {
     expect(layers.map(({ name }) => name).join()).toContain("session-review-layout.module.css");
     expect(
       covering.filter(
-        ({ media, name }) => !(name in overlays && media.join() === "(width < 64rem)"),
+        ({ media, name }) => !(name in overlays && media.join() === overlays[name]!.media),
       ),
     ).toEqual([]);
     expect(covering.map(({ name }) => name).sort()).toEqual(Object.keys(overlays).sort());

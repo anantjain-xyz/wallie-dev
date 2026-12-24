@@ -106,25 +106,25 @@ How to read this: [README](README.md).
 - Invariant: On every screen and safe area, dialogs, toasts, the navigation drawer, the docked drawer, the shell header, the rail, the review decision bar, the two setup screens and full-width fixed bars keep their content clear of the left and right insets, and select and tooltip popups are never wider than the space between them.
 - Root cause: missing-safe-area-inset
 - Test: `src/app/globals.layout.invariants.test.tsx`, “globals.css layout invariants > keeps the content of the centred dialog clear of the left and right safe areas on every screen”
-  - With the bug back: `Counterexample: [{"safeArea":{"bottom":0,"left":0,"right":17,"top":0},"width":280}] Got AssertionError: expected 16 to be greater than or equal to 17`
+  - With the bug back: `Counterexample: [{"safeArea":{"bottom":0,"left":0,"right":29,"top":0},"width":568}] Got AssertionError: expected 28 to be greater than or equal to 29`
 - Test: `src/app/globals.layout.invariants.test.tsx`, “globals.css layout invariants > keeps the content of the toasts clear of the left and right safe areas on every screen”
-  - With the bug back: `Counterexample: [{"safeArea":{"bottom":0,"left":0,"right":33,"top":0},"width":280}] Got AssertionError: expected -1 to be greater than or equal to 0`
+  - With the bug back: `Counterexample: [{"safeArea":{"bottom":0,"left":5,"right":28,"top":0},"width":280}] Got AssertionError: expected 4 to be greater than or equal to 5`
 - Test: `src/app/globals.layout.invariants.test.tsx`, “globals.css layout invariants > never lets .ui-select-content grow wider than the space between the left and right safe areas”
   - With the bug back: `AssertionError: 280px wide with 0px and 47px insets: expected 248 to be less than or equal to 233`
 - Test: `src/app/globals.layout.invariants.test.tsx`, “globals.css layout invariants > never lets .ui-tooltip-content grow wider than the space between the left and right safe areas”
   - With the bug back: `AssertionError: 280px wide with 0px and 47px insets: expected 248 to be less than or equal to 233`
 - Test: `src/app/globals.layout.invariants.test.tsx`, “globals.css layout invariants > keeps the content of the navigation drawer clear of the left and right safe areas on every screen”
-  - With the bug back: `Counterexample: [{"safeArea":{"bottom":0,"left":17,"right":0,"top":0},"width":900}] Got AssertionError: expected 16 to be greater than or equal to 17`
+  - With the bug back: `Counterexample: [{"safeArea":{"bottom":0,"left":25,"right":0,"top":0},"width":900}] Got AssertionError: expected 24 to be greater than or equal to 25`
 - Test: `src/app/globals.layout.invariants.test.tsx`, “globals.css layout invariants > keeps the content of the shell header clear of the left and right safe areas on every screen”
-  - With the bug back: `Counterexample: [{"safeArea":{"bottom":0,"left":9,"right":0,"top":0},"width":900}] Got AssertionError: expected 8 to be greater than or equal to 9`
+  - With the bug back: `Counterexample: [{"safeArea":{"bottom":0,"left":0,"right":9,"top":0},"width":568}] Got AssertionError: expected 8 to be greater than or equal to 9`
 - Test: `src/app/globals.layout.invariants.test.tsx`, “globals.css layout invariants > keeps the content of the shell rail clear of the left and right safe areas on every screen”
-  - With the bug back: `Counterexample: [{"safeArea":{"bottom":0,"left":9,"right":0,"top":0},"width":568}] Got AssertionError: expected 8 to be greater than or equal to 9`
+  - With the bug back: `Counterexample: [{"safeArea":{"bottom":0,"left":9,"right":0,"top":0},"width":280}] Got AssertionError: expected 8 to be greater than or equal to 9`
 - Test: `src/app/globals.layout.invariants.test.tsx`, “globals.css layout invariants > keeps the content of the review decision bar clear of the left and right safe areas on every screen”
-  - With the bug back: `Counterexample: [{"safeArea":{"bottom":0,"left":13,"right":0,"top":0},"width":280}] Got AssertionError: expected 12 to be greater than or equal to 13`
-- Test: `src/app/globals.layout.invariants.test.tsx`, “globals.css layout invariants > keeps the content of the workspace setup header clear of the left and right safe areas on every screen”
-  - With the bug back: `Counterexample: [{"safeArea":{"bottom":0,"left":0,"right":25,"top":0},"width":280}] Got AssertionError: expected 24 to be greater than or equal to 25`
-- Test: `src/app/globals.layout.invariants.test.tsx`, “globals.css layout invariants > keeps the content of the setup flow clear of the left and right safe areas on every screen”
   - With the bug back: `Counterexample: [{"safeArea":{"bottom":0,"left":0,"right":13,"top":0},"width":280}] Got AssertionError: expected 12 to be greater than or equal to 13`
+- Test: `src/app/globals.layout.invariants.test.tsx`, “globals.css layout invariants > keeps the content of the workspace setup header clear of the left and right safe areas on every screen”
+  - With the bug back: `Counterexample: [{"safeArea":{"bottom":0,"left":0,"right":25,"top":0},"width":568}] Got AssertionError: expected 24 to be greater than or equal to 25`
+- Test: `src/app/globals.layout.invariants.test.tsx`, “globals.css layout invariants > keeps the content of the setup flow clear of the left and right safe areas on every screen”
+  - With the bug back: `Counterexample: [{"safeArea":{"bottom":0,"left":0,"right":13,"top":0},"width":568}] Got AssertionError: expected 12 to be greater than or equal to 13`
 
 ### 292fcf7e-1: Login page drops the next target for signed-in users
 
@@ -215,12 +215,12 @@ How to read this: [README](README.md).
 - Invariant: At every width from 768px and every top inset, a docked drawer's header with a one-line title is exactly as tall as the app's top bar.
 - Root cause: duplicated-dimension-drift
 - Test: `src/app/globals.layout.invariants.test.tsx`, “globals.css layout invariants > draws a docked drawer's title-only header exactly as tall as the app's top bar”
-  - With the bug back: `Counterexample: [{"safeArea":{"bottom":0,"left":0,"right":0,"top":0},"width":768}," "] Got AssertionError: expected 55 to be close to 49, received difference is 6, but expected 0.0000049999999999999996`
+  - With the bug back: `Counterexample: [{"safeArea":{"bottom":0,"left":0,"right":0,"top":0},"width":900}," "] Got AssertionError: expected 55 to be close to 49, received difference is 6, but expected 0.0000049999999999999996`
 
 ### 4ddb879b-1: Focus on a selected nav link was invisible in forced colors
 
 - Fix: [`4ddb879b`](https://github.com/anantjain-xyz/wallie-dev/commit/4ddb879b7085920b01ab582d5950ad5af59ba8d4) ([#1028](https://github.com/anantjain-xyz/wallie-dev/pull/1028))
-- Invariant: In forced colors, focus on every selected nav link, view tab, filter chip and control styled by an aria-\* selected-state variant draws an outline that differs from its selected ring.
+- Invariant: In forced colors, focus on every selected nav link, segment, view tab, filter chip and control styled by an aria-\* selected-state variant draws an outline that differs from its selected ring.
 - Root cause: specificity-hides-focus-ring
 - Test: `src/app/globals.selection.invariants.test.tsx`, “globals.css selection, border and motion invariants > gives focus on every selected control that has a ring its own ring in forced colors”
   - With the bug back: `AssertionError: globals.css .ui-shell-nav-link looks like "2px solid Highlight 2px solid Highlight at -2px" either way`
@@ -342,7 +342,7 @@ How to read this: [README](README.md).
 - Invariant: Every menu item and select item the app renders shows a pointer cursor while it is enabled.
 - Root cause: missing-affordance
 - Test: `src/app/globals.controls.invariants.test.tsx`, “globals.css control invariants > shows a pointer on every enabled .ui-menu-item the app renders”
-  - With the bug back: `AssertionError: components/ui/dropdown-menu.tsx:110 <div> cursor: default`
+  - With the bug back: `AssertionError: components/ui/dropdown-menu.tsx:114 <div> cursor: default`
 - Test: `src/app/globals.controls.invariants.test.tsx`, “globals.css control invariants > shows a pointer on every enabled .ui-select-item the app renders”
   - With the bug back: `AssertionError: components/ui/editable-combobox.tsx:178 <li> cursor: default`
 
@@ -367,12 +367,12 @@ How to read this: [README](README.md).
 ### 6c6b7883-1: Theme colour pairs failed WCAG AA contrast
 
 - Fix: [`6c6b7883`](https://github.com/anantjain-xyz/wallie-dev/commit/6c6b788344fcd342fd958d3fe82e6cadd7655594) ([#242](https://github.com/anantjain-xyz/wallie-dev/pull/242))
-- Invariant: In both themes, at rest and hovered, every text colour that a shared class or a class list in the app sets has a contrast of 4.5:1 or more on the fill set with it, or on every surface token when it has no fill, apart from four named file and colour pairs.
+- Invariant: In both themes, at rest and hovered, every text colour that a shared class or a class list in the app sets has a contrast of 4.5:1 or more on the fill set with it, or on every surface token when it has no fill, apart from two named file and colour pairs.
 - Root cause: insufficient-contrast
 - Test: `src/app/globals.controls.invariants.test.tsx`, “globals.css control invariants > keeps every light theme text colour at 4.5:1 on every surface and every fill it is paired with”
   - With the bug back: `AssertionError: muted on surface-canvas 2.97:1`
 - Test: `src/app/globals.controls.invariants.test.tsx`, “globals.css control invariants > keeps every dark theme text colour at 4.5:1 on every surface and every fill it is paired with”
-  - With the bug back: `AssertionError: components/insights/lists.tsx:50 var(--accent-foreground) on var(--accent) 1.99:1`
+  - With the bug back: `AssertionError: components/insights/lists.tsx:51 var(--accent-foreground) on var(--accent) 1.99:1`
 
 ### 6c6b7883-2: Focus indicator was too faint to see
 
@@ -392,17 +392,17 @@ How to read this: [README](README.md).
 - Test: `src/app/globals.controls.invariants.test.tsx`, “globals.css control invariants > keeps every shared and native control, checkboxes and radios apart, at least 44px tall to touch and on phone widths”
   - With the bug back: `AssertionError: app/global-error.tsx:18 0px at {"coarsePointer":true,"width":1280}`
 - Test: `src/app/globals.controls.invariants.test.tsx`, “globals.css control invariants > keeps every icon button and labelled button at least 44px wide to touch and on phone widths”
-  - With the bug back: `AssertionError: app/w/[workspaceSlug]/(app)/scorers/page.tsx:341 0px at {"coarsePointer":true,"width":1280}`
+  - With the bug back: `AssertionError: app/w/[workspaceSlug]/(app)/scorers/page.tsx:345 0px at {"coarsePointer":true,"width":1280}`
 - Test: `src/app/globals.controls.invariants.test.tsx`, “globals.css control invariants > keeps every icon button and overlay close button at least 32px square with a mouse”
   - With the bug back: `AssertionError: components/app-shell/account-menu.tsx:46 height 28px`
 
 ### 6d3c039e-1: The navigation drawer covered the whole screen on small phones
 
 - Fix: [`6d3c039e`](https://github.com/anantjain-xyz/wallie-dev/commit/6d3c039e457b9e2ea43b29afaa9dea216a714f0a) ([#1051](https://github.com/anantjain-xyz/wallie-dev/pull/1051))
-- Invariant: At every viewport width from 240px to 1024px the navigation drawer leaves at least 56px of backdrop beside it.
+- Invariant: At viewport widths from 240px to 1024px the navigation drawer leaves at least 56px of backdrop beside it, and at least 48px of that is one strip between the drawer's end and the right safe area (side insets up to 60px are covered from 568px, the width of a phone on its side).
 - Root cause: overlay-leaves-no-dismiss-area
-- Test: `src/app/globals.layout.invariants.test.tsx`, “globals.css layout invariants > leaves at least 56px of backdrop beside the navigation drawer at every width”
-  - With the bug back: `AssertionError: backdrop at 240px: expected 0 to be greater than or equal to 56`
+- Test: `src/app/globals.layout.invariants.test.tsx`, “globals.css layout invariants > leaves at least 56px of backdrop beside the navigation drawer at every width, 48px of it in one strip at its end clear of the right safe area”
+  - With the bug back: `AssertionError: backdrop at 240px with 0px and 0px insets: expected 0 to be greater than or equal to 56`
 
 ### 713e139a-1: A workspace with a revoked Vercel token could not reconnect
 
@@ -526,11 +526,11 @@ How to read this: [README](README.md).
 - Invariant: Every shared control class, on every element the app renders with it, shows a pointer cursor while it is enabled and not busy.
 - Root cause: framework-default-change
 - Test: `src/app/globals.controls.invariants.test.tsx`, “globals.css control invariants > shows a pointer on every enabled .ui-button the app renders”
-  - With the bug back: `AssertionError: app/oauth/authorize/consent-form.tsx:77 <button> cursor: default`
+  - With the bug back: `AssertionError: app/oauth/authorize/consent-form.tsx:78 <button> cursor: default`
 - Test: `src/app/globals.controls.invariants.test.tsx`, “globals.css control invariants > shows a pointer on every enabled .ui-icon-button the app renders”
   - With the bug back: `AssertionError: components/app-shell/account-menu.tsx:46 <button> cursor: default`
 - Test: `src/app/globals.controls.invariants.test.tsx`, “globals.css control invariants > shows a pointer on every enabled .ui-filter-chip the app renders”
-  - With the bug back: `AssertionError: features/sessions/list/sessions-command-bar.tsx:323 <button> cursor: default`
+  - With the bug back: `AssertionError: features/sessions/list/sessions-command-bar.tsx:498 <button> cursor: default`
 
 ### 86fbaf5d-1: Trial page back link loses the comparison's settings
 
@@ -554,7 +554,7 @@ How to read this: [README](README.md).
 - Invariant: A focused text field draws exactly one focus mark, and in forced colors that mark is an outline.
 - Root cause: conflicting-css-rules
 - Test: `src/app/globals.controls.invariants.test.tsx`, “globals.css control invariants > draws exactly one focus mark on every text field, and an outline in forced colors”
-  - With the bug back: `AssertionError: app/w/[workspaceSlug]/(app)/agents/page.tsx:182 draws [outline, halo]`
+  - With the bug back: `AssertionError: app/w/[workspaceSlug]/(app)/agents/page.tsx:185 draws [outline, halo]`
 
 ### 954f1450-2: A review decision could land on an artifact the reviewer never saw
 
@@ -587,15 +587,15 @@ How to read this: [README](README.md).
 ### a18822a7-1: One-sided accent stripes curled at rounded corners
 
 - Fix: [`a18822a7`](https://github.com/anantjain-xyz/wallie-dev/commit/a18822a77eb44cf1e5e119b7318e65f1e6d4543d) ([#1027](https://github.com/anantjain-xyz/wallie-dev/pull/1027))
-- Invariant: At desktop width, at rest, selected, and hovered with focus, no box with a rounded corner has a border or inset shadow on one side that differs from the side it meets there, whatever size the shared radius tokens have, apart from three named class lists.
+- Invariant: At desktop width, at rest, selected, and hovered with focus, no box with a rounded corner has a border or inset shadow on one side that differs from the side it meets there, whatever size the shared radius tokens have, apart from the loading spinner and the neutral 1px light or shade that the Liquid Glass look (#1346) draws along the upper edge of panels and fields.
 - Root cause: one-sided-border-on-rounded-box
-- Test: `src/app/globals.selection.invariants.test.tsx`, “globals.css selection, border and motion invariants > never stripes one side of a box, by border or inset shadow, where it meets a rounded corner”
-  - With the bug back: `AssertionError: components/insights/verdict.tsx:76 "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3.5 gap-y-1 rounded-content border border-l-[3px] border-border bg-sheet px-4 py-3.5 sm:grid-cols-[auto_minmax(0…`
+- Test: `src/app/globals.selection.invariants.test.tsx`, “globals.css selection, border and motion invariants > never stripes one side of a box, by border or inset shadow, where it meets a rounded corner, the look's neutral 1px light along an upper edge apart”
+  - With the bug back: `AssertionError: components/insights/verdict.tsx:76 "ui-sheet border-l-[3px] grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3.5 gap-y-1 px-4 py-3.5 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:px-5" top 1px rgba(35,…`
 
 ### a18822a7-2: Selected navigation items were invisible in forced colors
 
 - Fix: [`a18822a7`](https://github.com/anantjain-xyz/wallie-dev/commit/a18822a77eb44cf1e5e119b7318e65f1e6d4543d) ([#1027](https://github.com/anantjain-xyz/wallie-dev/pull/1027))
-- Invariant: In forced colors, every selected nav link, view tab, filter chip, stage timeline item and control styled by an aria-\* selected-state variant has a system-colour ring, apart from the named files and classes, five of which are known gaps.
+- Invariant: In forced colors, every selected nav link, segment, view tab, filter chip, stage timeline item and control styled by an aria-\* selected-state variant has a system-colour ring, apart from the named files and classes, two of which are known gaps.
 - Root cause: state-shown-only-by-discarded-style
 - Test: `src/app/globals.selection.invariants.test.tsx`, “globals.css selection, border and motion invariants > rings every shared selected control and every selected-state variant, named exceptions apart, in forced colors”
   - With the bug back: `AssertionError: globals.css .ui-shell-nav-link: "" beside ""`
@@ -703,7 +703,7 @@ How to read this: [README](README.md).
 - Invariant: Every table in rendered markdown sits in a horizontally scrolling wrapper, each cell has a minimum width above 64px and inline code in it does not wrap.
 - Root cause: missing-min-width-in-scroll-container
 - Test: `src/app/globals.layout.invariants.test.tsx`, “globals.css layout invariants > scrolls every artifact table instead of squeezing its columns or wrapping its code”
-  - With the bug back: `Counterexample: [[["a 'a/a'"],["'a.a'"]],320] Got AssertionError: expected 0 to be greater than 64`
+  - With the bug back: `Counterexample: [[["a"],["a"]],320] Got AssertionError: expected 0 to be greater than 64`
 
 ### ce247676-1: Refreshing during setup reverted the sandbox provider to Vercel
 
@@ -793,7 +793,7 @@ How to read this: [README](README.md).
 - Invariant: In every wide session row, the links, factory and archived label are placed in the same grid column as the title.
 - Root cause: misplaced-grid-column
 - Test: `src/app/globals.layout.invariants.test.tsx`, “globals.css layout invariants > puts the links, factory and archived label of every wide session row under its title”
-  - With the bug back: `Counterexample: [[],true,false,undefined,849] Got AssertionError: column of sessions-ledger-connections: expected 1 to be 2 // Object.is equality`
+  - With the bug back: `Counterexample: [[{"id":"00000000-0000-1000-8000-000000000000","pullRequestNumber":null,"pullRequestUrl":"https://github.com/acme/app/pull/1"}],false,false,undefined,849] Got AssertionError: column of sessions-ledger-co…`
 
 ### ff0c2ff4-2: Stale automation links ended in a 404
 

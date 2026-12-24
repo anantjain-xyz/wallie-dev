@@ -8,10 +8,8 @@ import { describe, expect, it } from "vitest";
 /** Names in class lists that no stylesheet defines today, and why. */
 const withoutStyles: Record<string, string> = {
   "artifact-heading-": "the prefix of artifact-heading-1 to artifact-heading-4",
-  "bg-surface-overlay": "undefined: dev fixture only, renders transparent",
   "empty-state-graphic": "a hook, styled by utilities",
   neutral: "a toast tone compared with, not a class",
-  "rounded-control": "undefined: bot cards and event rows render square corners",
   "sessions-ledger-cell-value": "a hook, styled by utilities",
   "type-title": "undefined: dev fixture headings only",
   "ui-multi-select-backdrop": "a hook for tests, beside the styled ui-popup-sheet-backdrop",

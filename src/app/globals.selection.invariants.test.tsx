@@ -75,6 +75,13 @@ const CORNERS = [
   ["bottom", "right", "end-end"],
 ] as const;
 
+/** The look's light on a panel's upper edge, and its shade in a field's: neutral and 1px deep. */
+function lightsUpperEdge(layer: string): boolean {
+  const color = layer.match(/^inset 0 1px (?:0|2px) rgba\((\d+), (\d+), (\d+), [\d.]+\)$/);
+  const channels = color?.slice(1).map(Number);
+  return channels !== undefined && Math.max(...channels) - Math.min(...channels) <= 4;
+}
+
 /** Rounded corners where a side has a border or inset shadow unlike that of the side it meets. */
 function bentCorners(element: Element): string[] {
   const rounded = CORNERS.filter(([block, inline, logical]) => {
@@ -88,7 +95,7 @@ function bentCorners(element: Element): string[] {
   if (rounded.length === 0) return [];
   // An inset shadow moved along one axis draws a stripe on the sides it moves away from.
   const stripes = splitTopLevel(styles.value(element, "box-shadow", DESKTOP) ?? "none", /,/)
-    .filter((layer) => layer.startsWith("inset "))
+    .filter((layer) => layer.startsWith("inset ") && !lightsUpperEdge(layer))
     .map((layer) => {
       const [x, y] = layer.split(" ").slice(1).map(Number.parseFloat);
       return {
@@ -111,7 +118,8 @@ function bentCorners(element: Element): string[] {
     };
     const width = toPixels(longhand("width"), DESKTOP);
     const shadow = stripes.some(({ block, inline }) => block === name || inline === name);
-    return `${width === 0 ? "none" : `${width}px ${longhand("color")}`}${shadow ? " + shadow" : ""}`;
+    const color = width === 0 ? "transparent" : longhand("color");
+    return `${color === "transparent" ? "none" : `${width}px ${color}`}${shadow ? " + shadow" : ""}`;
   };
   const sides = {
     bottom: side("bottom"),
@@ -128,10 +136,6 @@ function bentCorners(element: Element): string[] {
 /** Class lists whose sides differ at a rounded corner, and why. */
 const BENT_ON_PURPOSE = {
   "animate-spin": "a loading spinner is a circle with a gap",
-  "border-b border-border px-3 py-2.5 rounded-e-content border-s-2":
-    "a list row: the stripe's own corners are square and the bottom border divides rows",
-  "border-b-2 border-transparent px-1 text-sm font-medium text-muted hover:text-foreground focus-visible:rounded-content":
-    "an underlined tab, rounded only for its focus outline",
 };
 
 /** The states of a box that can restyle its border: at rest, selected, and pointed at with focus. */
@@ -142,7 +146,7 @@ const BOX_STATES: Record<string, string>[] = [
   FOCUSED,
 ];
 
-/** The outlines a control and its children draw. Forced colors keeps these and drops fills. */
+/** The rings a control and its children draw. Forced colors keeps these and drops fills. */
 function outlines(control: Element, states: State[] = []): string {
   setStates(control, states);
   const drawn = [control, ...control.querySelectorAll("*")].map((element) => {
@@ -152,7 +156,10 @@ function outlines(control: Element, states: State[] = []): string {
     };
     const [style, width, color] = [part("style"), part("width"), part("color")];
     const none = !style || !width || /^none$/.test(style) || /^(?:0|0px|none)$/.test(width);
-    return none ? "" : `${width} ${color} at ${styles.value(element, "outline-offset", FORCED)}`;
+    if (!none) return `${width} ${color} at ${styles.value(element, "outline-offset", FORCED)}`;
+    // Forced colors repaints every other border colour, so only this one tells controls apart.
+    const border = styles.value(element, ["border", "border-color", "border-width"], FORCED);
+    return border && /^[1-9]\S* solid Highlight$/.test(border) ? `border ${border}` : "";
   });
   setStates(control, []);
   return drawn.filter(Boolean).join(" + ");
@@ -161,10 +168,13 @@ function outlines(control: Element, states: State[] = []): string {
 const SELECTED_SHARED = [
   { off: "", on: 'aria-current="page"', tag: "a", type: "ui-shell-nav-link" },
   { off: "", on: 'aria-current="page"', tag: "a", type: "ui-factory-nav-link" },
+  { off: "", on: 'aria-current="page"', tag: "a", type: "ui-segment" },
+  { off: "", on: 'aria-pressed="true"', tag: "button", type: "ui-segment" },
+  { off: "", on: 'aria-selected="true"', tag: "button", type: "ui-segment" },
   { off: "", on: 'aria-current="page"', tag: "a", type: "ui-view-tab" },
   { off: "", on: "", tag: "button", type: "ui-filter-chip" },
 ];
-/** Selected styles in globals.css that are not one of the four controls above. */
+/** Selected styles in globals.css that are not one of the controls above. */
 const OTHER_SELECTED = {
   "settings-anchor-active": "known gap: fill only",
   "ui-bot-row": "always rendered with ui-shell-nav-link",
@@ -173,9 +183,6 @@ const OTHER_SELECTED = {
 };
 /** Class strings with a pressed or current style but no ring in forced colors. */
 const NO_FORCED_COLORS_RING = {
-  "components/insights/filter-bar.tsx": "known gap: fill and weight only",
-  "features/factory-definition/definition-editor.tsx": "known gap: fill and border colour only",
-  "features/settings/connection-evidence.tsx": "known gap: border colour and weight only",
   "features/wallie/artifact-evidence-inspector.tsx": "the pressed button also shows a check mark",
   "features/wallie/browser-video-evidence.tsx": "known gap: weight only",
 };
@@ -195,11 +202,17 @@ type Selectable = { selected: string; unselected: string; where: string };
 /** Every shared control and class string that can be selected, off and on, in every shell region. */
 function selectables(): Selectable[] {
   const shared = SELECTED_SHARED.flatMap(({ off, on, tag, type }) => {
-    const child = type === "ui-view-tab" ? '<span class="ui-view-tab-pill">Tab</span>' : "Item";
+    const child = (selected: boolean) => {
+      // Every segment renders this pill while it is the chosen one, and only then.
+      const highlight = selected ? '<span data-glass-highlight=""></span>' : "";
+      if (type === "ui-segment") return `${highlight}Item`;
+      if (type === "ui-view-tab") return `<span class="ui-view-tab-pill">${highlight}Tab</span>`;
+      return "Item";
+    };
     const active = type === "ui-filter-chip" ? `${type} ui-filter-chip-active` : type;
     return PAGES.map((page) => ({
-      selected: page(`<${tag} data-item class="${active}" ${on}>${child}</${tag}>`),
-      unselected: page(`<${tag} data-item class="${type}" ${off}>${child}</${tag}>`),
+      selected: page(`<${tag} data-item class="${active}" ${on}>${child(true)}</${tag}>`),
+      unselected: page(`<${tag} data-item class="${type}" ${off}>${child(false)}</${tag}>`),
       where: `globals.css .${type}`,
     }));
   });
@@ -261,7 +274,7 @@ function stageButtons(selected: number, archived: boolean): HTMLButtonElement[] 
 
 describe("globals.css selection, border and motion invariants", () => {
   // Fix: a18822a7 (#1027)
-  it("never stripes one side of a box, by border or inset shadow, where it meets a rounded corner", () => {
+  it("never stripes one side of a box, by border or inset shadow, where it meets a rounded corner, the look's neutral 1px light along an upper edge apart", () => {
     const shared = new Set(
       styles.rules.flatMap(({ selector }) =>
         [...selector.matchAll(/\.((?:ui|settings)-[\w-]+)/g)].map((match) => match[1]!),
@@ -272,8 +285,10 @@ describe("globals.css selection, border and motion invariants", () => {
       ...classLists,
       ...literals.filter(({ list }) => /\brounded-/.test(list) && /\bborder-/.test(list)),
     ];
-    // Shared corners are square today; a stripe must not wait there for the token to change.
-    for (const token of ["--content-radius", "--overlay-radius"])
+    // A corner whose shared token is set back to zero must not hide a stripe.
+    for (const token of ["content", "control", "overlay", "panel"].map(
+      (name) => `--${name}-radius`,
+    ))
       document.documentElement.style.setProperty(token, "6px");
     const seen = new Set<string>();
     const bent: string[] = [];
