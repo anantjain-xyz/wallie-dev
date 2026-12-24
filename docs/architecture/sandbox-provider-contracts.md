@@ -171,7 +171,13 @@ A session is ready only when the latest check row for the workspace and
 repository is itself successful, matches agent provider/model, sandbox
 provider, and connection revision, and reports every required capability as
 passed. An older successful row is not authoritative when a newer check is
-running, failed, or mismatched.
+running, failed, or mismatched. Checks are ordered by `checked_at`, the time they
+started, so an older check that finishes late cannot replace a newer result.
+
+Only the process that runs a check completes its row. A row still `running`
+after an hour (`STALE_SANDBOX_CAPABILITY_CHECK_MS`) reads as an interrupted,
+failed check everywhere, so a manager can run another one. The row itself is
+not rewritten, and a late completion still applies.
 
 The current readiness function does not apply a wall-clock expiration. "Stale"
 currently includes a latest check that is not successful or whose configuration

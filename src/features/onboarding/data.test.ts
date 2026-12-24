@@ -468,6 +468,25 @@ describe("canonical onboarding snapshot", () => {
     expect(fixture.counts.get("load_workspace_onboarding_sandbox_checks")).toBe(1);
   });
 
+  it.each([
+    ["running", 30],
+    ["error", 61],
+  ])("reports a sandbox check left running as %s after %i minutes", async (status, minutes) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(Date.parse(NOW) + minutes * 60_000) });
+    const fixture = createFixture({
+      sandboxChecks: [
+        { capabilities: {}, checked_at: NOW, error_text: null, id: "check-1", status: "running" },
+      ],
+    });
+
+    const result = await loadWorkspaceOnboardingDataForContext(fixture.context as never);
+
+    expect(result).toMatchObject({
+      data: { setupHealth: { latestSandboxCapabilityCheck: { id: "check-1", status } } },
+      ok: true,
+    });
+  });
+
   it("scopes the stage snapshot to the default pipeline before the row cap", async () => {
     const pipeline = {
       id: "pipeline-default",

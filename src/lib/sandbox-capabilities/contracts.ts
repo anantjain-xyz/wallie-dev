@@ -21,6 +21,7 @@ export type SandboxCapabilityCheckState = {
   agentModel?: string | null;
   agentProvider?: string | null;
   capabilities: Partial<SandboxCapabilityReport>;
+  /** When the check started. */
   checkedAt: string;
   errorText: string | null;
   githubRepositoryId: string | null;

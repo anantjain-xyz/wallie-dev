@@ -26,6 +26,7 @@ import {
 } from "@/lib/linear-routing/contracts";
 import { credentialExpired, isCodexCredentialType } from "@/lib/codex/contracts";
 import type { SandboxCapabilityCheckState } from "@/lib/sandbox-capabilities/contracts";
+import { readSandboxCapabilityCheckOutcome } from "@/lib/sandbox-capabilities/check-status";
 import { getLatestSandboxCapabilityCheck } from "@/lib/sandbox-capabilities/server";
 import type { WorkspaceSecretPreview } from "@/lib/secrets/contracts";
 import { approximatePayloadSizeBytes, withServerTiming } from "@/lib/server-timing";
@@ -205,7 +206,7 @@ function mapSandboxCapabilityCheck(
         ? (row.capabilities as SandboxCapabilityCheckState["capabilities"])
         : {},
     checkedAt: typeof row.checked_at === "string" ? row.checked_at : new Date().toISOString(),
-    errorText: typeof row.error_text === "string" ? row.error_text : null,
+    ...readSandboxCapabilityCheckOutcome(row),
     githubRepositoryId:
       typeof row.github_repository_id === "string" ? row.github_repository_id : null,
     id: typeof row.id === "string" ? row.id : null,
@@ -219,10 +220,6 @@ function mapSandboxCapabilityCheck(
         : null,
     sandboxVercelProjectId: row.sandbox_vercel_project_id,
     sandboxVercelTeamId: row.sandbox_vercel_team_id,
-    status:
-      row.status === "success" || row.status === "error" || row.status === "running"
-        ? row.status
-        : "error",
   };
 }
 
