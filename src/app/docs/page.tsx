@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { GlassFill } from "@/components/ui/glass";
+
 import { DocsPage } from "./docs-page";
 import styles from "./docs.module.css";
 
@@ -59,6 +61,7 @@ export default function DocsOverviewPage() {
                     aria-describedby={`start-${id}-detail`}
                   >
                     <span id={`start-${id}`} className={styles.destinationTitle}>
+                      {id === "quickstart" ? <GlassFill material="tinted" trigger="a" /> : null}
                       {title}
                     </span>
                     <span id={`start-${id}-detail`} className={styles.destinationDetail}>
