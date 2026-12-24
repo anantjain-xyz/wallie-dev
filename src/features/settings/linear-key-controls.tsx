@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { ConnectionEvidence, quietConnectionAction } from "@/features/settings/connection-evidence";
 import type { FlashMessage } from "@/features/settings/settings-types";
@@ -198,7 +199,7 @@ export function LinearKeyControls({
             {keyEvidence}
           </div>
           <div className="flex flex-wrap gap-2">
-            <button
+            <Button
               className={dirty ? "ui-button" : "ui-button-primary"}
               disabled={busy}
               onClick={() => {
@@ -212,7 +213,7 @@ export function LinearKeyControls({
                 pending={testLinearConnection.isBusy}
                 pendingLabel="Testing…"
               />
-            </button>
+            </Button>
             {allowDelete ? (
               <DestructiveConfirmationDialog
                 actionLabel="Remove Linear API key"
@@ -273,7 +274,7 @@ export function LinearKeyControls({
             </label>
             <div className="space-y-2">
               <div className="flex justify-end">
-                <button
+                <Button
                   className="ui-button-primary"
                   disabled={busy || !linearApiKeyDraft.trim()}
                   onClick={handleSaveLinearKey}
@@ -284,7 +285,7 @@ export function LinearKeyControls({
                     pending={isSavingLinearKey}
                     pendingLabel={saveLinearKeyLabel}
                   />
-                </button>
+                </Button>
               </div>
             </div>
           </div>
@@ -312,7 +313,7 @@ export function LinearKeyControls({
       </label>
       <div className="space-y-2">
         <div className="flex justify-end">
-          <button
+          <Button
             className="ui-button-primary"
             disabled={busy || !linearApiKeyDraft.trim()}
             onClick={handleSaveLinearKey}
@@ -323,7 +324,7 @@ export function LinearKeyControls({
               pending={isSavingLinearKey}
               pendingLabel={saveLinearKeyLabel}
             />
-          </button>
+          </Button>
         </div>
         <InlineActionMessage className="sm:ml-auto sm:max-w-md" message={feedbackMessage} />
       </div>

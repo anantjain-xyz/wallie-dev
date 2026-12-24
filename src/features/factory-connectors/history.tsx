@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { FILTER_CONTROL_CLASS } from "@/components/ui/filter-controls";
 import { EmptyState } from "@/components/ui/page-sections";
 import { SelectField } from "@/components/ui/select";
@@ -214,9 +215,9 @@ function DeliveryPage({
           <p role="alert" className="text-sm text-danger">
             Delivery history is unavailable.
           </p>
-          <button className="ui-button-primary" onClick={refresh} type="button">
+          <Button className="ui-button-primary" onClick={refresh} type="button">
             Reload history
-          </button>
+          </Button>
         </div>
       ) : !data ? (
         <p className="text-sm text-muted" role="status">
@@ -251,16 +252,16 @@ function DeliveryPage({
       )}
       {data ? (
         <div className="flex flex-wrap gap-2">
-          <button
+          <Button
             className="ui-button"
             disabled={retry.isBusy || loadMore.isBusy}
             onClick={refresh}
             type="button"
           >
             Refresh history
-          </button>
+          </Button>
           {data.nextCursor ? (
-            <button
+            <Button
               className="ui-button"
               disabled={retry.isBusy || loadMore.isBusy}
               onClick={() => {
@@ -271,7 +272,7 @@ function DeliveryPage({
               type="button"
             >
               {loadMore.isBusy ? "Loading…" : "Load older deliveries"}
-            </button>
+            </Button>
           ) : null}
         </div>
       ) : null}
@@ -414,14 +415,14 @@ function DeliveryRow({
         ) : null}
       </div>
       {row.canRetry ? (
-        <button
+        <Button
           className={prioritizeCheck ? "ui-button-primary" : "ui-button"}
           disabled={retryDisabled}
           onClick={onRetry}
           type="button"
         >
           {retrying ? "Scheduling…" : needsRecheck ? "Schedule status check" : "Schedule retry"}
-        </button>
+        </Button>
       ) : null}
     </li>
   );

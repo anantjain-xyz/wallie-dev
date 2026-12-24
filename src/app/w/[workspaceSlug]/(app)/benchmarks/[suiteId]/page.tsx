@@ -15,6 +15,7 @@ import { formatUtcDate, formatUtcDateTime } from "@/components/insights/format";
 import { Stepper } from "@/components/insights/lists";
 import { Verdict } from "@/components/insights/verdict";
 import { BackLink } from "@/components/ui/back-link";
+import { ButtonLink } from "@/components/ui/button";
 import { ContentSection, EmptyState } from "@/components/ui/page-sections";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { BenchmarkComparisonForm } from "@/features/factory-benchmarks/benchmark-comparison-form";
@@ -178,22 +179,22 @@ export default async function BenchmarkSuitePage({
         actions={
           <>
             {editable ? (
-              <Link className="ui-button" href={`${suitePath({ edit: "suite" })}#edit-suite`}>
+              <ButtonLink className="ui-button" href={`${suitePath({ edit: "suite" })}#edit-suite`}>
                 Edit suite
-              </Link>
+              </ButtonLink>
             ) : historical ? (
-              <Link className="ui-button" href={suitePath()}>
+              <ButtonLink className="ui-button" href={suitePath()}>
                 View latest revision
-              </Link>
+              </ButtonLink>
             ) : null}
             {runHref ? (
-              <Link
+              <ButtonLink
                 className="ui-button"
                 href={runHref}
                 aria-current={comparing ? "location" : undefined}
               >
                 Run comparison
-              </Link>
+              </ButtonLink>
             ) : null}
           </>
         }
@@ -385,9 +386,9 @@ export default async function BenchmarkSuitePage({
                     : `Revision ${selected.revision_number} has no frozen tasks. Save a suite revision with at least one task before running a comparison.`}
                 </p>
                 {runHref ? (
-                  <Link className="ui-button" href={runHref}>
+                  <ButtonLink className="ui-button" href={runHref}>
                     Run comparison
-                  </Link>
+                  </ButtonLink>
                 ) : null}
               </div>
             )}

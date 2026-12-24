@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { Suspense } from "react";
 
+import { ButtonLink } from "@/components/ui/button";
 import {
   resolveFactorySelection,
   type FactorySelectionOption,
@@ -65,19 +65,19 @@ async function FactoryList({
           actions={
             <>
               {canManage ? (
-                <Link
+                <ButtonLink
                   className="ui-button-primary min-h-11 sm:min-h-9"
                   href={`${workspaceFactoryDefinitionPath(workspaceSlug, { factory: setup.id })}#factory-setup`}
                 >
                   Open Runtime &amp; Releases setup
-                </Link>
+                </ButtonLink>
               ) : null}
-              <Link
+              <ButtonLink
                 className="ui-button min-h-11 sm:min-h-9"
                 href={workspaceSessionsPath(workspaceSlug, { factory: setup.id })}
               >
                 View sessions
-              </Link>
+              </ButtonLink>
             </>
           }
           anchorId="factory-setup"
@@ -111,13 +111,13 @@ async function FactoryList({
         <Section
           actions={
             options.some((factory) => factory.canManage) ? (
-              <Link
+              <ButtonLink
                 className="ui-button min-h-11 sm:min-h-9"
                 href={workspaceFactoryListPath(workspaceSlug, setup?.id)}
                 prefetch={false}
               >
                 Back to factories
-              </Link>
+              </ButtonLink>
             ) : null
           }
           anchorId="factory-management"
@@ -184,14 +184,14 @@ async function FactoryList({
                       panelId={panelId}
                     />
                   ) : factory.canManage ? (
-                    <Link
+                    <ButtonLink
                       aria-label={`Manage ${factory.name}`}
                       className="ui-button min-h-11 touch-manipulation sm:min-h-9"
                       href={factoryMembersHref(workspaceSlug, factory.id)}
                       prefetch={false}
                     >
                       Manage
-                    </Link>
+                    </ButtonLink>
                   ) : null}
                 </div>
                 {inline ? (

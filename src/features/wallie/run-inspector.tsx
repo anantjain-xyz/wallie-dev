@@ -20,6 +20,7 @@ import { Verdict, type VerdictTone } from "@/components/insights/verdict";
 import { ExecutionProfileFields } from "@/components/shared/execution-profile-fields";
 import { TimeDisplay } from "@/components/shared/time-display";
 import { BackLink } from "@/components/ui/back-link";
+import { ButtonLink } from "@/components/ui/button";
 import {
   ContentSection,
   PAGE_WIDTH_WITH_NAV,
@@ -588,13 +589,13 @@ function RunVerdict({
       ? Math.max(0, Date.parse(now) - Date.parse(run.recovery.activity.observedAt))
       : null;
   const session = (
-    <Link
+    <ButtonLink
       className={artifact.kind === "available" ? "ui-button" : "ui-button-primary"}
       href={run.sessionRunHref}
       prefetch={false}
     >
       Open session #{run.sessionNumber}
-    </Link>
+    </ButtonLink>
   );
   const artifactSentence =
     artifact.kind === "none"
@@ -648,9 +649,9 @@ function RunVerdict({
       action={
         artifact.kind === "available" && run.status === "success" ? (
           <>
-            <Link className="ui-button-primary" href={artifact.href} prefetch={false}>
+            <ButtonLink className="ui-button-primary" href={artifact.href} prefetch={false}>
               {artifact.stageSlug} · Version {artifact.version}
-            </Link>
+            </ButtonLink>
             {session}
           </>
         ) : (
@@ -1233,9 +1234,9 @@ function RunNextSteps({
       title: "Open the newer attempt",
       detail: "The activity and outcome here still belong to this attempt.",
       action: (
-        <Link className="ui-button px-2.5 py-1 text-xs" href={newerRunHref} prefetch={false}>
+        <ButtonLink className="ui-button px-2.5 py-1 text-xs" href={newerRunHref} prefetch={false}>
           Open newer attempt
-        </Link>
+        </ButtonLink>
       ),
     });
   if (

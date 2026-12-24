@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import type { WorkspaceGitHubData, WorkspaceGitHubRepository } from "@/features/github/data";
 import type { WorkspaceOnboardingData } from "@/features/onboarding/data";
 import { repositoryZeroState } from "@/features/onboarding/github-setup-health";
@@ -390,7 +391,7 @@ export default function RepositoryAnalysisStep({
               Analyzing repository…
             </p>
           ) : (
-            <button
+            <Button
               className={
                 checklist.primary === "commands"
                   ? "ui-button-primary min-h-11"
@@ -401,7 +402,7 @@ export default function RepositoryAnalysisStep({
               type="button"
             >
               Analyze repository
-            </button>
+            </Button>
           )}
         </RepositoryChecklistItem>
       </ol>

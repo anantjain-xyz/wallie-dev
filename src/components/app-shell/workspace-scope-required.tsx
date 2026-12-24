@@ -10,6 +10,7 @@ import {
   type WorkspaceRoute,
 } from "@/components/app-shell/workspace-location";
 import { BackLink } from "@/components/ui/back-link";
+import { ButtonLink } from "@/components/ui/button";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { FactorySelector } from "@/features/factories/factory-selector";
 import { workspaceAutomationPreviewPath, workspaceSessionsPath } from "@/lib/routes";
@@ -89,12 +90,12 @@ export function WorkspaceScopeRequired({
               </Link>
             ) : null}
             {manageHref ? (
-              <Link
+              <ButtonLink
                 className={recoverInPlace ? "ui-link-action" : "ui-button min-h-11"}
                 href={manageHref}
               >
                 Manage factories
-              </Link>
+              </ButtonLink>
             ) : null}
           </div>
         ) : null}

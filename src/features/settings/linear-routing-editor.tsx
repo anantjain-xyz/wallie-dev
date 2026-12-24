@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage, settingsMinorHeadingClass } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
@@ -169,7 +170,7 @@ export function LinearStatusMappingsEditor({
 
       {canManage ? (
         <div className="flex flex-col items-end gap-2 border-t border-border pt-4">
-          <button
+          <Button
             className="ui-button-primary"
             disabled={pending}
             onClick={() => {
@@ -183,7 +184,7 @@ export function LinearStatusMappingsEditor({
               pending={saveMappings.isBusy}
               pendingLabel="Saving…"
             />
-          </button>
+          </Button>
           <InlineActionMessage className="w-full" message={feedbackMessage} />
         </div>
       ) : null}

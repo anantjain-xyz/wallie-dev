@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   useId,
@@ -15,6 +14,7 @@ import { SegmentedControl } from "@/components/insights/filter-bar";
 import { Legend } from "@/components/insights/legend";
 import { SegmentBar } from "@/components/insights/marks";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
@@ -358,7 +358,7 @@ function CandidateFields({
         ) : null}
       </div>
       {currentRevision && currentRevision.id !== selection.definitionRevisionId ? (
-        <button
+        <Button
           className="ui-button"
           onClick={() =>
             onChange(
@@ -368,7 +368,7 @@ function CandidateFields({
           type="button"
         >
           Use current revision
-        </button>
+        </Button>
       ) : null}
       <p
         aria-live="polite"
@@ -826,7 +826,7 @@ export function BenchmarkComparisonForm({
                 One or more selected scorer revisions are unavailable. No replacement has been
                 selected.
               </p>
-              <button
+              <Button
                 className="ui-button"
                 onClick={() => {
                   clearFormFeedback();
@@ -838,7 +838,7 @@ export function BenchmarkComparisonForm({
                 type="button"
               >
                 Remove unavailable scorer selections
-              </button>
+              </Button>
             </div>
           ) : null}
           <div className="grid gap-3 sm:grid-cols-2">
@@ -979,9 +979,9 @@ export function BenchmarkComparisonForm({
           </p>
           <InlineActionMessage message={message} />
           {message?.kind === "error" ? (
-            <button className="ui-button" type="button" onClick={() => router.refresh()}>
+            <Button className="ui-button" type="button" onClick={() => router.refresh()}>
               Refresh comparison choices
-            </button>
+            </Button>
           ) : null}
           {receipt ? (
             <div
@@ -1013,12 +1013,12 @@ export function BenchmarkComparisonForm({
                 </div>
               ) : null}
               {receipt.eligibleTrialCount > 0 && !receipt.startBlocker ? (
-                <Link
+                <ButtonLink
                   className="ui-button ui-button-primary mt-2 w-fit"
                   href={comparisonHref(receipt.experimentId)}
                 >
                   Start trials
-                </Link>
+                </ButtonLink>
               ) : (
                 <>
                   <p className="type-secondary text-muted">
@@ -1026,30 +1026,30 @@ export function BenchmarkComparisonForm({
                       ? receipt.startBlocker
                       : "Every trial was left out, so this plan has nothing to run."}
                   </p>
-                  <Link
+                  <ButtonLink
                     className="ui-button mt-2 w-fit"
                     href={comparisonHref(receipt.experimentId)}
                   >
                     Open the comparison
-                  </Link>
+                  </ButtonLink>
                 </>
               )}
             </div>
           ) : null}
           <div className="flex flex-wrap gap-2">
-            <button className="ui-button ui-button-primary" disabled={!canFreeze} type="submit">
+            <Button className="ui-button ui-button-primary" disabled={!canFreeze} type="submit">
               <ActionButtonLabel idle="Save plan" pending={action.isBusy} pendingLabel="Saving…" />
-            </button>
+            </Button>
             {cancelHref ? (
               action.isBusy ? (
                 // Leaving mid-save would lose the receipt and its Start trials link.
-                <button className="ui-button" disabled type="button">
+                <Button className="ui-button" disabled type="button">
                   Cancel
-                </button>
+                </Button>
               ) : (
-                <Link className="ui-button" href={cancelHref} scroll={false}>
+                <ButtonLink className="ui-button" href={cancelHref} scroll={false}>
                   Cancel
-                </Link>
+                </ButtonLink>
               )
             ) : null}
           </div>

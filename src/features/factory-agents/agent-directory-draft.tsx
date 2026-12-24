@@ -17,6 +17,7 @@ import {
   AlertDialogContent,
   AlertDialogFooter,
 } from "@/components/ui/alert-dialog";
+import { GlassFill } from "@/components/ui/glass";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
 import { FactorySelector } from "@/features/factories/factory-selector";
 
@@ -99,8 +100,12 @@ export function AgentDirectoryFactorySelector({
           title={leaving ? "Leave without saving?" : "Switch factories without saving?"}
         >
           <AlertDialogFooter className="flex-wrap">
-            <AlertDialogCancel className="ui-button">Cancel</AlertDialogCancel>
+            <AlertDialogCancel className="ui-button">
+              <GlassFill />
+              Cancel
+            </AlertDialogCancel>
             <AlertDialogAction className="ui-button-danger" onClick={() => target?.navigate()}>
+              <GlassFill />
               {leaving ? "Discard and leave" : "Discard and switch"}
             </AlertDialogAction>
           </AlertDialogFooter>

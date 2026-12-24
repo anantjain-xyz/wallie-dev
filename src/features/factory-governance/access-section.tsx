@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
 import { ContentSection } from "@/components/ui/page-sections";
 import { cn } from "@/lib/utils";
 
@@ -114,7 +115,7 @@ export function AccessFormSection({
     <ContentSection
       actions={
         form && !holdOpen ? (
-          <button
+          <Button
             aria-controls={panelId}
             aria-expanded={open}
             className={cn("ui-button", primary && !open && "ui-button-primary")}
@@ -125,7 +126,7 @@ export function AccessFormSection({
             type="button"
           >
             {open ? "Cancel" : actionLabel}
-          </button>
+          </Button>
         ) : null
       }
       className="scroll-mt-24"

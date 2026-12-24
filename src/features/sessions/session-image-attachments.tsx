@@ -5,6 +5,7 @@ import { useRef, type ReactNode } from "react";
 
 import { ImageIcon } from "@/components/shared/icons/image-icon";
 import { Spinner } from "@/components/shared/spinner";
+import { Button } from "@/components/ui/button";
 
 export type SessionImageDraft = {
   attachmentId?: string;
@@ -79,7 +80,7 @@ export function SessionImageAttachments({
               ) : (
                 <div className="flex shrink-0 items-center gap-1">
                   {image.status === "error" ? (
-                    <button
+                    <Button
                       aria-label={`Retry ${image.fileName}`}
                       className="ui-button px-2 py-1 text-xs"
                       disabled={disabled}
@@ -87,9 +88,9 @@ export function SessionImageAttachments({
                       type="button"
                     >
                       Retry
-                    </button>
+                    </Button>
                   ) : null}
-                  <button
+                  <Button
                     aria-label={`Remove ${image.fileName}`}
                     className="ui-button px-2 py-1 text-xs"
                     disabled={disabled}
@@ -97,7 +98,7 @@ export function SessionImageAttachments({
                     type="button"
                   >
                     Remove
-                  </button>
+                  </Button>
                 </div>
               )}
             </li>

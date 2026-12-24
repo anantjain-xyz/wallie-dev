@@ -13,6 +13,8 @@ import {
   AlertDialogFooter,
 } from "@/components/ui/alert-dialog";
 import { BackLink } from "@/components/ui/back-link";
+import { Button, ButtonAnchor, ButtonLink } from "@/components/ui/button";
+import { GlassFill } from "@/components/ui/glass";
 import {
   ContentSection,
   ListRow,
@@ -1016,7 +1018,7 @@ export function WorkflowEditor({
                 These changes aren’t saved or published.
               </p>
               <div className="flex flex-wrap gap-2">
-                <button
+                <Button
                   className="ui-button"
                   type="button"
                   disabled={!!action}
@@ -1025,8 +1027,8 @@ export function WorkflowEditor({
                   }
                 >
                   Review {label}
-                </button>
-                <button
+                </Button>
+                <Button
                   className="ui-button"
                   type="button"
                   disabled={!!action}
@@ -1038,7 +1040,7 @@ export function WorkflowEditor({
                   }
                 >
                   Remove {label}
-                </button>
+                </Button>
               </div>
             </div>,
           ];
@@ -1109,7 +1111,7 @@ export function WorkflowEditor({
   const draftActions = (
     <>
       {!historical && (snapshot.draftId || hasConflict || unconfirmed) ? (
-        <button
+        <Button
           type="button"
           className={hasConflict && !unconfirmed ? "ui-button-primary" : "ui-button"}
           disabled={!!action}
@@ -1119,25 +1121,25 @@ export function WorkflowEditor({
           }}
         >
           {action === "reload" ? "Loading latest draft…" : "Load latest draft"}
-        </button>
+        </Button>
       ) : null}
       {unconfirmed ? (
-        <button
+        <Button
           type="button"
           className="ui-button-primary"
           disabled={!!action}
           onClick={() => void run("check")}
         >
           {action === "check" ? "Checking status…" : "Check change status"}
-        </button>
+        </Button>
       ) : null}
       {historical ? (
-        <Link className="ui-button ui-button-primary" href={pageFor()}>
+        <ButtonLink className="ui-button ui-button-primary" href={pageFor()}>
           Open current draft
-        </Link>
+        </ButtonLink>
       ) : null}
       {!readOnly ? (
-        <button
+        <Button
           type="button"
           className={publishReason && !saveBlocked ? "ui-button-primary" : "ui-button"}
           disabled={!!action || saveBlocked}
@@ -1145,7 +1147,7 @@ export function WorkflowEditor({
           onClick={() => void run("save")}
         >
           {action === "save" ? "Saving…" : rebase ? "Update and save draft" : "Save draft"}
-        </button>
+        </Button>
       ) : null}
     </>
   );
@@ -1197,9 +1199,9 @@ export function WorkflowEditor({
         }
         actions={
           snapshot.recentDrafts.length ? (
-            <a className="ui-button" href="#recent-drafts">
+            <ButtonAnchor className="ui-button" href="#recent-drafts">
               Recent drafts
-            </a>
+            </ButtonAnchor>
           ) : undefined
         }
       />
@@ -1219,9 +1221,9 @@ export function WorkflowEditor({
                 : "Ask a workspace owner or admin to publish a factory definition in Runtime & Releases."}
             </p>
             {settingsHref ? (
-              <Link className="ui-button ui-button-primary mt-1" href={settingsHref}>
+              <ButtonLink className="ui-button ui-button-primary mt-1" href={settingsHref}>
                 Open Runtime &amp; Releases
-              </Link>
+              </ButtonLink>
             ) : null}
             {barMessages}
           </section>
@@ -1275,7 +1277,7 @@ export function WorkflowEditor({
           <ContentSection
             actions={
               !readOnly && !templateCreatesSteps ? (
-                <button
+                <Button
                   id="workflow-add-step"
                   type="button"
                   className="ui-button"
@@ -1283,7 +1285,7 @@ export function WorkflowEditor({
                   disabled={!!action || graph.nodes.length >= 128}
                 >
                   Add step
-                </button>
+                </Button>
               ) : undefined
             }
             description="What runs, who runs it and who approves. Open a step to change it."
@@ -1360,7 +1362,7 @@ export function WorkflowEditor({
                                   {stepCatalogs
                                     .filter((catalog) => choices.nextCursors[catalog] !== null)
                                     .map((catalog) => (
-                                      <button
+                                      <Button
                                         key={catalog}
                                         type="button"
                                         className="ui-button"
@@ -1370,7 +1372,7 @@ export function WorkflowEditor({
                                         {action === catalog
                                           ? `Loading ${catalogLabels[catalog]}…`
                                           : `Load more ${catalogLabels[catalog]}`}
-                                      </button>
+                                      </Button>
                                     ))}
                                 </div>
                               ) : null}
@@ -1389,14 +1391,14 @@ export function WorkflowEditor({
                                   </a>
                                 </p>
                                 {!readOnly ? (
-                                  <button
+                                  <Button
                                     type="button"
                                     className="ui-button"
                                     disabled={!!action}
                                     onClick={removeStep}
                                   >
                                     Remove step
-                                  </button>
+                                  </Button>
                                 ) : null}
                               </div>
                             </div>
@@ -1417,7 +1419,7 @@ export function WorkflowEditor({
           <ContentSection
             actions={
               !readOnly && !templateCreatesSteps ? (
-                <button
+                <Button
                   id="workflow-add-transition"
                   type="button"
                   className="ui-button"
@@ -1425,7 +1427,7 @@ export function WorkflowEditor({
                   disabled={!!action || graph.nodes.length < 2 || graph.edges.length >= 512}
                 >
                   Add transition
-                </button>
+                </Button>
               ) : undefined
             }
             description="Where the workflow starts and how it moves from step to step."
@@ -1476,14 +1478,14 @@ export function WorkflowEditor({
                               </fieldset>
                               {!readOnly ? (
                                 <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4">
-                                  <button
+                                  <Button
                                     type="button"
                                     className="ui-button"
                                     disabled={!!action}
                                     onClick={removeTransition}
                                   >
                                     Remove transition
-                                  </button>
+                                  </Button>
                                 </div>
                               ) : null}
                             </div>
@@ -1551,7 +1553,7 @@ export function WorkflowEditor({
                   </p>
                 </div>
                 {!readOnly ? (
-                  <button
+                  <Button
                     type="button"
                     className={publishReason ? "ui-button" : "ui-button-primary"}
                     disabled={!!action || !!publishReason}
@@ -1561,7 +1563,7 @@ export function WorkflowEditor({
                     {action === "publish"
                       ? "Publishing…"
                       : `Publish draft${currentRevision ? ` ${currentRevision}` : ""}`}
-                  </button>
+                  </Button>
                 ) : null}
               </div>
               {!historical ? (
@@ -1715,9 +1717,11 @@ export function WorkflowEditor({
         >
           <AlertDialogFooter className="flex-wrap">
             <AlertDialogCancel className="ui-button">
+              <GlassFill />
               {confirmation?.kind === "restore" ? "Cancel" : "Keep editing"}
             </AlertDialogCancel>
             <AlertDialogAction className="ui-button" onClick={() => confirmDraftAction()}>
+              <GlassFill />
               {confirmation?.kind === "restore"
                 ? "Restore as unsaved changes"
                 : confirmation?.kind === "reload"
@@ -1729,6 +1733,7 @@ export function WorkflowEditor({
                 className="ui-button-primary"
                 onClick={() => confirmDraftAction(true)}
               >
+                <GlassFill />
                 Keep copy and load latest
               </AlertDialogAction>
             ) : null}

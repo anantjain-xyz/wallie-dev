@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { Button, ButtonLink } from "@/components/ui/button";
 import type {
   GitHubInstallResponse,
   GitHubRepositorySummary,
@@ -296,14 +296,14 @@ export function GitHubConnectionPanel({
                 : "Once these variables are set and the app restarts, the install button turns on. You cannot finish this step or continue until the App is installed and a repository is connected."}
             </p>
           ) : null}
-          <button
+          <Button
             className="ui-button-primary ml-auto shrink-0"
             disabled={!canManage || !hasGitHubAppConfig || launchInstall.isBusy}
             onClick={() => void launchInstall.run()}
             type="button"
           >
             {launchInstall.isBusy ? "Opening GitHub…" : "Install GitHub App"}
-          </button>
+          </Button>
           {source === "settings" && !canManage ? (
             <p className="type-secondary text-muted">
               Ask a workspace owner or admin to install the GitHub App.
@@ -350,7 +350,7 @@ export function GitHubConnectionPanel({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <button
+          <Button
             className={
               canManage && !githubInstallation.suspended ? "ui-button-primary" : "ui-button"
             }
@@ -359,15 +359,15 @@ export function GitHubConnectionPanel({
             type="button"
           >
             {refreshRepositories.isBusy ? "Refreshing…" : "Refresh repositories"}
-          </button>
-          <Link
+          </Button>
+          <ButtonLink
             className={githubInstallation.suspended ? "ui-button-primary" : quietConnectionAction}
             href={githubInstallation.installationUrl}
             rel="noreferrer"
             target="_blank"
           >
             Manage on GitHub
-          </Link>
+          </ButtonLink>
           {disconnectForm}
         </div>
       </div>

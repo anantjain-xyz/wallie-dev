@@ -1,4 +1,5 @@
 import { SetupCheckTableBase } from "@/components/shared/setup-check-table";
+import { Button } from "@/components/ui/button";
 import type { SetupCheckTableRow } from "@/features/onboarding/setup-check-rows";
 import { describeSetupCheckWaiting } from "@/features/onboarding/setup-check-status";
 import type { WorkspaceOnboardingStep } from "@/lib/onboarding/contracts";
@@ -77,7 +78,7 @@ function NextStep({
 
   if (action.kind === "open-step") {
     return (
-      <button
+      <Button
         aria-describedby={describedBy}
         className={className}
         disabled={disabled}
@@ -85,13 +86,13 @@ function NextStep({
         type="button"
       >
         {action.label}
-      </button>
+      </Button>
     );
   }
   if (!runVerification) return null;
   const { onClick } = runVerification;
   return (
-    <button
+    <Button
       aria-describedby={describedBy}
       className={className}
       disabled={disabled || runVerification.disabled}
@@ -100,6 +101,6 @@ function NextStep({
       type={onClick ? "button" : "submit"}
     >
       {runVerification.label ?? action.label}
-    </button>
+    </Button>
   );
 }

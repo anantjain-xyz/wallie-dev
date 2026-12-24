@@ -6,6 +6,7 @@ import { FactList } from "@/components/insights/lists";
 import { RankedBars } from "@/components/insights/marks";
 import { StatTile, StatTiles } from "@/components/insights/stat-tiles";
 import type { VerdictProps } from "@/components/insights/verdict";
+import { ButtonLink } from "@/components/ui/button";
 import { Status, type StatusValue } from "@/components/ui/status";
 import { cn } from "@/lib/utils";
 
@@ -85,9 +86,9 @@ export function suiteVerdict({
       ? `${stats.replayable} of revision ${revisionNumber}’s ${plural(stats.total, "task")} can be replayed; comparisons leave the other ${leftOut} out.`
       : `All ${plural(stats.total, "task")} in revision ${revisionNumber} can be replayed.`;
   const primary = (href: string, label: string) => (
-    <Link className="ui-button ui-button-primary" href={href}>
+    <ButtonLink className="ui-button ui-button-primary" href={href}>
       {label}
-    </Link>
+    </ButtonLink>
   );
   const latest = comparisons?.items[0];
   if (latest) {

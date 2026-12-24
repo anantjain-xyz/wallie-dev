@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 
 export function WorkspaceSettingsLoadError({ label }: { label: string }) {
   const router = useRouter();
@@ -13,7 +14,7 @@ export function WorkspaceSettingsLoadError({ label }: { label: string }) {
       <p className="type-body text-danger" role="alert">
         Could not load {label}.
       </p>
-      <button
+      <Button
         aria-label={`Retry loading ${label}`}
         className="ui-button min-h-9"
         disabled={pending}
@@ -21,7 +22,7 @@ export function WorkspaceSettingsLoadError({ label }: { label: string }) {
         type="button"
       >
         <ActionButtonLabel idle="Retry" pending={pending} pendingLabel="Retrying…" />
-      </button>
+      </Button>
     </div>
   );
 }

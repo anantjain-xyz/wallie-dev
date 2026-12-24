@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select";
 import {
   routingConfigurationKey,
@@ -290,7 +291,7 @@ function ItemOrder({
 }) {
   return (
     <>
-      <button
+      <Button
         aria-label={"Move " + name + " up"}
         className="ui-button"
         disabled={index === 0}
@@ -298,8 +299,8 @@ function ItemOrder({
         type="button"
       >
         Move up
-      </button>
-      <button
+      </Button>
+      <Button
         aria-label={"Move " + name + " down"}
         className="ui-button"
         disabled={index + 1 === count}
@@ -307,7 +308,7 @@ function ItemOrder({
         type="button"
       >
         Move down
-      </button>
+      </Button>
     </>
   );
 }
@@ -430,7 +431,7 @@ export function ModelRoutingEditor({
   return (
     <div className="min-w-0 space-y-4">
       {!value ? (
-        <button
+        <Button
           className="ui-button"
           id={id + "-add-policy"}
           onClick={() => {
@@ -440,7 +441,7 @@ export function ModelRoutingEditor({
           type="button"
         >
           Add routing policy
-        </button>
+        </Button>
       ) : (
         <>
           <SelectField
@@ -593,7 +594,7 @@ export function ModelRoutingEditor({
                           update({ taskClasses: moveItem(taskClasses, index, offset) });
                         }}
                       />
-                      <button
+                      <Button
                         aria-label={
                           "Remove " +
                           classLabel +
@@ -610,13 +611,13 @@ export function ModelRoutingEditor({
                         type="button"
                       >
                         {usedClasses.has(entry.id) ? "Remove class and rule" : "Remove class"}
-                      </button>
+                      </Button>
                     </div>
                   </li>
                 );
               })}
             </ol>
-            <button
+            <Button
               className="ui-button"
               disabled={taskClasses.length >= 100}
               id={id + "-add-class"}
@@ -624,7 +625,7 @@ export function ModelRoutingEditor({
               type="button"
             >
               Add task class
-            </button>
+            </Button>
           </fieldset>
           <fieldset className="min-w-0 space-y-3">
             <legend className="mb-2 text-sm font-medium">Routing rules</legend>
@@ -677,7 +678,7 @@ export function ModelRoutingEditor({
                       ) : null}
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      <button
+                      <Button
                         aria-controls={expanded ? detailsId : undefined}
                         aria-expanded={expanded}
                         aria-label={(expanded ? "Hide " : "Edit ") + ruleLabel}
@@ -687,7 +688,7 @@ export function ModelRoutingEditor({
                         type="button"
                       >
                         {expanded ? "Hide rule details" : "Edit rule details"}
-                      </button>
+                      </Button>
                       <ItemOrder
                         name={ruleLabel}
                         index={index}
@@ -700,7 +701,7 @@ export function ModelRoutingEditor({
                           update({ rules: moveItem(rules, index, offset) });
                         }}
                       />
-                      <button
+                      <Button
                         aria-label={"Remove " + ruleLabel}
                         className="ui-button"
                         onClick={() => {
@@ -710,7 +711,7 @@ export function ModelRoutingEditor({
                         type="button"
                       >
                         Remove rule
-                      </button>
+                      </Button>
                     </div>
                     {expanded ? (
                       <div id={detailsId}>
@@ -725,7 +726,7 @@ export function ModelRoutingEditor({
                 );
               })}
             </ol>
-            <button
+            <Button
               className="ui-button"
               disabled={!unassigned}
               id={id + "-add-rule"}
@@ -733,7 +734,7 @@ export function ModelRoutingEditor({
               type="button"
             >
               Add routing rule
-            </button>
+            </Button>
           </fieldset>
           {perStage ? (
             <p className="type-secondary text-muted">
@@ -771,7 +772,7 @@ export function ModelRoutingEditor({
               />
             </>
           ) : null}
-          <button
+          <Button
             className="ui-button"
             onClick={() => {
               focusNext.current = id + "-add-policy";
@@ -780,7 +781,7 @@ export function ModelRoutingEditor({
             type="button"
           >
             Remove routing policy
-          </button>
+          </Button>
         </>
       )}
     </div>

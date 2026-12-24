@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { FilterBar, FilterChip } from "@/components/insights/filter-bar";
+import { ButtonLink } from "@/components/ui/button";
 import { FILTER_CONTROL_CLASS, FilterSearch } from "@/components/ui/filter-controls";
 import { useInsightFilters } from "@/features/insights/use-insight-filters";
 
@@ -108,7 +108,7 @@ export function BenchmarkCatalogFilters({
         ))}
       </div>
       {clear ? (
-        <Link
+        <ButtonLink
           className={`ui-button shrink-0 px-3 py-0 ${FILTER_CONTROL_CLASS}`}
           href={clearHref}
           onNavigate={(event) => {
@@ -121,7 +121,7 @@ export function BenchmarkCatalogFilters({
           scroll={false}
         >
           Clear filters
-        </Link>
+        </ButtonLink>
       ) : null}
     </FilterBar>
   );

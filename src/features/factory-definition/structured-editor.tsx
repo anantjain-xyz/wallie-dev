@@ -8,6 +8,7 @@ import {
   AGENT_EFFORT_SELECT_OPTIONS,
   AGENT_PROVIDER_LABELS,
 } from "@/components/shared/agent-provider-options";
+import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { MultiSelectField } from "@/components/ui/multi-select-field";
 import { SelectField } from "@/components/ui/select";
@@ -652,7 +653,7 @@ export function StructuredFactoryDefinitionEditor({
     <div className="min-w-0 space-y-10">
       <DefinitionSection
         actions={
-          <button
+          <Button
             className="ui-button"
             disabled={disabled}
             id={`${editorId}-add-stage`}
@@ -660,7 +661,7 @@ export function StructuredFactoryDefinitionEditor({
             type="button"
           >
             Add stage
-          </button>
+          </Button>
         }
         description="Stages run in order. Each stage waits for approval before the next starts."
         headingId="definition-field-stages"
@@ -814,7 +815,7 @@ export function StructuredFactoryDefinitionEditor({
                                 values={stage.approverMemberIds}
                               />
                               {namedReferences?.hasMore("approvers") ? (
-                                <button
+                                <Button
                                   className="ui-button"
                                   disabled={disabled || Boolean(namedReferences.pending)}
                                   onClick={() => namedReferences.loadMore("approvers")}
@@ -823,13 +824,13 @@ export function StructuredFactoryDefinitionEditor({
                                   {namedReferences.pending === "approvers"
                                     ? "Loading members…"
                                     : "Show more members"}
-                                </button>
+                                </Button>
                               ) : null}
                             </>
                           ) : null}
                         </fieldset>
                         <div className="flex min-w-0 flex-wrap gap-1.5">
-                          <button
+                          <Button
                             className="ui-button"
                             aria-label={`Move ${stageLabel} up`}
                             disabled={index === 0}
@@ -837,8 +838,8 @@ export function StructuredFactoryDefinitionEditor({
                             type="button"
                           >
                             Move up
-                          </button>
-                          <button
+                          </Button>
+                          <Button
                             className="ui-button"
                             aria-label={`Move ${stageLabel} down`}
                             disabled={index === stages.length - 1}
@@ -846,8 +847,8 @@ export function StructuredFactoryDefinitionEditor({
                             type="button"
                           >
                             Move down
-                          </button>
-                          <button
+                          </Button>
+                          <Button
                             className="ui-button"
                             aria-label={`Remove stage ${stageLabel} from draft`}
                             disabled={stages.length === 1}
@@ -855,7 +856,7 @@ export function StructuredFactoryDefinitionEditor({
                             type="button"
                           >
                             Remove stage
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     </details>
@@ -902,7 +903,7 @@ export function StructuredFactoryDefinitionEditor({
                             </p>
                           ) : null}
                         </div>
-                        <button
+                        <Button
                           aria-label={`Restore ${stage.name} to draft`}
                           className="ui-button"
                           disabled={slugInUse}
@@ -910,7 +911,7 @@ export function StructuredFactoryDefinitionEditor({
                           type="button"
                         >
                           Restore
-                        </button>
+                        </Button>
                       </li>
                     );
                   })}
@@ -1268,7 +1269,7 @@ export function StructuredFactoryDefinitionEditor({
                           onValuesChange={(operations) => updateTool(index, { operations })}
                           values={binding.operations}
                         />
-                        <button
+                        <Button
                           aria-label={`Remove tool binding ${index + 1}`}
                           className="ui-button"
                           onClick={() => {
@@ -1280,13 +1281,13 @@ export function StructuredFactoryDefinitionEditor({
                           type="button"
                         >
                           Remove binding
-                        </button>
+                        </Button>
                       </li>
                     );
                   })}
                 </ol>
               ) : null}
-              <button
+              <Button
                 className="ui-button"
                 disabled={mcpBindings.length >= MAX_MCP_BINDINGS}
                 onClick={() =>
@@ -1295,7 +1296,7 @@ export function StructuredFactoryDefinitionEditor({
                 type="button"
               >
                 Add tool binding
-              </button>
+              </Button>
             </section>
             <ContextDocumentsEditor
               catalog={namedReferences}

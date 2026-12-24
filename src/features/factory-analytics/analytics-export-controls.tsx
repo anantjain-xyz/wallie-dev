@@ -12,6 +12,7 @@ import {
 
 import { formatUtcDateTime, formatUtcRange } from "@/components/insights/format";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button, ButtonAnchor } from "@/components/ui/button";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
@@ -201,7 +202,7 @@ export function AnalyticsExportControls({
           {filters.compare ? "Includes the previous period" : "This period only"}
         </p>
       </div>
-      <button
+      <Button
         className="ui-button min-h-9 px-3 py-1.5 text-sm"
         disabled={action.isBusy || downloading !== null}
         onClick={() => {
@@ -215,7 +216,7 @@ export function AnalyticsExportControls({
           pending={action.isBusy}
           pendingLabel="Creating snapshot…"
         />
-      </button>
+      </Button>
       <InlineActionMessage message={message} />
       {snapshot && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border pt-3">
@@ -232,7 +233,7 @@ export function AnalyticsExportControls({
           {!expired &&
             !snapshotUnavailable &&
             (["csv", "json"] as const).map((format) => (
-              <a
+              <ButtonAnchor
                 className="ui-button px-3 py-2 text-sm"
                 aria-disabled={downloading !== null || action.isBusy}
                 href={download + "?format=" + format}
@@ -243,7 +244,7 @@ export function AnalyticsExportControls({
                 }}
               >
                 {downloading === format ? "Downloading…" : "Download " + format.toUpperCase()}
-              </a>
+              </ButtonAnchor>
             ))}
         </div>
       )}
@@ -306,7 +307,7 @@ export function AnalyticsExportMenu(props: Parameters<typeof AnalyticsExportCont
       }}
       ref={root}
     >
-      <button
+      <Button
         aria-controls={panelId}
         aria-expanded={open}
         className="ui-button min-h-9 px-3 py-1.5 text-sm"
@@ -314,7 +315,7 @@ export function AnalyticsExportMenu(props: Parameters<typeof AnalyticsExportCont
         type="button"
       >
         Export
-      </button>
+      </Button>
       <div
         className="absolute right-0 z-30 mt-2 w-[min(24rem,calc(100vw-2rem))] rounded-content border border-border bg-sheet p-4 shadow-lg"
         hidden={!open}

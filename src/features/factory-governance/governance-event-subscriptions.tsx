@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { BlockedNote, EmptyState } from "@/components/ui/page-sections";
 import { Status, type StatusValue } from "@/components/ui/status";
@@ -287,13 +288,13 @@ function EventSubscriptionForm({
             </label>
           ))}
         </fieldset>
-        <button className="ui-button ui-button-primary" type="submit">
+        <Button className="ui-button ui-button-primary" type="submit">
           <ActionButtonLabel
             idle="Create subscription"
             pending={action.isBusy}
             pendingLabel="Creating…"
           />
-        </button>
+        </Button>
       </fieldset>
     </form>
   );
@@ -370,7 +371,7 @@ function SubscriptionRow({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {status === "pending" && authorized ? (
-            <button
+            <Button
               className="ui-button"
               disabled={action.isBusy}
               onClick={() => void action.run({ action: "verify", subscriptionId: id })}
@@ -381,12 +382,12 @@ function SubscriptionRow({
                 pending={action.isBusy && !confirm}
                 pendingLabel="Verifying…"
               />
-            </button>
+            </Button>
           ) : null}
-          <button className="ui-button" aria-expanded={expanded} onClick={onToggle} type="button">
+          <Button className="ui-button" aria-expanded={expanded} onClick={onToggle} type="button">
             {expanded ? "Hide deliveries" : "View deliveries"}
             <span className="sr-only"> for {name}</span>
-          </button>
+          </Button>
           {status !== "revoked" ? (
             <DestructiveConfirmationDialog
               actionLabel="Revoke subscription"
@@ -403,9 +404,9 @@ function SubscriptionRow({
               pendingLabel="Revoking…"
               title={<span className="[overflow-wrap:anywhere]">Revoke {name}?</span>}
               trigger={
-                <button className="ui-button-danger" disabled={action.isBusy} type="button">
+                <Button className="ui-button-danger" disabled={action.isBusy} type="button">
                   Revoke subscription
-                </button>
+                </Button>
               }
             />
           ) : null}
@@ -491,7 +492,7 @@ function DeliveryHistory({
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h4 className="text-sm font-semibold">Delivery history</h4>
         <div className="flex flex-wrap gap-2">
-          <button
+          <Button
             className="ui-button"
             disabled={read.isBusy || retry.isBusy}
             onClick={() => {
@@ -505,26 +506,26 @@ function DeliveryHistory({
               pending={read.isBusy}
               pendingLabel="Loading…"
             />
-          </button>
+          </Button>
           {cursor ? (
-            <button
+            <Button
               className="ui-button"
               disabled={read.isBusy || retry.isBusy}
               onClick={() => void read.run()}
               type="button"
             >
               Newest deliveries
-            </button>
+            </Button>
           ) : null}
           {page?.nextCursor ? (
-            <button
+            <Button
               className="ui-button"
               disabled={read.isBusy || retry.isBusy}
               onClick={() => void read.run(page.nextCursor ?? undefined)}
               type="button"
             >
               Older deliveries
-            </button>
+            </Button>
           ) : null}
         </div>
       </div>
@@ -596,13 +597,13 @@ function DeliveryHistory({
                         pendingLabel="Queuing…"
                         title="Replay an unconfirmed delivery?"
                         trigger={
-                          <button
+                          <Button
                             className="ui-button"
                             disabled={retry.isBusy || read.isBusy}
                             type="button"
                           >
                             Review replay<span className="sr-only"> for {delivery.event_id}</span>
-                          </button>
+                          </Button>
                         }
                       >
                         <div className="mt-3 type-secondary text-muted">
@@ -611,7 +612,7 @@ function DeliveryHistory({
                       </DestructiveConfirmationDialog>
                     </div>
                   ) : (
-                    <button
+                    <Button
                       className="ui-button"
                       disabled={retry.isBusy || read.isBusy}
                       onClick={() => {
@@ -621,7 +622,7 @@ function DeliveryHistory({
                       type="button"
                     >
                       Retry delivery<span className="sr-only"> for {delivery.event_id}</span>
-                    </button>
+                    </Button>
                   )
                 ) : null}
               </li>

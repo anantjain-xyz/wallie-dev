@@ -1,6 +1,5 @@
-import Link from "next/link";
-
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
+import { ButtonLink } from "@/components/ui/button";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { MemoryPageView } from "@/features/factory-content/memory-page-view";
 import { loadMemoryPage, parseMemoryQuery } from "@/features/factory-content/content-data";
@@ -60,12 +59,12 @@ async function MemoryPage({
               : "Ask a workspace admin for access if you need to review memory."}
           </p>
           {availableFactory && (
-            <Link
+            <ButtonLink
               className="ui-button"
               href={workspaceMemoryPath(workspaceSlug, { factory: availableFactory.id })}
             >
               Open available memory
-            </Link>
+            </ButtonLink>
           )}
         </section>
       </PageContainer>

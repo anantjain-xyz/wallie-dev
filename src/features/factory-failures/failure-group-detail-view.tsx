@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { formatUtcDay } from "@/components/insights/format";
 import { NextSteps, Stepper, type NextStep, type StepperStep } from "@/components/insights/lists";
 import { Verdict } from "@/components/insights/verdict";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { FILTER_CONTROL_CLASS } from "@/components/ui/filter-controls";
 import { ContentSection } from "@/components/ui/page-sections";
 import { PAGE_HEADER_TITLE_CLASS, PageContainer, PageHeader } from "@/components/ui/page-shell";
@@ -459,7 +460,7 @@ export function FailureGroupDetailView({
                   className="flex flex-wrap gap-2 border-t border-border px-4 py-3 sm:px-5"
                 >
                   {cohort.parent_cohort_id ? (
-                    <Link
+                    <ButtonLink
                       className="ui-button"
                       href={workspaceFailureGroupPath(
                         workspaceSlug,
@@ -468,16 +469,16 @@ export function FailureGroupDetailView({
                       )}
                     >
                       Original group
-                    </Link>
+                    </ButtonLink>
                   ) : null}
                   {splitGroups.map(({ id: childId, side }) => (
-                    <Link
+                    <ButtonLink
                       className="ui-button"
                       href={workspaceFailureGroupPath(workspaceSlug, childId, lineageQuery)}
                       key={childId}
                     >
                       {side === "selected" ? "Selected runs group" : "Remaining runs group"}
-                    </Link>
+                    </ButtonLink>
                   ))}
                 </nav>
               ) : null}
@@ -525,11 +526,11 @@ export function FailureGroupDetailView({
                   name="observedOn"
                   type="date"
                 />
-                <button className={cn("ui-button px-3", FILTER_CONTROL_CLASS)} type="submit">
+                <Button className={cn("ui-button px-3", FILTER_CONTROL_CLASS)} type="submit">
                   Filter runs
-                </button>
+                </Button>
                 {evidenceFiltered ? (
-                  <Link
+                  <ButtonLink
                     className={cn("ui-button px-3", FILTER_CONTROL_CLASS)}
                     href={workspaceFailureGroupPath(workspaceSlug, cohortParam, {
                       ...factoryQuery,
@@ -538,7 +539,7 @@ export function FailureGroupDetailView({
                     scroll={false}
                   >
                     Clear run filters
-                  </Link>
+                  </ButtonLink>
                 ) : null}
               </Form>
             ) : null}
@@ -564,14 +565,14 @@ export function FailureGroupDetailView({
                   className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-3 sm:px-5"
                 >
                   {firstPage ? (
-                    <Link className="ui-button" href={firstPage}>
+                    <ButtonLink className="ui-button" href={firstPage}>
                       First 25 runs
-                    </Link>
+                    </ButtonLink>
                   ) : null}
                   {nextPage ? (
-                    <Link className="ui-button" href={nextPage}>
+                    <ButtonLink className="ui-button" href={nextPage}>
                       Next 25 runs
-                    </Link>
+                    </ButtonLink>
                   ) : null}
                 </nav>
               ) : null}

@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { withAccessDeadline } from "@/features/settings/access-request-deadline";
 import { ConnectionEvidence } from "@/features/settings/connection-evidence";
 import {
@@ -97,14 +98,14 @@ export function ProviderKeyTestButton({
   pending: boolean;
 }) {
   return (
-    <button
+    <Button
       className="ui-button min-h-9"
       disabled={disabled || pending}
       onClick={onClick}
       type="button"
     >
       <ActionButtonLabel idle="Test key" pending={pending} pendingLabel="Testing…" />
-    </button>
+    </Button>
   );
 }
 

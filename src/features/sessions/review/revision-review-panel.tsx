@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TimeDisplay } from "@/components/shared/time-display";
 import { formatLocalizedTimestamp, timestampMs } from "@/components/shared/time-format";
+import { Button, ButtonAnchor } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select";
 import type { SessionArtifactMetadata } from "@/features/sessions/types";
 import { reviewArtifactLink } from "./artifact-review-link";
@@ -264,7 +265,7 @@ export function RevisionReviewPanel({
         <p className="text-xs text-muted">
           Version {version} · Original feedback stays open until a reviewer changes its status.
         </p>
-        <button
+        <Button
           type="button"
           className={buttonClass}
           disabled={loading}
@@ -275,7 +276,7 @@ export function RevisionReviewPanel({
           }}
         >
           Refresh review
-        </button>
+        </Button>
       </div>
       {loading ? (
         <p role="status" className="text-xs text-muted">
@@ -395,7 +396,7 @@ export function RevisionReviewPanel({
                             ? `Mapped to code points ${mapping.anchor.start}–${mapping.anchor.end} in version ${version}.`
                             : "Mapping unavailable."}
                       </p>
-                      <a
+                      <ButtonAnchor
                         className={`${buttonClass} mt-2 inline-flex items-center`}
                         href={reviewArtifactLink(
                           thread.artifact_id,
@@ -405,7 +406,7 @@ export function RevisionReviewPanel({
                         )}
                       >
                         Open original thread
-                      </a>
+                      </ButtonAnchor>
                     </li>
                   );
                 })}
@@ -416,14 +417,14 @@ export function RevisionReviewPanel({
           <p className="text-xs text-muted">No unresolved feedback on this page.</p>
         ) : null}
         {threads?.nextCursor ? (
-          <button
+          <Button
             type="button"
             className={buttonClass}
             disabled={loading}
             onClick={() => setThreadPage(threads.nextCursor)}
           >
             Load more unresolved threads
-          </button>
+          </Button>
         ) : null}
       </section>
       <section
@@ -447,13 +448,13 @@ export function RevisionReviewPanel({
           </p>
         ) : null}
         {history?.receivedBatchId ? (
-          <button
+          <Button
             className={buttonClass}
             type="button"
             onClick={() => void showBatch(history.receivedBatchId!)}
           >
             View feedback received by this revision
-          </button>
+          </Button>
         ) : null}
         {history?.batches.length === 0 ? (
           <p className="text-xs text-muted">No submitted feedback.</p>
@@ -461,7 +462,7 @@ export function RevisionReviewPanel({
         <ul className="space-y-2">
           {history?.batches.map((batch) => (
             <li key={batch.id}>
-              <button
+              <Button
                 type="button"
                 className={`${buttonClass} w-full text-left [overflow-wrap:anywhere]`}
                 onClick={() => void showBatch(batch.id)}
@@ -475,19 +476,19 @@ export function RevisionReviewPanel({
                     "Unknown time"
                   )}
                 </span>
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
         {history?.nextCursor ? (
-          <button
+          <Button
             type="button"
             className={buttonClass}
             disabled={loading}
             onClick={() => setBatchPage(history.nextCursor)}
           >
             Load more feedback batches
-          </button>
+          </Button>
         ) : null}
         {detailLoading ? (
           <p role="status" className="text-xs text-muted">
@@ -597,14 +598,14 @@ export function RevisionReviewPanel({
               </p>
             )}
             {detail.outputNextCursor ? (
-              <button
+              <Button
                 type="button"
                 className={buttonClass}
                 disabled={detailLoading}
                 onClick={() => void showBatch(detail.batch.id, detail.outputNextCursor)}
               >
                 Load more revision outputs
-              </button>
+              </Button>
             ) : null}
           </section>
         ) : null}

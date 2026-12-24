@@ -1,6 +1,5 @@
-import Link from "next/link";
-
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
+import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/page-sections";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
@@ -99,9 +98,9 @@ async function FailureGroupsPage({
         <PageHeader actions={factorySelector} actionsRightOnDesktop title="Failure groups" />
         <div className="ui-sheet space-y-3 p-5">
           <p className="type-body">Check the failure group filters and try again.</p>
-          <Link className="ui-button" href={reset}>
+          <ButtonLink className="ui-button" href={reset}>
             Reset filters
-          </Link>
+          </ButtonLink>
         </div>
       </PageContainer>
     );
@@ -196,27 +195,30 @@ async function FailureGroupsPage({
         <section aria-label="Failure groups" className="ui-sheet space-y-3 px-4 py-6 sm:px-5">
           <h2 className="type-section-title">This page of results is unavailable</h2>
           <p className="type-secondary text-muted">The list changed since this page was opened.</p>
-          <Link className="ui-button" href={workspaceFailureGroupsPath(workspaceSlug, preserved)}>
+          <ButtonLink
+            className="ui-button"
+            href={workspaceFailureGroupsPath(workspaceSlug, preserved)}
+          >
             View first page
-          </Link>
+          </ButtonLink>
         </section>
       ) : (
         <EmptyState
           action={
             filtered || after ? (
-              <Link
+              <ButtonLink
                 className="ui-button"
                 href={filtered ? reset : workspaceFailureGroupsPath(workspaceSlug, preserved)}
               >
                 {filtered ? "Clear filters" : "View first page"}
-              </Link>
+              </ButtonLink>
             ) : (
-              <Link
+              <ButtonLink
                 className="ui-button"
                 href={workspaceRunsPath(workspaceSlug, { factory: scope.factoryId })}
               >
                 Browse runs
-              </Link>
+              </ButtonLink>
             )
           }
           description={

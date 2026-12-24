@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { BlockedNote, EmptyState } from "@/components/ui/page-sections";
 import { Status, type StatusValue } from "@/components/ui/status";
@@ -190,13 +191,13 @@ function CreateMachineToken({
         <p className="type-secondary text-muted">
           Access ends when this grant expires, changes, or is revoked.
         </p>
-        <button className="ui-button ui-button-primary" type="submit">
+        <Button className="ui-button ui-button-primary" type="submit">
           <ActionButtonLabel
             idle="Create machine token"
             pending={action.isBusy}
             pendingLabel="Creating…"
           />
-        </button>
+        </Button>
       </fieldset>
     </form>
   );
@@ -234,13 +235,13 @@ function RevokeMachineToken({ endpoint, token }: { endpoint: string; token: Toke
       pendingLabel="Revoking…"
       title={<span className="[overflow-wrap:anywhere]">Revoke {token.name}?</span>}
       trigger={
-        <button
+        <Button
           aria-label={`Revoke token ${token.name}`}
           className="ui-button-danger"
           type="button"
         >
           Revoke token
-        </button>
+        </Button>
       }
     />
   );

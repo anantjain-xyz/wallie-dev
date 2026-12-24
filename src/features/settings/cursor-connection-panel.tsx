@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button, ButtonAnchor } from "@/components/ui/button";
 import { useOptionalToast } from "@/components/ui/toast";
 import { withAccessDeadline } from "@/features/settings/access-request-deadline";
 import { ConnectionEvidence, CredentialSummary } from "@/features/settings/connection-evidence";
@@ -250,11 +251,16 @@ export function CursorConnectionPanel({
       {!status.connected ? (
         <div className="flex flex-wrap items-center gap-2">
           {activeFlowId && flow?.loginUrl ? (
-            <a className="ui-button" href={flow.loginUrl} rel="noreferrer" target="_blank">
+            <ButtonAnchor
+              className="ui-button"
+              href={flow.loginUrl}
+              rel="noreferrer"
+              target="_blank"
+            >
               Open Cursor sign-in
-            </a>
+            </ButtonAnchor>
           ) : null}
-          <button
+          <Button
             className="ui-button-primary"
             disabled={isBusy || removal.checking}
             onClick={() => void connect()}
@@ -266,7 +272,7 @@ export function CursorConnectionPanel({
               pending={connecting}
               pendingLabel={flow?.status === "prompted" ? "Waiting for sign-in…" : "Starting…"}
             />
-          </button>
+          </Button>
         </div>
       ) : null}
       {removal.feedback}

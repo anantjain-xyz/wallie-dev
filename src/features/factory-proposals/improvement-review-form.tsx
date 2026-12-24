@@ -12,6 +12,7 @@ import {
 } from "react";
 import { z } from "zod";
 
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { useSavedValue } from "@/features/settings/use-saved-value";
 import { factoryProposalUuidSchema } from "@/lib/factory-proposals/contracts";
@@ -306,29 +307,29 @@ export function ImprovementReviewForm({
             These review actions don’t assign anyone or start work.
           </p>
           <div className="flex flex-wrap gap-2">
-            <button
+            <Button
               className="ui-button ui-button-primary"
               type="submit"
               disabled={busy || !note.trim()}
             >
               Add comment
-            </button>
-            <button
+            </Button>
+            <Button
               className="ui-button"
               type="button"
               disabled={busy}
               onClick={() => submit("investigate")}
             >
               Mark for investigation
-            </button>
-            <button
+            </Button>
+            <Button
               className="ui-button"
               type="button"
               disabled={busy}
               onClick={() => submit("revise")}
             >
               Request revision
-            </button>
+            </Button>
             <DestructiveConfirmationDialog
               actionLabel="Dismiss revision"
               description={`Dismissal closes review and prevents publication of revision ${revisionNumber}. Previous discussion and evidence are kept.`}
@@ -346,9 +347,9 @@ export function ImprovementReviewForm({
               pendingLabel="Dismissing revision…"
               title={`Dismiss revision ${revisionNumber}?`}
               trigger={
-                <button className="ui-button" disabled={busy} type="button">
+                <Button className="ui-button" disabled={busy} type="button">
                   Dismiss revision
-                </button>
+                </Button>
               }
             />
           </div>
@@ -374,19 +375,19 @@ export function ImprovementReviewForm({
           <p className="type-secondary text-muted">
             {actionLabels[pending.action]} · Revision {revisionNumber}
           </p>
-          <button
+          <Button
             className="ui-button"
             type="button"
             disabled={busy}
             onClick={() => void send(pending, true)}
           >
             Retry same review
-          </button>
+          </Button>
         </div>
       ) : null}
       {needsReload && canReview ? (
         <div className="space-y-2">
-          <button
+          <Button
             className="ui-button"
             type="button"
             disabled={refreshing}
@@ -396,7 +397,7 @@ export function ImprovementReviewForm({
             }}
           >
             {refreshing ? "Reloading review…" : "Reload review"}
-          </button>
+          </Button>
         </div>
       ) : null}
       {drafts.length ? (
@@ -422,7 +423,7 @@ export function ImprovementReviewForm({
                 />
               </label>
               <div className="flex flex-wrap gap-2">
-                <button
+                <Button
                   className="ui-button"
                   type="button"
                   onClick={async () => {
@@ -442,8 +443,8 @@ export function ImprovementReviewForm({
                   }}
                 >
                   Copy note
-                </button>
-                <button
+                </Button>
+                <Button
                   aria-label={`Discard note for revision ${draft.revisionNumber}`}
                   className="ui-button"
                   type="button"
@@ -455,7 +456,7 @@ export function ImprovementReviewForm({
                   }}
                 >
                   Discard note
-                </button>
+                </Button>
               </div>
             </div>
           ))}

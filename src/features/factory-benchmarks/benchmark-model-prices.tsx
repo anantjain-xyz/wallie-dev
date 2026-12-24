@@ -5,7 +5,9 @@ import { useId, useRef, useState, useTransition, type FormEvent } from "react";
 
 import { formatUtcDate } from "@/components/insights/format";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogFooter } from "@/components/ui/dialog";
+import { GlassFill } from "@/components/ui/glass";
 import { ContentSection } from "@/components/ui/page-sections";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import type { FlashMessage } from "@/features/settings/settings-types";
@@ -115,9 +117,9 @@ function StoredPriceNote({
         <p className="type-secondary min-w-0 text-muted" role="status">
           The saved price could not be checked, so saving is paused. Your entries are kept.
         </p>
-        <button className="ui-button min-h-11 sm:min-h-0" onClick={onCheckAgain} type="button">
+        <Button className="ui-button min-h-11 sm:min-h-0" onClick={onCheckAgain} type="button">
           Check again
-        </button>
+        </Button>
       </div>
     );
   }
@@ -141,14 +143,14 @@ function PriceLoadFailed() {
       <p className="type-secondary min-w-0">
         Model prices could not be loaded. The results above don’t depend on them.
       </p>
-      <button
+      <Button
         className="ui-button min-h-11 sm:min-h-0"
         disabled={pending}
         onClick={() => startTransition(() => router.refresh())}
         type="button"
       >
         <ActionButtonLabel idle="Try again" pending={pending} pendingLabel="Trying again…" />
-      </button>
+      </Button>
     </div>
   );
 }
@@ -333,7 +335,7 @@ export function BenchmarkModelPrices({
                   </p>
                 </div>
                 {canManage ? (
-                  <button
+                  <Button
                     aria-haspopup="dialog"
                     aria-label={`${label} for ${row.modelKey}`}
                     className="ui-button min-h-11 sm:min-h-0"
@@ -347,7 +349,7 @@ export function BenchmarkModelPrices({
                     type="button"
                   >
                     {label}
-                  </button>
+                  </Button>
                 ) : null}
               </div>
               <p
@@ -510,9 +512,10 @@ export function BenchmarkModelPrices({
               </fieldset>
               <DialogFooter>
                 <DialogClose className="ui-button" disabled={action.isBusy}>
+                  <GlassFill />
                   Cancel
                 </DialogClose>
-                <button
+                <Button
                   className="ui-button ui-button-primary"
                   disabled={action.isBusy || savingPaused}
                   type="submit"
@@ -522,7 +525,7 @@ export function BenchmarkModelPrices({
                     pending={action.isBusy}
                     pendingLabel="Saving price…"
                   />
-                </button>
+                </Button>
               </DialogFooter>
             </form>
           ) : null}

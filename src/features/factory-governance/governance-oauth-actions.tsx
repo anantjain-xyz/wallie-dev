@@ -4,8 +4,10 @@ import { useRouter } from "next/navigation";
 import { useId, useRef, useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { GovernanceSelect } from "./governance-fields";
+import { GlassFill } from "@/components/ui/glass";
 import type { GovernanceOAuthData } from "@/features/factory-governance/governance-oauth-data";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
@@ -154,6 +156,7 @@ export function RegisterOAuthClient({
           if (action.isBusy) event.preventDefault();
         }}
       >
+        <GlassFill />
         <span className="group-open/registration:hidden">Register OAuth client</span>
         <span className="hidden group-open/registration:inline">OAuth client registration</span>
       </summary>
@@ -234,7 +237,7 @@ export function RegisterOAuthClient({
             ))}
             {fieldMessage("scopes")}
           </fieldset>
-          <button
+          <Button
             className="ui-button-primary min-h-11 sm:min-h-9"
             disabled={unconfirmed}
             type="submit"
@@ -244,7 +247,7 @@ export function RegisterOAuthClient({
               pending={action.isBusy}
               pendingLabel="Registering…"
             />
-          </button>
+          </Button>
         </fieldset>
       </form>
     </details>
@@ -304,7 +307,7 @@ export function RevokeOAuthAccess({
       pendingLabel={registration ? "Revoking…" : "Disconnecting…"}
       title={registration ? `Revoke registration for ${name}?` : `Disconnect ${name}?`}
       trigger={
-        <button
+        <Button
           aria-label={
             registration
               ? `${label} for ${name}`
@@ -314,7 +317,7 @@ export function RevokeOAuthAccess({
           type="button"
         >
           {label}
-        </button>
+        </Button>
       }
     >
       {!registration && authorizer ? (

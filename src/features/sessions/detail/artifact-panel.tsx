@@ -17,6 +17,7 @@ import {
 import { flushSync } from "react-dom";
 import { usePathname, useSearchParams } from "next/navigation";
 
+import { Button } from "@/components/ui/button";
 import { useChangeMotion } from "@/components/ui/use-change-motion";
 import { CheckIcon } from "@/components/shared/icons/check-icon";
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
@@ -1351,7 +1352,7 @@ function ArtifactPanelStage({
       </div>
       {activeTab === "versions" ? (
         <div aria-labelledby="artifact-versions-tab" id="artifact-versions-panel" role="tabpanel">
-          <button
+          <Button
             type="button"
             className="ui-button mb-3 min-h-11 focus-visible:outline-accent sm:min-h-8"
             onClick={() => {
@@ -1360,7 +1361,7 @@ function ArtifactPanelStage({
             }}
           >
             Compare versions
-          </button>
+          </Button>
           {metadataLoading ? <ProgressHint text="Loading versions…" /> : null}
           {metadataError ? (
             <FailureHint

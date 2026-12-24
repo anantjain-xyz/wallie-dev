@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import { Button } from "@/components/ui/button";
 import type { BotSessionEventNotice } from "@/lib/bots/message-payload";
 import { cn } from "@/lib/utils";
 
@@ -148,7 +149,7 @@ export function BotSessionEventRow({
         {actions.length ? (
           <span className="inline-flex flex-wrap gap-1">
             {actions.map((action) => (
-              <button
+              <Button
                 aria-label={`Ask ${botName}: ${action.text}`}
                 className="ui-button min-h-[26px] px-2 py-0.5 text-xs whitespace-nowrap"
                 key={action.label}
@@ -156,7 +157,7 @@ export function BotSessionEventRow({
                 type="button"
               >
                 {action.label}
-              </button>
+              </Button>
             ))}
           </span>
         ) : null}

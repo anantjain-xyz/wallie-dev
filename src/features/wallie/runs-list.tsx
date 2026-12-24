@@ -4,6 +4,7 @@ import Link from "next/link";
 import { formatUtcDay, formatUtcTime } from "@/components/insights/format";
 import { formatUtcTimestamp } from "@/components/shared/time-format";
 import { TimeDisplay } from "@/components/shared/time-display";
+import { ButtonLink } from "@/components/ui/button";
 import { ContentSection, EmptyState } from "@/components/ui/page-sections";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { Status, agentRunStatusValue } from "@/components/ui/status";
@@ -111,13 +112,13 @@ export function RunsList({
             state.kind === "error" ? (
               <RunsListRefresh label="Try again" />
             ) : state.kind === "invalid-query" ? (
-              <Link className="ui-button" href={clearHref} prefetch={false}>
+              <ButtonLink className="ui-button" href={clearHref} prefetch={false}>
                 Clear filters
-              </Link>
+              </ButtonLink>
             ) : (
-              <Link className="ui-button" href={latestHref}>
+              <ButtonLink className="ui-button" href={latestHref}>
                 View latest runs
-              </Link>
+              </ButtonLink>
             )
           }
           alert
@@ -139,9 +140,9 @@ export function RunsList({
       ) : firstRun ? (
         <EmptyState
           action={
-            <Link className="ui-button" href={sessionsHref}>
+            <ButtonLink className="ui-button" href={sessionsHref}>
               View sessions
-            </Link>
+            </ButtonLink>
           }
           description="Each agent attempt shows up here once a session gets moving. Start from a prompt to put a run on the board."
           headingAs="h2"
@@ -179,13 +180,13 @@ export function RunsList({
               <EmptyState
                 action={
                   query.cursor ? (
-                    <Link className="ui-button" href={latestHref}>
+                    <ButtonLink className="ui-button" href={latestHref}>
                       Latest runs
-                    </Link>
+                    </ButtonLink>
                   ) : (
-                    <Link className="ui-button" href={clearHref} prefetch={false}>
+                    <ButtonLink className="ui-button" href={clearHref} prefetch={false}>
                       Clear filters
-                    </Link>
+                    </ButtonLink>
                   )
                 }
                 description={
@@ -246,12 +247,12 @@ export function RunsList({
                   {query.cursor || state.page.nextCursor ? (
                     <nav aria-label="Run list pages" className="flex flex-wrap gap-2">
                       {query.cursor ? (
-                        <Link className="ui-button" href={latestHref} prefetch={false}>
+                        <ButtonLink className="ui-button" href={latestHref} prefetch={false}>
                           Latest runs
-                        </Link>
+                        </ButtonLink>
                       ) : null}
                       {state.page.nextCursor ? (
-                        <Link
+                        <ButtonLink
                           className="ui-button"
                           href={runsListPageHref(
                             workspaceSlug,
@@ -262,7 +263,7 @@ export function RunsList({
                           prefetch={false}
                         >
                           Older runs
-                        </Link>
+                        </ButtonLink>
                       ) : null}
                     </nav>
                   ) : null}

@@ -1,5 +1,4 @@
-import Link from "next/link";
-
+import { ButtonLink } from "@/components/ui/button";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
 import { routingDraftEvidenceHrefs } from "@/features/factory-definition/routing-draft-evidence";
@@ -105,25 +104,25 @@ export function RoutingCanaryAlertEvidence({
           {numberFormat.format(alert.evidence.resolvedTrials)} resolved trials
         </p>
         <div className="flex flex-wrap gap-2">
-          <Link className="ui-button" href={evidenceLinks.comparison} prefetch={false}>
+          <ButtonLink className="ui-button" href={evidenceLinks.comparison} prefetch={false}>
             Open exact benchmark configuration
-          </Link>
-          <Link className="ui-button" href={evidenceLinks.suite} prefetch={false}>
+          </ButtonLink>
+          <ButtonLink className="ui-button" href={evidenceLinks.suite} prefetch={false}>
             Open frozen suite revision
-          </Link>
+          </ButtonLink>
         </div>
       </div>
       {rollbackHref || liveReportHref ? (
         <div className="flex flex-wrap gap-2">
           {rollbackHref ? (
-            <Link className="ui-button-primary" href={rollbackHref} prefetch={false}>
+            <ButtonLink className="ui-button-primary" href={rollbackHref} prefetch={false}>
               Review rollback
-            </Link>
+            </ButtonLink>
           ) : null}
           {liveReportHref ? (
-            <Link className="ui-button" href={liveReportHref} prefetch={false}>
+            <ButtonLink className="ui-button" href={liveReportHref} prefetch={false}>
               View live canary outcomes
-            </Link>
+            </ButtonLink>
           ) : null}
         </div>
       ) : null}

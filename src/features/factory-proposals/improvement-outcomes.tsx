@@ -10,6 +10,7 @@ import {
 import { Legend } from "@/components/insights/legend";
 import { RangeMark, SegmentBar } from "@/components/insights/marks";
 import { compareMeasures, StatTile, StatTiles } from "@/components/insights/stat-tiles";
+import { ButtonLink } from "@/components/ui/button";
 import { ContentSection } from "@/components/ui/page-sections";
 import { Status } from "@/components/ui/status";
 import type { FactoryImprovementAdoption } from "@/lib/factory-proposals/adoption-contracts";
@@ -366,9 +367,13 @@ export function ImprovementOutcomes({
               <span>
                 Rolling back restores release #{baseline.activationNumber} for new sessions.
               </span>
-              <Link className="ui-button" href={`${rollbackPath}#candidate-tests`} prefetch={false}>
+              <ButtonLink
+                className="ui-button"
+                href={`${rollbackPath}#candidate-tests`}
+                prefetch={false}
+              >
                 Review rollback
-              </Link>
+              </ButtonLink>
             </>
           ) : (
             <span>

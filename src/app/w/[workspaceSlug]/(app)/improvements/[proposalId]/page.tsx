@@ -14,6 +14,7 @@ import { formatCount, formatPercentFromBps, formatUtcDateTime } from "@/componen
 import { Stepper } from "@/components/insights/lists";
 import { Verdict } from "@/components/insights/verdict";
 import { BackLink } from "@/components/ui/back-link";
+import { ButtonAnchor, ButtonLink } from "@/components/ui/button";
 import { ContentSection } from "@/components/ui/page-sections";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
@@ -272,33 +273,33 @@ export default async function ImprovementPage({
         ) : null;
       case "pull-request":
         return (
-          <a className="ui-button ui-button-primary" href={action.url}>
+          <ButtonAnchor className="ui-button ui-button-primary" href={action.url}>
             Open pull request #{action.number}
-          </a>
+          </ButtonAnchor>
         );
       case "discussion":
         return review.canReview ? (
-          <Link className="ui-button ui-button-primary" href="#discussion">
+          <ButtonLink className="ui-button ui-button-primary" href="#discussion">
             {action.label}
-          </Link>
+          </ButtonLink>
         ) : null;
       case "rollback":
         return rollbackHref ? (
-          <Link className="ui-button ui-button-primary" href={rollbackHref} prefetch={false}>
+          <ButtonLink className="ui-button ui-button-primary" href={rollbackHref} prefetch={false}>
             Review rollback
-          </Link>
+          </ButtonLink>
         ) : null;
       case "failure-group":
         return groupHref ? (
-          <Link className="ui-button ui-button-primary" href={groupHref} prefetch={false}>
+          <ButtonLink className="ui-button ui-button-primary" href={groupHref} prefetch={false}>
             Review the failure group
-          </Link>
+          </ButtonLink>
         ) : null;
       case "latest-revision":
         return (
-          <Link className="ui-button ui-button-primary" href={latestRevisionHref}>
+          <ButtonLink className="ui-button ui-button-primary" href={latestRevisionHref}>
             Open latest revision
-          </Link>
+          </ButtonLink>
         );
       default:
         return null;
@@ -578,9 +579,9 @@ export default async function ImprovementPage({
             {historical ? (
               <div className="flex flex-wrap items-center gap-2">
                 <p className="type-secondary text-muted">Discussion for an earlier revision.</p>
-                <Link className="ui-button" href={latestRevisionHref}>
+                <ButtonLink className="ui-button" href={latestRevisionHref}>
                   Open latest revision
-                </Link>
+                </ButtonLink>
               </div>
             ) : dismissed ? (
               <p className="type-secondary text-muted">
@@ -623,20 +624,20 @@ export default async function ImprovementPage({
             {before.data || review.nextEventBefore ? (
               <nav aria-label="Discussion pages" className="flex flex-wrap gap-2">
                 {before.data ? (
-                  <Link
+                  <ButtonLink
                     className="ui-button"
                     href={`${revisionHref(proposal.revisionId)}#discussion`}
                   >
                     Latest comments
-                  </Link>
+                  </ButtonLink>
                 ) : null}
                 {review.nextEventBefore ? (
-                  <Link
+                  <ButtonLink
                     className="ui-button"
                     href={`${revisionHref(proposal.revisionId, review.nextEventBefore)}#discussion`}
                   >
                     Earlier comments
-                  </Link>
+                  </ButtonLink>
                 ) : null}
               </nav>
             ) : null}

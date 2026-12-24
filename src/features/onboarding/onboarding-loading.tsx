@@ -7,7 +7,7 @@ import { SkeletonBlock } from "@/components/ui/skeleton";
  */
 export function OnboardingLoading() {
   return (
-    <div className="min-h-[100svh] bg-sheet text-foreground dark:bg-canvas">
+    <div className="min-h-[100svh] bg-page text-foreground">
       <main
         className="mx-auto w-full max-w-[944px] lg:max-w-[1160px] pb-[max(2rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-[max(0.875rem,env(safe-area-inset-top))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pt-[max(1.5rem,env(safe-area-inset-top))]"
         id="main-content"

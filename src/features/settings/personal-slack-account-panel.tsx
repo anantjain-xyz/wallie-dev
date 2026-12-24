@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { z } from "zod/v4";
 
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { ResourceIdDetails } from "@/features/factory-connectors/catalog";
 import { connectorCommand, readConnectorResponse } from "@/features/factory-connectors/request";
@@ -169,9 +170,9 @@ export function PersonalSlackAccountPanel({
                   ? "Some Slack workspaces couldn’t be loaded."
                   : "Slack accounts are unavailable."}
               </p>
-              <button className="ui-button" onClick={refresh} type="button">
+              <Button className="ui-button" onClick={refresh} type="button">
                 Reload Slack accounts
-              </button>
+              </Button>
             </div>
           ) : null}
           {!accounts.entries.length && !accounts.failed ? (
@@ -231,7 +232,7 @@ export function PersonalSlackAccountPanel({
                     ) : installation.status === "credential_unavailable" ? (
                       <p className="text-sm text-muted">Slack workspace access unavailable.</p>
                     ) : accounts.configured ? (
-                      <button
+                      <Button
                         className="ui-button"
                         disabled={action.isBusy}
                         onClick={() => {
@@ -245,7 +246,7 @@ export function PersonalSlackAccountPanel({
                         type="button"
                       >
                         Link my Slack account
-                      </button>
+                      </Button>
                     ) : null}
                   </li>
                 );

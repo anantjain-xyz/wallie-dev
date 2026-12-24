@@ -3,6 +3,7 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import {
   InlineActionMessage,
@@ -188,7 +189,7 @@ function MergeOnApprovalControls({
           </fieldset>
           <div className="flex flex-wrap gap-3">
             {canManage ? (
-              <button
+              <Button
                 className="ui-button-primary"
                 disabled={save.isBusy || conflict}
                 type="submit"
@@ -198,18 +199,18 @@ function MergeOnApprovalControls({
                   pending={save.isBusy}
                   pendingLabel="Saving…"
                 />
-              </button>
+              </Button>
             ) : null}
-            <button className="ui-button" disabled={save.isBusy} onClick={reload} type="button">
+            <Button className="ui-button" disabled={save.isBusy} onClick={reload} type="button">
               Reload saved setting
-            </button>
+            </Button>
           </div>
         </form>
       ) : null}
       {loadState === "error" ? (
-        <button className="ui-button" onClick={reload} type="button">
+        <Button className="ui-button" onClick={reload} type="button">
           Retry loading setting
-        </button>
+        </Button>
       ) : null}
       <InlineActionMessage message={message} />
     </section>

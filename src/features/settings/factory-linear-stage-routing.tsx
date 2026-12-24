@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
@@ -236,7 +237,7 @@ export function FactoryLinearStageRoutingControls({
       {canManage ? (
         <div className="flex flex-col items-end gap-2 border-t border-border pt-4">
           {needsReload && onReload ? (
-            <button
+            <Button
               className="ui-button"
               disabled={pending}
               onClick={() => {
@@ -252,9 +253,9 @@ export function FactoryLinearStageRoutingControls({
               type="button"
             >
               Reload routing options
-            </button>
+            </Button>
           ) : null}
-          <button
+          <Button
             className="ui-button-primary"
             disabled={pending || invalid || needsReload || !dirty}
             onClick={() => {
@@ -264,7 +265,7 @@ export function FactoryLinearStageRoutingControls({
             type="button"
           >
             <ActionButtonLabel idle="Save stage routing" pending={pending} pendingLabel="Saving…" />
-          </button>
+          </Button>
           <InlineActionMessage className="w-full" message={feedback} />
         </div>
       ) : (

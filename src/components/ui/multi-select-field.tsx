@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export type MultiSelectOption = {
@@ -169,13 +170,13 @@ export function MultiSelectField({
           </ul>
         )}
         <div className="ui-multi-select-sheet-footer" hidden={!isSheet}>
-          <button
+          <Button
             className="ui-button-primary w-full"
             onClick={() => collapse({ restoreFocus: true })}
             type="button"
           >
             Done
-          </button>
+          </Button>
         </div>
       </div>
       <p className="type-annotation text-muted" id={descriptionId}>

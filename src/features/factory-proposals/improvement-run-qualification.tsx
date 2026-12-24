@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
 import { SelectField, type SelectOption } from "@/components/ui/select";
 
@@ -241,9 +242,9 @@ export function ImprovementRunQualification({
       }}
     >
       <DialogTrigger asChild>
-        <button className="ui-button ui-button-primary" disabled={started} type="button">
+        <Button className="ui-button ui-button-primary" disabled={started} type="button">
           {started ? "Qualification started" : "Run qualification"}
-        </button>
+        </Button>
       </DialogTrigger>
       <DialogContent
         bodyClassName="max-h-[70vh] overflow-y-auto pr-1"
@@ -405,7 +406,7 @@ export function ImprovementRunQualification({
             </p>
           ) : null}
           <DialogFooter className="mt-0">
-            <button
+            <Button
               className="ui-button ui-button-primary"
               disabled={pending || !profiles.length}
               type="submit"
@@ -415,7 +416,7 @@ export function ImprovementRunQualification({
                 pending={pending}
                 pendingLabel="Starting qualification…"
               />
-            </button>
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>

@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 
 import { XIcon } from "@/components/shared/icons/x-icon";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/page-sections";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
@@ -178,7 +179,7 @@ export function WorkspaceMembersSection({
                 {canManageRow ? (
                   <div className="col-start-2 row-start-2 justify-self-end sm:col-start-3 sm:row-start-1">
                     <WorkspaceRosterActions label={memberActionIdentity(member)}>
-                      <button
+                      <Button
                         aria-label={`Change workspace role (${roleLabel(member.role)}) for ${memberActionIdentity(member)}`}
                         className="ui-button min-h-9"
                         disabled={busyAction !== null}
@@ -195,7 +196,7 @@ export function WorkspaceMembersSection({
                           pending={roleBusy}
                           pendingLabel="Saving…"
                         />
-                      </button>
+                      </Button>
                       <DestructiveConfirmationDialog
                         actionLabel="Remove member"
                         cancelLabel="Keep member"
@@ -222,7 +223,7 @@ export function WorkspaceMembersSection({
                         pendingLabel="Removing…"
                         title={`Remove ${memberDisplayName(member)} from the workspace?`}
                         trigger={
-                          <button
+                          <Button
                             aria-label={`Remove ${memberActionIdentity(member)} from the workspace`}
                             className="ui-button min-h-9 gap-2"
                             disabled={busyAction !== null}
@@ -230,7 +231,7 @@ export function WorkspaceMembersSection({
                           >
                             <XIcon />
                             Remove
-                          </button>
+                          </Button>
                         }
                       />
                     </WorkspaceRosterActions>
@@ -291,15 +292,15 @@ export function WorkspaceMembersSection({
             </div>
           ) : null}
           <DialogFooter>
-            <button
+            <Button
               className="ui-button"
               disabled={busyAction?.startsWith("role:")}
               onClick={() => setMemberRoleTarget(null)}
               type="button"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               className="ui-button-primary"
               disabled={
                 busyAction?.startsWith("role:") || memberRoleDraft === memberRoleTarget?.role
@@ -314,7 +315,7 @@ export function WorkspaceMembersSection({
                 pending={Boolean(busyAction?.startsWith("role:"))}
                 pendingLabel="Saving…"
               />
-            </button>
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -2,6 +2,7 @@ import "server-only";
 
 import Link from "next/link";
 
+import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/page-sections";
 import { ConnectionEvidence, connectionViewLink } from "@/features/settings/connection-evidence";
 import { DisconnectPersonalClient } from "@/features/settings/personal-oauth-actions";
@@ -200,14 +201,14 @@ export async function PersonalOAuthConnections({
       {(afterOAuthGrant || data.next) && (
         <div className="mt-3 flex flex-wrap gap-2">
           {afterOAuthGrant && (
-            <Link className="ui-button" href={pageHref(history)}>
+            <ButtonLink className="ui-button" href={pageHref(history)}>
               First page
-            </Link>
+            </ButtonLink>
           )}
           {data.next && (
-            <Link className="ui-button" href={pageHref(history, data.next)}>
+            <ButtonLink className="ui-button" href={pageHref(history, data.next)}>
               Next page
-            </Link>
+            </ButtonLink>
           )}
         </div>
       )}

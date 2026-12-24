@@ -5,6 +5,7 @@ import { formatCount, formatDurationMs, formatUsd, toMeasure } from "@/component
 import { Legend } from "@/components/insights/legend";
 import { FactList } from "@/components/insights/lists";
 import { SegmentBar } from "@/components/insights/marks";
+import { ButtonLink } from "@/components/ui/button";
 import { ContentSection, EmptyState } from "@/components/ui/page-sections";
 import { Status, type StatusValue } from "@/components/ui/status";
 import type {
@@ -231,14 +232,14 @@ export function BenchmarkComparisonTrials({
           {firstHref || nextHref ? (
             <nav aria-label="Trial pages" className="flex flex-wrap gap-2">
               {firstHref ? (
-                <Link className="ui-button" href={firstHref} prefetch={false}>
+                <ButtonLink className="ui-button" href={firstHref} prefetch={false}>
                   First trials
-                </Link>
+                </ButtonLink>
               ) : null}
               {nextHref ? (
-                <Link className="ui-button" href={nextHref} prefetch={false}>
+                <ButtonLink className="ui-button" href={nextHref} prefetch={false}>
                   Next trials
-                </Link>
+                </ButtonLink>
               ) : null}
             </nav>
           ) : null}

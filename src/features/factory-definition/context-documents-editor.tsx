@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { Button } from "@/components/ui/button";
 import type { ContextDocumentReference } from "@/lib/factory-context/contracts";
 
 import {
@@ -89,7 +90,7 @@ export function ContextDocumentsEditor({
               The exact revision must be available under the selected execution grant and version.
             </p>
           ) : null}
-          <button
+          <Button
             type="button"
             className="ui-button"
             disabled={
@@ -102,7 +103,7 @@ export function ContextDocumentsEditor({
             {value.some(({ sourceId }) => sourceId === proposal.sourceId)
               ? "Replace pin with requested revision"
               : "Add requested revision to draft"}
-          </button>
+          </Button>
         </div>
       ) : null}
       {value.length ? (
@@ -138,7 +139,7 @@ export function ContextDocumentsEditor({
                       if (revisionId) pinDocument({ ...pin, revisionId });
                     }}
                   />
-                  <button
+                  <Button
                     type="button"
                     className="ui-button"
                     aria-label={`Remove ${name}`}
@@ -149,7 +150,7 @@ export function ContextDocumentsEditor({
                     }}
                   >
                     Remove
-                  </button>
+                  </Button>
                 </div>
               </li>
             );

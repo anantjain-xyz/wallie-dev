@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { PageSection } from "@/components/ui/page-shell";
 import type { RunTranscriptPage } from "@/features/wallie/run-transcript-contracts";
 import { RunTranscriptLive } from "@/features/wallie/run-transcript-live";
@@ -80,7 +81,7 @@ export function BenchmarkTrialTranscriptRetry({
               : "Couldn’t load the transcript."}
         </p>
         {state !== "unavailable" ? (
-          <button
+          <Button
             ref={button}
             type="button"
             aria-disabled={pending}
@@ -90,7 +91,7 @@ export function BenchmarkTrialTranscriptRetry({
             }}
           >
             <ActionButtonLabel idle="Retry transcript" pending={pending} pendingLabel="Retrying…" />
-          </button>
+          </Button>
         ) : null}
       </div>
     </PageSection>

@@ -5,6 +5,7 @@ import { Delta, type DeltaProps } from "@/components/insights/stat-tiles";
 import { InfoGlyph } from "@/components/insights/verdict";
 import { ArrowRightIcon } from "@/components/shared/icons/arrow-right-icon";
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
+import { ButtonLink } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 import { DisclosureHashReveal } from "./analytics-disclosure-reveal";
@@ -40,7 +41,7 @@ export function TextLink({
 }
 
 /** A link styled as a secondary button, for the one action a sheet note offers. */
-export function ButtonLink({
+export function NoteButtonLink({
   children,
   className,
   href,
@@ -50,7 +51,7 @@ export function ButtonLink({
   href: string;
 }) {
   return (
-    <Link
+    <ButtonLink
       className={cn(
         "ui-button inline-flex h-8 items-center bg-transparent px-3 text-[13px] whitespace-nowrap hover:bg-control-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
         className,
@@ -59,7 +60,7 @@ export function ButtonLink({
       prefetch={false}
     >
       {children}
-    </Link>
+    </ButtonLink>
   );
 }
 

@@ -2,6 +2,7 @@ import { useId, type ComponentProps, type ReactNode } from "react";
 
 import { SearchIcon } from "@/components/shared/icons/search-icon";
 import { XIcon } from "@/components/shared/icons/x-icon";
+import { Button } from "@/components/ui/button";
 import { SelectTrigger } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
@@ -50,13 +51,13 @@ export function ClearFilters({
   ...props
 }: ComponentProps<"button">) {
   return (
-    <button
+    <Button
       type="button"
       className={cn("ui-button shrink-0 gap-1 px-2.5", FILTER_CONTROL_CLASS, className)}
       {...props}
     >
       <XIcon className="h-3.5 w-3.5" />
       <span>{children}</span>
-    </button>
+    </Button>
   );
 }

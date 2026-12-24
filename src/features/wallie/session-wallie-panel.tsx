@@ -13,6 +13,7 @@ import {
 } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { Button } from "@/components/ui/button";
 import {
   SessionActivityPlaceholder,
   SessionRunSurface,
@@ -1071,7 +1072,7 @@ function SessionWalliePanelContent({
         >
           <p>{flashMessage.text}</p>
           {flashMessage.reload ? (
-            <button
+            <Button
               className="ui-button mt-2"
               onClick={() => {
                 noticeAwaitingReload.current = flashMessage;
@@ -1081,7 +1082,7 @@ function SessionWalliePanelContent({
               type="button"
             >
               Reload run history
-            </button>
+            </Button>
           ) : null}
         </div>
       ) : null}
@@ -1195,14 +1196,14 @@ function SessionWalliePanelContent({
             ) : null}
 
             {nextRunCursor ? (
-              <button
+              <Button
                 className="ui-button"
                 disabled={isLoadingOlderRuns}
                 onClick={() => void handleLoadOlderRuns()}
                 type="button"
               >
                 {isLoadingOlderRuns ? "Loading older runs…" : "Load older runs"}
-              </button>
+              </Button>
             ) : null}
           </SessionRunHistory>
         ) : null}

@@ -19,6 +19,7 @@ import {
 } from "@/components/app-shell/workspace-shortcuts-context";
 import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortcuts";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, useDialogDrawerDocked } from "@/components/ui/dialog";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { ControlTooltip } from "@/components/ui/tooltip";
@@ -798,7 +799,7 @@ export function SessionReviewBar({
               mode.kind === "reviewable" && mode.canApprove ? "grid grid-cols-2" : "flex",
             )}
           >
-            <button
+            <Button
               ref={requestChangesTriggerRef}
               type="button"
               aria-keyshortcuts={showRequestChangesShortcut ? "r" : undefined}
@@ -810,10 +811,10 @@ export function SessionReviewBar({
               {showRequestChangesShortcut ? (
                 <ShortcutHint className="ms-1.5" keys={["R"]} tone="on-control" />
               ) : null}
-            </button>
+            </Button>
             {mode.kind === "reviewable" && mode.canApprove ? (
               <ControlTooltip content={checkingStatus} disabled={!checkingStatus}>
-                <button
+                <Button
                   ref={approveButtonRef}
                   type="button"
                   aria-keyshortcuts={showApproveShortcut ? "a" : undefined}
@@ -835,7 +836,7 @@ export function SessionReviewBar({
                     pending={phaseActionPending === "approve"}
                     pendingLabel="Approving…"
                   />
-                </button>
+                </Button>
               </ControlTooltip>
             ) : null}
           </div>

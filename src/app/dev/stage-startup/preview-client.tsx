@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
+import { Button, ButtonLink } from "@/components/ui/button";
 import type { SessionReviewData } from "@/features/sessions/detail/data";
 import { SessionDetailPageClient } from "@/features/sessions/detail/session-detail-page-client";
 import { usePublishExecution } from "@/features/sessions/detail/execution-summary";
@@ -130,9 +130,9 @@ export function StageStartupPreview() {
     return (
       <main className="mx-auto max-w-4xl p-5">
         <h1 className="text-2xl font-semibold">Workspace session fixture</h1>
-        <Link className="ui-button mt-5" href="/dev/stage-startup?open=1">
+        <ButtonLink className="ui-button mt-5" href="/dev/stage-startup?open=1">
           Open session 1
-        </Link>
+        </ButtonLink>
       </main>
     );
   return (
@@ -142,13 +142,13 @@ export function StageStartupPreview() {
         className="mx-auto flex max-w-6xl flex-wrap gap-2 px-5 pt-5"
       >
         {actions.map(([scenario, label]) => (
-          <button
+          <Button
             key={scenario}
             className="ui-button"
             onClick={() => setState((current) => ({ scenario, revision: current.revision + 1 }))}
           >
             {label}
-          </button>
+          </Button>
         ))}
       </aside>
       <SessionDetailPageClient

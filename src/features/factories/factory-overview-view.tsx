@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { getGroupedWorkspaceNavigation } from "@/components/app-shell/grouped-workspace-navigation";
 import { AGENT_PROVIDER_LABELS } from "@/components/shared/agent-provider-options";
+import { ButtonLink } from "@/components/ui/button";
 import { MetadataItem, MetadataList, PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { ContentSection, ListSheet } from "@/components/ui/page-sections";
 import { Status } from "@/components/ui/status";
@@ -565,13 +566,17 @@ function SetupChecklist({
         <OverviewSetupStep
           action={
             runtimeHref && unknownDraft ? (
-              <Link className="ui-button shrink-0" href={runtimeHref} prefetch={false}>
+              <ButtonLink className="ui-button shrink-0" href={runtimeHref} prefetch={false}>
                 Open Runtime &amp; Releases
-              </Link>
+              </ButtonLink>
             ) : runtimeHref && hasDraft === false ? (
-              <Link className="ui-button-primary shrink-0" href={runtimeHref} prefetch={false}>
+              <ButtonLink
+                className="ui-button-primary shrink-0"
+                href={runtimeHref}
+                prefetch={false}
+              >
                 Configure runtime
-              </Link>
+              </ButtonLink>
             ) : undefined
           }
           description={
@@ -589,13 +594,13 @@ function SetupChecklist({
         <OverviewSetupStep
           action={
             runtimeHref && hasDraft ? (
-              <Link
+              <ButtonLink
                 className="ui-button-primary shrink-0"
                 href={`${runtimeHref}${TEST_ANCHOR}`}
                 prefetch={false}
               >
                 Test and publish
-              </Link>
+              </ButtonLink>
             ) : undefined
           }
           description={
@@ -684,13 +689,13 @@ function LiveRelease({
                 </p>
               ) : null}
             </div>
-            <Link
+            <ButtonLink
               className="ui-button-primary shrink-0 max-sm:w-full"
               href={newSessionHref}
               prefetch={false}
             >
               New session
-            </Link>
+            </ButtonLink>
           </div>
           <PhoneDisclosure
             className="border-t border-border"
@@ -756,9 +761,9 @@ function LiveRelease({
               : "Couldn’t load or verify the live release for this factory. Refresh this page to try again."}
           </p>
           {runtimeHref ? (
-            <Link className="ui-button" href={runtimeHref} prefetch={false}>
+            <ButtonLink className="ui-button" href={runtimeHref} prefetch={false}>
               Open Runtime &amp; Releases
-            </Link>
+            </ButtonLink>
           ) : null}
         </div>
       )}

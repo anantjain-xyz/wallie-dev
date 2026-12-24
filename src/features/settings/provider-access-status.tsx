@@ -2,6 +2,7 @@
 
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { withAccessDeadline } from "@/features/settings/access-request-deadline";
 import { ConnectionEvidence } from "@/features/settings/connection-evidence";
 import { isProviderStatusStale } from "@/features/settings/provider-status-cache";
@@ -183,14 +184,14 @@ export function ProviderAccessStatusFeedback({
           {message}
         </p>
       </div>
-      <button
+      <Button
         className="ui-button-primary min-h-11"
         onClick={retry}
         ref={retryFocusRef}
         type="button"
       >
         Retry status check
-      </button>
+      </Button>
     </div>
   );
 }

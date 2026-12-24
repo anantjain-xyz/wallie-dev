@@ -199,9 +199,10 @@
   --indigo-300: #a5b4fc;
   --indigo-600: #4f46e5;
 
-  /* Precision Console surface contract: canvas → sheet → overlay.
-     Corners are square: content and overlays take their radius from
-     --content-radius / --overlay-radius (`rounded-content`, `rounded-overlay`).
+  /* Liquid Glass surface contract: ambient canvas → panel → glass.
+     Panels are plain translucent sheets; controls and everything that floats are glass, drawn by
+     src/components/ui/glass.tsx. Radii nest: --control-radius, --content-radius, --panel-radius,
+     --overlay-radius. The hex surfaces below are what text contrast is checked against.
      Floating overlays are the only surfaces allowed to cast --shadow-elevated. */
   --surface-canvas: var(--neutral-75);
   --surface-sheet: var(--neutral-0);
@@ -264,19 +265,36 @@
   --wallie-sky: #0b7fc2;
   --wallie-slate: #5b6472;
 
-  --content-radius: 0px;
-  --overlay-radius: 0px;
+  --content-radius: 12px;
+  --panel-radius: 20px;
+  --overlay-radius: 24px;
+  /* A pill up to 44px tall, a rounded rectangle on taller, wrapped buttons. */
+  --control-radius: 22px;
+
+  /* The colour field behind the app: soft, still, and what clear glass bends. */
+  --ambient-1: rgba(129, 120, 255, 0.22);
+  --ambient-2: rgba(255, 170, 120, 0.2);
+  --ambient-3: rgba(70, 200, 180, 0.18);
+  /* Panels let a little of the field through; the rim is the light on their upper edge. */
+  --panel-fill: color-mix(in srgb, var(--surface-sheet) 82%, transparent);
+  --panel-edge: rgba(35, 35, 31, 0.09);
+  --panel-rim: rgba(255, 255, 255, 0.9);
+  --shadow-panel: 0 1px 2px rgba(35, 35, 31, 0.03), 0 8px 24px rgba(35, 35, 31, 0.045);
+  /* The CSS stand-in for glass over content: header, menus, dialogs, before WebGL2 draws. */
+  --glass-fill: color-mix(in srgb, var(--surface-overlay) 78%, transparent);
+  --glass-edge: rgba(35, 35, 31, 0.12);
+  --glass-filter: blur(20px) saturate(1.6);
   --foreground: var(--text-primary);
   --muted: var(--text-secondary);
   --accent: var(--primary);
   --accent-foreground: var(--primary-foreground);
   --accent-soft: var(--primary-soft);
-  --shadow-elevated: 0 1px 1px rgba(0, 0, 0, 0.08), 0 4px 12px rgba(0, 0, 0, 0.06);
+  --shadow-elevated: 0 2px 6px rgba(0, 0, 0, 0.05), 0 18px 48px rgba(0, 0, 0, 0.14);
   --focus-ring: var(--primary);
   --focus-ring-contrast: var(--surface-sheet);
   --focus-ring-soft: var(--primary-soft);
   --subtle-hover: rgba(47, 45, 40, 0.04);
-  --overlay-backdrop: rgba(17, 17, 16, 0.46);
+  --overlay-backdrop: rgba(17, 17, 16, 0.3);
   --overlay-gutter: 16px;
   --overlay-gutter-block-start: max(var(--overlay-gutter), env(safe-area-inset-top));
   --overlay-gutter-block-end: max(var(--overlay-gutter), env(safe-area-inset-bottom));
@@ -374,12 +392,21 @@
   --accent: var(--primary);
   --accent-foreground: var(--primary-foreground);
   --accent-soft: var(--primary-soft);
-  --shadow-elevated: 0 1px 1px rgba(0, 0, 0, 0.3), 0 10px 28px rgba(0, 0, 0, 0.34);
+  --shadow-elevated: 0 2px 6px rgba(0, 0, 0, 0.3), 0 18px 48px rgba(0, 0, 0, 0.5);
+  --ambient-1: rgba(116, 104, 255, 0.24);
+  --ambient-2: rgba(226, 110, 60, 0.13);
+  --ambient-3: rgba(30, 170, 150, 0.14);
+  --panel-fill: color-mix(in srgb, var(--surface-sheet) 78%, transparent);
+  --panel-edge: rgba(255, 255, 255, 0.1);
+  --panel-rim: rgba(255, 255, 255, 0.09);
+  --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.2), 0 10px 28px rgba(0, 0, 0, 0.22);
+  --glass-fill: color-mix(in srgb, var(--surface-overlay) 74%, transparent);
+  --glass-edge: rgba(255, 255, 255, 0.16);
   --focus-ring: var(--primary);
   --focus-ring-contrast: var(--surface-sheet);
   --focus-ring-soft: var(--primary-soft);
   --subtle-hover: rgba(255, 255, 255, 0.06);
-  --overlay-backdrop: rgba(8, 8, 7, 0.72);
+  --overlay-backdrop: rgba(8, 8, 7, 0.56);
 }
 
 @supports (animation-timing-function: linear(0, 1)) {
@@ -454,6 +481,11 @@
   --color-viz-idle: var(--viz-idle);
   --radius-content: var(--content-radius);
   --radius-overlay: var(--overlay-radius);
+  --radius-panel: var(--panel-radius);
+  --radius-control: var(--control-radius);
+  /* Page backgrounds: the ambient field shows through. */
+  --color-page: transparent;
+  --color-panel: var(--panel-fill);
   --color-ink: var(--ink);
   --color-ink-hover: var(--ink-hover);
   --color-on-ink: var(--on-ink);
@@ -469,7 +501,7 @@
   html {
     min-height: 100%;
     overflow-x: clip;
-    background: var(--surface-canvas);
+    background-color: var(--surface-canvas);
     scroll-padding-block-start: var(--shell-scroll-padding);
     -webkit-tap-highlight-color: var(--accent-soft);
   }
@@ -480,12 +512,25 @@
     /* Room for a phone `PinnedBar` fixed to the bottom of the viewport. */
     padding-block-end: var(--wallie-pinned-bar-height, 0px);
     max-width: 100%;
-    background: var(--surface-canvas);
     color: var(--foreground);
     font-feature-settings:
       "cv05" 1,
       "cv10" 1;
     text-rendering: optimizeLegibility;
+  }
+
+  /* The ambient field: one element pinned to the viewport and painted once, so scrolling never
+     repaints it. An element, not body::before, because the glass can only bend what it can read. */
+  [data-ambient] {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-color: var(--surface-canvas);
+    background-image:
+      radial-gradient(60vmax 50vmax at 8% -6%, var(--ambient-1), transparent),
+      radial-gradient(52vmax 46vmax at 98% 12%, var(--ambient-2), transparent),
+      radial-gradient(60vmax 52vmax at 60% 108%, var(--ambient-3), transparent);
   }
 
   code,
@@ -527,6 +572,9 @@
 @layer components {
   .ui-shell-header {
     padding-top: env(safe-area-inset-top);
+    border-color: var(--panel-edge);
+    background: color-mix(in srgb, var(--surface-canvas) 64%, transparent);
+    backdrop-filter: var(--glass-filter);
   }
 
   .ui-shell-header-inset {
@@ -542,14 +590,13 @@
   }
 
   /* View tabs (ViewTab): the link is the tap target and the inner pill is the
-     visible state. Below `sm` the pill is a 32px rounded chip inside a 44px
-     target; from `sm` up it is the 38px square-cornered desktop tab. */
+     visible state: 32px inside a 44px target below `sm`, 38px from `sm` up. */
   .ui-view-tab {
     @apply inline-flex min-h-11 shrink-0 cursor-pointer touch-manipulation items-center rounded-content text-[13px] font-medium whitespace-nowrap text-foreground sm:min-h-9 sm:text-sm;
   }
 
   .ui-view-tab-pill {
-    @apply inline-flex h-8 items-center rounded-full border border-transparent px-2.5 transition-[background-color,border-color] duration-150 sm:h-auto sm:min-h-9 sm:rounded-content sm:py-2;
+    @apply inline-flex h-8 items-center rounded-full border border-transparent px-2.5 transition-[background-color,border-color] duration-150 sm:h-auto sm:min-h-9 sm:px-3.5 sm:py-2;
   }
 
   .ui-view-tab-label {
@@ -1109,9 +1156,22 @@
     @apply border border-border bg-control-muted px-2 py-1 font-semibold;
   }
 
-  /* Routine grouping is flat: a sheet plus rules and spacing. */
+  /* Panels hold content and stay plain, as the kit asks: translucent, rounded, a lit upper edge.
+     Clipped so full-bleed rows and headers follow the corners; `clip` keeps sticky children. */
   .ui-sheet {
-    @apply rounded-content border border-border bg-sheet;
+    @apply rounded-panel border;
+    overflow: clip;
+    border-color: var(--panel-edge);
+    background: var(--panel-fill);
+    box-shadow:
+      inset 0 1px 0 var(--panel-rim),
+      var(--shadow-panel);
+  }
+
+  /* A sheet inside a sheet is a well, not another floating panel. */
+  .ui-sheet .ui-sheet {
+    @apply rounded-content;
+    box-shadow: none;
   }
 
   .ui-command-bar {
@@ -1160,7 +1220,7 @@
 
   .ui-input,
   .ui-textarea {
-    @apply border-border-control w-full rounded-content border bg-sheet px-3 py-2.5 text-sm text-foreground outline-none transition-[border-color,box-shadow,background-color] duration-150;
+    @apply border-border-control w-full rounded-[14px] border bg-sheet px-3 py-2.5 text-sm text-foreground outline-none transition-[border-color,box-shadow,background-color] duration-150;
   }
 
   .ui-textarea {
@@ -1180,11 +1240,11 @@
   /* A composer frames a borderless textarea and the actions attached to it as
      one field, so it carries the control edge instead of the textarea. */
   .ui-composer {
-    @apply border-border-control rounded-content border bg-sheet transition-[border-color,box-shadow] duration-150;
+    @apply border-border-control rounded-panel border bg-sheet transition-[border-color,box-shadow] duration-150;
   }
 
   .ui-composer > textarea {
-    @apply block w-full resize-y rounded-content border-0 bg-transparent px-3 py-3 text-foreground outline-none;
+    @apply block w-full resize-y rounded-[inherit] border-0 bg-transparent px-3 py-3 text-foreground outline-none;
   }
 
   .ui-composer > textarea::placeholder {
@@ -1192,7 +1252,7 @@
   }
 
   .ui-composer-action {
-    @apply inline-flex min-h-9 items-center gap-1.5 rounded-content px-2 text-xs font-medium text-muted transition-[color,background-color] duration-150;
+    @apply inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-muted transition-[color,background-color] duration-150;
   }
 
   .ui-composer-action:hover {
@@ -1211,11 +1271,12 @@
   .ui-button,
   .ui-button-primary,
   .ui-button-danger {
-    @apply inline-flex cursor-pointer items-center justify-center rounded-content border px-3 py-2 text-[13px] font-medium transition-[color,background-color,border-color,box-shadow,opacity,transform] duration-150 disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex cursor-pointer items-center justify-center rounded-control border px-4 py-2 text-[13px] font-medium transition-[color,background-color,border-color,box-shadow,opacity,transform] duration-150 disabled:cursor-not-allowed disabled:opacity-60;
   }
 
   .ui-button {
-    @apply border-border bg-sheet text-foreground;
+    @apply border-border-strong bg-sheet text-foreground;
+    box-shadow: inset 0 1px 0 var(--panel-rim);
   }
 
   .ui-button:hover {
@@ -1309,7 +1370,7 @@
 
   .ui-dialog-close,
   .ui-toast-close {
-    @apply inline-flex h-8 w-8 items-center justify-center rounded-content text-muted outline-none transition-[color,background-color,transform] hover:bg-control-muted hover:text-foreground;
+    @apply inline-flex h-8 w-8 items-center justify-center rounded-full text-muted outline-none transition-[color,background-color,transform] hover:bg-control-muted hover:text-foreground;
   }
 
   .ui-dialog-close:active:not(:disabled),
@@ -1531,7 +1592,7 @@
   }
 
   .ui-select-trigger {
-    @apply flex min-h-10 items-center justify-between gap-3 rounded-content border border-border-control bg-sheet px-3 py-2.5 text-left text-sm text-foreground outline-none transition-[border-color,box-shadow,background-color] duration-150 disabled:cursor-not-allowed disabled:opacity-60;
+    @apply flex min-h-10 items-center justify-between gap-3 rounded-[14px] border border-border-control bg-sheet px-3 py-2.5 text-left text-sm text-foreground outline-none transition-[border-color,box-shadow,background-color] duration-150 disabled:cursor-not-allowed disabled:opacity-60;
   }
 
   .ui-select-trigger:hover {
@@ -1654,7 +1715,7 @@
   }
 
   .ui-toast-action {
-    @apply mt-3 inline-flex min-h-8 items-center rounded-content border border-border bg-sheet px-3 text-[13px] font-semibold text-foreground outline-none transition-[color,background-color,border-color,box-shadow] duration-150;
+    @apply mt-3 inline-flex min-h-8 items-center rounded-full border border-border bg-sheet px-3 text-[13px] font-semibold text-foreground outline-none transition-[color,background-color,border-color,box-shadow] duration-150;
   }
 
   .ui-toast-action:hover {
@@ -1897,7 +1958,7 @@
   }
 
   .ui-icon-button {
-    @apply inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-content border border-border bg-sheet text-muted transition-[color,background-color,border-color,box-shadow,opacity,transform] duration-150;
+    @apply inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-border bg-sheet text-muted transition-[color,background-color,border-color,box-shadow,opacity,transform] duration-150;
   }
 
   .ui-icon-button:hover {
@@ -1909,7 +1970,7 @@
   }
 
   .ui-filter-chip {
-    @apply inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-content border border-border bg-sheet px-3 text-[13px] font-medium text-muted transition-[color,background-color,border-color,box-shadow,transform] duration-150;
+    @apply inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-sheet px-3 text-[13px] font-medium text-muted transition-[color,background-color,border-color,box-shadow,transform] duration-150;
   }
 
   .ui-filter-chip:hover {
@@ -2007,10 +2068,10 @@
     @apply fixed left-4 top-4 z-[100] rounded-content border border-foreground bg-overlay px-4 py-2 text-sm font-semibold text-foreground;
     transform: translateY(-200%);
     transition: transform var(--motion-duration-fast) var(--motion-ease-out);
-    box-shadow: var(--shadow-elevated);
   }
 
   .ui-skip-link:focus-visible {
+    box-shadow: var(--shadow-elevated);
     transform: translateY(0);
   }
 
@@ -2610,7 +2671,8 @@
   display: none;
 }
 
-:where(button, [role="button"]):active:not(:disabled) {
+/* Glass answers a press itself. */
+:where(button, [role="button"]):active:not(:disabled, [data-glass-ready]) {
   transform: translateY(1px);
 }
 
@@ -2946,7 +3008,10 @@
   transition-timing-function: var(--motion-ease-out);
 }
 
-:is(.ui-button, .ui-button-primary, .ui-button-danger, .ui-icon-button):active:not(:disabled) {
+:is(.ui-button, .ui-button-primary, .ui-button-danger, .ui-icon-button):active:not(
+    :disabled,
+    [data-glass-ready]
+  ) {
   transform: scale(0.97);
   transition-duration: var(--motion-duration-instant);
 }

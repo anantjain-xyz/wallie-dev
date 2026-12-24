@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select";
 import { ConnectionEvidence } from "@/features/settings/connection-evidence";
 import {
@@ -159,9 +160,9 @@ export function ConnectorResources({
           <p className="text-sm text-danger" role="alert">
             Couldn’t load connector resources.
           </p>
-          <button className="ui-button-primary" onClick={refresh} type="button">
+          <Button className="ui-button-primary" onClick={refresh} type="button">
             Reload resources
-          </button>
+          </Button>
         </div>
       ) : inventory ? (
         <ProviderResources

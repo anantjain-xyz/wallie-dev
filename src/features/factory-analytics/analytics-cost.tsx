@@ -18,7 +18,7 @@ import {
   type CostSummary,
 } from "./analytics-model";
 import {
-  ButtonLink,
+  NoteButtonLink,
   MeasureNote,
   SectionDisclosure,
   SheetFoot,
@@ -92,7 +92,7 @@ export function AnalyticsCost({ periods, query, href, fieldsHref }: AnalyticsSec
       >
         <div className="ui-sheet min-w-0 scroll-mt-4" id="cost-per-merge">
           {!current ? (
-            <SheetNote action={<ButtonLink href={fieldsHref({})}>Try again</ButtonLink>}>
+            <SheetNote action={<NoteButtonLink href={fieldsHref({})}>Try again</NoteButtonLink>}>
               Cost couldn’t load. Session work and recording continue.
             </SheetNote>
           ) : (

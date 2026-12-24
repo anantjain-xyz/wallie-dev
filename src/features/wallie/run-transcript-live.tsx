@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { memo, useCallback, useEffect, useId, useReducer, useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { LiveConnectionNotice } from "@/features/wallie/live-connection-notice";
 import { useRealtimeRecovery } from "@/features/wallie/realtime-recovery-context";
 import type {
@@ -143,9 +144,9 @@ export const SessionRunTranscript = memo(function SessionRunTranscript({
             : "Couldn’t load the transcript."}
       </p>
       {page === "failed" ? (
-        <button className="ui-button mt-2" onClick={retry} type="button">
+        <Button className="ui-button mt-2" onClick={retry} type="button">
           Reload transcript
-        </button>
+        </Button>
       ) : null}
     </section>
   );
@@ -405,7 +406,7 @@ function TranscriptPanel({
       ) : null}
       <TranscriptCoverage state={state} />
       {!state.expiredAt && (state.hasOlder || earlierVisited) ? (
-        <button
+        <Button
           aria-disabled={!state.hasOlder || loadingOlder}
           className="ui-button mt-3 aria-disabled:opacity-60"
           onClick={() => {
@@ -418,7 +419,7 @@ function TranscriptPanel({
             : state.hasOlder
               ? "Load earlier activity"
               : "Beginning of transcript"}
-        </button>
+        </Button>
       ) : null}
       {olderError ? (
         <p role="alert" className="mt-2 type-body text-warning">

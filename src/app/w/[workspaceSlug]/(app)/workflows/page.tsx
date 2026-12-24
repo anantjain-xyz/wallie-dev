@@ -5,6 +5,7 @@ import { Suspense, type ReactNode } from "react";
 
 import { sessionLaunchHref } from "@/components/app-shell/shell-navigation";
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { ContentSection, EmptyState, ListRow, ListSheet } from "@/components/ui/page-sections";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
@@ -111,12 +112,12 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
               ? "Choose an active factory you manage to see its workflows."
               : "You need to manage an active factory to view and edit its workflows."}
           </p>
-          <Link
+          <ButtonLink
             className="ui-button w-fit"
             href={workspaceSessionsPath(workspaceSlug, { factory: "all" })}
           >
             View accessible sessions
-          </Link>
+          </ButtonLink>
         </section>
       </PageContainer>
     );
@@ -208,13 +209,13 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
         placeholder="Search workflows by name"
         defaultValue={q}
       />
-      <button type="submit" className="ui-button">
+      <Button type="submit" className="ui-button">
         Search
-      </button>
+      </Button>
       {q ? (
-        <Link className="ui-button" href={clearHref}>
+        <ButtonLink className="ui-button" href={clearHref}>
           Clear search
-        </Link>
+        </ButtonLink>
       ) : null}
     </Form>
   ) : null;
@@ -222,12 +223,12 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
     (after && !directory.cursorUnavailable) || directory.nextAfterId ? (
       <nav aria-label="Workflow pagination" className="flex flex-wrap gap-2">
         {after && !directory.cursorUnavailable ? (
-          <Link className="ui-button" href={firstHref}>
+          <ButtonLink className="ui-button" href={firstHref}>
             First page
-          </Link>
+          </ButtonLink>
         ) : null}
         {directory.nextAfterId ? (
-          <Link
+          <ButtonLink
             className="ui-button"
             href={workspaceWorkflowsPath(workspaceSlug, {
               factory: factoryId,
@@ -236,7 +237,7 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
             })}
           >
             Next workflows
-          </Link>
+          </ButtonLink>
         ) : null}
       </nav>
     ) : null;
@@ -279,17 +280,21 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
               }
               trailing={
                 !setupHref ? undefined : released ? (
-                  <Link
+                  <ButtonLink
                     className="ui-button"
                     href={`${setupHref}#definition-field-stages`}
                     prefetch={false}
                   >
                     Edit stages
-                  </Link>
+                  </ButtonLink>
                 ) : (
-                  <Link className="ui-button ui-button-primary" href={setupHref} prefetch={false}>
+                  <ButtonLink
+                    className="ui-button ui-button-primary"
+                    href={setupHref}
+                    prefetch={false}
+                  >
                     Open Runtime &amp; Releases
-                  </Link>
+                  </ButtonLink>
                 )
               }
             />
@@ -387,7 +392,7 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
                     trailing={
                       <>
                         {canLaunch ? (
-                          <Link
+                          <ButtonLink
                             className="ui-button"
                             href={sessionLaunchHref(
                               workspaceSlug,
@@ -399,15 +404,15 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
                             prefetch={false}
                           >
                             New session in {factoryName}
-                          </Link>
+                          </ButtonLink>
                         ) : (
-                          <Link
+                          <ButtonLink
                             className="ui-button"
                             href={editHref}
                             aria-label={`Edit draft: ${displayName}`}
                           >
                             Edit draft
-                          </Link>
+                          </ButtonLink>
                         )}
                         {publication ? null : (
                           <DeleteWorkflowDraftButton

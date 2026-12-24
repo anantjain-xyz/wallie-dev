@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { TimeDisplay } from "@/components/shared/time-display";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/page-sections";
 import { SelectField } from "@/components/ui/select";
 import { Status, type StatusValue } from "@/components/ui/status";
@@ -334,7 +335,7 @@ export function SandboxCapabilitySection({
             value={definitionTarget?.repositoryId ?? selectedRepositoryId}
           />
         )}
-        <button
+        <Button
           aria-describedby={runtime?.labelId}
           className="ui-button-primary"
           disabled={
@@ -354,7 +355,7 @@ export function SandboxCapabilitySection({
             pending={runCheck.isBusy || isPolling}
             pendingLabel={runCheck.isBusy ? "Starting…" : "Checking…"}
           />
-        </button>
+        </Button>
       </div>
       {!sandboxConnected ? (
         <p className="text-xs leading-5 text-warning">
@@ -380,7 +381,7 @@ export function SandboxCapabilitySection({
           <p className="type-secondary text-danger" role="alert">
             Couldn’t load the factory sandbox check.
           </p>
-          <button
+          <Button
             className="ui-button"
             onClick={() => {
               setLoadedTargetQuery(null);
@@ -389,7 +390,7 @@ export function SandboxCapabilitySection({
             type="button"
           >
             Retry loading check
-          </button>
+          </Button>
         </div>
       ) : check ? (
         <div className="space-y-3">

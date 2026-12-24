@@ -3,6 +3,7 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage, Section } from "@/features/settings/settings-ui";
 import { readResponseJson, useApiAction } from "@/features/settings/use-api-action";
@@ -170,7 +171,7 @@ export function WorkspaceConcurrencySection({
             </label>
             <div className="flex flex-wrap gap-3">
               {canManage ? (
-                <button
+                <Button
                   className="ui-button-primary"
                   disabled={save.isBusy || !dirty}
                   type="submit"
@@ -180,10 +181,10 @@ export function WorkspaceConcurrencySection({
                     pending={save.isBusy}
                     pendingLabel="Saving…"
                   />
-                </button>
+                </Button>
               ) : null}
               {dirty ? (
-                <button
+                <Button
                   className="ui-button"
                   disabled={save.isBusy}
                   onClick={() => {
@@ -193,15 +194,15 @@ export function WorkspaceConcurrencySection({
                   type="button"
                 >
                   Discard changes
-                </button>
+                </Button>
               ) : null}
             </div>
           </form>
         ) : null}
         {loadState === "error" ? (
-          <button className="ui-button" onClick={reload} type="button">
+          <Button className="ui-button" onClick={reload} type="button">
             Retry loading
-          </button>
+          </Button>
         ) : null}
         <InlineActionMessage message={message} />
       </div>

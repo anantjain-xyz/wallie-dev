@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 
+import { GlassFill } from "@/components/ui/glass";
 import { PinnedStatus, type PinnedStatusItem } from "@/components/ui/page-sections";
 import { OnThisPage, PinnedBar } from "@/components/ui/page-sections-client";
 import { Status } from "@/components/ui/status";
@@ -93,6 +94,7 @@ export function ScorerPinnedBar({
             className={cn("ui-button", !edited && "ui-button-primary")}
             href={pinHref}
           >
+            <GlassFill />
             {pinRevisionLabel(latest.revisionNumber, "page")}
           </ScorerDraftLink>
         ) : null}

@@ -2,6 +2,7 @@
 
 import { SessionActivityPlaceholder } from "./session-activity-presentation";
 
+import { Button } from "@/components/ui/button";
 import { usePublishExecutionUnavailable } from "@/features/sessions/detail/execution-summary";
 
 import { useSessionRefresh } from "@/features/sessions/detail/session-refresh-context";
@@ -18,7 +19,7 @@ export function SessionActivityFailure() {
         <p className="text-sm font-medium text-foreground" role="status">
           Couldn’t load run history.
         </p>
-        <button
+        <Button
           className="ui-button mt-3 min-h-11 sm:min-h-9"
           type="button"
           disabled={pending}
@@ -29,7 +30,7 @@ export function SessionActivityFailure() {
             pending={pending}
             pendingLabel="Loading run history…"
           />
-        </button>
+        </Button>
       </div>
     </SessionActivityPlaceholder>
   );

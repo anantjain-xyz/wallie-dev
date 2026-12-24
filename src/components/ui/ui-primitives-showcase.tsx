@@ -10,6 +10,7 @@ import {
   AlertDialogFooter,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogClose,
@@ -26,6 +27,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Disclosure } from "@/components/ui/disclosure";
+import { GlassFill } from "@/components/ui/glass";
 import { useLiveRegion } from "@/components/ui/live-region";
 import { MultiSelectField } from "@/components/ui/multi-select-field";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
@@ -123,7 +125,7 @@ export function UiPrimitivesShowcase() {
   }
 
   return (
-    <main id="main-content" className="min-h-screen bg-canvas px-5 py-10 text-foreground sm:px-8">
+    <main id="main-content" className="min-h-screen bg-page px-5 py-10 text-foreground sm:px-8">
       <div className="mx-auto max-w-5xl space-y-8">
         <header className="space-y-3">
           <p className="font-mono text-xs uppercase tracking-[0.16em] text-accent">
@@ -144,7 +146,7 @@ export function UiPrimitivesShowcase() {
           </h2>
           <div className="mt-4 flex flex-wrap gap-2">
             {themes.map((value) => (
-              <button
+              <Button
                 aria-pressed={theme === value}
                 className={theme === value ? "ui-button-primary" : "ui-button"}
                 key={value}
@@ -152,16 +154,16 @@ export function UiPrimitivesShowcase() {
                 type="button"
               >
                 {value === "light" ? "Light" : "Dark"}
-              </button>
+              </Button>
             ))}
-            <button
+            <Button
               aria-pressed={reducedMotion}
               className={reducedMotion ? "ui-button-primary" : "ui-button"}
               onClick={toggleReducedMotion}
               type="button"
             >
               Reduced motion
-            </button>
+            </Button>
           </div>
         </section>
 
@@ -278,9 +280,9 @@ export function UiPrimitivesShowcase() {
           >
             <Dialog>
               <DialogTrigger asChild>
-                <button className="ui-button-primary" type="button">
+                <Button className="ui-button-primary" type="button">
                   Edit workspace
-                </button>
+                </Button>
               </DialogTrigger>
               <DialogContent
                 description="Changes are local to this accessibility lab."
@@ -297,14 +299,14 @@ export function UiPrimitivesShowcase() {
                 </label>
                 <DialogFooter>
                   <DialogClose asChild>
-                    <button className="ui-button" type="button">
+                    <Button className="ui-button" type="button">
                       Cancel
-                    </button>
+                    </Button>
                   </DialogClose>
                   <DialogClose asChild>
-                    <button className="ui-button-primary" type="button">
+                    <Button className="ui-button-primary" type="button">
                       Save
-                    </button>
+                    </Button>
                   </DialogClose>
                 </DialogFooter>
               </DialogContent>
@@ -317,17 +319,23 @@ export function UiPrimitivesShowcase() {
           >
             <AlertDialog>
               <AlertDialogTrigger asChild>
-                <button className="ui-button-danger" type="button">
+                <Button className="ui-button-danger" type="button">
                   Delete sandbox
-                </button>
+                </Button>
               </AlertDialogTrigger>
               <AlertDialogContent
                 description="This permanently removes the sandbox and its uncommitted files."
                 title="Delete sandbox?"
               >
                 <AlertDialogFooter>
-                  <AlertDialogCancel className="ui-button">Keep sandbox</AlertDialogCancel>
-                  <AlertDialogAction className="ui-button-danger">Delete sandbox</AlertDialogAction>
+                  <AlertDialogCancel className="ui-button">
+                    <GlassFill />
+                    Keep sandbox
+                  </AlertDialogCancel>
+                  <AlertDialogAction className="ui-button-danger">
+                    <GlassFill />
+                    Delete sandbox
+                  </AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>
@@ -339,9 +347,9 @@ export function UiPrimitivesShowcase() {
           >
             <Dialog>
               <DialogTrigger asChild>
-                <button className="ui-button" type="button">
+                <Button className="ui-button" type="button">
                   Filter sessions
-                </button>
+                </Button>
               </DialogTrigger>
               <DialogContent
                 description="Show sessions that match every selected filter."
@@ -362,14 +370,14 @@ export function UiPrimitivesShowcase() {
                 </fieldset>
                 <DialogFooter>
                   <DialogClose asChild>
-                    <button className="ui-button" type="button">
+                    <Button className="ui-button" type="button">
                       Clear filters
-                    </button>
+                    </Button>
                   </DialogClose>
                   <DialogClose asChild>
-                    <button className="ui-button-primary" type="button">
+                    <Button className="ui-button-primary" type="button">
                       Show sessions
-                    </button>
+                    </Button>
                   </DialogClose>
                 </DialogFooter>
               </DialogContent>
@@ -382,9 +390,9 @@ export function UiPrimitivesShowcase() {
           >
             <Dialog>
               <DialogTrigger asChild>
-                <button className="ui-button" type="button">
+                <Button className="ui-button" type="button">
                   Take notes
-                </button>
+                </Button>
               </DialogTrigger>
               <DialogContent
                 description="Keep reading and scrolling the page while you write."
@@ -397,14 +405,14 @@ export function UiPrimitivesShowcase() {
                 </label>
                 <DialogFooter>
                   <DialogClose asChild>
-                    <button className="ui-button" type="button">
+                    <Button className="ui-button" type="button">
                       Close
-                    </button>
+                    </Button>
                   </DialogClose>
                   <DialogClose asChild>
-                    <button className="ui-button-primary" type="button">
+                    <Button className="ui-button-primary" type="button">
                       Save notes
-                    </button>
+                    </Button>
                   </DialogClose>
                 </DialogFooter>
               </DialogContent>
@@ -417,9 +425,9 @@ export function UiPrimitivesShowcase() {
           >
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button className="ui-button" type="button">
+                <Button className="ui-button" type="button">
                   Session actions
-                </button>
+                </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" label="Session actions">
                 <DropdownMenuLabel>Session</DropdownMenuLabel>
@@ -480,9 +488,9 @@ export function UiPrimitivesShowcase() {
           >
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button className="ui-button" type="button">
+                <Button className="ui-button" type="button">
                   Move session
-                </button>
+                </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent label="Move session to" presentation="sheet">
                 {moveTargets.map((target) => (
@@ -511,19 +519,19 @@ export function UiPrimitivesShowcase() {
             title="Async status"
           >
             <div className="flex flex-wrap gap-2">
-              <button className="ui-button" onClick={showSuccess} type="button">
+              <Button className="ui-button" onClick={showSuccess} type="button">
                 Show success
-              </button>
-              <button className="ui-button-danger" onClick={showFailure} type="button">
+              </Button>
+              <Button className="ui-button-danger" onClick={showFailure} type="button">
                 Show failure
-              </button>
-              <button
+              </Button>
+              <Button
                 className="ui-button"
                 onClick={() => announce("Background sync completed.", "polite")}
                 type="button"
               >
                 Announce only
-              </button>
+              </Button>
             </div>
           </ShowcaseCard>
         </div>

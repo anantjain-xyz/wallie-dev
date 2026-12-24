@@ -1,0 +1,137 @@
+"use client";
+
+import {
+  useCallback,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+  type ComponentType,
+} from "react";
+
+import type { GlassCardProps } from "@/components/liquid-glass/glass-card";
+import type { GlassLayerProps } from "@/components/liquid-glass/glass-layer";
+import type { GlassLensProps } from "@/components/liquid-glass/glass-lens";
+
+/**
+ * Wallie's entry point to the Liquid Glass kit (`src/components/liquid-glass`, copied verbatim).
+ *
+ * The WebGL2 engine never blocks a page: it is fetched once the browser is idle after hydration, so
+ * it costs no first-load JavaScript and server-rendered markup is unchanged. Until it arrives, and
+ * wherever it cannot or should not draw, every surface keeps the CSS look in globals.css.
+ */
+type GlassKit = {
+  GlassCard: ComponentType<GlassCardProps>;
+  GlassLayer: ComponentType<GlassLayerProps>;
+  GlassLens: ComponentType<GlassLensProps>;
+};
+
+let kit: GlassKit | null = null;
+let requested = false;
+const listeners = new Set<() => void>();
+
+/** Flat system colours and "reduce transparency" both ask for no glass. */
+function glassWanted() {
+  if (typeof WebGL2RenderingContext === "undefined") return false;
+  if (typeof window.matchMedia !== "function") return false;
+  return !window.matchMedia("(forced-colors: active), (prefers-reduced-transparency: reduce)")
+    .matches;
+}
+
+function requestKit() {
+  if (requested || !glassWanted()) return;
+  requested = true;
+  const load = () => {
+    void import("@/components/ui/glass-kit").then(
+      (loaded) => {
+        kit = loaded;
+        for (const listener of listeners) listener();
+      },
+      () => {
+        // Offline or a stale deployment: the CSS look stays, and the next mount may try again.
+        requested = false;
+      },
+    );
+  };
+  if (typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(load, { timeout: 2000 });
+  } else {
+    window.setTimeout(load, 200);
+  }
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  requestKit();
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+const kitSnapshot = () => kit;
+const serverSnapshot = () => null;
+
+/** The loaded kit, or null while the CSS look stands in for it. */
+export function useGlassKit() {
+  return useSyncExternalStore(subscribe, kitSnapshot, serverSnapshot);
+}
+
+/**
+ * Which glass suits a host. Coloured buttons are painted in their own colour (`tinted`); neutral
+ * ones are clear frosted glass; a control styled without a fill (a quiet text action) gets none.
+ */
+function glassFor(host: Element): GlassLayerProps | null {
+  if (host.matches(".ui-button-primary, .ui-button-danger")) return { material: "tinted" };
+  if (host.matches(".bg-transparent")) return null;
+  return { material: "clear", surface: "hybrid" };
+}
+
+/**
+ * Draws its parent element as liquid glass. Render it as the parent's FIRST child. Without props
+ * the glass follows the parent's button class; pass GlassLayer's own props to choose another.
+ */
+export function GlassFill(props: GlassLayerProps) {
+  const glass = useGlassKit();
+  if (!glass) return null;
+  return <GlassHost Layer={glass.GlassLayer} {...props} />;
+}
+
+function GlassHost({
+  Layer,
+  ...props
+}: GlassLayerProps & { Layer: ComponentType<GlassLayerProps> }) {
+  const [host, setHost] = useState<Element | null>(null);
+  const markerRef = useCallback((marker: HTMLSpanElement | null) => {
+    setHost(marker?.parentElement ?? null);
+  }, []);
+  const given = Object.keys(props).length > 0;
+  // A toggle can turn from neutral to primary without this component rendering again.
+  const watchClass = useCallback(
+    (onChange: () => void) => {
+      if (!host || given) return () => {};
+      const observer = new MutationObserver(onChange);
+      observer.observe(host, { attributeFilter: ["class"] });
+      return () => observer.disconnect();
+    },
+    [given, host],
+  );
+  useSyncExternalStore(watchClass, () => host?.className ?? "", serverClass);
+  const layer = !host ? null : given ? props : glassFor(host);
+  const drawn = layer !== null;
+  // Marks the host here rather than in every caller, so markup without glass carries no trace of it.
+  useLayoutEffect(() => {
+    if (!host || !drawn) return;
+    host.setAttribute("data-glass-host", "");
+    return () => {
+      host.removeAttribute("data-glass-host");
+      host.removeAttribute("data-glass-ready");
+    };
+  }, [drawn, host]);
+  return (
+    <>
+      {layer ? <Layer {...layer} /> : null}
+      <span aria-hidden="true" hidden ref={markerRef} />
+    </>
+  );
+}
+
+const serverClass = () => "";

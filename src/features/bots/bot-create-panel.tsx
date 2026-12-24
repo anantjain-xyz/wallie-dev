@@ -11,6 +11,7 @@ import {
 import { WallieBot } from "@/components/shared/wallie-avatar";
 import { WALLIE_COLOR_VALUES } from "@/components/shared/wallie-looks";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
 import { botJobProblem, type BotColor, type BotLook } from "@/lib/bots/appearance";
 import { cn } from "@/lib/utils";
@@ -150,9 +151,9 @@ export function BotCreatePanel({
             Details to make room; archived bots keep their conversations.
           </p>
           <DialogFooter className="mt-0">
-            <button className="ui-button min-h-9 text-sm" onClick={onCancel} type="button">
+            <Button className="ui-button min-h-9 text-sm" onClick={onCancel} type="button">
               Close
-            </button>
+            </Button>
           </DialogFooter>
         </div>
       </div>
@@ -403,22 +404,22 @@ export function BotCreatePanel({
           </p>
         ) : null}
         <DialogFooter className="mt-0 items-center sm:sticky sm:bottom-0 sm:z-[1] sm:-mx-6 sm:border-t sm:border-border sm:bg-overlay sm:px-6 sm:py-4">
-          <button
+          <Button
             className="ui-button min-h-9 text-sm"
             disabled={pending}
             onClick={onCancel}
             type="button"
           >
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
             aria-disabled={nameProblem || jobProblem || instructionsProblem ? true : undefined}
             className="ui-button-primary min-h-9 text-sm"
             disabled={pending}
             type="submit"
           >
             <ActionButtonLabel idle="Create bot" pending={pending} pendingLabel="Creating…" />
-          </button>
+          </Button>
         </DialogFooter>
       </form>
     </div>

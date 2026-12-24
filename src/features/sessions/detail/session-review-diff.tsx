@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { GitHubIcon } from "@/components/shared/icons/github-icon";
+import { Button, ButtonAnchor } from "@/components/ui/button";
 import { ReviewUnifiedDiff } from "./review-unified-diff";
 import { usePrDiff } from "./use-pr-diff";
 
@@ -115,11 +116,11 @@ function SessionReviewDiffRevision({
             >
               <p className="text-xs text-danger">{error}</p>
               <div className="mt-2 flex flex-wrap gap-2">
-                <button type="button" className="ui-button min-h-11" onClick={() => void refresh()}>
+                <Button type="button" className="ui-button min-h-11" onClick={() => void refresh()}>
                   Retry
-                </button>
+                </Button>
                 {fullDiffUrl ? (
-                  <a
+                  <ButtonAnchor
                     className="ui-button min-h-11"
                     href={fullDiffUrl}
                     rel="noreferrer"
@@ -127,7 +128,7 @@ function SessionReviewDiffRevision({
                   >
                     Open full diff on GitHub
                     <span className="sr-only"> (opens in a new tab)</span>
-                  </a>
+                  </ButtonAnchor>
                 ) : null}
               </div>
             </div>
@@ -263,7 +264,7 @@ function SessionReviewDiffRevision({
                 </p>
               ) : null}
               {fullDiffUrl ? (
-                <a
+                <ButtonAnchor
                   className="ui-button mt-3 min-h-11"
                   href={fullDiffUrl}
                   rel="noreferrer"
@@ -272,7 +273,7 @@ function SessionReviewDiffRevision({
                   <GitHubIcon className="size-4" />
                   Open full diff on GitHub
                   <span className="sr-only"> (opens in a new tab)</span>
-                </a>
+                </ButtonAnchor>
               ) : null}
             </>
           ) : null}

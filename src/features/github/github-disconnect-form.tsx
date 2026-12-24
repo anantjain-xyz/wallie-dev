@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { quietConnectionAction } from "@/features/settings/connection-evidence";
 
 /**
@@ -16,9 +17,9 @@ export function GitHubDisconnectForm({ workspaceId }: { workspaceId: string }) {
           workspaces linked to this installation keep their access.
         </p>
         <input name="workspaceId" type="hidden" value={workspaceId} />
-        <button className="ui-button" type="submit">
+        <Button className="ui-button" type="submit">
           Confirm disconnect
-        </button>
+        </Button>
       </form>
     </details>
   );

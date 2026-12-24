@@ -14,6 +14,7 @@ import {
 } from "react";
 
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
+import { Button } from "@/components/ui/button";
 import { useDiscardChangesDialog } from "@/components/ui/discard-changes-dialog";
 import { FACTORY_ROW_ANCHOR_PREFIX } from "@/features/settings/factory-row-anchor";
 
@@ -116,7 +117,7 @@ export function FactoryManagementToggle({
 }) {
   const navigation = useContext(ManagementNavigation);
   return (
-    <button
+    <Button
       aria-controls={panelId}
       aria-disabled={navigation?.blocked || undefined}
       aria-expanded={open}
@@ -128,7 +129,7 @@ export function FactoryManagementToggle({
     >
       {open ? "Close" : "Manage"}
       <ChevronDownIcon className={open ? "rotate-180" : undefined} />
-    </button>
+    </Button>
   );
 }
 

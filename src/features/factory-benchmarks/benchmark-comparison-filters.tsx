@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 
 import { FilterSelect } from "@/components/insights/filter-select";
+import { Button } from "@/components/ui/button";
 import { FILTER_CONTROL_CLASS } from "@/components/ui/filter-controls";
 import { cn } from "@/lib/utils";
 
@@ -96,12 +97,12 @@ export function BenchmarkComparisonFilters({
               type="number"
             />
           </label>
-          <button
+          <Button
             className={cn("ui-button shrink-0 px-3 py-0", FILTER_CONTROL_CLASS)}
             type="submit"
           >
             Apply
-          </button>
+          </Button>
         </>
       )}
     </form>

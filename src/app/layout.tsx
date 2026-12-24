@@ -152,6 +152,7 @@ export default async function RootLayout({
         <script
           dangerouslySetInnerHTML={{ __html: themeBootstrapScript + sidebarWidthBootstrapScript }}
         />
+        <div aria-hidden="true" data-ambient="" />
         <SupabasePublicConfigProvider value={supabaseConfig}>
           <OverlayProvider>
             <WorkspaceShortcutsRoot>

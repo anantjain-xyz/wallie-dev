@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useId, useRef, useState, type ReactNode } from "react";
 
 import { formatUtcTimestamp } from "@/components/shared/time-format";
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { Status } from "@/components/ui/status";
 import { RoutingQualificationNotice } from "@/features/factory-definition/routing-qualification-notice";
@@ -173,14 +174,14 @@ export function FactoryRevisionHistory({
             </p>
           )}
           {nextBeforeActivationNumber !== null && (
-            <button
+            <Button
               className="ui-button min-h-11"
               disabled={controlsDisabled}
               onClick={onLoadMore}
               type="button"
             >
               Load older releases
-            </button>
+            </Button>
           )}
         </div>
         <div className="min-w-0 space-y-4">
@@ -331,13 +332,13 @@ export function FactoryRevisionHistory({
             title="Roll back to this revision?"
             trigger={
               allowRollback ? (
-                <button
+                <Button
                   className="ui-button min-h-11"
                   disabled={controlsDisabled || !activationEligible}
                   type="button"
                 >
                   Roll back to this revision
-                </button>
+                </Button>
               ) : undefined
             }
           >

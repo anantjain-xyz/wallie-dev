@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
 import type { getOnboardingStepRailItems } from "@/features/onboarding/flow";
 import type { WorkspaceOnboardingStep } from "@/lib/onboarding/contracts";
 
@@ -58,7 +59,7 @@ export class StepErrorBoundary extends Component<
         role="alert"
       >
         <h3 className="text-[14px] font-semibold text-danger">This setup step couldn’t load</h3>
-        <button
+        <Button
           className="ui-button mt-4"
           onClick={() => {
             this.setState({ error: null });
@@ -67,7 +68,7 @@ export class StepErrorBoundary extends Component<
           type="button"
         >
           Reload step
-        </button>
+        </Button>
       </div>
     );
   }

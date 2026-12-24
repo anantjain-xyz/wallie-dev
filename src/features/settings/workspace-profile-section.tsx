@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
 import type { SettingsWorkspaceProfile } from "@/features/settings/data";
 import { useIslandFeedback } from "@/features/settings/islands/island-feedback";
@@ -145,9 +146,9 @@ export function WorkspaceProfileSection({
           ) : null}
         </div>
         <DialogTrigger asChild>
-          <button className="ui-button min-h-9" type="button">
+          <Button className="ui-button min-h-9" type="button">
             Edit profile
-          </button>
+          </Button>
         </DialogTrigger>
       </div>
       <DialogContent
@@ -167,7 +168,7 @@ export function WorkspaceProfileSection({
               }
             />
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-              <button
+              <Button
                 className="ui-button"
                 disabled={busy}
                 onClick={() => profileFileInputRef.current?.click()}
@@ -177,17 +178,17 @@ export function WorkspaceProfileSection({
                 {profileAvatarAction !== "remove" && (profileAvatarPreviewUrl || profile.avatarUrl)
                   ? "Change photo"
                   : "Add photo"}
-              </button>
+              </Button>
               {profileAvatarAction !== "remove" &&
               (profileAvatarPreviewUrl || profile.avatarUrl) ? (
-                <button
+                <Button
                   className="ui-button"
                   disabled={busy}
                   onClick={removeProfilePhoto}
                   type="button"
                 >
                   Remove photo
-                </button>
+                </Button>
               ) : null}
               <input
                 ref={profileFileInputRef}
@@ -228,7 +229,7 @@ export function WorkspaceProfileSection({
             </div>
           ) : null}
           <DialogFooter>
-            <button
+            <Button
               className="ui-button"
               disabled={busy}
               onClick={() => {
@@ -238,14 +239,14 @@ export function WorkspaceProfileSection({
               type="button"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               className="ui-button-primary"
               disabled={busy || !profileDraft.trim()}
               type="submit"
             >
               <ActionButtonLabel idle="Save profile" pending={busy} pendingLabel="Saving…" />
-            </button>
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
@@ -134,15 +135,15 @@ export function TaskCurationEditor({
               </span>
             </div>
             <div className="flex flex-wrap gap-2">
-              <button className="ui-button ui-button-primary" type="submit" disabled={conflict}>
+              <Button className="ui-button ui-button-primary" type="submit" disabled={conflict}>
                 <ActionButtonLabel
                   idle="Save task revision"
                   pending={action.isBusy}
                   pendingLabel="Saving…"
                 />
-              </button>
+              </Button>
               {conflict ? (
-                <button
+                <Button
                   className="ui-button"
                   type="button"
                   onClick={() => {
@@ -151,17 +152,17 @@ export function TaskCurationEditor({
                   }}
                 >
                   Discard edits and reload
-                </button>
+                </Button>
               ) : (
-                <button className="ui-button" type="button" onClick={closeDraft}>
+                <Button className="ui-button" type="button" onClick={closeDraft}>
                   Cancel
-                </button>
+                </Button>
               )}
             </div>
           </fieldset>
         </form>
       ) : (
-        <button
+        <Button
           className="ui-button"
           type="button"
           onClick={() => {
@@ -170,7 +171,7 @@ export function TaskCurationEditor({
           }}
         >
           Edit task
-        </button>
+        </Button>
       )}
     </div>
   );

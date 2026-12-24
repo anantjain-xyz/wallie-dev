@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
+import { Button } from "@/components/ui/button";
 import type { WorkspaceGitHubData } from "@/features/github/data";
 import {
   loadLinkableGitHubInstallations,
@@ -109,13 +110,13 @@ export async function GitHubLinkExistingForm({
                         : null}
                     </p>
                   </div>
-                  <button
+                  <Button
                     aria-label={`Link ${installation.targetName}`}
                     className="ui-button ml-auto shrink-0"
                     type="submit"
                   >
                     Link
-                  </button>
+                  </Button>
                 </form>
               </li>
             ))}
@@ -129,9 +130,9 @@ export async function GitHubLinkExistingForm({
             {listed.length > 0 ? "Not listed? " : null}GitHub can list the installations of this app
             that you own or administer.
           </p>
-          <button className="ui-button ml-auto shrink-0" type="submit">
+          <Button className="ui-button ml-auto shrink-0" type="submit">
             Find on GitHub
-          </button>
+          </Button>
         </form>
       </div>
     </details>

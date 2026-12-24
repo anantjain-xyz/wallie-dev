@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { ButtonAnchor } from "@/components/ui/button";
 
 type RouteProgressContextValue = {
   setNoticeHost?: (element: HTMLDivElement | null) => void;
@@ -211,9 +212,12 @@ export function RouteProgressProvider({ children }: { children: ReactNode }) {
         This page is taking longer than usual.
       </p>
       <div className="flex flex-wrap items-center gap-1">
-        <a className="ui-button min-h-11 sm:min-h-9" href={requestedHref ?? browserRouteKey()}>
+        <ButtonAnchor
+          className="ui-button min-h-11 sm:min-h-9"
+          href={requestedHref ?? browserRouteKey()}
+        >
           Open page again
-        </a>
+        </ButtonAnchor>
         <button
           type="button"
           className="ui-link-action sm:min-h-9"

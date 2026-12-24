@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { TimeDisplay } from "@/components/shared/time-display";
+import { Button, ButtonAnchor } from "@/components/ui/button";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import {
   isUnconfirmedSessionWrite,
@@ -191,7 +192,7 @@ function EvidenceSection({
           <ul className="mt-2 flex flex-wrap gap-2">
             {evidence.assets.map((asset) => (
               <li key={asset.id}>
-                <a
+                <ButtonAnchor
                   className="ui-button min-h-11 text-xs"
                   href={asset.downloadUrl}
                   rel="noreferrer"
@@ -203,7 +204,7 @@ function EvidenceSection({
                     · {asset.kind} · {formatBytes(asset.sizeBytes)}
                   </span>
                   <span className="sr-only"> (opens in a new tab)</span>
-                </a>
+                </ButtonAnchor>
               </li>
             ))}
           </ul>
@@ -353,9 +354,9 @@ export function SessionReviewEvidenceView({
       <section aria-label="Delivery readiness" className="min-w-0 border-t border-border pt-5">
         <div className="rounded-content border border-danger/20 bg-danger-soft p-3" role="alert">
           <p className="text-xs text-danger">{error}</p>
-          <button type="button" className="ui-button mt-2 min-h-11" onClick={() => void refresh()}>
+          <Button type="button" className="ui-button mt-2 min-h-11" onClick={() => void refresh()}>
             Reload evidence
-          </button>
+          </Button>
         </div>
       </section>
     );
@@ -412,7 +413,7 @@ export function SessionReviewEvidenceView({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {delivery.refresh.canRefresh ? (
-            <button
+            <Button
               id="review-evidence-refresh"
               type="button"
               aria-busy={refreshBusy || undefined}
@@ -425,7 +426,7 @@ export function SessionReviewEvidenceView({
                 pending={refreshBusy}
                 pendingLabel="Refreshing…"
               />
-            </button>
+            </Button>
           ) : null}
         </div>
       </div>

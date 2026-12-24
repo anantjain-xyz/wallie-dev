@@ -16,6 +16,7 @@ import { useRouter } from "next/navigation";
 import { SlidersIcon } from "@/components/shared/icons/sliders-icon";
 import { XIcon } from "@/components/shared/icons/x-icon";
 
+import { Button } from "@/components/ui/button";
 import {
   FilterSelectTrigger,
   ClearFilters,
@@ -369,7 +370,7 @@ export function SessionsCommandBar({
           showClear={Boolean(search.draft || optimisticQuery.query)}
         />
 
-        <button
+        <Button
           aria-controls={sheet.open ? sheetId : undefined}
           aria-expanded={sheet.open}
           aria-haspopup="dialog"
@@ -389,7 +390,7 @@ export function SessionsCommandBar({
               {activeFilterCount}
             </span>
           ) : null}
-        </button>
+        </Button>
 
         <div className="flex min-w-0 flex-wrap items-center gap-1.5 max-sm:hidden">
           <Select

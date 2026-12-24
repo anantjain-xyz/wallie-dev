@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 
+import { Button, ButtonLink } from "@/components/ui/button";
 import { FILTER_CONTROL_CLASS } from "@/components/ui/filter-controls";
 import { cn } from "@/lib/utils";
 
@@ -215,18 +216,18 @@ export function FilterChip({
   );
   if (href !== undefined && !disabled) {
     return (
-      <Link
+      <ButtonLink
         aria-current={pressed ? "true" : undefined}
         className={classes}
         href={href}
         scroll={false}
       >
         {content}
-      </Link>
+      </ButtonLink>
     );
   }
   return (
-    <button
+    <Button
       aria-pressed={pressed}
       className={classes}
       disabled={disabled}
@@ -234,7 +235,7 @@ export function FilterChip({
       type="button"
     >
       {content}
-    </button>
+    </Button>
   );
 }
 
@@ -267,14 +268,14 @@ export function FilterButton({
       Object.entries(props).filter(([key]) => !BUTTON_ONLY_PROPS.has(key)),
     ) as Omit<ComponentProps<"a">, "href">;
     return (
-      <Link {...linkProps} className={classes} href={href}>
+      <ButtonLink {...linkProps} className={classes} href={href}>
         {children}
-      </Link>
+      </ButtonLink>
     );
   }
   return (
-    <button {...props} className={classes} type="button">
+    <Button {...props} className={classes} type="button">
       {children}
-    </button>
+    </Button>
   );
 }

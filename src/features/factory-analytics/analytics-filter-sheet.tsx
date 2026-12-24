@@ -3,6 +3,7 @@
 import { useId, useState, type RefObject } from "react";
 
 import { FilterChip, SegmentedControl } from "@/components/insights/filter-bar";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { FILTER_CONTROL_CLASS } from "@/components/ui/filter-controls";
 import { cn } from "@/lib/utils";
@@ -210,7 +211,7 @@ function SheetBody({
         </div>
       ) : null}
       <DialogFooter>
-        <button
+        <Button
           className="ui-button min-h-11"
           onClick={() => {
             setPeriod(DEFAULT_ANALYTICS_PRESET);
@@ -221,10 +222,10 @@ function SheetBody({
           type="button"
         >
           Reset
-        </button>
-        <button className="ui-button-primary min-h-11" type="submit">
+        </Button>
+        <Button className="ui-button-primary min-h-11" type="submit">
           Apply
-        </button>
+        </Button>
       </DialogFooter>
     </form>
   );

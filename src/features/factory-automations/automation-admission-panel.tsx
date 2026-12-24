@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { Status } from "@/components/ui/status";
 import { automationAdmissionControlSchema } from "@/lib/factory-automations/admission-control-contracts";
 
@@ -154,7 +155,7 @@ export function AutomationAdmissionPanel({
             ) : null}
           </div>
         </div>
-        <button
+        <Button
           type="button"
           className="ui-button shrink-0"
           aria-describedby="automation-admission-effect"
@@ -166,7 +167,7 @@ export function AutomationAdmissionPanel({
             pending={pending}
             pendingLabel={control.paused ? "Resuming…" : "Pausing…"}
           />
-        </button>
+        </Button>
       </div>
       {feedback ? (
         <p className="text-sm text-danger" role="alert">

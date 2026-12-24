@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 
 /** Re-reads the page’s server data. */
 export function BenchmarkTrialRefresh({ className = "ui-button" }: { className?: string }) {
@@ -11,7 +12,7 @@ export function BenchmarkTrialRefresh({ className = "ui-button" }: { className?:
   const [pending, startTransition] = useTransition();
 
   return (
-    <button
+    <Button
       aria-disabled={pending}
       className={`${className} aria-disabled:opacity-60`}
       onClick={() => {
@@ -20,6 +21,6 @@ export function BenchmarkTrialRefresh({ className = "ui-button" }: { className?:
       type="button"
     >
       <ActionButtonLabel idle="Refresh" pending={pending} pendingLabel="Refreshing…" />
-    </button>
+    </Button>
   );
 }

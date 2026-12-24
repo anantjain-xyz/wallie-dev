@@ -25,6 +25,7 @@ import {
 
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import { SlidersIcon } from "@/components/shared/icons/sliders-icon";
+import { Button } from "@/components/ui/button";
 import { FilterSelectTrigger, ClearFilters } from "@/components/ui/filter-controls";
 import { Select, SelectContent, SelectItem } from "@/components/ui/select";
 import { SELECT_FIT_CONTENT_CLASS } from "@/components/ui/select-popup";
@@ -1194,9 +1195,9 @@ function PipelinePageContent({
                 ? "Couldn’t refresh matching sessions."
                 : "Couldn’t apply filters. Showing previous results."}
             </p>
-            <button className="ui-button" onClick={() => invalidateFilters()} type="button">
+            <Button className="ui-button" onClick={() => invalidateFilters()} type="button">
               Try again
-            </button>
+            </Button>
           </div>
         ) : null}
       </div>
@@ -1634,7 +1635,7 @@ const PipelineLanePagination = memo(function PipelineLanePagination({
         </p>
       ) : null}
       {cursor ? (
-        <button
+        <Button
           aria-label={`${state === "loading" ? "Loading" : "Load"} more ${laneName} sessions`}
           className="ui-button w-full"
           disabled={state !== "idle"}
@@ -1642,7 +1643,7 @@ const PipelineLanePagination = memo(function PipelineLanePagination({
           type="button"
         >
           {state === "loading" ? "Loading…" : `Load more (${loadedCount} of ${totalCount})`}
-        </button>
+        </Button>
       ) : null}
     </div>
   );

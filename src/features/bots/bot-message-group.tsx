@@ -7,6 +7,7 @@ import { MarkdownContent } from "@/components/shared/markdown-content";
 import { WALLIE_POKE_HOST } from "@/components/shared/wallie-attention";
 import { WallieAvatar } from "@/components/shared/wallie-avatar";
 import type { WallieMood } from "@/components/shared/wallie-rig";
+import { Button } from "@/components/ui/button";
 import { botImageApiPath } from "@/lib/bots/image-contracts";
 import { cn } from "@/lib/utils";
 
@@ -153,21 +154,21 @@ export function BotMemberRow({
             {copy?.message}
           </p>
           {copy?.retryable && !disabled ? (
-            <button
+            <Button
               className="ui-button min-h-9 text-xs"
               onClick={() => onRetry(pending)}
               type="button"
             >
               Retry
-            </button>
+            </Button>
           ) : null}
-          <button
+          <Button
             className="ui-button min-h-9 text-xs"
             onClick={() => onEdit(pending)}
             type="button"
           >
             {disabled ? "Dismiss" : "Edit"}
-          </button>
+          </Button>
         </div>
       ) : null}
     </div>

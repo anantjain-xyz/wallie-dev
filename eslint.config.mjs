@@ -299,6 +299,8 @@ const eslintConfig = defineConfig([
     // Claude Code agent worktrees (gitignored) hold other branches' checkouts.
     ".claude/worktrees/**",
     "test/eslint-fixtures/**",
+    // Third-party source kept byte-identical to upstream; see its README.
+    "src/components/liquid-glass/**",
     // Auto-generated pure TypeScript types verified by `pnpm db:types:check`.
     "src/lib/supabase/database.types.ts",
   ]),

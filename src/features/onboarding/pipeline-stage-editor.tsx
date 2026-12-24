@@ -3,6 +3,7 @@
 import { useId, useLayoutEffect, useRef, type RefObject, type TextareaHTMLAttributes } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { Disclosure } from "@/components/ui/disclosure";
 import { MultiSelectField } from "@/components/ui/multi-select-field";
@@ -481,7 +482,7 @@ export function PipelineEditorControls({
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-      <button
+      <Button
         id="pipeline-add-stage"
         type="button"
         className="ui-button"
@@ -489,21 +490,21 @@ export function PipelineEditorControls({
         onClick={onAddStage}
       >
         {addLabel}
-      </button>
+      </Button>
       <div className="flex flex-wrap items-center gap-2">
         {onCancel ? (
-          <button className="ui-button" disabled={isPending} onClick={onCancel} type="button">
+          <Button className="ui-button" disabled={isPending} onClick={onCancel} type="button">
             Cancel
-          </button>
+          </Button>
         ) : null}
-        <button
+        <Button
           type="button"
           className={saveVariant === "primary" ? "ui-button-primary" : "ui-button"}
           disabled={isPending || saveDisabled}
           onClick={onSave}
         >
           <ActionButtonLabel idle={saveLabel} pending={isPending} pendingLabel={savingLabel} />
-        </button>
+        </Button>
       </div>
     </div>
   );

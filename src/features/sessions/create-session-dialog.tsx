@@ -21,6 +21,7 @@ import { FactoryIcon } from "@/components/shared/icons/factory-icon";
 import { GitHubIcon } from "@/components/shared/icons/github-icon";
 import { LinearIcon } from "@/components/shared/icons/linear-icon";
 import { XIcon } from "@/components/shared/icons/x-icon";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { MultiSelectField } from "@/components/ui/multi-select-field";
 import {
@@ -1736,9 +1737,9 @@ function CreateSessionDialogBody({
   const visibleErrorMessage =
     launchConflictsWithRetry || factoryConflictsWithRetry ? null : errorMessage;
   const originalDraftAction = openOriginalDraft ? (
-    <button className="ui-button min-h-9" onClick={openOriginalDraft} type="button">
+    <Button className="ui-button min-h-9" onClick={openOriginalDraft} type="button">
       Open original draft
-    </button>
+    </Button>
   ) : null;
   const draftHasEdits = Boolean(
     prompt ||
@@ -2088,9 +2089,9 @@ function CreateSessionDialogBody({
                   role="alert"
                 >
                   <p>Couldn’t load factories.</p>
-                  <button className="ui-button" onClick={destination.reload} type="button">
+                  <Button className="ui-button" onClick={destination.reload} type="button">
                     Reload factories
-                  </button>
+                  </Button>
                 </div>
               ) : destination.factories?.length === 0 ? (
                 <p className="text-sm text-muted" role="status">
@@ -2121,7 +2122,7 @@ function CreateSessionDialogBody({
                       Starting from this draft makes a separate request. The earlier session may
                       still exist.
                     </p>
-                    <button
+                    <Button
                       className="ui-button min-h-9"
                       disabled={isSubmitting}
                       onClick={() => {
@@ -2131,7 +2132,7 @@ function CreateSessionDialogBody({
                       type="button"
                     >
                       Use draft in this factory
-                    </button>
+                    </Button>
                   </>
                 ) : null}
               </div>
@@ -2560,15 +2561,15 @@ function CreateSessionDialogBody({
                 Discard draft
               </button>
             ) : null}
-            <button
+            <Button
               type="button"
               disabled={isSubmittingHere || hasActiveAttachmentOperation}
               onClick={() => onClose()}
               className="ui-button min-h-11 max-sm:hidden sm:min-h-9"
             >
               Close
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
               aria-keyshortcuts={SESSION_SUBMIT_KEY_SHORTCUTS}
               disabled={
@@ -2606,7 +2607,7 @@ function CreateSessionDialogBody({
               {submitShortcutHint ? (
                 <ShortcutHint className="ms-2" keys={[submitShortcutHint]} tone="on-primary" />
               ) : null}
-            </button>
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -2668,9 +2669,9 @@ export function RepositoryField({
             </>
           ) : null}
         </span>
-        <button className="ui-button min-h-8" disabled={disabled} onClick={retry} type="button">
+        <Button className="ui-button min-h-8" disabled={disabled} onClick={retry} type="button">
           Retry session options
-        </button>
+        </Button>
       </div>
     );
   }
@@ -2735,9 +2736,9 @@ export function RepositoryField({
             ) : null}
           </span>
           {!snapshot.isRefreshing ? (
-            <button className="ui-button min-h-8" disabled={disabled} onClick={retry} type="button">
+            <Button className="ui-button min-h-8" disabled={disabled} onClick={retry} type="button">
               Refresh session options
-            </button>
+            </Button>
           ) : null}
         </div>
       ) : null}

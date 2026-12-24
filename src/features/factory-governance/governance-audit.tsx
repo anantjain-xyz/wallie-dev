@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { z } from "zod";
 
+import { ButtonLink } from "@/components/ui/button";
 import { ContentSection, EmptyState } from "@/components/ui/page-sections";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { auditDetailSchema } from "./governance-audit-detail";
@@ -471,20 +472,20 @@ export function GovernanceAudit({
       {cursor || nextCursor ? (
         <div className="flex flex-wrap gap-2">
           {cursor && (
-            <Link
+            <ButtonLink
               className="ui-button"
               href={`${workspaceGovernancePath(scope.workspaceSlug, query)}#governance-audit`}
             >
               Latest audit events
-            </Link>
+            </ButtonLink>
           )}
           {nextCursor && (
-            <Link
+            <ButtonLink
               className="ui-button"
               href={`${workspaceGovernancePath(scope.workspaceSlug, { ...query, beforeAudit: nextCursor })}#governance-audit`}
             >
               Older audit events
-            </Link>
+            </ButtonLink>
           )}
         </div>
       ) : null}

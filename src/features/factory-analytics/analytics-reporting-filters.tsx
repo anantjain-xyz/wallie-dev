@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useTransition } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select";
 
 import { analyticsEnvironmentControl } from "./analytics-filter-model";
@@ -165,13 +166,13 @@ export function AnalyticsReportingFilters({
               { label: "Off", value: "off" },
             ]}
           />
-          <button className="ui-button" disabled={pending} type="submit">
+          <Button className="ui-button" disabled={pending} type="submit">
             <ActionButtonLabel
               idle="Apply filters"
               pending={pending}
               pendingLabel="Applying filters…"
             />
-          </button>
+          </Button>
         </div>
         {missingEnvironment && (
           <p className="type-secondary text-muted" id="analytics-environment-missing">

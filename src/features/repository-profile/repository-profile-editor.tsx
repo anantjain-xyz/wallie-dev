@@ -2,6 +2,7 @@
 
 import { useState, type RefObject } from "react";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import type { RepositoryProfileState } from "@/lib/repo-inference/contracts";
@@ -175,7 +176,7 @@ export function RepositoryProfileEditor({
             title="Replace unsaved repository edits?"
             trigger={
               dirty ? (
-                <button
+                <Button
                   className="ui-button"
                   disabled={!canManage || actionsDisabled}
                   type="button"
@@ -185,12 +186,12 @@ export function RepositoryProfileEditor({
                     pending={isAnalyzing}
                     pendingLabel="Analyzing…"
                   />
-                </button>
+                </Button>
               ) : undefined
             }
           />
           {!dirty ? (
-            <button
+            <Button
               className="ui-button"
               disabled={!canManage || actionsDisabled}
               onClick={onInfer}
@@ -201,26 +202,26 @@ export function RepositoryProfileEditor({
                 pending={isAnalyzing}
                 pendingLabel="Analyzing…"
               />
-            </button>
+            </Button>
           ) : null}
           {onCancel ? (
-            <button
+            <Button
               className="ui-button"
               disabled={actionsDisabled}
               onClick={onCancel}
               type="button"
             >
               Cancel
-            </button>
+            </Button>
           ) : null}
-          <button
+          <Button
             className={saveEmphasis === "primary" ? "ui-button-primary" : "ui-button"}
             disabled={!canManage || actionsDisabled}
             onClick={onSave}
             type="button"
           >
             <ActionButtonLabel idle={saveLabel} pending={isSaving} pendingLabel="Saving…" />
-          </button>
+          </Button>
         </div>
       </div>
 

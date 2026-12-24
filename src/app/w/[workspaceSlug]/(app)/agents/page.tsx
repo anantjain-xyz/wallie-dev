@@ -1,7 +1,6 @@
-import Link from "next/link";
-
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
 import { BackLink } from "@/components/ui/back-link";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { EmptyState, ListSheet } from "@/components/ui/page-sections";
 import { PAGE_HEADER_TITLE_CLASS, PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { FactoryAuthoringFocus } from "@/features/factories/factory-authoring-focus";
@@ -114,9 +113,9 @@ async function AgentsPage({
           <>
             {selector}
             {canEditPrompt && !empty ? (
-              <Link className="ui-button" href={newAgentHref} id="new-agent">
+              <ButtonLink className="ui-button" href={newAgentHref} id="new-agent">
                 New agent
-              </Link>
+              </ButtonLink>
             ) : null}
           </>
         }
@@ -128,9 +127,13 @@ async function AgentsPage({
           <EmptyState
             action={
               canEditPrompt ? (
-                <Link className="ui-button ui-button-primary" href={newAgentHref} id="new-agent">
+                <ButtonLink
+                  className="ui-button ui-button-primary"
+                  href={newAgentHref}
+                  id="new-agent"
+                >
                   New agent
-                </Link>
+                </ButtonLink>
               ) : null
             }
             description="An agent is a reusable system prompt. Save a prompt, then pin it in a release or a workflow step."
@@ -144,15 +147,15 @@ async function AgentsPage({
             after || nextAfterId ? (
               <div className="flex flex-wrap gap-2">
                 {after && (
-                  <Link
+                  <ButtonLink
                     className="ui-button"
                     href={workspaceAgentsPath(workspaceSlug, directoryQuery)}
                   >
                     First page
-                  </Link>
+                  </ButtonLink>
                 )}
                 {nextAfterId && (
-                  <Link
+                  <ButtonLink
                     className="ui-button"
                     href={workspaceAgentsPath(workspaceSlug, {
                       ...directoryQuery,
@@ -160,7 +163,7 @@ async function AgentsPage({
                     })}
                   >
                     More agents
-                  </Link>
+                  </ButtonLink>
                 )}
               </div>
             ) : undefined
@@ -188,16 +191,16 @@ async function AgentsPage({
                     type="search"
                   />
                 </label>
-                <button className="ui-button" type="submit">
+                <Button className="ui-button" type="submit">
                   Search
-                </button>
+                </Button>
                 {q && (
-                  <Link
+                  <ButtonLink
                     className="ui-button"
                     href={workspaceAgentsPath(workspaceSlug, factoryQuery)}
                   >
                     Clear search
-                  </Link>
+                  </ButtonLink>
                 )}
               </form>
             ) : undefined

@@ -1,12 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { ignorePasswordManagers } from "@/components/ui/password-manager";
 import { useOptionalRouteProgress } from "@/components/ui/route-progress";
 import {
@@ -326,7 +326,7 @@ export function WorkspaceOnboardingForm({
 
       <div className="flex flex-col items-start gap-2">
         {submissionError === "unconfirmed" ? (
-          <Link
+          <ButtonLink
             className="ui-button-primary min-h-11"
             href="/"
             prefetch={false}
@@ -336,11 +336,11 @@ export function WorkspaceOnboardingForm({
             }}
           >
             Check Wallie home
-          </Link>
+          </ButtonLink>
         ) : (
           <>
             <p className="type-secondary text-muted">Next, connect GitHub and set up your agent.</p>
-            <button
+            <Button
               type="submit"
               disabled={isPending}
               className="ui-button-primary min-h-11 disabled:cursor-wait"
@@ -350,7 +350,7 @@ export function WorkspaceOnboardingForm({
                 pending={isPending}
                 pendingLabel="Creating…"
               />
-            </button>
+            </Button>
           </>
         )}
       </div>

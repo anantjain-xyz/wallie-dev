@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 
 import { TimeDisplay } from "@/components/shared/time-display";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button, ButtonAnchor } from "@/components/ui/button";
 import { Status, type StatusValue } from "@/components/ui/status";
 import { runtimeLabel } from "@/features/factory-definition/stage-runtime";
 import { capabilityNames } from "@/features/onboarding/check-presentation";
@@ -120,9 +121,9 @@ export function SandboxFactoryChecks({
         <p className="text-xs leading-5 text-danger" role="alert">
           Couldn’t load the factories that use {providerLabel}.
         </p>
-        <button className="ui-button" onClick={() => setReload((value) => value + 1)} type="button">
+        <Button className="ui-button" onClick={() => setReload((value) => value + 1)} type="button">
           Retry loading factories
-        </button>
+        </Button>
       </div>
     );
   }
@@ -136,9 +137,9 @@ export function SandboxFactoryChecks({
         <p className="text-xs leading-5 text-muted">
           No factory has a saved definition yet. Run the workspace sandbox check in Verify setup.
         </p>
-        <a className="ui-button" href="#verify">
+        <ButtonAnchor className="ui-button" href="#verify">
           Go to sandbox check
-        </a>
+        </ButtonAnchor>
       </div>
     ) : null;
   }
@@ -440,7 +441,7 @@ function RuntimeCheck({
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
           <Status compact label={presentation.label} value={presentation.value} />
-          <button
+          <Button
             aria-describedby={labelId}
             className={status === "passing" ? "ui-button" : "ui-button-primary"}
             disabled={busy || blocked || !connection.revision}
@@ -452,7 +453,7 @@ function RuntimeCheck({
               pending={busy}
               pendingLabel={start.isBusy ? "Starting…" : "Checking…"}
             />
-          </button>
+          </Button>
         </div>
       </div>
       {status === "stale" ? (

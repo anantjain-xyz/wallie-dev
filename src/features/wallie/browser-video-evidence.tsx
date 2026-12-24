@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import { TimeDisplay } from "@/components/shared/time-display";
+import { Button } from "@/components/ui/button";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 
 import {
@@ -134,9 +135,9 @@ export function BrowserVideoInspector(scope: BrowserEvidenceInspectorProps) {
             <p role="status" className="text-sm text-muted">
               Recording evidence is unavailable.
             </p>
-            <button type="button" className="ui-button min-h-11" onClick={retry}>
+            <Button type="button" className="ui-button min-h-11" onClick={retry}>
               Retry recordings
-            </button>
+            </Button>
           </div>
         ) : null}
         {expanded && Array.isArray(result) && target && !linkedRecording ? (
@@ -354,7 +355,7 @@ function RecordingPreview({
   const expanded = open || showForFinding;
   return (
     <>
-      <button
+      <Button
         type="button"
         className="ui-button min-h-11"
         aria-controls={previewId}
@@ -365,7 +366,7 @@ function RecordingPreview({
         }}
       >
         {expanded ? "Hide recording" : "Load recording"}
-      </button>
+      </Button>
       <div id={previewId} hidden={!expanded} className="min-w-0">
         {expanded ? (
           <RecordingPlayer
@@ -475,7 +476,7 @@ function RecordingPlayer({
         <p role="status" className="text-sm text-muted">
           Recording unavailable. The capture receipt is still available.
         </p>
-        <button
+        <Button
           type="button"
           className="ui-button min-h-11"
           onClick={() => {
@@ -484,7 +485,7 @@ function RecordingPlayer({
           }}
         >
           Retry recording
-        </button>
+        </Button>
       </div>
     );
   }

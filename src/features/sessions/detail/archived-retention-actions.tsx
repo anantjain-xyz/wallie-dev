@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { readResponseJson } from "@/features/settings/use-api-action";
 import {
@@ -79,9 +80,9 @@ export function ArchivedRetentionActions({
           pendingLabel="Erasing…"
           title="Erase retained session content?"
           trigger={
-            <button className="ui-button" type="button">
+            <Button className="ui-button" type="button">
               Erase retained content
-            </button>
+            </Button>
           }
         />
       ) : null}

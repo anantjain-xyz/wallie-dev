@@ -9,6 +9,7 @@ import {
   AlertDialogContent,
   AlertDialogFooter,
 } from "@/components/ui/alert-dialog";
+import { GlassFill } from "@/components/ui/glass";
 import { FactorySelector } from "@/features/factories/factory-selector";
 
 export type FactoryDefinitionSelection = Pick<
@@ -68,7 +69,10 @@ export function FactoryDefinitionSwitch({
           title={leaving ? "Leave without saving?" : "Switch factories without saving?"}
         >
           <AlertDialogFooter className="flex-wrap">
-            <AlertDialogCancel className="ui-button">Keep editing</AlertDialogCancel>
+            <AlertDialogCancel className="ui-button">
+              <GlassFill />
+              Keep editing
+            </AlertDialogCancel>
             <AlertDialogAction
               className="ui-button-danger"
               onClick={() => {
@@ -77,6 +81,7 @@ export function FactoryDefinitionSwitch({
                 target.navigate();
               }}
             >
+              <GlassFill />
               {leaving ? "Discard and leave" : "Discard and switch"}
             </AlertDialogAction>
           </AlertDialogFooter>

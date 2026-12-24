@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { ButtonLink } from "@/components/ui/button";
 import { ContentSection, EmptyState } from "@/components/ui/page-sections";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import type { FactorySelectionOption } from "@/features/factories/factory-selection";
@@ -64,9 +65,9 @@ export function FactoryConnectorsView({
         ) : (
           <EmptyState
             action={
-              <Link className="ui-button" href={workspacePersonalSlackPath(workspaceSlug)}>
+              <ButtonLink className="ui-button" href={workspacePersonalSlackPath(workspaceSlug)}>
                 Link your Slack account
-              </Link>
+              </ButtonLink>
             }
             description={`A factory manager maps GitHub, Linear and Slack resources to ${factory.name}. You can link your own Slack account in Settings.`}
             headingAs="h2"

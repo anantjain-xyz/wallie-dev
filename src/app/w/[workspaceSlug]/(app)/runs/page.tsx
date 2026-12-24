@@ -1,8 +1,7 @@
-import Link from "next/link";
-
 import { WORKSPACE_SCOPE_HINT } from "@/components/app-shell/workspace-location";
 import { WorkspaceScopeHandoff } from "@/components/app-shell/workspace-scope-context";
 import { loadWorkspaceRouteScope } from "@/components/app-shell/workspace-scope.server";
+import { ButtonLink } from "@/components/ui/button";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { BrowseScopeRevalidation } from "@/features/factories/browse-scope-revalidation";
 import { FACTORY_QUERY_PARAM } from "@/features/factories/factory-selection";
@@ -59,9 +58,9 @@ export default async function RunsPage({
             {factories.length ? (
               <p className="type-secondary text-muted">Choose another factory.</p>
             ) : snapshot.manageFactoriesHref ? (
-              <Link className="ui-button mt-2" href={snapshot.manageFactoriesHref}>
+              <ButtonLink className="ui-button mt-2" href={snapshot.manageFactoriesHref}>
                 Manage factories
-              </Link>
+              </ButtonLink>
             ) : (
               <p className="type-secondary text-muted">
                 Ask a workspace admin to check setup or access.

@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonAnchor } from "@/components/ui/button";
 import { useChangeMotion } from "@/components/ui/use-change-motion";
 import { LiveConnectionNotice } from "@/features/wallie/live-connection-notice";
 import { TimeDisplay } from "@/components/shared/time-display";
@@ -58,9 +59,9 @@ export function SessionExecutionSummary({
           </p>
           <p className="mt-1 text-sm text-muted">{description}</p>
         </div>
-        <a className="ui-button shrink-0" href="#session-runs-heading">
+        <ButtonAnchor className="ui-button shrink-0" href="#session-runs-heading">
           View run history
-        </a>
+        </ButtonAnchor>
       </div>
       {run?.isActive ? (
         <p className="mt-2 text-xs text-muted">

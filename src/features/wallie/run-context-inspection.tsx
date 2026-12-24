@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { TimeDisplay } from "@/components/shared/time-display";
+import { ButtonLink } from "@/components/ui/button";
 import { MetadataItem, MetadataList, PageSection } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
 import type { RunInspectorContext } from "@/features/wallie/run-inspector-data";
@@ -39,9 +40,9 @@ export function RunContextInspection({
       title="Frozen inputs"
       actions={
         memoryProposalHref ? (
-          <Link className="ui-button" href={memoryProposalHref}>
+          <ButtonLink className="ui-button" href={memoryProposalHref}>
             Review memory proposal
-          </Link>
+          </ButtonLink>
         ) : undefined
       }
     >

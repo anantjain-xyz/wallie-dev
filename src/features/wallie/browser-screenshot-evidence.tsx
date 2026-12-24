@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { TimeDisplay } from "@/components/shared/time-display";
+import { Button } from "@/components/ui/button";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 
 import {
@@ -96,9 +97,9 @@ export function BrowserScreenshotInspector(scope: BrowserEvidenceInspectorProps)
             <p role="status" className="text-sm text-muted">
               Screenshot evidence is unavailable.
             </p>
-            <button type="button" className="ui-button min-h-11" onClick={retry}>
+            <Button type="button" className="ui-button min-h-11" onClick={retry}>
               Retry screenshots
-            </button>
+            </Button>
           </div>
         ) : null}
         {linkedScreenshotMissing ? (
@@ -301,7 +302,7 @@ function ScreenshotPreview({
 
   return (
     <>
-      <button
+      <Button
         type="button"
         className="ui-button min-h-11"
         aria-controls={previewId}
@@ -313,7 +314,7 @@ function ScreenshotPreview({
           : preview.status === "unavailable"
             ? "Retry screenshot"
             : "View screenshot"}
-      </button>
+      </Button>
       <div id={previewId} aria-live="polite">
         {preview.status === "loading" ? (
           <p className="text-sm text-muted">Loading screenshot…</p>

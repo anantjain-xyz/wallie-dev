@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef } from "react";
 
+import { Button, ButtonAnchor } from "@/components/ui/button";
 import type { GitHubRepositorySyncResponse } from "@/features/github/contracts";
 import { githubDeploymentSetup } from "@/features/github/deployment-setup-copy";
 import {
@@ -128,13 +129,13 @@ export function RepositoryZeroStatePanel({
         <p className="type-secondary max-w-[64ch] flex-1 basis-56 text-muted">
           Wallie lists the repositories you give the GitHub App access to. Connect GitHub first.
         </p>
-        <button
+        <Button
           className="ui-button-primary ml-auto min-h-11 shrink-0"
           onClick={() => onSelectStep("github")}
           type="button"
         >
           Connect GitHub
-        </button>
+        </Button>
       </div>
     );
   }
@@ -156,7 +157,7 @@ export function RepositoryZeroStatePanel({
         )}
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        <a
+        <ButtonAnchor
           className="ui-button-primary min-h-11"
           href={installation.installationUrl}
           rel="noreferrer"
@@ -167,15 +168,15 @@ export function RepositoryZeroStatePanel({
             ↗
           </span>
           <span className="sr-only"> (opens in a new tab)</span>
-        </a>
-        <button
+        </ButtonAnchor>
+        <Button
           className="ui-button min-h-11"
           disabled={!data.canManage || isSaving || refresh.isBusy}
           onClick={() => void refresh.run("manual")}
           type="button"
         >
           {refresh.isBusy ? "Refreshing…" : "Refresh repositories"}
-        </button>
+        </Button>
       </div>
     </div>
   );

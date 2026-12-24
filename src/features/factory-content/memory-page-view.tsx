@@ -6,6 +6,7 @@ import { MarkdownContent } from "@/components/shared/markdown-content";
 import { renderMarkdown } from "@/components/shared/markdown-content.server";
 import { TimeDisplay } from "@/components/shared/time-display";
 import { BackLink } from "@/components/ui/back-link";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { MetadataItem, MetadataList, PageContainer, PageHeader } from "@/components/ui/page-shell";
 import {
   ContentSection,
@@ -217,9 +218,9 @@ function FirstRunSheet({ readLimit, runsPath }: { readLimit: number; runsPath: s
   return (
     <EmptyState
       action={
-        <Link className="ui-button ui-button-primary" href={runsPath}>
+        <ButtonLink className="ui-button ui-button-primary" href={runsPath}>
           Browse runs
-        </Link>
+        </ButtonLink>
       }
       description="Agents can propose a note when a run teaches them something worth keeping. New sessions read a note only after you approve it."
       headingAs="h2"
@@ -498,9 +499,9 @@ export function MemoryPageView({
                     view.
                   </p>
                   {canChange && !detail.memory.forgotten_at && (
-                    <Link className="ui-button" href={managePath}>
+                    <ButtonLink className="ui-button" href={managePath}>
                       {manageLabel}
-                    </Link>
+                    </ButtonLink>
                   )}
                 </div>
               ) : (
@@ -545,9 +546,9 @@ export function MemoryPageView({
                           ? "This review decision is read-only."
                           : "This historical revision is read-only."}
                       </p>
-                      <Link className="ui-button" href={managePath}>
+                      <ButtonLink className="ui-button" href={managePath}>
                         {manageLabel}
-                      </Link>
+                      </ButtonLink>
                     </div>
                   )}
                 </>
@@ -676,7 +677,7 @@ export function MemoryPageView({
             )}
             {detail.nextRevision && (
               <div className="px-4 py-3 sm:px-5">
-                <Link
+                <ButtonLink
                   className="ui-button"
                   href={workspaceMemoryPath(workspaceSlug, {
                     ...factoryQuery,
@@ -688,7 +689,7 @@ export function MemoryPageView({
                   })}
                 >
                   Older revisions
-                </Link>
+                </ButtonLink>
               </div>
             )}
           </div>
@@ -771,9 +772,9 @@ export function MemoryPageView({
           <>
             <ContentSection
               actions={
-                <Link className="ui-button" href={runsPath}>
+                <ButtonLink className="ui-button" href={runsPath}>
                   Browse runs
-                </Link>
+                </ButtonLink>
               }
               count={list.queueTotal ?? undefined}
               countTone={list.queueTotal ? "attention" : "neutral"}
@@ -800,7 +801,7 @@ export function MemoryPageView({
                       name={item.title ?? "Forgotten note"}
                       status={<MemoryStatus memory={item} />}
                       trailing={
-                        <Link
+                        <ButtonLink
                           aria-label={`Review ${item.title ?? "forgotten note"}`}
                           className={
                             index === 0 && !importing ? "ui-button ui-button-primary" : "ui-button"
@@ -808,7 +809,7 @@ export function MemoryPageView({
                           href={notePath(item.id)}
                         >
                           Review
-                        </Link>
+                        </ButtonLink>
                       }
                     />
                   ))}
@@ -848,19 +849,19 @@ export function MemoryPageView({
                         type="search"
                       />
                     </label>
-                    <button className="ui-button" type="submit">
+                    <Button className="ui-button" type="submit">
                       Search
-                    </button>
+                    </Button>
                     {query.q && (
-                      <Link className="ui-button" href={rootPath}>
+                      <ButtonLink className="ui-button" href={rootPath}>
                         Clear search
-                      </Link>
+                      </ButtonLink>
                     )}
                   </Form>
                 }
                 footer={
                   list.nextMemory ? (
-                    <Link
+                    <ButtonLink
                       className="ui-button"
                       href={workspaceMemoryPath(workspaceSlug, {
                         ...factoryQuery,
@@ -869,7 +870,7 @@ export function MemoryPageView({
                       })}
                     >
                       Older notes
-                    </Link>
+                    </ButtonLink>
                   ) : undefined
                 }
               >
@@ -910,7 +911,7 @@ export function MemoryPageView({
                     <EmptyState
                       action={
                         query.after ? (
-                          <Link
+                          <ButtonLink
                             className="ui-button"
                             href={workspaceMemoryPath(workspaceSlug, {
                               ...factoryQuery,
@@ -918,7 +919,7 @@ export function MemoryPageView({
                             })}
                           >
                             Back to first page
-                          </Link>
+                          </ButtonLink>
                         ) : undefined
                       }
                       density="compact"

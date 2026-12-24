@@ -18,6 +18,7 @@ import {
 import { z } from "zod";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { SelectField } from "@/components/ui/select";
 import { useOptionalToast } from "@/components/ui/toast";
@@ -286,7 +287,7 @@ export function ContextRegistration({
       <InlineActionMessage message={action.message} />
       {action.contextRecovery?.code === "registration_conflict" &&
         action.contextRecovery.existingSourceId && (
-          <Link
+          <ButtonLink
             className="ui-button"
             href={workspaceContextPath(scope.workspaceSlug, {
               factory: scope.factoryId,
@@ -294,13 +295,13 @@ export function ContextRegistration({
             })}
           >
             Open existing source
-          </Link>
+          </ButtonLink>
         )}
       {(action.contextRecovery?.code === "registration_access_unavailable" ||
         options.some(({ grant }) => !grant)) && (
-        <Link className="ui-button" href={accessHref}>
+        <ButtonLink className="ui-button" href={accessHref}>
           Review repository grants
-        </Link>
+        </ButtonLink>
       )}
       <fieldset className="min-w-0 space-y-4" aria-busy={action.isBusy} disabled={action.isBusy}>
         <legend className="sr-only">Source details</legend>
@@ -362,17 +363,17 @@ export function ContextRegistration({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <button
+          <Button
             aria-describedby="context-add-effect"
             className="ui-button ui-button-primary"
             type="submit"
           >
             <ActionButtonLabel idle="Add source" pending={action.isBusy} pendingLabel="Adding…" />
-          </button>
+          </Button>
           {onCancel ? (
-            <button className="ui-button" onClick={onCancel} type="button">
+            <Button className="ui-button" onClick={onCancel} type="button">
               Cancel
-            </button>
+            </Button>
           ) : null}
           <p className="type-secondary text-muted" id="context-add-effect">
             Opens the source so you can sync its first revision.
@@ -432,16 +433,16 @@ export function ContextSyncAction({
       }
     >
       <div className="flex flex-wrap gap-2">
-        <button
+        <Button
           className={primary ? "ui-button ui-button-primary" : "ui-button"}
           disabled={!canSync || action.isBusy || needsRefresh || refreshing}
           onClick={() => void action.run({ action: "sync", sourceId })}
           type="button"
         >
           <ActionButtonLabel idle="Sync source" pending={action.isBusy} pendingLabel="Syncing…" />
-        </button>
+        </Button>
         {(needsRefresh || refreshing) && (
-          <button
+          <Button
             className="ui-button"
             disabled={refreshing}
             onClick={() =>
@@ -457,7 +458,7 @@ export function ContextSyncAction({
               pending={refreshing}
               pendingLabel="Refreshing…"
             />
-          </button>
+          </Button>
         )}
       </div>
       <InlineActionMessage className="max-w-[65ch]" message={message} />
@@ -503,9 +504,9 @@ export function ContextRemoveAction({
       pendingLabel="Removing…"
       title={<span className="[overflow-wrap:anywhere]">Remove {filePath}?</span>}
       trigger={
-        <button className="ui-button" disabled={action.isBusy} type="button">
+        <Button className="ui-button" disabled={action.isBusy} type="button">
           Remove source
-        </button>
+        </Button>
       }
     />
   );
@@ -550,14 +551,14 @@ export function RetryMemoryProposal() {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
-    <button
+    <Button
       className="ui-button"
       disabled={pending}
       onClick={() => startTransition(() => router.refresh())}
       type="button"
     >
       <ActionButtonLabel idle="Try again" pending={pending} pendingLabel="Checking…" />
-    </button>
+    </Button>
   );
 }
 
@@ -624,7 +625,7 @@ export function MemoryProposalForm({
         <p className="type-secondary text-muted" id="memory-import-effect">
           Creates a note awaiting review. New sessions can’t read it until you approve it.
         </p>
-        <button
+        <Button
           aria-describedby="memory-import-effect"
           className="ui-button ui-button-primary"
           type="submit"
@@ -634,7 +635,7 @@ export function MemoryProposalForm({
             pending={action.isBusy}
             pendingLabel="Importing…"
           />
-        </button>
+        </Button>
       </fieldset>
     </form>
   );
@@ -730,7 +731,7 @@ export function MemoryReviewActions({
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        <button
+        <Button
           className={
             approvalBlockedReason
               ? "ui-button min-h-11 sm:min-h-9"
@@ -748,8 +749,8 @@ export function MemoryReviewActions({
             pending={pendingDecision === "approve"}
             pendingLabel="Approving…"
           />
-        </button>
-        <button
+        </Button>
+        <Button
           className="ui-button min-h-11 sm:min-h-9"
           aria-describedby={
             editing ? "memory-review-editing memory-reject-effect" : "memory-reject-effect"
@@ -763,7 +764,7 @@ export function MemoryReviewActions({
             pending={pendingDecision === "reject"}
             pendingLabel="Rejecting…"
           />
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -903,7 +904,7 @@ export function MemoryNoteEditor({
                     : "The new revision needs approval before new sessions can read it."}
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  <button
+                  <Button
                     aria-describedby="memory-correction-effect"
                     className={primarySave ? "ui-button ui-button-primary" : "ui-button"}
                     type="submit"
@@ -913,10 +914,10 @@ export function MemoryNoteEditor({
                       pending={action.pendingCommand?.action === "correct"}
                       pendingLabel="Saving…"
                     />
-                  </button>
-                  <button className="ui-button" onClick={() => toggle(false)} type="button">
+                  </Button>
+                  <Button className="ui-button" onClick={() => toggle(false)} type="button">
                     Cancel
-                  </button>
+                  </Button>
                 </div>
               </fieldset>
             </form>
@@ -931,7 +932,7 @@ export function MemoryNoteEditor({
           role="group"
         >
           {!editing && (
-            <button
+            <Button
               className={primaryEdit ? "ui-button ui-button-primary" : "ui-button"}
               disabled={action.isBusy || deciding}
               onClick={() => toggle(true)}
@@ -939,7 +940,7 @@ export function MemoryNoteEditor({
               type="button"
             >
               Edit note
-            </button>
+            </Button>
           )}
           <DestructiveConfirmationDialog
             actionLabel="Forget memory"
@@ -959,9 +960,9 @@ export function MemoryNoteEditor({
               )
             }
             trigger={
-              <button className="ui-button" disabled={action.isBusy || deciding} type="button">
+              <Button className="ui-button" disabled={action.isBusy || deciding} type="button">
                 Forget memory
-              </button>
+              </Button>
             }
           />
         </div>

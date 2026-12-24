@@ -13,6 +13,7 @@ import {
 import { z } from "zod";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button, ButtonAnchor } from "@/components/ui/button";
 import { ContentSection } from "@/components/ui/page-sections";
 import { SelectField } from "@/components/ui/select";
 import {
@@ -485,7 +486,7 @@ export function ScorerForm({
           </p>
         ) : null}
         <div className="flex flex-wrap gap-2">
-          <button
+          <Button
             className="ui-button"
             type="button"
             onClick={async () => {
@@ -504,9 +505,9 @@ export function ScorerForm({
             }}
           >
             Copy edits
-          </button>
+          </Button>
           {requiresReload ? (
-            <a
+            <ButtonAnchor
               className="ui-button"
               href={reloadHref}
               onClick={(event) => {
@@ -526,7 +527,7 @@ export function ScorerForm({
               }}
             >
               Reload latest revision
-            </a>
+            </ButtonAnchor>
           ) : null}
         </div>
       </div>
@@ -535,16 +536,16 @@ export function ScorerForm({
   const unconfirmedRecovery = unconfirmed ? (
     <div className="space-y-2">
       {verifiedHref ? (
-        <a className="ui-button" href={verifiedHref} target="_blank" rel="noreferrer">
+        <ButtonAnchor className="ui-button" href={verifiedHref} target="_blank" rel="noreferrer">
           View matching revision <span className="sr-only">(opens in a new tab)</span>
-        </a>
+        </ButtonAnchor>
       ) : "name" in unconfirmed && !unconfirmed.slug ? (
         <>
           <p className="type-secondary text-muted">
             Wallie chooses the identifier when you leave it blank. Check this factory’s scorers
             before saving again.
           </p>
-          <a
+          <ButtonAnchor
             className="ui-button"
             href={workspaceScorersPath(workspaceSlug, {
               factory: factoryId,
@@ -554,11 +555,11 @@ export function ScorerForm({
             rel="noreferrer"
           >
             Find scorer in this factory <span className="sr-only">(opens in a new tab)</span>
-          </a>
+          </ButtonAnchor>
         </>
       ) : (
         <div className="flex flex-wrap gap-2">
-          <button
+          <Button
             className="ui-button"
             type="button"
             disabled={busy}
@@ -569,16 +570,16 @@ export function ScorerForm({
               pending={check.isBusy}
               pendingLabel="Checking rubric…"
             />
-          </button>
+          </Button>
           {checked && !requiresReload ? (
-            <button
+            <Button
               className="ui-button"
               type="button"
               disabled={busy}
               onClick={() => setUnconfirmed(null)}
             >
               Back to edits
-            </button>
+            </Button>
           ) : null}
         </div>
       )}
@@ -737,7 +738,7 @@ export function ScorerForm({
   const actions = (
     <div className="flex flex-wrap items-center gap-2">
       {create && draft.preset ? (
-        <button
+        <Button
           className="ui-button"
           type="button"
           onClick={(event) => {
@@ -747,9 +748,9 @@ export function ScorerForm({
           }}
         >
           Reset to preset
-        </button>
+        </Button>
       ) : null}
-      <button
+      <Button
         className="ui-button"
         disabled={requiresReload}
         onClick={() => {
@@ -762,8 +763,8 @@ export function ScorerForm({
         type="button"
       >
         Check rubric
-      </button>
-      <button
+      </Button>
+      <Button
         className={cn("ui-button", (create || changed) && "ui-button-primary")}
         disabled={requiresReload || (!create && !changed)}
         type="submit"
@@ -773,7 +774,7 @@ export function ScorerForm({
           pending={action.isBusy}
           pendingLabel="Saving…"
         />
-      </button>
+      </Button>
     </div>
   );
   const feedback = <InlineActionMessage className="min-w-0 max-w-[44ch]" message={message} />;

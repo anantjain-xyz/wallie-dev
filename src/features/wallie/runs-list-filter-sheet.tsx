@@ -2,6 +2,7 @@
 
 import { useId, useState, type ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
 import { DialogClose, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { FILTER_CONTROL_CLASS } from "@/components/ui/filter-controls";
 import type { RunCatalogQuery } from "@/features/wallie/run-catalog-contracts";
@@ -81,13 +82,13 @@ export function RunsListFilterSheet({
         {freshness}
       </div>
       <DialogFooter>
-        <button className="ui-button" onClick={onClear} type="button">
+        <Button className="ui-button" onClick={onClear} type="button">
           Clear
-        </button>
+        </Button>
         <DialogClose asChild>
-          <button className="ui-button-primary" type="button">
+          <Button className="ui-button-primary" type="button">
             Show runs
-          </button>
+          </Button>
         </DialogClose>
       </DialogFooter>
     </DialogContent>

@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 
 import { Spinner } from "@/components/shared/spinner";
 import { TimeDisplay } from "@/components/shared/time-display";
+import { Button } from "@/components/ui/button";
 import { useOptionalLiveRegion } from "@/components/ui/live-region";
 import type { BotMemoryNotice } from "@/lib/bots/message-payload";
 import { cn } from "@/lib/utils";
@@ -130,7 +131,7 @@ export function BotMemoryNoticeView({
       ) : null}
       {isSaved && !gone && onForget ? (
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <button
+          <Button
             aria-label={forgetting ? undefined : `Forget “${memory.note}”`}
             className="ui-button inline-flex min-h-9 items-center gap-2 text-xs"
             disabled={forgetting}
@@ -145,7 +146,7 @@ export function BotMemoryNoticeView({
           >
             {forgetting ? <Spinner /> : null}
             {forgetting ? "Forgetting…" : error ? "Try again" : "Forget"}
-          </button>
+          </Button>
           {error ? (
             <p className="text-xs text-foreground" role="alert">
               Couldn’t forget the note. {botNotesErrorCopy(error)}

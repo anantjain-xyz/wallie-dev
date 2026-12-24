@@ -9,6 +9,7 @@ import {
   AlertDialogContent,
   AlertDialogFooter,
 } from "@/components/ui/alert-dialog";
+import { GlassFill } from "@/components/ui/glass";
 
 export type DiscardChangesRequest = {
   /** Danger action label, e.g. "Discard and leave". */
@@ -38,7 +39,10 @@ export function useDiscardChangesDialog() {
       {request ? (
         <AlertDialogContent description={request.description} title={request.title}>
           <AlertDialogFooter className="flex-wrap">
-            <AlertDialogCancel className="ui-button">Keep editing</AlertDialogCancel>
+            <AlertDialogCancel className="ui-button">
+              <GlassFill />
+              Keep editing
+            </AlertDialogCancel>
             <AlertDialogAction
               className="ui-button-danger"
               onClick={() => {
@@ -46,6 +50,7 @@ export function useDiscardChangesDialog() {
                 request.onDiscard();
               }}
             >
+              <GlassFill />
               {request.actionLabel}
             </AlertDialogAction>
           </AlertDialogFooter>

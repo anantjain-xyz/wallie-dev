@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { BackLink } from "@/components/ui/back-link";
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { useOptionalRouteProgress } from "@/components/ui/route-progress";
 import { githubReturnFeedback } from "@/features/github/connection-presentation";
@@ -729,7 +730,7 @@ export function OnboardingPageClient({
   const linearSettingsDestination = workspaceIntegrationsPath(data.workspace.slug, "linear");
 
   return (
-    <div className="min-h-[100svh] bg-sheet text-foreground dark:bg-canvas">
+    <div className="min-h-[100svh] bg-page text-foreground">
       <div className="mx-auto w-full max-w-[944px] lg:max-w-[1160px] pb-[max(2rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-[max(0.875rem,env(safe-area-inset-top))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pt-[max(1.5rem,env(safe-area-inset-top))]">
         <header className="mb-2 flex min-h-12 items-start justify-between gap-3 sm:mb-4">
           <h1 className="type-page-title min-w-0 pt-1.5 [overflow-wrap:anywhere]">
@@ -809,14 +810,14 @@ export function OnboardingPageClient({
                 >
                   <p>{githubFeedback.text}</p>
                   {activeStep.id !== "github" && !repositoryStepLeadsToGitHub ? (
-                    <button
+                    <Button
                       className="ui-button"
                       disabled={navigationDisabled}
                       onClick={() => requestStep("github")}
                       type="button"
                     >
                       Go to GitHub setup
-                    </button>
+                    </Button>
                   ) : null}
                 </div>
               ) : null}

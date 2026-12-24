@@ -7,6 +7,8 @@ import { type ReactNode, useEffect, useRef, useTransition } from "react";
 import { Wallie } from "@/components/shared/wallie";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { BackLink } from "@/components/ui/back-link";
+import { Button } from "@/components/ui/button";
+import { GlassFill } from "@/components/ui/glass";
 
 export function PageFailure({
   actions,
@@ -64,7 +66,7 @@ export function PageFailure({
       {detail ? <p className="mt-3 max-w-[58ch] text-base leading-7 text-muted">{detail}</p> : null}
       <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-border pt-4">
         {reset ? (
-          <button
+          <Button
             className="ui-button-primary min-h-11"
             disabled={pending}
             onClick={() =>
@@ -76,12 +78,13 @@ export function PageFailure({
             type="button"
           >
             <ActionButtonLabel idle="Try again" pending={pending} pendingLabel="Trying again…" />
-          </button>
+          </Button>
         ) : null}
         <ReturnLink
           className={canRetry ? "ui-link-action" : "ui-button-primary min-h-11"}
           href={returnHref}
         >
+          {canRetry ? null : <GlassFill />}
           {returnLabel}
         </ReturnLink>
         {actions}

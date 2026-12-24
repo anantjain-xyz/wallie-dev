@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { botModelDefaultLabel } from "@/features/bots/bot-model-contracts";
 import {
   BotModelPicker,
@@ -82,9 +83,9 @@ export function WorkspaceBotModelSectionView({
           </p>
         ) : null}
         {load === "failed" ? (
-          <button className="ui-button" onClick={onReload} type="button">
+          <Button className="ui-button" onClick={onReload} type="button">
             Retry loading
-          </button>
+          </Button>
         ) : null}
         {load === "ready" && botModel && choosing === null ? (
           <>
@@ -113,13 +114,13 @@ export function WorkspaceBotModelSectionView({
                 )}
               </div>
               {canManage ? (
-                <button
+                <Button
                   className="ui-button min-h-9 shrink-0 text-sm"
                   onClick={onStart}
                   type="button"
                 >
                   Change model
-                </button>
+                </Button>
               ) : null}
             </div>
             {warning ? (

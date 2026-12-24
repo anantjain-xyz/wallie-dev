@@ -3,6 +3,7 @@
 import { useId, useMemo, useState, type ReactNode } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import type { ProviderModelCatalogState } from "@/features/settings/model-catalog-picker";
 import {
   formatContextLength,
@@ -228,22 +229,22 @@ export function BotModelPicker({
             <span className="font-mono wrap-anywhere text-foreground">{draft}</span>
           )}
         </p>
-        <button
+        <Button
           className="ui-button min-h-9 text-sm"
           disabled={saving}
           onClick={onCancel}
           type="button"
         >
           Cancel
-        </button>
-        <button
+        </Button>
+        <Button
           className="ui-button-primary min-h-9 text-sm"
           disabled={saving || draft === saved}
           onClick={onSave}
           type="button"
         >
           <ActionButtonLabel idle="Save model" pending={saving} pendingLabel="Saving…" />
-        </button>
+        </Button>
       </div>
     </div>
   );

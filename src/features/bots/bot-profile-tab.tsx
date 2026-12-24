@@ -7,6 +7,7 @@ import { flashWallie, pokeWallie, WALLIE_POKE_HOST } from "@/components/shared/w
 import { WallieBot } from "@/components/shared/wallie-avatar";
 import { WALLIE_COLOR_VALUES } from "@/components/shared/wallie-looks";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { botJobProblem } from "@/lib/bots/appearance";
 import { cn } from "@/lib/utils";
 
@@ -310,7 +311,7 @@ export function BotProfileTab({
                 {bot.name} is archived: its conversation is read-only and it doesn’t reply.
                 Unarchive it to talk to it again.
               </p>
-              <button
+              <Button
                 className="ui-button min-h-9 text-sm"
                 data-bot-archive-button="unarchive"
                 disabled={archive.pending}
@@ -323,7 +324,7 @@ export function BotProfileTab({
                   pending={archive.pending}
                   pendingLabel="Unarchiving…"
                 />
-              </button>
+              </Button>
             </>
           ) : archive.confirming ? (
             <div className="space-y-2" role="group" aria-labelledby={`${id}-archive-question`}>
@@ -335,7 +336,7 @@ export function BotProfileTab({
                 usage stay, and you can unarchive it from Archived bots in Settings.
               </p>
               <div className="flex flex-wrap items-center gap-2">
-                <button
+                <Button
                   className="ui-button-danger min-h-9 text-sm"
                   data-bot-archive-button="confirm"
                   disabled={archive.pending}
@@ -348,15 +349,15 @@ export function BotProfileTab({
                     pending={archive.pending}
                     pendingLabel="Archiving…"
                   />
-                </button>
-                <button
+                </Button>
+                <Button
                   className="ui-button min-h-9 border-transparent bg-transparent text-sm"
                   disabled={archive.pending}
                   onClick={onCancelArchive}
                   type="button"
                 >
                   Cancel
-                </button>
+                </Button>
               </div>
             </div>
           ) : (

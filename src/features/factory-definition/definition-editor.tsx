@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { z } from "zod";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button, ButtonAnchor, ButtonLink } from "@/components/ui/button";
 import { PageContainer, PageHeader, PageSection } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -1551,22 +1552,22 @@ export function FactoryDefinitionEditor({
       tabIndex={-1}
     >
       <InlineActionMessage message={writeRecovery.message} />
-      <button className="ui-button" type="button" disabled={busy} onClick={() => void checkWrite()}>
+      <Button className="ui-button" type="button" disabled={busy} onClick={() => void checkWrite()}>
         <ActionButtonLabel
           idle="Check change status"
           pending={pending === "check-write"}
           pendingLabel="Checking status…"
         />
-      </button>
+      </Button>
       {writeRecovery.checked ? (
-        <button
+        <Button
           className="ui-button ml-2"
           type="button"
           disabled={busy}
           onClick={() => void reload()}
         >
           Review latest definition
-        </button>
+        </Button>
       ) : null}
     </div>
   ) : null;
@@ -1601,9 +1602,12 @@ export function FactoryDefinitionEditor({
           workspaceId={workspaceId}
         />
         {!sandboxConnected ? (
-          <Link className="ui-button" href={workspaceIntegrationsPath(workspaceSlug, "sandbox")}>
+          <ButtonLink
+            className="ui-button"
+            href={workspaceIntegrationsPath(workspaceSlug, "sandbox")}
+          >
             Sandbox connections
-          </Link>
+          </ButtonLink>
         ) : null}
       </>
     );
@@ -1661,18 +1665,18 @@ export function FactoryDefinitionEditor({
             </p>
           )}
           <div className="flex flex-wrap gap-3">
-            <Link
+            <ButtonLink
               className="ui-button"
               href={workspaceIntegrationsPath(workspaceSlug, "verify-setup")}
             >
               Back to Verify setup
-            </Link>
-            <Link
+            </ButtonLink>
+            <ButtonLink
               className="ui-button"
               href={workspaceFactoryDefinitionPath(workspaceSlug, { factory: factoryId })}
             >
               Open Runtime &amp; Releases
-            </Link>
+            </ButtonLink>
           </div>
         </div>
       </PageSection>
@@ -1914,14 +1918,14 @@ export function FactoryDefinitionEditor({
       selected && !selectedMatchesDraft ? (
         <DefinitionPanel
           actions={
-            <button
+            <Button
               className="ui-button"
               disabled={busy}
               onClick={() => void loadSelection(null)}
               type="button"
             >
               Clear revision selection
-            </button>
+            </Button>
           }
           anchorId="selected-revision-diff"
           tagline={
@@ -2023,7 +2027,7 @@ export function FactoryDefinitionEditor({
                 {edit ? (
                   <div className="flex flex-wrap items-center gap-2">
                     <div aria-label="Editing format" className="flex flex-wrap gap-2" role="group">
-                      <button
+                      <Button
                         aria-pressed={edit.input.kind === "structured"}
                         className="ui-button aria-pressed:border-border-strong aria-pressed:bg-control-muted"
                         disabled={busy || (locked && edit.input.kind !== "structured")}
@@ -2031,8 +2035,8 @@ export function FactoryDefinitionEditor({
                         type="button"
                       >
                         Structured
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         aria-pressed={edit.input.kind === "json"}
                         className="ui-button aria-pressed:border-border-strong aria-pressed:bg-control-muted"
                         disabled={busy}
@@ -2040,9 +2044,9 @@ export function FactoryDefinitionEditor({
                         type="button"
                       >
                         JSON source
-                      </button>
+                      </Button>
                     </div>
-                    <button
+                    <Button
                       className="ui-button"
                       disabled={locked || emptyPipeline}
                       onClick={() => void validate()}
@@ -2053,8 +2057,8 @@ export function FactoryDefinitionEditor({
                         pending={pending === "preview"}
                         pendingLabel="Validating…"
                       />
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       className={
                         !locked && !emptyPipeline && (dirty || !snapshot.draft)
                           ? "ui-button-primary"
@@ -2069,7 +2073,7 @@ export function FactoryDefinitionEditor({
                         pending={pending === "save"}
                         pendingLabel="Saving…"
                       />
-                    </button>
+                    </Button>
                   </div>
                 ) : null}
               </div>
@@ -2149,7 +2153,7 @@ export function FactoryDefinitionEditor({
                   Reload the current definition to review the conflict. Reloading keeps your unsaved
                   edits.
                 </p>
-                <button
+                <Button
                   className="ui-button"
                   disabled={busy}
                   id="draft-conflict"
@@ -2158,7 +2162,7 @@ export function FactoryDefinitionEditor({
                   type="button"
                 >
                   Load latest for review
-                </button>
+                </Button>
               </div>
             ) : stale && edit ? (
               <DraftConflictReview
@@ -2238,9 +2242,9 @@ export function FactoryDefinitionEditor({
                     <p role="status" className="type-secondary text-muted">
                       Couldn’t load some choices. Existing selections are unchanged.
                     </p>
-                    <button className="ui-button" type="button" onClick={namedReferences.retry}>
+                    <Button className="ui-button" type="button" onClick={namedReferences.retry}>
                       Retry loading choices
-                    </button>
+                    </Button>
                   </div>
                 ) : null}
                 {invalidContextProposal ? (
@@ -2321,14 +2325,14 @@ export function FactoryDefinitionEditor({
                         {edit.pipelineRename ? (
                           <p className="type-secondary text-muted">
                             Pending pipeline name: {edit.pipelineRename.name || "(empty)"}.{" "}
-                            <button
+                            <Button
                               className="ui-button"
                               disabled={busy}
                               onClick={() => renamePipeline(undefined)}
                               type="button"
                             >
                               Clear rename
-                            </button>
+                            </Button>
                           </p>
                         ) : null}
                         <label className="block min-w-0 space-y-2 text-sm font-medium">
@@ -2525,9 +2529,9 @@ export function FactoryDefinitionEditor({
                                   />
                                 </div>
                                 {reviewActivation === undefined ? null : (
-                                  <a className="ui-button mt-3" href="#saved-draft-diff">
+                                  <ButtonAnchor className="ui-button mt-3" href="#saved-draft-diff">
                                     Review saved draft changes
-                                  </a>
+                                  </ButtonAnchor>
                                 )}
                               </div>
                             }
@@ -2710,16 +2714,16 @@ export function FactoryDefinitionEditor({
               />
             ) : null}
             {showEditor && setupBelowEditor ? (
-              <a className="ui-button" href="#factory-setup">
+              <ButtonAnchor className="ui-button" href="#factory-setup">
                 Setup
-              </a>
+              </ButtonAnchor>
             ) : null}
             {workbench && showHistory ? (
-              <a className="ui-button" href="#revision-history">
+              <ButtonAnchor className="ui-button" href="#revision-history">
                 Revision history
-              </a>
+              </ButtonAnchor>
             ) : null}
-            <button
+            <Button
               className="ui-button"
               disabled={busy}
               onClick={() => void reload()}
@@ -2731,7 +2735,7 @@ export function FactoryDefinitionEditor({
                 pending={pending === "reload"}
                 pendingLabel="Loading…"
               />
-            </button>
+            </Button>
           </>
         }
         actionsRightOnDesktop
@@ -2769,12 +2773,12 @@ export function FactoryDefinitionEditor({
                 ? "This saved draft is already published."
                 : "The linked draft is no longer current for this release. Reload Default factory configuration before reviewing another draft."}
             </p>
-            <Link
+            <ButtonLink
               className="ui-button"
               href={factorySettingsPath(workspaceSlug, "default-factory")}
             >
               Back to Default factory settings
-            </Link>
+            </ButtonLink>
           </section>
         ) : null
       ) : setup ? (
@@ -2805,7 +2809,7 @@ export function FactoryDefinitionEditor({
                     legacy sessions. Previously archived Plan and Build stages keep their IDs and
                     contents. This doesn’t change any saved or published Factory definition.
                   </p>
-                  <button
+                  <Button
                     className="ui-button"
                     disabled={locked || dirty}
                     onClick={() => {
@@ -2822,7 +2826,7 @@ export function FactoryDefinitionEditor({
                       pending={pending === "setup"}
                       pendingLabel="Restoring…"
                     />
-                  </button>
+                  </Button>
                   {dirty ? (
                     <p className="type-annotation text-muted">
                       Save or discard draft edits before repairing the live pipeline.

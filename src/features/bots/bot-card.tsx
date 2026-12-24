@@ -12,6 +12,7 @@ import {
 } from "react";
 
 import { Spinner } from "@/components/shared/spinner";
+import { Button } from "@/components/ui/button";
 import { useOptionalLiveRegion } from "@/components/ui/live-region";
 import type { BotCardResolution } from "@/lib/bots/message-payload";
 import { workspaceSessionsPath } from "@/lib/routes";
@@ -583,7 +584,7 @@ export function BotCardView({
                 : "Nothing changes until you confirm."}
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-1.5">
-              <button
+              <Button
                 aria-label={name}
                 className={cn(
                   "inline-flex min-h-9 items-center gap-2",
@@ -598,7 +599,7 @@ export function BotCardView({
                 {status.state === "confirming"
                   ? botCardInProgress(card)
                   : BOT_CARD_BUTTON[card.action]}
-              </button>
+              </Button>
               <button
                 aria-label={`Dismiss “${name}”`}
                 className={BOT_QUIET_BUTTON}
@@ -739,14 +740,14 @@ export function BotCardView({
                   <p className="text-danger" role="alert">
                     Couldn’t save this result to the conversation. Nothing will be done again.
                   </p>
-                  <button
+                  <Button
                     aria-label={`Save the result of “${name}”`}
                     className="ui-button min-h-8 text-xs"
                     onClick={() => onRetryRecord(message)}
                     type="button"
                   >
                     Save result
-                  </button>
+                  </Button>
                 </>
               )}
             </div>

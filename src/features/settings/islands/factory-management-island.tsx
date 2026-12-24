@@ -1,6 +1,7 @@
 "use client";
 
 import { Component, lazy, Suspense, type ComponentProps, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
 
 const ManagementPanel = lazy(() =>
   import("@/features/settings/workspace-factory-management-panel").then((module) => ({
@@ -36,13 +37,13 @@ class FactoryManagementErrorBoundary extends Component<
         <p className="type-body text-danger" role="alert">
           Could not load {this.props.label}.
         </p>
-        <button
+        <Button
           className="ui-button min-h-11 sm:min-h-9"
           onClick={() => window.location.reload()}
           type="button"
         >
           {this.props.reloadLabel}
-        </button>
+        </Button>
       </div>
     );
   }

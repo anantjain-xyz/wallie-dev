@@ -8,6 +8,7 @@ import { TimeDisplay } from "@/components/shared/time-display";
 import { useListKeyboardNavigation } from "@/components/app-shell/list-keyboard-navigation";
 import { useRegisterShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
 import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortcuts";
+import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/page-sections";
 import { PageHeader } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
@@ -363,12 +364,12 @@ export function FactoryInboxPage({
           ) : cursor ? (
             <EmptyState
               action={
-                <Link
+                <ButtonLink
                   className="ui-button min-h-11 border-border-control sm:min-h-9"
                   href={workspaceInboxPath(workspaceSlug, { factory: "all", kind })}
                 >
                   View Inbox across factories
-                </Link>
+                </ButtonLink>
               }
               description="Nothing else on this page—head back to the newest items."
               illustration="page-end"
@@ -390,12 +391,12 @@ export function FactoryInboxPage({
           ) : (
             <EmptyState
               action={
-                <Link
+                <ButtonLink
                   className="ui-button min-h-11 border-border-control sm:min-h-9"
                   href={workspaceSessionsPath(workspaceSlug, { factory: "all" })}
                 >
                   View sessions
-                </Link>
+                </ButtonLink>
               }
               description={
                 kind === "review"
@@ -430,16 +431,16 @@ export function FactoryInboxPage({
             className="flex flex-wrap gap-2 border-t border-border px-4 py-3 sm:px-5"
           >
             {cursor ? (
-              <Link
+              <ButtonLink
                 className="ui-button"
                 href={workspaceInboxPath(workspaceSlug, scope)}
                 prefetch={false}
               >
                 Back to newest
-              </Link>
+              </ButtonLink>
             ) : null}
             {inbox.nextCursor ? (
-              <Link
+              <ButtonLink
                 className="ui-button"
                 href={workspaceInboxPath(workspaceSlug, {
                   ...scope,
@@ -448,7 +449,7 @@ export function FactoryInboxPage({
                 prefetch={false}
               >
                 Next page
-              </Link>
+              </ButtonLink>
             ) : null}
           </nav>
         ) : null}
@@ -520,17 +521,17 @@ function InboxScopeRecovery({
       action={
         <>
           {hasActiveFactories ? (
-            <Link
+            <ButtonLink
               className="ui-button min-h-11 border-border-control sm:min-h-9"
               href={workspaceInboxPath(workspaceSlug, { factory: "all", kind })}
             >
               View Inbox across factories
-            </Link>
+            </ButtonLink>
           ) : null}
           {manageFactoriesHref ? (
-            <Link className="ui-button min-h-11 sm:min-h-9" href={manageFactoriesHref}>
+            <ButtonLink className="ui-button min-h-11 sm:min-h-9" href={manageFactoriesHref}>
               Manage factories
-            </Link>
+            </ButtonLink>
           ) : null}
         </>
       }

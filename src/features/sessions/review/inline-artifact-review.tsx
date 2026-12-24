@@ -14,6 +14,7 @@ import {
   useState,
 } from "react";
 
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 import {
@@ -473,7 +474,7 @@ export function InlineArtifactReview({
               })
             : null}
           {(readOnlyReason === null || readOnlyReason === "loading") && selection && !anchor ? (
-            <button
+            <Button
               ref={selectionAction}
               aria-label="Add comment on selected text"
               data-artifact-selection=""
@@ -495,7 +496,7 @@ export function InlineArtifactReview({
               type="button"
             >
               + Add comment
-            </button>
+            </Button>
           ) : null}
         </div>
       </div>

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { SelectField } from "@/components/ui/select";
 import {
@@ -194,7 +195,7 @@ function CatalogChoices({
         <p className="text-sm text-muted">No available options were returned.</p>
       )}
       {catalog.nextCursor ? (
-        <button
+        <Button
           className="ui-button"
           disabled={disabled || busy}
           onClick={() => {
@@ -203,7 +204,7 @@ function CatalogChoices({
           type="button"
         >
           {busy ? "Loading…" : "Load more options"}
-        </button>
+        </Button>
       ) : null}
     </div>
   );
@@ -551,7 +552,7 @@ function MapResource({
 
   return (
     <div className="space-y-3">
-      <button
+      <Button
         className={catalog ? "ui-button" : "ui-button-primary"}
         disabled={disabled || busy}
         onClick={() => getOptions()}
@@ -568,7 +569,7 @@ function MapResource({
                 : kind === "project"
                   ? "Find projects"
                   : "Find teams"}
-      </button>
+      </Button>
       {catalog ? (
         <div className="space-y-3 rounded-content border border-border p-3">
           <div>
@@ -588,14 +589,14 @@ function MapResource({
                   ? `Reconnecting restores ${catalog.tenant.label} for every factory in this workspace.`
                   : `Connecting adds ${catalog.tenant.label} to this workspace. Every factory can then map its ${connectScope[provider]}.`}
               </p>
-              <button
+              <Button
                 className="ui-button-primary"
                 disabled={disabled || busy}
                 onClick={connect}
                 type="button"
               >
                 {authority ? "Reconnect" : "Connect"} {providerName[provider]}
-              </button>
+              </Button>
             </div>
           ) : (
             <>
@@ -608,7 +609,7 @@ function MapResource({
                 onSelect={setSelected}
                 selected={option?.id ?? ""}
               />
-              <button
+              <Button
                 className="ui-button-primary"
                 disabled={
                   disabled || busy || !option || Boolean(mapping?.enabled && !onSelectMapped)
@@ -623,7 +624,7 @@ function MapResource({
                   : mapping
                     ? "Enable mapping"
                     : "Map to factory"}
-              </button>
+              </Button>
             </>
           )}
         </div>
@@ -734,7 +735,7 @@ export function GitHubRequestRule({
       ) : null}
       <div className="flex flex-wrap gap-2">
         {canManageLabels && !editing ? (
-          <button
+          <Button
             className="ui-button"
             disabled={inactive}
             onClick={() => {
@@ -744,10 +745,10 @@ export function GitHubRequestRule({
             type="button"
           >
             {current?.enabled ? "Edit request label" : "Find repository labels"}
-          </button>
+          </Button>
         ) : null}
         {current?.enabled ? (
-          <button
+          <Button
             className="ui-button"
             disabled={inactive}
             onClick={(event) => {
@@ -763,7 +764,7 @@ export function GitHubRequestRule({
             type="button"
           >
             Stop {sourceLabel} requests
-          </button>
+          </Button>
         ) : null}
       </div>
       {canManageLabels && (editing || current?.enabled) ? (
@@ -788,7 +789,7 @@ export function GitHubRequestRule({
             value={selectedId}
             wrap
           />
-          <button
+          <Button
             className="ui-button-primary"
             disabled={inactive || !option || (current?.enabled && option.id === currentId)}
             onClick={() => {
@@ -806,7 +807,7 @@ export function GitHubRequestRule({
             type="button"
           >
             Save request label
-          </button>
+          </Button>
         </div>
       ) : null}
       <DestructiveConfirmationDialog

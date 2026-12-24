@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { z } from "zod";
 
@@ -6,6 +5,7 @@ import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page
 import { Freshness } from "@/components/insights/filter-bar";
 import { formatUtcDateTime } from "@/components/insights/format";
 import { Verdict } from "@/components/insights/verdict";
+import { ButtonLink } from "@/components/ui/button";
 import { ContentSection, EmptyState } from "@/components/ui/page-sections";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { loadActiveWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
@@ -195,9 +195,9 @@ async function BenchmarksPage({
           ) : hasTasks === null ? (
             <Verdict
               action={
-                <Link className="ui-button ui-button-primary" href={newSuiteHref}>
+                <ButtonLink className="ui-button ui-button-primary" href={newSuiteHref}>
                   New suite
-                </Link>
+                </ButtonLink>
               }
               detail="Could not check whether this factory has captured tasks. Reload the page to try again, or start a suite and pick from the tasks it lists."
               headline={`${factory.name} has no benchmark suites yet.`}
@@ -206,9 +206,9 @@ async function BenchmarksPage({
           ) : hasTasks ? (
             <Verdict
               action={
-                <Link className="ui-button ui-button-primary" href={newSuiteHref}>
+                <ButtonLink className="ui-button ui-button-primary" href={newSuiteHref}>
                   New suite
-                </Link>
+                </ButtonLink>
               }
               count={2}
               detail="A suite freezes a set of tasks so that every comparison replays the same work."
@@ -218,12 +218,12 @@ async function BenchmarksPage({
             <Verdict
               action={
                 <span className="flex flex-wrap gap-2">
-                  <Link className="ui-button ui-button-primary" href={completedRunsHref}>
+                  <ButtonLink className="ui-button ui-button-primary" href={completedRunsHref}>
                     Browse runs
-                  </Link>
-                  <Link className="ui-button" href={newSuiteHref}>
+                  </ButtonLink>
+                  <ButtonLink className="ui-button" href={newSuiteHref}>
                     New suite
-                  </Link>
+                  </ButtonLink>
                 </span>
               }
               count={1}
@@ -261,17 +261,17 @@ async function BenchmarksPage({
     !after.success || after.data || nextAfter ? (
       <nav aria-label="Benchmark suite pages" className="flex flex-wrap gap-2">
         {!after.success || after.data ? (
-          <Link className="ui-button" href={firstPage}>
+          <ButtonLink className="ui-button" href={firstPage}>
             First page
-          </Link>
+          </ButtonLink>
         ) : null}
         {nextAfter ? (
-          <Link
+          <ButtonLink
             className="ui-button"
             href={workspaceBenchmarksPath(workspaceSlug, { ...filters, after: nextAfter })}
           >
             More suites
-          </Link>
+          </ButtonLink>
         ) : null}
       </nav>
     ) : null;
@@ -279,9 +279,9 @@ async function BenchmarksPage({
     <PageContainer className="pt-5 sm:pt-10">
       {header(
         canEdit ? (
-          <Link className="ui-button" href={newSuiteHref}>
+          <ButtonLink className="ui-button" href={newSuiteHref}>
             New suite
-          </Link>
+          </ButtonLink>
         ) : null,
       )}
       <BenchmarkCatalogFilters

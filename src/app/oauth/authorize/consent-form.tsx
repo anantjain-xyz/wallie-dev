@@ -3,6 +3,7 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 
 const selectionMessage = "Select at least one factory to allow access.";
@@ -74,7 +75,7 @@ export function ConsentForm({
       )}
       {children}
       <div className="flex flex-wrap gap-2">
-        <button
+        <Button
           aria-disabled={!!pending}
           className="ui-button min-h-11"
           name="decision"
@@ -86,8 +87,8 @@ export function ConsentForm({
             pending={pending === "deny"}
             pendingLabel="Denying access…"
           />
-        </button>
-        <button
+        </Button>
+        <Button
           aria-disabled={!!pending}
           className="ui-button-primary min-h-11"
           name="decision"
@@ -99,7 +100,7 @@ export function ConsentForm({
             pending={pending === "allow"}
             pendingLabel="Allowing access…"
           />
-        </button>
+        </Button>
       </div>
       {technicalDetails && (
         <MetadataList className="border-t border-border pt-3" variant="compact">

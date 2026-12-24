@@ -3,6 +3,7 @@
 import { useId, useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select";
 import { Status } from "@/components/ui/status";
@@ -406,13 +407,13 @@ export function AutomationDryRunPanel({
             errorId={errorId}
           />
         </fieldset>
-        <button className="ui-button" type="submit" disabled={pending}>
+        <Button className="ui-button" type="submit" disabled={pending}>
           <ActionButtonLabel
             idle={schedule ? "Check target eligibility" : "Test sample event"}
             pending={pending}
             pendingLabel="Checking…"
           />
-        </button>
+        </Button>
       </form>
       {feedback.kind === "error" ? (
         <p role="alert" className="text-sm text-danger" id={errorId}>

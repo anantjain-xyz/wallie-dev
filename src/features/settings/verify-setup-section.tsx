@@ -9,6 +9,7 @@ import {
   SetupCheckTableBase,
   type SetupCheckTableBaseRow,
 } from "@/components/shared/setup-check-table";
+import { ButtonAnchor, ButtonLink } from "@/components/ui/button";
 import {
   buildVerifyChecklist,
   capabilityCheckMatchesCurrentSetup,
@@ -107,15 +108,19 @@ function ReadinessNextStep({
   if (step === "pipeline") {
     // The pipeline is edited in Runtime & Releases, which only owners and admins open.
     return pipelineRecoveryHref ? (
-      <Link aria-describedby={describedBy} className={className} href={pipelineRecoveryHref}>
+      <ButtonLink aria-describedby={describedBy} className={className} href={pipelineRecoveryHref}>
         Open Default pipeline setup
-      </Link>
+      </ButtonLink>
     ) : null;
   }
   return (
-    <a aria-describedby={describedBy} className={className} href={`#${stepAnchor[step]}`}>
+    <ButtonAnchor
+      aria-describedby={describedBy}
+      className={className}
+      href={`#${stepAnchor[step]}`}
+    >
       {`Open ${stepLabel[step]} settings`}
-    </a>
+    </ButtonAnchor>
   );
 }
 

@@ -1,6 +1,7 @@
 import type { ReactNode, Ref } from "react";
 
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export function EvidenceDisclosureButton({
@@ -19,7 +20,7 @@ export function EvidenceDisclosureButton({
   standalone?: boolean;
 }) {
   return (
-    <button
+    <Button
       aria-controls={controls}
       aria-expanded={expanded}
       className={
@@ -41,6 +42,6 @@ export function EvidenceDisclosureButton({
           />
         </>
       )}
-    </button>
+    </Button>
   );
 }

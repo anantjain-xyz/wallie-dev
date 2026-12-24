@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import {
   createContext,
   useCallback,
@@ -13,7 +12,9 @@ import {
 } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogFooter } from "@/components/ui/dialog";
+import { GlassFill } from "@/components/ui/glass";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { useApiAction } from "@/features/settings/use-api-action";
@@ -57,7 +58,7 @@ export function DraftRoutingChangeButton({
   if (!selectCandidate) return null;
 
   return (
-    <button
+    <Button
       aria-haspopup="dialog"
       aria-label={`Draft routing change for ${candidate.label}`}
       className={
@@ -69,7 +70,7 @@ export function DraftRoutingChangeButton({
       type="button"
     >
       {children}
-    </button>
+    </Button>
   );
 }
 
@@ -228,8 +229,11 @@ export function BenchmarkRoutingDraft({
             <>
               <InlineActionMessage message={message} />
               <DialogFooter>
-                <DialogClose className="ui-button">Close</DialogClose>
-                <Link
+                <DialogClose className="ui-button">
+                  <GlassFill />
+                  Close
+                </DialogClose>
+                <ButtonLink
                   className="ui-button ui-button-primary"
                   href={workspaceFactoryDefinitionPath(workspaceSlug, {
                     factory: factoryId,
@@ -237,7 +241,7 @@ export function BenchmarkRoutingDraft({
                   })}
                 >
                   Open routing draft
-                </Link>
+                </ButtonLink>
               </DialogFooter>
             </>
           ) : (
@@ -371,9 +375,10 @@ export function BenchmarkRoutingDraft({
               </fieldset>
               <DialogFooter>
                 <DialogClose className="ui-button" disabled={action.isBusy}>
+                  <GlassFill />
                   Cancel
                 </DialogClose>
-                <button
+                <Button
                   className="ui-button ui-button-primary"
                   disabled={action.isBusy}
                   type="submit"
@@ -383,7 +388,7 @@ export function BenchmarkRoutingDraft({
                     pending={action.isBusy}
                     pendingLabel="Creating draft…"
                   />
-                </button>
+                </Button>
               </DialogFooter>
             </form>
           )}

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { fetchFactoryEditor } from "@/features/factory-definition/editor-requests";
 import type { FactoryEditorSnapshot } from "@/lib/factory-definitions/editor-contracts";
 import {
@@ -148,14 +149,14 @@ export function FactorySetupPanel({
         />
       ) : needsPipeline ? (
         <div className="space-y-2">
-          <button
+          <Button
             className="ui-button-primary"
             disabled={busy || dirty}
             onClick={() => void onProvision({ action: "create-pipeline" })}
             type="button"
           >
             <ActionButtonLabel idle="Create pipeline" pending={pending} pendingLabel="Creating…" />
-          </button>
+          </Button>
         </div>
       ) : (
         <>
@@ -237,7 +238,7 @@ function RepositoryAssignment({
         <p className="type-secondary text-danger" role="alert">
           {result.error}
         </p>
-        <button
+        <Button
           type="button"
           className="ui-button"
           onClick={() => {
@@ -246,7 +247,7 @@ function RepositoryAssignment({
           }}
         >
           Try again
-        </button>
+        </Button>
       </div>
     );
   }
@@ -292,9 +293,9 @@ function RepositoryAssignment({
             ))}
           </select>
         </div>
-        <button className="ui-button-primary w-fit" disabled={!selected || busy} type="submit">
+        <Button className="ui-button-primary w-fit" disabled={!selected || busy} type="submit">
           <ActionButtonLabel idle="Assign repository" pending={pending} pendingLabel="Assigning…" />
-        </button>
+        </Button>
       </div>
       <p className="type-secondary text-muted" id={`${selectId}-effect`}>
         Moves this repository to this factory. It won’t change the published default repository.

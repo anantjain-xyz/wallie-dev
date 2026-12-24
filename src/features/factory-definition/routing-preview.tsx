@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { EditableCombobox } from "@/components/ui/editable-combobox";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select";
@@ -255,7 +256,7 @@ export function FactoryRoutingPreview({
                   />
                 </label>
               )}
-              <button
+              <Button
                 className="ui-button justify-self-start"
                 disabled={disabled || pending}
                 type="submit"
@@ -265,7 +266,7 @@ export function FactoryRoutingPreview({
                   pending={pending}
                   pendingLabel="Previewing routing…"
                 />
-              </button>
+              </Button>
             </form>
             {disabledReason ? <p className="type-secondary text-muted">{disabledReason}</p> : null}
             {state.kind === "error" && !disabled ? (

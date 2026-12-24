@@ -4,7 +4,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogFooter } from "@/components/ui/dialog";
+import { GlassFill } from "@/components/ui/glass";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { useApiAction } from "@/features/settings/use-api-action";
@@ -75,16 +77,16 @@ export function BenchmarkComparisonResume({ endpoint }: { endpoint: string }) {
   return (
     <div className="grid justify-items-start gap-2">
       {done ? (
-        <button
+        <Button
           className="ui-button"
           onClick={() => router.refresh()}
           ref={showProgress}
           type="button"
         >
           Show progress
-        </button>
+        </Button>
       ) : (
-        <button
+        <Button
           className="ui-button ui-button-primary"
           disabled={action.isBusy}
           onClick={() => {
@@ -98,7 +100,7 @@ export function BenchmarkComparisonResume({ endpoint }: { endpoint: string }) {
             pending={action.isBusy}
             pendingLabel="Resuming…"
           />
-        </button>
+        </Button>
       )}
       <InlineActionMessage message={message} />
     </div>
@@ -171,7 +173,7 @@ export function BenchmarkComparisonStart({
 
   return (
     <>
-      <button
+      <Button
         aria-haspopup="dialog"
         className="ui-button ui-button-primary"
         onClick={() => {
@@ -182,7 +184,7 @@ export function BenchmarkComparisonStart({
         type="button"
       >
         Start trials
-      </button>
+      </Button>
       <Dialog
         onOpenChange={(next) => {
           if (next || action.isBusy) return;
@@ -205,7 +207,10 @@ export function BenchmarkComparisonStart({
             <>
               <InlineActionMessage message={message} />
               <DialogFooter>
-                <DialogClose className="ui-button">Close</DialogClose>
+                <DialogClose className="ui-button">
+                  <GlassFill />
+                  Close
+                </DialogClose>
               </DialogFooter>
             </>
           ) : (
@@ -285,9 +290,10 @@ export function BenchmarkComparisonStart({
               </p>
               <DialogFooter>
                 <DialogClose className="ui-button" disabled={action.isBusy}>
+                  <GlassFill />
                   Cancel
                 </DialogClose>
-                <button
+                <Button
                   className="ui-button ui-button-primary"
                   disabled={action.isBusy}
                   type="submit"
@@ -297,7 +303,7 @@ export function BenchmarkComparisonStart({
                     pending={action.isBusy}
                     pendingLabel="Starting…"
                   />
-                </button>
+                </Button>
               </DialogFooter>
             </form>
           )}

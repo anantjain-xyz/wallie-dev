@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { registerWorkspaceNavigationGuard } from "@/components/app-shell/workspace-navigation-guard";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { useDiscardChangesDialog } from "@/components/ui/discard-changes-dialog";
 import { ContentSection, PinnedStatus } from "@/components/ui/page-sections";
 import { PinnedBar } from "@/components/ui/page-sections-client";
@@ -417,7 +418,7 @@ export function AgentPromptForm({
   );
   const recovery = unconfirmed ? (
     <div className="flex flex-wrap gap-2">
-      <button
+      <Button
         className="ui-button"
         type="button"
         disabled={busy}
@@ -428,16 +429,16 @@ export function AgentPromptForm({
           pending={check.isBusy}
           pendingLabel="Checking prompt…"
         />
-      </button>
+      </Button>
       {checked ? (
-        <button
+        <Button
           className="ui-button"
           type="button"
           disabled={busy}
           onClick={() => setUnconfirmed(null)}
         >
           Back to edits
-        </button>
+        </Button>
       ) : null}
     </div>
   ) : null;
@@ -500,13 +501,13 @@ export function AgentPromptForm({
               Creates the agent and saves revision 1. Nothing runs it until a release or a workflow
               step pins it.
             </p>
-            <button className="ui-button ui-button-primary" disabled={!name.trim()} type="submit">
+            <Button className="ui-button ui-button-primary" disabled={!name.trim()} type="submit">
               <ActionButtonLabel
                 idle="Create agent"
                 pending={action.isBusy}
                 pendingLabel="Creating…"
               />
-            </button>
+            </Button>
           </div>
         </fieldset>
       </form>
@@ -530,7 +531,7 @@ export function AgentPromptForm({
       <PinnedBar>
         <PinnedStatus
           actions={
-            <button
+            <Button
               className={canSave ? "ui-button ui-button-primary" : "ui-button"}
               disabled={!canSave}
               type="submit"
@@ -540,7 +541,7 @@ export function AgentPromptForm({
                 pending={action.isBusy}
                 pendingLabel="Saving…"
               />
-            </button>
+            </Button>
           }
           actionsLabel="Prompt actions"
           items={[
@@ -634,7 +635,7 @@ export function AgentPromptForm({
                     Compare it with your draft below. Your text won’t change when you update the
                     base.
                   </p>
-                  <button
+                  <Button
                     className="ui-button"
                     onClick={() => {
                       setDraft({ prompt, basedOn: latest.revision });
@@ -647,16 +648,16 @@ export function AgentPromptForm({
                     type="button"
                   >
                     Keep my edits and use revision {latest.revision} as the base
-                  </button>
+                  </Button>
                 </>
               ) : (
-                <button className="ui-button" onClick={() => void review.run()} type="button">
+                <Button className="ui-button" onClick={() => void review.run()} type="button">
                   <ActionButtonLabel
                     idle="Load latest revision"
                     pending={review.isBusy}
                     pendingLabel="Loading latest revision…"
                   />
-                </button>
+                </Button>
               )}
             </div>
           )}

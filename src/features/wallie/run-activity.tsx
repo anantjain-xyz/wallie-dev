@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { memo, type ReactNode, useId, useMemo } from "react";
 
+import { Button } from "@/components/ui/button";
 import { useSessionRunFocus } from "@/features/sessions/detail/session-activity-presentation";
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import { ShimmerText } from "@/components/shared/shimmer-text";
@@ -218,17 +219,17 @@ export const WallieRunCard = memo(function WallieRunCard({
       {isPrimary && cancelControl !== undefined ? (
         cancelControl
       ) : run.canCancel ? (
-        <button
+        <Button
           className={cn("ui-button", prominent && "text-danger")}
           disabled={cancelLocked}
           onClick={() => void onCancel(run.id)}
           type="button"
         >
           {actionPending ? "Stopping…" : "Stop run"}
-        </button>
+        </Button>
       ) : null}
       {run.canRetry && (isPrimary || isExpanded) ? (
-        <button
+        <Button
           aria-describedby={retryNote ? `wallie-retry-description-${run.id}` : undefined}
           className="ui-button"
           disabled={retryLocked}
@@ -236,7 +237,7 @@ export const WallieRunCard = memo(function WallieRunCard({
           type="button"
         >
           {actionPending ? "Retrying…" : retryStageName ? `Retry ${retryStageName}` : "Retry run"}
-        </button>
+        </Button>
       ) : null}
     </div>
   );

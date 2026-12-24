@@ -3,6 +3,7 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { EditableCombobox } from "@/components/ui/editable-combobox";
 import { EmptyState } from "@/components/ui/page-sections";
 import { ConnectionEvidence, CredentialSummary } from "@/features/settings/connection-evidence";
@@ -343,13 +344,13 @@ export function OpenCodeConnectionPanel({
           </label>
 
           <div className="flex">
-            <button className="ui-button-primary" disabled={saveDisabled} type="submit">
+            <Button className="ui-button-primary" disabled={saveDisabled} type="submit">
               <ActionButtonLabel
                 idle={status.connected ? "Replace API key" : "Save API key"}
                 pending={saving === "zen"}
                 pendingLabel="Saving…"
               />
-            </button>
+            </Button>
           </div>
         </form>
       </div>
@@ -509,13 +510,13 @@ export function OpenCodeConnectionPanel({
             />
           </label>
           <div className="flex justify-end">
-            <button className="ui-button-primary" disabled={saveProviderDisabled} type="submit">
+            <Button className="ui-button-primary" disabled={saveProviderDisabled} type="submit">
               <ActionButtonLabel
                 idle={replacesProvider ? "Replace provider key" : "Save provider key"}
                 pending={saving === "provider"}
                 pendingLabel={providerCheckable ? "Saving and checking…" : "Saving…"}
               />
-            </button>
+            </Button>
           </div>
         </form>
       </div>

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogClose,
@@ -11,6 +12,7 @@ import {
   DialogFooter,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { GlassFill } from "@/components/ui/glass";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select";
 import type { FlashMessage } from "@/features/settings/settings-types";
@@ -207,9 +209,9 @@ export function CaptureBenchmarkRun({
   return (
     <Dialog open={view.kind !== "closed"} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
-        <button className="ui-button" type="button">
+        <Button className="ui-button" type="button">
           Add to suite
-        </button>
+        </Button>
       </DialogTrigger>
       <DialogContent title="Add to suite" dismissible={!action.isBusy}>
         {view.kind === "loading" ? (
@@ -222,9 +224,9 @@ export function CaptureBenchmarkRun({
             <InlineActionMessage
               message={{ kind: "error", text: "Couldn’t load the run preview." }}
             />
-            <button className="ui-button" type="button" onClick={() => void loadPreview()}>
+            <Button className="ui-button" type="button" onClick={() => void loadPreview()}>
               Retry preview
-            </button>
+            </Button>
           </div>
         ) : null}
         {view.kind === "denied" ? (
@@ -246,7 +248,10 @@ export function CaptureBenchmarkRun({
               }}
             />
             <DialogFooter>
-              <DialogClose className="ui-button ui-button-primary">Close</DialogClose>
+              <DialogClose className="ui-button ui-button-primary">
+                <GlassFill />
+                Close
+              </DialogClose>
             </DialogFooter>
           </>
         ) : null}
@@ -256,14 +261,14 @@ export function CaptureBenchmarkRun({
             <form className="space-y-4" onSubmit={submit}>
               <InlineActionMessage message={message} />
               {view.refresh !== "idle" ? (
-                <button
+                <Button
                   className="ui-button"
                   type="button"
                   disabled={view.refresh === "pending"}
                   onClick={() => void loadPreview({ preserveDraft: true })}
                 >
                   {view.refresh === "pending" ? "Refreshing preview…" : "Refresh preview"}
-                </button>
+                </Button>
               ) : null}
               <fieldset
                 className="min-w-0 space-y-4"
@@ -324,7 +329,7 @@ export function CaptureBenchmarkRun({
                     This run already has a benchmark task. Adding it reuses these criteria.
                   </p>
                 ) : null}
-                <button
+                <Button
                   className="ui-button ui-button-primary"
                   type="submit"
                   disabled={view.refresh !== "idle"}
@@ -334,7 +339,7 @@ export function CaptureBenchmarkRun({
                     pending={action.isBusy}
                     pendingLabel="Saving…"
                   />
-                </button>
+                </Button>
               </fieldset>
             </form>
           </div>

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
+import { Button, ButtonLink } from "@/components/ui/button";
 import { ContentSection, EmptyState, PinnedStatus } from "@/components/ui/page-sections";
 import { PinnedBar } from "@/components/ui/page-sections-client";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
@@ -115,14 +116,14 @@ function FactoryPoliciesContent({
         {phase === "error" && !snapshot ? (
           <div className="ui-sheet space-y-3 p-4 sm:p-5">
             <InlineActionMessage message={{ kind: "error", text: message ?? "" }} />
-            <button
+            <Button
               className="ui-button"
               disabled={busy}
               onClick={() => void reload()}
               type="button"
             >
               Retry loading policies
-            </button>
+            </Button>
           </div>
         ) : null}
         {phase === "legacy" ? (
@@ -138,17 +139,17 @@ function FactoryPoliciesContent({
               <PinnedStatus
                 actions={
                   <>
-                    <button
+                    <Button
                       className="ui-button"
                       disabled={busy}
                       onClick={() => void reload()}
                       type="button"
                     >
                       Reload configuration
-                    </button>
-                    <Link className="ui-button-primary" href={reviewHref} prefetch={false}>
+                    </Button>
+                    <ButtonLink className="ui-button-primary" href={reviewHref} prefetch={false}>
                       {snapshot.draft ? "Review & publish draft" : "Open Runtime & Releases"}
-                    </Link>
+                    </ButtonLink>
                   </>
                 }
                 actionsLabel="Release actions"
@@ -305,13 +306,13 @@ function NoFactoryDefinition({
     <EmptyState
       action={
         <>
-          <Link className="ui-button-primary" href={releasesHref} prefetch={false}>
+          <ButtonLink className="ui-button-primary" href={releasesHref} prefetch={false}>
             Set up in Runtime &amp; Releases
-          </Link>
+          </ButtonLink>
           {isDefaultFactory ? (
-            <Link className="ui-button" href={settingsHref} prefetch={false}>
+            <ButtonLink className="ui-button" href={settingsHref} prefetch={false}>
               Open workspace policies
-            </Link>
+            </ButtonLink>
           ) : null}
         </>
       }

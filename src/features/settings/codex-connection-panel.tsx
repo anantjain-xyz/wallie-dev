@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useRef, useState, useTransition } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { Status, type StatusValue } from "@/components/ui/status";
 import { useOptionalToast } from "@/components/ui/toast";
 import { withAccessDeadline } from "@/features/settings/access-request-deadline";
@@ -156,7 +157,7 @@ export function ChatGptSubscriptionControls({
           </p>
         )
       ) : null}
-      <button
+      <Button
         className="ui-button-primary"
         disabled={blocked || isBusy || active}
         onClick={onStart}
@@ -167,7 +168,7 @@ export function ChatGptSubscriptionControls({
           pending={pendingAction === "start"}
           pendingLabel="Starting…"
         />
-      </button>
+      </Button>
 
       {deviceFlow ? (
         <div className="space-y-2 rounded-content border border-border bg-sheet p-3">
@@ -220,14 +221,14 @@ function SandboxStatusUnavailable() {
       <p className="text-xs leading-5 text-danger" role="alert">
         Couldn’t check the workspace sandbox connection.
       </p>
-      <button
+      <Button
         className="ui-button min-h-9"
         disabled={pending}
         onClick={() => startTransition(() => router.refresh())}
         type="button"
       >
         <ActionButtonLabel idle="Retry sandbox check" pending={pending} pendingLabel="Checking…" />
-      </button>
+      </Button>
     </div>
   );
 }
@@ -534,9 +535,9 @@ export function CodexConnectionPanel({
         </p>
       ) : null}
       {error === cancellationUnconfirmed && status ? (
-        <button className="ui-button min-h-9" onClick={() => void refresh()} type="button">
+        <Button className="ui-button min-h-9" onClick={() => void refresh()} type="button">
           Check Codex access
-        </button>
+        </Button>
       ) : null}
 
       {!status ? (
@@ -747,7 +748,7 @@ export function CodexConnectionPanel({
                     </a>
                   )}
                 </p>
-                <button className="ui-button-primary" disabled={saveDisabled} type="submit">
+                <Button className="ui-button-primary" disabled={saveDisabled} type="submit">
                   <ActionButtonLabel
                     idle={`${activeType ? "Replace" : "Save"} ${credentialType === "platform_api_key" ? "API key" : "access token"}`}
                     pending={pendingAction === "save"}
@@ -755,7 +756,7 @@ export function CodexConnectionPanel({
                       credentialType === "platform_api_key" ? "Saving and checking…" : "Saving…"
                     }
                   />
-                </button>
+                </Button>
               </div>
             </form>
           )}

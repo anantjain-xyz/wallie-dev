@@ -1,10 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { useDiscardChangesDialog } from "@/components/ui/discard-changes-dialog";
 import { SelectField } from "@/components/ui/select";
 import type { FlashMessage } from "@/features/settings/settings-types";
@@ -396,7 +396,7 @@ export function SuiteCurationForm({
                   {knownTags.map((tag) => {
                     const chosen = chosenTags.includes(tag);
                     return (
-                      <button
+                      <Button
                         aria-pressed={chosen}
                         className={`ui-button max-w-full whitespace-normal [overflow-wrap:anywhere]${chosen ? " ui-button-primary" : ""}`}
                         key={tag}
@@ -410,7 +410,7 @@ export function SuiteCurationForm({
                         type="button"
                       >
                         {tag}
-                      </button>
+                      </Button>
                     );
                   })}
                 </div>
@@ -496,13 +496,13 @@ export function SuiteCurationForm({
                       </div>
                     </details>
                     {mode === "explicit" && selected && alternate && alternate.id !== shown.id ? (
-                      <button
+                      <Button
                         className="ui-button ml-6 mt-2"
                         onClick={() => pick(latest.task_id, alternate)}
                         type="button"
                       >
                         {`Use revision ${alternate.revision_number} for ${alternate.name}`}
-                      </button>
+                      </Button>
                     ) : null}
                   </li>
                 );
@@ -515,13 +515,13 @@ export function SuiteCurationForm({
                 No benchmark tasks in this factory yet. Open a finished run and choose “Add to
                 suite”.
               </p>
-              <Link
+              <ButtonLink
                 className="ui-button"
                 href={workspaceRunsPath(workspaceSlug, factory)}
                 onNavigate={guardLink(workspaceRunsPath(workspaceSlug, factory))}
               >
                 Browse runs
-              </Link>
+              </ButtonLink>
             </div>
           ) : null}
         </fieldset>
@@ -543,7 +543,7 @@ export function SuiteCurationForm({
           ) : null}
         </div>
         <div className="flex flex-wrap gap-2">
-          <button
+          <Button
             className="ui-button ui-button-primary"
             type="submit"
             disabled={conflict || previewStale || (empty && !allowEmpty)}
@@ -553,18 +553,18 @@ export function SuiteCurationForm({
               pending={action.isBusy}
               pendingLabel="Saving…"
             />
-          </button>
+          </Button>
           {previewStale && !conflict ? (
-            <button className="ui-button" type="button" onClick={() => void preview.run()}>
+            <Button className="ui-button" type="button" onClick={() => void preview.run()}>
               <ActionButtonLabel
                 idle="Refresh preview"
                 pending={preview.isBusy}
                 pendingLabel="Refreshing…"
               />
-            </button>
+            </Button>
           ) : null}
           {conflict ? (
-            <Link
+            <ButtonLink
               className="ui-button"
               href={reloadHref}
               onNavigate={(event) => {
@@ -577,11 +577,11 @@ export function SuiteCurationForm({
               }}
             >
               {draft ? "Reload latest revision" : "Reload benchmark suites"}
-            </Link>
+            </ButtonLink>
           ) : null}
-          <Link className="ui-button" href={returnHref} onNavigate={guardLink(returnHref)}>
+          <ButtonLink className="ui-button" href={returnHref} onNavigate={guardLink(returnHref)}>
             Cancel
-          </Link>
+          </ButtonLink>
         </div>
       </fieldset>
     </form>

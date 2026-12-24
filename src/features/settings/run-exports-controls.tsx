@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button, ButtonAnchor } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/page-sections";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage, settingsSubheadingClass } from "@/features/settings/settings-ui";
@@ -120,7 +121,7 @@ function ExportControls({ url }: { url: string }) {
             </p>
           </details>
         </div>
-        <button
+        <Button
           className="ui-button-primary min-h-11 shrink-0 sm:min-h-9"
           disabled={!jobs || request.isBusy || jobs.some(isPending)}
           onClick={() => {
@@ -134,12 +135,12 @@ function ExportControls({ url }: { url: string }) {
             pending={request.isBusy}
             pendingLabel="Requesting…"
           />
-        </button>
+        </Button>
       </div>
       <InlineActionMessage message={actionMessage} />
       <InlineActionMessage message={loadError} />
       {loadError ? (
-        <button
+        <Button
           className="ui-button min-h-11 sm:min-h-9"
           onClick={() => {
             setLoadError(null);
@@ -148,7 +149,7 @@ function ExportControls({ url }: { url: string }) {
           type="button"
         >
           Retry loading exports
-        </button>
+        </Button>
       ) : jobs === null ? (
         <p className="text-sm text-muted" role="status">
           Loading exports…
@@ -184,13 +185,13 @@ function ExportControls({ url }: { url: string }) {
                 </p>
               </div>
               {job.status === "completed" ? (
-                <a
+                <ButtonAnchor
                   aria-describedby={`run-export-time-${job.id}`}
                   className="ui-button min-h-11 sm:min-h-9"
                   href={`${url}/${job.id}`}
                 >
                   Download manifest
-                </a>
+                </ButtonAnchor>
               ) : null}
             </li>
           ))}
