@@ -170,7 +170,7 @@ export function CreateSessionDialogLoading({
           <div aria-busy="true" role="status">
             <div
               aria-hidden="true"
-              className="h-40 animate-pulse rounded-content bg-control-muted"
+              className="h-40 ui-skeleton"
             />
             <p className="mt-4 text-sm text-muted">Loading session form…</p>
           </div>

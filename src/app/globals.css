@@ -815,6 +815,24 @@
     @apply absolute inset-0 z-40 m-0 size-full cursor-pointer appearance-none rounded-full disabled:cursor-not-allowed;
   }
 
+  /* One class, because a loading page repeats it dozens of times in its HTML and its data. */
+  .ui-skeleton {
+    @apply animate-pulse rounded-content bg-control-muted;
+  }
+
+  /* The input only takes the clicks: the track and knob draw the state, not a checkbox and its tick. */
+  .ui-switch > input,
+  .ui-switch > input:is(:checked, :hover, :active, :disabled) {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    scale: none;
+  }
+
+  .ui-switch > input::before {
+    content: none;
+  }
+
   .ui-switch-knob {
     @apply absolute top-0.5 left-0.5 h-5.5 w-7.5 rounded-full;
     transition: translate var(--motion-duration-slow) var(--motion-ease-out);

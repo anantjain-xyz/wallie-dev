@@ -23,7 +23,7 @@ describe("SettingsLoadingSkeleton", () => {
     expect(html).not.toContain("<nav");
     expect(html).not.toContain("lg:grid-cols-[176px_minmax(0,1fr)]");
     expect(placeholders(html)).toEqual(["profile", "provider-access", "connected-clients"]);
-    expect((html.match(/animate-pulse/g) ?? []).length).toBeLessThan(40);
+    expect((html.match(/ui-skeleton/g) ?? []).length).toBeLessThan(40);
     expect(html).not.toMatch(/<(?:a|button|input|select|textarea)\b/);
   });
 

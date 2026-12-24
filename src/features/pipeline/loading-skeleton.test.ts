@@ -24,7 +24,7 @@ describe("PipelineLoadingSkeleton", () => {
     expect(html).toContain("pipeline-wide:overflow-auto");
     expect(html).not.toContain("max-h-");
     expect((html.match(/<article/g) ?? []).length).toBe(3);
-    expect((html.match(/animate-pulse/g) ?? []).length).toBeLessThan(40);
+    expect((html.match(/ui-skeleton/g) ?? []).length).toBeLessThan(40);
     expect(html).not.toMatch(/<(?:a|button|input|select|textarea)\b/);
   });
 

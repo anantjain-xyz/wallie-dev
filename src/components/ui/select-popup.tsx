@@ -149,7 +149,10 @@ export function SelectPopup({
       listbox.style.setProperty("--radix-select-trigger-width", `${rect.width}px`);
       listbox.style.removeProperty("--radix-select-content-available-width");
 
-      const measuredWidth = listbox.getBoundingClientRect().width;
+      // The layout width: the opening animation scales the rendered box. Rounded up, because a
+      // fraction of a pixel too little clips the longest label.
+      const measuredWidth =
+        listbox.offsetWidth > 0 ? listbox.offsetWidth + 1 : listbox.getBoundingClientRect().width;
       const preferredWidth = measuredWidth > 0 ? measuredWidth : Math.max(rect.width, 192);
       const maxViewportWidth = Math.max(window.innerWidth - gutter * 2, 0);
       const spaceRight = window.innerWidth - rect.left - gutter;

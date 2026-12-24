@@ -21,7 +21,7 @@ describe("SkeletonBlock", () => {
     );
 
     expect(html).toContain('aria-hidden="true"');
-    expect(html).toContain("animate-pulse");
+    expect(html).toContain("ui-skeleton");
     expect(html).toContain("bg-control-muted");
     expect(html).toContain("h-4");
     expect(html).toContain("w-20");
@@ -36,7 +36,7 @@ describe("SessionsListLoadingSkeleton", () => {
     expect(html).toContain("data-route-loading");
     expect(html).toContain('aria-label="Loading sessions"');
     expect(html).toContain("divide-y divide-border");
-    expect((html.match(/animate-pulse/g) ?? []).length).toBeLessThan(40);
+    expect((html.match(/ui-skeleton/g) ?? []).length).toBeLessThan(40);
     expect((html.match(/<li/g) ?? []).length).toBe(3);
     expectNoFocusableFakeControls(html);
   });
