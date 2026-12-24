@@ -1008,7 +1008,15 @@ describe("BotChatView action cards", () => {
         within(log)
           .getAllByRole("button")
           .map((button) => button.textContent),
-      ).toEqual(["Brief me", "Draft feedback", "Why?", "Retry", "Why?", "Draft an answer"]);
+      ).toEqual([
+        "Brief me",
+        "Draft feedback",
+        "Approve",
+        "Why?",
+        "Retry",
+        "Why?",
+        "Draft an answer",
+      ]);
       expect(log.querySelector("[data-bot-session-event='run_failed']")).toHaveTextContent(
         /Build run of #131/u,
       );
@@ -1016,6 +1024,9 @@ describe("BotChatView action cards", () => {
         within(log).getByRole("button", { name: "Ask Wallie: Draft feedback for #142" }),
       );
       expect(onSend).toHaveBeenCalledWith("Draft feedback for #142");
+      // Approving only asks the bot, which proposes a card the member confirms.
+      fireEvent.click(within(log).getByRole("button", { name: "Ask Wallie: Approve #142" }));
+      expect(onSend).toHaveBeenLastCalledWith("Approve #142");
       fireEvent.click(within(log).getByRole("button", { name: "Ask Wallie: Retry #131" }));
       expect(onSend).toHaveBeenLastCalledWith("Retry #131");
       // A run that stopped on its budget cannot be retried.
