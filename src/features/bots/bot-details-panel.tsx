@@ -300,7 +300,7 @@ export function BotDetailsPanel({
         >
           <div
             aria-label={`${bot.name} details`}
-            className="ui-segmented sticky top-3 z-[1] mt-3 flex backdrop-blur-xl"
+            className="ui-segmented sticky top-1 z-[1] mt-3 flex backdrop-blur-xl"
             onKeyDown={tabKeys}
             role="tablist"
           >

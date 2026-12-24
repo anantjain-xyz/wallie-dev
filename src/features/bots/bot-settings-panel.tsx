@@ -209,7 +209,7 @@ export function BotUsageBlock({
         </p>
       </div>
       {spend ? <BotSpendAllowance spend={spend} /> : null}
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(12rem,100%),1fr))] gap-3">
         {usage.windows.map((window) => (
           <BotUsageWindowView key={window.window} window={window} />
         ))}
