@@ -1550,6 +1550,11 @@
     box-shadow: inset 0 1px 0 var(--panel-rim);
   }
 
+  /* A quiet text action has no body for the rim to light. */
+  .ui-button.bg-transparent {
+    box-shadow: none;
+  }
+
   .ui-button:hover {
     @apply border-border-strong bg-control-hover;
   }
