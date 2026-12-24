@@ -1,3 +1,6 @@
+import { z } from "zod";
+
+import { BOT_MODEL_ID_MAX_LENGTH, BOT_MODEL_ID_PATTERN } from "@/lib/bots/contracts";
 import type { WorkspaceBotModel } from "@/lib/bots/workspace-model-contracts";
 
 /**
@@ -85,4 +88,21 @@ export function workspaceBotModelErrorCopy(
     case "server":
       return `${verb} Something went wrong on our side. Try again.`;
   }
+}
+
+const botModelViewSchema = z
+  .object({
+    model: z.string().max(BOT_MODEL_ID_MAX_LENGTH).regex(BOT_MODEL_ID_PATTERN).nullable(),
+    revision: z.number().int().nonnegative(),
+    updatedAt: z.string().nullable(),
+    canManage: z.boolean(),
+  })
+  .strict();
+
+/** The default as the route answers it (`{ botModel }`), checked on the client; null when malformed. */
+export function readWorkspaceBotModel(body: unknown): WorkspaceBotModel | null {
+  const value =
+    body && typeof body === "object" && "botModel" in body ? (body.botModel as unknown) : null;
+  const parsed = botModelViewSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }

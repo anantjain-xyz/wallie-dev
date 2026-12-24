@@ -267,7 +267,8 @@ export function describeRateLimits(): Array<{
     {
       endpoint: "GET, PUT /api/workspaces/:id/bot-model",
       scope: "workspaceBotModel",
-      description: "Per signed-in user — caps reading and saving the workspace's default bot model.",
+      description:
+        "Per signed-in user — caps reading and saving the workspace's default bot model.",
       ...RATE_LIMITS.workspaceBotModel,
     },
     {

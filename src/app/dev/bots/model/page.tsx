@@ -12,8 +12,8 @@ function Scenario({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /**
- * The Model section of a bot's settings dialog: the default, a chosen model,
- * the picker and its failures. The picker works; Save model stores nothing.
+ * The Model section of a bot's settings dialog: Wallie's default, the
+ * workspace default, a chosen model, the picker and its failures. The picker works; Save model stores nothing.
  */
 export default function BotModelFixturePage() {
   return (
@@ -25,56 +25,117 @@ export default function BotModelFixturePage() {
           database.
         </p>
       </header>
-      <Scenario title="Wallie’s default">
-        <FixtureModel loaded={{ phase: "ready", saved: { model: null, revision: 0 } }} />
+      <Scenario title="Wallie’s default (no workspace default)">
+        <FixtureModel
+          loaded={{ phase: "ready", saved: { model: null, revision: 0, workspaceDefault: null } }}
+        />
+      </Scenario>
+      <Scenario title="The workspace default">
+        <FixtureModel
+          loaded={{
+            phase: "ready",
+            saved: { model: null, revision: 0, workspaceDefault: "anthropic/claude-sonnet-5.5" },
+          }}
+        />
+      </Scenario>
+      <Scenario title="Choosing, with a workspace default">
+        <FixtureModel
+          choosing={{ draft: null }}
+          loaded={{
+            phase: "ready",
+            saved: {
+              model: "openai/gpt-6.2-sol",
+              revision: 1,
+              workspaceDefault: "anthropic/claude-sonnet-5.5",
+            },
+          }}
+        />
+      </Scenario>
+      <Scenario title="A chosen model over the workspace default">
+        <FixtureModel
+          loaded={{
+            phase: "ready",
+            saved: {
+              model: "anthropic/claude-opus-5.5",
+              revision: 2,
+              workspaceDefault: "anthropic/claude-sonnet-5.5",
+            },
+          }}
+        />
+      </Scenario>
+      <Scenario title="The workspace default was dropped by OpenRouter">
+        <FixtureModel
+          loaded={{
+            phase: "ready",
+            saved: { model: null, revision: 0, workspaceDefault: "acme/retired-model" },
+          }}
+        />
       </Scenario>
       <Scenario title="A chosen model">
         <FixtureModel
-          loaded={{ phase: "ready", saved: { model: "anthropic/claude-opus-5.5", revision: 2 } }}
+          loaded={{
+            phase: "ready",
+            saved: { model: "anthropic/claude-opus-5.5", revision: 2, workspaceDefault: null },
+          }}
         />
       </Scenario>
       <Scenario title="Choosing a model">
         <FixtureModel
           choosing={{ draft: "openai/gpt-6.2-sol" }}
-          loaded={{ phase: "ready", saved: { model: null, revision: 0 } }}
+          loaded={{ phase: "ready", saved: { model: null, revision: 0, workspaceDefault: null } }}
         />
       </Scenario>
       <Scenario title="Saving">
         <FixtureModel
           choosing={{ draft: "qwen/qwen4-coder" }}
-          loaded={{ phase: "ready", saved: { model: null, revision: 0 } }}
+          loaded={{ phase: "ready", saved: { model: null, revision: 0, workspaceDefault: null } }}
           saving
         />
       </Scenario>
       <Scenario title="A model refused at save">
         <FixtureModel
           choosing={{ draft: "moonshotai/kimi-k2.5" }}
-          loaded={{ phase: "ready", saved: { model: "anthropic/claude-opus-5.5", revision: 2 } }}
+          loaded={{
+            phase: "ready",
+            saved: { model: "anthropic/claude-opus-5.5", revision: 2, workspaceDefault: null },
+          }}
           saveError="invalid_model"
         />
       </Scenario>
       <Scenario title="A change from another tab">
         <FixtureModel
-          loaded={{ phase: "ready", saved: { model: "openai/gpt-6.3-astra", revision: 4 } }}
+          loaded={{
+            phase: "ready",
+            saved: { model: "openai/gpt-6.3-astra", revision: 4, workspaceDefault: null },
+          }}
           saveError="stale"
         />
       </Scenario>
       <Scenario title="The saved model was dropped by OpenRouter">
         <FixtureModel
-          loaded={{ phase: "ready", saved: { model: "acme/retired-model", revision: 1 } }}
+          loaded={{
+            phase: "ready",
+            saved: { model: "acme/retired-model", revision: 1, workspaceDefault: null },
+          }}
         />
       </Scenario>
       <Scenario title="Choosing while the model list is unavailable">
         <FixtureModel
           catalog={{ status: "unavailable" }}
           choosing={{ draft: null }}
-          loaded={{ phase: "ready", saved: { model: "openai/gpt-6.2-sol", revision: 1 } }}
+          loaded={{
+            phase: "ready",
+            saved: { model: "openai/gpt-6.2-sol", revision: 1, workspaceDefault: null },
+          }}
         />
       </Scenario>
       <Scenario title="An archived bot">
         <FixtureModel
           archived
-          loaded={{ phase: "ready", saved: { model: "openai/gpt-6.2-sol", revision: 1 } }}
+          loaded={{
+            phase: "ready",
+            saved: { model: "openai/gpt-6.2-sol", revision: 1, workspaceDefault: null },
+          }}
         />
       </Scenario>
       <Scenario title="Loading">

@@ -28,7 +28,6 @@ export type BotModelLoad =
 /** The picker while it is open: the model picked so far (null: the default). */
 export type BotModelChoosing = { draft: string | null } | null;
 
-
 /**
  * The Model section of a bot's settings dialog (docs/architecture/bots.md,
  * "Model"). Reads the owner's choice each time the dialog opens and changes it
@@ -196,7 +195,8 @@ export function BotModelPanel({
   const headingId = useId();
   const saved = loaded.phase === "ready" ? loaded.saved.model : null;
   // Absent from a server that predates the workspace default.
-  const workspaceDefault = loaded.phase === "ready" ? (loaded.saved.workspaceDefault ?? null) : null;
+  const workspaceDefault =
+    loaded.phase === "ready" ? (loaded.saved.workspaceDefault ?? null) : null;
   const defaultLabel = botModelDefaultLabel(workspaceDefault);
   const defaultDetails =
     workspaceDefault === null

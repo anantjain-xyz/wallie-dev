@@ -29,6 +29,7 @@ import { WorkspaceFactoriesSection } from "@/features/settings/workspace-factori
 import { WorkspaceMemberSettings } from "@/features/settings/workspace-member-settings";
 import { PersonalProviderAccess } from "@/features/settings/personal-provider-access";
 
+import { WorkspaceBotModelFixture, WorkspaceBotModelFixtures } from "./bot-model-fixtures";
 import { BotSpendFixtures } from "./bot-spend-fixtures";
 
 const workspaceId = "11111111-1111-4111-8111-111111111111";
@@ -82,6 +83,7 @@ export default async function SettingsPreviewPage({
   searchParams,
 }: {
   searchParams: Promise<{
+    botModel?: string;
     botSpend?: string;
     category?: string;
     state?: string;
@@ -95,7 +97,7 @@ export default async function SettingsPreviewPage({
 }) {
   if (isProductionDeploy()) notFound();
 
-  const { botSpend, category, factory, github, page, provider, reason, role, state } =
+  const { botModel, botSpend, category, factory, github, page, provider, reason, role, state } =
     await searchParams;
   const selectedPage = previewPage(page, category);
   const memberRole = role === "admin" || role === "member" ? role : "owner";
@@ -274,6 +276,10 @@ export default async function SettingsPreviewPage({
     general: (
       <>
         <WorkspaceIdentityIsland initialData={data} />
+        {/* The real section reads its route; the fixture shows it as it loads with no default. */}
+        <WorkspaceBotModelFixture
+          value={{ model: null, revision: 0, updatedAt: null, canManage }}
+        />
         <DangerActionsIsland initialData={data} />
       </>
     ),
@@ -343,7 +349,10 @@ export default async function SettingsPreviewPage({
           role={currentMember.role}
           workspaceId={workspaceId}
         >
-          {selectedPage === "usage" && botSpend ? (
+          {selectedPage === "general" && botModel ? (
+            // `?page=general&botModel=1`: Bot model in each state, over fixture data.
+            <WorkspaceBotModelFixtures />
+          ) : selectedPage === "usage" && botSpend ? (
             // `?page=usage&botSpend=1`: Bot spending in each state, over fixture data.
             <BotSpendFixtures />
           ) : selectedPage === "usage" ? (
