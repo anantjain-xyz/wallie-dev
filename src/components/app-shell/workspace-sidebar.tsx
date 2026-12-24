@@ -8,6 +8,7 @@ import type {
   RailSections,
 } from "@/components/app-shell/grouped-workspace-navigation";
 import { WorkspaceNavigation } from "@/components/app-shell/navigation-motion";
+import { SidebarResizeHandle } from "@/components/app-shell/sidebar-resize-handle-lazy";
 import { useOptionalWorkspaceShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
 import type { WorkspaceDestination } from "@/components/app-shell/workspace-location";
 import { ArrowUpRightIcon } from "@/components/shared/icons/arrow-up-right-icon";
@@ -281,7 +282,7 @@ export function WorkspaceSidebar({
   return (
     <aside
       className={cn(
-        "sticky top-[var(--shell-scroll-padding)] hidden h-[calc(100svh-var(--shell-scroll-padding))] w-66 shrink-0 self-start border-r border-border bg-canvas",
+        "sticky top-[var(--shell-scroll-padding)] hidden h-[calc(100svh-var(--shell-scroll-padding))] shrink-0 self-start border-r border-border bg-canvas",
         wideContent ? "xl:block" : "lg:block",
       )}
       data-shell-rail=""
@@ -293,6 +294,7 @@ export function WorkspaceSidebar({
         </WorkspaceNavigation>
         <WorkspaceUtilityLinks />
       </div>
+      <SidebarResizeHandle />
     </aside>
   );
 }
