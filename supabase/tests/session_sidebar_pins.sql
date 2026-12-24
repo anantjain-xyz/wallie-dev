@@ -1,5 +1,5 @@
 -- Sidebar session list and personal pins (migration
--- 20261223221500_session_sidebar_pins): list_sidebar_sessions shows the
+-- 20261224004000_session_sidebar_pins): list_sidebar_sessions shows the
 -- caller's unarchived production sessions in factories they can access,
 -- their own pins first, then cursor-paged recents; set_session_pin is the
 -- only writer, idempotent, personal, and refuses sessions the caller cannot
