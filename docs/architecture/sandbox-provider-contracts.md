@@ -19,6 +19,7 @@ Every production provider implements:
   supported scope.
 - `stopById`: idempotently request cleanup of a known resource.
 - `validate`: check connection credentials without starting a session job.
+- `isCredentialRefusal`: tell refused credentials from an outage or timeout.
 - `createDetached` / `attachDetached`: boot a short-lived sandbox with no
   checkout for one background command that later requests reattach to by
   sandbox and command id. Codex device sign-in uses it. Vercel uses its native
@@ -127,6 +128,16 @@ It relies on provider TTL or operator cleanup.
   previous connection; rotation then skips that cleanup and overwrites the
   credentials and revision. Resources reachable only through the old endpoint
   can remain without credentials for later Wallie cleanup.
+- When the provider refuses the stored credentials (`SandboxCredentialsRefusedError`),
+  the validated replacement retires the previous revision's sandboxes, records
+  their receipts, and clears its failed acquisitions. A Vercel token must be for
+  the same team and project. An E2B or Daytona key carries no account identity,
+  so `assertReplacementOwnsSandboxes()` requires it to see a recorded sandbox, or
+  every recorded sandbox to be past its longest possible lifetime (about a day
+  for runs, 45 minutes otherwise); Daytona must also keep its endpoint. Otherwise
+  the save answers 409 and changes nothing.
+- Disconnecting needs working stored credentials: a refusal answers 409, and
+  saving a replacement first clears it.
 - The active connection cannot be disconnected before another provider is
   selected.
 

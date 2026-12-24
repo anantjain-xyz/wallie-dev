@@ -5,6 +5,7 @@ import type { Tables } from "@/lib/supabase/database.types";
 const mocked = vi.hoisted(() => ({
   acquireSandboxConnectionMutationLock: vi.fn(),
   adoptSandboxProviderIfNoDefault: vi.fn(),
+  cleanupReplacedSandboxAcquisitions: vi.fn(),
   createSupabaseAdminClient: vi.fn(),
   confirmConnectionSandboxCleanup: vi.fn().mockResolvedValue(undefined),
   listRunningSandboxes: vi.fn(),
@@ -28,6 +29,9 @@ vi.mock("@/lib/supabase/admin", () => ({
 
 vi.mock("@/lib/workspaces/access", () => ({
   requireWorkspaceAccessById: mocked.requireWorkspaceAccessById,
+}));
+vi.mock("@/lib/workspaces/deletion", () => ({
+  cleanupReplacedSandboxAcquisitions: mocked.cleanupReplacedSandboxAcquisitions,
 }));
 vi.mock("@/lib/sandbox-connections/cleanup-receipts", () => ({
   confirmConnectionSandboxCleanup: mocked.confirmConnectionSandboxCleanup,

@@ -24,15 +24,32 @@ import {
 } from "@/lib/sandbox-connections/server";
 import { stopVercelWorkspaceOwnedSandboxes } from "@/lib/sandbox-connections/cleanup";
 import { confirmConnectionSandboxCleanup } from "@/lib/sandbox-connections/cleanup-receipts";
-import type { SandboxConnection } from "@/lib/sandbox/types";
+import {
+  assertReplacementOwnsSandboxes,
+  SandboxReplacementAccountError,
+} from "@/lib/sandbox-connections/replacement-ownership";
+import { SandboxCredentialsRefusedError } from "@/lib/sandbox/credentials-refused";
+import type {
+  DaytonaSandboxCredentials,
+  E2BSandboxCredentials,
+  SandboxConnection,
+} from "@/lib/sandbox/types";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { upsertVercelSandboxConnectionSchema } from "@/lib/vercel-sandbox/contracts";
 import { saveVercelSandboxConnection } from "@/lib/vercel-sandbox/server";
 import { requireWorkspaceAccessById } from "@/lib/workspaces/access";
+import { cleanupReplacedSandboxAcquisitions } from "@/lib/workspaces/deletion";
 
 /** Stable code for a Vercel check that couldn't finish; `sandbox-provider-section.tsx` allowlists it. */
 const VERCEL_CHECK_UNFINISHED_ERROR = "Vercel connection check could not finish.";
 
+/** Stable code for refused stored credentials; `sandbox-provider-section.tsx` allowlists it. */
+const STORED_CREDENTIALS_REFUSED_ERROR =
+  "The sandbox provider refused the saved credentials, so earlier sandboxes cannot be cleaned up.";
+
+type ReplacementKey =
+  | { credentials: DaytonaSandboxCredentials; provider: "daytona" }
+  | { credentials: E2BSandboxCredentials; provider: "e2b" };
 type RouteContext = { params: Promise<{ provider: string; workspaceId: string }> };
 
 export async function PUT(request: Request, context: RouteContext) {
@@ -65,8 +82,12 @@ export async function PUT(request: Request, context: RouteContext) {
       if (!parsed.success) return invalid(parsed.error.issues[0]?.message);
       const validation = await validateE2BSandboxCredentials(parsed.data);
       if (!validation.ok) return invalid(validation.error);
-      if (existing)
-        await cleanupExistingConnection(admin, existing.connection, access.context.workspace.id);
+      if (existing) {
+        await cleanupReplacedConnection(admin, existing.connection, access.context.workspace.id, {
+          credentials: parsed.data,
+          provider: "e2b",
+        });
+      }
       connection = await saveE2BSandboxConnection({
         admin,
         apiKey: parsed.data.apiKey,
@@ -84,8 +105,12 @@ export async function PUT(request: Request, context: RouteContext) {
         return invalid(error instanceof Error ? error.message : undefined);
       }
       if (!validation.ok) return invalid(validation.error);
-      if (existing)
-        await cleanupExistingConnection(admin, existing.connection, access.context.workspace.id);
+      if (existing) {
+        await cleanupReplacedConnection(admin, existing.connection, access.context.workspace.id, {
+          credentials: validation.credentials,
+          provider: "daytona",
+        });
+      }
       connection = await saveDaytonaSandboxConnection({
         admin,
         apiKey: validation.credentials.apiKey,
@@ -116,13 +141,18 @@ export async function PUT(request: Request, context: RouteContext) {
         // A revoked token cannot retire its sandboxes. A validated replacement
         // for the same project can do so while retaining the old ownership revision.
         const previous = existing.connection;
-        const cleanupConnection =
+        const workspaceId = access.context.workspace.id;
+        if (
           previous.provider === "vercel" &&
           previous.credentials.projectId === parsed.data.projectId &&
           previous.credentials.teamId === parsed.data.teamId
-            ? { ...previous, credentials: parsed.data }
-            : previous;
-        await cleanupExistingConnection(admin, cleanupConnection, access.context.workspace.id);
+        ) {
+          const replacement = { ...previous, credentials: parsed.data };
+          await cleanupExistingConnection(admin, replacement, workspaceId);
+          await cleanupReplacedSandboxAcquisitions(admin, workspaceId, replacement);
+        } else {
+          await cleanupExistingConnection(admin, previous, workspaceId);
+        }
       }
       connection = await saveVercelSandboxConnection({
         admin,
@@ -133,13 +163,7 @@ export async function PUT(request: Request, context: RouteContext) {
       });
     }
   } catch (error) {
-    if (
-      error instanceof SandboxConnectionActiveWorkError ||
-      error instanceof SandboxConnectionMutationInProgressError
-    ) {
-      return NextResponse.json({ error: error.message }, { status: 409 });
-    }
-    throw error;
+    return connectionConflict(error);
   } finally {
     if (release) await release();
   }
@@ -197,12 +221,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
     if (error) throw error;
     return NextResponse.json({ connection: null });
   } catch (error) {
-    if (
-      error instanceof SandboxConnectionActiveWorkError ||
-      error instanceof SandboxConnectionMutationInProgressError
-    )
-      return NextResponse.json({ error: error.message }, { status: 409 });
-    throw error;
+    return connectionConflict(error);
   } finally {
     if (release) await release();
   }
@@ -231,6 +250,38 @@ function providerLabel(provider: "daytona" | "e2b" | "vercel") {
   if (provider === "e2b") return "E2B";
   if (provider === "daytona") return "Daytona";
   return "Vercel Sandbox";
+}
+
+/** Answer 409 when the stored connection cannot change yet; rethrow anything else. */
+function connectionConflict(error: unknown) {
+  if (error instanceof SandboxCredentialsRefusedError) {
+    console.warn("[sandbox-connection] provider refused the stored credentials", {
+      error: error.message,
+      provider: error.provider,
+    });
+    return NextResponse.json({ error: STORED_CREDENTIALS_REFUSED_ERROR }, { status: 409 });
+  }
+  if (
+    error instanceof SandboxConnectionActiveWorkError ||
+    error instanceof SandboxConnectionMutationInProgressError ||
+    error instanceof SandboxReplacementAccountError ||
+    isWorkspaceCredentialFence(error)
+  ) {
+    return NextResponse.json({ error: error.message }, { status: 409 });
+  }
+  throw error;
+}
+
+/** The database refuses credential changes while an acquisition or workspace deletion needs them. */
+function isWorkspaceCredentialFence(error: unknown): error is { code: string; message: string } {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "P0010" &&
+    "message" in error &&
+    typeof error.message === "string"
+  );
 }
 
 function invalid(message?: string, status: 400 | 422 = 400) {
@@ -270,4 +321,34 @@ async function cleanupExistingConnection(
     });
   else await stopWorkspaceOwnedSandboxes({ admin, connection, workspaceId });
   await confirmConnectionSandboxCleanup({ admin, connection, workspaceId });
+}
+
+/**
+ * Clean up with the stored key. Once the provider refuses that key, nothing it
+ * owns can be retired with it, so continue with the validated replacement under
+ * the stored revision, provided the replacement can speak for the same account.
+ */
+async function cleanupReplacedConnection(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  previous: SandboxConnection,
+  workspaceId: string,
+  next: ReplacementKey,
+) {
+  try {
+    await cleanupExistingConnection(admin, previous, workspaceId);
+  } catch (error) {
+    if (!(error instanceof SandboxCredentialsRefusedError)) throw error;
+    // Another Daytona endpoint is another installation: it cannot vouch for these sandboxes.
+    if (
+      previous.provider === "daytona" &&
+      next.provider === "daytona" &&
+      previous.credentials.apiUrl !== next.credentials.apiUrl
+    ) {
+      throw error;
+    }
+    const replacement = { ...next, revision: previous.revision };
+    await assertReplacementOwnsSandboxes({ admin, connection: replacement, workspaceId });
+    await cleanupExistingConnection(admin, replacement, workspaceId);
+    await cleanupReplacedSandboxAcquisitions(admin, workspaceId, replacement);
+  }
 }

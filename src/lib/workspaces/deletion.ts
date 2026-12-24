@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { findSandboxAcquisition, stopSandboxById } from "@/lib/sandbox";
 import { loadWorkspaceSandboxConnection } from "@/lib/sandbox-connections/server";
-import type { SandboxProvider } from "@/lib/sandbox/types";
+import type { SandboxConnection, SandboxProvider } from "@/lib/sandbox/types";
 import type { Database } from "@/lib/supabase/database.types";
 import { stopWorkspaceProviderSandboxes } from "@/lib/vercel-sandbox/teardown";
 
@@ -40,7 +40,10 @@ export async function removeWorkspaceStoragePrefix(
 async function cleanupResourceReservations(
   admin: AdminClient,
   workspaceId: string,
-  recoverOnly = false,
+  {
+    recoverOnly = false,
+    replacement,
+  }: { recoverOnly?: boolean; replacement?: SandboxConnection } = {},
 ) {
   let pending = false;
   let afterId: string | null = null;
@@ -51,6 +54,7 @@ async function cleanupResourceReservations(
       .eq("workspace_id", workspaceId)
       .order("id")
       .limit(100);
+    if (replacement) query = query.eq("kind", "sandbox").eq("provider", replacement.provider);
     if (afterId) query = query.gt("id", afterId);
     const { data, error } = await query;
     if (error) throw error;
@@ -65,11 +69,13 @@ async function cleanupResourceReservations(
         const connection =
           operation.provider === "fake"
             ? null
-            : await loadWorkspaceSandboxConnection(
-                admin,
-                workspaceId,
-                operation.provider as SandboxProvider,
-              );
+            : replacement
+              ? { connection: replacement }
+              : await loadWorkspaceSandboxConnection(
+                  admin,
+                  workspaceId,
+                  operation.provider as SandboxProvider,
+                );
         if (operation.provider !== "fake" && !connection) {
           throw new Error("Workspace sandbox cleanup credentials are unavailable.");
         }
@@ -176,6 +182,24 @@ async function cleanupResourceReservations(
   return !pending;
 }
 
+/**
+ * Retire the failed acquisitions of a connection whose stored credentials are
+ * about to be replaced. They keep the credentials from changing, so a revoked
+ * key would otherwise block its own replacement. `connection` holds the
+ * replacement credentials with the stored revision. An acquisition that is
+ * neither settled nor past recovery may still be running and is left alone.
+ */
+export async function cleanupReplacedSandboxAcquisitions(
+  admin: AdminClient,
+  workspaceId: string,
+  connection: SandboxConnection,
+) {
+  await cleanupResourceReservations(admin, workspaceId, {
+    recoverOnly: true,
+    replacement: connection,
+  });
+}
+
 /** Retry-safe: the fence and all cleanup owners survive any thrown error. */
 export async function resumeWorkspaceDeletion(admin: AdminClient, workspaceId: string) {
   const { data: workspace, error } = await admin
@@ -224,7 +248,7 @@ export async function resumePendingWorkspaceDeletions(admin: AdminClient) {
       if (recoveredWorkspaces.has(operation.workspace_id)) continue;
       recoveredWorkspaces.add(operation.workspace_id);
       try {
-        await cleanupResourceReservations(admin, operation.workspace_id, true);
+        await cleanupResourceReservations(admin, operation.workspace_id, { recoverOnly: true });
       } catch (error) {
         console.error("[workspace-delete] resource recovery will retry", {
           error: error instanceof Error ? error.message : String(error),

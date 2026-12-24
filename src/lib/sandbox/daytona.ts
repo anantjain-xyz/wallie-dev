@@ -587,6 +587,10 @@ async function attachDaytonaDetachedSandbox(
 }
 
 export const daytonaSandboxDriver: SandboxProviderDriver<DaytonaConnection> = {
+  isCredentialRefusal: (error) =>
+    error instanceof Error &&
+    "statusCode" in error &&
+    (error.statusCode === 401 || error.statusCode === 403),
   create: createDaytonaSessionSandbox,
   createUtility: async (input, connection) => {
     const client = createClient(connection);

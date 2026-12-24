@@ -12,6 +12,7 @@ import type {
 } from "./types";
 import { redactSecrets } from "./command";
 import { SandboxCheckpointRecoveryError } from "./checkout";
+import { SandboxCredentialsRefusedError } from "./credentials-refused";
 import { runBoundedSandboxProviderOperation, SandboxProviderDeadlineError } from "./lifecycle";
 import {
   getSandboxProviderContract,
@@ -260,18 +261,39 @@ export async function validateSandboxConnection(connection: SandboxConnection) {
   }
 }
 
+/** Run one bounded call on an existing resource, giving refused credentials their own error type. */
+function runProviderResourceOperation<T>(
+  operation: "hasRecoverableSource" | "listRunning" | "stopById",
+  connection: SandboxConnection,
+  run: (driver: SandboxProviderDriver) => Promise<T>,
+): Promise<T> {
+  return runBoundedSandboxProviderOperation({
+    operation,
+    provider: connection.provider,
+    run: async () => {
+      const driver = await loadProviderDriver(connection);
+      try {
+        return await run(driver);
+      } catch (error) {
+        if (!driver.isCredentialRefusal(error)) throw error;
+        throw new SandboxCredentialsRefusedError(
+          connection.provider,
+          redactSandboxProviderError(error, connection),
+        );
+      }
+    },
+  });
+}
+
 /** Never resume or stop a sandbox while deciding whether recovery still owns it. */
 export async function hasRecoverableSandboxSource(
   sandboxId: string,
   connection: SandboxConnection,
 ): Promise<boolean> {
   try {
-    return await runBoundedSandboxProviderOperation({
-      operation: "hasRecoverableSource",
-      provider: connection.provider,
-      run: async () =>
-        (await loadProviderDriver(connection)).hasRecoverableSource(sandboxId, connection),
-    });
+    return await runProviderResourceOperation("hasRecoverableSource", connection, (driver) =>
+      driver.hasRecoverableSource(sandboxId, connection),
+    );
   } catch (error) {
     throw sanitizedSandboxError(error, connection, []);
   }
@@ -282,11 +304,9 @@ export async function findSandboxAcquisition(
   connection: SandboxConnection,
 ) {
   try {
-    return await runBoundedSandboxProviderOperation({
-      operation: "listRunning",
-      provider: connection.provider,
-      run: async () => (await loadProviderDriver(connection)).findAcquisition(identity, connection),
-    });
+    return await runProviderResourceOperation("listRunning", connection, (driver) =>
+      driver.findAcquisition(identity, connection),
+    );
   } catch (error) {
     throw sanitizedSandboxError(error, connection, []);
   }
@@ -317,11 +337,9 @@ export async function stopSandboxById(
   }
 
   try {
-    await runBoundedSandboxProviderOperation({
-      operation: "stopById",
-      provider: connection.provider,
-      run: async () => (await loadProviderDriver(connection)).stopById(sandboxId, connection),
-    });
+    await runProviderResourceOperation("stopById", connection, (driver) =>
+      driver.stopById(sandboxId, connection),
+    );
     return true;
   } catch (error) {
     if (options.throwOnError) throw error;
@@ -335,9 +353,9 @@ export async function stopSandboxById(
 }
 
 /**
- * List a connection's active sandboxes. A provider failure (for example a
- * revoked key) always throws, so an empty list only ever means nothing is
- * running. The error is raw: pass it through `redactSandboxProviderError`
+ * List a connection's active sandboxes. A provider failure always throws
+ * (`SandboxCredentialsRefusedError` for a revoked key), so an empty list only
+ * ever means nothing is running. Any other error is raw: pass it through `redactSandboxProviderError`
  * before logging or returning it.
  */
 export async function listRunningSandboxes(
@@ -355,14 +373,9 @@ export async function listRunningSandboxes(
     throw new Error("Cannot list sandboxes without a connection.");
   }
 
-  return runBoundedSandboxProviderOperation({
-    operation: "listRunning",
-    provider: connection.provider,
-    run: async () =>
-      (await loadProviderDriver(connection)).listRunning(connection, {
-        workspaceId: options.workspaceId,
-      }),
-  });
+  return runProviderResourceOperation("listRunning", connection, (driver) =>
+    driver.listRunning(connection, { workspaceId: options.workspaceId }),
+  );
 }
 
 /**
@@ -394,6 +407,7 @@ function sanitizedSandboxError(
   if (error instanceof SandboxCheckpointRecoveryError) {
     return new SandboxCheckpointRecoveryError(error.code, error.exitCode);
   }
+  if (error instanceof SandboxCredentialsRefusedError) return error;
   const message = error instanceof Error ? error.message : String(error);
   const sanitized = new Error(
     redactSecrets(message, [...connectionSecrets(connection), ...extraSecrets]),
