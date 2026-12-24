@@ -363,6 +363,17 @@ export const botTurnContextSchema = z.object({
    * default.
    */
   model: z.string().max(BOT_MODEL_ID_MAX_LENGTH).regex(BOT_MODEL_ID_PATTERN).nullable().optional(),
+  /**
+   * The workspace's default bot model (`set_workspace_bot_model`), used when
+   * the owner chose none; null or absent (a database before the workspace
+   * model migration) means the worker's default.
+   */
+  workspace_model: z
+    .string()
+    .max(BOT_MODEL_ID_MAX_LENGTH)
+    .regex(BOT_MODEL_ID_PATTERN)
+    .nullable()
+    .optional(),
   // Code points, as the column's check and the settings form count them:
   // `.max()` counts UTF-16 units and would refuse text the database accepted.
   instructions_md: z

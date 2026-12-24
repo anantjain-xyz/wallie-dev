@@ -49,6 +49,8 @@ type Options = {
   brief?: unknown;
   /** begin_bot_turn's model (the owner's choice); absent leaves it out, as an older database would. */
   model?: string | null;
+  /** begin_bot_turn's workspace_model (the workspace default); absent leaves it out. */
+  workspaceModel?: string | null;
   /**
    * propose_bot_session_action: `card` stores a card under the step's request id
    * (a stored one is returned again), a refusal code answers refused, an object
@@ -195,6 +197,9 @@ function fakeDatabase(options: Options = {}) {
                 ...(options.notes === undefined ? {} : { notes: options.notes }),
                 ...(options.brief === undefined ? {} : { brief: options.brief }),
                 ...(options.model === undefined ? {} : { model: options.model }),
+                ...(options.workspaceModel === undefined
+                  ? {}
+                  : { workspace_model: options.workspaceModel }),
               });
             case "propose_bot_session_action": {
               const outcome = options.propose?.(body, proposeCount++) ?? "card";
@@ -2038,6 +2043,79 @@ describe("bot model and request ids", () => {
       expect(bodies.map((body) => body.model)).toEqual(["acme/worker-default"]);
     },
   );
+
+  it("runs a bot whose owner chose no model on the workspace default, in the request, the ledger and the answer", async () => {
+    const db = fakeDatabase({ model: null, workspaceModel: "acme/workspace-default" });
+    const { fetcher, bodies } = provider(completion({ content: "On the workspace default." }));
+
+    await expect(
+      runClaimedBotTurn(db.admin, db.claim, "node", {
+        fetcher,
+        decrypt,
+        model: "acme/worker-default",
+      }),
+    ).resolves.toBe("succeeded");
+
+    expect(bodies.map(({ model }) => model)).toEqual(["acme/workspace-default"]);
+    expect(
+      db.calls
+        .filter(({ name }) => name === "begin_bot_model_call")
+        .map(({ body }) => body.p_model),
+    ).toEqual(["acme/workspace-default"]);
+    expect(db.appended().at(-1)?.payload).toEqual({
+      final: true,
+      model: "acme/workspace-default",
+      step: 0,
+    });
+  });
+
+  it("prefers the owner's model to the workspace default", async () => {
+    const db = fakeDatabase({
+      model: "openai/gpt-6.2-sol",
+      workspaceModel: "acme/workspace-default",
+    });
+    const { fetcher, bodies } = provider(completion({ content: "On the owner's model." }));
+
+    await expect(
+      runClaimedBotTurn(db.admin, db.claim, "node", {
+        fetcher,
+        decrypt,
+        model: "acme/worker-default",
+      }),
+    ).resolves.toBe("succeeded");
+
+    expect(bodies.map(({ model }) => model)).toEqual(["openai/gpt-6.2-sol"]);
+  });
+
+  it.each([[null], [undefined]])(
+    "runs a bot without a model in a workspace whose default is %s on the worker's default",
+    async (workspaceModel) => {
+      const db = fakeDatabase({ model: null, workspaceModel });
+      const { fetcher, bodies } = provider(completion({ content: "On the default." }));
+
+      await expect(
+        runClaimedBotTurn(db.admin, db.claim, "node", {
+          fetcher,
+          decrypt,
+          model: "acme/worker-default",
+        }),
+      ).resolves.toBe("succeeded");
+
+      expect(bodies.map((body) => body.model)).toEqual(["acme/worker-default"]);
+    },
+  );
+
+  it("fails a turn whose workspace default is not an OpenRouter model id without calling the provider", async () => {
+    const db = fakeDatabase({ model: null, workspaceModel: "Not A Model" });
+    const { fetcher, bodies } = provider();
+
+    await expect(runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).resolves.toBe(
+      "failed",
+    );
+
+    expect(bodies).toEqual([]);
+    expect(db.finished()).toEqual([expect.objectContaining({ p_error_code: "internal_error" })]);
+  });
 
   it("fails a turn whose stored model is not an OpenRouter model id without calling the provider", async () => {
     const db = fakeDatabase({ model: "Not A Model" });
