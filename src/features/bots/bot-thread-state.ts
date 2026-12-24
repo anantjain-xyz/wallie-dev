@@ -85,6 +85,11 @@ export type BotNoteLocal =
 
 export type BotThreadState = {
   bot: BotSummary;
+  /**
+   * Counts the changes this page made to `bot`. A read carries the count from
+   * when it began, and the summary of one begun before a change is dropped.
+   */
+  botRevision: number;
   /** Confirmed messages, unique and ascending by `sequence`. */
   messages: BotThreadMessage[];
   turns: Record<string, BotTurnView>;
@@ -134,8 +139,8 @@ export type BotThreadState = {
 };
 
 export type BotThreadAction =
-  | { type: "older-loaded"; page: BotThreadPage }
-  | { type: "newer-loaded"; page: BotThreadPage }
+  /** `botRevision`: the state's when the read began; without it the page's summary is taken. */
+  | { type: "older-loaded" | "newer-loaded"; page: BotThreadPage; botRevision?: number }
   | { type: "send-started"; requestId: string; text: string; images?: BotSentImage[] }
   | { type: "send-succeeded"; message: BotThreadMessage }
   | { type: "send-failed"; requestId: string; error: BotSendErrorCode }
@@ -164,13 +169,14 @@ export type BotThreadAction =
   /** The owner renamed, archived or unarchived the bot; the next read confirms it. */
   | {
       type: "bot-updated";
-      /** A change stored from this page; the next read of the thread replaces the whole summary. */
+      /** A change stored from this page; a read begun after it replaces the whole summary. */
       bot: Partial<Pick<BotSummary, "name" | "status" | "job" | "look" | "color">>;
     };
 
 export function initialBotThreadState(page: BotThreadPage): BotThreadState {
   return {
     bot: page.bot,
+    botRevision: 0,
     messages: mergeMessages([], page.messages),
     turns: mergeTurns({}, page.turns),
     pending: [],
@@ -231,11 +237,20 @@ function settlePending(
   return next.length === pending.length ? (pending as PendingBotMessage[]) : next;
 }
 
-function applyPage(state: BotThreadState, page: BotThreadPage, older: boolean): BotThreadState {
+/** A change this page made to the bot, which outlives the reads already in flight. */
+function changeBot(state: BotThreadState, change: Partial<BotSummary>) {
+  return { bot: { ...state.bot, ...change }, botRevision: state.botRevision + 1 };
+}
+
+function applyPage(
+  state: BotThreadState,
+  { page, botRevision = state.botRevision }: { page: BotThreadPage; botRevision?: number },
+  older: boolean,
+): BotThreadState {
   const messages = mergeMessages(state.messages, page.messages);
   return {
     ...state,
-    bot: page.bot,
+    bot: botRevision === state.botRevision ? page.bot : state.bot,
     messages,
     turns: mergeTurns(state.turns, page.turns),
     pending: settlePending(state.pending, page.messages),
@@ -247,9 +262,9 @@ function applyPage(state: BotThreadState, page: BotThreadPage, older: boolean): 
 export function botThreadReducer(state: BotThreadState, action: BotThreadAction): BotThreadState {
   switch (action.type) {
     case "older-loaded":
-      return applyPage(state, action.page, true);
+      return applyPage(state, action, true);
     case "newer-loaded":
-      return applyPage(state, action.page, false);
+      return applyPage(state, action, false);
     case "send-started": {
       const retry = state.pending.some(({ requestId }) => requestId === action.requestId);
       const entry: PendingBotMessage = {
@@ -281,7 +296,7 @@ export function botThreadReducer(state: BotThreadState, action: BotThreadAction)
     case "send-failed":
       return {
         ...state,
-        bot: action.error === "archived" ? { ...state.bot, status: "archived" } : state.bot,
+        ...(action.error === "archived" ? changeBot(state, { status: "archived" }) : {}),
         pending: state.pending.map((pending) =>
           pending.requestId === action.requestId
             ? { ...pending, status: "failed", error: action.error }
@@ -335,7 +350,7 @@ export function botThreadReducer(state: BotThreadState, action: BotThreadAction)
     case "retry-failed":
       return {
         ...state,
-        bot: action.error === "archived" ? { ...state.bot, status: "archived" } : state.bot,
+        ...(action.error === "archived" ? changeBot(state, { status: "archived" }) : {}),
         retries: {
           ...state.retries,
           [action.turnId]: { phase: "failed", requestId: action.requestId, error: action.error },
@@ -381,7 +396,7 @@ export function botThreadReducer(state: BotThreadState, action: BotThreadAction)
       return replyStream === state.replyStream ? state : { ...state, replyStream };
     }
     case "bot-updated":
-      return { ...state, bot: { ...state.bot, ...action.bot } };
+      return { ...state, ...changeBot(state, action.bot) };
   }
 }
 

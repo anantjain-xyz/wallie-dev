@@ -2472,7 +2472,10 @@ resultCode?, sentText?}`, which calls `resolve_bot_card` with the RLS client
 - **Live updates.** Realtime inserts on `bot_messages` and changes on
   `bot_turns` only trigger a read: the shared realtime recovery reads every
   message after the last gapless `sequence`, on each signal and after every
-  reconnect. Optimistic messages are settled by `request_id`.
+  reconnect. Optimistic messages are settled by `request_id`. A read also
+  brings the bot's name, status and profile, except one begun before a change
+  this page made to them (a rename, a profile edit, Archive or Unarchive, or a
+  send refused as archived): that summary is dropped (`botRevision`).
 - **Conversation layout.** `buildBotThreadLayout` (`bot-thread-layout.ts`)
   turns the rows into items: a day line when the day changes (Today,
   Yesterday, then the weekday and date; times are UTC until the page has

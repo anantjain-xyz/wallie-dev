@@ -2,7 +2,7 @@
 
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { testCard, testCardMessage } from "./bot-card.fixtures";
@@ -106,4 +106,40 @@ describe("a card whose action was started by a page that never saw the answer", 
     await waitFor(() => expect(recorded).toHaveLength(1));
     expect(recorded[0]).toEqual({ outcome: "dismissed", resultCode: null });
   });
+});
+
+it("keeps the bot active when a read begun before the unarchive answers after it", async () => {
+  const page = threadPage({ name: "Research", status: "archived", isDefault: false });
+  // Reads answer what the server stored when they began; the first is slow.
+  let stored: "active" | "archived" = "archived";
+  let answerFirstRead: (() => void) | undefined;
+  let reads = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      if (url.endsWith("/archive")) {
+        stored = "active";
+        return Response.json({ bot: { id: page.bot.id, status: stored } });
+      }
+      if (!url.includes("/messages")) return Response.json({});
+      const body = { ...page, bot: { ...page.bot, status: stored } };
+      if (reads++ > 0) return Response.json(body);
+      return new Promise<Response>((resolve) => {
+        answerFirstRead = () => resolve(Response.json(body));
+      });
+    }),
+  );
+  renderChat(page);
+  await waitFor(() => expect(reads).toBe(1), { timeout: 3_000 });
+  fireEvent.click(screen.getByRole("button", { name: "Unarchive" }));
+  await waitFor(() => expect(screen.queryByText(/is archived/u)).not.toBeInTheDocument());
+
+  await act(async () => {
+    answerFirstRead!();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+  expect(screen.queryByText(/is archived/u)).not.toBeInTheDocument();
+  // The summary that read brought was dropped, so the thread is read again.
+  await waitFor(() => expect(reads).toBe(2), { timeout: 3_000 });
+  expect(screen.queryByText(/is archived/u)).not.toBeInTheDocument();
 });
