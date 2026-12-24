@@ -246,7 +246,7 @@ export function FactoryLinearStageRoutingControls({
               className="ui-button"
               disabled={pending}
               onClick={() => {
-                setNeedsReload(false);
+                // A successful reload replaces these controls; a failed one still needs the button.
                 setFeedback(null);
                 void onReload().catch(() =>
                   setFeedback({

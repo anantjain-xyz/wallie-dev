@@ -102,4 +102,24 @@ describe("factory Linear stage routing", () => {
     await vi.waitFor(() => expect(screen.getByLabelText("Rework stage")).toHaveValue("build"));
     expect(screen.queryByRole("button", { name: "Reload routing options" })).toBeNull();
   });
+
+  it("keeps the reload button and blocks saving after a failed reload", async () => {
+    fetch
+      .mockResolvedValueOnce(loaded(1))
+      .mockResolvedValueOnce(
+        Response.json(
+          { error: "The published pipeline changed. Reload the routing options before saving." },
+          { status: 409 },
+        ),
+      )
+      .mockResolvedValueOnce(Response.json({}, { status: 503 }))
+      .mockResolvedValueOnce(loaded(1, "33333333-3333-4333-8333-333333333333"));
+    const { user } = await chooseAndSave();
+
+    await user.click(await screen.findByRole("button", { name: "Reload routing options" }));
+    expect(await screen.findByText("Couldn’t reload routing options. Try again.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Save stage routing" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Reload routing options" }));
+    await vi.waitFor(() => expect(screen.getByLabelText("Rework stage")).toHaveValue("build"));
+  });
 });

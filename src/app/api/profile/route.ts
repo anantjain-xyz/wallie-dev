@@ -151,7 +151,9 @@ export async function PATCH(request: Request) {
   });
 
   if (error) {
-    if (uploadedPath) {
+    // Only an error code proves the database refused the update. After a lost
+    // response the profile may already point at the new object, so keep it.
+    if (uploadedPath && error.code) {
       await removeAvatarObject(uploadedPath, "failed to clean up a rejected upload");
     }
 
