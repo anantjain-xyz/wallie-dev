@@ -10,12 +10,23 @@ export { BOT_MODEL_ID_MAX_LENGTH, BOT_MODEL_ID_PATTERN };
 /**
  * `GET` answers the owner's choice and its revision. `model` is an exact
  * OpenRouter model id (`<author>/<model>`), or null when the bot follows the
- * default of this Wallie deployment (the worker's `WALLIE_BOT_MODEL`).
+ * default. `workspaceDefault` is that default when the workspace chose one
+ * (`set_workspace_bot_model`); null means the default of this Wallie
+ * deployment (the worker's `WALLIE_BOT_MODEL`), or that it could not be read.
  */
-export type BotModelPayload = { model: string | null; revision: number };
+export type BotModelPayload = {
+  model: string | null;
+  revision: number;
+  workspaceDefault: string | null;
+};
 
 /** `PUT` answers the stored choice. */
-export type BotModelSaved = BotModelPayload;
+export type BotModelSaved = { model: string | null; revision: number };
+
+/** What a bot without its own model runs on, as the Model section names it. */
+export function botModelDefaultLabel(workspaceDefault: string | null) {
+  return workspaceDefault === null ? "Wallie’s default" : `Workspace default · ${workspaceDefault}`;
+}
 
 export type BotModelErrorCode =
   | "not_found"

@@ -8,6 +8,7 @@ import {
   type BotModelPayload,
   type BotModelSaved,
 } from "@/features/bots/bot-model-contracts";
+import { workspaceBotModelSchema } from "@/lib/bots/workspace-model-contracts";
 import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
@@ -29,6 +30,7 @@ const putSchema = z
   .strict();
 const storedModel = z.string().max(BOT_MODEL_ID_MAX_LENGTH).regex(BOT_MODEL_ID_PATTERN).nullable();
 const botSchema = z.object({ model: storedModel, model_revision: z.number().int().nonnegative() });
+const botReadSchema = botSchema.extend({ workspace_id: z.string().uuid() });
 
 /** `set_bot_model` SQLSTATEs. A bot the viewer does not own reads as missing. */
 const DATABASE_CODES: Record<string, BotModelErrorCode> = {
@@ -72,9 +74,11 @@ async function authorize() {
 }
 
 /**
- * The model the viewer chose for their bot (null: this deployment's default)
- * and its revision. Through RLS: only the owner reads the bot; another
- * member's bot reads as missing.
+ * The model the viewer chose for their bot (null: the default) and its
+ * revision, with the workspace's default bot model (null: this deployment's
+ * default). Through RLS: only the owner reads the bot; another member's bot
+ * reads as missing. The workspace default only names the default, so a
+ * failure to read it answers null rather than failing the section.
  */
 export async function GET(_request: Request, { params }: Params): Promise<Response> {
   const ids = paramsSchema.safeParse(await params);
@@ -83,16 +87,23 @@ export async function GET(_request: Request, { params }: Params): Promise<Respon
   if (!authorized.ok) return authorized.response;
   const bot = await authorized.supabase
     .from("bots")
-    .select("model, model_revision")
+    .select("model, model_revision, workspace_id")
     .eq("id", ids.data.botId)
     .maybeSingle();
   if (bot.error) return failure("server");
   if (!bot.data) return failure("not_found");
-  const parsed = botSchema.safeParse(bot.data);
+  const parsed = botReadSchema.safeParse(bot.data);
   if (!parsed.success) return failure("server");
+  const workspace = await authorized.supabase.rpc("get_workspace_bot_model", {
+    p_workspace_id: parsed.data.workspace_id,
+  });
+  const workspaceDefault = workspace.error
+    ? null
+    : (workspaceBotModelSchema.safeParse(workspace.data).data?.model ?? null);
   const body: BotModelPayload = {
     model: parsed.data.model,
     revision: parsed.data.model_revision,
+    workspaceDefault,
   };
   return Response.json(body, { headers });
 }
