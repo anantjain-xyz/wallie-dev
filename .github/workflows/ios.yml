@@ -267,6 +267,21 @@ jobs:
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID"
 
+  # Re-running failed jobs after an upload must reuse the same build number
+  # without sending Apple a duplicate archive.
+  distribute:
+    needs: testflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: testflight
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - name: Wait for Apple processing and distribute to Wallie Internal
-        env: *signing-secrets
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: node testflight.mjs

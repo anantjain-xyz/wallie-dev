@@ -118,11 +118,11 @@ After the simulator checks pass, the workflow archives the app and uses
 Apple's cloud signing to upload it. Each new run uses its run number as the
 build number. The version comes from `MARKETING_VERSION` in `project.pbxproj`.
 
-The job waits up to 30 minutes for Apple to process the build and confirm
-that **Wallie Internal** can test it. If that step times out, check the
-matching build number in TestFlight and add it to the group if needed.
-Start a new workflow run if you need another upload. Reruns reuse the same
-build number.
+After upload, the separate `distribute` job waits up to 30 minutes for Apple
+to process the build and confirm that **Wallie Internal** can test it.
+If distribution times out, choose **Re-run failed jobs** to retry the existing
+build. **Re-run all jobs** would upload the same build number again, which
+Apple rejects. Start a new workflow run if you need a new upload.
 
 ## Update Capacitor
 
