@@ -72,7 +72,7 @@ not even `service_role`, can insert, update, or delete these tables directly.
 | `ensure_my_bot(p_workspace_id)` → `bots`                                                                                     | `authenticated` | Returns the caller's default bot whatever its status, creating it on first use. Requires active human membership (`42501`).                                                  |
 | `post_bot_message(p_bot_id, p_body_md, p_request_id)` → `bot_messages`                                                       | `authenticated` | Owner only (`42501` otherwise). Appends a user message, idempotent on the request id (`P0005` for different input). Refuses archived bots (`P0003`) and deleting workspaces. |
 | `claim_bot_turn()` → turn, attempt and lease ids                                                                             | `service_role`  | Recovers expired leases, then claims the oldest ready queued turn, member turns before brief turns. No row when nothing is ready.                                            |
-| `begin_bot_turn(p_turn_id, p_attempt_id, p_lease_id)` → `jsonb`                                                              | `service_role`  | The turn's context under the lease: bot, `model`, owner, workspace, key ciphertext, `writes_allowed`, `member_message_sequence`, notes, `brief`; see [Briefs](#briefs).      |
+| `begin_bot_turn(p_turn_id, p_attempt_id, p_lease_id)` → `jsonb`                                                              | `service_role`  | The turn's context under the lease: bot, `model`, `workspace_model`, owner, workspace, key ciphertext, `writes_allowed`, `member_message_sequence`, notes, `brief`.          |
 | `set_bot_briefs(p_bot_id, p_enabled, p_expected_revision)` → `jsonb`                                                         | `authenticated` | Owner only, default bot only (`PT403`). Turns briefs on or off if the revision matches (`PT409` otherwise); see [Briefs](#briefs).                                           |
 | `heartbeat_bot_turn(p_turn_id, p_attempt_id, p_lease_id)` → `timestamptz`                                                    | `service_role`  | Extends the lease by 90 seconds, capped at the attempt deadline. Null means stop.                                                                                            |
 | `append_bot_turn_message(p_turn_id, p_attempt_id, p_lease_id, p_request_id, author, kind, body, payload)`                    | `service_role`  | Appends a `bot` or `system` message under a live lease, idempotent on the request id. `PT409` when the lease is lost.                                                        |
@@ -98,6 +98,8 @@ not even `service_role`, can insert, update, or delete these tables directly.
 | `get_workspace_bot_spend_limits(p_workspace_id)` → `jsonb`                                                                   | `authenticated` | Any active human member. The workspace's spend limits and whether the caller can change them.                                                                                |
 | `set_workspace_bot_spend_limits(p_workspace_id, p_daily_limit_usd, p_daily_model_calls, p_expected_revision)` → `jsonb`      | `authenticated` | Owners and admins (`42501`). Sets the limits if the revision matches (`PT409` otherwise).                                                                                    |
 | `get_workspace_bot_spend(p_workspace_id)` → `jsonb`                                                                          | `authenticated` | Owners and admins (`42501`). Amounts per member over 24 hours, 7 and 30 days; nothing else from anyone's bot.                                                                |
+| `get_workspace_bot_model(p_workspace_id)` → `jsonb`                                                                          | `authenticated` | Any active human member (`42501`). The workspace's default bot model and whether the caller can change it; see [Model](#model).                                              |
+| `set_workspace_bot_model(p_workspace_id, p_model, p_expected_revision)` → `jsonb`                                            | `authenticated` | Owners and admins (`42501`). Sets the default bot model, or clears it with null, if the revision matches (`PT409` otherwise); see [Model](#model).                           |
 | `save_bot_note(turn, attempt, lease, p_step, p_message_request_id, p_note)` → `jsonb`                                        | `service_role`  | Saves a note and its thread notice on a turn answering a member message, or says why not; see [Memory](#memory).                                                             |
 | `forget_bot_note(turn, attempt, lease, p_step, p_message_request_id, p_note_id)` → `jsonb`                                   | `service_role`  | Deletes a note and appends its notice, or says why not; see [Memory](#memory).                                                                                               |
 | `delete_bot_note(p_bot_id, p_note_id)` → `jsonb`                                                                             | `authenticated` | Owner only (`42501`). The Forget control and the Memory section; see [Memory](#memory).                                                                                      |
@@ -346,8 +348,9 @@ message text, tool output or key material.
 
 ### Model
 
-A turn runs on the model its bot's owner chose, or on the worker's default
-when they chose none.
+A turn runs on the model its bot's owner chose; when they chose none, on the
+workspace's default bot model; and when the workspace has none either, on the
+worker's default.
 
 - **Default.** `WALLIE_BOT_MODEL` (worker env, `src/env/worker.ts`) is an
   exact OpenRouter model ID that supports tool calling. Default
@@ -364,6 +367,23 @@ when they chose none.
   instructions (`PT409`; storing the stored value again is a no-op that
   succeeds). Null clears the choice. Each of a member's bots has its own
   model.
+- **The workspace default.** `public.workspace_bot_default_models` holds one
+  row per workspace that ever saved a default: `model` (an exact OpenRouter
+  model id with the same check as `bots.model`, or null for none),
+  `revision`, `updated_by_member_id`, `updated_at`. No row means no default at
+  revision 0; clearing keeps the row, so the revision only grows. RLS is on
+  and `authenticated` has no table privileges; `service_role` may only read
+  it. `get_workspace_bot_model(p_workspace_id)` returns
+  `{model, revision, updated_at, can_manage}` to any active human member
+  (`42501` otherwise). `set_workspace_bot_model(p_workspace_id, p_model,
+p_expected_revision)` is the only writer: owners and admins (`42501`, the
+  member row locked `for share` before anything else), not in a deleting
+  workspace (`P0010`), one save per workspace at a time (advisory lock
+  `wallie.bot-model:<id>`), the same model checks as `set_bot_model` (`22023`
+  with the problem as detail), and the revision guard (`PT409`; storing the
+  stored value again is a no-op that succeeds). Null clears it. Owners'
+  choices still win; nothing forces a model on a bot or limits which models
+  members may choose.
 - **Only models that can run a bot.** Every request sends `tools`,
   `tool_choice` and `max_tokens` with `provider.require_parameters`, so only
   providers that honor them are used (and `provider.data_collection: "deny"`).
@@ -376,9 +396,11 @@ when they chose none.
   cannot be chosen yet, and a deployment whose catalog is empty offers no
   choice: every bot stays on the default. `list_provider_model_catalog`
   returns the same test as `tool_calling`, which the picker filters on.
-- **When it applies.** `begin_bot_turn` returns `model`, and the runner reads
-  it once (`context.model ?? default`), so the choice applies from the next
-  attempt that begins. A running attempt keeps its model: every model call,
+- **When it applies.** `begin_bot_turn` returns `model` and
+  `workspace_model`, and the runner reads them once
+  (`context.model ?? context.workspace_model ?? WALLIE_BOT_MODEL`), so a
+  choice, the owner's or the workspace's, applies from the next attempt that
+  begins. A running attempt keeps its model: every model call,
   the thread summary's included, uses it, and `begin_bot_model_call` refuses a
   second model for a step already begun (`P0005`). The ledger
   (`bot_model_calls.model`) and the answer's `payload.model` record the model
@@ -391,7 +413,20 @@ when they chose none.
 - **A model that stops working.** The choice is not re-checked at run time. If
   OpenRouter drops the model or its tool support afterwards, its turns fail as
   `provider_unavailable`, and the Model section of the Details panel warns
-  that replies may fail until the owner chooses another model.
+  that replies may fail until the owner chooses another model. The same goes
+  for the workspace default: it is not re-checked, and both its Workspace →
+  General section and the Model section of a bot that follows it warn.
+- **Where the workspace default is set.** Workspace → General → Bot model
+  (`workspace-bot-model-section.tsx`, loaded lazily; anchor `bot-model`)
+  shows "Wallie's default" or the chosen model with its catalog name, price
+  and context length. Owners and admins get Change model and the same picker
+  as a bot's Model section (`bot-model-picker.tsx`); everyone else sees it
+  read-only. `GET /api/workspaces/<id>/bot-model` returns `{botModel}`;
+  `PUT {model, expectedRevision}` saves. The route uses the member's RLS
+  client, strict Zod, `Cache-Control: private, no-store` and
+  `RATE_LIMITS.workspaceBotModel`; it maps `42501` to 404 on read and 403 on
+  save, `PT409` to 409 `stale` (the section then shows the stored model
+  again), `22023` and a malformed id to 422 `invalid_model`, and `P0010` to 409.
 
 ### Credential: the workspace pays
 
@@ -2467,9 +2502,13 @@ resultCode?, sentText?}`, which calls `resolve_bot_card` with the RLS client
   figure covers, "Not recorded" where no call recorded it, the model of the
   newest answer, and that unrecorded cost cannot count toward a dollar limit.
 - **Model.** On the Instructions tab, below the instructions, the Model section
-  (`bot-model-section.tsx`) shows "Wallie's default" or the chosen model with
-  its name, list price and context length from the catalog.
-  `GET /api/bots/<botId>/model` returns `{model, revision}` through RLS;
+  (`bot-model-section.tsx`) shows the chosen model with its name, list price
+  and context length from the catalog, or, for a bot without one, "Workspace
+  default · <model>" when the workspace set a default and "Wallie's default"
+  otherwise. `GET /api/bots/<botId>/model` returns
+  `{model, revision, workspaceDefault}` through RLS (`workspaceDefault` from
+  `get_workspace_bot_model`; null when the workspace has none or it cannot be
+  read);
   `PUT` `{model, expectedRevision}` (`model: null` for the default) calls
   `set_bot_model` and maps `PT409` to 409 `stale`, `22023` and a malformed id
   to 422 `invalid_model`, `P0003` and `P0010` to 409. Both share
@@ -2513,16 +2552,20 @@ the current row follows the URL), the phone drawer, the list before it
 loads, with no bot yet and kept after a failed read; `/dev/bots/archived`
 Settings' archived bots (listed, a refused Unarchive, none, loading,
 failed); `/dev/bots/archive-confirm` the archive confirmation; `/dev/bots/model` the
-Model section (the default, a chosen model, the picker, saving, a refused
-save, a stale save, a dropped model, no model list, archived, loading, failed
-to load).
+Model section (Wallie's default, the workspace default, a chosen model over
+it, the picker with and without a workspace default, saving, a refused save, a
+stale save, a dropped model or workspace default, no model list, archived,
+loading, failed to load); `/dev/settings?page=general&botModel=1` Workspace →
+General → Bot model (Wallie's default, a chosen model, the picker, saving,
+saved, refused, stale, a dropped model, no model list, read-only member,
+loading, failed to load).
 
 ## Verification
 
 ```sh
 supabase db reset
-pnpm check:db-tests supabase/tests/bots.sql supabase/tests/bot_turn_runner.sql supabase/tests/bot_read_tools.sql supabase/tests/bot_action_cards.sql supabase/tests/bot_session_events.sql supabase/tests/bot_session_events_concurrency.sql supabase/tests/bot_settings.sql supabase/tests/bot_memory.sql supabase/tests/bot_management.sql supabase/tests/bot_spend.sql supabase/tests/bot_thread_summary.sql supabase/tests/bot_briefs.sql supabase/tests/bot_model.sql supabase/tests/bot_profile.sql supabase/tests/bot_turn_stop.sql supabase/tests/bot_reply_stream.sql
-pnpm test src/lib/bots src/features/bots src/app/api/bots src/app/api/workspaces src/features/settings/bot-spend-section.test.tsx
+pnpm check:db-tests supabase/tests/bots.sql supabase/tests/bot_turn_runner.sql supabase/tests/bot_read_tools.sql supabase/tests/bot_action_cards.sql supabase/tests/bot_session_events.sql supabase/tests/bot_session_events_concurrency.sql supabase/tests/bot_settings.sql supabase/tests/bot_memory.sql supabase/tests/bot_management.sql supabase/tests/bot_spend.sql supabase/tests/bot_thread_summary.sql supabase/tests/bot_briefs.sql supabase/tests/bot_model.sql supabase/tests/bot_profile.sql supabase/tests/bot_turn_stop.sql supabase/tests/bot_reply_stream.sql supabase/tests/workspace_bot_model.sql
+pnpm test src/lib/bots src/features/bots src/app/api/bots src/app/api/workspaces src/features/settings/bot-spend-section.test.tsx src/features/settings/workspace-bot-model-section.test.tsx
 ```
 
 `supabase/tests/bots.sql` covers owner-only reads, refused direct writes,
@@ -2563,6 +2606,13 @@ deactivated owner), a second bot with its own model, a stored model the
 catalog dropped, archived bots and deleting workspaces, `begin_bot_turn`'s
 `model` with and without a choice, a running attempt keeping its model
 (`P0005`), and the catalog's `tool_calling` flag.
+`supabase/tests/workspace_bot_model.sql` covers the workspace default: table
+grants and RLS, RPC grants, members reading and non-members, deactivated
+members and other workspaces refused, members refused a save, owners and
+admins saving, each refused model and its detail, the no-op, the revision
+guard, clearing with null and the revision kept, a stored model the catalog
+dropped, a deleting workspace, and `begin_bot_turn`'s `workspace_model`
+beside the bot's own `model`.
 `supabase/tests/bot_spend.sql` covers the ledger and limits: grants and the
 pinned bounds, the spend codes not retryable, begin and record under the
 fence (idempotency, `P0005`, `P0002`, another lease, an expired lease, a
