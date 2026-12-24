@@ -3367,10 +3367,11 @@
   overflow: visible;
 }
 
-/* A glass canvas is larger than the glass it draws. Cut back to what shows, it fits the pane's
-   padding and gives the scrolling body nothing extra to scroll. */
+/* A glass canvas is larger than the glass it draws. Cut back to what shows, it fits the
+   padding around it and gives a scrolling dialog, or the page under a docked composer, nothing extra
+   to scroll. */
 @supports (overflow-clip-margin: 1px) {
-  .ui-dialog-body [data-glass-host] {
+  :is(.ui-dialog-body, .ui-composer) [data-glass-host] {
     overflow: clip;
     overflow-clip-margin: 14px;
   }
