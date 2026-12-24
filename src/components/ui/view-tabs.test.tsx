@@ -4,13 +4,13 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ViewTab } from "./view-tabs";
+import { ViewTab, ViewTabs } from "./view-tabs";
 
 afterEach(cleanup);
 
 function renderTabs(current: "all" | "review") {
   render(
-    <nav aria-label="Item type">
+    <ViewTabs aria-label="Item type" value={current}>
       <ViewTab count={1200} current={current === "all"} href="/inbox">
         <span>
           All <span className="max-sm:sr-only">items</span>
@@ -22,7 +22,7 @@ function renderTabs(current: "all" | "review") {
       <ViewTab current={false} href="/inbox?kind=other">
         Other
       </ViewTab>
-    </nav>,
+    </ViewTabs>,
   );
   return screen.getByRole("navigation", { name: "Item type" });
 }
@@ -37,6 +37,16 @@ describe("ViewTab", () => {
     expect(all).not.toHaveAttribute("aria-current");
     expect(reviews).toHaveAttribute("aria-current", "page");
     expect(within(nav).getByRole("link", { name: "Other" })).toBeInTheDocument();
+  });
+
+  it("draws the selected pill inside the current view only", () => {
+    const nav = renderTabs("review");
+    const highlights = nav.querySelectorAll("[data-glass-highlight]");
+
+    expect(highlights).toHaveLength(1);
+    expect(within(nav).getByRole("link", { name: "Reviews 3" })).toContainElement(
+      highlights[0] as HTMLElement,
+    );
   });
 
   it("separates the 44px tap target from the visible pill", () => {

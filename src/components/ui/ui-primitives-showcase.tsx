@@ -40,7 +40,8 @@ import {
 } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
-import { ViewTab } from "@/components/ui/view-tabs";
+import { Switch } from "@/components/ui/switch";
+import { ViewTab, ViewTabs } from "@/components/ui/view-tabs";
 
 const themes = ["light", "dark"] as const;
 const sheetStatuses = [
@@ -81,6 +82,7 @@ export function UiPrimitivesShowcase() {
   const [repository, setRepository] = useState("acme-corp/webapp");
   const [stages, setStages] = useState<string[]>(stageOptions.map((stage) => stage.value));
   const [view, setView] = useState("all");
+  const [switchOn, setSwitchOn] = useState(false);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -206,10 +208,7 @@ export function UiPrimitivesShowcase() {
             <h2 className="text-base font-semibold max-sm:sr-only" id="view-tabs-heading">
               View tabs
             </h2>
-            <nav
-              aria-label="Item type"
-              className="flex min-w-0 gap-1 max-sm:flex-1 max-sm:overflow-x-auto max-sm:px-2 max-sm:py-px sm:flex-wrap"
-            >
+            <ViewTabs aria-label="Item type" className="max-sm:flex-1 max-sm:px-3.5" value={view}>
               <ViewTab
                 count={viewTabs.reduce((total, tab) => total + tab.count, 0)}
                 current={view === "all"}
@@ -221,7 +220,7 @@ export function UiPrimitivesShowcase() {
                 scroll={false}
               >
                 <span>
-                  All <span className="max-sm:sr-only">items</span>
+                  All <span className="max-sm:sr-only max-sm:text-[0px]">items</span>
                 </span>
               </ViewTab>
               {viewTabs.map((tab) => (
@@ -239,11 +238,39 @@ export function UiPrimitivesShowcase() {
                   {tab.label}
                 </ViewTab>
               ))}
-            </nav>
+            </ViewTabs>
           </div>
           <p className="px-3 py-4 text-sm leading-6 text-muted sm:px-5">
             Phones draw the selected view as a 32px pill inside a 44px tap target.
           </p>
+        </section>
+
+        <section
+          aria-labelledby="switch-heading"
+          className="ui-sheet space-y-4 p-5"
+          data-showcase="switch"
+        >
+          <h2 className="text-base font-semibold" id="switch-heading">
+            Switch
+          </h2>
+          <div className="flex flex-wrap gap-6 text-sm font-medium">
+            <label className="flex min-h-9 items-center gap-3" htmlFor="showcase-switch">
+              <Switch
+                checked={switchOn}
+                id="showcase-switch"
+                onChange={(event) => setSwitchOn(event.currentTarget.checked)}
+              />
+              Live
+            </label>
+            <label className="flex min-h-9 items-center gap-3" htmlFor="showcase-switch-on">
+              <Switch checked disabled id="showcase-switch-on" readOnly />
+              Disabled, on
+            </label>
+            <label className="flex min-h-9 items-center gap-3" htmlFor="showcase-switch-off">
+              <Switch checked={false} disabled id="showcase-switch-off" readOnly />
+              Disabled, off
+            </label>
+          </div>
         </section>
 
         <section

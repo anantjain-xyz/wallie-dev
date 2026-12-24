@@ -67,37 +67,55 @@ The development-only `/dev/ui-primitives` route exercises all seven patterns in 
 reduced-motion override. The override exists only for deterministic visual testing; the production
 styles also honor `prefers-reduced-motion: reduce`.
 
-## Ink, paper, and square corners
+## Glass controls and rounded panels
 
-The app and the landing page share one look. Neutrals are a warm ink-on-paper ramp. The primary
-action (`ui-button-primary`) is ink on paper (`--ink`, `--ink-hover`, `--on-ink`); indigo `accent` is
-kept for links, focus, and selection. Corners are square: use `rounded-content` and
-`rounded-overlay`, which read `--content-radius` and `--overlay-radius`, instead of a pixel radius or
-a Tailwind radius step. `rounded-full` stays reserved for status, avatars, dots, and the phone
-pill of a selected view tab (below).
+Controls and floating overlays are glass; content is not. Panels (`ui-sheet`) are plain translucent
+surfaces over the ambient page background (`bg-page`). Glass reaches the app only through
+`src/components/ui` (`glass.tsx`, `button.tsx`, `glass-lens.tsx`, `switch.tsx`) and loads after the
+page, so each control's CSS look must be complete without it: that look is what server rendering,
+forced colors, `prefers-reduced-transparency`, and browsers without WebGL show.
+
+Neutrals are warm; indigo `accent` is kept for links, focus, and selection. Radii step down as
+surfaces nest: `rounded-overlay`, `rounded-panel`, `rounded-content`, and pills (`rounded-control` or
+`rounded-full`) for controls. Dense rows, icon buttons, and filter chips stay CSS-only. The current
+row in the sidebar is a CSS pill (`--pill`), not glass.
+
+## Segmented controls and the glass lens
+
+A segmented control is a `ui-segmented` track of `ui-segment` options. The track's first child is
+`GlassLens` with the current `value` (for links, `LinkLens` around the options), and the selected
+option holds `<span data-glass-highlight="" />` (for links, `LinkHighlight`). That span is the
+selected pill; when `value` changes, a clear lens carries it to the next option.
+
+- The lens never changes semantics. Use `role="radio"` or `role="tab"` where the control already is
+  a radio group or tab list; those options can also be dragged. Links keep `aria-current` and toggle
+  buttons keep `aria-pressed`; for them the lens only slides.
+- A link's lens leaves as soon as the link is followed, because the new page may replace the row.
+- With reduced motion, and on keyboard selection, the pill moves at once.
+- Put a track that can outgrow its container inside `ui-lens-scroller`.
+- Filter bars use `SegmentedControl`; toggles that filter a list use `ui-filter-chip`.
+
+`Switch` is a native checkbox with `role="switch"` and a glass knob. Give it a `<label htmlFor>`.
 
 ## View tabs
 
-`ViewTab` (`src/components/ui/view-tabs.tsx`) is one link in a short row of page views that change
-the URL, such as the Inbox's All, Reviews, and Clarifications. Wrap the row in a `<nav>` with an
-`aria-label`; the current view gets `aria-current="page"`. Pass `count` for a muted tabular count
-after the label.
+`ViewTabs` and `ViewTab` (`src/components/ui/view-tabs.tsx`) are a short row of links to page views
+that change the URL, such as the Inbox's All, Reviews, and Clarifications. `ViewTabs` is the `<nav>`:
+give it an `aria-label` and the current view's `value`. The current view gets `aria-current="page"`.
+Pass `count` for a muted tabular count after the label.
 
 The link (`ui-view-tab`) and the visible state (`ui-view-tab-pill`) are separate elements:
 
-- Below `sm` (640px) the link is a 44px tap target, and the selected pill inside it is a 32px
-  `rounded-full` chip. Only the tap area is 44px tall, so the
-  selected view does not crowd the row.
-- From `sm` up the pill fills the link as a 38px square-cornered tab. On a coarse pointer the link
-  still grows to 44px through the shared target-size rule.
-- The selected pill uses `border-border-control` on `bg-control-muted` with semibold text, and
-  hover shades the pill. The focus ring is drawn on the pill, so a scrolling tab row cannot clip it.
-  In forced colours the selected pill keeps a `Highlight` ring.
+- Below `sm` (640px) the link is a 44px tap target, and the selected pill inside it is 32px tall. The
+  row has no track there, so the selected view does not crowd it, and it scrolls sideways.
+- From `sm` up the row is a segmented track. On a coarse pointer the link still grows to 44px through
+  the shared target-size rule.
+- The focus ring is drawn on the pill, so a scrolling tab row cannot clip it. In forced colors the
+  selected pill keeps a `Highlight` ring.
 
 Do not shrink a view tab by setting a height on the link: the global 44px rule for coarse pointers and
-narrow screens sits outside `@layer` and overrides Tailwind height utilities. Use `SegmentedControl`
-for a compact boxed choice inside a filter bar, and `ui-filter-chip` for toggles that filter a list.
-`/dev/ui-primitives` shows a view-tab row.
+narrow screens sits outside `@layer` and overrides Tailwind height utilities. `/dev/ui-primitives`
+shows a view-tab row and a switch.
 
 ## Quiet borders
 
