@@ -291,6 +291,9 @@
   --glass-fill: color-mix(in srgb, var(--surface-overlay) 86%, transparent);
   --glass-edge: rgba(35, 35, 31, 0.12);
   --glass-filter: blur(20px) saturate(1.6);
+  /* The tint of a neutral button's clear glass. Without it the kit takes the nearest painted fill for
+     the page's colour, and a faint ink well would turn the button dark in the light theme. */
+  --button-glass-tint: #ffffff;
   --foreground: var(--text-primary);
   --muted: var(--text-secondary);
   --accent: var(--primary);
@@ -416,6 +419,7 @@
   --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.2), 0 10px 28px rgba(0, 0, 0, 0.22);
   --glass-fill: color-mix(in srgb, var(--surface-overlay) 88%, transparent);
   --glass-edge: rgba(255, 255, 255, 0.16);
+  --button-glass-tint: #000000;
   --field-shade: inset 0 1px 2px rgba(0, 0, 0, 0.3);
   --focus-ring: var(--primary);
   --focus-ring-contrast: var(--surface-sheet);
@@ -1541,6 +1545,7 @@
   }
 
   .ui-button {
+    --glass-tint: var(--button-glass-tint);
     @apply border-border-strong bg-sheet text-foreground;
     box-shadow: inset 0 1px 0 var(--panel-rim);
   }
