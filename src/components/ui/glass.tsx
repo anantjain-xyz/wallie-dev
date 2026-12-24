@@ -27,14 +27,32 @@ type GlassKit = {
 
 let kit: GlassKit | null = null;
 let requested = false;
+/** Set once, on the first mount: null where there is no WebGL2 to draw with. */
+let noGlass: MediaQueryList | null | undefined;
 const listeners = new Set<() => void>();
 
-/** Flat system colours and "reduce transparency" both ask for no glass. */
+const notify = () => {
+  for (const listener of listeners) listener();
+};
+
+/**
+ * Flat system colours and "reduce transparency" both ask for no glass, also when they are turned on
+ * while the page is open: the glass then goes, and it comes back when they are turned off.
+ */
 function glassWanted() {
-  if (typeof WebGL2RenderingContext === "undefined") return false;
-  if (typeof window.matchMedia !== "function") return false;
-  return !window.matchMedia("(forced-colors: active), (prefers-reduced-transparency: reduce)")
-    .matches;
+  if (noGlass === undefined) {
+    noGlass = null;
+    if (typeof WebGL2RenderingContext !== "undefined" && typeof window.matchMedia === "function") {
+      noGlass = window.matchMedia(
+        "(forced-colors: active), (prefers-reduced-transparency: reduce)",
+      );
+      noGlass.addEventListener("change", () => {
+        requestKit();
+        notify();
+      });
+    }
+  }
+  return noGlass !== null && !noGlass.matches;
 }
 
 /** The names software renderers give themselves: SwiftShader, Mesa and Windows' fallback. */
@@ -63,7 +81,7 @@ function requestKit() {
     void import("@/components/ui/glass-kit").then(
       (loaded) => {
         kit = loaded;
-        for (const listener of listeners) listener();
+        notify();
       },
       () => {
         // Offline or a stale deployment: the CSS look stays, and the next mount may try again.
@@ -86,7 +104,7 @@ function subscribe(listener: () => void) {
   };
 }
 
-const kitSnapshot = () => kit;
+const kitSnapshot = () => (noGlass?.matches ? null : kit);
 const serverSnapshot = () => null;
 
 /** The loaded kit, or null while the CSS look stands in for it. */
