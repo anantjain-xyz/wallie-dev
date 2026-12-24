@@ -11,6 +11,7 @@ import {
   type BotThreadWindow,
 } from "@/features/bots/bot-thread-contracts";
 import { readBotThread, serializeBotMessage } from "@/features/bots/bot-thread.server";
+import { BOT_MESSAGE_MAX_IMAGES } from "@/lib/bots/image-contracts";
 import { readBoundedJsonBody } from "@/lib/http/bounded-json-body";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { getSupabaseUserOrNull } from "@/lib/supabase/auth";
@@ -31,6 +32,7 @@ const postSchema = z
   .object({
     body: z.string().refine((value) => Array.from(value).length <= BOT_MESSAGE_MAX_CHARACTERS),
     requestId: z.string().uuid(),
+    imageIds: z.array(z.string().uuid()).max(BOT_MESSAGE_MAX_IMAGES).optional(),
   })
   .strict();
 
@@ -81,7 +83,10 @@ export async function GET(request: Request, { params }: Params) {
   }
 }
 
-/** Posts the viewer's message; repeating a request id with the same body returns the stored message. */
+/**
+ * Posts the viewer's message with up to four uploaded image ids; repeating a
+ * request id with the same body and image ids returns the stored message.
+ */
 export async function POST(request: Request, { params }: Params) {
   const botId = botIdSchema.safeParse((await params).botId);
   if (!botId.success) return failure("unavailable", "Bot not found.");
@@ -111,6 +116,7 @@ export async function POST(request: Request, { params }: Params) {
     p_bot_id: botId.data,
     p_body_md: input.data.body,
     p_request_id: input.data.requestId,
+    p_image_ids: input.data.imageIds ?? [],
   });
   if (error || !data) {
     const code = botSendErrorFromDatabase(error?.code);

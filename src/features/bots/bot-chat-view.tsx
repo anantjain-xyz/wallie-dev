@@ -21,6 +21,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { insertDictatedText } from "@/features/dictation/text-insertion";
 import type { WallieRealtimeConnectionState } from "@/features/wallie/activity-summary";
 import { BOT_OPENROUTER_SECRET_NAME } from "@/lib/bots/contracts";
+import { BOT_MESSAGE_MAX_IMAGES, botImageApiPath } from "@/lib/bots/image-contracts";
 import { workspaceIntegrationsPath, workspaceUsageAndRetentionPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
@@ -28,6 +29,13 @@ import type { BotActionCard } from "./bot-card-actions";
 import { botNoticeKindForError, type BotNoticeKind } from "@/lib/bots/message-payload";
 import { BotCardView } from "./bot-card";
 import { BotComposer } from "./bot-composer";
+import {
+  botImagesSettled,
+  checkBotImageFiles,
+  type BotImageDraft,
+  type BotImageUploads,
+  type BotSentImage,
+} from "./bot-image-drafts";
 import { BotSessionEventRow } from "./bot-event-row";
 import { BotMemoryNoticeView, botMemoryAnnouncement, botSavedNoteState } from "./bot-memory-notice";
 import {
@@ -130,8 +138,17 @@ export type BotChatViewProps = {
    * thread offers no Try again.
    */
   onRetryTurn?: (turnId: string) => void;
-  /** Sends text; a retry passes the failed message's request id so it stays idempotent. */
-  onSend: (text: string, requestId?: string) => void;
+  /**
+   * Sends text with any uploaded images; a retry passes the failed message's
+   * request id (and its images) so it stays idempotent.
+   */
+  onSend: (text: string, requestId?: string, images?: BotSentImage[]) => void;
+  /** Uploads and removes composer images; without it the composer takes text only. */
+  imageUploads?: BotImageUploads;
+  /** Composer images to start with (fixtures). */
+  initialImageDrafts?: BotImageDraft[];
+  /** A refused-files message to start with (fixtures). */
+  initialImageError?: string;
   /**
    * Stop on the reply in progress (`stop_bot_turn` on `botStoppableTurnId`).
    * Without it the composer offers no Stop.
@@ -264,6 +281,9 @@ export function BotChatView({
   onStop,
   onToggleDetails,
   onUnarchive,
+  imageUploads,
+  initialImageDrafts,
+  initialImageError,
   state,
   takeComposerFocus,
   toolStepsOpen = false,
@@ -284,6 +304,26 @@ export function BotChatView({
     });
   }, []);
   const [draftError, setDraftError] = useState<string | null>(null);
+  const [imageDrafts, setImageDrafts] = useState<BotImageDraft[]>(() => initialImageDrafts ?? []);
+  const [imageError, setImageError] = useState<string | null>(initialImageError ?? null);
+  const imageDraftsRef = useRef(imageDrafts);
+  useLayoutEffect(() => {
+    imageDraftsRef.current = imageDrafts;
+  }, [imageDrafts]);
+  const imageUploadsRef = useRef(imageUploads);
+  useLayoutEffect(() => {
+    imageUploadsRef.current = imageUploads;
+  }, [imageUploads]);
+  // Leaving the thread: unsent uploads are removed (they would expire anyway).
+  useEffect(
+    () => () => {
+      for (const draft of imageDraftsRef.current) {
+        if (draft.image && draft.status === "ready")
+          imageUploadsRef.current?.remove(draft.image.id);
+      }
+    },
+    [],
+  );
   const [dictationBusy, setDictationBusy] = useState(false);
   const [unarchive, setUnarchive] = useState<{ pending: boolean; error: string | null }>({
     pending: false,
@@ -324,6 +364,13 @@ export function BotChatView({
   const empty = !state.messages.length && !state.pending.length && !state.hasOlder && !working;
   const length = botMessageLength(draft);
   const overLimit = length > BOT_MESSAGE_MAX_CHARACTERS;
+  const imageHint = imageDrafts.some((image) => image.status === "uploading")
+    ? "Send is available once the images finish uploading."
+    : imageDrafts.some((image) => image.status === "error")
+      ? `${imageDrafts.find((image) => image.status === "error")?.fileName ?? "An image"} didn’t upload. Retry or remove it to send.`
+      : imageDrafts.length && !sendableBotMessage(draft)
+        ? "Add a message to send with the images."
+        : null;
   const integrationsHref = workspaceIntegrationsPath(workspaceSlug, "workspace-secrets");
   const spendSettingsHref = workspaceUsageAndRetentionPath(workspaceSlug, "bot-spending");
   const notice = connectionNotice(connection);
@@ -489,9 +536,69 @@ export function BotChatView({
     });
   }
 
-  function send(text: string) {
+  function send(text: string, images: BotSentImage[] = []) {
     scrollToEndRef.current = true;
-    onSend(text);
+    if (images.length) onSend(text, undefined, images);
+    else onSend(text);
+  }
+
+  function updateImage(clientId: string, change: Partial<BotImageDraft>) {
+    setImageDrafts((current) =>
+      current.map((draft) => (draft.clientId === clientId ? { ...draft, ...change } : draft)),
+    );
+  }
+
+  async function uploadImage(clientId: string, file: File) {
+    const uploads = imageUploadsRef.current;
+    if (!uploads) return;
+    const result = await uploads.upload(file);
+    // Removed while it uploaded: drop the upload too.
+    if (!imageDraftsRef.current.some((draft) => draft.clientId === clientId)) {
+      if (result.ok) uploads.remove(result.image.id);
+      return;
+    }
+    if (result.ok) {
+      updateImage(clientId, { status: "ready", image: result.image, error: undefined });
+    } else {
+      updateImage(clientId, { status: "error", error: result.error });
+    }
+  }
+
+  function addImages(files: File[]) {
+    if (!imageUploads || composerDisabled) return;
+    const checked = checkBotImageFiles(files, imageDraftsRef.current.length);
+    setImageError(checked.error);
+    if (!checked.accepted.length) return;
+    const added = checked.accepted.map(
+      (file): BotImageDraft => ({
+        clientId: crypto.randomUUID(),
+        file,
+        fileName: file.name || "image",
+        previewUrl: URL.createObjectURL(file),
+        sizeBytes: file.size,
+        status: "uploading",
+      }),
+    );
+    imageDraftsRef.current = [...imageDraftsRef.current, ...added];
+    setImageDrafts(imageDraftsRef.current);
+    for (const draft of added) void uploadImage(draft.clientId, draft.file!);
+  }
+
+  function removeImage(clientId: string) {
+    const draft = imageDraftsRef.current.find((item) => item.clientId === clientId);
+    if (!draft) return;
+    if (draft.image) imageUploads?.remove(draft.image.id);
+    if (draft.file) URL.revokeObjectURL(draft.previewUrl);
+    imageDraftsRef.current = imageDraftsRef.current.filter((item) => item.clientId !== clientId);
+    setImageDrafts(imageDraftsRef.current);
+    setImageError(null);
+  }
+
+  function retryImage(clientId: string) {
+    const draft = imageDraftsRef.current.find((item) => item.clientId === clientId);
+    if (!draft?.file || draft.status !== "error") return;
+    updateImage(clientId, { status: "uploading", error: undefined });
+    void uploadImage(clientId, draft.file);
   }
 
   function submit() {
@@ -502,11 +609,21 @@ export function BotChatView({
       );
       return;
     }
+    if (!botImagesSettled(imageDrafts)) return;
     const text = sendableBotMessage(draft);
     if (!text) return;
-    send(text);
+    send(
+      text,
+      imageDrafts.flatMap((image) =>
+        image.image ? [{ ...image.image, previewUrl: image.previewUrl }] : [],
+      ),
+    );
     setDraft("");
     setDraftError(null);
+    // The sent message keeps showing the previews; they are not revoked here.
+    imageDraftsRef.current = [];
+    setImageDrafts([]);
+    setImageError(null);
     focusComposer(0);
   }
 
@@ -528,6 +645,24 @@ export function BotChatView({
     if (!composerDisabled) {
       // Keep both texts when a draft is already being written.
       updateDraft(draft.trim() ? `${draft.replace(/\s+$/u, "")}\n\n${pending.text}` : pending.text);
+      // Its images come back to the composer, still uploaded, as room allows.
+      const restored = (pending.images ?? [])
+        .filter((image) => !imageDraftsRef.current.some((draft) => draft.image?.id === image.id))
+        .slice(0, Math.max(0, BOT_MESSAGE_MAX_IMAGES - imageDraftsRef.current.length))
+        .map(
+          (image): BotImageDraft => ({
+            clientId: crypto.randomUUID(),
+            fileName: image.fileName,
+            image,
+            previewUrl: image.previewUrl ?? botImageApiPath(state.bot.id, image.id),
+            sizeBytes: image.sizeBytes,
+            status: "ready",
+          }),
+        );
+      if (restored.length) {
+        imageDraftsRef.current = [...imageDraftsRef.current, ...restored];
+        setImageDrafts(imageDraftsRef.current);
+      }
       focusComposer();
     }
     onDismissPending(pending.requestId);
@@ -535,7 +670,8 @@ export function BotChatView({
 
   function retryPending(pending: PendingBotMessage) {
     scrollToEndRef.current = true;
-    onSend(pending.text, pending.requestId);
+    if (pending.images?.length) onSend(pending.text, pending.requestId, pending.images);
+    else onSend(pending.text, pending.requestId);
   }
 
   function loadOlder() {
@@ -793,6 +929,7 @@ export function BotChatView({
                       <BotDayLine at={item.at} hydrated={hydrated} now={now} />
                     ) : item.kind === "member" ? (
                       <BotMemberRow
+                        botId={state.bot.id}
                         disabled={composerDisabled}
                         hydrated={hydrated}
                         onEdit={editPending}
@@ -917,7 +1054,19 @@ export function BotChatView({
               onDictationTranscript={handleDictation}
               onDraftChange={updateDraft}
               onSubmit={submit}
-              sendable={Boolean(sendableBotMessage(draft))}
+              images={
+                imageUploads
+                  ? {
+                      drafts: imageDrafts,
+                      error: imageError,
+                      hint: imageHint,
+                      onFiles: addImages,
+                      onRemove: removeImage,
+                      onRetry: retryImage,
+                    }
+                  : undefined
+              }
+              sendable={Boolean(sendableBotMessage(draft)) && botImagesSettled(imageDrafts)}
               stop={{
                 offered: Boolean(stoppableTurnId),
                 pending: stopPending && Boolean(onStop),
