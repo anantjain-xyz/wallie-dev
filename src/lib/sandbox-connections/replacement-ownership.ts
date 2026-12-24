@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { MAX_WORKER_JOB_TIMEOUT_MS } from "@/env/worker";
-import { listRunningSandboxes } from "@/lib/sandbox";
+import { hasRecoverableSandboxSource, listRunningSandboxes } from "@/lib/sandbox";
 import type { SandboxConnection } from "@/lib/sandbox/types";
 import type { Database } from "@/lib/supabase/database.types";
 import { hasSandboxCleanupReceipt } from "./cleanup-receipts";
@@ -53,6 +53,10 @@ export async function assertReplacementOwnsSandboxes(input: {
     workspaceId: input.workspaceId,
   });
   if (visible.some((sandbox) => unexpired.has(sandbox.id))) return;
+  // The list leaves out stopped and archived sandboxes, which prove the account as well.
+  for (const sandboxId of unexpired) {
+    if (await hasRecoverableSandboxSource(sandboxId, input.connection)) return;
+  }
 
   for (const sandboxId of unexpired) {
     const retired = await hasSandboxCleanupReceipt(input.admin, {

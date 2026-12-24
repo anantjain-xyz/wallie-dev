@@ -5,7 +5,7 @@ vi.hoisted(() => {
 });
 
 type Provider = "daytona" | "e2b" | "vercel";
-type ProviderSandbox = { id: string; name?: string; operationId?: string };
+type ProviderSandbox = { id: string; name?: string; operationId?: string; state?: string };
 /** The provider's side: which account a credential opens, and the sandboxes of each account. */
 const remote = vi.hoisted(() => ({
   accounts: {} as Record<string, string>,
@@ -88,7 +88,7 @@ vi.mock("@daytona/sdk", async (original) => {
         return (remote.sandboxes[account] ??= []);
       }
       async *list() {
-        for (const { id } of this.open()) yield { id, state: "started" };
+        for (const { id, state = "started" } of this.open()) yield { id, state };
       }
       async get(id: string) {
         const sandbox = this.open().find((candidate) => candidate.id === id);
@@ -428,6 +428,14 @@ describe.each(["e2b", "daytona"] as const)("replacing a revoked %s key", (provid
     expect(await save(provider)).toMatchObject({ status: 200 });
     expect(remote.stopped).toEqual(["sandbox-1"]);
     expect(f.tables.workspace_resource_operations).toEqual([]);
+    expect(f.savedKey()).toBe("new-key");
+  });
+
+  it("recognizes the account by a recorded sandbox that is stopped", async () => {
+    const f = fixture(provider, { workspace_resource_operations: [acquisition(provider)] });
+    remote.sandboxes = { "account-a": [{ id: "sandbox-1", state: "stopped" }] };
+    expect(await save(provider)).toMatchObject({ status: 200 });
+    expect(remote.stopped).toEqual(["sandbox-1"]);
     expect(f.savedKey()).toBe("new-key");
   });
 
