@@ -374,6 +374,10 @@ attempt. Terminal jobs are never reactivated.
 `in_progress` session under one session lock. Run-level cancellation supplies
 `expectedRunId`; an outdated button cannot cancel a successor attempt.
 
+A workflow join reopens a reviewed or approved parent stage. Run-level
+cancellation and archive both return that stage to its earlier review or
+approval instead of rejecting it.
+
 The returned run IDs are the cleanup authority. Provider cleanup stops only
 those resources, including a successfully published run whose job was still
 active when canceled. That run and its artifact remain successful. A sandbox

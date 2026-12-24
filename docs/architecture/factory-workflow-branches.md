@@ -24,7 +24,7 @@ An unstarted reservation or estimated usage can leave another slot pending. Once
 | Optional failure   | Required children succeeded and at least one optional slot failed, was canceled, or reached a lifetime limit. |
 | Paused or canceled | The root lifecycle controls further work.                                                                     |
 
-A successful receipt identifies the named slot, exact child job and run, frozen input commit, adopted checkpoint, and retained output ref. Approval stays tied to the exact child artifact. An unstarted failure or cancellation has a terminal job receipt without a checkpoint. Pause retires the old attempt, and a valid resume can start a fresh attempt on the same job. Root branches of a triage workflow use the approved task and retain its acceptance criteria.
+A successful receipt identifies the named slot, exact child job and run, frozen input commit, adopted checkpoint, and retained output ref. Approval stays tied to the exact child artifact. An unstarted failure or cancellation has a terminal job receipt without a checkpoint. Pause retires the old attempt, and a valid resume can start a fresh attempt on the same job. If resume cannot restart the child, the retired attempt settles as canceled. Root branches of a triage workflow use the approved task and retain its acceptance criteria.
 
 ## Join branch outputs
 
@@ -81,6 +81,7 @@ flowchart LR
 - **Inference budget.** Node and Workerd share the one-use review permit. The OpenAI adapter uses the inherited parent credential, disables tools, and checks tokens and spend before generation. The bounded charge remains reserved if the provider response is lost.
 - **Repair.** The declaration records a unique `edgeId`, a `maxRepairs` value from 1 through 8, and the `eligibleRuleIds` subset. Admission reserves one job and its root budget together. Replays return the same job. A repeated rule and path escalates even when the finding moves to another line.
 - **Validation and approval.** The repair starts from the reviewed checkpoint and receives the saved findings as untrusted input. Adoption requires fresh evidence on the repaired commit and tree. The repaired artifact keeps the original human blocking requests and requires its own independent approval. Existing PR readiness observes the current delivery state.
+- **Lost authority.** A workflow that loses its execution grant or invoker before repair records `stale_review` and receives no repair. Maintenance then continues with other workflows.
 
 ## Drafts and published workflows
 

@@ -18,6 +18,12 @@ stateDiagram-v2
 
 Resume rechecks the pinned policies, grants, source, and stage. It queues the original job for one fresh attempt, preserving any feedback, Git input, and retry origin bound to that job. A still-parked job that never had a claim can keep its first attempt. An old worker cannot adopt new output or restart a retired attempt. An exact replay returns the recorded command receipt.
 
+Pause leaves a retired stage in progress so that resume can restart it. Three cases do not restart:
+
+- Resume skips a child that can no longer run, for example because its own execution budget is exhausted. The child stage moves to rejected, and its branch settles as canceled.
+- Canceling a paused workflow also rejects the stages that the pause retired.
+- Pause rejects and archives a running repository validation session. Resume admits a new session for the same repository base.
+
 An interrupted foreman keeps its original issue and measured usage. After resume rotates ownership, the current owner can resolve an undecided occurrence through the scoped route command.
 
 ## Cleanup
