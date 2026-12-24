@@ -1568,7 +1568,7 @@ function TabButton({
       ref={ref}
       aria-controls={controls}
       aria-selected={active}
-      className={cn("ui-segment min-w-11 text-xs md:text-xs", className)}
+      className={cn("ui-segment min-w-11 text-xs max-sm:px-2 md:text-xs", className)}
       id={tabId}
       onClick={onClick}
       onKeyDown={onKeyDown}
