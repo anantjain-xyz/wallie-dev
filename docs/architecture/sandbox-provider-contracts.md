@@ -51,6 +51,12 @@ errors.
 | Discovery        | Project-scoped, reconciled with DB ownership | Wallie metadata and workspace scope | Wallie labels and workspace scope    |
 | Stop             | Provider stop                                | Kill sandbox                        | Forced delete and client disposal    |
 
+A command's result is its exit code, not the end of its log stream. When a
+Daytona log socket closes while the command runs, `exec` polls the command
+until it exits, the caller aborts, or the requested lifetime passes, then
+appends the output the stream missed to the logs. No live output arrives in
+between.
+
 Daytona custom endpoints must be HTTPS, contain no embedded credentials, query,
 or fragment, and exactly match the cloud endpoint or operator allowlist.
 

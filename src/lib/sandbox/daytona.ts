@@ -231,7 +231,7 @@ class DaytonaSandboxHandle implements SandboxHandle {
       throw error;
     }
 
-    let killed = false;
+    const killed = new AbortController();
     const socket: OutboundWebSocketTrace = {};
     const result = outboundWebSocketTrace
       .run(socket, () =>
@@ -243,6 +243,8 @@ class DaytonaSandboxHandle implements SandboxHandle {
         ),
       )
       .catch((error: unknown) => {
+        // A socket lost after it opened says nothing about the command, however it ended.
+        if (socket.failure?.phase === "midstream") return;
         const operation = socket.failure
           ? (`command log WebSocket ${socket.failure.phase}` as const)
           : cloudflareRuntime && !socket.started
@@ -251,7 +253,7 @@ class DaytonaSandboxHandle implements SandboxHandle {
         throw daytonaOperationError(operation, error, socket.failure);
       })
       .then(async () => {
-        if (socket.failure && !killed) {
+        if (socket.failure && !killed.signal.aborted) {
           console.warn(
             daytonaOperationError(
               `command log WebSocket ${socket.failure.phase}`,
@@ -260,18 +262,31 @@ class DaytonaSandboxHandle implements SandboxHandle {
             ).message,
           );
         }
-        const [commandInfo, output] = await Promise.all([
-          daytonaCall("command status", () => process.getSessionCommand(sessionId, commandId)),
-          daytonaCall("command output", () => process.getSessionCommandLogs(sessionId, commandId)),
-        ]);
-        return {
-          exitCode: commandInfo.exitCode ?? (killed ? 137 : 1),
-          stderr: output.stderr ?? "",
-          stdout: output.stdout ?? "",
-        };
+        // The stream ends when its socket closes, which can be before the command
+        // exits. Deleting the session would then kill it, so wait for an exit code.
+        const deadline = AbortSignal.timeout(this.timeoutMs);
+        const waiting = AbortSignal.any([killed.signal, deadline]);
+        let exitCode: number | undefined;
+        for (let pollMs = 250; ; pollMs = Math.min(pollMs * 2, 2_000)) {
+          const status = await daytonaCall(
+            "command status",
+            () => process.getSessionCommand(sessionId, commandId),
+            deadline,
+          );
+          // The API omits the exit code, or sends null, while the command runs.
+          exitCode = status?.exitCode ?? undefined;
+          if (exitCode !== undefined) break;
+          await delay(pollMs, undefined, { signal: waiting }).catch(() => waiting.throwIfAborted());
+        }
+        const output = await daytonaCall("command output", () =>
+          process.getSessionCommandLogs(sessionId, commandId),
+        );
+        const { stderr = "", stdout = "" } = output;
+        logs.complete({ stderr, stdout });
+        return { exitCode, stderr, stdout };
       })
       .catch((error: unknown) => {
-        if (killed) return { exitCode: 137, stderr: "", stdout: "" };
+        if (killed.signal.aborted) return { exitCode: 137, stderr: "", stdout: "" };
         throw error;
       })
       .finally(async () => {
@@ -280,7 +295,7 @@ class DaytonaSandboxHandle implements SandboxHandle {
       });
 
     const kill = async () => {
-      killed = true;
+      killed.abort();
       await process.deleteSession(sessionId).catch(() => undefined);
     };
     const abort = () => void kill().catch(() => undefined);
