@@ -74,7 +74,7 @@ export function ConsentForm({
         </p>
       )}
       {children}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 max-sm:[&>button]:flex-1">
         <Button
           aria-disabled={!!pending}
           className="ui-button min-h-11"
@@ -101,6 +101,9 @@ export function ConsentForm({
             pendingLabel="Allowing access…"
           />
         </Button>
+        <span className="sr-only" role="status">
+          {pending === "allow" ? "Allowing access…" : pending === "deny" ? "Denying access…" : ""}
+        </span>
       </div>
       {technicalDetails && (
         <MetadataList className="border-t border-border pt-3" variant="compact">
@@ -120,9 +123,6 @@ export function ConsentForm({
           />
         </MetadataList>
       )}
-      <span className="sr-only" role="status">
-        {pending === "allow" ? "Allowing access…" : pending === "deny" ? "Denying access…" : ""}
-      </span>
     </form>
   );
 }

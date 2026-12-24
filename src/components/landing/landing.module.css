@@ -687,7 +687,8 @@
   min-width: 0;
   padding: clamp(14px, 1.7vw, 22px);
   border-radius: 16px;
-  background: var(--well);
+  /* An image, not a colour: the glass button inside takes the nearest colour for the page's own. */
+  background: linear-gradient(var(--well), var(--well));
 }
 .artifactId,
 .panelSide > .technical {
