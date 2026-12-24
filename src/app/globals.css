@@ -3374,6 +3374,11 @@
   content: "";
 }
 
+/* The kit draws its focus outline in a blue of its own. */
+[data-glass-host][data-glass-host]:focus-visible {
+  outline-color: var(--focus-ring);
+}
+
 :is(.ui-dialog-content, .ui-nav-sheet-content)[data-glass-host]:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -4px;

@@ -112,13 +112,18 @@ export function useGlassKit() {
   return useSyncExternalStore(subscribe, kitSnapshot, serverSnapshot);
 }
 
+/** Bars that stay in place while the page scrolls under them. */
+const PINNED = "[data-shell-header], .ui-pinned-bar, [data-glass-pinned]";
+
 /**
  * Which glass suits a host. Coloured buttons are painted in their own colour (`tinted`); neutral
  * ones are clear frosted glass; a control styled without a fill (a quiet text action) gets none.
+ * In a pinned bar neutral ones keep the CSS look: the bar is frosted already, and clear glass in it
+ * would picture the page again on every frame of a scroll.
  */
 function glassFor(host: Element): GlassLayerProps | null {
   if (host.matches(".ui-button-primary, .ui-button-danger")) return { material: "tinted" };
-  if (host.matches(".bg-transparent, .ui-link-action")) return null;
+  if (host.matches(".bg-transparent, .ui-link-action") || host.closest(PINNED)) return null;
   return { material: "clear", surface: "hybrid" };
 }
 
