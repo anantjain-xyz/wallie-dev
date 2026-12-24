@@ -28,15 +28,18 @@ export default function BotSidebarFixturePage() {
           <h1 className="type-title">Sidebar fixtures</h1>
           <p className="text-sm text-muted">
             The member&rsquo;s active bots in the sidebar: one working, some unread, a long name and
-            a long preview. Archived bots are in Settings (/dev/bots/archived). Below them, the
-            workspace&rsquo;s unarchived sessions: Pinned, then Recents.
+            a long preview. Archived bots are in Settings (/dev/bots/archived). Under Sessions, the
+            workspace&rsquo;s unarchived sessions: pins, then recents.
           </p>
         </header>
         <div className="flex flex-wrap gap-8">
           <Scenario title="Sessions: a row's actions (shown on hover or focus)">
             <FixtureSessionNavState forceActions list={FIXTURE_SIDEBAR_SESSIONS} />
           </Scenario>
-          <Scenario title="Sessions: Recents collapsed">
+          <Scenario title="Sessions: one open">
+            <FixtureSessionNavState current={230} list={FIXTURE_SIDEBAR_SESSIONS} />
+          </Scenario>
+          <Scenario title="Sessions: collapsed">
             <FixtureSessionNavState collapsed list={FIXTURE_SIDEBAR_SESSIONS} />
           </Scenario>
           <Scenario title="Sessions: before the first list">

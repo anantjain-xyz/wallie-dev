@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useContext, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { ArchiveIcon } from "@/components/shared/icons/archive-icon";
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
@@ -23,7 +23,7 @@ import {
   SessionWriteResponseError,
   sessionWriteRejection,
 } from "@/features/sessions/write-outcome";
-import { workspaceSessionDetailPath, workspaceSessionsPath } from "@/lib/routes";
+import { workspaceSessionDetailPath } from "@/lib/routes";
 import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
 import { cn } from "@/lib/utils";
 
@@ -119,12 +119,16 @@ function SessionRow({
     >
       <Link
         aria-current={current ? "page" : undefined}
-        className="ui-shell-nav-link ui-session-link"
+        className={cn(
+          "ui-shell-nav-link ui-session-link w-full min-w-0",
+          current && "ui-shell-nav-link-active",
+        )}
         href={href}
         prefetch={false}
         title={sessionRowTitle(session)}
       >
         <LinkPendingHint />
+        {pinned ? <PinIcon className="ui-session-pinned size-3.5 shrink-0" filled /> : null}
         <span className="truncate">{sessionRowTitle(session)}</span>
       </Link>
       <span className="ui-session-actions">
@@ -173,7 +177,14 @@ export type SessionSidebarViewProps = {
   workspaceSlug: string;
 };
 
-/** Pinned (when any), then collapsible Recents with Show more. */
+/** How many recents show before Show more, so the destinations below stay in view. */
+export const RECENTS_PREVIEW = 8;
+
+/**
+ * The rows under the Sessions destination, whose row is their heading: pins
+ * first (marked with a pin), then recents. Renders right after
+ * the Sessions link, and the toggle sits at the end of its row.
+ */
 export function SessionSidebarView({
   collapsed,
   forceActionsFor,
@@ -188,8 +199,7 @@ export function SessionSidebarView({
   verified,
   workspaceSlug,
 }: SessionSidebarViewProps) {
-  const recentsId = useId();
-  if (!list) return <SessionSidebarSkeleton />;
+  const [showAll, setShowAll] = useState(false);
   const row = (session: SidebarSession) => {
     const href = workspaceSessionDetailPath(workspaceSlug, session.number);
     return (
@@ -204,55 +214,46 @@ export function SessionSidebarView({
       />
     );
   };
+  const recent = list ? (showAll ? list.recent : list.recent.slice(0, RECENTS_PREVIEW)) : [];
+  const hidden = list ? list.recent.length - recent.length : 0;
   return (
-    <div
-      aria-label="Sessions"
-      className="ui-session-nav"
-      data-session-nav=""
-      data-verified={verified ? undefined : "false"}
-      role="group"
-    >
-      {list.pinned.length ? (
-        <div className="ui-session-group">
-          <div className="ui-session-nav-head">
-            <span>Pinned</span>
-          </div>
-          <ul aria-label="Pinned">{list.pinned.map(row)}</ul>
-        </div>
-      ) : null}
-      <div className="ui-session-group">
-        <button
-          aria-controls={recentsId}
-          aria-expanded={!collapsed}
-          className="ui-session-nav-head ui-session-nav-toggle"
-          onClick={onToggleCollapsed}
-          type="button"
+    <>
+      <button
+        aria-expanded={!collapsed}
+        aria-label="Session list"
+        className="ui-session-action ui-session-toggle"
+        onClick={onToggleCollapsed}
+        type="button"
+      >
+        <ChevronDownIcon
+          className={cn("size-3.5 transition-transform", collapsed && "-rotate-90")}
+        />
+      </button>
+      {/* Unmounted rather than hidden: the navigation's highlight follows added and removed rows. */}
+      {collapsed ? null : !list ? (
+        <SessionSidebarSkeleton />
+      ) : (
+        <div
+          aria-label="Sessions"
+          className="ui-session-nav"
+          data-session-nav=""
+          data-verified={verified ? undefined : "false"}
+          role="group"
         >
-          <span>Recents</span>
-          <ChevronDownIcon
-            className={cn("size-3.5 transition-transform", collapsed && "-rotate-90")}
-          />
-        </button>
-        <div hidden={collapsed} id={recentsId}>
-          {list.recent.length ? (
-            <ul aria-label="Recents">{list.recent.map(row)}</ul>
+          {list.pinned.length ? <ul aria-label="Pinned">{list.pinned.map(row)}</ul> : null}
+          {recent.length ? (
+            <ul aria-label="Recents">{recent.map(row)}</ul>
           ) : list.pinned.length ? null : (
-            <p className="ui-session-empty">
-              No active sessions.{" "}
-              <Link
-                className="underline underline-offset-2"
-                href={workspaceSessionsPath(workspaceSlug)}
-                prefetch={false}
-              >
-                Open Sessions
-              </Link>
-            </p>
+            <p className="ui-session-empty">No active sessions</p>
           )}
-          {list.hasMore ? (
+          {hidden || list.hasMore ? (
             <button
               className="ui-shell-nav-link ui-session-more"
               disabled={loadingMore}
-              onClick={onLoadMore}
+              onClick={() => {
+                setShowAll(true);
+                if (!hidden) onLoadMore();
+              }}
               type="button"
             >
               {loadingMore
@@ -262,9 +263,18 @@ export function SessionSidebarView({
                   : "Show more"}
             </button>
           ) : null}
+          {showAll && list.recent.length > RECENTS_PREVIEW ? (
+            <button
+              className="ui-shell-nav-link ui-session-more"
+              onClick={() => setShowAll(false)}
+              type="button"
+            >
+              Show less
+            </button>
+          ) : null}
         </div>
-      </div>
-    </div>
+      )}
+    </>
   );
 }
 

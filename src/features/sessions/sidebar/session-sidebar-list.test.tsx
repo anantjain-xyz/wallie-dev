@@ -10,7 +10,12 @@ import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { SessionWriteResponseError } from "@/features/sessions/write-outcome";
 
 import { SessionSidebarContext } from "./session-sidebar-context";
-import { recentsCollapsedKey, SessionSidebarList } from "./session-sidebar-list";
+import {
+  RECENTS_PREVIEW,
+  recentsCollapsedKey,
+  SessionSidebarList,
+  SessionSidebarView,
+} from "./session-sidebar-list";
 import { SessionSidebarNav } from "./session-sidebar-nav";
 import type { SidebarSession, SidebarSessionList } from "./session-sidebar-order";
 import { createSessionSidebarSubscription } from "./session-sidebar-subscription";
@@ -247,10 +252,10 @@ describe("SessionSidebarList", () => {
     expect(client.archiveSessionFromClient).toHaveBeenCalledWith({ sessionId: s4.id });
   });
 
-  it("collapses Recents and remembers it per workspace", async () => {
+  it("collapses the list and remembers it per workspace", async () => {
     await mount(LIST);
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    const toggle = screen.getByRole("button", { name: "Recents" });
+    const toggle = screen.getByRole("button", { name: "Session list" });
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -260,11 +265,41 @@ describe("SessionSidebarList", () => {
     expect(window.localStorage.getItem(recentsCollapsedKey("acme"))).toBeNull();
   });
 
-  it("offers Show more while there are more recents", async () => {
-    const { subscription } = await mount({ ...LIST, hasMore: true });
-    const loadMore = vi.spyOn(subscription, "loadMore");
-    expect(screen.getByRole("button", { name: "Show more" })).toBeInTheDocument();
-    expect(loadMore).not.toHaveBeenCalled();
+  it("previews recents; Show more reveals the loaded ones and Show less hides them", async () => {
+    const recent = Array.from({ length: RECENTS_PREVIEW + 2 }, (_, index) =>
+      session(50 - index, `2026-12-23T07:${String(50 - index).padStart(2, "0")}:00Z`),
+    );
+    await mount({ hasMore: false, pinned: [], recent });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    expect(rowTitles("Recents")).toHaveLength(RECENTS_PREVIEW);
+    await user.click(screen.getByRole("button", { name: "Show more" }));
+    expect(rowTitles("Recents")).toHaveLength(recent.length);
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Show less" }));
+    expect(rowTitles("Recents")).toHaveLength(RECENTS_PREVIEW);
+  });
+
+  it("loads the next page once every loaded recent shows", () => {
+    const onLoadMore = vi.fn();
+    render(
+      <OverlayProvider>
+        <SessionSidebarView
+          collapsed={false}
+          list={{ ...LIST, hasMore: true }}
+          loadingMore={false}
+          loadMoreFailed={false}
+          onArchive={vi.fn()}
+          onLoadMore={onLoadMore}
+          onToggleCollapsed={vi.fn()}
+          onTogglePin={vi.fn()}
+          pathname="/w/acme/inbox"
+          verified
+          workspaceSlug="acme"
+        />
+      </OverlayProvider>,
+    );
+    act(() => screen.getByRole("button", { name: "Show more" }).click());
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
   });
 
   it("shows nothing without Supabase", async () => {
@@ -277,10 +312,6 @@ describe("SessionSidebarList", () => {
 
   it("says when there are no active sessions", async () => {
     await mount({ hasMore: false, pinned: [], recent: [] });
-    expect(screen.getByText(/No active sessions/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open Sessions" })).toHaveAttribute(
-      "href",
-      "/w/acme/sessions",
-    );
+    expect(screen.getByText("No active sessions")).toBeInTheDocument();
   });
 });
