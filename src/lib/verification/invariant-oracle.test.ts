@@ -41,6 +41,7 @@ const expectedOptOuts: Record<string, string> = {
   "routing_rule_receipts.sql": "allow NoStrandedInProgress",
   "runtime_invariant_violations.sql": "skip",
   "session_attempt_manifests.sql": "allow NoStrandedInProgress, RunningRunHasRunningJob",
+  "session_command_target_invariants.sql": "allow FrozenHasNoWork",
   "session_enqueue_active_status_invariants.sql":
     "allow RunningRunHasRunningJob, SuccessJobHasSuccessRun",
   "stage_aware_routing_execution.sql": "allow NoStrandedInProgress, SuccessJobHasSuccessRun",

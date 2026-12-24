@@ -1,0 +1,436 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import fc from "fast-check";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => {
+  const router = { prefetch: vi.fn(), refresh: vi.fn(), replace: vi.fn() };
+  return { useRouter: () => router, useSearchParams: () => null };
+});
+vi.mock("@/lib/supabase/browser", () => ({ createSupabaseBrowserClient: vi.fn() }));
+vi.mock("@/lib/supabase/realtime-subscription", () => ({
+  subscribeAuthenticatedChannel: (
+    _client: unknown,
+    channel: { subscribe: (onStatus: unknown) => void },
+    onStatus: unknown,
+  ) => {
+    channel.subscribe(onStatus);
+    return () => {};
+  },
+}));
+
+import {
+  applyChange,
+  boardData,
+  changeOf,
+  CHANGES,
+  Database,
+  databaseCards,
+  FACTORY_ID,
+  laneOf,
+  newCard,
+  openBoard,
+  type Request,
+  shownCards,
+  shownCounts,
+  stageKey,
+  stagesOf,
+} from "@/features/pipeline/pipeline-board.fixtures";
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("pipeline page realtime invariants", () => {
+  // Fix: eca37af3 (#922)
+  it("groups the All factories Board by the most recently issued factory list that has arrived, in whatever order board and search reads finish", async () => {
+    const names = ["factory-1", "factory-2", "factory-3"];
+    const factoryStages = names.map((name) => stagesOf(1, name)[0]!);
+    const overviewOf = (active: string[]) =>
+      boardData(
+        names.flatMap((id, index) =>
+          active.includes(id)
+            ? [
+                laneOf(factoryStages[index]!, [newCard(index, factoryStages[index]!)], {
+                  factory: { id, name: id },
+                }),
+              ]
+            : [],
+        ),
+        {
+          aggregateFactories: true,
+          overviewFactories: names
+            .filter((id) => active.includes(id))
+            .map((id) => ({ id, name: id })),
+        },
+      );
+    const activeFactories = fc.subarray(names, { minLength: 1 });
+    const step = fc.oneof(
+      {
+        arbitrary: fc.record({ active: activeFactories, kind: fc.constant("change" as const) }),
+        weight: 3,
+      },
+      { arbitrary: fc.record({ kind: fc.constant("refresh" as const) }), weight: 2 },
+      { arbitrary: fc.record({ kind: fc.constant("search" as const) }), weight: 1 },
+      {
+        arbitrary: fc.record({ kind: fc.constant("finish" as const), pick: fc.nat({ max: 5 }) }),
+        weight: 3,
+      },
+    );
+    await fc.assert(
+      fc.asyncProperty(
+        activeFactories,
+        activeFactories,
+        activeFactories,
+        fc.array(step, { maxLength: 5 }),
+        fc.boolean(),
+        async (initial, atSearch, atRefresh, steps, newestFirst) => {
+          let active = initial;
+          const issued: string[][] = [];
+          const board = await openBoard(overviewOf(initial), () => {
+            issued.push(active);
+            return overviewOf(active);
+          });
+          // The board's own first read is answered while it opens.
+          let newest = issued.length - 1;
+          let search: string[] | null = null;
+          const requests = new Map<Request, { factories: string[]; index: number }>();
+          const track = () => {
+            for (const request of board.pending)
+              if (!requests.has(request)) {
+                // Reads start one at a time, so an untracked request is the newest one issued.
+                const index = issued.length - 1;
+                requests.set(request, { factories: issued[index]!, index });
+              }
+          };
+          let queries = 0;
+          const perform = {
+            change: (next: string[]) => {
+              active = next;
+            },
+            finish: async (pick: number) => {
+              const request = board.pending[pick % Math.max(board.pending.length, 1)];
+              if (!request) return;
+              const { factories, index } = requests.get(request)!;
+              newest = Math.max(newest, index);
+              if (request.url.includes("q=")) search = factories;
+              await board.answer(board.pending.indexOf(request));
+            },
+            refresh: async () => {
+              await act(async () => window.dispatchEvent(new Event("online")));
+              await board.wait(200);
+            },
+            search: async () => {
+              queries += 1;
+              fireEvent.change(screen.getByRole("searchbox"), {
+                target: { value: `query ${queries}` },
+              });
+              fireEvent.click(screen.getByRole("button", { name: "Search" }));
+              await board.wait(1);
+            },
+          };
+          const check = () => {
+            track();
+            const groups = issued[newest]!.filter((id) => !search || search.includes(id));
+            expect(
+              screen
+                .getAllByRole("region")
+                .map((region) => region.querySelector(":scope > header h2")?.textContent)
+                .filter(Boolean),
+            ).toEqual(names.filter((id) => groups.includes(id)));
+            // Each factory in these reads holds one session.
+            const total = screen
+              .getByRole("status", { name: "Sessions search status" })
+              .textContent!.match(/(\d+) matching/)?.[1];
+            if (total) expect(Number(total)).toBe(groups.length);
+          };
+          try {
+            check();
+            // Always overlap a search read and a board read, then follow the generated steps.
+            active = atSearch;
+            await perform.search();
+            check();
+            active = atRefresh;
+            await perform.refresh();
+            check();
+            for (const next of steps) {
+              if (next.kind === "change") perform.change(next.active);
+              else if (next.kind === "finish") await perform.finish(next.pick);
+              else await perform[next.kind]();
+              check();
+            }
+            while (board.pending.length > 0) {
+              await perform.finish(newestFirst ? board.pending.length - 1 : 0);
+              check();
+            }
+          } finally {
+            await board.close();
+          }
+        },
+      ),
+      { numRuns: 20 },
+    );
+  });
+
+  // Fix: 444b8fe2 (#248)
+  it("moves a live card only into the lane of its own pipeline and stage, and reloads the board to find a lane it has not loaded", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.integer({ max: 3, min: 1 }),
+        fc.integer({ max: 3, min: 1 }),
+        fc.integer({ max: 2, min: 1 }),
+        fc.nat({ max: 5 }),
+        fc.boolean(),
+        fc.nat({ max: 5 }),
+        async (defaultStages, pinnedStages, addedStages, from, isLoaded, to) => {
+          const loaded = [...stagesOf(defaultStages), ...stagesOf(pinnedStages, "pipeline-b")];
+          const added = stagesOf(addedStages, "pipeline-c");
+          const database = new Database(
+            [...loaded],
+            25,
+            loaded.map(() => 1),
+          );
+          const board = await openBoard(database.snapshot(), database.respond);
+          try {
+            database.stages.push(...added);
+            const { id, title } = database.cardsIn(loaded[from % loaded.length]!)[0]!;
+            const targets = isLoaded ? loaded : added;
+            const target = targets[to % targets.length]!;
+            const before = shownCards();
+            await board.emit(
+              "sessions",
+              database.update(id, { currentStageId: target.id, pipelineId: target.pipelineId }),
+            );
+            const moved = { id, lane: stageKey(target), title };
+            if (isLoaded) {
+              expect(shownCards()).toContainEqual(moved);
+              expect(shownCards()).toHaveLength(before.length);
+            } else expect(shownCards()).toEqual(before);
+
+            await board.wait(1_000);
+            expect(board.pending).toHaveLength(isLoaded ? 0 : 1);
+            await board.settle();
+            expect(shownCards()).toContainEqual(moved);
+            expect(shownCards()).toHaveLength(before.length);
+          } finally {
+            await board.close();
+          }
+        },
+      ),
+      { numRuns: 25 },
+    );
+  });
+
+  // Fix: d5ba6e1f (#559). A factory's own board ignores deletes of sessions it has not loaded.
+  it.each(CHANGES)(
+    "converges to the database's lane counts and cards after realtime traffic that includes an unloaded session's %s, except for deletes on a one-factory board",
+    async (kind) => {
+      const stages = stagesOf(2);
+      await fc.assert(
+        fc.asyncProperty(
+          kind === "delete" ? fc.constant(false) : fc.boolean(),
+          fc.tuple(fc.integer({ max: 7, min: 5 }), fc.integer({ max: 6, min: 4 })),
+          changeOf([kind], fc.constant(true)),
+          fc.array(
+            fc.oneof(
+              { arbitrary: changeOf(CHANGES), weight: 3 },
+              { arbitrary: fc.constantFrom("wait" as const, "answer" as const), weight: 1 },
+            ),
+            { maxLength: 6 },
+          ),
+          async (oneFactory, sizes, first, traffic) => {
+            const database = new Database(stages, 3, sizes);
+            // An archived session that no page has shown, so that it can be restored.
+            database.update([...database.sessions.keys()][0]!, { archived: true });
+            const board = await openBoard(
+              { ...database.snapshot(), ...(oneFactory ? { factoryId: FACTORY_ID } : {}) },
+              database.respond,
+            );
+            const expectConverged = async () => {
+              await board.settle();
+              expect(shownCounts(stages)).toEqual(database.counts());
+              const current = databaseCards(database);
+              for (const card of shownCards()) expect(current).toContainEqual(card);
+            };
+            try {
+              expect(shownCounts(stages)).toEqual(database.counts());
+              await board.emit(
+                "sessions",
+                // A move needs a session outside its target stage; the other stage always has one.
+                (applyChange(database, first) ??
+                  applyChange(database, { ...first, stage: first.stage + 1 }))!,
+              );
+              await expectConverged();
+              for (const next of traffic) {
+                if (next === "wait") await board.wait(1_000);
+                else if (next === "answer") await board.answer();
+                else if (!oneFactory || next.kind !== "delete") {
+                  const payload = applyChange(database, next);
+                  if (payload) await board.emit("sessions", payload);
+                }
+              }
+              await expectConverged();
+            } finally {
+              await board.close();
+            }
+          },
+        ),
+        { numRuns: 8 },
+      );
+    },
+  );
+
+  // Fix: d5ba6e1f (#559)
+  it("never shows a card in a lane or with a title the database no longer has when a page read before realtime changes arrives after them, except for deletes on a one-factory board", async () => {
+    const stages = stagesOf(2);
+    await fc.assert(
+      fc.asyncProperty(
+        fc.boolean(),
+        fc.integer({ max: 7, min: 4 }),
+        fc.nat({ max: 3 }),
+        fc.array(changeOf(["move", "delete", "archive", "edit"], fc.constant(true)), {
+          maxLength: 3,
+        }),
+        async (oneFactory, planned, building, changes) => {
+          const database = new Database(stages, 3, [planned, building]);
+          const board = await openBoard(
+            { ...database.snapshot(), ...(oneFactory ? { factoryId: FACTORY_ID } : {}) },
+            database.respond,
+          );
+          try {
+            const before = shownCards().length;
+            fireEvent.click(screen.getByRole("button", { name: /^Load more .*stage-0 sessions$/ }));
+            expect(board.pending).toHaveLength(1);
+            let applied = 0;
+            for (const change of changes) {
+              if (oneFactory && change.kind === "delete") continue;
+              const payload = applyChange(database, change);
+              if (!payload) continue;
+              applied += 1;
+              await board.emit("sessions", payload);
+            }
+            await board.answer();
+
+            const current = databaseCards(database);
+            for (const card of shownCards()) expect(current).toContainEqual(card);
+            if (applied === 0) expect(shownCards()).toHaveLength(before + Math.min(planned - 3, 3));
+            await board.settle();
+            expect(shownCounts(stages)).toEqual(database.counts());
+          } finally {
+            await board.close();
+          }
+        },
+      ),
+      { numRuns: 20 },
+    );
+  });
+
+  // Fix: d5ba6e1f (#559)
+  it("pages the workspace that is open, unaffected by a page still loading for the previous one", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.integer({ max: 6, min: 4 }),
+        fc.integer({ max: 6, min: 4 }),
+        fc.constantFrom(false, false, true),
+        async (firstSize, secondSize, lateFirst) => {
+          const [first, second] = [
+            new Database(stagesOf(1), 3, [firstSize]),
+            new Database(stagesOf(1, "pipeline-b"), 3, [secondSize]),
+          ];
+          const board = await openBoard(first.snapshot(), (url, body) =>
+            (url.includes("workspace-b") ? second : first).respond(url, body),
+          );
+          const loadMore = () =>
+            fireEvent.click(screen.getByRole("button", { name: /^Load more .* sessions$/ }));
+          try {
+            loadMore();
+            const [stale] = board.pending;
+            await board.reopen({
+              ...second.snapshot(),
+              workspace: { id: "workspace-b", name: "Second", slug: "second" },
+            });
+            const loaded = databaseCards(second).slice(0, 3);
+            expect(shownCards()).toEqual(loaded);
+            if (lateFirst) await act(async () => stale!.answer());
+            loadMore();
+            expect(board.pending.filter((request) => request !== stale)).toHaveLength(1);
+            await act(async () => board.pending.at(-1)!.answer());
+            if (!lateFirst) await act(async () => stale!.answer());
+            expect(shownCards()).toEqual(databaseCards(second));
+          } finally {
+            await board.close();
+          }
+        },
+      ),
+      { numRuns: 25 },
+    );
+  });
+
+  // Fix: 5d1b88ed (#425)
+  it("ends a gap in live updates with the server's board plus the changes seen since that board was requested, in lanes of one page", async () => {
+    const stages = stagesOf(3);
+    await fc.assert(
+      fc.asyncProperty(
+        fc.constantFrom("channel error", "resubscribed", "hidden tab", "offline"),
+        fc.tuple(fc.nat({ max: 3 }), fc.nat({ max: 3 }), fc.integer({ max: 3, min: 1 })),
+        fc.array(changeOf(CHANGES), { maxLength: 4, minLength: 1 }),
+        fc.array(changeOf(CHANGES), { maxLength: 3 }),
+        async (gap, sizes, missed, seen) => {
+          const database = new Database(stages, 25, sizes);
+          database.update(database.insert(stages[0]!).new.id, { archived: true });
+          const board = await openBoard(database.snapshot(), database.respond);
+          const visibility = vi.spyOn(document, "visibilityState", "get");
+          const online = vi.spyOn(navigator, "onLine", "get");
+          try {
+            if (gap === "channel error") await board.status("CHANNEL_ERROR");
+            if (gap === "hidden tab") {
+              visibility.mockReturnValue("hidden");
+              await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+            }
+            if (gap === "offline") {
+              online.mockReturnValue(false);
+              await act(async () => window.dispatchEvent(new Event("offline")));
+            }
+            await board.wait(300);
+            while (board.pending.length > 0) await board.answer();
+            for (const change of missed) applyChange(database, change);
+
+            visibility.mockReturnValue("visible");
+            online.mockReturnValue(true);
+            if (gap === "hidden tab")
+              await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+            else if (gap === "offline") {
+              await act(async () => window.dispatchEvent(new Event("online")));
+              await board.wait(0);
+              await board.status("SUBSCRIBED");
+            } else await board.status("SUBSCRIBED");
+            await board.wait(200);
+
+            for (const change of seen) {
+              const payload = applyChange(database, change);
+              if (payload) await board.emit("sessions", payload);
+            }
+            while (board.pending.length > 0) await board.answer();
+
+            expect(shownCounts(stages)).toEqual(database.counts());
+            const byId = (left: { id: string }, right: { id: string }) =>
+              left.id.localeCompare(right.id);
+            expect(shownCards().sort(byId)).toEqual(databaseCards(database).sort(byId));
+          } finally {
+            visibility.mockRestore();
+            online.mockRestore();
+            await board.close();
+          }
+        },
+      ),
+      { numRuns: 25 },
+    );
+  });
+});

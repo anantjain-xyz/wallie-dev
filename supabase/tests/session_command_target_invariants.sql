@@ -1,3 +1,4 @@
+-- invariant-oracle: allow FrozenHasNoWork -- archives sessions by a direct write while their work is still active, to prove every later command is refused
 -- Which session, stage, artifact and run a command may touch. Each test drives the real RPCs over
 -- every combination of matching and outdated targets. Everything rolls back.
 begin;
