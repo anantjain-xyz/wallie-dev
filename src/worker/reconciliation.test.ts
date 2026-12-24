@@ -65,6 +65,9 @@ vi.mock("./reconciler", () => ({
 vi.mock("@/lib/storage/session-attachment-cleanup", () => ({
   cleanupExpiredSessionAttachments: mocked.step("attachment cleanup", { deleted: 0, failed: 0 }),
 }));
+vi.mock("@/lib/storage/bot-message-image-cleanup", () => ({
+  cleanupExpiredBotMessageImages: mocked.step("bot image cleanup", { deleted: 0, failed: 0 }),
+}));
 vi.mock("@/lib/workspaces/deletion", () => ({
   resumePendingWorkspaceDeletions: mocked.step("workspace cleanup", { deleted: 0 }),
 }));
@@ -91,6 +94,9 @@ const ALL_STEPS = [
   "Linear reconciliation",
   "attachment cleanup",
   "workspace cleanup",
+  // Runs after attachment cleanup in the same isolated group, so it starts after
+  // the concurrent workspace cleanup.
+  "bot image cleanup",
 ];
 
 let consoleError: ReturnType<typeof vi.spyOn>;
@@ -138,6 +144,7 @@ describe("runReconciliation", () => {
     expect(calls).toEqual(ALL_STEPS);
     expect(consoleLog).toHaveBeenCalledWith("[worker] reconciliation results", {
       attachmentCleanup: { deleted: 0, failed: 0 },
+      botImageCleanup: { deleted: 0, failed: 0 },
       canceled: 1,
       checked: 2,
       rateLimited: false,

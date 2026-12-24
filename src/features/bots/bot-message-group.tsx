@@ -7,8 +7,10 @@ import { MarkdownContent } from "@/components/shared/markdown-content";
 import { WALLIE_POKE_HOST } from "@/components/shared/wallie-attention";
 import { WallieAvatar } from "@/components/shared/wallie-avatar";
 import type { WallieMood } from "@/components/shared/wallie-rig";
+import { botImageApiPath } from "@/lib/bots/image-contracts";
 import { cn } from "@/lib/utils";
 
+import type { BotSentImage } from "./bot-image-drafts";
 import { botSendErrorCopy } from "./bot-send-errors";
 import { BotStreamText } from "./bot-stream-text";
 import type { BotSummary, BotThreadMessage } from "./bot-thread-contracts";
@@ -58,12 +60,15 @@ export function BotDayLine({ at, hydrated, now }: { at: string; hydrated: boolea
  * while keyboard focus is in the conversation: a message is not a tab stop.
  */
 export function BotMemberRow({
+  botId,
   disabled,
   hydrated,
   onEdit,
   onRetry,
   row,
 }: {
+  /** For the image route of the message's images. */
+  botId: string;
   /** The composer is closed: a failed message offers Dismiss instead of Edit. */
   disabled: boolean;
   hydrated: boolean;
@@ -75,6 +80,7 @@ export function BotMemberRow({
   const message = row.type === "message" && row.message.view === "user" ? row.message : null;
   if (!pending && !message) return null;
   const text = pending ? pending.text : message!.text;
+  const images: BotSentImage[] = (pending ? pending.images : message!.images) ?? [];
   const copy = pending?.error ? botSendErrorCopy(pending.error) : null;
   const sending = pending?.status === "sending";
   return (
@@ -98,14 +104,48 @@ export function BotMemberRow({
             </>
           ) : null}
         </span>
-        <p
-          className={cn(
-            "max-w-[min(78%,34rem)] rounded-content bg-control-muted px-3 py-2 text-[15px] leading-6 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere] max-sm:max-w-[88%]",
-            sending && "opacity-70",
-          )}
-        >
-          {text}
-        </p>
+        <div className="flex max-w-[min(78%,34rem)] flex-col items-end gap-1.5 max-sm:max-w-[88%]">
+          {images.length ? (
+            <ul
+              aria-label="Attached images"
+              className={cn("flex flex-wrap justify-end gap-1.5", sending && "opacity-70")}
+              data-bot-member-images=""
+            >
+              {images.map((image) => {
+                const href = botImageApiPath(botId, image.id);
+                return (
+                  <li key={image.id}>
+                    <a
+                      className="block size-24 overflow-hidden rounded-content border border-border bg-control-muted focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none max-sm:size-20"
+                      href={href}
+                      rel="noopener"
+                      target="_blank"
+                    >
+                      {/* The owner-only image route (or this tab's preview): next/image cannot fetch it. */}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        alt={image.fileName}
+                        className="size-full object-cover"
+                        height={96}
+                        loading="lazy"
+                        src={image.previewUrl ?? href}
+                        width={96}
+                      />
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+          <p
+            className={cn(
+              "rounded-content bg-control-muted px-3 py-2 text-[15px] leading-6 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]",
+              sending && "opacity-70",
+            )}
+          >
+            {text}
+          </p>
+        </div>
       </div>
       {pending && pending.status === "failed" ? (
         <div className="mt-1 flex flex-wrap items-center justify-end gap-2">

@@ -1327,7 +1327,12 @@ describe("ShellHeader", () => {
     const rail = document.querySelector<HTMLElement>("[data-shell-rail]");
     const views = screen.getByRole("navigation", { name: "Factory views" });
     expect(rail).toContainElement(views);
-    expect(rail).toHaveClass("w-66");
+    // Its width comes from the stylesheet's resizable variable, not a fixed class.
+    expect(rail).not.toHaveClass("w-66");
+    // Loaded after hydration, outside the shell's first-load JavaScript.
+    expect(
+      await within(rail!).findByRole("separator", { name: "Resize sidebar" }),
+    ).toBeInTheDocument();
     // The pages show because Factory is open: the rail has no disclosure buttons.
     expect(within(rail!).queryByRole("button", { name: "Factory pages" })).toBeNull();
     expect(within(rail!).queryByRole("navigation", { name: "Analytics views" })).toBeNull();

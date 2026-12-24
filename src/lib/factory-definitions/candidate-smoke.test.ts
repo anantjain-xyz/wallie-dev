@@ -85,7 +85,12 @@ const command = { target, expectedActivationNumber: 4, expectedDigest: definitio
 function fixture({
   status = "running",
   expired = false,
-}: { status?: "running" | "blocked" | "passed"; expired?: boolean } = {}) {
+  eligibility = { eligible: true, reason: null, activationNumber: 4, testId },
+}: {
+  status?: "running" | "blocked" | "passed";
+  expired?: boolean;
+  eligibility?: Record<string, unknown>;
+} = {}) {
   const now = Date.now();
   const row = {
     id: testId,
@@ -116,7 +121,7 @@ function fixture({
           calls.push({ rpc, body: JSON.parse(String(init?.body)) });
           if (rpc.startsWith("start_")) return Response.json(row);
           if (rpc === "read_factory_candidate_activation_eligibility") {
-            return Response.json({ eligible: true, reason: null, activationNumber: 4, testId });
+            return Response.json(eligibility);
           }
           if (rpc.startsWith("cancel_")) {
             state = "canceled";
@@ -409,5 +414,26 @@ describe("candidate smoke orchestration", () => {
         },
       },
     ]);
+  });
+
+  it("passes through which gate blocks activation", async () => {
+    const eligibility = {
+      eligible: false,
+      reason: "A current capability check is required for this repository, sandbox, and agent.",
+      activationNumber: 4,
+      testId: null,
+      canTest: false,
+      blocker: "prerequisite",
+    };
+    const { admin } = fixture({ eligibility });
+    expect(
+      await readFactoryDefinitionSmokeEligibility({
+        admin,
+        actorUserId,
+        workspaceId,
+        target,
+        digest: command.expectedDigest,
+      }),
+    ).toEqual({ ok: true, eligibility });
   });
 });

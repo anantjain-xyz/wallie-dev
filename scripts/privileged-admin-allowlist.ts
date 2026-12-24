@@ -9,6 +9,8 @@
 // Stale entries fail `pnpm check:privileged-imports`.
 export const privilegedAdminClientAllowlist = [
   "src/app/api/agent-config/route.ts",
+  "src/app/api/bots/[botId]/images/[imageId]/route.ts",
+  "src/app/api/bots/[botId]/images/route.ts",
   "src/app/api/claude-code/connection/route.ts",
   "src/app/api/codex/connection/route.ts",
   "src/app/api/cursor/connection/route.ts",

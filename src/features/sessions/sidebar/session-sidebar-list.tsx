@@ -1,0 +1,436 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useContext, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
+
+import { ArchiveIcon } from "@/components/shared/icons/archive-icon";
+import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
+import { PinIcon } from "@/components/shared/icons/pin-icon";
+import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
+import { LinkPendingHint } from "@/components/ui/link-pending-hint";
+import { useOptionalToast } from "@/components/ui/toast";
+import { Tooltip } from "@/components/ui/tooltip";
+import {
+  archiveSessionFromClient,
+  describeArchiveError,
+  pinSessionFromClient,
+  unarchiveSessionFromClient,
+  unpinSessionFromClient,
+} from "@/features/sessions/client";
+import {
+  isUnconfirmedSessionWrite,
+  SessionWriteResponseError,
+  sessionWriteRejection,
+} from "@/features/sessions/write-outcome";
+import { workspaceSessionDetailPath, workspaceSessionsPath } from "@/lib/routes";
+import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
+import { cn } from "@/lib/utils";
+
+import { SessionSidebarContext } from "./session-sidebar-context";
+import type { SessionSidebarWorkspace } from "./session-sidebar-nav";
+import type { SidebarSession, SidebarSessionList } from "./session-sidebar-order";
+import {
+  createSessionSidebarSubscription,
+  type SessionSidebarSnapshot,
+} from "./session-sidebar-subscription";
+
+const LOADING: SessionSidebarSnapshot = {
+  list: null,
+  loadingMore: false,
+  loadMoreFailed: false,
+  status: "loading",
+};
+const subscribeNothing = () => () => {};
+
+/** The shell placeholder (session-sidebar-nav.tsx), until the first read. */
+function SessionSidebarSkeleton() {
+  return <div className="ui-session-skeleton" />;
+}
+const getLoading = () => LOADING;
+
+/** The given subscription (fixtures, tests) or one of its own for the workspace. */
+function useSessionSidebar({ id: workspaceId, slug: workspaceSlug }: SessionSidebarWorkspace) {
+  const injected = useContext(SessionSidebarContext);
+  const config = useSupabasePublicConfig();
+  // Creating one has no side effects; it connects only once started.
+  const own = useMemo(
+    () =>
+      injected ? null : createSessionSidebarSubscription({ config, workspaceId, workspaceSlug }),
+    [config, injected, workspaceId, workspaceSlug],
+  );
+  useEffect(() => own?.start(), [own]);
+  const subscription = injected ?? own;
+  const snapshot = useSyncExternalStore(
+    subscription?.subscribe ?? subscribeNothing,
+    subscription?.getSnapshot ?? getLoading,
+    subscription?.getServerSnapshot ?? getLoading,
+  );
+  return subscription ? { ...subscription, ...snapshot } : null;
+}
+
+export function recentsCollapsedKey(workspaceSlug: string) {
+  return `wallie:sidebar:recents-collapsed:${workspaceSlug}`;
+}
+
+function readCollapsed(workspaceSlug: string) {
+  try {
+    return window.localStorage.getItem(recentsCollapsedKey(workspaceSlug)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeCollapsed(workspaceSlug: string, collapsed: boolean) {
+  try {
+    if (collapsed) window.localStorage.setItem(recentsCollapsedKey(workspaceSlug), "1");
+    else window.localStorage.removeItem(recentsCollapsedKey(workspaceSlug));
+  } catch {
+    // Private mode or a full quota: the choice lasts until reload.
+  }
+}
+
+export function sessionRowTitle(session: SidebarSession) {
+  return session.title.trim() || `Session #${session.number}`;
+}
+
+function SessionRow({
+  current,
+  forceActions,
+  href,
+  onArchive,
+  onTogglePin,
+  session,
+}: {
+  current: boolean;
+  forceActions?: boolean;
+  href: string;
+  onArchive: (session: SidebarSession) => void;
+  onTogglePin: (session: SidebarSession) => void;
+  session: SidebarSession;
+}) {
+  const pinned = Boolean(session.pinnedAt);
+  const pinLabel = `${pinned ? "Unpin" : "Pin"} session #${session.number}`;
+  return (
+    <li
+      className="ui-session-row"
+      data-actions-visible={forceActions ? "" : undefined}
+      data-session-row={session.id}
+    >
+      <Link
+        aria-current={current ? "page" : undefined}
+        className="ui-shell-nav-link ui-session-link"
+        href={href}
+        prefetch={false}
+        title={sessionRowTitle(session)}
+      >
+        <LinkPendingHint />
+        <span className="truncate">{sessionRowTitle(session)}</span>
+      </Link>
+      <span className="ui-session-actions">
+        <Tooltip content={pinned ? "Unpin" : "Pin"}>
+          <button
+            aria-label={pinLabel}
+            aria-pressed={pinned}
+            className="ui-session-action"
+            data-session-pin=""
+            onClick={() => onTogglePin(session)}
+            type="button"
+          >
+            <PinIcon className="size-3.5" filled={pinned} />
+          </button>
+        </Tooltip>
+        <Tooltip content="Archive">
+          <button
+            aria-label={`Archive session #${session.number}`}
+            className="ui-session-action"
+            data-session-archive=""
+            onClick={() => onArchive(session)}
+            type="button"
+          >
+            <ArchiveIcon className="size-3.5" />
+          </button>
+        </Tooltip>
+      </span>
+    </li>
+  );
+}
+
+export type SessionSidebarViewProps = {
+  collapsed: boolean;
+  /** A row that shows its actions without hover (fixtures and screenshots). */
+  forceActionsFor?: string;
+  list: SidebarSessionList | null;
+  loadingMore: boolean;
+  loadMoreFailed: boolean;
+  onArchive: (session: SidebarSession) => void;
+  onLoadMore: () => void;
+  onToggleCollapsed: () => void;
+  onTogglePin: (session: SidebarSession) => void;
+  pathname: string;
+  /** False while showing the last list after a failed re-read. */
+  verified: boolean;
+  workspaceSlug: string;
+};
+
+/** Pinned (when any), then collapsible Recents with Show more. */
+export function SessionSidebarView({
+  collapsed,
+  forceActionsFor,
+  list,
+  loadingMore,
+  loadMoreFailed,
+  onArchive,
+  onLoadMore,
+  onToggleCollapsed,
+  onTogglePin,
+  pathname,
+  verified,
+  workspaceSlug,
+}: SessionSidebarViewProps) {
+  const recentsId = useId();
+  if (!list) return <SessionSidebarSkeleton />;
+  const row = (session: SidebarSession) => {
+    const href = workspaceSessionDetailPath(workspaceSlug, session.number);
+    return (
+      <SessionRow
+        current={pathname === href || pathname.startsWith(`${href}/`)}
+        forceActions={forceActionsFor === session.id}
+        href={href}
+        key={session.id}
+        onArchive={onArchive}
+        onTogglePin={onTogglePin}
+        session={session}
+      />
+    );
+  };
+  return (
+    <div
+      aria-label="Sessions"
+      className="ui-session-nav"
+      data-session-nav=""
+      data-verified={verified ? undefined : "false"}
+      role="group"
+    >
+      {list.pinned.length ? (
+        <div className="ui-session-group">
+          <div className="ui-session-nav-head">
+            <span>Pinned</span>
+          </div>
+          <ul aria-label="Pinned">{list.pinned.map(row)}</ul>
+        </div>
+      ) : null}
+      <div className="ui-session-group">
+        <button
+          aria-controls={recentsId}
+          aria-expanded={!collapsed}
+          className="ui-session-nav-head ui-session-nav-toggle"
+          onClick={onToggleCollapsed}
+          type="button"
+        >
+          <span>Recents</span>
+          <ChevronDownIcon
+            className={cn("size-3.5 transition-transform", collapsed && "-rotate-90")}
+          />
+        </button>
+        <div hidden={collapsed} id={recentsId}>
+          {list.recent.length ? (
+            <ul aria-label="Recents">{list.recent.map(row)}</ul>
+          ) : list.pinned.length ? null : (
+            <p className="ui-session-empty">
+              No active sessions.{" "}
+              <Link
+                className="underline underline-offset-2"
+                href={workspaceSessionsPath(workspaceSlug)}
+                prefetch={false}
+              >
+                Open Sessions
+              </Link>
+            </p>
+          )}
+          {list.hasMore ? (
+            <button
+              className="ui-shell-nav-link ui-session-more"
+              disabled={loadingMore}
+              onClick={onLoadMore}
+              type="button"
+            >
+              {loadingMore
+                ? "Loading…"
+                : loadMoreFailed
+                  ? "Couldn’t load more. Try again"
+                  : "Show more"}
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The live list: the workspace subscription's sessions with Pin/Unpin and
+ * Archive on each row. Both act at once and roll back if the server refuses;
+ * archive offers Undo, and asks first when work is still running.
+ */
+export function SessionSidebarList({ workspace }: { workspace: SessionSidebarWorkspace }) {
+  const state = useSessionSidebar(workspace);
+  const pathname = usePathname() ?? "";
+  const router = useRouter();
+  const { pushToast } = useOptionalToast();
+  const workspaceSlug = state?.workspaceSlug ?? "";
+  const [collapsedBySlug, setCollapsedBySlug] = useState<Record<string, boolean>>({});
+  const collapsed =
+    collapsedBySlug[workspaceSlug] ?? (workspaceSlug ? readCollapsed(workspaceSlug) : false);
+  const [confirming, setConfirming] = useState<SidebarSession | null>(null);
+
+  if (!state) return <SessionSidebarSkeleton />;
+  // Without Supabase (or outside a workspace) there is no list to show.
+  if (state.status === "unavailable") return null;
+  const sidebar = state;
+
+  function togglePin(session: SidebarSession) {
+    const pin = !session.pinnedAt;
+    const handle = sidebar.applyOverride(session.id, {
+      kind: "place",
+      session: { ...session, pinnedAt: pin ? new Date().toISOString() : null },
+    });
+    (pin ? pinSessionFromClient : unpinSessionFromClient)({ sessionId: session.id }).then(
+      () => handle.confirm(),
+      (error: unknown) => {
+        handle.revert();
+        const atPinLimit = error instanceof SessionWriteResponseError && error.code === "pin_limit";
+        pushToast({
+          description: atPinLimit
+            ? "You can pin up to 50 sessions. Unpin one first."
+            : (sessionWriteRejection(error) ?? "Try again in a moment."),
+          priority: "assertive",
+          title: `Could not ${pin ? "pin" : "unpin"} session #${session.number}.`,
+          tone: "danger",
+        });
+        if (isUnconfirmedSessionWrite(error)) sidebar.refresh();
+      },
+    );
+  }
+
+  function undoArchive(session: SidebarSession, archivedAt: string) {
+    const handle = sidebar.applyOverride(session.id, { kind: "place", session });
+    unarchiveSessionFromClient({ expectedArchivedAt: archivedAt, sessionId: session.id }).then(
+      (result) => {
+        if (result.archivedAt !== null) {
+          handle.revert();
+          pushToast({ priority: "assertive", title: "Could not undo archive.", tone: "danger" });
+          sidebar.refresh();
+          return;
+        }
+        handle.confirm();
+        // The open page (the Sessions list, the session itself) reads from the server.
+        router.refresh();
+        pushToast({
+          priority: "polite",
+          title: `Archive undone for session #${session.number}.`,
+          tone: "success",
+        });
+      },
+      (error: unknown) => {
+        handle.revert();
+        pushToast({
+          description: describeArchiveError(error, "unarchive"),
+          priority: "assertive",
+          title: `Could not undo archive for session #${session.number}.`,
+          tone: "danger",
+        });
+        if (isUnconfirmedSessionWrite(error)) {
+          sidebar.refresh();
+          router.refresh();
+        }
+      },
+    );
+  }
+
+  function archive(session: SidebarSession) {
+    const handle = sidebar.applyOverride(session.id, { kind: "hide" });
+    archiveSessionFromClient({ sessionId: session.id }).then(
+      (result) => {
+        if (!result.archivedAt) {
+          handle.revert();
+          pushToast({ priority: "polite", title: `Session #${session.number} is not archived.` });
+          sidebar.refresh();
+          return;
+        }
+        handle.confirm();
+        // The open page (the Sessions list, the session itself) reads from the server.
+        router.refresh();
+        const archivedAt = result.archivedAt;
+        pushToast({
+          action: {
+            altText: `Undo archive for session #${session.number}`,
+            label: "Undo",
+            onClick: () => undoArchive(session, archivedAt),
+          },
+          description: "Undo unarchives the session. It doesn’t restart work.",
+          duration: 7000,
+          priority: "polite",
+          title: `Archived session #${session.number}`,
+          tone: "success",
+        });
+      },
+      (error: unknown) => {
+        handle.revert();
+        pushToast({
+          description: describeArchiveError(error, "archive"),
+          priority: "assertive",
+          title: isUnconfirmedSessionWrite(error)
+            ? `Check session #${session.number}.`
+            : `Could not archive session #${session.number}.`,
+          tone: "danger",
+        });
+        if (isUnconfirmedSessionWrite(error)) {
+          sidebar.refresh();
+          router.refresh();
+        }
+      },
+    );
+  }
+
+  return (
+    <>
+      <SessionSidebarView
+        collapsed={collapsed}
+        list={state.list}
+        loadingMore={state.loadingMore}
+        loadMoreFailed={state.loadMoreFailed}
+        onArchive={(session) =>
+          // Archiving stops running work, so that case asks first, as the ledger does.
+          session.phaseStatus === "in_progress" ? setConfirming(session) : archive(session)
+        }
+        onLoadMore={state.loadMore}
+        onToggleCollapsed={() => {
+          writeCollapsed(workspaceSlug, !collapsed);
+          setCollapsedBySlug((current) => ({ ...current, [workspaceSlug]: !collapsed }));
+        }}
+        onTogglePin={togglePin}
+        pathname={pathname}
+        verified={state.status === "ready"}
+        workspaceSlug={workspaceSlug}
+      />
+      {confirming ? (
+        <DestructiveConfirmationDialog
+          actionLabel="Archive session"
+          description="Any running or queued work will stop. Undo unarchives the session but won’t restart work."
+          onConfirm={() => {
+            archive(confirming);
+            setConfirming(null);
+          }}
+          onOpenChange={(open) => {
+            if (!open) setConfirming(null);
+          }}
+          open
+          pending={false}
+          pendingLabel="Archiving…"
+          title={`Archive session #${confirming.number}?`}
+        />
+      ) : null}
+    </>
+  );
+}

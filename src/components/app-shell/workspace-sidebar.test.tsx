@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { cleanup, render, screen, within } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -48,7 +51,11 @@ const mobile = {
   canManage: true,
 } satisfies FactorySelectionOption;
 
-function sidebar(pathname: string, factory: FactorySelectionOption = mobile) {
+function sidebar(
+  pathname: string,
+  factory: FactorySelectionOption = mobile,
+  sessions?: { id: string; slug: string },
+) {
   const { rail, sidebar: items } = getGroupedWorkspaceNavigation({
     canManageDefinition: factory.canManage ?? false,
     factories: [factory],
@@ -62,6 +69,7 @@ function sidebar(pathname: string, factory: FactorySelectionOption = mobile) {
       items={items}
       pathname={pathname}
       rail={rail}
+      sessions={sessions}
       sidebarRef={() => {}}
       wideContent={false}
     />
@@ -102,6 +110,25 @@ afterEach(() => {
   cleanup();
   shortcuts.value = null;
   vi.unstubAllGlobals();
+});
+
+describe("WorkspaceSidebar width", () => {
+  it("takes its width from the resizable variable and keeps the handle outside the scrolling list", async () => {
+    render(sidebar("/w/acme/inbox"));
+    const rail = document.querySelector<HTMLElement>("[data-shell-rail]")!;
+    expect(rail).toHaveClass("shrink-0", "sticky");
+    // The width is in the stylesheet, not a fixed class, so the handle's variable sets it.
+    expect(rail.className).not.toMatch(/(^|\s)w-/u);
+    const stylesheet = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
+    expect(stylesheet).toMatch(
+      /\[data-shell-rail\] \{\s*width: var\(--shell-rail-width, 16\.5rem\);\s*\}/u,
+    );
+    // The handle loads after hydration, outside the shell's first-load JavaScript.
+    const handle = await screen.findByRole("separator", { name: "Resize sidebar" });
+    // A child of the rail itself, so it spans the full height and never scrolls away.
+    expect(handle.parentElement).toBe(rail);
+    expect(handle).toHaveClass("ui-sidebar-resize-handle");
+  });
 });
 
 describe("WorkspaceSidebar groups", () => {
@@ -244,5 +271,22 @@ describe("WorkspaceSidebar Bots shortcut", () => {
       "aria-description",
       "Keeps an eye on your sessions",
     );
+  });
+});
+
+describe("WorkspaceSidebar session list", () => {
+  it("holds a place for the session list below the destinations in a workspace", () => {
+    const { container } = render(sidebar("/w/acme/inbox", mobile, { id: "w", slug: "acme" }));
+    const placeholder = container.querySelector(".ui-session-skeleton");
+    expect(placeholder).not.toBeNull();
+    // Its own section after the destination links, which the drawer reuses without it.
+    expect(placeholder!.previousElementSibling).toBe(
+      screen.getByRole("navigation", { name: "Workspace navigation" }),
+    );
+  });
+
+  it("shows no session list without a workspace", () => {
+    const { container } = render(sidebar("/w/acme/inbox"));
+    expect(container.querySelector(".ui-session-skeleton, .ui-session-nav")).toBeNull();
   });
 });

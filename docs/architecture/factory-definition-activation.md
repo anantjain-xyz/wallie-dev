@@ -43,7 +43,7 @@ Open **Factory definition** as a workspace owner or admin and select a factory. 
 - When stages use more than one runtime, the check shows one row per distinct agent provider and model, with the stages that use it. Each row has its own status and **Run sandbox check** action, and a summary such as "1 of 2 runtimes checked" shows what publishing still needs. Without stage runtimes the check is a single row, as before. The execution profile lists each stage runtime's credential and capability readiness under **Stage runtimes**.
 - Review changes and the revision comparison show a stage's agent provider, model, and effort. A stage without its own runtime reads as "Factory default".
 
-A current passing [candidate smoke test](factory-candidate-smoke.md) is required before publishing a draft or rolling back to a revision.
+A current sandbox check and a current passing [candidate smoke test](factory-candidate-smoke.md) are required before publishing a draft or rolling back to a revision. **Test** holds the saved draft's execution profile and sandbox check. **Publish** runs the draft's configuration test and says what still blocks publication, with a link to the fix.
 
 ## Effective credentials
 

@@ -111,6 +111,7 @@ describe("bot messages route", () => {
       p_bot_id: botId,
       p_body_md: "<b>hi</b>",
       p_request_id: requestId,
+      p_image_ids: [],
     });
     expect(await response.json()).toEqual({
       message: expect.objectContaining({ view: "user", text: "<b>hi</b>", requestId, sequence: 7 }),
@@ -119,6 +120,44 @@ describe("bot messages route", () => {
     expect(mocks.wakeWorker.mock.invocationCallOrder[0]).toBeGreaterThan(
       mocks.rpc.mock.invocationCallOrder[0],
     );
+  });
+
+  it("passes image ids and returns the stored message with its images", async () => {
+    const imageId = "57300000-0000-4000-8000-000000000009";
+    const image = { id: imageId, fileName: "shot.png", contentType: "image/png", sizeBytes: 12 };
+    mocks.rpc.mockResolvedValue({ data: { ...stored, payload: { images: [image] } }, error: null });
+    const response = await POST(
+      post({ body: "what is this?", requestId, imageIds: [imageId] }),
+      params(),
+    );
+    expect(response.status).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "post_bot_message",
+      expect.objectContaining({ p_image_ids: [imageId] }),
+    );
+    expect((await response.json()).message.images).toEqual([image]);
+  });
+
+  it("refuses more than four image ids or malformed ones before the RPC", async () => {
+    const ids = Array.from(
+      { length: 5 },
+      (_, index) => `57300000-0000-4000-8000-00000000001${index}`,
+    );
+    expect((await POST(post({ body: "hi", requestId, imageIds: ids }), params())).status).toBe(400);
+    expect((await POST(post({ body: "hi", requestId, imageIds: ["nope"] }), params())).status).toBe(
+      400,
+    );
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("maps an image that is no longer available (P0006) to images_unavailable", async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { code: "P0006", message: "gone" } });
+    const response = await POST(
+      post({ body: "hi", requestId, imageIds: ["57300000-0000-4000-8000-000000000009"] }),
+      params(),
+    );
+    expect(response.status).toBe(409);
+    expect((await response.json()).code).toBe("images_unavailable");
   });
 
   it("still returns the posted message when waking the worker fails", async () => {
