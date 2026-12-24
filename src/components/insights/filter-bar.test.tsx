@@ -28,7 +28,7 @@ describe("FilterBar", () => {
     const caption = screen.getByText("Data current as of 2 Jan, 10:00 UTC");
     expect(group).toContainElement(caption);
     expect(row).not.toContainElement(caption);
-    expect(group).toHaveClass("border-y", "py-3");
+    expect(group).toHaveClass("rounded-panel", "bg-panel");
   });
 
   it("drops the rules above and below in the plain variant", () => {

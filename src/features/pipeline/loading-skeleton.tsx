@@ -83,7 +83,7 @@ export function PipelineLoadingSkeleton({
 
           <div aria-hidden="true" className={pipelineLayout.controls}>
             <div className={cn(FILTER_SEARCH_CLASS, "max-w-[44rem] max-sm:basis-56")}>
-              <div className="flex min-w-0 flex-1 items-center gap-1.5">
+              <div className="flex min-w-0 flex-1 items-center gap-2">
                 <SkeletonBlock
                   className={cn(FILTER_CONTROL_CLASS, "min-w-0 flex-1 pointer-coarse:h-11")}
                 />
@@ -100,13 +100,15 @@ export function PipelineLoadingSkeleton({
         </div>
 
         <div aria-hidden="true" className={pipelineLayout.stageTabs}>
-          <div className={cn(pipelineLayout.stageStrip, "overflow-hidden")}>
-            {Array.from({ length: lanes }, (_, index) => (
-              <div key={index} className={cn(pipelineLayout.stageTab, "gap-1")}>
-                <SkeletonBlock className="h-4 w-14" />
-                <SkeletonBlock className="h-3 w-16" />
-              </div>
-            ))}
+          <div className={pipelineLayout.stageStrip}>
+            <div className={pipelineLayout.stageTrack}>
+              {Array.from({ length: lanes }, (_, index) => (
+                <div key={index} className={cn(pipelineLayout.stageTab, "gap-1")}>
+                  <SkeletonBlock className="h-4 w-14" />
+                  <SkeletonBlock className="h-3 w-16" />
+                </div>
+              ))}
+            </div>
           </div>
         </div>
 

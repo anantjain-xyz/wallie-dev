@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { EditableCombobox } from "@/components/ui/editable-combobox";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select";
@@ -212,7 +213,7 @@ export function FactoryRoutingPreview({
         {!draft ? (
           <p className="type-secondary text-muted">Save a draft to preview routing.</p>
         ) : (
-          <div className="min-w-0 space-y-4 rounded-content border border-border bg-sheet p-4">
+          <div className="ui-sheet min-w-0 space-y-4 p-4">
             <form
               className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]"
               onSubmit={(event) => void submit(event)}
@@ -255,7 +256,7 @@ export function FactoryRoutingPreview({
                   />
                 </label>
               )}
-              <button
+              <Button
                 className="ui-button justify-self-start"
                 disabled={disabled || pending}
                 type="submit"
@@ -265,7 +266,7 @@ export function FactoryRoutingPreview({
                   pending={pending}
                   pendingLabel="Previewing routing…"
                 />
-              </button>
+              </Button>
             </form>
             {disabledReason ? <p className="type-secondary text-muted">{disabledReason}</p> : null}
             {state.kind === "error" && !disabled ? (

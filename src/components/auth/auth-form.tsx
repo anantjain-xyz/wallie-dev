@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { HCaptchaField } from "@/components/auth/hcaptcha-field";
 import { HCaptchaNotice } from "@/components/auth/hcaptcha-notice";
+import { Button } from "@/components/ui/button";
 
 const captchaPendingLabel = "Running security check…";
 const captchaFailedMessage =
@@ -156,14 +157,14 @@ export function AuthForm({
   }, [captcha]);
 
   const submitButton = (
-    <button
+    <Button
       type="submit"
       className={submitClassName}
       aria-describedby={pendingStatusId}
       disabled={busyLabel !== null}
     >
       {busyLabel ?? submitLabel}
-    </button>
+    </Button>
   );
 
   return (

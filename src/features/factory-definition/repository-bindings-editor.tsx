@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select";
 import type { SerialFactoryDefinition } from "@/lib/factory-definitions/schema";
 import { normalizeFactoryId } from "@/lib/factory-definitions/references";
@@ -44,7 +45,7 @@ function RepositoryBindingList({
               key={`${value}-${index}`}
             >
               <span className="min-w-0 break-all">{name}</span>
-              <button
+              <Button
                 aria-label={`Remove ${name} from ${label.toLowerCase()}`}
                 className="ui-button min-h-8 shrink-0 px-2 py-1"
                 onClick={() =>
@@ -55,7 +56,7 @@ function RepositoryBindingList({
                 type="button"
               >
                 Remove
-              </button>
+              </Button>
             </li>
           ))}
         </ul>

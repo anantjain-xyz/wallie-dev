@@ -12,6 +12,7 @@ import {
   AlertDialogContent,
 } from "@/components/ui/alert-dialog";
 import { BackLink } from "@/components/ui/back-link";
+import { GlassFill } from "@/components/ui/glass";
 
 const DraftGuard = createContext<{
   busy: boolean;
@@ -74,7 +75,10 @@ export function ScorerDraftGuard({ children }: { children: ReactNode }) {
           }}
         >
           <div className="flex flex-wrap justify-end gap-2">
-            <AlertDialogCancel className="ui-button">Keep editing</AlertDialogCancel>
+            <AlertDialogCancel className="ui-button">
+              <GlassFill />
+              Keep editing
+            </AlertDialogCancel>
             <AlertDialogAction
               className="ui-button ui-button-danger"
               onClick={() => {
@@ -83,6 +87,7 @@ export function ScorerDraftGuard({ children }: { children: ReactNode }) {
                 pending?.();
               }}
             >
+              <GlassFill />
               Discard changes
             </AlertDialogAction>
           </div>

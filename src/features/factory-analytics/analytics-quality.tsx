@@ -18,7 +18,7 @@ import {
   type ScorerSignal,
 } from "./analytics-model";
 import {
-  ButtonLink,
+  NoteButtonLink,
   Panel,
   SectionDisclosure,
   SheetFoot,
@@ -127,9 +127,9 @@ function ScorerVerdicts({
 }) {
   const { data } = scorer;
   const addScorer = (
-    <ButtonLink href={workspaceScorersPath(workspaceSlug, { factory: factoryId })}>
+    <NoteButtonLink href={workspaceScorersPath(workspaceSlug, { factory: factoryId })}>
       Add a scorer
-    </ButtonLink>
+    </NoteButtonLink>
   );
   if (!data)
     return (

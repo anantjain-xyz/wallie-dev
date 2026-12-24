@@ -3,9 +3,53 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="supported-color-schemes" content="light dark" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        supported-color-schemes: light dark;
+      }
+      @media (max-width: 480px) {
+        .panel {
+          padding: 24px !important;
+        }
+      }
+      @media (prefers-color-scheme: dark) {
+        .canvas {
+          background-color: #111110 !important;
+        }
+        .panel {
+          background-color: #1e1e1f !important;
+          border-color: #3a393f !important;
+          box-shadow:
+            inset 0 1px 0 #3f3e45,
+            0 14px 36px rgba(0, 0, 0, 0.35) !important;
+        }
+        .well {
+          background-color: #29292b !important;
+          border-color: #3a393f !important;
+        }
+        .text {
+          color: #eaeae5 !important;
+        }
+        .muted {
+          color: #b4b3ae !important;
+        }
+        .link {
+          color: #a5b4fc !important;
+        }
+        .button {
+          background-color: #eaeae5 !important;
+        }
+        .button a {
+          color: #191919 !important;
+        }
+      }
+    </style>
     <title>Your Wallie verification code</title>
   </head>
-  <body style="margin: 0; padding: 0; background: #f5f5f5; color: #1d1f22">
+  <body class="canvas" style="margin: 0; padding: 0; background-color: #ffffff; color: #23231f">
     <div style="display: none; max-height: 0; overflow: hidden; opacity: 0; color: transparent">
       Use this six-digit code to verify your identity in Wallie.
     </div>
@@ -14,7 +58,9 @@
       width="100%"
       cellspacing="0"
       cellpadding="0"
-      style="border-collapse: collapse; background: #f5f5f5"
+      class="canvas"
+      bgcolor="#ffffff"
+      style="border-collapse: collapse; background-color: #ffffff"
     >
       <tr>
         <td align="center" style="padding: 40px 16px">
@@ -23,12 +69,13 @@
             width="100%"
             cellspacing="0"
             cellpadding="0"
-            style="max-width: 560px; border-collapse: collapse"
+            style="max-width: 560px; border-collapse: separate; border-spacing: 0"
           >
             <tr>
               <td
+                class="text"
                 style="
-                  padding: 0 0 14px;
+                  padding: 0 4px 16px;
                   font-family:
                     Inter,
                     -apple-system,
@@ -38,7 +85,7 @@
                   font-size: 20px;
                   font-weight: 700;
                   line-height: 1.2;
-                  color: #1d1f22;
+                  color: #23231f;
                 "
               >
                 Wallie
@@ -46,14 +93,21 @@
             </tr>
             <tr>
               <td
+                class="panel"
+                bgcolor="#ffffff"
                 style="
-                  border: 1px solid #e0e0e0;
-                  border-radius: 8px;
-                  background: #ffffff;
+                  border: 1px solid #e3e1ea;
+                  border-radius: 20px;
+                  background-color: #ffffff;
                   padding: 32px;
+                  box-shadow:
+                    inset 0 1px 0 #ffffff,
+                    0 1px 2px rgba(35, 35, 31, 0.04),
+                    0 14px 36px rgba(60, 52, 130, 0.09);
                 "
               >
                 <h1
+                  class="text"
                   style="
                     margin: 0 0 12px;
                     font-family:
@@ -65,12 +119,13 @@
                     font-size: 24px;
                     font-weight: 700;
                     line-height: 1.25;
-                    color: #1d1f22;
+                    color: #23231f;
                   "
                 >
                   Verify your identity
                 </h1>
                 <p
+                  class="muted"
                   style="
                     margin: 0 0 24px;
                     font-family:
@@ -81,21 +136,23 @@
                       sans-serif;
                     font-size: 15px;
                     line-height: 1.6;
-                    color: #4f545b;
+                    color: #54534e;
                   "
                 >
                   Enter this code in Wallie to continue with the sensitive account action.
                 </p>
                 <div
+                  class="well"
                   style="
-                    border: 1px solid #e0e0e0;
-                    border-radius: 8px;
-                    background: #f8f8f8;
+                    border: 1px solid #e6e5ec;
+                    border-radius: 12px;
+                    background-color: #f6f5f9;
                     padding: 20px;
                     text-align: center;
                   "
                 >
                   <p
+                    class="muted"
                     style="
                       margin: 0 0 8px;
                       font-family:
@@ -108,13 +165,14 @@
                       font-weight: 700;
                       letter-spacing: 0.08em;
                       line-height: 1.4;
-                      color: #6b6f76;
+                      color: #54534e;
                       text-transform: uppercase;
                     "
                   >
                     Verification code
                   </p>
                   <p
+                    class="text"
                     style="
                       margin: 0;
                       font-family:
@@ -124,7 +182,7 @@
                       font-weight: 700;
                       letter-spacing: 0.16em;
                       line-height: 1.2;
-                      color: #1d1f22;
+                      color: #23231f;
                     "
                   >
                     {{ .Token }}
@@ -134,8 +192,9 @@
             </tr>
             <tr>
               <td
+                class="muted"
                 style="
-                  padding: 16px 0 0;
+                  padding: 18px 4px 0;
                   font-family:
                     Inter,
                     -apple-system,
@@ -144,7 +203,7 @@
                     sans-serif;
                   font-size: 12px;
                   line-height: 1.6;
-                  color: #8c8f94;
+                  color: #54534e;
                 "
               >
                 If you did not request this verification code, you can ignore this email.

@@ -18,7 +18,7 @@ const server = createServer((req, res) => {
     }).join("");
     const header = legacy
       ? "<h1>Pipeline</h1>"
-      : `<h1>Sessions</h1><nav aria-label="Sessions views"><span aria-current="page">${current}</span></nav>`;
+      : `<h1>Sessions</h1><nav aria-label="Sessions views"><span aria-current="page">${req.url === "/board/selected" ? '<span class="pill" data-glass-highlight=""></span>' : ""}${current}</span></nav>`;
     res
       .writeHead(200, { "content-type": "text/html" })
       .end(

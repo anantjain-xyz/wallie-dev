@@ -24,14 +24,15 @@ const appDir = join(here, "..", "src", "app");
 
 // Palette mirrors src/app/globals.css.
 const COLORS = {
-  background: "#f4f5f7",
+  background: "#ffffff",
   surface: "#ffffff",
-  foreground: "#1d2027",
-  muted: "#5b616b",
-  border: "#eff1f5",
-  accent: "#4f46e5",
-  accentBright: "#a5b4fc",
+  foreground: "#23231f",
+  muted: "#54534e",
+  border: "#e6e5ec",
 };
+
+// The social card follows the app: one glass panel on a white page.
+const PANEL_SHADOW = "0 2px 4px rgba(35,35,31,0.04), 0 18px 48px rgba(60,52,130,0.12)";
 
 const h = React.createElement;
 
@@ -57,7 +58,9 @@ function logoTile({ size, radius, padding, shadow }) {
         background: COLORS.surface,
         borderRadius: radius,
         border: `1px solid ${COLORS.border}`,
-        ...(shadow ? { boxShadow: "0 24px 60px rgba(29,31,34,0.12)" } : {}),
+        ...(shadow
+          ? { boxShadow: "0 2px 4px rgba(35,35,31,0.05), 0 14px 34px rgba(60,52,130,0.14)" }
+          : {}),
       },
     },
     h("img", {
@@ -75,10 +78,12 @@ function stagePill(label) {
       style: {
         display: "flex",
         alignItems: "center",
-        padding: "10px 22px",
+        padding: "10px 24px",
         borderRadius: 999,
-        background: "rgba(94,106,210,0.10)",
-        color: COLORS.accent,
+        border: "1px solid rgba(35,35,31,0.10)",
+        background: "rgba(255,255,255,0.85)",
+        boxShadow: "0 1px 2px rgba(35,35,31,0.05), 0 6px 16px rgba(35,35,31,0.06)",
+        color: COLORS.foreground,
         fontSize: 28,
         fontWeight: 600,
       },
@@ -93,75 +98,78 @@ const ogCard = h(
   {
     style: {
       display: "flex",
-      flexDirection: "column",
       width: "100%",
       height: "100%",
-      padding: 80,
-      background: `linear-gradient(135deg, ${COLORS.surface} 0%, ${COLORS.background} 100%)`,
-      position: "relative",
+      padding: 40,
+      backgroundColor: COLORS.background,
     },
   },
-  // top accent bar
-  h("div", {
-    style: {
-      position: "absolute",
-      top: 0,
-      left: 0,
-      right: 0,
-      height: 14,
-      background: `linear-gradient(90deg, ${COLORS.accent} 0%, ${COLORS.accentBright} 100%)`,
-    },
-  }),
-  // header: mark + wordmark
   h(
     "div",
-    { style: { display: "flex", alignItems: "center", gap: 36 } },
-    logoTile({ size: 168, radius: 36, padding: 18, shadow: true }),
+    {
+      style: {
+        display: "flex",
+        flexDirection: "column",
+        width: "100%",
+        height: "100%",
+        padding: "48px 52px 44px",
+        borderRadius: 44,
+        border: "1px solid rgba(35,35,31,0.10)",
+        background: "#ffffff",
+        boxShadow: PANEL_SHADOW,
+      },
+    },
+    // header: mark + wordmark
+    h(
+      "div",
+      { style: { display: "flex", alignItems: "center", gap: 36 } },
+      logoTile({ size: 168, radius: 36, padding: 18, shadow: true }),
+      h(
+        "div",
+        {
+          style: {
+            display: "flex",
+            fontSize: 112,
+            fontWeight: 700,
+            color: COLORS.foreground,
+            letterSpacing: "-0.03em",
+          },
+        },
+        siteConfig.name,
+      ),
+    ),
+    // tagline
     h(
       "div",
       {
         style: {
           display: "flex",
-          fontSize: 112,
-          fontWeight: 700,
+          marginTop: 48,
+          fontSize: 52,
+          lineHeight: 1.2,
           color: COLORS.foreground,
-          letterSpacing: "-0.03em",
+          maxWidth: 900,
         },
       },
-      siteConfig.name,
+      `${siteConfig.tagline}.`,
     ),
-  ),
-  // tagline
-  h(
-    "div",
-    {
-      style: {
-        display: "flex",
-        marginTop: 48,
-        fontSize: 52,
-        lineHeight: 1.2,
-        color: COLORS.foreground,
-        maxWidth: 900,
-      },
-    },
-    `${siteConfig.tagline}.`,
-  ),
-  // footer: stages + domain
-  h(
-    "div",
-    {
-      style: {
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        marginTop: "auto",
-      },
-    },
-    h("div", { style: { display: "flex", gap: 16 } }, stagePill("plan"), stagePill("build")),
+    // footer: stages + domain
     h(
       "div",
-      { style: { display: "flex", fontSize: 32, fontWeight: 600, color: COLORS.muted } },
-      "wallie.dev",
+      {
+        style: {
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          marginTop: "auto",
+        },
+      },
+      h("div", { style: { display: "flex", gap: 16 } }, stagePill("plan"), stagePill("build")),
+      h(
+        "div",
+        { style: { display: "flex", fontSize: 32, fontWeight: 600, color: COLORS.muted } },
+        "wallie.dev",
+      ),
     ),
   ),
 );

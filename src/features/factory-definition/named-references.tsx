@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select";
 import {
   namedReferencePinBatchSize,
@@ -260,14 +261,14 @@ export function ReferencePicker({
         </p>
       ) : null}
       {kind && catalog && canLoadMore ? (
-        <button
+        <Button
           className="ui-button"
           disabled={disabled || Boolean(catalog.pending)}
           onClick={() => catalog.loadMore(kind)}
           type="button"
         >
           {catalog.pending === kind ? "Loading choices…" : `Show more: ${label}`}
-        </button>
+        </Button>
       ) : null}
     </div>
   );
@@ -303,10 +304,7 @@ export function ReferenceSelectionList({
   return (
     <div className="min-w-0 space-y-2">
       {values.length ? (
-        <ul
-          aria-label={label}
-          className="divide-y divide-border rounded-content border border-border"
-        >
+        <ul aria-label={label} className="ui-sheet divide-y divide-border">
           {values.map((value, index) => {
             const name = displayedReference(findReference(options, value), unavailable);
             return (
@@ -315,7 +313,7 @@ export function ReferenceSelectionList({
                 key={`${value}:${index}`}
               >
                 <div className="min-w-0 text-sm [overflow-wrap:anywhere]">{name}</div>
-                <button
+                <Button
                   aria-label={`Remove ${name}`}
                   className="ui-button"
                   disabled={disabled}
@@ -323,7 +321,7 @@ export function ReferenceSelectionList({
                   type="button"
                 >
                   Remove
-                </button>
+                </Button>
               </li>
             );
           })}

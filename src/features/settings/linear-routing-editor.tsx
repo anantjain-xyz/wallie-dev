@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage, settingsMinorHeadingClass } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
@@ -111,7 +112,7 @@ export function LinearStatusMappingsEditor({
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-4">
       <section className="space-y-4">
         <div className="max-w-2xl space-y-1">
           <h4 className={settingsMinorHeadingClass}>Status mappings</h4>
@@ -127,7 +128,7 @@ export function LinearStatusMappingsEditor({
             <span>Wallie action</span>
           </div>
 
-          <div className="divide-y divide-border rounded-content border border-border bg-sheet">
+          <div className="ui-sheet divide-y divide-border">
             {LINEAR_ROUTE_KEYS.map((key) => (
               <div
                 className="grid gap-2 px-3 py-2 md:grid-cols-[minmax(0,1fr)_minmax(0,0.75fr)] md:items-center md:gap-x-12"
@@ -168,8 +169,8 @@ export function LinearStatusMappingsEditor({
       </section>
 
       {canManage ? (
-        <div className="flex flex-col items-end gap-2 border-t border-border pt-4">
-          <button
+        <div className="flex flex-col items-end gap-2">
+          <Button
             className="ui-button-primary"
             disabled={pending}
             onClick={() => {
@@ -183,7 +184,7 @@ export function LinearStatusMappingsEditor({
               pending={saveMappings.isBusy}
               pendingLabel="Saving…"
             />
-          </button>
+          </Button>
           <InlineActionMessage className="w-full" message={feedbackMessage} />
         </div>
       ) : null}

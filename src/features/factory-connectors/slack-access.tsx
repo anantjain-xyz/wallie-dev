@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import type { z } from "zod/v4";
 
+import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select";
 import { ConnectionEvidence } from "@/features/settings/connection-evidence";
 import type { FlashMessage } from "@/features/settings/settings-types";
@@ -183,9 +184,9 @@ export function SlackConnectorAccess({
           <p className="text-sm text-danger" role="alert">
             Slack setup is unavailable.
           </p>
-          <button className="ui-button" onClick={refresh} type="button">
+          <Button className="ui-button" onClick={refresh} type="button">
             Reload Slack setup
-          </button>
+          </Button>
         </div>
       ) : !setup ? (
         <p className="text-sm text-muted" role="status">
@@ -218,7 +219,7 @@ export function SlackConnectorAccess({
             />
           ) : null}
           {installation ? (
-            <div className="space-y-2 rounded-content border border-border p-3">
+            <div className="ui-sheet space-y-2 p-3">
               <p className="text-sm text-muted">
                 <strong className="text-base font-semibold text-foreground">
                   {slackWorkspaceName(installation)}
@@ -243,14 +244,14 @@ export function SlackConnectorAccess({
                 <p className="text-sm text-muted">Slack workspace access unavailable.</p>
               ) : null}
               {setup.configured && setup.canConfigure ? (
-                <button
+                <Button
                   className="ui-button"
                   disabled={action.isBusy}
                   onClick={() => authorizeTeam(installation.teamId, installation.generation)}
                   type="button"
                 >
                   Reconnect in Slack
-                </button>
+                </Button>
               ) : null}
               {installation.grantedScopes.length ? (
                 <p className="break-words text-xs text-muted">
@@ -298,13 +299,13 @@ export function SlackConnectorAccess({
                   Use an app.slack.com/client address or a workspace ID starting with T.
                 </p>
               ) : null}
-              <button
+              <Button
                 className="ui-button-primary"
                 disabled={!teamId || action.isBusy}
                 type="submit"
               >
                 {installTarget ? "Reconnect in Slack" : "Connect Slack"}
-              </button>
+              </Button>
             </form>
           ) : null}
         </>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { ExecutionProfileFields } from "@/components/shared/execution-profile-fields";
+import { ButtonLink } from "@/components/ui/button";
 import { SectionPanel } from "@/components/ui/page-sections";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { releaseLabel } from "@/lib/factory-definitions/release-labels";
@@ -70,9 +71,9 @@ export function AgentBindings({
     <SectionPanel
       actions={
         readinessHref ? (
-          <Link className="ui-button" href={readinessHref}>
+          <ButtonLink className="ui-button" href={readinessHref}>
             Check execution readiness
-          </Link>
+          </ButtonLink>
         ) : undefined
       }
       anchorId="published-bindings"

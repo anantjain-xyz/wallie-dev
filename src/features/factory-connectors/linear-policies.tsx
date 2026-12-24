@@ -3,6 +3,7 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import type { z } from "zod/v4";
 
+import { Button } from "@/components/ui/button";
 import { MultiSelectField } from "@/components/ui/multi-select-field";
 import { SelectField, type SelectOption } from "@/components/ui/select";
 import type { FlashMessage } from "@/features/settings/settings-types";
@@ -109,7 +110,7 @@ function PolicyForms({
         <p className="text-sm text-danger" role="alert">
           Linear policy settings are unavailable.
         </p>
-        <button
+        <Button
           className="ui-button"
           onClick={() => {
             setLoadError(false);
@@ -118,7 +119,7 @@ function PolicyForms({
           type="button"
         >
           Retry loading policies
-        </button>
+        </Button>
       </div>
     );
   if (!config)
@@ -307,7 +308,7 @@ function DiscoveryForm({
       {!enabled && saved.enabled ? (
         <p className="text-xs text-muted">Turning this off keeps your previously saved filters.</p>
       ) : null}
-      <button
+      <Button
         className="ui-button"
         disabled={save.isBusy || (!enabled && expectedRevision === 0)}
         type="submit"
@@ -317,7 +318,7 @@ function DiscoveryForm({
           : !enabled && saved.enabled
             ? "Turn off issue intake"
             : "Save issue rules"}
-      </button>
+      </Button>
       <InlineActionMessage message={message} />
     </form>
   );
@@ -507,9 +508,9 @@ function OutboundForm({
           {validTeam ? <CatalogStatus catalog={states} label="Linear statuses" /> : null}
         </div>
       ) : null}
-      <button className="ui-button" disabled={save.isBusy} type="submit">
+      <Button className="ui-button" disabled={save.isBusy} type="submit">
         {save.isBusy ? "Saving…" : "Save update rules"}
-      </button>
+      </Button>
       <InlineActionMessage message={message} />
     </form>
   );

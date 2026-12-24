@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import {
   botSpendDraftOf,
   botSpendDraftProblemCopy,
@@ -97,13 +98,13 @@ export function BotSpendSectionView({
           </p>
         ) : null}
         {load === "failed" ? (
-          <button className="ui-button" onClick={onReload} type="button">
+          <Button className="ui-button" onClick={onReload} type="button">
             Retry loading
-          </button>
+          </Button>
         ) : null}
         {load === "ready" && limits ? (
           <form
-            className="space-y-4"
+            className="ui-sheet space-y-4 p-4"
             data-bot-spend-form={canManage ? "manage" : "read"}
             onSubmit={submit}
           >
@@ -172,13 +173,13 @@ export function BotSpendSectionView({
             </div>
             {canManage ? (
               <div className="flex flex-wrap gap-3">
-                <button className="ui-button-primary" disabled={saving || !dirty} type="submit">
+                <Button className="ui-button-primary" disabled={saving || !dirty} type="submit">
                   <ActionButtonLabel idle="Save limits" pending={saving} pendingLabel="Saving…" />
-                </button>
+                </Button>
                 {dirty ? (
-                  <button className="ui-button" disabled={saving} onClick={onDiscard} type="button">
+                  <Button className="ui-button" disabled={saving} onClick={onDiscard} type="button">
                     Discard changes
-                  </button>
+                  </Button>
                 ) : null}
               </div>
             ) : null}

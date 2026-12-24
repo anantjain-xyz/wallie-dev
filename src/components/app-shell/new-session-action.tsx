@@ -12,6 +12,7 @@ import {
 
 import { PlusIcon } from "@/components/shared/icons/plus-icon";
 import { useOptionalWorkspaceShortcuts } from "@/components/app-shell/workspace-shortcuts-context";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { ControlTooltip } from "@/components/ui/tooltip";
@@ -161,16 +162,13 @@ export function CreateSessionDialogLoading({
             <p className="text-sm text-foreground" role="alert">
               Couldn’t load the session form.
             </p>
-            <button className="ui-button-primary" onClick={onRetry} ref={retryRef} type="button">
+            <Button className="ui-button-primary" onClick={onRetry} ref={retryRef} type="button">
               Try again
-            </button>
+            </Button>
           </div>
         ) : (
           <div aria-busy="true" role="status">
-            <div
-              aria-hidden="true"
-              className="h-40 animate-pulse rounded-content bg-control-muted"
-            />
+            <div aria-hidden="true" className="h-40 ui-skeleton" />
             <p className="mt-4 text-sm text-muted">Loading session form…</p>
           </div>
         )}
@@ -267,7 +265,7 @@ export function NewSessionButton({
 
   return (
     <ControlTooltip className="shrink-0" content={disabledReason ?? "New session"}>
-      <button
+      <Button
         aria-keyshortcuts={showShortcut ? "c" : undefined}
         aria-label="New session"
         className={cn(
@@ -302,7 +300,7 @@ export function NewSessionButton({
             tone={appearance === "quiet" ? "on-control" : "on-primary"}
           />
         ) : null}
-      </button>
+      </Button>
     </ControlTooltip>
   );
 }

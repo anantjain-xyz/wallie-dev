@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { TimeDisplay } from "@/components/shared/time-display";
 import { BackLink } from "@/components/ui/back-link";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { MetadataItem, MetadataList, PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { BlockedNote, ContentSection, EmptyState, ListRow } from "@/components/ui/page-sections";
 import { Status, type StatusValue } from "@/components/ui/status";
@@ -214,9 +215,9 @@ function ContextSourceList({
         scope={registration.scope}
       />
       {registration.moreRepositoriesHref && (
-        <Link className="ui-button" href={registration.moreRepositoriesHref}>
+        <ButtonLink className="ui-button" href={registration.moreRepositoriesHref}>
           More repositories
-        </Link>
+        </ButtonLink>
       )}
     </div>
   );
@@ -229,12 +230,12 @@ function ContextSourceList({
   ) : query.grantAfter ? (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <p className="type-secondary text-muted">No more repository choices.</p>
-      <Link
+      <ButtonLink
         className="ui-button"
         href={workspaceContextPath(workspaceSlug, { factory, after: query.after })}
       >
         Back to first repository choices
-      </Link>
+      </ButtonLink>
     </div>
   ) : null;
 
@@ -249,7 +250,7 @@ function ContextSourceList({
         >
           <EmptyState
             action={
-              <Link
+              <ButtonLink
                 className="ui-button"
                 href={workspaceContextPath(workspaceSlug, {
                   factory,
@@ -258,7 +259,7 @@ function ContextSourceList({
                 })}
               >
                 Back to first page
-              </Link>
+              </ButtonLink>
             }
             illustration="page-end"
             title="No more sources"
@@ -290,16 +291,16 @@ function ContextSourceList({
           <EmptyState
             action={
               <>
-                <Link
+                <ButtonLink
                   className="ui-button ui-button-primary"
                   href={accessPath(workspaceSlug, factory)}
                 >
                   Open Access
-                </Link>
+                </ButtonLink>
                 {scope.isOperator && (
-                  <Link className="ui-button" href={githubSettingsPath(workspaceSlug)}>
+                  <ButtonLink className="ui-button" href={githubSettingsPath(workspaceSlug)}>
                     GitHub settings
-                  </Link>
+                  </ButtonLink>
                 )}
               </>
             }
@@ -328,12 +329,12 @@ function ContextSourceList({
             ))
           : null}
         {data.nextSource && (
-          <Link
+          <ButtonLink
             className="ui-button"
             href={workspaceContextPath(workspaceSlug, { factory, after: data.nextSource })}
           >
             More sources
-          </Link>
+          </ButtonLink>
         )}
       </>
     ) : undefined;
@@ -372,9 +373,12 @@ function ContextSourceList({
               : "Not pinned";
         const syncedAt = item.last_successful_sync_at;
         const nextStep = !canChange ? null : status === "access_revoked" ? (
-          <Link className="ui-button" href={accessPath(workspaceSlug, factory, item.grant_id)}>
+          <ButtonLink
+            className="ui-button"
+            href={accessPath(workspaceSlug, factory, item.grant_id)}
+          >
             Review execution grant
-          </Link>
+          </ButtonLink>
         ) : (status === "pending" || status === "stale") &&
           (access === "available" || access === "unavailable") ? (
           <ContextSyncAction
@@ -386,7 +390,7 @@ function ContextSourceList({
             sourceId={item.id}
           />
         ) : canPin && item.current_revision_id ? (
-          <Link
+          <ButtonLink
             className="ui-button"
             href={factoryContextPinHref(workspaceSlug, factory, {
               sourceId: item.id,
@@ -394,11 +398,11 @@ function ContextSourceList({
             })}
           >
             Pin current revision
-          </Link>
+          </ButtonLink>
         ) : status === "synced" && (pinnedAtCurrent || scope.isOperator) ? null : (
-          <Link className="ui-button" href={sourceHref}>
+          <ButtonLink className="ui-button" href={sourceHref}>
             Open source
-          </Link>
+          </ButtonLink>
         );
         return (
           <ListRow
@@ -596,16 +600,16 @@ function ContextSourceSteps({
                       : "Sync needs repository access. Check this source’s execution grant in Access. Ask a workspace owner or admin to fix the GitHub connection if needed."}
                   </p>
                   <div className="flex flex-wrap gap-2">
-                    <Link
+                    <ButtonLink
                       className="ui-button ui-button-primary"
                       href={accessPath(workspaceSlug, factory, source.grant_id)}
                     >
                       Review execution grant
-                    </Link>
+                    </ButtonLink>
                     {scope.isOperator && (
-                      <Link className="ui-button" href={githubSettingsPath(workspaceSlug)}>
+                      <ButtonLink className="ui-button" href={githubSettingsPath(workspaceSlug)}>
                         GitHub settings
-                      </Link>
+                      </ButtonLink>
                     )}
                   </div>
                 </>
@@ -711,7 +715,7 @@ function ContextSourceSteps({
           )}
           {data.nextRevision && (
             <div className="px-4 py-3 sm:px-5">
-              <Link
+              <ButtonLink
                 className="ui-button"
                 href={workspaceContextPath(workspaceSlug, {
                   factory,
@@ -722,7 +726,7 @@ function ContextSourceSteps({
                 })}
               >
                 Older revisions
-              </Link>
+              </ButtonLink>
             </div>
           )}
         </div>
@@ -828,7 +832,7 @@ function ContextSourceSteps({
             </div>
             {canChange && scope.isOperator ? (
               canPropose ? (
-                <Link
+                <ButtonLink
                   aria-describedby="context-pin-effect"
                   className={pinPrimary ? "ui-button ui-button-primary" : "ui-button"}
                   href={factoryContextPinHref(workspaceSlug, factory, {
@@ -837,11 +841,11 @@ function ContextSourceSteps({
                   })}
                 >
                   {pinLabel}
-                </Link>
+                </ButtonLink>
               ) : (
-                <button className="ui-button" disabled type="button">
+                <Button className="ui-button" disabled type="button">
                   {pinLabel}
-                </button>
+                </Button>
               )
             ) : null}
           </div>

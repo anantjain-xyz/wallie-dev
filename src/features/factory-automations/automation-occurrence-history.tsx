@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { ButtonLink } from "@/components/ui/button";
 import { ContentSection, EmptyState } from "@/components/ui/page-sections";
 import { Status } from "@/components/ui/status";
 import type { AutomationHistory } from "@/lib/factory-automations/operator-contracts";
@@ -134,14 +135,14 @@ export function AutomationOccurrenceHistory({
       {firstHref || nextHref ? (
         <nav aria-label="Event history pages" className="flex flex-wrap gap-2">
           {firstHref ? (
-            <Link className="ui-button" href={firstHref}>
+            <ButtonLink className="ui-button" href={firstHref}>
               Newest events
-            </Link>
+            </ButtonLink>
           ) : null}
           {nextHref ? (
-            <Link className="ui-button" href={nextHref}>
+            <ButtonLink className="ui-button" href={nextHref}>
               Older events
-            </Link>
+            </ButtonLink>
           ) : null}
         </nav>
       ) : null}

@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ComponentProps } from "react";
 
 import { ArrowLeftIcon } from "@/components/shared/icons/arrow-left-icon";
+import { GlassFill } from "@/components/ui/glass";
 import { cn } from "@/lib/utils";
 
 // On coarse pointers a transparent overlay extends the hit area to the 44px
@@ -19,6 +20,7 @@ export function BackLink({ children, className, ...props }: ComponentProps<typeo
       )}
       {...props}
     >
+      {className?.includes("ui-button") ? <GlassFill /> : null}
       <ArrowLeftIcon />
       <span className="min-w-0">{children}</span>
     </Link>

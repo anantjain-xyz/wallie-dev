@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { useReportStepActionState } from "@/features/onboarding/use-report-step-action-state";
 import { useReportStepDraft } from "@/features/onboarding/use-report-step-draft";
 import { ConnectionEvidence, quietConnectionAction } from "@/features/settings/connection-evidence";
@@ -146,7 +147,7 @@ export default function LinearStep({
                 Replace key
               </button>
             ) : null}
-            <button
+            <Button
               className="ui-button"
               disabled={busy}
               onClick={() => {
@@ -156,7 +157,7 @@ export default function LinearStep({
               type="button"
             >
               <ActionButtonLabel idle="Test key" pending={testKey.isBusy} pendingLabel="Testing…" />
-            </button>
+            </Button>
           </div>
         </div>
       ) : null}
@@ -203,7 +204,7 @@ export default function LinearStep({
           </div>
           <div className="flex flex-wrap justify-end gap-2">
             {replacing ? (
-              <button
+              <Button
                 className="ui-button"
                 disabled={busy}
                 onClick={() => {
@@ -213,9 +214,9 @@ export default function LinearStep({
                 type="button"
               >
                 Cancel
-              </button>
+              </Button>
             ) : null}
-            <button
+            <Button
               className="ui-button-primary"
               disabled={busy || !draft.trim()}
               onClick={save}
@@ -226,7 +227,7 @@ export default function LinearStep({
                 pending={busy}
                 pendingLabel={testKey.isBusy ? "Testing…" : "Saving…"}
               />
-            </button>
+            </Button>
           </div>
         </div>
       ) : null}

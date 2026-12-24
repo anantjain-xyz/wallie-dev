@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useId } from "react";
 
 import { ArrowRightIcon } from "@/components/shared/icons/arrow-right-icon";
+import { ButtonLink } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { OnboardingSetupAction } from "@/features/onboarding/resume";
 
@@ -18,7 +18,7 @@ export function ResumeSetupLink({ action, href }: { action: OnboardingSetupActio
   const reasonId = useId();
   return (
     <Tooltip content={action.reason}>
-      <Link
+      <ButtonLink
         aria-describedby={reasonId}
         aria-label={action.label}
         className="ui-button min-h-11 shrink-0 gap-2 whitespace-nowrap font-semibold md:min-h-9 max-sm:gap-1.5 max-sm:px-3 [@media(pointer:coarse)]:min-h-11"
@@ -32,7 +32,7 @@ export function ResumeSetupLink({ action, href }: { action: OnboardingSetupActio
         <span hidden id={reasonId}>
           {action.reason}
         </span>
-      </Link>
+      </ButtonLink>
     </Tooltip>
   );
 }

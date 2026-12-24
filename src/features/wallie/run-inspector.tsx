@@ -20,6 +20,7 @@ import { Verdict, type VerdictTone } from "@/components/insights/verdict";
 import { ExecutionProfileFields } from "@/components/shared/execution-profile-fields";
 import { TimeDisplay } from "@/components/shared/time-display";
 import { BackLink } from "@/components/ui/back-link";
+import { ButtonLink } from "@/components/ui/button";
 import {
   ContentSection,
   PAGE_WIDTH_WITH_NAV,
@@ -497,7 +498,7 @@ export function RunInspector({
           )}
 
           {workflowInspection ? (
-            <div className="scroll-mt-8 border-y border-border px-4 sm:px-5" id="workflow">
+            <div className="ui-sheet scroll-mt-8 px-4 sm:px-5" id="workflow">
               <WorkflowInspectionDisclosure
                 key={run.id}
                 header={workflowInspection}
@@ -588,13 +589,13 @@ function RunVerdict({
       ? Math.max(0, Date.parse(now) - Date.parse(run.recovery.activity.observedAt))
       : null;
   const session = (
-    <Link
+    <ButtonLink
       className={artifact.kind === "available" ? "ui-button" : "ui-button-primary"}
       href={run.sessionRunHref}
       prefetch={false}
     >
       Open session #{run.sessionNumber}
-    </Link>
+    </ButtonLink>
   );
   const artifactSentence =
     artifact.kind === "none"
@@ -648,9 +649,9 @@ function RunVerdict({
       action={
         artifact.kind === "available" && run.status === "success" ? (
           <>
-            <Link className="ui-button-primary" href={artifact.href} prefetch={false}>
+            <ButtonLink className="ui-button-primary" href={artifact.href} prefetch={false}>
               {artifact.stageSlug} · Version {artifact.version}
-            </Link>
+            </ButtonLink>
             {session}
           </>
         ) : (
@@ -748,9 +749,9 @@ function usageTiles(
 function RunUsageStrip({ tiles }: { tiles: readonly UsageTile[] }) {
   return (
     <div aria-label="Attempt summary" className="sm:hidden" role="group">
-      <dl className="ui-sheet grid grid-cols-2 gap-px overflow-hidden bg-border min-[380px]:grid-cols-4">
+      <dl className="ui-sheet grid grid-cols-2 min-[380px]:grid-cols-4 min-[380px]:divide-x min-[380px]:divide-border">
         {tiles.map((tile) => (
-          <div className="min-w-0 bg-sheet px-2.5 py-2" key={tile.label}>
+          <div className="min-w-0 px-2.5 py-2" key={tile.label}>
             <dt className="type-label text-muted">{tile.label}</dt>
             <dd
               className={cn(
@@ -1233,9 +1234,9 @@ function RunNextSteps({
       title: "Open the newer attempt",
       detail: "The activity and outcome here still belong to this attempt.",
       action: (
-        <Link className="ui-button px-2.5 py-1 text-xs" href={newerRunHref} prefetch={false}>
+        <ButtonLink className="ui-button px-3 py-1 text-xs" href={newerRunHref} prefetch={false}>
           Open newer attempt
-        </Link>
+        </ButtonLink>
       ),
     });
   if (

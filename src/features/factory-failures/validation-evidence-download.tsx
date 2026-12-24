@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 
 export function ValidationEvidenceDownload({
   assetBase,
@@ -57,19 +58,19 @@ export function ValidationEvidenceDownload({
 
   return (
     <div>
-      <button
+      <Button
         aria-disabled={state === "pending" || state === "unavailable"}
         aria-label={state === "error" ? `Retry download: ${label}` : undefined}
         className={
           report
-            ? "type-secondary break-words text-left underline underline-offset-4 aria-disabled:opacity-70"
-            : "ui-button aria-disabled:opacity-70"
+            ? "type-secondary bg-transparent break-words text-left underline underline-offset-4 aria-disabled:cursor-not-allowed aria-disabled:text-muted"
+            : "ui-button aria-disabled:cursor-not-allowed aria-disabled:text-muted"
         }
         onClick={() => void download()}
         type="button"
       >
         {state === "pending" ? "Downloading…" : state === "error" ? "Retry download" : label}
-      </button>
+      </Button>
       {state === "error" || state === "unavailable" ? (
         <p className="type-secondary mt-2 text-muted" role="alert">
           {state === "unavailable"

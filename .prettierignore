@@ -17,3 +17,4 @@ pnpm-lock.yaml
 .github/CODEOWNERS
 src/lib/supabase/database.types.ts
 mobile/ios
+src/components/liquid-glass

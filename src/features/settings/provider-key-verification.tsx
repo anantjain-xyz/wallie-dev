@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { withAccessDeadline } from "@/features/settings/access-request-deadline";
 import { ConnectionEvidence } from "@/features/settings/connection-evidence";
 import {
@@ -97,14 +98,14 @@ export function ProviderKeyTestButton({
   pending: boolean;
 }) {
   return (
-    <button
+    <Button
       className="ui-button min-h-9"
       disabled={disabled || pending}
       onClick={onClick}
       type="button"
     >
       <ActionButtonLabel idle="Test key" pending={pending} pendingLabel="Testing…" />
-    </button>
+    </Button>
   );
 }
 
@@ -132,7 +133,7 @@ export function ProviderKeyVerificationNotice({ notice }: { notice: ProviderKeyN
   if (notice.status === "rejected") {
     return (
       <div
-        className="space-y-1 rounded-r-content border-l-2 border-danger bg-control-hover p-3"
+        className="space-y-1 rounded-content border border-danger/40 bg-control-hover p-3"
         data-key-verification="rejected"
       >
         <ConnectionEvidence label="Rejected" state="attention" />
@@ -150,7 +151,7 @@ export function ProviderKeyVerificationNotice({ notice }: { notice: ProviderKeyN
     : "";
   return (
     <div
-      className="space-y-1 rounded-r-content border-l-2 border-border bg-control-hover p-3"
+      className="space-y-1 rounded-content border border-border bg-control-hover p-3"
       data-key-verification="unverifiable"
     >
       <ConnectionEvidence label="Not verified" state="unavailable" />

@@ -1,7 +1,7 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { VisibleInteractionBoundary } from "@/components/telemetry/visible-interaction-boundary";
+import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/page-sections";
 import { PageHeader } from "@/components/ui/page-shell";
 import { withFactoryQuery } from "@/features/factories/factory-selection";
@@ -145,13 +145,13 @@ export function SessionsPage({
   // slices can still hold sessions, so the fallback stays page-local.
   function renderLocalEmpty(): ReactNode {
     const action = queryState.cursor ? (
-      <Link className="ui-button" href={firstPageHref}>
+      <ButtonLink className="ui-button" href={firstPageHref}>
         Back to first page
-      </Link>
+      </ButtonLink>
     ) : queryState.scope === "active" || queryState.scope === "archived" ? (
-      <Link className="ui-button" href={viewAllHref}>
+      <ButtonLink className="ui-button" href={viewAllHref}>
         View all sessions
-      </Link>
+      </ButtonLink>
     ) : null;
     return (
       <SessionsEmptyPanel
@@ -176,9 +176,9 @@ export function SessionsPage({
         return (
           <SessionsEmptyPanel
             action={
-              <Link className="ui-button" href={firstPageHref}>
+              <ButtonLink className="ui-button" href={firstPageHref}>
                 Back to first page
-              </Link>
+              </ButtonLink>
             }
             body="No sessions left on this page—jump back to page one."
             illustration="page-end"
@@ -191,24 +191,24 @@ export function SessionsPage({
             action={
               <>
                 {!aggregateScope ? (
-                  <Link className="ui-button" href={widenedSearchHref}>
+                  <ButtonLink className="ui-button" href={widenedSearchHref}>
                     {queryState.query.trim()
                       ? "Search across factories"
                       : "View sessions across factories"}
-                  </Link>
+                  </ButtonLink>
                 ) : queryState.scope === "active" ? (
-                  <Link
+                  <ButtonLink
                     className="ui-button"
                     href={listHref({ ...queryState, cursor: null, scope: "all" })}
                   >
                     Include archived sessions
-                  </Link>
+                  </ButtonLink>
                 ) : null}
-                <Link className="ui-button" href={clearFiltersHref}>
+                <ButtonLink className="ui-button" href={clearFiltersHref}>
                   {queryState.scope === "archived"
                     ? "Show unarchived sessions"
                     : "Clear search and filters"}
-                </Link>
+                </ButtonLink>
               </>
             }
             body="Try loosening your search, switching factories, or clearing filters."
@@ -232,9 +232,9 @@ export function SessionsPage({
         return (
           <SessionsEmptyPanel
             action={
-              <Link className="ui-button" href={viewAllHref}>
+              <ButtonLink className="ui-button" href={viewAllHref}>
                 View all sessions
-              </Link>
+              </ButtonLink>
             }
             body={
               resolution.scope === "active"
@@ -258,9 +258,9 @@ export function SessionsPage({
         ) : (
           <SessionsEmptyPanel
             action={
-              <Link className="ui-button" href={acrossFactoriesHref}>
+              <ButtonLink className="ui-button" href={acrossFactoriesHref}>
                 View sessions across factories
-              </Link>
+              </ButtonLink>
             }
             body="No sessions have started here yet. Peek across all factories or start one."
             title="This factory is quiet so far"
@@ -302,9 +302,9 @@ export function SessionsPage({
         <SessionsEmptyPanel
           action={
             emptyFactoryScope.manageHref ? (
-              <Link className="ui-button" href={emptyFactoryScope.manageHref}>
+              <ButtonLink className="ui-button" href={emptyFactoryScope.manageHref}>
                 Manage factories
-              </Link>
+              </ButtonLink>
             ) : undefined
           }
           body={emptyFactoryScope.manageHref ? undefined : "Ask a workspace admin for access."}
@@ -356,19 +356,19 @@ export function SessionsPage({
           </p>
           <div className="flex flex-wrap items-center gap-2 max-sm:flex-nowrap">
             {queryState.cursor ? (
-              <Link className="ui-button" href={firstPageHref}>
+              <ButtonLink className="ui-button" href={firstPageHref}>
                 Back to first page
-              </Link>
+              </ButtonLink>
             ) : null}
             {initialData.hasMore && initialData.nextCursor ? (
               <>
-                <Link
+                <ButtonLink
                   aria-describedby="sessions-next-page-direction"
                   className="ui-button"
                   href={listHref({ ...queryState, cursor: initialData.nextCursor })}
                 >
                   Next page
-                </Link>
+                </ButtonLink>
                 <span
                   id="sessions-next-page-direction"
                   className="text-xs text-muted max-sm:sr-only"

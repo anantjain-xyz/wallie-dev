@@ -1,6 +1,5 @@
-import Link from "next/link";
-
 import { EntryPage } from "@/components/auth/entry-page";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { switchAccountLabel } from "@/lib/auth-copy";
 import { loginPath } from "@/lib/routes";
 
@@ -25,14 +24,14 @@ export function ConsentRecovery({
           <p className="type-secondary text-muted">
             If you’re signed in as the wrong person, switch accounts to retry this request.
           </p>
-          <button className="ui-button min-h-11" type="submit">
+          <Button className="ui-button min-h-11" type="submit">
             {switchAccountLabel}
-          </button>
+          </Button>
         </form>
       ) : signedOut ? (
-        <Link className="ui-button-primary min-h-11" href={loginPath()}>
+        <ButtonLink className="ui-button-primary min-h-11" href={loginPath()}>
           Sign in to Wallie
-        </Link>
+        </ButtonLink>
       ) : null}
     </EntryPage>
   );

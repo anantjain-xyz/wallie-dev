@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 
 import { WorkspaceResourceScope } from "@/components/app-shell/workspace-factory-page.server";
 import { BackLink } from "@/components/ui/back-link";
+import { ButtonAnchor } from "@/components/ui/button";
 import { PageContainer, PageHeader, PageSection } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
 import { failureValidationPath } from "@/features/factory-failures/failure-evidence-path";
@@ -160,12 +161,12 @@ export default async function FailureValidationPage({
               </p>
             )}
             {logUnavailable ? (
-              <a
+              <ButtonAnchor
                 className="ui-button"
                 href={failureValidationPath(workspaceSlug, cohort.data, memberKey.data, backQuery)}
               >
                 Reload log
-              </a>
+              </ButtonAnchor>
             ) : null}
             {truncated ? (
               <p className="type-secondary text-muted">

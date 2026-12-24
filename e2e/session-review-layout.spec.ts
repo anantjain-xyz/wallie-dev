@@ -26,15 +26,17 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     await expect(approve).toBeEnabled();
     await expect(approve).toHaveAccessibleDescription("Approval queues Build.");
     await expect(tools).toBeInViewport({ ratio: 1 });
-    const toolRows = await tools
-      .locator("button")
-      .evaluateAll((buttons) => [
-        ...new Set(
-          buttons
-            .filter((button) => button.getClientRects().length > 0)
-            .map((button) => Math.round(button.getBoundingClientRect().top)),
-        ),
-      ]);
+    const toolRows = await tools.locator("button").evaluateAll((buttons) => [
+      ...new Set(
+        buttons
+          .filter((button) => button.getClientRects().length > 0)
+          // Tabs sit inside a track, so they are shorter than the buttons beside them.
+          .map((button) => {
+            const { top, height } = button.getBoundingClientRect();
+            return Math.round(top + height / 2);
+          }),
+      ),
+    ]);
     expect(toolRows).toHaveLength(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 

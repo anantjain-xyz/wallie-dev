@@ -1,8 +1,8 @@
 import { cookies } from "next/headers";
-import Link from "next/link";
 
 import { WorkspaceScopeHandoff } from "@/components/app-shell/workspace-scope-context";
 import { loadWorkspaceRouteScope } from "@/components/app-shell/workspace-scope.server";
+import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/page-sections";
 import { PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { BrowseScopeRevalidation } from "@/features/factories/browse-scope-revalidation";
@@ -56,17 +56,17 @@ export default async function SessionsRoutePage({ params, searchParams }: Sessio
             factories.length > 0 || snapshot.manageFactoriesHref ? (
               <div className="flex flex-wrap justify-center gap-2">
                 {factories.length > 0 ? (
-                  <Link
+                  <ButtonLink
                     className="ui-button"
                     href={workspaceSessionsPath(workspaceSlug, { factory: "all" })}
                   >
                     View sessions across active factories
-                  </Link>
+                  </ButtonLink>
                 ) : null}
                 {snapshot.manageFactoriesHref ? (
-                  <Link className="ui-button" href={snapshot.manageFactoriesHref}>
+                  <ButtonLink className="ui-button" href={snapshot.manageFactoriesHref}>
                     Manage factories
-                  </Link>
+                  </ButtonLink>
                 ) : null}
               </div>
             ) : undefined

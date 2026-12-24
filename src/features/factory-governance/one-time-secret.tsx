@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 
@@ -66,17 +67,17 @@ export function OneTimeSecret({
       </code>
       <InlineActionMessage message={feedback?.value === value ? feedback.message : null} />
       <div className="flex flex-wrap gap-2">
-        <button
+        <Button
           className="ui-button ui-button-primary"
           onClick={() => void copy()}
           ref={copyButton}
           type="button"
         >
           {copyLabel}
-        </button>
-        <button className="ui-button" disabled={copying} onClick={onDone} type="button">
+        </Button>
+        <Button className="ui-button" disabled={copying} onClick={onDone} type="button">
           Done
-        </button>
+        </Button>
       </div>
       {children}
     </div>

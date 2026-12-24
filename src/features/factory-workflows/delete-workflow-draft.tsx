@@ -12,6 +12,8 @@ import {
   AlertDialogFooter,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { GlassFill } from "@/components/ui/glass";
 import {
   factoryEditorPost,
   fetchFactoryEditor,
@@ -95,9 +97,9 @@ export function DeleteWorkflowDraftButton({
       }}
     >
       <AlertDialogTrigger asChild>
-        <button aria-label={`Delete draft: ${displayName}`} className={className} type="button">
+        <Button aria-label={`Delete draft: ${displayName}`} className={className} type="button">
           Delete draft
-        </button>
+        </Button>
       </AlertDialogTrigger>
       <AlertDialogContent
         description={
@@ -116,6 +118,7 @@ export function DeleteWorkflowDraftButton({
         ) : null}
         <AlertDialogFooter>
           <AlertDialogCancel className="ui-button" disabled={pending}>
+            <GlassFill />
             Cancel
           </AlertDialogCancel>
           <AlertDialogAction
@@ -126,6 +129,7 @@ export function DeleteWorkflowDraftButton({
               void remove();
             }}
           >
+            <GlassFill />
             {pending ? "Deleting…" : "Delete draft"}
           </AlertDialogAction>
         </AlertDialogFooter>

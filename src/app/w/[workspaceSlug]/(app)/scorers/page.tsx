@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { PAGE_HEADER_TITLE_CLASS, PageContainer, PageHeader } from "@/components/ui/page-shell";
 import { BlockedNote, EmptyState, ListRow, ListSheet } from "@/components/ui/page-sections";
 import { Status } from "@/components/ui/status";
@@ -237,13 +238,13 @@ async function ScorersPage({
   const newScorerHref = (presetValue: string) =>
     `${workspaceScorersPath(workspaceSlug, { ...draftQuery, preset: presetValue })}#new-scorer`;
   const newScorer = canEdit ? (
-    <Link
+    <ButtonLink
       className={cn("ui-button", empty && "ui-button-primary")}
       href={newScorerHref("blank")}
       id="new-scorer"
     >
       New scorer
-    </Link>
+    </ButtonLink>
   ) : null;
   const description = `Rubrics that grade a sample of finished runs. A scorer grades nothing until a release pins one of its revisions.${
     canEdit
@@ -275,13 +276,13 @@ async function ScorersPage({
           type="search"
         />
       </div>
-      <button className="ui-button" type="submit">
+      <Button className="ui-button" type="submit">
         Search
-      </button>
+      </Button>
       {search ? (
-        <Link className="ui-button" href={workspaceScorersPath(workspaceSlug, factoryQuery)}>
+        <ButtonLink className="ui-button" href={workspaceScorersPath(workspaceSlug, factoryQuery)}>
           Clear search
-        </Link>
+        </ButtonLink>
       ) : null}
     </Form>
   );
@@ -289,17 +290,20 @@ async function ScorersPage({
     after.data || nextAfterId ? (
       <div className="flex flex-wrap gap-2">
         {after.data ? (
-          <Link className="ui-button" href={workspaceScorersPath(workspaceSlug, libraryQuery)}>
+          <ButtonLink
+            className="ui-button"
+            href={workspaceScorersPath(workspaceSlug, libraryQuery)}
+          >
             First page
-          </Link>
+          </ButtonLink>
         ) : null}
         {nextAfterId ? (
-          <Link
+          <ButtonLink
             className="ui-button"
             href={workspaceScorersPath(workspaceSlug, { ...libraryQuery, after: nextAfterId })}
           >
             More scorers
-          </Link>
+          </ButtonLink>
         ) : null}
       </div>
     ) : undefined;
@@ -338,13 +342,13 @@ async function ScorersPage({
                       key={factoryScorerPresetKey(option)}
                       name={option.name}
                       trailing={
-                        <Link
+                        <ButtonLink
                           aria-label={`Use preset ${option.name}`}
                           className="ui-button"
                           href={newScorerHref(factoryScorerPresetKey(option))}
                         >
                           Use preset
-                        </Link>
+                        </ButtonLink>
                       }
                     />
                   ))}
@@ -410,7 +414,7 @@ async function ScorersPage({
                     }
                     trailing={
                       release && waiting && canPin ? (
-                        <Link
+                        <ButtonLink
                           aria-label={`${pinRevisionLabel(waiting.revision_number, "row")} of ${scorer.name}`}
                           className="ui-button"
                           href={workspaceFactoryDefinitionPath(workspaceSlug, {
@@ -419,7 +423,7 @@ async function ScorersPage({
                           })}
                         >
                           {pinRevisionLabel(waiting.revision_number, "row")}
-                        </Link>
+                        </ButtonLink>
                       ) : undefined
                     }
                   />

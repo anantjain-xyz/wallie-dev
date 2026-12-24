@@ -17,6 +17,7 @@ import {
   loadWorkspaceRouteScope,
 } from "@/components/app-shell/workspace-scope.server";
 import { BackLink } from "@/components/ui/back-link";
+import { ButtonLink } from "@/components/ui/button";
 import {
   ContentSection,
   EmptyState,
@@ -280,16 +281,16 @@ export default async function AutomationSettingsPage({
               {knownRoleBlock && (
                 <p className="text-sm text-muted">Ask a workspace owner or admin for access.</p>
               )}
-              <Link
+              <ButtonLink
                 className="ui-button"
                 href={workspaceSessionsPath(workspaceSlug, { factory: "all" })}
               >
                 View accessible sessions
-              </Link>
+              </ButtonLink>
               {snapshot.manageFactoriesHref && (
-                <Link className="ui-button ml-2" href={snapshot.manageFactoriesHref}>
+                <ButtonLink className="ui-button ml-2" href={snapshot.manageFactoriesHref}>
                   Manage factories
-                </Link>
+                </ButtonLink>
               )}
             </div>
           </PageSection>
@@ -359,15 +360,15 @@ export default async function AutomationSettingsPage({
       query.afterId || list.nextCursor ? (
         <nav aria-label="Automation pages" className="flex flex-wrap gap-2">
           {query.afterId ? (
-            <Link
+            <ButtonLink
               className="ui-button"
               href={workspaceAutomationPreviewPath(workspaceSlug, { factory: factoryId })}
             >
               First page
-            </Link>
+            </ButtonLink>
           ) : null}
           {list.nextCursor ? (
-            <Link
+            <ButtonLink
               className="ui-button"
               href={workspaceAutomationPreviewPath(workspaceSlug, {
                 factory: factoryId,
@@ -375,7 +376,7 @@ export default async function AutomationSettingsPage({
               })}
             >
               Next page
-            </Link>
+            </ButtonLink>
           ) : null}
         </nav>
       ) : null;
@@ -390,9 +391,9 @@ export default async function AutomationSettingsPage({
             actionsRightOnDesktop
             actions={
               firstRun ? null : (
-                <Link href={newHref} className="ui-button shrink-0">
+                <ButtonLink href={newHref} className="ui-button shrink-0">
                   New automation
-                </Link>
+                </ButtonLink>
               )
             }
           />
@@ -410,9 +411,9 @@ export default async function AutomationSettingsPage({
             ) : firstRun ? (
               <EmptyState
                 action={
-                  <Link href={newHref} className="ui-button ui-button-primary">
+                  <ButtonLink href={newHref} className="ui-button ui-button-primary">
                     New automation
-                  </Link>
+                  </ButtonLink>
                 }
                 description="An automation starts a session when a Linear issue changes state, a GitHub pull request event arrives, or a schedule comes due. You can dry-run it before it goes live."
                 illustration="deliveries-idle"
@@ -619,7 +620,7 @@ export default async function AutomationSettingsPage({
     ) : null;
   const viewPublished =
     automation?.publishedRevisionId && automation.revision.id !== automation.publishedRevisionId ? (
-      <Link
+      <ButtonLink
         className="ui-button"
         href={workspaceAutomationPreviewPath(workspaceSlug, {
           ...pageSelection,
@@ -628,11 +629,11 @@ export default async function AutomationSettingsPage({
         })}
       >
         View published revision
-      </Link>
+      </ButtonLink>
     ) : null;
   const editLink =
     automation && !automation.archivedAt && !editMode ? (
-      <Link
+      <ButtonLink
         className="ui-button"
         href={workspaceAutomationPreviewPath(workspaceSlug, {
           ...pageSelection,
@@ -642,7 +643,7 @@ export default async function AutomationSettingsPage({
         {automation.draftRevisionId !== automation.publishedRevisionId
           ? "Edit draft"
           : "Edit automation"}
-      </Link>
+      </ButtonLink>
     ) : null;
   const live = statusSection || historySection;
 

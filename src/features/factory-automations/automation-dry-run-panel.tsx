@@ -3,6 +3,7 @@
 import { useId, useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select";
 import { Status } from "@/components/ui/status";
@@ -190,13 +191,13 @@ function Eligibility({
         />
       </MetadataList>
       {!schedule ? (
-        <ul aria-label="Filter checks" className="divide-y divide-border border-y border-border">
+        <ul aria-label="Filter checks" className="ui-sheet divide-y divide-border">
           {decision.checks.map((check) => {
             const result = check.passed ? automationStatuses.match : automationStatuses.noMatch;
             return (
               <li
                 key={check.field}
-                className="grid min-w-0 items-center gap-1 py-2.5 sm:grid-cols-[9rem_minmax(0,1fr)_auto] sm:gap-4"
+                className="grid min-w-0 items-center gap-1 px-3 py-2.5 sm:grid-cols-[9rem_minmax(0,1fr)_auto] sm:gap-4"
               >
                 <span className="type-label text-foreground">{checkLabels[check.field]}</span>
                 <span className="min-w-0 break-words text-sm text-muted">
@@ -406,13 +407,13 @@ export function AutomationDryRunPanel({
             errorId={errorId}
           />
         </fieldset>
-        <button className="ui-button" type="submit" disabled={pending}>
+        <Button className="ui-button" type="submit" disabled={pending}>
           <ActionButtonLabel
             idle={schedule ? "Check target eligibility" : "Test sample event"}
             pending={pending}
             pendingLabel="Checking…"
           />
-        </button>
+        </Button>
       </form>
       {feedback.kind === "error" ? (
         <p role="alert" className="text-sm text-danger" id={errorId}>

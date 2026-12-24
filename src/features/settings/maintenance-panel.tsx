@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import { useApiAction } from "@/features/settings/use-api-action";
@@ -65,7 +66,7 @@ const countFormat = new Intl.NumberFormat();
 
 function SummaryCell({ label, value }: { label: string; value: number }) {
   return (
-    <div className="flex flex-col gap-1 rounded-content border border-border bg-canvas px-3 py-2">
+    <div className="flex flex-col gap-1 rounded-content border border-border bg-canvas/50 px-3 py-2">
       <dt className="type-label text-muted">{label}</dt>
       <dd className="text-[13px] font-semibold tabular-nums text-foreground">
         {countFormat.format(value)}
@@ -129,7 +130,7 @@ export function MaintenancePanel({
           retry stalled jobs, mark jobs as failed, stop their sandboxes, and archive sessions linked
           to closed Linear issues. It also checks linked GitHub pull requests.
         </p>
-        <button
+        <Button
           type="button"
           className="ui-button-primary min-h-11 gap-1.5 sm:min-h-9"
           disabled={runMaintenance.isBusy}
@@ -144,7 +145,7 @@ export function MaintenancePanel({
             pending={runMaintenance.isBusy}
             pendingLabel="Running…"
           />
-        </button>
+        </Button>
       </div>
       <InlineActionMessage message={message} />
       {result ? (

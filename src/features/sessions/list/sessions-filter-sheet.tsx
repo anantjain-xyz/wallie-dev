@@ -2,6 +2,7 @@
 
 import { useId, useState, type RefObject } from "react";
 
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import type { SessionScopeFacets } from "@/features/sessions/list/data";
 import { SESSION_LIST_SORT_OPTIONS } from "@/features/sessions/list/sessions-list-mutations";
@@ -160,14 +161,14 @@ export function SessionsFilterSheet({
           value={draft.sort}
         />
         <DialogFooter>
-          <button
+          <Button
             className="ui-button"
             onClick={() => setDraft({ ...SESSION_LIST_DEFAULT_FILTERS, status: undefined })}
             type="button"
           >
             Clear all
-          </button>
-          <button
+          </Button>
+          <Button
             className="ui-button-primary"
             onClick={() => {
               onApply(draft);
@@ -176,7 +177,7 @@ export function SessionsFilterSheet({
             type="button"
           >
             Show results
-          </button>
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

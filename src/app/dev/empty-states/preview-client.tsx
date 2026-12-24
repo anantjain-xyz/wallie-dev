@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { ThemeToggle } from "@/components/app-shell/theme-toggle";
+import { Button } from "@/components/ui/button";
 import {
   EmptyStateIllustrationGraphic,
   EMPTY_STATE_ILLUSTRATION_KEYS,
@@ -52,9 +53,9 @@ export function EmptyStatesPreview() {
           {VARIANTS.map((variant, index) => (
             <EmptyState
               action={
-                <button className="ui-button" type="button">
+                <Button className="ui-button" type="button">
                   Primary action
-                </button>
+                </Button>
               }
               description={variant.description}
               illustration={EMPTY_STATE_ILLUSTRATION_KEYS[index]}
@@ -84,20 +85,20 @@ export function EmptyStatesPreview() {
           <h2 className="text-sm font-semibold text-foreground" id="children-heading">
             Children slot &amp; ListSheet empty
           </h2>
-          <button
+          <Button
             className="ui-button"
             onClick={() => setShowChildren((value) => !value)}
             type="button"
           >
             Toggle children
-          </button>
+          </Button>
         </div>
         {showChildren ? (
           <EmptyState
             action={
-              <button className="ui-button" type="button">
+              <Button className="ui-button" type="button">
                 Do the thing
-              </button>
+              </Button>
             }
             description="A follow-up panel can sit below the centered hero."
             illustration="blueprint"

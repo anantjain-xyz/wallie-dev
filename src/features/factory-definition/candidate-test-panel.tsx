@@ -5,6 +5,7 @@ import { useId } from "react";
 
 import { formatUtcTimestamp } from "@/components/shared/time-format";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { Status, type StatusValue } from "@/components/ui/status";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
@@ -182,13 +183,13 @@ export function CandidateTestPanel({
       {evidenceError && (
         <>
           <InlineActionMessage message={{ kind: "error", text: evidenceError }} />
-          <button
+          <Button
             className="ui-button min-h-11"
             onClick={() => onSelectTest(selectedTestId)}
             type="button"
           >
             Retry loading evidence
-          </button>
+          </Button>
         </>
       )}
       {selected && <ReceiptEvidence test={selected} />}
@@ -225,7 +226,7 @@ export function CandidateTestPanel({
             Checks {target.kind === "draft" ? "this saved draft" : "this revision"} in a utility
             sandbox. It doesn’t start a session.
           </p>
-          <button
+          <Button
             aria-describedby={`${testEffectId} ${eligibilityId}`}
             className="ui-button min-h-11"
             disabled={!allowStart || loading || pending !== null || Boolean(running)}
@@ -237,9 +238,9 @@ export function CandidateTestPanel({
               pending={pending === "start"}
               pendingLabel="Requesting test…"
             />
-          </button>
+          </Button>
           {running && (
-            <button
+            <Button
               className="ui-button min-h-11"
               disabled={pending !== null}
               onClick={() => onCancel(running.id)}
@@ -250,21 +251,21 @@ export function CandidateTestPanel({
                 pending={pending === "cancel"}
                 pendingLabel="Canceling…"
               />
-            </button>
+            </Button>
           )}
         </div>
       )}
       {error && (
         <div className="space-y-2">
           <InlineActionMessage message={{ kind: "error", text: error }} />
-          <button
+          <Button
             className="ui-button min-h-11"
             disabled={loading}
             onClick={onRefresh}
             type="button"
           >
             Retry loading tests
-          </button>
+          </Button>
         </div>
       )}
       {actionError && <InlineActionMessage message={{ kind: "error", text: actionError }} />}
@@ -274,13 +275,13 @@ export function CandidateTestPanel({
       {tests.length > 0 && (
         <ol
           aria-label="Configuration test receipts"
-          className="divide-y divide-border border-y border-border text-xs"
+          className="divide-y divide-border rounded-content border border-border text-xs"
         >
           {tests.map((test) => {
             const timestamp = formatUtcTimestamp(test.createdAt);
             const expanded = selectedTestId === test.id;
             return (
-              <li key={test.id} className="py-2">
+              <li key={test.id} className="px-3 py-2">
                 <div className="flex flex-wrap items-center justify-between gap-x-3">
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">

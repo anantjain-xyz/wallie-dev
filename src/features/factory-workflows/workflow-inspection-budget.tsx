@@ -48,7 +48,7 @@ export function WorkflowInspectionBudget({
 }) {
   const { limits, usage } = session;
   return (
-    <details className="rounded-content border border-border bg-control-muted px-3 py-2">
+    <details className="ui-sheet px-3 py-2">
       <summary className="cursor-pointer rounded-content font-medium focus-visible:outline-accent">
         Execution budget
       </summary>

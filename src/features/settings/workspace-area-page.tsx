@@ -209,7 +209,7 @@ export function WorkspaceAreaFrame({
   workspaceId: string;
 }) {
   return (
-    <div className="min-h-full bg-sheet dark:bg-canvas">
+    <div className="min-h-full bg-page">
       <div className="mx-auto max-w-[880px] px-4 pt-4 pb-20 sm:px-8 sm:pt-7">
         <header className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border pb-2 sm:mb-6 sm:pb-3">
           <div className="min-w-0">

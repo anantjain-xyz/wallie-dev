@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import { EntryPage } from "@/components/auth/entry-page";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { normalizeNextPath } from "@/lib/auth";
 import { switchAccountLabel } from "@/lib/auth-copy";
 import { loginPath } from "@/lib/routes";
@@ -53,24 +53,24 @@ export default async function RecoveryPage({
           </p>
         )}
         {returnToAccount ? (
-          <Link href="/" className="ui-button-primary min-h-11">
+          <ButtonLink href="/" className="ui-button-primary min-h-11">
             Back to Wallie
-          </Link>
+          </ButtonLink>
         ) : showSwitch ? (
           <form action="/auth/signout" method="post">
             {next !== "/" ? <input type="hidden" name="next" value={next} /> : null}
             <input type="hidden" name="switchAccount" value="1" />
-            <button
+            <Button
               type="submit"
               className={failedSwitch ? "ui-button-primary min-h-11" : "ui-button min-h-11"}
             >
               {failedSignOut ? "Try again" : switchAccountLabel}
-            </button>
+            </Button>
           </form>
         ) : (
-          <Link href={loginPath()} className="ui-button-primary min-h-11">
+          <ButtonLink href={loginPath()} className="ui-button-primary min-h-11">
             Sign in to Wallie
-          </Link>
+          </ButtonLink>
         )}
         {!failedSignOut ? (
           <p className="type-secondary max-w-[58ch] border-t border-border pt-3 text-muted">

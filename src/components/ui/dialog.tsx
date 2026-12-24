@@ -16,6 +16,7 @@ import {
 } from "react";
 
 import { XIcon } from "@/components/shared/icons/x-icon";
+import { GlassPane } from "@/components/ui/glass";
 import { ModalOverlayContainerProvider, useOverlayContainer } from "@/components/ui/portal-root";
 import { cn } from "@/lib/utils";
 
@@ -152,7 +153,7 @@ export function DialogContent({
 
   return (
     <DialogPrimitive.Portal container={container}>
-      <DialogPrimitive.Overlay className="ui-overlay-backdrop" />
+      <DialogPrimitive.Overlay className="ui-overlay-backdrop" data-glass-skip="" />
       <DialogPrimitive.Content
         className={cn(
           variant === "navigation" ? "ui-nav-sheet-content" : "ui-dialog-content",
@@ -167,10 +168,12 @@ export function DialogContent({
           onPointerDownOutside?.(event);
           if (!dismissible) event.preventDefault();
         }}
+        data-glass-skip=""
         {...descriptionProps}
         {...props}
         ref={setModalContainer}
       >
+        <GlassPane />
         <DialogSheetContext.Provider value={sheet}>
           <ModalOverlayContainerProvider container={modalContainer}>
             {sheet ? <DialogSheetHandle /> : null}
@@ -186,7 +189,7 @@ export function DialogContent({
             </header>
             <div
               className={cn(
-                "mt-5",
+                variant === "navigation" ? "mt-5" : "ui-dialog-body mt-4",
                 sheet && cn(DIALOG_SHEET_CLASS.body, "max-sm:mt-0"),
                 bodyClassName,
               )}
@@ -270,6 +273,7 @@ function DockedDrawerContent({
           closeRef.current?.click();
         }}
         ref={contentRef}
+        data-glass-skip=""
         data-wallie-docked-drawer=""
         role="dialog"
         tabIndex={-1}

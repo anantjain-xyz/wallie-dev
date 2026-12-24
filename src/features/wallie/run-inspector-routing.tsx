@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { ButtonLink } from "@/components/ui/button";
 import { MetadataItem, MetadataList, PageSection } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
 import type { RunInspectorRoutingDecision } from "@/features/wallie/run-inspector-data";
@@ -209,7 +210,7 @@ export function RunRoutingDecisionInspection({
             </MetadataList>
             {evidence ? (
               <div className="flex flex-wrap gap-2">
-                <Link
+                <ButtonLink
                   className="ui-button"
                   href={`${workspaceBenchmarkComparisonPath(
                     workspaceSlug,
@@ -226,8 +227,8 @@ export function RunRoutingDecisionInspection({
                   prefetch={false}
                 >
                   Open exact comparison configuration
-                </Link>
-                <Link
+                </ButtonLink>
+                <ButtonLink
                   className="ui-button"
                   href={workspaceBenchmarkSuitePath(workspaceSlug, evidence.suite.id, {
                     factory: factoryId,
@@ -236,7 +237,7 @@ export function RunRoutingDecisionInspection({
                   prefetch={false}
                 >
                   Open frozen suite revision
-                </Link>
+                </ButtonLink>
               </div>
             ) : (
               <p className="type-secondary text-muted">

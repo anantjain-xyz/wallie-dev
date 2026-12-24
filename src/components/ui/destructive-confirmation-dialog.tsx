@@ -9,6 +9,7 @@ import {
   AlertDialogFooter,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
 
 type DestructiveConfirmationDialogProps = {
   actionDisabled?: boolean;
@@ -98,19 +99,19 @@ export function DestructiveConfirmationDialog({
         ) : null}
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
-            <button className="ui-button min-h-9" disabled={pending} ref={cancelRef} type="button">
+            <Button className="ui-button min-h-9" disabled={pending} ref={cancelRef} type="button">
               {cancelLabel}
-            </button>
+            </Button>
           </AlertDialogCancel>
           {actionLabel ? (
-            <button
+            <Button
               className={`${actionTone === "primary" ? "ui-button-primary" : "ui-button-danger"} min-h-9`}
               disabled={pending || actionDisabled}
               onClick={onConfirm}
               type="button"
             >
               {pending ? pendingLabel : actionLabel}
-            </button>
+            </Button>
           ) : null}
         </AlertDialogFooter>
       </AlertDialogContent>

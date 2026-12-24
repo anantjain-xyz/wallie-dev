@@ -17,6 +17,8 @@ import {
 import { flushSync } from "react-dom";
 import { usePathname, useSearchParams } from "next/navigation";
 
+import { Button } from "@/components/ui/button";
+import { GlassLens } from "@/components/ui/glass-lens";
 import { useChangeMotion } from "@/components/ui/use-change-motion";
 import { CheckIcon } from "@/components/shared/icons/check-icon";
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
@@ -1284,9 +1286,10 @@ function ArtifactPanelStage({
       >
         <div
           aria-label={specification ? "Specification views" : "Artifact views"}
-          className="flex min-w-0 flex-wrap items-center gap-x-1 sm:gap-x-0"
+          className="ui-segmented flex-wrap"
           role="tablist"
         >
+          <GlassLens value={toolbarTab} />
           {tabs.map((tab) => (
             <TabButton
               key={tab}
@@ -1308,7 +1311,7 @@ function ArtifactPanelStage({
           <div ref={setCommentControlHost} />
         ) : hasComments ? (
           <button
-            className="min-h-11 min-w-11 rounded-content px-1.5 text-xs text-muted hover:text-foreground hover:underline focus-visible:outline-accent sm:min-h-8 sm:px-2"
+            className="min-h-11 min-w-11 rounded-full px-1.5 text-xs text-muted hover:text-foreground hover:underline focus-visible:outline-accent sm:min-h-8 sm:px-2"
             onClick={() => {
               setSelectedTab("rendered");
               setOpenComments(true);
@@ -1326,7 +1329,7 @@ function ArtifactPanelStage({
             aria-controls={evidenceId}
             onClick={toggleEvidence}
             ref={evidenceDisclosure}
-            className="inline-flex min-h-11 min-w-11 items-center gap-1 rounded-content px-1.5 text-xs text-muted hover:text-foreground hover:underline focus-visible:outline-accent max-sm:hidden sm:min-h-8 sm:px-2"
+            className="inline-flex min-h-11 min-w-11 items-center gap-1 rounded-full px-1.5 text-xs text-muted hover:text-foreground hover:underline focus-visible:outline-accent max-sm:hidden sm:min-h-8 sm:px-2"
           >
             Evidence
             <ChevronDownIcon
@@ -1351,7 +1354,7 @@ function ArtifactPanelStage({
       </div>
       {activeTab === "versions" ? (
         <div aria-labelledby="artifact-versions-tab" id="artifact-versions-panel" role="tabpanel">
-          <button
+          <Button
             type="button"
             className="ui-button mb-3 min-h-11 focus-visible:outline-accent sm:min-h-8"
             onClick={() => {
@@ -1360,7 +1363,7 @@ function ArtifactPanelStage({
             }}
           >
             Compare versions
-          </button>
+          </Button>
           {metadataLoading ? <ProgressHint text="Loading versions…" /> : null}
           {metadataError ? (
             <FailureHint
@@ -1372,10 +1375,7 @@ function ArtifactPanelStage({
             <EmptyHint text="No artifact versions recorded for this stage." />
           ) : null}
           {metadata && metadata.length > 0 ? (
-            <ul
-              aria-label="Artifact versions"
-              className="divide-y divide-border border-y border-border"
-            >
+            <ul aria-label="Artifact versions" className="ui-sheet divide-y divide-border">
               {metadata.map((artifact) => {
                 const isLatest = artifact.id
                   ? artifact.id === latestArtifactId
@@ -1568,13 +1568,7 @@ function TabButton({
       ref={ref}
       aria-controls={controls}
       aria-selected={active}
-      className={cn(
-        "min-h-11 min-w-11 rounded-content px-0.5 py-1 text-xs font-medium focus-visible:outline-accent sm:min-h-8 sm:px-2.5",
-        active
-          ? "rounded-b-none text-foreground shadow-[inset_0_-2px_var(--accent)]"
-          : "text-muted hover:bg-control-hover hover:text-foreground",
-        className,
-      )}
+      className={cn("ui-segment min-w-11 text-xs max-sm:px-2 md:text-xs", className)}
       id={tabId}
       onClick={onClick}
       onKeyDown={onKeyDown}
@@ -1582,6 +1576,7 @@ function TabButton({
       tabIndex={active ? 0 : -1}
       type="button"
     >
+      {active ? <span data-glass-highlight="" /> : null}
       {label}
     </button>
   );
@@ -1708,7 +1703,7 @@ function ArtifactBodyView({
         data-te={isMarkdown ? Array.from(formatted).length : undefined}
         className={cn(
           "whitespace-pre-wrap break-words rounded-content p-3 text-xs leading-5 text-foreground",
-          !isMarkdown && "bg-canvas",
+          !isMarkdown && "bg-control-muted",
         )}
       >
         {formatted}
@@ -1724,9 +1719,9 @@ function ArtifactBodyView({
     >
       {showRaw && isMarkdown ? (
         <div className="mb-2 flex justify-end">
-          <button
+          <Button
             type="button"
-            className="inline-grid min-h-11 items-center justify-center rounded-content border border-border px-2.5 py-1 text-xs font-medium text-foreground hover:bg-control-muted focus-visible:outline-accent sm:min-h-8"
+            className="ui-button inline-grid min-h-11 text-xs sm:min-h-8"
             aria-disabled={copyPending}
             aria-busy={copyPending}
             onClick={() => {
@@ -1742,7 +1737,7 @@ function ArtifactBodyView({
                 {copyPending ? "Copying…" : copiedKey === key ? "Copied" : "Copy Markdown"}
               </span>
             </span>
-          </button>
+          </Button>
         </div>
       ) : null}
       {isMarkdown && artifact.id ? (
@@ -1784,7 +1779,7 @@ export function leadingHeadingRepeatsTitle(markdown: string, title = ""): boolea
 
 function EmptyHint({ text }: { text: string }) {
   return (
-    <p className="rounded-content border border-dashed border-border px-3 py-6 text-center text-xs text-muted">
+    <p className="rounded-content border border-border bg-control-muted px-3 py-6 text-center text-xs text-muted">
       {text}
     </p>
   );

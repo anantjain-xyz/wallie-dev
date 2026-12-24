@@ -23,6 +23,7 @@ import { FactoryIcon } from "@/components/shared/icons/factory-icon";
 import { GitHubIcon } from "@/components/shared/icons/github-icon";
 import { LinearIcon } from "@/components/shared/icons/linear-icon";
 import { XIcon } from "@/components/shared/icons/x-icon";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { MultiSelectField } from "@/components/ui/multi-select-field";
 import {
@@ -1774,9 +1775,9 @@ function CreateSessionDialogBody({
   const visibleErrorMessage =
     launchConflictsWithRetry || factoryConflictsWithRetry ? null : errorMessage;
   const originalDraftAction = openOriginalDraft ? (
-    <button className="ui-button min-h-9" onClick={openOriginalDraft} type="button">
+    <Button className="ui-button min-h-9" onClick={openOriginalDraft} type="button">
       Open original draft
-    </button>
+    </Button>
   ) : null;
   const draftHasEdits = Boolean(
     prompt ||
@@ -2082,7 +2083,7 @@ function CreateSessionDialogBody({
                         }
                       }}
                       options={factoryOptions.map(({ id, name }) => ({ label: name, value: id }))}
-                      triggerClassName="min-h-11 bg-sheet sm:min-h-9"
+                      triggerClassName="min-h-11 sm:min-h-9"
                       value={destination.factory?.id ?? ""}
                       wrap
                     />
@@ -2141,9 +2142,9 @@ function CreateSessionDialogBody({
                   role="alert"
                 >
                   <p>Couldn’t load factories.</p>
-                  <button className="ui-button" onClick={destination.reload} type="button">
+                  <Button className="ui-button" onClick={destination.reload} type="button">
                     Reload factories
-                  </button>
+                  </Button>
                 </div>
               ) : destination.factories?.length === 0 ? (
                 <p className="text-sm text-muted" role="status">
@@ -2174,7 +2175,7 @@ function CreateSessionDialogBody({
                       Starting from this draft makes a separate request. The earlier session may
                       still exist.
                     </p>
-                    <button
+                    <Button
                       className="ui-button min-h-9"
                       disabled={isSubmitting}
                       onClick={() => {
@@ -2184,7 +2185,7 @@ function CreateSessionDialogBody({
                       type="button"
                     >
                       Use draft in this factory
-                    </button>
+                    </Button>
                   </>
                 ) : null}
               </div>
@@ -2207,7 +2208,7 @@ function CreateSessionDialogBody({
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-x-0 top-2 z-10 flex justify-center"
                   >
-                    <span className="rounded-full border border-accent bg-sheet px-3 py-1 text-xs font-medium text-accent shadow-sm">
+                    <span className="rounded-full border border-accent bg-sheet px-3 py-1 text-xs font-medium text-accent">
                       Drop images to attach
                     </span>
                   </div>
@@ -2313,7 +2314,7 @@ function CreateSessionDialogBody({
                   />
                   <button
                     aria-label="Remove Linear issue"
-                    className="ui-icon-button h-auto w-10 shrink-0"
+                    className="ui-icon-button size-10 shrink-0 self-center"
                     disabled={dialogDisabled}
                     onClick={() => {
                       setLinearUrl("");
@@ -2406,21 +2407,21 @@ function CreateSessionDialogBody({
                     {stageOptions.map((stage, index) => (
                       <li className="flex min-w-0 items-center gap-1.5" key={stage.id}>
                         {index > 0 ? <ArrowRightIcon className="size-3.5 text-muted" /> : null}
-                        <span className="flex min-w-0 items-center gap-1.5 rounded-content border border-border bg-sheet py-1 ps-1 pe-2.5 text-[13px] font-medium">
+                        <span className="flex min-w-0 items-center gap-1.5 rounded-control border border-border bg-sheet py-1 ps-1 pe-2.5 text-[13px] font-medium">
                           <span
                             aria-hidden="true"
-                            className="grid size-5 shrink-0 place-items-center rounded-content bg-control-muted type-annotation font-semibold text-muted tabular-nums"
+                            className="grid size-5 shrink-0 place-items-center rounded-full bg-control-muted type-annotation font-semibold text-muted tabular-nums"
                           >
                             {index + 1}
                           </span>
                           <span className="min-w-0 wrap-anywhere">{stage.name}</span>
                           {index === 0 && draftSpecification ? (
-                            <span className="rounded-content bg-accent-soft px-1.5 type-annotation font-semibold text-accent">
+                            <span className="rounded-full bg-accent-soft px-1.5 type-annotation font-semibold text-accent">
                               Spec
                             </span>
                           ) : null}
                           {stage.slug === "plan" && autoApprovePlanStage ? (
-                            <span className="rounded-content bg-accent-soft px-1.5 type-annotation font-semibold text-accent">
+                            <span className="rounded-full bg-accent-soft px-1.5 type-annotation font-semibold text-accent">
                               Auto-approve
                             </span>
                           ) : null}
@@ -2613,15 +2614,15 @@ function CreateSessionDialogBody({
                 Discard draft
               </button>
             ) : null}
-            <button
+            <Button
               type="button"
               disabled={isSubmittingHere || hasActiveAttachmentOperation}
               onClick={() => onClose()}
               className="ui-button min-h-11 max-sm:hidden sm:min-h-9"
             >
               Close
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
               aria-keyshortcuts={SESSION_SUBMIT_KEY_SHORTCUTS}
               disabled={
@@ -2659,7 +2660,7 @@ function CreateSessionDialogBody({
               {submitShortcutHint ? (
                 <ShortcutHint className="ms-2" keys={[submitShortcutHint]} tone="on-primary" />
               ) : null}
-            </button>
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -2721,9 +2722,9 @@ export function RepositoryField({
             </>
           ) : null}
         </span>
-        <button className="ui-button min-h-8" disabled={disabled} onClick={retry} type="button">
+        <Button className="ui-button min-h-8" disabled={disabled} onClick={retry} type="button">
           Retry session options
-        </button>
+        </Button>
       </div>
     );
   }
@@ -2788,9 +2789,9 @@ export function RepositoryField({
             ) : null}
           </span>
           {!snapshot.isRefreshing ? (
-            <button className="ui-button min-h-8" disabled={disabled} onClick={retry} type="button">
+            <Button className="ui-button min-h-8" disabled={disabled} onClick={retry} type="button">
               Refresh session options
-            </button>
+            </Button>
           ) : null}
         </div>
       ) : null}

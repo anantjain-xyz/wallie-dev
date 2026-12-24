@@ -7,6 +7,7 @@ import { useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { FilterBar, FilterChip, SegmentedControl } from "@/components/insights/filter-bar";
 import { FilterSelect } from "@/components/insights/filter-select";
 import { SlidersIcon } from "@/components/shared/icons/sliders-icon";
+import { Button } from "@/components/ui/button";
 import { FILTER_CONTROL_CLASS } from "@/components/ui/filter-controls";
 import { cn } from "@/lib/utils";
 
@@ -124,7 +125,7 @@ export function AnalyticsFilterBar({
       variant="plain"
     >
       <div className="flex w-full min-w-0 items-center gap-2 sm:hidden">
-        <button
+        <Button
           aria-expanded={sheetOpen}
           aria-haspopup="dialog"
           className="ui-button min-h-11 min-w-0 flex-1 justify-start gap-2 px-3 py-1.5 text-left text-sm"
@@ -147,7 +148,7 @@ export function AnalyticsFilterBar({
               environment: environment || undefined,
             })}
           </span>
-        </button>
+        </Button>
         {exportMenu}
       </div>
       {sheetLoaded ? (
@@ -231,13 +232,13 @@ export function AnalyticsFilterBar({
                 type="date"
               />
             </label>
-            <button
+            <Button
               className={cn("ui-button shrink-0 px-3 py-0", FILTER_CONTROL_CLASS)}
               disabled={pending}
               type="submit"
             >
               Apply dates
-            </button>
+            </Button>
             {rangeError ? (
               <span className="text-xs text-danger" id={`${formId}-error`} role="alert">
                 {rangeError}

@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
 import { TimeDisplay } from "@/components/shared/time-display";
+import { Button } from "@/components/ui/button";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import { cn } from "@/lib/utils";
 
@@ -110,9 +111,9 @@ export function VisualProofsInspector(scope: BrowserEvidenceInspectorProps) {
             <p role="status" className="text-sm text-muted">
               Visual proof evidence is unavailable.
             </p>
-            <button type="button" className="ui-button min-h-11" onClick={retry}>
+            <Button type="button" className="ui-button min-h-11" onClick={retry}>
               Retry visual proofs
-            </button>
+            </Button>
           </div>
         ) : null}
         {linkedProofMissing ? (
@@ -128,7 +129,7 @@ export function VisualProofsInspector(scope: BrowserEvidenceInspectorProps) {
         {expanded && proofs.length ? (
           <ul
             aria-label="Harness-captured visual proofs"
-            className="min-w-0 divide-y divide-border border-y border-border"
+            className="ui-sheet min-w-0 divide-y divide-border px-3"
           >
             {proofs.map((proof, index) => (
               <VisualProofRecord key={proof.id} proof={proof} scope={scope} number={index + 1} />
@@ -291,7 +292,7 @@ function VisualProofScreenshot({
             <p className="text-sm text-muted">
               Visual proof unavailable. The capture receipt is still available.
             </p>
-            <button
+            <Button
               type="button"
               className="ui-button min-h-11"
               onClick={() => {
@@ -300,7 +301,7 @@ function VisualProofScreenshot({
               }}
             >
               Retry screenshot
-            </button>
+            </Button>
           </>
         ) : null}
         {preview.status === "expired" || preview.status === "erased" ? (
@@ -371,7 +372,7 @@ function VisualProofFrame({
       {ready ? (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           {cropped || expanded ? (
-            <button
+            <Button
               type="button"
               className="ui-button min-h-11"
               aria-expanded={expanded}
@@ -385,7 +386,7 @@ function VisualProofFrame({
               }}
             >
               {expanded ? "Show less" : "Show full screenshot"}
-            </button>
+            </Button>
           ) : null}
           <a
             className="inline-flex min-h-11 items-center text-xs text-accent underline"

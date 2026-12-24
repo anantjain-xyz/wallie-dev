@@ -3,11 +3,12 @@
 import { useRef, useState } from "react";
 
 import { FilterSelect } from "@/components/insights/filter-select";
+import { Button } from "@/components/ui/button";
 import { FILTER_CONTROL_CLASS } from "@/components/ui/filter-controls";
 import { cn } from "@/lib/utils";
 
 const fieldClass = cn(
-  "inline-flex items-center gap-2 rounded-content border border-border-control bg-sheet px-2.5 focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-accent",
+  "inline-flex items-center gap-2 rounded-[14px] border border-border-control bg-sheet px-2.5 focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-accent",
   FILTER_CONTROL_CLASS,
 );
 const inputClass =
@@ -96,12 +97,12 @@ export function BenchmarkComparisonFilters({
               type="number"
             />
           </label>
-          <button
+          <Button
             className={cn("ui-button shrink-0 px-3 py-0", FILTER_CONTROL_CLASS)}
             type="submit"
           >
             Apply
-          </button>
+          </Button>
         </>
       )}
     </form>

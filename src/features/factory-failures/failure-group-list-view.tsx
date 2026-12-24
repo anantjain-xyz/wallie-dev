@@ -5,6 +5,7 @@ import { NextSteps, type NextStep } from "@/components/insights/lists";
 import { Meter } from "@/components/insights/marks";
 import { StatTile, StatTiles } from "@/components/insights/stat-tiles";
 import { Verdict } from "@/components/insights/verdict";
+import { ButtonLink } from "@/components/ui/button";
 import { ContentSection } from "@/components/ui/page-sections";
 import type { FailureCohortSummary } from "@/lib/factory-failures/cohort-contracts";
 import { cn, titleFromSlug } from "@/lib/utils";
@@ -76,13 +77,13 @@ function ListVerdict({
     return (
       <Verdict
         action={
-          <Link
+          <ButtonLink
             className="ui-button-primary max-sm:w-full"
             href={groupHref(largestReady.id)}
             prefetch={false}
           >
             Open {title}
-          </Link>
+          </ButtonLink>
         }
         className={verdictPhoneClass}
         detail={`It has ${pluralize(largestReady.failure_count, "failed run")} from ${
@@ -107,13 +108,13 @@ function ListVerdict({
   return (
     <Verdict
       action={
-        <Link
+        <ButtonLink
           className="ui-button-primary max-sm:w-full"
           href={groupHref(largest.id)}
           prefetch={false}
         >
           Open {title}
-        </Link>
+        </ButtonLink>
       }
       className={verdictPhoneClass}
       detail={`A group is ready once enough sessions have evidence and every run used one configuration. The largest open group, ${title}, has ${pluralize(
@@ -210,13 +211,15 @@ function WhatToDoNext({
         cohort,
       ).toLowerCase()}`,
       action: (
-        <Link
-          className={index === 0 ? "ui-button px-2.5 py-1 text-xs" : "ui-link-action"}
+        <ButtonLink
+          className={
+            index === 0 ? "ui-button px-2.5 py-1 text-xs" : "ui-link-action bg-transparent"
+          }
           href={groupHref(cohort.id)}
           prefetch={false}
         >
           Open group<span className="sr-only">: {title}</span>
-        </Link>
+        </ButtonLink>
       ),
     };
   });
@@ -374,7 +377,7 @@ function GroupPhoneRow({
   return (
     <li className="border-b border-border last:border-b-0">
       <Link
-        className="flex min-h-[72px] flex-col justify-center gap-1 px-4 py-2.5 transition-colors hover:bg-control-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+        className="flex min-h-[72px] flex-col justify-center gap-1 px-4 py-2.5 transition-colors hover:bg-control-hover focus-visible:outline-2 focus-visible:-outline-offset-2! focus-visible:outline-accent"
         href={groupHref(cohort.id)}
         prefetch={false}
       >
@@ -497,14 +500,14 @@ function GroupTable({
           {pages.first || pages.next ? (
             <nav aria-label="Failure group pages" className="flex flex-wrap gap-2">
               {pages.first ? (
-                <Link className="ui-button" href={pages.first}>
+                <ButtonLink className="ui-button" href={pages.first}>
                   First 25 groups
-                </Link>
+                </ButtonLink>
               ) : null}
               {pages.next ? (
-                <Link className="ui-button" href={pages.next}>
+                <ButtonLink className="ui-button" href={pages.next}>
                   Next 25 groups
-                </Link>
+                </ButtonLink>
               ) : null}
             </nav>
           ) : null}

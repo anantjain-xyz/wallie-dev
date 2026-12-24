@@ -3,6 +3,7 @@
 import { type ReactNode, useId, useRef, useState } from "react";
 
 import { ChevronDownIcon } from "@/components/shared/icons/chevron-down-icon";
+import { Button } from "@/components/ui/button";
 
 export function WorkspaceRosterActions({
   label,
@@ -26,7 +27,7 @@ export function WorkspaceRosterActions({
         trigger.current?.focus();
       }}
     >
-      <button
+      <Button
         aria-controls={id}
         aria-expanded={open}
         aria-label={`Actions for ${label}`}
@@ -36,11 +37,11 @@ export function WorkspaceRosterActions({
         type="button"
       >
         Actions <ChevronDownIcon className={open ? "rotate-180" : undefined} />
-      </button>
+      </Button>
       <div
         className={
           open
-            ? "mt-1 flex flex-wrap justify-end gap-1 [&>button]:min-h-11 sm:[&>button]:min-h-9"
+            ? "mt-1 flex flex-wrap justify-end gap-2 [&>button]:min-h-11 sm:[&>button]:min-h-9"
             : undefined
         }
         hidden={!open}

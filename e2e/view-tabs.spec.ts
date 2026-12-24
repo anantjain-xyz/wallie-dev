@@ -7,9 +7,6 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 // same ViewTab primitive the Inbox item-type tabs use.
 const path = "/dev/ui-primitives";
 
-// The Inbox tab markup before ViewTab, injected for a side-by-side comparison.
-const previousTab = `<a href="#before" aria-current="page" class="ui-button min-h-11 border-transparent bg-transparent px-2.5 text-[13px] aria-[current=page]:border-border-control aria-[current=page]:bg-control-muted aria-[current=page]:font-semibold max-sm:shrink-0 max-sm:rounded-full sm:min-h-9 sm:px-2.5 sm:text-sm"><span class="flex items-baseline gap-1.5 sm:gap-2"><span>All <span class="max-sm:sr-only">items</span></span> <span class="text-xs tabular-nums text-muted">4</span></span></a>`;
-
 // Measurements are written as a review report when an evidence directory is set.
 const report: Record<string, unknown> = {};
 
@@ -100,21 +97,6 @@ test.describe("phone", () => {
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       await capture(section, `${name}-tabs.png`);
       await capture(page, `${name}.png`);
-
-      if (theme === "Dark") {
-        // Before/after close-up: the previous Inbox markup above the new row.
-        const previousHeight = await page.evaluate((markup) => {
-          const row = document.createElement("div");
-          row.className = "flex gap-1 px-2 py-px";
-          row.dataset.previousTabs = "";
-          row.innerHTML = markup;
-          document.querySelector('[data-showcase="view-tabs"]')!.prepend(row);
-          return row.querySelector("a")!.getBoundingClientRect().height;
-        }, previousTab);
-        report["phone-390-previous-selected-tab-height"] = previousHeight;
-        expect(previousHeight).toBe(44);
-        await capture(section, "mobile-dark-before-after.png");
-      }
     });
   }
 });
@@ -122,32 +104,15 @@ test.describe("phone", () => {
 test.describe("desktop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("view tabs keep the 38px square-cornered desktop tab", async ({ page }) => {
+  test("view tabs are 32px pills in a segmented track", async ({ page }) => {
     const nav = await openTabs(page, "Light");
     const tabs = await measure(nav);
     report["desktop-1440"] = tabs;
     for (const tab of tabs) {
-      expect(tab.linkHeight).toBe(38);
-      expect(tab.pillHeight).toBe(38);
-      expect(tab.radius).toBe("0px");
+      expect(tab.linkHeight).toBe(32);
+      expect(tab.pillHeight).toBe(32);
+      expect(parseFloat(tab.radius)).toBeGreaterThan(16);
     }
-    // Same box as the markup it replaced.
-    const [replaced, current] = await page.evaluate((markup) => {
-      const row = document.createElement("div");
-      row.innerHTML = markup;
-      document.body.append(row);
-      const before = row.querySelector("a")!.getBoundingClientRect();
-      const after = document
-        .querySelector('[data-showcase="view-tabs"] .ui-view-tab-pill')!
-        .getBoundingClientRect();
-      row.remove();
-      return [
-        [before.width, before.height],
-        [after.width, after.height],
-      ];
-    }, previousTab);
-    report["desktop-1440-selected-box"] = { previous: replaced, current };
-    expect(current).toEqual(replaced);
     await capture(page, "desktop.png");
   });
 });
@@ -162,7 +127,7 @@ test.describe("touch tablet", () => {
     report["touch-1024"] = tabs;
     for (const tab of tabs) {
       expect(tab.linkHeight).toBeGreaterThanOrEqual(44);
-      expect(tab.pillHeight).toBe(38);
+      expect(tab.pillHeight).toBe(32);
     }
   });
 });

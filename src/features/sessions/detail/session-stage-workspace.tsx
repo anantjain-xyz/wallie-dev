@@ -77,7 +77,7 @@ export function SessionStageWorkspace({
         </div>
         {/* One persistent wrapper so switching focus never changes the parent
             element type of the decision/right rail (keeps it mounted). */}
-        <div className={showingArtifact ? styles.rail : "contents"}>
+        <div className={showingArtifact ? styles.rail : "contents"} data-glass-pinned="">
           {decision}
           {showingArtifact ? toc : null}
         </div>
@@ -126,7 +126,7 @@ function PreviousArtifact({
   const [open, setOpen] = useState(false);
   return (
     <details
-      className="group/previous min-w-0 border-t border-border pt-3"
+      className="group/previous min-w-0"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary className="flex min-h-9 cursor-pointer list-none flex-wrap items-center gap-2 rounded-content text-xs text-muted hover:text-foreground focus-visible:outline-accent [&::-webkit-details-marker]:hidden">

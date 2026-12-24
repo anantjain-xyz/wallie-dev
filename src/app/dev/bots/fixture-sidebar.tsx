@@ -92,7 +92,7 @@ export function FixtureSidebar() {
 export function FixtureDrawer() {
   return (
     <FixtureBotsProvider>
-      <div className="flex h-[46rem] w-[min(20rem,calc(100vw-3.5rem))] flex-col rounded-content border border-border bg-surface-overlay p-4 shadow-sm">
+      <div className="flex h-[46rem] w-[min(20rem,calc(100vw-3.5rem))] flex-col rounded-overlay border border-(--panel-edge) bg-overlay p-4 shadow-[var(--shadow-elevated)]">
         <WorkspaceDrawerNavigation
           getLinkProps={linkProps}
           items={ITEMS.map((item) => ({ ...item, active: item.id === "bots" }))}
@@ -114,7 +114,7 @@ export function FixtureBotNavState({
 }) {
   const pathname = usePathname() ?? FIXTURE_SIDEBAR_HREF;
   return (
-    <div className="w-60 rounded-content border border-border bg-canvas p-2">
+    <div className="w-60 rounded-panel border border-(--panel-edge) bg-panel shadow-(--shadow-panel) p-2">
       <WorkspaceNavigation className="flex flex-col" pathname={pathname}>
         <BotNavView
           bots={bots}

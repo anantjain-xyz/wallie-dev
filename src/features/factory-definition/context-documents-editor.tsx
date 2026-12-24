@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { Button } from "@/components/ui/button";
 import type { ContextDocumentReference } from "@/lib/factory-context/contracts";
 
 import {
@@ -80,7 +81,7 @@ export function ContextDocumentsEditor({
         </p>
       ) : null}
       {proposal && !alreadyPinned ? (
-        <div className="space-y-2 rounded-content border border-border p-3">
+        <div className="ui-sheet space-y-2 p-3">
           <p className="text-sm">
             {displayedReference(proposed, "Requested Context revision unavailable")}
           </p>
@@ -89,7 +90,7 @@ export function ContextDocumentsEditor({
               The exact revision must be available under the selected execution grant and version.
             </p>
           ) : null}
-          <button
+          <Button
             type="button"
             className="ui-button"
             disabled={
@@ -102,14 +103,11 @@ export function ContextDocumentsEditor({
             {value.some(({ sourceId }) => sourceId === proposal.sourceId)
               ? "Replace pin with requested revision"
               : "Add requested revision to draft"}
-          </button>
+          </Button>
         </div>
       ) : null}
       {value.length ? (
-        <ul
-          aria-label="Pinned documents"
-          className="divide-y divide-border rounded-content border border-border"
-        >
+        <ul aria-label="Pinned documents" className="ui-sheet divide-y divide-border">
           {value.map((pin, index) => {
             const option = options.find(
               ({ id, sourceId }) => id === pin.revisionId && sourceId === pin.sourceId,
@@ -138,7 +136,7 @@ export function ContextDocumentsEditor({
                       if (revisionId) pinDocument({ ...pin, revisionId });
                     }}
                   />
-                  <button
+                  <Button
                     type="button"
                     className="ui-button"
                     aria-label={`Remove ${name}`}
@@ -149,7 +147,7 @@ export function ContextDocumentsEditor({
                     }}
                   >
                     Remove
-                  </button>
+                  </Button>
                 </div>
               </li>
             );

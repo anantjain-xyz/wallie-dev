@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import type { EditorDiagnostic } from "@/features/factory-definition/editor-requests";
 import { foremanSupportedModelsHelp } from "@/lib/factory-workflows/foreman-provider-route";
@@ -799,7 +800,7 @@ function ReviewFields({
                   />
                 </div>
               </details>
-              <button
+              <Button
                 type="button"
                 className="ui-button w-fit"
                 disabled={node.ruleIds.length === 1}
@@ -811,11 +812,11 @@ function ReviewFields({
                 }
               >
                 Remove rule
-              </button>
+              </Button>
             </li>
           ))}
         </ol>
-        <button
+        <Button
           type="button"
           className="ui-button w-fit"
           disabled={node.ruleIds.length >= 32}
@@ -827,7 +828,7 @@ function ReviewFields({
           }
         >
           Add review rule
-        </button>
+        </Button>
       </div>
       <ToggleField
         label="Allow bounded repair"
@@ -966,18 +967,18 @@ function JoinRepositoryFields({
               value={row.branchEdgeIds}
               change={(branchEdgeIds) => change(index, { ...row, branchEdgeIds })}
             />
-            <button
+            <Button
               type="button"
               className="ui-button w-fit"
               onClick={() => withBranches(rows.filter((_, position) => position !== index))}
             >
               Remove secondary repository
-            </button>
+            </Button>
           </div>
         );
       })}
       {candidate && rows.length < 8 ? (
-        <button
+        <Button
           type="button"
           className="ui-button w-fit"
           onClick={() =>
@@ -992,7 +993,7 @@ function JoinRepositoryFields({
           }
         >
           Add secondary repository
-        </button>
+        </Button>
       ) : null}
       {!candidate && rows.length < 8 ? (
         <p className="text-sm text-muted">
@@ -1155,14 +1156,14 @@ export function NodeFields({
             change={(grantId) => update({ ...node, grantId: grantId || undefined })}
           />
           {assignment && pickStep ? (
-            <button
+            <Button
               id="workflow-edit-join"
               type="button"
               className="ui-button w-fit sm:col-span-2"
               onClick={() => pickStep(graph.nodes.findIndex(({ id }) => id === assignment.joinId))}
             >
               Edit secondary writer at join
-            </button>
+            </Button>
           ) : chosenGrant && !grantOptions.length && grantsHref ? (
             <p className="text-sm text-muted sm:col-span-2">
               This grant may have expired or no longer match the active definition. Check{" "}
@@ -1347,14 +1348,14 @@ export function PolicyFields({
         ) : null}
         {withoutObsoleteGrants !== graph ? (
           <div className="grid content-start gap-1.5">
-            <button
+            <Button
               type="button"
               className="ui-button w-fit"
               aria-describedby="workflow-obsolete-grant-removal"
               onClick={() => edit(withoutObsoleteGrants)}
             >
               Remove obsolete factory grants
-            </button>
+            </Button>
             <p id="workflow-obsolete-grant-removal" className="text-sm text-muted">
               Steps using those grants will use the workflow default.
             </p>
@@ -1388,14 +1389,14 @@ export function PolicyFields({
             />
           </div>
         ) : graph.edges.some(({ kind }) => kind === "loop") ? (
-          <button
+          <Button
             id={workflowFieldId(["routePolicy"])}
             type="button"
             className="ui-button w-fit"
             onClick={() => edit({ ...graph, routePolicy: defaultRoutePolicy })}
           >
             Set workflow limits
-          </button>
+          </Button>
         ) : (
           <p className="type-secondary text-muted">
             No workflow limits yet. They apply once the workflow has a Route step or a Loop
@@ -1407,13 +1408,13 @@ export function PolicyFields({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className={groupTitle}>Delegation limits</h3>
           {delegation ? (
-            <button
+            <Button
               type="button"
               className="ui-button"
               onClick={() => edit({ ...graph, delegationPolicy: undefined })}
             >
               Remove delegation limits
-            </button>
+            </Button>
           ) : null}
         </div>
         {delegation ? (
@@ -1436,13 +1437,13 @@ export function PolicyFields({
         ) : (
           <div className="flex flex-wrap items-center gap-3">
             <p className="type-secondary text-muted">No delegation limits set.</p>
-            <button
+            <Button
               type="button"
               className="ui-button w-fit"
               onClick={() => edit({ ...graph, delegationPolicy: defaultDelegationPolicy })}
             >
               Set delegation limits
-            </button>
+            </Button>
           </div>
         )}
       </div>

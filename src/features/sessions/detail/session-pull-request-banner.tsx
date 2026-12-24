@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { GitHubIcon } from "@/components/shared/icons/github-icon";
+import { Button, ButtonAnchor } from "@/components/ui/button";
 import { Status, type StatusValue } from "@/components/ui/status";
 import type { SessionConnectionPullRequest } from "@/features/sessions/components/session-connections";
 import type { SessionReviewSession } from "@/features/sessions/detail/data";
@@ -163,7 +164,7 @@ export function SessionPullRequestBanner({
         </div>
         <div className="flex max-w-full flex-wrap items-center gap-2">
           {pullRequests.map((pr, index) => (
-            <a
+            <ButtonAnchor
               key={pr.id}
               className="ui-button min-h-11 gap-2 sm:min-h-9"
               href={pr.pullRequestUrl}
@@ -173,10 +174,10 @@ export function SessionPullRequestBanner({
               Open {pullRequestName(pr, index, pullRequests.length)}
               <span aria-hidden="true">↗</span>
               <span className="sr-only"> (opens in a new tab)</span>
-            </a>
+            </ButtonAnchor>
           ))}
           {heldArtifactId && canOpenReview ? (
-            <button
+            <Button
               aria-busy={opening}
               className="ui-button min-h-11 sm:min-h-9"
               disabled={opening}
@@ -184,7 +185,7 @@ export function SessionPullRequestBanner({
               type="button"
             >
               {opening ? "Opening review…" : "Open for review now"}
-            </button>
+            </Button>
           ) : null}
         </div>
       </div>

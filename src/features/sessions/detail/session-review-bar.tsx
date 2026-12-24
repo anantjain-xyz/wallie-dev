@@ -19,6 +19,7 @@ import {
 } from "@/components/app-shell/workspace-shortcuts-context";
 import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortcuts";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, useDialogDrawerDocked } from "@/components/ui/dialog";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { ControlTooltip } from "@/components/ui/tooltip";
@@ -574,7 +575,7 @@ export function SessionReviewBar({
       mode.kind === "historical_version")
   ) {
     return (
-      <div className="mt-4 rounded-content border border-border px-3 py-2" role="status">
+      <div className="ui-sheet mt-4 px-4 py-3" role="status">
         <p className="text-sm text-muted">{mode.reason}</p>
       </div>
     );
@@ -692,7 +693,7 @@ export function SessionReviewBar({
         data-drawer-open={drawerOpen ? "" : undefined}
         className={cn(
           reviewLayout.decision,
-          "min-w-0 rounded-b-content pt-2",
+          "min-w-0 pt-2",
           "pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]",
           "pb-[max(0.75rem,env(safe-area-inset-bottom))]",
           drawerOpen && "invisible",
@@ -792,17 +793,18 @@ export function SessionReviewBar({
               You can request changes. A stage approver must approve.
             </p>
           )}
+          {/* `lg:px-3` keeps both decisions on one row of the 20rem desktop rail. */}
           <div
             className={cn(
               "gap-2 sm:flex sm:shrink-0 sm:flex-wrap",
               mode.kind === "reviewable" && mode.canApprove ? "grid grid-cols-2" : "flex",
             )}
           >
-            <button
+            <Button
               ref={requestChangesTriggerRef}
               type="button"
               aria-keyshortcuts={showRequestChangesShortcut ? "r" : undefined}
-              className="ui-button min-h-11 min-w-0 whitespace-normal focus-visible:outline-accent sm:min-h-9"
+              className="ui-button min-h-11 min-w-0 whitespace-normal focus-visible:outline-accent sm:min-h-9 lg:px-3"
               disabled={phaseActionBusy || artifactUnverified || exactReviewClosed}
               onClick={openRequestChanges}
             >
@@ -810,16 +812,16 @@ export function SessionReviewBar({
               {showRequestChangesShortcut ? (
                 <ShortcutHint className="ms-1.5" keys={["R"]} tone="on-control" />
               ) : null}
-            </button>
+            </Button>
             {mode.kind === "reviewable" && mode.canApprove ? (
               <ControlTooltip content={checkingStatus} disabled={!checkingStatus}>
-                <button
+                <Button
                   ref={approveButtonRef}
                   type="button"
                   aria-keyshortcuts={showApproveShortcut ? "a" : undefined}
                   aria-label={phaseActionPending === "approve" ? undefined : approveLabel}
                   aria-describedby={approveDescription ? approveDescriptionId : undefined}
-                  className="ui-button-primary min-h-11 min-w-0 whitespace-normal focus-visible:outline-accent sm:min-h-9"
+                  className="ui-button-primary min-h-11 min-w-0 whitespace-normal focus-visible:outline-accent sm:min-h-9 lg:px-3"
                   disabled={phaseActionBusy || approvalBlocked}
                   onClick={triggerApprove}
                 >
@@ -835,7 +837,7 @@ export function SessionReviewBar({
                     pending={phaseActionPending === "approve"}
                     pendingLabel="Approving…"
                   />
-                </button>
+                </Button>
               </ControlTooltip>
             ) : null}
           </div>

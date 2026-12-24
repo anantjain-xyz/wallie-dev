@@ -3,6 +3,7 @@ import "server-only";
 import Link from "next/link";
 import { z } from "zod";
 
+import { ButtonLink } from "@/components/ui/button";
 import { Status } from "@/components/ui/status";
 import { loadWorkspaceFactoryOptions } from "@/features/factories/factory-options-data";
 import {
@@ -216,7 +217,7 @@ export function RunEvaluationControls({
         </h4>
         {selectedOutsidePage ? (
           <div
-            className="scroll-mt-24 space-y-2 rounded-content border border-border px-3 py-2.5"
+            className="ui-sheet scroll-mt-24 space-y-2 px-3 py-2.5"
             id={`adjudication-${selected.id}`}
           >
             <h5 className="type-label font-semibold">Saved adjudication</h5>
@@ -229,10 +230,7 @@ export function RunEvaluationControls({
           </p>
         ) : null}
         {review?.adjudications.length ? (
-          <ul
-            aria-label="Adjudication history"
-            className="divide-y divide-border rounded-content border border-border"
-          >
+          <ul aria-label="Adjudication history" className="ui-sheet divide-y divide-border">
             {review.adjudications.map((record) => (
               <li
                 className="scroll-mt-24 space-y-1 px-3 py-2.5"
@@ -252,7 +250,7 @@ export function RunEvaluationControls({
         {review && data && (data.page.beforeAdjudicationId || review.has_more) ? (
           <nav aria-label="Adjudication history pages" className="flex flex-wrap gap-2">
             {data.page.beforeAdjudicationId ? (
-              <Link
+              <ButtonLink
                 className="ui-button"
                 href={pageHref(reviewId, {
                   ...data.page,
@@ -262,10 +260,10 @@ export function RunEvaluationControls({
                 prefetch={false}
               >
                 Latest adjudications
-              </Link>
+              </ButtonLink>
             ) : null}
             {review.next_before_created_at && review.next_before_adjudication_id ? (
-              <Link
+              <ButtonLink
                 className="ui-button"
                 href={pageHref(reviewId, {
                   ...data.page,
@@ -275,7 +273,7 @@ export function RunEvaluationControls({
                 prefetch={false}
               >
                 Older adjudications
-              </Link>
+              </ButtonLink>
             ) : null}
           </nav>
         ) : null}
@@ -292,10 +290,7 @@ export function RunEvaluationControls({
           Re-evaluate
         </h4>
         {reevaluations?.jobs.length ? (
-          <ul
-            aria-label="Re-evaluation history"
-            className="divide-y divide-border rounded-content border border-border"
-          >
+          <ul aria-label="Re-evaluation history" className="ui-sheet divide-y divide-border">
             {reevaluations.jobs.map((child) => (
               <li
                 className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5"
@@ -349,7 +344,7 @@ export function RunEvaluationControls({
         (data.page.beforeReevaluationJob || reevaluations.next_before_job_id) ? (
           <nav aria-label="Re-evaluation history pages" className="flex flex-wrap gap-2">
             {data.page.beforeReevaluationJob ? (
-              <Link
+              <ButtonLink
                 className="ui-button"
                 href={pageHref(reevaluateId, {
                   ...data.page,
@@ -359,10 +354,10 @@ export function RunEvaluationControls({
                 prefetch={false}
               >
                 Latest re-evaluations
-              </Link>
+              </ButtonLink>
             ) : null}
             {reevaluations.next_before_created_at && reevaluations.next_before_job_id ? (
-              <Link
+              <ButtonLink
                 className="ui-button"
                 href={pageHref(reevaluateId, {
                   ...data.page,
@@ -372,7 +367,7 @@ export function RunEvaluationControls({
                 prefetch={false}
               >
                 Older re-evaluations
-              </Link>
+              </ButtonLink>
             ) : null}
           </nav>
         ) : null}
@@ -396,16 +391,16 @@ export function RunEvaluationControls({
         {data?.canManage && (data.page.beforeTargetRevision || data.nextTarget) ? (
           <nav aria-label="Re-evaluation target revision pages" className="flex flex-wrap gap-2">
             {data.page.beforeTargetRevision ? (
-              <Link
+              <ButtonLink
                 className="ui-button"
                 href={pageHref(reevaluateId, { ...data.page, beforeTargetRevision: undefined })}
                 prefetch={false}
               >
                 Latest rubric revisions
-              </Link>
+              </ButtonLink>
             ) : null}
             {data.nextTarget ? (
-              <Link
+              <ButtonLink
                 className="ui-button"
                 href={pageHref(reevaluateId, {
                   ...data.page,
@@ -414,7 +409,7 @@ export function RunEvaluationControls({
                 prefetch={false}
               >
                 Older rubric revisions
-              </Link>
+              </ButtonLink>
             ) : null}
           </nav>
         ) : null}

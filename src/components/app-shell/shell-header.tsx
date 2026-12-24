@@ -96,7 +96,7 @@ const LazyWorkspaceSubNavigation = dynamic(
     loading: () => (
       <div
         aria-hidden="true"
-        className="h-[calc(3.5rem+1px)] border-b border-border bg-sheet lg:hidden"
+        className="h-[calc(3.5rem+1px)] border-b border-(--panel-edge) lg:hidden"
       />
     ),
   },
@@ -647,9 +647,9 @@ export function ShellHeader({
 
   return (
     <WorkspaceScopeContext.Provider value={scopeContext}>
-      <div className="flex min-h-[100svh] min-w-0 flex-col bg-sheet">
+      <div className="flex min-h-[100svh] min-w-0 flex-col bg-page">
         <header
-          className="ui-shell-header sticky top-0 z-20 min-w-0 border-b border-border bg-sheet"
+          className="ui-shell-header sticky top-0 z-20 min-w-0 border-b"
           data-shell-header=""
           ref={headerRef}
         >

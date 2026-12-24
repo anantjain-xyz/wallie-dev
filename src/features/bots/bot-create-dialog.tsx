@@ -112,7 +112,7 @@ export function BotCreateDialog({
       open={open}
     >
       <DialogContent
-        bodyClassName="sm:mt-0"
+        bodyClassName="sm:m-0 sm:rounded-[inherit] sm:p-0 sm:after:hidden"
         className="sm:w-[min(56rem,calc(100vw_-_2rem))] sm:overflow-hidden sm:p-0"
         dismissible={!pending}
         onCloseAutoFocus={(event) => {

@@ -12,6 +12,8 @@ import {
   AlertDialogFooter,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { GlassFill } from "@/components/ui/glass";
 import { Status } from "@/components/ui/status";
 import {
   type WorkflowInspection,
@@ -270,9 +272,9 @@ export function WorkflowInspectionPanel({
                 label={root.lifecycleStatus === "paused" ? "Paused" : undefined}
               />
             </div>
-            <button className="ui-button" disabled={working} type="button" onClick={view.refresh}>
+            <Button className="ui-button" disabled={working} type="button" onClick={view.refresh}>
               Refresh workflow
-            </button>
+            </Button>
           </div>
           {header.subject.sessionId !== root.sessionId || workflowSettingsId ? (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
@@ -294,7 +296,7 @@ export function WorkflowInspectionPanel({
           ) : null}
           {canChange ? (
             <div aria-label="Workflow lifecycle actions" className="flex flex-wrap gap-2">
-              <button
+              <Button
                 className="ui-button"
                 disabled={disabled}
                 type="button"
@@ -303,23 +305,27 @@ export function WorkflowInspectionPanel({
                 }
               >
                 {root.lifecycleStatus === "paused" ? "Resume workflow" : "Pause workflow"}
-              </button>
+              </Button>
               <AlertDialog>
                 <AlertDialogTrigger asChild>
-                  <button className="ui-button" disabled={disabled} type="button">
+                  <Button className="ui-button" disabled={disabled} type="button">
                     Cancel workflow
-                  </button>
+                  </Button>
                 </AlertDialogTrigger>
                 <AlertDialogContent
                   title="Cancel this workflow?"
                   description="Stops active work in this workflow and its child sessions. Existing receipts stay available."
                 >
                   <AlertDialogFooter>
-                    <AlertDialogCancel className="ui-button">Keep workflow</AlertDialogCancel>
+                    <AlertDialogCancel className="ui-button">
+                      <GlassFill />
+                      Keep workflow
+                    </AlertDialogCancel>
                     <AlertDialogAction
                       className="ui-button-danger"
                       onClick={() => view.changeLifecycle("cancel")}
                     >
+                      <GlassFill />
                       Cancel workflow
                     </AlertDialogAction>
                   </AlertDialogFooter>
@@ -339,9 +345,9 @@ export function WorkflowInspectionPanel({
           <p className="text-danger" role="alert">
             {view.readError}
           </p>
-          <button className="ui-button" disabled={working} onClick={view.refresh} type="button">
+          <Button className="ui-button" disabled={working} onClick={view.refresh} type="button">
             Reload workflow
-          </button>
+          </Button>
         </div>
       ) : null}
       {view.operation === "refresh" ? (
@@ -358,9 +364,9 @@ export function WorkflowInspectionPanel({
             workspaceSlug={workspaceSlug}
           />
           {view.inspection.nextCursor ? (
-            <button className="ui-button" disabled={working} type="button" onClick={view.loadOlder}>
+            <Button className="ui-button" disabled={working} type="button" onClick={view.loadOlder}>
               {view.operation === "older" ? "Loading older events…" : "Load older events"}
-            </button>
+            </Button>
           ) : null}
           {view.inspection.budget ? (
             <WorkflowInspectionBudget budget={view.inspection.budget} />

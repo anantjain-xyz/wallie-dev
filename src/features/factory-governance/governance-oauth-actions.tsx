@@ -4,8 +4,10 @@ import { useRouter } from "next/navigation";
 import { useId, useRef, useState, type FormEvent } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { GovernanceSelect } from "./governance-fields";
+import { GlassFill } from "@/components/ui/glass";
 import type { GovernanceOAuthData } from "@/features/factory-governance/governance-oauth-data";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
@@ -18,6 +20,7 @@ import {
   registerFactoryOAuthClientSchema,
   type FactoryOAuthManagementCommand,
 } from "@/lib/factory-oauth/management-contracts";
+import { cn } from "@/lib/utils";
 
 async function post(
   workspaceId: string,
@@ -65,6 +68,7 @@ export function RegisterOAuthClient({
   const form = useRef<HTMLFormElement>(null);
   const id = useId();
   const [feedback, setFeedback] = useState<FlashMessage | null>(null);
+  const [open, setOpen] = useState(false);
   const [fieldError, setFieldError] = useState<keyof typeof registrationErrors | null>(null);
   const [unconfirmed, setUnconfirmed] = useState(false);
   const [selection, setSelection] = useState<Record<string, string>>({});
@@ -146,16 +150,19 @@ export function RegisterOAuthClient({
   }
 
   return (
-    <details className="group/registration">
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary
         aria-disabled={action.isBusy || undefined}
-        className="ui-button-primary min-h-11 w-fit list-none group-open/registration:border-border group-open/registration:bg-sheet group-open/registration:text-foreground sm:min-h-9 [&::-webkit-details-marker]:hidden"
+        className={cn(
+          "min-h-11 w-fit list-none sm:min-h-9 [&::-webkit-details-marker]:hidden",
+          open ? "ui-button" : "ui-button-primary",
+        )}
         onClick={(event) => {
           if (action.isBusy) event.preventDefault();
         }}
       >
-        <span className="group-open/registration:hidden">Register OAuth client</span>
-        <span className="hidden group-open/registration:inline">OAuth client registration</span>
+        <GlassFill />
+        {open ? "OAuth client registration" : "Register OAuth client"}
       </summary>
       <form className="ui-sheet mt-2 min-w-0 space-y-4 p-3 sm:p-4" onSubmit={submit} ref={form}>
         <InlineActionMessage message={feedback} />
@@ -234,7 +241,7 @@ export function RegisterOAuthClient({
             ))}
             {fieldMessage("scopes")}
           </fieldset>
-          <button
+          <Button
             className="ui-button-primary min-h-11 sm:min-h-9"
             disabled={unconfirmed}
             type="submit"
@@ -244,7 +251,7 @@ export function RegisterOAuthClient({
               pending={action.isBusy}
               pendingLabel="Registering…"
             />
-          </button>
+          </Button>
         </fieldset>
       </form>
     </details>
@@ -304,7 +311,7 @@ export function RevokeOAuthAccess({
       pendingLabel={registration ? "Revoking…" : "Disconnecting…"}
       title={registration ? `Revoke registration for ${name}?` : `Disconnect ${name}?`}
       trigger={
-        <button
+        <Button
           aria-label={
             registration
               ? `${label} for ${name}`
@@ -314,7 +321,7 @@ export function RevokeOAuthAccess({
           type="button"
         >
           {label}
-        </button>
+        </Button>
       }
     >
       {!registration && authorizer ? (

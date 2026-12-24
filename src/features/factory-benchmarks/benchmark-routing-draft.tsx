@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import {
   createContext,
   useCallback,
@@ -13,7 +12,9 @@ import {
 } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogFooter } from "@/components/ui/dialog";
+import { GlassFill } from "@/components/ui/glass";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { useApiAction } from "@/features/settings/use-api-action";
@@ -57,19 +58,19 @@ export function DraftRoutingChangeButton({
   if (!selectCandidate) return null;
 
   return (
-    <button
+    <Button
       aria-haspopup="dialog"
       aria-label={`Draft routing change for ${candidate.label}`}
       className={
         variant === "link"
-          ? "min-h-11 rounded-content font-medium text-accent underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-0"
+          ? "min-h-11 bg-transparent font-medium text-accent underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-0"
           : `ui-button min-h-11 max-w-full px-3 text-left whitespace-normal sm:min-h-0 ${variant === "primary" ? "ui-button-primary" : ""}`
       }
       onClick={(event) => selectCandidate(candidate, event.currentTarget)}
       type="button"
     >
       {children}
-    </button>
+    </Button>
   );
 }
 
@@ -199,7 +200,7 @@ export function BenchmarkRoutingDraft({
                 </span>
                 <span className="block [overflow-wrap:anywhere]">Factory: {factoryName}</span>
                 {!draftId && (
-                  <span className="mt-3 block space-y-1 border-s-2 border-accent bg-control-muted px-3 py-2 leading-snug">
+                  <span className="mt-3 block space-y-1 rounded-content bg-control-muted px-3 py-2 leading-snug">
                     <strong className="block text-foreground">
                       This saves a draft. It doesn’t change live routing.
                     </strong>
@@ -228,8 +229,11 @@ export function BenchmarkRoutingDraft({
             <>
               <InlineActionMessage message={message} />
               <DialogFooter>
-                <DialogClose className="ui-button">Close</DialogClose>
-                <Link
+                <DialogClose className="ui-button">
+                  <GlassFill />
+                  Close
+                </DialogClose>
+                <ButtonLink
                   className="ui-button ui-button-primary"
                   href={workspaceFactoryDefinitionPath(workspaceSlug, {
                     factory: factoryId,
@@ -237,7 +241,7 @@ export function BenchmarkRoutingDraft({
                   })}
                 >
                   Open routing draft
-                </Link>
+                </ButtonLink>
               </DialogFooter>
             </>
           ) : (
@@ -371,9 +375,10 @@ export function BenchmarkRoutingDraft({
               </fieldset>
               <DialogFooter>
                 <DialogClose className="ui-button" disabled={action.isBusy}>
+                  <GlassFill />
                   Cancel
                 </DialogClose>
-                <button
+                <Button
                   className="ui-button ui-button-primary"
                   disabled={action.isBusy}
                   type="submit"
@@ -383,7 +388,7 @@ export function BenchmarkRoutingDraft({
                     pending={action.isBusy}
                     pendingLabel="Creating draft…"
                   />
-                </button>
+                </Button>
               </DialogFooter>
             </form>
           )}

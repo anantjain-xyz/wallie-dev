@@ -119,7 +119,7 @@ export function SetupStepList({
   return (
     <nav
       aria-label="Setup steps"
-      className="min-w-0 border-y border-border lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:self-start lg:overflow-y-auto lg:border-0"
+      className="min-w-0 max-lg:rounded-panel max-lg:border max-lg:p-1 max-lg:border-(--panel-edge) max-lg:bg-panel max-lg:shadow-(--shadow-panel) lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:self-start lg:overflow-y-auto"
     >
       <button
         aria-controls="onboarding-step-list"

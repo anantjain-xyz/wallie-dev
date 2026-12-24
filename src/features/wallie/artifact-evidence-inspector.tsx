@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import { CheckIcon } from "@/components/shared/icons/check-icon";
+import { Button } from "@/components/ui/button";
 import { workspaceRunDetailPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import {
@@ -361,7 +362,7 @@ function ScopedArtifactEvidence({ source }: { source: ArtifactEvidenceSource }) 
             <p className="text-sm text-danger" role="alert">
               {view.message}
             </p>
-            <button
+            <Button
               className="ui-button min-h-11"
               onClick={() => {
                 disclosureButton.current?.focus();
@@ -370,7 +371,7 @@ function ScopedArtifactEvidence({ source }: { source: ArtifactEvidenceSource }) 
               type="button"
             >
               Try again
-            </button>
+            </Button>
           </div>
         ) : null}
         {panel ? (
@@ -395,9 +396,9 @@ function ScopedArtifactEvidence({ source }: { source: ArtifactEvidenceSource }) 
                 <p className="text-sm text-danger" role="alert">
                   {panel.selectionFailure}
                 </p>
-                <button
+                <Button
                   aria-disabled={pending !== null}
-                  className="ui-button min-h-11 aria-disabled:opacity-70"
+                  className="ui-button min-h-11 aria-disabled:text-muted"
                   onClick={(event) =>
                     !pending && panel.target && select(panel, panel.target, event.currentTarget)
                   }
@@ -405,7 +406,7 @@ function ScopedArtifactEvidence({ source }: { source: ArtifactEvidenceSource }) 
                   type="button"
                 >
                   Check artifact availability again
-                </button>
+                </Button>
               </div>
             ) : null}
             {source.artifactId ? (
@@ -466,7 +467,7 @@ function ArtifactDetails({
 }) {
   const availability = AVAILABILITY[artifact.availability];
   return (
-    <div className="min-w-0 space-y-2 rounded-content border border-border bg-sheet p-3">
+    <div className="ui-sheet min-w-0 space-y-2 p-3">
       <div className="min-w-0 space-y-1" aria-live="polite">
         <p
           className="font-semibold text-foreground [overflow-wrap:anywhere]"
@@ -483,26 +484,26 @@ function ArtifactDetails({
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {artifact.downloadable && artifact.availability === "available" ? (
-          <button
+          <Button
             aria-disabled={pending !== null}
-            className="ui-button min-h-11 border-border-control aria-disabled:opacity-70 sm:min-h-9"
+            className="ui-button min-h-11 aria-disabled:text-muted sm:min-h-9"
             onClick={(event) => !pending && onDownload(event.currentTarget)}
             type="button"
           >
             {pending === "download" ? "Downloading…" : "Download file"}
-          </button>
+          </Button>
         ) : null}
         {["recorded", "missing", "inaccessible", "integrity_mismatch", "unavailable"].includes(
           artifact.availability,
         ) ? (
-          <button
+          <Button
             aria-disabled={pending !== null}
-            className="ui-button min-h-11 border-border-control aria-disabled:opacity-70 sm:min-h-9"
+            className="ui-button min-h-11 aria-disabled:text-muted sm:min-h-9"
             onClick={(event) => !pending && onCheck(event.currentTarget)}
             type="button"
           >
             Check availability
-          </button>
+          </Button>
         ) : null}
         {scope.workspaceSlug ? (
           <a
@@ -557,7 +558,7 @@ function CatalogItems({
                   <span className={availability.tone}>{availability.label}</span>
                 </p>
               </div>
-              <button
+              <Button
                 aria-label={`Inspect ${item.label}`}
                 aria-pressed={selected}
                 className="ui-button min-h-11 aria-pressed:border-accent aria-pressed:text-accent sm:min-h-9"
@@ -567,20 +568,20 @@ function CatalogItems({
               >
                 {selected ? <CheckIcon className="size-3.5 shrink-0" /> : null}
                 Inspect
-              </button>
+              </Button>
             </li>
           );
         })}
       </ul>
       {hasPagedCatalog ? (
-        <button
+        <Button
           aria-disabled={pending !== null || !page.nextCursor}
-          className="ui-button min-h-11 aria-disabled:opacity-70"
+          className="ui-button min-h-11 aria-disabled:text-muted"
           onClick={() => !pending && page.nextCursor && onNextPage()}
           type="button"
         >
           {page.nextCursor ? "Load more artifacts" : "All artifacts loaded"}
-        </button>
+        </Button>
       ) : null}
     </div>
   );

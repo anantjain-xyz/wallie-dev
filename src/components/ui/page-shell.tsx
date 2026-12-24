@@ -4,10 +4,9 @@ import { CopyableValue, type CopyableValueProps } from "@/components/ui/copyable
 import { cn } from "@/lib/utils";
 
 /**
- * Precision Console layout vocabulary. Canvas comes from the page, `ui-sheet`
- * is the sole routine content surface class, and floating overlay primitives
- * live in their dedicated modules. Rules and spacing subdivide a sheet; never
- * nest `ui-sheet` surfaces.
+ * Page layout vocabulary. The plain background comes from the page, `ui-sheet` is the routine
+ * content panel (translucent, never glass), and floating overlay primitives live in their own
+ * modules. Rules and spacing subdivide a sheet; a nested `ui-sheet` draws as a flat well.
  */
 
 type PageContainerProps = {

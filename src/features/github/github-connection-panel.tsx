@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { Button, ButtonLink } from "@/components/ui/button";
 import type {
   GitHubInstallResponse,
   GitHubRepositorySummary,
@@ -260,7 +260,7 @@ export function GitHubConnectionPanel({
     return (
       <div className={source === "settings" ? "space-y-3" : "space-y-6"}>
         {hasGitHubAppConfig || source !== "onboarding" ? null : (
-          <div className="space-y-3 rounded-content border border-border bg-control-hover px-5 py-4">
+          <div className="ui-sheet space-y-3 px-5 py-4">
             <p className="text-[14px] font-semibold text-foreground">
               Wallie needs a GitHub App to read your repositories
             </p>
@@ -285,7 +285,7 @@ export function GitHubConnectionPanel({
         )}
         {onboardingDiagnostics}
         {settingsDiagnostics}
-        <div className="flex flex-wrap items-center gap-3 rounded-content border border-border bg-sheet p-3">
+        <div className="ui-sheet flex flex-wrap items-center gap-3 p-4">
           {source === "settings" ? (
             <ConnectionEvidence label="Not connected" state="neutral" />
           ) : null}
@@ -296,14 +296,14 @@ export function GitHubConnectionPanel({
                 : "Once these variables are set and the app restarts, the install button turns on. You cannot finish this step or continue until the App is installed and a repository is connected."}
             </p>
           ) : null}
-          <button
+          <Button
             className="ui-button-primary ml-auto shrink-0"
             disabled={!canManage || !hasGitHubAppConfig || launchInstall.isBusy}
             onClick={() => void launchInstall.run()}
             type="button"
           >
             {launchInstall.isBusy ? "Opening GitHub…" : "Install GitHub App"}
-          </button>
+          </Button>
           {source === "settings" && !canManage ? (
             <p className="type-secondary text-muted">
               Ask a workspace owner or admin to install the GitHub App.
@@ -319,7 +319,7 @@ export function GitHubConnectionPanel({
     <div className={source === "settings" ? "space-y-3" : "space-y-6"}>
       {onboardingDiagnostics}
 
-      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3 rounded-content border border-border bg-sheet p-3">
+      <div className="ui-sheet flex min-w-0 flex-wrap items-start justify-between gap-3 p-4">
         <div className="min-w-0 space-y-1">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <p
@@ -350,7 +350,7 @@ export function GitHubConnectionPanel({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <button
+          <Button
             className={
               canManage && !githubInstallation.suspended ? "ui-button-primary" : "ui-button"
             }
@@ -359,15 +359,15 @@ export function GitHubConnectionPanel({
             type="button"
           >
             {refreshRepositories.isBusy ? "Refreshing…" : "Refresh repositories"}
-          </button>
-          <Link
+          </Button>
+          <ButtonLink
             className={githubInstallation.suspended ? "ui-button-primary" : quietConnectionAction}
             href={githubInstallation.installationUrl}
             rel="noreferrer"
             target="_blank"
           >
             Manage on GitHub
-          </Link>
+          </ButtonLink>
           {disconnectForm}
         </div>
       </div>

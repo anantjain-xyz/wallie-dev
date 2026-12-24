@@ -8,6 +8,7 @@ import {
   useRegisterShortcuts,
 } from "@/components/app-shell/workspace-shortcuts-context";
 import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortcuts";
+import { Button } from "@/components/ui/button";
 import {
   FILTER_CONTROL_CLASS,
   FILTER_SEARCH_CLASS,
@@ -135,7 +136,7 @@ export function SessionsSearchForm({
       <label className="sr-only" htmlFor={inputId}>
         Search
       </label>
-      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
         <FilterSearch
           aria-keyshortcuts={shortcutsEnabled ? "/" : undefined}
           aria-label={accessibleLabel}
@@ -160,15 +161,15 @@ export function SessionsSearchForm({
           }
           value={draft}
         />
-        <button
+        <Button
           className={cn(buttonClass, compactOnPhone && "max-sm:hidden")}
           disabled={disabled}
           type="submit"
         >
           Search
-        </button>
+        </Button>
         {showClear ? (
-          <button
+          <Button
             className={cn(
               buttonClass,
               compactOnPhone && "max-sm:w-11 max-sm:justify-center max-sm:px-0",
@@ -184,7 +185,7 @@ export function SessionsSearchForm({
             ) : (
               "Clear search"
             )}
-          </button>
+          </Button>
         ) : null}
       </div>
     </form>

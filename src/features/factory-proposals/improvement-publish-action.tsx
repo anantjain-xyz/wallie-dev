@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 
 import {
@@ -75,9 +76,9 @@ export function ImprovementPublishAction({
         pendingLabel="Opening pull request…"
         title="Open a pull request for this revision?"
         trigger={
-          <button className="ui-button ui-button-primary" type="button">
+          <Button className="ui-button ui-button-primary" type="button">
             {label}
-          </button>
+          </Button>
         }
       />
       {notice ? (

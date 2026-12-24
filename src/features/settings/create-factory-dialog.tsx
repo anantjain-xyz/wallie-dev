@@ -5,6 +5,7 @@ import { useRef, useState, useTransition } from "react";
 
 import { PlusIcon } from "@/components/shared/icons/plus-icon";
 import { Spinner } from "@/components/shared/spinner";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import { workspaceFactoriesPath } from "@/lib/routes";
 
@@ -57,7 +58,7 @@ export function CreateFactoryDialog({
   return (
     <Dialog onOpenChange={(next) => void changeOpen(next)} open={open}>
       <DialogTrigger asChild>
-        <button
+        <Button
           aria-busy={loading || undefined}
           aria-disabled={loading || undefined}
           className="ui-button-primary min-h-11 gap-1.5 sm:min-h-9"
@@ -66,7 +67,7 @@ export function CreateFactoryDialog({
         >
           {loading ? <Spinner /> : <PlusIcon />}
           New factory
-        </button>
+        </Button>
       </DialogTrigger>
       <span className="sr-only" role="status">
         {loading ? "Opening factory form." : ""}

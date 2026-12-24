@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { OnboardingPipelineEditor } from "@/features/onboarding/onboarding-pipeline-editor";
 import { useReportStepActionState } from "@/features/onboarding/use-report-step-action-state";
 import { stageToDraft, validatePipelineDraft } from "@/features/onboarding/pipeline-draft";
@@ -84,7 +85,7 @@ export default function PipelineStep({
       <PipelineReadView members={data.workspaceMembers} pipeline={pipeline} />
       {view === "read" ? null : (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <button
+          <Button
             className="ui-button min-h-11"
             disabled={isSaving}
             onClick={() => setEditing(true)}
@@ -92,7 +93,7 @@ export default function PipelineStep({
             type="button"
           >
             {view === "plan-build" ? "Customize stages" : "Edit stages"}
-          </button>
+          </Button>
           {/* The first run edits stages here; the factory definition only makes sense afterwards. */}
           {view === "reviewed" && defaultPipelineHref ? (
             <Link

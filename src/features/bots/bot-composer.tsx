@@ -13,6 +13,7 @@ import {
 
 import { ImagePlusIcon } from "@/components/shared/icons/image-plus-icon";
 import { Spinner } from "@/components/shared/spinner";
+import { Button } from "@/components/ui/button";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { DictationButton } from "@/features/dictation/dictation-button";
 import { BOT_MESSAGE_IMAGE_ACCEPT, BOT_MESSAGE_MAX_IMAGES } from "@/lib/bots/image-contracts";
@@ -375,29 +376,29 @@ export function BotComposer({
             </p>
           ) : null}
           {showStop ? (
-            <button
+            <Button
               aria-disabled={stop.pending || undefined}
               aria-keyshortcuts="Escape"
               aria-label={stop.pending ? "Stopping the reply" : "Stop replying"}
               className={cn(
                 "ui-button-primary size-8 shrink-0 p-0",
-                stop.pending && "cursor-progress opacity-60",
+                stop.pending && "cursor-progress",
               )}
               data-bot-send="stop"
               type="submit"
             >
               {stop.pending ? <Spinner /> : <StopIcon />}
-            </button>
+            </Button>
           ) : (
-            <button
+            <Button
               aria-label="Send message"
-              className="ui-button-primary size-8 shrink-0 p-0 disabled:opacity-35"
+              className="ui-button-primary size-8 shrink-0 p-0"
               data-bot-send="send"
               disabled={disabled || dictationBusy || !sendable}
               type="submit"
             >
               <SendIcon />
-            </button>
+            </Button>
           )}
         </div>
       </div>

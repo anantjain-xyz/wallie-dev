@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { Section, settingsSubheadingClass } from "@/features/settings/settings-ui";
 import { workspaceAccessNotice } from "@/features/settings/workspace-action-error";
@@ -137,12 +138,12 @@ export function DangerZoneSection({
               pendingLabel={deletionStarted ? "Retrying cleanup…" : "Deleting…"}
               title={deletionStarted ? "Deletion in progress" : `Delete ${workspaceName}?`}
               trigger={
-                <button
+                <Button
                   className={`${deletionStarted ? "ui-button" : "ui-button-danger"} min-h-11 shrink-0 self-start sm:min-h-9 sm:self-auto`}
                   type="button"
                 >
                   {deletionStarted ? "View deletion progress" : "Delete workspace"}
-                </button>
+                </Button>
               }
             >
               <div

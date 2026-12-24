@@ -1,10 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 
 import { WallieAvatar } from "@/components/shared/wallie-avatar";
 import { WALLIE_POKE_HOST } from "@/components/shared/wallie-attention";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { SkeletonBlock } from "@/components/ui/skeleton";
 
 import { archivedBots } from "./bot-list-order";
@@ -47,9 +47,9 @@ export function ArchivedBotsView({
       <p className="flex flex-wrap items-center gap-2 text-sm text-muted" role="status">
         Couldn’t load your bots.
         {onRetry ? (
-          <button className="ui-button min-h-8 text-sm" onClick={onRetry} type="button">
+          <Button className="ui-button min-h-8 text-sm" onClick={onRetry} type="button">
             Try again
-          </button>
+          </Button>
         ) : null}
       </p>
     );
@@ -97,16 +97,16 @@ export function ArchivedBotsView({
                 {bot.job.split("\n")[0]?.trim() || "Archived"}
               </span>
             </div>
-            <div className="ms-auto flex items-center gap-1">
-              <Link
+            <div className="ms-auto flex items-center gap-2">
+              <ButtonLink
                 aria-label={`View ${bot.name}`}
                 className="ui-button min-h-8 border-transparent bg-transparent text-sm text-muted hover:text-foreground"
                 href={workspaceBotDetailPath(workspaceSlug, bot.id)}
                 prefetch={false}
               >
                 View
-              </Link>
-              <button
+              </ButtonLink>
+              <Button
                 aria-label={`Unarchive ${bot.name}`}
                 className="ui-button min-h-8 text-sm"
                 disabled={action?.phase === "pending"}
@@ -114,7 +114,7 @@ export function ArchivedBotsView({
                 type="button"
               >
                 {action?.phase === "pending" ? "Unarchiving…" : "Unarchive"}
-              </button>
+              </Button>
             </div>
             {action?.phase === "failed" ? (
               <p className="basis-full text-sm text-danger" role="alert">

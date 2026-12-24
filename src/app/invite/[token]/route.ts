@@ -109,16 +109,21 @@ function invitationErrorResponse({ errorCode, token }: { errorCode?: string; tok
       :root {
         color-scheme: light dark;
         --sheet: light-dark(#fff, #191919);
-        --canvas: light-dark(var(--sheet), #111110);
+        --canvas: light-dark(#fff, #111110);
         --ink: light-dark(#23231f, #eaeae5);
         --muted: light-dark(#54534e, #b4b3ae);
         --line: light-dark(#e3e2dc, #343432);
+        --panel: light-dark(rgb(255 255 255 / 82%), rgb(25 25 25 / 78%));
+        --edge: light-dark(rgb(35 35 31 / 9%), rgb(255 255 255 / 10%));
+        --rim: light-dark(rgb(255 255 255 / 90%), rgb(255 255 255 / 9%));
+        --shadow: light-dark(rgb(35 35 31 / 6%), rgb(0 0 0 / 22%));
         --accent: light-dark(#4f46e5, #a5b4fc);
         --accent-ink: light-dark(#fff, #111110);
       }
-      body { margin: 0; background: var(--canvas); color: var(--ink); font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      html { background: var(--canvas); }
+      body { margin: 0; color: var(--ink); font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
       main { min-height: 100svh; display: flex; justify-content: center; align-items: flex-start; padding: clamp(32px, 10vh, 88px) max(20px, env(safe-area-inset-right)) 32px max(20px, env(safe-area-inset-left)); }
-      section { width: min(100%, 440px); }
+      section { width: min(100%, 440px); padding: 24px 24px 12px; border: 1px solid var(--edge); border-radius: 20px; background: var(--panel); box-shadow: inset 0 1px 0 var(--rim), 0 8px 24px var(--shadow); }
       h1 { margin: 0 0 8px; font-size: 1.75rem; line-height: 1.25; letter-spacing: -0.025em; font-weight: 600; text-wrap: balance; }
       p { margin: 0; color: var(--muted); font-size: 0.9375rem; line-height: 1.6; }
       .actions { display: grid; justify-items: start; gap: 4px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -126,7 +131,7 @@ function invitationErrorResponse({ errorCode, token }: { errorCode?: string; tok
       a svg { width: 16px; height: 16px; flex-shrink: 0; }
       a:hover { color: var(--ink); }
       form { margin: 0; }
-      button { min-height: 44px; border: 1px solid var(--ink); border-radius: 0; background: var(--ink); color: var(--sheet); cursor: pointer; font: inherit; font-size: 0.875rem; font-weight: 600; padding: 8px 12px; }
+      button { min-height: 44px; border: 1px solid var(--ink); border-radius: 22px; background: var(--ink); color: var(--sheet); cursor: pointer; font: inherit; font-size: 0.875rem; font-weight: 600; padding: 8px 16px; }
       button:hover { background: color-mix(in srgb, var(--ink) 82%, var(--sheet)); }
       a, button { touch-action: manipulation; }
       a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { Section } from "@/features/settings/settings-ui";
 import { workspaceAccessNotice } from "@/features/settings/workspace-action-error";
@@ -108,12 +109,12 @@ export function LeaveWorkspaceSection({
               pendingLabel="Leaving…"
               title={`Leave ${workspaceName}?`}
               trigger={
-                <button
+                <Button
                   className="ui-button-danger min-h-11 shrink-0 self-start sm:min-h-9 sm:self-auto"
                   type="button"
                 >
                   Leave workspace
-                </button>
+                </Button>
               }
             />
           </div>

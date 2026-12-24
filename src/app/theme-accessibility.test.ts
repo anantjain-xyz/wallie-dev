@@ -10,11 +10,11 @@ type TokenMap = Record<string, string>;
 const semanticPairings = [
   {
     foreground: "text-primary",
-    backgrounds: ["surface-canvas", "surface-sheet", "surface-overlay", "control-muted"],
+    backgrounds: ["surface-canvas", "surface-sheet", "surface-overlay", "control-muted", "pill"],
   },
   {
     foreground: "text-secondary",
-    backgrounds: ["surface-canvas", "surface-sheet", "surface-overlay", "control-muted"],
+    backgrounds: ["surface-canvas", "surface-sheet", "surface-overlay", "control-muted", "pill"],
   },
   {
     foreground: "primary",
@@ -350,7 +350,7 @@ describe("shared interaction accessibility tokens", () => {
   });
 });
 
-describe("Precision Console surface contract", () => {
+describe("Liquid Glass surface contract", () => {
   it("defines only canvas, primary sheet, and overlay as hierarchy surfaces", () => {
     expect(stylesheet).toContain("--surface-canvas:");
     expect(stylesheet).toContain("--surface-sheet:");
@@ -358,16 +358,36 @@ describe("Precision Console surface contract", () => {
     expect(stylesheet).not.toMatch(/--(?:canvas|sheet|raised|surface-strong|surface-muted):/u);
   });
 
-  it("keeps corners square and reserves elevation for overlays", () => {
-    expect(stylesheet).toContain("--content-radius: 0px;");
-    expect(stylesheet).toContain("--overlay-radius: 0px;");
+  it("nests radii from content to overlay and reserves elevation for overlays", () => {
+    const tokens = themeTokens("light");
+    const radii = ["content-radius", "panel-radius", "overlay-radius"].map((name) =>
+      Number.parseInt(tokens[name], 10),
+    );
+    expect(radii[0]).toBeGreaterThan(0);
+    expect(radii).toEqual([...radii].sort((first, second) => first - second));
     expect(stylesheet).toContain("box-shadow: var(--shadow-elevated);");
     expect(stylesheet).not.toContain("--shadow-ambient:");
     expect(stylesheet).not.toContain("--shadow-control:");
   });
 
-  it("reserves fully rounded shared treatment for status", () => {
+  it("rounds status and compact controls fully", () => {
     expect(stylesheet).toMatch(/\.ui-status\s*\{[\s\S]*?rounded-full/u);
-    expect(stylesheet).not.toMatch(/\.ui-(?:tab|filter-chip|icon-button)\s*\{[^}]*rounded-full/u);
+    expect(stylesheet).toMatch(/\.ui-filter-chip\s*\{[^}]*rounded-full/u);
+    expect(stylesheet).toMatch(/\.ui-icon-button\s*\{[^}]*rounded-full/u);
+  });
+
+  it("keeps the page plain: white in the light theme, near-black in the dark one", () => {
+    expect(resolveToken("page", themeTokens("light"))).toBe("#ffffff");
+    expect(resolveToken("page", themeTokens("dark"))).toBe("#111110");
+    expect(stylesheet).toMatch(/\n  html \{[^}]*background-color: var\(--page\);/u);
+    expect(stylesheet).not.toContain("radial-gradient(60vmax");
+  });
+
+  it.each(["light", "dark"] as const)("keeps text readable on the page in %s", (theme) => {
+    const tokens = themeTokens(theme);
+    const page = resolveToken("page", tokens);
+    for (const text of ["text-primary", "text-secondary", "primary"]) {
+      expect(contrastRatio(resolveToken(text, tokens), page), text).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type MouseEventHandler, type ReactNode } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button, ButtonAnchor } from "@/components/ui/button";
 import { ContentSection } from "@/components/ui/page-sections";
 import { InlineActionMessage } from "@/features/settings/settings-ui";
 import { type FlashMessage } from "@/features/settings/settings-types";
@@ -37,11 +38,8 @@ function ExportParts({
       ? { label: "Trial rows", partLabel: "trial", segment: "parts" }
       : { label: "Configuration rows", partLabel: "configuration", segment: "candidate-parts" };
   return (
-    <details
-      className="rounded-content border border-border"
-      onToggle={(event) => setShowParts(event.currentTarget.open)}
-    >
-      <summary className="type-label cursor-pointer px-3 py-2">
+    <details className="ui-sheet" onToggle={(event) => setShowParts(event.currentTarget.open)}>
+      <summary className="type-label cursor-pointer px-3 py-2 focus-visible:-outline-offset-2!">
         {label} · {count.format(pages)} {pages === 1 ? "part" : "parts"}
       </summary>
       {showParts ? (
@@ -50,14 +48,14 @@ function ExportParts({
             const ordinal = index + 1;
             return (
               <li key={ordinal}>
-                <a
+                <ButtonAnchor
                   className="ui-button"
                   download
                   href={`${href}/${segment}/${ordinal}`}
                   onClick={guardExpiry}
                 >
                   Download {partLabel} part {ordinal}
-                </a>
+                </ButtonAnchor>
               </li>
             );
           })}
@@ -111,7 +109,7 @@ function ExportEntry({
           </p>
         </div>
         {!expired ? (
-          <a
+          <ButtonAnchor
             className="ui-button"
             download
             href={href}
@@ -119,7 +117,7 @@ function ExportEntry({
             onClick={guardExpiry}
           >
             Download manifest
-          </a>
+          </ButtonAnchor>
         ) : null}
       </div>
       {expired ? (
@@ -205,7 +203,7 @@ export function BenchmarkComparisonExports({
   return (
     <ContentSection
       actions={
-        <button
+        <Button
           className="ui-button"
           disabled={action.isBusy}
           onClick={() => {
@@ -219,7 +217,7 @@ export function BenchmarkComparisonExports({
             pending={action.isBusy}
             pendingLabel="Saving snapshot…"
           />
-        </button>
+        </Button>
       }
       description="What was frozen, what it cost to run, and a snapshot you can hand to someone else."
       headingId="result-exports-heading"

@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select";
 import { ConnectionEvidence } from "@/features/settings/connection-evidence";
 import {
@@ -145,7 +146,7 @@ export function ConnectorResources({
   }
 
   return (
-    <div className="grid min-w-0 items-start gap-x-3 gap-y-4 rounded-content border border-border bg-sheet p-4 sm:p-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.65fr)]">
+    <div className="ui-sheet grid min-w-0 items-start gap-x-3 gap-y-4 p-4 sm:p-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.65fr)]">
       <SelectField
         disabled={!inventory}
         label="Provider"
@@ -162,9 +163,9 @@ export function ConnectorResources({
           <p className="text-sm text-danger" role="alert">
             Couldn’t load connector resources.
           </p>
-          <button className="ui-button-primary" onClick={refresh} type="button">
+          <Button className="ui-button-primary" onClick={refresh} type="button">
             Reload resources
-          </button>
+          </Button>
         </div>
       ) : inventory ? (
         <ProviderResources

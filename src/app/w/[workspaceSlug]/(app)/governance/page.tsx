@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
 import { z } from "zod";
 
 import { scopeFactoryIndex } from "@/components/app-shell/workspace-factory-page.server";
 import { BackLink } from "@/components/ui/back-link";
+import { ButtonLink } from "@/components/ui/button";
 import {
   BlockedNote,
   ContentSection,
@@ -431,17 +431,21 @@ function AccessOverview({
           )}
           <nav aria-label="OAuth settings" className="flex flex-wrap gap-2">
             {scope.isOperator ? (
-              <Link className="ui-button scroll-mt-24" href={oauthClientsHref} id="oauth-clients">
+              <ButtonLink
+                className="ui-button scroll-mt-24"
+                href={oauthClientsHref}
+                id="oauth-clients"
+              >
                 Manage workspace OAuth clients
-              </Link>
+              </ButtonLink>
             ) : null}
-            <Link
+            <ButtonLink
               className="ui-button scroll-mt-24"
               href={oauthConnectionsHref}
               id="connected-clients"
             >
               {scope.isOperator ? "Manage member app connections" : "Manage my connected apps"}
-            </Link>
+            </ButtonLink>
           </nav>
         </div>
       </ContentSection>
@@ -833,9 +837,12 @@ async function GovernancePage({
               Ask a workspace owner, admin, or factory manager for access.
             </p>
           )}
-          <Link className="ui-button" href={personalSettingsPath(workspaceSlug, "connected-apps")}>
+          <ButtonLink
+            className="ui-button"
+            href={personalSettingsPath(workspaceSlug, "connected-apps")}
+          >
             Manage my connected apps
-          </Link>
+          </ButtonLink>
         </div>
       </PageContainer>
     );

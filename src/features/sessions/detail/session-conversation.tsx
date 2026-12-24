@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { MarkdownContent } from "@/components/shared/markdown-content";
 import { TimeDisplay } from "@/components/shared/time-display";
+import { Button } from "@/components/ui/button";
 import {
   conversationSourceHref,
   type SessionConversationMessage,
@@ -151,7 +152,7 @@ export function SessionConversationPanel({
     <section
       aria-label="Conversation"
       aria-busy={loading}
-      className="mt-3 min-w-0 space-y-3 rounded-content border border-border bg-sheet p-4"
+      className="ui-sheet mt-3 min-w-0 space-y-3 p-4"
     >
       {view.status === "unavailable" ? (
         <p role="status" className="text-xs text-muted">
@@ -168,9 +169,9 @@ export function SessionConversationPanel({
           <p role="alert" className="text-xs text-danger">
             Could not load the conversation.
           </p>
-          <button type="button" className="ui-button min-h-9 text-xs" onClick={retry}>
+          <Button type="button" className="ui-button min-h-9 text-xs" onClick={retry}>
             Try again
-          </button>
+          </Button>
         </div>
       ) : null}
       {page?.sources.length ? (
@@ -201,14 +202,14 @@ export function SessionConversationPanel({
         </div>
       ) : null}
       {page?.olderCursor ? (
-        <button
+        <Button
           type="button"
           className="ui-button min-h-9 text-xs"
           disabled={loading}
           onClick={loadOlder}
         >
           Load older messages
-        </button>
+        </Button>
       ) : null}
       {page?.messages.length ? (
         <ol aria-label="Conversation messages" className="divide-y divide-border">

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { ButtonLink } from "@/components/ui/button";
 import type {
   AnalyticsEvidence as Evidence,
   loadAnalyticsEvidence,
@@ -690,7 +691,7 @@ export function AnalyticsEvidence({
     >
       <div
         aria-label="Evidence filters"
-        className="space-y-2 border-y border-border py-3"
+        className="space-y-2 rounded-panel border border-(--panel-edge) bg-panel p-3 shadow-(--shadow-panel)"
         role="group"
       >
         <div className="flex flex-wrap items-center gap-2">
@@ -804,9 +805,9 @@ export function AnalyticsEvidence({
           ) : rows.length === 0 ? (
             <EmptyState
               action={
-                <Link className="ui-button" href={showAllHref} prefetch={false}>
+                <ButtonLink className="ui-button" href={showAllHref} prefetch={false}>
                   Show all
-                </Link>
+                </ButtonLink>
               }
               density="compact"
               description="Nothing was recorded for this metric in this period. Try widening the filters to bring evidence back."
@@ -897,22 +898,22 @@ export function AnalyticsEvidence({
               </span>
               <span className="flex gap-3">
                 {selection.cursor ? (
-                  <Link
+                  <ButtonLink
                     className="ui-button px-3 py-1.5 text-sm"
                     href={href({ ...selection, cursor: undefined })}
                     prefetch={false}
                   >
                     First 25
-                  </Link>
+                  </ButtonLink>
                 ) : null}
                 {result.nextCursor ? (
-                  <Link
+                  <ButtonLink
                     className="ui-button px-3 py-1.5 text-sm"
                     href={href({ ...selection, cursor: result.nextCursor })}
                     prefetch={false}
                   >
                     Next 25
-                  </Link>
+                  </ButtonLink>
                 ) : null}
               </span>
             </div>

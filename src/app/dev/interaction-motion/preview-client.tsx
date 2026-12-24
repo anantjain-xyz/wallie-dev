@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { GlassFill } from "@/components/ui/glass";
 import { ArtifactPanel, artifactBodyCacheKey } from "@/features/sessions/detail/artifact-panel";
 import { sessionReviewReadOnlyReason } from "@/features/sessions/review/comment-access";
 import { SessionCompletionSummary } from "@/features/sessions/detail/session-completion-summary";
@@ -132,23 +134,26 @@ function InteractionMotionContent({
       {!referenceMode ? (
         <>
           <div className="flex flex-wrap gap-2">
-            <button className="ui-button" onClick={() => setPhaseStatus("in_progress")}>
+            <Button className="ui-button" onClick={() => setPhaseStatus("in_progress")}>
               Running
-            </button>
-            <button className="ui-button" onClick={() => setPhaseStatus("awaiting_review")}>
+            </Button>
+            <Button className="ui-button" onClick={() => setPhaseStatus("awaiting_review")}>
               Ready for review
-            </button>
-            <button className="ui-button" onClick={() => setPhaseStatus("approved")}>
+            </Button>
+            <Button className="ui-button" onClick={() => setPhaseStatus("approved")}>
               Complete session
-            </button>
-            <button className="ui-button" onClick={() => setVersion((value) => value + 1)}>
+            </Button>
+            <Button className="ui-button" onClick={() => setVersion((value) => value + 1)}>
               New artifact version
-            </button>
-            <button className="ui-button" onClick={() => setRefresh((value) => value + 1)}>
+            </Button>
+            <Button className="ui-button" onClick={() => setRefresh((value) => value + 1)}>
               Refresh snapshot
-            </button>
+            </Button>
             <Dialog>
-              <DialogTrigger className="ui-button">Open dialog</DialogTrigger>
+              <DialogTrigger className="ui-button">
+                <GlassFill />
+                Open dialog
+              </DialogTrigger>
               <DialogContent title="Interaction preview">
                 <p>Press Escape to return to the trigger.</p>
               </DialogContent>

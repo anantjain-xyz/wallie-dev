@@ -22,7 +22,7 @@ import {
 } from "./analytics-model";
 import { analyticsDimensionSchema } from "./analytics-query";
 import {
-  ButtonLink,
+  NoteButtonLink,
   Panel,
   SectionDisclosure,
   SheetFoot,
@@ -89,11 +89,13 @@ export function AnalyticsThroughput({
       >
         <div className="ui-sheet min-w-0 scroll-mt-4" id="throughput-breakdown">
           {!current ? (
-            <SheetNote action={<ButtonLink href={fieldsHref({})}>Try again</ButtonLink>}>
+            <SheetNote action={<NoteButtonLink href={fieldsHref({})}>Try again</NoteButtonLink>}>
               Merged PRs couldn’t load. Session work and recording continue.
             </SheetNote>
           ) : current.observedMergeCount === 0 ? (
-            <SheetNote action={<ButtonLink href={evidence()}>Open the PR evidence</ButtonLink>}>
+            <SheetNote
+              action={<NoteButtonLink href={evidence()}>Open the PR evidence</NoteButtonLink>}
+            >
               {partialThroughputCoverage(periods.primary, current)
                 ? "PR recording doesn’t cover these dates, so no merges are counted yet. Choose a later period, or check Data health below."
                 : `No PRs merged in this period, so there is nothing to split by ${noun}. Choose a longer period to see earlier merges.`}

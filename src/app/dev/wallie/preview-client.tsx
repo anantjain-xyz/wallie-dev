@@ -65,10 +65,10 @@ const ROWS = NAMES.map((name, index) => ({
 }));
 
 const heading = "text-base font-semibold";
-const card = "flex flex-col items-center gap-2 rounded-content border border-border p-4";
+const card = "ui-sheet flex flex-col items-center gap-2 p-4";
 const label = "text-sm text-muted";
 const button =
-  "min-h-11 rounded-content border border-border px-3 text-sm aria-pressed:border-accent aria-pressed:bg-accent-soft";
+  "min-h-11 rounded-control border border-border px-3 text-sm aria-pressed:border-accent aria-pressed:bg-accent-soft";
 
 export function WalliePreview() {
   const [mood, setMood] = useState<WallieMood>("idle");
@@ -76,7 +76,7 @@ export function WalliePreview() {
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-8 p-6">
       <h1 className="text-2xl font-semibold">Wallie</h1>
-      <section className="flex flex-col items-center gap-4 rounded-content border border-border bg-canvas p-8">
+      <section className="ui-sheet flex flex-col items-center gap-4 p-8">
         <Wallie mood={mood} className="h-auto w-72 text-accent" />
         <p className="text-sm text-muted" aria-live="polite">
           {LABELS[mood]}
@@ -147,7 +147,7 @@ export function WalliePreview() {
         <h2 id="wallie-colors" className={heading}>
           Colours and sizes
         </h2>
-        <div className="grid gap-3 rounded-content border border-border p-4">
+        <div className="ui-sheet grid gap-3 p-4">
           {WALLIE_COLORS.map((color) => (
             <div key={color} className="flex items-center gap-4" {...WALLIE_POKE_HOST}>
               <span className={`${label} w-14`}>{color}</span>
@@ -196,12 +196,12 @@ export function WalliePreview() {
         <h2 id="wallie-list" className={`${heading} sm:col-span-2`}>
           Bot list
         </h2>
-        <ul className="flex flex-col rounded-content border border-border py-1">
+        <ul className="ui-sheet flex flex-col py-1">
           {ROWS.map((row) => (
             <li key={row.id} {...WALLIE_POKE_HOST}>
               <button
                 type="button"
-                className="flex min-h-9 w-full items-center gap-2.5 px-3 text-start text-sm hover:bg-control-hover"
+                className="flex min-h-9 w-full items-center gap-2.5 px-3 text-start text-sm hover:bg-control-hover focus-visible:-outline-offset-2!"
                 onClick={() => flashWallie(row.id, "happy", 1500)}
               >
                 <WallieAvatar
@@ -221,7 +221,7 @@ export function WalliePreview() {
           <label className="flex flex-col gap-1 text-sm">
             Message
             <input
-              className="min-h-11 rounded-content border border-border-control bg-sheet px-3"
+              className="ui-input min-h-11"
               onInput={(event) => {
                 const input = event.currentTarget;
                 const box = input.getBoundingClientRect();

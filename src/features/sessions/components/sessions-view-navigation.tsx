@@ -9,6 +9,7 @@ import {
   useRegisterShortcuts,
 } from "@/components/app-shell/workspace-shortcuts-context";
 import type { RegisteredShortcut } from "@/components/app-shell/workspace-shortcuts";
+import { LinkHighlight, LinkLens } from "@/components/ui/glass-lens";
 import { PAGE_HEADER_TITLE_CLASS } from "@/components/ui/page-shell";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -16,7 +17,6 @@ import { PIPELINE_STATUS_FILTERS } from "@/features/pipeline/types";
 import type { SessionDisplayStatus } from "@/features/sessions/display-status";
 import { workspaceBasePath, workspaceSessionsPath } from "@/lib/routes";
 import { isUnmodifiedPrimaryClick, startInteraction } from "@/lib/telemetry/interaction-rum";
-import { cn } from "@/lib/utils";
 
 type SessionsViewProps = {
   factory: string;
@@ -52,8 +52,6 @@ export function SessionsViewNavigation({
   const previous = currentIndex > 0 ? views[currentIndex - 1] : undefined;
   const next =
     currentIndex >= 0 && currentIndex < views.length - 1 ? views[currentIndex + 1] : undefined;
-  const itemClass =
-    "ui-shell-nav-link min-h-11 px-3 sm:min-h-9 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none";
 
   const navigateToView = (target: (typeof views)[number]) => {
     if (target.key === "list") {
@@ -87,60 +85,60 @@ export function SessionsViewNavigation({
   useRegisterShortcuts("sessions-view-navigation", viewShortcuts);
 
   return (
-    <nav aria-label="Sessions views" className="flex items-center gap-1">
-      {views.map(({ key, name, href }) => {
-        if (key === view) {
+    <nav aria-label="Sessions views" className="ui-segmented">
+      <LinkLens value={view}>
+        {views.map(({ key, name, href }) => {
+          if (key === view) {
+            return (
+              <span aria-current="page" className="ui-segment" key={key}>
+                <LinkHighlight current />
+                {name}
+              </span>
+            );
+          }
+
+          const relative = views.findIndex((entry) => entry.key === key) < currentIndex ? "[" : "]";
+          const link = (
+            <Link
+              aria-keyshortcuts={shortcutsEnabled ? relative : undefined}
+              className="ui-segment"
+              href={href}
+              key={key}
+              onClick={(event) => {
+                if (isUnmodifiedPrimaryClick(event)) writeSessionsViewPreference(key);
+              }}
+              onNavigate={
+                key === "list"
+                  ? () =>
+                      startInteraction(
+                        "pipeline_to_sessions",
+                        "/w/[workspaceSlug]",
+                        "/w/[workspaceSlug]/sessions",
+                      )
+                  : undefined
+              }
+            >
+              <LinkHighlight current={false} />
+              {name}
+            </Link>
+          );
+
           return (
-            <span
-              aria-current="page"
-              className={cn(itemClass, "ui-shell-nav-link-active font-semibold")}
+            <Tooltip
+              content={
+                <span className="flex items-center gap-2">
+                  {name}
+                  <ShortcutHint alwaysVisible keys={[relative]} tone="on-tooltip" />
+                </span>
+              }
+              disabled={!shortcutsEnabled}
               key={key}
             >
-              {name}
-            </span>
+              {link}
+            </Tooltip>
           );
-        }
-
-        const relative = views.findIndex((entry) => entry.key === key) < currentIndex ? "[" : "]";
-        const link = (
-          <Link
-            aria-keyshortcuts={shortcutsEnabled ? relative : undefined}
-            className={itemClass}
-            href={href}
-            key={key}
-            onClick={(event) => {
-              if (isUnmodifiedPrimaryClick(event)) writeSessionsViewPreference(key);
-            }}
-            onNavigate={
-              key === "list"
-                ? () =>
-                    startInteraction(
-                      "pipeline_to_sessions",
-                      "/w/[workspaceSlug]",
-                      "/w/[workspaceSlug]/sessions",
-                    )
-                : undefined
-            }
-          >
-            {name}
-          </Link>
-        );
-
-        return (
-          <Tooltip
-            content={
-              <span className="flex items-center gap-2">
-                {name}
-                <ShortcutHint alwaysVisible keys={[relative]} tone="on-tooltip" />
-              </span>
-            }
-            disabled={!shortcutsEnabled}
-            key={key}
-          >
-            {link}
-          </Tooltip>
-        );
-      })}
+        })}
+      </LinkLens>
     </nav>
   );
 }

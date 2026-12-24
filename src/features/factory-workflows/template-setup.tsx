@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import type { WorkflowEditorCatalog } from "@/lib/factory-workflows/authoring-contracts";
 import {
   materializeWorkflowTemplate,
@@ -196,33 +197,33 @@ export function TemplateSetup({
           ) : null}
           <div className="flex flex-wrap gap-2">
             {choices.nextCursors.profiles ? (
-              <button
+              <Button
                 type="button"
                 className="ui-button"
                 disabled={disabled}
                 onClick={() => loadMore("profiles")}
               >
                 Load more execution profiles
-              </button>
+              </Button>
             ) : null}
             {needsReview && choices.nextCursors.prompts ? (
-              <button
+              <Button
                 type="button"
                 className="ui-button"
                 disabled={disabled}
                 onClick={() => loadMore("prompts")}
               >
                 Load more prompt revisions
-              </button>
+              </Button>
             ) : null}
-            <button
+            <Button
               type="button"
               className={canApply ? "ui-button-primary" : "ui-button"}
               disabled={disabled || !canApply}
               onClick={build}
             >
               Use template in draft
-            </button>
+            </Button>
           </div>
         </>
       ) : null}

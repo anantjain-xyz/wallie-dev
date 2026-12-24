@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import type { FactoryImprovementAdoptionCommand } from "@/lib/factory-proposals/adoption-contracts";
 
@@ -59,9 +60,9 @@ export function ImprovementAdoptionAction({
       pendingLabel="Verifying reviewed merge…"
       title="Adopt this configuration?"
       trigger={
-        <button className="ui-button ui-button-primary" disabled={complete} type="button">
+        <Button className="ui-button ui-button-primary" disabled={complete} type="button">
           {complete ? "Configuration adopted" : "Adopt configuration"}
-        </button>
+        </Button>
       }
     />
   );

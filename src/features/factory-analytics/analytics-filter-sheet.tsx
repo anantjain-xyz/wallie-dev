@@ -3,6 +3,7 @@
 import { useId, useState, type RefObject } from "react";
 
 import { FilterChip, SegmentedControl } from "@/components/insights/filter-bar";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { FILTER_CONTROL_CLASS } from "@/components/ui/filter-controls";
 import { cn } from "@/lib/utils";
@@ -56,7 +57,8 @@ export function AnalyticsFilterSheet({ open, onOpenChange, returnFocus, ...props
   );
 }
 
-const ROW_ITEMS = "w-full h-auto md:h-auto [&>*]:min-h-11 [&>*]:flex-1 [&>*]:justify-center";
+const ROW_ITEMS =
+  "w-full h-auto md:h-auto [&>div]:flex-1 [&_.ui-segment]:min-h-11 [&_.ui-segment]:flex-1 [&_.ui-segmented]:min-w-full";
 
 /** Mounted on each open, so the controls start from the applied filters. */
 function SheetBody({
@@ -210,7 +212,7 @@ function SheetBody({
         </div>
       ) : null}
       <DialogFooter>
-        <button
+        <Button
           className="ui-button min-h-11"
           onClick={() => {
             setPeriod(DEFAULT_ANALYTICS_PRESET);
@@ -221,10 +223,10 @@ function SheetBody({
           type="button"
         >
           Reset
-        </button>
-        <button className="ui-button-primary min-h-11" type="submit">
+        </Button>
+        <Button className="ui-button-primary min-h-11" type="submit">
           Apply
-        </button>
+        </Button>
       </DialogFooter>
     </form>
   );

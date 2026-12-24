@@ -37,7 +37,7 @@ export function FixtureCreate({
   const [current, setCurrent] = useState<BotCreateDraft>({ ...BOT_CREATE_INITIAL_DRAFT, ...draft });
   const [tried, setTried] = useState(attempted);
   return (
-    <div className="mx-auto w-full max-w-[56rem] overflow-hidden rounded-content border border-border bg-overlay shadow-sm max-sm:px-4 max-sm:pb-4">
+    <div className="mx-auto w-full max-w-[56rem] overflow-hidden rounded-overlay border border-(--panel-edge) bg-overlay shadow-[var(--shadow-elevated)] max-sm:px-4 max-sm:pb-4">
       <BotCreatePanel
         activeCount={activeCount}
         attempted={tried}
@@ -106,7 +106,7 @@ export function FixtureProfile({
     ...archive,
   });
   return (
-    <div className="mx-auto w-full max-w-[28rem] rounded-content border border-border bg-overlay">
+    <div className="mx-auto w-full max-w-[28rem] rounded-overlay border border-(--panel-edge) bg-overlay shadow-[var(--shadow-elevated)]">
       <p className="border-b border-border px-5 py-4 text-base font-semibold">Details</p>
       <div className="px-5 py-5">
         <BotProfileTab

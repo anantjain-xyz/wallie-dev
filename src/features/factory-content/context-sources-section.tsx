@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
+import { Button, ButtonLink } from "@/components/ui/button";
 import { ContentSection, ListSheet } from "@/components/ui/page-sections";
 import { ContextRegistration } from "@/features/factory-content/content-actions";
 
@@ -66,7 +66,7 @@ export function ContextSourcesSection({
     <ContentSection
       actions={
         registration && !open ? (
-          <button
+          <Button
             aria-controls="add-context-source"
             aria-expanded={false}
             className="ui-button"
@@ -78,7 +78,7 @@ export function ContextSourcesSection({
             type="button"
           >
             Add source
-          </button>
+          </Button>
         ) : null
       }
       description={description}
@@ -106,9 +106,9 @@ export function ContextSourcesSection({
                 scope={registration.scope}
               />
               {registration.moreRepositoriesHref ? (
-                <Link className="ui-button" href={registration.moreRepositoriesHref}>
+                <ButtonLink className="ui-button" href={registration.moreRepositoriesHref}>
                   More repositories
-                </Link>
+                </ButtonLink>
               ) : null}
             </div>
           ) : undefined

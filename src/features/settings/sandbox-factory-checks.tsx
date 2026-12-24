@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 
 import { TimeDisplay } from "@/components/shared/time-display";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button, ButtonAnchor } from "@/components/ui/button";
 import { Status, type StatusValue } from "@/components/ui/status";
 import { runtimeLabel } from "@/features/factory-definition/stage-runtime";
 import { capabilityNames } from "@/features/onboarding/check-presentation";
@@ -120,9 +121,9 @@ export function SandboxFactoryChecks({
         <p className="text-xs leading-5 text-danger" role="alert">
           Couldn’t load the factories that use {providerLabel}.
         </p>
-        <button className="ui-button" onClick={() => setReload((value) => value + 1)} type="button">
+        <Button className="ui-button" onClick={() => setReload((value) => value + 1)} type="button">
           Retry loading factories
-        </button>
+        </Button>
       </div>
     );
   }
@@ -136,9 +137,9 @@ export function SandboxFactoryChecks({
         <p className="text-xs leading-5 text-muted">
           No factory has a saved definition yet. Run the workspace sandbox check in Verify setup.
         </p>
-        <a className="ui-button" href="#verify">
+        <ButtonAnchor className="ui-button" href="#verify">
           Go to sandbox check
-        </a>
+        </ButtonAnchor>
       </div>
     ) : null;
   }
@@ -278,7 +279,7 @@ function DefinitionChecks({
           </span>
         </Link>
       </div>
-      <ul className="divide-y divide-border border-y border-border">
+      <ul className="divide-y divide-border rounded-content border border-border">
         {definition.runtimes.map((runtime) => {
           const key = `${definition.kind}:${definition.id}:${runtime.provider}:${runtime.model}`;
           return (
@@ -418,7 +419,7 @@ function RuntimeCheck({
     : [];
 
   return (
-    <li className="space-y-2 py-2.5">
+    <li className="space-y-2 px-3 py-2.5">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-0.5">
           <p className="text-xs font-medium text-foreground [overflow-wrap:anywhere]" id={labelId}>
@@ -440,7 +441,7 @@ function RuntimeCheck({
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
           <Status compact label={presentation.label} value={presentation.value} />
-          <button
+          <Button
             aria-describedby={labelId}
             className={status === "passing" ? "ui-button" : "ui-button-primary"}
             disabled={busy || blocked || !connection.revision}
@@ -452,7 +453,7 @@ function RuntimeCheck({
               pending={busy}
               pendingLabel={start.isBusy ? "Starting…" : "Checking…"}
             />
-          </button>
+          </Button>
         </div>
       </div>
       {status === "stale" ? (

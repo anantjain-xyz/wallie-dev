@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   lazy,
@@ -12,6 +11,7 @@ import {
 } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { EditableCombobox } from "@/components/ui/editable-combobox";
 import { EmptyState } from "@/components/ui/page-sections";
@@ -100,12 +100,12 @@ export function WorkspaceFactoryManagementPanel({
         <p className="max-w-[68ch] flex-[1_1_20rem] type-secondary text-muted">
           This factory’s members, name, slug and archive are managed on its Access page.
         </p>
-        <Link
+        <ButtonLink
           className="ui-button min-h-11 sm:min-h-9"
           href={factoryMembersHref(workspaceSlug, factory.id)}
         >
           Open factory access
-        </Link>
+        </ButtonLink>
       </div>
     );
   }
@@ -266,7 +266,7 @@ function FactoryLifecycle({
           pendingLabel={archived ? "Restoring…" : "Archiving…"}
           title={`${archived ? "Restore" : "Archive"} ${factory.name}?`}
           trigger={
-            <button
+            <Button
               className={
                 archived ? "ui-button min-h-11 sm:min-h-9" : "ui-button-danger min-h-11 sm:min-h-9"
               }
@@ -274,7 +274,7 @@ function FactoryLifecycle({
               type="button"
             >
               {statusLabel}
-            </button>
+            </Button>
           }
         />
       </div>
@@ -464,13 +464,13 @@ function FactoryIdentityField({
           value={value}
         />
         {!conflict ? (
-          <button className="ui-button min-h-11 sm:min-h-9" disabled={busy} type="submit">
+          <Button className="ui-button min-h-11 sm:min-h-9" disabled={busy} type="submit">
             <ActionButtonLabel
               idle={slugField ? "Save slug" : "Save name"}
               pending={mutation.isBusy}
               pendingLabel="Saving…"
             />
-          </button>
+          </Button>
         ) : null}
       </div>
       {slugField ? (
@@ -483,7 +483,7 @@ function FactoryIdentityField({
         <InlineActionMessage message={feedback} />
       </div>
       {conflict ? (
-        <button
+        <Button
           className="ui-button min-h-11 sm:min-h-9"
           disabled={busy}
           onClick={() => {
@@ -496,7 +496,7 @@ function FactoryIdentityField({
           type="button"
         >
           Discard edit and reload
-        </button>
+        </Button>
       ) : null}
     </form>
   );
@@ -651,10 +651,10 @@ function FactoryMembers({
         Workspace owners and admins can manage this factory without an assigned role.
       </p>
       {assigned.length ? (
-        <ul className="divide-y divide-border border-y border-border">
+        <ul className="divide-y divide-border rounded-content border border-border">
           {assigned.map((member) => (
             <li
-              className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]"
+              className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 py-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]"
               key={member.id}
             >
               <span className="col-span-2 min-w-0 type-body [overflow-wrap:anywhere] sm:col-span-1">
@@ -664,7 +664,7 @@ function FactoryMembers({
               {!archived &&
               member.workspaceRole === "member" &&
               !(member.factoryRole === "manager" && managers.length === 1) ? (
-                <button
+                <Button
                   aria-label={`Remove factory access for ${member.label}`}
                   className="ui-button min-h-11 sm:min-h-9"
                   disabled={busy}
@@ -676,7 +676,7 @@ function FactoryMembers({
                   type="button"
                 >
                   Remove access
-                </button>
+                </Button>
               ) : null}
               {!archived && member.factoryRole === "manager" && managers.length === 1 ? (
                 <p className="col-span-full type-secondary text-muted">{keepManager}</p>
@@ -760,7 +760,7 @@ function FactoryMembers({
             triggerClassName="min-h-11 sm:min-h-9"
             value={role}
           />
-          <button
+          <Button
             className="ui-button min-h-11 sm:min-h-9"
             disabled={busy || !current || current.factoryRole === role}
             type="submit"
@@ -770,7 +770,7 @@ function FactoryMembers({
               pending={mutation.isBusy && !removing}
               pendingLabel="Saving…"
             />
-          </button>
+          </Button>
           {current ? (
             <p className="col-span-full type-secondary text-muted" id={`${id}-role-help`}>
               {lastManager

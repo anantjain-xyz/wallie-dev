@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { MetadataItem, MetadataList } from "@/components/ui/page-shell";
 import {
   planDraftReview,
@@ -67,7 +68,7 @@ export function DraftConflictReview({
   return (
     <section
       aria-labelledby={id}
-      className="space-y-4 rounded-content border border-warning/20 bg-warning-soft p-4 sm:p-5"
+      className="space-y-4 rounded-panel border border-warning/20 bg-warning-soft p-4 sm:p-5"
       id="draft-conflict"
     >
       <div className="space-y-1">
@@ -168,7 +169,7 @@ export function DraftConflictReview({
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <button
+        <Button
           className="ui-button-primary"
           disabled={busy || !ready}
           onClick={() => {
@@ -179,10 +180,10 @@ export function DraftConflictReview({
           type="button"
         >
           Apply choices to editor
-        </button>
-        <button className="ui-button" disabled={busy} onClick={onDiscard} type="button">
+        </Button>
+        <Button className="ui-button" disabled={busy} onClick={onDiscard} type="button">
           Discard my edits
-        </button>
+        </Button>
       </div>
     </section>
   );

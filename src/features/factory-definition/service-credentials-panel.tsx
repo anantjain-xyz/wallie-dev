@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import { SelectField } from "@/components/ui/select";
 import {
@@ -222,7 +223,7 @@ export function ServiceCredentialsPanel({
                     ? "Binding unavailable"
                     : "No service credential attached"}
         </p>
-        <button
+        <Button
           className="ui-button"
           disabled={busy}
           onClick={() => void refreshStatus()}
@@ -230,7 +231,7 @@ export function ServiceCredentialsPanel({
           type="button"
         >
           Refresh status
-        </button>
+        </Button>
       </div>
       {scope.provider === "opencode" ? (
         <p className="text-xs text-muted">
@@ -288,13 +289,13 @@ export function ServiceCredentialsPanel({
               value={validSecret}
               wrap
             />
-            <button className="ui-button" disabled={locked || !validSecret} type="submit">
+            <Button className="ui-button" disabled={locked || !validSecret} type="submit">
               <ActionButtonLabel
                 idle="Attach saved secret"
                 pending={pending === "attach"}
                 pendingLabel="Attaching…"
               />
-            </button>
+            </Button>
           </form>
         ) : (
           <p className="text-sm text-muted">Save a workspace secret to attach it to this grant.</p>
@@ -303,14 +304,14 @@ export function ServiceCredentialsPanel({
       {loadError ? null : (
         <div className="flex flex-wrap items-center gap-2">
           {usable && canUseBinding ? (
-            <button
+            <Button
               className="ui-button"
               disabled={locked}
               onClick={() => onUseBinding(usable.id)}
               type="button"
             >
               Add binding to draft
-            </button>
+            </Button>
           ) : null}
           {active ? (
             <DestructiveConfirmationDialog
@@ -335,9 +336,9 @@ export function ServiceCredentialsPanel({
               restoreFocusRef={refreshButton}
               title="Revoke this credential binding?"
               trigger={
-                <button className="ui-button-danger" disabled={locked} type="button">
+                <Button className="ui-button-danger" disabled={locked} type="button">
                   {revokeLabel}
-                </button>
+                </Button>
               }
             />
           ) : null}

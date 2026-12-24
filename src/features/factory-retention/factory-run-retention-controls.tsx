@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import type { FlashMessage } from "@/features/settings/settings-types";
 import { InlineActionMessage, settingsSubheadingClass } from "@/features/settings/settings-ui";
@@ -282,7 +283,7 @@ export function FactoryRunRetentionControls({
                       : "Couldn’t confirm the save. Reload the saved limits and review before trying again.",
                 }}
               />
-              <button
+              <Button
                 className="ui-button-primary min-h-11 sm:min-h-9"
                 disabled={busy}
                 onClick={() => void reloadSavedLimits()}
@@ -294,7 +295,7 @@ export function FactoryRunRetentionControls({
                   pending={busy}
                   pendingLabel="Reloading…"
                 />
-              </button>
+              </Button>
             </div>
           ) : null}
           <fieldset className="min-w-0" disabled={busy}>
@@ -348,18 +349,18 @@ export function FactoryRunRetentionControls({
             ))}
           </fieldset>
           {!needsReload ? (
-            <button
+            <Button
               className="ui-button-primary min-h-11 sm:min-h-9"
               disabled={busy}
               ref={saveButtonRef}
               type="submit"
             >
               <ActionButtonLabel idle="Save retention" pending={busy} pendingLabel="Saving…" />
-            </button>
+            </Button>
           ) : null}
         </form>
       ) : message?.kind === "error" ? (
-        <button
+        <Button
           className="ui-button min-h-11 sm:min-h-9"
           onClick={() => {
             setMessage(null);
@@ -368,7 +369,7 @@ export function FactoryRunRetentionControls({
           type="button"
         >
           Retry loading retention
-        </button>
+        </Button>
       ) : (
         <p className="text-sm text-muted" role="status">
           Loading retention…

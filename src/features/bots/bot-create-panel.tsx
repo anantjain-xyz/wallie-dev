@@ -11,6 +11,7 @@ import {
 import { WallieBot } from "@/components/shared/wallie-avatar";
 import { WALLIE_COLOR_VALUES } from "@/components/shared/wallie-looks";
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
 import { botJobProblem, type BotColor, type BotLook } from "@/lib/bots/appearance";
 import { cn } from "@/lib/utils";
@@ -88,7 +89,7 @@ function BotCreateStage({ draft, mood }: { draft: BotCreateDraft; mood: "hello" 
   return (
     <div
       aria-hidden="true"
-      className="flex flex-col items-center justify-center gap-1 border-border bg-canvas px-6 pt-4 pb-6 text-center max-sm:-mx-[var(--overlay-gutter-inline)] max-sm:mb-4 max-sm:border-b max-sm:px-4 max-sm:pt-2 max-sm:pb-4 sm:border-e"
+      className="flex flex-col items-center justify-center gap-1 border-border bg-control-muted px-6 pt-4 pb-6 text-center max-sm:-mx-[var(--overlay-gutter-inline)] max-sm:mb-4 max-sm:border-b max-sm:px-4 max-sm:pt-2 max-sm:pb-4 sm:border-e"
       data-bot-create-preview={`${draft.look} ${draft.color}`}
       {...WALLIE_POKE_HOST}
     >
@@ -150,9 +151,9 @@ export function BotCreatePanel({
             Details to make room; archived bots keep their conversations.
           </p>
           <DialogFooter className="mt-0">
-            <button className="ui-button min-h-9 text-sm" onClick={onCancel} type="button">
+            <Button className="ui-button min-h-9 text-sm" onClick={onCancel} type="button">
               Close
-            </button>
+            </Button>
           </DialogFooter>
         </div>
       </div>
@@ -217,10 +218,10 @@ export function BotCreatePanel({
             <button
               aria-pressed={draft.template === template.id}
               className={cn(
-                "inline-flex min-h-8 items-center gap-1.5 rounded-content border bg-sheet py-1 ps-1.5 pe-2.5 text-sm font-medium whitespace-nowrap transition-[border-color,background-color] duration-150 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60",
+                "inline-flex min-h-8 items-center gap-1.5 rounded-control border bg-sheet py-1 ps-2 pe-3 text-sm font-medium whitespace-nowrap transition-[border-color,background-color] duration-150 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60",
                 draft.template === template.id
-                  ? "border-foreground bg-control-muted shadow-[inset_0_0_0_1px_var(--foreground)]"
-                  : "border-border-strong hover:border-border-control hover:bg-control-hover",
+                  ? "border-accent bg-accent-soft shadow-[inset_0_0_0_1px_var(--accent)]"
+                  : "border-border hover:border-border-control hover:bg-control-hover",
               )}
               data-bot-create-template={template.id}
               disabled={pending}
@@ -403,22 +404,22 @@ export function BotCreatePanel({
           </p>
         ) : null}
         <DialogFooter className="mt-0 items-center sm:sticky sm:bottom-0 sm:z-[1] sm:-mx-6 sm:border-t sm:border-border sm:bg-overlay sm:px-6 sm:py-4">
-          <button
+          <Button
             className="ui-button min-h-9 text-sm"
             disabled={pending}
             onClick={onCancel}
             type="button"
           >
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
             aria-disabled={nameProblem || jobProblem || instructionsProblem ? true : undefined}
             className="ui-button-primary min-h-9 text-sm"
             disabled={pending}
             type="submit"
           >
             <ActionButtonLabel idle="Create bot" pending={pending} pendingLabel="Creating…" />
-          </button>
+          </Button>
         </DialogFooter>
       </form>
     </div>

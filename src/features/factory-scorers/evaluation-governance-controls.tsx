@@ -4,6 +4,7 @@ import { useRef, useState, type FormEvent } from "react";
 import type { z } from "zod";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select";
 import {
   type EvaluationGovernanceCommand,
@@ -94,13 +95,13 @@ export function AdjudicationForm({ endpoint }: { endpoint: string }) {
           rows={3}
         />
       </label>
-      <button
+      <Button
         className="ui-button-primary px-3 py-2"
         disabled={action.busy || action.conflict}
         type="submit"
       >
         <ActionButtonLabel idle="Save adjudication" pending={action.busy} pendingLabel="Saving" />
-      </button>
+      </Button>
       <GovernanceFeedback action={action} />
     </form>
   );
@@ -147,7 +148,7 @@ export function ReevaluationForm({
           }))}
           required
         />
-        <button
+        <Button
           className="ui-button-primary px-3 py-2"
           disabled={action.busy || action.conflict}
           type="submit"
@@ -157,7 +158,7 @@ export function ReevaluationForm({
             pending={action.busy}
             pendingLabel="Queueing"
           />
-        </button>
+        </Button>
       </div>
       <GovernanceFeedback action={action} />
     </form>

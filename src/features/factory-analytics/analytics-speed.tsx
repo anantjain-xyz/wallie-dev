@@ -23,7 +23,7 @@ import {
   type FlowSummary,
 } from "./analytics-model";
 import {
-  ButtonLink,
+  NoteButtonLink,
   MeasureNote,
   Panel,
   SectionDisclosure,
@@ -70,7 +70,7 @@ export function AnalyticsSpeed({ periods, query, href, fieldsHref }: AnalyticsSe
       >
         <div className="ui-sheet min-w-0 divide-y divide-border">
           {!current ? (
-            <SheetNote action={<ButtonLink href={fieldsHref({})}>Try again</ButtonLink>}>
+            <SheetNote action={<NoteButtonLink href={fieldsHref({})}>Try again</NoteButtonLink>}>
               Timing couldn’t load. Session work and recording continue.
             </SheetNote>
           ) : (

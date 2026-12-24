@@ -5,10 +5,5 @@ type SkeletonBlockProps = {
 };
 
 export function SkeletonBlock({ className }: SkeletonBlockProps) {
-  return (
-    <div
-      aria-hidden="true"
-      className={cn("animate-pulse rounded-content bg-control-muted", className)}
-    />
-  );
+  return <div aria-hidden="true" className={cn("ui-skeleton", className)} />;
 }

@@ -16,6 +16,7 @@ import {
 import { z } from "zod";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { DestructiveConfirmationDialog } from "@/components/ui/destructive-confirmation-dialog";
 import {
   Dialog,
@@ -432,9 +433,9 @@ export function RenameGroupButton({ currentName }: { currentName: string }) {
       open={open}
     >
       <DialogTrigger asChild>
-        <button className="ui-button" type="button">
+        <Button className="ui-button" type="button">
           Rename group
-        </button>
+        </Button>
       </DialogTrigger>
       <DialogContent
         description="The name shows in the list and on this page. Renaming doesn’t change which runs are in the group."
@@ -459,25 +460,25 @@ export function RenameGroupButton({ currentName }: { currentName: string }) {
                 {error.text}
               </p>
               {conflict ? (
-                <button className="ui-button" disabled={refreshing} onClick={reload} type="button">
+                <Button className="ui-button" disabled={refreshing} onClick={reload} type="button">
                   Reload group
-                </button>
+                </Button>
               ) : null}
             </div>
           ) : null}
           <DialogFooter>
             <DialogClose asChild>
-              <button className="ui-button" disabled={saving === "label"} type="button">
+              <Button className="ui-button" disabled={saving === "label"} type="button">
                 Cancel
-              </button>
+              </Button>
             </DialogClose>
-            <button className="ui-button-primary" disabled={busy || conflict} type="submit">
+            <Button className="ui-button-primary" disabled={busy || conflict} type="submit">
               <ActionButtonLabel
                 idle="Save name"
                 pending={saving === "label"}
                 pendingLabel="Saving…"
               />
-            </button>
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -538,12 +539,12 @@ export function DiagnosisButton({
   return (
     <Dialog onOpenChange={(next) => !sending && setOpen(next)} open={open}>
       <DialogTrigger asChild>
-        <button
+        <Button
           className={primary ? "ui-button-primary" : "ui-button px-2.5 py-1 text-xs"}
           type="button"
         >
           {showing ? "View diagnosis" : "Request diagnosis"}
-        </button>
+        </Button>
       </DialogTrigger>
       <DialogContent
         description="An agent reads up to 12 of the most recent sessions with evidence and looks for likely causes. It doesn’t change the factory; any proposals it drafts appear in Improvements."
@@ -559,9 +560,9 @@ export function DiagnosisButton({
             ) : null}
             <DialogFooter>
               <DialogClose asChild>
-                <button className="ui-button" type="button">
+                <Button className="ui-button" type="button">
                   Close
-                </button>
+                </Button>
               </DialogClose>
             </DialogFooter>
           </div>
@@ -598,17 +599,17 @@ export function DiagnosisButton({
             <DiagnosisStatusText state={diagnosis} />
             <DialogFooter>
               <DialogClose asChild>
-                <button className="ui-button" disabled={sending} type="button">
+                <Button className="ui-button" disabled={sending} type="button">
                   Cancel
-                </button>
+                </Button>
               </DialogClose>
-              <button className="ui-button-primary" disabled={sending || !choice} type="submit">
+              <Button className="ui-button-primary" disabled={sending || !choice} type="submit">
                 <ActionButtonLabel
                   idle="Request diagnosis"
                   pending={sending}
                   pendingLabel="Requesting…"
                 />
-              </button>
+              </Button>
             </DialogFooter>
           </form>
         ) : (
@@ -620,9 +621,9 @@ export function DiagnosisButton({
                   ? "A diagnosis needs an agent with a saved prompt, and none of the first 50 agents by name has one."
                   : "A diagnosis needs an agent with a saved prompt, and this factory has none yet."}
             </p>
-            <Link className="ui-button" href={agentsHref} prefetch={false}>
+            <ButtonLink className="ui-button" href={agentsHref} prefetch={false}>
               Open agents
-            </Link>
+            </ButtonLink>
           </div>
         )}
       </DialogContent>
@@ -666,9 +667,9 @@ export function DismissGroupButton() {
       pendingLabel="Dismissing…"
       title="Dismiss this failure group?"
       trigger={
-        <button className="ui-button px-2.5 py-1 text-xs" disabled={busy || conflict} type="button">
+        <Button className="ui-button px-2.5 py-1 text-xs" disabled={busy || conflict} type="button">
           Dismiss group
-        </button>
+        </Button>
       }
     />
   );
@@ -679,7 +680,7 @@ export function DismissGroupButton() {
 export function SplitToggle() {
   const { busy, conflict, splitOpen, setSplitOpen, splitPanelId } = useActions();
   return (
-    <button
+    <Button
       aria-controls={splitPanelId}
       aria-expanded={splitOpen}
       className="ui-button px-2.5 py-1 text-xs"
@@ -688,7 +689,7 @@ export function SplitToggle() {
       type="button"
     >
       Select runs
-    </button>
+    </Button>
   );
 }
 
@@ -783,14 +784,14 @@ function SplitForm({
       {split.firstPage || split.nextPage ? (
         <nav aria-label="Split run pages" className="flex flex-wrap gap-2">
           {split.firstPage ? (
-            <Link className="ui-button" href={split.firstPage} scroll={false}>
+            <ButtonLink className="ui-button" href={split.firstPage} scroll={false}>
               First runs page
-            </Link>
+            </ButtonLink>
           ) : null}
           {split.nextPage ? (
-            <Link className="ui-button" href={split.nextPage} scroll={false}>
+            <ButtonLink className="ui-button" href={split.nextPage} scroll={false}>
               More runs
-            </Link>
+            </ButtonLink>
           ) : null}
         </nav>
       ) : null}
@@ -819,9 +820,9 @@ function SplitForm({
           ))}
         </ul>
       ) : null}
-      <button className="ui-button-primary" disabled={disabled || !selected.size} type="submit">
+      <Button className="ui-button-primary" disabled={disabled || !selected.size} type="submit">
         <ActionButtonLabel idle="Split group" pending={saving} pendingLabel="Splitting…" />
-      </button>
+      </Button>
     </form>
   );
 }
@@ -840,9 +841,9 @@ export function ReviewOutcome() {
         {shown ? message.text : "This group changed. Reload it before making another change."}
       </p>
       {conflict ? (
-        <button className="ui-button" disabled={refreshing} onClick={reload} type="button">
+        <Button className="ui-button" disabled={refreshing} onClick={reload} type="button">
           Reload group
-        </button>
+        </Button>
       ) : null}
     </div>
   );

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { GitHubIcon } from "@/components/shared/icons/github-icon";
+import { Button, ButtonAnchor } from "@/components/ui/button";
 import { ReviewUnifiedDiff } from "./review-unified-diff";
 import { usePrDiff } from "./use-pr-diff";
 
@@ -83,7 +84,7 @@ function SessionReviewDiffRevision({
           {open ? (
             <button
               type="button"
-              className="min-h-11 rounded-content px-3 text-xs font-medium text-muted hover:bg-control-muted hover:text-foreground"
+              className="min-h-11 rounded-full px-3 text-xs font-medium text-muted hover:bg-control-muted hover:text-foreground"
               disabled={loading}
               onClick={() => void refresh()}
             >
@@ -94,7 +95,7 @@ function SessionReviewDiffRevision({
             type="button"
             aria-controls="review-evidence-diff-region"
             aria-expanded={open}
-            className="min-h-11 rounded-content px-3 text-xs font-medium text-accent hover:bg-control-muted"
+            className="min-h-11 rounded-full px-3 text-xs font-medium text-accent hover:bg-control-muted"
             onClick={onToggle}
           >
             {open ? "Hide code changes" : "Show code changes"}
@@ -115,11 +116,11 @@ function SessionReviewDiffRevision({
             >
               <p className="text-xs text-danger">{error}</p>
               <div className="mt-2 flex flex-wrap gap-2">
-                <button type="button" className="ui-button min-h-11" onClick={() => void refresh()}>
+                <Button type="button" className="ui-button min-h-11" onClick={() => void refresh()}>
                   Retry
-                </button>
+                </Button>
                 {fullDiffUrl ? (
-                  <a
+                  <ButtonAnchor
                     className="ui-button min-h-11"
                     href={fullDiffUrl}
                     rel="noreferrer"
@@ -127,7 +128,7 @@ function SessionReviewDiffRevision({
                   >
                     Open full diff on GitHub
                     <span className="sr-only"> (opens in a new tab)</span>
-                  </a>
+                  </ButtonAnchor>
                 ) : null}
               </div>
             </div>
@@ -202,7 +203,7 @@ function SessionReviewDiffRevision({
                   {value.files.map((file) => (
                     <li
                       key={`${file.status}:${file.filename}`}
-                      className="min-w-0 rounded-content border border-border p-3"
+                      className="min-w-0 border-t border-border pt-4 first:border-t-0 first:pt-0"
                     >
                       <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
                         <div className="min-w-0">
@@ -263,7 +264,7 @@ function SessionReviewDiffRevision({
                 </p>
               ) : null}
               {fullDiffUrl ? (
-                <a
+                <ButtonAnchor
                   className="ui-button mt-3 min-h-11"
                   href={fullDiffUrl}
                   rel="noreferrer"
@@ -272,7 +273,7 @@ function SessionReviewDiffRevision({
                   <GitHubIcon className="size-4" />
                   Open full diff on GitHub
                   <span className="sr-only"> (opens in a new tab)</span>
-                </a>
+                </ButtonAnchor>
               ) : null}
             </>
           ) : null}

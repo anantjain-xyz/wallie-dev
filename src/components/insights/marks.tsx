@@ -169,7 +169,13 @@ export function SegmentBar({
                 "min-w-0.5",
                 tall &&
                   "overflow-hidden whitespace-nowrap rounded-content px-2 text-xs font-semibold leading-7",
-                tall && (segment.color === "muted" ? "text-foreground" : "text-white"),
+                // White reads only on the light theme's indigo; black on every other fill.
+                tall &&
+                  (segment.color === "muted"
+                    ? "text-foreground"
+                    : color === "var(--viz-1)"
+                      ? "text-white dark:text-black"
+                      : "text-black"),
               )}
               style={{ background: color, ...weight(segment.value) }}
             >
@@ -621,7 +627,7 @@ export function HeatStrip({
             <Tooltip content={`${cell.label}: ${formatValue(cell.value, format)}`} key={index}>
               <i
                 className={cn(
-                  "block rounded-content",
+                  "block rounded-[3px]",
                   size === "sm" && "h-2 w-2",
                   size === "md" && "aspect-square max-h-[22px]",
                   size === "fill" && "flex-1",

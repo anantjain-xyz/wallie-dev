@@ -3,6 +3,7 @@
 import { type RefObject, useId, useState } from "react";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
+import { Button } from "@/components/ui/button";
 import { DialogContent, DialogFooter, useDialogDrawerDocked } from "@/components/ui/dialog";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { DictationButton } from "@/features/dictation/dictation-button";
@@ -168,7 +169,7 @@ export function SessionFeedbackSheet({
           {feedbackVersion ? (
             <span
               aria-hidden="true"
-              className="rounded-content bg-control-muted px-1.5 py-0.5 text-xs font-medium [overflow-wrap:anywhere]"
+              className="rounded-full bg-control-muted px-2 py-0.5 text-xs font-medium [overflow-wrap:anywhere]"
             >
               {feedbackVersion}
             </span>
@@ -308,24 +309,24 @@ export function SessionFeedbackSheet({
           </div>
           <div className="flex flex-wrap items-center gap-3">
             {reviewSnapshot?.nextCursor ? (
-              <button
+              <Button
                 type="button"
                 className="ui-button min-h-11"
                 disabled={reviewLoading || commentsChanged || Boolean(reviewError)}
                 onClick={() => onLoadMore(reviewSnapshot.nextCursor)}
               >
                 Load more threads
-              </button>
+              </Button>
             ) : null}
             {reviewError || (commentsChanged && exactReviewRevision === undefined) ? (
-              <button
+              <Button
                 type="button"
                 className="ui-button min-h-11"
                 disabled={reviewLoading}
                 onClick={onReloadComments}
               >
                 {reviewError ? "Reload comments" : "Review updated comments"}
-              </button>
+              </Button>
             ) : null}
             {selectedThreadIds.length ? (
               <p className="text-xs text-muted" role="status">
@@ -338,7 +339,7 @@ export function SessionFeedbackSheet({
       ) : null}
       <DialogFooter className="flex-wrap max-sm:flex-row max-sm:flex-nowrap">
         {sessionId ? (
-          <button
+          <Button
             type="button"
             className="ui-button max-sm:min-h-11 max-sm:flex-1 md:flex-1 md:whitespace-nowrap"
             disabled={
@@ -355,18 +356,18 @@ export function SessionFeedbackSheet({
             onClick={onPreview}
           >
             {previewLoading ? "Loading preview…" : "Preview feedback"}
-          </button>
+          </Button>
         ) : null}
         {/* The sheet and the docked drawer close from their own header control. */}
-        <button
+        <Button
           type="button"
           className="ui-button max-sm:hidden md:hidden"
           disabled={phaseActionBusy}
           onClick={onClose}
         >
           Close
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
           aria-keyshortcuts={SESSION_SUBMIT_KEY_SHORTCUTS}
           className="ui-button-primary max-sm:min-h-11 max-sm:flex-1 md:flex-1 md:whitespace-nowrap"
@@ -389,7 +390,7 @@ export function SessionFeedbackSheet({
           {submitShortcutHint ? (
             <ShortcutHint className="ms-2" keys={[submitShortcutHint]} tone="on-primary" />
           ) : null}
-        </button>
+        </Button>
       </DialogFooter>
       {previewText !== null ? (
         <section aria-label="Feedback preview" className="mt-3 min-w-0 border-t border-border pt-3">
