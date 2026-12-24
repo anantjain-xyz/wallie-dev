@@ -8,6 +8,7 @@ import type {
 } from "@/features/pipeline/types";
 import { PIPELINE_DASHBOARD_PAGE_SIZE } from "@/features/pipeline/types";
 import { encodePipelineDashboardCursor } from "@/features/pipeline/cursor";
+import { compareSessionTimestamps } from "@/features/sessions/optimistic";
 
 export type PipelineRecoveryChanges = {
   sessions: Map<string, PipelineDashboardCard | null>;
@@ -19,11 +20,15 @@ export type PipelineRecoveryChanges = {
   pullRequests: Map<string, PipelineDashboardPullRequest[]>;
 };
 
+/** Session version at which Realtime removed each card; null for a deleted session. */
+type RemovedPipelineCards = ReadonlyMap<string, string | null>;
+
 export type PipelineBoardAction =
   | { lanes: PipelineDashboardLane[]; changes?: PipelineRecoveryChanges; type: "recover" }
   | {
       invalidatedCardIds?: ReadonlySet<string>;
       lanes: PipelineDashboardLane[];
+      removedCards?: RemovedPipelineCards;
       type: "reconcile";
     }
   | { card: PipelineDashboardCard; isInsert: boolean; type: "upsert" }
@@ -167,12 +172,52 @@ export function createPipelineBoardState(lanes: PipelineDashboardLane[]): Pipeli
   return { cardsById, lanes: normalizedLanes, offPageCardLaneKeys: {} };
 }
 
+/** A route refresh can be read before Realtime rows this board already applied. */
+function withNewerLiveCards(
+  refreshed: PipelineBoardState,
+  current: PipelineBoardState,
+  invalidatedCardIds: ReadonlySet<string>,
+  removedCards: RemovedPipelineCards,
+): PipelineBoardState {
+  let board = refreshed;
+  for (const [id, card] of Object.entries(refreshed.cardsById)) {
+    const removedAt = removedCards.get(id);
+    if (
+      removedAt === null ||
+      (removedAt !== undefined && compareSessionTimestamps(card.updatedAt, removedAt) <= 0)
+    ) {
+      board = removePipelineCard(board, id);
+      continue;
+    }
+    const live = current.cardsById[id];
+    if (
+      !live ||
+      invalidatedCardIds.has(id) ||
+      compareSessionTimestamps(live.updatedAt, card.updatedAt) <= 0
+    )
+      continue;
+    const moved = upsertPipelineCard(board, live, false);
+    if (moved === board) continue; // The snapshot has no lane for the live stage.
+    // The upsert keeps the snapshot's pull requests; the live card's are newer too.
+    board = moved.cardsById[id]
+      ? { ...moved, cardsById: { ...moved.cardsById, [id]: live } }
+      : moved;
+  }
+  return board;
+}
+
 function reconcilePipelineBoard(
   current: PipelineBoardState,
   refreshedLanes: PipelineDashboardLane[],
   invalidatedCardIds: ReadonlySet<string> = new Set(),
+  removedCards: RemovedPipelineCards = new Map(),
 ): PipelineBoardState {
-  const refreshed = createPipelineBoardState(refreshedLanes);
+  const refreshed = withNewerLiveCards(
+    createPipelineBoardState(refreshedLanes),
+    current,
+    invalidatedCardIds,
+    removedCards,
+  );
   const currentByLane = new Map(current.lanes.map((lane) => [pipelineLaneKey(lane), lane]));
   const refreshedCardOwner = new Map(
     refreshed.lanes.flatMap((lane) =>
@@ -502,7 +547,12 @@ export function pipelineBoardReducer(
     case "append-page":
       return appendPipelineBoardLanePage(state, action.page);
     case "reconcile":
-      return reconcilePipelineBoard(state, action.lanes, action.invalidatedCardIds);
+      return reconcilePipelineBoard(
+        state,
+        action.lanes,
+        action.invalidatedCardIds,
+        action.removedCards,
+      );
     case "remove":
       return removePipelineCard(state, action.cardId);
     case "update-pull-requests":

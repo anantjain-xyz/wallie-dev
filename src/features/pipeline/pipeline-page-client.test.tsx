@@ -2083,3 +2083,81 @@ describe("PipelinePageClient", () => {
     ).toBe(query);
   });
 });
+
+// The sidebar's archive and Undo call router.refresh() while the board is open. The refreshed
+// page props are a snapshot read before the Realtime events below, and land after them.
+describe("a route refresh that lands after newer Realtime rows", () => {
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  async function liveBoard() {
+    vi.useFakeTimers();
+    const supabase = installSupabaseMock();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => snapshotResponse(initialData())),
+    );
+    const view = render(<PipelinePageClient initialData={initialData()} />);
+    await act(async () => {
+      await vi.dynamicImportSettled();
+      supabase.getStatusHandler()("SUBSCRIBED");
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(1_000));
+    return { supabase, view };
+  }
+  const settle = () => act(async () => vi.advanceTimersByTimeAsync(60_000));
+
+  it("keeps the newer review status", async () => {
+    const { supabase, view } = await liveBoard();
+    act(() =>
+      supabase.getSessionsHandler()?.({
+        eventType: "UPDATE",
+        new: sessionRow(
+          card(3, BUILD_STAGE_ID, {
+            phaseStatus: "awaiting_review",
+            updatedAt: "2026-07-17T01:00:00.000Z",
+          }),
+        ),
+      }),
+    );
+    const link = () => screen.getByRole("link", { name: /Session 3/ }).getAttribute("aria-label");
+    const live = link();
+    expect(live).toMatch(/review/i);
+    view.rerender(<PipelinePageClient initialData={initialData()} />);
+    await settle();
+    expect(link()).toBe(live);
+  });
+
+  it("does not bring back a session that was archived meanwhile", async () => {
+    const { supabase, view } = await liveBoard();
+    act(() =>
+      supabase.getSessionsHandler()?.({
+        eventType: "UPDATE",
+        new: { ...sessionRow(card(3, BUILD_STAGE_ID)), archived_at: "2026-07-17T01:00:00.000Z" },
+      }),
+    );
+    expect(screen.queryByText("Session 3")).toBeNull();
+    view.rerender(<PipelinePageClient initialData={initialData()} />);
+    await settle();
+    expect(screen.queryByText("Session 3")).toBeNull();
+  });
+
+  it("brings back a session that was unarchived after its removal", async () => {
+    const { supabase, view } = await liveBoard();
+    act(() =>
+      supabase.getSessionsHandler()?.({
+        eventType: "UPDATE",
+        new: { ...sessionRow(card(3, BUILD_STAGE_ID)), archived_at: "2026-07-17T01:00:00.000Z" },
+      }),
+    );
+    const refreshed = initialData();
+    for (const lane of refreshed.lanes)
+      lane.cards = lane.cards.map((item) => ({ ...item, updatedAt: "2026-07-17T02:00:00.000Z" }));
+    view.rerender(<PipelinePageClient initialData={refreshed} />);
+    await settle();
+    expect(screen.getByText("Session 3")).toBeTruthy();
+  });
+});

@@ -346,6 +346,31 @@ describe("pipelineBoardReducer", () => {
     expect(removed.offPageCardLaneKeys[inserted.id]).toBeUndefined();
   });
 
+  it("keeps a live card in its newer lane when an older snapshot is reconciled", () => {
+    const initial = board();
+    const moved = {
+      ...initial.cardsById[card(1).id]!,
+      currentStageId: BUILD_STAGE_ID,
+      updatedAt: "2026-07-19T00:00:00Z",
+    };
+    const live = pipelineBoardReducer(
+      pipelineBoardReducer(initial, { card: moved, isInsert: false, type: "upsert" }),
+      { cardId: card(2).id, type: "remove" },
+    );
+    const next = pipelineBoardReducer(live, {
+      lanes: [
+        lane(PLAN_STAGE_ID, "Plan", [card(1), card(2)]),
+        lane(BUILD_STAGE_ID, "Build", [card(3, BUILD_STAGE_ID)]),
+      ],
+      removedCards: new Map([[card(2).id, null]]),
+      type: "reconcile",
+    });
+
+    expect(next.lanes.map((item) => item.cardIds)).toEqual([[], [moved.id, card(3).id]]);
+    expect(next.lanes.map((item) => item.totalCount)).toEqual([0, 2]);
+    expect(next.cardsById[moved.id]).toBe(moved);
+  });
+
   it("keeps a full destination slice bounded when a loaded card moves into it", () => {
     const buildCards = Array.from({ length: 25 }, (_, index) =>
       card(
