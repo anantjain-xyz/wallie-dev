@@ -370,6 +370,54 @@ function SessionDetailContent({
   const [session, setSession] = useState(initialData.session);
   const latestSessionRef = useRef(session);
   latestSessionRef.current = session;
+  // The session as the server last reported it, without optimistic changes: what a refused
+  // write rolls back to, even when a confirmed value equals the optimistic one.
+  const confirmedSessionRef = useRef(initialData.session);
+  // A title receipt says nothing about the session's other fields, so it keeps its own version.
+  const titleReceiptRef = useRef<{ title: string; updatedAt: string } | null>(null);
+  function confirmSession(update: (current: SessionReviewSession) => SessionReviewSession) {
+    confirmedSessionRef.current = update(confirmedSessionRef.current);
+    setSession(update);
+  }
+  /** Keep a saved title when a row or snapshot read before the save arrives after it. */
+  function savedTitle(title: string, updatedAt: string) {
+    const receipt = titleReceiptRef.current;
+    return receipt && compareSessionTimestamps(updatedAt, receipt.updatedAt) < 0
+      ? receipt.title
+      : title;
+  }
+  const applySnapshot = useEffectEvent(
+    (
+      baseline: SessionReviewSession,
+      incoming: SessionReviewSession,
+      changes: Parameters<typeof reconcileSessionRecoverySnapshot>[3],
+    ) => {
+      const snapshot = { ...incoming, title: savedTitle(incoming.title, incoming.updatedAt) };
+      if (compareSessionTimestamps(snapshot.updatedAt, confirmedSessionRef.current.updatedAt) >= 0)
+        confirmedSessionRef.current = snapshot;
+      const recovered = reconcileSessionRecoverySnapshot(
+        baseline,
+        latestSessionRef.current,
+        snapshot,
+        changes,
+      );
+      setSession(recovered);
+      return recovered;
+    },
+  );
+  function rollbackSession(optimisticPatch: SessionMutationPatch) {
+    const confirmed = {
+      ...confirmedSessionRef.current,
+      rejectionCount: confirmedSessionRef.current.rejectionCount ?? 0,
+    };
+    const confirmedPatch = Object.fromEntries(
+      Object.keys(optimisticPatch).map((key) => [
+        key,
+        confirmed[key as keyof SessionReviewSession],
+      ]),
+    ) as SessionMutationPatch;
+    setSession((current) => rollbackSessionMutationPatch(current, optimisticPatch, confirmedPatch));
+  }
   const creatorDisplayName = initialData.creatorDisplayName;
   const [stageSelection, setSelectedStageSlug] = useState<string>(() => {
     const fromUrl = searchParams.get(ARTIFACT_STAGE_PARAM);
@@ -872,13 +920,7 @@ function SessionDetailContent({
     refreshBaselineRef.current = null;
     appliedSnapshotRef.current = initialData.session;
     const current = latestSessionRef.current;
-    const recovered = reconcileSessionRecoverySnapshot(
-      baseline,
-      current,
-      initialData.session,
-      changes,
-    );
-    setSession(recovered);
+    const recovered = applySnapshot(baseline, initialData.session, changes);
     if (initialData.session.currentStageId === recovered.currentStageId) {
       setCanApprove(canReview);
       if (initialData.session.phaseStatus === recovered.phaseStatus) {
@@ -984,7 +1026,7 @@ function SessionDetailContent({
       const previousCurrentStageSlug = session.currentStageSlug;
       void loadSessionStateFromClient({ sessionId: session.id })
         .then((result) => {
-          setSession((current) => reconcilePhaseMutationResult(current, result));
+          confirmSession((current) => reconcilePhaseMutationResult(current, result));
           setSelectedStageSlug((currentSlug) =>
             currentSlug === previousCurrentStageSlug ? result.currentStage.slug : currentSlug,
           );
@@ -1004,9 +1046,14 @@ function SessionDetailContent({
     let previousCurrentStageSlug: string | null = null;
     let nextCurrentStageSlug: string | null = null;
 
+    const confirmedRow = { ...row, title: savedTitle(row.title, row.updated_at) };
+    confirmedSessionRef.current = mergeSessionRealtimeRow(
+      confirmedSessionRef.current,
+      confirmedRow,
+    );
     setSession((currentSession) => {
       previousCurrentStageSlug = currentSession.currentStageSlug;
-      const nextSession = mergeSessionRealtimeRow(currentSession, row);
+      const nextSession = mergeSessionRealtimeRow(currentSession, confirmedRow);
 
       nextCurrentStageSlug = nextSession.currentStageSlug;
       return nextSession;
@@ -1057,13 +1104,7 @@ function SessionDetailContent({
       if (signal.aborted) return;
       if (recoveryIsBusy()) throw new RecoveryDeferredError();
       const current = latestSessionRef.current;
-      const recovered = reconcileSessionRecoverySnapshot(
-        baseline,
-        current,
-        result.review.session,
-        changes,
-      );
-      setSession(recovered);
+      const recovered = applySnapshot(baseline, result.review.session, changes);
       if (
         result.review.session.currentStageId === recovered.currentStageId &&
         result.review.session.phaseStatus === recovered.phaseStatus
@@ -1320,15 +1361,6 @@ function SessionDetailContent({
     startInteraction(action, "/w/[workspaceSlug]/sessions/[sessionNumber]");
 
     const previousStageSlug = session.currentStageSlug;
-    const previousPatch: SessionMutationPatch = {
-      archivedAt: session.archivedAt,
-      currentArtifactId: session.currentArtifactId ?? null,
-      currentArtifactVersion: session.currentArtifactVersion,
-      currentStageId: session.currentStageId,
-      phaseStatus: session.phaseStatus,
-      rejectionCount: session.rejectionCount ?? 0,
-      updatedAt: session.updatedAt,
-    };
     const optimisticPatch: SessionMutationPatch = {
       phaseStatus: "rejected",
       rejectionCount: (session.rejectionCount ?? 0) + 1,
@@ -1417,7 +1449,7 @@ function SessionDetailContent({
               updatedAt: result.updatedAt,
             });
           }
-          setSession((current) => {
+          confirmSession((current) => {
             const reconciled = reconcilePhaseMutationResult(current, result);
             if (
               !confirmedApproval ||
@@ -1440,10 +1472,7 @@ function SessionDetailContent({
           );
         },
         rollback: () => {
-          if (action !== "reject") return;
-          setSession((current) =>
-            rollbackSessionMutationPatch(current, optimisticPatch, previousPatch),
-          );
+          if (action === "reject") rollbackSession(optimisticPatch);
         },
       });
 
@@ -1507,15 +1536,20 @@ function SessionDetailContent({
     }
   }
 
-  function handleTitleChanged(nextTitle: string, updatedAt?: string, expectedTitle?: string) {
-    setSession((currentSession) => {
-      if (expectedTitle !== undefined && currentSession.title !== expectedTitle) {
-        return currentSession;
-      }
-      return updatedAt
-        ? reconcileSessionMutationPatch(currentSession, { title: nextTitle, updatedAt })
-        : applySessionMutationPatch(currentSession, { title: nextTitle });
-    });
+  function handleTitleSubmitted(title: string) {
+    setSession((current) => applySessionMutationPatch(current, { title }));
+  }
+
+  function handleTitleSaved(title: string, updatedAt: string) {
+    const newest = titleReceiptRef.current;
+    if (newest && compareSessionTimestamps(updatedAt, newest.updatedAt) < 0) return;
+    if (
+      compareSessionTimestamps(updatedAt, confirmedSessionRef.current.updatedAt) < 0 &&
+      latestSessionRef.current.title !== title
+    )
+      return; // A newer row already replaced this title.
+    titleReceiptRef.current = { title, updatedAt };
+    confirmSession((current) => applySessionMutationPatch(current, { title }));
   }
 
   async function handleStopRun() {
@@ -1529,10 +1563,6 @@ function SessionDetailContent({
     stopIntent.current = intent;
     setStopPending(true);
     const optimisticPatch: SessionMutationPatch = { phaseStatus: "rejected" };
-    const previousPatch: SessionMutationPatch = {
-      phaseStatus: session.phaseStatus,
-      updatedAt: session.updatedAt,
-    };
 
     try {
       await runOptimisticMutation({
@@ -1556,11 +1586,9 @@ function SessionDetailContent({
           }
           return body;
         },
-        commit: (result) => setSession((current) => reconcilePhaseMutationResult(current, result)),
-        rollback: () =>
-          setSession((current) =>
-            rollbackSessionMutationPatch(current, optimisticPatch, previousPatch),
-          ),
+        commit: (result) =>
+          confirmSession((current) => reconcilePhaseMutationResult(current, result)),
+        rollback: () => rollbackSession(optimisticPatch),
       });
       if (stopIntent.current === intent) stopIntent.current = null;
     } catch (error) {
@@ -1603,11 +1631,6 @@ function SessionDetailContent({
       archivedAt: new Date().toISOString(),
       ...(session.phaseStatus === "in_progress" ? { phaseStatus: "rejected" as const } : {}),
     };
-    const previousPatch: SessionMutationPatch = {
-      archivedAt: session.archivedAt,
-      phaseStatus: session.phaseStatus,
-      updatedAt: session.updatedAt,
-    };
 
     try {
       const result = await runOptimisticMutation({
@@ -1615,17 +1638,14 @@ function SessionDetailContent({
           setSession((current) => applySessionMutationPatch(current, optimisticPatch)),
         mutate: () => archiveSessionFromClient({ sessionId: session.id }),
         commit: (result) =>
-          setSession((current) =>
+          confirmSession((current) =>
             reconcileSessionMutationPatch(current, {
               archivedAt: result.archivedAt,
               phaseStatus: result.phaseStatus,
               updatedAt: result.updatedAt,
             }),
           ),
-        rollback: () =>
-          setSession((current) =>
-            rollbackSessionMutationPatch(current, optimisticPatch, previousPatch),
-          ),
+        rollback: () => rollbackSession(optimisticPatch),
       });
       setArchiveDialogOpen(false);
       if (!result.archivedAt) {
@@ -1684,10 +1704,6 @@ function SessionDetailContent({
     setArchiveError(null);
     setArchivePending("unarchive");
     const optimisticPatch: SessionMutationPatch = { archivedAt: null };
-    const previousPatch: SessionMutationPatch = {
-      archivedAt: currentSession.archivedAt,
-      updatedAt: currentSession.updatedAt,
-    };
 
     try {
       const result = await runOptimisticMutation({
@@ -1696,17 +1712,14 @@ function SessionDetailContent({
         mutate: () =>
           unarchiveSessionFromClient({ expectedArchivedAt, sessionId: currentSession.id }),
         commit: (result) =>
-          setSession((current) =>
+          confirmSession((current) =>
             reconcileSessionMutationPatch(current, {
               archivedAt: result.archivedAt,
               phaseStatus: result.phaseStatus,
               updatedAt: result.updatedAt,
             }),
           ),
-        rollback: () =>
-          setSession((current) =>
-            rollbackSessionMutationPatch(current, optimisticPatch, previousPatch),
-          ),
+        rollback: () => rollbackSession(optimisticPatch),
       });
       if (result.archivedAt !== null) return;
       pushToast({
@@ -1930,7 +1943,9 @@ function SessionDetailContent({
           workspaceSlug={initialData.workspaceSlug}
           title={
             <EditableSessionTitle
-              onTitleChanged={handleTitleChanged}
+              onTitleRejected={(title) => rollbackSession({ title })}
+              onTitleSaved={handleTitleSaved}
+              onTitleSubmitted={handleTitleSubmitted}
               sessionId={session.id}
               sessionNumber={session.number}
               title={session.title}
@@ -2196,12 +2211,16 @@ function SessionContextLink({ className }: { className?: string }) {
 }
 
 function EditableSessionTitle({
-  onTitleChanged,
+  onTitleRejected,
+  onTitleSaved,
+  onTitleSubmitted,
   sessionId,
   sessionNumber,
   title,
 }: {
-  onTitleChanged: (title: string, updatedAt?: string, expectedTitle?: string) => void;
+  onTitleRejected: (title: string) => void;
+  onTitleSaved: (title: string, updatedAt: string) => void;
+  onTitleSubmitted: (title: string) => void;
   sessionId: string;
   sessionNumber: number;
   title: string;
@@ -2257,7 +2276,7 @@ function EditableSessionTitle({
     setIsSaving(true);
     setError(null);
     setIsEditing(false);
-    onTitleChanged(normalizedTitle);
+    onTitleSubmitted(normalizedTitle);
 
     try {
       const result = await updateSessionTitleFromClient({
@@ -2265,10 +2284,10 @@ function EditableSessionTitle({
         title: normalizedTitle,
       });
       setDraftTitle(result.title);
-      onTitleChanged(result.title, result.updatedAt);
+      onTitleSaved(result.title, result.updatedAt);
       pushToast({ priority: "polite", title: "Session title updated.", tone: "success" });
     } catch (errorValue) {
-      onTitleChanged(title, undefined, normalizedTitle);
+      onTitleRejected(normalizedTitle);
       setIsEditing(true);
       setError(
         errorValue instanceof Error ? errorValue.message : "Failed to update session title.",
