@@ -23,6 +23,7 @@ import {
   resolveFocusAfterStageRemoval,
   serializePipelineDraft,
   stageDisplayName,
+  submittedStageId,
   stageToDraft,
   updateDraftStage,
   updateDraftStageName,
@@ -209,7 +210,11 @@ export function OnboardingPipelineEditor({
     setIsSaving(true);
     try {
       const response = await fetch(`/api/workspaces/${workspaceId}/pipeline`, {
-        body: JSON.stringify({ name, operatingRulesMd: operatingRules, stages: stagesToSave }),
+        body: JSON.stringify({
+          name,
+          operatingRulesMd: operatingRules,
+          stages: stagesToSave.map((stage) => ({ ...stage, id: submittedStageId(stage) })),
+        }),
         headers: { "Content-Type": "application/json" },
         method: "PUT",
       });

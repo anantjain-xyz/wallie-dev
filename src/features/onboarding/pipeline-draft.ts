@@ -61,6 +61,8 @@ export const STAGE_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** Matches `stageInputSchema.slug.max(64)` on the pipeline API. */
 export const STAGE_SLUG_MAX_LENGTH = 64;
 
+const NEW_STAGE_KEY_PREFIX = "new-";
+
 export function slugifyStageName(value: string): string {
   const slug = value
     .trim()
@@ -125,12 +127,20 @@ export function createDraftStage(stages: DraftPipelineStage[] = []): DraftPipeli
     approverMemberIds: [],
     description: "",
     id: null,
-    key: `new-${crypto.randomUUID()}`,
+    key: `${NEW_STAGE_KEY_PREFIX}${crypto.randomUUID()}`,
     name,
     promptTemplateMd: "",
     slug: nextUniqueSlug(slugifyStageName(name), stages),
     slugManual: false,
   };
+}
+
+/**
+ * A new stage is stored under the id in its client key, so repeating a save whose response was
+ * lost updates that stage instead of colliding with it.
+ */
+export function submittedStageId(stage: DraftPipelineStage): string {
+  return stage.id ?? stage.key.slice(NEW_STAGE_KEY_PREFIX.length);
 }
 
 export function appendDraftStage(stages: DraftPipelineStage[]): DraftPipelineStage[] {

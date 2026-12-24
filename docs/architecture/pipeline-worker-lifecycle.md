@@ -177,6 +177,7 @@ within that scope.
 ## Stage identity
 
 - A stage is identified durably by `pipeline_stages.id`.
+- A pipeline save stores a new stage under the id submitted with it, so repeating a save whose response was lost updates that stage. A new stage without an id, or with one another pipeline uses, gets a generated id.
 - Its slug is workspace-editable display and template identity; artifact rows
   retain both stage ID and slug where the schema requires them.
 - Stage ordering comes from `pipeline_stages.position`.
