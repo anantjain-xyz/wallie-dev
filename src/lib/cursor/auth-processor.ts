@@ -100,6 +100,39 @@ export async function claimNextCursorAuthFlow(
   return flow ? { claimToken, flow: { expires_at: flow.expires_at, id: flow.id } } : null;
 }
 
+/**
+ * Renewals can reach the database out of order, so one only ever moves the lease
+ * forward. A renewal that changes no row was either overtaken by a newer one or
+ * the claim is gone; the second read tells them apart.
+ */
+async function renewCursorAuthFlowLease(
+  admin: AdminClient,
+  flowId: string,
+  claimToken: string,
+  renewedAtMs: number,
+): Promise<"renewed" | "unchanged" | "lost"> {
+  const claimedAt = new Date(renewedAtMs).toISOString();
+  const { data, error } = await admin
+    .from("cursor_auth_flows")
+    .update({ claimed_at: claimedAt })
+    .eq("id", flowId)
+    .eq("claimed_by", claimToken)
+    .in("status", ["processing", "prompted"])
+    .lt("claimed_at", claimedAt)
+    .select("id")
+    .maybeSingle();
+  if (error) return "unchanged";
+  if (data) return "renewed";
+  const { data: held, error: readError } = await admin
+    .from("cursor_auth_flows")
+    .select("id")
+    .eq("id", flowId)
+    .eq("claimed_by", claimToken)
+    .in("status", ["processing", "prompted"])
+    .maybeSingle();
+  return held || readError ? "unchanged" : "lost";
+}
+
 export async function processClaimedCursorAuthFlow(
   admin: AdminClient,
   claimed: { id: string; expires_at: string },
@@ -129,21 +162,11 @@ export async function processClaimedCursorAuthFlow(
       loseLease();
       return;
     }
-    const renewal = Promise.resolve(
-      admin
-        .from("cursor_auth_flows")
-        .update({ claimed_at: new Date(renewedAtMs).toISOString() })
-        .eq("id", claimed.id)
-        .eq("claimed_by", claimToken)
-        .in("status", ["processing", "prompted"])
-        .select("id")
-        .maybeSingle()
-        .then(({ data, error }) => {
-          if (error) return;
-          if (data) leaseRenewedAtMs = Math.max(leaseRenewedAtMs, renewedAtMs);
-          else loseLease();
-        }),
-    )
+    const renewal = renewCursorAuthFlowLease(admin, claimed.id, claimToken, renewedAtMs)
+      .then((outcome) => {
+        if (outcome === "renewed") leaseRenewedAtMs = Math.max(leaseRenewedAtMs, renewedAtMs);
+        else if (outcome === "lost") loseLease();
+      })
       .catch(() => undefined)
       .finally(() => renewals.delete(renewal));
     renewals.add(renewal);

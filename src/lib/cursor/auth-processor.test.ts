@@ -343,9 +343,19 @@ describe("processClaimedCursorAuthFlow lease renewal", () => {
           const builder = {
             eq: () => builder,
             in: () => builder,
+            lt: () => builder,
             maybeSingle: async () => result,
             select: () => builder,
             then: (resolve: (value: unknown) => void) => resolve(result),
+          };
+          return builder;
+        },
+        // Reads whether a renewal that changed no row still holds the claim.
+        select: () => {
+          const builder = {
+            eq: () => builder,
+            in: () => builder,
+            maybeSingle: async () => ({ data: null, error: null }),
           };
           return builder;
         },
@@ -386,6 +396,71 @@ describe("processClaimedCursorAuthFlow lease renewal", () => {
     await vi.advanceTimersByTimeAsync(60_000);
     await done;
     expect(outcomes).toEqual([release]);
+  });
+
+  it("never moves the lease back when a slow renewal lands after newer ones", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-08-29T23:30:00.000Z") });
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    let signal: AbortSignal | undefined;
+    loginCursor.mockImplementation(
+      (input: { signal: AbortSignal }) =>
+        new Promise((_, reject) => {
+          signal = input.signal;
+          input.signal.addEventListener("abort", () => reject(new Error("canceled")), {
+            once: true,
+          });
+        }),
+    );
+    const row = {
+      claimed_at: new Date().toISOString(),
+      claimed_by: "worker-1:claim-1",
+      id: "flow-1",
+    };
+    const leases: string[] = [];
+    let renewals = 0;
+    /** Applies one statement to the row when it reaches the database. */
+    const statement = (values: Record<string, unknown> | null) => {
+      let olderThan: string | null = null;
+      const delayMs = values && ++renewals === 1 ? 5_500 : 0;
+      const run = async () => {
+        if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs));
+        if (olderThan !== null && !(row.claimed_at < olderThan)) return { data: null, error: null };
+        if (values) Object.assign(row, values);
+        if (values?.claimed_at) leases.push(row.claimed_at);
+        return { data: { id: row.id }, error: null };
+      };
+      const builder = {
+        eq: () => builder,
+        in: () => builder,
+        lt: (_column: string, value: string) => {
+          olderThan = value;
+          return builder;
+        },
+        maybeSingle: run,
+        select: () => builder,
+        then: (resolve: (value: unknown) => void) => void run().then(resolve),
+      };
+      return builder;
+    };
+    const shutdown = new AbortController();
+    const done = processClaimedCursorAuthFlow(
+      {
+        from: () => ({
+          select: () => statement(null),
+          update: (values: Record<string, unknown>) => statement(values),
+        }),
+      } as never,
+      { expires_at: new Date(Date.now() + 600_000).toISOString(), id: "flow-1" },
+      "worker-1:claim-1",
+      shutdown.signal,
+    );
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(leases.length).toBeGreaterThan(5);
+    expect(leases).toEqual([...leases].sort());
+    // The late renewal changed no row, but the claim is still this worker's.
+    expect(signal?.aborted).toBe(false);
+    shutdown.abort();
+    await done;
   });
 
   it("stops at once when the claim is gone, without reporting an expiry", async () => {
