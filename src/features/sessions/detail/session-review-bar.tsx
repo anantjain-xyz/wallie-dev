@@ -793,6 +793,7 @@ export function SessionReviewBar({
               You can request changes. A stage approver must approve.
             </p>
           )}
+          {/* `lg:px-3` keeps both decisions on one row of the 20rem desktop rail. */}
           <div
             className={cn(
               "gap-2 sm:flex sm:shrink-0 sm:flex-wrap",
@@ -803,7 +804,7 @@ export function SessionReviewBar({
               ref={requestChangesTriggerRef}
               type="button"
               aria-keyshortcuts={showRequestChangesShortcut ? "r" : undefined}
-              className="ui-button min-h-11 min-w-0 whitespace-normal focus-visible:outline-accent sm:min-h-9"
+              className="ui-button min-h-11 min-w-0 whitespace-normal focus-visible:outline-accent sm:min-h-9 lg:px-3"
               disabled={phaseActionBusy || artifactUnverified || exactReviewClosed}
               onClick={openRequestChanges}
             >
@@ -820,7 +821,7 @@ export function SessionReviewBar({
                   aria-keyshortcuts={showApproveShortcut ? "a" : undefined}
                   aria-label={phaseActionPending === "approve" ? undefined : approveLabel}
                   aria-describedby={approveDescription ? approveDescriptionId : undefined}
-                  className="ui-button-primary min-h-11 min-w-0 whitespace-normal focus-visible:outline-accent sm:min-h-9"
+                  className="ui-button-primary min-h-11 min-w-0 whitespace-normal focus-visible:outline-accent sm:min-h-9 lg:px-3"
                   disabled={phaseActionBusy || approvalBlocked}
                   onClick={triggerApprove}
                 >

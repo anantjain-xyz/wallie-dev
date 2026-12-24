@@ -32,7 +32,11 @@ for (const width of [320, 390, 768, 1024, 1440]) {
         ...new Set(
           buttons
             .filter((button) => button.getClientRects().length > 0)
-            .map((button) => Math.round(button.getBoundingClientRect().top)),
+            // Tabs sit inside a track, so they are shorter than the buttons beside them.
+            .map((button) => {
+              const { top, height } = button.getBoundingClientRect();
+              return Math.round(top + height / 2);
+            }),
         ),
       ]);
     expect(toolRows).toHaveLength(1);
