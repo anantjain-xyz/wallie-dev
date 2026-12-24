@@ -7,7 +7,6 @@ export default function GlobalErrorPage({ reset }: { reset: () => void }) {
   return (
     <html lang="en">
       <body>
-        <div aria-hidden="true" data-ambient="" />
         <title>Page couldn’t load | Wallie</title>
         <main className="mx-auto max-w-xl px-6 py-16">
           <h1 className="type-page-title">Wallie couldn’t load</h1>

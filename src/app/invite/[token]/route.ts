@@ -109,7 +109,7 @@ function invitationErrorResponse({ errorCode, token }: { errorCode?: string; tok
       :root {
         color-scheme: light dark;
         --sheet: light-dark(#fff, #191919);
-        --canvas: light-dark(#f5f5f2, #111110);
+        --canvas: light-dark(#fff, #111110);
         --ink: light-dark(#23231f, #eaeae5);
         --muted: light-dark(#54534e, #b4b3ae);
         --line: light-dark(#e3e2dc, #343432);
@@ -121,8 +121,6 @@ function invitationErrorResponse({ errorCode, token }: { errorCode?: string; tok
         --accent-ink: light-dark(#fff, #111110);
       }
       html { background: var(--canvas); }
-      /* The ambient colour field of globals.css. */
-      body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: radial-gradient(60vmax 50vmax at 8% -6%, light-dark(rgb(129 120 255 / 22%), rgb(116 104 255 / 24%)), transparent), radial-gradient(52vmax 46vmax at 98% 12%, light-dark(rgb(255 170 120 / 20%), rgb(226 110 60 / 13%)), transparent), radial-gradient(60vmax 52vmax at 60% 108%, light-dark(rgb(70 200 180 / 18%), rgb(30 170 150 / 14%)), transparent); }
       body { margin: 0; color: var(--ink); font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
       main { min-height: 100svh; display: flex; justify-content: center; align-items: flex-start; padding: clamp(32px, 10vh, 88px) max(20px, env(safe-area-inset-right)) 32px max(20px, env(safe-area-inset-left)); }
       section { width: min(100%, 440px); padding: 24px 24px 12px; border: 1px solid var(--edge); border-radius: 20px; background: var(--panel); box-shadow: inset 0 1px 0 var(--rim), 0 8px 24px var(--shadow); }

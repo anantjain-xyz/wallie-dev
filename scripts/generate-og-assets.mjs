@@ -24,20 +24,14 @@ const appDir = join(here, "..", "src", "app");
 
 // Palette mirrors src/app/globals.css.
 const COLORS = {
-  background: "#f5f5f2",
+  background: "#ffffff",
   surface: "#ffffff",
   foreground: "#23231f",
   muted: "#54534e",
   border: "#e6e5ec",
 };
 
-// The social card's Liquid Glass look: the ambient field of globals.css, a little stronger so it
-// survives small previews, under one frosted panel.
-const AMBIENT = [
-  "radial-gradient(circle at 4% -10%, rgba(129,120,255,0.5) 0%, rgba(129,120,255,0) 56%)",
-  "radial-gradient(circle at 100% 6%, rgba(255,170,120,0.46) 0%, rgba(255,170,120,0) 50%)",
-  "radial-gradient(circle at 62% 112%, rgba(70,200,180,0.42) 0%, rgba(70,200,180,0) 52%)",
-].join(", ");
+// The social card follows the app: one glass panel on a white page.
 const PANEL_SHADOW = "0 2px 4px rgba(35,35,31,0.04), 0 18px 48px rgba(60,52,130,0.12)";
 
 const h = React.createElement;
@@ -108,7 +102,6 @@ const ogCard = h(
       height: "100%",
       padding: 40,
       backgroundColor: COLORS.background,
-      backgroundImage: AMBIENT,
     },
   },
   h(
@@ -121,8 +114,8 @@ const ogCard = h(
         height: "100%",
         padding: "48px 52px 44px",
         borderRadius: 44,
-        border: "1px solid rgba(255,255,255,0.95)",
-        background: "rgba(255,255,255,0.62)",
+        border: "1px solid rgba(35,35,31,0.10)",
+        background: "#ffffff",
         boxShadow: PANEL_SHADOW,
       },
     },

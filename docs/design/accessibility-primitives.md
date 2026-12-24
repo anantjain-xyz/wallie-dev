@@ -69,8 +69,8 @@ styles also honor `prefers-reduced-motion: reduce`.
 
 ## Surfaces and glass
 
-Primitives take their look from the Liquid Glass system: plain translucent panels over the ambient
-field, and glass for controls and floating overlays. [Liquid Glass](liquid-glass.md) has the layers,
+Primitives take their look from the Liquid Glass system: plain panels on a
+white page, and glass for controls and floating overlays. [Liquid Glass](liquid-glass.md) has the layers,
 radii, gaps, contrast rules and the steps for adding a glass control. The glass is decoration on top of
 a complete CSS look, so it never carries behaviour, a name or a state.
 

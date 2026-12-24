@@ -32,17 +32,8 @@
 :global(html[data-theme="dark"]) .page {
   color-scheme: dark;
 }
-/* A richer ambient field than the app's: here the colour is part of the design. */
 :global(html):has(.page) {
-  --ambient-1: rgba(129, 120, 255, 0.36);
-  --ambient-2: rgba(255, 158, 110, 0.32);
-  --ambient-3: rgba(60, 200, 180, 0.28);
   scroll-padding-block-start: 0;
-}
-:global(html[data-theme="dark"]):has(.page) {
-  --ambient-1: rgba(116, 104, 255, 0.38);
-  --ambient-2: rgba(226, 110, 60, 0.22);
-  --ambient-3: rgba(30, 170, 150, 0.22);
 }
 .page :where(p) {
   line-height: 1.55;

@@ -8,8 +8,7 @@ import Capacitor
 /// pad the page away from the status bar: WebKit never counts the bottom safe area as
 /// covered, so the page ran under the home indicator and the screen's rounded corners, and
 /// could be dragged up by that much. Here the web view is a child pinned to the safe area on
-/// every edge. The strip above it shows the top of the page's colour field, the others the
-/// canvas colour.
+/// every edge. The strips outside it show the canvas colour.
 final class WallieShellViewController: UIViewController {
     private let bridgeController = WallieBridgeViewController()
     private let launchCover = UIImageView(image: UIImage(named: "Splash"))
@@ -21,19 +20,11 @@ final class WallieShellViewController: UIViewController {
         view.backgroundColor = WallieBridgeViewController.canvas
 
         addChild(bridgeController)
-        let statusBarStrip = UIView()
-        statusBarStrip.backgroundColor = WallieBridgeViewController.pageTop
-        statusBarStrip.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(statusBarStrip)
         let webView: UIView = bridgeController.view
         webView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(webView)
         let safeArea = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
-            statusBarStrip.topAnchor.constraint(equalTo: view.topAnchor),
-            statusBarStrip.bottomAnchor.constraint(equalTo: safeArea.topAnchor),
-            statusBarStrip.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            statusBarStrip.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             webView.topAnchor.constraint(equalTo: safeArea.topAnchor),
             webView.bottomAnchor.constraint(equalTo: safeArea.bottomAnchor),
             webView.leadingAnchor.constraint(equalTo: safeArea.leadingAnchor),

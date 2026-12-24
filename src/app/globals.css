@@ -194,7 +194,7 @@
   --indigo-300: #a5b4fc;
   --indigo-600: #4f46e5;
 
-  /* Liquid Glass surface contract: ambient canvas → panel → glass.
+  /* Liquid Glass surface contract: plain page → panel → glass.
      Panels are plain translucent sheets; controls and everything that floats are glass, drawn by
      src/components/ui/glass.tsx. Radii nest: --control-radius, --content-radius, --panel-radius,
      --overlay-radius. The hex surfaces below are what text contrast is checked against.
@@ -274,11 +274,10 @@
   /* A pill up to 44px tall, a rounded rectangle on taller, wrapped buttons. */
   --control-radius: 22px;
 
-  /* The colour field behind the app: soft, still, and what clear glass bends. */
-  --ambient-1: rgba(129, 120, 255, 0.22);
-  --ambient-2: rgba(255, 170, 120, 0.2);
-  --ambient-3: rgba(70, 200, 180, 0.18);
-  /* Panels let a little of the field through; the rim is the light on their upper edge. */
+  /* The page behind every panel: plain white (near-black in the dark theme). */
+  --page: var(--surface-sheet);
+  /* On a white page a panel is told apart by its edge and shadow; the rim is the light on its
+     upper edge. */
   --panel-fill: color-mix(in srgb, var(--surface-sheet) 82%, transparent);
   --panel-edge: rgba(35, 35, 31, 0.09);
   --panel-rim: rgba(255, 255, 255, 0.9);
@@ -407,9 +406,7 @@
   --accent-foreground: var(--primary-foreground);
   --accent-soft: var(--primary-soft);
   --shadow-elevated: 0 2px 6px rgba(0, 0, 0, 0.3), 0 18px 48px rgba(0, 0, 0, 0.5);
-  --ambient-1: rgba(116, 104, 255, 0.24);
-  --ambient-2: rgba(226, 110, 60, 0.13);
-  --ambient-3: rgba(30, 170, 150, 0.14);
+  --page: var(--surface-canvas);
   --panel-fill: color-mix(in srgb, var(--surface-sheet) 78%, transparent);
   --panel-edge: rgba(255, 255, 255, 0.1);
   --panel-rim: rgba(255, 255, 255, 0.09);
@@ -514,8 +511,7 @@
   --radius-overlay: var(--overlay-radius);
   --radius-panel: var(--panel-radius);
   --radius-control: var(--control-radius);
-  /* Page backgrounds: the ambient field shows through. */
-  --color-page: transparent;
+  --color-page: var(--page);
   --color-panel: var(--panel-fill);
   --color-ink: var(--ink);
   --color-ink-hover: var(--ink-hover);
@@ -532,8 +528,8 @@
   html {
     min-height: 100%;
     overflow-x: clip;
-    background-color: var(--surface-canvas);
-    /* Classic scrollbars: no opaque track beside the colour field or inside a panel. */
+    background-color: var(--page);
+    /* Classic scrollbars: no opaque track beside the page or inside a panel. */
     scrollbar-color: var(--border-control) transparent;
     scroll-padding-block-start: var(--shell-scroll-padding);
     -webkit-tap-highlight-color: var(--accent-soft);
@@ -550,21 +546,6 @@
       "cv05" 1,
       "cv10" 1;
     text-rendering: optimizeLegibility;
-  }
-
-  /* The ambient field: one element pinned to the viewport and painted once, so scrolling never
-     repaints it. An element, not body::before, because the glass can only bend what it can read. */
-  [data-ambient] {
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    /* No canvas colour here: glass pictures fixed elements last, so an opaque field would hide the page
-       from it. `html` paints the canvas. */
-    background-image:
-      radial-gradient(60vmax 50vmax at 8% -6%, var(--ambient-1), transparent),
-      radial-gradient(52vmax 46vmax at 98% 12%, var(--ambient-2), transparent),
-      radial-gradient(60vmax 52vmax at 60% 108%, var(--ambient-3), transparent);
   }
 
   code,
@@ -695,7 +676,7 @@
   .ui-shell-header {
     padding-top: env(safe-area-inset-top);
     border-color: var(--panel-edge);
-    background: color-mix(in srgb, var(--surface-canvas) 64%, transparent);
+    background: color-mix(in srgb, var(--page) 72%, transparent);
     backdrop-filter: var(--glass-filter);
   }
 
@@ -3636,12 +3617,8 @@
   }
 }
 
-/* On paper: no colour field, frost or floating shadows, even when backgrounds are printed. */
+/* On paper: no frost or floating shadows, even when backgrounds are printed. */
 @media print {
-  [data-ambient] {
-    display: none;
-  }
-
   *,
   *::before,
   *::after {

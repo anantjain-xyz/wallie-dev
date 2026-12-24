@@ -350,22 +350,6 @@ describe("shared interaction accessibility tokens", () => {
   });
 });
 
-/** `rgba(r, g, b, a)` over an opaque hex colour, as a hex colour. */
-function composite(rgba: string, hex: string): string {
-  const parts = rgba.match(/^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/);
-  if (!parts) throw new Error(`Expected rgba(), received ${rgba}`);
-  const alpha = Number(parts[4]);
-  return `#${hex
-    .slice(1)
-    .match(/.{2}/g)!
-    .map((channel, index) =>
-      Math.round(Number(parts[index + 1]) * alpha + Number.parseInt(channel, 16) * (1 - alpha))
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")}`;
-}
-
 describe("Liquid Glass surface contract", () => {
   it("defines only canvas, primary sheet, and overlay as hierarchy surfaces", () => {
     expect(stylesheet).toContain("--surface-canvas:");
@@ -392,20 +376,18 @@ describe("Liquid Glass surface contract", () => {
     expect(stylesheet).toMatch(/\.ui-icon-button\s*\{[^}]*rounded-full/u);
   });
 
-  it.each(["light", "dark"] as const)(
-    "keeps text readable on the ambient field at its strongest in %s",
-    (theme) => {
-      const tokens = themeTokens(theme);
-      const canvas = resolveToken("surface-canvas", tokens);
-      for (const glow of ["ambient-1", "ambient-2", "ambient-3"]) {
-        const background = composite(resolveToken(glow, tokens), canvas);
-        for (const text of ["text-primary", "text-secondary", "primary"]) {
-          expect(
-            contrastRatio(resolveToken(text, tokens), background),
-            `${text} on ${glow}`,
-          ).toBeGreaterThanOrEqual(4.5);
-        }
-      }
-    },
-  );
+  it("keeps the page plain: white in the light theme, near-black in the dark one", () => {
+    expect(resolveToken("page", themeTokens("light"))).toBe("#ffffff");
+    expect(resolveToken("page", themeTokens("dark"))).toBe("#111110");
+    expect(stylesheet).toMatch(/\n  html \{[^}]*background-color: var\(--page\);/u);
+    expect(stylesheet).not.toContain("radial-gradient(60vmax");
+  });
+
+  it.each(["light", "dark"] as const)("keeps text readable on the page in %s", (theme) => {
+    const tokens = themeTokens(theme);
+    const page = resolveToken("page", tokens);
+    for (const text of ["text-primary", "text-secondary", "primary"]) {
+      expect(contrastRatio(resolveToken(text, tokens), page), text).toBeGreaterThanOrEqual(4.5);
+    }
+  });
 });

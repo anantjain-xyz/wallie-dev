@@ -8,7 +8,7 @@
   color: var(--foreground);
 }
 
-/* Panels hold the reading; the ambient field shows between them. */
+/* Panels hold the reading; the plain page shows between them. */
 .access,
 .destinations,
 .steps,

@@ -1,17 +1,17 @@
 # Liquid Glass
 
-Wallie's interface follows [Liquid Glass UI](https://liquidglass.onemorethink.dev/docs): a still field
-of colour, plain translucent panels on it, and glass for the controls and whatever floats. The tokens
+Wallie's interface follows [Liquid Glass UI](https://liquidglass.onemorethink.dev/docs): a plain
+white page, quiet panels on it, and glass for the controls and whatever floats. The tokens
 are in `src/app/globals.css`, the glass is behind `src/components/ui/glass.tsx`, and the kit's own
 source is in `src/components/liquid-glass`.
 
 ## Three layers
 
-| Layer         | What it is                                                                                                 | How to use it                                                                                                                                  |
-| ------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Ambient field | One fixed `[data-ambient]` element in the root layout, painted with `--ambient-1..3` over the canvas       | Page backgrounds are `bg-page`, which is transparent. Never paint an opaque page background over the field.                                    |
-| Panel         | A plain element with `--panel-fill`, `--panel-edge`, a lit upper edge (`--panel-rim`) and `--shadow-panel` | `.ui-sheet`. Inside another sheet it becomes a well without a shadow. It clips, so where clipping would hurt use `rounded-panel bg-panel` etc. |
-| Glass         | A control or a floating overlay, drawn by WebGL2 on top of a complete CSS look                             | `Button`, `ButtonLink`, `ButtonAnchor`, or `GlassFill`. In CSS: `--glass-fill`, `--glass-edge`, `--glass-filter`.                              |
+| Layer | What it is                                                                                                 | How to use it                                                                                                                                  |
+| ----- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Page  | The plain `--page` colour: white in the light theme, near-black in the dark one                            | `bg-page`. Do not tint it or paint a gradient behind the app.                                                                                  |
+| Panel | A plain element with `--panel-fill`, `--panel-edge`, a lit upper edge (`--panel-rim`) and `--shadow-panel` | `.ui-sheet`. Inside another sheet it becomes a well without a shadow. It clips, so where clipping would hurt use `rounded-panel bg-panel` etc. |
+| Glass | A control or a floating overlay, drawn by WebGL2 on top of a complete CSS look                             | `Button`, `ButtonLink`, `ButtonAnchor`, or `GlassFill`. In CSS: `--glass-fill`, `--glass-edge`, `--glass-filter`.                              |
 
 Panels stay plain because the kit asks for it: glass around long text or a form lets the page show
 through what people are reading, and glass on a flat background has nothing to bend. Do not wrap a
@@ -52,9 +52,8 @@ Things to know about what the engine sees:
 - It paints its own picture of the page: background colours, gradients, images, text and inline SVG.
   It cannot see `::before`, `::after`, shadows, conic gradients, rotation or filters. Colour that glass
   should bend goes in the `background` of a real element, and a glass host is never rotated.
-- It paints `position: fixed` and `sticky` elements last. A fixed element with an opaque background
-  hides everything else from the glass, which is why `[data-ambient]` has no `background-color`; `html`
-  paints the canvas.
+- It paints `position: fixed` and `sticky` elements last, so a fixed element with an opaque background
+  hides everything else from the glass.
 - Clear glass that stays still while the page scrolls under it takes a new picture on every frame. The
   landing and docs headers are frosted with `backdrop-filter` instead: it looks the same, and the
   browser does it off the main thread.
@@ -63,7 +62,7 @@ Things to know about what the engine sees:
 
 Text keeps WCAG AA contrast (4.5:1, or 3:1 for large text) in both themes, before and after the glass
 draws. `src/app/theme-accessibility.test.ts` checks the token pairs. Check by hand what a test cannot
-see: text straight on the ambient field, and text on glass over a picture. Use `text-foreground`, not
+see: text on glass over a picture. Use `text-foreground`, not
 `text-muted`, on glass over saturated colour.
 
 Edges follow the same rule. Panel and glass edges are decorative and quiet; a text field is identified

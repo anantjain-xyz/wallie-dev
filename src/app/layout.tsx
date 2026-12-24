@@ -122,11 +122,10 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export const viewport: Viewport = {
-  // The top of the ambient field in globals.css as a phone shows it, between the open page and the
-  // frosted shell header, so browser chrome continues the page.
+  // The page colour in globals.css (--page), so browser chrome continues the page.
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ebe6ec" },
-    { media: "(prefers-color-scheme: dark)", color: "#221c29" },
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#111110" },
   ],
 };
 
@@ -154,7 +153,6 @@ export default async function RootLayout({
         <script
           dangerouslySetInnerHTML={{ __html: themeBootstrapScript + sidebarWidthBootstrapScript }}
         />
-        <div aria-hidden="true" data-ambient="" />
         <SupabasePublicConfigProvider value={supabaseConfig}>
           <OverlayProvider>
             <WorkspaceShortcutsRoot>
