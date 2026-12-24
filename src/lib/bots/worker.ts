@@ -235,9 +235,10 @@ export async function runClaimedBotTurn(
 
   let step = 0;
   let usage: BotUsage = zeroUsage;
-  // A brief turn (begin_bot_turn returned `brief`): nobody asked for it, and the
-  // session-event notice is already in the thread, so it fails without a notice.
-  let quiet = false;
+  // A brief turn: nobody asked for it, and the session-event notice is already
+  // in the thread, so it fails without a notice. The claim says so before
+  // begin_bot_turn returns `brief`: only a brief wakes on a session event.
+  let quiet = claim.wake_reason === "session_event";
   // Set before a final message is sent: from then on it may be stored, whatever the response says.
   let terminalAttempted = false;
 

@@ -2121,8 +2121,9 @@ A brief nobody asked for must not alarm anyone:
 
 - On any failure (missing, unreadable or rejected key, no credit, a spend or
   call refusal, provider errors, timeouts, step budget, internal errors) the
-  runner finishes the turn `failed` with its code and appends no notice. The
-  session-event notice already in the thread stays the member's signal.
+  runner finishes the turn `failed` with its code and appends no notice. It
+  knows a brief turn from the claim's `wake_reason` (`session_event`), so this
+  also holds when `begin_bot_turn` itself fails. The session-event notice already in the thread stays the member's signal.
 - The chat shows no outcome row for a failed or canceled brief turn and never
   offers Try again on one; `retry_bot_turn` refuses one as
   `nothing_to_answer`, and a failed brief turn does not make a member's

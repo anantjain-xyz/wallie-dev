@@ -28,6 +28,8 @@ type StoredMessage = {
 
 type Options = {
   cipher?: string | null;
+  /** begin_bot_turn answers this HTTP error instead of the context. */
+  beginError?: { status: number; code: string };
   instructions?: string;
   heartbeat?: () => string | null;
   appendError?: (
@@ -175,6 +177,11 @@ function fakeDatabase(options: Options = {}) {
             case "claim_bot_turn":
               return Response.json(options.claimed === false ? [] : [claim]);
             case "begin_bot_turn":
+              if (options.beginError)
+                return Response.json(
+                  { code: options.beginError.code, message: "fixture" },
+                  { status: options.beginError.status },
+                );
               return Response.json({
                 bot_id: botId,
                 bot_name: "Wallie",
@@ -1900,6 +1907,19 @@ describe("runClaimedBotTurn on a brief turn", () => {
     expect(fetcher).not.toHaveBeenCalled();
     expect(db.appended()).toEqual([]);
     expect(db.finished()).toEqual([expect.objectContaining({ p_error_code: "internal_error" })]);
+  });
+
+  it("fails quietly when its context cannot be read", async () => {
+    // Known from the claim: begin_bot_turn never said that this is a brief.
+    const db = fakeDatabase({ beginError: { status: 500, code: "57014" } });
+    db.claim.wake_reason = "session_event";
+    const { fetcher } = provider();
+    expect(await runClaimedBotTurn(db.admin, db.claim, "node", { fetcher, decrypt })).toBe(
+      "failed",
+    );
+    expect(db.appended()).toEqual([]);
+    expect(db.finished()).toMatchObject([{ p_status: "failed", p_error_code: "internal_error" }]);
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("shows an earlier brief to a member turn as a record, not as an assistant turn", async () => {
