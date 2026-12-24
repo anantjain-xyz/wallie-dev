@@ -37,6 +37,10 @@ const nextConfig: NextConfig = {
     return [...legacyRouteRedirects];
   },
   serverExternalPackages: ["@cursor/sdk"],
+  typescript: {
+    // Test files are checked by `pnpm typecheck`; including them here exhausts the build's heap.
+    tsconfigPath: process.env.NODE_ENV === "production" ? "tsconfig.build.json" : "tsconfig.json",
+  },
 };
 
 export default nextConfig;

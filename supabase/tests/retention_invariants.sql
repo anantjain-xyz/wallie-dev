@@ -1,3 +1,4 @@
+-- invariant-oracle: allow RunningRunHasRunningJob, SuccessJobHasSuccessRun -- inserts runs of every status under finished jobs to prove what retention may delete
 -- What deletion and retention must remove, and when a retention limit may change, over generated
 -- context sources, evidence assets and limit edits. Everything rolls back.
 begin;

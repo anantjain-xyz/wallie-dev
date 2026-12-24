@@ -60,7 +60,7 @@ describe("validation contract verifier", () => {
 
   it("rejects a missing package script with its exact repair", () => {
     expect(verifyFixture("missing-script")).toContain(
-      'Validation contract references missing package script "typecheck". Restore "typecheck" in package.json#scripts with command "tsc --noEmit".',
+      'Validation contract references missing package script "typecheck". Restore "typecheck" in package.json#scripts with command "node --max-old-space-size=8192 node_modules/typescript/bin/tsc --noEmit".',
     );
   });
 

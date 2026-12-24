@@ -1,3 +1,4 @@
+-- invariant-oracle: allow RunningRunHasRunningJob, SuccessJobHasSuccessRun -- pairs every job status with every run status by direct writes to prove which pairs admit new work
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(2);

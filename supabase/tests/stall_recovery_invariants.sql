@@ -1,3 +1,4 @@
+-- invariant-oracle: allow RetryLimitExceeded -- sets attempt counts past the retry limit by direct writes to prove such attempts are not requeued
 -- What the database does with an attempt the stall sweep reports. Drives the real RPC over
 -- every attempt count, retry limit and run shape below. Everything rolls back.
 begin;
