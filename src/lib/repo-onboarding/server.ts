@@ -211,6 +211,9 @@ export async function markRepositoryOnboardingReady(input: {
   return { onboarding };
 }
 
+const ONBOARDING_COLUMNS =
+  "github_repository_id, status, setup_branch_name, setup_pr_number, setup_pr_url, installed_skill_version, installed_skill_hash, conflict_report, last_error, updated_at";
+
 async function loadOnboardingRow(input: {
   admin: AdminClient;
   repositoryId: string;
@@ -218,9 +221,7 @@ async function loadOnboardingRow(input: {
 }): Promise<OnboardingRow | null> {
   const { data, error } = await input.admin
     .from("repository_onboarding_status")
-    .select(
-      "github_repository_id, status, setup_branch_name, setup_pr_number, setup_pr_url, installed_skill_version, installed_skill_hash, conflict_report, last_error, updated_at",
-    )
+    .select(ONBOARDING_COLUMNS)
     .eq("workspace_id", input.workspaceId)
     .eq("github_repository_id", input.repositoryId)
     .maybeSingle();
@@ -239,7 +240,7 @@ function hasInFlightSetupPullRequest(row: OnboardingRow | null): boolean {
   );
 }
 
-async function upsertOnboardingState(input: {
+type OnboardingStateWrite = {
   admin: AdminClient;
   conflictReport?: unknown;
   installedSkillHash?: string | null;
@@ -251,32 +252,71 @@ async function upsertOnboardingState(input: {
   setupPrUrl?: string | null;
   status: RepositoryOnboardingState["status"];
   workspaceId: string;
-}): Promise<RepositoryOnboardingState> {
+};
+
+function onboardingStateValues(input: OnboardingStateWrite) {
+  return {
+    conflict_report: (input.conflictReport ?? []) as Json,
+    github_repository_id: input.repositoryId,
+    installed_skill_hash: input.installedSkillHash ?? null,
+    installed_skill_version: input.installedSkillVersion ?? null,
+    last_error: input.lastError ?? null,
+    setup_branch_name: input.setupBranchName ?? null,
+    setup_pr_number: input.setupPrNumber ?? null,
+    setup_pr_url: input.setupPrUrl ?? null,
+    status: input.status,
+    workspace_id: input.workspaceId,
+  };
+}
+
+async function upsertOnboardingState(
+  input: OnboardingStateWrite,
+): Promise<RepositoryOnboardingState> {
   await assertWorkspaceAllowsSetup(input.admin, input.workspaceId);
   const { data, error } = await input.admin
     .from("repository_onboarding_status")
-    .upsert(
-      {
-        conflict_report: (input.conflictReport ?? []) as Json,
-        github_repository_id: input.repositoryId,
-        installed_skill_hash: input.installedSkillHash ?? null,
-        installed_skill_version: input.installedSkillVersion ?? null,
-        last_error: input.lastError ?? null,
-        setup_branch_name: input.setupBranchName ?? null,
-        setup_pr_number: input.setupPrNumber ?? null,
-        setup_pr_url: input.setupPrUrl ?? null,
-        status: input.status,
-        workspace_id: input.workspaceId,
-      },
-      { onConflict: "workspace_id,github_repository_id" },
-    )
-    .select(
-      "github_repository_id, status, setup_branch_name, setup_pr_number, setup_pr_url, installed_skill_version, installed_skill_hash, conflict_report, last_error, updated_at",
-    )
+    .upsert(onboardingStateValues(input), { onConflict: "workspace_id,github_repository_id" })
+    .select(ONBOARDING_COLUMNS)
     .single();
 
   throwOnboardingWriteError(error);
   return mapOnboardingRow(data as OnboardingRow, input.repositoryId);
+}
+
+/**
+ * Track a new setup PR only if no other request tracked one since `previous`
+ * was read. Returns false to the request that lost.
+ */
+async function trackCreatedSetupPullRequest(
+  input: OnboardingStateWrite & { previous: OnboardingRow | null },
+): Promise<boolean> {
+  await assertWorkspaceAllowsSetup(input.admin, input.workspaceId);
+  const table = input.admin.from("repository_onboarding_status");
+  const values = onboardingStateValues(input);
+  if (!input.previous) {
+    const { data, error } = await table
+      .upsert(values, {
+        ignoreDuplicates: true,
+        onConflict: "workspace_id,github_repository_id",
+      })
+      .select("setup_pr_number")
+      .maybeSingle();
+    throwOnboardingWriteError(error);
+    return data !== null;
+  }
+  const update = table
+    .update(values)
+    .eq("workspace_id", input.workspaceId)
+    .eq("github_repository_id", input.repositoryId);
+  const { data, error } = await (
+    input.previous.setup_pr_number === null
+      ? update.is("setup_pr_number", null)
+      : update.eq("setup_pr_number", input.previous.setup_pr_number)
+  )
+    .select("setup_pr_number")
+    .maybeSingle();
+  throwOnboardingWriteError(error);
+  return data !== null;
 }
 
 function throwOnboardingWriteError(error: { code?: string; message?: string } | null): void {
@@ -656,9 +696,19 @@ export async function startRepositoryOnboarding(input: {
     repositoryName: repository.name,
   });
 
+  const cleanupCreated = () =>
+    cleanupCreatedSetupResources({
+      githubRepoId: repository.repo_id,
+      octokit,
+      owner,
+      repo,
+      created: pr,
+    });
+  let tracked: boolean;
   try {
-    await upsertOnboardingState({
+    tracked = await trackCreatedSetupPullRequest({
       admin: input.admin,
+      previous: existingOnboarding,
       conflictReport: plan.conflicts,
       installedSkillHash: plan.conflicts.length === 0 ? plan.manifestHash : null,
       installedSkillVersion: plan.conflicts.length === 0 ? plan.skillVersion : null,
@@ -670,16 +720,18 @@ export async function startRepositoryOnboarding(input: {
       workspaceId: input.workspaceId,
     });
   } catch (error) {
-    if (error instanceof WorkspaceDeletingError) {
-      await cleanupCreatedSetupResources({
-        githubRepoId: repository.repo_id,
-        octokit,
-        owner,
-        repo,
-        created: pr,
-      });
-    }
+    if (error instanceof WorkspaceDeletingError) await cleanupCreated();
     throw error;
+  }
+  if (!tracked) {
+    // A concurrent request changed the setup state first. Remove this request's
+    // PR and answer with the saved state, which may have no PR at all.
+    await cleanupCreated();
+    const current = await loadOnboardingRow(input);
+    return {
+      onboarding: mapOnboardingRow(current, input.repositoryId),
+      ...(hasInFlightSetupPullRequest(current) ? { pullRequestResult: "existing" as const } : {}),
+    };
   }
   const result = await refreshSetupPullRequest({
     ...input,

@@ -99,14 +99,39 @@ function buildAdmin(input: {
           };
           return chain;
         },
-        upsert(values: Record<string, unknown>) {
-          upserts.push(values);
-          if (!input.writeError) state.onboardingRow = { ...values };
-          return {
+        upsert(values: Record<string, unknown>, options?: { ignoreDuplicates?: boolean }) {
+          const ignored = Boolean(options?.ignoreDuplicates && state.onboardingRow);
+          if (!ignored) upserts.push(values);
+          if (!input.writeError && !ignored) state.onboardingRow = { ...values };
+          const result = async () => ({
+            data: ignored ? null : values,
+            error: input.writeError ?? null,
+          });
+          return { select: () => ({ maybeSingle: result, single: result }) };
+        },
+        update(values: Record<string, unknown>) {
+          const filters: Record<string, unknown> = {};
+          const chain = {
+            eq(key: string, value: unknown) {
+              filters[key] = value;
+              return chain;
+            },
+            is(key: string, value: null) {
+              filters[key] = value;
+              return chain;
+            },
             select: () => ({
-              single: async () => ({ data: values, error: input.writeError ?? null }),
+              maybeSingle: async () => {
+                if (input.writeError) return { data: null, error: input.writeError };
+                const row = state.onboardingRow;
+                if (!row || (row.setup_pr_number ?? null) !== filters.setup_pr_number)
+                  return { data: null, error: null };
+                state.onboardingRow = { ...row, ...values };
+                return { data: state.onboardingRow, error: null };
+              },
             }),
           };
+          return chain;
         },
       };
     },
@@ -247,6 +272,76 @@ describe("startRepositoryOnboarding", () => {
       expect.anything(),
     );
     expect(upserts).toHaveLength(0);
+  });
+
+  it.each([
+    { label: "a repository without a setup row", onboardingRow: null },
+    {
+      label: "a repository whose previous setup PR was closed",
+      onboardingRow: {
+        setup_branch_name: "wallie/setup-app-closed",
+        setup_pr_number: 9,
+        setup_pr_state: "closed",
+        setup_pr_url: "https://github.com/acme/app/pull/9",
+        status: "error",
+      },
+    },
+    {
+      label: "a setup row without a PR",
+      onboardingRow: { setup_pr_number: null, status: "conflict" },
+    },
+  ])("leaves one tracked setup PR when two requests race on $label", async ({ onboardingRow }) => {
+    const f = buildAdmin({ onboardingRow });
+    const github = setupGitHub();
+    const pulls = new Map<number, { branch: string; open: boolean }>();
+    const deletedRefs: string[] = [];
+    const octokit = {
+      request: vi.fn(async (route: string, params?: Record<string, unknown>) => {
+        const number = Number(params?.pull_number);
+        if (route === "POST /repos/{owner}/{repo}/pulls") {
+          const opened = 12 + pulls.size;
+          pulls.set(opened, { branch: String(params?.head), open: true });
+          return { data: { ...openSnapshot, number: opened } };
+        }
+        if (route === "GET /repos/{owner}/{repo}/pulls/{pull_number}") {
+          const pull = pulls.get(number)!;
+          return {
+            data: {
+              ...openSnapshot,
+              number,
+              state: pull.open ? "open" : "closed",
+              head: { ref: pull.branch, sha: "created" },
+            },
+          };
+        }
+        if (route === "PATCH /repos/{owner}/{repo}/pulls/{pull_number}") {
+          pulls.get(number)!.open = false;
+          return { data: null };
+        }
+        if (route === "DELETE /repos/{owner}/{repo}/git/refs/{ref}")
+          deletedRefs.push(String(params?.ref));
+        return github.request(route, params);
+      }),
+    };
+    const clock = vi
+      .spyOn(Date, "now")
+      .mockReturnValueOnce(1_000_000)
+      .mockReturnValueOnce(2_000_000);
+
+    const results = await Promise.all([start(f, octokit as never), start(f, octokit as never)]);
+
+    clock.mockRestore();
+    const tracked = f.state.onboardingRow?.setup_pr_number;
+    expect(pulls.size).toBe(2);
+    expect([...pulls].filter(([, pull]) => pull.open).map(([number]) => number)).toEqual([tracked]);
+    expect(deletedRefs).toEqual(
+      [...pulls].filter(([, pull]) => !pull.open).map(([, pull]) => `heads/${pull.branch}`),
+    );
+    expect(results.map((result) => result.onboarding.setupPrNumber)).toEqual([tracked, tracked]);
+    expect(results.map((result) => result.pullRequestResult).sort()).toEqual([
+      "created",
+      "existing",
+    ]);
   });
 
   it("opens a setup PR that only removes exact retired Wallie skills", async () => {

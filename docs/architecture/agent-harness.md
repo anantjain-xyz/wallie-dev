@@ -229,7 +229,9 @@ when the file holds the exact bytes of an earlier Wallie version
 the exact bytes of a version Wallie wrote (`RETIRED_WALLIE_SKILL_FILES`), and
 an edited copy stays in place without blocking setup. A repository recorded at
 an older `CURRENT_WALLIE_SKILL_VERSION` shows the setup action again, and
-running it opens one setup PR with those writes and deletions.
+running it opens one setup PR with those writes and deletions. When setup
+requests overlap, the first to save its PR keeps it; the others close their own
+PR, delete its branch and return the saved state.
 
 [Factory MCP manifests](factory-mcp-manifests.md) pin reviewed server revisions and
 operations separately from runner credentials. Default launches use an isolated empty
