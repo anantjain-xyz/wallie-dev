@@ -239,6 +239,36 @@ describe("bot note bounds", () => {
     );
   });
 
+  it("reads the workspace default model, absent on an older database, and refuses a malformed one", () => {
+    const base = {
+      bot_id: "6a700000-0000-4000-8000-000000000001",
+      bot_name: "Wallie",
+      instructions_md: "",
+      workspace_id: "6a700000-0000-4000-8000-000000000002",
+      workspace_slug: "acme",
+      workspace_name: "Acme",
+      owner_member_id: "6a700000-0000-4000-8000-000000000003",
+      owner_name: null,
+      owner_role: "member",
+      factories: [],
+      encrypted_openrouter_api_key: null,
+      lease_expires_at: "2026-12-19T00:01:30.000Z",
+      deadline_at: "2026-12-19T00:15:00.000Z",
+      model: null,
+    };
+    expect(botTurnContextSchema.parse(base).workspace_model).toBeUndefined();
+    expect(
+      botTurnContextSchema.parse({ ...base, workspace_model: null }).workspace_model,
+    ).toBeNull();
+    expect(
+      botTurnContextSchema.parse({ ...base, workspace_model: "anthropic/claude-sonnet-5.5" })
+        .workspace_model,
+    ).toBe("anthropic/claude-sonnet-5.5");
+    expect(
+      botTurnContextSchema.safeParse({ ...base, workspace_model: "openrouter/a/b/c" }).success,
+    ).toBe(false);
+  });
+
   it("reads the turn's notes, absent on an older database, dropping one that breaks the rules", () => {
     const base = {
       bot_id: "6a700000-0000-4000-8000-000000000001",
