@@ -14510,6 +14510,7 @@ export type Database = {
           p_expected_revision_id?: string
           p_factory_id: string
           p_name: string
+          p_new_suite_id?: string
           p_preserve_selection?: boolean
           p_preview_task_revision_ids?: string[]
           p_purpose: string
@@ -19934,6 +19935,7 @@ export type Database = {
           p_expected_revision_id?: string
           p_factory_id: string
           p_name: string
+          p_new_suite_id?: string
           p_purpose: string
           p_selection_tags?: string[]
           p_suite_id?: string
