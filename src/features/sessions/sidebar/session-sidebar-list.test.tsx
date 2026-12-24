@@ -11,8 +11,8 @@ import { SessionWriteResponseError } from "@/features/sessions/write-outcome";
 
 import { SessionSidebarContext } from "./session-sidebar-context";
 import {
-  RECENTS_PREVIEW,
   recentsCollapsedKey,
+  SESSIONS_PREVIEW,
   SessionSidebarList,
   SessionSidebarView,
 } from "./session-sidebar-list";
@@ -265,70 +265,53 @@ describe("SessionSidebarList", () => {
     expect(window.localStorage.getItem(recentsCollapsedKey("acme"))).toBeNull();
   });
 
-  it("previews recents; Show more reveals the loaded ones and Show less hides them", async () => {
-    const recent = Array.from({ length: RECENTS_PREVIEW + 2 }, (_, index) =>
+  const manyRecents = (count: number) =>
+    Array.from({ length: count }, (_, index) =>
       session(50 - index, `2026-12-23T07:${String(50 - index).padStart(2, "0")}:00Z`),
     );
-    await mount({ hasMore: false, pinned: [], recent });
+
+  it("previews ten sessions, pins included; Show all reveals the rest and Show less hides them", async () => {
+    await mount({ hasMore: false, pinned: [s3], recent: manyRecents(12) });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    expect(rowTitles("Recents")).toHaveLength(RECENTS_PREVIEW);
-    await user.click(screen.getByRole("button", { name: "Show more" }));
-    expect(rowTitles("Recents")).toHaveLength(recent.length);
-    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+    expect(rowTitles("Pinned")).toHaveLength(1);
+    expect(rowTitles("Recents")).toHaveLength(9);
+    await user.click(screen.getByRole("button", { name: "Show all" }));
+    expect(rowTitles("Recents")).toHaveLength(12);
+    expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Show less" }));
-    expect(rowTitles("Recents")).toHaveLength(RECENTS_PREVIEW);
+    expect(rowTitles("Recents")).toHaveLength(9);
   });
 
-  it("loads the next page once every loaded recent shows", () => {
-    const onLoadMore = vi.fn();
-    render(
-      <OverlayProvider>
-        <SessionSidebarView
-          collapsed={false}
-          list={{ ...LIST, hasMore: true }}
-          loadingMore={false}
-          loadMoreFailed={false}
-          onArchive={vi.fn()}
-          onLoadMore={onLoadMore}
-          onToggleCollapsed={vi.fn()}
-          onTogglePin={vi.fn()}
-          pathname="/w/acme/inbox"
-          verified
-          workspaceSlug="acme"
-        />
-      </OverlayProvider>,
-    );
-    act(() => screen.getByRole("button", { name: "Show more" }).click());
-    expect(onLoadMore).toHaveBeenCalledTimes(1);
+  it("offers no Show all when every session fits the preview", async () => {
+    await mount({ hasMore: false, pinned: [s3], recent: manyRecents(SESSIONS_PREVIEW - 1) });
+    expect(rowTitles("Recents")).toHaveLength(9);
+    expect(screen.queryByRole("button", { name: /^Show/ })).toBeNull();
   });
 
-  it("offers the retry of a failed page only when a click would load it", () => {
-    const onLoadMore = vi.fn();
-    const recent = Array.from({ length: RECENTS_PREVIEW + 2 }, (_, index) =>
-      session(50 - index, `2026-12-23T07:${String(50 - index).padStart(2, "0")}:00Z`),
-    );
-    render(
-      <OverlayProvider>
-        <SessionSidebarView
-          collapsed={false}
-          list={{ hasMore: true, pinned: [], recent }}
-          loadingMore={false}
-          loadMoreFailed
-          onArchive={vi.fn()}
-          onLoadMore={onLoadMore}
-          onToggleCollapsed={vi.fn()}
-          onTogglePin={vi.fn()}
-          pathname="/w/acme/inbox"
-          verified
-          workspaceSlug="acme"
-        />
-      </OverlayProvider>,
-    );
-    // Loaded rows are hidden: this click only reveals them.
-    act(() => screen.getByRole("button", { name: "Show more" }).click());
-    expect(onLoadMore).not.toHaveBeenCalled();
+  it("offers to try again when the rest could not load, beside the rows it has", () => {
+    const onShowAll = vi.fn();
+    const props = {
+      collapsed: false,
+      list: { hasMore: true, pinned: [], recent: manyRecents(12) },
+      loadingMore: false,
+      loadMoreFailed: true,
+      onArchive: vi.fn(),
+      onShowAll,
+      onToggleCollapsed: vi.fn(),
+      onTogglePin: vi.fn(),
+      pathname: "/w/acme/inbox",
+      showAll: true,
+      verified: true,
+      workspaceSlug: "acme",
+    };
+    const { rerender } = render(<SessionSidebarView {...props} />, { wrapper: OverlayProvider });
+    expect(rowTitles("Recents")).toHaveLength(12);
     act(() => screen.getByRole("button", { name: /Try again/ }).click());
-    expect(onLoadMore).toHaveBeenCalledTimes(1);
+    expect(onShowAll).toHaveBeenLastCalledWith(true);
+    rerender(<SessionSidebarView {...props} loadMoreFailed={false} loadingMore />);
+    expect(screen.getByRole("button", { name: "Loading…" })).toBeDisabled();
+    act(() => screen.getByRole("button", { name: "Show less" }).click());
+    expect(onShowAll).toHaveBeenLastCalledWith(false);
   });
 
   it("shows nothing without Supabase", async () => {

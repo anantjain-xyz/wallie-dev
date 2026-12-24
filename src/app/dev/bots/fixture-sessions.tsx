@@ -15,24 +15,33 @@ import { cn } from "@/lib/utils";
 
 import { FIXTURE_SIDEBAR_SESSIONS } from "./fixture-session-list";
 
-/** A stand-in for the browser subscription that always answers `list`. */
+/** A stand-in for the browser subscription that always answers `list`, whole. */
 function fixtureSubscription(list: SidebarSessionList): SessionSidebarSubscription {
-  const snapshot: SessionSidebarSnapshot = {
+  let snapshot: SessionSidebarSnapshot = {
     list,
     loadingMore: false,
     loadMoreFailed: false,
+    showAll: false,
     status: "ready",
   };
+  const initial = snapshot;
+  const listeners = new Set<() => void>();
   const handle = { confirm: () => {}, revert: () => {} };
   return {
     applyOverride: () => handle,
     dispose: () => {},
-    getServerSnapshot: () => snapshot,
+    getServerSnapshot: () => initial,
     getSnapshot: () => snapshot,
-    loadMore: () => {},
     refresh: () => {},
+    setShowAll: (showAll) => {
+      snapshot = { ...snapshot, showAll };
+      for (const listener of listeners) listener();
+    },
     start: () => () => {},
-    subscribe: () => () => {},
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
     workspaceId: "00000000-0000-4000-8000-00000000f1a7",
     workspaceSlug: "acme",
   };
@@ -69,6 +78,7 @@ export function FixtureSessionNavState({
 }) {
   const pathname = current ? `/w/acme/sessions/${current}` : "/w/acme/inbox";
   const [isCollapsed, setCollapsed] = useState(collapsed);
+  const [showAll, setShowAll] = useState(false);
   return (
     <div
       className="w-62 rounded-content border border-border bg-canvas p-2"
@@ -94,10 +104,11 @@ export function FixtureSessionNavState({
             loadingMore={false}
             loadMoreFailed={false}
             onArchive={() => {}}
-            onLoadMore={() => {}}
+            onShowAll={setShowAll}
             onToggleCollapsed={() => setCollapsed((value) => !value)}
             onTogglePin={() => {}}
             pathname={pathname}
+            showAll={showAll}
             verified={verified}
             workspaceSlug="acme"
           />

@@ -39,6 +39,7 @@ const LOADING: SessionSidebarSnapshot = {
   list: null,
   loadingMore: false,
   loadMoreFailed: false,
+  showAll: false,
   status: "loading",
 };
 const subscribeNothing = () => () => {};
@@ -168,22 +169,25 @@ export type SessionSidebarViewProps = {
   loadingMore: boolean;
   loadMoreFailed: boolean;
   onArchive: (session: SidebarSession) => void;
-  onLoadMore: () => void;
+  /** Shows every session (again after a failed load) or only the preview. */
+  onShowAll: (showAll: boolean) => void;
   onToggleCollapsed: () => void;
   onTogglePin: (session: SidebarSession) => void;
   pathname: string;
+  showAll: boolean;
   /** False while showing the last list after a failed re-read. */
   verified: boolean;
   workspaceSlug: string;
 };
 
-/** How many recents show before Show more, so the destinations below stay in view. */
-export const RECENTS_PREVIEW = 8;
+/** How many sessions show before Show all, so the destinations below stay in view. */
+export const SESSIONS_PREVIEW = 10;
 
 /**
  * The rows under the Sessions destination, whose row is their heading: pins
- * first (marked with a pin), then recents. Renders right after
- * the Sessions link, and the toggle sits at the end of its row.
+ * first (marked with a pin), then recents. Pins always show; recents fill the
+ * preview up. Renders right after the Sessions link, and the toggle sits at the
+ * end of its row. Expanded, the list grows and the sidebar scrolls.
  */
 export function SessionSidebarView({
   collapsed,
@@ -192,14 +196,14 @@ export function SessionSidebarView({
   loadingMore,
   loadMoreFailed,
   onArchive,
-  onLoadMore,
+  onShowAll,
   onToggleCollapsed,
   onTogglePin,
   pathname,
+  showAll,
   verified,
   workspaceSlug,
 }: SessionSidebarViewProps) {
-  const [showAll, setShowAll] = useState(false);
   const row = (session: SidebarSession) => {
     const href = workspaceSessionDetailPath(workspaceSlug, session.number);
     return (
@@ -214,8 +218,9 @@ export function SessionSidebarView({
       />
     );
   };
-  const recent = list ? (showAll ? list.recent : list.recent.slice(0, RECENTS_PREVIEW)) : [];
-  const hidden = list ? list.recent.length - recent.length : 0;
+  const preview = Math.max(0, SESSIONS_PREVIEW - (list?.pinned.length ?? 0));
+  const recent = (showAll ? list?.recent : list?.recent.slice(0, preview)) ?? [];
+  const more = list && (list.hasMore || list.recent.length > recent.length);
   return (
     <>
       <button
@@ -246,30 +251,24 @@ export function SessionSidebarView({
           ) : list.pinned.length ? null : (
             <p className="ui-session-empty">No active sessions</p>
           )}
-          {hidden || list.hasMore ? (
+          {more ? (
             <button
               className="ui-shell-nav-link ui-session-more"
-              disabled={!hidden && loadingMore}
-              onClick={() => {
-                setShowAll(true);
-                if (!hidden) onLoadMore();
-              }}
+              disabled={loadingMore}
+              onClick={() => onShowAll(true)}
               type="button"
             >
-              {/* With loaded rows still hidden, a click only reveals them. */}
-              {hidden
-                ? "Show more"
-                : loadingMore
-                  ? "Loading…"
-                  : loadMoreFailed
-                    ? "Couldn’t load more. Try again"
-                    : "Show more"}
+              {loadingMore
+                ? "Loading…"
+                : loadMoreFailed
+                  ? "Couldn’t load all. Try again"
+                  : "Show all"}
             </button>
           ) : null}
-          {showAll && list.recent.length > RECENTS_PREVIEW ? (
+          {showAll && list.recent.length > preview ? (
             <button
               className="ui-shell-nav-link ui-session-more"
-              onClick={() => setShowAll(false)}
+              onClick={() => onShowAll(false)}
               type="button"
             >
               Show less
@@ -417,13 +416,14 @@ export function SessionSidebarList({ workspace }: { workspace: SessionSidebarWor
           // Archiving stops running work, so that case asks first, as the ledger does.
           session.phaseStatus === "in_progress" ? setConfirming(session) : archive(session)
         }
-        onLoadMore={state.loadMore}
+        onShowAll={state.setShowAll}
         onToggleCollapsed={() => {
           writeCollapsed(workspaceSlug, !collapsed);
           setCollapsedBySlug((current) => ({ ...current, [workspaceSlug]: !collapsed }));
         }}
         onTogglePin={togglePin}
         pathname={pathname}
+        showAll={state.showAll}
         verified={state.status === "ready"}
         workspaceSlug={workspaceSlug}
       />

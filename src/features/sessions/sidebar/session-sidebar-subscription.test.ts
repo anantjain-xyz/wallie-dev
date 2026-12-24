@@ -3,7 +3,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SidebarSession, SidebarSessionList } from "./session-sidebar-order";
-import { createSessionSidebarSubscription } from "./session-sidebar-subscription";
+import {
+  createSessionSidebarSubscription,
+  type SidebarPageRequest,
+} from "./session-sidebar-subscription";
 
 function session(n: number, updatedAt: string): SidebarSession {
   return {
@@ -49,37 +52,106 @@ afterEach(() => {
 });
 
 describe("createSessionSidebarSubscription", () => {
-  it("reads the first page, then pages with the cursor", async () => {
-    const fetchPage = vi
-      .fn()
-      .mockResolvedValueOnce({ hasMore: true, pinned: [], recent: [s3, s2] })
-      .mockResolvedValueOnce({ hasMore: false, pinned: [], recent: [s1] });
+  /** A server with `count` sessions, newest first, whose pages hold at most `size`. */
+  function pagedServer(count: number, size: number) {
+    const all = Array.from({ length: count }, (_, index) =>
+      session(count - index, new Date(Date.UTC(2026, 11, 23) - index * 60_000).toISOString()),
+    );
+    const fetchPage = vi.fn(async ({ cursor, limit }: SidebarPageRequest) => {
+      const from = cursor ? all.findIndex(({ id }) => id === cursor.id) + 1 : 0;
+      const to = from + Math.min(limit, size);
+      return { hasMore: to < all.length, pinned: [], recent: all.slice(from, to) };
+    });
     const subscription = createSessionSidebarSubscription({
       config: null,
       fetchPage,
       workspaceId: "w",
       workspaceSlug: "acme",
     });
+    return { all, fetchPage, subscription };
+  }
+
+  it("reads one page until every session should show, then pages to the last one", async () => {
+    const { all, fetchPage, subscription } = pagedServer(250, 100);
     expect(subscription.getSnapshot().status).toBe("loading");
     stop = subscription.start();
     await settle();
-    expect(subscription.getSnapshot()).toMatchObject({ status: "ready" });
-    expect(subscription.getSnapshot().list?.recent).toEqual([s3, s2]);
-    expect(fetchPage.mock.calls[0]![0]).toMatchObject({ cursor: null, limit: 30 });
+    expect(subscription.getSnapshot()).toMatchObject({ showAll: false, status: "ready" });
+    expect(subscription.getSnapshot().list?.recent).toHaveLength(30);
 
-    subscription.loadMore();
-    expect(subscription.getSnapshot().loadingMore).toBe(true);
+    subscription.setShowAll(true);
+    expect(subscription.getSnapshot()).toMatchObject({ loadingMore: true, showAll: true });
     await settle(0);
-    expect(fetchPage.mock.calls[1]![0]).toMatchObject({
-      cursor: { id: s2.id, updatedAt: s2.updatedAt },
-      limit: 30,
-    });
     expect(subscription.getSnapshot()).toMatchObject({ loadingMore: false });
-    expect(subscription.getSnapshot().list).toEqual({
-      hasMore: false,
-      pinned: [],
-      recent: [s3, s2, s1],
+    expect(subscription.getSnapshot().list).toEqual({ hasMore: false, pinned: [], recent: all });
+    // 30, then 100 at a time after the last loaded one.
+    expect(fetchPage.mock.calls.map(([{ limit }]) => limit)).toEqual([30, 100, 100, 100]);
+    expect(fetchPage.mock.calls[1]![0].cursor?.id).toBe(all[29]!.id);
+  });
+
+  it("keeps every session through a re-read, and reads one page again after Show less", async () => {
+    const { subscription } = pagedServer(250, 100);
+    stop = subscription.start();
+    await settle();
+    subscription.setShowAll(true);
+    await settle(0);
+    const lengths = new Set<number | undefined>();
+    subscription.subscribe(() => lengths.add(subscription.getSnapshot().list?.recent.length));
+    subscription.refresh();
+    await settle();
+    expect(subscription.getSnapshot().list?.recent).toHaveLength(250);
+    // The list never shrinks to the first page while the rest is read.
+    expect([...lengths].filter((length) => length !== 250)).toEqual([]);
+
+    subscription.setShowAll(false);
+    subscription.refresh();
+    await settle();
+    expect(subscription.getSnapshot()).toMatchObject({ showAll: false });
+    expect(subscription.getSnapshot().list).toMatchObject({ hasMore: true });
+    expect(subscription.getSnapshot().list?.recent).toHaveLength(30);
+  });
+
+  it("stops loading on Show less", async () => {
+    const { fetchPage, subscription } = pagedServer(250, 100);
+    stop = subscription.start();
+    await settle();
+    subscription.setShowAll(true);
+    subscription.setShowAll(false);
+    expect(subscription.getSnapshot()).toMatchObject({ loadingMore: false, showAll: false });
+    await settle(0);
+    expect(fetchPage).toHaveBeenCalledTimes(2);
+    expect(subscription.getSnapshot().list?.recent).toHaveLength(30);
+  });
+
+  it("says when the rest could not load, and Show all tries again from there", async () => {
+    const { all, fetchPage, subscription } = pagedServer(250, 100);
+    stop = subscription.start();
+    await settle();
+    fetchPage.mockRejectedValueOnce(new Error("boom"));
+    subscription.setShowAll(true);
+    await settle(0);
+    expect(subscription.getSnapshot()).toMatchObject({ loadingMore: false, loadMoreFailed: true });
+    expect(subscription.getSnapshot().list?.recent).toHaveLength(30);
+    subscription.setShowAll(true);
+    await settle(0);
+    expect(subscription.getSnapshot()).toMatchObject({ loadMoreFailed: false });
+    expect(subscription.getSnapshot().list?.recent).toEqual(all);
+  });
+
+  it("does not ask forever for a page that adds nothing", async () => {
+    const fetchPage = vi.fn(async () => ({ hasMore: true, pinned: [], recent: [s2, s1] }));
+    const subscription = createSessionSidebarSubscription({
+      config: null,
+      fetchPage,
+      workspaceId: "w",
+      workspaceSlug: "acme",
     });
+    stop = subscription.start();
+    await settle();
+    subscription.setShowAll(true);
+    await settle(0);
+    expect(fetchPage).toHaveBeenCalledTimes(2);
+    expect(subscription.getSnapshot()).toMatchObject({ loadingMore: false });
   });
 
   it("shows an override at once and keeps it until a read after confirmation", async () => {

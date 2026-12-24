@@ -75,7 +75,7 @@ describe("applySidebarOverrides", () => {
     expect(numbers(next.recent)).toEqual([3, 2, 1, 4]);
   });
 
-  it("keeps an unpinned session older than the loaded page for Show more", () => {
+  it("keeps an unpinned session older than the loaded page for Show all", () => {
     const next = apply([[s4, { kind: "place", session: { ...s4, pinnedAt: null } }]], {
       ...list,
       hasMore: true,

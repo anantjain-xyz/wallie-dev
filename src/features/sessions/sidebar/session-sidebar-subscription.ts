@@ -8,7 +8,7 @@ import {
 } from "@/lib/supabase/deferred-browser";
 
 import {
-  SIDEBAR_MAX_REREAD,
+  SIDEBAR_MAX_PAGE_SIZE,
   SIDEBAR_PAGE_SIZE,
   appendSidebarPage,
   applySidebarOverrides,
@@ -28,6 +28,8 @@ export type SessionSidebarSnapshot = {
   list: SidebarSessionList | null;
   loadingMore: boolean;
   loadMoreFailed: boolean;
+  /** Every session shows, so reads page through to the last one. */
+  showAll: boolean;
   status: "loading" | "offline" | "unavailable" | "error" | "ready";
 };
 
@@ -43,6 +45,7 @@ const INITIAL_SNAPSHOT: SessionSidebarSnapshot = {
   list: null,
   loadingMore: false,
   loadMoreFailed: false,
+  showAll: false,
   status: "loading",
 };
 
@@ -87,9 +90,9 @@ export type SessionSidebarSubscription = {
   dispose: () => void;
   getServerSnapshot: () => SessionSidebarSnapshot;
   getSnapshot: () => SessionSidebarSnapshot;
-  /** The next page of recents after the loaded ones. */
-  loadMore: () => void;
   refresh: () => void;
+  /** Shows every session, loading those not loaded yet (again after a failure), or the preview. */
+  setShowAll: (showAll: boolean) => void;
   start: () => () => void;
   subscribe: (listener: () => void) => () => void;
   workspaceId: string;
@@ -102,8 +105,8 @@ type OverrideEntry = { confirmedAt?: number; override: SidebarOverride; token: n
  * One subscription per workspace `(app)` layout. Any change to the
  * workspace's sessions (created, renamed, archived, moved) invalidates the
  * list; the realtime recovery coalesces bursts into one re-read and re-reads
- * after reconnecting, going online or the tab becoming visible again. A
- * re-read asks for as many recents as are loaded, so Show more pages stay.
+ * after reconnecting, going online or the tab becoming visible again. While
+ * every session shows, a re-read replaces the list only once it has them all.
  */
 export function createSessionSidebarSubscription(
   options: SessionSidebarSubscriptionOptions,
@@ -123,6 +126,7 @@ export function createSessionSidebarSubscription(
   let status: SessionSidebarSnapshot["status"] = "loading";
   let loadingMore = false;
   let loadMoreFailed = false;
+  let showAll = false;
   let moreController: AbortController | null = null;
   /** Orders reads and confirmations: a read only drops overrides confirmed before it began. */
   let clock = 0;
@@ -139,11 +143,12 @@ export function createSessionSidebarSubscription(
       snapshot.status === status &&
       snapshot.loadingMore === loadingMore &&
       snapshot.loadMoreFailed === loadMoreFailed &&
+      snapshot.showAll === showAll &&
       sameSidebarList(snapshot.list, list)
     ) {
       return;
     }
-    snapshot = { list, loadingMore, loadMoreFailed, status };
+    snapshot = { list, loadingMore, loadMoreFailed, showAll, status };
     for (const listener of listeners) listener();
   }
 
@@ -158,17 +163,14 @@ export function createSessionSidebarSubscription(
       status = "loading";
       publish();
     }
-    const limit = Math.min(
-      SIDEBAR_MAX_REREAD,
-      Math.max(SIDEBAR_PAGE_SIZE, base?.recent.length ?? 0),
-    );
+    const limit = showAll ? SIDEBAR_MAX_PAGE_SIZE : SIDEBAR_PAGE_SIZE;
     try {
-      const list = await loadPage({ cursor: null, limit, signal });
+      const list = await readRest(await loadPage({ cursor: null, limit, signal }), signal);
       // A read that began before the newest applied one answers older data.
       if (signal.aborted || startedAt < appliedReadAt) return;
       appliedReadAt = startedAt;
       base = list;
-      moreController?.abort();
+      stopLoadingMore();
       for (const [id, entry] of overrides) {
         if (entry.confirmedAt !== undefined && entry.confirmedAt < startedAt) overrides.delete(id);
       }
@@ -183,30 +185,47 @@ export function createSessionSidebarSubscription(
     }
   }
 
-  function loadMore() {
-    if (!base?.hasMore || loadingMore) return;
-    const cursor = sidebarCursor(base);
-    if (!cursor) return;
-    const readAt = appliedReadAt;
+  /** Reads what is left after `list`'s last recent, for as long as every session should show. */
+  async function readRest(
+    list: SidebarSessionList,
+    signal: AbortSignal,
+    onPage?: (list: SidebarSessionList) => void,
+  ) {
+    let cursor = sidebarCursor(list);
+    while (showAll && list.hasMore && cursor) {
+      const page = await loadPage({ cursor, limit: SIDEBAR_MAX_PAGE_SIZE, signal });
+      if (signal.aborted) break;
+      list = appendSidebarPage(list, page);
+      onPage?.(list);
+      const next = sidebarCursor(list);
+      // A page that adds nothing would be asked for again forever.
+      if (next?.id === cursor.id) break;
+      cursor = next;
+    }
+    return list;
+  }
+
+  function stopLoadingMore() {
+    moreController?.abort();
+    moreController = null;
+    loadingMore = false;
+  }
+
+  function loadRest() {
+    if (!base?.hasMore || moreController) return;
     const controller = new AbortController();
     moreController = controller;
     loadingMore = true;
-    loadMoreFailed = false;
-    publish();
-    void loadPage({ cursor, limit: SIDEBAR_PAGE_SIZE, signal: controller.signal })
-      .then(
-        (page) => {
-          // A newer read replaced the list the cursor came from: Show more again.
-          if (controller.signal.aborted || readAt !== appliedReadAt || !base) return;
-          base = appendSidebarPage(base, page);
-        },
-        () => {
-          if (!controller.signal.aborted) loadMoreFailed = true;
-        },
-      )
+    void readRest(base, controller.signal, (list) => {
+      base = list;
+      publish();
+    })
+      .catch(() => {
+        if (moreController === controller) loadMoreFailed = true;
+      })
       .finally(() => {
-        if (moreController === controller) moreController = null;
-        loadingMore = false;
+        if (moreController !== controller) return;
+        stopLoadingMore();
         publish();
       });
   }
@@ -259,7 +278,7 @@ export function createSessionSidebarSubscription(
     recovery.invalidate();
     return () => {
       window.removeEventListener("offline", offline);
-      moreController?.abort();
+      stopLoadingMore();
       unregister();
       detachRecovery();
     };
@@ -291,9 +310,15 @@ export function createSessionSidebarSubscription(
     },
     getServerSnapshot: () => INITIAL_SNAPSHOT,
     getSnapshot: () => snapshot,
-    loadMore,
     refresh() {
       if (cleanup) recovery.invalidate();
+    },
+    setShowAll(next) {
+      showAll = next;
+      loadMoreFailed = false;
+      if (showAll) loadRest();
+      else stopLoadingMore();
+      publish();
     },
     start() {
       if (cleanup) return cleanup;
