@@ -416,7 +416,7 @@ async function WorkflowDirectory({ params, searchParams }: Props) {
                         )}
                         {publication ? null : (
                           <DeleteWorkflowDraftButton
-                            className="ui-button border-transparent text-muted"
+                            className="ui-button border-transparent bg-transparent text-muted hover:text-foreground"
                             displayName={displayName}
                             endpoint={workflowAuthoringApiPath(workspaceId, factoryId, workflowId)}
                           />

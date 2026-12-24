@@ -82,8 +82,14 @@ export function Freshness({
         className,
       )}
     >
-      <i aria-hidden="true" className={cn("h-2 w-2 shrink-0 rounded-full", freshnessDots[tone])} />
-      <span>{children}</span>
+      {/* One item, so a long caption wraps beside the dot instead of dropping under it. */}
+      <span className="flex min-w-0 items-start gap-1.5">
+        <i
+          aria-hidden="true"
+          className={cn("mt-1 h-2 w-2 shrink-0 rounded-full", freshnessDots[tone])}
+        />
+        <span className="min-w-0">{children}</span>
+      </span>
       {action ? (
         <>
           <span aria-hidden="true">·</span>
