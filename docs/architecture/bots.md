@@ -224,8 +224,14 @@ Invariants, enforced by constraints and unique indexes:
 - Heartbeat, append and finish match the turn, attempt and lease ids and an
   unexpired lease. A worker that lost its lease, or holds an earlier attempt's
   ids, cannot write.
-- At most 3 attempts. Recovery requeues an expired turn with attempts left. If
-  the bot already has a queued member turn and the expired turn is not a
+- Recovery first looks for the turn's final message (`payload.final`), stored by
+  an attempt that then stopped before `finish_bot_turn`. If there is one, the
+  turn is settled as it says, whatever the attempt count or queue:
+  `succeeded`, or `failed` with the notice's `error_code` and text. It is never
+  queued again, so a member message posted later gets a turn that reads it.
+  Its usage stays null; the ledger has it.
+- At most 3 attempts. Otherwise recovery requeues an expired turn with
+  attempts left. If the bot already has a queued member turn and the expired turn is not a
   brief, the expired turn is canceled as `superseded` instead, because the
   queued turn reads the same log. An expired brief turn is always requeued
   while it has attempts left. After the
@@ -1046,8 +1052,9 @@ A turn has one final message. Once an attempt has sent one (the answer or a
 failure notice), it never appends another: if that append's outcome is unknown,
 or `finish_bot_turn` then fails, the attempt reads the turn's messages back and
 finishes as the stored final message says. If the message is not stored, or the
-turn still cannot be finished, the attempt stops and leaves the turn running;
-lease recovery requeues it and the next attempt resumes from what is stored.
+turn still cannot be finished, the attempt stops and leaves the turn running.
+Lease recovery then finishes a turn whose final message is stored, and requeues
+any other, whose next attempt resumes from what is stored.
 
 ### Usage
 
@@ -2645,13 +2652,15 @@ loading, failed to load).
 
 ```sh
 supabase db reset
-pnpm check:db-tests supabase/tests/bots.sql supabase/tests/bot_turn_runner.sql supabase/tests/bot_read_tools.sql supabase/tests/bot_action_cards.sql supabase/tests/bot_session_events.sql supabase/tests/bot_session_events_concurrency.sql supabase/tests/bot_settings.sql supabase/tests/bot_memory.sql supabase/tests/bot_management.sql supabase/tests/bot_spend.sql supabase/tests/bot_thread_summary.sql supabase/tests/bot_briefs.sql supabase/tests/bot_model.sql supabase/tests/bot_profile.sql supabase/tests/bot_turn_stop.sql supabase/tests/bot_reply_stream.sql supabase/tests/workspace_bot_model.sql
+pnpm check:db-tests supabase/tests/bots.sql supabase/tests/bot_turn_runner.sql supabase/tests/bot_read_tools.sql supabase/tests/bot_action_cards.sql supabase/tests/bot_session_events.sql supabase/tests/bot_session_events_concurrency.sql supabase/tests/bot_settings.sql supabase/tests/bot_memory.sql supabase/tests/bot_management.sql supabase/tests/bot_spend.sql supabase/tests/bot_thread_summary.sql supabase/tests/bot_briefs.sql supabase/tests/bot_model.sql supabase/tests/bot_profile.sql supabase/tests/bot_turn_stop.sql supabase/tests/bot_turn_recovery.sql supabase/tests/bot_reply_stream.sql supabase/tests/workspace_bot_model.sql
 pnpm test src/lib/bots src/features/bots src/app/api/bots src/app/api/workspaces src/features/settings/bot-spend-section.test.tsx src/features/settings/workspace-bot-model-section.test.tsx
 ```
 
 `supabase/tests/bots.sql` covers owner-only reads, refused direct writes,
 provisioning and posting idempotency, claim order and eligibility, lease
-fencing, recovery, and the append-only log. `supabase/tests/bot_turn_runner.sql`
+fencing, recovery, and the append-only log. `supabase/tests/bot_turn_recovery.sql`
+covers recovery of a turn whose final message is already stored.
+`supabase/tests/bot_turn_runner.sql`
 covers grants, the member visibility predicate against
 `can_access_factory`, turn context and key resolution, session listing and
 reading as the owner (inaccessible factories and other workspaces invisible),
