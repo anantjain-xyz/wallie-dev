@@ -28,6 +28,9 @@ source, and session must belong to the same factory.
 A permit authorizes transport once. Only successful authorization counts toward
 the attempt limits. Expiry before authorization is a known pre-write failure.
 An authorized send with no settlement becomes unknown.
+If the installation or mapping changed during an attempt that found no usable
+credential, the receipt waits for the mapping or credential without requiring a
+new installation generation.
 Observation has its own bounded attempts. Its lease, a provider rate limit, or
 credential repair cannot convert uncertainty to a write. An inconclusive
 provider lookup should stay unknown, including an eventually consistent miss.

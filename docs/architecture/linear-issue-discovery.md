@@ -87,6 +87,8 @@ JS
 A mapped Linear team or project can publish Wallie progress and outcomes to
 the issue that started the session. Each notice includes the signed-in Wallie
 session link. Review notices include the exact stage and artifact version.
+Each approved artifact gets its own outcome comment, so a session that Rework
+runs again also reports its later completion.
 The outbox assigns each comment a stable Linear comment UUID. If a write has
 an unknown result, Wallie reads that exact comment before settling the
 delivery.
