@@ -79,7 +79,7 @@ returns jsonb
     as $$
 declare
   member public.workspace_members;
-  current record;
+  stored_default record;
 begin
   if auth.uid() is null or p_workspace_id is null then
     raise exception 'Active human membership required.' using errcode = '42501';
@@ -89,11 +89,11 @@ begin
   if not found then
     raise exception 'Active human membership required.' using errcode = '42501';
   end if;
-  select d.* into current from internal.workspace_bot_model_of(p_workspace_id) d;
+  select d.* into stored_default from internal.workspace_bot_model_of(p_workspace_id) d;
   return jsonb_build_object(
-    'model', current.model,
-    'revision', current.revision,
-    'updated_at', current.updated_at,
+    'model', stored_default.model,
+    'revision', stored_default.revision,
+    'updated_at', stored_default.updated_at,
     'can_manage', member.role in ('owner', 'admin')
   );
 end;
@@ -124,7 +124,7 @@ create function public.set_workspace_bot_model(
     as $$
 declare
   member public.workspace_members;
-  current record;
+  stored_default record;
   problem text;
 begin
   if auth.uid() is null or p_workspace_id is null then
@@ -144,8 +144,8 @@ begin
   -- One save per workspace at a time, including the first insert.
   perform pg_advisory_xact_lock(hashtextextended('wallie.bot-model:' || p_workspace_id::text, 0));
 
-  select d.* into current from internal.workspace_bot_model_of(p_workspace_id) d;
-  if current.model is not distinct from p_model then
+  select d.* into stored_default from internal.workspace_bot_model_of(p_workspace_id) d;
+  if stored_default.model is not distinct from p_model then
     return public.get_workspace_bot_model(p_workspace_id);
   end if;
   if p_model is not null then
@@ -155,7 +155,7 @@ begin
         using errcode = '22023', detail = problem;
     end if;
   end if;
-  if current.revision <> p_expected_revision then
+  if stored_default.revision <> p_expected_revision then
     raise exception 'The model changed since it was read. Reload before saving.' using errcode = 'PT409';
   end if;
 
