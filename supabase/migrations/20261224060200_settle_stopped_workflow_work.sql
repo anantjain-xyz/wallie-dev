@@ -26,11 +26,15 @@ set lock_timeout = '5s';
 
 create table internal.factory_workflow_exact_review_dispatches (
   root_session_id uuid not null,
+  workspace_id uuid not null,
+  factory_id uuid not null,
   occurrence_id uuid not null,
   last_attempted_at timestamptz not null,
   primary key (root_session_id, occurrence_id),
   foreign key (root_session_id, occurrence_id)
-    references internal.factory_workflow_node_occurrences (root_session_id, occurrence_id) on delete cascade
+    references internal.factory_workflow_node_occurrences (root_session_id, occurrence_id) on delete cascade,
+  foreign key (root_session_id, workspace_id, factory_id)
+    references public.sessions (id, workspace_id, factory_id) on delete cascade
 );
 comment on table internal.factory_workflow_exact_review_dispatches is
   'When maintenance last tried a due review occurrence without claiming it. Orders the shared dispatcher; it is not a review outcome.';
@@ -283,8 +287,9 @@ begin
     end if;
     -- The blocker can clear, for example when a member unarchives the session,
     -- so try this occurrence again after the others.
-    insert into internal.factory_workflow_exact_review_dispatches(root_session_id,occurrence_id,last_attempted_at)
-    values (due.root_session_id,due.occurrence_id,clock_timestamp())
+    insert into internal.factory_workflow_exact_review_dispatches(
+      root_session_id,workspace_id,factory_id,occurrence_id,last_attempted_at)
+    values (due.root_session_id,due.workspace_id,due.factory_id,due.occurrence_id,clock_timestamp())
     on conflict (root_session_id,occurrence_id) do update set last_attempted_at = excluded.last_attempted_at;
   end loop;
   return null;
