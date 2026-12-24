@@ -342,7 +342,7 @@ describe("required validation evidence with a frozen plan", () => {
           const passed = commands.map(
             (reports) => !wrong && reports.every(({ defect }) => defect === null),
           );
-          expect(details.evidence.required.map(({ status }) => status === "passed")).toEqual(
+          expect(details.evidence?.required.map(({ status }) => status === "passed")).toEqual(
             passed,
           );
           expect(details.evaluation.dimensions.evidence === "passed").toBe(!passed.includes(false));

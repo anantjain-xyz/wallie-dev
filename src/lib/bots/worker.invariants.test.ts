@@ -123,7 +123,7 @@ function botDatabase(log: readonly Row[], memberSequence: number, rpc: Rpc = () 
     const values: Record<string, unknown> = { ...message, bot_id: botId };
     return [...params].every(([column, filter]) => {
       if (["select", "order", "limit"].includes(column)) return true;
-      const [operator, operand] = filter.split(/\.(.*)/s) as [string, string];
+      const [operator, operand] = filter.split(/\.([\s\S]*)/) as [string, string];
       const value = values[column];
       if (operator === "eq") return String(value) === operand;
       if (operator === "in") return operand.slice(1, -1).split(",").includes(String(value));

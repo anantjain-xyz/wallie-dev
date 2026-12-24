@@ -442,11 +442,13 @@ describe("canonical pull request publication", () => {
         world.refs.set(world.epoch.fence_branch, fence);
         let fencing = false;
         const { admin } = world;
-        const rpc = admin.rpc.bind(admin);
-        vi.spyOn(admin, "rpc").mockImplementation(((name: string, args: object) => {
-          if (name === "begin_session_pr_sync_observation") fencing = true;
-          return (rpc as (name: string, args: object) => unknown)(name, args);
-        }) as unknown as typeof rpc);
+        const rpc = (admin.rpc as (name: string, args: object) => unknown).bind(admin);
+        Object.assign(admin, {
+          rpc: (name: string, args: object) => {
+            if (name === "begin_session_pr_sync_observation") fencing = true;
+            return rpc(name, args);
+          },
+        });
         world.observe = () => (fencing ? fenced : prior);
 
         await world.drain();

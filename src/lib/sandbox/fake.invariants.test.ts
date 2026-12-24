@@ -37,7 +37,7 @@ describe("a command the local fake sandbox has no script for", () => {
         cmd: "bash",
       })),
       text.map((out) => ({ args: ["%s", out], cmd: "printf" })),
-      fc.constantFrom(
+      fc.constantFrom<{ args: string[]; cmd: string }>(
         { args: [], cmd: "true" },
         { args: [], cmd: "false" },
         { args: ["branch", "--show-current"], cmd: "git" },

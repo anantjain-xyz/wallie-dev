@@ -209,7 +209,7 @@ describe("workspace deletion", () => {
       const id = `sandbox-${String(index).padStart(2, "0")}`;
       world.running.add(id);
       if (refused) refuses.add(id);
-      const [job, status] = owner.state;
+      const [job, status]: readonly [string, string] = owner.state;
       (world.tables[owner.table] ??= []).push({
         id: `owner-${id}`,
         workspace_id: WORKSPACE,

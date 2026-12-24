@@ -44,7 +44,7 @@ function read(file: string): Module {
     } else if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const specifier = imports.get(node.tagName.getText().split(".")[0]);
       if (specifier) entry.rendered.push(...resolve(file, specifier));
-      if (/^<\w+[^>]*?\sid="main-content"/s.test(node.getText())) entry.targets += 1;
+      if (/^<\w+[^>]*?\sid="main-content"/.test(node.getText())) entry.targets += 1;
     } else if (
       ts.isCallExpression(node) &&
       node.expression.kind === ts.SyntaxKind.ImportKeyword &&

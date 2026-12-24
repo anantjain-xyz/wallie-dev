@@ -68,6 +68,7 @@ vi.mock("@daytona/sdk", () => {
       onStdout(stdout);
       // The log stream ends when the command does.
       command.polls = Infinity;
+      return undefined;
     },
   };
   class Daytona {

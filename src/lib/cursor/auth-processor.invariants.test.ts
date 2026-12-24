@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import fc from "fast-check";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
 import { processClaimedCursorAuthFlow } from "@/lib/cursor/auth-processor";
 import type { Database } from "@/lib/supabase/database.types";
@@ -127,7 +127,7 @@ const latency = fc.integer({ min: 0, max: 25 }).map((tenths) => tenths * 100);
 const answer = (results: readonly Answer["result"][]) =>
   fc.record({ result: fc.constantFrom(...results), latencyMs: latency });
 
-let warn: ReturnType<typeof vi.spyOn>;
+let warn: MockInstance<typeof console.warn>;
 beforeEach(() => {
   vi.useFakeTimers({
     toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],

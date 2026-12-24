@@ -80,7 +80,8 @@ const repoPath = fc.oneof(
     .array(fc.stringMatching(/^[a-z][a-z0-9 _.-]{0,8}$/), { maxLength: 4, minLength: 1 })
     .map((parts) => `/mnt/${parts.join("/")}`),
 );
-const TARGETS = AGENT_PROVIDERS.flatMap((provider) =>
+type Target = Pick<Launch, "codexType"> & { name: string; provider: AgentProvider };
+const TARGETS = AGENT_PROVIDERS.flatMap((provider): Target[] =>
   provider === "codex"
     ? CODEX_CREDENTIAL_TYPES.map((codexType) => ({
         codexType,

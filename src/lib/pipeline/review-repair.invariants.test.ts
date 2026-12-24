@@ -95,7 +95,13 @@ async function evidenceErrors(input: {
     sessionId: ids.session,
     artifactId: ids.artifact,
     observationId: ids.observation,
-    decision: { decision: "repair", reasons: input.reasons, blockers: [] },
+    decision: {
+      decision: "repair",
+      reason: input.reasons[0],
+      reasons: input.reasons,
+      blockers: [],
+      repairBlockers: [],
+    },
     reviewThreads: [thread],
   });
   expect(started).toHaveLength(1);

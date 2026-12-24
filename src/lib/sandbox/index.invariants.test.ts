@@ -298,7 +298,13 @@ describe("listing running sandboxes", () => {
         },
       ),
       {
-        examples: SANDBOX_PROVIDER_IDS.map((id) => [id, [["a"]], { failure: 401, page: 0 }]),
+        examples: SANDBOX_PROVIDER_IDS.map(
+          (id): [typeof id, string[][], { failure: number; page: number }] => [
+            id,
+            [["a"]],
+            { failure: 401, page: 0 },
+          ],
+        ),
         numRuns: 150,
       },
     );

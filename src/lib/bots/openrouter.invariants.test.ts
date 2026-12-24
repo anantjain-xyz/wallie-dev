@@ -22,8 +22,8 @@ const price = fc
     share: fc.integer({ min: 0, max: 1_000_000 }),
   })
   .map(({ decimals, share }) => {
-    const unit = 10n ** BigInt(12 - decimals);
-    return ((BigInt(share) * 10_000_000n) / unit) * unit;
+    const unit = BigInt(10) ** BigInt(12 - decimals);
+    return ((BigInt(share) * BigInt(10_000_000)) / unit) * unit;
   });
 
 describe("bot usage invariants", () => {
@@ -40,7 +40,7 @@ describe("bot usage invariants", () => {
             ),
           ),
         ([prices, shuffled]) => {
-          const exact = dollars(prices.reduce((sum, pico) => sum + pico, 0n));
+          const exact = dollars(prices.reduce((sum, pico) => sum + pico, BigInt(0)));
           expect(total(prices)).toBe(exact);
           expect(total(shuffled)).toBe(exact);
         },

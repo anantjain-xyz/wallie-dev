@@ -116,7 +116,7 @@ function blankMember(kind: WorkspaceMember["kind"]) {
   return {
     avatarUrl: null,
     fullName: " ",
-    id: "member",
+    id: "member" as const,
     isActive: true,
     kind,
     role: "member" as const,

@@ -19,7 +19,12 @@ const authCookie = fc.constantFrom(
   `${base}-code-verifier`,
   `${base}-code-verifier.0`,
 );
-const otherCookie = fc.constantFrom("theme", "sb-other-auth-token", "wallie-sidebar", "sb-example");
+const otherCookie: fc.Arbitrary<string> = fc.constantFrom(
+  "theme",
+  "sb-other-auth-token",
+  "wallie-sidebar",
+  "sb-example",
+);
 
 describe("Supabase session middleware cookies", () => {
   beforeEach(() => {

@@ -68,7 +68,7 @@ describe("ESLint type information", () => {
     for (const file of files) {
       const config = (await eslint.calculateConfigForFile(file)) as Linter.Config | undefined;
       if (!config) continue; // ignored by ESLint
-      const parserOptions = config.languageOptions?.parserOptions ?? {};
+      const parserOptions: Linter.ParserOptions = config.languageOptions?.parserOptions ?? {};
       const asksForProgram = Boolean(
         parserOptions.projectService || parserOptions.project || parserOptions.programs,
       );

@@ -30,7 +30,11 @@ const checkpointRow = {
   checkpoint_path: "workspace-1/run-0-retry-1.bundle",
   bundle_sha256: "c".repeat(64),
 };
-const anyRows = fc.constantFrom(null, [], [checkpointRow]);
+type Lookup = {
+  data: Array<typeof checkpointRow> | null;
+  error: { code: string; message: string } | null;
+};
+const anyRows: fc.Arbitrary<Lookup["data"]> = fc.constantFrom(null, [], [checkpointRow]);
 const failedRead = fc.record({
   data: anyRows,
   error: fc.record({
@@ -44,10 +48,6 @@ const failedRead = fc.record({
   }),
 });
 const lookup = fc.oneof(failedRead, fc.record({ data: anyRows, error: fc.constant(null) }));
-type Lookup = {
-  data: Array<typeof checkpointRow> | null;
-  error: { code: string; message: string } | null;
-};
 
 function attempt(result: Lookup) {
   const storageCalls: string[] = [];

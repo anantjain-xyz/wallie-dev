@@ -187,7 +187,11 @@ describe("benchmark attempt deadlines", () => {
           vi.mocked(withQualifiedBenchmarkReplay).mockImplementation(sandbox);
           vi.mocked(processPipelineJob).mockImplementation(async (input) => {
             await reach("processor", null);
-            return runBenchmarkTrial({ ...input, workerRuntime: "node" });
+            return runBenchmarkTrial({
+              ...input,
+              admin: input.admin ?? admin,
+              workerRuntime: "node",
+            });
           });
 
           let settled = false;

@@ -479,12 +479,12 @@ describe("the time a validation command gets", () => {
 
 /** Runs the supervisor as a real process, like a provider that can only stop that one process. */
 function processSandbox(
-  env: NodeJS.ProcessEnv,
+  env: Partial<NodeJS.ProcessEnv>,
   hooks: { beforeStart?: () => Promise<void>; started?: (process: ChildProcess) => void } = {},
 ) {
   return sandboxWith(async (file, args, options) => {
     await hooks.beforeStart?.();
-    const child = spawn(file, args, { env: { ...env, ...options?.env } });
+    const child = spawn(file, args, { env: { ...env, ...options?.env } as NodeJS.ProcessEnv });
     hooks.started?.(child);
     options?.signal?.addEventListener("abort", () => child.kill("SIGKILL"));
     let stdout = "";

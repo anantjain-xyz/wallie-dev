@@ -1,4 +1,4 @@
-import { existsSync, globSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import ts from "typescript";
@@ -7,7 +7,9 @@ import { describe, expect, it } from "vitest";
 const root = process.cwd();
 // The run detail boundary parses its list filters with a schema. It loads only with that route.
 const readsSchemas = ["src/app/w/[workspaceSlug]/(app)/runs/[runId]/error.tsx"];
-const errorBoundaries = globSync("src/app/**/{error,global-error}.tsx", { cwd: root })
+const errorBoundaries = readdirSync("src/app", { encoding: "utf8", recursive: true })
+  .filter((file) => ["error.tsx", "global-error.tsx"].includes(path.basename(file)))
+  .map((file) => path.join("src/app", file))
   .filter((file) => !readsSchemas.includes(file))
   .sort();
 

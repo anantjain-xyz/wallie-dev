@@ -82,7 +82,7 @@ const decode = (html: string) =>
 
 /** The fields a browser would post from the page's sign-out form, or null when it has none. */
 function signOutFields(html: string) {
-  const markup = /<form action="\/auth\/signout" method="post">(.*?)<\/form>/s.exec(html)?.[1];
+  const markup = /<form action="\/auth\/signout" method="post">([\s\S]*?)<\/form>/.exec(html)?.[1];
   if (markup === undefined) return null;
   return Object.fromEntries(
     [...markup.matchAll(/<input type="hidden" name="([^"]*)" value="([^"]*)"\/>/g)].map(

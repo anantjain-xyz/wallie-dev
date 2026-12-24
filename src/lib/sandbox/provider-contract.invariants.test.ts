@@ -169,6 +169,7 @@ vi.mock("@daytona/sdk", () => ({
               (stream === "stdout" ? onStdout : onStderr)?.(data),
             );
             await remote.exited;
+            return undefined;
           },
         },
       };

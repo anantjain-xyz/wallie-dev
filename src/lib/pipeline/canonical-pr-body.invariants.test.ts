@@ -1,5 +1,6 @@
+// @vitest-environment jsdom
+
 import fc from "fast-check";
-import { JSDOM } from "jsdom";
 import rehypeStringify from "rehype-stringify";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
@@ -25,11 +26,11 @@ const renderer = unified()
   .use(remarkRehype, { allowDangerousHtml: true })
   .use(rehypeStringify, { allowDangerousHtml: true });
 
-const { document } = new JSDOM("").window;
+const page = document.implementation.createHTMLDocument();
 /** Render as Markdown with raw HTML, then find the visible blocks no wrapper swallowed. */
 function topLevelText(body: string): string[] {
-  document.body.innerHTML = renderer.processSync(body).toString();
-  return [...document.querySelectorAll("p, h2, h3")]
+  page.body.innerHTML = renderer.processSync(body).toString();
+  return [...page.querySelectorAll("p, h2, h3")]
     .filter((element) => !element.closest("details, pre, code, script, style, textarea"))
     .map((element) => element.textContent ?? "");
 }

@@ -135,7 +135,7 @@ const supabase = createClient<Database>("http://localhost:9999", "test-key", {
       let rows = [...(tables[url.pathname.replace("/rest/v1/", "")] ?? [])];
       for (const [column, filter] of url.searchParams) {
         if (["select", "order", "limit"].includes(column) || column.includes(".")) continue;
-        const [, operator = "", operand = ""] = /^([a-z]+)\.(.*)$/s.exec(filter) ?? [];
+        const [, operator = "", operand = ""] = /^([a-z]+)\.([\s\S]*)$/.exec(filter) ?? [];
         const matches = matchers[operator];
         if (!matches) throw new Error(`Unsupported filter ${column}=${filter}`);
         rows = rows.filter((row) => matches(String(row[column]), operand));
