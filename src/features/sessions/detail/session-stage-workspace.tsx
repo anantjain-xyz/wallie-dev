@@ -77,7 +77,7 @@ export function SessionStageWorkspace({
         </div>
         {/* One persistent wrapper so switching focus never changes the parent
             element type of the decision/right rail (keeps it mounted). */}
-        <div className={showingArtifact ? styles.rail : "contents"}>
+        <div className={showingArtifact ? styles.rail : "contents"} data-glass-pinned="">
           {decision}
           {showingArtifact ? toc : null}
         </div>

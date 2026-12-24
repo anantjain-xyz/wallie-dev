@@ -57,6 +57,8 @@ Things to know about what the engine sees:
 - Clear glass that stays still while the page scrolls under it takes a new picture on every frame. The
   landing and docs headers are frosted with `backdrop-filter` instead: it looks the same, and the
   browser does it off the main thread.
+  Neutral buttons in the shell header and in pinned bars keep the CSS look for the same reason
+  (`PINNED` in `glass.tsx`). Mark another bar that the page scrolls under `data-glass-pinned`.
 
 ## Contrast
 
