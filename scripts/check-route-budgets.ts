@@ -16,8 +16,9 @@ export const establishedMaximumBytes = {
   // +269 B: the shared shell's Workspace sidebar group, measured after #1207 left 0 B of headroom.
   // +17 B: the sidebar's lazily loaded resize handle (241 B on every workspace route:
   // the next/dynamic stub and its chunk loader), measured when 224 B were left.
-  // +256 B: the sidebar session list's shell placeholder and lazy loader (#1333).
-  insights: 496 * 1024 + 542,
+  // +392 B: the sidebar session list's shell placeholder and lazy loader (#1333), measured
+  // after merging the resize handle; together they split the shared shell differently.
+  insights: 496 * 1024 + 678,
   factory: 432 * 1024,
   connectors: 448 * 1024,
   // +1,015 B: the Wallie tab's unread badge and its lazily loaded provider in the
