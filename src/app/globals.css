@@ -3011,6 +3011,17 @@
 
 [data-app-shell] [data-page-failure] {
   margin-inline: 0;
+  @apply sm:px-8 sm:py-16;
+}
+
+/* Only a page of its own needs a panel; inside the shell the failure reads as the page's content. */
+[data-app-shell] [data-page-failure-panel] {
+  overflow: visible;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
 }
 
 [data-app-shell] [data-page-failure-brand] {
