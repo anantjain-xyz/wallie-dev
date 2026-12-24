@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { GitHubIcon } from "@/components/shared/icons/github-icon";
 import { Wallie } from "@/components/shared/wallie";
+import { ButtonAnchor, ButtonLink } from "@/components/ui/button";
 import { signupPath } from "@/lib/routes";
 
 import { ConfigureChapter } from "./configure-chapter";
@@ -30,46 +31,40 @@ function TourBrand() {
 export function LandingPage() {
   return (
     <div className={styles.page}>
-      <header
-        className={`${styles.mast} ${styles.shell}`}
-        id="top"
-        tabIndex={-1}
-        aria-label="Wallie"
-      >
-        <TourBrand />
-        <nav className={styles.mastNav} aria-label="Tour chapters">
-          <a href="#configure">
-            <span aria-hidden="true">01</span> Configure
-          </a>
-          <a href="#run">
-            <span aria-hidden="true">02</span> Run
-          </a>
-          <a href="#improve">
-            <span aria-hidden="true">03</span> Improve
-          </a>
-        </nav>
-        <div className={styles.mastActions}>
-          <a
-            href={repoUrl}
-            className={`${styles.button} ${styles.ghost} ${styles.mastAction} ${styles.mastIcon}`}
-            aria-label="Wallie on GitHub"
-          >
-            <GitHubIcon />
-          </a>
-          <Link
-            href="/login"
-            prefetch={false}
-            className={`${styles.button} ${styles.ghost} ${styles.mastAction}`}
-          >
-            Sign in
-          </Link>
-          <Link
-            href={signupPath()}
-            prefetch={false}
-            className={`${styles.button} ${styles.primary} ${styles.mastAction}`}
-          >
-            Sign up
-          </Link>
+      {/* The header keeps its place in the page, so #top works; only the pill inside floats. */}
+      <header className={styles.mastFrame} id="top" tabIndex={-1} aria-label="Wallie">
+        <div className={`${styles.mast} ${styles.shell}`}>
+          <TourBrand />
+          <nav className={styles.mastNav} aria-label="Tour chapters">
+            <a href="#configure">
+              <span aria-hidden="true">01</span> Configure
+            </a>
+            <a href="#run">
+              <span aria-hidden="true">02</span> Run
+            </a>
+            <a href="#improve">
+              <span aria-hidden="true">03</span> Improve
+            </a>
+          </nav>
+          <div className={styles.mastActions}>
+            <a
+              href={repoUrl}
+              className={`${styles.quiet} ${styles.mastIcon}`}
+              aria-label="Wallie on GitHub"
+            >
+              <GitHubIcon />
+            </a>
+            <Link href="/login" prefetch={false} className={styles.quiet}>
+              Sign in
+            </Link>
+            <ButtonLink
+              href={signupPath()}
+              prefetch={false}
+              className={`ui-button-primary ${styles.button} ${styles.mastAction}`}
+            >
+              Sign up
+            </ButtonLink>
+          </div>
         </div>
       </header>
 
@@ -82,12 +77,12 @@ export function LandingPage() {
                 Set up a factory for your coding agents. Review their work, then use recurring
                 failures to improve future sessions.
               </p>
-              <a className={`${styles.button} ${styles.primary}`} href="#configure">
+              <ButtonAnchor className={`ui-button-primary ${styles.button}`} href="#configure">
                 Start the tour{" "}
                 <span className={styles.arrow} aria-hidden="true">
                   ↓
                 </span>
-              </a>
+              </ButtonAnchor>
             </div>
             <figure className={styles.heroFigure}>
               <svg
@@ -152,9 +147,7 @@ export function LandingPage() {
         >
           <div className={styles.startMain}>
             <div className={styles.startCopy}>
-              <p className={`${styles.technical} ${styles.tourLabel}`}>
-                <span className={styles.railMark} aria-hidden="true" /> End of the tour
-              </p>
+              <p className={`${styles.technical} ${styles.muted}`}>End of the tour</p>
               <h2 id="start-title">Make your own software factory</h2>
               <p>Use the hosted version, or self-host it.</p>
             </div>
@@ -167,21 +160,21 @@ export function LandingPage() {
                   agent.
                 </p>
                 <div className={styles.startActions}>
-                  <Link
+                  <ButtonLink
                     href={signupPath()}
                     prefetch={false}
-                    className={`${styles.button} ${styles.primary}`}
+                    className={`ui-button-primary ${styles.button}`}
                     aria-describedby="hosted-setup"
                   >
                     Sign up
-                  </Link>
-                  <Link
+                  </ButtonLink>
+                  <ButtonLink
                     href="/login"
                     prefetch={false}
-                    className={`${styles.button} ${styles.ghost}`}
+                    className={`ui-button ${styles.button}`}
                   >
                     Sign in
-                  </Link>
+                  </ButtonLink>
                 </div>
               </div>
               <div className={styles.startOption}>
@@ -189,16 +182,16 @@ export function LandingPage() {
                 <h3>Run it yourself</h3>
                 <p id="self-hosted-setup">Deploy Wallie on your own Vercel and Supabase.</p>
                 <div className={styles.startActions}>
-                  <a
+                  <ButtonAnchor
                     href={selfHostingUrl}
-                    className={`${styles.button} ${styles.ghost}`}
+                    className={`ui-button ${styles.button}`}
                     aria-describedby="self-hosted-setup"
                   >
                     Read the self-hosting guide{" "}
                     <span className={styles.arrow} aria-hidden="true">
                       ↗
                     </span>
-                  </a>
+                  </ButtonAnchor>
                 </div>
               </div>
             </div>

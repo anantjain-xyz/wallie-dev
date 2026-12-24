@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent, type Ref } from "react";
 
+import { Button } from "@/components/ui/button";
+
 import styles from "./landing.module.css";
 import { scenario } from "./scenario";
 
@@ -82,17 +84,17 @@ function StationSide({
     <div className={styles.panelSide}>
       <p className={styles.technical}>{label}</p>
       <p>{text}</p>
-      <button
+      <Button
         type="button"
         ref={actionRef}
-        className={`${styles.button} ${action.ghost ? styles.ghost : styles.primary}`}
+        className={`${action.ghost ? "ui-button" : "ui-button-primary"} ${styles.button}`}
         onClick={action.onClick}
       >
         {action.label}{" "}
         <span className={styles.arrow} aria-hidden="true">
           {action.arrow}
         </span>
-      </button>
+      </Button>
     </div>
   );
 }
@@ -160,6 +162,11 @@ export function SessionTour() {
     <>
       <div className={styles.stationFloor}>
         <div className={styles.stations} role="group" aria-label="Session stations">
+          <span
+            className={styles.stationThumb}
+            style={{ transform: `translateX(${stationIndex * 100}%)` }}
+            aria-hidden="true"
+          />
           {stations.map(({ name, art }, index) => (
             <button
               key={name}
@@ -191,7 +198,7 @@ export function SessionTour() {
             </defs>
             <rect x="0" y="5" width="1120" height="22" fill="var(--mist)" />
             <rect x="0" y="5" width="1120" height="22" fill="url(#tour-rollers)" />
-            <path d="M0 5h1120M0 27h1120" stroke="var(--art-ink)" strokeWidth="1.5" />
+            <path d="M0 5h1120M0 27h1120" stroke="var(--art-guide)" strokeWidth="1" />
           </svg>
           <div
             className={styles.carrierRow}

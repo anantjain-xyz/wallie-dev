@@ -67,18 +67,12 @@ The development-only `/dev/ui-primitives` route exercises all seven patterns in 
 reduced-motion override. The override exists only for deterministic visual testing; the production
 styles also honor `prefers-reduced-motion: reduce`.
 
-## Glass controls and rounded panels
+## Surfaces and glass
 
-Controls and floating overlays are glass; content is not. Panels (`ui-sheet`) are plain translucent
-surfaces over the ambient page background (`bg-page`). Glass reaches the app only through
-`src/components/ui` (`glass.tsx`, `button.tsx`, `glass-lens.tsx`, `switch.tsx`) and loads after the
-page, so each control's CSS look must be complete without it: that look is what server rendering,
-forced colors, `prefers-reduced-transparency`, and browsers without WebGL show.
-
-Neutrals are warm; indigo `accent` is kept for links, focus, and selection. Radii step down as
-surfaces nest: `rounded-overlay`, `rounded-panel`, `rounded-content`, and pills (`rounded-control` or
-`rounded-full`) for controls. Dense rows, icon buttons, and filter chips stay CSS-only. The current
-row in the sidebar is a CSS pill (`--pill`), not glass.
+Primitives take their look from the Liquid Glass system: plain translucent panels over the ambient
+field, and glass for controls and floating overlays. [Liquid Glass](liquid-glass.md) has the layers,
+radii, gaps, contrast rules and the steps for adding a glass control. The glass is decoration on top of
+a complete CSS look, so it never carries behaviour, a name or a state.
 
 ## Segmented controls and the glass lens
 
@@ -117,11 +111,12 @@ Do not shrink a view tab by setting a height on the link: the global 44px rule f
 narrow screens sits outside `@layer` and overrides Tailwind height utilities. `/dev/ui-primitives`
 shows a view-tab row and a switch.
 
-## Quiet borders
+## Borders
 
-Use `border-border` for decorative sheet edges, dividers, navigation rails, overlays, and labelled
-buttons. `border-border-strong` is a gentle hover or selected treatment, independent of text colors.
-Group content inside a sheet with headings and spacing instead of another outlined panel.
+A panel is framed by its fill, its lit upper edge and `--panel-edge`; an overlay by `--glass-edge`.
+Neither needs another border. Use `border-border` for dividers inside a panel and `border-border-strong`
+for labelled buttons. Group content inside a panel with headings and spacing instead of another
+outlined panel.
 
 Text fields and select triggers use `border-border-control`; selects use `border-border-control-hover`
 on hover and press. These edges retain at least 3:1 contrast on their sheet, overlay, and hover
