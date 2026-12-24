@@ -11,20 +11,27 @@ import { verifyValidationContract } from "../../../scripts/verify-validation-con
 const fixturesDirectory = fileURLToPath(
   new URL("../../../test/fixtures/validation-contract", import.meta.url),
 );
+const workflowsDirectory = fileURLToPath(new URL("../../../.github/workflows", import.meta.url));
 const temporaryDirectories: string[] = [];
 
-function verifyFixture(name: "missing-script" | "passing" | "workflow-drift") {
-  if (name === "passing") {
-    return verifyValidationContract(resolve(fixturesDirectory, name));
-  }
-
+function createPassingProject() {
   const projectDirectory = mkdtempSync(join(tmpdir(), "wallie-validation-contract-"));
   temporaryDirectories.push(projectDirectory);
   cpSync(resolve(fixturesDirectory, "passing"), projectDirectory, { recursive: true });
-  cpSync(resolve(fixturesDirectory, name), projectDirectory, {
-    force: true,
-    recursive: true,
-  });
+  for (const file of ["lint-and-format.yml", "test.yml"]) {
+    cpSync(resolve(workflowsDirectory, file), join(projectDirectory, ".github/workflows", file));
+  }
+  return projectDirectory;
+}
+
+function verifyFixture(name: "missing-script" | "passing" | "workflow-drift") {
+  const projectDirectory = createPassingProject();
+  if (name !== "passing") {
+    cpSync(resolve(fixturesDirectory, name), projectDirectory, {
+      force: true,
+      recursive: true,
+    });
+  }
   return verifyValidationContract(projectDirectory);
 }
 
@@ -46,9 +53,7 @@ describe("validation contract verifier", () => {
   });
 
   it.each(["if", "continue-on-error"])("rejects a database gate bypass using %s", (control) => {
-    const projectDirectory = mkdtempSync(join(tmpdir(), "wallie-validation-contract-"));
-    temporaryDirectories.push(projectDirectory);
-    cpSync(resolve(fixturesDirectory, "passing"), projectDirectory, { recursive: true });
+    const projectDirectory = createPassingProject();
     const workflowPath = join(projectDirectory, ".github/workflows/test.yml");
     const workflow = parse(readFileSync(workflowPath, "utf8"));
     workflow.jobs["database-tests"][control] = control === "if" ? "false" : true;
@@ -65,9 +70,7 @@ describe("validation contract verifier", () => {
   });
 
   it("keeps the TLA+ model check classified as environment-dependent", () => {
-    const projectDirectory = mkdtempSync(join(tmpdir(), "wallie-validation-contract-"));
-    temporaryDirectories.push(projectDirectory);
-    cpSync(resolve(fixturesDirectory, "passing"), projectDirectory, { recursive: true });
+    const projectDirectory = createPassingProject();
     const packagePath = join(projectDirectory, "package.json");
     const packageJson = JSON.parse(readFileSync(packagePath, "utf8"));
     delete packageJson.scripts["check:tla"];
@@ -80,9 +83,7 @@ describe("validation contract verifier", () => {
   it.each(["if", "continue-on-error"])(
     "rejects a continuity fixture bypass using %s",
     (control) => {
-      const projectDirectory = mkdtempSync(join(tmpdir(), "wallie-validation-contract-"));
-      temporaryDirectories.push(projectDirectory);
-      cpSync(resolve(fixturesDirectory, "passing"), projectDirectory, { recursive: true });
+      const projectDirectory = createPassingProject();
       const workflowPath = join(projectDirectory, ".github/workflows/test.yml");
       const workflow = parse(readFileSync(workflowPath, "utf8"));
       const fixture = workflow.jobs["database-checks"].steps.find(
@@ -107,13 +108,13 @@ describe("validation contract verifier", () => {
     ["test.yml", "database-tests"],
     ["test.yml", "cloudflare-worker"],
   ])("keeps the required %s check named %s", (file, jobName) => {
-    const workflow = readFixtureWorkflow(file);
+    const workflow = readLiveWorkflow(file);
     expect(workflow.jobs[jobName]).toBeDefined();
     expect(workflow.jobs[jobName].name).toBeUndefined();
   });
 
   it("gates the required test check on every unit test shard", () => {
-    const { jobs } = readFixtureWorkflow("test.yml");
+    const { jobs } = readLiveWorkflow("test.yml");
     expect(jobs["test-shard"].strategy.matrix.shard).toEqual([1, 2, 3]);
     expect(jobs["test-shard"].steps.at(-1).run).toBe("pnpm test --shard=${{ matrix.shard }}/3");
     expect(jobs.test).toMatchObject({ needs: "test-shard", if: "always()" });
@@ -132,7 +133,7 @@ describe("validation contract verifier", () => {
   });
 
   it("gates the required database-tests check on every pgTAP shard and the database checks", () => {
-    const { jobs } = readFixtureWorkflow("test.yml");
+    const { jobs } = readLiveWorkflow("test.yml");
     expect(jobs["database-test-shard"].strategy.matrix.shard).toEqual([1, 2, 3, 4, 5]);
     expect(
       jobs["database-test-shard"].steps.some(
@@ -183,7 +184,7 @@ describe("validation contract verifier", () => {
   });
 
   it("runs each fast validation command as an independent step", () => {
-    const { jobs } = readFixtureWorkflow("lint-and-format.yml");
+    const { jobs } = readLiveWorkflow("lint-and-format.yml");
     const fastSteps = jobs["lint-and-format"].steps.slice(4);
     const packageJson = JSON.parse(
       readFileSync(resolve(fixturesDirectory, "passing/package.json"), "utf8"),
@@ -210,7 +211,7 @@ describe("validation contract verifier", () => {
   );
 
   it("checks out full history so check:migrations can diff against the merge-base", () => {
-    const { jobs } = readFixtureWorkflow("lint-and-format.yml");
+    const { jobs } = readLiveWorkflow("lint-and-format.yml");
     expect(jobs["lint-and-format"].steps[0]).toMatchObject({
       uses: "actions/checkout@v4",
       with: { "fetch-depth": 0 },
@@ -223,7 +224,7 @@ describe("validation contract verifier", () => {
   });
 
   it("runs module layering then knip at the end of the fast validation profile", () => {
-    const { jobs } = readFixtureWorkflow("lint-and-format.yml");
+    const { jobs } = readLiveWorkflow("lint-and-format.yml");
     const guard = "${{ !cancelled() && steps.install.outcome == 'success' }}";
     expect(jobs["lint-and-format"].steps.slice(-2)).toEqual([
       { name: "Check module layering", if: guard, run: "pnpm check:deps" },
@@ -237,9 +238,7 @@ describe("validation contract verifier", () => {
   });
 
   it("rejects a module layering check that skips the runtime reachability pass", () => {
-    const projectDirectory = mkdtempSync(join(tmpdir(), "wallie-validation-contract-"));
-    temporaryDirectories.push(projectDirectory);
-    cpSync(resolve(fixturesDirectory, "passing"), projectDirectory, { recursive: true });
+    const projectDirectory = createPassingProject();
     const packagePath = join(projectDirectory, "package.json");
     const packageJson = JSON.parse(readFileSync(packagePath, "utf8"));
     packageJson.scripts["check:deps"] = packageJson.scripts["check:deps"].split(" && ")[0];
@@ -263,14 +262,12 @@ describe("validation contract verifier", () => {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- parsed workflow YAML
 type WorkflowJobs = Record<string, any>;
 
-function readFixtureWorkflow(file: string): { jobs: WorkflowJobs } {
-  return parse(readFileSync(resolve(fixturesDirectory, "passing/.github/workflows", file), "utf8"));
+function readLiveWorkflow(file: string): { jobs: WorkflowJobs } {
+  return parse(readFileSync(resolve(workflowsDirectory, file), "utf8"));
 }
 
 function mutatedFixtureErrors(file: string, mutate: (jobs: WorkflowJobs) => void) {
-  const projectDirectory = mkdtempSync(join(tmpdir(), "wallie-validation-contract-"));
-  temporaryDirectories.push(projectDirectory);
-  cpSync(resolve(fixturesDirectory, "passing"), projectDirectory, { recursive: true });
+  const projectDirectory = createPassingProject();
   const workflowPath = join(projectDirectory, ".github/workflows", file);
   const workflow = parse(readFileSync(workflowPath, "utf8"));
   mutate(workflow.jobs);
