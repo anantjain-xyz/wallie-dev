@@ -16,7 +16,7 @@ export default function RunDetailLoading() {
       </div>
       <SectionSkeleton headingWidth="w-28" />
       <SectionSkeleton headingWidth="w-36">
-        <SkeletonBlock className="h-72 w-full" />
+        <SkeletonBlock className="h-72 w-full rounded-panel" />
       </SectionSkeleton>
     </RouteLoadingPage>
   );
