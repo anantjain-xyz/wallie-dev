@@ -12,7 +12,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/page-sections";
 import { PageHeader } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
-import { ViewTab } from "@/components/ui/view-tabs";
+import { ViewTab, ViewTabs } from "@/components/ui/view-tabs";
 import {
   sessionInlineStatusClass,
   SessionsWorkbench,
@@ -318,9 +318,10 @@ export function FactoryInboxPage({
             Pending items
           </h2>
           {inbox ? (
-            <nav
+            <ViewTabs
               aria-label="Inbox item type"
-              className="flex min-w-0 gap-1 max-sm:flex-1 max-sm:overflow-x-auto max-sm:px-2 max-sm:py-px sm:flex-wrap"
+              className="max-sm:flex-1 max-sm:px-3.5"
+              value={kind ?? "all"}
             >
               {INBOX_VIEWS.map(({ label, kind: option }) => {
                 const count = option
@@ -340,13 +341,13 @@ export function FactoryInboxPage({
                     ) : (
                       // "All" is enough beside the counts on a phone; the name stays "All items".
                       <span>
-                        All <span className="max-sm:sr-only">items</span>
+                        All <span className="max-sm:sr-only max-sm:text-[0px]">items</span>
                       </span>
                     )}
                   </ViewTab>
                 );
               })}
-            </nav>
+            </ViewTabs>
           ) : null}
         </div>
         {view.kind !== "ready" ? (

@@ -100,13 +100,15 @@ export function PipelineLoadingSkeleton({
         </div>
 
         <div aria-hidden="true" className={pipelineLayout.stageTabs}>
-          <div className={cn(pipelineLayout.stageStrip, "overflow-hidden")}>
-            {Array.from({ length: lanes }, (_, index) => (
-              <div key={index} className={cn(pipelineLayout.stageTab, "gap-1")}>
-                <SkeletonBlock className="h-4 w-14" />
-                <SkeletonBlock className="h-3 w-16" />
-              </div>
-            ))}
+          <div className={pipelineLayout.stageStrip}>
+            <div className={pipelineLayout.stageTrack}>
+              {Array.from({ length: lanes }, (_, index) => (
+                <div key={index} className={cn(pipelineLayout.stageTab, "gap-1")}>
+                  <SkeletonBlock className="h-4 w-14" />
+                  <SkeletonBlock className="h-3 w-16" />
+                </div>
+              ))}
+            </div>
           </div>
         </div>
 

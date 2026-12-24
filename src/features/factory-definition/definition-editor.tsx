@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { ActionButtonLabel } from "@/components/ui/action-feedback";
 import { Button, ButtonAnchor, ButtonLink } from "@/components/ui/button";
+import { GlassLens } from "@/components/ui/glass-lens";
 import { PageContainer, PageHeader, PageSection } from "@/components/ui/page-shell";
 import { Status } from "@/components/ui/status";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -2026,25 +2027,28 @@ export function FactoryDefinitionEditor({
                 </dl>
                 {edit ? (
                   <div className="flex flex-wrap items-center gap-2">
-                    <div aria-label="Editing format" className="flex flex-wrap gap-2" role="group">
-                      <Button
+                    <div aria-label="Editing format" className="ui-segmented" role="group">
+                      <GlassLens value={edit.input.kind} />
+                      <button
                         aria-pressed={edit.input.kind === "structured"}
-                        className="ui-button aria-pressed:border-border-strong aria-pressed:bg-control-muted"
+                        className="ui-segment"
                         disabled={busy || (locked && edit.input.kind !== "structured")}
                         onClick={() => void changeMode("structured")}
                         type="button"
                       >
+                        {edit.input.kind === "structured" ? <span data-glass-highlight="" /> : null}
                         Structured
-                      </Button>
-                      <Button
+                      </button>
+                      <button
                         aria-pressed={edit.input.kind === "json"}
-                        className="ui-button aria-pressed:border-border-strong aria-pressed:bg-control-muted"
+                        className="ui-segment"
                         disabled={busy}
                         onClick={() => void changeMode("json")}
                         type="button"
                       >
+                        {edit.input.kind === "json" ? <span data-glass-highlight="" /> : null}
                         JSON source
-                      </Button>
+                      </button>
                     </div>
                     <Button
                       className="ui-button"

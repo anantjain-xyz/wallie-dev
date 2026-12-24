@@ -165,9 +165,7 @@ export function OnThisPage({ groups }: { groups: readonly OnThisPageGroup[] }) {
  * reach and clear of the home indicator; the page gets matching bottom padding
  * (`--wallie-pinned-bar-height`) so nothing is hidden behind it.
  *
- * The shell paints these routes on the sheet surface, so the pinned bar masks
- * with that colour: a small gap above it, a slight overhang that hides the
- * side rules of the sections scrolling beneath, and a fade below.
+ * It floats as frosted glass, so the page shows faintly through it as it scrolls beneath.
  */
 export function PinnedBar({ children }: { children: ReactNode }) {
   const bar = useRef<HTMLDivElement>(null);
@@ -204,7 +202,7 @@ export function PinnedBar({ children }: { children: ReactNode }) {
 
   return (
     <div
-      className="min-w-0 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-10 max-md:max-h-[50svh] max-md:overflow-y-auto max-md:overscroll-contain max-md:border-t max-md:border-border max-md:bg-sheet max-md:ps-[max(0.5rem,env(safe-area-inset-left))] max-md:pe-[max(0.5rem,env(safe-area-inset-right))] max-md:pt-2 max-md:pb-[max(0.5rem,env(safe-area-inset-bottom))] max-md:shadow-[0_-4px_12px_rgb(0_0_0/0.06)] max-md:[&>.ui-sheet]:border-0 max-md:[&>.ui-sheet]:px-2 max-md:[&>.ui-sheet]:py-1 max-md:[&>.ui-sheet]:shadow-none md:sticky md:top-[var(--shell-scroll-padding)] md:z-10 md:-mx-1 md:bg-sheet md:px-1 md:pt-2 md:after:pointer-events-none md:after:absolute md:after:inset-x-0 md:after:top-full md:after:h-6 md:after:bg-[linear-gradient(to_bottom,var(--surface-sheet),transparent)]"
+      className="ui-pinned-bar min-w-0 max-md:fixed max-md:inset-x-0 max-md:my-0 max-md:bottom-0 max-md:z-10 max-md:max-h-[50svh] max-md:overflow-y-auto max-md:overscroll-contain max-md:ps-[max(0.5rem,env(safe-area-inset-left))] max-md:pe-[max(0.5rem,env(safe-area-inset-right))] max-md:pt-2 max-md:pb-[max(0.5rem,env(safe-area-inset-bottom))] md:sticky md:top-(--shell-scroll-padding) md:z-10 md:pt-2"
       ref={bar}
     >
       {children}

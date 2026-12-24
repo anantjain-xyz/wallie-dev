@@ -22,6 +22,7 @@ import {
   ClearFilters,
   FILTER_BAR_CLASS,
 } from "@/components/ui/filter-controls";
+import { GlassLens } from "@/components/ui/glass-lens";
 import { CommandBar } from "@/components/ui/page-shell";
 import { useOptionalRouteProgress } from "@/components/ui/route-progress";
 import { Select, SelectContent, SelectItem } from "@/components/ui/select";
@@ -314,20 +315,18 @@ export function SessionsCommandBar({
     <CommandBar aria-label="Sessions filters" className="mb-3 block border-0 py-1 sm:mb-4 sm:py-2">
       <div
         aria-label="Session scope"
-        className="mb-1.5 flex flex-wrap gap-1 max-sm:hidden"
+        className="ui-segmented mb-1.5 flex-wrap max-sm:hidden"
         onKeyDown={handleScopeKeyDown}
         role="radiogroup"
       >
+        <GlassLens value={optimisticQuery.scope} />
         {SCOPE_OPTIONS.map((option) => {
           const selected = optimisticQuery.scope === option.key;
           return (
             <button
               aria-checked={selected}
               aria-label={`${option.label} ${scopeFacets[option.key]}`}
-              className={cn(
-                "ui-filter-chip min-h-11 shrink-0 border-transparent bg-transparent px-2 sm:px-2.5 md:min-h-9",
-                selected && "ui-filter-chip-active border-border-control bg-control-muted",
-              )}
+              className="ui-segment shrink-0"
               data-session-scope={option.key}
               key={option.key}
               onClick={() => {
@@ -337,6 +336,7 @@ export function SessionsCommandBar({
               tabIndex={selected ? 0 : -1}
               type="button"
             >
+              {selected ? <span data-glass-highlight="" /> : null}
               <span aria-hidden="true">{option.label}</span>
               <span aria-hidden="true" className="type-annotation tabular-nums text-muted">
                 {scopeFacets[option.key]}

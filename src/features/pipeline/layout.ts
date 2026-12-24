@@ -22,9 +22,11 @@ export const pipelineLayout = {
   searchInline: "max-sm:[&>form]:basis-56",
   searchFeedback: "min-h-5 pt-1 text-xs text-muted max-sm:min-h-0 max-sm:empty:pt-0",
   stageTabs: "shrink-0 pipeline-wide:hidden",
-  stageStrip: "flex overflow-x-auto overscroll-x-contain border-y border-border",
+  stageStrip: "ui-lens-scroller mx-0 mb-0.5 max-w-full overscroll-x-contain px-3 pb-2",
+  // Rounded rectangles, not pills: a stage tab has two lines.
+  stageTrack: "ui-segmented min-w-full rounded-[19px]",
   stageTab:
-    "relative flex min-h-14 min-w-[5.5rem] max-w-[16rem] flex-[1_0_auto] flex-col items-start justify-center px-3.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
+    "ui-segment min-h-12 min-w-[5.5rem] max-w-[16rem] flex-[1_0_auto] flex-col items-start gap-0 rounded-2xl px-3.5 text-left",
   board:
     "min-h-0 flex-1 pb-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent pipeline-wide:overflow-auto pipeline-wide:overscroll-contain pipeline-wide:px-6 pipeline-wide:pb-12",
   grid: "pipeline-board grid w-full grid-cols-1 items-start gap-4 pipeline-wide:[grid-template-columns:repeat(var(--pipeline-stage-count),minmax(280px,1fr))]",

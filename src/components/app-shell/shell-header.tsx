@@ -96,7 +96,7 @@ const LazyWorkspaceSubNavigation = dynamic(
     loading: () => (
       <div
         aria-hidden="true"
-        className="h-[calc(3.5rem+1px)] border-b border-border bg-sheet lg:hidden"
+        className="h-[calc(3.5rem+1px)] border-b border-(--panel-edge) lg:hidden"
       />
     ),
   },
