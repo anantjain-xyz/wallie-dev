@@ -327,7 +327,15 @@ describe("the source of a job's attempts", () => {
     const sandbox = new FakeSandbox(undefined, { passthroughExec: true });
     const commit = request.mode?.kind === "checkpoint" ? request.mode.sha! : "refs/heads/main";
     git(sandbox.repoPath, "remote", "add", "origin", remote);
-    git(sandbox.repoPath, "fetch", "--quiet", "--depth=1", "origin", commit);
+    git(
+      sandbox.repoPath,
+      "fetch",
+      "--no-auto-maintenance",
+      "--quiet",
+      "--depth=1",
+      "origin",
+      commit,
+    );
     git(sandbox.repoPath, "checkout", "--quiet", "-B", "attempt", "FETCH_HEAD");
     sandboxPath = sandbox.repoPath;
     return sandbox;
