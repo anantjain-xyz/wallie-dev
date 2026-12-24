@@ -632,6 +632,13 @@ network service. The `e2e-fixtures` job in
 pull request with `pnpm test:e2e:fixtures:run`, which skips the build. Add a spec
 to that list once it passes on a production build without a local stack.
 
+`e2e/http-surface.spec.ts` in that list pins the status and error or redirect
+that every recorded route returns to a signed-out caller. After an intended
+change, build, then re-record with
+`WALLIE_RECORD_HTTP_SURFACE=1 pnpm exec playwright test e2e/http-surface.spec.ts`
+and review the diff of `e2e/fixtures/http-surface.json`. It does not cover
+signed-in behavior.
+
 ### Current design reference
 
 Run `pnpm test:e2e:factory-reference` to capture Wallie’s current components
