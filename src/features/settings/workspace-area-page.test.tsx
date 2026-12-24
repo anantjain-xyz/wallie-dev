@@ -14,6 +14,7 @@ const mocked = vi.hoisted(() => {
     GithubIntegrationIsland: stub("GithubIntegrationIsland"),
     SettingsSectionFallback: stub("SettingsSectionFallback"),
     WorkspaceAreaNavigation: stub("WorkspaceAreaNavigation"),
+    WorkspaceBotModelSection: stub("WorkspaceBotModelSection"),
     WorkspaceConnectionDetails: stub("WorkspaceConnectionDetails"),
     WorkspaceFactoriesSection: stub("WorkspaceFactoriesSection"),
     WorkspaceIdentityIsland: stub("WorkspaceIdentityIsland"),
@@ -56,6 +57,9 @@ vi.mock("@/features/settings/settings-shared-sections", () => ({
 vi.mock("@/features/settings/workspace-area-navigation", () => ({
   WORKSPACE_AREA_SECTIONS_ID: "workspace-sections",
   WorkspaceAreaNavigation: mocked.WorkspaceAreaNavigation,
+}));
+vi.mock("@/features/settings/workspace-bot-model-section-lazy", () => ({
+  WorkspaceBotModelSection: mocked.WorkspaceBotModelSection,
 }));
 vi.mock("@/features/settings/workspace-factories-section", () => ({
   WorkspaceFactoriesSection: mocked.WorkspaceFactoriesSection,
@@ -137,16 +141,19 @@ describe("WorkspaceAreaPageView", () => {
   });
 
   it.each(["owner", "admin", "member"] as const)(
-    "shows General's identity and danger sections to a %s",
+    "shows General's identity, bot model and danger sections to a %s",
     async (role) => {
       const { find, initialData, names } = await view("general", role);
       expect(names).toEqual(
         expect.arrayContaining([
           "WorkspaceAreaNavigation",
           "WorkspaceIdentityIsland",
+          "WorkspaceBotModelSection",
           "DangerActionsIsland",
         ]),
       );
+      // The section reads the role from its route, so every member sees it.
+      expect(find(mocked.WorkspaceBotModelSection)?.props).toEqual({ workspaceId: "workspace-1" });
       expect(find(mocked.WorkspaceIdentityIsland)?.props).toEqual({ initialData });
       expect(find(mocked.DangerActionsIsland)?.props).toEqual({ initialData });
     },
