@@ -17,9 +17,12 @@ const currentFiles = [
 type FileState = "current" | "edited" | "missing";
 type Scenario = {
   files: FileState[];
-  /** A setup pull request saved by an earlier request. */
-  openPullRequest: boolean;
   retired: boolean[];
+  /**
+   * What an earlier request saved: nothing, a branch reservation (made before or after it
+   * created the branch, or after it opened the pull request too), or a pull request.
+   */
+  saved: "nothing" | "reservation" | "reserved branch" | "reserved pull request" | "pull request";
   /** GitHub reports two states with one timestamp, which needs a second read. */
   tiedSnapshot: boolean;
 };
@@ -31,13 +34,21 @@ const scenario: fc.Arbitrary<Scenario> = fc.record({
       maxLength: currentFiles.length,
     }),
   ),
-  openPullRequest: fc.boolean(),
   retired: fc.array(fc.boolean(), {
     minLength: RETIRED_WALLIE_SKILL_FILES.length,
     maxLength: RETIRED_WALLIE_SKILL_FILES.length,
   }),
+  saved: fc.constantFrom<Scenario["saved"]>(
+    "nothing",
+    "reservation",
+    "reserved branch",
+    "reserved pull request",
+    "pull request",
+  ),
   tiedSnapshot: fc.boolean(),
 });
+
+const earlierBranch = "wallie/setup-earlier";
 
 /** A GitHub repository and a database where deletion is requested before step `deleteAt`. */
 class World {
@@ -46,6 +57,7 @@ class World {
   readonly files = new Map<string, string>();
   readonly writes: { kind: string; step: number }[] = [];
   row: Record<string, unknown> | null = null;
+  readonly earlierBranches: string[];
   savedAt = Infinity;
   steps = 0;
 
@@ -60,15 +72,21 @@ class World {
     RETIRED_WALLIE_SKILL_FILES.forEach(({ content, path }, index) => {
       if (input.retired[index]) this.files.set(path, content);
     });
-    if (input.openPullRequest) {
-      this.pulls.set(7, { head: "wallie/setup-earlier", sha: "earlier", state: "open" });
+    const tracked = input.saved === "pull request";
+    if (input.saved !== "nothing")
       this.row = {
-        setup_branch_name: "wallie/setup-earlier",
-        setup_pr_number: 7,
-        setup_pr_url: "https://github.com/acme/app/pull/7",
-        status: "pr_open",
+        github_repository_id: "repo-1",
+        setup_branch_name: earlierBranch,
+        setup_pr_number: tracked ? 7 : null,
+        setup_pr_url: tracked ? "https://github.com/acme/app/pull/7" : null,
+        status: tracked ? "pr_open" : "not_set_up",
+        workspace_id: "ws-1",
       };
-    }
+    if (input.saved !== "nothing" && input.saved !== "reservation")
+      this.branches.set(earlierBranch, "earlier");
+    if (tracked || input.saved === "reserved pull request")
+      this.pulls.set(7, { head: earlierBranch, sha: "earlier", state: "open" });
+    this.earlierBranches = [...this.branches.keys()];
   }
 
   private step() {
@@ -83,6 +101,17 @@ class World {
     if (deleted) return { code: "P0010", message: "Workspace deletion is in progress." };
     change();
     return null;
+  }
+
+  /** Setup is saved by any row but a branch reservation, whose pull request is still to come. */
+  private async saveRow(values: Record<string, unknown>, matches: boolean) {
+    const reservation = Boolean(values.setup_branch_name && !values.setup_pr_number);
+    const error = this.writeRow(reservation ? "reservation" : "row", () => {
+      if (!matches) return;
+      this.row = { ...this.row, ...values };
+      if (!reservation) this.savedAt = this.steps - 1;
+    });
+    return { data: error || !matches ? null : values, error };
   }
 
   readonly admin = {
@@ -116,15 +145,24 @@ class World {
       },
       upsert: (values: Record<string, unknown>) => ({
         select: () => ({
-          single: async () => {
-            const error = this.writeRow("row", () => {
-              this.row = values;
-              this.savedAt = this.steps - 1;
-            });
-            return { data: error ? null : values, error };
-          },
+          // Only the reservation reads with maybeSingle: it ignores an existing row.
+          maybeSingle: () => this.saveRow(values, this.row === null),
+          single: () => this.saveRow(values, true),
         }),
       }),
+      update: (values: Record<string, unknown>) => {
+        let matches = this.row !== null;
+        const filter = (column: string, value: unknown) => {
+          matches &&= this.row![column] === value;
+          return query;
+        };
+        const query = {
+          eq: filter,
+          is: filter,
+          select: () => ({ maybeSingle: () => this.saveRow(values, matches) }),
+        };
+        return query;
+      },
     }),
     rpc: async (name: string) => {
       const error = this.writeRow(name, () => {});
@@ -165,11 +203,24 @@ class World {
         case "POST /git/commits":
           return { data: { sha: "commit" } };
         case "POST /git/refs":
+          if (this.branches.has(branch))
+            throw Object.assign(new Error("Reference already exists"), { status: 422 });
           this.branches.set(branch, String(params.sha));
           return { data: {} };
         case "DELETE /git/refs/{ref}":
           if (!this.branches.delete(branch)) throw missing;
           return { data: null };
+        case "GET /pulls":
+          return {
+            data: [...this.pulls]
+              .filter(([, { head }]) => params.head === `acme:${head}`)
+              .map(([number, { head, sha }]) => ({
+                base: { repo: { id: 555 } },
+                head: { ref: head, sha },
+                html_url: `https://github.com/acme/app/pull/${number}`,
+                number,
+              })),
+          };
         case "POST /pulls": {
           const head = String(params.head);
           this.pulls.set(12, { head, sha: this.branches.get(head)!, state: "open" });
@@ -210,7 +261,7 @@ class World {
 
 describe("repository setup during workspace deletion", () => {
   // Fix: 6ad52846 (#561)
-  it("leaves no branch or pull request and starts at most the write already past its check, at whatever step before setup is saved deletion is requested", async () => {
+  it("leaves no branch or pull request of its own and starts at most the write already past its check, at whatever step before setup is saved deletion is requested", async () => {
     vi.useFakeTimers({ now: Date.UTC(2026, 9, 11), toFake: ["Date"] });
     const reached = new Set<string>();
     try {
@@ -232,7 +283,10 @@ describe("repository setup during workspace deletion", () => {
             ).toEqual([]);
             for (const { kind } of world.writes) reached.add(kind);
             if (world.savedAt < deleteAt) continue;
-            expect([...world.branches.keys()], label).toEqual([]);
+            expect(
+              [...world.branches.keys()].filter((name) => !world.earlierBranches.includes(name)),
+              label,
+            ).toEqual([]);
             expect(
               [...world.pulls].filter(([number, { state }]) => number === 12 && state === "open"),
               label,
@@ -242,32 +296,23 @@ describe("repository setup during workspace deletion", () => {
           }
         }),
         {
-          examples: [
+          examples: (
             [
-              {
-                files: currentFiles.map(() => "missing"),
-                openPullRequest: false,
-                retired: RETIRED_WALLIE_SKILL_FILES.map(() => false),
-                tiedSnapshot: true,
-              },
-            ],
-            [
-              {
-                files: currentFiles.map(() => "missing"),
-                openPullRequest: true,
-                retired: RETIRED_WALLIE_SKILL_FILES.map(() => false),
-                tiedSnapshot: true,
-              },
-            ],
-            [
-              {
-                files: currentFiles.map(() => "current"),
-                openPullRequest: false,
-                retired: RETIRED_WALLIE_SKILL_FILES.map(() => false),
-                tiedSnapshot: false,
-              },
-            ],
-          ],
+              ["missing", "nothing"],
+              ["missing", "reservation"],
+              ["missing", "reserved branch"],
+              ["missing", "reserved pull request"],
+              ["missing", "pull request"],
+              ["current", "nothing"],
+            ] as const
+          ).map(([file, saved]): [Scenario] => [
+            {
+              files: currentFiles.map(() => file),
+              retired: RETIRED_WALLIE_SKILL_FILES.map(() => false),
+              saved,
+              tiedSnapshot: file === "missing",
+            },
+          ]),
           numRuns: 25,
         },
       );
@@ -282,6 +327,7 @@ describe("repository setup during workspace deletion", () => {
       "apply_github_pull_request_event",
       "begin_github_pull_request_observation",
       "finish_github_pull_request_observation",
+      "reservation",
       "row",
     ]);
   });

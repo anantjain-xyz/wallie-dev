@@ -24,6 +24,9 @@ const identity = (branch: string, number: number): Identity => ({
   setup_pr_number: number,
   setup_pr_url: prUrl(number),
 });
+/** Setup branches that an earlier request reserved and created, without and with a pull request. */
+const reservedBranch = "wallie/setup-reserved";
+const openedBranch = "wallie/setup-opened";
 
 /** Which step after the file reads fails, and what another request saves just before it does. */
 type Failure = { at: number; concurrentRow: Row | null };
@@ -56,9 +59,23 @@ function world(input: { files?: Map<string, string>; row?: Row | null; failure?:
       case "POST /repos/{owner}/{repo}/git/trees":
         state.trees.push(params.tree as Row[]);
         return { sha: "tree" };
-      case "POST /repos/{owner}/{repo}/git/commits":
       case "POST /repos/{owner}/{repo}/git/refs":
+        if (params.ref === `refs/heads/${reservedBranch}`)
+          throw Object.assign(new Error("Reference already exists"), { status: 422 });
+        return {};
+      case "POST /repos/{owner}/{repo}/git/commits":
         return { sha: "commit" };
+      case "GET /repos/{owner}/{repo}/pulls":
+        return params.head === `acme:${openedBranch}`
+          ? [
+              {
+                base: { repo: { id: 555 } },
+                head: { ref: openedBranch, sha: "commit" },
+                html_url: prUrl(createdPr),
+                number: createdPr,
+              },
+            ]
+          : [];
       case "POST /repos/{owner}/{repo}/pulls":
         return { html_url: prUrl(createdPr), number: createdPr };
       case "GET /repos/{owner}/{repo}/pulls/{pull_number}":
@@ -124,9 +141,33 @@ function world(input: { files?: Map<string, string>; row?: Row | null; failure?:
         select: () => chain,
         upsert: (values: Row) => ({
           select: () => ({
+            // The reservation ignores duplicates: it inserts a row or answers with none.
+            maybeSingle: async () =>
+              attempt("reserve", () => (state.row ? null : (state.row = values))),
             single: async () => attempt("save", () => (state.row = { ...state.row, ...values })),
           }),
         }),
+        update: (values: Row) => {
+          const filters: [string, unknown][] = [];
+          const query = {
+            eq: (column: string, value: unknown) => (filters.push([column, value]), query),
+            is: (column: string, value: null) => (filters.push([column, value]), query),
+            select: () => ({
+              maybeSingle: async () =>
+                attempt(values.setup_pr_number === null ? "reserve" : "save", () => {
+                  const row: Row = {
+                    github_repository_id: "repo-1",
+                    workspace_id: "ws-1",
+                    ...state.row,
+                  };
+                  if (!state.row || filters.some(([column, value]) => row[column] !== value))
+                    return null;
+                  return (state.row = { ...state.row, ...values });
+                }),
+            }),
+          };
+          return query;
+        },
       };
     },
   };
@@ -150,6 +191,8 @@ const priorRows: (Row | null)[] = [
   ...REPOSITORY_ONBOARDING_STATUSES.flatMap((status) => [
     { ...noIdentity, status },
     { ...identity("wallie/setup-old", 7), status },
+    { ...noIdentity, setup_branch_name: reservedBranch, status },
+    { ...noIdentity, setup_branch_name: openedBranch, status },
   ]),
 ];
 const concurrentRow = { ...identity("wallie/setup-concurrent", 24), status: "pr_open" };
@@ -163,7 +206,7 @@ afterEach(() => {
 
 describe("startRepositoryOnboarding invariants", () => {
   // Fix: 6ad52846 (#561)
-  it("keeps the last saved setup branch and pull request when any step after reading the repository's files fails", async () => {
+  it("keeps the last saved setup branch and pull request, or the branch reserved for the next one, when any step after reading the repository's files fails", async () => {
     const failedSteps = new Set<string>();
     for (const prior of priorRows)
       for (const concurrent of [null, concurrentRow])
@@ -181,22 +224,29 @@ describe("startRepositoryOnboarding invariants", () => {
           const name = state.steps.at(-1)!;
           failedSteps.add(name);
           const label = `${name} (step ${at}), stored ${JSON.stringify(prior)}, concurrent ${concurrent !== null}`;
-          if (concurrent === null && state.steps.slice(0, -1).includes("save")) {
+          const done = state.steps.slice(0, -1);
+          if (concurrent === null && (done.includes("reserve") || done.includes("save"))) {
             expect(state.row, label).toMatchObject({
-              setup_branch_name: expect.stringMatching(/^wallie\/setup-app-/),
-              setup_pr_number: createdPr,
-              setup_pr_url: prUrl(createdPr),
+              ...noIdentity,
+              setup_branch_name: done.includes("reserve")
+                ? expect.stringMatching(/^wallie\/setup-app-/)
+                : prior!.setup_branch_name,
+              ...(done.includes("save")
+                ? { setup_pr_number: createdPr, setup_pr_url: prUrl(createdPr) }
+                : { status: prior?.status ?? "not_set_up" }),
             });
           } else {
             expect(state.row, label).toEqual(concurrent ?? prior);
           }
           expect(outcome, label).toBe("rejected");
         }
-    // Both the path that creates a pull request and the one that refreshes it were walked.
+    // The paths that reserve a branch, continue on one and refresh a pull request were walked.
     expect([...failedSteps]).toEqual(
       expect.arrayContaining([
         "read repository_onboarding_status",
         "read workspaces",
+        "reserve",
+        "GET /repos/{owner}/{repo}/pulls",
         "POST /repos/{owner}/{repo}/pulls",
         "save",
         "GET /repos/{owner}/{repo}/pulls/{pull_number}",

@@ -208,7 +208,7 @@ describe("preparing a Daytona session sandbox", () => {
 
 describe("a failed Daytona command request", () => {
   // Fix: f7c75696 (#935)
-  it("is reported and logged with only the operation, its route and numeric codes, never the SDK's own text", async () => {
+  it("is reported, or only logged when an open log stream broke, with only the operation, its route and numeric codes, never the SDK's own text", async () => {
     const canary = "CANARY";
     const number = fc.oneof(fc.integer({ min: -1, max: 6_000 }), fc.constantFrom(405, 502, 1006));
     const sdkError = fc
@@ -255,10 +255,15 @@ describe("a failed Daytona command request", () => {
               if (step === failing) throw error;
             },
           });
+          warnings.length = 0;
           const errors = await errorsOfRunning(sandbox, way);
-          // Buffered commands open no stream.
-          if (way === "buffered" && failing === "stream") expect(errors).toEqual([]);
-          else expect(errors.length).toBeGreaterThan(0);
+          // Buffered commands open no stream. A stream that broke after it opened says
+          // nothing about the command, so its result is still read.
+          const broke = way === "streamed" && failure?.phase === "midstream";
+          if (failing === "stream" && (way === "buffered" || broke)) {
+            expect(errors).toEqual([]);
+            expect(warnings).toHaveLength(broke ? 1 : 0);
+          } else expect(errors.length).toBeGreaterThan(0);
           for (const reported of errors) {
             expect(text(reported)).toMatch(report);
             expect((reported as Error).cause).toBeUndefined();

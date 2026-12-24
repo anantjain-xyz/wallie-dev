@@ -2,7 +2,10 @@ import { createClient } from "@supabase/supabase-js";
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
-import { processClaimedCursorAuthFlow } from "@/lib/cursor/auth-processor";
+import {
+  CURSOR_AUTH_FLOW_LEASE_MS,
+  processClaimedCursorAuthFlow,
+} from "@/lib/cursor/auth-processor";
 import type { Database } from "@/lib/supabase/database.types";
 
 const loginCursor = vi.hoisted(() => vi.fn());
@@ -17,7 +20,7 @@ vi.mock("@/lib/secrets/crypto", () => ({
 const flowId = "00000000-0000-4000-8000-000000000001";
 const TICK_MS = 50;
 
-/** How the database answers one write: done, a claim someone else holds, or a failure. */
+/** How the database answers one write: done, a claim someone else took meanwhile, or a failure. */
 type Answer = { result: "done" | "lost" | "refused" | "unreachable"; latencyMs: number };
 type Login = {
   onLoginUrl: (url: string) => Promise<void> | void;
@@ -26,7 +29,8 @@ type Login = {
   poll: (forMs: number) => Promise<void>;
 };
 type Write = {
-  kind: "url" | "renewal" | "status" | "complete";
+  /** `read` asks whether this worker still holds the claim. */
+  kind: "url" | "renewal" | "read" | "status" | "complete";
   body: Record<string, unknown>;
   /** The filters that choose the row a write changes. */
   row: Record<string, string>;
@@ -52,6 +56,16 @@ async function signIn(script: {
   const writes: Write[] = [];
   const answered: Write[] = [];
   let renewals = 0;
+  // The claimed row: a lost claim stays lost, and a renewal never moves the lease back.
+  let held = true;
+  let claimedAt = new Date().toISOString();
+  const changesRow = ({ kind, body, row }: Write) => {
+    if (!held) return false;
+    if (kind !== "renewal") return true;
+    if (row.claimed_at && !(claimedAt < row.claimed_at.replace(/^lt\./, ""))) return false;
+    claimedAt = String(body.claimed_at);
+    return true;
+  };
   const answerTo = (kind: Write["kind"]) => {
     if (kind === "url") return script.url ?? done;
     if (kind === "renewal") return script.renewals?.[renewals++] ?? done;
@@ -61,15 +75,17 @@ async function signIn(script: {
     auth: { persistSession: false, autoRefreshToken: false },
     global: {
       fetch: async (input, init) => {
-        const body = JSON.parse(init!.body as string) as Record<string, unknown>;
+        const body = JSON.parse((init?.body as string | null) ?? "{}") as Record<string, unknown>;
         const kind =
-          "p_flow_id" in body
-            ? "complete"
-            : body.status === "prompted"
-              ? "url"
-              : "status" in body
-                ? "status"
-                : "renewal";
+          init?.method === "GET"
+            ? "read"
+            : "p_flow_id" in body
+              ? "complete"
+              : body.status === "prompted"
+                ? "url"
+                : "status" in body
+                  ? "status"
+                  : "renewal";
         const row = Object.fromEntries(new URL(String(input)).searchParams);
         const write = { kind, body, row } satisfies Write;
         writes.push(write);
@@ -79,8 +95,10 @@ async function signIn(script: {
         if (result === "unreachable") throw new TypeError("fetch failed");
         if (result === "refused")
           return Response.json({ code: "XX000", message: "fixture" }, { status: 400 });
-        if (kind === "complete") return Response.json(true);
-        return Response.json(result === "done" ? [{ id: flowId }] : []);
+        if (result === "lost") held = false;
+        const changed = changesRow(write);
+        if (kind === "complete") return Response.json(changed);
+        return Response.json(changed ? [{ id: flowId }] : []);
       },
     },
   });
@@ -111,7 +129,7 @@ async function signIn(script: {
     settled = true;
   });
   processed.catch(() => undefined);
-  for (let step = 0; step < 400 && !settled; step++) {
+  for (let step = 0; step < 600 && !settled; step++) {
     for (let turn = 0; turn < 6 && !settled; turn++)
       await new Promise((resolve) => setImmediate(resolve));
     if (!settled) await vi.advanceTimersByTimeAsync(TICK_MS);
@@ -182,17 +200,32 @@ describe("Cursor sign-in invariants", () => {
   });
 
   // Fix: 713e139a (#564)
-  it("completes a sign-in only while every answered claim renewal succeeded, and has no write in flight when it returns", async () => {
+  it("completes a sign-in through failed claim renewals, but not once its claim is lost or has gone a whole lease unrenewed, and has no request in flight when it returns", async () => {
     await fc.assert(
       fc.asyncProperty(
         latency,
-        fc.array(answer(["done", "done", "done", "lost", "refused", "unreachable"]), {
-          minLength: 5,
-          maxLength: 5,
+        fc.array(latency, { minLength: 25, maxLength: 25 }),
+        // From some renewal on, this many in a row fail.
+        fc.record({
+          from: fc.integer({ min: 0, max: 3 }),
+          count: fc.oneof(fc.integer({ min: 0, max: 20 }), fc.integer({ min: 16, max: 20 })),
+          result: fc.constantFrom("refused" as const, "unreachable" as const),
         }),
+        // Another worker takes the claim before this renewal arrives.
+        fc.oneof(
+          { weight: 2, arbitrary: fc.constant(null) },
+          { weight: 1, arbitrary: fc.integer({ min: 0, max: 20 }) },
+        ),
         // The member approves in the browser this long after the URL is stored.
-        fc.integer({ min: 0, max: 30 }).map((tenths) => tenths * 100 + TICK_MS),
-        async (urlLatency, renewals, approvedAfter) => {
+        fc
+          .oneof(fc.integer({ min: 0, max: 220 }), fc.integer({ min: 170, max: 220 }))
+          .map((tenths) => tenths * 100 + TICK_MS),
+        async (urlLatency, latencies, outage, lostAt, approvedAfter) => {
+          const renewals = latencies.map((latencyMs, index): Answer => {
+            if (index === lostAt) return { result: "lost", latencyMs };
+            const fails = index >= outage.from && index < outage.from + outage.count;
+            return { result: fails ? outage.result : "done", latencyMs };
+          });
           const { of, pending } = await signIn({
             url: { result: "done", latencyMs: urlLatency },
             renewals,
@@ -202,14 +235,36 @@ describe("Cursor sign-in invariants", () => {
             },
           });
 
-          // Renewals go out every second from the start of the sign-in.
+          // Renewals go out every second from the start of the sign-in. One that
+          // succeeds extends the lease from when it was sent.
           const loginEnds = urlLatency + approvedAfter;
-          const failed = renewals.some(
-            ({ result, latencyMs }, index) =>
-              result !== "done" && (index + 1) * 1_000 + latencyMs <= loginEnds,
-          );
-          expect(of("complete"), "completed").toHaveLength(failed ? 0 : 1);
-          expect(pending, "writes in flight at return").toBe(0);
+          const answers = renewals
+            .map(({ result, latencyMs }, index) => ({
+              result,
+              sent: (index + 1) * 1_000,
+              at: (index + 1) * 1_000 + latencyMs,
+            }))
+            .filter(({ at }) => at <= loginEnds)
+            .sort((left, right) => left.at - right.at);
+          const lost = answers.some(({ result }) => result === "lost");
+          let leasedFrom = 0;
+          let oldest = 0;
+          for (const { result, sent, at } of answers) {
+            oldest = Math.max(oldest, at - leasedFrom);
+            if (result === "done") leasedFrom = Math.max(leasedFrom, sent);
+          }
+          oldest = Math.max(oldest, loginEnds - leasedFrom);
+
+          const completed = of("complete").length;
+          const lapsed = oldest >= CURSOR_AUTH_FLOW_LEASE_MS;
+          // In the last two seconds of a lease the worker may already have given up.
+          const safe = oldest < CURSOR_AUTH_FLOW_LEASE_MS - 2_000;
+          if (lost || lapsed) expect(completed, "completed").toBe(0);
+          else if (safe) expect(completed, "completed").toBe(1);
+          // Whatever is written after the claim is lost changes no row.
+          if (!lost)
+            expect(of("status").map((body) => body.status)).toEqual(completed ? [] : ["starting"]);
+          expect(pending, "requests in flight at return").toBe(0);
         },
       ),
       { numRuns: 120 },

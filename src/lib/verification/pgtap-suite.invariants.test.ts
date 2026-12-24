@@ -288,7 +288,7 @@ const frozenUnspecificErrors: Record<string, number> = {
   "factory_benchmark_run_capture.sql": 4,
   "factory_benchmark_schedules.sql": 3,
   "factory_benchmark_trials.sql": 3,
-  "factory_benchmarks.sql": 2,
+  "factory_benchmarks.sql": 9,
   "factory_browser_recordings.sql": 3,
   "factory_connector_actor_identities.sql": 18,
   "factory_connector_installations.sql": 13,

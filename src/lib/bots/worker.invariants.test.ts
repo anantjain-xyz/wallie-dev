@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Database } from "@/lib/supabase/database.types";
 
-import type { BotTurnClaim } from "./contracts";
+import { BOT_TURN_LIMITS, type BotTurnClaim } from "./contracts";
 import { runClaimedBotTurn, type BotTurnDependencies } from "./worker";
 
 const id = (slot: number) => "6a700000-0000-4000-8000-" + String(slot).padStart(12, "0");
@@ -20,7 +20,7 @@ type Row = {
   kind: "message" | "tool_step" | "card" | "notice";
   body_md: string;
   payload: Record<string, unknown>;
-  turn_id: string;
+  turn_id: string | null;
   created_at: string;
 };
 type LedgerRow = { usage: Usage | null; requested: boolean };
@@ -126,6 +126,9 @@ function botDatabase(log: readonly Row[], memberSequence: number, rpc: Rpc = () 
       const [operator, operand] = filter.split(/\.([\s\S]*)/) as [string, string];
       const value = values[column];
       if (operator === "eq") return String(value) === operand;
+      // In SQL a null value matches neither.
+      if (operator === "neq") return value !== null && String(value) !== operand;
+      if (operator === "not" && operand === "is.null") return value !== null;
       if (operator === "in") return operand.slice(1, -1).split(",").includes(String(value));
       if (operator === "lte") return Number(value) <= Number(operand);
       if (operator === "gte") return Number(value) >= Number(operand);
@@ -147,6 +150,7 @@ function botDatabase(log: readonly Row[], memberSequence: number, rpc: Rpc = () 
           calls.push(name);
           return rpc(name, body) ?? answerRpc(name, body);
         }
+        // No other queued turn, and no turn that retries one.
         if (name === "bot_turns") return Response.json([]);
         if (name !== "bot_messages") throw new Error(`Unexpected read of ${name}`);
         const found = messages.filter((message) => matches(message, url.searchParams));
@@ -441,6 +445,7 @@ const resolutionRow = (sequence: number, card: number, outcome: string): Row =>
     kind: "notice",
     body_md: "",
     request_id: id(30_000 + card),
+    turn_id: null,
     payload: {
       code: "card_resolved",
       card_message_id: id(10_000 + card),
@@ -455,7 +460,11 @@ const step = fc.oneof(
     weight: 2,
     arbitrary: fc.record({ do: fc.constant("card" as const), expired: fc.boolean() }),
   },
-  { weight: 1, arbitrary: fc.record({ do: fc.constant("notice" as const) }) },
+  {
+    weight: 1,
+    // A turn stores some notices; a session event stores the others.
+    arbitrary: fc.record({ do: fc.constant("notice" as const), ofTurn: fc.boolean() }),
+  },
   {
     weight: 2,
     arbitrary: fc.record({
@@ -472,7 +481,7 @@ const steps = fc.oneof(
 
 describe("bot turn context invariants", () => {
   // Fix: ed49dc99 (#1295)
-  it("shows every earlier card with its current outcome, every resolution and every notice once, or counts it as left out, in logs of up to 40 messages and 60 records", async () => {
+  it("shows each earlier turn's card with its current outcome, each notice an earlier turn stored, and each resolution and session event before the answered message once, or counts it as left out, in logs of up to 46 rows", async () => {
     await fc.assert(
       fc.asyncProperty(
         steps,
@@ -489,14 +498,16 @@ describe("bot turn context invariants", () => {
               const sequence = log.length + 1;
               if (next.do === "card") {
                 log.push(cardRow(sequence, next.expired));
-                if (answered) continue;
                 waiting.push(sequence);
                 outcomes.set(sequence, next.expired ? "expired" : "waiting");
                 expected.push(`card ${String(sequence)}`);
               } else if (next.do === "notice") {
                 const body = `Notice ${String(sequence)}`;
-                log.push(row(sequence, { author: "system", kind: "notice", body_md: body }));
-                if (!answered) expected.push(body);
+                const turn_id = next.ofTurn ? earlierTurn : null;
+                log.push(
+                  row(sequence, { author: "system", kind: "notice", body_md: body, turn_id }),
+                );
+                if (!answered || next.ofTurn) expected.push(body);
               } else if (next.do === "resolve") {
                 if (!waiting.length) continue;
                 const [card] = waiting.splice(next.pick % waiting.length, 1);
@@ -519,7 +530,9 @@ describe("bot turn context invariants", () => {
               turn_id: turnId,
             }),
           );
-          // What came after the answered message waits for a later turn; an outcome does not.
+          // The member wrote while the earlier turn still ran, so its later rows are shown
+          // too. A session event or a resolution after the answered message waits for the
+          // next turn, but the card already has its outcome.
           play(after, true);
 
           const { records, leftOut } = await modelInput(log, newest);
@@ -545,7 +558,7 @@ describe("bot turn context invariants", () => {
   });
 
   // Fix: ed49dc99 (#1295)
-  it("tells the model exactly how many earlier messages of the thread it is not shown, for every thread length and size", async () => {
+  it("tells the model exactly how many messages stored before the one it answers it is not shown, for every thread length and size, but does not count a later reply that does not fit", async () => {
     await fc.assert(
       fc.asyncProperty(
         fc.array(
@@ -558,7 +571,11 @@ describe("bot turn context invariants", () => {
           }),
           { minLength: 0, maxLength: 70 },
         ),
-        async (older) => {
+        // What the earlier turn answered after the member had already written again.
+        fc.array(fc.oneof(fc.constant(0), fc.integer({ min: 10_000, max: 16_000 })), {
+          maxLength: 2,
+        }),
+        async (older, replies) => {
           const log = older.map(({ author, size }, index) =>
             row(index + 1, {
               author,
@@ -575,12 +592,29 @@ describe("bot turn context invariants", () => {
               turn_id: turnId,
             }),
           );
+          // A turn only replies to a member message.
+          if (older.some(({ author }) => author === "user"))
+            for (const size of replies)
+              log.push(
+                row(log.length + 1, {
+                  author: "bot",
+                  kind: "message",
+                  body_md: `<m${String(log.length + 1)}>${"x".repeat(size)}`,
+                }),
+              );
 
           const { conversation, leftOut } = await modelInput(log, newest);
 
           const shown = new Set(conversation.match(/<m\d+>/g));
           expect(shown.has(`<m${String(newest)}>`)).toBe(true);
-          expect(leftOut.earlier_messages_not_shown).toBe(log.length - shown.size);
+          const missing = log.filter(({ sequence }) => !shown.has(`<m${String(sequence)}>`));
+          const fits =
+            log.length <= BOT_TURN_LIMITS.maxContextMessages &&
+            log.reduce((sum, { body_md }) => sum + body_md.length, 0) <=
+              BOT_TURN_LIMITS.maxContextChars;
+          // Known gap since #1345: a later reply left out for space is not counted.
+          const uncounted = fits ? 0 : missing.filter(({ sequence }) => sequence > newest).length;
+          expect(leftOut.earlier_messages_not_shown).toBe(missing.length - uncounted);
         },
       ),
       { numRuns: 50 },

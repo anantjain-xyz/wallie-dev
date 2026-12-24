@@ -8,6 +8,7 @@ import { OverlayProvider } from "@/components/ui/overlay-provider";
 import { SandboxProviderSection } from "@/features/settings/sandbox-provider-section";
 // The section loads this on demand; importing it here keeps that instant.
 import "@/features/settings/vercel-target-picker";
+import { SandboxCredentialsRefusedError } from "@/lib/sandbox/credentials-refused";
 import type { VercelSandboxCredentials } from "@/lib/vercel-sandbox/contracts";
 import type * as VercelSandboxServer from "@/lib/vercel-sandbox/server";
 
@@ -108,7 +109,9 @@ describe("replacing a saved Vercel connection", () => {
               token === saved.token
                 ? !revoked && projectId === saved.projectId && teamId === saved.teamId
                 : projectId === target.projectId && teamId === target.teamId;
-            if (!valid) throw new Error("Vercel refused the token.");
+            if (!valid) {
+              throw new SandboxCredentialsRefusedError("vercel", "Vercel refused the token.");
+            }
             return projectId === saved.projectId && teamId === saved.teamId;
           };
           mocked.listRunning.mockImplementation(async ({ connection }) =>
@@ -134,6 +137,8 @@ describe("replacing a saved Vercel connection", () => {
                   return query;
                 },
                 in: () => query,
+                limit: () => query,
+                order: () => query,
                 select: () => query,
                 then: (resolve: (value: { data: object[]; error: null }) => void) =>
                   resolve({ data: rows, error: null }),
@@ -167,7 +172,7 @@ describe("replacing a saved Vercel connection", () => {
               runningAtSave.join() === "0" &&
               // The cleanup is recorded for the connection that owned the sandboxes.
               retired.join() === "revision-1"
-            : status !== 200 && runningAtSave.length === 0 && running.size === sandboxCount;
+            : status === 409 && runningAtSave.length === 0 && running.size === sandboxCount;
           if (!correct) {
             wrong.push({ retired, revoked, runningAtSave, sandboxCount, status, target });
           }
