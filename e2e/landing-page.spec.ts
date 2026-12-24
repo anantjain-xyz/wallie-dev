@@ -264,7 +264,7 @@ test("an explicit app theme overrides the system on the signed-out route", async
   await page.goto("/");
 
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await expect(page.locator("html")).toHaveCSS("background-color", "rgb(245, 245, 242)");
+  await expect(page.locator("html")).toHaveCSS("background-color", "rgb(255, 255, 255)");
   const ticket = page.getByRole("region", { name: "Add CSV export to the invoices page." });
   // The deck label comes before the conveyor carrier, which also reads WEB-585.
   await expect(ticket.getByText("WEB-585", { exact: true }).first()).toHaveCSS(

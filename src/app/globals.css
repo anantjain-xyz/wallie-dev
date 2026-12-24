@@ -276,6 +276,7 @@
 
   /* The page behind every panel: plain white (near-black in the dark theme). */
   --page: var(--surface-sheet);
+  --button-line: var(--border-strong);
   /* On a white page a panel is told apart by its edge and shadow; the rim is the light on its
      upper edge. */
   --panel-fill: color-mix(in srgb, var(--surface-sheet) 82%, transparent);
@@ -410,6 +411,7 @@
   --accent-soft: var(--primary-soft);
   --shadow-elevated: 0 2px 6px rgba(0, 0, 0, 0.3), 0 18px 48px rgba(0, 0, 0, 0.5);
   --page: var(--surface-canvas);
+  --button-line: transparent;
   --panel-fill: color-mix(in srgb, var(--surface-sheet) 78%, transparent);
   --panel-edge: rgba(255, 255, 255, 0.1);
   --panel-rim: rgba(255, 255, 255, 0.09);
@@ -3423,6 +3425,17 @@
   ) {
   transform: scale(0.97);
   transition-duration: var(--motion-duration-instant);
+}
+
+/* Clear glass on a white page is white on white, and the glass hides its host's border. This line
+   keeps a neutral button's shape visible; in the dark theme the rim's own light does. */
+:is(.ui-button, .ui-icon-button)[data-glass-ready]:not(.bg-transparent)::after {
+  position: absolute;
+  inset: -1px;
+  border: 1px solid var(--button-line);
+  border-radius: inherit;
+  pointer-events: none;
+  content: "";
 }
 
 /* Rows that arrive while a list is open slide in once; rows present on load do not. */
