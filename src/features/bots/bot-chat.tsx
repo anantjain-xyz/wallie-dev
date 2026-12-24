@@ -13,6 +13,7 @@ import { useSupabasePublicConfig } from "@/lib/supabase/public-config-provider";
 import {
   botCardOutcomeStore,
   confirmBotCardOnce,
+  startedBotCardOutcome,
   recordBotCardResolution,
   type BotActionCard,
   type BotCardStoredOutcome,
@@ -382,6 +383,9 @@ export function BotChat({
     if (stateRef.current.cards[message.id]) return;
     void settleCard(message.id, async () => {
       dispatch({ type: "card-local", messageId: message.id, local: { phase: "confirming" } });
+      // Expired or not, an action already started may have happened.
+      const started = startedBotCardOutcome(message.id, card);
+      if (started) return started;
       // The button may have been pressed just as the card expired: never act on it.
       if (Date.parse(card.expiresAt) <= Date.now()) {
         return { outcome: "failed", resultCode: "expired" };
@@ -390,11 +394,12 @@ export function BotChat({
     });
   }
 
-  function dismissCard(message: CardMessage) {
+  function dismissCard(message: CardMessage, card: BotActionCard) {
     if (stateRef.current.cards[message.id]) return;
     void settleCard(message.id, async () => {
       dispatch({ type: "card-local", messageId: message.id, local: { phase: "dismissing" } });
-      return { outcome: "dismissed", resultCode: null };
+      // "Dismissed" says nothing happened, which a started action does not allow.
+      return startedBotCardOutcome(message.id, card) ?? { outcome: "dismissed", resultCode: null };
     });
   }
 

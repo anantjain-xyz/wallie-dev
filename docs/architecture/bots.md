@@ -2414,8 +2414,9 @@ resultCode?, sentText?}`, which calls `resolve_bot_card` with the RLS client
   card is marked as started in `localStorage` before its request goes out,
   and the outcome is kept there until it is recorded. A failed recording is
   retried on its own (twice automatically, then with a Save result button),
-  and a Confirm on a card that was started with no outcome stored (a reload
-  during the request) records `unconfirmed` without sending anything. So a
+  and a Confirm or Dismiss on a card that was started with no outcome stored
+  (a reload during the request, or a second tab), expired or not, records
+  `unconfirmed` without sending anything: the action may have happened. So a
   lost response or a reload never repeats the action in the same browser; a
   second browser is held only by the route's own expected-state checks, which
   the retry and archive routes do not have (the card checks first that the
@@ -2782,8 +2783,8 @@ record cap, the reserved newest member message, the earlier-history note, and
 that records never enter a user or assistant turn; `worker.test.ts` covers
 the reads, the retry cutoff (session events and failure notices after it are
 left out, the failed attempts' cards are kept, a card's outcome is current),
-what an earlier turn stored after a waiting turn's message and its place, this turn's own cards listed once, and the earlier-message
-count. `summary.test.ts` covers the summary input's bounds and order,
+what an earlier turn stored after a waiting turn's message and its place,
+this turn's own cards listed once, and the earlier-message count. `summary.test.ts` covers the summary input's bounds and order,
 the prompt's trust classification and the cleanup of the answer;
 `worker.test.ts` covers when the summary call runs and every skip (threshold,
 budget, a queued turn, a refused admission, a failed or unusable call, a

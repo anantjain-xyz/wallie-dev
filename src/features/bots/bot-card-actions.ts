@@ -401,6 +401,25 @@ async function runBotCardAction(
 }
 
 /**
+ * How a card ends whose action was started in this browser with no outcome
+ * stored (a reload during the request, or another tab's request): `failed` /
+ * `unconfirmed`, with the edited text that may have gone out, so the record
+ * claims neither that nothing happened nor that the draft was sent. Null when
+ * the action was not started.
+ */
+export function startedBotCardOutcome(
+  messageId: string,
+  card: BotActionCard,
+): BotCardActionResult | null {
+  if (!botCardOutcomeStore.started(messageId)) return null;
+  const kept = botCardOutcomeStore.startedText(messageId);
+  const check = kept === null ? null : checkBotCardDraft(card, kept);
+  return check?.ok && check.edited
+    ? { ...failed("unconfirmed"), sentText: check.text }
+    : failed("unconfirmed");
+}
+
+/**
  * Confirm: runs the card's action at most once in this browser. The card is
  * marked as started before the request goes out, so a reload or a second tab
  * that finds the mark without an outcome reports `failed` / `unconfirmed`
@@ -414,14 +433,8 @@ export async function confirmBotCardOnce(
   deps: BotCardActionDeps,
   editedText?: string,
 ): Promise<BotCardActionResult> {
-  if (botCardOutcomeStore.started(messageId)) {
-    // What the earlier attempt may have sent, so the record does not claim the draft went out.
-    const kept = botCardOutcomeStore.startedText(messageId);
-    const check = kept === null ? null : checkBotCardDraft(card, kept);
-    return check?.ok && check.edited
-      ? { ...failed("unconfirmed"), sentText: check.text }
-      : failed("unconfirmed");
-  }
+  const started = startedBotCardOutcome(messageId, card);
+  if (started) return started;
   const check = editedText === undefined ? null : checkBotCardDraft(card, editedText);
   botCardOutcomeStore.start(messageId, check?.ok && check.edited ? check.text : undefined);
   return performBotCardAction(card, deps, editedText);
