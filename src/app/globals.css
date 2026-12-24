@@ -551,6 +551,9 @@
     /* Room for a phone `PinnedBar` fixed to the bottom of the viewport. */
     padding-block-end: var(--wallie-pinned-bar-height, 0px);
     max-width: 100%;
+    /* Glass is drawn a little past its host. Next to a phone's edge that would otherwise widen the
+       page, and mobile browsers then lay fixed bars out wider than the screen. */
+    overflow-x: clip;
     color: var(--foreground);
     font-feature-settings:
       "cv05" 1,
