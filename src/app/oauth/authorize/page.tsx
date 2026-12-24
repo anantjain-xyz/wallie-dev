@@ -166,7 +166,7 @@ export default async function FactoryOAuthAuthorizePage({
             const slug = slugs.get(factory.factory_id);
             return (
               <div
-                className="min-w-0 border-b border-border bg-sheet px-3 pt-1 pb-2.5 first-of-type:border-t"
+                className="min-w-0 rounded-content border border-border px-3 pt-1 pb-2.5 not-first-of-type:mt-2"
                 key={factory.factory_id}
               >
                 {target ? (

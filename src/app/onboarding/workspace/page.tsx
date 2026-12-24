@@ -35,8 +35,8 @@ export default async function WorkspaceOnboardingPage() {
   const { avatarUrl: viewerAvatarUrl } = await loadOwnProfileDisplay(supabase, user.id);
 
   return (
-    <div className="flex min-h-[100svh] flex-col bg-sheet text-foreground">
-      <header className="border-b border-border bg-sheet pt-[env(safe-area-inset-top)]">
+    <div className="flex min-h-[100svh] flex-col bg-page text-foreground">
+      <header className="ui-shell-header border-b">
         <div className="mx-auto flex h-14 w-full max-w-[640px] items-center justify-between gap-3 pl-[max(1.5rem,env(safe-area-inset-left))] pr-[max(1.5rem,env(safe-area-inset-right))] sm:pl-[max(2rem,env(safe-area-inset-left))] sm:pr-[max(2rem,env(safe-area-inset-right))]">
           <Link
             href="/"

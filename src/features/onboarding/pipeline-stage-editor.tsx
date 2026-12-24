@@ -274,7 +274,7 @@ export function StageRowEditor({
   );
 
   return (
-    <li className="rounded-content border border-border bg-sheet p-4">
+    <li className="ui-sheet p-4">
       <fieldset className="min-w-0" id={fieldPrefix}>
         <legend className="sr-only">
           {displayName}, {positionLabel}

@@ -84,7 +84,7 @@ export function StepFooter({
   if (state.kind === "steps" && !state.back && !state.skip && !state.continue) return null;
 
   const footerClassName =
-    "sticky bottom-0 z-10 -mx-4 -mb-4 mt-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-b-content border-t border-border bg-sheet px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:-mx-8 sm:-mb-6 sm:mt-6 sm:px-8";
+    "sticky bottom-0 z-10 -mx-4 -mb-4 mt-5 flex flex-wrap items-center gap-2 border-t border-border bg-sheet px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:-mx-8 sm:-mb-6 sm:mt-6 sm:px-8";
 
   if (state.kind === "completed") {
     return (

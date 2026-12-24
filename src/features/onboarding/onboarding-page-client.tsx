@@ -716,7 +716,7 @@ export function OnboardingPageClient({
     <BackLink
       aria-disabled={navigationDisabled || undefined}
       className={cn(
-        "min-h-11 aria-disabled:cursor-wait aria-disabled:opacity-60",
+        "min-h-11 aria-disabled:cursor-wait",
         isVerifyingStep && !firstBlocker && !verificationNeedsRefresh
           ? "ui-button-primary"
           : "ui-button",
