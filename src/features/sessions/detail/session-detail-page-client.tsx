@@ -33,6 +33,7 @@ import type { WorkflowInspectionHeader } from "@/lib/factory-workflows/inspectio
 import {
   archiveSessionFromClient,
   describeArchiveError,
+  isExhaustedFeedbackReceipt,
   isSessionPhaseMutationResult,
   loadSessionStateFromClient,
   unarchiveSessionFromClient,
@@ -92,6 +93,7 @@ import {
 import type {
   SessionMutationErrorResponse,
   SessionMutationStage,
+  ExhaustedFeedbackReceipt,
   SessionPhaseMutationResult,
 } from "@/features/sessions/mutation-contracts";
 import {
@@ -155,7 +157,14 @@ type FeedbackReceipt = {
   revisionGeneration: string;
 };
 
-type AcceptedFeedbackReceipt = FeedbackReceipt & { reconciliationRequired: true };
+type AcceptedFeedbackReceipt = (FeedbackReceipt | ExhaustedFeedbackReceipt) & {
+  reconciliationRequired: true;
+};
+
+type FeedbackAnswer = Partial<FeedbackReceipt> & {
+  executionExhausted?: boolean;
+  reconciliationRequired?: boolean;
+};
 
 function isFeedbackReceipt(receipt: Partial<FeedbackReceipt> | null): receipt is FeedbackReceipt {
   return (
@@ -168,9 +177,12 @@ function isFeedbackReceipt(receipt: Partial<FeedbackReceipt> | null): receipt is
 }
 
 function isAcceptedFeedbackReceipt(
-  receipt: Partial<AcceptedFeedbackReceipt> | null,
+  receipt: FeedbackAnswer | null,
 ): receipt is AcceptedFeedbackReceipt {
-  return receipt?.reconciliationRequired === true && isFeedbackReceipt(receipt);
+  return (
+    receipt?.reconciliationRequired === true &&
+    (isFeedbackReceipt(receipt) || isExhaustedFeedbackReceipt(receipt))
+  );
 }
 
 function describeReviewRejection(error: unknown, action: "approve" | "reject") {
@@ -1322,6 +1334,7 @@ function SessionDetailContent({
       rejectionCount: (session.rejectionCount ?? 0) + 1,
     };
 
+    let savedWithoutRerun = false;
     try {
       await runOptimisticMutation({
         optimistic: () => {
@@ -1346,7 +1359,7 @@ function SessionDetailContent({
           });
           const body = (await response.json().catch(() => null)) as
             | (Partial<SessionPhaseMutationResult> &
-                Partial<AcceptedFeedbackReceipt> &
+                FeedbackAnswer &
                 Partial<SessionMutationErrorResponse>)
             | null;
 
@@ -1362,7 +1375,12 @@ function SessionDetailContent({
           if (!isSessionPhaseMutationResult(body) || body.id !== session.id) {
             throw new Error("Action response was invalid.");
           }
-          if (action === "reject" && feedbackSubmission && !isFeedbackReceipt(body)) {
+          if (
+            action === "reject" &&
+            feedbackSubmission &&
+            !isFeedbackReceipt(body) &&
+            !isExhaustedFeedbackReceipt(body)
+          ) {
             throw new Error("The response did not confirm the feedback submission.");
           }
           if (
@@ -1375,6 +1393,7 @@ function SessionDetailContent({
           return body;
         },
         commit: (result) => {
+          savedWithoutRerun = action === "reject" && isExhaustedFeedbackReceipt(result);
           if (action === "reject" && feedbackSubmission && result.feedbackBatchId) {
             publishArtifactFeedbackSubmission({
               sessionId: session.id,
@@ -1431,8 +1450,16 @@ function SessionDetailContent({
       finishInteraction(action, "success");
       pushToast({
         priority: "polite",
-        title: action === "approve" ? "Review approved." : "Changes queued.",
-        tone: "success",
+        ...(savedWithoutRerun
+          ? {
+              description: "The execution budget is exhausted, so no rerun was queued.",
+              title: "Feedback saved.",
+              tone: "neutral" as const,
+            }
+          : {
+              title: action === "approve" ? "Review approved." : "Changes queued.",
+              tone: "success" as const,
+            }),
       });
       return "accepted";
     } catch (error) {

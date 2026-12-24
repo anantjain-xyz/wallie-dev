@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import type {
+  ExhaustedFeedbackReceipt,
   SessionMutationErrorCode,
   SessionMutationErrorResponse,
   SessionPhaseMutationResult,
@@ -274,19 +275,7 @@ export async function POST(request: Request, { params }: Params) {
         const code = isStaleVersionError(result.error) ? "stale_version" : "mutation_conflict";
         return errorResponse(code, result.error ?? "Rejection failed", 409);
       }
-      return loadMutationResult(
-        supabase,
-        timing,
-        sessionRow.id,
-        result.feedbackBatchId && result.jobId && result.revisionRunId
-          ? {
-              feedbackBatchId: result.feedbackBatchId,
-              revisionJobId: result.jobId,
-              revisionRunId: result.revisionRunId,
-              revisionGeneration: result.jobId,
-            }
-          : undefined,
-      );
+      return loadMutationResult(supabase, timing, sessionRow.id, feedbackReceipt(result));
     }
 
     return errorResponse("invalid_input", "Unknown action", 400);
@@ -344,33 +333,55 @@ function isStaleVersionError(error: string | undefined) {
   return error?.includes("Version mismatch") || error?.includes("raced with another update");
 }
 
+type FeedbackReceipt =
+  | {
+      feedbackBatchId: string;
+      revisionJobId: string;
+      revisionRunId: string;
+      revisionGeneration: string;
+    }
+  | ExhaustedFeedbackReceipt;
+
+/** Identifies stored feedback: with the rerun it queued, or without one once the budget ran out. */
+function feedbackReceipt(result: {
+  feedbackBatchId?: string;
+  jobId?: string | null;
+  revisionRunId?: string | null;
+}): FeedbackReceipt | undefined {
+  const { feedbackBatchId, jobId, revisionRunId } = result;
+  if (!feedbackBatchId) return undefined;
+  if (jobId && revisionRunId)
+    return {
+      feedbackBatchId,
+      revisionJobId: jobId,
+      revisionRunId,
+      revisionGeneration: jobId,
+    };
+  // reject_session_stage queues neither job nor run only when the budget refused the rerun.
+  return jobId === null && revisionRunId === null
+    ? { feedbackBatchId, executionExhausted: true }
+    : undefined;
+}
+
 async function loadMutationResult(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
   timing: ServerTimingCollector,
   sessionId: string,
-  feedbackReceipt?: {
-    feedbackBatchId: string;
-    revisionJobId: string;
-    revisionRunId: string;
-    revisionGeneration: string;
-  },
+  receipt?: FeedbackReceipt,
 ) {
   const { data, error } = await timing.segment("mutation.result", () =>
     querySessionPhaseState(supabase, sessionId).single(),
   );
   const result = data && !error ? await resolveSessionPhaseState(supabase, data) : null;
   if (!result) {
-    if (feedbackReceipt) {
-      return NextResponse.json(
-        { ...feedbackReceipt, reconciliationRequired: true },
-        { status: 202 },
-      );
+    if (receipt) {
+      return NextResponse.json({ ...receipt, reconciliationRequired: true }, { status: 202 });
     }
     return errorResponse("reconciliation_required", "Couldn’t confirm the session action.", 500);
   }
 
   return NextResponse.json<SessionPhaseMutationResult>({
-    ...feedbackReceipt,
+    ...receipt,
     ...result,
   });
 }

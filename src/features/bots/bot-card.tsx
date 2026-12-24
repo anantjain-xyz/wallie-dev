@@ -52,7 +52,7 @@ function statusAnnouncement(card: BotActionCard, status: BotCardStatus) {
   );
   switch (status.state) {
     case "confirmed":
-      return `${name}: ${botCardDone(card)}`;
+      return `${name}: ${botCardDone(card, status.resultCode)}`;
     case "dismissed":
       return `${name}: dismissed. ${
         card.kind === "new_session" || card.text !== null
@@ -636,7 +636,9 @@ export function BotCardView({
       mark = "done";
       line = (
         <>
-          <span className="font-medium text-foreground">{botCardDoneLine(card)}</span>{" "}
+          <span className="font-medium text-foreground">
+            {botCardDoneLine(card, status.resultCode)}
+          </span>{" "}
           {newSession ? (
             createdPath ? (
               <Link className={LINK} href={createdPath}>

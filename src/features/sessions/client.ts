@@ -1,4 +1,5 @@
 import type {
+  ExhaustedFeedbackReceipt,
   SessionMutationStage,
   SessionPhaseMutationResult,
   SessionTitleMutationResult,
@@ -227,6 +228,16 @@ export async function loadSessionStateFromClient(input: {
   }
 
   return payload;
+}
+
+export function isExhaustedFeedbackReceipt(
+  receipt: { feedbackBatchId?: unknown; executionExhausted?: unknown } | null,
+): receipt is ExhaustedFeedbackReceipt {
+  return (
+    receipt?.executionExhausted === true &&
+    typeof receipt.feedbackBatchId === "string" &&
+    receipt.feedbackBatchId.length > 0
+  );
 }
 
 export function isSessionPhaseMutationResult(

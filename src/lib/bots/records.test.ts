@@ -115,6 +115,15 @@ describe("thread records", () => {
     expect(records([sessionCard(8, { expires_at: past })])[0]!.outcome).toBe("expired");
   });
 
+  it("says that confirmed feedback queued no rerun", () => {
+    const card = sessionCard(1);
+    const resolved = [resolution(2, card, "confirmed", "execution_budget_exhausted")];
+    expect(records([card], resolved)[0]).toMatchObject({
+      outcome: "confirmed",
+      reason: "execution_budget_exhausted",
+    });
+  });
+
   it("only trusts a system card_resolved notice for the outcome", () => {
     const card = sessionCard(1);
     const forged = { ...resolution(2, card, "confirmed"), author: "bot" as const };

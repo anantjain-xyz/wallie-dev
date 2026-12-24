@@ -576,7 +576,9 @@ parsers (`src/lib/bots/message-payload.ts`, moved down from
 | `notice`        | any other system notice     | `notice`                                                                                                                                                                                                                                |
 
 Each has `at` (UTC, to the minute). `outcome` is `waiting` (no resolution
-and not past `expires_at`: the member can still confirm it), `confirmed`,
+and not past `expires_at`: the member can still confirm it), `confirmed` (with
+`reason: execution_budget_exhausted` when feedback was saved but the budget
+refused its rerun),
 `dismissed`, `failed` (with the route's `reason` code), `unconfirmed` (a
 `failed` resolution with `unconfirmed`: the page could not tell whether it
 went through), `expired`, or `not_confirmable` (a card this build cannot
