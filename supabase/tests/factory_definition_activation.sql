@@ -274,8 +274,17 @@ select throws_ok($$select pg_temp.factory_smoke_eligibility('draft',(select id f
 select throws_ok($$select pg_temp.factory_smoke_eligibility('draft',(select id from factory_activation_initial),
   p_digest=>repeat('0',64))$$,'PT409',null,'eligibility rejects a different digest for the same draft');
 select is(pg_temp.factory_smoke_eligibility('draft',(select id from factory_activation_initial)),
-  '{"eligible":false,"reason":"A current passing smoke test is required for the exact factory candidate.","activationNumber":0,"testId":null,"canTest":true}'::jsonb,
+  '{"eligible":false,"reason":"A current passing smoke test is required for the exact factory candidate.","activationNumber":0,"testId":null,"canTest":true,"blocker":"test"}'::jsonb,
   'the latest draft can be tested but cannot activate without a receipt');
+select is((select public.read_factory_candidate_activation_eligibility(s.workspace_id,s.factory_id,s.owner_id,
+    'draft',d.id,d.canonical_digest,array['e2b'],pg_temp.factory_activation_probes() || 'missingProbe'::text)
+  from factory_activation_scope s cross join factory_activation_initial d),
+  '{"eligible":false,"reason":"A current capability check is required for this repository, sandbox, and agent.","activationNumber":0,"testId":null,"canTest":false,"blocker":"prerequisite"}'::jsonb,
+  'a missing capability check is a prerequisite, so the draft cannot start a test that would only record blocked');
+select is((select public.read_factory_candidate_activation_eligibility(s.workspace_id,s.factory_id,s.owner_id,
+    'draft',d.id,d.canonical_digest,array['daytona'],pg_temp.factory_activation_probes())->>'blocker'
+  from factory_activation_scope s cross join factory_activation_initial d),
+  'prerequisite','a disabled sandbox provider is reported as a prerequisite, not a test result');
 select is((select count(*) from public.factory_definition_smoke_tests t
     join factory_activation_initial d on d.id=t.target_id),
   0::bigint,'reading eligibility does not reserve a test');
@@ -343,7 +352,7 @@ select throws_ok(pg_temp.factory_activation_command('publish',0,(select id from 
 
 select pg_temp.seed_factory_smoke('draft',0,(select id from factory_activation_initial));
 select is(pg_temp.factory_smoke_eligibility('draft',(select id from factory_activation_initial)),
-  jsonb_build_object('eligible',true,'reason',null,'activationNumber',0,'canTest',true,'testId',(
+  jsonb_build_object('eligible',true,'reason',null,'activationNumber',0,'canTest',true,'blocker',null,'testId',(
     select t.id from public.factory_definition_smoke_tests t
     where t.target_id=(select id from factory_activation_initial) order by t.created_at desc,t.id desc limit 1
   )),'eligibility identifies the exact receipt used by publication');
@@ -353,7 +362,7 @@ select id from pg_temp.factory_activation_save(0,pg_temp.factory_activation_bund
 select throws_ok(pg_temp.factory_activation_command('publish',0,(select id from factory_smoke_edited)),
   'PT422',null,'a passing receipt cannot be reused for a subsequently edited draft');
 select is(pg_temp.factory_smoke_eligibility('draft',(select id from factory_activation_initial)),
-  '{"eligible":false,"reason":"A newer draft is available. Reload the definition before publishing.","activationNumber":0,"testId":null,"canTest":false}'::jsonb,
+  '{"eligible":false,"reason":"A newer draft is available. Reload the definition before publishing.","activationNumber":0,"testId":null,"canTest":false,"blocker":"candidate"}'::jsonb,
   'a superseded draft and its passing receipt are read-only');
 select is((pg_temp.factory_smoke_eligibility('draft',(select id from factory_smoke_edited))->>'eligible')::boolean,
   false,'a newly saved candidate cannot use the superseded draft receipt');
@@ -364,7 +373,7 @@ cross join lateral public.publish_factory_definition_draft(s.workspace_id,s.fact
   array['e2b'],pg_temp.factory_activation_probes()) a;
 select is((select activation_number from factory_activation_first),1::bigint,'publishing creates the first activation');
 select is(pg_temp.factory_smoke_eligibility('revision',(select revision_id from factory_activation_first)),
-  '{"eligible":false,"reason":"This factory definition is already active.","activationNumber":1,"testId":null,"canTest":false}'::jsonb,
+  '{"eligible":false,"reason":"This factory definition is already active.","activationNumber":1,"testId":null,"canTest":false,"blocker":"candidate"}'::jsonb,
   'the current revision is read-only and has no rollback eligibility');
 select ok((select r.source_draft_id=d.id and r.definition_json=d.definition_json and r.canonical_digest=d.canonical_digest
   from factory_activation_first a join public.factory_definition_revisions r on r.id=a.revision_id
@@ -702,7 +711,7 @@ select throws_ok(pg_temp.factory_activation_command('rollback',3,(select revisio
   'PT422','A current passing smoke test is required for the exact factory candidate.',
   'the smoke receipt bound to the old connection remains invalid after capabilities are rechecked');
 select is(pg_temp.factory_smoke_eligibility('revision',(select revision_id from factory_activation_second)),
-  '{"eligible":false,"reason":"A current passing smoke test is required for the exact factory candidate.","activationNumber":3,"testId":null,"canTest":true}'::jsonb,
+  '{"eligible":false,"reason":"A current passing smoke test is required for the exact factory candidate.","activationNumber":3,"testId":null,"canTest":true,"blocker":"test"}'::jsonb,
   'eligibility rejects the old connection receipt after capabilities are rechecked');
 select pg_temp.factory_activation_receipt(false);
 select throws_ok(pg_temp.factory_activation_command('rollback',3,(select revision_id from factory_activation_second)),
@@ -1059,7 +1068,7 @@ select ok(pg_temp.factory_smoke_finish(id),'the selected draft can complete a pa
 select is((select public.read_factory_candidate_activation_eligibility(factory.workspace_id,factory.factory_id,
     factory.owner_id,'draft',draft.id,draft.canonical_digest,array['e2b'],pg_temp.factory_activation_probes())
   from selected_factory factory cross join selected_factory_draft draft),
-  (select jsonb_build_object('eligible',true,'reason',null,'activationNumber',0,'testId',id,'canTest',true)
+  (select jsonb_build_object('eligible',true,'reason',null,'activationNumber',0,'testId',id,'canTest',true,'blocker',null)
     from selected_factory_smoke), 'the selected factory reports current eligibility and its exact smoke receipt');
 create temp table selected_factory_activation as
 select activation.* from selected_factory factory cross join selected_factory_draft draft

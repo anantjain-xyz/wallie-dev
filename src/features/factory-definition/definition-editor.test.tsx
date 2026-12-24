@@ -379,6 +379,7 @@ function setup({
   readSelection,
   readCapability,
   rejectPublish,
+  eligibilityBlocker,
 }: {
   selection?: Parameters<typeof FactoryDefinitionEditor>[0]["selection"];
   initialActivationNumber?: number;
@@ -409,6 +410,7 @@ function setup({
   ) => Promise<Response> | undefined;
   readCapability?: (query: URLSearchParams) => Response;
   rejectPublish?: Response;
+  eligibilityBlocker?: { reason: string; blocker: string; canTest: boolean };
 } = {}) {
   let snapshot: FactoryEditorSnapshot = initialSnapshot ?? {
     activationNumber: initialActivationNumber,
@@ -512,6 +514,9 @@ function setup({
           eligible,
           reason: eligible ? null : "A current passing smoke test is required.",
           activationNumber: snapshot.activationNumber,
+          canTest: true,
+          blocker: eligible ? null : "test",
+          ...(eligible ? {} : eligibilityBlocker),
         },
       });
     }
@@ -1153,11 +1158,18 @@ it("round-trips source edits with scorer pins and publishes the exact saved draf
       },
     },
   });
-  expect(screen.getByRole("button", { name: "Review publication" })).toBeDisabled();
   const start = await screen.findByRole("button", { name: "Run configuration test" });
   await waitFor(() => expect(start).toBeEnabled());
+  const publishStep = within(screen.getByRole("region", { name: "Publish saved draft" }));
+  expect(publishStep.queryByRole("button", { name: "Review publication" })).toBeNull();
+  expect(
+    publishStep.getByText("Runs in a utility sandbox. It doesn’t start a session."),
+  ).toBeVisible();
   fireEvent.click(start);
-  await screen.findByRole("button", { name: "Cancel test" });
+  await waitFor(() => {
+    expect(publishStep.getByText("Testing configuration…")).toBeVisible();
+    expect(publishStep.getByRole("button", { name: "Cancel test" })).toBeEnabled();
+  });
   expect(requests[2]).toMatchObject({
     body: { target: { kind: "draft", id: id(8) }, expectedDigest: "8".repeat(64) },
   });
@@ -1853,16 +1865,14 @@ it("blocks another activation from a stale routing review", async () => {
 it("explains a newer activation and preserves unsaved input when the reviewer reloads", async () => {
   const { advanceActivation, requests } = setup();
   fireEvent.click(await screen.findByRole("button", { name: /Release #1/ }));
-  const draftTests = within(screen.getByRole("region", { name: "Draft configuration tests" }));
+  const publishStep = within(screen.getByRole("region", { name: "Publish saved draft" }));
   const revisionTests = within(
     await screen.findByRole("region", { name: "Revision configuration tests" }),
   );
   const publish = screen.getByRole("button", { name: "Review publication" });
   const rollback = screen.getByRole("button", { name: "Roll back to this revision" });
-  const draftRetest = draftTests.getByRole("button", { name: "Retest configuration" });
   const revisionRetest = await revisionTests.findByRole("button", { name: "Retest configuration" });
   await waitFor(() => {
-    expect(draftRetest).toBeEnabled();
     expect(revisionRetest).toBeEnabled();
     expect(publish).toBeEnabled();
     expect(rollback).toBeEnabled();
@@ -1871,9 +1881,10 @@ it("explains a newer activation and preserves unsaved input when the reviewer re
   advanceActivation();
 
   const reloadHint = /active factory revision changed.*reload the definition/i;
-  expect(await draftTests.findByText(reloadHint)).toBeVisible();
+  expect(await publishStep.findByText(reloadHint)).toBeVisible();
+  expect(publishStep.getByText("Can’t publish yet")).toBeVisible();
   expect(await revisionTests.findByText(reloadHint)).toBeVisible();
-  expect(draftRetest).toBeDisabled();
+  expect(publishStep.queryByRole("button", { name: /configuration test/i })).toBeNull();
   expect(revisionRetest).toBeDisabled();
   expect(publish).toBeDisabled();
   expect(rollback).toBeDisabled();
@@ -2082,16 +2093,29 @@ it("defers exact receipt evidence and retains a failed attempt when a retest com
   expect(requests).toHaveLength(1);
   expect(reads.every((url) => url.includes("/candidate-tests?"))).toBe(true);
   completeTest(draft.id, "failed");
-  const retest = await screen.findByRole("button", { name: "Retest configuration" });
-  expect(screen.getByRole("button", { name: "Review publication" })).toBeDisabled();
+  const publishStep = within(screen.getByRole("region", { name: "Publish saved draft" }));
+  const retest = await publishStep.findByRole("button", { name: "Retest configuration" });
+  expect(publishStep.getByText("Configuration test didn’t pass")).toBeVisible();
+  expect(publishStep.getByText(/The last configuration test failed\./)).toBeVisible();
+  expect(publishStep.queryByRole("button", { name: "Review publication" })).toBeNull();
+  const history = screen.getByText("Configuration test history").closest("details")!;
+  expect(history.open).toBe(false);
+  fireEvent.click(publishStep.getByRole("button", { name: "View evidence" }));
+  expect(history.open).toBe(true);
+  expect(await screen.findByRole("button", { name: /Hide evidence for test/ })).toBeInTheDocument();
   fireEvent.click(retest);
   await screen.findByRole("button", { name: "Cancel test" });
   completeTest(draft.id, "passed");
   await waitFor(() =>
     expect(screen.getByRole("button", { name: "Review publication" })).toBeEnabled(),
   );
-  expect(screen.getAllByRole("button", { name: /View evidence for test/ })).toHaveLength(2);
-  expect(reads.every((url) => url.includes("/candidate-tests?"))).toBe(true);
+  expect(screen.getAllByRole("button", { name: /(View|Hide) evidence for test/ })).toHaveLength(2);
+  // Only the failed receipt opened from Publish has loaded its evidence.
+  expect(new Set(reads.filter((url) => !url.includes("/candidate-tests?")))).toEqual(
+    new Set([
+      `${endpoint}/candidate-tests/${id(50)}?targetKind=draft&targetId=${draft.id}&digest=${draft.digest}`,
+    ]),
+  );
   fireEvent.click(screen.getAllByRole("button", { name: /View evidence for test/ })[0]);
   expect(await screen.findByText("b".repeat(64))).toBeVisible();
   expect(reads).toContain(
@@ -2330,8 +2354,12 @@ it("reads top to bottom in working order, with the checks beside the tests they 
   const checks = [
     await test.findByRole("heading", { name: "Execution profile for this draft" }),
     test.getByRole("heading", { name: "Sandbox check" }),
-    test.getByRole("heading", { name: "Draft configuration tests" }),
   ];
+  expect(test.queryByRole("heading", { name: "Draft configuration tests" })).toBeNull();
+  expect(test.queryByRole("button", { name: /configuration test/i })).toBeNull();
+  expect(
+    test.getByText("Publishing needs a current sandbox check for the saved draft."),
+  ).toBeVisible();
   for (const [index, check] of checks.entries()) {
     const next = checks[index + 1];
     if (next) {
@@ -2349,16 +2377,12 @@ it("reads top to bottom in working order, with the checks beside the tests they 
       "These definitions have matching settings.",
     ),
   ).toBeVisible();
-  expect(
-    within(screen.getByRole("region", { name: "Test" })).getByRole("heading", {
-      name: "Draft configuration tests",
-    }),
-  ).toBeVisible();
-  expect(
-    within(screen.getByRole("region", { name: "Publish" })).getByRole("button", {
-      name: "Review publication",
-    }),
-  ).toBeVisible();
+  const publish = within(screen.getByRole("region", { name: "Publish" }));
+  expect(publish.getByRole("button", { name: "Review publication" })).toBeVisible();
+  expect(publish.getByText("Configuration test history")).toBeVisible();
+  expect(window.document.getElementById("saved-draft-tests")).toContainElement(
+    publish.getByRole("region", { name: "Configuration test history" }),
+  );
 });
 
 it("groups the page body like the outline and numbers the release steps on their own", async () => {
@@ -2388,8 +2412,13 @@ it("shows the saved draft's test and publish state in the page outline", async (
   setup();
   await screen.findByRole("button", { name: "Add stage" });
   const outline = within(screen.getByRole("navigation", { name: "On this page" }));
+  expect(await outline.findByRole("link", { name: "Test Not passed" })).toBeVisible();
+  expect(await outline.findByRole("link", { name: "Publish Ready" })).toBeVisible();
+
+  const run = screen.getByRole("button", { name: "Run sandbox check" });
+  await waitFor(() => expect(run).toBeEnabled());
+  fireEvent.click(run);
   expect(await outline.findByRole("link", { name: "Test Passed" })).toBeVisible();
-  expect(outline.getByRole("link", { name: "Publish Ready" })).toBeVisible();
 
   fireEvent.change(screen.getByLabelText("Model"), { target: { value: "gpt-next" } });
   expect(outline.getByRole("link", { name: "Publish Blocked" })).toBeVisible();
@@ -2399,8 +2428,33 @@ it("marks an untested saved draft in the page outline", async () => {
   setup({ initialDraftPasses: false });
   await screen.findByRole("button", { name: "Add stage" });
   const outline = within(screen.getByRole("navigation", { name: "On this page" }));
-  expect(await outline.findByRole("link", { name: "Test Not run" })).toBeVisible();
-  expect(outline.getByRole("link", { name: "Publish Blocked" })).toBeVisible();
+  expect(await outline.findByRole("link", { name: "Publish Needs test" })).toBeVisible();
+  expect(outline.getByRole("link", { name: "Test Not passed" })).toBeVisible();
+});
+
+it("says why Publish is blocked when the sandbox check is missing, without offering a test", async () => {
+  setup({
+    initialDraftPasses: false,
+    eligibilityBlocker: {
+      reason: "A current capability check is required for this repository, sandbox, and agent.",
+      blocker: "prerequisite",
+      canTest: false,
+    },
+  });
+  await screen.findByRole("button", { name: "Add stage" });
+  const outline = within(screen.getByRole("navigation", { name: "On this page" }));
+  expect(await outline.findByRole("link", { name: "Publish Blocked" })).toBeVisible();
+  const publishStep = within(screen.getByRole("region", { name: "Publish saved draft" }));
+  expect(publishStep.getByText("Can’t publish yet")).toBeVisible();
+  expect(
+    publishStep.getByText(/A current capability check is required for this repository/),
+  ).toBeVisible();
+  expect(publishStep.getByRole("link", { name: "Go to sandbox check" })).toHaveAttribute(
+    "href",
+    "#capability-check",
+  );
+  expect(publishStep.getByRole("button", { name: "Review publication" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: /(Run|Retest) configuration/ })).toBeNull();
 });
 
 it("reports the saved draft's sandbox check in Runtime", async () => {
