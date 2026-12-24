@@ -16,12 +16,17 @@ type Admin = SupabaseClient<Database>;
 type Operation = Tables<"session_pr_operations">;
 type Epoch = Tables<"session_pr_epochs">;
 
+/** How long a drain keeps working after its abort to give back an unused creation arm. */
+const CREATION_RELEASE_TIMEOUT_MS = 5_000;
+
 /** Immutable operations survive response loss; only a live claim may acknowledge one. */
 export async function publishCanonicalPullRequest(
   admin: Admin,
   operation: Operation,
   epoch: Epoch,
   signal: AbortSignal,
+  /** `armed` is set before the one creation attempt is reserved, for the drain's cleanup. */
+  creation: { armed: boolean } = { armed: false },
 ) {
   const assertClaim = async () => {
     signal.throwIfAborted();
@@ -159,6 +164,9 @@ export async function publishCanonicalPullRequest(
       .abortSignal(signal)
       .single();
     if (sessionError || !session) throw new Error("Canonical PR session is unavailable.");
+    const body = renderCanonicalPrBody(managedInput);
+    signal.throwIfAborted();
+    creation.armed = true;
     const { data: armed, error } = await admin
       .rpc("arm_session_pr_creation", {
         p_epoch_id: epoch.id,
@@ -166,18 +174,21 @@ export async function publishCanonicalPullRequest(
         p_claim_id: operation.claim_id!,
       })
       .abortSignal(signal);
-    if (error) throw new Error("Canonical PR creation could not be authorized.");
+    if (error) {
+      if (epoch.create_attempted) throw new Error("Canonical PR creation could not be authorized.");
+      // The arm may have committed without its response. No earlier claim had
+      // armed this epoch and this one sent no POST, so it is safe to release.
+      throw new CanonicalPrApiError("pr_creation_rejected", { retryCreationSafe: true });
+    }
     if (!armed) {
       // An earlier POST may still have committed. Recovery observes all states;
       // it never repeats an uncertain write or silently creates a successor.
       throw new CanonicalPrApiError("pr_creation_uncertain");
     }
-    await assertClaim();
+    // Arming validated the claim under lock. Any other step that can fail
+    // before the POST would spend the attempt without sending it.
     try {
-      pr = await api.create({
-        title: session.title.slice(0, 256),
-        body: renderCanonicalPrBody(managedInput),
-      });
+      pr = await api.create({ title: session.title.slice(0, 256), body });
     } catch (error) {
       // A failed response is not proof that POST failed. Find closed PRs too.
       try {
@@ -219,6 +230,20 @@ export async function publishCanonicalPullRequest(
   }
   // Reserve a shared observation token BEFORE the authoritative final GET.
   await finish(remote.headSha, remote.fenceSha);
+}
+
+function creationReleaseDeadline() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), CREATION_RELEASE_TIMEOUT_MS);
+  const aborted = new Promise<never>((_, reject) =>
+    controller.signal.addEventListener(
+      "abort",
+      () => reject(new Error("Canonical PR creation release timed out.")),
+      { once: true },
+    ),
+  );
+  aborted.catch(() => undefined);
+  return { signal: controller.signal, aborted, clear: () => clearTimeout(timer) };
 }
 
 /** Maintenance retries the durable obligation independently of artifact review. */
@@ -270,8 +295,10 @@ export async function drainCanonicalPullRequests(
       ),
     );
     let operation: Operation | null = null;
+    const creation = { armed: false };
+    let work: Promise<boolean> | undefined;
     try {
-      const work = (async () => {
+      work = (async () => {
         const { data: claim, error: claimError } = await admin
           .rpc("claim_session_pr_sync", {
             ...(options.sessionId ? { p_session_id: options.sessionId } : {}),
@@ -296,7 +323,7 @@ export async function drainCanonicalPullRequests(
           .abortSignal(signal)
           .single();
         if (epochError || !epoch) throw new Error("Canonical PR epoch is unavailable.");
-        await publishCanonicalPullRequest(admin, operation, epoch, signal);
+        await publishCanonicalPullRequest(admin, operation, epoch, signal, creation);
         return true;
       })();
       if (!(await Promise.race([work, aborted]))) break;
@@ -313,15 +340,27 @@ export async function drainCanonicalPullRequests(
             }),
         );
       }
-    } catch (error) {
+    } catch (cause) {
       result.failed++;
       const currentOperation = operation as Operation | null;
-      if (currentOperation?.claim_id && !signal.aborted) {
+      let error: unknown = cause;
+      let release: { signal: AbortSignal; aborted: Promise<never>; clear: () => void } | undefined;
+      if (creation.armed) {
+        // An aborted drain still has to learn whether the POST was sent: an arm
+        // that sent nothing must be given back, or creation stops for good.
+        release = creationReleaseDeadline();
+        if (signal.aborted && work)
+          error = await Promise.race([work.then(() => cause), release.aborted]).catch(
+            (settled: unknown) => settled,
+          );
+      }
+      const creationSafe = error instanceof CanonicalPrApiError && error.retryCreationSafe;
+      if (currentOperation?.claim_id && (!signal.aborted || creationSafe)) {
         const conflict =
           error instanceof CanonicalRefConflictError ||
           (error instanceof CanonicalPrApiError &&
             ["pr_identity_conflict", "pr_multiple_matches"].includes(error.code));
-        const creationSafe = error instanceof CanonicalPrApiError && error.retryCreationSafe;
+        const bound = creationSafe && release ? release : { signal, aborted };
         await Promise.race([
           admin
             .rpc("fail_session_pr_sync", {
@@ -337,10 +376,11 @@ export async function drainCanonicalPullRequests(
               p_is_conflict: conflict,
               p_retry_creation_safe: creationSafe,
             })
-            .abortSignal(signal),
-          aborted,
+            .abortSignal(bound.signal),
+          bound.aborted,
         ]).catch(() => undefined);
       }
+      release?.clear();
       // Transport errors may contain authorization material: log identities only.
       console.warn("[canonical-pr] synchronization deferred", {
         operationId: currentOperation?.id,

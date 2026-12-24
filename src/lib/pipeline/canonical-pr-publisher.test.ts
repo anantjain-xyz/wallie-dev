@@ -1094,6 +1094,122 @@ it("does not acknowledge a remote push after cancellation", async () => {
   expect(mocked.create).not.toHaveBeenCalled();
 });
 
+it("creates the PR on the next attempt when the arming response is lost before any POST", async () => {
+  const { state, admin, rpc } = makeState();
+  const original = rpc.getMockImplementation()!;
+  rpc.mockImplementation((name: string, args: Record<string, unknown> = {}) => {
+    const result = original(name, args);
+    // The arm committed; only its response is lost.
+    return name === "arm_session_pr_creation"
+      ? request(response(null, "upstream connect error"))
+      : result;
+  });
+  expect(await drainCanonicalPullRequests(admin, { limit: 1 })).toEqual({
+    processed: 0,
+    failed: 1,
+  });
+  expect(mocked.create).not.toHaveBeenCalled();
+
+  rpc.mockImplementation(original);
+  expect(await drainCanonicalPullRequests(admin, { limit: 1 })).toEqual({
+    processed: 1,
+    failed: 0,
+  });
+  expect(mocked.create).toHaveBeenCalledTimes(1);
+  expect(state.epoch.pr_number).toBe(17);
+});
+
+it("creates one PR when a claim check fails right after arming", async () => {
+  const { state, admin, rpc } = makeState();
+  const original = rpc.getMockImplementation()!;
+  let failNextAssert = false;
+  rpc.mockImplementation((name: string, args: Record<string, unknown> = {}) => {
+    if (name === "assert_session_pr_sync_claim" && failNextAssert) {
+      failNextAssert = false;
+      return request(response(null, "upstream connect error"));
+    }
+    const result = original(name, args);
+    if (name === "arm_session_pr_creation") failNextAssert = true;
+    return result;
+  });
+  await drainCanonicalPullRequests(admin, { limit: 1 });
+  rpc.mockImplementation(original);
+  await drainCanonicalPullRequests(admin, { limit: 1 });
+  expect(mocked.create).toHaveBeenCalledTimes(1);
+  expect(state.epoch.pr_number).toBe(17);
+});
+
+it("releases the creation arm when the drain is aborted before the POST is sent", async () => {
+  const { state, admin, rpc } = makeState();
+  const original = rpc.getMockImplementation()!;
+  const createImplementation = mocked.create.getMockImplementation()!;
+  const shutdown = new AbortController();
+  rpc.mockImplementation((name: string, args: Record<string, unknown> = {}) => {
+    const result = original(name, args);
+    if (name === "arm_session_pr_creation") shutdown.abort(new Error("worker shutdown"));
+    return result;
+  });
+  // The real client refuses to start a request once its signal is aborted.
+  mocked.create.mockImplementation(async () => {
+    throw new CanonicalPrApiError("pr_creation_rejected", { retryCreationSafe: true });
+  });
+  expect(await drainCanonicalPullRequests(admin, { limit: 1, signal: shutdown.signal })).toEqual({
+    processed: 0,
+    failed: 1,
+  });
+  expect(state.epoch.create_attempted).toBe(false);
+  expect(state.operation.status).toBe("pending");
+
+  rpc.mockImplementation(original);
+  mocked.create.mockImplementation(createImplementation);
+  expect(await drainCanonicalPullRequests(admin, { limit: 1 })).toEqual({
+    processed: 1,
+    failed: 0,
+  });
+  expect(state.epoch.pr_number).toBe(17);
+});
+
+it("keeps the creation arm when the drain is aborted after the POST was sent", async () => {
+  const { state, admin, rpc } = makeState();
+  const shutdown = new AbortController();
+  mocked.create.mockImplementation(async () => {
+    shutdown.abort(new Error("worker shutdown"));
+    throw new CanonicalPrApiError("pr_creation_uncertain");
+  });
+  expect(await drainCanonicalPullRequests(admin, { limit: 1, signal: shutdown.signal })).toEqual({
+    processed: 0,
+    failed: 1,
+  });
+  expect(state.epoch.create_attempted).toBe(true);
+  expect(rpc).not.toHaveBeenCalledWith("fail_session_pr_sync", expect.anything());
+});
+
+it("never releases an earlier uncertain arm when a later arming response is lost", async () => {
+  const { state, admin, rpc } = makeState();
+  state.epoch.create_attempted = true;
+  const original = rpc.getMockImplementation()!;
+  rpc.mockImplementation((name: string, args: Record<string, unknown> = {}) =>
+    name === "arm_session_pr_creation"
+      ? request(response(null, "upstream connect error"))
+      : original(name, args),
+  );
+  await drainCanonicalPullRequests(admin, { limit: 1 });
+  expect(state.epoch.create_attempted).toBe(true);
+  expect(mocked.create).not.toHaveBeenCalled();
+});
+
+it("bounds the wait for an aborted creation that never settles", async () => {
+  vi.useFakeTimers();
+  const { state, admin, rpc } = makeState();
+  mocked.create.mockImplementation(() => new Promise<never>(() => undefined));
+  const draining = drainCanonicalPullRequests(admin, { limit: 1, timeoutMs: 100 });
+  await vi.advanceTimersByTimeAsync(100);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(await draining).toEqual({ processed: 0, failed: 1 });
+  expect(state.epoch.create_attempted).toBe(true);
+  expect(rpc).not.toHaveBeenCalledWith("fail_session_pr_sync", expect.anything());
+});
+
 it("does not release or acknowledge a claim after its maintenance deadline aborts", async () => {
   vi.useFakeTimers();
   const { state, admin, rpc } = makeState({ pinned: true });
