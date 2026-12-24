@@ -114,6 +114,16 @@ describe("/api/sessions/[sessionId]/pin", () => {
     expect(response.status).toBe(404);
   });
 
+  it("answers 409 pin_limit when the member already has 50 live pins", async () => {
+    supabase = supabaseMock({ rpc: { data: null, error: { code: "PT409", message: "cap" } } });
+    const response = await PUT(request("PUT"), context());
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({
+      code: "pin_limit",
+      error: "You can pin up to 50 sessions. Unpin one first.",
+    });
+  });
+
   it("answers 500 for an invalid RPC answer", async () => {
     supabase = supabaseMock({ rpc: { data: { sessionId: "x" }, error: null } });
     const response = await PUT(request("PUT"), context());

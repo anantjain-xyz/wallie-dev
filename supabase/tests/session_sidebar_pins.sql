@@ -185,6 +185,42 @@ select throws_ok($$select public.set_session_pin('5e5b0000-0000-4000-8000-000000
   '22023', null, 'pinned must be true or false');
 select lives_ok($$select public.set_session_pin('5e5b0000-0000-4000-8000-000000000303', true)$$, 'owner pins #3');
 
+-- Pin cap: 50 live pins per member; archived pins do not count; the list shows every pin.
+reset role;
+select pg_temp.as_service();
+insert into public.sessions(id, workspace_id, factory_id, number, title, prompt_md, pipeline_id, current_stage_id)
+select pg_temp.id(1000 + n), pg_temp.id(101), pg_temp.factory(101, 'default'), 100 + n, 'Cap ' || n, 'p',
+  pg_temp.id(201), pg_temp.id(211)
+from generate_series(1, 50) n;
+reset role;
+set local role authenticated;
+select pg_temp.login(1);
+select lives_ok($$select public.set_session_pin(('5e5b0000-0000-4000-8000-' || lpad((1000 + n)::text, 12, '0'))::uuid, true)
+  from generate_series(1, 49) n$$, 'owner pins 49 more, 50 in all');
+select throws_ok($$select public.set_session_pin('5e5b0000-0000-4000-8000-000000001050', true)$$,
+  'PT409', 'You can pin up to 50 sessions. Unpin one first.', 'a 51st live pin is refused');
+select lives_ok($$select public.set_session_pin('5e5b0000-0000-4000-8000-000000000303', true)$$,
+  'pinning an already pinned session at the cap is a no-op');
+select lives_ok($$select public.set_session_pin('5e5b0000-0000-4000-8000-000000000303', false)$$,
+  'unpinning at the cap works');
+select lives_ok($$select public.set_session_pin('5e5b0000-0000-4000-8000-000000000303', true)$$,
+  'after an unpin there is room again');
+reset role;
+update public.sessions set archived_at = now() where id = pg_temp.id(1001);
+set local role authenticated;
+select pg_temp.login(1);
+select lives_ok($$select public.set_session_pin('5e5b0000-0000-4000-8000-000000001050', true)$$,
+  'an archived pin does not count toward the cap');
+reset role;
+update public.sessions set archived_at = null where id = pg_temp.id(1001);
+set local role authenticated;
+select pg_temp.login(1);
+select is(jsonb_array_length(public.list_sidebar_sessions(pg_temp.id(101))->'pinned'), 51,
+  'an unarchive past the cap still lists every pin');
+select ok(not (pg_temp.numbers(public.list_sidebar_sessions(pg_temp.id(101), 100), 'recent')
+    && (select array_agg(100 + n) from generate_series(1, 50) n)),
+  'no pinned session is in recents');
+
 -- Cascades: deleting the session, the member or the workspace deletes the pins.
 reset role;
 select is((select count(*) from public.session_pins where session_id = pg_temp.id(301)), 1::bigint,

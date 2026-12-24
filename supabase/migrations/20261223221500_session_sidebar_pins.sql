@@ -15,11 +15,17 @@
 --    factory they cannot access) is P0002, the same as a missing one, so the
 --    answer does not reveal that it exists. Idempotent: pinning twice keeps
 --    the first pinned_at; unpinning a session that is not pinned is a no-op.
+--    A member keeps at most 50 live pins per workspace (pins on unarchived
+--    production sessions they can open): a new pin past that is PT409.
 -- 3. `public.list_sidebar_sessions(p_workspace_id, p_limit, p_cursor_*)`:
 --    {pinned, recent, hasMore}. Security invoker: the sessions and pins RLS
 --    policies decide what the caller sees, so benchmark sessions and
---    factories the caller cannot access never appear. `pinned` is the
---    caller's unarchived pinned sessions, newest pin first (at most 50);
+--    factories the caller cannot access never appear. `pinned` is every one
+--    of the caller's unarchived pinned sessions, newest pin first. It has no
+--    limit of its own: `recent` leaves out every pinned session, so a pin
+--    missing from `pinned` would be in neither section and could not be
+--    unpinned. The pin cap keeps it short; an unarchive or two concurrent
+--    pins can take it a little past 50, and those all show;
 --    `recent` is one page of the other unarchived sessions by
 --    (updated_at desc, id desc), continuing after the cursor when one is
 --    given. The page reads sessions_workspace_active_updated_at_id_desc_idx.
@@ -72,6 +78,7 @@ declare
   v_factory_id uuid;
   v_member_id uuid;
   v_pinned_at timestamptz;
+  v_live_pins integer;
 begin
   if p_pinned is null then
     raise exception 'Choose whether to pin the session.' using errcode = '22023';
@@ -100,6 +107,22 @@ begin
   end if;
 
   if p_pinned then
+    if not exists (
+      select 1 from public.session_pins pin
+      where pin.member_id = v_member_id and pin.session_id = p_session_id
+    ) then
+      select count(*) into v_live_pins
+      from public.session_pins pin
+      join public.sessions session on session.id = pin.session_id
+      where pin.member_id = v_member_id
+        and pin.workspace_id = v_workspace_id
+        and session.archived_at is null
+        and session.execution_purpose = 'production'
+        and internal.can_access_factory(session.workspace_id, session.factory_id);
+      if v_live_pins >= 50 then
+        raise exception 'You can pin up to 50 sessions. Unpin one first.' using errcode = 'PT409';
+      end if;
+    end if;
     insert into public.session_pins (member_id, session_id, workspace_id)
     values (v_member_id, p_session_id, v_workspace_id)
     on conflict (member_id, session_id) do nothing;
@@ -167,8 +190,6 @@ begin
       and session.workspace_id = p_workspace_id
       and session.archived_at is null
       and session.execution_purpose = 'production'
-    order by pin.pinned_at desc, session.id desc
-    limit 50
   ) pinned;
 
   with page as (

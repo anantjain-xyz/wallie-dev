@@ -16,14 +16,15 @@ const answerSchema = z.object({
   sessionId: z.string().uuid(),
 });
 
-function failure(error: string, status: number) {
-  return NextResponse.json({ error }, { headers: noStore, status });
+function failure(error: string, status: number, code?: string) {
+  return NextResponse.json(code ? { code, error } : { error }, { headers: noStore, status });
 }
 
 /**
  * Pins (PUT) or unpins (DELETE) a session in the caller's sidebar. Pins are
  * personal: `set_session_pin` writes only the caller's own pin, through the
- * RLS client, and answers P0002 for a session they cannot open.
+ * RLS client, and answers P0002 for a session they cannot open and PT409
+ * (409 pin_limit) for a new pin past the member's 50 live pins.
  */
 async function setPin({ params }: Params, pinned: boolean) {
   const sessionId = sessionIdSchema.safeParse((await params).sessionId);
@@ -50,6 +51,9 @@ async function setPin({ params }: Params, pinned: boolean) {
   });
   if (error) {
     if (error.code === "P0002") return failure("Session not found.", 404);
+    if (pinned && error.code === "PT409") {
+      return failure("You can pin up to 50 sessions. Unpin one first.", 409, "pin_limit");
+    }
     return failure(pinned ? "Could not pin the session." : "Could not unpin the session.", 500);
   }
   const answer = answerSchema.safeParse(data);
